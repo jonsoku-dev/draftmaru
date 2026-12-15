@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feedback long tabs</title>
+<style>
+  html, body { margin: 0; background: #ffffff; font: 16px/20px Arial, sans-serif; color: #111111; }
+  .tabs { display: flex; gap: 8px; padding: 16px; }
+  .tabs button { width: 120px; height: 40px; border: 0; background: #eeeeee; font: 16px/20px Arial, sans-serif; color: #111111; }
+  .panel { padding: 16px; }
+  .panel[hidden] { display: none; }
+  #panel-a .fill { height: 1400px; }
+  #panel-b .fill { height: 2200px; }
+</style>
+</head>
+<body>
+  <div class="tabs" role="tablist">
+    <button type="button" data-panel="panel-a">Alpha</button>
+    <button type="button" data-panel="panel-b">Beta</button>
+  </div>
+  <main id="panel-host">
+    <div class="panel" id="panel-a"><h2>Alpha panel</h2><div class="fill"></div><p>Alpha tab bottom marker</p></div>
+    <div class="panel" id="panel-b" hidden><h2>Beta panel</h2><div class="fill"></div><p>Beta tab bottom marker</p></div>
+  </main>
+  <script>
+    for (const button of document.querySelectorAll('.tabs button')) {
+      button.addEventListener('click', () => {
+        for (const panel of document.querySelectorAll('.panel')) panel.hidden = panel.id !== button.dataset.panel;
+      });
+    }
+  </script>
+</body>
+</html>

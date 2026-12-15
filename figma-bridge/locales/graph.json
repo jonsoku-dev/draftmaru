@@ -1,0 +1,812 @@
+{
+  "graph.context": {
+    "ko": "그래프 연결",
+    "en": "Graph connection",
+    "ja": "グラフ接続"
+  },
+  "graph.baseline": {
+    "ko": "기준 자료",
+    "en": "Baseline",
+    "ja": "基準データ"
+  },
+  "graph.title": {
+    "ko": "컴포넌트 동기화",
+    "en": "Sync components",
+    "ja": "コンポーネント同期"
+  },
+  "graph.readTitle": {
+    "ko": "Figma 값 읽기",
+    "en": "Read Figma values",
+    "ja": "Figma の値を読み取る"
+  },
+  "graph.description": {
+    "ko": "그래프 값을 지정된 컴포넌트에 적용합니다.",
+    "en": "Apply graph values to the specified components.",
+    "ja": "指定したコンポーネントにグラフの値を適用します。"
+  },
+  "graph.readDescription": {
+    "ko": "지정한 페이지의 실제 값을 JSON으로 저장합니다.",
+    "en": "Save actual values from the specified pages as JSON.",
+    "ja": "指定ページの実際の値を JSON で保存します。"
+  },
+  "graph.scope": {
+    "ko": "작업 범위",
+    "en": "Scope",
+    "ja": "対象範囲"
+  },
+  "graph.scopeDetails": {
+    "ko": "파일과 적용 대상 보기",
+    "en": "File and target details",
+    "ja": "ファイルと適用対象"
+  },
+  "graph.pages": {
+    "ko": "{count}개 페이지",
+    "en": "{count} pages",
+    "ja": "{count} ページ"
+  },
+  "graph.readOnly": {
+    "ko": "Figma 파일을 변경하지 않습니다.",
+    "en": "The Figma file is unchanged.",
+    "ja": "Figma ファイルは変更しません。"
+  },
+  "graph.file": {
+    "ko": "파일",
+    "en": "File",
+    "ja": "ファイル"
+  },
+  "graph.page": {
+    "ko": "기준 페이지",
+    "en": "Baseline page",
+    "ja": "基準ページ"
+  },
+  "graph.allowed": {
+    "ko": "허용 페이지",
+    "en": "Allowed pages",
+    "ja": "対象ページ"
+  },
+  "graph.collection": {
+    "ko": "변수 컬렉션",
+    "en": "Variable collection",
+    "ja": "変数コレクション"
+  },
+  "graph.hash": {
+    "ko": "그래프 SHA-256",
+    "en": "Graph SHA-256",
+    "ja": "グラフ SHA-256"
+  },
+  "graph.mains": {
+    "ko": "메인 컴포넌트",
+    "en": "Main components",
+    "ja": "メインコンポーネント"
+  },
+  "graph.instances": {
+    "ko": "인스턴스",
+    "en": "Instances",
+    "ja": "インスタンス"
+  },
+  "graph.tokens": {
+    "ko": "토큰",
+    "en": "Tokens",
+    "ja": "トークン"
+  },
+  "graph.bindings": {
+    "ko": "연결 조정",
+    "en": "Binding changes",
+    "ja": "関連付けの変更"
+  },
+  "graph.count": {
+    "ko": "{count}개",
+    "en": "{count}",
+    "ja": "{count} 件"
+  },
+  "graph.action": {
+    "ko": "실행",
+    "en": "Actions",
+    "ja": "操作"
+  },
+  "graph.read": {
+    "ko": "Figma 값 읽고 저장",
+    "en": "Read and save values",
+    "ja": "値を読み取り保存"
+  },
+  "graph.review": {
+    "ko": "적용 범위 확인",
+    "en": "Review changes",
+    "ja": "変更内容を確認"
+  },
+  "graph.selectAll": {
+    "ko": "전체 선택",
+    "en": "Select all",
+    "ja": "すべて選択"
+  },
+  "graph.selectionCount": {
+    "ko": "선택 {count}개",
+    "en": "{count} selected",
+    "ja": "選択 {count}件"
+  },
+  "graph.selectionTargets": {
+    "ko": "영향 {targets}",
+    "en": "Affects {targets}",
+    "ja": "影響 {targets}"
+  },
+  "graph.confirmTitle": {
+    "ko": "이 범위에 그래프 값을 적용합니다",
+    "en": "Apply graph values to this scope",
+    "ja": "この範囲にグラフの値を適用"
+  },
+  "graph.confirmHelp": {
+    "ko": "값과 변수 연결을 변경합니다. 기준과 현재 값이 다르면 중단합니다.",
+    "en": "Values and bindings will change. Apply stops if the baseline differs.",
+    "ja": "値と変数の関連付けを変更します。基準と現在値が異なる場合は中止します。"
+  },
+  "graph.apply": {
+    "ko": "확인한 범위에 적용",
+    "en": "Apply reviewed changes",
+    "ja": "確認した変更を適用"
+  },
+  "graph.cancel": {
+    "ko": "취소",
+    "en": "Cancel",
+    "ja": "キャンセル"
+  },
+  "graph.impact": {
+    "ko": "값 변경 {updates}개 · 새 토큰 {creates}개 · 연결 조정 {bindings}개",
+    "en": "{updates} value changes · {creates} new tokens · {bindings} binding changes",
+    "ja": "値の変更 {updates} 件 · 新規トークン {creates} 件 · 関連付け変更 {bindings} 件"
+  },
+  "graph.component": {
+    "ko": "메인 {mains}개 / 인스턴스 {instances}개",
+    "en": "{mains} mains / {instances} instances",
+    "ja": "メイン {mains} 件 / インスタンス {instances} 件"
+  },
+  "graph.before": {
+    "ko": "현재 값",
+    "en": "Before",
+    "ja": "変更前"
+  },
+  "graph.after": {
+    "ko": "적용할 값",
+    "en": "After",
+    "ja": "変更後"
+  },
+  "graph.sample": {
+    "ko": "미리보기",
+    "en": "Sample",
+    "ja": "サンプル"
+  },
+  "graph.scale": {
+    "ko": "길이 비교 (최대 96px 표시)",
+    "en": "Length comparison (display capped at 96px)",
+    "ja": "長さの比較（表示は最大 96px）"
+  },
+  "graph.raw": {
+    "ko": "원본 값과 진단",
+    "en": "Original values and diagnostics",
+    "ja": "元の値と診断"
+  },
+  "graph.evidence": {
+    "ko": "실행 결과",
+    "en": "Result",
+    "ja": "実行結果"
+  },
+  "graph.evidenceHelp": {
+    "ko": "실행 결과를 JSON으로 저장할 수 있습니다.",
+    "en": "Save the actual result as JSON.",
+    "ja": "実際の実行結果を JSON で保存できます。"
+  },
+  "graph.download": {
+    "ko": "JSON 저장",
+    "en": "Save JSON",
+    "ja": "JSON を保存"
+  },
+  "graph.downloadAgain": {
+    "ko": "JSON 다시 저장",
+    "en": "Save JSON again",
+    "ja": "JSON を再保存"
+  },
+  "graph.history": {
+    "ko": "실행 기록과 복구 정보",
+    "en": "Run history and recovery",
+    "ja": "実行履歴と復旧情報"
+  },
+  "graph.noHistory": {
+    "ko": "아직 실행 기록이 없습니다.",
+    "en": "No runs yet.",
+    "ja": "実行履歴はありません。"
+  },
+  "graph.ready": {
+    "ko": "준비되었습니다",
+    "en": "Ready",
+    "ja": "準備完了"
+  },
+  "graph.readyHelp": {
+    "ko": "작업 범위를 확인한 뒤 시작하세요.",
+    "en": "Review the scope before starting.",
+    "ja": "対象範囲を確認して開始してください。"
+  },
+  "graph.busyApply": {
+    "ko": "컴포넌트에 적용하고 있습니다",
+    "en": "Applying component changes",
+    "ja": "コンポーネントに適用中"
+  },
+  "graph.busyRead": {
+    "ko": "Figma 값을 읽고 있습니다",
+    "en": "Reading Figma values",
+    "ja": "Figma の値を読み取り中"
+  },
+  "graph.busyHelp": {
+    "ko": "완료되면 JSON을 저장합니다.",
+    "en": "JSON is saved when complete.",
+    "ja": "完了すると JSON を保存します。"
+  },
+  "graph.conflict": {
+    "ko": "복구 확인이 필요합니다",
+    "en": "Review recovery conflicts",
+    "ja": "復旧状態を確認してください"
+  },
+  "graph.rolledBack": {
+    "ko": "이전 값을 복구했습니다",
+    "en": "Previous values restored",
+    "ja": "以前の値を復元しました"
+  },
+  "graph.failed": {
+    "ko": "작업을 완료하지 못했습니다",
+    "en": "Could not complete this action",
+    "ja": "操作を完了できませんでした"
+  },
+  "graph.failedHelp": {
+    "ko": "원본 진단과 읽기 자료를 확인한 뒤 다시 시도하세요.",
+    "en": "Check the original diagnostics and readback before retrying.",
+    "ja": "元の診断と読み取りデータを確認してから再試行してください。"
+  },
+  "graph.conflictHelp": {
+    "ko": "복구 충돌 {count}개가 있습니다. 자료를 저장하고 현재 상태를 확인하세요.",
+    "en": "{count} recovery conflicts. Save the evidence and check the current state.",
+    "ja": "復旧の競合が {count} 件あります。データを保存し、現在の状態を確認してください。"
+  },
+  "graph.readDone": {
+    "ko": "Figma 값 읽기 완료",
+    "en": "Figma values read",
+    "ja": "Figma の読み取り完了"
+  },
+  "graph.applied": {
+    "ko": "Figma 적용 완료",
+    "en": "Applied to Figma",
+    "ja": "Figma に適用完了"
+  },
+  "graph.readCounts": {
+    "ko": "노드 {nodes}개 · 변수 {variables}개를 읽었습니다. 파일은 변경하지 않았습니다.",
+    "en": "Read {nodes} nodes and {variables} variables. The file is unchanged.",
+    "ja": "ノード {nodes} 件・変数 {variables} 件を読み取りました。ファイルは変更していません。"
+  },
+  "graph.pending": {
+    "ko": "적용 전 값을 저장했습니다. 새 토큰과 연결은 아직 적용되지 않았습니다.",
+    "en": "Saved the baseline. New tokens and bindings are not applied yet.",
+    "ja": "適用前の値を保存しました。新規トークンと関連付けは未適用です。"
+  },
+  "graph.appliedHelp": {
+    "ko": "변경한 값을 저장했습니다. 웹 화면은 별도로 확인하세요.",
+    "en": "Saved changed values. Check the web view separately.",
+    "ja": "変更後の値を保存しました。Web 画面は別途確認してください。"
+  },
+  "graph.readSaved": {
+    "ko": "읽은 값을 JSON으로 저장했습니다.",
+    "en": "Read values saved as JSON.",
+    "ja": "読み取った値を JSON で保存しました。"
+  },
+  "graph.evidenceCurrent": {
+    "ko": "이번 실행의 JSON을 다시 저장할 수 있습니다.",
+    "en": "You can save this run’s JSON again.",
+    "ja": "今回の実行結果を再保存できます。"
+  },
+  "graph.evidencePrevious": {
+    "ko": "이번 실행 자료는 없습니다. 이전 JSON은 계속 저장할 수 있습니다.",
+    "en": "No new evidence. The previous JSON remains available.",
+    "ja": "今回のデータはありません。以前の JSON は保存できます。"
+  },
+  "graph.field.fontFamily": {
+    "ko": "글꼴",
+    "en": "Font family",
+    "ja": "フォント"
+  },
+  "graph.field.fontSize": {
+    "ko": "글자 크기",
+    "en": "Font size",
+    "ja": "文字サイズ"
+  },
+  "graph.field.paddingLeft": {
+    "ko": "왼쪽 여백",
+    "en": "Left padding",
+    "ja": "左余白"
+  },
+  "graph.field.paddingRight": {
+    "ko": "오른쪽 여백",
+    "en": "Right padding",
+    "ja": "右余白"
+  },
+  "graph.field.paddingTop": {
+    "ko": "위 여백",
+    "en": "Top padding",
+    "ja": "上余白"
+  },
+  "graph.field.paddingBottom": {
+    "ko": "아래 여백",
+    "en": "Bottom padding",
+    "ja": "下余白"
+  },
+  "graph.field.backgroundColor": {
+    "ko": "배경색",
+    "en": "Background",
+    "ja": "背景色"
+  },
+  "graph.field.color": {
+    "ko": "글자색",
+    "en": "Text color",
+    "ja": "文字色"
+  },
+  "graph.field.borderColor": {
+    "ko": "테두리 색",
+    "en": "Border color",
+    "ja": "枠線の色"
+  },
+  "graph.field.borderWidth": {
+    "ko": "테두리 두께",
+    "en": "Border width",
+    "ja": "枠線の太さ"
+  },
+  "graph.field.borderRadius": {
+    "ko": "모서리",
+    "en": "Corner radius",
+    "ja": "角丸"
+  },
+  "graph.field.gap": {
+    "ko": "간격",
+    "en": "Gap",
+    "ja": "間隔"
+  },
+  "graph.field.width": {
+    "ko": "너비",
+    "en": "Width",
+    "ja": "幅"
+  },
+  "graph.field.height": {
+    "ko": "높이",
+    "en": "Height",
+    "ja": "高さ"
+  },
+  "graph.field.minWidth": {
+    "ko": "최소 너비",
+    "en": "Minimum width",
+    "ja": "最小幅"
+  },
+  "graph.field.minHeight": {
+    "ko": "최소 높이",
+    "en": "Minimum height",
+    "ja": "最小高さ"
+  },
+  "graph.auditTitle": {
+    "ko": "진단 기록",
+    "en": "Diagnostics",
+    "ja": "診断記録"
+  },
+  "graph.auditBoundary": {
+    "ko": "현재 전달된 근거만 요약합니다. 확인하지 않은 정보는 미관측으로 남기며 문서를 변경하지 않습니다.",
+    "en": "Summarizes only supplied evidence. Missing facts remain unobserved; the document is unchanged.",
+    "ja": "渡された根拠だけを要約します。不明な情報は未観測のまま残し、ドキュメントを変更しません。"
+  },
+  "graph.auditOpen": {
+    "ko": "진단 기록 내보내기",
+    "en": "Export diagnostics",
+    "ja": "診断記録を書き出す"
+  },
+  "graph.auditText": {
+    "ko": "복사할 진단 요약",
+    "en": "Diagnostic summary to copy",
+    "ja": "コピー用診断要約"
+  },
+  "graph.auditDownload": {
+    "ko": "진단 JSON 저장",
+    "en": "Save diagnostic JSON",
+    "ja": "診断 JSON を保存"
+  },
+  "graph.auditHelp": {
+    "ko": "개발자가 문제를 이어서 고칠 수 있도록 진단 기록을 복사하거나 저장합니다. 문서를 바꾸지 않습니다. 네이티브 쓰기를 보내지 않습니다. 페어링을 바꾸지 않습니다.",
+    "en": "Copy or save diagnostics to share with a developer. The document and pairing stay as they are. No write requests are sent to Figma.",
+    "ja": "開発者に共有するために、診断記録をコピーまたは保存できます。ドキュメントとペアリングはそのままで、Figma への書き込みリクエストも送信しません。"
+  },
+  "graph.auditCopy": {
+    "ko": "진단 기록 복사",
+    "en": "Copy diagnostics",
+    "ja": "診断記録をコピー"
+  },
+  "graph.auditMarkdown": {
+    "ko": "마크다운 저장",
+    "en": "Save Markdown",
+    "ja": "Markdown を保存"
+  },
+  "graph.auditReport.title": {
+    "ko": "Draftmaru 진단 기록",
+    "en": "Draftmaru diagnostic record",
+    "ja": "Draftmaru 診断記録"
+  },
+  "graph.auditReport.intro": {
+    "ko": "이 기록은 문서를 바꾸지 않는 읽기 전용 내보내기입니다. 같은 사실은 아래 JSON에 있습니다.",
+    "en": "This read-only export leaves the document unchanged. The same data appears in the JSON below.",
+    "ja": "この読み取り専用の書き出しでは、ドキュメントを変更しません。同じデータを以下の JSON に掲載しています。"
+  },
+  "graph.auditReport.schema": {
+    "ko": "스키마",
+    "en": "Schema",
+    "ja": "スキーマ"
+  },
+  "graph.auditReport.version": {
+    "ko": "플러그인 버전",
+    "en": "Plugin version",
+    "ja": "プラグインのバージョン"
+  },
+  "graph.auditReport.file": {
+    "ko": "파일 키",
+    "en": "File key",
+    "ja": "ファイルキー"
+  },
+  "graph.auditReport.page": {
+    "ko": "페이지 ID",
+    "en": "Page ID",
+    "ja": "ページ ID"
+  },
+  "graph.auditReport.pageName": {
+    "ko": "페이지 이름",
+    "en": "Page name",
+    "ja": "ページ名"
+  },
+  "graph.auditReport.task": {
+    "ko": "작업 키",
+    "en": "Task key",
+    "ja": "タスクキー"
+  },
+  "graph.auditReport.revision": {
+    "ko": "리비전",
+    "en": "Revision",
+    "ja": "リビジョン"
+  },
+  "graph.auditReport.operation": {
+    "ko": "작업 식별자",
+    "en": "Operation ID",
+    "ja": "処理 ID"
+  },
+  "graph.auditReport.pairingHeading": {
+    "ko": "페어링과 신선도",
+    "en": "Pairing and freshness",
+    "ja": "ペアリングと鮮度"
+  },
+  "graph.auditReport.pairing": {
+    "ko": "페어링",
+    "en": "Pairing",
+    "ja": "ペアリング"
+  },
+  "graph.auditReport.pairingFreshness": {
+    "ko": "페어링 신선도",
+    "en": "Pairing freshness",
+    "ja": "ペアリングの鮮度"
+  },
+  "graph.auditReport.runtimeFreshness": {
+    "ko": "런타임 신선도",
+    "en": "Runtime freshness",
+    "ja": "ランタイムの鮮度"
+  },
+  "graph.auditReport.lifecycle": {
+    "ko": "실행 단계",
+    "en": "Execution steps",
+    "ja": "実行ステップ"
+  },
+  "graph.auditReport.noLifecycle": {
+    "ko": "기록된 단계가 없습니다.",
+    "en": "No steps recorded.",
+    "ja": "記録されたステップはありません。"
+  },
+  "graph.auditReport.error": {
+    "ko": "오류",
+    "en": "Error",
+    "ja": "エラー"
+  },
+  "graph.auditReport.uncertain": {
+    "ko": "불확실 쓰기",
+    "en": "Uncertain writes",
+    "ja": "結果が不明な書き込み"
+  },
+  "graph.auditReport.blockedWrite": {
+    "ko": "쓰기 차단",
+    "en": "Writes blocked",
+    "ja": "書き込みのブロック"
+  },
+  "graph.auditReport.reason": {
+    "ko": "이유",
+    "en": "Reason",
+    "ja": "理由"
+  },
+  "graph.auditReport.input": {
+    "ko": "입력 요약",
+    "en": "Input summary",
+    "ja": "入力の概要"
+  },
+  "graph.auditReport.noInput": {
+    "ko": "요약 행이 없습니다.",
+    "en": "No input rows to summarize.",
+    "ja": "概要に表示する入力はありません。"
+  },
+  "graph.auditReport.dependency": {
+    "ko": "의존성 신선도",
+    "en": "Dependency freshness",
+    "ja": "依存関係の鮮度"
+  },
+  "graph.auditReport.noDependency": {
+    "ko": "표시할 의존성이 없습니다.",
+    "en": "No dependencies to show.",
+    "ja": "表示する依存関係はありません。"
+  },
+  "graph.auditReport.native": {
+    "ko": "네이티브 읽기 범위",
+    "en": "Native read coverage",
+    "ja": "ネイティブ読み取りの範囲"
+  },
+  "graph.auditReport.noNative": {
+    "ko": "요약 또는 전체 읽기가 이 내보내기에 없습니다.",
+    "en": "This export contains neither a summary nor a full read.",
+    "ja": "この書き出しには要約読み取りも全体読み取りも含まれていません。"
+  },
+  "graph.auditReport.profile": {
+    "ko": "프로파일",
+    "en": "Profile",
+    "ja": "プロファイル"
+  },
+  "graph.auditReport.complete": {
+    "ko": "완료",
+    "en": "Complete",
+    "ja": "完了"
+  },
+  "graph.auditReport.nodes": {
+    "ko": "노드",
+    "en": "Nodes",
+    "ja": "ノード"
+  },
+  "graph.auditReport.fields": {
+    "ko": "필드",
+    "en": "Fields",
+    "ja": "フィールド"
+  },
+  "graph.auditReport.omitted": {
+    "ko": "빠뜨린 닫힘",
+    "en": "Excluded from coverage",
+    "ja": "読み取り対象外"
+  },
+  "graph.auditReport.unobserved": {
+    "ko": "관찰하지 않은 검사",
+    "en": "Unobserved checks",
+    "ja": "未観測の確認項目"
+  },
+  "graph.auditReport.json": {
+    "ko": "같은 사실의 JSON",
+    "en": "Same data in JSON",
+    "ja": "同じデータの JSON"
+  },
+  "graph.auditReport.none": {
+    "ko": "없음",
+    "en": "None",
+    "ja": "なし"
+  },
+  "graph.auditReport.unknown": {
+    "ko": "알 수 없음",
+    "en": "Unknown",
+    "ja": "不明"
+  },
+  "graph.auditReport.yes": {
+    "ko": "예",
+    "en": "Yes",
+    "ja": "はい"
+  },
+  "graph.auditReport.no": {
+    "ko": "아니오",
+    "en": "No",
+    "ja": "いいえ"
+  },
+  "graph.auditReport.pairingState.paired": {
+    "ko": "페어링됨",
+    "en": "Paired",
+    "ja": "ペアリング済み"
+  },
+  "graph.auditReport.pairingState.unpaired": {
+    "ko": "페어링 안 됨",
+    "en": "Unpaired",
+    "ja": "未ペアリング"
+  },
+  "graph.auditReport.freshness.fresh": {
+    "ko": "최신",
+    "en": "Fresh",
+    "ja": "最新"
+  },
+  "graph.auditReport.freshness.current": {
+    "ko": "현재",
+    "en": "Current",
+    "ja": "現在"
+  },
+  "graph.auditReport.freshness.stale": {
+    "ko": "오래됨",
+    "en": "Stale",
+    "ja": "古い"
+  },
+  "graph.auditReport.freshness.not-observed": {
+    "ko": "관찰 안 됨",
+    "en": "Not observed",
+    "ja": "未観測"
+  },
+  "graph.auditReport.freshness.unverified": {
+    "ko": "미확인",
+    "en": "Unverified",
+    "ja": "未確認"
+  },
+  "graph.auditReport.status.observed": {
+    "ko": "관찰됨",
+    "en": "Observed",
+    "ja": "観測済み"
+  },
+  "graph.auditReport.status.error": {
+    "ko": "오류",
+    "en": "Error",
+    "ja": "エラー"
+  },
+  "graph.auditReport.status.ok": {
+    "ko": "정상",
+    "en": "OK",
+    "ja": "正常"
+  },
+  "graph.auditReport.status.blocked": {
+    "ko": "차단됨",
+    "en": "Blocked",
+    "ja": "ブロック済み"
+  },
+  "graph.auditReport.status.failed": {
+    "ko": "실패",
+    "en": "Failed",
+    "ja": "失敗"
+  },
+  "graph.auditReport.status.rolled-back": {
+    "ko": "이전 값으로 복구됨",
+    "en": "Rolled back",
+    "ja": "ロールバック済み"
+  },
+  "graph.auditReport.status.rollback-conflict": {
+    "ko": "복구 충돌",
+    "en": "Rollback conflict",
+    "ja": "ロールバックの競合"
+  },
+  "graph.auditReport.status.unknown": {
+    "ko": "알 수 없음",
+    "en": "Unknown",
+    "ja": "不明"
+  },
+  "graph.auditReport.reason.unresolved-native-operation": {
+    "ko": "이전 네이티브 작업의 결과가 확정되지 않았습니다.",
+    "en": "An earlier native operation is unresolved.",
+    "ja": "以前のネイティブ操作の結果が確定していません。"
+  },
+  "graph.auditReport.profile.summary": {
+    "ko": "요약",
+    "en": "Summary",
+    "ja": "要約"
+  },
+  "graph.auditReport.profile.full": {
+    "ko": "전체",
+    "en": "Full",
+    "ja": "全体"
+  },
+  "graph.auditReport.omitted.styles": {
+    "ko": "스타일",
+    "en": "Styles",
+    "ja": "スタイル"
+  },
+  "graph.auditReport.omitted.variables": {
+    "ko": "변수",
+    "en": "Variables",
+    "ja": "変数"
+  },
+  "graph.auditReport.omitted.collections": {
+    "ko": "컬렉션",
+    "en": "Collections",
+    "ja": "コレクション"
+  },
+  "graph.auditReport.omitted.rasterImages": {
+    "ko": "래스터 이미지",
+    "en": "Raster images",
+    "ja": "ラスター画像"
+  },
+  "graph.auditReport.omitted.textSegments": {
+    "ko": "텍스트 구간",
+    "en": "Text segments",
+    "ja": "テキスト区間"
+  },
+  "graph.auditReport.gap.plugin-version": {
+    "ko": "플러그인 버전이 이 내보내기에 없다.",
+    "en": "The plugin version is missing from this export.",
+    "ja": "この書き出しにプラグインのバージョンがありません。"
+  },
+  "graph.auditReport.gap.file-key": {
+    "ko": "파일 키가 이 내보내기에 없다.",
+    "en": "The file key is missing from this export.",
+    "ja": "この書き出しにファイルキーがありません。"
+  },
+  "graph.auditReport.gap.page-id": {
+    "ko": "페이지 ID가 이 내보내기에 없다.",
+    "en": "The page ID is missing from this export.",
+    "ja": "この書き出しにページ ID がありません。"
+  },
+  "graph.auditReport.gap.page-name": {
+    "ko": "페이지 이름이 이 내보내기에 없다.",
+    "en": "The page name is missing from this export.",
+    "ja": "この書き出しにページ名がありません。"
+  },
+  "graph.auditReport.gap.task-key": {
+    "ko": "작업 키가 이 내보내기에 없다.",
+    "en": "The task key is missing from this export.",
+    "ja": "この書き出しにタスクキーがありません。"
+  },
+  "graph.auditReport.gap.revision": {
+    "ko": "리비전이 이 내보내기에 없다.",
+    "en": "The revision is missing from this export.",
+    "ja": "この書き出しにリビジョンがありません。"
+  },
+  "graph.auditReport.gap.operation-id": {
+    "ko": "작업 식별자가 이 내보내기에 없다.",
+    "en": "The operation ID is missing from this export.",
+    "ja": "この書き出しに処理 ID がありません。"
+  },
+  "graph.auditReport.gap.pairing": {
+    "ko": "페어링 상태가 이 내보내기에 없다.",
+    "en": "The pairing status is missing from this export.",
+    "ja": "この書き出しにペアリング状態がありません。"
+  },
+  "graph.auditReport.gap.runtime-freshness": {
+    "ko": "런타임 신선도가 이 내보내기에 없다.",
+    "en": "Runtime freshness is missing from this export.",
+    "ja": "この書き出しにランタイムの鮮度がありません。"
+  },
+  "graph.auditReport.gap.lifecycle": {
+    "ko": "실행 단계가 이 내보내기에 없다.",
+    "en": "Execution steps are missing from this export.",
+    "ja": "この書き出しに実行ステップがありません。"
+  },
+  "graph.auditReport.gap.blocked-write": {
+    "ko": "불확실 쓰기 차단 이유가 이 내보내기에 없다.",
+    "en": "The reason for blocking uncertain writes is missing from this export.",
+    "ja": "この書き出しに、結果が不明な書き込みをブロックした理由がありません。"
+  },
+  "graph.auditReport.gap.input-summary": {
+    "ko": "입력 요약 행이 이 내보내기에 없다.",
+    "en": "Input summary rows are missing from this export.",
+    "ja": "この書き出しに入力の概要がありません。"
+  },
+  "graph.auditReport.gap.dependency-freshness": {
+    "ko": "의존성 신선도 표시가 이 내보내기에 없다.",
+    "en": "Dependency freshness is missing from this export.",
+    "ja": "この書き出しに依存関係の鮮度がありません。"
+  },
+  "graph.auditReport.gap.native-read": {
+    "ko": "요약 또는 전체 네이티브 읽기가 이 내보내기에 없다.",
+    "en": "This export contains neither a native summary nor a full native read.",
+    "ja": "この書き出しにはネイティブの要約読み取りも全体読み取りも含まれていません。"
+  },
+  "graph.auditReport.gap.live-figma-panel": {
+    "ko": "이 내보내기를 만드는 동안 실제 Figma 패널은 관찰하지 않았다.",
+    "en": "The live Figma panel was not observed while preparing this export.",
+    "ja": "この書き出しの作成中に実際の Figma パネルは観測されませんでした。"
+  },
+  "graph.summaryRead": {
+    "ko": "너비·높이 요약 읽기",
+    "en": "Read width/height summary",
+    "ja": "幅・高さの要約を読み取る"
+  },
+  "graph.summaryBoundary": {
+    "ko": "부분 읽기 · 기본 페이지 {page}의 너비·높이만 읽습니다. 다른 허용 페이지·스타일·변수·이미지·텍스트 구간은 포함하지 않습니다. 동기화·적용 근거로 사용할 수 없습니다. 전체 읽기는 모든 허용 페이지를 읽습니다.",
+    "en": "Partial read · width and height only on primary page {page}. Other admitted pages, styles, variables, images and text segments are omitted. Cannot be used for sync or apply. Full read covers all admitted pages.",
+    "ja": "部分読み取り · 主ページ {page} の幅・高さのみ。他の許可ページ、スタイル、変数、画像、テキスト区間は含みません。同期・適用の根拠には使用できません。全体読み取りはすべての許可ページが対象です。"
+  }
+}

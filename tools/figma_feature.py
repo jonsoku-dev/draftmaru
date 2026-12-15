@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Route feature intent to reviewed next steps; never executes a Figma operation."""
+import sys
+if __name__ == '__main__':
+    sys.dont_write_bytecode = True
+
+import argparse
+import json
+import re
+import shlex
+
+from workspace_recipes import design_recipes
+import platform_setup
+from figma_api_inventory import ROOT, load, search
+from design_intent import requires_figma_first
+
+MEMO = 'skills/draftmaru/references/figma-feature-routes.md'
+DOCS = 'https://developers.figma.com/docs/plugins/api/'
+
+
+def feature(identity, aliases, kind, steps, prerequisites, recipe=None, editor=None):
+    return dict(id=identity, aliases=aliases.split('|'), kind=kind, next_steps=steps,
+                prerequisites=prerequisites, recipe=recipe, editor=editor)
+
+
+def sdk(identity, aliases, editor, scope, review_graph=False, workspace_menu=None, requires_file_key=False):
+    steps = [
+        f'python3 tools/figma_sdk_project.py init NEW_SDK_DIR --editor {editor} --recipe {identity}',
+        'npm --prefix NEW_SDK_DIR install --ignore-scripts --no-audit --no-fund',
+        'python3 tools/figma_sdk_project.py check NEW_SDK_DIR',
+        'python3 tools/figma_sdk_project.py build NEW_SDK_DIR',
+    ]
+    if review_graph and requires_file_key:
+        steps = [
+            'python3 tools/design_type_review_graph.py --file-key FILE_KEY --page-id PAGE_ID --out .draftmaru/type-review-graph.json',
+            f'python3 tools/figma_sdk_project.py init NEW_SDK_DIR --editor {editor} --recipe {identity} --review-graph .draftmaru/type-review-graph.json',
+            *steps[1:],
+        ]
+    elif review_graph:
+        steps[0] += ' --review-graph GRAPH_JSON --node NODE_ID'
+    prerequisites = ['Scope: ' + scope,
+        'Use a new directory; review src/code.ts before running anything in Figma.',
+        'Initial npm installation needs network or cached packages. Typechecking does not prove runtime support.',
+        'Create a separate Figma development plugin, copy its issued ID into manifest.template.json and save as manifest.json.',
+        'Import the built manifest in the matching editor/mode, run only with authorized scope, and inspect actual results.']
+    if requires_file_key:
+        prerequisites.insert(1, 'The recipe requires the explicitly selected file key and existing page ID; its generated graph binds both before compilation.')
+    if workspace_menu:
+        result = feature(identity, aliases, 'flow-recipe', [
+            f'python3 tools/figma_workspace.py prepare --workspace WORKSPACE --key {identity} --title "{identity}" --kind native-edit -- --recipe {identity} --file-key FILE_KEY --page-id PAGE_ID',
+            f'python3 tools/figma_control.py run --workspace WORKSPACE --key {identity} --operation apply --file-key FILE_KEY --page-id PAGE_ID --expected-revision PREPARED_REVISION',
+            'Inspect the saved example receipt in Codex.',
+        ], ['Open the registered relay in the authorized Design file and start the local control service.',
+            'Scope: ' + scope,
+            'Use the current file and page returned by context. Reopen the same plugin if the prepared generation changed.'],
+            recipe=identity, editor=editor)
+        result['sdk_fallback'] = {'next_steps': steps, 'prerequisites': prerequisites}
+        return result
+    return feature(identity, aliases, 'sdk-recipe', steps, prerequisites, recipe=identity, editor=editor)
+
+
+DESIGN_REVIEW = feature('design-review',
+    'design review|annotation|annotations|specification board|prototype|프로토타입|주석|화면기획도|화면 기획도|화면 명세|화면설계서',
+    'flow', [
+        'python3 tools/route_design.py --prompt-file BRIEF',
+        'Build the design system and shared components before the editable states. Link annotations, the specification board and prototype transitions with return paths on the same Design page.',
+        'python3 tools/design_actions.py verify-native-review --manifest MANIFEST --readback ACTUAL_FIGMA_READBACK',
+        'For combined app development, present the verified version and wait for explicit approval in Codex. Run admit-implementation before app setup or edits.',
+    ], ['Follow the resolved scope and draft protocol. Use an authorized Design file and the current review manifest.',
+        'Check actual native values and prototype playback. A Smart Animate example cannot verify this flow.'])
+
+ROUTES = [
+    DESIGN_REVIEW,
+    *(sdk(row['id'], '|'.join(a for a in row['aliases'] if a not in DESIGN_REVIEW['aliases']), row['editorType'], row['description'], row.get('reviewGraph', False),
+          row.get('workspaceMenu'), row.get('requiresFileKey', False))
+      for row in design_recipes()),
+    feature('live-design-changes', 'figma edit sync|watch figma|live design changes|피그마 변경 감지|피그마 수정 감지|피그마 역동기화|피그마 변경 동기화|역방향 싱크', 'flow',
+            ['python3 -B tools/figma_control.py changes --workspace WORKSPACE --file-key FILE --page-id PAGE',
+             'python3 -B tools/figma_follow.py --workspace WORKSPACE --file-key FILE --page-id PAGE --inspect-task KEY --inspect-revision REV --notify-current-chat'],
+            ['Open the registered Design plugin on the target page. Notifications are bound to the receiving Codex thread.',
+             'After a gap, obtain fresh native values. Keep local-to-graph import reviewable unless clean paired publishing was explicitly enabled.']),
+    feature('alignment-audit', 'alignment audit|check alignment|gridlines|정렬 검사|정렬 검수|기준선 검사|整列チェック', 'flow',
+            ['For the registered viewer: python3 tools/relay_alignment.py --out NEW_DIR',
+             'For a local Design source: node tools/alignment_audit.mjs --url LOCAL_URL --rules RULES.json --out NEW_DIR',
+             'For a Figma page: run the signed selection-info with explicit --geometry-node-id IDs, then run python3 tools/figma_alignment.py check --help.',
+             'Compare matched before/after report.json files with python3 tools/alignment_compare.py --before BEFORE --after AFTER --out REVIEW.html.'],
+            ['Choose intended related edges and the owning source. Treat missing geometry as unverified.',
+             'Preserve authoring IDs and optical exceptions. Report the measured deltas and check the same rules after edits.']),
+    feature('web-design', 'editable web design|web to figma|웹 화면 변환|편집 가능한 웹 화면', 'flow',
+            ['Measure the rendered browser page with tools/web_design_capture.js.',
+             'python3 tools/web_design_source.py --capture CAPTURE_JSON --assets ASSET_INDEX --id GRAPH_ID --title TITLE --out NEW_GRAPH_JSON',
+             'python3 tools/native_edit.py web-design --graph NEW_GRAPH_JSON --file-key FILE_KEY --page-id PAGE_ID --out NEW_PLAN_JSON',
+             'Prepare NEW_PLAN_JSON as a native-edit task, apply in the registered workspace and compare the native preview and readback.'],
+            ['Use an authorized rendered page, local pinned image bytes, and a chosen Design destination. See docs/web-design-capture.md.']),
+    feature('graph-review', 'review board|graph review|검토 보드|근거 그래프', 'flow',
+            ['python3 tools/native_edit.py graph-review --graph GRAPH_JSON --node NODE_ID --file-key FILE_KEY --page-id PAGE_ID --out NEW_PLAN_JSON',
+             'Prepare the reviewed plan as a native-edit task in the registered workspace and inspect a fresh native read.'],
+            ['Select authorized graph records and an existing Design page.']),
+    feature('motion-timeline', 'motion|timeline|keyframe|모션|타임라인|키프레임', 'official-api',
+            ['python3 tools/figma_api_inventory.py search figma.motion',
+             'python3 tools/figma_sdk_project.py init NEW_SDK_DIR --editor figma'],
+            ['Scaffold is read-only; author and review timeline code before execution or use the native Motion UI.',
+             'Motion is beta; verify editor/node support and actual playback/export.']),
+    feature('variables', 'variables|variable|tokens|변수|토큰|dtcg|변수 바인딩', 'flow',
+            ['Read local main and instance IDs in the registered workspace and preview a scoped adoption plan.',
+             'python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --kind native-edit --key TOKENS --title Tokens -- --plan PLAN_JSON',
+             'Review the pinned plan in Codex. Apply, read and compare effective values at the exact revision.'],
+            ['Use adoption for first binding, theme for one frame and variableedit for an existing value.',
+             'Stop on an unsupported field or scope. Never create a new plugin for this operation.']),
+    feature('layout', 'auto layout|layout guides|layout guide grid|오토 레이아웃|레이아웃 가이드', 'official-api',
+            ['python3 tools/figma_api_inventory.py search layoutMode',
+             'python3 tools/figma_api_inventory.py search layoutGrids'],
+            ['Auto layout GRID and layout guide grids differ; inspect existing node geometry and constraints before editing.']),
+    feature('media', 'image|svg|video|export|이미지|비디오|내보내기', 'flow',
+            ['python3 tools/figma_workspace.py prepare --workspace WORKSPACE --kind native-edit --key ASSETS --title Assets -- --plan PLAN_JSON',
+             'python3 tools/figma_control.py run --workspace WORKSPACE --operation read --key ASSETS --file-key FILE --page-id PAGE --expected-revision REVISION',
+             'python3 tools/asset_exchange.py save --workspace WORKSPACE --operation-id RECEIPT --task ASSETS --file-key FILE --page-id PAGE --expected-revision REVISION --out OUTPUT_DIR'],
+            ['Pin exact nodes and filenames. SVG, PNG, JPG and PDF export use the running plugin; GIF/video export is unavailable in this route.',
+             'For a local SVG, PNG or JPEG, prepare a scoped place read before insertion or replacement. See docs/asset-exchange.md.']),
+    feature('discover', 'discover|discovery|readback|inspect document|문서 읽기|전체 읽기|디스커버리', 'flow',
+            ['python3 tools/graph_sync.py discover --file-key FILE_KEY --page-id PAGE_ID --out NEW_TASK_DIR',
+             'python3 tools/figma_control.py run --workspace WORKSPACE --key TASK_KEY --file-key FILE_KEY --page-id PAGE_ID --expected-revision TASK_REVISION --operation read'],
+            ['Use exact file/page IDs and a new output directory.',
+             'Discovery prepares a task; import/run its plugin or use a compatible running Flow workspace.',
+             'Control run additionally requires the signed task key, workspace and expected revision.']),
+    feature('native-edit', 'native edit|bounded edit|네이티브 수정|제한 수정', 'flow',
+            ['python3 tools/native_edit.py prepare --plan PLAN_JSON --out NEW_TASK_DIR'],
+            ['Prepare an explicit plan pinned to current observations; review it before running the generated plugin.']),
+    feature('components', 'component properties|component|components|variant|variants|컴포넌트|배리언트|컴포넌트 소스|컴포넌트 속성 만들기', 'flow',
+            ['python3 tools/design_system.py --input SOURCE_JSON --out NEW_PREVIEW_DIR',
+             'python3 tools/figma_bridge.py --input SOURCE_JSON --reviewed-sha256 REVIEWED_SHA256 --out NEW_PLUGIN_DIR'],
+            ['Source authoring: use your own declared component/property payload under docs/component-property-authoring.md; the design-component-properties route is a bundled demonstration.',
+             'Review the source and preview, provide its real SHA-256, then run the plugin in authorized Design context.',
+             'Compilation does not prove native property values; read definitions/references and instance values afterward.']),
+    feature('design-context', 'design context|design to code|디자인 문맥|디자인 투 코드|구현 문맥', 'flow',
+            ['python3 tools/graph_sync.py discover --file-key FILE_KEY --page-id PAGE_ID --out NEW_TASK_DIR'],
+            ['Run the scoped discovery with the registered Flow plugin and inspect actual readback plus the native canvas.',
+             'Use exact file/page/node IDs; readback is implementation context, not generated-code acceptance.']),
+    feature('code-connect', 'code connect|코드 커넥트|컴포넌트 매핑', 'official-api',
+            ['Configure the local Code Connect CLI using https://developers.figma.com/docs/code-connect/ and review local mapping files.'],
+            ['Exact component URL, repository component and supported framework are required.',
+             'Publishing requires an explicitly configured credential, eligible plan/seat and user authority.']),
+    feature('team-library', 'team library|library import|팀 라이브러리|외부 라이브러리|라이브러리 가져오기', 'flow',
+            ['python3 tools/asset_library.py resolve FIGMA_FILE_URL --name COMPONENT_NAME',
+             'python3 tools/figma_workspace.py prepare --workspace WORKSPACE --kind native-edit --key LIBRARY --title Library -- --plan PLAN_JSON'],
+            ['Look up an accessible published component or component set, or supply the exact published key to a signed find plan.',
+             'Key import is explicit. To use a library from Assets, enable it in Figma; verify the returned main and variant after placement. See docs/asset-exchange.md.']),
+    feature('library-publish', 'publish library|library publish|라이브러리 발행|라이브러리 게시', 'interactive',
+            ['Open the source library in Figma and review the Publish changes dialog.'],
+            ['Requires library access and explicit publication authority; local components are not already published.']),
+    feature('branch', 'branch|merge|브랜치|병합', 'interactive',
+            ['Open the exact branch URL and use the product review/merge UI.'],
+            ['Distinguish main and branch keys, check plan/access and obtain authority for merge.']),
+    feature('comments', 'comment|comments|댓글|답글', 'interactive',
+            ['Use the native Figma Comments UI for the exact file/node.',
+             'python3 tools/figma_rest_inventory.py template getComments',
+             'python3 tools/figma_rest_inventory.py curl getComments --path file_key=FILE_KEY'],
+            ['REST requires a configured credential, minimum endpoint scopes and file access; sending a comment requires explicit authority.']),
+    feature('widget', 'widget|위젯', 'widget-project',
+            ['python3 tools/figma_widget_project.py init NEW_WIDGET_DIR',
+             'npm --prefix NEW_WIDGET_DIR install --ignore-scripts --no-audit --no-fund',
+             'python3 tools/figma_widget_project.py check NEW_WIDGET_DIR',
+             'python3 tools/figma_widget_project.py build NEW_WIDGET_DIR'],
+            ['Use a new directory and review src/code.tsx before inserting anything in Figma.',
+             'The scaffold is a Widget API project with a separate manifest, not a Plugin project; obtain a Widget ID from Figma and use it in manifest.json.',
+             'Compilation checks pinned Widget and Plugin declarations; it does not verify insertion, collaboration, or runtime behavior.',
+             'Import and insert only in an authorized Figma Design document. See docs/figma-widget.md.']),
+    feature('rest', 'rest|webhook|version history|scim|웹훅|버전 기록|조직 관리', 'official-api',
+            ['python3 tools/figma_rest_inventory.py search QUERY',
+             'python3 tools/figma_rest_inventory.py template OPERATION_ID',
+             'python3 tools/figma_rest_inventory.py curl OPERATION_ID --help'],
+            ['Search the pinned catalog, then supply the real operation ID and required path/query/body inputs when exporting a request. The curl command only prints a reviewed command; it does not make a request.',
+             'Explicitly configure the exact official REST endpoint and credential; check minimum scopes, file/admin access, plan and rate limits. REST is not generic canvas node CRUD.']),
+    feature('metrics-export', 'metrics|metric|observability|prometheus|otlp|statsd|dogstatsd|telemetry|메트릭|매트릭|지표|관측|모니터링', 'flow',
+            ['python3 -B tools/figma_control.py metrics list-adapters',
+             'python3 -B tools/figma_control.py metrics improve --workspace WORKSPACE',
+             'python3 -B tools/figma_control.py metrics destination --help',
+             'python3 -B tools/figma_control.py metrics doctor --workspace WORKSPACE',
+             'python3 -B tools/figma_control.py metrics watch --workspace WORKSPACE --until-ready',
+             'python3 -B tools/figma_control.py metrics flush --workspace WORKSPACE'],
+            ['PC-local history is enabled by default; pull endpoints and forwarding require separate configuration.',
+             'Configure per-PC sinks (http-json, otlp-http, jsonl-file, statsd-udp) and pull endpoints (prometheus, json) in WORKSPACE/metrics.json or ~/.config/draftmaru/metrics.json (0600); Figma plugin networkAccess remains none.']),
+]
+
+
+def matches(query, alias):
+    if re.search(r'[가-힣]', alias):
+        return alias in query
+    return re.search(r'(?<![a-z0-9_])' + re.escape(alias) + r'(?![a-z0-9_])', query) is not None
+
+
+def route(query, catalog=None):
+    query = ' '.join(query.casefold().split())
+    if not query:
+        raise ValueError('Feature query must not be empty')
+    base = {'schema': 'draftmaru-feature-route-v1', 'query': query, 'execution': 'not-executed',
+            'reference': MEMO, 'runtime_acceptance': 'unverified'}
+    requested = platform_setup.targets(query)
+    if requested and not requires_figma_first(query):
+        setup = {name: platform_setup.inspect(name) for name in requested}
+        return {**base, 'status':'routed', 'environment':setup,
+                'routes':[feature('platform-review', 'platform review', 'flow',
+                    [f'python3 -B tools/platform_verify.py {name} --large' for name in requested],
+                    ['Read the proposed sample, design and build identity. Require exact approval before interaction.'])],
+                'next_action':next((row['next_action'] for row in setup.values() if row['next_action']),
+                                   'Review the local verification request and current build.')}
+    exact = [DESIGN_REVIEW] if requires_figma_first(query) else [row for row in ROUTES if query == row['id'] or query in row['aliases']]
+    candidates = exact or [row for row in ROUTES if any(matches(query, alias) for alias in row['aliases'])]
+    if candidates:
+        return {**base, 'status': 'routed' if len(candidates) == 1 else 'ambiguous',
+                'routes': candidates, 'next_action': 'Review prerequisites and substitute real values in next_steps.' if len(candidates) == 1
+                else 'Choose one route ID and rerun; no operation has been executed.'}
+    result = search(catalog if catalog is not None else load(), query, limit=0)
+    result['rows'].sort(key=lambda row: query not in [row['name'].casefold(),
+        (row['owner'] + '.' + row['name']).casefold(), *[path.casefold() for path in row.get('routes', [])]])
+    result['rows'] = [{key: row[key] for key in ('owner', 'name', 'signature', 'routes', 'documented_editors', 'required_permissions', 'source_url') if key in row}
+                      for row in result['rows'] if not row.get('restricted_access')][:10]
+    result['declarations'] = [{key: row[key] for key in ('name', 'kind', 'line') if key in row}
+                              for row in result['declarations'][:10]]
+    # Do not present undocumented/private declaration-only hits as an executable route.
+    found = bool(result['rows'] or result['declarations'])
+    return {**base, 'status': 'api-catalog' if found else 'unknown', 'routes': [],
+            'catalog': result, 'next_steps': [f'python3 tools/figma_api_inventory.py search {shlex.quote(query)}'],
+            'prerequisites': ['Catalog presence proves declarations only. Review editor/mode/permissions and source docs before writing a plugin.'],
+            'official_plugin_api': DOCS}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    command = commands.add_parser('route')
+    command.add_argument('query', nargs='+')
+    commands.add_parser('list')
+    args = parser.parse_args(argv)
+    try:
+        result = route(' '.join(args.query)) if args.command == 'route' else {'routes': ROUTES, 'execution': 'not-executed', 'reference': MEMO}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    except (OSError, ValueError, KeyError) as error:
+        parser.exit(1, f'figma-feature: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "first": [
+    "bronze",
+    "honey"
+  ],
+  "second": [
+    "snow",
+    "persian",
+    "brown"
+  ],
+  "files": {
+    "aurora.png": "37b3bfc0a0c1f5a2228608d18cfc15fe2ff94a237ac8d946b8a10a503fa7d1e3",
+    "blossom.png": "f06580569054e4d0a063667986583926c504551c46859a767ae1d53999dc8f63",
+    "bronze-01-face.png": "f576da7fa25a08f98f02603fd8717dc6ce6dc8e8971f8ac100353f861985238d",
+    "bronze-02-run.png": "bf37fb58ec49b699258116e13b1b793691d6f4cb48f6dd42f13d1d92555a9de3",
+    "bronze-03-act.png": "765e3d33fa329959254fc6032dcf6d25f71395ccd78f438141da5f19fc805432",
+    "brown-01-face.png": "ab8f3b324efc5bbe390c243a65076a8cd51378b7b24253c8a8116bbfda7e697c",
+    "brown-02-run.png": "d4925574ac3e72e377409e0f1ff833b202396bbf4f46234cdf97aba64aa1b9fb",
+    "brown-03-act.png": "66cbc25e4f7a72f43858018b1a20ff543eb1cbcdde817900fc1fde1ad83857b8",
+    "coast.png": "54367d01259d2e16f47c57c2c05dfe324175d512ebaa17b9d420bf659c0b17d1",
+    "grove.png": "c7e80564689d5af8961efa591c9b7fc43dfce177630e708555c2849ff8f9f334",
+    "heart.png": "2fba5b4e6e86c573e1aa204947dbab135c60554a73890a6810e9417caf2455e7",
+    "honey-01-face.png": "3426264e38754f584db754ee08ae4eed842b4c246f615877e6b7bf3be270e6e7",
+    "honey-02-run.png": "374ae1eff4b5df1d0d4649542eb215ca6240b2ab4673178a550a70a997551e89",
+    "honey-03-act.png": "3295613e4ea8479ca32cde79c807109f5e4eff176df49613d8152efc19b5c2e0",
+    "moon.png": "4f800fb8eb6344571aa87bf988a7c6229aee08c2dd2840d9b591dc56a116448c",
+    "persian-01-face.png": "bb770ba4f2595dd4b4b0403a39339017f0c027ed429309c859cff05c27587cda",
+    "persian-02-run.png": "9ed1bbd81ce033ee356e2017b6b9f3ebbf812f5d0408fd6a1dea98a846e5b5be",
+    "persian-03-act.png": "083719e68aad959742f91265cb79ac6939ae439df0b3a240947601a9716c0f2b",
+    "pets.png": "5abfce771dfa86f8def955741e17efef9d5037803a16159dae69f9c08e0dae90",
+    "room.png": "46b3bde9a716637266d9da1f687e1f35328de8d1367772a89383c272e7608408",
+    "settings.png": "4fad7bc1700e2938073ac9949fcd472d3a6d5b1acd4c0811edd789d87b76dd33",
+    "snow-01-face.png": "50545479a08aa1903086305b5145eebf7b058d77376e7332efc93d85c919f32d",
+    "snow-02-run.png": "625fa89efbb4a81a1b053594deb98487f772f47fb1d03f324c9a590a93ed2d24",
+    "snow-03-act.png": "59783987d8cb537a6ca241c685771e2fb185bd00d5782b0d4251c7ab3e80a678",
+    "spark.png": "496b98eff995317a035cdae102c6c7241758968227ff7b55fb202812dca42b13",
+    "x.png": "2f9e94a25e63ed5d55c21dd9597724f46778bb003075ba14753af4ad4283bc8c",
+    "yarn.png": "20f8a06210ba00a6c63fa63706585233e46a878604f740e7f6b96f245985e887"
+  },
+  "backgrounds": [
+    "room",
+    "coast",
+    "grove",
+    "moon",
+    "blossom",
+    "aurora"
+  ],
+  "limits": {
+    "pet": 4000000,
+    "background": 750000,
+    "accessory": 35000
+  }
+}

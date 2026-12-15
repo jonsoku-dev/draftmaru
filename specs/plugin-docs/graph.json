@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "nodes": [
+    {"id":"REQ-DOC-01","type":"requirement","title":"Open the installed local documentation for the chosen audience and language","status":"observed","source":"spec.md"},
+    {"id":"REQ-DOC-02","type":"requirement","title":"Provide bilingual guides with offline navigation, search and LINE Seed","status":"observed","source":"spec.md"},
+    {"id":"REQ-DOC-03","type":"requirement","title":"Publish language-specific LLM indexes and raw Markdown in the bundle","status":"observed","source":"spec.md"},
+    {"id":"CODE-DOC-OPEN","type":"code","title":"Open documentation through a read-only loopback server","status":"unverified","source":"../../tools/open_docs.py"},
+    {"id":"CODE-DOC-SITE","type":"code","title":"Configure docs navigation and build both locales through Docusaurus","status":"unverified","source":"../../docs/site/docusaurus.config.js"},
+    {"id":"AC-DOC-01","type":"acceptance","title":"Open a complete static bundle via the requested locale and audience","status":"unverified","source":"spec.md"},
+    {"id":"AC-DOC-02","type":"acceptance","title":"Keep both locales, audience routes, and bundled fonts complete","status":"unverified","source":"spec.md"},
+    {"id":"AC-DOC-03","type":"acceptance","title":"Serve local language-specific LLM text and linked Markdown pages","status":"unverified","source":"spec.md"},
+    {"id":"TEST-DOC-OPEN","type":"test","title":"Check the standalone documentation server and safe paths","status":"unverified","source":"../../tests/test_open_docs.py"},
+    {"id":"TEST-DOC-SEARCH","type":"test","title":"Restore bilingual search state across reload and history navigation","status":"observed","source":"../../tests/test_docs_search_browser.cjs"},
+    {"id":"TEST-DOC-SITE","type":"test","title":"Check locale coverage, fonts and LLM links in the packaged site","status":"unverified","source":"../../tests/test_docs_bundle.py"}
+  ],
+  "edges": [
+    {"from":"REQ-DOC-01","type":"implemented by","to":"CODE-DOC-OPEN"},
+    {"from":"REQ-DOC-02","type":"implemented by","to":"CODE-DOC-SITE"},
+    {"from":"REQ-DOC-03","type":"implemented by","to":"CODE-DOC-SITE"},
+    {"from":"REQ-DOC-01","type":"accepted by","to":"AC-DOC-01"},
+    {"from":"REQ-DOC-02","type":"accepted by","to":"AC-DOC-02"},
+    {"from":"REQ-DOC-03","type":"accepted by","to":"AC-DOC-03"},
+    {"from":"CODE-DOC-OPEN","type":"verified by","to":"TEST-DOC-OPEN"},
+    {"from":"CODE-DOC-SITE","type":"verified by","to":"TEST-DOC-SITE"},
+    {"from":"AC-DOC-01","type":"checked by","to":"TEST-DOC-OPEN"},
+    {"from":"AC-DOC-02","type":"checked by","to":"TEST-DOC-SEARCH"},
+    {"from":"AC-DOC-02","type":"checked by","to":"TEST-DOC-SITE"},
+    {"from":"AC-DOC-03","type":"checked by","to":"TEST-DOC-SITE"}
+  ]
+}

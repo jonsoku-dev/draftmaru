@@ -1,0 +1,484 @@
+{
+  "version": 1,
+  "id": "flow-review-surfaces",
+  "title": "Draftmaru · 직군별 그래프 검토",
+  "nodes": [
+    {
+      "id": "REQ-native-text",
+      "type": "requirement",
+      "title": "화면 전환과 텍스트 가독성을 개별 확인한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-native-text",
+      "type": "acceptance",
+      "title": "글꼴 대체 후 숫자·수량·문단의 위치, 새 텍스트 겹침과 측정 누락을 확인한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-native-text",
+      "type": "code",
+      "title": "실측한 줄 높이와 너비로 편집 가능한 텍스트를 배치한다.",
+      "status": "observed",
+      "source": "../../figma-bridge/web_design.js"
+    },
+    {
+      "id": "CODE-text-geometry",
+      "type": "code",
+      "title": "화면 읽기의 숫자와 소속을 원본과 대조한다.",
+      "status": "observed",
+      "source": "../../tools/flow_text_geometry.py"
+    },
+    {
+      "id": "CODE-overlap-report",
+      "type": "code",
+      "title": "겹친 두 문구의 원본 순번과 교차 길이를 보고서에 표시한다.",
+      "status": "observed",
+      "source": "../../tools/review_reports.py"
+    },
+    {
+      "id": "TEST-text-overlap",
+      "type": "test",
+      "title": "같은 부모 안의 새 겹침과 원본 겹침, 부분 측정을 구분한다.",
+      "status": "observed",
+      "source": "../../tests/test_flow_text_overlap.py"
+    },
+    {
+      "id": "TEST-generation-text-geometry",
+      "type": "test",
+      "title": "생성 단계의 텍스트 배치·여백 보정, 정렬 대비 겹침 우선순위와 해결 불가 사유를 검토 기준으로 대조한다.",
+      "status": "observed",
+      "source": "../../tests/test_web_text_generation_geometry.py"
+    },
+    {
+      "id": "TEST-native-text",
+      "type": "test",
+      "title": "네이티브 측정값과 줄 경계를 재현한다.",
+      "status": "observed",
+      "source": "../../tests/test_web_text_layout.cjs"
+    },
+    {
+      "id": "TEST-cold-render",
+      "type": "test",
+      "title": "첫 렌더링과 실패 시 편집 보존을 검사한다.",
+      "status": "observed",
+      "source": "../../tests/test_web_design.cjs"
+    },
+    {
+      "id": "TEST-jp-weight",
+      "type": "test",
+      "title": "일본어 숫자 굵기와 일반 서체를 구분한다.",
+      "status": "observed",
+      "source": "../../tests/test_web_weight_resolution.cjs"
+    },
+    {
+      "id": "TEST-chart-centers",
+      "type": "test",
+      "title": "차트의 개별 눈금 중심을 실제 측정값으로 대조한다.",
+      "status": "observed",
+      "source": "../../tests/test_web_row_measurements.cjs"
+    },
+    {
+      "id": "TEST-text-geometry",
+      "type": "test",
+      "title": "화면별 텍스트 초과 및 증거 누락을 검출한다.",
+      "status": "observed",
+      "source": "../../tests/test_flow_text_geometry.py"
+    },
+    {
+      "id": "REQ-plan",
+      "type": "requirement",
+      "title": "기획자의 검토",
+      "detail": "선택한 요구사항과 그 근거를 검토한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "SCR-plan",
+      "type": "screen",
+      "title": "Design 검토 보드의 기획 범위",
+      "detail": "선택한 요구사항과 그 근거를 검토한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-plan",
+      "type": "acceptance",
+      "title": "요구사항·화면·인수 근거의 graph ID가 검토 보드에 연결된다.",
+      "detail": "선택한 요구사항과 그 근거를 검토한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "OBS-plan",
+      "type": "reference",
+      "title": "기획자 관측 근거",
+      "detail": "같은 Design 페이지에서 관계와 인수 근거를 확인한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-design",
+      "type": "requirement",
+      "title": "디자이너의 검토",
+      "detail": "소유 프레임의 같은 노드를 재사용하고 변경 범위를 확인한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "SCR-design",
+      "type": "screen",
+      "title": "Design 근거 보드",
+      "detail": "소유 프레임의 같은 노드를 재사용하고 변경 범위를 확인한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-design",
+      "type": "acceptance",
+      "title": "같은 선택을 다시 적용해 프레임과 인스턴스를 재사용한다.",
+      "detail": "소유 프레임의 같은 노드를 재사용하고 변경 범위를 확인한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "OBS-design",
+      "type": "reference",
+      "title": "디자이너 관측 근거",
+      "detail": "spec.md",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-dev",
+      "type": "requirement",
+      "title": "개발자의 검토",
+      "detail": "API 속성의 실제 관측과 출처를 graph에 연결한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "SCR-dev",
+      "type": "screen",
+      "title": "속성 관측 그래프",
+      "detail": "API 속성의 실제 관측과 출처를 graph에 연결한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-dev",
+      "type": "acceptance",
+      "title": "실제 선택 노드별 조회 결과와 API 멤버 ID를 대조한다.",
+      "detail": "API 속성의 실제 관측과 출처를 graph에 연결한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "OBS-dev",
+      "type": "reference",
+      "title": "개발자 관측 근거",
+      "detail": "spec.md",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-design",
+      "type": "code",
+      "title": "native_graph_review.js",
+      "status": "observed",
+      "source": "../../figma-bridge/native_graph_review.js"
+    },
+    {
+      "id": "FIG-design",
+      "type": "figma",
+      "title": "Design 페이지의 실제 근거 보드",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-design",
+      "type": "test",
+      "title": "직군별 검토·재실행 증거",
+      "status": "observed",
+      "source": "../../tests/test_native_graph_review.cjs"
+    },
+    {
+      "id": "CODE-dev",
+      "type": "code",
+      "title": "native_api_probe.js",
+      "status": "observed",
+      "source": "../../figma-bridge/native_api_probe.js"
+    },
+    {
+      "id": "FIG-dev",
+      "type": "figma",
+      "title": "Design 실제 노드 속성 조회",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-dev",
+      "type": "test",
+      "title": "직군별 검토·재실행 증거",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-dev-handoff",
+      "type": "requirement",
+      "title": "Design 선택에서 프로젝트의 코드 심볼을 추적한다.",
+      "status": "observed",
+      "source": "spec.md#traceable-project-handoff"
+    },
+    {
+      "id": "SCR-dev-handoff",
+      "type": "screen",
+      "title": "Idea Notes 목록의 Design과 코드 인계",
+      "status": "observed",
+      "source": "../../docs/guide.md#traceable-handoff"
+    },
+    {
+      "id": "FIG-dev-handoff",
+      "type": "figma",
+      "title": "Design에서 선택한 Idea Notes 목록 프레임",
+      "status": "planned",
+      "source": "spec.md#traceable-project-handoff"
+    },
+    {
+      "id": "AC-dev-handoff",
+      "type": "acceptance",
+      "title": "서명된 Design 선택과 코드 기준본을 맞추고 누락과 변경을 표시한다.",
+      "status": "observed",
+      "source": "spec.md#traceable-project-handoff"
+    },
+    {
+      "id": "CODE-dev-handoff",
+      "type": "code",
+      "title": "프로젝트 검사에서 인계 보고서를 만든다.",
+      "status": "observed",
+      "source": "../../tools/check_project.py#check_project"
+    },
+    {
+      "id": "AC-inspect-scope",
+      "type": "acceptance",
+      "title": "FR-001 · 검토 보고서는 앱 생성이나 디자인 완료를 승인하지 않는다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-inspect-paths",
+      "type": "test",
+      "title": "검토 경로의 시스템 별칭과 재검사",
+      "status": "observed",
+      "source": "../../tests/test_inspect_paths.py"
+    },
+    {
+      "id": "TEST-inspect-scope",
+      "type": "test",
+      "title": "검토 권한과 앱 생성 경계를 따로 확인한다.",
+      "status": "observed",
+      "source": "../../tests/test_inspection_scope.py"
+    },
+    {
+      "id": "TEST-dev-handoff",
+      "type": "test",
+      "title": "프로젝트 CLI의 서명, 소스, 누락과 변경 판정",
+      "status": "observed",
+      "source": "../../tests/test_traceable_handoff.py"
+    }
+  ],
+  "edges": [
+    {
+      "from": "REQ-native-text",
+      "to": "SCR-design",
+      "type": "describes"
+    },
+    {
+      "from": "REQ-native-text",
+      "to": "AC-native-text",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-native-text",
+      "to": "CODE-native-text",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-native-text",
+      "to": "CODE-text-geometry",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-native-text",
+      "to": "CODE-overlap-report",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-native-text",
+      "to": "TEST-text-overlap",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-native-text",
+      "to": "TEST-generation-text-geometry",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-native-text",
+      "to": "TEST-native-text",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-native-text",
+      "to": "TEST-cold-render",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-native-text",
+      "to": "TEST-jp-weight",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-native-text",
+      "to": "TEST-chart-centers",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-native-text",
+      "to": "TEST-text-geometry",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-plan",
+      "to": "SCR-plan",
+      "type": "describes"
+    },
+    {
+      "from": "REQ-plan",
+      "to": "AC-plan",
+      "type": "has acceptance criterion"
+    },
+    {
+      "from": "AC-plan",
+      "to": "OBS-plan",
+      "type": "evidence"
+    },
+    {
+      "from": "REQ-design",
+      "to": "SCR-design",
+      "type": "describes"
+    },
+    {
+      "from": "REQ-design",
+      "to": "AC-design",
+      "type": "has acceptance criterion"
+    },
+    {
+      "from": "AC-design",
+      "to": "OBS-design",
+      "type": "evidence"
+    },
+    {
+      "from": "REQ-dev",
+      "to": "SCR-dev",
+      "type": "describes"
+    },
+    {
+      "from": "REQ-dev",
+      "to": "AC-dev",
+      "type": "has acceptance criterion"
+    },
+    {
+      "from": "AC-dev",
+      "to": "OBS-dev",
+      "type": "evidence"
+    },
+    {
+      "from": "SCR-plan",
+      "to": "CODE-design",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-plan",
+      "to": "FIG-design",
+      "type": "represented by"
+    },
+    {
+      "from": "AC-plan",
+      "to": "TEST-design",
+      "type": "verified by"
+    },
+    {
+      "from": "SCR-design",
+      "to": "CODE-design",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-design",
+      "to": "FIG-design",
+      "type": "represented by"
+    },
+    {
+      "from": "AC-design",
+      "to": "TEST-design",
+      "type": "verified by"
+    },
+    {
+      "from": "SCR-dev",
+      "to": "CODE-dev",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-dev",
+      "to": "FIG-dev",
+      "type": "represented by"
+    },
+    {
+      "from": "AC-dev",
+      "to": "TEST-dev",
+      "type": "verified by"
+    },
+    {
+      "from": "REQ-dev-handoff",
+      "to": "SCR-dev-handoff",
+      "type": "describes"
+    },
+    {
+      "from": "REQ-dev-handoff",
+      "to": "AC-dev-handoff",
+      "type": "has acceptance criterion"
+    },
+    {
+      "from": "SCR-dev-handoff",
+      "to": "FIG-dev-handoff",
+      "type": "represented by"
+    },
+    {
+      "from": "SCR-dev-handoff",
+      "to": "CODE-dev-handoff",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-dev-handoff",
+      "to": "AC-inspect-scope",
+      "type": "has acceptance criterion"
+    },
+    {
+      "from": "AC-inspect-scope",
+      "to": "TEST-inspect-scope",
+      "type": "verified by"
+    },
+    {
+      "from": "AC-inspect-scope",
+      "to": "TEST-inspect-paths",
+      "type": "verified by"
+    },
+    {
+      "from": "AC-dev-handoff",
+      "to": "TEST-dev-handoff",
+      "type": "verified by"
+    }
+  ]
+}

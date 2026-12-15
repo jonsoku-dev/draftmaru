@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Overlapping canvases</title></head>
+<body style="margin:0; background:#ffffff">
+  <p>Stack</p>
+  <!-- Three overlapping canvases share one insertion point; c must stay on top. -->
+  <div style="position:relative; height:120px">
+    <canvas id="a" width="4" height="4" style="position:absolute; left:0; top:0; width:100px; height:100px"></canvas>
+    <canvas id="b" width="4" height="4" style="position:absolute; left:50px; top:0; width:100px; height:100px"></canvas>
+    <canvas id="c" width="4" height="4" style="position:absolute; left:100px; top:0; width:100px; height:100px"></canvas>
+  </div>
+  <script>
+    for (const [id, color] of [['a', 'red'], ['b', 'green'], ['c', 'blue']]) {
+      const context = document.getElementById(id).getContext('2d');
+      context.fillStyle = color; context.fillRect(0, 0, 4, 4);
+    }
+  </script>
+</body>
+</html>

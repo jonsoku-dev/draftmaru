@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko" data-flow-view="import">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title data-i18n="import.documentTitle">Draftmaru · 디자인 가져오기</title>
+<style>/* DRAFTMARU_PANEL_CSS */
+/* FLOW_STANDALONE_VIEW */</style></head>
+<body class="panel">
+<!-- FLOW_SHELL -->
+<main id="workspace" class="workspace" aria-busy="false">
+<section class="intro"><h1 id="heading" data-i18n="import.title">디자인 가져오기</h1><p id="source-meta" class="metadata" data-i18n="import.sourceWaiting">입력 디자인을 확인하고 있습니다.</p></section>
+<figure id="import-preview" class="import-preview panel-preview" hidden><div class="mini-pages" aria-hidden="true"></div><figcaption><strong id="preview-source-count"></strong><ul id="preview-source-names" aria-label="입력 화면 이름" data-i18n-aria="import.previewNames"></ul><p id="preview-source-mode"></p></figcaption></figure>
+<!-- FLOW_STATUS -->
+<details id="diagnostics" class="details" hidden><summary data-i18n="import.diagnostics">상세 진단 보기</summary><pre id="diagnostic-text" tabindex="0" aria-label="원본 오류와 진단 기록" data-i18n-aria="import.diagnosticLabel"></pre></details>
+<section id="import-section" class="work-section" aria-labelledby="import-heading"><h2 id="import-heading" data-i18n="import.importHeading">가져오기 방식</h2><p data-i18n="import.importHelp">처음에는 화면·컴포넌트·변수를 만들고, 같은 디자인은 편집을 유지한 채 다시 엽니다.</p>
+<div class="import-options"><label for="fresh"><input id="fresh" type="checkbox" disabled aria-describedby="fresh-help"><span><span class="option-title" data-i18n="import.freshLabel">별도 페이지로 새로 가져오기</span><span id="fresh-help" class="option-help" data-i18n="import.freshHelp">선택하면 새 페이지와 변수 컬렉션을 추가합니다. 기존 가져오기는 그대로 유지됩니다.</span></span></label></div>
+<div class="actions"><button id="import" class="primary" disabled data-i18n="import.importButton">가져오기 · 기존 페이지 열기</button></div></section>
+<section id="sync-section" class="work-section" hidden aria-labelledby="sync-heading"><h2 id="sync-heading" data-i18n="import.syncHeading">연결된 앱에 반영</h2><p data-i18n="import.syncHelp">연결된 Figma 페이지의 지원되는 토큰 편집을 로컬 앱에 반영합니다. 처음 실행하면 기준선을 저장합니다.</p><div class="actions"><button id="sync" class="secondary" hidden disabled data-i18n="import.syncButton">앱에 반영</button></div></section>
+<section class="work-section" aria-labelledby="read-heading"><h2 id="read-heading" data-i18n="import.readHeading">현재 디자인 읽기</h2><p data-i18n="import.readHelp">레이어와 변수의 실제 상태를 읽어 검토용 파일로 저장합니다.</p><div class="actions"><button id="export" class="secondary" disabled data-i18n="import.readButton">현재 디자인 읽기</button></div>
+<div id="readback-result" hidden><p id="readback-meta" class="metadata"></p><div class="actions readback-actions"><button id="save" class="secondary" disabled data-i18n="import.saveButton">JSON 파일 저장</button></div><details id="readback-details" class="details"><summary data-i18n="import.jsonDetails">JSON 원문 확인</summary><textarea id="json" class="panel-input panel-code" readonly aria-label="현재 디자인의 JSON" data-i18n-aria="import.jsonLabel" placeholder="현재 디자인을 읽으면 여기에 결과가 표시됩니다." data-i18n-placeholder="import.jsonPlaceholder"></textarea></details></div></section>
+<section id="preview" class="preview-section" hidden aria-labelledby="preview-heading"><h2 id="preview-heading" data-i18n="import.previewHeading">반영된 앱 확인</h2><a id="preview-link" target="_blank" rel="noopener noreferrer" data-i18n="import.previewLink">실제 화면 비교를 새 창에서 열기</a><iframe id="preview-frame" class="panel-preview" title="반영된 앱과 실제 화면 비교" data-i18n-title="import.previewFrame" referrerpolicy="no-referrer"></iframe></section>
+</main>
+<script>
+// UI copy uses locales/import.json and FlowUI; source names and native diagnostics stay verbatim.
+let readback = "", connected = false, paired = false, existingOnly = false, busy = false, activeOperation = null;
+let sourceNames = [], sourceCount = 0, latestReady = null, latestReadback = null, latestStatus = null;
+const byId = id => document.getElementById(id);
+const t = (key, params = {}) => FlowUI.t("import." + key, params);
+const clearPreview = () => { byId("preview").hidden = true; byId("preview-frame").src = "about:blank"; byId("preview-link").href = ""; };
+const diagnostics = value => {
+  byId("diagnostic-text").textContent = value || "";
+  byId("diagnostics").hidden = !value;
+};
+const setStatus = (state, render) => {
+  latestStatus = {state, render};
+  const [title, body = ""] = render();
+  FlowPanel.status({region:"status-region", title:"status-title", body:"status", state, titleText:title, bodyText:body});
+};
+const refreshSourcePreview = () => {
+  byId("import-preview").hidden = existingOnly || !sourceNames.length;
+  byId("preview-source-count").textContent = t("previewSource", {count: sourceCount});
+  byId("preview-source-names").replaceChildren(...sourceNames.map(name => {
+    const item = document.createElement("li"); item.textContent = name; return item;
+  }));
+  if (sourceCount > sourceNames.length) {
+    const more = document.createElement("li"); more.textContent = t("previewMore", {count: sourceCount - sourceNames.length});
+    byId("preview-source-names").appendChild(more);
+  }
+  byId("preview-source-mode").textContent = t(byId("fresh").checked ? "previewFresh" : "previewReuse");
+};
+const renderSourceContext = message => {
+  sourceNames = Array.isArray(message.source_names) ? message.source_names : [];
+  sourceCount = Number.isInteger(message.source_count) ? message.source_count : sourceNames.length;
+  const names = sourceNames.join(" · ");
+  const source = sourceNames.length ? sourceCount > sourceNames.length ? t("sourceMore", {names, count: sourceCount - sourceNames.length}) : names : Array.isArray(message.source_names) ? t("screenCount", {count: sourceCount}) : message.source_label || "";
+  document.title = t(existingOnly ? "syncDocumentTitle" : "documentTitle");
+  const target = message.target_page_name ? t(paired ? "pairedPage" : "currentPage", {name: message.target_page_name}) : "";
+  byId("source-meta").removeAttribute("data-i18n");
+  byId("source-meta").textContent = [source && (!sourceNames.length || existingOnly) ? t("source", {name: source}) : "", target].filter(Boolean).join("\n");
+};
+const renderReadbackSummary = data => {
+  const summary = [t("recentReadback")];
+  if (Array.isArray(data.pages)) summary.push(t("pageCount", {count: data.pages.length}));
+  if (Array.isArray(data.variables)) summary.push(t("variableCount", {count: data.variables.length}));
+  byId("readback-meta").textContent = summary.join(" · ");
+};
+const refreshControls = () => {
+  byId("workspace").setAttribute("aria-busy", String(busy));
+  byId("import").disabled = !connected || busy || existingOnly;
+  byId("fresh").disabled = !connected || busy || existingOnly;
+  byId("export").disabled = !connected || busy;
+  byId("sync").disabled = !connected || busy || !paired;
+  byId("save").disabled = !readback || busy;
+  byId("sync").hidden = !paired;
+  byId("sync-section").hidden = !paired;
+  byId("import-section").hidden = existingOnly;
+  byId("readback-result").hidden = !readback;
+  const savePrimary = Boolean(readback) && activeOperation === "export";
+  byId("import").className = existingOnly || savePrimary ? "secondary" : "primary";
+  byId("sync").className = existingOnly && !savePrimary ? "primary" : "secondary";
+  byId("save").className = savePrimary ? "primary" : "secondary";
+};
+const progress = type => ({import:[t("progressImportTitle"), t(byId("fresh").checked ? "progressFresh" : "progressExisting")],export:[t("progressReadTitle"), t("progressReadBody")],sync:[t("progressSyncTitle"), t("progressSyncBody")]})[type];
+const sessionNonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+const send = message => parent.postMessage({ pluginMessage: { ...message, session_nonce: sessionNonce } }, "*");
+byId("fresh").onchange = () => {
+  const key = byId("fresh").checked ? "freshButton" : "importButton";
+  byId("import").setAttribute("data-i18n", "import." + key);
+  byId("import").textContent = t(key); refreshSourcePreview();
+};
+for (const type of ["import", "export", "sync"]) byId(type).onclick = () => {
+  if (byId(type).disabled) return;
+  activeOperation = type; busy = true; diagnostics("");
+  if (type === "sync") clearPreview();
+  refreshControls(); setStatus("busy", () => progress(type));
+  send({ type, fresh: byId("fresh").checked });
+};
+byId("save").onclick = () => {
+  if (byId("save").disabled || !readback) return;
+  const url = URL.createObjectURL(new Blob([readback], { type: "application/json" }));
+  const link = document.createElement("a"); link.href = url; link.download = "draftmaru-readback.json";
+  document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+const connectionTimeout = setTimeout(() => { setStatus("error", () => [t("timeoutTitle"), t("invalidConnection")]); }, 5000);
+window.onmessage = event => {
+  const message = event.data && event.data.pluginMessage;
+  if (!message || message.session_nonce !== sessionNonce) return;
+  if (message.type === "status") {
+    if (message.ready === true) {
+      clearTimeout(connectionTimeout); connected = true; paired = message.paired === true; existingOnly = message.existing_only === true;
+      latestReady = message; renderSourceContext(message);
+      byId("heading").setAttribute("data-i18n", existingOnly ? "import.syncTitle" : "import.title");
+      byId("heading").textContent = t(existingOnly ? "syncTitle" : "title");
+      refreshSourcePreview(); setStatus("ready", () => [t("ready")]); refreshControls();
+    } else {
+      const failed = message.event === "error" || message.message?.startsWith("Error:");
+      const raw = [message.details, ...(message.warnings || [])].filter(Boolean).join("\n") || (failed ? message.message : "");
+      diagnostics(raw);
+      if (failed) {
+        clearPreview();
+        setStatus("error", () => {
+          if (message.reason === "import.invalidResultBody") return [t("invalidResultTitle"), t("invalidResultBody")];
+          const reason = typeof message.reason === "string" && message.reason.startsWith("import.reason.") ? FlowUI.t(message.reason) : "";
+          return [t("errorTitle"), reason && reason !== message.reason ? reason : t("errorBody")];
+        });
+      } else if (message.event === "sync-wait" || activeOperation === "sync" && busy) setStatus("busy", () => [t("progressSyncTitle"), t("syncWait")]);
+      else {
+        const title = activeOperation === "export" ? "readComplete" : "importComplete";
+        setStatus("success", () => {
+          const summary = message.event === "imported" ? t("importSummary", message.counts) : message.event === "read" ? t("readSummary", message.counts) : message.event === "reused" ? t("reused") : "";
+          const warnings = message.warnings?.length ? t("warningCount", {count: message.warnings.length}) : "";
+          return [t(title), [summary, warnings].filter(Boolean).join("\n")];
+        });
+      }
+    }
+  }
+  if (message.type === "busy") {
+    busy = message.value === true;
+    if (busy && message.operation) { activeOperation = message.operation; setStatus("busy", () => progress(activeOperation)); }
+    refreshControls();
+    if (busy && message.operation === "sync") clearPreview();
+  }
+  if (message.type === "sync-result") {
+    const result = message.result;
+    const items = value => Array.isArray(value) ? value.join(", ") || t("none") : String(value ?? t("none"));
+    const count = value => Array.isArray(value) ? value.length : value ?? 0;
+    if (!["baseline", "applied", "unchanged"].includes(result?.status)) { setStatus("error", () => [t("invalidResultTitle"), t("invalidResultBody")]); diagnostics(JSON.stringify(result ?? null, null, 2)); clearPreview(); return; }
+    if (result.preview_error) {clearPreview(); diagnostics(result.preview_error);}
+    setStatus(result.preview_error ? "error" : "success", () => {
+      const detail = [t("resultSummary", {tokens: count(result.changed_tokens), screens: count(result.screens), codes: count(result.code_ids)}), t("resultScreens", {value: items(result.screens)}), t("resultCode", {value: items(result.code_ids)}), t("resultFiles", {value: items(result.files)}), t("resultReport", {value: items(result.report)})];
+      if (result.preview_error) detail.push(t("previewError"));
+      return [t(result.status), detail.join("\n")];
+    });
+  }
+  if (message.type === "preview" && /^http:\/\/localhost:\d+\/$/.test(message.url)) {
+    byId("preview-frame").src = message.url; byId("preview-link").href = message.url; byId("preview").hidden = false;
+  }
+  if (message.type === "readback") {
+    readback = JSON.stringify(message.data, null, 2); byId("json").value = readback;
+    latestReadback = message.data; renderReadbackSummary(message.data);
+    setStatus("success", () => [t("readComplete"), t("readSavedBody")]); refreshControls();
+  }
+};
+window.addEventListener("flow:locale", () => {
+  if (latestReady) renderSourceContext(latestReady);
+  if (latestReadback) renderReadbackSummary(latestReadback);
+  byId("fresh").onchange();
+  if (latestStatus) setStatus(latestStatus.state, latestStatus.render);
+});
+FlowUI.apply();
+send({ type: "ready" });
+
+</script></body></html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>안뜰 한옥 · 예약 검수</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f8f6ef; font: 1rem/1.5 system-ui, sans-serif; color: #162c28 }
+main { max-width: 29rem; margin: auto; padding: 2rem 1.4rem }
+header { color: #165c50; font-weight: 600; letter-spacing: .06em }
+h1 { margin: .3em 0; font-size: 1.75rem }
+section { margin-top: 1rem; padding: 1rem 0; border-top: 1px solid #bbbdb2 }
+#total { display: block; font-size: 1.75rem; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums }
+button { min-height: 48px; font: inherit; padding: .45rem .8rem; margin: .35rem .15rem .35rem 0; border-radius: .6rem; border: 1px solid #165c50; color: #165c50; background: transparent }
+button[aria-pressed=true], .primary { background: #165c50; color: white }
+.primary { display: block; width: 100% }
+</style>
+<main>
+<header>서울 · 북촌</header>
+<h1>안뜰 한옥</h1>
+<div id="state"></div>
+<div id="dates"></div>
+<section aria-live="polite">
+<div>1박 160,000원</div>
+<div id="discount"></div>
+<p>총액 <strong id="total"></strong></p>
+</section>
+<div id="controls"></div>
+</main>
+<script>
+const query = new URLSearchParams(location.search);
+if (query.has('large')) document.documentElement.style.fontSize = '140%';
+if (query.get('fault') === 'clip') document.querySelector('#total').style.width = '88px';
+let confirmed = 2, nights = 2, editing = false;
+function render() {
+  const discount = nights >= 2 || query.get('fault') === 'price' ? 20000 : 0;
+  document.querySelector('#state').textContent = editing ? '날짜 선택 중' : '예약 확정';
+  document.querySelector('#dates').textContent = '3월 8일 – 3월 ' + (8 + nights) + '일 · ' + nights + '박';
+  document.querySelector('#discount').textContent = nights >= 2 ? '연박 할인  −20,000원' : '연박 할인 없음';
+  document.querySelector('#total').textContent = (160000 * nights - discount).toLocaleString('ko-KR') + '원';
+  const controls = document.querySelector('#controls');
+  controls.replaceChildren();
+  const button = (label, handler, primary=false, selected) => {
+    const element = document.createElement('button');
+    element.textContent = label;
+    if (primary) element.className = 'primary';
+    if (selected !== undefined) element.setAttribute('aria-pressed', String(selected));
+    element.onclick = () => { handler(); render(); };
+    controls.append(element);
+  };
+  if (!editing) button('날짜 변경', () => editing = true, true);
+  else {
+    for (const count of [1, 2]) button(count + '박', () => nights = count, false, count === nights);
+    button('확정', () => { confirmed = nights; editing = false; }, true);
+    button('취소', () => { nights = confirmed; editing = false; });
+  }
+}
+render();
+</script>
+</html>

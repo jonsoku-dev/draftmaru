@@ -1,0 +1,16 @@
+{
+  "source": "https://github.com/meta/astryx",
+  "revision": "7f9f07b775548a0d26b7d38732f7e11001e29b39",
+  "files": {
+    "theme/tokens.stylex.ts": "07cb8c1fe24505533cdd37a8b65f6b4bd2c62cb1172fed9724f3ec8069712556",
+    "Button/Button.tsx": "d7bf1c78c75dfdf171ee88792f04af45414c0bdb949e64b1b542aed8bf562565"
+  },
+  "export": "Button",
+  "props": {
+    "variant": ["primary", "secondary", "ghost", "destructive"],
+    "size": ["sm", "md", "lg"],
+    "state": ["default", "disabled", "loading"]
+  },
+  "slots": {"children": "Label"},
+  "interpreted": ["AppShell", "SideNav", "Dialog", "Field", "TableRow", "TableCell", "workflow", "layout", "typography", "secondary fill", "spacing rem at 16px"]
+}

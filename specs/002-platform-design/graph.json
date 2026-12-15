@@ -1,0 +1,354 @@
+{
+  "version": 1,
+  "id": "platform-design",
+  "title": "플랫폼별 Design 검수",
+  "nodes": [
+    {
+      "id": "FR-001",
+      "type": "requirement",
+      "title": "등록된 페이지의 첫 바인딩과 서명된 반응 갱신",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-FR-001",
+      "type": "acceptance",
+      "title": "합성 메인과 인스턴스의 첫 바인딩과 클릭 재적용",
+      "status": "verified",
+      "source": "acceptance.md",
+      "detail": "로컬 회귀 범위로 한정한다. 실제 Design과 Present 및 설치본 인수는 별도다."
+    },
+    {
+      "id": "CODE-FR-001",
+      "type": "code",
+      "title": "합성 메인과 인스턴스의 첫 바인딩과 클릭 재적용",
+      "status": "verified",
+      "source": "../../figma-bridge/design_adoption.js"
+    },
+    {
+      "id": "TEST-FR-001",
+      "type": "test",
+      "title": "합성 메인과 인스턴스의 첫 바인딩과 클릭 재적용",
+      "status": "verified",
+      "source": "../../tests/test_platform_native.cjs"
+    },
+    {
+      "id": "FR-002",
+      "type": "requirement",
+      "title": "플랫폼별 시안과 수동 편집 보존",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-FR-002",
+      "type": "acceptance",
+      "title": "합성 세 플랫폼의 변경과 수동 보류",
+      "status": "verified",
+      "source": "acceptance.md",
+      "detail": "로컬 회귀 범위로 한정한다. 실제 Design과 Present 및 설치본 인수는 별도다."
+    },
+    {
+      "id": "CODE-FR-002",
+      "type": "code",
+      "title": "합성 세 플랫폼의 변경과 수동 보류",
+      "status": "verified",
+      "source": "../../figma-bridge/platform_design.js"
+    },
+    {
+      "id": "TEST-FR-002",
+      "type": "test",
+      "title": "합성 세 플랫폼의 변경과 수동 보류",
+      "status": "verified",
+      "source": "../../tests/test_platform_native.cjs"
+    },
+    {
+      "id": "FR-003",
+      "type": "requirement",
+      "title": "독립 실행과 관찰 결과 비교",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-FR-003",
+      "type": "acceptance",
+      "title": "세 검수용 앱의 7단계 결과와 의도한 실패",
+      "status": "verified",
+      "source": "acceptance.md",
+      "detail": "로컬 회귀 범위로 한정한다. 실제 Design과 Present 및 설치본 인수는 별도다."
+    },
+    {
+      "id": "CODE-FR-003",
+      "type": "code",
+      "title": "세 검수용 앱의 7단계 결과와 의도한 실패",
+      "status": "verified",
+      "source": "../../tools/platform_verify.py"
+    },
+    {
+      "id": "TEST-FR-003",
+      "type": "test",
+      "title": "세 검수용 앱의 7단계 결과와 의도한 실패",
+      "status": "verified",
+      "source": "../../tests/test_platform_verify.py"
+    },
+    {
+      "id": "FR-004",
+      "type": "requirement",
+      "title": "요청한 환경의 준비 및 복구",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-FR-004",
+      "type": "acceptance",
+      "title": "모의 도구 누락과 기존 등록 보존",
+      "status": "verified",
+      "source": "acceptance.md",
+      "detail": "로컬 회귀 범위로 한정한다. 실제 Design과 Present 및 설치본 인수는 별도다."
+    },
+    {
+      "id": "CODE-FR-004",
+      "type": "code",
+      "title": "모의 도구 누락과 기존 등록 보존",
+      "status": "verified",
+      "source": "../../tools/platform_setup.py"
+    },
+    {
+      "id": "TEST-FR-004",
+      "type": "test",
+      "title": "모의 도구 누락과 기존 등록 보존",
+      "status": "verified",
+      "source": "../../tests/test_platform_setup.py"
+    },
+    {
+      "id": "FR-005",
+      "type": "requirement",
+      "title": "선택 버전과 경로 보존",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-FR-005",
+      "type": "acceptance",
+      "title": "모의 선택 경로와 구버전 보존",
+      "status": "verified",
+      "source": "acceptance.md",
+      "detail": "로컬 회귀 범위로 한정한다. 실제 Design과 Present 및 설치본 인수는 별도다."
+    },
+    {
+      "id": "CODE-FR-005",
+      "type": "code",
+      "title": "모의 선택 경로와 구버전 보존",
+      "status": "verified",
+      "source": "../../tools/platform_setup.py"
+    },
+    {
+      "id": "TEST-FR-005",
+      "type": "test",
+      "title": "모의 선택 경로와 구버전 보존",
+      "status": "verified",
+      "source": "../../tests/test_platform_setup.py"
+    },
+    {
+      "id": "SCR-BOOK",
+      "type": "screen",
+      "title": "숙박 날짜 선택",
+      "source": "../../examples/platform-design/booking.json",
+      "status": "observed"
+    },
+    {
+      "id": "ACT-CANCEL",
+      "type": "action",
+      "title": "취소",
+      "source": "../../examples/platform-design/booking.json",
+      "status": "observed",
+      "source_screen": "SCR-BOOK",
+      "target_ids": [
+        "STATE-RESTORE"
+      ]
+    },
+    {
+      "id": "STATE-RESTORE",
+      "type": "state",
+      "title": "1박과 160,000원 유지",
+      "source": "acceptance.md",
+      "status": "observed"
+    },
+    {
+      "id": "FIGMA-BOOK",
+      "type": "figma",
+      "title": "편집 가능한 예약 시안",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "SCR-FR-001",
+      "type": "screen",
+      "title": "등록 작업 미리보기",
+      "status": "observed",
+      "source": "acceptance.md"
+    },
+    {
+      "id": "SCR-FR-003",
+      "type": "screen",
+      "title": "실행 비교 화면",
+      "status": "observed",
+      "source": "acceptance.md"
+    },
+    {
+      "id": "SCR-FR-004",
+      "type": "screen",
+      "title": "환경 진단",
+      "status": "observed",
+      "source": "acceptance.md"
+    },
+    {
+      "id": "SCR-FR-005",
+      "type": "screen",
+      "title": "도구 선택 결과",
+      "status": "observed",
+      "source": "acceptance.md"
+    }
+  ],
+  "edges": [
+    {
+      "type": "accepted by",
+      "from": "FR-001",
+      "to": "AC-FR-001"
+    },
+    {
+      "type": "checked by",
+      "from": "AC-FR-001",
+      "to": "TEST-FR-001"
+    },
+    {
+      "type": "accepted by",
+      "from": "FR-002",
+      "to": "AC-FR-002"
+    },
+    {
+      "type": "checked by",
+      "from": "AC-FR-002",
+      "to": "TEST-FR-002"
+    },
+    {
+      "type": "accepted by",
+      "from": "FR-003",
+      "to": "AC-FR-003"
+    },
+    {
+      "type": "checked by",
+      "from": "AC-FR-003",
+      "to": "TEST-FR-003"
+    },
+    {
+      "type": "accepted by",
+      "from": "FR-004",
+      "to": "AC-FR-004"
+    },
+    {
+      "type": "checked by",
+      "from": "AC-FR-004",
+      "to": "TEST-FR-004"
+    },
+    {
+      "type": "accepted by",
+      "from": "FR-005",
+      "to": "AC-FR-005"
+    },
+    {
+      "type": "checked by",
+      "from": "AC-FR-005",
+      "to": "TEST-FR-005"
+    },
+    {
+      "from": "SCR-BOOK",
+      "to": "ACT-CANCEL",
+      "type": "triggers"
+    },
+    {
+      "from": "ACT-CANCEL",
+      "to": "STATE-RESTORE",
+      "type": "navigates to"
+    },
+    {
+      "from": "SCR-BOOK",
+      "to": "FIGMA-BOOK",
+      "type": "rendered as"
+    },
+    {
+      "from": "FR-001",
+      "to": "SCR-FR-001",
+      "type": "appears on"
+    },
+    {
+      "from": "SCR-FR-001",
+      "to": "CODE-FR-001",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-FR-001",
+      "to": "TEST-FR-001",
+      "type": "checked by"
+    },
+    {
+      "from": "FR-002",
+      "to": "SCR-BOOK",
+      "type": "appears on"
+    },
+    {
+      "from": "SCR-BOOK",
+      "to": "CODE-FR-002",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-FR-002",
+      "to": "TEST-FR-002",
+      "type": "checked by"
+    },
+    {
+      "from": "FR-003",
+      "to": "SCR-FR-003",
+      "type": "appears on"
+    },
+    {
+      "from": "SCR-FR-003",
+      "to": "CODE-FR-003",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-FR-003",
+      "to": "TEST-FR-003",
+      "type": "checked by"
+    },
+    {
+      "from": "FR-004",
+      "to": "SCR-FR-004",
+      "type": "appears on"
+    },
+    {
+      "from": "SCR-FR-004",
+      "to": "CODE-FR-004",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-FR-004",
+      "to": "TEST-FR-004",
+      "type": "checked by"
+    },
+    {
+      "from": "FR-005",
+      "to": "SCR-FR-005",
+      "type": "appears on"
+    },
+    {
+      "from": "SCR-FR-005",
+      "to": "CODE-FR-005",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-FR-005",
+      "to": "TEST-FR-005",
+      "type": "checked by"
+    }
+  ]
+}

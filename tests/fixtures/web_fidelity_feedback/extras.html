@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Placeholder and rounded edges</title>
+<style>
+  html, body { margin: 0; background: #ffffff; font: 16px/20px Arial, sans-serif; }
+  input { display: block; margin: 8px; width: 240px; height: 32px; }
+  input::placeholder { color: #c8c8c8; }
+  #rounded { margin: 8px; width: 120px; height: 40px; border-radius: 12px; border-style: solid;
+    border-width: 2px; border-color: #ff0000 #00aa00 #0000ff #000000; }
+</style></head>
+<body>
+  <input placeholder="Shown placeholder">
+  <!-- A typed value hides the placeholder; the capture never reads the value itself. -->
+  <input placeholder="Hidden placeholder" value="Typed value">
+  <div id="rounded" aria-label="rounded-mixed"></div>
+</body>
+</html>

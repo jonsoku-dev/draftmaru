@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="ko" data-flow-view="graph">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/* DRAFTMARU_PANEL_CSS */
+/* FLOW_STANDALONE_VIEW */</style>
+</head>
+<body class="panel">
+<!-- FLOW_SHELL -->
+<main class="workspace">
+<section class="intro"><h1 id="title">네이티브 그래프</h1><p id="description"></p></section>
+<section class="work-section" aria-labelledby="scope-title"><h2 id="scope-title" data-i18n="graph.scope">작업 범위</h2><p id="scope-summary"></p><div class="graph-stats" id="stats"></div><details class="details"><summary data-i18n="graph.scopeDetails">파일과 적용 대상 보기</summary><dl class="metadata" id="scope"></dl></details></section>
+<section class="work-section" aria-labelledby="action-title"><h2 id="action-title" data-i18n="graph.action">실행</h2><p id="action-help"></p><div class="actions"><button id="read" type="button" class="secondary" data-i18n="graph.read">네이티브 값 읽기</button><button id="summary-read" type="button" class="secondary" data-i18n="graph.summaryRead" hidden>너비·높이 요약 읽기</button><button id="review" aria-expanded="false" aria-controls="confirmation" type="button" class="primary" data-i18n="graph.review">적용 범위 확인</button></div>
+<p id="summary-boundary" hidden></p>
+<section id="confirmation" class="confirmation" aria-labelledby="confirmation-title" hidden><h2 id="confirmation-title" data-i18n="graph.confirmTitle">이 범위에 그래프 값을 적용합니다</h2><p id="impact-summary"></p><p id="selection-count" data-i18n="graph.selectionCount">선택 {count}개</p><button id="select-all" type="button" data-i18n="graph.selectAll">전체 선택</button><ul class="impact-list" id="impact"></ul><p data-i18n="graph.confirmHelp">위 컴포넌트의 값과 변수 연결을 변경합니다. 읽은 기준과 현재 값이 다르면 중단합니다.</p><div class="actions"><button id="apply" class="primary" type="button" data-i18n="graph.apply">확인한 범위에 적용</button><button id="cancel" class="secondary" type="button" data-i18n="graph.cancel">취소</button></div></section>
+</section>
+<!-- FLOW_STATUS -->
+<section class="work-section" id="evidence-section" aria-labelledby="evidence-title" hidden><h2 id="evidence-title" data-i18n="graph.evidence">실행 결과</h2><p id="evidence-help" data-i18n="graph.evidenceHelp">실행 후 실제 읽기 결과를 JSON으로 저장할 수 있습니다. 오류가 발생해도 마지막 자료를 유지합니다.</p><div id="native-summary" hidden></div><div class="actions"><button id="download" class="secondary" type="button" disabled data-i18n="graph.download">JSON 저장</button></div><details class="details"><summary data-i18n="graph.history">실행 기록과 복구 정보</summary><pre id="report">아직 실행 기록이 없습니다.</pre></details></section>
+<section class="work-section" id="audit-section" aria-labelledby="audit-title">
+<h2 id="audit-title" data-i18n="graph.auditTitle">진단 기록</h2>
+<p id="audit-help" data-i18n="graph.auditHelp">개발자가 문제를 이어서 고칠 수 있도록 진단 기록을 복사하거나 저장합니다. 문서를 바꾸지 않습니다. 네이티브 쓰기를 보내지 않습니다. 페어링을 바꾸지 않습니다.</p>
+<div class="actions">
+<button id="audit-copy" data-i18n="graph.auditCopy" type="button">진단 기록 복사</button>
+<button id="audit-download-md" data-i18n="graph.auditMarkdown" type="button">마크다운 저장</button>
+<button id="audit-download-json" data-i18n="graph.download" type="button">JSON 저장</button>
+</div>
+<textarea id="audit-text" data-i18n-aria="graph.auditText" readonly aria-label="진단 기록 본문"></textarea>
+</section>
+</main>
+<script id="graph-panel-config" type="application/json">__GRAPH_PANEL_CONFIG__</script>
+<script>
+(() => {
+  const config = JSON.parse(document.getElementById('graph-panel-config').textContent);
+  const byId = id => document.getElementById(id);
+  const t = (key, params) => FlowUI.t('graph.' + key, params);
+  const discovery = config.mode === 'discovery';
+  let busy = false, evidence = null, operation = null, lastStatus = null, hasResult = false, latestHasReadback = false;
+  const chosen = new Set((config.changes || []).map((change, index) => String(change.identity || change.name || change.key || index)));
+  function graphSelection(changes, selected) {
+    const list = Array.isArray(changes) ? changes : [];
+    const allow = selected == null ? null : new Set(selected);
+    const rows = list.map((change, index) => {
+      const identity = String((change && (change.identity || change.name || change.key)) || index);
+      const targets = change && Array.isArray(change.targets) && change.targets.length
+        ? change.targets.filter((item) => typeof item === 'string')
+        : [String((change && (change.name || change.key)) || identity)];
+      return {identity, targets, selected: allow == null || allow.has(identity)};
+    });
+    return {rows, count: rows.filter((row) => row.selected).length, identities: rows.map((row) => row.identity)};
+  }
+  function applyBlocked() {
+    return Array.isArray(config.changes) && config.changes.length > 0 && graphSelection(config.changes, [...chosen]).count === 0;
+  }
+  const setText = (id, value) => {byId(id).textContent = value;};
+  const status = (state, titleKey, bodyKey, params = {}) => {lastStatus = [state,titleKey,bodyKey,params]; const title = t(titleKey,params), body = bodyKey ? t(bodyKey,params) : ''; FlowPanel.status({region:'status',title:'status-title',body:'status-body',state,titleText:title,bodyText:body});};
+  const append = (parent, tag, value) => {const element = document.createElement(tag); element.textContent = value; parent.appendChild(element); return element;};
+  const entry = (label, value) => {append(byId('scope'), 'dt', label); append(byId('scope'), 'dd', value);};
+  const setBusy = value => {
+    busy = value;
+    for (const id of ['read', 'summary-read', 'review', 'cancel']) byId(id).disabled = value;
+    byId('apply').disabled = value || applyBlocked();
+    byId('status').setAttribute('aria-busy', String(value));
+  };
+  function render() {
+    FlowUI.apply();
+    setText('context', t(discovery ? 'baseline' : 'context'));
+    setText('title', t(discovery ? 'readTitle' : 'title'));
+    setText('description', t(discovery ? 'readDescription' : 'description'));
+    setText('scope-summary', t('pages',{count:config.pages.length}) + (discovery ? ' · ' + t('readOnly') : ''));
+    byId('scope').replaceChildren(); byId('stats').replaceChildren(); byId('impact').replaceChildren();
+    entry(t('file'),config.file_key);entry(t('page'),config.page_id);entry(t('allowed'),config.pages.join(', '));
+    if(config.collection_id)entry(t('collection'),config.collection_id);
+    if(config.graph_sha256)entry(t('hash'),config.graph_sha256);
+    setText('read',t('read'));setText('action-help',t('readOnly'));
+    byId('summary-read').hidden = !discovery;
+    byId('summary-boundary').hidden = !discovery;
+    setText('summary-boundary', t('summaryBoundary', {page: config.page_id}));
+    if(!discovery) {
+      entry(t('mains'),config.main_ids.join(', '));entry(t('instances'),config.instance_ids.join(', '));
+      for(const [key,value] of [['tokens',config.stats.tokens],['mains',config.stats.mains],['instances',config.stats.instances]]) {
+        const item=append(byId('stats'),'div','');item.className='graph-stat';append(item,'span',t(key));append(item,'strong',t('count',{count:value}));
+      }
+      if(config.stats.bindings)entry(t('bindings'),t('count',{count:config.stats.bindings}));
+      setText('impact-summary',t('impact',config.stats));
+      for(const component of config.components) append(byId('impact'),'li',component.id+': '+component.fields.map(field=>t('field.'+field) === 'graph.field.'+field ? field : t('field.'+field)).join(', ')+' · '+t('component',component));
+      for(const [index, change] of config.changes.entries()) {
+        const card=append(byId('impact'),'li','');card.className='change-card';append(card,'strong',change.name);
+        const pair=append(card,'div','');pair.className='value-pair';
+        for(const side of ['before','after']) {
+          const cell=append(pair,'div','');cell.className='value-cell';append(cell,'span',t(side)).className='value-label';
+          let value;try{value=JSON.parse(change[side]);}catch(_){value=change[side];}
+          const color = typeof value === 'string' && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(value) ? value : value && typeof value==='object' && ['r','g','b'].every(k=>Number.isFinite(value[k])&&value[k]>=0&&value[k]<=1) ? 'rgba('+['r','g','b'].map(k=>Math.round(value[k]*255)).join(',')+','+(Number.isFinite(value.a)?Math.max(0,Math.min(1,value.a)):1)+')' : null;
+          if(color){const swatch=append(cell,'span','');swatch.className='swatch';swatch.style.backgroundColor=color;swatch.setAttribute('role','img');swatch.setAttribute('aria-label',t(side)+': '+change[side]);}
+          else if(typeof value==='number'&&value>0&&/font|type|size/i.test(change.name)&&!/space|padding|gap/i.test(change.name)){const sample=append(cell,'span','Aa');sample.className='type-sample';sample.style.fontSize=Math.min(48,value)+'px';sample.setAttribute('aria-hidden','true');}
+          else if(typeof value==='number'&&value>=0&&/space|padding|gap/i.test(change.name)){const bar=append(cell,'span','');bar.className='measure';bar.style.width=Math.min(96,value)+'px';bar.setAttribute('aria-label',t('scale'));}
+          append(cell,'code',change[side]);
+        }
+        const identity = String(change.identity || change.name || change.key || index);
+        const box = document.createElement('input'); box.type = 'checkbox'; box.checked = chosen.has(identity);
+        box.setAttribute('aria-label', change.name + ' · ' + graphSelection([change], null).rows[0].targets.join(', '));
+        box.onchange = () => { if (busy) return; const selected = !chosen.has(identity); for (const row of config.changes) { if ((change.group && row.group === change.group) || row.identity === identity) { if (selected) chosen.add(row.identity); else chosen.delete(row.identity); } } render(); };
+        const targets = document.createElement('span'); targets.className = 'graph-selection-targets';
+        targets.textContent = t('selectionTargets', {targets: graphSelection([change], null).rows[0].targets.join(', ')});
+        const label = document.createElement('label'); label.appendChild(box); label.appendChild(targets); card.appendChild(label);
+      }
+      setText('selection-count', t('selectionCount', {count: graphSelection(config.changes, [...chosen]).count}));
+      if (!busy) byId('apply').disabled = applyBlocked();
+      byId('select-all').onclick = () => {
+        if (busy) return;
+        chosen.clear();
+        for (const identity of graphSelection(config.changes, null).identities) chosen.add(identity);
+        render();
+      };
+    } else {byId('stats').hidden=true;byId('review').hidden=true;byId('read').className='primary';byId('action-help').hidden=true;}
+    if(!hasResult)setText('report',t('noHistory'));
+    if(evidence)setText('download',t('downloadAgain'));
+    if(hasResult)setText('evidence-help',t(latestHasReadback?'evidenceCurrent':'evidencePrevious'));
+    renderSummary();
+    if(lastStatus)status(...lastStatus);
+  }
+  function renderSummary() {
+    const container = byId('native-summary');
+    container.replaceChildren();
+    const summary = evidence?.schema === 'draftmaru-native-read-summary-v1' && evidence.coverage?.profile === 'summary' && evidence.coverage.complete === false;
+    container.hidden = !summary;
+    if (!summary) return;
+    append(container, 'p', t('summaryBoundary', {page: evidence.pageId}));
+    const list = append(container, 'ul', '');
+    for (const row of evidence.nodes || []) append(list, 'li', row.id + ' · ' + evidence.coverage.fields.map(field => field + ' ' + row[field]).join(' · '));
+    append(container, 'pre', JSON.stringify(evidence.coverage, null, 2));
+  }
+  render();window.addEventListener('flow:locale',render);
+  const download = () => {
+    if (!evidence) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], {type: 'application/json'}));
+    const link = document.createElement('a'); link.href = url; link.download = evidence.schema === 'draftmaru-native-read-summary-v1' ? 'graph-native-summary.json' : discovery ? 'graph-native-discovery.json' : 'graph-token-readback.json';
+    document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const start = type => {
+    if (busy || (type === 'native-summary' && !discovery) || (type === 'apply' && (discovery || applyBlocked()))) return;
+    operation = type; setBusy(true); byId('confirmation').hidden = true; byId('review').setAttribute('aria-expanded', 'false');
+    status('busy', type === 'apply' ? 'busyApply' : 'busyRead', 'busyHelp');
+    const message = {type, session: config.session};
+    if (type === 'apply' && config.selection_manifest?.changes.length) Object.assign(message, {protocol: 2, plan_sha256: config.selection_manifest.plan_sha256, selected_ids: [...chosen]});
+    parent.postMessage({pluginMessage: message}, '*');
+  };
+  byId('read').onclick = () => start('read');
+  byId('summary-read').onclick = () => start('native-summary');
+  byId('review').onclick = () => {if (!busy && !discovery) {byId('confirmation').hidden = false; byId('review').setAttribute('aria-expanded', 'true'); byId('apply').focus();}};
+  byId('cancel').onclick = () => {byId('confirmation').hidden = true; byId('review').setAttribute('aria-expanded', 'false'); byId('review').focus();};
+  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!busy&&!byId('confirmation').hidden){event.preventDefault();byId('cancel').click();}});
+  byId('apply').onclick = () => {if (!discovery && !byId('confirmation').hidden) start('apply');};
+  byId('download').onclick = download;
+  window.onmessage = event => {
+    const message = event.data?.pluginMessage;
+    if (!message || typeof message !== 'object' || message.session !== config.session) return;
+    if (message.state === 'busy') {setBusy(true); return;}
+    if (!message.readback && !message.error) return;
+    setBusy(false); byId('evidence-section').hidden = false;
+    if (message.readback) {evidence = message.readback; byId('download').disabled = false; setText('download', t('downloadAgain'));}
+    const failure = message.error || message.readback?.error || (message.readback?.status ? `실행 상태: ${message.readback.status}` : null);
+    const conflicts = message.readback?.rollback_conflicts || message.rollback_conflicts || [];
+    if (failure) {
+      status('error',conflicts.length?'conflict':message.readback?.status==='rolled-back'?'rolledBack':'failed',conflicts.length?'conflictHelp':'failedHelp',{count:conflicts.length});
+    } else if(discovery && evidence.schema === 'draftmaru-native-read-summary-v1')status('success','summaryRead','summaryBoundary',{page: evidence.pageId});
+    else if(discovery)status('success','readDone','readCounts',{nodes:evidence.nodes?.length||0,variables:evidence.variables?.length||0});
+    else status('success',operation==='apply'?'applied':'readDone',evidence.migration_pending?'pending':operation==='apply'?'appliedHelp':'readSaved');
+    renderSummary();
+    hasResult=true;latestHasReadback=!!message.readback;
+    setText('report', JSON.stringify({operation: message.operation || operation, status: message.readback?.status || (failure ? 'error' : 'success'), error: failure, rollback_conflicts: conflicts, file_key: message.readback?.file_key || message.readback?.fileKey, page_id: message.readback?.page_id || message.readback?.pageId}, null, 2));
+    setText('evidence-help', t(message.readback ? 'evidenceCurrent' : 'evidencePrevious'));
+    if (message.readback) download();
+    byId('status').focus();
+  };
+})();
+</script>
+<script id="audit-log-module">
+/* Read-only diagnostic record for a developer or agent. Nothing here writes a document. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.FlowAuditLog = api;
+})(typeof globalThis === 'undefined' ? this : globalThis, function () {
+  const SCHEMA = 'draftmaru-audit-log-v1';
+  const SECRET_QUERY = /([?&](?:access_token|refresh_token|id_token|sync_token|local_sync_token|chat_token|token|api_key|apikey|key|secret|password|capability|bearer|auth)=)[^&#\s"'<>]*/gi;
+  const HOME_PATH = /(?:\/Users\/[^/\s"'<>]+|\/home\/[^/\s"'<>]+|[A-Za-z]:\\Users\\[^\\/\s"'<>]+)/g;
+
+  function redactText(value) {
+    return String(value)
+      .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s"'<>]+@/gi, '$1')
+      .replace(HOME_PATH, '[home]')
+      .replace(SECRET_QUERY, '$1[redacted]')
+      .replace(/Bearer\s+[A-Za-z0-9._~+/=-]{6,}/g, 'Bearer [redacted]');
+  }
+
+  function asObject(value) {
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  }
+
+  function textOrNull(value) {
+    return typeof value === 'string' && value ? redactText(value) : null;
+  }
+
+  function pairingView(value) {
+    const source = asObject(value);
+    const state = textOrNull(source.state || source.status);
+    const freshness = textOrNull(source.freshness);
+    return {state: state, freshness: freshness, observed: Boolean(state || freshness)};
+  }
+
+  function lifecycleView(value) {
+    if (!Array.isArray(value)) return {events: [], observed: false};
+    return {
+      observed: true,
+      events: value.filter((event) => event && typeof event === 'object').map((event) => ({
+        phase: textOrNull(event.phase) || 'unknown',
+        status: textOrNull(event.status) || 'unknown',
+        error: event.error == null || event.error === '' ? null : redactText(event.error),
+        time: textOrNull(event.time),
+      })),
+    };
+  }
+
+  function uncertaintyView(value, events) {
+    const reasons = [];
+    let observed = false;
+    let blocked = null;
+    const source = asObject(value);
+    if (typeof source.blocked_write === 'boolean') {
+      observed = true;
+      blocked = source.blocked_write;
+      if (Array.isArray(source.reasons)) {
+        for (const reason of source.reasons) {
+          const text = redactText(reason);
+          if (text && !reasons.includes(text)) reasons.push(text);
+        }
+      }
+    }
+    for (const event of events) {
+      if (event.error && (event.status === 'blocked' || event.phase === 'uncertain')) {
+        if (!reasons.includes(event.error)) reasons.push(event.error);
+        if (blocked == null) blocked = true;
+        observed = true;
+      }
+    }
+    return {blocked_write: blocked, reasons: reasons, observed: observed};
+  }
+
+  function rowsView(value, mapRow) {
+    if (!Array.isArray(value)) return {rows: [], observed: false};
+    return {rows: value.filter((row) => row && typeof row === 'object').map(mapRow), observed: true};
+  }
+
+  function nativeCoverage(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const coverage = value.coverage && typeof value.coverage === 'object' ? value.coverage : null;
+    const nodes = Array.isArray(value.nodes) ? value.nodes : [];
+    if (!coverage && !nodes.length) return null;
+    const nodeIds = [];
+    const addId = (id) => {
+      if (typeof id === 'string' && id && !nodeIds.includes(id)) nodeIds.push(id);
+    };
+    const listed = coverage && (coverage.nodeIds || coverage.node_ids);
+    if (Array.isArray(listed)) listed.forEach(addId);
+    nodes.forEach((node) => addId(node && node.id));
+    const fields = [];
+    const addField = (field) => {
+      if (typeof field === 'string' && field && field !== 'id' && !fields.includes(field)) fields.push(redactText(field));
+    };
+    if (coverage && Array.isArray(coverage.fields) && coverage.fields.length) coverage.fields.forEach(addField);
+    else nodes.forEach((node) => node && typeof node === 'object' && Object.keys(node).forEach(addField));
+    const omittedSource = coverage && Array.isArray(coverage.omitted) ? coverage.omitted : (Array.isArray(value.omitted) ? value.omitted : []);
+    const omitted = omittedSource.map((item) => redactText(item));
+    const profile = coverage && typeof coverage.profile === 'string' && coverage.profile
+      ? coverage.profile
+      : (value.schema === 'draftmaru-native-read-summary-v1' ? 'summary' : 'full');
+    const complete = coverage && typeof coverage.complete === 'boolean' ? coverage.complete : profile !== 'summary';
+    return {profile: profile, node_ids: nodeIds, fields: fields, omitted: omitted, complete: complete};
+  }
+
+  function buildAuditRecord(input) {
+    const source = asObject(input);
+    const pairing = pairingView(source.pairing);
+    const lifecycle = lifecycleView(source.lifecycle);
+    const uncertainty = uncertaintyView(source.uncertainty, lifecycle.events);
+    const summary = rowsView(source.input_summary, (row) => ({
+      ref: textOrNull(row.ref || row.path) || '',
+      kind: textOrNull(row.kind) || 'file',
+      status: textOrNull(row.status) || '',
+      source: textOrNull(row.source) || '',
+    }));
+    const dependencies = rowsView(source.dependency_freshness, (row) => ({
+      label: textOrNull(row.label || row.path || row.ref) || '',
+      freshness: textOrNull(row.freshness || row.state) || '',
+    }));
+    const native = nativeCoverage(source.native_read);
+    const page = asObject(source.page);
+    const record = {
+      schema: SCHEMA,
+      plugin_version: textOrNull(source.plugin_version),
+      file_key: textOrNull(source.file_key),
+      page: {id: textOrNull(source.page_id) || textOrNull(page.id), name: textOrNull(source.page_name) || textOrNull(page.name)},
+      task_key: textOrNull(source.task_key),
+      revision: textOrNull(source.revision),
+      operation_id: textOrNull(source.operation_id),
+      pairing: {state: pairing.state, freshness: pairing.freshness},
+      runtime_freshness: textOrNull(source.runtime_freshness),
+      lifecycle: lifecycle.events,
+      uncertainty: {blocked_write: uncertainty.blocked_write, reasons: uncertainty.reasons},
+      input_summary: summary.rows,
+      dependency_freshness: dependencies.rows,
+      native_read: native,
+      unobserved: [],
+    };
+    const gaps = [
+      ['plugin-version', record.plugin_version, '플러그인 버전이 이 내보내기에 없다.'],
+      ['file-key', record.file_key, '파일 키가 이 내보내기에 없다.'],
+      ['page-id', record.page.id, '페이지 ID가 이 내보내기에 없다.'],
+      ['page-name', record.page.name, '페이지 이름이 이 내보내기에 없다.'],
+      ['task-key', record.task_key, '작업 키가 이 내보내기에 없다.'],
+      ['revision', record.revision, '리비전이 이 내보내기에 없다.'],
+      ['operation-id', record.operation_id, '작업 식별자가 이 내보내기에 없다.'],
+      ['pairing', pairing.observed, '페어링 상태가 이 내보내기에 없다.'],
+      ['runtime-freshness', record.runtime_freshness, '런타임 신선도가 이 내보내기에 없다.'],
+      ['lifecycle', lifecycle.observed, '실행 단계가 이 내보내기에 없다.'],
+      ['blocked-write', uncertainty.observed, '불확실 쓰기 차단 이유가 이 내보내기에 없다.'],
+      ['input-summary', summary.observed, '입력 요약 행이 이 내보내기에 없다.'],
+      ['dependency-freshness', dependencies.observed, '의존성 신선도 표시가 이 내보내기에 없다.'],
+      ['native-read', native, '요약 또는 전체 네이티브 읽기가 이 내보내기에 없다.'],
+    ];
+    for (const [check, present, reason] of gaps) {
+      if (!present) record.unobserved.push({check: check, reason: reason});
+    }
+    record.unobserved.push({check: 'live-figma-panel', reason: '이 내보내기를 만드는 동안 실제 Figma 패널은 관찰하지 않았다.'});
+    return record;
+  }
+
+  function renderMarkdown(record, json, translate) {
+    const localized = (key, fallback) => {
+      const text = translate?.(key);
+      return text && text !== key ? text : fallback;
+    };
+    const copy = (key, fallback) => localized('graph.auditReport.' + key, fallback);
+    const none = copy('none', '없음');
+    const show = value => value == null || value === '' ? none : String(value);
+    const yesNo = value => value ? copy('yes', '예') : copy('no', '아니오');
+    const code = (prefix, value) => value ? localized(prefix + value, value) : value;
+    const freshness = value => show(code('graph.auditReport.freshness.', value));
+    function phase(value) {
+      if (value === 'native-summary') return localized('graph.summaryRead', value);
+      if (value === 'result') return localized('workspace.journalPhase.result-received', value);
+      return localized('workspace.journalPhase.' + value, code('workspace.op.', value));
+    }
+    const lines = [
+      '# ' + copy('title', 'Draftmaru 진단 기록'),
+      '',
+      copy('intro', '이 기록은 문서를 바꾸지 않는 읽기 전용 내보내기입니다. 같은 사실은 아래 JSON에 있습니다.'),
+      '',
+      '- ' + copy('schema', '스키마') + ': ' + record.schema,
+      '- ' + copy('version', '플러그인 버전') + ': ' + show(record.plugin_version),
+      '- ' + copy('file', '파일 키') + ': ' + show(record.file_key),
+      '- ' + copy('page', '페이지 ID') + ': ' + show(record.page.id),
+      '- ' + copy('pageName', '페이지 이름') + ': ' + show(record.page.name),
+      '- ' + copy('task', '작업 키') + ': ' + show(record.task_key),
+      '- ' + copy('revision', '리비전') + ': ' + show(record.revision),
+      '- ' + copy('operation', '작업 식별자') + ': ' + show(record.operation_id),
+      '',
+      '## ' + copy('pairingHeading', '페어링과 신선도'),
+      '',
+      '- ' + copy('pairing', '페어링') + ': ' + show(code('graph.auditReport.pairingState.', record.pairing.state)),
+      '- ' + copy('pairingFreshness', '페어링 신선도') + ': ' + freshness(record.pairing.freshness),
+      '- ' + copy('runtimeFreshness', '런타임 신선도') + ': ' + freshness(record.runtime_freshness),
+      '',
+      '## ' + copy('lifecycle', '실행 단계'),
+      '',
+    ];
+    if (!record.lifecycle.length) lines.push(copy('noLifecycle', '기록된 단계가 없습니다.'));
+    for (const event of record.lifecycle) {
+      lines.push('- ' + phase(event.phase) + ' · ' + code('graph.auditReport.status.', event.status) + ' · ' + show(event.time));
+      lines.push('  ' + copy('error', '오류') + ': ' + show(event.error));
+    }
+    lines.push('', '## ' + copy('uncertain', '불확실 쓰기'), '', '- ' + copy('blockedWrite', '쓰기 차단') + ': ' + (record.uncertainty.blocked_write == null ? copy('unknown', '알 수 없음') : yesNo(record.uncertainty.blocked_write)));
+    if (!record.uncertainty.reasons.length) lines.push('- ' + copy('reason', '이유') + ': ' + none);
+    for (const reason of record.uncertainty.reasons) lines.push('- ' + copy('reason', '이유') + ': ' + code('graph.auditReport.reason.', reason));
+    lines.push('', '## ' + copy('input', '입력 요약'), '');
+    if (!record.input_summary.length) lines.push(copy('noInput', '요약 행이 없습니다.'));
+    for (const row of record.input_summary) lines.push('- ' + row.ref + ' · ' + code('workspace.assetKind.', row.kind) + ' · ' + code('workspace.assetStatus.', row.status) + ' · ' + row.source);
+    lines.push('', '## ' + copy('dependency', '의존성 신선도'), '');
+    if (!record.dependency_freshness.length) lines.push(copy('noDependency', '표시할 의존성이 없습니다.'));
+    for (const row of record.dependency_freshness) lines.push('- ' + row.label + ': ' + code('workspace.dependencyState.', row.freshness));
+    lines.push('', '## ' + copy('native', '네이티브 읽기 범위'), '');
+    if (!record.native_read) lines.push(copy('noNative', '요약 또는 전체 읽기가 이 내보내기에 없습니다.'));
+    else {
+      const read = record.native_read;
+      lines.push('- ' + copy('profile', '프로파일') + ': ' + code('graph.auditReport.profile.', read.profile));
+      lines.push('- ' + copy('complete', '완료') + ': ' + yesNo(read.complete));
+      lines.push('- ' + copy('nodes', '노드') + ': ' + (read.node_ids.join(', ') || none));
+      lines.push('- ' + copy('fields', '필드') + ': ' + (read.fields.map(field => code('graph.field.', field)).join(', ') || none));
+      lines.push('- ' + copy('omitted', '빠뜨린 닫힘') + ': ' + (read.omitted.map(field => code('graph.auditReport.omitted.', field)).join(', ') || none));
+    }
+    lines.push('', '## ' + copy('unobserved', '관찰하지 않은 검사'), '');
+    for (const item of record.unobserved) lines.push('- ' + item.check + ': ' + copy('gap.' + item.check, item.reason));
+    lines.push('', '## ' + copy('json', '같은 사실의 JSON'), '', '```json', json, '```', '');
+    return lines.join('\n');
+  }
+
+  function renderAuditExport(input, translate) {
+    const record = buildAuditRecord(input);
+    const json = JSON.stringify(record, null, 2);
+    const markdown = renderMarkdown(record, json, translate);
+    return {schema: SCHEMA, record: record, json: json, markdown: markdown, text: markdown};
+  }
+
+  return {SCHEMA: SCHEMA, buildAuditRecord: buildAuditRecord, renderAuditExport: renderAuditExport};
+});
+</script>
+<script id="audit-export-bind">
+function bindAuditExport() {
+  const config = JSON.parse(document.getElementById('graph-panel-config').textContent);
+  const output = document.getElementById('audit-text');
+  const seen = {events: [], native_read: null};
+  function payload() {
+    return {
+      plugin_version: config.plugin_version,
+      file_key: config.file_key,
+      page_id: config.page_id,
+      page_name: config.page_name || null,
+      task_key: config.task_key || null,
+      revision: config.revision || null,
+      operation_id: config.operation_id || null,
+      pairing: config.pairing || null,
+      runtime_freshness: config.runtime_freshness || null,
+      lifecycle: seen.events.length ? seen.events : null,
+      uncertainty: config.uncertainty || null,
+      input_summary: config.input_summary || null,
+      dependency_freshness: config.dependency_freshness || null,
+      native_read: seen.native_read,
+    };
+  }
+  function paint() {
+    const view = FlowAuditLog.renderAuditExport(payload(), window.FlowUI?.t);
+    output.value = view.text;
+    return view;
+  }
+  function save(name, body, type) {
+    const url = URL.createObjectURL(new Blob([body], {type: type}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  document.getElementById('audit-copy').onclick = function () {
+    const view = paint();
+    output.focus();
+    output.select();
+    try { document.execCommand('copy'); } catch (error) { return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(view.text);
+  };
+  document.getElementById('audit-download-md').onclick = function () {
+    const view = paint();
+    save('draftmaru-audit.md', view.markdown, 'text/markdown');
+  };
+  document.getElementById('audit-download-json').onclick = function () {
+    const view = paint();
+    save('draftmaru-audit.json', view.json, 'application/json');
+  };
+  window.addEventListener('message', function (event) {
+    const message = event.data && event.data.pluginMessage;
+    if (!message || typeof message !== 'object' || message.session !== config.session) return;
+    if (message.readback) seen.native_read = message.readback;
+    const failure = message.error || (message.readback && message.readback.error) || null;
+    if (message.operation || failure || message.readback) {
+      seen.events.push({
+        phase: message.operation || 'result',
+        status: failure ? 'error' : ((message.readback && message.readback.status) || 'observed'),
+        error: failure,
+        time: null,
+      });
+    }
+    paint();
+  });
+  window.addEventListener('flow:locale', paint);
+  paint();
+}
+bindAuditExport();
+</script>
+</body>
+</html>

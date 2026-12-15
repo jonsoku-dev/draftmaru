@@ -1,0 +1,43 @@
+html, body { margin: 0; min-height: 100%; overflow-x: hidden; }
+body { font: 14px/1.45 Arial, sans-serif; color: #182638; background: #edf1f5; }
+button, input, textarea, select { font: inherit; }
+h1, h2, p, button, td, th, label, a { overflow-wrap: anywhere; }
+#app { --layout-gap: 12px; padding: 20px; }
+#app[data-html-spacing]:not([data-html-spacing=""]) { --layout-gap: var(--fixture-space); }
+.app-shell { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px; max-width: 1280px; margin: auto; }
+nav { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px; background: #fff; border: 1px solid #d8e0e8; border-radius: 10px; height: fit-content; }
+nav a { padding: 8px 10px; color: #415267; text-decoration: none; border-radius: 6px; }
+nav a.current, nav a:hover { color: #102d4c; background: #d8e0e8; font-weight: 700; }
+.page { display: grid; align-content: start; gap: var(--layout-gap); min-width: 0; }
+h1 { font-size: clamp(24px, 3vw, 32px); line-height: 1.2; margin: 0; }
+.toolbar, .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.toolbar label { font-size: 13px; font-weight: 700; }
+input, textarea { box-sizing: border-box; max-width: 100%; padding: 9px 10px; border: 1px solid #bbc8d5; border-radius: 6px; background: white; }
+textarea { min-height: 8rem; width: min(100%, 42rem); }
+table { width: 100%; border-collapse: collapse; background: white; border: 1px solid #d8e0e8; border-radius: 8px; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #e5eaf0; }
+th { color: #52657a; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+button { width: fit-content; max-width: 100%; padding: 9px 13px; color: white; background: #234766; border: 0; border-radius: 6px; cursor: pointer; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.notice, .return-path, .meta { color: #52657a; font-size: 13px; margin: 0; }
+.notice.error { color: #9f302a; }
+.card, .board-column, .dialog, .prose { padding: 16px; background: white; border: 1px solid #d8e0e8; border-radius: 8px; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.board-column h2 { margin-top: 0; font-size: 15px; }
+#app[data-url-principle="atlas-check-answers"] #prose { border-left: 4px solid #35648e; }
+:root[data-design-system="enabled"] .page { --layout-gap: var(--fixture-space, var(--space-gap, 8px)); }
+:root[data-design-system="enabled"] button { background: var(--color-brand); color: var(--color-on-brand); border-radius: var(--space-round); }
+@media (max-width: 700px) {
+  #app { padding: 12px; }
+  .app-shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  nav { flex-direction: row; overflow-x: auto; white-space: nowrap; }
+  .board { grid-template-columns: 1fr; }
+  table, thead, tbody, tr, th, td { display: block; }
+  th { display: none; }
+  td { border-bottom: 0; padding: 3px 10px; }
+}
+
+/* Keep observed pointer targets usable in web and native prototypes. */
+nav a, button { box-sizing: border-box; min-width: 44px; min-height: 36px; }
+nav a { display: inline-flex; align-items: center; }
+@media (max-width: 768px) { nav a, button { min-height: 44px; } }

@@ -1,0 +1,205 @@
+{
+  "schema": "draftmaru-schema-id-registry-v1",
+  "description": "Single source of truth for wire schema IDs shared by more than one file. Python imports tools/schema_ids.py; Figma sandbox/panel JavaScript cannot import it, so each JS copy is listed under mirrors and verified by tools/ssot_scan.py.",
+  "ids": {
+    "assetBatch": {
+      "id": "draftmaru-asset-batch-v1"
+    },
+    "assetReadback": {
+      "id": "draftmaru-asset-readback-v1"
+    },
+    "authoredNativeProduction": {
+      "id": "draftmaru-authored-native-production-v1"
+    },
+    "carouselSummary": {
+      "id": "draftmaru-carousel-summary-v1",
+      "mirrors": [
+        "figma-bridge/workspace_host.js",
+        "panel-ui/src/Workspace.jsx"
+      ]
+    },
+    "componentFamiliesProvision": {
+      "id": "draftmaru-component-families-provision-v1",
+      "mirrors": [
+        "figma-bridge/native_provision.js"
+      ]
+    },
+    "componentField": {
+      "id": "draftmaru-component-field-v1",
+      "mirrors": [
+        "figma-bridge/graph_token_sync.js"
+      ]
+    },
+    "control": {
+      "id": "draftmaru-control-v1"
+    },
+    "designReview": {
+      "id": "draftmaru-design-review-v1"
+    },
+    "exampleReadback": {
+      "id": "draftmaru-example-readback-v1",
+      "mirrors": [
+        "figma-bridge/relay_recipe.js",
+        "figma-bridge/workspace_control.js"
+      ]
+    },
+    "graphNativeDiscovery": {
+      "id": "draftmaru-graph-native-discovery-v1",
+      "mirrors": [
+        "figma-bridge/native_api_probe.js",
+        "figma-bridge/native_edit.js",
+        "figma-bridge/workspace_control.js"
+      ]
+    },
+    "graphReview": {
+      "id": "draftmaru-graph-review-v1",
+      "mirrors": [
+        "figma-bridge/native_edit.js",
+        "figma-bridge/native_graph_review.js"
+      ]
+    },
+    "graphTokenReadback": {
+      "id": "draftmaru-graph-token-readback-v1",
+      "mirrors": [
+        "figma-bridge/graph_token_sync.js",
+        "figma-bridge/workspace_control.js"
+      ]
+    },
+    "majorReview": {
+      "id": "draftmaru-major-review-v1"
+    },
+    "nativeApiProbe": {
+      "id": "draftmaru-native-api-probe-v1",
+      "mirrors": [
+        "figma-bridge/native_api_probe.js"
+      ]
+    },
+    "nativeApiProbeConfig": {
+      "id": "draftmaru-native-api-probe-config-v1",
+      "mirrors": [
+        "figma-bridge/native_api_probe.js"
+      ]
+    },
+    "nativeDirectionReadback": {
+      "id": "draftmaru-native-direction-readback-v1",
+      "mirrors": [
+        "figma-bridge/direction_review.js"
+      ]
+    },
+    "nativeDirectionReview": {
+      "id": "draftmaru-native-direction-review-v1",
+      "mirrors": [
+        "figma-bridge/direction_review.js"
+      ]
+    },
+    "nativeEditPlan": {
+      "id": "draftmaru-native-edit-plan-v1"
+    },
+    "nativeEditReceipt": {
+      "id": "draftmaru-native-edit-receipt-v1",
+      "mirrors": [
+        "figma-bridge/native_edit.js",
+        "figma-bridge/native_provision.js"
+      ]
+    },
+    "nativeGeometryFailure": {
+      "id": "draftmaru-native-geometry-failure-v1",
+      "mirrors": [
+        "figma-bridge/direction_review.js",
+        "panel-ui/src/ReviewPanel.jsx"
+      ]
+    },
+    "nativeHandoff": {
+      "id": "draftmaru-native-handoff-v1"
+    },
+    "nativeReadSummary": {
+      "id": "draftmaru-native-read-summary-v1",
+      "mirrors": [
+        "figma-bridge/audit_log.js",
+        "figma-bridge/code.js",
+        "figma-bridge/native_semantic_read.js",
+        "figma-bridge/workspace_control.js",
+        "panel-ui/src/GraphPanel.jsx",
+        "panel-ui/src/ImportPanel.jsx",
+        "panel-ui/src/nativeSummary.mjs"
+      ]
+    },
+    "nativeRendererSnapshot": {
+      "id": "draftmaru-native-renderer-snapshot-v1"
+    },
+    "observedPanel": {
+      "id": "draftmaru-observed-panel-v1"
+    },
+    "panelContractGraph": {
+      "id": "draftmaru-panel-contract-graph-v1",
+      "mirrors": [
+        "figma-bridge/workspace_host.js",
+        "panel-ui/src/panelContracts.mjs"
+      ]
+    },
+    "pluginApiMemberAudit": {
+      "id": "draftmaru-plugin-api-member-audit-v1"
+    },
+    "readback": {
+      "id": "draftmaru-readback-v1",
+      "mirrors": [
+        "figma-bridge/code.js",
+        "figma-bridge/workspace_control.js"
+      ]
+    },
+    "selectionV2": {
+      "id": "draftmaru-selection-v2"
+    },
+    "selectiveSync": {
+      "id": "draftmaru-selective-sync-v1",
+      "mirrors": [
+        "figma-bridge/graph_token_sync.js"
+      ]
+    },
+    "semanticFamilyContract": {
+      "id": "draftmaru-semantic-family-contract-v1",
+      "mirrors": [
+        "figma-bridge/native_provision.js",
+        "figma-bridge/semantic_components.js"
+      ]
+    },
+    "sourcePins": {
+      "id": "draftmaru-source-pins-v1"
+    },
+    "starterCtaProvision": {
+      "id": "draftmaru-starter-cta-provision-v1",
+      "mirrors": [
+        "figma-bridge/native_provision.js"
+      ]
+    },
+    "viewerResult": {
+      "id": "draftmaru-viewer-result-v1",
+      "mirrors": [
+        "figma-bridge/relay_view.js"
+      ]
+    },
+    "webDesign": {
+      "id": "draftmaru-web-design-v1",
+      "mirrors": [
+        "figma-bridge/web_design.js"
+      ]
+    },
+    "webDesignReceipt": {
+      "id": "draftmaru-web-design-receipt-v1",
+      "mirrors": [
+        "figma-bridge/web_design.js"
+      ]
+    },
+    "webScreenDiscovery": {
+      "id": "draftmaru-web-screen-discovery-v1",
+      "mirrors": [
+        "figma-bridge/native_edit.js",
+        "figma-bridge/workspace_control.js",
+        "figma-bridge/workspace_host.js"
+      ]
+    },
+    "workspaceChat": {
+      "id": "draftmaru-workspace-chat-v1"
+    }
+  }
+}

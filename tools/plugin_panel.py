@@ -1,0 +1,264 @@
+"""Build an offline Figma panel with only its own messages and shared navigation."""
+from collections import namedtuple
+import base64
+import hashlib
+from html import escape
+from panel_artifacts import read_panel_artifact
+from relay_limits import read_limits
+import json
+import re
+from pathlib import Path
+
+BRIDGE = Path(__file__).resolve().parents[1] / 'figma-bridge'
+ROOT = BRIDGE.parent
+VIEW_GRAPH = ROOT / 'library' / 'panel-design' / 'views.json'
+_VIEW_SIGNAL = re.compile(r'data-flow-view=["\']([a-z][a-z0-9-]*)["\']|render_app\(["\']([a-z][a-z0-9-]*)["\']')
+
+
+def load_view_registry(*, root=ROOT, graph_path=None):
+    """Load and validate the route-to-React-source graph used by the panel."""
+    root = Path(root).resolve()
+    graph_path = Path(graph_path) if graph_path is not None else root / 'library/panel-design/views.json'
+    graph_path = graph_path.resolve()
+    try:
+        graph = json.loads(graph_path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f'Panel view graph unavailable: {error}') from error
+    if not isinstance(graph, dict) or graph.get('schema') != 'draftmaru-panel-view-graph-v1' or graph.get('version') != 1:
+        raise ValueError('Unsupported panel view graph')
+    nodes = graph.get('nodes')
+    edges = graph.get('edges')
+    if not isinstance(nodes, list) or not isinstance(edges, list):
+        raise ValueError('Panel view graph requires nodes and edges arrays')
+    by_id = {}
+    for node in nodes:
+        if not isinstance(node, dict) or not isinstance(node.get('id'), str) or not node['id'] or node['id'] in by_id:
+            raise ValueError('Panel view graph contains an invalid or duplicate node ID')
+        by_id[node['id']] = node
+    routes = {}
+    for view in (node for node in nodes if node.get('type') == 'screen'):
+        view_id = view['id']
+        roles = {'registered-home': 'active', 'task': 'active', 'standalone': 'legacy'}
+        if (not re.fullmatch(r'[a-z][a-z0-9-]*', view_id) or view.get('role') not in roles or
+                view.get('lifecycle') != roles[view.get('role')]):
+            raise ValueError(f'Invalid panel view ID or role: {view_id}')
+        locale = view.get('locale')
+        if not isinstance(locale, str) or not locale:
+            raise ValueError(f'Panel view locale required: {view_id}')
+        implementations = [edge for edge in edges if isinstance(edge, dict) and
+                            edge.get('from') == view_id and edge.get('type') == 'implemented by']
+        if len(implementations) != 1:
+            raise ValueError(f'Panel view requires exactly one React implementation edge: {view_id}')
+        implementation = by_id.get(implementations[0].get('to'))
+        if not implementation or implementation.get('type') != 'code' or not isinstance(implementation.get('source'), str):
+            raise ValueError(f'Panel view React implementation is missing: {view_id}')
+        source = (graph_path.parent / implementation['source']).resolve()
+        try:
+            source.relative_to(root / 'panel-ui/src')
+        except ValueError as error:
+            raise ValueError(f'Panel view source must stay under panel-ui/src: {view_id}') from error
+        if source.suffix != '.jsx' or not source.is_file():
+            raise ValueError(f'Panel view React source is missing: {implementation["source"]}')
+        routes[view_id] = {'role': view['role'], 'locale': locale, 'source': source}
+    if not routes:
+        raise ValueError('Panel view graph has no screen routes')
+    homes = [view_id for view_id, route in routes.items() if route['role'] == 'registered-home']
+    if len(homes) != 1:
+        raise ValueError('Panel view graph must define exactly one registered-home route')
+
+    signals = {}
+    for source_path in [*sorted((root / 'figma-bridge').glob('*.html')),
+                        *sorted((root / 'tools').glob('*.py'))]:
+        try:
+            source = source_path.read_text(encoding='utf-8')
+        except OSError:
+            continue
+        for match in _VIEW_SIGNAL.finditer(source):
+            view_id = match.group(1) or match.group(2)
+            signals.setdefault(view_id, source_path.relative_to(root).as_posix())
+    missing = sorted(set(signals) - set(routes))
+    if missing:
+        raise ValueError(f'Panel entrypoint references unregistered view {missing[0]} in {signals[missing[0]]}')
+    return routes
+
+
+VIEW_REGISTRY = load_view_registry()
+VIEWS = frozenset(VIEW_REGISTRY)
+
+
+def registered_home_view(view_registry=None):
+    """Return the single route designated as the registered plugin home."""
+    registry = VIEW_REGISTRY if view_registry is None else view_registry
+    homes = [view_id for view_id, route in registry.items() if route['role'] == 'registered-home']
+    if len(homes) != 1:
+        raise ValueError('Panel view graph must define exactly one registered-home route')
+    return homes[0]
+
+
+PanelLocales = namedtuple('PanelLocales', ('codes', 'catalogs'))
+
+
+def load_locales():
+    """Validate a single render's catalogues, preserving the first entry's language order."""
+    catalogs = {}
+    files = sorted((BRIDGE / 'locales').glob('*.json'))
+    if not files:
+        raise ValueError('Locale catalogues required')
+    found = None
+    for source in files:
+        catalog = json.loads(source.read_text(encoding='utf-8'))
+        if not isinstance(catalog, dict) or not catalog:
+            raise ValueError(f'Empty locale catalogue: {source.name}')
+        catalogs[source.stem] = catalog
+        for key, values in catalog.items():
+            if (not isinstance(values, dict) or not values
+                    or any(not isinstance(code, str) or not code.strip() or not isinstance(text, str) or not text.strip()
+                           for code, text in values.items())):
+                raise ValueError(f'Incomplete panel translation: {key}')
+            if found is None:
+                found = tuple(values)
+                expected = values.keys()
+            elif values.keys() != expected:
+                raise ValueError(f'Locale catalogues disagree: {key}')
+    return PanelLocales(found, catalogs)
+
+
+def supported_locales():
+    return load_locales().codes
+
+
+def panel_messages(view):
+    return _panel_messages(view, load_locales().catalogs)
+
+
+def _panel_messages(view, catalogs):
+    messages = {}
+    workspace_prefixes = ('workspace.nav.',)
+    if view == 'graph':
+        workspace_prefixes += ('workspace.journalPhase.', 'workspace.op.', 'workspace.assetKind.',
+                               'workspace.assetStatus.', 'workspace.dependencyState.')
+    if view == 'relay':
+        workspace_prefixes += ('workspace.profile.plan.', 'workspace.profile.seat.')
+    for group in dict.fromkeys(('common', 'workspace', view)):
+        if group not in catalogs:
+            raise FileNotFoundError(BRIDGE / 'locales' / (group + '.json'))
+        for key, values in catalogs[group].items():
+            if group == 'workspace' and group != view and not (key.startswith(workspace_prefixes) or key == 'workspace.language'):
+                continue
+            if not any('{' in text for text in values.values()):
+                messages[key] = values
+                continue
+            params = [set(re.findall(r'\{(\w+)\}', v)) for v in values.values()]
+            if any(p != params[0] for p in params):
+                raise ValueError(f'Inconsistent translation parameters: {key}')
+            if 'maxNodes' in params[0]:
+                limit = str(read_limits(BRIDGE.parent)['maxNodes'])
+                values = {lang: text.replace('{maxNodes}', limit) for lang, text in values.items()}
+            messages[key] = values
+    return messages
+
+
+def display_name():
+    """Codex interface name. plugin.json is the manifest the runtime already reads for version."""
+    manifest = json.loads((BRIDGE.parent / 'plugin.json').read_text(encoding='utf-8'))
+    name = manifest['extensions']['com.openai']['interface']['displayName']
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError('plugin.json interface.displayName required')
+    return name
+
+
+def standalone_view_css(view, bridge):
+    data = json.loads((bridge / 'standalone-views.json').read_bytes())
+    if data['schema'] != 'draftmaru-standalone-style-v1':
+        raise ValueError('Unsupported standalone view style contract')
+    style = data['views'][view]
+    tokens = {t['id']:t for t in json.loads((bridge.parent / 'library/panel-design/tokens.json').read_bytes())['tokens']}
+    def value(match):
+        kind, name = match.groups()
+        if kind == 'local':
+            return style['values'][name]
+        token = tokens[name]
+        if kind == 'media':
+            if token['kind'] != 'breakpoint' or token['light'] != token['dark']:
+                raise ValueError('Standalone view requires one theme-independent breakpoint')
+            return token['light']
+        return 'var(--' + name + ')'
+    return re.sub(r'\{\{(local|token|media):([a-zA-Z0-9_-]+)\}\}',value,''.join(style['css']))
+
+
+def render_panel(html):
+    marker = '/* DRAFTMARU_PANEL_CSS */'
+    if html.count(marker) != 1:
+        raise ValueError('Figma panel requires exactly one shared stylesheet marker')
+    html = html.replace(marker, read_panel_artifact(BRIDGE.parent, 'shellStyle'))
+    view = re.search(r'<html\b[^>]*\bdata-flow-view=["\']([^"\']+)["\']', html, re.I)
+    if not view:
+        return html
+    if view[1] not in VIEWS:
+        raise ValueError('Unknown Figma panel view')
+    if '/* FLOW_STANDALONE_VIEW */' in html:
+        html = html.replace('/* FLOW_STANDALONE_VIEW */', standalone_view_css(view[1], BRIDGE))
+    if view[1] == 'chat':
+        limits = json.loads((BRIDGE / 'chat-input.json').read_bytes())
+        html = (html.replace('__FLOW_REQUEST_ROWS__',str(limits['message']['rows']))
+                    .replace('__FLOW_REQUEST_MAX__',str(limits['message']['maxCharacters']))
+                    .replace('__FLOW_PREVIEW_ROWS__',str(limits['preview']['legacyRows'])))
+    from panel_components import render_components
+    locales = load_locales()
+    html = render_components(html, view[1], locales=locales)
+    messages = json.dumps(_panel_messages(view[1], locales.catalogs), ensure_ascii=True, separators=(',', ':')).replace('<', r'\u003c')
+    runtime = (BRIDGE / 'panel_i18n.js').read_text(encoding='utf-8').replace('__FLOW_MESSAGES__', messages)
+    runtime += '\n' + (BRIDGE / 'panel_components.js').read_text(encoding='utf-8')
+    if '<script>' not in html:
+        raise ValueError('Figma panel has no script entry')
+    return html.replace('<script>', '<script>\n' + runtime + '\n', 1)
+
+
+def _pet_assets(directory, catalog_bytes):
+    catalog = json.loads(catalog_bytes)
+    if catalog.get('version') != 1:
+        raise ValueError('Unknown pet catalog format')
+    def image(name):
+        if not re.fullmatch('[a-z0-9-]+[.]png', name):
+            raise ValueError('Invalid pet asset name')
+        path = directory / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError('Missing pet asset')
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != catalog['files'][name]:
+            raise ValueError(f'Pet asset does not match catalog: {name}')
+        return 'data:image/png;base64,' + base64.b64encode(raw).decode('ascii')
+    def row(names):
+        return [{'id': name, 'sheets': [image(f'{name}-{kind}.png')
+                 for kind in ('01-face', '02-run', '03-act')]} for name in names]
+    return {'limits': catalog['limits'], 'first': row(catalog['first']), 'second': row(catalog['second']),
+            'backgrounds': {k: image(k + '.png') for k in catalog['backgrounds']},
+            'art': {k: image(k + '.png') for k in ('pets','settings','yarn','x','spark','heart')}}
+
+
+def registered_home_model():
+    directory = ROOT / 'library' / 'panel-design' / 'pets'
+    return {'petRoom': _pet_assets(directory, (directory / 'catalog.json').read_bytes())}
+
+
+def render_app(view, model=None, *, chat_context=False, shared=False, view_registry=None):
+    """Render the interactive workspace with a locally bundled React application."""
+    registry = VIEW_REGISTRY if view_registry is None else view_registry
+    if view not in registry or (chat_context and view != 'chat'):
+        raise ValueError('Unknown Figma app view')
+    def inline_data(value):
+        return json.dumps(value, ensure_ascii=True, allow_nan=False, separators=(',', ':')).replace('<', r'\u003c')
+    messages = panel_messages(registry[view]['locale'])
+    runtime = (BRIDGE / 'panel_i18n.js').read_text(encoding='utf-8').replace('__FLOW_MESSAGES__', inline_data(messages))
+    if shared:
+        script = '/* FLOW_SHARED_REACT_APPLICATION */'
+        css = '/* FLOW_SHARED_PANEL_STYLES */'
+    else:
+        script = read_panel_artifact(BRIDGE.parent, 'script')
+        script = re.sub(r'</script', lambda _match: r'<\/script', script, flags=re.I)
+        css = read_panel_artifact(BRIDGE.parent, 'bundleStyle')
+    data = '/* WORKSPACE_CHAT_CONTEXT */' if chat_context else inline_data(model or {})
+    return (f'<!doctype html><html lang="ko" data-flow-view="{view}"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escape(display_name()) + '</title>'
+            + f'<style>{css}</style></head><body class="panel react-panel"><div id="flow-root"></div>'
+            + f'<script type="application/json" id="flow-model">{data}</script><script>{runtime}\n{script}</script></body></html>')

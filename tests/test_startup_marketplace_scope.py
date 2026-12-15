@@ -1,0 +1,295 @@
+"""A broken marketplace that does not hold Draftmaru must not block the startup check."""
+import json
+import os
+import shutil
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import plugin_startup as startup
+
+NAME = 'draftmaru'
+LIST = ['codex', 'plugin', 'list']
+
+
+def package(root, market, version='1.0.0'):
+    (root / '.codex-plugin').mkdir(parents=True)
+    for path in (root / 'plugin.json', root / '.codex-plugin/plugin.json'):
+        path.write_text(json.dumps({'name': NAME, 'version': version}))
+    catalog = root / '.agents/plugins/marketplace.json'
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text(json.dumps({'name': market, 'plugins': [{'name': NAME, 'source': {'source': 'local', 'path': './'}}]}))
+    return root
+
+
+class Host:
+    """Codex as observed in 0.177.4: one broken marketplace fails every list that loads it."""
+
+    def __init__(self, home):
+        self.home = home
+        self.markets = {}
+        self.broken = set()
+        self.calls = []
+
+    def add(self, market, source_type='local', installed=True):
+        root = package(self.home / 'sources' / market if source_type == 'local'
+                       else self.home / '.tmp/marketplaces' / market, market)
+        source = {'sourceType': source_type, 'source': str(root) if source_type == 'local' else 'https://company.example/market'}
+        self.markets[market] = {'root': str(root), 'source': source, 'installed': installed}
+        return package(self.home / 'plugins/cache' / market / NAME / '1.0.0', market)
+
+    def rows(self, market):
+        entry = self.markets.get(market)
+        if not entry or not entry['installed']:
+            return []
+        # Codex 0.177.4 reports the plugin folder of a local plugin source in each row.
+        path = entry.get('path', entry['root'])
+        return [{'pluginId': NAME + '@' + market, 'name': NAME, 'marketplaceName': market, 'version': '1.0.0',
+                 'installed': True, 'enabled': True, 'marketplaceSource': entry['source'],
+                 **({'source': {'source': 'local', 'path': path}} if path else {})}]
+
+    def __call__(self, args, **_kwargs):
+        self.calls.append(args)
+        failed = subprocess.CompletedProcess(args, 1, b'', b'failed to load marketplace')
+        if args == LIST + ['--json']:
+            value = None if self.broken else {'installed': [row for market in self.markets for row in self.rows(market)]}
+        elif args == ['codex', 'plugin', 'marketplace', 'list', '--json']:
+            value = None if self.broken else {'marketplaces': [
+                {'name': market, 'root': entry['root'], 'marketplaceSource': entry['source']}
+                for market, entry in self.markets.items()]}
+        elif args[:4] == LIST + ['--marketplace'] and args[5:] == ['--json']:
+            value = None if args[4] in self.broken else {'installed': self.rows(args[4]), 'available': []}
+        else:
+            raise AssertionError(f'unexpected host command: {args}')
+        return failed if value is None else subprocess.CompletedProcess(args, 0, json.dumps(value).encode(), b'')
+
+
+class MarketplaceScopeTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve() / 'codex'
+        self.home.mkdir()
+        env = patch.dict(os.environ, {'CODEX_HOME': str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+        self.host = Host(self.home)
+
+    def inventory(self, installed):
+        return startup.HostAdapter(runner=self.host, installed_root=installed).inventory()
+
+    def assert_blocked(self, installed, stage='codex-plugin-list'):
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^offline-auth-or-host-unavailable$') as raised:
+            self.inventory(installed)
+        self.assertEqual(raised.exception.diagnostic['stage'], stage)
+        self.assertEqual(raised.exception.diagnostic['kind'], 'command-failed')
+
+    def test_unrelated_broken_marketplace_does_not_block_a_healthy_install(self):
+        for source_type in ('local', 'git'):
+            with self.subTest(source_type=source_type):
+                market = 'company-' + source_type
+                installed = self.host.add(market, source_type)
+                healthy = self.inventory(installed)
+                self.host.broken = {'unrelated-local'}
+                self.host.calls.clear()
+                try:
+                    scoped = self.inventory(installed)
+                except startup.ExceptionStatus as error:
+                    self.fail(f'an unrelated broken marketplace blocked the startup check: {error}')
+                self.assertEqual(scoped, healthy)
+                self.assertEqual(scoped['marketplace'], market)
+                self.assertEqual(scoped['marketplace_root'], self.host.markets[market]['root'])
+                self.assertIn(LIST + ['--marketplace', market, '--json'], self.host.calls)
+                self.assertFalse(any('unrelated-local' in call for call in self.host.calls))
+                self.host.broken = set()
+                del self.host.markets[market]
+
+    def test_own_broken_marketplace_still_blocks(self):
+        installed = self.host.add('company-local')
+        self.host.broken = {'company-local'}
+        self.assert_blocked(installed)
+
+    def test_missing_own_install_still_blocks(self):
+        installed = self.host.add('company-local', installed=False)
+        self.host.broken = {'unrelated-local'}
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):
+            self.inventory(installed)
+
+    def test_copy_from_another_marketplace_is_still_ambiguous(self):
+        installed = self.host.add('company-local')
+        self.host.add('second-local')
+        self.host.broken = {'unrelated-local'}
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):
+            self.inventory(installed)
+
+    def test_copy_recorded_only_in_host_config_is_still_ambiguous(self):
+        installed = self.host.add('company-local')
+        self.host.markets['remote-catalog'] = {'root': '', 'source': {'sourceType': 'git', 'source': 'https://company.example/remote'},
+                                               'installed': True}
+        (self.home / 'config.toml').write_text('[plugins."draftmaru@remote-catalog"]\nenabled = true\n')
+        self.host.broken = {'unrelated-local'}
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):
+            self.inventory(installed)
+
+    def test_copy_in_a_broken_marketplace_blocks(self):
+        installed = self.host.add('company-local')
+        self.host.add('second-local')
+        self.host.broken = {'second-local'}
+        self.assert_blocked(installed)
+
+    def test_package_outside_the_host_cache_keeps_the_whole_list_failure(self):
+        self.host.add('company-local')
+        self.host.broken = {'unrelated-local'}
+        self.assert_blocked(self.home / 'sources/company-local')
+        self.assertEqual(self.host.calls, [LIST + ['--json']])
+
+
+class RecordedHost(Host):
+    """Codex 0.177.4 as observed: config.toml registers marketplaces and installs, the cache holds
+    the install, a Git snapshot keeps its origin, and each row carries the plugin's local source path."""
+
+    def __init__(self, home):
+        super().__init__(home)
+        self.origins = {}
+
+    def add(self, market, source_type='local', installed=True, root=None, plugin='./', record=True, cache=True):
+        root = root or (self.home / 'sources' / market if source_type == 'local' else self.home / '.tmp/marketplaces' / market)
+        package(root / plugin, market)
+        if plugin != './':
+            (root / plugin / '.agents').rename(root / '.agents')
+        catalog = root / '.agents/plugins/marketplace.json'
+        catalog.write_text(json.dumps({'name': market, 'plugins': [{'name': NAME, 'source': {'source': 'local', 'path': plugin}}]}))
+        origin = str(root) if source_type == 'local' else 'https://git.company.example/' + market + '.git'
+        self.origins[str(root)] = origin
+        self.markets[market] = {'root': str(root), 'source': {'sourceType': source_type, 'source': origin},
+                                'installed': installed, 'record': installed and record, 'path': str((root / plugin).resolve())}
+        self.write_config()
+        if cache:
+            return package(self.home / 'plugins/cache' / market / NAME / '1.0.0', market)
+
+    def write_config(self, extra=''):
+        lines = []
+        for market, entry in self.markets.items():
+            lines += [f'[marketplaces.{market}]', f'source_type = "{entry["source"]["sourceType"]}"',
+                      f'source = "{entry["source"]["source"]}"']
+            if entry['record']:
+                lines += [f'[plugins."{NAME}@{market}"]', 'enabled = true']
+        (self.home / 'config.toml').write_text('\n'.join(lines) + '\n' + extra)
+
+    def __call__(self, args, **kwargs):
+        if args[:1] == ['git']:
+            self.calls.append(args)
+            cwd = str(kwargs.get('cwd'))
+            value = {('config', '--get', 'remote.origin.url'): self.origins.get(cwd),
+                     ('rev-parse', '--show-toplevel'): cwd}.get(tuple(args[1:]))
+            if value is None:
+                return subprocess.CompletedProcess(args, 1, b'', b'')
+            return subprocess.CompletedProcess(args, 0, value.encode() + b'\n', b'')
+        return super().__call__(args, **kwargs)
+
+
+class MarketplaceFactTests(MarketplaceScopeTests):
+    """Every registered marketplace is asked; a broken one is cleared only by the install cache and config."""
+
+    def setUp(self):
+        super().setUp()
+        self.host = RecordedHost(self.home)
+
+    def break_unrelated(self, installs=''):
+        """Register a broken marketplace, as a deleted local source folder leaves it in Codex 0.177.4."""
+        self.host.write_config('[marketplaces.unrelated-local]\nsource_type = "local"\nsource = "/missing"\n' + installs)
+        self.host.broken = {'unrelated-local'}
+
+    def test_copy_that_codex_reports_without_any_install_record_is_ambiguous(self):
+        installed = self.host.add('company-local')
+        self.host.add('second-local', record=False, cache=False)
+        self.break_unrelated()
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):
+            self.inventory(installed)
+        self.assertIn(LIST + ['--marketplace', 'second-local', '--json'], self.host.calls)
+
+    def test_broken_marketplace_that_may_hold_a_copy_is_named_with_a_fix(self):
+        for record, cache in ((True, False), (False, True)):
+            with self.subTest(record=record, cache=cache):
+                shutil.rmtree(self.home)
+                self.home.mkdir()
+                self.host.markets.clear()
+                installed = self.host.add('company-local')
+                self.host.add('second-local', record=record, cache=cache)
+                self.host.broken = {'second-local'}
+                self.assert_blocked(installed)
+                with self.assertRaises(startup.ExceptionStatus) as raised:
+                    self.inventory(installed)
+                self.assertEqual(raised.exception.diagnostic['marketplaces'], ['second-local'])
+                self.assertIn('codex plugin remove draftmaru@second-local', raised.exception.diagnostic['action'])
+
+    def test_registered_broken_marketplace_without_a_copy_is_checked_and_passes(self):
+        installed = self.host.add('company-local')
+        healthy = self.inventory(installed)
+        (self.home / 'plugins/cache/unrelated-local/other-plugin/1.0.0').mkdir(parents=True)
+        self.break_unrelated('[plugins."other-plugin@unrelated-local"]\nenabled = true\n')
+        self.host.calls.clear()
+        self.assertEqual(self.inventory(installed), healthy)
+        self.assertIn(LIST + ['--marketplace', 'unrelated-local', '--json'], self.host.calls)
+
+    def test_git_marketplace_root_comes_from_the_plugin_path_codex_reports(self):
+        snapshot = self.home / 'snapshots/company-git'
+        installed = self.host.add('company-git', 'git', root=snapshot, plugin='./plugins/draftmaru')
+        healthy = self.inventory(installed)
+        self.break_unrelated()
+        scoped = self.inventory(installed)
+        self.assertEqual(scoped, healthy)
+        self.assertEqual(scoped['marketplace_root'], str(snapshot))
+        self.assertFalse(any(call[:1] == ['git'] for call in self.host.calls))
+
+    def test_marketplace_root_without_a_matching_catalog_is_not_used(self):
+        installed = self.host.add('company-git', 'git')
+        self.break_unrelated()
+        catalog = self.home / '.tmp/marketplaces/company-git/.agents/plugins/marketplace.json'
+        catalog.write_text(json.dumps({'name': 'someone-else', 'plugins': [{'name': NAME, 'source': {'source': 'local', 'path': './'}}]}))
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^unknown-source$'):
+            self.inventory(installed)
+
+    def test_snapshot_fallback_needs_a_matching_catalog_and_origin(self):
+        installed = self.host.add('company-git', 'git')
+        self.host.markets['company-git']['path'] = None  # a host row without a local plugin path
+        self.break_unrelated()
+        snapshot = str(self.home / '.tmp/marketplaces/company-git')
+        self.assertEqual(self.inventory(installed)['marketplace_root'], snapshot)
+        self.host.origins[snapshot] = 'https://elsewhere.example/other.git'
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^unknown-source$'):
+            self.inventory(installed)
+
+    def test_copy_left_by_a_removed_marketplace_is_ambiguous(self):
+        """Codex 0.177.4 lists no plugin of a removed marketplace, yet loads the copy its config entry and cache keep."""
+        for whole_list in ('healthy', 'failing'):
+            with self.subTest(whole_list=whole_list):
+                shutil.rmtree(self.home)
+                self.home.mkdir()
+                self.host.markets.clear()
+                installed = self.host.add('company-local')
+                self.host.add('removed-local')
+                self.host.markets['removed-local']['installed'] = False  # no list reports it; config and cache keep it
+                self.host.broken = {'unrelated-local'} if whole_list == 'failing' else set()
+                with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$') as raised:
+                    self.inventory(installed)
+                self.assertEqual(raised.exception.diagnostic['marketplaces'], ['removed-local'])
+                self.assertIn('codex plugin remove draftmaru@removed-local', raised.exception.diagnostic['action'])
+
+    def test_leftover_that_codex_does_not_load_passes(self):
+        """A disabled entry, or an entry or cache folder alone, is a copy Codex 0.177.4 neither lists nor loads."""
+        installed = self.host.add('company-local')
+        healthy = self.inventory(installed)
+        (self.home / 'plugins/cache/cache-only/draftmaru/1.0.0').mkdir(parents=True)
+        (self.home / 'plugins/cache/disabled/draftmaru/1.0.0').mkdir(parents=True)
+        self.host.write_config('[plugins."draftmaru@disabled"]\nenabled = false\n'
+                               '[plugins."draftmaru@config-only"]\nenabled = true\n')
+        self.assertEqual(self.inventory(installed), healthy)
+
+
+if __name__ == '__main__':
+    unittest.main()

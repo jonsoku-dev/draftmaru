@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks a push from the wrong GitHub account and any pushed commit that leaks.
+exec python3 -B tools/publish_guard.py push "$1" "$2"

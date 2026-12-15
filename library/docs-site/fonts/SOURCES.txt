@@ -1,0 +1,26 @@
+LINE Seed Sans KR and LINE Seed JP
+Copyright © LY Corporation
+SIL Open Font License 1.1 (see OFL.txt).
+
+The WOFF2 files are unchanged files from the official archives below.
+
+LINE Seed Sans KR 1.000, 2023.09.06 distribution
+Release and license: https://seed.line.me/index_kr.html
+Archive: https://seed.line.me/src/images/fonts/LINE_Seed_Sans_KR.zip
+Archive SHA-256: bfc3d5f737a47be1d9fc6cc971d8f78c7b6688f327501b522071f306dcdcf3e1
+Archive directory: LINE_SeedKR_2023.09.06/Web/woff2/
+400  LINESeedKR-Rg.woff2  709275188a8ef23040274490cd1fa048a02e9c441a238a4252837258cf8a43df
+700  LINESeedKR-Bd.woff2  57f95a6c2ce2ff6fa84e28f96bc5d29dcf5a7e308c9a25ed9541eacff3edfa56
+The Korean archive has no standalone license file. The copyright notice is
+embedded in the fonts, and the official Korean release page specifies
+SIL Open Font License 1.1 for the fonts.
+
+LINE Seed JP 1.016, v20260828
+Release: https://github.com/line/seed/releases/tag/v20260828
+Archive: https://github.com/line/seed/releases/download/v20260828/seed-v20260828.zip
+Archive SHA-256: 58dee0e2b140c3b3d4769b34059fa7150aee7d3c8326358bd87c0879ef98a5b7
+Archive directory: seed-v20260828/LINESeedJP/fonts/webfonts/
+400  LINESeedJP-Regular.woff2  f091a95d2bdbc7a3a9bab67b70f9ba0582b864b05d29756f8e26fa5b5b4aab55
+700  LINESeedJP-Bold.woff2     d9e9a3c01a7f818e398e9ec8bb57f8525c4be8e18b51ec2e341b4a733adeae20
+OFL.txt is the unmodified license from seed-v20260828/OFL.txt in this archive.
+License SHA-256: 2e877cb9d5c82b6f0e0c5da509eb905ae8e299467da73c32f7b80bb9ce51ab62

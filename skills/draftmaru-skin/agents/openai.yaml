@@ -1,0 +1,7 @@
+interface:
+  display_name: "Draftmaru 배경과 스킨"
+  short_description: "도트 작업실 배경을 만들고 고양이 장식과 함께 ZIP으로 저장합니다"
+  default_prompt: "$draftmaru-skin 내 고양이 작업실의 계절 배경과 머리 장식 스킨을 만들어 줘."
+
+policy:
+  allow_implicit_invocation: false
