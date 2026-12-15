@@ -227,9 +227,9 @@ with patch('urllib.request.urlopen', side_effect=fixture.github):
         return self.cli('release_archive.py', '--repo', str(self.organization), '--ref',
                         'v' + VERSION, '--archive', str(self.distribution), expect=expect)
 
-    def startup_result(self):
+    def startup_result(self, **options):
         self.install_candidate()
-        return startup.require(self.host, figma_access='forbidden')['codex']
+        return startup.require(self.host, figma_access='forbidden', **options)['codex']
 
     def assert_canonical_object_absent(self, repo=None):
         result = self.run_command('git', 'cat-file', '-e', self.canonical_commit + '^{commit}',
@@ -240,12 +240,21 @@ with patch('urllib.request.urlopen', side_effect=fixture.github):
         calls = [json.loads(row).get('argv', []) for row in self.trace.read_text().splitlines()]
         return [call for call in calls if 'fetch' in call]
 
-    def test_no_marker_still_requires_git_ancestry(self):
+    def test_no_marker_requires_git_ancestry_only_when_asked(self):
         self.release_org()
         self.assert_canonical_object_absent()
         self.assertEqual(self.checkout(expect=1)['reason'], 'upstream-ancestry-unverified')
-        self.assertEqual(self.startup_result()['reason'], 'upstream-ancestry-unverified')
+        self.assertEqual(self.startup_result(strict_source=True)['reason'], 'upstream-ancestry-unverified')
         self.assertTrue(any(CANONICAL in call for call in self.git_fetches()))
+        self.assert_canonical_object_absent()
+
+    def test_fork_release_runs_without_canonical_lineage_by_default(self):
+        """A fork on its own history and version is checked against its own tags, never the original's."""
+        self.release_org()
+        codex = self.startup_result()
+        self.assertEqual(codex['status'], 'current', codex)
+        self.assertEqual(codex['upstream'], {'status': 'not-required', 'authority': ORGANIZATION})
+        self.assert_no_canonical_fetch()
         self.assert_canonical_object_absent()
 
     def assert_snapshot_alignment(self):

@@ -944,6 +944,15 @@ def source_unverifiable(error):
             (str(error) == 'offline-auth-or-host-unavailable' and (reachable or (kind == 'executable-missing' and stage.startswith('git-')))))
 
 
+def canonical_source(url):
+    """True only for the original repository; forks, mirrors and private hosts answer for their own releases."""
+    try:
+        return (fork_release_policy.organization_identity(url) ==
+                fork_release_policy.organization_identity(fork_release_policy.CANONICAL_AUTHORITY))
+    except fork_release_policy.PolicyError:
+        return False
+
+
 def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None, source=None, pin=None, strict=False,
            strict_source=False):
     result = {'schema':SCHEMA, 'mode':'ensure' if apply else 'check', 'codex':{},
@@ -997,8 +1006,12 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
         else:
             try:
                 candidate = adapter.candidate(source, inventory)
-                if strict or apply or candidate.get('snapshot_marked'):
+                if candidate.get('snapshot_marked') or ((strict or apply) and (
+                        strict_source or canonical_source(candidate['authority']))):
                     upstream = adapter.verify_upstream(candidate)
+                else:
+                    # Canonical lineage binds the original repository; a fork opts in with --strict-source or a snapshot marker.
+                    upstream = {'status':'not-required', 'authority':candidate['authority']}
             except ExceptionStatus as error:
                 # A ZIP copy, a private network or a host without git cannot reach the release source.
                 if strict_source or not source_unverifiable(error):

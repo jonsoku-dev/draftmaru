@@ -1,6 +1,6 @@
 # Draftmaru
 
-[제품 헌법](CONSTITUTION.md) · [Design 전용 설계서](specs/design-specialization/spec.md)
+[제품 헌법](CONSTITUTION.md) · [원본 저장소 운영 헌법](GOVERNANCE.md) · [Design 전용 설계서](specs/design-specialization/spec.md)
 
 > **1.12.0 이하를 쓰던 분께**: 원본 저장소를 정리하면서 새로 만들어 1.13.0 커밋 하나만 공개합니다. 이전 커밋·태그·Release는 없으므로 기존 클론·포크에서 `git pull`이나 Sync fork로 받을 수 없습니다. 자기 패치를 옮기는 방법은 [1.13.0으로 옮기기](docs/migrating/1.13.md), 버전별 변경은 [변경 기록](CHANGELOG.md)에 있습니다.
 

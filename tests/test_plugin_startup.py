@@ -383,7 +383,10 @@ class StartupTests(unittest.TestCase):
             aligned = startup.require(updated, **check)
             self.assertEqual(aligned['status'], 'ready', aligned)
             self.assertEqual(aligned['codex']['marketplace_target'], 'current')
-            self.assertEqual(aligned['codex']['upstream']['version'], '1.1.0')
+            self.assertEqual(aligned['codex']['upstream'], {'status':'not-required', 'authority':authority})
+            opted_in = startup.require(updated, **check, strict_source=True)
+            self.assertEqual(opted_in['status'], 'ready', opted_in)
+            self.assertEqual(opted_in['codex']['upstream']['version'], '1.1.0')
             copied = self.root / 'extracted-same-version'
             shutil.copytree(result['installedPath'], copied)
             clone = startup.HostAdapter(installed_root=copied)
