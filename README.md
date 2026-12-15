@@ -2,6 +2,8 @@
 
 [제품 헌법](CONSTITUTION.md) · [Design 전용 설계서](specs/design-specialization/spec.md)
 
+> **1.12.0 이하를 쓰던 분께**: 원본 저장소를 정리하면서 새로 만들어 1.13.0 커밋 하나만 공개합니다. 이전 커밋·태그·Release는 없으므로 기존 클론·포크에서 `git pull`이나 Sync fork로 받을 수 없습니다. 자기 패치를 옮기는 방법은 [1.13.0으로 옮기기](docs/migrating/1.13.md), 버전별 변경은 [변경 기록](CHANGELOG.md)에 있습니다.
+
 Figma에는 **Draftmaru 하나**를 등록합니다. 사용자가 대상 Design 파일(여러 탭 동시 실행 지원)에서 플러그인을 실행 세션마다 한 번 직접 열면, Codex가 localhost 명령으로 문맥을 읽고 작업을 준비·실행·검증합니다. 프로필은 자동으로 확인합니다. 대화와 승인, 결과 해석은 Codex에서 합니다. Figma 패널은 현재 파일·페이지·선택과 연결·실행 상태·원인별 진단(`플러그인 ID·포트·세대`)을 보여 주는 수동 뷰어입니다. 공식 Figma MCP는 필요하지 않습니다. [1회 설정·세션 사용·멀티탭 요약](docs/guide.md#quickstart-lifecycle)
 
 일반 Draftmaru 작업은 [필수 시작 검사](docs/guide.md#automatic-startup)를 통과한 뒤 시작합니다. 검사는 원본 저장소의 최신 안정 태그와 출처·설치 파일을 대조합니다. [원본의 로컬 후보 검증](docs/guide.md#canonical-checkout)은 별도 개발 절차입니다. 등록된 작업공간에서 실제 Figma 실행본의 최신 인증 정보도 확인합니다. Figma 연결·조회 권한이 없는 요청이나 확인 실패 상태에서는 문서와 허용된 진단·복구를 사용할 수 있습니다.

@@ -2,20 +2,131 @@
 
 각 항목의 형식은 [변경 기록 형식](CONTRIBUTING.md#changelog-format)을 따릅니다.
 
+1.13.0부터 공개 저장소에는 1.13.0 커밋 하나만 있습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 이전 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.13.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
+
 ## 1.13.0 · 2026-12-15
 
-새 저장소의 첫 버전이며 이전 이력은 공개하지 않습니다. 포크하거나 참고할 공개 원본만 남기고, 원본 유지보수용 장치가 포크·사설 배포를 막지 않도록 정리했습니다.
+원본 저장소를 정리해 새로 만들고 1.13.0 커밋 하나만 공개했습니다. 1.12.0 이하의 이력·태그·PR·Release는 공개하지 않습니다. 1.12.0 대비 제품 동작은 시작 점검 두 가지만 바뀌었고, 나머지는 내부 기록·유지보수 도구를 삭제하고 포크·사설 배포를 막던 장치를 선택 사항으로 바꾼 변경입니다.
 
-- 영향 영역: 시작 점검 · 도구 · 문서 · CI
+- 영향 영역: 저장소 이력 · 시작 점검 · 도구 · CI · 문서 · 예제 앱 자료
 - 변경:
-  - 내부 패치 기록, 릴리스 검토 기록, 로드맵, 날짜가 고정된 실측 문서와 이를 요구하던 도구·CI 잡을 제거했습니다. 제품 동작과 제품 테스트는 그대로입니다.
-  - 등록된 다른 Codex 마켓플레이스가 고장 나 있어도 정상 설치된 Draftmaru의 시작 점검(`check`·`ensure`·`require`)이 차단되지 않습니다. 이때 등록된 마켓플레이스를 하나씩 조회하고, 조회되지 않는 마켓플레이스에 같은 플러그인의 설치 기록이나 설치 폴더가 있으면 그 이름과 해결 명령을 알리며 차단합니다. Draftmaru의 마켓플레이스가 고장 났거나 같은 플러그인이 다른 마켓플레이스에도 설치돼 있으면 이전처럼 차단합니다.
-  - ZIP 사본, `git`이 없는 환경, 사설망·오프라인처럼 릴리스 출처를 확인할 수 없는 설치에서도 `require`가 `ready-unverified-source`로 알리고 진행합니다. Figma 작업 진입도 이 상태를 받아들이고 출처를 확인하지 못했다는 안내를 남깁니다. 출처 확인을 요구하려면 `--strict-source`를 사용합니다. 제거된 마켓플레이스에 남아 Codex가 계속 불러오는 같은 플러그인 사본도 중복 설치로 차단하고 제거 명령을 안내합니다. [필수 시작 검사](docs/guide.md#automatic-startup)
-  - 릴리스 ZIP은 `tools/release_archive.py`로 만듭니다. 매니페스트 버전과 태그를 확인합니다. 정본 계보 검사는 `--verify-lineage`를 주거나 스냅샷 승인 표시가 있을 때만 실행하므로, 포크·사설망·오프라인 배포는 자기 커밋을 그대로 패키징합니다. [버전과 GitHub Release](CONTRIBUTING.md#버전과-github-release)
-  - 공개 전 유출 검사 `tools/publish_guard.py`와 Git 훅(`.githooks/`, 기본 꺼짐)을 추가했습니다. 개인 절대 경로와 토큰은 어디서나 검사합니다. 커밋 이메일, 비공개 용어, 내부 기록 경로, 푸시 계정은 `.github/push-accounts.json`에 등록된 github.com 저장소에서만 검사합니다. [공개 전 유출 검사](CONTRIBUTING.md#publish-guard)
-  - GitHub Actions 워크플로는 `test.yml`, `little-hands.yml`, `fork-release-lineage.yml` 세 개입니다. 생성 워크플로·매니페스트·유지보수 계약·동봉 스킬 검사, 그래프 변이 검사와 릴리스 ZIP 패키징은 `test.yml`의 `other suites`에서 실행합니다.
+  - 저장소 이력: 새 저장소의 첫 커밋은 `1c35cfa923f1e40b83c684b8970d0c5fdbac593c`, 태그는 `v1.13.0`입니다. 이전 커밋과 이어지지 않으므로 기존 클론·포크에서 `git pull`이나 GitHub의 Sync fork로 받을 수 없습니다. [1.13.0으로 옮기기](docs/migrating/1.13.md)
+  - 시작 점검(제품 동작): 등록된 다른 Codex 마켓플레이스가 고장 나 있어도 정상 설치된 Draftmaru의 `check`·`ensure`·`require`가 차단되지 않습니다. 이때 등록된 마켓플레이스를 하나씩 조회하고, 조회되지 않는 마켓플레이스에 같은 플러그인의 설치 기록이나 설치 폴더가 있으면 그 이름과 해결 명령을 알리며 차단합니다. Draftmaru의 마켓플레이스가 고장 났거나 같은 플러그인이 다른 마켓플레이스에도 설치돼 있으면 이전처럼 차단합니다.
+  - 시작 점검(제품 동작): ZIP 사본, `git`이 없는 환경, 사설망·오프라인처럼 릴리스 출처를 확인할 수 없는 설치에서도 `require`가 `ready-unverified-source`로 알리고 진행합니다. `figma_control.py`의 Figma 작업 진입도 이 상태를 받아들이고 출처를 확인하지 못했다는 안내를 표준 오류에 남깁니다. 출처 확인을 요구하려면 `--strict-source`를 사용합니다. 제거된 마켓플레이스에 남아 Codex가 계속 불러오는 같은 플러그인 사본도 중복 설치로 차단하고 제거 명령을 안내합니다. [필수 시작 검사](docs/guide.md#automatic-startup)
+  - 릴리스 도구: 릴리스 ZIP은 새 `tools/release_archive.py`로 만듭니다. 매니페스트 버전과 태그를 확인하고 `draftmaru-plugin/` 접두사로 `git archive`합니다. 정본 계보 검사는 `--verify-lineage`를 주거나 스냅샷 승인 표시가 있을 때만 실행하므로 포크·사설망·오프라인 배포는 자기 커밋을 그대로 패키징합니다. [버전과 GitHub Release](CONTRIBUTING.md#버전과-github-release)
+  - 유출 검사: `tools/publish_guard.py`, `tools/publish-guard-allow.json`, Git 훅 `.githooks/pre-commit`·`.githooks/pre-push`(기본 꺼짐), `.github/push-accounts.json`을 추가했습니다. 개인 절대 경로와 토큰은 어디서나 검사합니다. 커밋 이메일, 비공개 용어, 내부 기록 경로, 푸시 계정은 `.github/push-accounts.json`에 등록된 github.com 저장소에서만 검사하므로 포크·미러·ZIP 사본에서는 건너뜁니다. `tools/test_env.py`는 원본 저장소에서 훅이 꺼져 있을 때만 알림을 출력합니다. [공개 전 유출 검사](CONTRIBUTING.md#publish-guard)
+  - CI: 워크플로는 `test.yml`, `little-hands.yml`, `fork-release-lineage.yml` 세 개입니다. `design-contract.yml`, `patch-knowledge.yml`, `reference-guard.yml`과 그 원본 `library/delivery/*.yml.in`을 삭제했습니다. 생성 워크플로·매니페스트·유지보수 계약·동봉 스킬 검사, 그래프 변이 검사, 유출 검사(알림용)와 릴리스 ZIP 패키징은 `test.yml`의 `other suites`에서 실행합니다. `library/delivery/graph.json`에서 `setup-node-guard`·`guardNodeMajor` 값과 삭제된 워크플로 항목이 빠졌습니다.
+  - 삭제한 내부 기록(제품 동작과 무관): `docs/llm-wiki/`(1,154개 파일), `release/reviews/`(593개), `docs/development-roadmap/`·`docs/next-roadmap/`, `release/authority.json`, `docs/graph-governance-review.json`, 날짜가 고정된 실측·시험 문서(`docs/design-contract.md`, `docs/design-runtime-verification.md`, `docs/design-system-trials.md`, `docs/development-changes.md`, `docs/editable-web-verification.md`, `docs/maintenance-audit.md`, `docs/optional-evidence-tests.md`, `docs/responsive-web-verification.md`, `docs/web-fidelity-0321.md`, `docs/web-svg-fidelity-0322.md`, `docs/STARTER_ROLE_FEATURE_SPEC.md`, `docs/trials/`).
+  - 삭제한 개발 도구: Spec Kit·AEL·디자인 게이트(`.specify/`, `.ael/`, `.design-gate/`, `.agents/skills/speckit-*`), `skills/patch-knowledge/`, 도구 `major_release.py`, `release_ownership.py`, `reference_distribution_guard.py`, `policy_impact.py`, `replay_optional_tests.py`, `patch_knowledge.py`, `patch_knowledge_check.py`, `patch_knowledge_legacy.py`, `development_changes.py`, `development_witnesses.py`와 이를 검사하던 테스트 19개.
+  - 사양: 각 사양 폴더에는 `spec.md`, `graph.json`, `acceptance.md`·관측 JSON처럼 인수 근거가 되는 파일만 남고 `plan.md`·`tasks.md`·`request.md`·`research.md`·`quickstart.md`와 `specs/001-design-contract/`, `specs/verification.md`를 삭제했습니다. 그래프 노드의 `source`가 삭제된 파일을 가리키던 곳은 `spec.md` 또는 `acceptance.md`로 바꿨습니다.
+  - 예제 앱: `apps/little-hands/design/`의 회차별 기준선·비교 JSON과 `visual-review-images/`·`previews/` 캡처를 삭제했습니다. 앱 코드와 `apps/little-hands/design/` 생성기는 그대로입니다.
+  - 문서: CONTRIBUTING에 공개 전 유출 검사, 매니페스트와 CI 워크플로, 변경 기록 형식, 코어를 고치지 않고 바꿀 수 있는 지점을 추가하고 메이저 배포 전 검사(`#major-ssot`)와 `reference_distribution_guard.py` 안내를 뺐습니다. CONSTITUTION에서 "검증 산출물의 수명"과 "메이저 업데이트 조건"을 뺐고, 정리 절차는 [maintenance-verification](docs/maintenance-verification.md#검증-산출물-정리)에 있습니다. README·AGENTS·guide에서 삭제된 문서로 가던 링크를 정리했습니다.
+  - 기타: 패널 거버넌스(`library/panel-design/governance.json`, `tools/graph_governance.py`)에서 삭제된 검토 영수증을 요구하던 `guideReview` 검사를 뺐습니다. `tools/native_value_paths.py`의 근거 문서를 `docs/native-api-probe.md`로 바꿨습니다. 내장 문서(`library/docs-site/`)를 다시 생성했습니다.
 - 직접 패치했다면 확인할 점:
-  - 제거된 도구: `major_release.py`, `release_ownership.py`, `reference_distribution_guard.py`, `policy_impact.py`, `replay_optional_tests.py`, `patch_knowledge*.py`, `development_changes.py`, `development_witnesses.py`. 릴리스 ZIP 생성은 `release_archive.py`로 옮겼습니다.
-  - 제거된 워크플로: `design-contract.yml`, `reference-guard.yml`.
-  - 사양 폴더에는 `spec.md`, `graph.json`, `formal/`만 남습니다. 그래프 노드의 `source`가 `request.md`·`plan.md`·`quickstart.md`를 가리키던 곳은 `spec.md` 또는 `acceptance.md`로 바뀌었습니다.
+  - 1.12.0 대비 전체 경로 목록: [docs/migrating/1.12.0-to-1.13.0.files](docs/migrating/1.12.0-to-1.13.0.files) (A 29개, D 2,001개, M 153개).
+  - 삭제된 파일·폴더를 고쳤다면 그 패치는 1.13.0에서 적용할 곳이 없습니다. 릴리스 ZIP 생성은 `major_release.py` 대신 `release_archive.py`로 옮겼습니다(`tools/maintenance-contract.json`도 같이 바뀜).
+  - 새 `.gitignore`가 `docs/llm-wiki/`, `release/reviews/`, `*roadmap*/`, `.specify/`, `.ael/`, `.design-gate/`, `specs/*/plan.md`·`tasks.md`·`research.md`·`quickstart.md`·`request.md`, `.local/`을 무시합니다. 이 경로에 자기 파일을 두고 있었다면 `git add -f`로 추가하거나 `.gitignore`를 고치세요.
   - 설정 형식 변경은 없습니다. 시작 점검은 출처를 확인할 수 없을 때 차단하지 않고 진행하므로, 차단을 기대하던 자동화는 `--strict-source`를 추가해야 합니다.
+
+## 1.12.0 · 2026-12-15
+
+웹·iOS·Android 시험 앱 검수, 등록 작업공간의 첫 변수 연결·클릭 전용 프로토타입 준비, 실패한 프로토타입 적용의 안전한 복구를 추가했습니다. 태그 없이 준비한 1.11.5의 두 수정도 이 버전에 포함됩니다.
+
+- 영향 영역: 플러그인 본체 · 시작 점검 · 스킬 · 도구 · 예제 · 문서
+- 변경:
+  - 플랫폼 검수: 시험용 숙소 예약 앱(`examples/platform-design/`의 web·ios·android)을 웹, iOS Simulator, Android Emulator에서 검수하고 단계별 화면과 금액을 비교합니다. 선택한 기기의 실제 화면 응답과 실행 중인 에뮬레이터의 AVD 경로를 먼저 확인합니다. 모바일 보고서는 단계별 기대값과 실제 금액을 한 열로 보여 줍니다. 새 도구 `tools/platform_setup.py`·`platform_target.py`·`platform_install.py`·`platform_browser.py`·`platform_ios.py`·`platform_android.py`·`platform_verify.py`·`platform_report.py`·`platform_design.py`, Figma 쪽 `figma-bridge/platform_design.js`. [사용 안내](docs/guide.md#platform-review) · [인수 범위](specs/002-platform-design/acceptance.md)
+  - 디자인 채택: 등록 작업공간의 연결되지 않은 컴포넌트에 첫 변수를 연결하고 클릭 전용 프로토타입을 준비합니다. 기존 화면의 반응과 수동 수정 충돌을 확인하고, 관찰한 컴포넌트 사용처에 쓴 뒤 다시 읽어 확인합니다. Desktop이 자동으로 만든 흐름 시작점을 재사용합니다. 새 도구 `tools/design_adoption.py`·`component_lab.py`·`design_evidence.py`, `figma-bridge/design_adoption.js`·`component_lab.js`.
+  - 프로토타입 복구: 적용 뒤 마지막 읽기가 실패해도 플러그인이 쓴 반응만 되돌립니다. 이전 실패로 남은 클릭은 서명된 작업의 전후 기록과 현재 값이 맞을 때만 복구합니다. 반응 변경 중 충돌하면 대상과 관찰값을 기존 네이티브 실패 영수증과 같은 형식(같은 등록 스키마)으로 남기고, 늦게 거절돼도 관찰한 충돌을 유지합니다. 조건 분기 안의 Desktop 기본값을 정규화하되 바뀐 동작은 가리지 않습니다.
+  - 소수 비교: 소수 조건과 숫자 변수 값을 Figma가 저장하는 32비트 정밀도로 비교합니다. 12.1 같은 조건을 저장한 뒤 같은 계획을 다시 적용해도 반응이 바뀌지 않습니다.
+  - 시작 점검: 원본 릴리스와 원본 개발자가 승인한 미출시 검수 후보를 구분합니다. `DRAFTMARU_CANONICAL_CHECKOUT`·`DRAFTMARU_REVIEW_REVISION`으로 지정한 후보는 `--strict-source`에서만, 승인한 한 커밋·한 시험 파일·격리된 작업공간으로 제한합니다(`tools/canonical_candidate.py`). 설치 파일이 다를 때 Python이 만든 `__pycache__`만 다른 경우를 `generated-bytecode`로 구분해 안내합니다. [원본 체크아웃과 미출시 후보](docs/guide.md#canonical-checkout)
+  - 개발 검증: 클릭·드래그 수신기는 입력을 만드는 Python 검사와 함께 실행해, Node 단독 검사가 입력을 기다리며 멈추던 문제를 고쳤습니다. 정적 API 참조 입력을 TypeScript 컴파일러 없이 검사합니다.
+- 직접 패치했다면 확인할 점:
+  - `tools/plugin_startup.py`, `tools/figma_control.py`, `tools/native_edit.py`, `figma-bridge/native_edit.js`, `figma-bridge/web_design.js`, `figma-bridge/workspace_control.js`, `figma-bridge/assets/panels.js`가 수정됐습니다. 이 파일을 고쳤다면 충돌을 확인하세요.
+  - 검수용 Figma 요금제가 한 모드만 허용해 두 모드 전환(VAR-04)은 미검증, 오버레이를 닫은 뒤 호출 버튼으로 초점을 돌려주는 기능(PROTO-05)은 부분 구현입니다. 실물 휴대폰 대신 iOS Simulator와 Android Emulator로 확인했습니다.
+  - 이 버전의 검증 기록 링크(`docs/llm-wiki/releases.md`)와 `specs/002-platform-design/plan.md`·`quickstart.md`는 1.13.0에서 삭제됐습니다. 인수 범위는 `specs/002-platform-design/acceptance.md`에 남아 있습니다.
+
+## 1.11.5 · 2026-12-14 (태그·Release 없음)
+
+1.11.5는 태그와 GitHub Release를 만들지 않고 건너뛴 버전입니다. 아래 두 수정은 1.12.0에 포함해 배포했으므로 1.11.5를 기준으로 받은 사본은 없습니다. 1.11.4 다음 기준은 1.12.0입니다.
+
+- 영향 영역: 도구 · 패널 개발
+- 변경:
+  - 웹 화면 캡처(탭·캐러셀·펼침)와 정렬 검사가 쓰는 Chromium이 시작 직후 응답하지 않으면 새로 띄워 이어서 진행합니다(최대 3회, `tools/chromium_pipe.mjs`). 캡처 본문은 한 번만 실행합니다.
+  - 패널 디자인 토큰 검사가 실패하면 Node.js 버전 줄 대신 실제 원인을 보여 줍니다(`tools/panel_authority.py`).
+- 직접 패치했다면 확인할 점: `tools/chromium_pipe.mjs`와 `tools/panel_authority.py`를 고쳤다면 충돌을 확인하세요. 설정 형식 변경은 없습니다.
+
+## 1.11.4 · 2026-12-14
+
+제품 동작은 1.11.3과 같습니다. 원본 유지보수용 패치 기록 검증과 CI만 바뀌었고, 이 도구들은 1.13.0에서 모두 삭제됐습니다.
+
+- 영향 영역: 도구 · CI
+- 변경:
+  - 패치 기록 검증(`tools/patch_knowledge.py`)에 새 격리 클론에서 ref를 검증하는 `verify-clone`을 추가하고, 사용자 Git `diff.*`·`core.quotePath` 설정과 저장소 크기에 영향받지 않게 diff 옵션(`--full-index`, `--abbrev` 등)을 고정했습니다. GitHub PR의 2-부모 병합 커밋을 인정합니다.
+  - CI 테스트를 병렬 매트릭스로 나눴습니다(`tools/test_shards.py`, `test.yml`). 1.13.0에서도 같은 분할을 씁니다.
+  - 테스트가 제품 검사를 지웠을 때 실패하도록 단언을 강화했습니다.
+- 직접 패치했다면 확인할 점: `.github/workflows/test.yml`과 `library/delivery/test.yml.in`이 바뀌었습니다. 자기 CI를 고쳤다면 `python3 -B tools/delivery_config.py --write`로 다시 생성하세요. `patch_knowledge*`와 `patch-knowledge.yml`·`reference-guard.yml`은 1.13.0에서 삭제됐으므로 옮길 필요가 없습니다.
+
+## 1.11.3 · 2026-12-13
+
+1.11.2에서 정렬 허용 오차(±4px)를 지킬 수 없는 행의 문구가 부모 안에 자리가 있는데도 서로 겹치던 문제를 고쳤습니다.
+
+- 영향 영역: 플러그인 본체 · 문서
+- 변경:
+  - 웹 화면을 Figma 네이티브 레이어로 생성할 때(`figma-bridge/web_design.js`) 부모 경계와 비텍스트 벽 안에 여유 공간이 있으면 정렬보다 새 겹침 제거를 먼저 하고, 검토 실패 `text_misaligned`와 `layout_drifts` 사유를 남깁니다. 공간이 전혀 없으면 경계를 넘지 않고 겹침 폭을 최소화합니다.
+  - 생성 단계 글자 배치 안내와 사유 표, `apply`/`read` 결과를 읽는 경로와 `layout_drifts` 예시를 guide에 추가했습니다. [확인 방법](docs/guide.md#generation-text-layout)
+- 직접 패치했다면 확인할 점: `figma-bridge/web_design.js`를 고쳤다면 충돌을 확인하세요. 이 파일의 SHA-256이 `library/figma-api/coverage-baseline.json`에 기록돼 있어 함께 갱신해야 합니다. 설정 형식 변경은 없습니다.
+
+## 1.11.2 · 2026-12-13
+
+웹 화면을 Figma 네이티브 레이어로 생성할 때 폰트나 문구 길이가 원본과 달라져도 이웃 문구와의 새 겹침과 부모 경계 이탈을 예방합니다.
+
+- 영향 영역: 플러그인 본체
+- 변경:
+  - 정렬·여백 허용 오차 안에서 문구 위치를 조정합니다. 여유 공간이 부족해 해결할 수 없는 경우는 검토 실패를 유지하고 `layout_drifts`에 원인을 기록합니다. 가운데 정렬 묶음의 기준점, 부모 밖으로 튀어나온 이웃, 문구 1,500개 규모의 겹침 검사 성능을 함께 고쳤습니다. [확인 방법](docs/guide.md#inspect-flow)
+- 직접 패치했다면 확인할 점: `figma-bridge/web_design.js`와 `library/figma-api/coverage-baseline.json`의 해시가 바뀌었습니다. 설정 형식 변경은 없습니다.
+
+## 1.11.1 · 2026-12-13
+
+같은 부모 안에서 원본과 달리 두 문구가 겹치면 엄격 검사가 실패합니다.
+
+- 영향 영역: 도구 · 문서
+- 변경:
+  - 화면별 검토 보고서에서 두 요소의 번호와 가로·세로 겹침량을 보여 줍니다(`tools/flow_text_geometry.py`, `tools/review_reports.py`). 중첩 충돌 누락과 잘못된 읽기 결과를 구분합니다. [확인 방법](docs/guide.md#inspect-flow)
+- 직접 패치했다면 확인할 점: 위 두 도구를 고쳤다면 충돌을 확인하세요. 설정 형식 변경은 없습니다.
+
+## 1.11.0 · 2026-12-13
+
+Figma 패널에 도트 작업실(펫 방)을 추가하고, 직접 만든 펫·배경·이벤트 스킨 ZIP을 불러올 수 있게 했습니다.
+
+- 영향 영역: 플러그인 본체 · 스킬 · 문서
+- 변경:
+  - 도트 작업실에서 고양이 다섯 마리와 배경 여섯 곳 중 하나를 고르고 이름을 바꿀 수 있습니다. 노트북과 서류함에서 연결·선택 정보를 확인합니다(`panel-ui/src/PetRoom.jsx`, `library/panel-design/pets/`).
+  - 직접 만든 펫과 배경, 이벤트 스킨 ZIP을 불러옵니다. 현재 고양이와 개인 이름을 유지하면서 스킨을 입히고 원래 배경으로 돌아갈 수 있습니다. 제작용 스킬 `skills/draftmaru-pet/`, `skills/draftmaru-skin/`을 추가했습니다. [제작과 사용법](docs/guide.md#pet-studio)
+- 직접 패치했다면 확인할 점: `library/panel-design/tokens.json`과 패널 자산(`figma-bridge/assets/panels.js`·`panels.css`·`panel-shell.css`)이 바뀌었습니다. 패널 색·간격을 바꿨다면 토큰을 다시 적용하고 `node panel-ui/build.mjs`로 다시 만드세요.
+
+## 1.10.0 · 2026-12-13
+
+디자인과 개발을 함께 요청할 때 디자인 시스템과 시안 확정을 먼저 거치게 하고, Design 검토·비교와 편집 가능한 글자 배치를 강화했습니다.
+
+- 영향 영역: 플러그인 본체 · 스킬 · 도구 · CI · 문서
+- 변경:
+  - 디자인 우선: 디자인과 개발을 함께 요청하면 디자인 시스템과 공용 컴포넌트부터 구성하고 화면 기획도·주석·왕복 프로토타입을 검토합니다. 사용자가 시안을 확정한 뒤에만 앱 구현을 시작합니다. 시안을 수정하거나 다른 검토본을 제시하면 이전 승인으로 앱을 만들 수 없고, 디자인만 승인한 경우에도 앱 제작은 시작되지 않습니다(`tools/design_actions.py`).
+  - 검토와 비교: 같은 Figma 시안을 두 번 읽은 자료로 새로 생긴 문제, 남아 있는 문제, 해결된 문제를 구분합니다. 레이어 이동과 크기 차이를 확인하고 변경한 화면으로 바로 이동합니다. 저장된 화면과 클릭·복귀 경로를 별도로 대조하고 브라우저 캡처에서 직접 이동합니다. 새 도구 `tools/flow_comparison.py`·`flow_inspection.py`·`flow_text_geometry.py`·`review_reports.py`. [비교](docs/guide.md#compare-flow) · [화면 기획도](docs/guide.md#inspect-flow)
+  - 글자 배치: 새 화면을 배치하기 전에 글리프를 먼저 그려 통화 기호와 혼합 문자의 폭이 첫 내보내기에서 달라지는 문제를 줄였습니다. Hiragino Sans의 숫자 굵기를 인식합니다. 차트 눈금 밀림, 소수점 높이 행 위로 제목이 나가는 문제를 고쳤고, 좌표가 없거나 부모 경계를 넘은 글자를 검토 결과에 표시합니다. 여러 화면의 같은 버튼을 공용 원본에 연결합니다.
+  - 프로필: 처음 연 Figma Design 파일에서 플랜과 좌석을 묻지 않습니다. 파일과 계정이 바뀌면 권한 범위를 다시 확인합니다.
+  - 인계: 앱 구현을 보류해도 기존 프로젝트를 검토할 수 있습니다. macOS 임시 폴더 별칭을 섞어 써도 재검사에서 같은 입력을 찾습니다. macOS 기본 셸에서 잘못된 검증 대상을 거절합니다. [사용 방법](docs/guide.md#traceable-handoff)
+  - 원본 유지보수: Spec Kit(`.specify/`, `.agents/skills/speckit-*`)·AEL(`.ael/`)·디자인 게이트(`.design-gate/`)와 `design-contract.yml` 워크플로를 추가했습니다. 이 장치들은 1.13.0에서 모두 삭제됐습니다.
+- 직접 패치했다면 확인할 점:
+  - `library/figma-profile/policy.json`의 조건 키가 `initialized`(`confirmed`)에서 `profileResolved`(`resolved`)로 바뀌었습니다. 이 키를 참조하는 자기 코드가 있으면 고치세요.
+  - `library/schema-ids.json`에 `nativeDirectionReadback`, `webDesignReceipt` 스키마가 추가됐고 `library/workflow.json`, `figma-bridge/locales/workspace.json`, `figma-bridge/workspace_profile.js`가 크게 바뀌었습니다.
+
+## 1.9.1 · 2026-12-12
+
+같은 자료를 반복해서 읽던 Design 작업 준비를 줄였습니다. 결과와 조회 순서는 바뀌지 않습니다.
+
+- 영향 영역: 플러그인 본체 · 도구
+- 변경:
+  - 작은 Design 문서를 내보낼 때 패널 번역을 한 번씩만 읽습니다. 번역을 수정하면 다음 생성부터 반영됩니다(`tools/plugin_panel.py`, `tools/panel_components.py`).
+  - Design 동기화에서 같은 토큰과 노드를 반복 검색하던 작업을 줄였습니다. 패널과 내보내기 코드가 같은 변경 목록을 쓰며 저장된 계획의 순환 검사를 유지합니다(`tools/graph_sync.py`, `tools/graph_design_system.py`).
+  - Design 속성 검토 계획을 만들 때 같은 API 자료를 반복해서 읽던 작업을 줄였습니다(`tools/api_priority.py`, `tools/design_api_inspect.py`, `tools/figma_api_inventory.py`, `tools/native_api_probe.py`, `tools/native_value_paths.py`).
+- 직접 패치했다면 확인할 점: 위 도구를 고쳤다면 충돌을 확인하세요. 설정 형식 변경은 없습니다.
