@@ -1,0 +1,88 @@
+.view-import #source-meta {
+  margin-top: var(--dimension-8px);
+  white-space: pre-wrap;
+}
+.view-import .import-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--dimension-14px);
+  margin: var(--number-0) var(--number-0) var(--dimension-20px);
+  padding: var(--dimension-12px);
+  border: var(--dimension-1px) solid var(--line);
+  border-radius: var(--dimension-5px);
+  background: var(--surface);
+}
+.view-import .import-preview > .mini-pages {
+  flex: none;
+  color: var(--muted);
+  margin-top: var(--dimension-2px);
+}
+.view-import .import-preview figcaption {
+  min-width: var(--number-0);
+}
+.view-import .import-preview strong {
+  font-size: var(--dimension-12px);
+  font-weight: var(--number-600);
+}
+.view-import .import-preview p,
+.view-import .import-preview ul {
+  margin: var(--dimension-4px) var(--number-0) var(--number-0);
+  color: var(--muted);
+  font-size: var(--dimension-12px);
+}
+.view-import .import-preview ul {
+  list-style: none;
+  padding: var(--number-0);
+}
+.view-import .import-options {
+  margin: var(--dimension-14px) var(--number-0) var(--dimension-18px);
+}
+.view-import .import-options label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--dimension-9px);
+  cursor: pointer;
+}
+.view-import .import-options input {
+  margin-top: var(--dimension-3px);
+  flex: none;
+}
+.view-import .option-title {
+  display: block;
+  font-weight: var(--number-600);
+}
+.view-import .option-help {
+  display: block;
+  margin-top: var(--dimension-3px);
+  color: var(--muted);
+  font-size: var(--dimension-12px);
+  line-height: var(--number-1p6);
+}
+.view-import .import-options input:disabled + span {
+  opacity: var(--number-0p6);
+}
+.view-import #diagnostic-text {
+  max-height: var(--dimension-180px);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.view-import #readback-result {
+  margin-top: var(--dimension-14px);
+}
+.view-import #json {
+  min-height: var(--dimension-150px);
+  resize: vertical;
+}
+.view-import #preview-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dimension-6px);
+  margin-top: var(--dimension-4px);
+}
+.view-import #preview-frame {
+  display: block;
+  width: var(--percentage-100);
+  height: var(--dimension-440px);
+  padding: var(--number-0);
+}

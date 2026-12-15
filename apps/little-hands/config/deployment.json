@@ -1,0 +1,53 @@
+{
+  "database": {
+    "name": "littlehands",
+    "owner": "littlehands_owner",
+    "runtime": "littlehands_runtime",
+    "port": 3306,
+    "developmentPort": 53306,
+    "image": "mysql:8.4.11@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70",
+    "engine": "django.db.backends.mysql",
+    "runtimeTables": {
+      "readOnly": [
+        "django_content_type"
+      ],
+      "appendOnly": [
+        "booking_auditevent",
+        "booking_operation"
+      ],
+      "crud": [
+        "auth_group",
+        "auth_group_permissions",
+        "auth_permission",
+        "auth_user",
+        "auth_user_groups",
+        "auth_user_user_permissions",
+        "axes_accessattempt",
+        "axes_accessfailurelog",
+        "axes_accesslog",
+        "booking_booking",
+        "booking_classsession",
+        "booking_course",
+        "booking_notification",
+        "booking_operationlock",
+        "booking_room",
+        "django_admin_log",
+        "django_session"
+      ]
+    }
+  },
+  "web": {
+    "internalPort": 8000,
+    "hostPort": 8870,
+    "pythonImage": "python:3.13-slim-bookworm@sha256:a5a7017efc5969e00ae2b91c8eb0631049a569652aa4ffc4501769049ae45c72",
+    "uid": 10001,
+    "healthTimeout": 5
+  },
+  "secrets": {
+    "mount": "/run/secrets",
+    "ownerFile": "owner_password",
+    "runtimeFile": "runtime_password",
+    "djangoFile": "django_secret",
+    "rootFile": "mysql_root_password"
+  }
+}

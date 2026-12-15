@@ -1,0 +1,1044 @@
+{
+  "version": 1,
+  "id": "editable-web-0-30",
+  "title": "Editable web capture and native import",
+  "nodes": [
+    {
+      "id": "REF-WEB-CAPTURE",
+      "type": "reference",
+      "title": "Browser capture contract",
+      "status": "observed",
+      "source": "../../docs/web-design-capture.md",
+      "detail": "The read-only page evaluation exports visible text, geometry, supported vector and control structure, local image request references, and explicit limitations. It does not read input values, cookies, or storage."
+    },
+    {
+      "id": "REQ-WEB-CAPTURE",
+      "type": "requirement",
+      "title": "Capture rendered web screens as bounded observations",
+      "status": "observed",
+      "source": "../../docs/web-design-capture.md",
+      "detail": "Capture visible browser content into stable screen and element records while retaining the viewport, observed text and styles, ancestor paths, and unsupported-content limitations."
+    },
+    {
+      "id": "REQ-WEB-ASSETS",
+      "type": "requirement",
+      "title": "Bind local images to exact bytes",
+      "status": "observed",
+      "source": "../../tools/web_design_source.py",
+      "detail": "Bind only explicit root-relative local image requests to files whose declared MIME type, byte signature, and SHA-256 match."
+    },
+    {
+      "id": "REQ-WEB-IMPORT",
+      "type": "requirement",
+      "title": "Prepare and verify editable native screens",
+      "status": "observed",
+      "source": "../../tools/web_design.py",
+      "detail": "Validate the selected screen graph, pin its source hash, and apply it through the existing native-edit path with bounded geometry and asset inputs."
+    },
+    {
+      "id": "REQ-WEB-COMPONENT-METRICS",
+      "type": "requirement",
+      "title": "Reuse a component only when observed text metrics match",
+      "status": "observed",
+      "source": "../../figma-bridge/web_design.js",
+      "detail": "Component identity and imported instance readback must preserve captured typography and layout metrics such as line height."
+    },
+    {
+      "id": "SCR-PORTFOLIO",
+      "type": "screen",
+      "title": "Portfolio page capture",
+      "status": "observed",
+      "source": "api-observations.json",
+      "detail": "Final shipping graph records 508 elements at a 1265 by 7371 pixel document extent."
+    },
+    {
+      "id": "SCR-CODEFORGE",
+      "type": "screen",
+      "title": "Codeforge page capture",
+      "status": "observed",
+      "source": "api-observations.json",
+      "detail": "Final shipping graph records 492 elements at a 1265 by 11677 pixel document extent."
+    },
+    {
+      "id": "SCR-DEVTOOL",
+      "type": "screen",
+      "title": "Devtool blog capture",
+      "status": "observed",
+      "source": "api-observations.json",
+      "detail": "Final shipping graph records 38 elements at a 1275 by 1139 pixel document extent."
+    },
+    {
+      "id": "SCR-SAAS",
+      "type": "screen",
+      "title": "SaaS signup capture",
+      "status": "observed",
+      "source": "api-observations.json",
+      "detail": "Final shipping graph records 20 elements at a 1280 by 720 pixel document extent."
+    },
+    {
+      "id": "AC-WEB-CAPTURE",
+      "type": "acceptance",
+      "title": "Record observed page geometry and content without unbounded browser data",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Four local template pages were captured into versioned graphs. Their element counts, measured document extents, and reported limitations are listed in the linked verification record."
+    },
+    {
+      "id": "AC-WEB-ASSETS",
+      "type": "acceptance",
+      "title": "Use only explicitly pinned local image bytes in native preparation",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Eight Portfolio photos and three Devtool thumbnails passed byte-hash, signature, native IMAGE fill, and decoded-size checks. Four final Figma previews were visually compared with the browser outputs. Three external Portfolio SVGs were excluded."
+    },
+    {
+      "id": "AC-WEB-IMPORT",
+      "type": "acceptance",
+      "title": "Create editable native frames from four captured templates",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Final shipping apply/readback receipts report 512, 526, 41, and 23 editable nodes, 1102 total, excluding VECTOR descendants. The result covers these four observed inputs, not general website support or pixel parity."
+    },
+    {
+      "id": "AC-WEB-IMPORT-BASELINE",
+      "type": "acceptance",
+      "title": "Create editable native frames from the initial four template graphs",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "The initial pass reported 510, 462, 40, and 23 editable nodes, 1035 total. This verifies the initial inputs, not visual parity or general website support."
+    },
+    {
+      "id": "AC-WEB-REAPPLY",
+      "type": "acceptance",
+      "title": "Preserve user edits when reapplying unchanged graphs",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "All four shipping graph IDs reapplied without changes. On SaaS, changing the main button font from 14 to 16 was preserved by an intervening same-graph apply; restoring 14 allowed a final apply with no write."
+    },
+    {
+      "id": "AC-WEB-COMPONENT-METRICS",
+      "type": "acceptance",
+      "title": "Preserve measured line height through native component reuse",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Three browser buttons with line heights 20, 24, and 20 pixels produced two mains and one instance. All native line heights matched, and repeat apply made no changes."
+    },
+    {
+      "id": "CODE-WEB-CAPTURE",
+      "type": "code",
+      "title": "Read-only browser page capture",
+      "status": "observed",
+      "source": "../../tools/web_design_capture.js",
+      "detail": "Exports bounded visible DOM observations and flags unsupported visual content."
+    },
+    {
+      "id": "CODE-WEB-SOURCE",
+      "type": "code",
+      "title": "Bind captures into a graph",
+      "status": "observed",
+      "source": "../../tools/web_design_source.py",
+      "detail": "Combines capture records and explicit local image bindings into a versioned graph."
+    },
+    {
+      "id": "CODE-WEB-PLAN",
+      "type": "code",
+      "title": "Validate and pin a native import plan",
+      "status": "observed",
+      "source": "../../tools/web_design.py",
+      "detail": "Validates screen IDs, geometry, SVG, image hashes, source freshness, and bounded raster embedding."
+    },
+    {
+      "id": "CODE-WEB-IMPORT",
+      "type": "code",
+      "title": "Create and read back native web screens",
+      "status": "observed",
+      "source": "../../figma-bridge/web_design.js",
+      "detail": "Builds editable native nodes, checks the imported scene against its owned frame, and returns per-screen counts."
+    },
+    {
+      "id": "FIG-PORTFOLIO",
+      "type": "figma",
+      "title": "Portfolio editable native frame",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Final shipping receipt reports 512 editable nodes, including 2 instances. The frame identifier is retained only in private local evidence."
+    },
+    {
+      "id": "FIG-CODEFORGE",
+      "type": "figma",
+      "title": "Codeforge editable native frame",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Final shipping receipt reports 526 editable nodes, including 24 instances. The frame identifier is retained only in private local evidence."
+    },
+    {
+      "id": "FIG-DEVTOOL",
+      "type": "figma",
+      "title": "Devtool editable native frame",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Final shipping receipt reports 41 editable nodes, including 1 instance. Twenty-one GeistSans font aliases resolved to Geist Regular, Bold, or SemiBold; fallback notices report the family alias. The frame identifier is retained only in private local evidence."
+    },
+    {
+      "id": "FIG-SAAS",
+      "type": "figma",
+      "title": "SaaS signup editable native frame",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Final shipping receipt reports 23 editable nodes. The frame identifier is retained only in private local evidence."
+    },
+    {
+      "id": "TEST-WEB-UNIT",
+      "type": "test",
+      "title": "Web graph validation and import checks",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Focused web tests passed (eight Python and four native bridge Node). The stable-clone release suite passed 1215 Python, 326 Node, 75 finalize, 18 design, and 2 demo tests, all with zero skips. The final three Node cases cover component identity, instance typography readback, and mismatch rollback."
+    },
+    {
+      "id": "TEST-WEB-NATIVE",
+      "type": "test",
+      "title": "Actual native apply and readback for four templates",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Four shipping apply/readback receipts report successful completion and the editable-node counts recorded above."
+    },
+    {
+      "id": "TEST-WEB-ASSET-COMPOSITION",
+      "type": "test",
+      "title": "Image byte and native gradient verification",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Eight Portfolio photos and three Devtool thumbnails passed native image hash, signature, and decoded-size checks. Four Figma previews were visually compared with browser output. Four Codeforge native radial fills were verified."
+    },
+    {
+      "id": "TEST-WEB-REAPPLY",
+      "type": "test",
+      "title": "Reapply and conflict protection for unchanged graphs",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Four stable screen IDs produced no-op reapply results. The SaaS font-size edit was preserved during a conflicting apply and restored before an unchanged reapply."
+    },
+    {
+      "id": "TEST-WEB-COMPONENT-METRICS",
+      "type": "test",
+      "title": "Line-height component separation and readback check",
+      "status": "verified",
+      "source": "../../tests/test_web_design.cjs",
+      "detail": "The native bridge suite verifies different line heights produce distinct mains and rejects an instance whose text metrics differ from the capture."
+    },
+    {
+      "id": "TEST-WEB-CAPTURE",
+      "type": "test",
+      "title": "Actual browser capture of four template pages",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Four captured screen graphs retain document dimensions, element counts, and limitations."
+    },
+    {
+      "id": "REQ-WEB-TRACKING",
+      "type": "requirement",
+      "title": "Preserve computed CSS letter spacing",
+      "status": "observed",
+      "source": "../../docs/web-design-capture.md",
+      "detail": "Capture numeric computed CSS letter-spacing in pixels as optional text.letterSpacing. Omit normal values. Keep the value pinned through graph validation and native planning. Include tracking in component ownership, then compare native PIXELS range values when reading mains and instances."
+    },
+    {
+      "id": "AC-WEB-TRACKING-PLAN",
+      "type": "acceptance",
+      "title": "Retain optional letter spacing in the graph and native plan",
+      "status": "verified",
+      "source": "../../tests/test_web_design_tracking.py",
+      "detail": "The focused Python test asserts that -1.12 px survives graph validation and native plan creation, and that normal tracking remains omitted."
+    },
+    {
+      "id": "AC-WEB-TRACKING-NATIVE",
+      "type": "acceptance",
+      "title": "Read back captured letter spacing from native component text",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "On a four-button browser capture, actual Figma getters returned +1.5 px and -0.75 px. Repeated imports retained both main IDs and linked each instance to the main with matching tracking."
+    },
+    {
+      "id": "REQ-WEB-PREVIEW",
+      "type": "requirement",
+      "title": "Return a bounded raster preview after native import",
+      "status": "observed",
+      "source": "../../docs/web-design-capture.md",
+      "detail": "Warm the first PNG export for a new image-backed screen or video poster fallback, discard those bytes, and return the second export. Bound export time, pixel dimensions, and the private preview-byte total."
+    },
+    {
+      "id": "AC-WEB-PREVIEW",
+      "type": "acceptance",
+      "title": "Return valid raster preview bytes within native export limits",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "Record the first-export warm-up and fallback rules, the 45-second export timeout, the 5,000,000-pixel ceiling, the 8 MB total preview limit, and actual native preview evidence."
+    },
+    {
+      "id": "TEST-WEB-TRACKING-PLAN",
+      "type": "test",
+      "title": "Optional tracking through graph validation and native planning",
+      "status": "verified",
+      "source": "../../tests/test_web_design_tracking.py",
+      "detail": "The focused Python test covers nonzero CSS pixels through the graph and native plan, plus omission for normal tracking."
+    },
+    {
+      "id": "TEST-WEB-PREVIEW",
+      "type": "test",
+      "title": "First raster export warm-up policy",
+      "status": "observed",
+      "source": "../../tests/test_web_design_preview.cjs",
+      "detail": "The focused Node test checks that new image-backed screens return the second export, while reused or vector-only screens export once. It also covers video fallback policy."
+    },
+    {
+      "id": "TEST-WEB-TRACKING-NATIVE",
+      "type": "test",
+      "status": "verified",
+      "title": "Compare a browser graph with native text ranges and instance main IDs",
+      "source": "../../tests/verify_web_typography.py"
+    },
+    {
+      "id": "REQ-WEB-SVG-FILTER",
+      "type": "requirement",
+      "title": "Preserve supported color filters on external SVG images",
+      "status": "observed",
+      "source": "../../docs/web-design-capture.md",
+      "detail": "Capture bounded color filter operations for external SVG images. When brightness(0) makes the filtered RGB color independent of the source paint, recolor literal SVG fills and strokes while retaining alpha and separate element opacity. Preserve source vectors and report a limitation when the filter or paint cannot be transformed safely."
+    },
+    {
+      "id": "AC-WEB-SVG-FILTER",
+      "type": "acceptance",
+      "title": "Match the six Devtool logos' browser monochrome treatment",
+      "status": "verified",
+      "source": "api-observations.json",
+      "detail": "All six source SVGs remained pinned in bound_media; none was omitted or raster-fallbacked. Their subtrees contain 26 editable VECTOR descendants. In measured logo boxes, pixels whose RGB channel range exceeded 40 fell from 4,308 in the 0.32.1 first output to zero in the 0.32.2 first output, matching the browser count. The Google layer's native opacity readback was 30 percent. First apply and reapply reused the same Figma frame. The 480 by 1,052 preview was 73,070 bytes, within the 5,000,000-pixel and 8 MB limits."
+    },
+    {
+      "id": "TEST-WEB-SVG-FILTER-CAPTURE",
+      "type": "test",
+      "title": "Capture exact supported SVG image filter operations",
+      "status": "verified",
+      "source": "../../tests/test_web_design_svg_capture.cjs",
+      "detail": "The browser capture test retains brightness(0), grayscale(1), invert(1), the computed silhouette color, and the separate 0.3 image opacity."
+    },
+    {
+      "id": "TEST-WEB-SVG-FILTER-BIND",
+      "type": "test",
+      "title": "Recolor supported SVG paints and retain encoded alpha",
+      "status": "verified",
+      "source": "../../tests/test_web_design_svg_filter.py",
+      "detail": "The media binding test verifies monochrome literal fills and strokes, preserved encoded alpha, the filter data, and the image opacity."
+    },
+    {
+      "id": "TEST-WEB-SVG-FILTER-LIMITS",
+      "type": "test",
+      "title": "Keep unsupported filtered source vectors visible",
+      "status": "verified",
+      "source": "../../tests/test_web_design_svg_filter_limits.py",
+      "detail": "The binder keeps an SVG that uses currentColor in its original colors and records the unsupported-filter limitation instead of omitting the image."
+    },
+    {
+      "id": "TEST-WEB-SVG-FILTER-BOUNDS",
+      "type": "test",
+      "title": "Bound captured SVG filter-chain metadata",
+      "status": "verified",
+      "source": "../../tests/test_web_design_svg_capture_limits.cjs",
+      "detail": "A 17-operation chain remains visible, has no claimed silhouette transform, and reports the unsupported filter limitation."
+    },
+    {
+      "id": "TEST-WEB-SVG-OPACITY",
+      "type": "test",
+      "title": "Keep element opacity separate from SVG group opacity",
+      "status": "verified",
+      "source": "../../tests/test_web_design_svg_root_opacity.cjs",
+      "detail": "The native vector test applies the captured element opacity to the vector root without changing SVG child paint or the SVG group's own opacity."
+    },
+    {
+      "id": "OBS-HISTORICAL-WEB-FIDELITY-0321",
+      "type": "reference",
+      "status": "observed",
+      "title": "Historical browser/text tracking and native reapply summary",
+      "source": "historical-visual-observations.json#/observations/0",
+      "detail": "Sanitized prior capture and screen-scoped readback digests support the listed browser widths, native tracking values, and same-frame reapply result. Source screenshots, file/page/node IDs, and text contents are not distributed; this is a bounded historical summary, not current installation acceptance."
+    },
+    {
+      "id": "OBS-HISTORICAL-WEB-SVG-FIDELITY-0322",
+      "type": "reference",
+      "status": "observed",
+      "title": "Historical SVG filter and native screen summary",
+      "source": "historical-visual-observations.json#/observations/1",
+      "detail": "Sanitized prior graph/capture/readback digests support the six-logo pixel counts, vector counts, SVG byte totals, and preview bounds. Source screenshots are unavailable in this distribution; the recorded 30% property-panel reading is marked as reported without its screenshot."
+    },
+    {
+      "id": "REQ-WEB-FEEDBACK-EXTENT",
+      "type": "requirement",
+      "title": "Capture the whole document unless the first screen is requested",
+      "status": "observed",
+      "source": "../../tools/web_design_capture.js",
+      "detail": "A capture without an explicit extent measures the scrolled document, and each tab state keeps its own document height. extent viewport keeps only the first screen. Each screen records the requested and applied extent, its last captured text, and the reasons a range is partial: viewport request, Figma frame height limit, clipped internal scroll container, unloaded media, or omitted content. The native receipt reads back whether that last text sits inside the created frame."
+    },
+    {
+      "id": "REQ-WEB-FEEDBACK-VISUALS",
+      "type": "requirement",
+      "title": "Keep reported browser paint details in native screens",
+      "status": "observed",
+      "source": "../../tools/web_design_capture.js",
+      "detail": "Directional borders keep only their painted sides as native per-side stroke weights; unequal solid side colors become one edge fill per side inside a frame. Positioned z-index layers keep CSS paint order among siblings. A PNG embedded in an SVG pattern keeps its original pixels as an image layer, and other paint servers are listed as omitted content with a reason. Placeholders use their pseudo-element style, and text-transform reaches the visible characters."
+    },
+    {
+      "id": "AC-WEB-FEEDBACK-EXTENT",
+      "type": "acceptance",
+      "title": "Bring each long tab's last text into Figma by default",
+      "status": "unverified",
+      "source": "../../tests/test_web_design_feedback_fidelity.cjs",
+      "detail": "On a synthetic page and two long tabs measured in Chromium, the default capture keeps the bottom text of the page and of each tab at its own height, the viewport control stays at 720 px and names the excluded document, and a mocked plugin reports the last text as verified. Figma Desktop readback is pending."
+    },
+    {
+      "id": "AC-WEB-FEEDBACK-VISUALS",
+      "type": "acceptance",
+      "title": "Show reported borders, icon order, pattern image, placeholder and label case in Figma",
+      "status": "unverified",
+      "source": "../../tests/test_web_design_feedback_fidelity.cjs",
+      "detail": "A synthetic page measured in Chromium and applied through a mocked plugin keeps left, bottom, right and top-only borders, four separate edge colors, the search icon above its input, the pattern PNG bytes with a circular radius, the placeholder color and size, and uppercase labels. Figma Desktop readback is pending."
+    },
+    {
+      "id": "TEST-WEB-FEEDBACK-FIDELITY",
+      "type": "test",
+      "title": "Chromium capture and mocked native apply of the reported fidelity cases",
+      "status": "verified",
+      "source": "../../tests/test_web_design_feedback_fidelity.cjs",
+      "detail": "Runs the capture in local headless Chromium against the synthetic fixture, builds the graph and native plan, and applies it to a mocked plugin to assert per-side strokes and edge fills, child order, image bytes, text style and coverage readback. It skips when Chromium is unavailable."
+    },
+    {
+      "id": "AC-WEB-SHARED-CONTROLS",
+      "type": "acceptance",
+      "title": "Reuse matching controls across screens without detaching preserved instances",
+      "status": "unverified",
+      "source": "../../docs/web-design-capture.md#화면-사이의-공용-버튼",
+      "detail": "On a new multi-screen import, build each compatible control main before screen frames. Separate height, paint, effect or typography variants. Preserve a modified consumer and its main during rollback. Confirm these relationships again on a live import."
+    },
+    {
+      "id": "AC-WEB-TEXT-INSETS",
+      "type": "acceptance",
+      "title": "Keep a measured label inside its card without covering neighboring controls",
+      "status": "unverified",
+      "source": "../../docs/web-design-capture.md#문자-위치-확인",
+      "detail": "Replay measured native line boxes against local capture bounds. Verify text, weight, spacing and placement on a fresh native screen."
+    },
+    {
+      "id": "TEST-WEB-TEXT-INSETS",
+      "type": "test",
+      "title": "Replay native text width and line height in a bounded parent",
+      "status": "verified",
+      "source": "../../tests/test_web_text_fit.cjs",
+      "detail": "Local geometry checks cover three campaign counters, tile centering, leading alignment and an adjacent control. They do not attest a new Desktop import."
+    },
+    {
+      "id": "AC-WEB-FLOW-INSPECTION",
+      "type": "acceptance",
+      "title": "Diagnose changed frames separately from broken journeys",
+      "status": "verified",
+      "source": "../../docs/guide.md#inspect-flow",
+      "detail": "For saved graph and scoped READ inputs, compare frame ownership, instances, starting point, observed controls, destinations and return paths offline. Do not infer a new approval."
+    },
+    {
+      "id": "CODE-WEB-FLOW-INSPECTION",
+      "type": "code",
+      "title": "Inspect web flow evidence locally",
+      "status": "observed",
+      "source": "../../tools/flow_inspection.py"
+    },
+    {
+      "id": "CODE-WEB-REVIEW-REPORT",
+      "type": "code",
+      "title": "Render isolated offline screen and review reports",
+      "status": "observed",
+      "source": "../../tools/review_reports.py"
+    },
+    {
+      "id": "TEST-WEB-FLOW-INSPECTION",
+      "type": "test",
+      "title": "Mutate saved node ownership, transition and capture evidence",
+      "status": "verified",
+      "source": "../../tests/test_flow_inspection.py"
+    },
+    {
+      "id": "TEST-WEB-REVIEW-REPORT",
+      "type": "test",
+      "title": "Verify report behavior, escaping and preview navigation",
+      "status": "verified",
+      "source": "../../tests/test_review_reports.py"
+    },
+    {
+      "id": "AC-WEB-READ-COMPARISON",
+      "type": "acceptance",
+      "title": "Explain what changed between two ordered, scoped observations",
+      "status": "verified",
+      "source": "../../docs/guide.md#compare-flow",
+      "detail": "Compare saved evidence without changing Figma. Do not infer unobserved coordinates or treat manual notes as native measurements."
+    },
+    {
+      "id": "CODE-WEB-READ-COMPARISON",
+      "type": "code",
+      "title": "Compare stable layers and route checks across saved reads",
+      "status": "observed",
+      "source": "../../tools/flow_comparison.py"
+    },
+    {
+      "id": "CODE-WEB-READ-GEOMETRY",
+      "type": "code",
+      "title": "Capture available parent-relative position and text size",
+      "status": "observed",
+      "source": "../../figma-bridge/native_edit.js"
+    },
+    {
+      "id": "TEST-WEB-READ-COMPARISON",
+      "type": "test",
+      "title": "Exercise changed, repaired and mismatched reads",
+      "status": "verified",
+      "source": "../../tests/test_flow_comparison.py"
+    },
+    {
+      "id": "TEST-WEB-READ-GEOMETRY",
+      "type": "test",
+      "title": "Check scoped property getters and missing fields in a synthetic host",
+      "status": "verified",
+      "source": "../../tests/test_flow_geometry.cjs"
+    },
+    {
+      "id": "TEST-WEB-READ-REPORT",
+      "type": "test",
+      "title": "Check safe comparison links and distinguish manual notes",
+      "status": "verified",
+      "source": "../../tests/test_flow_comparison_ui.py"
+    }
+  ],
+  "edges": [
+    {
+      "from": "REF-WEB-CAPTURE",
+      "to": "REQ-WEB-CAPTURE",
+      "type": "informs"
+    },
+    {
+      "from": "REQ-WEB-CAPTURE",
+      "to": "SCR-PORTFOLIO",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-CAPTURE",
+      "to": "SCR-CODEFORGE",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-CAPTURE",
+      "to": "SCR-DEVTOOL",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-CAPTURE",
+      "to": "SCR-SAAS",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-ASSETS",
+      "to": "SCR-PORTFOLIO",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-ASSETS",
+      "to": "SCR-CODEFORGE",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-ASSETS",
+      "to": "SCR-DEVTOOL",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-ASSETS",
+      "to": "SCR-SAAS",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "SCR-PORTFOLIO",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "SCR-CODEFORGE",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "SCR-DEVTOOL",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "SCR-SAAS",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-COMPONENT-METRICS",
+      "to": "SCR-SAAS",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-CAPTURE",
+      "to": "AC-WEB-CAPTURE",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-ASSETS",
+      "to": "AC-WEB-ASSETS",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "AC-WEB-IMPORT",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "AC-WEB-IMPORT-BASELINE",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "AC-WEB-REAPPLY",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-COMPONENT-METRICS",
+      "to": "AC-WEB-COMPONENT-METRICS",
+      "type": "accepted by"
+    },
+    {
+      "from": "SCR-PORTFOLIO",
+      "to": "FIG-PORTFOLIO",
+      "type": "represented by"
+    },
+    {
+      "from": "SCR-CODEFORGE",
+      "to": "FIG-CODEFORGE",
+      "type": "represented by"
+    },
+    {
+      "from": "SCR-DEVTOOL",
+      "to": "FIG-DEVTOOL",
+      "type": "represented by"
+    },
+    {
+      "from": "SCR-SAAS",
+      "to": "FIG-SAAS",
+      "type": "represented by"
+    },
+    {
+      "from": "SCR-PORTFOLIO",
+      "to": "CODE-WEB-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-CODEFORGE",
+      "to": "CODE-WEB-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-DEVTOOL",
+      "to": "CODE-WEB-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-SAAS",
+      "to": "CODE-WEB-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-PORTFOLIO",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-CODEFORGE",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-DEVTOOL",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "SCR-SAAS",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-CAPTURE",
+      "to": "CODE-WEB-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-ASSETS",
+      "to": "CODE-WEB-SOURCE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "CODE-WEB-PLAN",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-WEB-CAPTURE",
+      "to": "TEST-WEB-CAPTURE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-CAPTURE",
+      "to": "TEST-WEB-UNIT",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-ASSETS",
+      "to": "TEST-WEB-UNIT",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-ASSETS",
+      "to": "TEST-WEB-ASSET-COMPOSITION",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-IMPORT-BASELINE",
+      "to": "TEST-WEB-NATIVE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-IMPORT",
+      "to": "TEST-WEB-NATIVE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-REAPPLY",
+      "to": "TEST-WEB-REAPPLY",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-COMPONENT-METRICS",
+      "to": "TEST-WEB-COMPONENT-METRICS",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-CAPTURE",
+      "to": "TEST-WEB-UNIT",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-PLAN",
+      "to": "TEST-WEB-UNIT",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-IMPORT",
+      "to": "TEST-WEB-NATIVE",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-COMPONENT-METRICS",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-WEB-IMPORT",
+      "to": "TEST-WEB-COMPONENT-METRICS",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-TRACKING",
+      "to": "SCR-PORTFOLIO",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-TRACKING",
+      "to": "AC-WEB-TRACKING-PLAN",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-TRACKING",
+      "to": "AC-WEB-TRACKING-NATIVE",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-WEB-TRACKING-PLAN",
+      "to": "TEST-WEB-TRACKING-PLAN",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-PREVIEW",
+      "to": "SCR-PORTFOLIO",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-PREVIEW",
+      "to": "AC-WEB-PREVIEW",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-WEB-PREVIEW",
+      "to": "TEST-WEB-PREVIEW",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-PREVIEW",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-WEB-TRACKING-NATIVE",
+      "to": "TEST-WEB-TRACKING-NATIVE",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-SVG-FILTER",
+      "to": "SCR-DEVTOOL",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-WEB-SVG-FILTER",
+      "to": "AC-WEB-SVG-FILTER",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-SVG-FILTER",
+      "to": "CODE-WEB-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-SVG-FILTER",
+      "to": "CODE-WEB-SOURCE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-SVG-FILTER",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-WEB-SVG-FILTER",
+      "to": "TEST-WEB-SVG-FILTER-CAPTURE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-SVG-FILTER",
+      "to": "TEST-WEB-SVG-FILTER-BIND",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-SVG-FILTER",
+      "to": "TEST-WEB-SVG-FILTER-LIMITS",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-SVG-FILTER",
+      "to": "TEST-WEB-SVG-FILTER-BOUNDS",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-SVG-FILTER",
+      "to": "TEST-WEB-SVG-OPACITY",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-TRACKING-NATIVE",
+      "to": "OBS-HISTORICAL-WEB-FIDELITY-0321",
+      "type": "summarized in"
+    },
+    {
+      "from": "AC-WEB-SVG-FILTER",
+      "to": "OBS-HISTORICAL-WEB-SVG-FIDELITY-0322",
+      "type": "summarized in"
+    },
+    {
+      "from": "REQ-WEB-CAPTURE",
+      "to": "REQ-WEB-FEEDBACK-EXTENT",
+      "type": "refined by"
+    },
+    {
+      "from": "REQ-WEB-CAPTURE",
+      "to": "REQ-WEB-FEEDBACK-VISUALS",
+      "type": "refined by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-EXTENT",
+      "to": "AC-WEB-FEEDBACK-EXTENT",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-VISUALS",
+      "to": "AC-WEB-FEEDBACK-VISUALS",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-WEB-FEEDBACK-EXTENT",
+      "to": "TEST-WEB-FEEDBACK-FIDELITY",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-FEEDBACK-VISUALS",
+      "to": "TEST-WEB-FEEDBACK-FIDELITY",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-EXTENT",
+      "to": "CODE-WEB-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-VISUALS",
+      "to": "CODE-WEB-CAPTURE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-EXTENT",
+      "to": "CODE-WEB-SOURCE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-VISUALS",
+      "to": "CODE-WEB-SOURCE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-EXTENT",
+      "to": "CODE-WEB-PLAN",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-VISUALS",
+      "to": "CODE-WEB-PLAN",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-EXTENT",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-FEEDBACK-VISUALS",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-COMPONENT-METRICS",
+      "to": "AC-WEB-SHARED-CONTROLS",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "AC-WEB-TEXT-INSETS",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-WEB-SHARED-CONTROLS",
+      "to": "TEST-WEB-COMPONENT-METRICS",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-TEXT-INSETS",
+      "to": "TEST-WEB-TEXT-INSETS",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-IMPORT",
+      "to": "TEST-WEB-TEXT-INSETS",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "CODE-WEB-FLOW-INSPECTION",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-WEB-FLOW-INSPECTION",
+      "to": "TEST-WEB-FLOW-INSPECTION",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-FLOW-INSPECTION",
+      "to": "TEST-WEB-FLOW-INSPECTION",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "CODE-WEB-REVIEW-REPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-WEB-FLOW-INSPECTION",
+      "to": "TEST-WEB-REVIEW-REPORT",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-REVIEW-REPORT",
+      "to": "TEST-WEB-REVIEW-REPORT",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "AC-WEB-FLOW-INSPECTION",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "AC-WEB-READ-COMPARISON",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "CODE-WEB-READ-COMPARISON",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-WEB-READ-COMPARISON",
+      "to": "TEST-WEB-READ-COMPARISON",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-READ-COMPARISON",
+      "to": "TEST-WEB-READ-COMPARISON",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "CODE-WEB-READ-GEOMETRY",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-WEB-READ-COMPARISON",
+      "to": "TEST-WEB-READ-GEOMETRY",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-READ-GEOMETRY",
+      "to": "TEST-WEB-READ-GEOMETRY",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-READ-COMPARISON",
+      "to": "TEST-WEB-READ-REPORT",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-WEB-REVIEW-REPORT",
+      "to": "TEST-WEB-READ-REPORT",
+      "type": "checked by"
+    }
+  ]
+}

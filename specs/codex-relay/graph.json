@@ -1,0 +1,922 @@
+{
+  "version": 1,
+  "id": "codex-relay",
+  "nodes": [
+    {
+      "id": "REQ-CODEX",
+      "type": "requirement",
+      "source": "spec.md",
+      "title": "REQ-CODEX — spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "VIEWER",
+      "type": "screen",
+      "source": "../../panel-ui/src/RelayViewer.jsx",
+      "title": "VIEWER — RelayViewer.jsx",
+      "status": "unverified"
+    },
+    {
+      "id": "VIEW-ROUTES",
+      "type": "reference",
+      "source": "../../library/panel-design/views.json",
+      "title": "Panel view routes, roles and React implementations",
+      "status": "observed"
+    },
+    {
+      "id": "PARITY",
+      "type": "acceptance",
+      "source": "parity-inventory.json",
+      "title": "PARITY — parity-inventory.json",
+      "status": "unverified"
+    },
+    {
+      "id": "NATIVE-VIEW",
+      "type": "code",
+      "source": "../../figma-bridge/relay_view.js",
+      "title": "NATIVE-VIEW — relay_view.js",
+      "status": "unverified"
+    },
+    {
+      "id": "QUERY",
+      "type": "code",
+      "source": "../../panel-ui/src/useRelaySnapshot.js",
+      "title": "QUERY — useRelaySnapshot.js",
+      "status": "unverified"
+    },
+    {
+      "id": "SELECTION-TABLE",
+      "type": "screen",
+      "source": "../../panel-ui/src/RelaySelection.jsx",
+      "title": "SELECTION-TABLE — RelaySelection.jsx",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-PARITY",
+      "type": "test",
+      "source": "../../tests/test_codex_viewer_parity.py",
+      "title": "TEST-PARITY — test_codex_viewer_parity.py",
+      "status": "unverified"
+    },
+    {
+      "id": "NATIVE",
+      "type": "code",
+      "source": "../../figma-bridge/workspace_host.js",
+      "title": "NATIVE — workspace_host.js",
+      "status": "unverified"
+    },
+    {
+      "id": "CODEX",
+      "type": "code",
+      "source": "../../tools/figma_control.py",
+      "title": "CODEX — figma_control.py",
+      "status": "unverified"
+    },
+    {
+      "id": "POLICY",
+      "type": "reference",
+      "source": "../../library/figma-profile/policy.json",
+      "title": "Policy reference",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-VIEWER",
+      "type": "test",
+      "source": "../../tests/test_relay_publication.py",
+      "title": "TEST-VIEWER — test_relay_publication.py",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-NATIVE",
+      "type": "test",
+      "source": "../../tests/test_workspace_host.cjs",
+      "title": "TEST-NATIVE — test_workspace_host.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-CODEX",
+      "type": "test",
+      "source": "../../tests/test_figma_control.py",
+      "title": "TEST-CODEX — test_figma_control.py",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-VIEWER-SCREEN",
+      "type": "code",
+      "title": "RelayViewer.jsx",
+      "status": "unverified",
+      "source": "../../panel-ui/src/RelayViewer.jsx"
+    },
+    {
+      "id": "CODE-SELECTION-TABLE",
+      "type": "code",
+      "title": "RelaySelection.jsx",
+      "status": "unverified",
+      "source": "../../panel-ui/src/RelaySelection.jsx"
+    },
+    {
+      "id": "TEST-RUN-REJECTIONS",
+      "type": "test",
+      "source": "../../tests/test_control_cli_rejections.py",
+      "title": "CLI recovery guidance and private queue preservation",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-FILE-SLOTS",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "64-file admission, retained receipts and non-mutating live observations",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-FILE-SLOTS",
+      "type": "test",
+      "source": "../../tests/test_active_file_index.py",
+      "title": "Persisted file pointer and capacity regression tests",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-LEGACY-SLOTS",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "Recover RC1 displaced claims without duplicate submission or replay",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-LEGACY-SLOTS",
+      "type": "test",
+      "source": "../../tests/test_legacy_slot_recovery.py",
+      "title": "Persisted RC1 displacement and drain regressions",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-PC-REGISTRY",
+      "type": "acceptance",
+      "title": "Explicit PC registration, default selection and isolated tests",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-FIRST-READ",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "First connection issues a signed discover task and verifies a selected-node read on the target Design page",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-FIRST-READ",
+      "type": "test",
+      "source": "../../tests/test_setup_continuity.py",
+      "title": "First-read checks setup, live session selection, signed revision and authenticated readback in a local fixture",
+      "status": "unverified"
+    },
+    {
+      "id": "PC-REGISTRY",
+      "type": "code",
+      "title": "PC workspace registry",
+      "source": "../../tools/workspace_registry.py",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-PC-REGISTRY",
+      "type": "test",
+      "title": "Explicit intent and isolated process verification",
+      "source": "../../tests/test_registry_intent.py",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-VERIFIER-CONFIG",
+      "type": "test",
+      "title": "Direct release and maintenance workers isolate and clean their XDG configuration",
+      "source": "../../tests/test_verification_config.py",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-NAMED-CONTRACT-CONFIG",
+      "type": "test",
+      "title": "Named Node contract process uses and cleans a private configuration",
+      "source": "../../tests/test_graph_governance.py",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-LOCAL-READINESS",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "Local control readiness is independent of reverse DNS",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-LOCAL-READINESS",
+      "type": "test",
+      "source": "../../tests/test_control_loopback_startup.py",
+      "title": "CLI announces the bound port and serves authenticated readiness without reverse lookup",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-ASSET-EXPORT",
+      "type": "acceptance",
+      "title": "Export scoped nodes with partial receipts",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-ASSET-EXPORT",
+      "type": "test",
+      "title": "Export scoped nodes with partial receipts",
+      "source": "../../tests/test_asset_export.py",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-ASSET-LIBRARY",
+      "type": "acceptance",
+      "title": "Resolve and place published assets with source linkage",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-ASSET-LIBRARY",
+      "type": "test",
+      "title": "Resolve and place published assets with source linkage",
+      "source": "../../tests/test_asset_place.py",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-ASSET-LOCAL",
+      "type": "acceptance",
+      "title": "Apply reviewed assets to exact local consumers",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-ASSET-LOCAL",
+      "type": "test",
+      "title": "Apply reviewed assets to exact local consumers",
+      "source": "../../tests/test_asset_exchange.py",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-ASSET-REST",
+      "type": "acceptance",
+      "title": "Redact independent REST lookup, render and download failures",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-ASSET-REST",
+      "type": "test",
+      "title": "Redact independent REST lookup, render and download failures",
+      "source": "../../tests/test_asset_library.py",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-ASSET-ADMISSION",
+      "type": "acceptance",
+      "title": "Prepare asset exchange using registered workspace entry point",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-ASSET-ADMISSION",
+      "type": "test",
+      "title": "Prepare asset exchange using registered workspace entry point",
+      "source": "../../tests/test_registered_asset_exchange.py",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-RELAY-RETRY-STATE",
+      "type": "acceptance",
+      "title": "Keep the last relay state during host retry without prompting a re-run",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-RELAY-FAILURE-REASONS",
+      "type": "acceptance",
+      "title": "Separate HTTP rejection, unreachable relay and context mismatch",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-RELAY-RESULT-OUTCOME",
+      "type": "acceptance",
+      "title": "Show the last task result apart from the connection state",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-PANEL-STANDALONE-TITLE",
+      "type": "acceptance",
+      "title": "Name the task, not the product, inside standalone panels",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-ASSET-SELECTED-INPUTS",
+      "type": "acceptance",
+      "title": "Check the whole mapping but require only selected consumer inputs",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-RELAY-LOCALE",
+      "type": "acceptance",
+      "title": "Switch the registered relay and graph diagnostics between Korean, Japanese and English",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-RELAY-LOCALE",
+      "type": "test",
+      "title": "Browser test for offline locale selection and fallback",
+      "source": "../../tests/relay_locale_oracle.mjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-RELAY-LOCALE-HOST",
+      "type": "test",
+      "title": "Host validates iframe and file scope and restores stored locale",
+      "source": "../../tests/test_workspace_host.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-GRAPH-DIAGNOSTIC-LOCALE",
+      "type": "test",
+      "title": "Graph diagnostic UI and Markdown follow the display language",
+      "source": "../../tests/test_graph_panel.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-CHAT-LOCALIZED-PREVIEW",
+      "type": "test",
+      "title": "Chat preview language, duplicate protection and exact queued text",
+      "source": "../../tests/locale_completion_oracle.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-DIRECTION-OUTPUT-LOCALE",
+      "type": "test",
+      "title": "Native direction review output follows the signed specification locale",
+      "source": "../../tests/test_direction_review_localization.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-ASSET-APPLY-HASHES",
+      "type": "acceptance",
+      "title": "Report before and after target hashes and the conflict cause",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-ASSET-OUTCOME",
+      "type": "acceptance",
+      "title": "Summarize item, input and target outcomes with original stages",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-RELAY-HOST-ORACLE",
+      "type": "test",
+      "title": "Host relay backoff, rejection and asset result oracle",
+      "source": "../../tests/relay_host_followup_oracle.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-RELAY-PRESENTATION-ORACLE",
+      "type": "test",
+      "title": "Viewer stale, busy, result, chrome and label oracle",
+      "source": "../../tests/relay_presentation_oracle.mjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-ASSET-SUBSET-ORACLE",
+      "type": "test",
+      "title": "Subset export, target hash and outcome oracle",
+      "source": "../../tests/asset_exchange_subset_oracle.py",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-RELAY-CONTROL",
+      "type": "code",
+      "title": "Host relay polling, retry and failure classification",
+      "source": "../../figma-bridge/workspace_control.js",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-PANEL-SHELL",
+      "type": "code",
+      "title": "Shared standalone panel shell",
+      "source": "../../panel-ui/src/components.jsx",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-ASSET-EXCHANGE",
+      "type": "code",
+      "title": "Local asset preview, apply and summary",
+      "source": "../../tools/asset_exchange.py",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-RELAY-HOST-QUIET-ORACLE",
+      "type": "test",
+      "title": "Hung poll freshness, size refusal and persistent result detail oracle",
+      "source": "../../tests/relay_host_quiet_oracle.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-RELAY-RESULT-DETAIL-ORACLE",
+      "type": "test",
+      "title": "Viewer keeps the localized result item count across polls and faults",
+      "source": "../../tests/relay_result_detail_oracle.mjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-RELAY-EMPTY-RESULT-ORACLE",
+      "type": "test",
+      "title": "Cleared result line reserves no notice inset",
+      "source": "../../tests/relay_empty_result_oracle.mjs",
+      "status": "unverified"
+    }
+  ],
+  "edges": [
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "PARITY"
+    },
+    {
+      "from": "PARITY",
+      "type": "exercised through",
+      "to": "NATIVE-VIEW"
+    },
+    {
+      "from": "NATIVE-VIEW",
+      "type": "verified by",
+      "to": "TEST-PARITY"
+    },
+    {
+      "from": "VIEWER",
+      "type": "uses",
+      "to": "QUERY"
+    },
+    {
+      "from": "VIEWER",
+      "type": "renders",
+      "to": "SELECTION-TABLE"
+    },
+    {
+      "from": "CODE-SELECTION-TABLE",
+      "type": "checked by",
+      "to": "TEST-VIEWER"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "renders in",
+      "to": "VIEWER"
+    },
+    {
+      "from": "VIEWER",
+      "type": "uses",
+      "to": "VIEW-ROUTES"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "implemented by",
+      "to": "CODEX"
+    },
+    {
+      "from": "VIEWER",
+      "type": "uses",
+      "to": "NATIVE"
+    },
+    {
+      "from": "CODEX",
+      "type": "coordinates",
+      "to": "NATIVE"
+    },
+    {
+      "from": "NATIVE",
+      "type": "uses",
+      "to": "POLICY"
+    },
+    {
+      "from": "CODE-VIEWER-SCREEN",
+      "type": "checked by",
+      "to": "TEST-VIEWER"
+    },
+    {
+      "from": "NATIVE",
+      "type": "verified by",
+      "to": "TEST-NATIVE"
+    },
+    {
+      "from": "CODEX",
+      "type": "verified by",
+      "to": "TEST-CODEX"
+    },
+    {
+      "from": "VIEWER",
+      "type": "implemented by",
+      "to": "CODE-VIEWER-SCREEN"
+    },
+    {
+      "from": "SELECTION-TABLE",
+      "type": "implemented by",
+      "to": "CODE-SELECTION-TABLE"
+    },
+    {
+      "from": "PARITY",
+      "type": "checked by",
+      "to": "TEST-PARITY"
+    },
+    {
+      "from": "CODEX",
+      "type": "verified by",
+      "to": "TEST-RUN-REJECTIONS"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-FILE-SLOTS"
+    },
+    {
+      "from": "AC-FILE-SLOTS",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "CODEX",
+      "type": "verified by",
+      "to": "TEST-FILE-SLOTS"
+    },
+    {
+      "from": "AC-FILE-SLOTS",
+      "type": "checked by",
+      "to": "TEST-FILE-SLOTS"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-LEGACY-SLOTS"
+    },
+    {
+      "from": "AC-LEGACY-SLOTS",
+      "type": "checked by",
+      "to": "TEST-LEGACY-SLOTS"
+    },
+    {
+      "from": "AC-LEGACY-SLOTS",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-PC-REGISTRY"
+    },
+    {
+      "from": "AC-PC-REGISTRY",
+      "type": "exercised through",
+      "to": "PC-REGISTRY"
+    },
+    {
+      "from": "AC-PC-REGISTRY",
+      "type": "checked by",
+      "to": "TEST-PC-REGISTRY"
+    },
+    {
+      "from": "AC-PC-REGISTRY",
+      "type": "checked by",
+      "to": "TEST-VERIFIER-CONFIG"
+    },
+    {
+      "from": "AC-PC-REGISTRY",
+      "type": "checked by",
+      "to": "TEST-NAMED-CONTRACT-CONFIG"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-FIRST-READ"
+    },
+    {
+      "from": "AC-FIRST-READ",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "AC-FIRST-READ",
+      "type": "checked by",
+      "to": "TEST-FIRST-READ"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-LOCAL-READINESS"
+    },
+    {
+      "from": "AC-LOCAL-READINESS",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "AC-LOCAL-READINESS",
+      "type": "checked by",
+      "to": "TEST-LOCAL-READINESS"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-ASSET-EXPORT"
+    },
+    {
+      "from": "AC-ASSET-EXPORT",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "AC-ASSET-EXPORT",
+      "type": "checked by",
+      "to": "TEST-ASSET-EXPORT"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-ASSET-LIBRARY"
+    },
+    {
+      "from": "AC-ASSET-LIBRARY",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "AC-ASSET-LIBRARY",
+      "type": "checked by",
+      "to": "TEST-ASSET-LIBRARY"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-ASSET-LOCAL"
+    },
+    {
+      "from": "AC-ASSET-LOCAL",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "AC-ASSET-LOCAL",
+      "type": "checked by",
+      "to": "TEST-ASSET-LOCAL"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-ASSET-REST"
+    },
+    {
+      "from": "AC-ASSET-REST",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "AC-ASSET-REST",
+      "type": "checked by",
+      "to": "TEST-ASSET-REST"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-ASSET-ADMISSION"
+    },
+    {
+      "from": "AC-ASSET-ADMISSION",
+      "type": "exercised through",
+      "to": "CODEX"
+    },
+    {
+      "from": "AC-ASSET-ADMISSION",
+      "type": "checked by",
+      "to": "TEST-ASSET-ADMISSION"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-RELAY-RETRY-STATE"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-RELAY-FAILURE-REASONS"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-RELAY-RESULT-OUTCOME"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-PANEL-STANDALONE-TITLE"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-ASSET-SELECTED-INPUTS"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-RELAY-LOCALE"
+    },
+    {
+      "from": "AC-RELAY-LOCALE",
+      "type": "checked by",
+      "to": "TEST-RELAY-LOCALE"
+    },
+    {
+      "from": "AC-RELAY-LOCALE",
+      "type": "checked by",
+      "to": "TEST-RELAY-LOCALE-HOST"
+    },
+    {
+      "from": "AC-RELAY-LOCALE",
+      "type": "checked by",
+      "to": "TEST-GRAPH-DIAGNOSTIC-LOCALE"
+    },
+    {
+      "from": "AC-RELAY-LOCALE",
+      "type": "checked by",
+      "to": "TEST-CHAT-LOCALIZED-PREVIEW"
+    },
+    {
+      "from": "AC-RELAY-LOCALE",
+      "type": "checked by",
+      "to": "TEST-DIRECTION-OUTPUT-LOCALE"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-ASSET-APPLY-HASHES"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-ASSET-OUTCOME"
+    },
+    {
+      "from": "AC-RELAY-RETRY-STATE",
+      "type": "exercised through",
+      "to": "CODE-RELAY-CONTROL"
+    },
+    {
+      "from": "AC-RELAY-RETRY-STATE",
+      "type": "exercised through",
+      "to": "CODE-VIEWER-SCREEN"
+    },
+    {
+      "from": "AC-RELAY-RETRY-STATE",
+      "type": "checked by",
+      "to": "TEST-RELAY-HOST-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-RETRY-STATE",
+      "type": "checked by",
+      "to": "TEST-RELAY-PRESENTATION-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-FAILURE-REASONS",
+      "type": "exercised through",
+      "to": "CODE-RELAY-CONTROL"
+    },
+    {
+      "from": "AC-RELAY-FAILURE-REASONS",
+      "type": "exercised through",
+      "to": "CODE-VIEWER-SCREEN"
+    },
+    {
+      "from": "AC-RELAY-FAILURE-REASONS",
+      "type": "checked by",
+      "to": "TEST-RELAY-HOST-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-FAILURE-REASONS",
+      "type": "checked by",
+      "to": "TEST-RELAY-PRESENTATION-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "exercised through",
+      "to": "CODE-RELAY-CONTROL"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "exercised through",
+      "to": "CODE-VIEWER-SCREEN"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "checked by",
+      "to": "TEST-RELAY-HOST-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "checked by",
+      "to": "TEST-RELAY-PRESENTATION-ORACLE"
+    },
+    {
+      "from": "AC-PANEL-STANDALONE-TITLE",
+      "type": "exercised through",
+      "to": "CODE-PANEL-SHELL"
+    },
+    {
+      "from": "AC-PANEL-STANDALONE-TITLE",
+      "type": "checked by",
+      "to": "TEST-RELAY-PRESENTATION-ORACLE"
+    },
+    {
+      "from": "AC-ASSET-SELECTED-INPUTS",
+      "type": "exercised through",
+      "to": "CODE-ASSET-EXCHANGE"
+    },
+    {
+      "from": "AC-ASSET-SELECTED-INPUTS",
+      "type": "checked by",
+      "to": "TEST-ASSET-SUBSET-ORACLE"
+    },
+    {
+      "from": "AC-ASSET-SELECTED-INPUTS",
+      "type": "checked by",
+      "to": "TEST-ASSET-LOCAL"
+    },
+    {
+      "from": "AC-ASSET-APPLY-HASHES",
+      "type": "exercised through",
+      "to": "CODE-ASSET-EXCHANGE"
+    },
+    {
+      "from": "AC-ASSET-APPLY-HASHES",
+      "type": "checked by",
+      "to": "TEST-ASSET-SUBSET-ORACLE"
+    },
+    {
+      "from": "AC-ASSET-APPLY-HASHES",
+      "type": "checked by",
+      "to": "TEST-ASSET-LOCAL"
+    },
+    {
+      "from": "AC-ASSET-OUTCOME",
+      "type": "exercised through",
+      "to": "CODE-ASSET-EXCHANGE"
+    },
+    {
+      "from": "AC-ASSET-OUTCOME",
+      "type": "checked by",
+      "to": "TEST-ASSET-SUBSET-ORACLE"
+    },
+    {
+      "from": "AC-ASSET-OUTCOME",
+      "type": "checked by",
+      "to": "TEST-ASSET-LOCAL"
+    },
+    {
+      "from": "AC-RELAY-RETRY-STATE",
+      "type": "exercised through",
+      "to": "QUERY"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "exercised through",
+      "to": "QUERY"
+    },
+    {
+      "from": "AC-RELAY-RETRY-STATE",
+      "type": "checked by",
+      "to": "TEST-RELAY-HOST-QUIET-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-FAILURE-REASONS",
+      "type": "checked by",
+      "to": "TEST-RELAY-HOST-QUIET-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "checked by",
+      "to": "TEST-RELAY-HOST-QUIET-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "exercised through",
+      "to": "NATIVE"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "checked by",
+      "to": "TEST-RELAY-RESULT-DETAIL-ORACLE"
+    },
+    {
+      "from": "AC-RELAY-RESULT-OUTCOME",
+      "type": "checked by",
+      "to": "TEST-RELAY-EMPTY-RESULT-ORACLE"
+    }
+  ]
+}

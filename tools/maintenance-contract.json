@@ -1,0 +1,67 @@
+{
+  "schema": "figma-flow-maintenance-v1",
+  "artifactRetention": {"receiptBytes": 65536},
+  "panelArtifacts": {"script": "panels.js", "shellStyle": "panel-shell.css", "licenses": "LICENSES.txt"},
+  "panelBoundaries": {
+    "entry": "app.jsx",
+    "networkOwner": "reviewTransport.mjs",
+    "networkApis": ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon"],
+    "bridgeOwner": "app.jsx",
+    "bridgeApi": "postMessage",
+    "blockedPackages": ["axios", "undici"],
+    "externalImports": {
+      "PetRoom.jsx": ["../../library/panel-design/petPack.js"],
+      "DiagnosticExport.jsx": ["../../figma-bridge/audit_log.js"],
+      "panelContracts.mjs": [
+        "../../library/panel-design/contracts.json",
+        "../../library/panel-design/tokens.json",
+        "../../specs/workspace-activity/graph.json",
+        "../../figma-bridge/chat-input.json"
+      ]
+    }
+  },
+  "graphDecoding": {
+    "skills/figma-flow/scripts/graph.py": ["load_graph"],
+    "tools/graph_design_system.py": ["load_graph"],
+    "tools/spec_graph_coverage.py": ["check"],
+    "tools/review_graph.py": ["project_graph"],
+    "tools/design_graph.py": ["main", "augment"],
+    "tools/release_archive.py": ["package_version", "run"],
+    "tools/app_states.py": ["render", "validate"],
+    "tools/owned_production_workspace.py": ["_verified_snapshot"],
+    "tools/specifications.py": ["compile_graph"],
+    "tools/web_design.py": ["_read_join_inputs", "build_plan"],
+    "tools/audit_project.py": ["audit_project"],
+    "tools/check_project.py": ["check_project", "init_project"],
+    "tools/figma_draft.py": ["_selected_production_inputs", "make_packet"],
+    "tools/design_directions.py": ["require_implementation_selection"],
+    "tools/direction_review_surface.py": ["_render"],
+    "tools/affected_tests.py": ["main"],
+    "tools/run_local.py": ["run_example"]
+  },
+  "profiles": {
+    "graph": [
+      {"id": "guard", "argv": ["python3", "-B", "tools/maintenance.py", "check"]},
+      {"id": "graph-tests", "argv": ["python3", "-B", "-m", "unittest", "tests.test_graph", "tests.test_graph_input_boundary", "tests.test_graph_vocabulary_owner", "tests.test_spec_graph_coverage", "tests.test_graph_design_system", "tests.test_review_graph_projection"]},
+      {"id": "graph-properties", "argv": ["python3", "-B", "tests/test_graph_properties.py", "--seed", "4107", "--trials", "1000"]}
+    ],
+    "cli": [
+      {"id": "startup", "argv": ["python3", "-B", "tools/plugin_startup.py", "--help"]},
+      {"id": "standalone-graph", "argv": ["python3", "-B", "skills/figma-flow/scripts/graph.py", "validate", "specs/codex-relay/graph.json"]}
+    ],
+    "api": [
+      {"id": "control-http", "argv": ["python3", "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_figma_control.py"]},
+      {"id": "journal", "argv": ["python3", "-B", "-m", "unittest", "tests.test_maintenance_journal_boundary", "tests.test_journal_properties"]}
+    ],
+    "ui": [
+      {"id": "panel-before", "argv": ["node", "--test", "tests/test_panel_browser_witness.cjs"]},
+      {"id": "panel-after", "argv": ["node", "--test", "tests/test_panel_browser_witness.cjs"]}
+    ],
+    "release": [
+      {"id": "guard", "argv": ["python3", "-B", "tools/maintenance.py", "check"]},
+      {"id": "graph-properties", "argv": ["python3", "-B", "tests/test_graph_properties.py", "--seed", "92821", "--trials", "6000"]},
+      {"id": "journal-properties", "argv": ["python3", "-B", "tests/test_journal_properties.py", "--seed", "562", "--count", "4000"]},
+      {"id": "artifact-retention", "argv": ["python3", "-B", "-m", "unittest", "tests.test_verification_retention"]}
+    ]
+  }
+}

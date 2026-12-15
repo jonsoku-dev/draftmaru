@@ -1,0 +1,17 @@
+# Figma Flow
+
+> Figma Design + Codex
+
+This file contains links to documentation sections following the llmstxt.org standard.
+
+## Table of Contents
+
+- [構成と実行範囲](/ja/dev/architecture.md): Codex の作業準備、Figma ホストでの実行、ローカルの受領記録とグラフの関係を説明します。
+- [開発者ガイド](/ja/dev.md): Figma Flow のコード構成、ローカル検証、リリース、文書の自動取得について説明します。
+- [AI ツールに文書を渡す](/ja/dev/llm-access.md): 言語別の llms.txt インデックスと llms-full.txt を使って、必要なガイドを AI ツールに渡します。
+- [ローカルで変更を検証する](/ja/dev/local-development.md): 変更の担当領域と影響を受けるチェックを調べ、Figma Design で実際の結果を確認します。
+- [リリースの準備と配布物の検証](/ja/dev/release.md): バージョンの正本、リリース ZIP とチェックサム、実際のインストールを検証する手順です。
+- [ユーザーガイド](/ja/user.md): Codex から Figma Design の選択範囲を読み取り、デザイン作業の結果を確認する方法です。
+- [インストールと初回の読み取り](/ja/user/quickstart.md): Figma Flow をインストールし、登録した Design ファイルで選択したレイヤーを読み取ります。
+- [接続と実行のトラブルシューティング](/ja/user/troubleshooting.md): ローカルサーバー、Figma の登録、実行中の世代、結果を確認できない作業を調べます。
+- [Codex に作業を依頼する](/ja/user/workflows.md): Figma Design の読み取り、デザイン候補の選択、変更の監視と作業結果の確認方法です。

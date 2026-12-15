@@ -1,0 +1,124 @@
+{
+  "schema": "figma-flow-local-profile-policy-v1",
+  "version": 1,
+  "options": {
+    "plans": ["unknown", "starter", "professional", "organization", "enterprise", "education", "government"],
+    "seats": ["unknown", "view", "collab", "dev", "full"]
+  },
+  "controlTransport": {
+    "normal": {"bodyBytes": 41943040, "readbackBytes": 33554432},
+    "largeRead": {"bodyBytes": 83886080, "readbackBytes": 67108864},
+    "replyBytes": 16777216,
+    "historyDetailReplyBytes": 262144,
+    "readinessReplyBytes": 65536,
+    "relayReplyBytes": 65536,
+    "changeReplyBytes": 2000000
+  },
+  "controlEndpoint": {
+    "bindHost": "127.0.0.1",
+    "originHost": "localhost",
+    "loopbackHosts": ["localhost", "127.0.0.1", "::1"],
+    "defaultPorts": {"control": 43180, "draftReview": 49185, "ownedWorkspace": 8893},
+    "timeoutsMs": {
+      "probe": 1500,
+      "request": 3000,
+      "bulkRequest": 5000,
+      "longPollSlack": 5000,
+      "pollHold": 1000,
+      "metricsIngest": 300,
+      "serverRead": 15000,
+      "serverLongPoll": 70000,
+      "serverMetricsIngest": 10000,
+      "localServerRead": 10000,
+      "pluginRequest": 15000
+    }
+  },
+  "contextFields": {
+    "userId": ["user", "id"],
+    "userName": ["user", "name"],
+    "fileKey": ["plugin", "fileKey"],
+    "fileName": ["document", "name"],
+    "pageId": ["page", "id"],
+    "pageName": ["page", "name"],
+    "editorType": ["plugin", "editorType"],
+    "mode": ["plugin", "mode"],
+    "apiVersion": ["plugin", "apiVersion"],
+    "pluginId": ["plugin", "pluginId"],
+    "pluginVersion": ["runtime", "version"],
+    "runtimeGeneration": ["runtime", "generation"],
+    "implementationHash": ["runtime", "implementation"],
+    "command": ["plugin", "command"],
+    "locale": ["ui", "locale"]
+  },
+  "facts": {
+    "designSurface": {"editorType": ["figma"], "mode": ["default"]},
+    "inspectSurface": {"editorType": ["dev"], "mode": ["inspect"]},
+    "profileResolved": {"resolved": [true]},
+    "authoringPreference": {"seat": ["unknown", "full"]},
+    "declaredDevSeat": {"seat": ["full", "dev"]},
+    "declaredDevPlan": {"plan": ["professional", "organization", "enterprise", "education", "government"]}
+  },
+  "capabilities": {
+    "designRead": [["designSurface"], ["inspectSurface"]],
+    "designEdit": [["designSurface", "profileResolved", "authoringPreference"]],
+    "devInspect": [["inspectSurface"]],
+    "devHandoff": [["inspectSurface"], ["designSurface", "declaredDevPlan", "declaredDevSeat"]]
+  },
+  "refreshBeforeDispatch": ["designEdit"],
+  "passthrough": ["ready", "receipt", "verification", "download", "chat:prepare", "chat:queue", "chat:open", "chat:open-fallback", "chat:back"],
+  "nodeChangeProperties": [
+    "pointCount", "name", "width", "height", "minWidth", "maxWidth", "minHeight",
+    "maxHeight", "parent", "pluginData", "constraints", "locked", "visible", "opacity",
+    "blendMode", "layoutGrids", "guides", "characters", "openTypeFeatures", "styledTextSegments", "vectorNetwork",
+    "effects", "exportSettings", "arcData", "autoRename", "fontName", "innerRadius", "fontSize",
+    "lineHeight", "leadingTrim", "paragraphIndent", "paragraphSpacing", "textWrapStyle", "listSpacing", "hangingPunctuation",
+    "hangingList", "letterSpacing", "textAlignHorizontal", "textAlignVertical", "textCase", "textDecoration", "textAutoResize",
+    "textTruncation", "maxLines", "fills", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius",
+    "constrainProportions", "strokes", "strokeWeight", "strokeAlign", "strokeCap", "strokeJoin", "strokeMiterLimit",
+    "booleanOperation", "overflowDirection", "dashPattern", "backgrounds", "handleMirroring", "cornerRadius", "cornerSmoothing",
+    "relativeTransform", "x", "y", "rotation", "isMask", "maskType", "clipsContent",
+    "type", "overlayPositionType", "overlayBackgroundInteraction", "overlayBackground", "prototypeStartNode", "prototypeBackgrounds", "expanded",
+    "fillStyleId", "strokeStyleId", "backgroundStyleId", "textStyleId", "effectStyleId", "gridStyleId", "description",
+    "layoutMode", "layoutWrap", "paddingLeft", "paddingTop", "paddingRight", "paddingBottom", "itemSpacing",
+    "counterAxisSpacing", "layoutAlign", "counterAxisSizingMode", "primaryAxisSizingMode", "primaryAxisAlignItems", "counterAxisAlignItems", "counterAxisAlignContent",
+    "layoutGrow", "layoutPositioning", "itemReverseZIndex", "hyperlink", "mediaData", "stokeTopWeight", "strokeBottomWeight",
+    "strokeLeftWeight", "strokeRightWeight", "reactions", "flowStartingPoints", "shapeType", "connectorStart", "connectorEnd",
+    "connectorLineType", "connectorStartStrokeCap", "connectorEndStrokeCap", "codeLanguage", "widgetSyncedState", "componentPropertyDefinitions", "componentPropertyReferences",
+    "componentProperties", "embedData", "linkUnfurlData", "text", "authorVisible", "authorName", "code",
+    "textBackground", "gridAutoTracks", "gridItemsPositioning", "animationStyles", "animations", "manualKeyframeTracks"
+  ],
+  "inspectFields": {
+    "name": "string", "characters": "text", "visible": "boolean", "opacity": "number",
+    "x": "number", "y": "number", "width": "number", "height": "number", "rotation": "number",
+    "cornerRadius": "number", "paddingLeft": "number", "paddingRight": "number",
+    "paddingTop": "number", "paddingBottom": "number", "itemSpacing": "number",
+    "layoutMode": "string", "layoutSizingHorizontal": "string", "layoutSizingVertical": "string",
+    "fontSize": "number", "fontName": "font", "fills": "paints", "strokes": "paints"
+  },
+  "taskOperations": {
+    "review": ["create"],
+    "import": ["read", "import", "sync", "native-summary"],
+    "discover": ["read", "native-summary", "select-node", "selection-info", "viewer-history", "viewer-language"],
+    "sync": ["read", "apply"],
+    "native-edit": ["read", "apply", "carousel-select", "carousel-present"]
+  },
+  "operations": {
+    "read": "designRead",
+    "export": "designRead",
+    "native-summary": "designRead",
+    "carousel-select": "designRead",
+    "carousel-present": "designRead",
+    "select-node": "designRead",
+    "selection-info": "designRead",
+    "viewer-history": "designRead",
+    "viewer-language": "designRead",
+
+    "create": "designEdit",
+    "draft-review": "designEdit",
+    "import": "designEdit",
+    "apply": "designEdit",
+    "sync": "designEdit",
+    "workspace-recipe-run": "designEdit",
+    "inspect-selection": "devInspect"
+  }
+}

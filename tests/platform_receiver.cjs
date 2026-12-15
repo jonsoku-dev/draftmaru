@@ -1,0 +1,14 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const design = JSON.parse(fs.readFileSync(0, 'utf8'));
+const context = vm.createContext({});
+vm.runInContext(fs.readFileSync(require.resolve('../figma-bridge/web_design.js'), 'utf8'), context);
+context.webCarouselValidate(design);
+const flow = design.carousel;
+const frames = new Map(flow.states.map(state => [state.id, {id: state.screenId}]));
+const routes = flow.states.flatMap(state => context.webCarouselRoutes(flow, state, frames));
+const active = routes.flatMap(route => route.reactions);
+assert.equal(active.filter(row => row.trigger.type === 'ON_CLICK').length, 2);
+assert.equal(active.filter(row => row.trigger.type === 'ON_DRAG').length, flow.transitions.length === 4 ? 0 : 2);
+assert.equal(routes.filter(row => row.kind === 'hotspot').length, flow.transitions.length === 4 ? 0 : 4);

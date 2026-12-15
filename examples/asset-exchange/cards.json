@@ -1,0 +1,25 @@
+{
+  "schema": "figma-flow-asset-consumers-v1",
+  "consumers": [
+    {
+      "id": "ridge",
+      "filename": "ridge.svg",
+      "path": "assets/ridge.svg",
+      "baseline_sha256": "ec4f5ee9bdfe3e8cb22bdeb3313316dba6d2cd7a3e5c68f4e0b4f84a09785b65",
+      "screen": "WEB-ridge",
+      "reference": "card-consumer"
+    },
+    {
+      "id": "inlet",
+      "filename": "inlet.svg",
+      "path": "assets/inlet.svg",
+      "baseline_sha256": "1794e23122b4658ce62ce0c8b4b4314f9a3e4a3ca2e0eebc6acdc8175a5e8884",
+      "screen": "WEB-inlet",
+      "reference": "card-consumer"
+    }
+  ],
+  "graph": {
+    "path": "graph.json",
+    "sha256": "2d59d0fb61e2f192d213681729d06cefc429f825053237c20fa16c6776fe2719"
+  }
+}

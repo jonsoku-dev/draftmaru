@@ -1,0 +1,607 @@
+{
+  "review.context": {
+    "ko": "디자인 방향 검토",
+    "en": "Design direction review",
+    "ja": "デザイン案のレビュー"
+  },
+  "review.heading": {
+    "ko": "검토할 방향 {count}개",
+    "en": "Review {count} directions",
+    "ja": "{count}案をレビュー"
+  },
+  "review.emptyHeading": {
+    "ko": "디자인 방향 검토",
+    "en": "Design direction review",
+    "ja": "デザイン案のレビュー"
+  },
+  "review.emptyNames": {
+    "ko": "준비된 패킷의 후보를 생성합니다.",
+    "en": "Create the candidates in the prepared packet.",
+    "ja": "準備済みパケットの候補を作成します。"
+  },
+  "review.language": {
+    "ko": "언어",
+    "en": "Language",
+    "ja": "言語"
+  },
+  "review.createStep": {
+    "ko": "1. 검토 시안 생성",
+    "en": "1. Create review drafts",
+    "ja": "1. レビュー用の案を作成"
+  },
+  "review.createBody": {
+    "ko": "참고 이미지를 바탕으로 화면·이동·설명 주석을 편집 가능한 노드로 생성합니다.",
+    "en": "Create editable screens, navigation and annotations using the prepared references.",
+    "ja": "参考画像をもとに、編集可能な画面・遷移・説明を作成します。"
+  },
+  "review.readStep": {
+    "ko": "2. 실제 노드 읽기 · 자동",
+    "en": "2. Read actual nodes · automatic",
+    "ja": "2. 実際のノードを読み取り · 自動"
+  },
+  "review.saveStep": {
+    "ko": "3. 로컬 검증 또는 직접 저장",
+    "en": "3. Validate locally or save manually",
+    "ja": "3. ローカルで検証、または手動で保存"
+  },
+  "review.saveBodyPaired": {
+    "ko": "읽은 결과는 연결된 로컬 수신기로 전달됩니다. JSON으로 직접 저장할 수도 있습니다.",
+    "en": "Readback is sent to the paired local receiver. You can also save the JSON manually.",
+    "ja": "読み取り結果を接続済みのローカル受信先に送ります。JSONを手動で保存することもできます。"
+  },
+  "review.saveBodyPortable": {
+    "ko": "로컬 수신기가 연결되지 않았습니다. 생성 후 읽기 결과 또는 실패 진단 JSON을 직접 저장하세요.",
+    "en": "No local receiver is paired. After creation, save the readback or failure diagnostics as JSON.",
+    "ja": "ローカル受信先は未接続です。作成後、読み取り結果または失敗診断をJSONで保存してください。"
+  },
+  "review.make": {
+    "ko": "검토 시안 만들기",
+    "en": "Create review drafts",
+    "ja": "レビュー用の案を作成"
+  },
+  "review.makeBusy": {
+    "ko": "검토 시안 준비 중…",
+    "en": "Preparing review drafts…",
+    "ja": "レビュー用の案を準備中…"
+  },
+  "review.save": {
+    "ko": "결과 JSON 저장",
+    "en": "Save result JSON",
+    "ja": "結果JSONを保存"
+  },
+  "review.saveFailure": {
+    "ko": "실패 진단 JSON 저장",
+    "en": "Save failure diagnostics JSON",
+    "ja": "失敗診断JSONを保存"
+  },
+  "review.details": {
+    "ko": "상세 진단 보기",
+    "en": "Show diagnostic details",
+    "ja": "診断の詳細を表示"
+  },
+  "review.boundary": {
+    "ko": "방향 선택과 승인은 별도입니다. 이 도구는 검토용 시안만 만듭니다.",
+    "en": "Direction selection and approval are separate. This tool creates review drafts only.",
+    "ja": "方向性の選択と承認は別途行います。このツールはレビュー用の案のみを作成します。"
+  },
+  "review.currentFile": {
+    "ko": "현재 Design 파일",
+    "en": "Current Design file",
+    "ja": "現在のDesignファイル"
+  },
+  "review.exactFile": {
+    "ko": "지정 Design 파일",
+    "en": "Specified Design file",
+    "ja": "指定したDesignファイル"
+  },
+  "review.reviewPage": {
+    "ko": "검토 전용 페이지",
+    "en": "Review-only page",
+    "ja": "レビュー専用ページ"
+  },
+  "review.previewLabel": {
+    "ko": "참고 이미지 · {viewport}",
+    "en": "Reference image · {viewport}",
+    "ja": "参考画像 · {viewport}"
+  },
+  "review.previewAlt": {
+    "ko": "{name} · {viewport} 방향의 검토용 참고 이미지",
+    "en": "Review reference for {name} · {viewport}",
+    "ja": "{name}・{viewport}案のレビュー用参考画像"
+  },
+  "review.desktop": {
+    "ko": "데스크톱",
+    "en": "Desktop",
+    "ja": "デスクトップ"
+  },
+  "review.mobile": {
+    "ko": "모바일",
+    "en": "Mobile",
+    "ja": "モバイル"
+  },
+  "review.noPreview": {
+    "ko": "검증된 참고 이미지를 표시할 수 없습니다.",
+    "en": "No validated reference image is available.",
+    "ja": "検証済みの参考画像を表示できません。"
+  },
+  "review.readyTitle": {
+    "ko": "실행 전",
+    "en": "Not started",
+    "ja": "未実行"
+  },
+  "review.readyBody": {
+    "ko": "시안 생성 후 실제 노드를 자동으로 읽습니다. 결과는 아래에서 검증하거나 저장합니다.",
+    "en": "Actual nodes are read automatically after creation. Validate or save the results below.",
+    "ja": "案の作成後に実際のノードを自動で読み取ります。結果は以下で検証または保存できます。"
+  },
+  "review.creatingTitle": {
+    "ko": "검토 시안 생성 중",
+    "en": "Creating review drafts",
+    "ja": "レビュー用の案を作成中"
+  },
+  "review.creatingBody": {
+    "ko": "화면·글꼴·주석·팔레트를 만들고 있습니다. 잠시 기다려 주세요.",
+    "en": "Creating screens, fonts, annotations and palettes. Please wait.",
+    "ja": "画面・フォント・注釈・パレットを作成しています。しばらくお待ちください。"
+  },
+  "review.createdTitle": {
+    "ko": "생성 준비 완료",
+    "en": "Ready to create",
+    "ja": "作成の準備が完了"
+  },
+  "review.generationFailed": {
+    "ko": "시안 생성 실패",
+    "en": "Draft creation failed",
+    "ja": "案の作成に失敗"
+  },
+  "review.errorBody": {
+    "ko": "상세 진단을 확인한 뒤 다시 실행하세요.",
+    "en": "Review the diagnostic details before trying again.",
+    "ja": "診断の詳細を確認してから再実行してください。"
+  },
+  "review.verifiedTitle": {
+    "ko": "읽기 결과 검증 완료",
+    "en": "Readback validated",
+    "ja": "読み取り結果の検証が完了"
+  },
+  "review.verifiedBody": {
+    "ko": "로컬 수신기에서 실제 노드 결과를 검증했습니다. 방향 선택과 승인은 별도입니다.",
+    "en": "The local receiver validated the actual node results. Direction selection and approval are separate.",
+    "ja": "ローカル受信先で実際のノードの結果を検証しました。方向性の選択と承認は別途行います。"
+  },
+  "review.rejectedTitle": {
+    "ko": "읽기 결과 검증 실패",
+    "en": "Readback validation failed",
+    "ja": "読み取り結果の検証に失敗"
+  },
+  "review.rejectedBody": {
+    "ko": "상세 진단 보기에서 검증 오류를 확인하세요. 결과 JSON 저장은 실제 노드의 읽기 원본을 내보냅니다.",
+    "en": "Check diagnostic details for validation errors. Save result JSON exports the original actual-node readback.",
+    "ja": "診断の詳細で検証エラーを確認してください。「結果JSONを保存」は実際のノードの元の読み取り結果を出力します。"
+  },
+  "review.sendingTitle": {
+    "ko": "읽기 결과 전달 중",
+    "en": "Sending readback",
+    "ja": "読み取り結果を送信中"
+  },
+  "review.sendingBody": {
+    "ko": "로컬 수신기에 결과를 보내고 있습니다. JSON은 직접 저장할 수도 있습니다.",
+    "en": "Sending results to the local receiver. You can also save the JSON manually.",
+    "ja": "結果をローカル受信先に送信しています。JSONを手動で保存することもできます。"
+  },
+  "review.readTitle": {
+    "ko": "실제 노드 읽기 완료",
+    "en": "Actual nodes read",
+    "ja": "実際のノードの読み取りが完了"
+  },
+  "review.readBody": {
+    "ko": "결과 JSON을 저장해 내보내세요. 연결 검증과 방향 선택은 아직 하지 않았습니다.",
+    "en": "Save the result JSON to export it. Connection validation and direction selection are still pending.",
+    "ja": "結果JSONを保存して出力してください。接続の検証と方向性の選択はまだ行っていません。"
+  },
+  "review.geometryTitle": {
+    "ko": "화면 배치 검증 실패",
+    "en": "Layout validation failed",
+    "ja": "画面レイアウトの検証に失敗"
+  },
+  "review.geometryBody": {
+    "ko": "이 결과는 정상 읽기 결과로 사용할 수 없습니다. 실패 진단 JSON을 저장해 문제를 확인하세요.",
+    "en": "This result cannot be used as valid readback. Save the failure diagnostics JSON to inspect the issue.",
+    "ja": "この結果は有効な読み取り結果として使用できません。失敗診断JSONを保存して問題を確認してください。"
+  },
+  "review.deliveryTitle": {
+    "ko": "로컬 결과 전달 실패",
+    "en": "Local delivery failed",
+    "ja": "ローカルへの結果の送信に失敗"
+  },
+  "review.deliveryBody": {
+    "ko": "실제 노드 읽기는 완료됐습니다. 결과 JSON 저장 버튼으로 직접 보관하세요.",
+    "en": "Actual nodes were read. Use Save result JSON to keep a manual copy.",
+    "ja": "実際のノードの読み取りは完了しています。「結果JSONを保存」で手動保存してください。"
+  },
+  "review.pageLabel": {
+    "ko": "페이지",
+    "en": "Page",
+    "ja": "ページ"
+  },
+  "review.mobilePreviews": {
+    "ko": "모바일 시안 보기",
+    "en": "Mobile previews",
+    "ja": "モバイル案を見る"
+  },
+  "review.production.heading": {
+    "ko": "선택한 방향 본제작",
+    "en": "Selected direction production",
+    "ja": "選択した案の本制作"
+  },
+  "review.production.createStep": {
+    "ko": "1. 선택한 방향의 본제작 생성",
+    "en": "1. Create the selected production",
+    "ja": "1. 選択した案を本制作"
+  },
+  "review.production.createBody": {
+    "ko": "선택된 방향의 화면·이동·설명 주석을 지정한 본제작 페이지에 편집 가능한 노드로 생성합니다.",
+    "en": "Create editable screens, navigation and annotations for the selected direction on its production page.",
+    "ja": "選択した案の画面・遷移・説明を、指定の本制作ページに編集可能なノードとして作成します。"
+  },
+  "review.production.make": {
+    "ko": "본제작 화면 만들기",
+    "en": "Create production screens",
+    "ja": "本制作の画面を作成"
+  },
+  "review.production.makeBusy": {
+    "ko": "본제작 화면 준비 중…",
+    "en": "Preparing production screens…",
+    "ja": "本制作の画面を準備中…"
+  },
+  "review.production.reviewPage": {
+    "ko": "선택한 방향의 본제작 페이지",
+    "en": "Selected production page",
+    "ja": "選択した案の本制作ページ"
+  },
+  "review.production.previewAlt": {
+    "ko": "선택한 {name} 방향의 본제작 참고 이미지 · {viewport}",
+    "en": "Production reference for selected {name} · {viewport}",
+    "ja": "選択した{name}案の本制作参考画像・{viewport}"
+  },
+  "review.production.readyTitle": {
+    "ko": "본제작 실행 전",
+    "en": "Production not started",
+    "ja": "本制作は未実行"
+  },
+  "review.production.readyBody": {
+    "ko": "사용자가 선택한 한 방향의 본제작 노드를 생성한 뒤 실제 노드를 자동으로 읽습니다.",
+    "en": "Create production nodes for the single user-selected direction, then read the actual nodes automatically.",
+    "ja": "ユーザーが選択した1案の本制作ノードを作成し、実際のノードを自動で読み取ります。"
+  },
+  "review.production.creatingTitle": {
+    "ko": "선택한 방향 본제작 중",
+    "en": "Creating selected production",
+    "ja": "選択した案を本制作中"
+  },
+  "review.production.creatingBody": {
+    "ko": "선택한 방향의 화면·글꼴·주석·팔레트를 생성하고 있습니다.",
+    "en": "Creating screens, fonts, annotations and palettes for the selected direction.",
+    "ja": "選択した案の画面・フォント・注釈・パレットを作成しています。"
+  },
+  "review.production.createdTitle": {
+    "ko": "본제작 읽기 결과 대기",
+    "en": "Waiting for production readback",
+    "ja": "本制作の読み取り結果を待機中"
+  },
+  "review.production.generationFailed": {
+    "ko": "본제작 생성 실패",
+    "en": "Production creation failed",
+    "ja": "本制作の作成に失敗"
+  },
+  "review.production.readTitle": {
+    "ko": "본제작 노드 읽기 완료",
+    "en": "Production nodes read",
+    "ja": "本制作ノードの読み取りが完了"
+  },
+  "review.production.readBody": {
+    "ko": "선택한 방향의 본제작 노드를 읽었습니다. 결과 JSON을 직접 저장할 수 있습니다. 로컬 수신기 검증은 아직 하지 않았습니다.",
+    "en": "The selected production nodes were read. You can save the result JSON manually. Local receiver validation is still pending.",
+    "ja": "選択した案の本制作ノードを読み取りました。結果JSONを手動で保存できます。ローカル受信先での検証はまだ行っていません。"
+  },
+  "review.production.verifiedTitle": {
+    "ko": "본제작 읽기 결과 검증 완료",
+    "en": "Production readback validated",
+    "ja": "本制作の読み取り結果の検証が完了"
+  },
+  "review.production.verifiedBody": {
+    "ko": "로컬 수신기가 선택한 방향의 본제작 노드 읽기 결과를 검증했습니다. 새로운 선택이나 승인 기록은 만들지 않습니다.",
+    "en": "The local receiver validated the selected production readback. This does not create a new selection or approval record.",
+    "ja": "ローカル受信先が選択した案の本制作の読み取り結果を検証しました。新たな選択や承認の記録は作成しません。"
+  },
+  "review.production.boundary": {
+    "ko": "사용자의 기존 선택에 연결된 한 방향을 본제작합니다. 생성과 읽기 결과 검증은 새로운 선택이나 승인을 뜻하지 않습니다.",
+    "en": "Produce the single direction linked to the existing user selection. Creation and readback validation do not constitute a new selection or approval.",
+    "ja": "ユーザーの既存の選択に紐づく1案を本制作します。作成と読み取り結果の検証は、新たな選択や承認を意味しません。"
+  },
+  "review.production.mobilePreviews": {
+    "ko": "선택한 방향의 모바일 참고",
+    "en": "Selected direction mobile references",
+    "ja": "選択した案のモバイル参考"
+  },
+  "review.native.pageDraft": {
+    "ko": "DRAFT",
+    "en": "DRAFT",
+    "ja": "下書き"
+  },
+  "review.native.pageProduction": {
+    "ko": "PRODUCTION",
+    "en": "PRODUCTION",
+    "ja": "本制作"
+  },
+  "review.native.pageCompare": {
+    "ko": "A/B/C 방향 검토",
+    "en": "Direction review",
+    "ja": "デザイン案のレビュー"
+  },
+  "review.native.componentSet": {
+    "ko": "시각 역할",
+    "en": "Visual variants",
+    "ja": "表示バリエーション"
+  },
+  "review.native.controlText": {
+    "ko": "문구",
+    "en": "Label",
+    "ja": "ラベル"
+  },
+  "review.native.controlDefault": {
+    "ko": "검토 행동",
+    "en": "Review action",
+    "ja": "レビュー操作"
+  },
+  "review.native.browserReference": {
+    "ko": "브라우저 참조 원본 (래스터)",
+    "en": "Browser reference (raster)",
+    "ja": "ブラウザー参照画像（ラスター）"
+  },
+  "review.native.paletteTitle": {
+    "ko": "의미 있는 컴포넌트 팔레트",
+    "en": "Component palette",
+    "ja": "コンポーネントパレット"
+  },
+  "review.native.paletteDocumentation": {
+    "ko": "동작: {action}\n상태: {state}\n용도: {use}",
+    "en": "Action: {action}\nState: {state}\nUse: {use}",
+    "ja": "操作: {action}\n状態: {state}\n用途: {use}"
+  },
+  "review.native.reviewCollection": {
+    "ko": "방향 검토",
+    "en": "Direction review",
+    "ja": "デザイン案のレビュー"
+  },
+  "review.native.productionCollection": {
+    "ko": "선택안 본 제작",
+    "en": "Selected production",
+    "ja": "選択案の本制作"
+  },
+  "review.native.noteTitle": {
+    "ko": "주석 읽기",
+    "en": "Design notes",
+    "ja": "デザイン注釈"
+  },
+  "review.native.legacyHeading": {
+    "ko": "일반 Design 모드에서 읽고, 각 주석의 링크로 실제 대상으로 이동합니다.",
+    "en": "Read these notes in Design mode and follow each link to its target.",
+    "ja": "通常のデザインモードで確認し、各注釈のリンクから対象に移動できます。"
+  },
+  "review.native.legacyTarget": {
+    "ko": "화면·조작으로 이동",
+    "en": "Go to screen or control",
+    "ja": "画面・操作に移動"
+  },
+  "review.native.reviewStart": {
+    "ko": "검토 시작",
+    "en": "Start review",
+    "ja": "レビューを開始"
+  },
+  "review.native.productionStart": {
+    "ko": "프로토타입 시작",
+    "en": "Start prototype",
+    "ja": "プロトタイプを開始"
+  },
+  "review.native.note.purpose": {
+    "ko": "목적",
+    "en": "Purpose",
+    "ja": "目的"
+  },
+  "review.native.note.journey": {
+    "ko": "사용 순서",
+    "en": "Sequence",
+    "ja": "利用手順"
+  },
+  "review.native.note.first_action": {
+    "ko": "첫 행동",
+    "en": "First action",
+    "ja": "最初の操作"
+  },
+  "review.native.note.action": {
+    "ko": "동작 ID",
+    "en": "Action ID",
+    "ja": "操作ID"
+  },
+  "review.native.note.behavior": {
+    "ko": "동작",
+    "en": "Behavior",
+    "ja": "動作"
+  },
+  "review.native.note.precondition": {
+    "ko": "전제",
+    "en": "Precondition",
+    "ja": "前提条件"
+  },
+  "review.native.note.result": {
+    "ko": "결과",
+    "en": "Result",
+    "ja": "結果"
+  },
+  "review.native.note.failure": {
+    "ko": "경계",
+    "en": "Exceptions",
+    "ja": "例外"
+  },
+  "review.native.note.design_choice": {
+    "ko": "배치 이유",
+    "en": "Layout rationale",
+    "ja": "配置の理由"
+  },
+  "review.native.note.functional_states": {
+    "ko": "기능 상태",
+    "en": "Functional states",
+    "ja": "機能状態"
+  },
+  "review.native.note.visual_variant": {
+    "ko": "시각 변형",
+    "en": "Visual variant",
+    "ja": "表示バリエーション"
+  },
+  "review.native.wrongFile": {
+    "ko": "이 검토 패킷에 지정된 Figma 파일에서만 실행할 수 있습니다.",
+    "en": "Run this review packet in its designated Figma file.",
+    "ja": "このレビューパケットで指定されたFigmaファイルで実行してください。"
+  },
+  "review.native.missingFont": {
+    "ko": "필수 실제 글꼴 없음: {font}",
+    "en": "Required font unavailable: {font}",
+    "ja": "必要なフォントが見つかりません: {font}"
+  },
+  "review.native.preflight": {
+    "ko": "검토 초안을 만들기 전에 확인이 필요합니다 (파일은 변경되지 않았습니다):",
+    "en": "Review these issues before creating the draft. The Figma file is unchanged:",
+    "ja": "レビュー用の案を作成する前に、次の項目を確認してください。Figmaファイルは変更されていません。"
+  },
+  "review.native.cleanupFailed": {
+    "ko": "정리 오류: {detail}",
+    "en": "Cleanup failed: {detail}",
+    "ja": "後処理エラー: {detail}"
+  },
+  "review.native.creating": {
+    "ko": "실제 검토 프레임·글꼴·주석·팔레트를 만드는 중…",
+    "en": "Creating review frames, text, annotations and palettes…",
+    "ja": "レビュー用のフレーム・テキスト・注釈・パレットを作成中…"
+  },
+  "review.native.created": {
+    "ko": "실제 검토 노드 생성 완료 · 읽기 결과를 준비했습니다.",
+    "en": "Review nodes created and readback is ready.",
+    "ja": "レビュー用のノードを作成し、読み取り結果を用意しました。"
+  },
+  "review.native.verified": {
+    "ko": "실제 Figma 검토 시안·이동·주석·팔레트 검증 완료 · 방향 선택은 별도입니다.",
+    "en": "Figma drafts, navigation, annotations and palettes passed verification. Direction selection is separate.",
+    "ja": "Figma上の案・遷移・注釈・パレットを検証しました。デザイン案の選択は別途行います。"
+  },
+  "review.native.rejected": {
+    "ko": "검토 자료 검증 실패 · 결과 JSON을 확인하세요.",
+    "en": "Review verification failed. Check the result JSON.",
+    "ja": "レビューの検証に失敗しました。結果JSONを確認してください。"
+  },
+  "review.native.productionCreating": {
+    "ko": "선택안의 프레임·글꼴·주석·팔레트를 만드는 중…",
+    "en": "Creating frames, text, annotations and palettes for the selected direction…",
+    "ja": "選択案のフレーム・テキスト・注釈・パレットを作成中…"
+  },
+  "review.native.productionCreated": {
+    "ko": "선택안의 Figma 노드 생성 완료 · 읽기 결과를 준비했습니다.",
+    "en": "Figma nodes for the selected direction were created and readback is ready.",
+    "ja": "選択案のFigmaノードを作成し、読み取り結果を用意しました。"
+  },
+  "review.native.productionVerified": {
+    "ko": "선택안의 Figma 노드와 이동·주석·팔레트 검증을 완료했습니다.",
+    "en": "Figma nodes, navigation, annotations and palettes for the selected direction passed verification.",
+    "ja": "選択案のFigmaノード・遷移・注釈・パレットを検証しました。"
+  },
+  "review.native.pluginReview": {
+    "ko": "디자인 방향 검토",
+    "en": "Design direction review",
+    "ja": "デザイン案のレビュー"
+  },
+  "review.native.pluginProduction": {
+    "ko": "선택안 본 제작",
+    "en": "Selected production",
+    "ja": "選択案の本制作"
+  },
+  "review.native.guideFile": {
+    "ko": "사용방법.txt",
+    "en": "Instructions.txt",
+    "ja": "使い方.txt"
+  },
+  "review.native.guideReview": {
+    "ko": "지정한 Figma 파일에서 로컬 검토 플러그인을 열고 「{make}」를 누르세요.\n이 도구는 검토용 화면·주석·팔레트·클릭 이동을 만듭니다. 방향 선택과 승인은 Codex에서 진행하세요.\n일반 Design 모드의 「{notes}」 프레임에서 설명을 읽고 링크로 화면·조작으로 이동할 수 있습니다. 제목·본문·행동 제어·팔레트는 편집 가능한 Figma 노드입니다. 원화와 브라우저 참조는 래스터 이미지입니다. 「{save}」로 실제 노드에서 읽은 결과를 내보낼 수 있습니다. 연결된 로컬 수신기에도 결과가 전송됩니다.",
+    "en": "Open the local review plugin in the designated Figma file and choose “{make}”.\nThe plugin creates review screens, annotations, palettes and click navigation. Choose and approve a direction in Codex.\nRead the “{notes}” frame in Design mode and follow its links to screens or controls. Titles, body text, controls and palettes are editable Figma nodes. Artwork and browser references are raster images. Choose “{save}” to export the actual node readback. The result also goes to a paired local receiver.",
+    "ja": "指定されたFigmaファイルでローカルレビュープラグインを開き、「{make}」を選択してください。\nレビュー用の画面・注釈・パレット・クリック遷移が作成されます。デザイン案の選択と承認はCodexで行います。\n通常のデザインモードで「{notes}」フレームを開き、リンクから画面や操作に移動できます。タイトル・本文・操作ボタン・パレットは編集可能なFigmaノードです。アートワークとブラウザー参照はラスター画像です。「{save}」で実際のノードの読み取り結果を書き出せます。接続済みのローカル受信先にも結果が送られます。"
+  },
+  "review.native.guideProduction": {
+    "ko": "선택한 방향과 확정된 대비 변경 사항을 바탕으로 본 제작을 진행합니다. 준비된 작업공간에서 생성 작업을 실행하고 실제 읽기 결과를 저장하세요. 다음 명령으로 검증합니다.\nverify-production --packet packet.json --readback ACTUAL.json\n방향 선택과 최종 납품 승인은 Codex에서 진행하세요.",
+    "en": "Create the selected direction with the reviewed contrast changes. Run the create operation in the prepared workspace and save its actual readback. Verify it with this command.\nverify-production --packet packet.json --readback ACTUAL.json\nUse Codex for direction selection and final delivery approval.",
+    "ja": "選択したデザイン案と確認済みのコントラスト変更に基づいて本制作を行います。準備済みの作業スペースで作成し、実際の読み取り結果を保存してください。次のコマンドで検証します。\nverify-production --packet packet.json --readback ACTUAL.json\nデザイン案の選択と最終納品の承認はCodexで行います。"
+  },
+  "review.native.productionRejected": {
+    "ko": "선택안 본 제작 검증 실패 · 결과 JSON을 확인하세요.",
+    "en": "Production verification failed. Check the result JSON.",
+    "ja": "本制作の検証に失敗しました。結果JSONを確認してください。"
+  },
+  "review.galleryV2.desktop": {
+    "ko": "첫 화면",
+    "en": "First screen",
+    "ja": "最初の画面"
+  },
+  "review.galleryV2.mobile": {
+    "ko": "모바일",
+    "en": "Mobile",
+    "ja": "モバイル"
+  },
+  "review.galleryV2.details": {
+    "ko": "계획 주석 · 컴포넌트 팔레트 · 토큰",
+    "en": "Planned annotations, component palette and tokens",
+    "ja": "注釈・コンポーネントパレット・トークンの案"
+  },
+  "review.galleryV2.components": {
+    "ko": "제안 컴포넌트",
+    "en": "Proposed components",
+    "ja": "コンポーネント案"
+  },
+  "review.galleryV2.tokens": {
+    "ko": "제안 토큰",
+    "en": "Proposed tokens",
+    "ja": "トークン案"
+  },
+  "review.galleryV2.boundary": {
+    "ko": "이 내용은 탐색 시안의 제안입니다. Figma 네이티브 관측을 나타내지 않습니다.",
+    "en": "These proposals describe the exploratory design. Check Figma readback for the native result.",
+    "ja": "この内容は検討用のデザイン案です。Figma上の実際の結果は読み取り結果をご確認ください。"
+  },
+  "review.galleryV2.source": {
+    "ko": "프로젝트 원본에서 동작 보기",
+    "en": "Open the interactive project source",
+    "ja": "プロジェクトのソースで動作を確認"
+  },
+  "review.galleryV2.direct": {
+    "ko": "디자인 방향 검토",
+    "en": "Design direction review",
+    "ja": "デザイン案のレビュー"
+  },
+  "review.galleryV2.compare": {
+    "ko": "디자인 시안 비교",
+    "en": "Compare design directions",
+    "ja": "デザイン案を比較"
+  },
+  "review.galleryV2.directInstruction": {
+    "ko": "지정한 한 방향의 첫 화면과 모바일 구도를 검토합니다. 후보 선택은 요구하지 않습니다. 현재 산출물 검토와 실제 사용자 지시 근거를 확인한 뒤 진행합니다.",
+    "en": "Review the first screen and mobile layout of the requested direction. Proceed once the current artifacts and the specific user instruction have been verified.",
+    "ja": "指定されたデザイン案の最初の画面とモバイルの構成を確認してください。現在の成果物とユーザーの具体的な指示を確認してから進みます。"
+  },
+  "review.galleryV2.compareInstruction": {
+    "ko": "같은 내용의 첫 화면과 모바일 구도를 비교하고, 원하는 후보의 ID를 알려주세요. 이미지는 이 파일에 포함돼 있습니다.",
+    "en": "Compare the first screens and mobile layouts, then give the ID of your preferred direction. This file includes the preview images.",
+    "ja": "最初の画面とモバイルの構成を比較し、希望するデザイン案のIDをお知らせください。プレビュー画像はこのファイルに含まれています。"
+  },
+  "review.galleryV2.stage": {
+    "ko": "현재 단계",
+    "en": "Current stage",
+    "ja": "現在の段階"
+  }
+}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<title>Figma Flow · 배경과 스킨 제작실</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;width:min(100%,980px);padding:5vw 22px;background:#f6f1e9;color:#41213a;font:15px/1.55 system-ui,sans-serif;word-break:keep-all}
+h1{margin:3px 0;letter-spacing:-.04em}small{font-weight:700;letter-spacing:.12em;color:#80536d}main{display:grid;grid-template-columns:1.35fr 1fr;gap:22px;margin-top:32px;align-items:start}
+section{padding:22px;border-radius:17px;background:white;border:1px solid #dbd0c8}
+#scene{aspect-ratio:4/3;background:#daceda;position:relative;isolation:isolate;border-radius:12px;overflow:hidden}
+#scene img{display:block;position:absolute;image-rendering:pixelated;width:100%}
+#scene img:not([src]){display:none}
+#scene .cap{width:14.4%;top:27%;left:42.8%}
+#scene .marker{position:absolute;width:3.5%;aspect-ratio:1;border:2px solid #462a48;background:#ffda78;border-radius:2px}
+#scene .marker:nth-of-type(1){left:9%;top:27%}
+#scene .marker:nth-of-type(2){left:89%;top:32%}
+#scene .marker:nth-of-type(3){left:6%;top:86%}
+#scene .marker:nth-of-type(4){left:88%;top:85%}
+#scene .guide{position:absolute;left:32%;width:36%;top:34%;height:52%;border:2px dashed #53244b;border-radius:45%;background:#fffa}
+#scene.clean span{display:none}
+label{display:block;font-weight:600;margin-bottom:15px}input[type=file]{width:100%;font:inherit;padding:10px 4px;border-bottom:1px solid #ece6df}
+button{font:inherit;font-weight:600;width:100%;padding:11px;border:0;border-radius:9px;background:#205f54;color:white;cursor:pointer}button:disabled{opacity:.36}#reset{background:#f0e7dc;color:#482443;margin-bottom:16px}
+#status{font-weight:650}p{margin:10px 0 16px}hr{border:0;border-top:1px solid #e4dacc;margin:18px 0}
+@media(max-width:740px){main{grid-template-columns:1fr}}
+</style>
+<small>FIGMA FLOW　 /　 ROOM STUDIO</small><h1>배경과 스킨 제작실</h1>
+<p>배경만 넣으면 작업실을 바꾸고, 장식을 더하면 지금 고른 펫에게 스킨을 입힐 수 있어요.</p>
+<main>
+<section><div id="scene"><img id="bg" alt=""><span class="guide"></span><img id="hat" class="cap" alt=""><span class="marker"></span><span class="marker"></span><span class="marker"></span><span class="marker"></span></div>
+<p>점선은 고양이의 자리입니다. 네모 표시는 왼쪽 위부터 시계 방향으로 노트북, 서류함, 쿠션, 실뭉치입니다.</p>
+<label><input type="checkbox" id="marks" checked> 위치 안내</label>
+<p id="status" role="status">배경을 선택하세요.</p></section>
+<section>
+<label>배경 · 불투명 4:3 PNG<input type="file" id="room" accept=".png"></label>
+<label>머리 장식 · 투명 64 × 40 PNG<input type="file" id="cap" accept=".png"></label>
+<button id="reset">장식 제외</button>
+<button id="save" disabled>배경 ZIP 저장</button><hr>
+<label>저장한 작업 열기<input type="file" id="open" accept=".zip,.json"></label>
+</section></main>
+<script src="../../library/panel-design/petPack.js"></script>
+<script src="studio.js"></script>
+</html>

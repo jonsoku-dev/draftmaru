@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "nodes": [
+    {"id":"REQ-FEEDBACK-01","type":"requirement","title":"Validate reports and isolate project, plugin and role","status":"observed","source":"spec.md"},
+    {"id":"REQ-FEEDBACK-02","type":"requirement","title":"Store only one copy of a retried report","status":"observed","source":"spec.md"},
+    {"id":"REQ-FEEDBACK-03","type":"requirement","title":"Expose comparable weekly signal and sample summaries","status":"observed","source":"spec.md"},
+    {"id":"AC-FEEDBACK-01","type":"acceptance","title":"Admit registered producer schemas with scoped credentials","status":"unverified","source":"spec.md"},
+    {"id":"AC-FEEDBACK-02","type":"acceptance","title":"Deduplicate across restarts and distinguish conflict and independent reports","status":"unverified","source":"spec.md"},
+    {"id":"AC-FEEDBACK-03","type":"acceptance","title":"Show overlaps, mismatched buckets and deterministic aggregation","status":"unverified","source":"spec.md"},
+    {"id":"CODE-FEEDBACK-COLLECTOR","type":"code","title":"Scoped HTTP intake, durable report store and weekly review","status":"unverified","source":"../../tools/metrics/collector.py"},
+    {"id":"CODE-FEEDBACK-CLI","type":"code","title":"Private loopback collector launcher","status":"unverified","source":"../../tools/feedback_collector.py"},
+    {"id":"TEST-FEEDBACK-COLLECTOR","type":"test","title":"Loopback intake, restart and weekly summary acceptance","status":"unverified","source":"../../tests/test_feedback_collector.py"},
+    {"id":"TEST-FEEDBACK-INTERVALS","type":"test","title":"Exact interval boundaries, decimal histograms and expiry","status":"unverified","source":"../../tests/test_feedback_collector_intervals.py"}
+  ],
+  "edges": [
+    {"from":"REQ-FEEDBACK-01","type":"implemented by","to":"CODE-FEEDBACK-COLLECTOR"},
+    {"from":"REQ-FEEDBACK-01","type":"implemented by","to":"CODE-FEEDBACK-CLI"},
+    {"from":"REQ-FEEDBACK-02","type":"implemented by","to":"CODE-FEEDBACK-COLLECTOR"},
+    {"from":"REQ-FEEDBACK-03","type":"implemented by","to":"CODE-FEEDBACK-COLLECTOR"},
+    {"from":"REQ-FEEDBACK-01","type":"accepted by","to":"AC-FEEDBACK-01"},
+    {"from":"REQ-FEEDBACK-02","type":"accepted by","to":"AC-FEEDBACK-02"},
+    {"from":"REQ-FEEDBACK-03","type":"accepted by","to":"AC-FEEDBACK-03"},
+    {"from":"CODE-FEEDBACK-COLLECTOR","type":"verified by","to":"TEST-FEEDBACK-COLLECTOR"},
+    {"from":"AC-FEEDBACK-01","type":"checked by","to":"TEST-FEEDBACK-COLLECTOR"},
+    {"from":"AC-FEEDBACK-02","type":"checked by","to":"TEST-FEEDBACK-COLLECTOR"},
+    {"from":"AC-FEEDBACK-03","type":"checked by","to":"TEST-FEEDBACK-COLLECTOR"},
+    {"from":"AC-FEEDBACK-03","type":"checked by","to":"TEST-FEEDBACK-INTERVALS"}
+  ]
+}

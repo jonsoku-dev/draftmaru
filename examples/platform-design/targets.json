@@ -1,0 +1,9 @@
+{
+  "android": {
+    "server": 5047,
+    "reservedServer": 5037,
+    "serial": "emulator-5580",
+    "package": "org.figmaflow.bookingreview"
+  },
+  "ios": {"package": "org.figmaflow.bookingreview"}
+}

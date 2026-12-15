@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Stop personal paths, secrets, private terms, internal records and unknown accounts from leaving this machine.
+
+  publish_guard.py tree                      scan the staged tree (or the files on disk without Git) and the docs bundle
+  publish_guard.py push REMOTE URL < refs    pre-push: check the push account, then every pushed commit
+  publish_guard.py commits RANGE             CI: scan the commits in RANGE and their author emails
+  publish_guard.py accounts add|remove OWNER/REPO LOGIN
+
+Home paths and token formats are checked everywhere. Emails, private terms, internal record paths and
+the push account are maintainer checks: they run only for a github.com repository listed in
+.github/push-accounts.json, so forks, mirrors, ZIP copies and non-GitHub remotes skip them.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+ALLOW_FILE = 'tools/publish-guard-allow.json'
+ACCOUNTS_FILE = '.github/push-accounts.json'
+ZERO = '0' * 40
+GH_HELP = 'gh auth login 후 다시 푸시'
+DOCS_BUNDLE = 'library/docs-site'
+SKIPPED_DIRS = {'.git', 'node_modules', '.venv', '__pycache__', '.figma-flow', '.local'}
+
+DENIED_PATHS = (
+    (re.compile(r'^docs/llm-wiki/'), 'internal wiki'),
+    (re.compile(r'^release/reviews/'), 'release review record'),
+    (re.compile(r'(^|/)[^/]*roadmap[^/]*/'), 'roadmap folder'),
+    (re.compile(r'^\.(specify|ael|design-gate)/'), 'enforcement tooling'),
+    (re.compile(r'^specs/[^/]+/(plan|tasks|research|quickstart|request|requirements)\.md$'), 'agent plan or task document'),
+    (re.compile(r'(^|/)\.(local|figma-flow)/'), 'local workspace state'),
+    (re.compile(r'^(evidence|captures|receipts)/'), 'local evidence or capture folder'),
+    (re.compile(r'(^|/)visual-review-images/'), 'review capture folder'),
+)
+HOME_PATH = re.compile(r'(?:/Users/|/home/|[A-Za-z]:\\Users\\)([A-Za-z0-9][A-Za-z0-9._-]*)')
+TOKENS = (
+    (re.compile(r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}'), 'GitHub token'),
+    (re.compile(r'\bAKIA[0-9A-Z]{16}\b'), 'AWS access key'),
+    (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'), 'private key'),
+    (re.compile(r'\bxox[abposr]-[A-Za-z0-9-]{10,}'), 'Slack token'),
+    (re.compile(r'\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}'), 'API secret key'),
+    (re.compile(r'\bfigd_[A-Za-z0-9_-]{20,}'), 'Figma token'),
+    (re.compile(r'\bAIza[0-9A-Za-z_-]{35}\b'), 'Google API key'),
+)
+REMOTE = re.compile(r'^(?:(?P<scheme>[a-z+]+)://(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d+)?/|(?:[^@/:]+@)?(?P<alias>[^:/]+):)'
+                    r'(?P<owner>[^/]+)/(?P<repo>[^/]+?)(?:\.git)?/?$')
+
+
+class Blocked(Exception):
+    pass
+
+
+def git(*args, input=None, check=True):
+    try:
+        result = subprocess.run(['git', *args], cwd=ROOT, input=input, capture_output=True, check=False)
+    except OSError as error:
+        raise Blocked(f'git is not available: {error}') from None
+    if check and result.returncode:
+        raise Blocked(f'git {" ".join(args)} failed: {result.stderr.decode(errors="replace").strip()}')
+    return result.stdout
+
+
+def in_git_checkout():
+    try:
+        return git('rev-parse', '--is-inside-work-tree', check=False).strip() == b'true'
+    except Blocked:
+        return False
+
+
+def gh(*args):
+    if not shutil.which('gh'):
+        return None
+    result = subprocess.run(['gh', *args], cwd=ROOT, capture_output=True, text=True, check=False)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def read_json(relative):
+    path = ROOT / relative
+    return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+
+
+def load_allow():
+    data = read_json(ALLOW_FILE)
+    return {name.lower() for name in data.get('placeholderNames', [])}, {(row['file'], row['line']) for row in data.get('tokens', [])}
+
+
+def private_terms():
+    raw = os.environ.get('PUBLISH_GUARD_TERMS')
+    if raw is None:
+        path = Path.home() / '.config/figma-flow/guard-terms'
+        raw = path.read_text(encoding='utf-8') if path.is_file() else None
+    if raw is None:
+        return None
+    return [term.strip().lower() for term in raw.splitlines() if term.strip() and not term.lstrip().startswith('#')]
+
+
+def remote_repo(url):
+    """Return (host, owner, repo) for https, ssh and scp-style URLs; host is an ssh alias for scp-style URLs."""
+    match = REMOTE.match(url.strip())
+    if not match:
+        raise Blocked(f'Cannot read OWNER/REPO from the push URL {url!r}.')
+    return (match['host'] or match['alias']).lower(), match['owner'], match['repo']
+
+
+def resolves_to_github(host):
+    if host in ('github.com', 'www.github.com'):
+        return True
+    if '.' in host or not shutil.which('ssh'):
+        return False
+    result = subprocess.run(['ssh', '-G', host], capture_output=True, text=True, check=False)
+    return any(line.lower() == 'hostname github.com' for line in result.stdout.splitlines())
+
+
+def guarded_repos():
+    return {name.lower(): {login.lower() for login in logins} for name, logins in read_json(ACCOUNTS_FILE).items()}
+
+
+def guarded_slug(url):
+    """OWNER/REPO when URL is a github.com repository listed in the accounts file, else None."""
+    try:
+        host, owner, repo = remote_repo(url)
+    except Blocked:
+        return None
+    slug = f'{owner}/{repo}'.lower()
+    return slug if slug in guarded_repos() and resolves_to_github(host) else None
+
+
+def checkout_is_guarded():
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        server = os.environ.get('GITHUB_SERVER_URL', '').rstrip('/').lower()
+        return server == 'https://github.com' and os.environ.get('GITHUB_REPOSITORY', '').lower() in guarded_repos()
+    if not in_git_checkout():
+        return False
+    urls = git('config', '--get-regexp', r'^remote\..*\.(push)?url$', check=False).decode().splitlines()
+    return any(guarded_slug(line.split(None, 1)[-1]) for line in urls)
+
+
+def hooks_reminder():
+    """The hooks-off warning for maintainers; None anywhere else, including without Git."""
+    try:
+        if os.environ.get('GITHUB_ACTIONS') or not checkout_is_guarded():
+            return None
+        if git('config', 'core.hooksPath', check=False).decode().strip() == '.githooks':
+            return None
+    except Blocked:
+        return None
+    return 'the leak-check hooks are off. Turn them on with `git config core.hooksPath .githooks`.'
+
+
+def read_blobs(entries):
+    """entries: [(path, blob id)] -> [(path, bytes)] in one git cat-file process."""
+    if not entries:
+        return []
+    out = git('cat-file', '--batch', input=''.join(f'{blob}\n' for _, blob in entries).encode())
+    files, at = [], 0
+    for path, _ in entries:
+        header_end = out.index(b'\n', at)
+        size = int(out[at:header_end].split()[2])
+        files.append((path, out[header_end + 1:header_end + 1 + size]))
+        at = header_end + 2 + size
+    return files
+
+
+def disk_files(top, skip=()):
+    files = []
+    for directory, folders, names in os.walk(top):
+        folders[:] = sorted(name for name in folders if name not in SKIPPED_DIRS)
+        for name in sorted(names):
+            path = Path(directory, name)
+            relative = path.relative_to(ROOT).as_posix()
+            if relative not in skip and path.is_file():
+                files.append((relative, path.read_bytes()))
+    return files
+
+
+def staged_files():
+    if not in_git_checkout():
+        return disk_files(ROOT)
+    rows = git('ls-files', '-s', '-z').decode().split('\0')
+    entries = [(row.split('\t', 1)[1], row.split()[1]) for row in rows if row and not row.startswith('160000')]
+    if not entries:  # copied, untracked, into a larger repository
+        return disk_files(ROOT)
+    bundle = ROOT / DOCS_BUNDLE
+    extra = disk_files(bundle, {path for path, _ in entries}) if bundle.is_dir() else []
+    return read_blobs(entries) + extra
+
+
+def commit_files(commit):
+    rows = git('diff-tree', '-r', '-z', '--root', '--relative', '--no-commit-id', '--diff-filter=AMRC', '-m', commit).decode().split('\0')
+    entries, index = {}, 0
+    while index < len(rows) - 1:
+        meta = rows[index].split()
+        renamed = meta[-1][:1] in 'RC'
+        path = rows[index + 2] if renamed else rows[index + 1]
+        entries[path] = meta[3]
+        index += 3 if renamed else 2
+    return read_blobs(sorted(entries.items()))
+
+
+def scan(files, terms, allow, guarded):
+    names, token_lines = allow
+    terms = terms if guarded else None
+    findings = []
+    for path, data in files:
+        for pattern, label in DENIED_PATHS if guarded else ():
+            if pattern.search(path):
+                findings.append(f'{path}: {label} must not be published. Remove it with `git rm --cached {path}`; .gitignore keeps it local.')
+        if terms and any(term in path.lower() for term in terms):
+            findings.append(f'{path}: the file name contains a private term. Rename the file.')
+        if b'\0' in data[:8192]:
+            continue
+        text = data.decode('utf-8', errors='replace')
+        for number, line in enumerate(text.splitlines(), 1):
+            for match in HOME_PATH.finditer(line):
+                if match.group(1).rstrip('.').lower() not in names:
+                    findings.append(f'{path}:{number}: personal home path `{match.group(0)}`. Use a relative path or a placeholder such as /Users/example-designer.')
+            for pattern, label in TOKENS:
+                if pattern.search(line) and (path, number) not in token_lines:
+                    findings.append(f'{path}:{number}: {label}. Delete it and rotate it; a synthetic test value goes in {ALLOW_FILE} as file and line.')
+            lowered = line.lower()
+            if terms and any(term in lowered for term in terms):
+                findings.append(f'{path}:{number}: private term. Replace it with a neutral name.')
+    return findings
+
+
+def account():
+    login = gh('api', 'user', '--jq', '.login')
+    user_id = gh('api', 'user', '--jq', '.id')
+    if not login or not user_id:
+        raise Blocked(f'Cannot read the GitHub login with gh (missing, logged out or offline). Run {GH_HELP}.')
+    return login, user_id
+
+
+def allowed_emails(login=None, user_id=None):
+    emails = {line.strip().lower() for line in git('config', '--get-all', 'figmaflow.allowedEmail', check=False).decode().splitlines() if line.strip()}
+    emails |= {line.strip().lower() for line in os.environ.get('PUBLISH_GUARD_EMAILS', '').splitlines() if line.strip()}
+    if login:
+        emails |= {f'{user_id}+{login}@users.noreply.github.com'.lower(), f'{login}@users.noreply.github.com'.lower()}
+    return emails
+
+
+def check_emails(commits, emails):
+    emails = emails | {'noreply@github.com'}
+    findings = []
+    for commit in commits:
+        author, committer = git('show', '-s', '--format=%ae%n%ce', commit).decode().split()
+        for role, email in (('author', author), ('committer', committer)):
+            if email.lower() not in emails:
+                findings.append(f'{commit[:12]}: {role} email is not allowed. Use your GitHub noreply address or run `git config --local --add figmaflow.allowedEmail <address>`, then amend the commit.')
+    return findings
+
+
+def check_account(slug, login):
+    owner = slug.split('/')[0]
+    if login.lower() == owner or login.lower() in guarded_repos()[slug]:
+        return []
+    if gh('api', f'orgs/{owner}/members/{login}') is not None:
+        return []
+    return [f'gh is logged in as {login}, which may not push to {slug}. Run `gh auth switch` to the owner, or register the login with `tools/publish_guard.py accounts add {slug} {login}`.']
+
+
+def pushed_commits(remote, lines):
+    commits = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 4 or parts[1] == ZERO:
+            continue
+        local_sha, remote_sha = parts[1], parts[3]
+        known = ['--not', f'--remotes={remote}'] if remote_sha == ZERO else [f'^{remote_sha}']
+        commits += [sha for sha in git('rev-list', '--reverse', local_sha, *known).decode().split() if sha not in commits]
+    return commits
+
+
+def scan_commits(commits, terms, allow, guarded):
+    findings = []
+    for commit in commits:
+        findings += [f'{commit[:12]} {finding}' for finding in scan(commit_files(commit), terms, allow, guarded)]
+    return findings
+
+
+def report(findings, notes):
+    for note in notes:
+        print(f'publish_guard: {note}', file=sys.stderr)
+    for finding in findings:
+        print(f'publish_guard: {finding}', file=sys.stderr)
+    if findings:
+        print(f'publish_guard: blocked by {len(findings)} finding(s). Fix them, then retry.', file=sys.stderr)
+        return 1
+    print('publish_guard: clean')
+    return 0
+
+
+def edit_accounts(action, target, login):
+    if not re.fullmatch(r'[^/\s]+/[^/\s]+', target):
+        raise Blocked('Give the repository as OWNER/REPO.')
+    path = ROOT / ACCOUNTS_FILE
+    table = read_json(ACCOUNTS_FILE)
+    key = next((name for name in table if name.lower() == target.lower()), target)
+    logins = [name for name in table.get(key, []) if name.lower() != login.lower()]
+    if action == 'add':
+        logins.append(login)
+    if logins:
+        table[key] = logins
+    else:
+        table.pop(key, None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(table, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    print(f'{ACCOUNTS_FILE}: {key} = {logins}')
+    return 0
+
+
+def maintainer_notes(guarded, terms):
+    if not guarded:
+        return ['maintainer checks skipped: this is not a github.com repository listed in ' + ACCOUNTS_FILE]
+    if terms is None:
+        return ['private terms skipped: set PUBLISH_GUARD_TERMS or ~/.config/figma-flow/guard-terms']
+    return []
+
+
+def main(argv, stdin=sys.stdin):
+    command = argv[0] if argv else ''
+    allow = load_allow()
+    terms = private_terms()
+    try:
+        if command == 'tree' and len(argv) == 1:
+            guarded = checkout_is_guarded()
+            notes = maintainer_notes(guarded, terms) + ([] if in_git_checkout() else ['no Git checkout: scanned the files on disk'])
+            return report(scan(staged_files(), terms, allow, guarded), notes)
+        if command == 'push' and len(argv) == 3:
+            slug = guarded_slug(argv[2])
+            commits = pushed_commits(argv[1], stdin.read().splitlines())
+            findings = []
+            if slug:
+                login, user_id = account()
+                findings += check_account(slug, login) + check_emails(commits, allowed_emails(login, user_id))
+            findings += scan_commits(commits, terms, allow, bool(slug))
+            return report(findings, maintainer_notes(bool(slug), terms))
+        if command == 'commits' and len(argv) == 2:
+            guarded = checkout_is_guarded()
+            notes = maintainer_notes(guarded, terms)
+            commits = git('rev-list', '--reverse', argv[1]).decode().split()
+            findings = scan_commits(commits, terms, allow, guarded)
+            emails = allowed_emails() if guarded else set()
+            if emails:
+                findings += check_emails(commits, emails)
+            elif guarded:
+                notes.append('author emails skipped: set PUBLISH_GUARD_EMAILS or figmaflow.allowedEmail')
+            return report(findings, notes)
+        if command == 'accounts' and len(argv) == 4 and argv[1] in ('add', 'remove'):
+            return edit_accounts(argv[1], argv[2], argv[3])
+    except Blocked as error:
+        return report([str(error)], [])
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))

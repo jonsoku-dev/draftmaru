@@ -1,0 +1,17 @@
+# Figma Flow
+
+> Figma Design + Codex
+
+This file contains links to documentation sections following the llmstxt.org standard.
+
+## Table of Contents
+
+- [구조와 실행 경계](/dev/architecture.md): Codex의 작업 준비부터 Figma 호스트의 실행, 로컬 영수증과 정본 그래프까지 이어지는 구조입니다.
+- [개발자 가이드](/dev.md): Figma Flow 코드 구조, 로컬 검증, 릴리스 및 문서 자동 수집 경로입니다.
+- [문서를 AI 도구에 제공하기](/dev/llm-access.md): 언어별 llms.txt 인덱스와 llms-full.txt를 이용해 필요한 문서를 AI 도구에 전달합니다.
+- [로컬에서 수정하고 검증하기](/dev/local-development.md): 변경 소유권과 영향받는 검사를 확인하고 Figma Design에서 실제 결과를 검증합니다.
+- [릴리스 준비와 배포 검증](/dev/release.md): 버전의 정본, 릴리스 아카이브와 체크섬, 실제 설치본의 검증 절차입니다.
+- [사용자 가이드](/user.md): Codex에서 Figma Design의 선택 영역을 읽고 디자인 작업과 결과를 검토하는 방법입니다.
+- [설치와 첫 읽기](/user/quickstart.md): Figma Flow를 설치하고 등록된 Design 파일에서 선택한 레이어를 실제로 읽습니다.
+- [연결과 실행 문제 해결](/user/troubleshooting.md): 로컬 서버, Figma 등록, 런타임 세대와 불확실한 작업 결과를 확인합니다.
+- [Codex에 작업 요청하기](/user/workflows.md): Figma Design 읽기, 디자인 방향 선택, 변경 감시와 실행 결과의 확인 방법입니다.

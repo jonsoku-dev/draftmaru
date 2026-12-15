@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "id": "trail-markers",
+  "title": "Trail markers",
+  "nodes": [
+    {
+      "id": "WEB-ridge",
+      "title": "Ridge walk",
+      "type": "screen",
+      "status": "planned",
+      "layout": {
+        "width": 216,
+        "height": 144,
+        "background": "#F6F4EC"
+      },
+      "elements": [
+        {
+          "id": "title",
+          "kind": "text",
+          "box": {
+            "x": 16,
+            "y": 96,
+            "width": 180,
+            "height": 26
+          },
+          "text": {
+            "characters": "Ridge walk",
+            "fontSize": 20,
+            "fontFamily": "Inter",
+            "fontWeight": 500,
+            "color": "#18352F"
+          }
+        }
+      ]
+    },
+    {
+      "id": "WEB-inlet",
+      "title": "Quiet inlet",
+      "type": "screen",
+      "status": "planned",
+      "layout": {
+        "width": 216,
+        "height": 144,
+        "background": "#F6F4EC"
+      },
+      "elements": [
+        {
+          "id": "title",
+          "kind": "text",
+          "box": {
+            "x": 16,
+            "y": 96,
+            "width": 180,
+            "height": 26
+          },
+          "text": {
+            "characters": "Quiet inlet",
+            "fontSize": 20,
+            "fontFamily": "Inter",
+            "fontWeight": 500,
+            "color": "#18352F"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-consumer",
+      "title": "index.html",
+      "type": "reference",
+      "source": "index.html",
+      "status": "planned"
+    }
+  ],
+  "edges": [
+    {
+      "from": "WEB-ridge",
+      "to": "card-consumer",
+      "type": "implemented in"
+    },
+    {
+      "from": "WEB-inlet",
+      "to": "card-consumer",
+      "type": "implemented in"
+    }
+  ]
+}

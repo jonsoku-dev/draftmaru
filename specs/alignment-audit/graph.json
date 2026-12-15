@@ -1,0 +1,207 @@
+{
+  "id": "design-alignment-audit",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "ALIGN-REQ",
+      "type": "requirement",
+      "title": "Measure intended alignment against observed screen geometry",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "ALIGN-PAINT-REQ",
+      "type": "requirement",
+      "title": "Compare CSS boxes with observed text and SVG pixels",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "ALIGN-WEB",
+      "type": "code",
+      "source": "../../tools/alignment_audit.mjs",
+      "title": "ALIGN-WEB — alignment_audit.mjs",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-PAINT",
+      "type": "code",
+      "title": "Capture supported text and SVG pixel bounds",
+      "status": "unverified",
+      "source": "../../tools/alignment_audit.mjs"
+    },
+    {
+      "id": "ALIGN-PAINT-PIXELS",
+      "type": "code",
+      "title": "Decode bounded viewport captures and find changed pixels",
+      "status": "unverified",
+      "source": "../../tools/alignment_pixels.py"
+    },
+    {
+      "id": "ALIGN-COMPARE",
+      "type": "code",
+      "source": "../../tools/alignment_compare.py",
+      "title": "ALIGN-COMPARE — alignment_compare.py",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-NATIVE",
+      "type": "code",
+      "source": "../../tools/figma_alignment.py",
+      "title": "ALIGN-NATIVE — figma_alignment.py",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-READ",
+      "type": "code",
+      "source": "../../figma-bridge/relay_view.js",
+      "title": "ALIGN-READ — relay_view.js",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-RELAY",
+      "type": "screen",
+      "source": "../../panel-ui/src/styles/relay.css",
+      "title": "ALIGN-RELAY — relay.css",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-RELAY-CODE",
+      "type": "code",
+      "title": "Registered relay viewer styles",
+      "status": "unverified",
+      "source": "../../panel-ui/src/styles/relay.css"
+    },
+    {
+      "id": "ALIGN-RULES",
+      "type": "acceptance",
+      "source": "../../tools/relay_alignment_rules.json",
+      "title": "ALIGN-RULES — relay_alignment_rules.json",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-WEB-TEST",
+      "type": "test",
+      "source": "../../tests/test_alignment_audit.py",
+      "title": "ALIGN-WEB-TEST — test_alignment_audit.py",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-PAINT-AC",
+      "type": "acceptance",
+      "title": "Report pixel bounds separately and preserve box-only output",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "ALIGN-PAINT-TEST",
+      "type": "test",
+      "title": "Paint measurement and legacy report regression",
+      "status": "unverified",
+      "source": "../../tests/test_alignment_audit.py"
+    },
+    {
+      "id": "ALIGN-RELAY-TEST",
+      "type": "test",
+      "source": "../../tests/test_relay_alignment.py",
+      "title": "ALIGN-RELAY-TEST — test_relay_alignment.py",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-NATIVE-TEST",
+      "type": "test",
+      "source": "../../tests/test_figma_alignment.py",
+      "title": "ALIGN-NATIVE-TEST — test_figma_alignment.py",
+      "status": "unverified"
+    },
+    {
+      "id": "ALIGN-COMPARE-TEST",
+      "type": "test",
+      "source": "../../tests/test_alignment_compare.py",
+      "title": "ALIGN-COMPARE-TEST — test_alignment_compare.py",
+      "status": "unverified"
+    }
+  ],
+  "edges": [
+    {
+      "from": "ALIGN-REQ",
+      "type": "implemented by",
+      "to": "ALIGN-WEB"
+    },
+    {
+      "from": "ALIGN-PAINT-REQ",
+      "type": "implemented by",
+      "to": "ALIGN-PAINT"
+    },
+    {
+      "from": "ALIGN-PAINT",
+      "type": "uses",
+      "to": "ALIGN-PAINT-PIXELS"
+    },
+    {
+      "from": "ALIGN-PAINT-REQ",
+      "type": "accepted by",
+      "to": "ALIGN-PAINT-AC"
+    },
+    {
+      "from": "ALIGN-REQ",
+      "type": "accepted by",
+      "to": "ALIGN-RULES"
+    },
+    {
+      "from": "ALIGN-PAINT",
+      "type": "verified by",
+      "to": "ALIGN-PAINT-TEST"
+    },
+    {
+      "from": "ALIGN-PAINT-AC",
+      "type": "checked by",
+      "to": "ALIGN-PAINT-TEST"
+    },
+    {
+      "from": "ALIGN-REQ",
+      "type": "implemented by",
+      "to": "ALIGN-NATIVE"
+    },
+    {
+      "from": "ALIGN-REQ",
+      "type": "implemented by",
+      "to": "ALIGN-COMPARE"
+    },
+    {
+      "from": "ALIGN-NATIVE",
+      "type": "uses",
+      "to": "ALIGN-READ"
+    },
+    {
+      "from": "ALIGN-RULES",
+      "type": "evaluated by",
+      "to": "ALIGN-WEB"
+    },
+    {
+      "from": "ALIGN-WEB",
+      "type": "verified by",
+      "to": "ALIGN-WEB-TEST"
+    },
+    {
+      "from": "ALIGN-NATIVE",
+      "type": "verified by",
+      "to": "ALIGN-NATIVE-TEST"
+    },
+    {
+      "from": "ALIGN-COMPARE",
+      "type": "verified by",
+      "to": "ALIGN-COMPARE-TEST"
+    },
+    {
+      "from": "ALIGN-RELAY",
+      "type": "implemented by",
+      "to": "ALIGN-RELAY-CODE"
+    },
+    {
+      "from": "ALIGN-RELAY-CODE",
+      "type": "verified by",
+      "to": "ALIGN-RELAY-TEST"
+    }
+  ]
+}

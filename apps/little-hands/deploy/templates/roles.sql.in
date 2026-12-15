@@ -1,0 +1,3 @@
+CREATE USER '{{cfg.database.owner}}'@'%' IDENTIFIED BY '__LH_OWNER_PASSWORD__';
+CREATE USER '{{cfg.database.runtime}}'@'%' IDENTIFIED BY '__LH_RUNTIME_PASSWORD__';
+GRANT ALL PRIVILEGES ON `{{cfg.database.grantPattern}}`.* TO '{{cfg.database.owner}}'@'%';

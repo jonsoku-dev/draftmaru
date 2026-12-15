@@ -1,0 +1,25 @@
+{
+  "id": "booking-review",
+  "version": 1,
+  "plan": "BOOK-1",
+  "requirement": "1박 160,000원. 2박 이상이면 합계에서 20,000원 할인. 취소하면 직전 확정값을 유지한다.",
+  "shared": {
+    "tokens": {"surface": "#F8F6EF", "accent": "#165C50", "ink": "#162C28", "radius": 12},
+    "roles": {"title": "안뜰 한옥", "summary": "총액", "edit": "날짜 변경", "save": "확정", "cancel": "취소"},
+    "states": {"confirmed": "예약 확정", "editing": "날짜 선택 중"}
+  },
+  "platforms": {
+    "web": {"width": 640, "navigation": "inline", "control": "button", "layout": "center", "large": 1.4},
+    "ios": {"width": 390, "navigation": "stack", "control": "segmented", "layout": "safe-area", "large": 1.5},
+    "android": {"width": 412, "navigation": "back", "control": "filter-chip", "layout": "column", "large": 1.4}
+  },
+  "steps": [
+    {"action": "open", "state": "confirmed", "dates": "3월 8일 – 3월 10일 · 2박", "amount": "300,000원"},
+    {"action": "edit", "state": "editing", "dates": "3월 8일 – 3월 10일 · 2박", "amount": "300,000원"},
+    {"action": "1박", "state": "editing", "dates": "3월 8일 – 3월 9일 · 1박", "amount": "160,000원"},
+    {"action": "save", "state": "confirmed", "dates": "3월 8일 – 3월 9일 · 1박", "amount": "160,000원"},
+    {"action": "edit", "state": "editing", "dates": "3월 8일 – 3월 9일 · 1박", "amount": "160,000원"},
+    {"action": "2박", "state": "editing", "dates": "3월 8일 – 3월 10일 · 2박", "amount": "300,000원"},
+    {"action": "cancel", "state": "confirmed", "dates": "3월 8일 – 3월 9일 · 1박", "amount": "160,000원"}
+  ]
+}

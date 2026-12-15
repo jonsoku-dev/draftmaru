@@ -1,0 +1,450 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "REQ-UPDATE-01",
+      "type": "requirement",
+      "title": "Check both plugin installations at workflow start",
+      "status": "observed",
+      "source": "spec.md",
+      "detail": "Every supported product workflow, including local-only work, starts only after require verifies the current package and actually loaded Figma runtime."
+    },
+    {
+      "id": "REQ-UPDATE-02",
+      "type": "requirement",
+      "title": "Verify the original release and the provenance of the selected installation",
+      "status": "observed",
+      "source": "spec.md",
+      "detail": "Check the first-party stable tag and installed bytes or restrict a pinned descendant to an isolated candidate. Require additional lineage for other distributors."
+    },
+    {
+      "id": "REQ-UPDATE-03",
+      "type": "requirement",
+      "title": "Preserve installation identity and private state",
+      "status": "observed",
+      "source": "spec.md",
+      "detail": "Preserve stable manifests, plugin IDs, secrets, workspace/pairing state, and other workspaces during checks and updates."
+    },
+    {
+      "id": "REQ-UPDATE-04",
+      "type": "requirement",
+      "title": "Verify the actual loaded Figma runtime",
+      "status": "observed",
+      "source": "spec.md",
+      "detail": "Use authenticated runtime information for the actually loaded Figma plugin version. A package version, server version, or on-disk file version alone does not establish what Figma loaded."
+    },
+    {
+      "id": "REQ-UPDATE-05",
+      "type": "requirement",
+      "title": "Replay startup inputs and block uncertain writes",
+      "status": "observed",
+      "source": "spec.md",
+      "detail": "Preserve private replay inputs. Pin, development, offline, auth, claimed or uncertain work, unknown source and forbidden access can block admission. Authorized diagnostics, updating, repair and documentation remain available."
+    },
+    {
+      "id": "SCR-UPDATE-01",
+      "type": "screen",
+      "title": "Plugin workflow startup check",
+      "status": "planned",
+      "source": "screen-spec.md"
+    },
+    {
+      "id": "ACT-UPDATE-01",
+      "type": "action",
+      "title": "Require verified package and native runtime before workflow entry",
+      "status": "planned",
+      "source": "screen-spec.md",
+      "source_screen": "SCR-UPDATE-01",
+      "target_ids": []
+    },
+    {
+      "id": "CODE-UPDATE-01",
+      "type": "code",
+      "title": "Required startup admission and recovery CLI",
+      "status": "unverified",
+      "source": "../../tools/plugin_startup.py",
+      "detail": "File exists; this registration does not assert its execution or native effects."
+    },
+    {
+      "id": "CODE-UPDATE-02",
+      "type": "code",
+      "title": "Figma workspace and runtime identity helpers",
+      "status": "unverified",
+      "source": "../../tools/figma_workspace.py",
+      "detail": "Existing local dependency; actual authenticated Figma runtime readback is forbidden in this task."
+    },
+    {
+      "id": "TEST-UPDATE-01",
+      "type": "test",
+      "title": "Plugin startup policy tests",
+      "status": "unverified",
+      "source": "../../tests/test_plugin_startup.py",
+      "detail": "Test file exists; execution is not claimed."
+    },
+    {
+      "id": "TEST-UPDATE-02",
+      "type": "test",
+      "title": "Loaded runtime version tests",
+      "status": "unverified",
+      "source": "../../tests/test_native_runtime_version.cjs",
+      "detail": "Test file exists; execution is not claimed. Mock coverage is not actual Figma runtime proof."
+    },
+    {
+      "id": "TEST-UPDATE-03",
+      "type": "test",
+      "title": "Private workspace replay tests",
+      "status": "unverified",
+      "source": "../../tests/test_workspace_replay.py",
+      "detail": "Test file exists; execution is not claimed."
+    },
+    {
+      "id": "AC-UPDATE-01",
+      "type": "acceptance",
+      "title": "Every supported product workflow, including local-only work, starts only after the required startup command succeeds.",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
+    },
+    {
+      "id": "AC-UPDATE-02",
+      "type": "acceptance",
+      "title": "Blocked states remain explicit. Preserve unsafe-to-update installations and workspaces.",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
+    },
+    {
+      "id": "AC-UPDATE-03",
+      "type": "acceptance",
+      "title": "Require the original stable release and matching installed bytes. Limit explicit candidates to an isolated workspace. Block older, newer, and unverifiable releases without changing the install source.",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
+    },
+    {
+      "id": "AC-UPDATE-04",
+      "type": "acceptance",
+      "title": "Preserve stable manifest/plugin identity, secrets, workspace and pairing state, and unrelated workspaces.",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
+    },
+    {
+      "id": "AC-UPDATE-05",
+      "type": "acceptance",
+      "title": "Require fresh authenticated Figma runtime identity and generation/digest for workflow entry.",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
+    },
+    {
+      "id": "AC-UPDATE-06",
+      "type": "acceptance",
+      "title": "Provide local `check` and safe `ensure` commands with source, authority, workspace, Figma-access, and pin inputs; `ensure` updates only when identity, provenance, and runtime conditions are verified safe.",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
+    },
+    {
+      "id": "AC-UPDATE-07",
+      "type": "acceptance",
+      "title": "Forbidden Figma access blocks product work without accessing Figma, while allowing authorized diagnostics and documentation.",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
+    },
+    {
+      "id": "CODE-UPDATE-03",
+      "type": "code",
+      "title": "Authenticated native runtime version and generation reporting",
+      "status": "unverified",
+      "source": "../../figma-bridge/workspace_control.js",
+      "detail": "File exists; authenticated Figma runtime execution is not performed in this task."
+    },
+    {
+      "id": "REQ-UPDATE-06",
+      "type": "requirement",
+      "title": "Explicitly retire obsolete prepared tasks without losing recovery data",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "ACT-UPDATE-02",
+      "type": "action",
+      "title": "Retire selected obsolete prepared tasks by exact revision",
+      "status": "planned",
+      "source": "screen-spec.md",
+      "source_screen": "SCR-UPDATE-01",
+      "target_ids": []
+    },
+    {
+      "id": "AC-UPDATE-08",
+      "type": "acceptance",
+      "title": "Atomic revision-checked retirement preserves artifacts and keeps other work usable",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-UPDATE-04",
+      "type": "test",
+      "title": "Prepared task retirement and preservation checks",
+      "status": "planned",
+      "source": "../../tests/test_figma_workspace.py"
+    },
+    {
+      "id": "CODE-UPDATE-04",
+      "type": "code",
+      "title": "Canonical stable package and organization release lineage verifier",
+      "status": "unverified",
+      "source": "../../tools/fork_release_policy.py"
+    },
+    {
+      "id": "TEST-UPDATE-05",
+      "type": "test",
+      "title": "Canonical release selection and organization lineage checks",
+      "status": "unverified",
+      "source": "../../tests/test_fork_release_policy.py"
+    },
+    {
+      "id": "TEST-UPDATE-06",
+      "type": "test",
+      "title": "Keyless snapshot checkout, distribution ZIP, and startup checks with unrelated organization history",
+      "status": "unverified",
+      "source": "../../tests/test_snapshot_distribution.py"
+    },
+    {
+      "id": "TEST-UPDATE-07",
+      "type": "test",
+      "title": "Require approves a split Git catalog only when its plugin release pins, approval and installed package agree",
+      "status": "unverified",
+      "source": "../../tests/test_split_marketplace.py"
+    }
+  ],
+  "edges": [
+    {
+      "from": "REQ-UPDATE-01",
+      "to": "SCR-UPDATE-01",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-UPDATE-02",
+      "to": "SCR-UPDATE-01",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-UPDATE-03",
+      "to": "SCR-UPDATE-01",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-UPDATE-04",
+      "to": "SCR-UPDATE-01",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-UPDATE-05",
+      "to": "SCR-UPDATE-01",
+      "type": "appears on"
+    },
+    {
+      "from": "SCR-UPDATE-01",
+      "to": "ACT-UPDATE-01",
+      "type": "triggers"
+    },
+    {
+      "from": "SCR-UPDATE-01",
+      "to": "CODE-UPDATE-01",
+      "type": "implemented by"
+    },
+    {
+      "from": "ACT-UPDATE-01",
+      "to": "CODE-UPDATE-01",
+      "type": "implemented by"
+    },
+    {
+      "from": "ACT-UPDATE-01",
+      "to": "CODE-UPDATE-02",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-UPDATE-01",
+      "to": "AC-UPDATE-01",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-02",
+      "to": "AC-UPDATE-02",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-03",
+      "to": "AC-UPDATE-03",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-04",
+      "to": "AC-UPDATE-04",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-05",
+      "to": "AC-UPDATE-05",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-05",
+      "to": "AC-UPDATE-06",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-05",
+      "to": "AC-UPDATE-07",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-02",
+      "to": "AC-UPDATE-03",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-03",
+      "to": "AC-UPDATE-04",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-UPDATE-04",
+      "to": "AC-UPDATE-05",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-UPDATE-01",
+      "to": "TEST-UPDATE-01",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-02",
+      "to": "TEST-UPDATE-01",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-03",
+      "to": "TEST-UPDATE-01",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-04",
+      "to": "TEST-UPDATE-03",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-05",
+      "to": "TEST-UPDATE-02",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-06",
+      "to": "TEST-UPDATE-01",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-07",
+      "to": "TEST-UPDATE-02",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-UPDATE-01",
+      "to": "TEST-UPDATE-01",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-UPDATE-01",
+      "to": "TEST-UPDATE-02",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-UPDATE-01",
+      "to": "TEST-UPDATE-03",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-UPDATE-02",
+      "to": "TEST-UPDATE-01",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-UPDATE-02",
+      "to": "TEST-UPDATE-02",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-UPDATE-02",
+      "to": "TEST-UPDATE-03",
+      "type": "checked by"
+    },
+    {
+      "from": "ACT-UPDATE-01",
+      "to": "CODE-UPDATE-03",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-UPDATE-03",
+      "to": "TEST-UPDATE-02",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-UPDATE-06",
+      "to": "SCR-UPDATE-01",
+      "type": "appears on"
+    },
+    {
+      "from": "REQ-UPDATE-06",
+      "to": "AC-UPDATE-08",
+      "type": "accepted by"
+    },
+    {
+      "from": "SCR-UPDATE-01",
+      "to": "ACT-UPDATE-02",
+      "type": "triggers"
+    },
+    {
+      "from": "ACT-UPDATE-02",
+      "to": "CODE-UPDATE-02",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-UPDATE-08",
+      "to": "TEST-UPDATE-04",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-UPDATE-02",
+      "to": "TEST-UPDATE-04",
+      "type": "checked by"
+    },
+    {
+      "from": "ACT-UPDATE-01",
+      "to": "CODE-UPDATE-04",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-UPDATE-04",
+      "to": "TEST-UPDATE-05",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-03",
+      "to": "TEST-UPDATE-05",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-03",
+      "to": "TEST-UPDATE-06",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-03",
+      "to": "TEST-UPDATE-07",
+      "type": "checked by"
+    }
+  ]
+}

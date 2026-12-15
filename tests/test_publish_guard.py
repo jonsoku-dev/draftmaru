@@ -1,0 +1,304 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+ZERO = '0' * 40
+GH_HELP_TEXT = 'gh auth login 후 다시 푸시'
+# Built at run time so this file itself passes the guard.
+USERS, HOME = '/Users/' + 'realname', '/home/' + 'realname'
+FAKE_GH = f'''#!{sys.executable}
+import os, sys
+args = sys.argv[1:]
+login = os.environ.get('FAKE_GH_LOGIN')
+if not login:
+    sys.exit(1)
+if args[:2] == ['api', 'user']:
+    print(login if args[-1] == '.login' else os.environ.get('FAKE_GH_ID', '7'))
+    sys.exit(0)
+if args[:1] == ['api'] and args[1].startswith('orgs/'):
+    _, org, _, user = args[1].split('/')
+    sys.exit(0 if f'{{org}}:{{user}}' in os.environ.get('FAKE_GH_MEMBERS', '').split(',') else 1)
+sys.exit(1)
+'''
+
+
+def load_guard():
+    spec = importlib.util.spec_from_file_location('publish_guard', ROOT / 'tools/publish_guard.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class PublishGuardTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='publish-guard-'))
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.repo = self.tmp / 'repo'
+        (self.repo / 'tools').mkdir(parents=True)
+        (self.repo / '.github').mkdir()
+        for tool in ('publish_guard.py', 'test_env.py'):
+            shutil.copy(ROOT / 'tools' / tool, self.repo / 'tools' / tool)
+        (self.repo / 'tools/publish-guard-allow.json').write_text(json.dumps({
+            'placeholderNames': ['example-designer'],
+            'tokens': [{'file': 'fixture.py', 'line': 2}],
+        }))
+        (self.repo / '.github/push-accounts.json').write_text(json.dumps({'Origin-Owner/figma-flow': ['helper']}))
+        self.bin = self.tmp / 'bin'
+        self.bin.mkdir()
+        (self.bin / 'git').symlink_to(shutil.which('git'))
+        gh = self.bin / 'gh'
+        gh.write_text(FAKE_GH)
+        gh.chmod(0o755)
+        self.home = self.tmp / 'home'
+        self.home.mkdir()
+        self.env = {
+            'PATH': str(self.bin), 'HOME': str(self.home), 'GIT_CONFIG_NOSYSTEM': '1',
+            'GIT_CONFIG_GLOBAL': str(self.tmp / 'gitconfig'), 'FAKE_GH_LOGIN': 'origin-owner', 'FAKE_GH_ID': '7',
+        }
+        self.git('init', '-q', '-b', 'main')
+        self.git('remote', 'add', 'origin', 'git@github.com:origin-owner/figma-flow.git')
+        self.commit('README.md', 'clean\n', email='7+origin-owner@users.noreply.github.com')
+
+    def git(self, *args):
+        return subprocess.run(['git', *args], cwd=self.repo, env={**self.env, 'GIT_AUTHOR_NAME': 'a', 'GIT_COMMITTER_NAME': 'a'},
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, path, text, email='7+origin-owner@users.noreply.github.com'):
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        self.git('add', '-A')
+        self.env.update(GIT_AUTHOR_EMAIL=email, GIT_COMMITTER_EMAIL=email)
+        self.git('commit', '-q', '-m', path)
+        return self.git('rev-parse', 'HEAD')
+
+    def guard(self, *args, stdin='', cwd=None, **env):
+        cwd = cwd or self.repo
+        result = subprocess.run([sys.executable, '-B', str(cwd / 'tools/publish_guard.py'), *args], cwd=cwd, input=stdin,
+                                env={**self.env, **env}, capture_output=True, text=True, check=False)
+        return result.returncode, result.stdout + result.stderr
+
+    def push(self, url='git@github.com:origin-owner/figma-flow.git', **env):
+        head = self.git('rev-parse', 'HEAD')
+        return self.guard('push', 'origin', url, stdin=f'refs/heads/main {head} refs/heads/main {ZERO}\n', **env)
+
+    def assertBlocked(self, outcome, text):
+        code, output = outcome
+        self.assertEqual(code, 1, output)
+        self.assertIn(text, output)
+
+    def assertClean(self, outcome):
+        code, output = outcome
+        self.assertEqual(code, 0, output)
+        self.assertIn('publish_guard: clean', output)
+
+    def test_clean_tree_and_clean_push_pass(self):
+        self.assertClean(self.guard('tree'))
+        self.assertClean(self.push())
+
+    def test_internal_record_paths_fail(self):
+        for path in ('docs/llm-wiki/page.md', 'specs/app/tasks.md', 'docs/next-roadmap/plan.md', '.design-gate/gate.mjs', 'evidence/run.json'):
+            with self.subTest(path=path):
+                target = self.repo / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text('x\n')
+                self.git('add', '-f', path)
+                self.assertBlocked(self.guard('tree'), f'{path}: ')
+                self.git('rm', '-q', '--cached', path)
+
+    def test_personal_home_paths_fail_and_placeholders_pass(self):
+        (self.repo / 'paths.txt').write_text('see /Users/example-designer/file and /home/example-designer\n')
+        self.git('add', 'paths.txt')
+        self.assertClean(self.guard('tree'))
+        for leak in (USERS + '/x', HOME + '/x', 'C:\\Users\\realname\\x'):
+            with self.subTest(leak=leak):
+                (self.repo / 'paths.txt').write_text(f'{leak}\n')
+                self.git('add', 'paths.txt')
+                self.assertBlocked(self.guard('tree'), 'paths.txt:1: personal home path')
+
+    def test_tokens_fail_unless_the_file_and_line_are_allowed(self):
+        token = 'ghp_' + 'A1' * 18
+        (self.repo / 'fixture.py').write_text(f'x = 1\ny = "{token}"\n')
+        self.git('add', 'fixture.py')
+        self.assertClean(self.guard('tree'))
+        (self.repo / 'fixture.py').write_text(f'y = "{token}"\n')
+        self.git('add', 'fixture.py')
+        self.assertBlocked(self.guard('tree'), 'fixture.py:1: GitHub token')
+
+    def test_private_terms_come_from_the_secret_or_the_local_file_and_are_skipped_without_either(self):
+        (self.repo / 'notes.md').write_text('Built for Secret-Team\n')
+        self.git('add', 'notes.md')
+        code, output = self.guard('tree')
+        self.assertEqual(code, 0, output)
+        self.assertIn('private terms skipped', output)
+        self.assertBlocked(self.guard('tree', PUBLISH_GUARD_TERMS='other\nsecret-team\n'), 'notes.md:1: private term')
+        terms = self.home / '.config/figma-flow/guard-terms'
+        terms.parent.mkdir(parents=True)
+        terms.write_text('# comment\nSECRET-TEAM\n')
+        self.assertBlocked(self.guard('tree'), 'notes.md:1: private term')
+
+    def allow_email(self, email):
+        self.git('config', '--add', 'figmaflow.allowedEmail', email)
+
+    def test_push_account_must_be_the_owner_or_an_org_member(self):
+        self.assertClean(self.push(FAKE_GH_LOGIN='ORIGIN-OWNER'))
+        self.assertBlocked(self.push(FAKE_GH_LOGIN='stranger'), 'gh is logged in as stranger')
+        self.allow_email('7+origin-owner@users.noreply.github.com')
+        self.assertClean(self.push(FAKE_GH_LOGIN='member', FAKE_GH_ID='9', FAKE_GH_MEMBERS='origin-owner:member'))
+        self.assertBlocked(self.push(FAKE_GH_LOGIN='member', FAKE_GH_ID='9', FAKE_GH_MEMBERS='other-org:member'), 'gh is logged in as member')
+
+    def test_registered_push_accounts_apply_only_to_their_repository(self):
+        self.allow_email('7+origin-owner@users.noreply.github.com')
+        self.assertClean(self.push(FAKE_GH_LOGIN='HELPER', FAKE_GH_ID='8'))
+        self.assertBlocked(self.push(FAKE_GH_LOGIN='unlisted', FAKE_GH_ID='8'), 'gh is logged in as unlisted')
+        fork = 'git@github.com:fork-owner/figma-flow.git'
+        self.assertClean(self.push(fork, FAKE_GH_LOGIN='helper', FAKE_GH_ID='8'))
+        self.assertEqual(self.guard('accounts', 'add', 'fork-owner/figma-flow', 'fork-helper')[0], 0)
+        self.assertBlocked(self.push(fork, FAKE_GH_LOGIN='helper', FAKE_GH_ID='8'), 'may not push to fork-owner/figma-flow')
+        self.assertClean(self.push(fork, FAKE_GH_LOGIN='Fork-Helper', FAKE_GH_ID='8'))
+        self.assertClean(self.push(fork, FAKE_GH_LOGIN='fork-owner', FAKE_GH_ID='8'))
+
+    def test_gh_missing_or_logged_out_blocks_the_push(self):
+        self.assertBlocked(self.push(FAKE_GH_LOGIN=''), 'gh auth login 후 다시 푸시')
+        (self.bin / 'gh').unlink()
+        self.assertBlocked(self.push(), 'gh auth login 후 다시 푸시')
+
+    def test_remote_url_forms(self):
+        guard = load_guard()
+        for url, host in (('https://github.com/Owner/repo.git', 'github.com'), ('https://user@github.com/Owner/repo', 'github.com'),
+                          ('ssh://git@github.com:22/Owner/repo.git', 'github.com'), ('git@github.com:Owner/repo.git', 'github.com'),
+                          ('git@github-work:Owner/repo.git', 'github-work'), ('github-alias:Owner/repo', 'github-alias'),
+                          ('https://gitlab.example/Owner/repo.git', 'gitlab.example')):
+            with self.subTest(url=url):
+                self.assertEqual(guard.remote_repo(url), (host, 'Owner', 'repo'))
+        with self.assertRaises(guard.Blocked):
+            guard.remote_repo('/srv/git/repo.git')
+
+    def test_pushed_commit_emails_must_be_allowed(self):
+        self.commit('a.txt', 'a\n', email='someone@example.com')
+        self.assertBlocked(self.push(), 'author email is not allowed')
+        self.allow_email('someone@example.com')
+        self.assertClean(self.push())
+
+    def test_a_leak_in_an_earlier_pushed_commit_blocks_even_when_removed_later(self):
+        self.commit('leak.txt', USERS + '/project\n')
+        self.commit('leak.txt', 'fixed\n')
+        self.assertClean(self.guard('tree'))
+        self.assertBlocked(self.push(), 'leak.txt:1: personal home path')
+
+    def test_commits_checks_emails_only_when_the_secret_is_set(self):
+        self.commit('a.txt', 'a\n', email='someone@example.com')
+        code, output = self.guard('commits', 'HEAD')
+        self.assertEqual(code, 0, output)
+        self.assertIn('author emails skipped', output)
+        self.assertBlocked(self.guard('commits', 'HEAD', PUBLISH_GUARD_EMAILS='7+origin-owner@users.noreply.github.com'), 'email is not allowed')
+
+    def test_accounts_subcommand_adds_and_removes_logins(self):
+        self.assertEqual(self.guard('accounts', 'add', 'origin-owner/FIGMA-FLOW', 'second')[0], 0)
+        table = json.loads((self.repo / '.github/push-accounts.json').read_text())
+        self.assertEqual(table, {'Origin-Owner/figma-flow': ['helper', 'second']})
+        self.guard('accounts', 'remove', 'Origin-Owner/figma-flow', 'HELPER')
+        self.guard('accounts', 'remove', 'Origin-Owner/figma-flow', 'second')
+        self.assertEqual(json.loads((self.repo / '.github/push-accounts.json').read_text()), {})
+
+    def stage(self, path, text):
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        self.git('add', '-f', path)
+
+    def test_forks_mirrors_and_other_hosts_skip_maintainer_checks_but_keep_home_path_and_token_checks(self):
+        self.stage('docs/llm-wiki/page.md', 'Built for secret-team\n')
+        terms = {'PUBLISH_GUARD_TERMS': 'secret-team'}
+        self.assertBlocked(self.guard('tree', **terms), 'docs/llm-wiki/page.md: internal wiki')
+        for url in ('git@github.com:fork-owner/figma-flow.git', 'https://gitlab.example/origin-owner/figma-flow.git',
+                    'git@git.corp.example:origin-owner/figma-flow.git', 'https://github.example.com/origin-owner/figma-flow'):
+            with self.subTest(url=url):
+                self.git('remote', 'set-url', 'origin', url)
+                code, output = self.guard('tree', **terms)
+                self.assertEqual(code, 0, output)
+                self.assertIn('maintainer checks skipped', output)
+        self.stage('leak.txt', USERS + '/x\n')
+        self.assertBlocked(self.guard('tree'), 'leak.txt:1: personal home path')
+        self.git('remote', 'remove', 'origin')
+        self.assertBlocked(self.guard('tree'), 'leak.txt:1: personal home path')
+
+    def test_pushes_to_forks_and_non_github_hosts_need_no_gh(self):
+        (self.bin / 'gh').unlink()
+        self.commit('a.txt', 'a\n', email='someone@example.com')
+        self.assertBlocked(self.push(), GH_HELP_TEXT)
+        for url in ('git@github.com:fork-owner/figma-flow.git', 'ssh://git@gitlab.example/origin-owner/figma-flow.git',
+                    'https://git.corp.example/origin-owner/figma-flow.git'):
+            with self.subTest(url=url):
+                self.assertClean(self.push(url))
+        self.commit('b.txt', 'C:\\Users\\realname\\x\n')
+        self.assertBlocked(self.push('https://git.corp.example/origin-owner/figma-flow.git'), 'b.txt:1: personal home path')
+
+    def test_ci_runs_maintainer_checks_only_in_the_listed_repository(self):
+        self.stage('specs/app/plan.md', 'x\n')
+        ci = {'GITHUB_ACTIONS': 'true', 'GITHUB_SERVER_URL': 'https://github.com'}
+        self.assertBlocked(self.guard('tree', GITHUB_REPOSITORY='origin-owner/FIGMA-FLOW', **ci), 'agent plan or task document')
+        self.assertClean(self.guard('tree', GITHUB_REPOSITORY='fork-owner/figma-flow', **ci))
+        self.assertClean(self.guard('tree', GITHUB_REPOSITORY='origin-owner/figma-flow', **{**ci, 'GITHUB_SERVER_URL': 'https://ghe.example'}))
+
+    def test_without_git_the_tree_check_scans_files_on_disk(self):
+        copy = self.tmp / 'zip-copy'
+        shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns('.git'))
+        (copy / 'docs/llm-wiki').mkdir(parents=True)
+        (copy / 'docs/llm-wiki/page.md').write_text('ok\n')
+        code, output = self.guard('tree', cwd=copy)
+        self.assertEqual(code, 0, output)
+        self.assertIn('no Git checkout: scanned the files on disk', output)
+        (copy / 'leak.txt').write_text(HOME + '/x\n')
+        self.assertBlocked(self.guard('tree', cwd=copy), 'leak.txt:1: personal home path')
+        (self.bin / 'git').unlink()
+        (self.repo / 'leak.txt').write_text(HOME + '\n')
+        self.assertBlocked(self.guard('tree'), 'leak.txt:1: personal home path')
+
+    def test_a_copy_inside_another_repository_and_a_shallow_clone_are_scanned(self):
+        outer = self.tmp / 'monorepo'
+        shutil.copytree(self.repo, outer / 'vendor/figma-flow', ignore=shutil.ignore_patterns('.git'))
+        subprocess.run(['git', 'init', '-q'], cwd=outer, env=self.env, check=True)
+        (outer / 'vendor/figma-flow/leak.txt').write_text(USERS + '/x\n')
+        self.assertBlocked(self.guard('tree', cwd=outer / 'vendor/figma-flow'), 'leak.txt:1: personal home path')
+        subprocess.run(['git', 'add', '-A'], cwd=outer, env=self.env, check=True)
+        self.assertBlocked(self.guard('tree', cwd=outer / 'vendor/figma-flow'), 'leak.txt:1: personal home path')
+        shallow = self.tmp / 'shallow'
+        self.commit('later.txt', 'later\n')
+        subprocess.run(['git', 'clone', '-q', '--depth', '1', self.repo.as_uri(), str(shallow)], env=self.env, check=True)
+        self.assertClean(self.guard('tree', cwd=shallow))
+        self.assertClean(self.guard('commits', 'HEAD', cwd=shallow))
+
+    def test_hooks_reminder_appears_only_in_a_maintainer_clone(self):
+        def reminder(cwd):
+            result = subprocess.run([sys.executable, '-B', str(cwd / 'tools/test_env.py'), sys.executable, '-c', 'pass'],
+                                    cwd=cwd, env=self.env, capture_output=True, text=True, check=True)
+            return 'hooks are off' in result.stderr
+        self.assertTrue(reminder(self.repo))
+        self.git('config', 'core.hooksPath', '.githooks')
+        self.assertFalse(reminder(self.repo))
+        self.git('config', '--unset', 'core.hooksPath')
+        self.git('remote', 'set-url', 'origin', 'https://gitlab.example/origin-owner/figma-flow.git')
+        self.assertFalse(reminder(self.repo))
+        copy = self.tmp / 'zip-copy'
+        shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns('.git'))
+        self.assertFalse(reminder(copy))
+        (self.bin / 'git').unlink()
+        self.assertFalse(reminder(self.repo))
+
+class RepositoryGuardTest(unittest.TestCase):
+    def test_hooks_run_the_guard(self):
+        for hook, command in (('pre-commit', 'publish_guard.py tree'), ('pre-push', 'publish_guard.py push "$1" "$2"')):
+            path = ROOT / '.githooks' / hook
+            self.assertTrue(os.access(path, os.X_OK), hook)
+            self.assertIn(command, path.read_text())
+
+if __name__ == '__main__':
+    unittest.main()

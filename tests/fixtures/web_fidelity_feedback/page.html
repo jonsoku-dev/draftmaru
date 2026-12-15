@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feedback fidelity page</title>
+<style>
+  html, body { margin: 0; background: #ffffff; font: 16px/20px Arial, sans-serif; color: #111111; }
+  section { padding: 24px; }
+  .side { width: 200px; height: 28px; margin: 12px 0; background: #fafafa; }
+  #border-left { border-left: 6px solid #00b900; }
+  #border-bottom { border-bottom: 3px solid #0055ff; }
+  #border-right { border-right: 4px solid #ff8800; }
+  #border-top { border-top: 2px solid #222222; }
+  #border-mixed { border-style: solid; border-width: 2px 4px 6px 8px; border-color: #ff0000 #00aa00 #0000ff #000000; }
+  #border-dashed { border-bottom: 2px dashed #999999; }
+  .search { position: relative; width: 320px; height: 40px; }
+  .search svg { position: absolute; left: 12px; top: 12px; z-index: 1; }
+  .search input { position: relative; box-sizing: border-box; width: 320px; height: 40px; padding: 0 0 0 36px;
+    background: #f2f2f2; border: 1px solid #dddddd; font: 16px/20px Arial, sans-serif; color: #000000; }
+  .search input::placeholder { color: #c8c8c8; font-size: 12px; }
+  .avatar { width: 64px; height: 64px; border-radius: 50%; background: #dddddd; }
+  nav span { text-transform: uppercase; margin-right: 16px; }
+  .spacer { height: 1700px; }
+</style>
+</head>
+<body>
+  <section id="borders">
+    <div class="side" id="border-left" aria-label="border-left"></div>
+    <div class="side" id="border-bottom" aria-label="border-bottom"></div>
+    <div class="side" id="border-right" aria-label="border-right"></div>
+    <div class="side" id="border-top" aria-label="border-top"></div>
+    <div class="side" id="border-mixed" aria-label="border-mixed"></div>
+    <div class="side" id="border-dashed" aria-label="border-dashed"></div>
+  </section>
+  <section id="search">
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="#333333" stroke-width="2"/><line x1="11" y1="11" x2="15" y2="15" stroke="#333333" stroke-width="2"/></svg>
+      <input type="search" placeholder="Search products">
+    </div>
+  </section>
+  <section id="pattern">
+    <div class="avatar"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="url(#pattern0)"/><defs><pattern id="pattern0" patternContentUnits="objectBoundingBox" width="1" height="1"><use href="#image0" transform="scale(0.25)"/></pattern><image id="image0" width="4" height="4" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGElEQVR4nGN4amkql38TQjLAWUCSAacMADZKFcmx16q/AAAAAElFTkSuQmCC"/></defs></svg></div>
+  </section>
+  <nav><span>Guide</span><span>products</span><span>Browse</span><span>Japanese</span></nav>
+  <div class="spacer"></div>
+  <p id="bottom">Bottom marker for the whole document</p>
+</body>
+</html>

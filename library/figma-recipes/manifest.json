@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "recipes": [
+    {
+      "id": "design-shapes",
+      "name": "Design booleans and alpha mask",
+      "editorType": "figma",
+      "mode": "default",
+      "entry": "design-shapes.ts",
+      "designGraph": "design-examples.graph.json",
+      "description": "Boolean union/subtract/intersect/exclude and alpha masks on newly created shapes.",
+      "api": [
+        "figma.union",
+        "figma.subtract",
+        "figma.intersect",
+        "figma.exclude",
+        "isMask",
+        "maskType"
+      ],
+      "aliases": [
+        "boolean shapes",
+        "boolean operation",
+        "mask",
+        "벡터 불리언",
+        "마스크"
+      ],
+      "workspaceMenu": "Boolean operations + alpha mask"
+    },
+    {
+      "id": "design-grid",
+      "name": "Design auto layout grid",
+      "editorType": "figma",
+      "mode": "default",
+      "entry": "design-grid.ts",
+      "designGraph": "design-examples.graph.json",
+      "description": "Create an auto layout GRID example; layout guide grids are a different API.",
+      "api": [
+        "figma.createFrame",
+        "layoutMode",
+        "gridRowCount",
+        "gridColumnCount"
+      ],
+      "aliases": [
+        "auto layout grid",
+        "grid layout",
+        "grid",
+        "오토 레이아웃 그리드",
+        "그리드"
+      ],
+      "workspaceMenu": "Auto layout grid"
+    },
+    {
+      "id": "design-motion",
+      "name": "Design Smart Animate prototype",
+      "editorType": "figma",
+      "mode": "default",
+      "entry": "design-motion.ts",
+      "designGraph": "design-examples.graph.json",
+      "description": "Smart Animate reactions between two new frames; not Motion timelines/keyframes.",
+      "api": [
+        "figma.createSection",
+        "setReactionsAsync",
+        "SMART_ANIMATE"
+      ],
+      "aliases": [
+        "prototype",
+        "smart animate",
+        "프로토타입",
+        "스마트 애니메이트"
+      ],
+      "workspaceMenu": "Smart Animate prototype"
+    },
+    {
+      "id": "design-component-properties",
+      "name": "Design native BOOLEAN and instance swap",
+      "editorType": "figma",
+      "mode": "default",
+      "entry": "design-component-properties.ts",
+      "designGraph": "design-examples.graph.json",
+      "runtimeHelpers": "component-properties.helpers.js",
+      "description": "Add a demonstration frame with native BOOLEAN/INSTANCE_SWAP definitions and default/swapped/hidden instances. Use the components source-authoring route for your own declared payload.",
+      "api": [
+        "addComponentProperty",
+        "componentPropertyReferences",
+        "setProperties",
+        "getMainComponentAsync"
+      ],
+      "aliases": [
+        "component property demo",
+        "boolean property",
+        "boolean",
+        "visibility",
+        "instance swap",
+        "컴포넌트 속성 예제",
+        "속성",
+        "불리언",
+        "인스턴스 교체",
+        "가시성"
+      ],
+      "workspaceMenu": "Component properties and instance swap"
+    },
+    {
+      "id": "design-type-review",
+      "name": "Designer and developer typography specimen",
+      "editorType": "figma",
+      "mode": "default",
+      "entry": "design-type-review.ts",
+      "designGraph": "design-examples.graph.json",
+      "description": "Build a graph-scoped, reusable typography component on the existing Design lab page. Use only the pinned priority rows and verify native range and frame style getters.",
+      "api": [
+        "figma.listAvailableFontsAsync",
+        "figma.createComponentFromNode",
+        "BaseNodeMixin.getCSSAsync",
+        "TextNode.getRangeFontName",
+        "TextNode.getRangeFontSize",
+        "TextNode.getRangeLineHeight",
+        "TextNode.getRangeLetterSpacing",
+        "TextNode.getRangeFills",
+        "TextNode.setRangeFontName",
+        "TextNode.setRangeFontSize",
+        "TextNode.setRangeLineHeight",
+        "TextNode.setRangeLetterSpacing",
+        "TextNode.setRangeFills",
+        "FrameNode.cornerRadius",
+        "FrameNode.effects",
+        "FrameNode.dashPattern",
+        "FrameNode.strokeWeight",
+        "FrameNode.strokes",
+        "FrameNode.fills"
+      ],
+      "aliases": [
+        "typography specimen",
+        "type scale",
+        "font metadata",
+        "typography review",
+        "타이포그래피 검토"
+      ],
+      "reviewGraph": true,
+      "requiresFileKey": true
+    }
+  ]
+}

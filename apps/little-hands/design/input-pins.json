@@ -1,0 +1,371 @@
+{
+  "schema": "little-hands-design-input-pins-v1",
+  "source": [
+    {
+      "path": "../ARCHITECTURE.md",
+      "sha256": "c38541d436e9f8fe29fdebe4fb34e37aa62259236a4a7329b179c017242e226b"
+    },
+    {
+      "path": "../booking/views.py",
+      "sha256": "c74dfd39bdf18c65dc2685dc5291315ae0fc445a00f9fd5bb10dafd0b510f922"
+    },
+    {
+      "path": "../booking/services.py",
+      "sha256": "da00d97588057b295cbce6772af2cdd90d06c612115f9a6d3f77fe2b033f2699"
+    },
+    {
+      "path": "../booking/policy.json",
+      "sha256": "aac0c94b927451dce44fb8b5322fc27fc385ce80f4f1aafa1001fe7b14d9d5a7"
+    },
+    {
+      "path": "../booking/policy.py",
+      "sha256": "8b11a2a4bd6c2b88acf09632654c9f4f5b910b84558dcd074e951bd28f014f0c"
+    },
+    {
+      "path": "../booking/product.json",
+      "sha256": "70dbad1d8b9e5ef690c361a2dc76de1d169417ff2aee85d4c1204e141ad85ec5"
+    },
+    {
+      "path": "../booking/templatetags/product_copy.py",
+      "sha256": "3e3a573a52633aeb248d43bc5f65cf76278cb17efd8214f7f2780971b2d04037"
+    },
+    {
+      "path": "../booking/models.py",
+      "sha256": "48c7c7923704cce4d3de006da39a7710b4b46278a3c9e9161911bc725d09bf86"
+    },
+    {
+      "path": "../booking/forms.py",
+      "sha256": "28c15d45b0ce9280e57ee56d7ee1a1ad605f3f0f0c41dd0e19fd29f87793985d"
+    },
+    {
+      "path": "../design/tokens.json",
+      "sha256": "8119e954ca102020c5e2000699c03ce0706b5925a6a9d3771bdca00027a8148d"
+    },
+    {
+      "path": "../design/stylesheet.json",
+      "sha256": "d15fc9343d5093bad9488326888f7b240721ccb444dd67c19cbad0f94b3e3619"
+    },
+    {
+      "path": "../design/session-detail.html.in",
+      "sha256": "5288c1a8afda60987520b8fb049f654bc09b85b98b65f9b1e2c68a69f889eacb"
+    },
+    {
+      "path": "../design/publish_copy.py",
+      "sha256": "d8b3f36418297fd336dfdfdf5525adab56762ca1749f5af37094973d8436603a"
+    },
+    {
+      "path": "../design/capture-plan.json",
+      "sha256": "e7ab08f001299a97ea8795c0a851a1681bdc68bb1cc72c57d24613845a1f63ca"
+    },
+    {
+      "path": "../static/littlehands/app.css",
+      "sha256": "c408c1aa4661bea071a34b0a2e2920c076f9c735c69e1bdaf3415c0bc31f8768"
+    },
+    {
+      "path": "../static/littlehands/app.js",
+      "sha256": "75122b711cbf51a18055334a3ffe4315468e700471d5d60aa774eae65d3b8a05"
+    },
+    {
+      "path": "../templates/403.html",
+      "sha256": "f43b7ce52379a95e0cc4811d22719c7396773fca5e6e6525ca43ab32bbcd7991"
+    },
+    {
+      "path": "../templates/404.html",
+      "sha256": "7254b9e16aaeb9fbb67525c131641ec90cfe5c81d3be5b575b2d281dab09cd55"
+    },
+    {
+      "path": "../templates/500.html",
+      "sha256": "b31fd7b56e1d792e94075c496f80a1e4806d0c38dfcc88e9e7dece151cea1cf9"
+    },
+    {
+      "path": "../templates/base.html",
+      "sha256": "79f046f2ac9bd6a6ead2d45f69c9bf29dc0df81901ec1d7f721fe15f3bc713d8"
+    },
+    {
+      "path": "../templates/booking/booking_detail.html",
+      "sha256": "2333ddcc06c80d8713016a9b502c322fe499e501faf00fa2e103f92aa70fb3fa"
+    },
+    {
+      "path": "../templates/booking/cancel.html",
+      "sha256": "7cf1e7036a694f6386e20256dab7f294c59b49a3794aa90d0e35f2348a1024a0"
+    },
+    {
+      "path": "../templates/booking/conflict.html",
+      "sha256": "e08ffbf182f6c325fe94b993355641603dddef27e03407a336602628af5b117d"
+    },
+    {
+      "path": "../templates/booking/my_bookings.html",
+      "sha256": "7e28ad5df1392f1d0ed5a110c5ed251c379c49fdffa62a42c70183507627fa90"
+    },
+    {
+      "path": "../templates/booking/notifications.html",
+      "sha256": "19a73d67a559167420b4f2484e2fb1ce8e161b68d6d4c790dfdc8113d535ee2c"
+    },
+    {
+      "path": "../templates/booking/reschedule.html",
+      "sha256": "5666ada9699dd1d66075695cf499e681a383f883c950316035ec9bf0da26f1ec"
+    },
+    {
+      "path": "../templates/booking/reserve_review.html",
+      "sha256": "18782a3bb7fcea2d5e4e242579ebc7d9f58b127dff3be049242914abdc7a0091"
+    },
+    {
+      "path": "../templates/booking/session_detail.html",
+      "sha256": "5dbf33a28c931bec73818a5e1f0fdc49c419618bd0af0858c462801784737703"
+    },
+    {
+      "path": "../templates/booking/session_list.html",
+      "sha256": "c35e6021b14e5b5203aaeaf202d70d91d9c335b609b3824352125bf56121f1ea"
+    },
+    {
+      "path": "../templates/includes/booking_facts.html",
+      "sha256": "238fc7072c481e75e4bb3ad0aeb6d8300b938b1adb5ea7a00f7ae8f8413448fd"
+    },
+    {
+      "path": "../templates/includes/busy.html",
+      "sha256": "0f1d538b7136805149db32bbbb68d43b5d885545e9f625df634c746c128c5e2a"
+    },
+    {
+      "path": "../templates/includes/form.html",
+      "sha256": "8ff75d9d322966f277de8260c3bb512a52f66ff5a1d44e5949e7964f1ccf8209"
+    },
+    {
+      "path": "../templates/includes/pagination.html",
+      "sha256": "ca620ab40bae9687e81cbcd70ba2222e975853dd66fc81b6a286bcc8f92ce860"
+    },
+    {
+      "path": "../templates/includes/staff_nav.html",
+      "sha256": "30ef36b4a5fa6430bf4e292da973ae5b6cd96f44e3c255d25f5a3c8663db6fb4"
+    },
+    {
+      "path": "../templates/includes/status.html",
+      "sha256": "dfd39e61e01c87baa4de7ad6108ecd778a06c7ffb0b0ae1583b2da52c5c63d84"
+    },
+    {
+      "path": "../templates/includes/theme_color.html",
+      "sha256": "9f5509998e3a00c4855f0c867d551cf54f2d72da5c20e23105bd4f47823403eb"
+    },
+    {
+      "path": "../templates/registration/login.html",
+      "sha256": "666244e7b2debd58cf374c61b992e456e4f6d7cd3fba1b24146e8e10c520b0e7"
+    },
+    {
+      "path": "../templates/registration/signup.html",
+      "sha256": "a6654900e2e3ed707c14239b7f3c0b2d8248875479c140dd4d39f38a113db56b"
+    },
+    {
+      "path": "../templates/staff/audit.html",
+      "sha256": "5554f485fcf1d1830a3d8b3538be40fa94b1429197a8978527be02977877d13e"
+    },
+    {
+      "path": "../templates/staff/dashboard.html",
+      "sha256": "b7bf2a1bf78a2bfcaa18a58bcf69e6b1cadbb79e3f677a555f872b387d1773ce"
+    },
+    {
+      "path": "../templates/staff/roster_table.html",
+      "sha256": "9ec76424da772adb522509c80681e46599b74b65dfe4cffb763b1230b3480c7c"
+    },
+    {
+      "path": "../templates/staff/session_detail.html",
+      "sha256": "19a6f69206ac50e0bfcea3bea6e066fa83267c4bac444876d63f3c4662f67cae"
+    },
+    {
+      "path": "../templates/staff/session_form.html",
+      "sha256": "9e85bd9ed440798d6230c7ce5e18f5d32474e4eaa8e831689cae971322f4089b"
+    },
+    {
+      "path": "../templates/staff/session_list.html",
+      "sha256": "cfafa02d8c7dc4cee25f92bd1cf8b91924fbcba6c323f2967faa201a5ccd5249"
+    },
+    {
+      "path": "../templates/staff/session_table.html",
+      "sha256": "c3582a3244c6c4dbc7062586c441572aa22ef7b69ec5a4959ca8d16998397f49"
+    },
+    {
+      "path": "../templates/widgets/checkbox.html",
+      "sha256": "bc742f94311e02b4edee02335581984195f99923e82f98c74d8c5a0cd8ce8463"
+    },
+    {
+      "path": "../templates/widgets/radio_option.html",
+      "sha256": "f8f9c55ea8737f83857b8730a361f525feea151847416197f94b65cd6ba2c0c2"
+    }
+  ],
+  "captures": [
+    {
+      "path": "captures/403-desktop.json",
+      "sha256": "8752aa4d3e10b41637daaa941cba99b7c66571802eb9fa3602f7f14ab0d4d26d"
+    },
+    {
+      "path": "captures/403-mobile.json",
+      "sha256": "5a07717512a8f8c05b5e9c5d6b67c77ce31d8e12d50dc8c27aa892d2a0d7a3e5"
+    },
+    {
+      "path": "captures/404-desktop.json",
+      "sha256": "96865eedd95d515f6605f47c80bfa8a10e27cc1ab3ceb51846b95e95b43d24c1"
+    },
+    {
+      "path": "captures/404-mobile.json",
+      "sha256": "d2f9a0715dd8b5e3803a647a5316a63dfb263935d939238b529fec538ccf01ad"
+    },
+    {
+      "path": "captures/cancelconfirm-desktop.json",
+      "sha256": "46120bc6f51b541bb1afe9534cf3ec0c9a313957925f25b3ca19d7abe05a9e26"
+    },
+    {
+      "path": "captures/cancelconfirm-mobile.json",
+      "sha256": "cb78b755a58178cbd5defcd004cedb4ffab97d4c5a5d2615b5ebcc06e1242f00"
+    },
+    {
+      "path": "captures/cancelled-desktop.json",
+      "sha256": "fa09e922609d3048d1d4c5a8ce205c21444ca84a270829e881759e931f2c9331"
+    },
+    {
+      "path": "captures/cancelled-mobile.json",
+      "sha256": "13c836f48f63a289a1ced6a02bce48445684c172aef93887571066406acfff96"
+    },
+    {
+      "path": "captures/confirmed-desktop.json",
+      "sha256": "015c80ca7a7d43f975a6d264f1420f9de912abc1ced75fcd2f715f46d1db3e3b"
+    },
+    {
+      "path": "captures/confirmed-mobile.json",
+      "sha256": "6a89f16c7dd5209160c6ddef307d3aff0004871df145bedd9a1b6367915ec686"
+    },
+    {
+      "path": "captures/conflict-desktop.json",
+      "sha256": "46368d112a1335be6c67b122d2b5b1a559e807629c7f571dec213206b93daf88"
+    },
+    {
+      "path": "captures/conflict-mobile.json",
+      "sha256": "d6800e2ab5558871e10338b11d72cb2b17dbd66ebf01c3473ffbc16ca94065c9"
+    },
+    {
+      "path": "captures/login-desktop.json",
+      "sha256": "9c290a1814e2991c7c1bd75b93bfcf9b73d810a60ae184525d692de2e705571e"
+    },
+    {
+      "path": "captures/login-mobile.json",
+      "sha256": "7db65b318df1d6040bf1db98231d39914c6ec7a4a5daea539c26490c1be5de45"
+    },
+    {
+      "path": "captures/memberhome-desktop.json",
+      "sha256": "ed0e32c73edb9df0127e09522107ad7ea9fc682ff19f8e63effaac09c0fbdf08"
+    },
+    {
+      "path": "captures/memberhome-mobile.json",
+      "sha256": "e2a5856ad0af2c6176917e9f2f962a1a1695ed8c2e7ceaa07eed8bbe4585eef5"
+    },
+    {
+      "path": "captures/mybookings-desktop.json",
+      "sha256": "1712fd71066ed1e9b5ed03c55500cb9e1d0d54dadfad31dfb84a86a844ae9f44"
+    },
+    {
+      "path": "captures/mybookings-mobile.json",
+      "sha256": "66f2091cefc1aba2dae4680dcc9ef849f1405e746fc7993efb6c43f25b9927b8"
+    },
+    {
+      "path": "captures/notifications-desktop.json",
+      "sha256": "3e84c3ae7af7bf32fd510e5f7b94590f8c35aeb9c3fc1be959635520842909be"
+    },
+    {
+      "path": "captures/notifications-mobile.json",
+      "sha256": "89d13981cd9c450dcb0d76c702907d6f31e472206dd9ecebfa569224ca0f04cc"
+    },
+    {
+      "path": "captures/publichome-desktop.json",
+      "sha256": "9d4dbb27add3bcba06f37f6897e4e3cedd08b36584ed3793afa5fa3f9130a24f"
+    },
+    {
+      "path": "captures/publichome-mobile.json",
+      "sha256": "c8513969e07f293aaf729e2efe5ddd73c60a188574b6389d69f7262614ae5190"
+    },
+    {
+      "path": "captures/reschedule-desktop.json",
+      "sha256": "d5108507e0edcf1d6280bf8ae708ececedf39ededf74698beb263ea9ca5b24ac"
+    },
+    {
+      "path": "captures/reschedule-mobile.json",
+      "sha256": "d37aa643a14c1aa3e75b2978273a66f4c1c47ebdf337fddee84ad69d7a985391"
+    },
+    {
+      "path": "captures/review-desktop.json",
+      "sha256": "6610f01d40e454011ac54833f369ef0d86b5f05d907ac6bfcc31d4add9226a0a"
+    },
+    {
+      "path": "captures/review-mobile.json",
+      "sha256": "4d12c905c80ff4fae56c4e9184ca5b5c2c538ca838475e201e973401142b1a5c"
+    },
+    {
+      "path": "captures/sessionavailable-desktop.json",
+      "sha256": "c388eb203276ff32d6457ec6ce6aae39d93f11640299dc9600083c0db0c5b78b"
+    },
+    {
+      "path": "captures/sessionavailable-mobile.json",
+      "sha256": "d74fd4c8049fd7e79a7bbc1da422049ba9fabf10ac2ef6f81aa7d8934fdc2b1a"
+    },
+    {
+      "path": "captures/signup-desktop.json",
+      "sha256": "77b3648350d5ae8cf66a8cc45d69ef4a682fb03a4eca4e0909320f43c91a19da"
+    },
+    {
+      "path": "captures/signup-mobile.json",
+      "sha256": "d62d6d9aede36beafb65062610ca05d3e085adc2da4d6007caf38f6a03dc5812"
+    },
+    {
+      "path": "captures/staffaudit-desktop.json",
+      "sha256": "b40fcb1a309bf9b3a83dcddbc14355c70d6de40565505ab1c5bcb1b257ef86d0"
+    },
+    {
+      "path": "captures/staffaudit-mobile.json",
+      "sha256": "68edb9b03d7aa9b4928a8f44ef3f07dd788d2711224788aa4e360942fcbc5a1f"
+    },
+    {
+      "path": "captures/staffcreate-desktop.json",
+      "sha256": "24ca3cc26b73260d38a66b9a4b176d8f2826d18fe38cf064e694645d3b05a42a"
+    },
+    {
+      "path": "captures/staffcreate-mobile.json",
+      "sha256": "89184cf0eb9771365a4e0dbc298055eee4c0f68f34cbff8d9bc7255e92bcfd75"
+    },
+    {
+      "path": "captures/staffdashboard-desktop.json",
+      "sha256": "cbecec240b2b23faf082c2e17f45085237649f710252ec91cb0b2c4948227e28"
+    },
+    {
+      "path": "captures/staffdashboard-mobile.json",
+      "sha256": "3ae06e395b715ec5e8dbb61fc15c3027714f2f5befd8c1548725d5fa5f263440"
+    },
+    {
+      "path": "captures/staffedit-desktop.json",
+      "sha256": "355592bbd1ab8829bf87c79927781ffac75fa8b5c7fa219b24a86afa920b90a0"
+    },
+    {
+      "path": "captures/staffedit-mobile.json",
+      "sha256": "7de9db7ecb279ab44698dc84498a9c00d49ee7d9a596b383b8a6606593eba602"
+    },
+    {
+      "path": "captures/staffroster-desktop.json",
+      "sha256": "77a3abc8b074484549764bf8fee0c6678a82ee4e1044669864890df724e289d8"
+    },
+    {
+      "path": "captures/staffroster-mobile.json",
+      "sha256": "d0b34b57aca3d79758253e9b6fa64a278f3646c69470e49268941a138cbeee31"
+    },
+    {
+      "path": "captures/staffsessions-desktop.json",
+      "sha256": "97021f1a928333b17ce4429ac055ac50a2c9fb74074b31eda3f568844d3490da"
+    },
+    {
+      "path": "captures/staffsessions-mobile.json",
+      "sha256": "e656eeb9d02c3c3402684114c3416f6be2a25fe69ae557676b0f805f359d317a"
+    },
+    {
+      "path": "captures/waitlisted-desktop.json",
+      "sha256": "6d70281bb3b8593aa5a2e546e1d94f4f6d3c7a515e14e1ca5110309242090bdd"
+    },
+    {
+      "path": "captures/waitlisted-mobile.json",
+      "sha256": "a3eb70b5f364a8c64cfee7be4df7dd3e2f6b434134f284f15ae7e287463a6b6c"
+    }
+  ]
+}
