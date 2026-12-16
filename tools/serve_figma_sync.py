@@ -37,23 +37,8 @@ class SyncHandler(BaseHTTPRequestHandler):
         self.connection.settimeout(local_endpoint.timeout_seconds('localServerRead'))
 
     def reply(self, status, payload):
-        body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
         print(f'Local sync {self.command} {status}', flush=True)
-        self.send_response(status)
-        origin = self.headers.get('Origin')
-        if origin in ORIGINS:
-            self.send_header('Access-Control-Allow-Origin', origin)
-            self.send_header('Vary', 'Origin')
-            self.send_header('Access-Control-Allow-Methods', 'POST')
-            self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
-            if self.headers.get('Access-Control-Request-Private-Network') == 'true':
-                self.send_header('Access-Control-Allow-Private-Network', 'true')
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Content-Length', str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        local_endpoint.send_json_reply(self, status, payload, origins=ORIGINS, ensure_ascii=False)
 
     def allowed(self):
         if self.path != '/sync' or self.headers.get('Host') != self.server.host:

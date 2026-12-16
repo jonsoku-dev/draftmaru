@@ -3,28 +3,15 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
+
+import private_io
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_SOURCE = ROOT / 'figma-bridge' / 'native_api_fixture.js'
 PLUGIN_ID = re.compile(r'\d{10,22}\Z')
 FILE_KEY = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')
-
-
-def _write_private_new(path, content):
-    path = Path(path).expanduser().absolute()
-    if any(parent.is_symlink() for parent in [path, *path.parents]):
-        raise ValueError('Output path must not contain symlinks.')
-    if path.exists() or not path.parent.is_dir():
-        raise ValueError('Output must be a new path with an existing parent.')
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
-    with os.fdopen(fd, 'wb') as stream:
-        os.fchmod(fd, 0o600)
-        stream.write(content.encode('utf-8'))
-        stream.flush()
-        os.fsync(stream.fileno())
 
 
 def generate(plugin_id, file_key):
@@ -88,8 +75,8 @@ def main(argv=None):
             raise ValueError('Output must be inside the private .figma-flow workspace.')
         code, manifest = generate(args.plugin_id, args.file_key)
         output.mkdir(mode=0o700)
-        _write_private_new(output / 'code.js', code)
-        _write_private_new(output / 'manifest.json', manifest)
+        private_io.write_private_new(output / 'code.js', code)
+        private_io.write_private_new(output / 'manifest.json', manifest)
         print(json.dumps({'project': str(output), 'code_sha256': hashlib.sha256(code.encode()).hexdigest(),
                           'manifest_sha256': hashlib.sha256(manifest.encode()).hexdigest(),
                           'network_domains': 0, 'editor_types': ['figma']}))

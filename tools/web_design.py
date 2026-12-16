@@ -21,6 +21,7 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1] / 'skills/figma-flow/scripts'
 sys.path.insert(0, str(SCRIPT_ROOT))
 from graph import validate_graph as validate_canonical_graph
 import runtime_limits
+from web_design_media import SVG_ATTRS
 
 WL = runtime_limits.WEB_DESIGN
 SCHEMA = schema_ids.ID['webDesign']
@@ -51,22 +52,7 @@ def validate_svg(svg):
         root = ET.fromstring(svg)
     except ET.ParseError as error:
         raise ValueError('Malformed SVG vector') from error
-    allowed = {
-        'svg': {'viewBox', 'width', 'height', 'xmlns', 'fill', 'stroke'},
-        'g': {'fill', 'stroke', 'stroke-width', 'opacity', 'transform', 'fill-rule', 'clip-rule', 'clip-path'},
-        'path': {'d', 'fill', 'stroke', 'stroke-width', 'fill-rule', 'clip-rule', 'opacity', 'transform'},
-        'rect': {'x', 'y', 'width', 'height', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'opacity'},
-        'circle': {'cx', 'cy', 'r', 'fill', 'stroke', 'stroke-width', 'opacity'},
-        'ellipse': {'cx', 'cy', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'opacity'},
-        'line': {'x1', 'y1', 'x2', 'y2', 'fill', 'stroke', 'stroke-width', 'opacity'},
-        'polyline': {'points', 'fill', 'stroke', 'stroke-width', 'opacity'},
-        'polygon': {'points', 'fill', 'stroke', 'stroke-width', 'opacity'},
-        'defs': set(),
-        'clipPath': {'id'},
-        'linearGradient': {'id', 'x1', 'y1', 'x2', 'y2', 'gradientUnits'},
-        'radialGradient': {'id', 'cx', 'cy', 'r', 'fx', 'fy', 'gradientUnits'},
-        'stop': {'offset', 'stop-color', 'stop-opacity'},
-    }
+    allowed = SVG_ATTRS
     if root.tag.split('}')[-1] != 'svg':
         raise ValueError('SVG root required')
     count = 0

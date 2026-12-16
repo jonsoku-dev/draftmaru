@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import format_number
 from ..ports import PullAdapter
 from ..types import MetricSnapshot
 
@@ -16,12 +17,6 @@ def _format_labels(labels: dict[str, str]) -> str:
         return ''
     pairs = [f'{key}="{_escape_label(str(labels[key]))}"' for key in sorted(labels)]
     return '{' + ','.join(pairs) + '}'
-
-
-def _format_number(value: float | int) -> str:
-    if isinstance(value, int) or float(value).is_integer():
-        return str(int(value))
-    return f'{float(value):.6g}'
 
 
 class PrometheusPullAdapter(PullAdapter):
@@ -49,23 +44,23 @@ class PrometheusPullAdapter(PullAdapter):
             name = row['name']
             emit_header(name, 'counter')
             merged = {**snapshot.static_tags, **(row.get('labels') or {})}
-            lines.append(f"{name}{_format_labels(merged)} {_format_number(row['value'])}")
+            lines.append(f"{name}{_format_labels(merged)} {format_number(row['value'])}")
 
         for row in snapshot.gauges:
             name = row['name']
             emit_header(name, 'gauge')
             merged = {**snapshot.static_tags, **(row.get('labels') or {})}
-            lines.append(f"{name}{_format_labels(merged)} {_format_number(row['value'])}")
+            lines.append(f"{name}{_format_labels(merged)} {format_number(row['value'])}")
 
         for row in snapshot.histograms:
             name = row['name']
             emit_header(name, 'histogram')
             merged = {**snapshot.static_tags, **(row.get('labels') or {})}
             for bound, count in row.get('buckets', []):
-                le = '+Inf' if bound == '+Inf' else _format_number(bound)
+                le = '+Inf' if bound == '+Inf' else format_number(bound)
                 bucket_labels = {**merged, 'le': le}
                 lines.append(f'{name}_bucket{_format_labels(bucket_labels)} {int(count)}')
-            lines.append(f"{name}_sum{_format_labels(merged)} {_format_number(row['sum'])}")
+            lines.append(f"{name}_sum{_format_labels(merged)} {format_number(row['sum'])}")
             lines.append(f"{name}_count{_format_labels(merged)} {int(row['count'])}")
 
         if not lines:
