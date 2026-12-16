@@ -3,11 +3,9 @@
 import argparse
 import ipaddress
 import json
-import os
 import re
 import stat
 import sys
-import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 

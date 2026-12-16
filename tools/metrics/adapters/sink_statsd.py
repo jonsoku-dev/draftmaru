@@ -9,6 +9,7 @@ from typing import Any
 import local_endpoint
 import runtime_limits
 
+from . import format_number
 from ..ports import PushSinkAdapter
 from ..registry import load_schema
 from ..secrets import redact_value
@@ -22,12 +23,6 @@ DEFAULT_TIMEOUT_SEC = runtime_limits.NETWORK['statsdSocketTimeoutMs'] / 1000
 
 def _sanitize_tag_part(value: str) -> str:
     return _TAG_SANITIZE_RE.sub('_', str(value)).strip()
-
-
-def _format_number(value: float | int) -> str:
-    if isinstance(value, int) or float(value).is_integer():
-        return str(int(value))
-    return f'{float(value):.6g}'
 
 
 def format_statsd_line(
@@ -50,7 +45,7 @@ def format_statsd_line(
     else:
         type_code = 'c'
 
-    line = f'{metric_name}:{_format_number(value)}|{type_code}'
+    line = f'{metric_name}:{format_number(value)}|{type_code}'
     if dogstatsd_tags:
         merged = {**(static_tags or {}), **(item.get('labels') or {})}
         if merged:

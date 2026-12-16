@@ -50,12 +50,6 @@ def helper_sources(source, names):
     return result
 
 
-def menu():
-    return [{'name': 'Figma Flow workspace', 'command': 'workspace-home'},
-            {'name': 'Examples · add to current page', 'menu': [
-                {'name': title, 'command': PREFIX + key} for key, title in ACTIONS.items()]}]
-
-
 def bundled_actions():
     bundle = json.loads((LIBRARY / 'bundle.json').read_text())
     if bundle.get('schemaVersion') != 1 or bundle.get('typescriptVersion') != '5.9.3':

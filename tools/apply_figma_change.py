@@ -6,7 +6,6 @@ import hashlib
 from html import escape
 import json
 from pathlib import Path
-import sys
 
 import sync_figma_tokens as sync
 import token_code_scope as code

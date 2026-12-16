@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import sys
@@ -20,7 +19,6 @@ POLICY = RECIPE / 'values.json'
 API_AUDIT = ROOT / 'library/figma-api/audit/members.json'
 MAX_RECEIPT_BYTES = 1_000_000
 MAX_GRAPH_NODES = 500
-MAX_COLLECTION_ITEMS = 8
 MAX_ABS_FLOAT = 1e12
 FILE_KEY = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')
 PAGE_ID = re.compile(r'\d+:\d+\Z')

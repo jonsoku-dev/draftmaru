@@ -8369,7 +8369,7 @@
     },
     {
       "path": "figma-bridge/native_graph_review.js",
-      "sha256": "c6734a87436516753f68bdf2c114391602b7517dc26f50b9f432ac1622738e96"
+      "sha256": "462acd7ca4224d4810bf4c299dcba0603f77989085c3ffcc1a5f7299daf205d4"
     },
     {
       "path": "figma-bridge/native_provision.js",
@@ -8437,7 +8437,7 @@
     },
     {
       "path": "figma-bridge/workspace_host.js",
-      "sha256": "f824d3a3cc1b01c369e93631a0e4d8e053b1dcbdbd368f0b4f21b6acb3f9659d"
+      "sha256": "8af4ec5079a95db75d1264bf222d803a9e4b89aa35878d403e8c94077e3f0012"
     },
     {
       "path": "figma-bridge/workspace_profile.js",

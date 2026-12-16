@@ -7,14 +7,10 @@ so Python tools and the Figma bridge read one source of truth.
 """
 from __future__ import annotations
 
-import http.client
-from http.server import ThreadingHTTPServer
 import schema_ids
 import json
-import os
 from pathlib import Path
 import re
-from socketserver import TCPServer
 from typing import NamedTuple
 
 import relay_limits
@@ -39,13 +35,22 @@ READINESS_ROUTE = '/control/readiness'
 _TOKEN = re.compile(r'[a-f0-9]{64}')
 
 
-class LoopbackHTTPServer(ThreadingHTTPServer):
-    """Bind a loopback socket without the HTTP server's reverse DNS lookup."""
+def __getattr__(name: str):
+    if name == 'LoopbackHTTPServer':
+        from http.server import ThreadingHTTPServer
+        from socketserver import TCPServer
 
-    def server_bind(self):
-        TCPServer.server_bind(self)
-        self.server_name = ORIGIN_HOST
-        self.server_port = self.server_address[1]
+        class LoopbackHTTPServer(ThreadingHTTPServer):
+            """Bind a loopback socket without the HTTP server's reverse DNS lookup."""
+
+            def server_bind(self):
+                TCPServer.server_bind(self)
+                self.server_name = ORIGIN_HOST
+                self.server_port = self.server_address[1]
+
+        globals()['LoopbackHTTPServer'] = LoopbackHTTPServer
+        return LoopbackHTTPServer
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 class Reply(NamedTuple):
@@ -88,18 +93,12 @@ def origin_pattern(suffix: str = '') -> re.Pattern[str]:
 
 def read_endpoint(root, *, limit: int = 4096) -> tuple[int, str] | None:
     """Fail-open read of ``control.json`` → ``(port, token)``; never writes."""
-    path = Path(root).expanduser().absolute() / 'control.json'
+    import private_io
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
-            return None
-        if os.name == 'posix':
-            stat = path.stat()
-            if stat.st_mode & 0o077 or stat.st_uid != os.getuid():
-                return None
-        data = json.loads(path.read_bytes().decode('utf-8'))
+        data = private_io.read_private_json(Path(root) / 'control.json', limit=limit)
     except (OSError, ValueError, UnicodeDecodeError):
         return None
-    if not isinstance(data, dict) or data.get('schema') != CONTROL_SCHEMA:
+    if data.get('schema') != CONTROL_SCHEMA:
         return None
     port, token = data.get('port'), data.get('token')
     if not valid_port(port) or not isinstance(token, str) or not _TOKEN.fullmatch(token):
@@ -107,7 +106,31 @@ def read_endpoint(root, *, limit: int = 4096) -> tuple[int, str] | None:
     return port, token
 
 
-def connect(port: int, *, timeout_kind: str = 'request', timeout: float | None = None) -> http.client.HTTPConnection:
+def send_json_reply(handler, status: int, payload, *, origins=FIGMA_ORIGINS,
+                    ensure_ascii: bool = True, allow_nan: bool = False, close: bool = False) -> None:
+    """Write a loopback JSON response with Figma CORS and no-store security headers."""
+    body = json.dumps(payload, ensure_ascii=ensure_ascii, allow_nan=allow_nan).encode('utf-8')
+    handler.send_response(status)
+    origin = handler.headers.get('Origin')
+    if origin in origins:
+        handler.send_header('Access-Control-Allow-Origin', origin)
+        handler.send_header('Vary', 'Origin')
+        handler.send_header('Access-Control-Allow-Methods', 'POST')
+        handler.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+        if handler.headers.get('Access-Control-Request-Private-Network') == 'true':
+            handler.send_header('Access-Control-Allow-Private-Network', 'true')
+    handler.send_header('Content-Type', 'application/json; charset=utf-8')
+    handler.send_header('Cache-Control', 'no-store')
+    handler.send_header('X-Content-Type-Options', 'nosniff')
+    handler.send_header('Content-Length', str(len(body)))
+    if close:
+        handler.send_header('Connection', 'close')
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def connect(port: int, *, timeout_kind: str = 'request', timeout: float | None = None):
+    import http.client
     return http.client.HTTPConnection(BIND_HOST, port, timeout=timeout_seconds(timeout_kind) if timeout is None else timeout)
 
 
@@ -137,6 +160,7 @@ def post_json(port: int, token: str, route: str, payload, *, limit: int, timeout
 
 def probe_readiness(port: int, token: str, *, timeout_kind: str = 'probe') -> dict | None:
     """Read-only readiness probe; returns the decoded object or ``None`` when unreachable/invalid."""
+    import http.client
     try:
         reply = request(port, token, 'POST', READINESS_ROUTE, b'{}', limit=READINESS_LIMIT, timeout_kind=timeout_kind)
         if reply.status != 200 or len(reply.body) > READINESS_LIMIT:

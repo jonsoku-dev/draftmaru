@@ -105,3 +105,36 @@ def atomic_write_dir_fd(
 def atomic_write_json(path, data, *, create_parent: bool = True) -> None:
     raw = (json.dumps(data, ensure_ascii=True, allow_nan=False, indent=2) + '\n').encode('utf-8')
     atomic_write(Path(path).expanduser().absolute(), raw, create_parent=create_parent)
+
+
+def write_private_new(path, content: bytes | str) -> None:
+    """Create a new owner-only (0600) file without overwrite, rejecting symlinked paths."""
+    path = Path(path).expanduser().absolute()
+    if any(parent.is_symlink() for parent in [path, *path.parents]) or not path.parent.is_dir():
+        raise ValueError('Output parent must exist and must not contain symlinks.')
+    if path.exists():
+        raise ValueError('Output must be a new path with an existing parent.')
+    raw = content.encode('utf-8') if isinstance(content, str) else content
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), PRIVATE_FILE_MODE)
+    with os.fdopen(fd, 'wb') as stream:
+        if os.name == 'posix':
+            os.fchmod(stream.fileno(), PRIVATE_FILE_MODE)
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def read_private_json(path, *, limit: int, label: str = 'Private JSON', decoder=None) -> dict:
+    """Read a bounded owner-only regular JSON object without following symlinks."""
+    path = Path(path).expanduser().absolute()
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+        raise ValueError(f'{label} must be a bounded regular file without symlinks')
+    if os.name == 'posix':
+        info = path.stat()
+        if info.st_mode & 0o077 or info.st_uid != os.getuid():
+            raise ValueError(f'{label} requires owner-only permissions (0600)')
+    raw = path.read_bytes()
+    data = decoder(raw) if decoder is not None else json.loads(raw.decode('utf-8'))
+    if not isinstance(data, dict):
+        raise ValueError(f'{label} root must be a JSON object')
+    return data

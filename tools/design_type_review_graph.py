@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import sys
@@ -12,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / 'library/figma-recipes/design-type-review.graph.json'
 sys.path.insert(0, str(ROOT / 'tools'))
 from api_priority import build as build_priority, queue as priority_queue
+import private_io
 
 
 def build_graph(file_key, page_id, *, baseline_only=False, template=None):
@@ -96,18 +96,6 @@ def build_graph(file_key, page_id, *, baseline_only=False, template=None):
     return graph
 
 
-def write_private_new(path, content):
-    path = Path(path).expanduser().absolute()
-    if (not path.parent.is_dir() or any(parent.is_symlink() for parent in [path, *path.parents])):
-        raise ValueError('Output parent must exist and must not contain symlinks.')
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
-    with os.fdopen(fd, 'wb') as stream:
-        os.fchmod(stream.fileno(), 0o600)
-        stream.write(content)
-        stream.flush()
-        os.fsync(stream.fileno())
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--file-key', required=True, help='Explicit Figma file key admitted for this lab run')
@@ -124,7 +112,7 @@ def main(argv=None):
         if errors:
             raise ValueError('Generated graph is invalid: ' + '; '.join(errors[:3]))
         content = (json.dumps(graph, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode('utf-8')
-        write_private_new(args.out, content)
+        private_io.write_private_new(args.out, content)
         scope = json.loads(next(node['detail'] for node in graph['nodes'] if node['id'] == 'scope:lab'))
         print(json.dumps({'path': str(args.out), 'graph_id': graph['id'], 'nodes': len(graph['nodes']),
             'edges': len(graph['edges']), 'audit_sha256': scope['auditSha256'],
