@@ -37,14 +37,17 @@ DENIED_PATHS = (
     (re.compile(r'(^|/)visual-review-images/'), 'review capture folder'),
 )
 HOME_PATH = re.compile(r'(?:/Users/|/home/|[A-Za-z]:\\Users\\)([A-Za-z0-9][A-Za-z0-9._-]*)')
+# Each pattern carries the literal text every match of it contains, so a file or line without that text skips the regex.
+HOME_MARKS = (b'/Users/', b'/home/', b':\\Users\\')
 TOKENS = (
-    (re.compile(r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}'), 'GitHub token'),
-    (re.compile(r'\bAKIA[0-9A-Z]{16}\b'), 'AWS access key'),
-    (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'), 'private key'),
-    (re.compile(r'\bxox[abposr]-[A-Za-z0-9-]{10,}'), 'Slack token'),
-    (re.compile(r'\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}'), 'API secret key'),
-    (re.compile(r'\bfigd_[A-Za-z0-9_-]{20,}'), 'Figma token'),
-    (re.compile(r'\bAIza[0-9A-Za-z_-]{35}\b'), 'Google API key'),
+    (re.compile(r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}'), 'GitHub token',
+     (b'ghp_', b'gho_', b'ghu_', b'ghs_', b'ghr_', b'github_pat_')),
+    (re.compile(r'\bAKIA[0-9A-Z]{16}\b'), 'AWS access key', (b'AKIA',)),
+    (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'), 'private key', (b'PRIVATE KEY-----',)),
+    (re.compile(r'\bxox[abposr]-[A-Za-z0-9-]{10,}'), 'Slack token', (b'xox',)),
+    (re.compile(r'\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}'), 'API secret key', (b'sk-',)),
+    (re.compile(r'\bfigd_[A-Za-z0-9_-]{20,}'), 'Figma token', (b'figd_',)),
+    (re.compile(r'\bAIza[0-9A-Za-z_-]{35}\b'), 'Google API key', (b'AIza',)),
 )
 REMOTE = re.compile(r'^(?:(?P<scheme>[a-z+]+)://(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d+)?/|(?:[^@/:]+@)?(?P<alias>[^:/]+):)'
                     r'(?P<owner>[^/]+)/(?P<repo>[^/]+?)(?:\.git)?/?$')
@@ -213,16 +216,24 @@ def scan(files, terms, allow, guarded):
             findings.append(f'{path}: the file name contains a private term. Rename the file.')
         if b'\0' in data[:8192]:
             continue
+        home = any(mark in data for mark in HOME_MARKS)
+        tokens = [(pattern, label, [mark.decode() for mark in marks]) for pattern, label, marks in TOKENS
+                  if any(mark in data for mark in marks)]
+        if not (home or tokens or terms):
+            continue
         text = data.decode('utf-8', errors='replace')
+        lowered = text.lower() if terms else ''
+        found = [term for term in terms or () if term in lowered]
+        if not (home or tokens or found):
+            continue
         for number, line in enumerate(text.splitlines(), 1):
-            for match in HOME_PATH.finditer(line):
+            for match in HOME_PATH.finditer(line) if home else ():
                 if match.group(1).rstrip('.').lower() not in names:
                     findings.append(f'{path}:{number}: personal home path `{match.group(0)}`. Use a relative path or a placeholder such as /Users/example-designer.')
-            for pattern, label in TOKENS:
-                if pattern.search(line) and (path, number) not in token_lines:
+            for pattern, label, marks in tokens:
+                if any(mark in line for mark in marks) and pattern.search(line) and (path, number) not in token_lines:
                     findings.append(f'{path}:{number}: {label}. Delete it and rotate it; a synthetic test value goes in {ALLOW_FILE} as file and line.')
-            lowered = line.lower()
-            if terms and any(term in lowered for term in terms):
+            if found and any(term in line.lower() for term in found):
                 findings.append(f'{path}:{number}: private term. Replace it with a neutral name.')
     return findings
 

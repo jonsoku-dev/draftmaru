@@ -43,6 +43,29 @@ def _write(path, data):
             temp.unlink(missing_ok=True)
 
 
+_SHRUNK = {}
+
+
+def _shrunk(card_id, preview, sizes, quality):
+    """The embedded JPEG and the sheet thumbnail of one pinned preview. One review renders the same previews several times."""
+    data = _read(preview['file'])
+    key = (preview['file']['sha256'], preview['width'], preview['height'], *sizes['embed'], *sizes['sheet'], quality)
+    if key not in _SHRUNK:
+        with Image.open(BytesIO(data)) as src:
+            if src.size != (preview['width'], preview['height']):
+                raise ValueError('Review viewport size changed: ' + card_id)
+            thumb = src.convert('RGB')
+        thumb.thumbnail(tuple(sizes['embed']), Image.Resampling.LANCZOS)
+        buffer = BytesIO()
+        thumb.save(buffer, 'JPEG', quality=quality, optimize=True)
+        url = 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
+        thumb.thumbnail(tuple(sizes['sheet']), Image.Resampling.LANCZOS)
+        if len(_SHRUNK) >= 32:
+            _SHRUNK.clear()
+        _SHRUNK[key] = url, thumb
+    return _SHRUNK[key]
+
+
 def _render(data, out):
     """Validate pinned inputs, then write the human-facing HTML and image together."""
     out = Path(out)
@@ -75,17 +98,9 @@ def _render(data, out):
         images = []
         for viewport in ('desktop', 'mobile'):
             preview = next(item for item in card['previews'] if item['viewport'] == viewport)
-            with Image.open(BytesIO(_read(preview['file']))) as src:
-                if src.size != (preview['width'], preview['height']):
-                    raise ValueError('Review viewport size changed: ' + card['id'])
-                thumb = src.convert('RGB')
-            thumb.thumbnail(tuple(layout[viewport]['embed']), Image.Resampling.LANCZOS)
-            buffer = BytesIO()
-            thumb.save(buffer, 'JPEG', quality=layout['thumbnailQuality'], optimize=True)
-            url = 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
+            url, thumb = _shrunk(card['id'], preview, layout[viewport], layout['thumbnailQuality'])
             images.append('<figure><figcaption>' + text(viewport) +
                           '</figcaption><img alt="' + title + '" src="' + url + '"></figure>')
-            thumb.thumbnail(tuple(layout[viewport]['sheet']), Image.Resampling.LANCZOS)
             x = index * card_width + (card_width - thumb.width) // 2
             sheet.paste(thumb, (x, layout[viewport]['top']))
         drawing.text((index * card_width + layout['labelX'], layout['labelY']), card['id'], fill=layout['ink'], font_size=layout['labelSize'])
