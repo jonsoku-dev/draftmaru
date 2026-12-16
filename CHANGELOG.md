@@ -4,6 +4,24 @@
 
 1.13.0부터 공개 저장소에는 1.13.0 커밋 하나만 있습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 이전 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.13.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 미발행
+
+참조되지 않는 함수·상수·가려진 중복 정의와 미사용 import를 제거하고, 여러 도구에 중복 작성된 비공개 파일 입출력·메트릭 어댑터·SVG 허용 목록·로컬 JSON 응답 헬퍼를 기존 공통 모듈로 통합했습니다. 제품 기능과 테스트 계약은 바뀌지 않습니다.
+
+- 영향 영역: 플러그인 본체 · 도구 · 라이브러리
+- 변경:
+  - 미사용 import 및 지역 바인딩 정리: `tools/` 20개 모듈과 테스트 보조 파일 3곳(`tests/required_startup_oracle.py`, `tests/web_carousel_clipping_gate.py`, `tests/web_fidelity_gate.mjs`)에서 쓰지 않는 import·지역 변수를 제거했습니다.
+  - 참조되지 않는 헬퍼·상수 삭제: `tools/workspace_recipes.py`의 `menu()`, `tools/graph_impact.py`의 `read_git_blobs()`, `tools/metrics/config.py`·`tools/workspace_registry.py`의 `_atomic_write_private`, `tools/figma_api_audit.py`의 `BASELINE_COMMIT`·`BASELINE_TAG_OBJECT`, `tools/native_value_paths.py`의 `MAX_COLLECTION_ITEMS`, `figma-bridge/native_graph_review.js`의 `graphReviewSetFill`, `figma-bridge/workspace_host.js`의 `workspaceDetailConflictReasons`, `library/figma-recipes/inspection/values.js`의 `_ownedServiceVariable` 및 뒷선언에 가려 실행되지 않던 중복 `safeUnionTag`, `tools/web_design_capture.js`의 `firstLinearGradient`를 삭제했습니다. `library/figma-api/coverage-baseline.json`의 파일 해시를 함께 갱신했습니다(멤버 수 변화 없음).
+  - 중복 헬퍼 통합:
+    - `tools/private_io.py`에 `write_private_new`·`read_private_json`을 두고 `tools/native_api_fixture_project.py`, `tools/native_api_probe.py`, `tools/design_type_review_graph.py`, `tools/metrics/config.py`, `tools/workspace_registry.py`, `tools/local_endpoint.py`가 공통 구현을 쓰도록 합쳤습니다.
+    - `tools/metrics/adapters/__init__.py`에 `post_json_sink`·`format_number`를 두고 `sink_http_json.py`, `sink_otlp_http.py`, `pull_prometheus.py`, `sink_statsd.py`의 중복 전송·숫자 포맷 코드를 통합했습니다.
+    - `tools/web_design.py`가 `tools/web_design_media.py`의 `SVG_ATTRS`를 가져다 쓰도록 합치고 `web_design_media.py`의 중복 `SVG_TAGS`를 제거했습니다.
+    - `tools/local_endpoint.py`에 `send_json_reply`를 두고 `tools/serve_figma_sync.py`·`tools/workspace_chat.py`의 중복 CORS·JSON 응답 헤더 코드를 통합했습니다.
+- 직접 패치했다면 확인할 점: 아래 삭제·통합된 심볼을 직접 호출하거나 패치했다면 대응 모듈로 옮겨야 합니다.
+  - 삭제된 Python 심볼: `tools/workspace_recipes.py:menu`, `tools/graph_impact.py:read_git_blobs`, `tools/figma_api_audit.py:BASELINE_COMMIT`·`BASELINE_TAG_OBJECT`, `tools/native_value_paths.py:MAX_COLLECTION_ITEMS`, `tools/design_type_review_graph.py:write_private_new`(→ `private_io.write_private_new`), `tools/web_design_media.py:SVG_TAGS`(→ `SVG_ATTRS`), `tools/metrics/config.py:_atomic_write_private`·`_read_private_json`(→ `private_io.atomic_write_json`·`private_io.read_private_json`), `tools/workspace_registry.py:_atomic_write_private`(→ `private_io.atomic_write_json`), `tools/native_api_fixture_project.py:_write_private_new`·`tools/native_api_probe.py:_write_private_new`(→ `private_io.write_private_new`), `tools/metrics/adapters/pull_prometheus.py:_format_number`·`tools/metrics/adapters/sink_statsd.py:_format_number`(→ `metrics.adapters.format_number`).
+  - 삭제된 JS 심볼: `figma-bridge/native_graph_review.js:graphReviewSetFill`, `figma-bridge/workspace_host.js:workspaceDetailConflictReasons`, `library/figma-recipes/inspection/values.js:_ownedServiceVariable` 및 앞선 중복 `safeUnionTag`, `tools/web_design_capture.js:firstLinearGradient`.
+  - 해시 변경: `figma-bridge/native_graph_review.js`, `figma-bridge/workspace_host.js` 수정에 따라 `library/figma-api/coverage-baseline.json`의 해시가 바뀌었습니다. 설정 형식 변경은 없습니다.
+
 ## 1.14.0 · 2026-12-16
 
 원본 저장소 운영 헌법을 추가하고, 시작 점검이 포크·사설 저장소의 릴리스를 원본 기준으로 차단하던 문제와 원본을 `origin`으로 둔 로컬 클론의 패치를 자동 갱신으로 덮어쓰던 문제를 고쳤습니다. Design 동기화가 소수 FLOAT 토큰을 Figma의 32비트 저장값과 다르게 보던 문제를 고치고, 변경 목록·유출 검사·SSOT 검사·방향 검토·명령 시작을 빠르게 했습니다.
