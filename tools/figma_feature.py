@@ -11,7 +11,7 @@ import shlex
 
 from workspace_recipes import design_recipes
 import platform_setup
-from figma_api_inventory import ROOT, load, search
+from figma_api_inventory import load, search
 from design_intent import requires_figma_first
 
 MEMO = 'skills/draftmaru/references/figma-feature-routes.md'

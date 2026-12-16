@@ -1,6 +1,5 @@
 """Prepare a bounded, pinned Web-to-Figma native design import."""
 
-import argparse
 import schema_ids
 import base64
 import hashlib
