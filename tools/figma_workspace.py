@@ -30,7 +30,6 @@ import private_io
 import runtime_limits
 from plugin_panel import display_name, panel_messages, registered_home_model, registered_home_view, render_app, supported_locales
 from panel_artifacts import read_panel_artifact
-import input_effect
 import metrics
 import workspace_recipes
 import workspace_registry
@@ -536,6 +535,7 @@ def task_input_record(workspace, task):
     if digest(raw) != pin['sha256']:
         raise ValueError('Task input record changed; prepare a fresh admitted record')
     record = json.loads(raw)
+    import input_effect  # Imported where a task has an input record: it is a fifth of every command's start-up.
     input_effect.summarize_input_record(record)
     return record
 
@@ -546,6 +546,7 @@ def task_input_freshness(workspace, task):
     record = task_input_record(workspace, task)
     if record is None or task.get('input_root') is None:
         return result
+    import input_effect
     state = input_effect.freshness(record, task['input_root'])
     return {**result, 'status': state['status'],
             'changed': [input_effect._safe_ref(path) for path in state['changed']]}
@@ -877,6 +878,7 @@ def prepare(workspace, key, title, kind, generator_args, project=None, thread_id
     if kind not in OPTIONS:
         raise ValueError('Unknown trusted task kind')
     args, options, pins = arguments(kind, generator_args)
+    import input_effect
     pinned = input_effect.summarize_input_record(input_record) if input_record is not None else None
     if pinned is not None and len(pinned['bytes']) > MAX_PINNED_BYTES:
         raise ValueError('Input record exceeds the admission limit')
@@ -992,6 +994,7 @@ def prepare(workspace, key, title, kind, generator_args, project=None, thread_id
 
 def replay_batch(workspace, expected_catalogue, expected_implementation):
     """Regenerate stale task bundles in one private batch and publish one generation."""
+    import input_effect
     if not isinstance(expected_catalogue, dict) or not re.fullmatch(r'[a-f0-9]{64}', str(expected_implementation)):
         raise ValueError('A signed workspace snapshot and trusted implementation digest are required')
     expected_signature = expected_catalogue.get('signature')

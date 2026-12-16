@@ -26,6 +26,11 @@ class PortableReviewTests(unittest.TestCase):
                 image=Path(result['comparison_image'])
                 self.assertTrue(image.read_bytes().startswith(b'\xff\xd8\xff'))
                 inputs=data['candidates'][0]['previews']
+                inputs[0]['width']+=1
+                with self.assertRaisesRegex(ValueError,'Review viewport size changed'):
+                    render_surface(data,out)
+                inputs[0]['width']-=1
+                self.assertEqual(html,render_surface(data,out))
                 Path(inputs[0]['file']['path']).write_bytes(b'changed')
                 with self.assertRaisesRegex(ValueError,'Review input changed'):
                     write_surface(data,out)

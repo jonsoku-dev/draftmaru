@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 AUDIT = ROOT / 'library' / 'figma-api' / 'audit'
 DATASET = AUDIT / 'members.json'
 REPORT = AUDIT / 'report.md'
-CURATED = AUDIT / 'evidence' / 'curated.json'
 BASELINE_REF = 'v0.27.1'
 BASELINE_COMMIT = '42379a56d677ad29296ae3ae6495742a11fbaf43'
 BASELINE_TAG_OBJECT = '1c6280fcdf049ed38ec900ec37f3b08e8e66cfaf'

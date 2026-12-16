@@ -443,7 +443,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+_OPENER = None
+
+
+def _opener(holder: dict, *handlers) -> urllib.request.OpenerDirector:
+    """Build ``holder['_OPENER']`` on first use: an opener loads the system CA bundle, which no other command needs."""
+    if holder['_OPENER'] is None:
+        holder['_OPENER'] = urllib.request.build_opener(*handlers)
+    return holder['_OPENER']
 
 
 def _post_json(opener: urllib.request.OpenerDirector, url: str, raw: bytes, headers: dict[str, str],
@@ -479,7 +486,7 @@ def submit(path: Path, url: str, *, headers: dict[str, str] | None = None, allow
     url = validate_http_url(url, allow_insecure_http=allow_insecure_http)
     resolved = (secret_resolver or SecretResolver()).resolve_headers(headers)
     resolved['Content-Type'] = 'application/json'
-    return _submit_bytes(_OPENER, url, raw, report['report_id'], resolved,
+    return _submit_bytes(_opener(globals(), _NoRedirect), url, raw, report['report_id'], resolved,
                          max_retries=max_retries, timeout=timeout, sleep=sleep)
 
 
