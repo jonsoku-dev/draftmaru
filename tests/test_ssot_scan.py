@@ -1,6 +1,7 @@
 """Scanner for hardcoded values that bypass their SSoT, its ratchet baseline, and the SSoT owners."""
 from __future__ import annotations
 
+import ast
 import json
 import os
 from pathlib import Path
@@ -147,6 +148,28 @@ class DetectorTests(unittest.TestCase):
         self.assertIn('re', kinds)
         regexes = [value for kind, value, _ in ssot_scan.js_tokens(BRIDGE) if kind == 're']
         self.assertEqual(regexes, [r'^http:\/\/localhost:\d+\/$'])
+
+    def test_one_pass_survey_keeps_walk_order_and_knows_what_each_function_contains(self):
+        tree = ast.parse(Path(ssot_scan.__file__).read_text(encoding='utf-8'))
+        self.assertEqual(ssot_scan._survey(tree)[0], list(ast.walk(tree)))
+        nodes, docstrings, contents = ssot_scan._survey(ast.parse(textwrap.dedent('''
+            """module"""
+            def outer():
+                """doc"""
+                def inner():
+                    os.replace(a, b)
+                os.chmod(path, 0o600)
+                return "value"
+            def reader():
+                return urllib.request.urlopen(url)
+        ''')))
+        self.assertEqual({node.name: contents[id(node)] for node in nodes if isinstance(node, ast.FunctionDef)},
+                         {'outer': {'private-mode', 'os-replace'}, 'inner': {'os-replace'}, 'reader': {'net'}})
+        self.assertEqual(sorted(node.value for node in nodes if id(node) in docstrings), ['doc', 'module'])
+
+    def test_javascript_lexer_takes_the_longest_operator(self):
+        tokens = [value for kind, value, _ in ssot_scan.js_tokens('a>>>=b===c?.d=>e**=f...g!==h??i<j') if kind == 'p']
+        self.assertEqual(tokens, ['>>>=', '===', '?.', '=>', '**=', '...', '!==', '??', '<'])
 
     def test_schema_ids_are_flagged_only_when_repeated_across_files(self):
         hits = sorted((f.path, f.key) for f in ssot_scan.scan(self.fx.root) if f.rule == 'schema-id-spread')

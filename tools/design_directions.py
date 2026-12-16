@@ -297,18 +297,27 @@ class Source(HTMLParser):
             self.text.append(text)
 
 
+_EDGES = {}
+
+
 def _image(record):
     from PIL import Image, ImageFilter
     path = current(record)
-    with Image.open(path) as source:
-        source.verify()
-    with Image.open(path) as source:
-        size = source.size
-        image = source.convert('L').resize((64, 96)).filter(ImageFilter.FIND_EDGES)
+    # One command validates the same pinned image many times; its bytes were just checked against the pin.
+    if record['sha256'] not in _EDGES:
+        with Image.open(path) as source:
+            source.verify()
+        with Image.open(path) as source:
+            size = source.size
+            image = source.convert('L').resize((64, 96)).filter(ImageFilter.FIND_EDGES)
         # Shape evidence, deliberately insensitive to a simple palette swap.
         pixels = list(image.tobytes())
         threshold = max(24, sorted(pixels)[int(len(pixels) * .85)])
-        return size, [value > threshold for value in pixels]
+        if len(_EDGES) >= 32:
+            _EDGES.clear()
+        _EDGES[record['sha256']] = size, tuple(value > threshold for value in pixels)
+    size, edges = _EDGES[record['sha256']]
+    return size, list(edges)
 
 
 def _product_graph_errors(graph):
