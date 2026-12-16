@@ -2,7 +2,6 @@
 """Check each workflow's package and native files; apply only proven safe updates."""
 import argparse
 from contextlib import nullcontext
-import http.client
 import io
 import json
 import os
