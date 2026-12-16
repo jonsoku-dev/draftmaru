@@ -14,8 +14,6 @@ import argparse
 import schema_ids
 import hashlib
 import hmac
-import http.client
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -31,10 +29,6 @@ import relay_view
 import relay_limits
 import change_journal
 import local_endpoint
-import metrics
-from metrics import cli as metrics_cli, retouch as metrics_retouch
-from metrics.types import MetricSample
-import plugin_startup
 import private_io
 import runtime_limits
 import workspace_registry
@@ -62,8 +56,7 @@ def operation_options(operation, options):
     if options is not None:
         raise ValueError('Operation options are not admitted for this operation')
     return None
-# Capture the implementation loaded by this process, even if installation files change later.
-LOADED_NATIVE_IMPLEMENTATION = workspace.trusted_sources()
+# Capture the implementation loaded by this process on first use (and eagerly on serve), even if installation files change later.
 LOADED_VERSION = json.loads((Path(__file__).resolve().parents[1] / 'plugin.json').read_bytes())['version']
 PROFILE_POLICY_PATH = Path(__file__).resolve().parents[1] / 'library' / 'figma-profile' / 'policy.json'
 PROFILE_POLICY = json.loads(PROFILE_POLICY_PATH.read_bytes())
@@ -76,7 +69,7 @@ MAX_READINESS = TRANSPORT['readinessReplyBytes']
 OPERATIONS = {kind: set(actions) for kind, actions in PROFILE_POLICY['taskOperations'].items()}
 METRICS_SCHEMA_PATH = Path(__file__).resolve().parents[1] / 'library' / 'metrics' / 'schema.json'
 METRICS_PACKAGE_DIR = Path(__file__).resolve().parent / 'metrics'
-METRICS_INGEST_LIMIT = metrics.load_schema(METRICS_SCHEMA_PATH)['limits']['maxIngestBodyBytes']
+METRICS_INGEST_LIMIT = json.loads(METRICS_SCHEMA_PATH.read_bytes())['limits']['maxIngestBodyBytes']
 RELAY_REPLY_LIMIT = TRANSPORT['relayReplyBytes']
 CHANGE_REPLY_LIMIT = TRANSPORT['changeReplyBytes']
 
@@ -89,25 +82,88 @@ def _metrics_implementation_bytes():
     return b'\0'.join(chunks)
 
 
-LOADED_IMPLEMENTATION = hashlib.sha256(
-    Path(__file__).read_bytes()
-    + b'\0' + Path(workspace.__file__).read_bytes()
-    + b'\0' + Path(detail_projection.__file__).read_bytes()
-    + b'\0' + Path(relay_view.__file__).read_bytes()
-    + b'\0' + Path(change_journal.__file__).read_bytes()
-    + b'\0' + PROFILE_POLICY_PATH.read_bytes()
-    + b'\0' + Path(relay_limits.__file__).read_bytes()
-    + b'\0' + (relay_limits.ROOT / relay_limits.LIMITS_FILE).read_bytes()
-    + b'\0' + Path(workspace_registry.__file__).read_bytes()
-    + b'\0' + Path(local_endpoint.__file__).read_bytes()
-    + b'\0' + Path(plugin_startup.__file__).read_bytes()
-    + b'\0' + Path(private_io.__file__).read_bytes()
-    + b'\0' + Path(schema_ids.__file__).read_bytes()
-    + b'\0' + schema_ids.REGISTRY_PATH.read_bytes()
-    + b'\0' + Path(runtime_limits.__file__).read_bytes()
-    + b'\0' + runtime_limits.LIMITS_PATH.read_bytes()
-    + b'\0' + _metrics_implementation_bytes()
-).hexdigest()
+def _loaded_native_implementation():
+    value = globals().get('LOADED_NATIVE_IMPLEMENTATION')
+    if value is None:
+        value = workspace.trusted_sources()
+        globals()['LOADED_NATIVE_IMPLEMENTATION'] = value
+    return value
+
+
+def _loaded_implementation():
+    value = globals().get('LOADED_IMPLEMENTATION')
+    if value is None:
+        value = hashlib.sha256(
+            Path(__file__).read_bytes()
+            + b'\0' + Path(workspace.__file__).read_bytes()
+            + b'\0' + Path(detail_projection.__file__).read_bytes()
+            + b'\0' + Path(relay_view.__file__).read_bytes()
+            + b'\0' + Path(change_journal.__file__).read_bytes()
+            + b'\0' + PROFILE_POLICY_PATH.read_bytes()
+            + b'\0' + Path(relay_limits.__file__).read_bytes()
+            + b'\0' + (relay_limits.ROOT / relay_limits.LIMITS_FILE).read_bytes()
+            + b'\0' + Path(workspace_registry.__file__).read_bytes()
+            + b'\0' + Path(local_endpoint.__file__).read_bytes()
+            + b'\0' + (Path(__file__).resolve().parent / 'plugin_startup.py').read_bytes()
+            + b'\0' + Path(private_io.__file__).read_bytes()
+            + b'\0' + Path(schema_ids.__file__).read_bytes()
+            + b'\0' + schema_ids.REGISTRY_PATH.read_bytes()
+            + b'\0' + Path(runtime_limits.__file__).read_bytes()
+            + b'\0' + runtime_limits.LIMITS_PATH.read_bytes()
+            + b'\0' + _metrics_implementation_bytes()
+        ).hexdigest()
+        globals()['LOADED_IMPLEMENTATION'] = value
+    return value
+
+
+def _http_exception():
+    import http.client
+    return http.client.HTTPException
+
+
+def _lazy_module(name):
+    value = globals().get(name)
+    if value is None:
+        return __getattr__(name)
+    return value
+
+
+def __getattr__(name):
+    if name == 'LOADED_NATIVE_IMPLEMENTATION':
+        return _loaded_native_implementation()
+    if name == 'LOADED_IMPLEMENTATION':
+        return _loaded_implementation()
+    if name == 'plugin_startup':
+        import plugin_startup as _plugin_startup
+        globals()['plugin_startup'] = _plugin_startup
+        return _plugin_startup
+    if name == 'metrics':
+        import metrics as _metrics
+        globals()['metrics'] = _metrics
+        return _metrics
+    if name == 'metrics_cli':
+        from metrics import cli as _metrics_cli
+        globals()['metrics_cli'] = _metrics_cli
+        return _metrics_cli
+    if name == 'metrics_retouch':
+        from metrics import retouch as _metrics_retouch
+        globals()['metrics_retouch'] = _metrics_retouch
+        return _metrics_retouch
+    if name == 'MetricSample':
+        from metrics.types import MetricSample as _MetricSample
+        globals()['MetricSample'] = _MetricSample
+        return _MetricSample
+    if name == 'ThreadingHTTPServer':
+        from http.server import ThreadingHTTPServer as _ThreadingHTTPServer
+        globals()['ThreadingHTTPServer'] = _ThreadingHTTPServer
+        return _ThreadingHTTPServer
+    if name == 'Handler':
+        from http.server import BaseHTTPRequestHandler
+        class Handler(_HandlerMixin, BaseHTTPRequestHandler):
+            pass
+        globals()['Handler'] = Handler
+        return Handler
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 METRICS_HUBS = {}
@@ -573,7 +629,7 @@ def relay_request(root, action, *, profile=None, request_id=None, expected_conte
         reply = local_endpoint.request(settings['port'], settings['token'], 'POST', '/control/relay',
                                        workspace.encode(payload), limit=RELAY_REPLY_LIMIT,
                                        timeout_kind='serverLongPoll' if action == 'profile-set' else 'request')
-    except (OSError, http.client.HTTPException):
+    except (OSError, _http_exception()):
         raise ReadinessError('Control server unavailable; reopen the same Draftmaru plugin') from None
     if reply.status != 200 or len(reply.body) > RELAY_REPLY_LIMIT:
         raise ReadinessError('Relay request rejected or oversized; reopen the same Draftmaru plugin')
@@ -609,7 +665,7 @@ def change_request(root, file_key, page_id, *, cursor=None, timeout=0):
         reply = local_endpoint.request(settings['port'], settings['token'], 'POST', '/control/changes',
                                        workspace.encode(payload), limit=CHANGE_REPLY_LIMIT,
                                        timeout=local_endpoint.timeout_seconds('longPollSlack') + timeout)
-    except (OSError, http.client.HTTPException):
+    except (OSError, _http_exception()):
         raise ReadinessError('Control server unavailable; reopen the same Draftmaru plugin') from None
     if reply.status != 200 or len(reply.body) > CHANGE_REPLY_LIMIT:
         raise ReadinessError('Change query rejected or oversized; reopen the same Draftmaru plugin')
@@ -622,7 +678,7 @@ def change_request(root, file_key, page_id, *, cursor=None, timeout=0):
 def loaded_native_matches(catalogue, observed):
     expected = catalogue.get('runtime')
     return (isinstance(expected, dict) and expected == observed and expected.get('version') == LOADED_VERSION
-            and expected.get('implementation') == LOADED_NATIVE_IMPLEMENTATION
+            and expected.get('implementation') == _loaded_native_implementation()
             and expected.get('generation') == catalogue['generation'])
 
 
@@ -645,7 +701,7 @@ def native_state(root, *, session_id=None, file_key=None, page_id=None):
 def readiness(root=None, *, file_key=None, page_id=None):
     return {'schema': SCHEMA, 'protocol': READINESS_PROTOCOL, 'version': LOADED_VERSION,
             **(native_state(root, file_key=file_key, page_id=page_id) if root is not None else {'expected_native': None, 'observed_native': None, 'native_status': 'unverified', 'native_action': 'Reopen the SAME registered Draftmaru plugin; then wait for its authenticated poll.'}),
-            'implementation': LOADED_IMPLEMENTATION,
+            'implementation': _loaded_implementation(),
             'operations': {kind: sorted(operations) for kind, operations in OPERATIONS.items()}}
 
 
@@ -711,7 +767,7 @@ def require_scope_ready(root, file_key, page_id, *, focus_page=False, kind=None,
         raise ReadinessError('Control server is not running' + repair) from None
     except TimeoutError:
         raise ReadinessError('Control readiness timed out' + repair) from None
-    except (OSError, http.client.HTTPException):
+    except (OSError, _http_exception()):
         raise ReadinessError('Control readiness connection failed' + repair) from None
 
 
@@ -1156,6 +1212,7 @@ def _live_metrics_state(root):
 
 
 def _collect_live_gauges(root):
+    MetricSample = _lazy_module('MetricSample')
     state = _live_metrics_state(root)
     return [
         MetricSample(
@@ -1208,7 +1265,7 @@ def get_metrics_hub(root, *, start_workers=True):
     with METRICS_HUBS_LOCK:
         hub = METRICS_HUBS.get(key)
         if hub is None:
-            hub = metrics.MetricsHub(key, start_workers=start_workers)
+            hub = _lazy_module('metrics').MetricsHub(key, start_workers=start_workers)
             hub.register_gauge_collector(lambda: _collect_live_gauges(key))
             METRICS_HUBS[key] = hub
         return hub
@@ -1226,7 +1283,7 @@ def _record_metrics_source(root, source_id, payload):
 def _record_operation_terminal(root, request, *, task_kind='unknown', readback_bytes=None, route='normal', readback=None):
     try:
         hub = get_metrics_hub(root, start_workers=True)
-        metrics_retouch.record_receipt(hub, request, readback)
+        _lazy_module('metrics_retouch').record_receipt(hub, request, readback)
         if not hub.source_enabled('operations'):
             return
         created = request.get('created_at')
@@ -1724,7 +1781,7 @@ def _poll_once(root, payload):
             return poll_reply({'operation': None, **native})
         try:
             row = task(root, request)
-            if row.get('generator_sha256') != LOADED_NATIVE_IMPLEMENTATION:
+            if row.get('generator_sha256') != _loaded_native_implementation():
                 raise ValueError('Prepared task generator differs from the running relay')
         except ValueError:
             request.update(state='error', error='Prepared task changed before claim', completed_at=time.time())
@@ -2102,7 +2159,7 @@ def note_native_started(root, payload):
 def restart_delivery_report(root, mutation_revision):
     """Exercise the HTTP server, then drop its memory and miss the result post."""
     settings = dict(config(root))
-    server = ThreadingHTTPServer((local_endpoint.BIND_HOST, 0), Handler)
+    server = __getattr__('ThreadingHTTPServer')((local_endpoint.BIND_HOST, 0), __getattr__('Handler'))
     server.workspace, server.token = root, settings['token']
     settings['port'] = server.server_port
     workspace.atomic(root / 'control.json', workspace.encode(settings))
@@ -2153,7 +2210,7 @@ def restart_delivery_report(root, mutation_revision):
         server.server_close()
 
 
-class Handler(BaseHTTPRequestHandler):
+class _HandlerMixin:
     def log_message(self, *_args):
         pass
 
@@ -2536,7 +2593,7 @@ def prepared_status(root, key, revision):
     return dict(result,state=state,next_action=action)
 
 def require_work_current(root, *, recovery_scope=None, file_key=None):
-    report = plugin_startup.require_current(root, apply=False, recovery_scope=recovery_scope, file_key=file_key)
+    report = _lazy_module('plugin_startup').require_current(root, apply=False, recovery_scope=recovery_scope, file_key=file_key)
     review = (report.get('status') == 'review-ready' and
               report.get('codex', {}).get('upstream', {}).get('provenanceMode') == 'canonical-review')
     if report.get('status') == 'ready-unverified-source':
@@ -2660,6 +2717,8 @@ def first_read(root=None, *, file_key=None, page_id=None, timeout=30):
 
 
 def serve(root):
+    _loaded_native_implementation()
+    _loaded_implementation()
     root = workspace.private_dir(root)
     with workspace.locked(root):
         workspace.current(root)
@@ -2670,7 +2729,7 @@ def serve(root):
         if os.fstat(lock.fileno()).st_mode & 0o077 or os.fstat(lock.fileno()).st_uid != os.getuid():
             raise ValueError('Control server lock must be owner-only')
         workspace.fcntl.flock(lock, workspace.fcntl.LOCK_EX | workspace.fcntl.LOCK_NB)
-        with local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, value['port']), Handler) as server:
+        with local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, value['port']), __getattr__('Handler')) as server:
             server.workspace, server.token = root, value['token']
             hub = get_metrics_hub(root, start_workers=True)
             print(json.dumps({'serving': True, 'port': value['port']}), flush=True)
@@ -2684,7 +2743,9 @@ def serve(root):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    metrics_cli.register_metrics_subparser(commands)
+    raw_argv = sys.argv[1:] if argv is None else list(argv)
+    if not raw_argv or raw_argv[0] == 'metrics' or '-h' in raw_argv or '--help' in raw_argv:
+        _lazy_module('metrics_cli').register_metrics_subparser(commands)
     setup_cmd = commands.add_parser('setup-status', help='Check existing PC workspace and connection status without re-configuring')
     setup_cmd.add_argument('--workspace', type=Path)
     setup_cmd.add_argument('--key')
@@ -2742,7 +2803,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == 'metrics':
-            code, output_text = metrics_cli.run_metrics_cli(args, live_state_fn=_live_metrics_state)
+            code, output_text = _lazy_module('metrics_cli').run_metrics_cli(args, live_state_fn=_live_metrics_state)
             print(output_text, end='')
             return code
         if args.command == 'setup-status':
