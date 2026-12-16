@@ -2,7 +2,6 @@
 import hashlib
 import json
 from pathlib import Path
-import sys
 
 from graph_document import contract, decode_json
 

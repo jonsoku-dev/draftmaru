@@ -54,23 +54,7 @@ class ChatHandler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, status, payload):
-        body = json.dumps(payload).encode('utf-8')
-        self.send_response(status)
-        origin = self.headers.get('Origin')
-        if origin in ORIGINS:
-            self.send_header('Access-Control-Allow-Origin', origin)
-            self.send_header('Vary', 'Origin')
-            self.send_header('Access-Control-Allow-Methods', 'POST')
-            self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
-            if self.headers.get('Access-Control-Request-Private-Network') == 'true':
-                self.send_header('Access-Control-Allow-Private-Network', 'true')
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Content-Length', str(len(body)))
-        self.send_header('Connection', 'close')
-        self.end_headers()
-        self.wfile.write(body)
+        local_endpoint.send_json_reply(self, status, payload, origins=ORIGINS, close=True)
 
     def allowed(self):
         if self.path not in {'/chat/open', '/chat/queue'} or self.headers.get_all('Host') != [self.server.host]:

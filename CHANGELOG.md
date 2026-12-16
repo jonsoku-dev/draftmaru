@@ -6,13 +6,30 @@
 
 ## 미발행
 
-과거 버그 회귀 검사와 시작 점검·유출 검사·작업 수명주기 불변조건 검사를 추가했습니다.
+사용자 명령의 시작 시간과 반복 검사(SSOT 검사, 유출 검사, Design 동기화 변경 목록, 패널 빌드)의 실행 시간을 줄이고, 참조되지 않는 코드와 중복 헬퍼를 정리했으며, 과거 버그 회귀 검사와 숨은 불변조건 검사를 추가했습니다. 제품 기능과 CLI 계약, 검사 범위는 그대로입니다.
 
-- 영향 영역: 검사
+- 영향 영역: 시작 점검 · 플러그인 본체 · 도구 · 라이브러리 · 패널 개발 · 검사
 - 변경:
-  - 회귀 검사(`tests/test_past_bug_regressions.py`): 원본 로컬 클론의 상태를 읽지 못할 때(`local-state-unreadable`) 자동 갱신을 건너뛰고 `--strict-source`에서 차단하는 동작(1.14.0)과, `native_value_paths.build_graph`가 고정된 API 카탈로그·감사 자료를 한 번씩만 읽는 동작(1.9.1)을 고정했습니다.
-  - 불변조건 검사(`tests/test_startup_decision_properties.py`, `tests/test_publish_guard_prefilter_property.py`, `tests/test_operation_lifecycle_walks.py`): 고정 시드 무작위 입력으로 시작 점검의 `--strict-source` 단조성·상태-근거 매핑·`check`/`forbidden` 무쓰기·`ensure` 멱등성, `publish_guard.scan` 사전 필터의 무필터 동치성, `figma_control` 작업 수명주기의 종료 상태 불변성·영수증 일치·파일당 동시 활성 제한을 검증합니다.
-- 직접 패치했다면 확인할 점: 없음
+  - 명령 시작(`tools/figma_control.py`, `tools/figma_workspace.py`, `tools/local_endpoint.py`, `tools/plugin_startup.py`, `tools/graph_sync.py`, `tools/plugin_panel.py`): `metrics`, `plugin_panel`, `http.client`, `http.server`, `plugin_startup`, `workspace_recipes`, `panel_artifacts`, `specification_contract`를 실제로 쓰는 경로에서만 불러오고, `figma_control`의 `LOADED_IMPLEMENTATION`·`LOADED_NATIVE_IMPLEMENTATION`·`Handler`·`ThreadingHTTPServer`를 첫 접근 시 계산하도록 지연했습니다(`serve()` 진입 시에는 이전처럼 즉시 고정). `figma_workspace.trusted_sources()`는 `os.scandir`로 디렉터리를 순회해 파일별 추가 `stat`을 줄였고, `plugin_panel.load_view_registry()`는 뷰 표식이 없는 파일의 UTF-8 디코딩을 건너뜁니다. 같은 기기 새 프로세스 기준(`-B`, 5회 최소값) `figma_control.py setup-status`가 178.3ms에서 83.0ms로(2.15배), `figma_workspace.py --help`가 116.0ms에서 57.4ms로(2.02배), `plugin_startup.py check`가 141.9ms에서 84.2ms로(1.69배), `graph_sync.py --help`가 81.1ms에서 56.2ms로(1.44배) 줄었습니다.
+  - SSOT 검사(`tools/ssot_scan.py`): Python 검사에 필요한 AST 노드만 수집하는 `_survey_scan`과 JS/JSX 마스터 정규식 토크나이저를 적용하고, `scoped_files`가 경로 패턴을 먼저 걸러 불필요한 `stat` 호출을 줄였습니다. `ssot_scan.py check`가 1021.4ms에서 736.2ms로(1.39배), `maintenance.py check`가 1137.6ms에서 892.7ms로(1.27배) 줄었으며 전체 저장소 탐지 결과와 JS 토큰이 이전과 같습니다.
+  - 유출 검사(`tools/publish_guard.py`): `tree` 명령의 중복 `git rev-parse` 호출을 없애고, `scan`에서 ASCII 비공개 용어 사전 검사를 `bytes.lower()`로 수행하며 제너레이터 할당을 제거했습니다. `publish_guard.py tree`가 805.6ms에서 717.3ms로(1.12배) 줄었고 결과는 같습니다.
+  - Design 동기화 변경 목록(`tools/graph_sync.py`의 `selection_manifest`): 문자열 식별자 해시 입력을 직접 구성하고 컴포넌트 대상 목록을 재사용해 1,024개 컴포넌트 기준 변경 목록 단계가 30.4ms에서 20.4ms로(1.50배) 줄었습니다(`tests/benchmark_graph_sync.py`의 단계별 SHA-256 동일).
+  - 패널 빌드(`panel-ui/build.mjs`): 독립적인 JSON 읽기, JS/CSS esbuild 번들, 라이선스 파일 읽기를 병렬화해 232.4ms에서 216.6ms로(1.07배) 줄었으며 생성 파일 바이트는 같습니다.
+  - 미사용 import 및 지역 바인딩 정리: `tools/` 20개 모듈과 테스트 보조 파일 3곳(`tests/required_startup_oracle.py`, `tests/web_carousel_clipping_gate.py`, `tests/web_fidelity_gate.mjs`)에서 쓰지 않는 import·지역 변수를 제거했습니다.
+  - 참조되지 않는 헬퍼·상수 삭제: `tools/workspace_recipes.py`의 `menu()`, `tools/graph_impact.py`의 `read_git_blobs()`, `tools/metrics/config.py`·`tools/workspace_registry.py`의 `_atomic_write_private`, `tools/figma_api_audit.py`의 `BASELINE_COMMIT`·`BASELINE_TAG_OBJECT`, `tools/native_value_paths.py`의 `MAX_COLLECTION_ITEMS`, `figma-bridge/native_graph_review.js`의 `graphReviewSetFill`, `figma-bridge/workspace_host.js`의 `workspaceDetailConflictReasons`, `library/figma-recipes/inspection/values.js`의 `_ownedServiceVariable` 및 뒷선언에 가려 실행되지 않던 중복 `safeUnionTag`, `tools/web_design_capture.js`의 `firstLinearGradient`를 삭제했습니다. `library/figma-api/coverage-baseline.json`의 파일 해시를 함께 갱신했습니다(멤버 수 변화 없음).
+  - 중복 헬퍼 통합:
+    - `tools/private_io.py`에 `write_private_new`·`read_private_json`을 두고 `tools/native_api_fixture_project.py`, `tools/native_api_probe.py`, `tools/design_type_review_graph.py`, `tools/metrics/config.py`, `tools/workspace_registry.py`, `tools/local_endpoint.py`가 공통 구현을 쓰도록 합쳤습니다.
+    - `tools/metrics/adapters/__init__.py`에 `post_json_sink`·`format_number`를 두고 `sink_http_json.py`, `sink_otlp_http.py`, `pull_prometheus.py`, `sink_statsd.py`의 중복 전송·숫자 포맷 코드를 통합했습니다.
+    - `tools/web_design.py`가 `tools/web_design_media.py`의 `SVG_ATTRS`를 가져다 쓰도록 합치고 `web_design_media.py`의 중복 `SVG_TAGS`를 제거했습니다.
+    - `tools/local_endpoint.py`에 `send_json_reply`를 두고 `tools/serve_figma_sync.py`·`tools/workspace_chat.py`의 중복 CORS·JSON 응답 헤더 코드를 통합했습니다.
+  - 회귀·불변조건 검사:
+    - `tests/test_command_startup.py`에 `figma_control`·`figma_workspace`의 지연 로딩과 지연 속성 해석 검사를 추가했습니다.
+    - `tests/test_past_bug_regressions.py`에 원본 로컬 클론의 상태를 읽지 못할 때(`local-state-unreadable`) 자동 갱신을 건너뛰고 `--strict-source`에서 차단하는 동작(1.14.0)과, `native_value_paths.build_graph`가 고정된 API 카탈로그·감사 자료를 한 번씩만 읽는 동작(1.9.1)을 고정했습니다.
+    - `tests/test_startup_decision_properties.py`, `tests/test_publish_guard_prefilter_property.py`, `tests/test_operation_lifecycle_walks.py`에 고정 시드 무작위 입력으로 시작 점검의 `--strict-source` 단조성·상태-근거 매핑·`check`/`forbidden` 무쓰기·`ensure` 멱등성, `publish_guard.scan` 사전 필터의 무필터 동치성, `figma_control` 작업 수명주기의 종료 상태 불변성·영수증 일치·파일당 동시 활성 제한 검사를 추가했습니다.
+- 직접 패치했다면 확인할 점: `tools/figma_control.py`, `tools/figma_workspace.py`, `tools/local_endpoint.py`, `tools/ssot_scan.py`, `tools/publish_guard.py`, `tools/graph_sync.py`, `panel-ui/build.mjs`를 고쳤다면 충돌을 확인하세요. 아래 삭제·통합된 심볼을 직접 호출하거나 패치했다면 대응 모듈로 옮겨야 합니다.
+  - 삭제된 Python 심볼: `tools/workspace_recipes.py:menu`, `tools/graph_impact.py:read_git_blobs`, `tools/figma_api_audit.py:BASELINE_COMMIT`·`BASELINE_TAG_OBJECT`, `tools/native_value_paths.py:MAX_COLLECTION_ITEMS`, `tools/design_type_review_graph.py:write_private_new`(→ `private_io.write_private_new`), `tools/web_design_media.py:SVG_TAGS`(→ `SVG_ATTRS`), `tools/metrics/config.py:_atomic_write_private`·`_read_private_json`(→ `private_io.atomic_write_json`·`private_io.read_private_json`), `tools/workspace_registry.py:_atomic_write_private`(→ `private_io.atomic_write_json`), `tools/native_api_fixture_project.py:_write_private_new`·`tools/native_api_probe.py:_write_private_new`(→ `private_io.write_private_new`), `tools/metrics/adapters/pull_prometheus.py:_format_number`·`tools/metrics/adapters/sink_statsd.py:_format_number`(→ `metrics.adapters.format_number`).
+  - 삭제된 JS 심볼: `figma-bridge/native_graph_review.js:graphReviewSetFill`, `figma-bridge/workspace_host.js:workspaceDetailConflictReasons`, `library/figma-recipes/inspection/values.js:_ownedServiceVariable` 및 앞선 중복 `safeUnionTag`, `tools/web_design_capture.js:firstLinearGradient`.
+  - 해시 변경: `figma-bridge/native_graph_review.js`, `figma-bridge/workspace_host.js` 수정에 따라 `library/figma-api/coverage-baseline.json`의 해시가 바뀌었습니다. 설정 형식이나 CLI 계약 변경은 없습니다.
 
 ## 1.14.0 · 2026-12-16
 

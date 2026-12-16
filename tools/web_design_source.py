@@ -7,7 +7,6 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
-import sys
 from urllib.parse import urlsplit
 
 from web_design import image_signature, validate_graph, validate_svg
@@ -248,7 +247,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                         if 'unsupported CSS filter chain' not in limitations:
                             limitations.append('unsupported CSS filter chain')
                     validate_svg(svg)
-                except (UnicodeDecodeError, ValueError) as error:
+                except (UnicodeDecodeError, ValueError):
                     omissions['unsupported SVG media'] += 1
                     continue
                 layer.update(kind='vector', svg=svg)

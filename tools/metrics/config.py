@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import tempfile
 from typing import Any
 from urllib.parse import urlparse
 
@@ -55,26 +54,6 @@ def default_config(schema: dict[str, Any] | None = None) -> dict[str, Any]:
         },
         'sinks': [],
     }
-
-
-def _read_private_json(path: Path, limit: int) -> dict[str, Any]:
-    path = Path(path).expanduser().absolute()
-    if os.name == 'posix':
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
-            raise ValueError('Metrics config must be a bounded regular file without symlinks')
-        stat = path.stat()
-        if stat.st_mode & 0o077 or stat.st_uid != os.getuid():
-            raise ValueError('Metrics config requires owner-only permissions (0600)')
-    elif path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
-        raise ValueError('Metrics config must be a bounded regular file without symlinks')
-    data = json.loads(path.read_bytes().decode('utf-8'))
-    if not isinstance(data, dict):
-        raise ValueError('Metrics config root must be a JSON object')
-    return data
-
-
-def _atomic_write_private(path: Path, data: dict[str, Any]) -> None:
-    private_io.atomic_write_json(path, data)
 
 
 def validate_http_url(url: str, *, allow_insecure_http: bool = False) -> str:
@@ -275,7 +254,7 @@ def load_effective_config(
         if not path.exists() and not path.is_symlink():
             continue
         try:
-            raw = _read_private_json(path, limit)
+            raw = private_io.read_private_json(path, limit=limit, label='Metrics config')
             validated = validate_config(raw, schema=schema_doc, registry=registry)
             partial = _explicit_layer(raw, validated)
             effective = validate_config(merge_config(effective, partial), schema=schema_doc, registry=registry)
@@ -308,7 +287,7 @@ def save_config(
     """Validate and atomically write a 0600 private metrics config file."""
     validated = validate_config(config, schema=schema, registry=registry)
     stored = _explicit_layer(config, validated) if preserve_layer else validated
-    _atomic_write_private(Path(path), stored)
+    private_io.atomic_write_json(Path(path), stored)
     return stored
 
 

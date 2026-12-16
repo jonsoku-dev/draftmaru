@@ -219,24 +219,6 @@ function createCollector(plan) {
   }
 }
 
-function safeUnionTag(owner, value, routeId, api) {
-  const union = owner === 'SimpleTransition' || owner === 'DirectionalTransition' ? 'Transition'
-    : owner === 'BlurEffectBase' ? 'Effect'
-    : owner === 'NoiseEffectBase' ? 'Effect'
-    : owner === 'InnerShadowEffect' || owner === 'TextureEffect' || owner === 'GlassEffect' ? 'Effect'
-    : owner === 'VariableData' ? 'VariableData' : owner;
-  if (owner === 'VariableData') return api.collector.noteUnion('VariableData', {type: value}, 'type', routeId);
-  if (owner === 'SimpleTransition' || owner === 'DirectionalTransition') {
-    return api.collector.noteUnion('Transition', {type: value}, 'type', routeId);
-  }
-  if (owner === 'BlurEffectBase') return api.collector.noteUnion('Effect', {type: value}, 'type', routeId);
-  if (owner === 'NoiseEffectBase') return api.collector.noteUnion('Effect', {type: value}, 'type', routeId);
-  if (['InnerShadowEffect', 'TextureEffect', 'GlassEffect'].includes(owner)) return api.collector.noteUnion('Effect', {type: value}, 'type', routeId);
-  if (owner === 'BlurEffectNormal' || owner === 'BlurEffectProgressive') return api.collector.noteUnion('BlurEffect', {blurType: value}, 'blurType', routeId);
-  if (owner === 'NoiseEffectMonotone' || owner === 'NoiseEffectDuotone' || owner === 'NoiseEffectMultitone') return api.collector.noteUnion('NoiseEffect', {noiseType: value}, 'noiseType', routeId);
-  return enumValue(value, OWNER_TAGS[union] || []);
-}
-
 function projectAction(value, routeId, api) {
   if (!isObject(value)) return {state: emptyState(value)?.state || 'INVALID'};
   const type = api.collector.noteUnion('Action', value, 'type', routeId);
@@ -449,20 +431,6 @@ async function _ownedRoot(api, page, plan) {
   node.y = 0;
   page.appendChild(node);
   return {node, created: true};
-}
-
-async function _ownedServiceVariable(api, page, plan) {
-  if (!plan.capabilities?.getLocalVariablesAsync) return null;
-  const serviceRoots = page.children.filter(node => node.type === 'FRAME'
-    && node.getPluginData(SERVICE_MARK) === plan.service_graph_sha256);
-  if (serviceRoots.length !== 1) return null;
-  try {
-    const variables = await api.variables.getLocalVariablesAsync('FLOAT');
-    for (const variable of (Array.isArray(variables) ? variables : []).slice(0, 128)) {
-      if (variable.getPluginData(SERVICE_MARK) === plan.service_graph_sha256) return variable;
-    }
-  } catch (_) {}
-  return null;
 }
 
 async function _seedPrototype(api, root, plan, collector) {

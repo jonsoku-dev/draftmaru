@@ -6,7 +6,6 @@ Known managed transcript records are recognized locally, not cryptographic ident
 """
 import hashlib
 from datetime import datetime
-from html import escape
 from html.parser import HTMLParser
 if __package__:
     from .graph_document import decode_json
@@ -924,7 +923,7 @@ def _resolver(guard, evidence):
         return VerifiedFact(guard, review_packet_sha256(data), data['brief']['sha256'], 'controller')
     if guard == Guard.NATIVE_REVIEW_CURRENT:
         data = evidence.get('draft_data') or validate_draft(evidence['draft'], require_native_review=False)['data']
-        report = _native_review(evidence['draft'], data, evidence.get('native_readback'))
+        _native_review(evidence['draft'], data, evidence.get('native_readback'))
         raw = pin(evidence.get('native_readback') or data['native_review']['readback']['path'])
         return VerifiedFact(guard, review_packet_sha256(data), raw['sha256'], 'controller')
     if guard == Guard.NO_ASSET_SCOPE:
