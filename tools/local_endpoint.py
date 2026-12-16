@@ -7,13 +7,10 @@ so Python tools and the Figma bridge read one source of truth.
 """
 from __future__ import annotations
 
-import http.client
-from http.server import ThreadingHTTPServer
 import schema_ids
 import json
 from pathlib import Path
 import re
-from socketserver import TCPServer
 from typing import NamedTuple
 
 import relay_limits
@@ -38,13 +35,22 @@ READINESS_ROUTE = '/control/readiness'
 _TOKEN = re.compile(r'[a-f0-9]{64}')
 
 
-class LoopbackHTTPServer(ThreadingHTTPServer):
-    """Bind a loopback socket without the HTTP server's reverse DNS lookup."""
+def __getattr__(name: str):
+    if name == 'LoopbackHTTPServer':
+        from http.server import ThreadingHTTPServer
+        from socketserver import TCPServer
 
-    def server_bind(self):
-        TCPServer.server_bind(self)
-        self.server_name = ORIGIN_HOST
-        self.server_port = self.server_address[1]
+        class LoopbackHTTPServer(ThreadingHTTPServer):
+            """Bind a loopback socket without the HTTP server's reverse DNS lookup."""
+
+            def server_bind(self):
+                TCPServer.server_bind(self)
+                self.server_name = ORIGIN_HOST
+                self.server_port = self.server_address[1]
+
+        globals()['LoopbackHTTPServer'] = LoopbackHTTPServer
+        return LoopbackHTTPServer
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 class Reply(NamedTuple):
@@ -123,7 +129,8 @@ def send_json_reply(handler, status: int, payload, *, origins=FIGMA_ORIGINS,
     handler.wfile.write(body)
 
 
-def connect(port: int, *, timeout_kind: str = 'request', timeout: float | None = None) -> http.client.HTTPConnection:
+def connect(port: int, *, timeout_kind: str = 'request', timeout: float | None = None):
+    import http.client
     return http.client.HTTPConnection(BIND_HOST, port, timeout=timeout_seconds(timeout_kind) if timeout is None else timeout)
 
 
@@ -153,6 +160,7 @@ def post_json(port: int, token: str, route: str, payload, *, limit: int, timeout
 
 def probe_readiness(port: int, token: str, *, timeout_kind: str = 'probe') -> dict | None:
     """Read-only readiness probe; returns the decoded object or ``None`` when unreachable/invalid."""
+    import http.client
     try:
         reply = request(port, token, 'POST', READINESS_ROUTE, b'{}', limit=READINESS_LIMIT, timeout_kind=timeout_kind)
         if reply.status != 200 or len(reply.body) > READINESS_LIMIT:
