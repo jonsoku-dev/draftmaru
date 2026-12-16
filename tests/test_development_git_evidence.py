@@ -11,7 +11,7 @@ from unittest.mock import patch
 _TOOLS = str(Path(__file__).resolve().parents[1] / 'tools')
 if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
-from tools.graph_impact import changed_paths, intent_to_add_paths, panel_base_snapshot, read_git, read_git_blobs
+from tools.graph_impact import changed_paths, intent_to_add_paths, panel_base_snapshot, read_git
 
 
 def git(root, *args, env=None, check=True):
@@ -85,8 +85,6 @@ class DevelopmentGitEvidenceTests(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     read_git(partial, 'show', 'HEAD:' + path)
                 with self.assertRaisesRegex(ValueError, 'Local Git blob .* is unavailable'):
-                    read_git_blobs(partial, [oid])
-                with self.assertRaisesRegex(ValueError, 'Local Git blob .* is unavailable'):
                     changed_paths(partial, 'HEAD')
                 with self.assertRaisesRegex(ValueError, 'Local Git blob .* is unavailable'):
                     with panel_base_snapshot(partial, 'HEAD', [path]):
@@ -99,7 +97,6 @@ class DevelopmentGitEvidenceTests(unittest.TestCase):
             self.assertFalse(any('fetch' in event.get('argv', ()) for event in events))
             online = {**os.environ, 'GIT_ALLOW_PROTOCOL': 'file', 'GIT_NO_LAZY_FETCH': '0'}
             self.assertEqual(git(partial, 'show', 'HEAD:' + path, env=online).stdout, payload)
-            self.assertEqual(read_git_blobs(partial, [oid, oid]), {oid: payload})
 
 
 if __name__ == '__main__':

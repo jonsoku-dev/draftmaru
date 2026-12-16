@@ -9,7 +9,6 @@ never enters the reported statistics. The runner never retries a sample.
 import argparse
 import schema_ids
 import hashlib
-import http.client
 import json
 from pathlib import Path
 import statistics

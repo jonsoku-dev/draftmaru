@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 from asset_export import EXPORT_LIMITS
 import conditional_publish
-from conditional_publish import PublishConflict, directory, exchange_files, read_file, root_directory, signature
+from conditional_publish import directory, read_file, root_directory  # re-exported to asset_exchange and traceable_handoff
 from web_design import valid_png
 from web_design_media import SVG_ATTRS
 

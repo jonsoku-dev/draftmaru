@@ -378,18 +378,6 @@ def _visit_blobs(root, items, read):
             raise subprocess.CalledProcessError(process.returncode, command)
 
 
-def read_git_blobs(root, object_ids):
-    """Read exact local blobs by the object IDs from Git tree or index records."""
-    ids = set(object_ids)
-    if any(not isinstance(value, str) or len(value) not in (40, 64) or
-           any(char not in '0123456789abcdef' for char in value) for value in ids):
-        raise ValueError('Expected lowercase Git object IDs')
-    if not ids:
-        return {}
-    return dict(_visit_blobs(root, ((value, value.encode('ascii')) for value in sorted(ids)),
-                             lambda _, source, size: b''.join(_read_chunks(source, size))))
-
-
 def _blobs(root, items):
     if not items:
         return {}
