@@ -18,8 +18,6 @@ import tempfile
 from urllib.parse import urlsplit
 
 from conditional_publish import PublishConflict, publish, read_file, root_directory
-from plugin_panel import render_panel
-from specification_contract import spec_label_prelude
 from graph_design_system import load_graph, resolve_design_system, emit_web_module, read_web_module, recover_web_module, update_graph_values, _atomic_write, _encode, _number, _validate_value, _validate_property, SUPPORTED_PROPERTY_TYPES
 import runtime_limits
 
@@ -1221,7 +1219,7 @@ def combine_web_proofs(graph, proof_paths):
 
 def _flat_identity(*pairs):
     """SHA-256 of `_encode(dict(pairs))`, built directly when every value is a string."""
-    if all(isinstance(value, str) for _, value in pairs):
+    if all(type(value) is str for _, value in pairs):
         body = ',\n'.join(f'  "{key}": {_json_string(value)}' for key, value in pairs)
         raw = ('{\n' + body + '\n}\n').encode('utf-8')
     else:
@@ -1230,11 +1228,14 @@ def _flat_identity(*pairs):
 
 
 _json_string = json.encoder.encode_basestring
+_sha256 = hashlib.sha256
 
 
 def selection_manifest(plan):
     """Host-owned identities and indivisible root/consumer closure for the exact plan."""
     identity = _flat_identity
+    json_str = _json_string
+    sha256 = _sha256
     encode, shown = json.JSONEncoder(ensure_ascii=False).encode, {}
 
     def display_value(value):
@@ -1259,28 +1260,49 @@ def selection_manifest(plan):
         groups.append((root, tokens, keys, consumers))
         for key in set(keys):
             by_key[key].append(consumers)
+    comp_targets = {}
     if groups:
         for component in plan['components']:
             for field, key in component['properties'].items():
                 for consumers in by_key.get(key, ()):
                     consumers.append((component, field))
     changes = []
+    append_change = changes.append
     for root, tokens, keys, consumers in groups:
         token = tokens[0]
-        common = {'group': identity(('root', root)), 'token_keys': keys, 'root': root,
-                  'before': display_value(token.get('before')),
-                  'after': display_value(token['value'])}
+        if type(root) is str:
+            root_json = json_str(root)
+            group_id = sha256(f'{{\n  "root": {root_json}\n}}\n'.encode('utf-8')).hexdigest()
+            token_id = sha256(f'{{\n  "kind": "token",\n  "root": {root_json}\n}}\n'.encode('utf-8')).hexdigest()
+        else:
+            group_id = identity(('root', root))
+            token_id = identity(('kind', 'token'), ('root', root))
+        before_s = display_value(token.get('before'))
+        after_s = display_value(token['value'])
         root_token = next((item for item in tokens if item.get('variable_id') == root), token)
         targets = []
-        changes.append({**common, 'identity': identity(('kind', 'token'), ('root', root)),
-                        'kind': 'token', 'name': root_token.get('variable_name', root), 'targets': targets})
+        append_change({'group': group_id, 'token_keys': keys, 'root': root,
+                       'before': before_s, 'after': after_s, 'identity': token_id,
+                       'kind': 'token', 'name': root_token.get('variable_name', root), 'targets': targets})
         for component, field in consumers:
-            name = component['id'] + '.' + field
+            comp_id = component['id']
+            name = comp_id + '.' + field
             targets.append(name)
-            changes.append({**common, 'identity': identity(('kind', 'component_field'), ('component', component['id']), ('field', field)),
-                            'kind': 'component_field', 'component_id': component['id'], 'field': field,
-                            'name': name, 'targets': component['main_keys'] + component['instance_keys']})
-    return {'schema': schema_ids.ID['selectionV2'], 'plan_sha256': hashlib.sha256(_encode(plan)).hexdigest(), 'changes': changes}
+            if type(comp_id) is str and type(field) is str:
+                cf_id = sha256(
+                    f'{{\n  "kind": "component_field",\n  "component": {json_str(comp_id)},\n  "field": {json_str(field)}\n}}\n'.encode('utf-8')
+                ).hexdigest()
+            else:
+                cf_id = identity(('kind', 'component_field'), ('component', comp_id), ('field', field))
+            ct = comp_targets.get(comp_id)
+            if ct is None:
+                ct = component['main_keys'] + component['instance_keys']
+                comp_targets[comp_id] = ct
+            append_change({'group': group_id, 'token_keys': keys, 'root': root,
+                           'before': before_s, 'after': after_s, 'identity': cf_id,
+                           'kind': 'component_field', 'component_id': comp_id, 'field': field,
+                           'name': name, 'targets': list(ct)})
+    return {'schema': schema_ids.ID['selectionV2'], 'plan_sha256': sha256(_encode(plan)).hexdigest(), 'changes': changes}
 
 
 def graph_panel(mode, scope, plan=None, session=None):
@@ -1317,6 +1339,7 @@ def _render_graph_panel(mode, scope, plan, session):
         config['api_probe'] = scope['api_probe']
     template = (Path(__file__).resolve().parents[1] / 'figma-bridge' / 'graph-panel.html').read_text(encoding='utf-8')
     data = json.dumps(config, ensure_ascii=False, allow_nan=False).replace('&', '\\u0026').replace('<', '\\u003c').replace('>', '\\u003e')
+    from plugin_panel import render_panel
     panel = render_panel(template).replace('__GRAPH_PANEL_CONFIG__', data)
     if config.get('api_probe'):
         panel = panel.replace("byId('summary-read').hidden = !discovery;",
@@ -1490,6 +1513,7 @@ def discovery_bundle(file_key, page_id, include_page_ids, out, plugin_id=None, a
         source += 'const NATIVE_API_PROBE_CONFIG = ' + json.dumps(probe_config, ensure_ascii=True, allow_nan=False) + ';\n'
         source += '\n' + (Path(__file__).resolve().parents[1] / 'figma-bridge' / 'native_api_probe.js').read_text(encoding='utf-8')
     else:
+        from specification_contract import spec_label_prelude
         source = spec_label_prelude() + (Path(__file__).resolve().parents[1] / 'figma-bridge' / 'native_semantic_read.js').read_text()
         source += '\nconst GRAPH_PANEL_SESSION = ' + json.dumps(session) + ';\n'
         source += '\nconst DISCOVERY_SCOPE = ' + json.dumps({'file_key': file_key, 'page_id': page_id, 'allowed_page_ids': pages}) + ';\n'

@@ -14,7 +14,6 @@ except ImportError:
     fcntl = None
 import hashlib
 import hmac
-import http.client
 import json
 import os
 from pathlib import Path
@@ -28,10 +27,6 @@ from relay_limits import control_transport, read_limits
 import local_endpoint
 import private_io
 import runtime_limits
-from plugin_panel import display_name, panel_messages, registered_home_model, registered_home_view, render_app, supported_locales
-from panel_artifacts import read_panel_artifact
-import metrics
-import workspace_recipes
 import workspace_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -172,10 +167,43 @@ def assemble_shared_runtime(bridge):
     activity = json.dumps(WORKSPACE_ACTIVITY_CONTRACT, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
     prefix = 'globalThis.WORKSPACE_PANEL_CONTRACTS = ' + contract + ';\n'
     prefix += 'globalThis.WORKSPACE_ACTIVITY_CONTRACT = ' + activity + ';\n'
+    from plugin_panel import panel_messages
     chat_messages = panel_messages('chat')
     copy = {key: chat_messages['chat.' + key] for key in ('defaultPrompt', 'redactedEmail')}
     prefix += 'const FLOW_CHAT_COPY = ' + json.dumps(copy, ensure_ascii=True) + ';\n'
     return prefix + '\n'.join((Path(bridge) / name).read_text(encoding='utf-8') for name in runtime_module_names())
+
+
+def _entry_test(entry, test):
+    try:
+        return test(entry)
+    except OSError:
+        return False
+
+
+def _source_files(folder, ignored):
+    """Non-directory entries under ROOT/folder as (relative path, DirEntry), walked like os.walk without following
+    directory symlinks. DirEntry answers file-type questions from the directory listing, without a stat per file."""
+    root = os.fspath(ROOT)
+    files, pending = [], [folder]
+    while pending:
+        directory = pending.pop()
+        try:
+            with os.scandir(os.path.join(root, directory)) as listing:
+                entries = list(listing)
+        except OSError:
+            continue
+        for entry in entries:
+            relative = directory + '/' + entry.name
+            if not _entry_test(entry, os.DirEntry.is_dir):
+                files.append((relative, entry))
+            # Release audit records describe other revisions and are never compiled into the host.
+            elif (entry.name not in ignored and relative != 'library/figma-api/audit'
+                  and not _entry_test(entry, os.DirEntry.is_symlink)):
+                pending.append(relative)
+    # The same order as sorting the Path objects: component by component.
+    files.sort(key=lambda item: item[0].split('/'))
+    return files
 
 
 def trusted_sources():
@@ -183,26 +211,20 @@ def trusted_sources():
     seen = set()
     ignored = {'node_modules', '__pycache__', '.cache', '.pytest_cache', '.mypy_cache', '.git'}
     for folder in ('tools', 'figma-bridge', 'library'):
-        paths = []
-        for directory, directories, files in os.walk(ROOT / folder):
-            directories[:] = sorted(name for name in directories if name not in ignored)
-            if Path(directory) == ROOT / 'library' / 'figma-api':
-                # Release audit records describe other revisions and are never compiled into the host.
-                directories[:] = [name for name in directories if name != 'audit']
-            paths.extend(Path(directory) / name for name in files)
-        for path in sorted(paths):
-            relative = str(path.relative_to(ROOT))
+        for relative, entry in _source_files(folder, ignored):
             # npm's local parser installation is tooling, not a native runtime input.
             if relative == 'library/figma-api/package-lock.json':
                 continue
+            path = Path(entry.name)
             runtime_source = path.suffix in {'.py', '.js', '.html', '.css', '.json'}
             library_source = folder == 'library' and path.suffix in {'.cjs', '.mjs', '.ts'}
-            if path.is_file() and (runtime_source or library_source):
-                if path.is_symlink():
+            if (runtime_source or library_source) and _entry_test(entry, os.DirEntry.is_file):
+                if _entry_test(entry, os.DirEntry.is_symlink):
                     raise ValueError('Trusted generator sources cannot be symlinks')
                 seen.add(relative)
                 hasher.update(relative.encode())
-                hasher.update(path.read_bytes())
+                with open(entry.path, 'rb') as stream:
+                    hasher.update(stream.read())
     missing = [name for name in runtime_module_names() if f'figma-bridge/{name}' not in seen]
     if missing:
         raise ValueError('runtime module missing from trusted sources')
@@ -270,6 +292,7 @@ def paired_compile(options, output, plugin_id):
     if not isinstance(token, str) or not re.fullmatch(r'[0-9a-f]{64}', token):
         raise ValueError('Invalid private paired capability')
     sync_port, preview_port = checked_port(connection['sync_port']), checked_port(connection['preview_port'])
+    import http.client
     client = http.client.HTTPConnection(local_endpoint.ORIGIN_HOST, sync_port, timeout=local_endpoint.timeout_seconds('request'))
     try:
         # Invalid shape is rejected before native snapshots or project state can be applied.
@@ -301,6 +324,7 @@ def paired_compile(options, output, plugin_id):
 def generate(kind, args, options, output, plugin_id):
     file_key = page_id = None
     if kind == 'native-edit' and '--recipe' in options:
+        import workspace_recipes
         bundle = workspace_recipes.prepare_relay_example(options, output, plugin_id)
     elif kind == 'native-edit' and set(options) != {'--plan'}:
         raise ValueError('Native edit requires --plan or a scoped bundled example')
@@ -446,6 +470,7 @@ def current(workspace, *, repair=True):
     identity = read(workspace / 'identity.json', private=True)
     if identity.get('schema') != SCHEMA or not re.fullmatch(r'[0-9]+', str(identity.get('plugin_id', ''))):
         raise ValueError('Unknown workspace identity')
+    from plugin_panel import display_name
     manifest = read(workspace / 'manifest.json', private=True)
     if manifest.get('name') != display_name() or manifest.get('id') != identity['plugin_id']:
         raise ValueError('Foreign plugin identity cannot be replaced')
@@ -554,6 +579,8 @@ def task_input_freshness(workspace, task):
 
 def task_surface(kind, code, original_html, *, shared=False):
     """Rebuild presentation from admitted data without replacing its pinned native handler."""
+    from panel_artifacts import read_panel_artifact
+    from plugin_panel import display_name, registered_home_model, registered_home_view, render_app, supported_locales
     bridge = ROOT / 'figma-bridge'
     if kind == 'review':
         from figma_draft import review_page_name, review_thumbnails
@@ -574,8 +601,10 @@ def task_surface(kind, code, original_html, *, shared=False):
         model = {'candidates': candidates, 'pair': pair, 'filePinned': bool(packet.get('fileKey')),
                  'pageName': review_page_name(packet, localized='\nvar FLOW_REVIEW_NATIVE_MESSAGES = ' in code),
                  'selectedProduction': packet.get('scope') == 'selected-production', 'scope': packet['scope'], 'sourceSelection': packet.get('sourceSelection')}
+        from plugin_panel import render_app
         return {'preview': cover}, render_app('review', model, shared=shared)
     if kind == 'import':
+        from plugin_panel import render_app
         payload, _ = json.JSONDecoder().raw_decode(code.split('\nconst PAYLOAD = ', 1)[1])
         facts = {'productionAdmitted': bool(payload.get('native_admission') and payload.get('selected_direction')),
                  'sourceSha256': payload['source_sha256']}
@@ -583,6 +612,7 @@ def task_surface(kind, code, original_html, *, shared=False):
     match = re.search(r'<script id="graph-panel-config" type="application/json">(.*?)</script>', original_html, re.S)
     if not match:
         raise ValueError('Unknown prepared graph panel')
+    from plugin_panel import render_app
     return {}, render_app('graph', json.loads(match[1]), shared=shared)
 
 
@@ -779,6 +809,8 @@ def publish(workspace, catalogue, *, expected_implementation=None):
         domains.add(control['url'])
     if len(domains) > 8:
         raise ValueError('Workspace exceeds its exact localhost origin limit')
+    from panel_artifacts import read_panel_artifact
+    from plugin_panel import display_name, registered_home_model, registered_home_view, render_app, supported_locales
     bridge = ROOT / 'figma-bridge'
     code = 'const WORKSPACE_RUNTIME = ' + json.dumps(runtime) + ';\n'
     home_model = registered_home_model()
@@ -859,6 +891,7 @@ def _emit_workspace_prepare_metric(workspace, kind, status, key, tasks):
             row_kind = row.get('kind')
             if row_kind:
                 counts[row_kind] = counts.get(row_kind, 0) + 1
+        import metrics
         metrics.emit_cli_source_event(workspace, 'workspace', {
             'kind': kind,
             'status': status,

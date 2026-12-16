@@ -6,6 +6,7 @@ from html import escape
 from panel_artifacts import read_panel_artifact
 from relay_limits import read_limits
 import json
+import os
 import re
 from pathlib import Path
 
@@ -67,16 +68,26 @@ def load_view_registry(*, root=ROOT, graph_path=None):
         raise ValueError('Panel view graph must define exactly one registered-home route')
 
     signals = {}
-    for source_path in [*sorted((root / 'figma-bridge').glob('*.html')),
-                        *sorted((root / 'tools').glob('*.py'))]:
+    for folder, ext in (('figma-bridge', '.html'), ('tools', '.py')):
+        directory = root / folder
         try:
-            source = source_path.read_text(encoding='utf-8')
+            with os.scandir(directory) as listing:
+                names = sorted(entry.name for entry in listing if entry.name.endswith(ext) and entry.is_file())
         except OSError:
             continue
-        # Every match contains one of these two literals; most sources have neither.
-        for match in _VIEW_SIGNAL.finditer(source) if 'data-flow-view=' in source or 'render_app(' in source else ():
-            view_id = match.group(1) or match.group(2)
-            signals.setdefault(view_id, source_path.relative_to(root).as_posix())
+        for name in names:
+            try:
+                with open(directory / name, 'rb') as stream:
+                    raw = stream.read()
+            except OSError:
+                continue
+            # Every match contains one of these two literals; most sources have neither.
+            if b'data-flow-view=' not in raw and b'render_app(' not in raw:
+                continue
+            source = raw.decode('utf-8')
+            for match in _VIEW_SIGNAL.finditer(source):
+                view_id = match.group(1) or match.group(2)
+                signals.setdefault(view_id, f'{folder}/{name}')
     missing = sorted(set(signals) - set(routes))
     if missing:
         raise ValueError(f'Panel entrypoint references unregistered view {missing[0]} in {signals[missing[0]]}')

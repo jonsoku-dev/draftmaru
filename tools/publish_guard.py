@@ -132,11 +132,11 @@ def guarded_slug(url):
     return slug if slug in guarded_repos() and resolves_to_github(host) else None
 
 
-def checkout_is_guarded():
+def checkout_is_guarded(in_git=None):
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         server = os.environ.get('GITHUB_SERVER_URL', '').rstrip('/').lower()
         return server == 'https://github.com' and os.environ.get('GITHUB_REPOSITORY', '').lower() in guarded_repos()
-    if not in_git_checkout():
+    if not (in_git_checkout() if in_git is None else in_git):
         return False
     urls = git('config', '--get-regexp', r'^remote\..*\.(push)?url$', check=False).decode().splitlines()
     return any(guarded_slug(line.split(None, 1)[-1]) for line in urls)
@@ -180,8 +180,8 @@ def disk_files(top, skip=()):
     return files
 
 
-def staged_files():
-    if not in_git_checkout():
+def staged_files(in_git=None):
+    if not (in_git_checkout() if in_git is None else in_git):
         return disk_files(ROOT)
     rows = git('ls-files', '-s', '-z').decode().split('\0')
     entries = [(row.split('\t', 1)[1], row.split()[1]) for row in rows if row and not row.startswith('160000')]
@@ -208,33 +208,71 @@ def scan(files, terms, allow, guarded):
     names, token_lines = allow
     terms = terms if guarded else None
     findings = []
+    home_marks_str = tuple(mark.decode() for mark in HOME_MARKS)
+    token_entries = tuple((pattern, label, marks, tuple(mark.decode() for mark in marks)) for pattern, label, marks in TOKENS)
+    ascii_terms = tuple(term.encode('ascii') for term in terms) if terms and all(term.isascii() for term in terms) else None
+    denied = DENIED_PATHS if guarded else ()
     for path, data in files:
-        for pattern, label in DENIED_PATHS if guarded else ():
+        for pattern, label in denied:
             if pattern.search(path):
                 findings.append(f'{path}: {label} must not be published. Remove it with `git rm --cached {path}`; .gitignore keeps it local.')
-        if terms and any(term in path.lower() for term in terms):
-            findings.append(f'{path}: the file name contains a private term. Rename the file.')
+        if terms:
+            lower_path = path.lower()
+            for term in terms:
+                if term in lower_path:
+                    findings.append(f'{path}: the file name contains a private term. Rename the file.')
+                    break
         if b'\0' in data[:8192]:
             continue
-        home = any(mark in data for mark in HOME_MARKS)
-        tokens = [(pattern, label, [mark.decode() for mark in marks]) for pattern, label, marks in TOKENS
-                  if any(mark in data for mark in marks)]
-        if not (home or tokens or terms):
-            continue
-        text = data.decode('utf-8', errors='replace')
-        lowered = text.lower() if terms else ''
-        found = [term for term in terms or () if term in lowered]
-        if not (home or tokens or found):
-            continue
+        home = (b'/home/' in data) or (b'Users' in data and (b'/Users/' in data or b':\\Users\\' in data))
+        if HOME_MARKS != (b'/Users/', b'/home/', b':\\Users\\'):
+            home = any(mark in data for mark in HOME_MARKS)
+        tokens = []
+        for pattern, label, byte_marks, str_marks in token_entries:
+            if len(byte_marks) == 1:
+                if byte_marks[0] in data:
+                    tokens.append((pattern, label, str_marks))
+            else:
+                for mark in byte_marks:
+                    if mark in data:
+                        tokens.append((pattern, label, str_marks))
+                        break
+        found = ()
+        if ascii_terms is not None and b'\xc4\xb0' not in data and b'\xe2\x84\xaa' not in data:
+            lower_bytes = data.lower()
+            found = [term for term, bterm in zip(terms, ascii_terms) if bterm in lower_bytes]
+            if not (home or tokens or found):
+                continue
+            text = data.decode('utf-8', errors='replace')
+        else:
+            if not (home or tokens or terms):
+                continue
+            text = data.decode('utf-8', errors='replace')
+            if terms:
+                lowered = text.lower()
+                found = [term for term in terms if term in lowered]
+            if not (home or tokens or found):
+                continue
         for number, line in enumerate(text.splitlines(), 1):
-            for match in HOME_PATH.finditer(line) if home else ():
-                if match.group(1).rstrip('.').lower() not in names:
-                    findings.append(f'{path}:{number}: personal home path `{match.group(0)}`. Use a relative path or a placeholder such as /Users/example-designer.')
+            if home:
+                for mark in home_marks_str:
+                    if mark in line:
+                        for match in HOME_PATH.finditer(line):
+                            if match.group(1).rstrip('.').lower() not in names:
+                                findings.append(f'{path}:{number}: personal home path `{match.group(0)}`. Use a relative path or a placeholder such as /Users/example-designer.')
+                        break
             for pattern, label, marks in tokens:
-                if any(mark in line for mark in marks) and pattern.search(line) and (path, number) not in token_lines:
-                    findings.append(f'{path}:{number}: {label}. Delete it and rotate it; a synthetic test value goes in {ALLOW_FILE} as file and line.')
-            if found and any(term in line.lower() for term in found):
-                findings.append(f'{path}:{number}: private term. Replace it with a neutral name.')
+                for mark in marks:
+                    if mark in line:
+                        if pattern.search(line) and (path, number) not in token_lines:
+                            findings.append(f'{path}:{number}: {label}. Delete it and rotate it; a synthetic test value goes in {ALLOW_FILE} as file and line.')
+                        break
+            if found:
+                lower_line = line.lower()
+                for term in found:
+                    if term in lower_line:
+                        findings.append(f'{path}:{number}: private term. Replace it with a neutral name.')
+                        break
     return findings
 
 
@@ -338,9 +376,10 @@ def main(argv, stdin=sys.stdin):
     terms = private_terms()
     try:
         if command == 'tree' and len(argv) == 1:
-            guarded = checkout_is_guarded()
-            notes = maintainer_notes(guarded, terms) + ([] if in_git_checkout() else ['no Git checkout: scanned the files on disk'])
-            return report(scan(staged_files(), terms, allow, guarded), notes)
+            in_git = in_git_checkout()
+            guarded = checkout_is_guarded(in_git=in_git)
+            notes = maintainer_notes(guarded, terms) + ([] if in_git else ['no Git checkout: scanned the files on disk'])
+            return report(scan(staged_files(in_git=in_git), terms, allow, guarded), notes)
         if command == 'push' and len(argv) == 3:
             slug = guarded_slug(argv[2])
             commits = pushed_commits(argv[1], stdin.read().splitlines())
