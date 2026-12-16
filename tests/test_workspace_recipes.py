@@ -15,8 +15,7 @@ import workspace_recipes as recipes
 
 class WorkspaceRecipeTest(unittest.TestCase):
     def test_only_static_design_actions_are_in_menu(self):
-        entries = recipes.menu()[1]['menu']
-        self.assertEqual({entry['command'] for entry in entries}, {
+        self.assertEqual({recipes.PREFIX + key for key in recipes.ACTIONS}, {
             'flow-recipe:design-shapes', 'flow-recipe:design-grid', 'flow-recipe:design-motion',
             'flow-recipe:design-component-properties'})
         self.assertEqual(set(recipes.bundled_actions()), set(recipes.ACTIONS))

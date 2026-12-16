@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import tempfile
 from typing import Any
 from urllib.parse import urlparse
 
@@ -71,10 +70,6 @@ def _read_private_json(path: Path, limit: int) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError('Metrics config root must be a JSON object')
     return data
-
-
-def _atomic_write_private(path: Path, data: dict[str, Any]) -> None:
-    private_io.atomic_write_json(path, data)
 
 
 def validate_http_url(url: str, *, allow_insecure_http: bool = False) -> str:
@@ -308,7 +303,7 @@ def save_config(
     """Validate and atomically write a 0600 private metrics config file."""
     validated = validate_config(config, schema=schema, registry=registry)
     stored = _explicit_layer(config, validated) if preserve_layer else validated
-    _atomic_write_private(Path(path), stored)
+    private_io.atomic_write_json(Path(path), stored)
     return stored
 
 

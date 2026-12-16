@@ -64,7 +64,6 @@ const workspaceDetailAllowedDiffStatuses = new Set(workspaceDetailContract.diffS
 const workspaceDetailAllowedDiffReasons = new Set(Object.values(workspaceDetailContract.diffReasonCodes));
 const workspaceDetailAllowedDiffKinds = new Set(workspaceDetailContract.diffKinds);
 const workspaceDetailErrorReasons = workspaceDetailContract.errorReasonCodes;
-const workspaceDetailConflictReasons = new Set(workspaceDetailContract.conflictStatusReasonIds.map(id => workspaceDetailErrorReasons[id]));
 const workspaceDetailFieldPolicies = workspaceDetailContract.fieldPolicies;
 const workspaceDetailAllowedFields = new Set(workspaceDetailFieldPolicies.designFields.filter(field => field.native).map(field => field.id));
 const workspaceDetailTextFields = new Set(workspaceDetailFieldPolicies.textFields.filter(field => field.native).map(field => field.id));

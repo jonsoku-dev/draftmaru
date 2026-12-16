@@ -51,10 +51,6 @@ def _read_private_json(path: Path, *, limit: int = 262144) -> dict[str, Any] | N
         return None
 
 
-def _atomic_write_private(path: Path, data: dict[str, Any]) -> None:
-    private_io.atomic_write_json(path, data)
-
-
 def _read_registry(path: Path) -> dict[str, Any]:
     # Absence allows creation. A broken link, invalid JSON or a permission failure does not.
     try:
@@ -166,7 +162,7 @@ def register_workspace(
                 last = next(i for i in reversed(range(1, len(rows))) if rows[i]['path'] != reg.get('default_workspace'))
                 rows.pop(last)
             reg['workspaces'] = rows
-            _atomic_write_private(path, reg)
+            private_io.atomic_write_json(path, reg)
         return True
     except Exception:
         return False

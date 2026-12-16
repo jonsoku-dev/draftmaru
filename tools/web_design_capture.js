@@ -97,14 +97,6 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     try { return typeof performance!=='undefined' && performance.getEntriesByName(url).length>0; }
     catch (_) { return false; }
   }
-  function firstLinearGradient(value) {
-    const start=value.indexOf('linear-gradient(');if(start<0)return null;
-    let depth=0;
-    for(let i=start;i<value.length;i++){
-      if(value[i]==='(')depth++;else if(value[i]===')'){depth--;if(depth===0)return value.slice(start,i+1);}
-    }
-    return null;
-  }
   function firstTextGradient(value) {
     const starts=['linear-gradient(','radial-gradient('].map(token=>value.indexOf(token)).filter(index=>index>=0);
     if(!starts.length)return null;
