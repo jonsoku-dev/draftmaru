@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 from native_edit import PLAN_SCHEMA
 from native_handoff import normalize
-from specification_contract import NATIVE_SCHEMA, derive_specifications, render_screen_spec, validate_specification
+from specification_contract import NATIVE_SCHEMA, derive_specifications, render_screen_spec, validate_specification, connected_annotation_markdown
 
 MAX_ABS_NUMERIC = 10000
 
