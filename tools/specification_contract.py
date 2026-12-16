@@ -10,7 +10,6 @@ from annotation_contract import SEMANTIC_FIELDS, derive_notes
 SCHEMA = 'draftmaru-readable-spec-v1'
 NATIVE_SCHEMA = 'draftmaru-native-spec-v1'
 HUMAN_SCHEMA = 'draftmaru-human-annotation-v1'
-DISPLAY_FIELDS = ('purpose', 'precondition', 'behavior', 'result', 'failure', 'journey')
 SECTION_FIELDS = ('purpose', 'precondition', 'behavior', 'result', 'failure', 'journey', 'platform_scope')
 SECTION_TITLES = {
     'ko': {'summary': '요약', 'purpose': '목적', 'precondition': '사용 조건', 'behavior': '동작', 'result': '결과',

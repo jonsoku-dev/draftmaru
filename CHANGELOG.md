@@ -8,12 +8,22 @@
 
 원본 저장소 운영 헌법을 추가하고, 시작 점검이 포크·사설 저장소의 릴리스를 원본 기준으로 차단하던 문제와 원본을 `origin`으로 둔 로컬 클론의 패치를 자동 갱신으로 덮어쓰던 문제를 고쳤습니다. 다음 버전 번호가 정해지면 이 항목의 제목을 바꿉니다.
 
-- 영향 영역: 시작 점검 · 문서
+- 영향 영역: 시작 점검 · 플러그인 본체 · 도구 · 문서
 - 변경:
   - 시작 점검(`tools/plugin_startup.py`의 `require`·`ensure`): 포크·조직·사설 Git 저장소에서 설치한 경우 그 저장소의 최신 태그와 설치 파일만 대조합니다. 이전에는 원본에 닿을 수 있으면 그 저장소의 버전이 원본 최신 버전과 같고 원본 태그 커밋을 조상으로 가져야 해서, 자기 버전 번호를 쓰거나 원본보다 늦게 따라가는 포크가 `upstream-version-mismatch`·`upstream-ancestry-unverified`로 차단됐습니다. 원본에서 설치한 경우, 스냅샷 표식이 있는 조직 배포, `--strict-source`를 준 경우에는 이전처럼 원본 계보를 확인합니다. 확인하지 않은 경우 결과의 `codex.upstream`은 `{"status": "not-required", "authority": <설치 출처>}`입니다.
   - 시작 점검: 원본을 `origin`으로 둔 로컬 클론(`codex plugin marketplace add <클론 경로>`로 등록한 경우)에 커밋하지 않은 변경, 추적하지 않는 파일, 원본 브랜치·태그에 없는 로컬 커밋이 있으면 원본 릴리스로 자동 갱신하지 않습니다. 이전에는 `require`·`ensure`가 새 원본 릴리스로 설치를 교체해 패치가 빠졌습니다(복구 사본은 남음). 이제 `codex.status`는 `source-unverified`, `reason`은 `local-changes`, `diagnostic.kind`는 `uncommitted-or-untracked`·`local-commits`·`local-state-unreadable` 중 하나이고, `require`는 `ready-unverified-source`로 현재 설치를 그대로 씁니다. `--strict-source`에서는 덮어쓰지 않고 차단합니다. 클론이 원본 릴리스 그대로면 이전처럼 갱신합니다. ZIP·`git` 없음·오프라인 동작은 바뀌지 않았습니다.
   - 문서: [원본 저장소 운영 헌법](GOVERNANCE.md)에 다운스트림 우선, 이력 보존, 커밋 없이 판단할 수 있는 기록, 로컬 유출 검사 원칙과 원본 전용·공통 규칙 표를 적었습니다. CONSTITUTION·CONTRIBUTING·guide의 시작 점검 설명을 같은 동작으로 맞췄습니다.
-- 직접 패치했다면 확인할 점: 포크의 시작 점검에서 원본 계보 확인을 계속 요구하던 자동화는 `--strict-source`를 추가하세요. 로컬 변경이 있는 원본 클론이 자동 갱신되기를 기대하던 자동화는 변경을 정리하거나 클론을 최신 릴리스 태그로 옮기세요. `tools/plugin_startup.py`의 `ensure`를 고쳤다면 충돌을 확인하세요. 설정 형식 변경은 없습니다.
+  - Design 동기화(`tools/graph_sync.py`의 `same_value`, `figma-bridge/graph_token_sync.js`의 `graphSyncEqual`): 숫자를 Figma가 저장하는 32비트 정밀도로 비교합니다. 이전에는 12.1 같은 소수 FLOAT 토큰을 적용하면 Figma가 12.100000381469727로 돌려줘 `canonical root getter differs`로 실패했고, 되돌리기도 충돌로 남았습니다. Python 쪽 읽기 검증도 `native value mismatch`로 거절했고, 바뀌지 않은 토큰이 계속 변경으로 보였습니다. 1.12.0에서 프로토타입 조건(`native_edit.js`)에 적용한 비교와 같은 기준입니다. 서로 다른 32비트 값, 숫자와 참·거짓, 32비트 범위를 넘는 큰 수는 이전처럼 다르게 봅니다.
+  - Design 동기화 변경 목록(`selection_manifest`): 작은 식별자의 해시 입력을 직접 만들고 표시값을 재사용해 2,048개 컴포넌트 기준 변경 목록 단계가 빨라졌습니다. 출력 바이트는 같습니다(`tests/benchmark_graph_sync.py`의 단계별 SHA-256 동일).
+  - 사용되지 않던 함수 `design_directions._requests_figma`, `figma_workspace.chat_config`를 삭제했습니다.
+  - 검사: `tests/test_graph_sync_invariants.py`가 무작위 디자인 시스템 200개로 계획 결정성, 미변경 읽기 왕복, 변경 목록의 루트·소비자 폐포, 해시 바이트 동일성, 32비트 왕복, 별칭 순환 거절을 확인합니다. 색상 허용 오차가 추이적이지 않다는 반례도 고정했습니다.
+  - 커밋 전·푸시 전 유출 검사(`tools/publish_guard.py`의 `scan`): 각 패턴의 모든 일치에 들어 있는 글자(`TOKENS`의 세 번째 값, `HOME_MARKS`)가 없는 파일과 줄에서는 정규식을 실행하지 않습니다. 정규식과 결과 메시지는 그대로입니다. 같은 기기에서 `publish_guard.py tree`가 3.9초에서 0.67초로 줄었고, 저장소 전체(1,838개 파일)와 무작위 입력 6,000건에서 이전 구현과 결과가 같았습니다.
+  - SSOT 검사(`tools/ssot_scan.py`): Python 파일마다 구문 트리를 한 번만 훑고(`_survey`), JS 연산자를 미리 컴파일한 정규식 하나로 읽습니다. `ssot_scan.py check`가 2.3초에서 1.4초로, 이 검사를 함께 실행하는 `maintenance.py check`가 2.5초에서 1.5초로 줄었습니다. 추적 중인 Python 573개 파일의 탐지 결과와 JS·TS 426개 파일의 토큰이 이전과 같았습니다.
+  - 디자인 방향 검토(`tools/direction_review_surface.py`의 `_render`, `tools/design_directions.py`의 `_image`): 한 실행 안에서 같은 미리보기 이미지를 다시 줄이거나 다시 분석하지 않습니다. 파일의 SHA-256 확인은 이전처럼 매번 하고, 검토 HTML과 비교 이미지는 바이트가 같습니다. 테스트 픽스처의 초안·검토·선택 흐름이 1.13초에서 0.36초로 줄었습니다.
+  - 명령 시작: `tools/figma_workspace.py`는 입력 기록 코드(`input_effect`)를 그 기록을 다루는 명령에서만 불러오고, `tools/metrics/feedback.py`·`tools/metrics/destinations.py`는 전송에 쓰는 연결 객체를 첫 전송 때 만들며, `tools/plugin_panel.py`는 뷰 표식이 없는 패널 묶음에서 정규식 검색을 건너뜁니다. `figma_control.py setup-status`가 0.32초에서 0.24초로 줄었습니다.
+  - 사용되지 않던 상수 `figma_api_audit.CURATED`, `specification_contract.DISPLAY_FIELDS`를 삭제했습니다.
+  - 검사: `tests/benchmark_commands.py`가 위 명령들의 시간을 새 프로세스 기준으로 재고 방향 검토 결과의 SHA-256을 출력합니다(`--repo`로 다른 체크아웃을 같은 기기에서 비교). `tests/test_command_startup.py`, `tests/test_publish_guard.py`, `tests/test_ssot_scan.py`, `tests/test_direction_review_surface.py`에 위 변경이 결과를 바꾸지 않는다는 검사를 추가했습니다.
+- 직접 패치했다면 확인할 점: 포크의 시작 점검에서 원본 계보 확인을 계속 요구하던 자동화는 `--strict-source`를 추가하세요. 로컬 변경이 있는 원본 클론이 자동 갱신되기를 기대하던 자동화는 변경을 정리하거나 클론을 최신 릴리스 태그로 옮기세요. `tools/plugin_startup.py`의 `ensure`를 고쳤다면 충돌을 확인하세요. `tools/graph_sync.py`의 `same_value`·`selection_manifest`나 `figma-bridge/graph_token_sync.js`의 `graphSyncEqual`을 고쳤다면 충돌을 확인하세요. `tools/publish_guard.py`의 `TOKENS`에 패턴을 추가했다면 세 번째 값으로 그 패턴의 모든 일치에 들어 있는 글자를 넣으세요. 값이 둘뿐이면 검사가 오류로 멈추고, 글자가 틀리면 그 패턴이 검사되지 않습니다. `metrics.feedback._OPENER`·`metrics.destinations._OPENER`를 직접 쓰던 코드는 `_opener()`를 호출하세요. `tools/ssot_scan.py`의 `_docstring_ids`는 `_survey`로 바뀌었습니다. 설정 형식 변경은 없습니다.
 
 ## 1.13.0 · 2026-12-15
 

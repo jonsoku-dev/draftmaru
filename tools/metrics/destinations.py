@@ -28,7 +28,11 @@ _BEARER = re.compile(r'[A-Za-z0-9._~+/-]+=*')
 _SLACK_HOSTS = {'hooks.slack.com', 'hooks.slack-gov.com'}
 _SLACK_PATH = re.compile(r'/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9]+')
 # Named destinations must reach only the explicitly resolved URL, independent of proxy settings.
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), feedback._NoRedirect)
+_OPENER = None  # Built on first use by _opener().
+
+
+def _opener():
+    return feedback._opener(globals(), urllib.request.ProxyHandler({}), feedback._NoRedirect)
 
 
 class _DestinationError(ValueError):
@@ -160,7 +164,7 @@ def _slack_text(report: dict) -> str:
 
 def _send_slack(url: str, payload: bytes, headers: dict[str, str]) -> dict:
     timeout = float(load_schema()['defaults']['sinkTimeoutSec'])
-    status, error, retry_after = feedback._post_json(_OPENER, url, payload, headers, timeout)
+    status, error, retry_after = feedback._post_json(_opener(), url, payload, headers, timeout)
     result = {'status': 'failed', 'attempts': 1, 'http_status': status}
     if error:
         result['error'] = error
@@ -203,7 +207,7 @@ def _send_report(args: argparse.Namespace, row: dict) -> dict:
     elif row['type'] == 'slack':
         result.update(_send_slack(url, payload, headers))
     else:
-        result.update(feedback._submit_bytes(_OPENER, url, payload, report['report_id'], headers))
+        result.update(feedback._submit_bytes(_opener(), url, payload, report['report_id'], headers))
     return result
 
 
