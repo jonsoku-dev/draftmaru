@@ -132,6 +132,33 @@ class PublishGuardTest(unittest.TestCase):
         self.git('add', 'fixture.py')
         self.assertBlocked(self.guard('tree'), 'fixture.py:1: GitHub token')
 
+    def test_every_token_kind_is_found_on_its_own_line_and_carries_the_text_its_pattern_needs(self):
+        guard = load_guard()
+        body = 'A1' * 18
+        samples = {
+            'GitHub token': [f'{kind}_{body}' for kind in ('ghp', 'gho', 'ghu', 'ghs', 'ghr', 'github_pat')],
+            'AWS access key': ['AKIA' + 'A1' * 8],
+            'private key': ['-----BEGIN ' + 'PRIVATE KEY-----', '-----BEGIN RSA ' + 'PRIVATE KEY-----'],
+            'Slack token': [f'xox{kind}-{body}' for kind in 'abposr'],
+            'API secret key': [f'sk-{kind}{body}' for kind in ('', 'ant-', 'proj-')],
+            'Figma token': ['figd_' + body],
+            'Google API key': ['AIza' + body[:35]],
+        }
+        self.assertEqual({label for _, label, _ in guard.TOKENS}, set(samples))
+        lines = ['clean']
+        for pattern, label, marks in guard.TOKENS:
+            for sample in samples[label]:
+                # A file is searched only when it holds one of the marks, so every match must carry one.
+                self.assertTrue(pattern.search(sample) and any(mark.decode() in sample for mark in marks), sample)
+                lines += [f'key = "{sample}"', 'clean']
+        (self.repo / 'tokens.txt').write_text('\n'.join(lines))
+        self.git('add', 'tokens.txt')
+        code, output = self.guard('tree')
+        self.assertEqual(code, 1, output)
+        self.assertEqual([line.split('. ')[0] for line in output.splitlines() if ' tokens.txt:' in line],
+                         [f'publish_guard: tokens.txt:{2 * number}: {label}' for number, label in
+                          enumerate((label for _, label, _ in guard.TOKENS for _ in samples[label]), 1)])
+
     def test_private_terms_come_from_the_secret_or_the_local_file_and_are_skipped_without_either(self):
         (self.repo / 'notes.md').write_text('Built for Secret-Team\n')
         self.git('add', 'notes.md')

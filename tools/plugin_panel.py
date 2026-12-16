@@ -73,7 +73,8 @@ def load_view_registry(*, root=ROOT, graph_path=None):
             source = source_path.read_text(encoding='utf-8')
         except OSError:
             continue
-        for match in _VIEW_SIGNAL.finditer(source):
+        # Every match contains one of these two literals; most sources have neither.
+        for match in _VIEW_SIGNAL.finditer(source) if 'data-flow-view=' in source or 'render_app(' in source else ():
             view_id = match.group(1) or match.group(2)
             signals.setdefault(view_id, source_path.relative_to(root).as_posix())
     missing = sorted(set(signals) - set(routes))
