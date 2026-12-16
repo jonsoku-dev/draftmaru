@@ -328,10 +328,6 @@ function graphReviewScope(figma, plan) {
   if (figma.fileKey !== plan.file_key || figma.currentPage?.id !== plan.page_id) throw Error('Wrong native graph review file or page');
 }
 
-function graphReviewSetFill(node, color) {
-  node.fills = [{type:'SOLID', color, opacity:1}];
-}
-
 async function graphReviewFont(figma) {
   const fonts = await figma.listAvailableFontsAsync();
   const preferred = GRAPH_BOARD.typefaces.families;

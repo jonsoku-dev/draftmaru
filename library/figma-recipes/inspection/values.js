@@ -451,20 +451,6 @@ async function _ownedRoot(api, page, plan) {
   return {node, created: true};
 }
 
-async function _ownedServiceVariable(api, page, plan) {
-  if (!plan.capabilities?.getLocalVariablesAsync) return null;
-  const serviceRoots = page.children.filter(node => node.type === 'FRAME'
-    && node.getPluginData(SERVICE_MARK) === plan.service_graph_sha256);
-  if (serviceRoots.length !== 1) return null;
-  try {
-    const variables = await api.variables.getLocalVariablesAsync('FLOAT');
-    for (const variable of (Array.isArray(variables) ? variables : []).slice(0, 128)) {
-      if (variable.getPluginData(SERVICE_MARK) === plan.service_graph_sha256) return variable;
-    }
-  } catch (_) {}
-  return null;
-}
-
 async function _seedPrototype(api, root, plan, collector) {
   const route = 'prototype-reactions';
   try {
