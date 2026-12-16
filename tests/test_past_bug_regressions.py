@@ -6,14 +6,18 @@ so internal refactors keep passing as long as the bug stays fixed.
 """
 from pathlib import Path, PurePosixPath
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import check_project
+import figma_api_inventory
 import graph_sync
+import native_value_paths
 import plugin_panel
+import plugin_startup
 
 
 def fixture():
@@ -139,6 +143,85 @@ class PanelTranslationsReadOnce(unittest.TestCase):
         self.assertNotIn(marker, first)
         self.assertIn(marker, second)
         self.assertNotIn(marker, self.render())
+
+
+class LocalCloneUnreadableState(unittest.TestCase):
+    """1.14.0: an unreadable git state in a local clone of the original must not be overwritten."""
+
+    CANONICAL = 'https://github.com/jonsoku-dev/figma-flow.git'
+    RUNTIME = {'version': '1.0.0', 'implementation': 'a' * 64, 'generation': 'b' * 32}
+    NATIVE = {'status': 'files-current', 'loaded': 'current-self-reported', 'server_online': True, 'runtime': RUNTIME}
+
+    def test_unreadable_clone_state_skips_update_and_blocks_under_strict_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            clone = root / 'clone'
+            (clone / '.git').mkdir(parents=True)
+            installed = root / 'installed'
+            (installed / '.codex-plugin').mkdir(parents=True)
+            manifest = '{"name":"figma-flow","version":"1.0.0"}\n'
+            (installed / 'plugin.json').write_text(manifest, encoding='utf-8')
+            (installed / '.codex-plugin' / 'plugin.json').write_text(manifest, encoding='utf-8')
+            host = plugin_startup.HostAdapter(installed_root=installed)
+            self.addCleanup(host.discard)
+            inventory = {
+                'installedPath': str(installed), 'version': '1.0.0', 'marketplace': 'company-private',
+                'marketplace_root': str(clone), 'authority': plugin_startup.authority(self.CANONICAL),
+                'registered_source': str(clone), 'package_source': {'source': 'local', 'path': './'},
+                'shared': False, 'source_type': 'local', 'pin': None, 'enabled': True, 'release_provenance': False,
+            }
+            candidate = {'version': '1.1.0', 'authority': plugin_startup.authority(self.CANONICAL), 'bytes': b'new'}
+            updated = {'status': 'updated', 'version': '1.1.0', 'installedPath': str(installed), 'source': 'release'}
+            with patch.object(host, 'inventory', return_value=inventory), \
+                    patch.object(host, 'verify_installed_path'), \
+                    patch.object(host, 'candidate', return_value=candidate), \
+                    patch.object(host, 'verify_upstream', return_value={'status': 'aligned', 'version': '1.1.0'}), \
+                    patch.object(host, 'git', side_effect=plugin_startup.ExceptionStatus('offline-auth-or-host-unavailable')), \
+                    patch.object(host, 'native', return_value=self.NATIVE), \
+                    patch.object(host, 'upgrade', return_value=updated) as upgrade:
+                result = plugin_startup.require(host, figma_access='allowed', workspace_path=root)
+                upgrade.assert_not_called()
+                self.assertEqual(result['status'], 'ready-unverified-source', result)
+                self.assertEqual(result['codex']['status'], 'source-unverified')
+                self.assertEqual(result['codex']['reason'], 'local-changes')
+                self.assertEqual(result['codex']['diagnostic']['kind'], 'local-state-unreadable')
+
+                strict = plugin_startup.require(host, figma_access='allowed', workspace_path=root, strict_source=True)
+                upgrade.assert_not_called()
+                self.assertEqual(strict['status'], 'blocked', strict)
+                self.assertEqual(strict['codex']['reason'], 'local-changes')
+                self.assertEqual(strict['codex']['diagnostic']['kind'], 'local-state-unreadable')
+
+
+class ApiReviewDataReadOnce(unittest.TestCase):
+    """1.9.1: Design property review planning reads the pinned API catalog and audit once."""
+
+    def test_build_graph_reads_pinned_catalog_and_audit_once(self):
+        targets = {
+            figma_api_inventory.INDEX.resolve(): 'index.json',
+            native_value_paths.API_AUDIT.resolve(): 'members.json',
+        }
+        reads = []
+        original_read_text = Path.read_text
+        original_read_bytes = Path.read_bytes
+
+        def counting_text(path, *args, **kwargs):
+            label = targets.get(path.resolve())
+            if label:
+                reads.append(label)
+            return original_read_text(path, *args, **kwargs)
+
+        def counting_bytes(path, *args, **kwargs):
+            label = targets.get(path.resolve())
+            if label:
+                reads.append(label)
+            return original_read_bytes(path, *args, **kwargs)
+
+        with patch.object(Path, 'read_text', counting_text), patch.object(Path, 'read_bytes', counting_bytes):
+            graph, _summary = native_value_paths.build_graph()
+        self.assertTrue(graph['nodes'])
+        self.assertEqual(reads.count('index.json'), 1, reads)
+        self.assertEqual(reads.count('members.json'), 1, reads)
 
 
 if __name__ == '__main__':
