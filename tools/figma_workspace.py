@@ -554,7 +554,6 @@ def task_input_freshness(workspace, task):
 
 def task_surface(kind, code, original_html, *, shared=False):
     """Rebuild presentation from admitted data without replacing its pinned native handler."""
-    bridge = ROOT / 'figma-bridge'
     if kind == 'review':
         from figma_draft import review_page_name, review_thumbnails
         if not code.startswith('const DRAFT='):

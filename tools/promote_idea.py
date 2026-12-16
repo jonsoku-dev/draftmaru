@@ -10,7 +10,6 @@ import signal
 import stat
 import subprocess
 import sys
-import secrets
 
 import check_project
 import audit_project
