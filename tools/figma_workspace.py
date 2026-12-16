@@ -465,15 +465,6 @@ def current(workspace, *, repair=True):
     return catalogue
 
 
-def chat_config(workspace):
-    if not (workspace / 'chat.json').exists():
-        return None
-    config = read(workspace / 'chat.json', private=True, limit=4096)
-    if config.get('schema') != schema_ids.ID['workspaceChat'] or not re.fullmatch(r'[0-9a-f]{64}', str(config.get('token', ''))):
-        raise ValueError('Invalid private workspace chat configuration')
-    return {'url': local_endpoint.origin(checked_port(config['port'])), 'token': config['token']}
-
-
 def check_source_pins(pins):
     if not isinstance(pins, list) or len(pins) > 256:
         raise ValueError('Invalid bounded source input pins')

@@ -1,5 +1,7 @@
 /* GRAPH_SYNC_PLAN is data only. New variables require explicit scoped pairing. */
 function graphSyncEqual(a, b) {
+  // Figma keeps numbers at 32-bit precision, so 12.1 reads back as 12.100000381469727.
+  if (typeof a === 'number' && typeof b === 'number') return a === b || (Number.isFinite(Math.fround(a)) && Math.fround(a) === Math.fround(b));
   if (a && b && ['r', 'g', 'b'].every(key => typeof a[key] === 'number' && typeof b[key] === 'number')) return ['r', 'g', 'b', 'a'].every(key => Math.abs((a[key] === undefined ? 1 : a[key]) - (b[key] === undefined ? 1 : b[key])) <= 0.000001);
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -711,7 +713,7 @@ async function graphTokenPairMigration(figma, plan, operation) {
     throw graphSyncRollbackError(error, plan, conflicts);
   }
 }
-if (typeof module !== 'undefined') module.exports = {graphTokenSync, commitGraphSelection, commitComponentFields};
+if (typeof module !== 'undefined') module.exports = {graphTokenSync, graphSyncEqual, commitGraphSelection, commitComponentFields};
 function selectionDigest(text) {
   if (typeof require !== 'function') throw Error('selective apply digest is unavailable');
   return require('crypto').createHash('sha256').update(text).digest('hex');
