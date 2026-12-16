@@ -1,6 +1,6 @@
 {
   "name": "figma-flow",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
   "skills": "./skills/",
   "requires_local_executor": true,
