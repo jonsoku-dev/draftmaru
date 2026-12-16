@@ -24,7 +24,7 @@
 | 정본 계보 검사: 릴리스 ZIP(`tools/release_archive.py`) | 원본 전용(선택) | `--verify-lineage`나 스냅샷 표식이 있을 때만 원본을 조회한다. 그 밖에는 자기 커밋을 그대로 패키징한다. `tests/test_fork_archive_admission.py` |
 | 조직 계보 워크플로(`fork-release-lineage.yml`) | 원본 전용(선택) | 조직이 직접 호출할 때만 실행된다. 원본 이름이 고정된 것은 검사기를 원본에서 받기 위해서다. |
 | 내장 문서의 상세 링크(`docs/site/release-links.cjs`) | 원본 전용 | 설치본 버전의 원본 태그를 가리킨다. 원본에 없는 버전이면 링크만 열리지 않고 동작에는 영향이 없다. |
-| 원본을 `origin`으로 둔 로컬 클론의 자동 갱신 | 원본 사용자 | `origin`이 원본이면 원본 설치로 판정해 새 원본 릴리스로 갱신하고 이전 사본을 복구용으로 남긴다. 자기 패치를 유지하려면 `origin`을 자기 저장소로 바꾼다. |
+| 원본을 `origin`으로 둔 로컬 클론의 자동 갱신 | 원본 사용자 | 클론이 원본 릴리스 그대로일 때만 새 원본 릴리스로 갱신하고 이전 사본을 복구용으로 남긴다. 커밋하지 않은 변경, 추적하지 않는 파일, 원본 브랜치·태그에 없는 로컬 커밋이 있으면 갱신하지 않고 `ready-unverified-source`(`reason: local-changes`)로 알린 뒤 현재 설치로 진행한다. `--strict-source`에서는 덮어쓰지 않고 차단한다. 자기 패치를 계속 쓰려면 `origin`을 자기 저장소로 바꾼다. `tests/test_startup_local_clone_changes.py` |
 | 제품 동작(Figma Design 범위, 시작 점검의 설치 경로·중복 설치·Figma 실행본 확인) | 모두 | 코드가 정한다. [제품 헌법](CONSTITUTION.md), [필수 시작 검사](docs/guide.md#automatic-startup) |
 | 개인 절대 경로·토큰 검사 | 모두(선택) | 훅을 켠 클론과 CI 알림에서만 동작한다. 원격 없이 ZIP으로 받은 폴더에서도 `publish_guard.py tree`로 실행할 수 있다. `test_without_git_the_tree_check_scans_files_on_disk` |
 | 라이선스 | 모두 | 코드는 [MIT](LICENSE). 동봉한 unslop 원문·각색 문서는 CC BY 4.0이며 출처·라이선스·변경 설명을 유지한다. |

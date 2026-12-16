@@ -504,7 +504,8 @@ class HostAdapter:
                     'Pin the organization catalog entry to the latest plugin release version and its full commit SHA.'})
         if tuple(map(int, version.split('.'))) < tuple(map(int, inventory['version'].split('.'))):
             raise ExceptionStatus('installed-newer-than-release')
-        candidate = {'source': str(source), 'authority': trusted, **stable}
+        candidate = {'source': str(source), 'authority': trusted, **stable,
+                     'release_commits': sorted({line.split()[0] for line in refs.splitlines() if line.strip()})}
         directory = Path(tempfile.mkdtemp(prefix='draftmaru-release-'))
         self.temporary = directory
         os.chmod(directory, 0o700)
@@ -573,6 +574,24 @@ class HostAdapter:
         expected = source_bytes(release)
         return {**candidate, 'snapshot_marked':marked, 'path':str(release), 'package_path':subpath.as_posix(), 'bytes':expected,
                 'descriptor_sha256':workspace.digest(descriptor_path.read_bytes()), 'marketplace_entry':rows[0]}
+
+    def local_changes(self, inventory, candidate):
+        """What a local clone of the original holds beyond its releases; an update would replace it."""
+        root = Path(inventory['marketplace_root']).resolve()
+        if not (root / '.git').exists():
+            return []
+        try:
+            if self.git('status', '--porcelain', '--untracked-files=all', stage='git-local-status', cwd=root):
+                return ['uncommitted-or-untracked']
+            head = self.git('rev-parse', 'HEAD', stage='git-local-head', cwd=root)
+            if head in candidate.get('release_commits', ()):
+                return []
+            # Commits on the original's branches are not local work; anything else is.
+            if self.git('rev-list', '--count', head, '--not', '--remotes=origin', stage='git-local-commits', cwd=root) != '0':
+                return ['local-commits']
+        except ExceptionStatus:
+            return ['local-state-unreadable']  # never overwrite what could not be checked
+        return []
 
     def verify_upstream(self, candidate):
         try:
@@ -1032,6 +1051,16 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 result['codex'] = {'status':'current', 'version':inventory['version'], 'authority':candidate['authority']}
                 if strict:
                     result['codex']['marketplace_target'] = 'current'
+            elif (inventory.get('source_type') == 'local' and canonical_source(candidate['authority'])
+                    and (changes := adapter.local_changes(inventory, candidate))):
+                diagnostic = {'stage':'local-clone', 'kind':changes[0], 'action':
+                    'The local clone of the original has its own changes, so it was not updated automatically. '
+                    'To update, commit or set aside your changes and move the clone to the latest release tag. '
+                    'To keep your patches, point origin at your own repository.'}
+                if strict_source:
+                    raise ExceptionStatus('local-changes', diagnostic)
+                result['codex'] = {'status':'source-unverified', 'version':inventory['version'], 'reason':'local-changes',
+                                   'diagnostic':diagnostic, 'action':diagnostic['action']}
             elif candidate.get('canonical'):
                 raise ExceptionStatus('installed-bytes-unverified',install_difference(installed_bytes,candidate['bytes']))
             elif candidate.get('split_catalog') and same_version:
