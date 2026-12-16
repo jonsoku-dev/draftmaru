@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, asdict
 import fnmatch
 import json
@@ -40,9 +40,11 @@ _NET_CALLS = frozenset({'HTTPConnection', 'HTTPSConnection', 'urlopen', 'create_
 _JS_COMPARE = frozenset({'<', '>', '<=', '>=', '==', '!=', '===', '!=='})
 _JS_REGEX_PREV_WORDS = frozenset({'return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete',
                                   'void', 'throw', 'instanceof', 'yield', 'await'})
-_JS_PUNCT = sorted(['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=',
-                    '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=',
-                    '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>'], key=len, reverse=True)
+# Longest operator first; any other character is its own token.
+_JS_PUNCT_RE = re.compile('|'.join(map(re.escape, sorted([
+    '>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=',
+    '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=',
+    '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>'], key=len, reverse=True))) + '|.', re.S)
 _JS_NUMBER_RE = re.compile(r'0[xX][0-9a-fA-F_]+n?|0[bB][01_]+n?|0[oO][0-7_]+n?|'
                            r'(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?n?')
 _JS_IDENT_RE = re.compile(r'[A-Za-z_$][A-Za-z0-9_$]*')
@@ -115,16 +117,40 @@ def scoped_files(root: Path, config: dict) -> dict[str, list[str]]:
 
 # --------------------------------------------------------------------------- python
 
-def _docstring_ids(tree: ast.AST) -> set[int]:
-    ids = set()
-    for node in ast.walk(tree):
+def _survey(tree: ast.AST) -> tuple[list, set[int], dict[int, set]]:
+    """One pass in ``ast.walk`` order: every node, the docstring constants, and what each function contains."""
+    nodes, docstrings, contents = [], set(), {}
+    todo = deque([(tree, ())])
+    while todo:
+        node, owners = todo.popleft()
+        nodes.append(node)
+        if isinstance(node, ast.Constant):
+            if owners and type(node.value) in (int, float) and node.value == 0o600:
+                for owner in owners:
+                    owner.add('private-mode')
+            continue
         body = getattr(node, 'body', None)
         if isinstance(body, list):
             for statement in body:
                 if (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
                         and isinstance(statement.value.value, str)):
-                    ids.add(id(statement.value))
-    return ids
+                    docstrings.add(id(statement.value))
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                owners += (contents.setdefault(id(node), set()),)
+        elif owners and isinstance(node, ast.Call):
+            found = {'net'} if _is_net_call(node) else set()
+            if (_call_name(node) in ('replace', 'rename') and isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == 'os'):
+                found.add('os-replace')
+            for owner in owners if found else ():
+                owner.update(found)
+        for field in node._fields:
+            value = getattr(node, field, None)
+            if isinstance(value, ast.AST):
+                todo.append((value, owners))
+            elif isinstance(value, list):
+                todo.extend((item, owners) for item in value if isinstance(item, ast.AST))
+    return nodes, docstrings, contents
 
 
 def _number(node) -> int | float | None:
@@ -185,7 +211,7 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
         tree = ast.parse(source, filename=name)
     except SyntaxError as error:
         return [Finding('parse-error', name, error.lineno or 1, 'syntax', 'File could not be parsed')], []
-    docstrings = _docstring_ids(tree)
+    nodes, docstrings, contents = _survey(tree)
     minimum = rules.get('inline-limit', {}).get('minimum', 1000)
     schema_re = re.compile(rules['schema-id-spread']['pattern']) if 'schema-id-spread' in rules else None
     lines = source.decode('utf-8', errors='replace').splitlines()
@@ -199,7 +225,7 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
         line = lines[node.lineno - 1] if 0 < getattr(node, 'lineno', 0) <= len(lines) else ''
         return line[node.col_offset:node.col_offset + 2].lower() in ('0x', '0o', '0b')
 
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
             text = node.value
             match = _HOST_RE.search(text)
@@ -247,7 +273,7 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
             positional = [*node.args.posonlyargs, *node.args.args]
             pairs = list(zip(positional[len(positional) - len(node.args.defaults):], node.args.defaults))
             pairs += [(a, d) for a, d in zip(node.args.kwonlyargs, node.args.kw_defaults) if d is not None]
-            has_net = any(_is_net_call(inner) for inner in ast.walk(node))
+            has_net = 'net' in contents[id(node)]
             for arg, default in pairs:
                 value = _number(default)
                 if value is None or isinstance(value, bool):
@@ -256,10 +282,7 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
                     add('port-literal', default, str(value))
                 if arg.arg == 'timeout' and has_net and value > 0:
                     add('network-timeout-literal', default, _fmt(value))
-            if any(_number(c) == 0o600 for c in ast.walk(node)) and any(
-                    isinstance(c, ast.Call) and _call_name(c) in ('replace', 'rename')
-                    and isinstance(c.func, ast.Attribute) and isinstance(c.func.value, ast.Name)
-                    and c.func.value.id == 'os' for c in ast.walk(node)):
+            if contents[id(node)] >= {'private-mode', 'os-replace'}:
                 add('private-atomic-writer', node, node.name)
         elif isinstance(node, (ast.Assign, ast.AnnAssign)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -357,7 +380,7 @@ def js_tokens(text: str) -> list[tuple[str, str, int]]:
             tokens.append(('id', match.group(0), line))
             i = match.end()
         else:
-            op = next((p for p in _JS_PUNCT if text.startswith(p, i)), c)
+            op = _JS_PUNCT_RE.match(text, i).group(0)
             tokens.append(('p', op, line))
             i += len(op)
     return tokens
