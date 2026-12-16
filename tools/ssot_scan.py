@@ -48,6 +48,36 @@ _JS_PUNCT_RE = re.compile('|'.join(map(re.escape, sorted([
 _JS_NUMBER_RE = re.compile(r'0[xX][0-9a-fA-F_]+n?|0[bB][01_]+n?|0[oO][0-7_]+n?|'
                            r'(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?n?')
 _JS_IDENT_RE = re.compile(r'[A-Za-z_$][A-Za-z0-9_$]*')
+_JS_NON_SLASH_OPS = '|'.join(re.escape(op) for op in sorted([
+    '>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=',
+    '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=',
+    '%=', '&=', '|=', '^=', '**', '<<', '>>'], key=len, reverse=True))
+_JS_MASTER_RE = re.compile(
+    r'(?P<ws>[ \t\r\f\v]+)'
+    r'|(?P<nl>\n+)'
+    r'|(?P<lcom>//[^\n]*)'
+    r'|(?P<bcom>/\*[\s\S]*?(?:\*/|\Z))'
+    r'|(?P<id>[A-Za-z_$][A-Za-z0-9_$]*)'
+    r'|(?P<num>0[xX][0-9a-fA-F_]+n?|0[bB][01_]+n?|0[oO][0-7_]+n?|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?n?)'
+    r'|(?P<dq>"(?:\\.|[^"\\\n])*")'
+    r"|(?P<sq>'(?:\\.|[^'\\\n])*')"
+    r'|(?P<op>' + _JS_NON_SLASH_OPS + r'|[^ \t\r\f\v\n\'"`/A-Za-z0-9_$])'
+)
+
+_AST_LEAF_TYPES = frozenset({
+    ast.Constant, ast.Name, ast.Load, ast.Store, ast.Del,
+    ast.Pass, ast.Break, ast.Continue,
+    ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow,
+    ast.LShift, ast.RShift, ast.BitOr, ast.BitXor, ast.BitAnd, ast.MatMult,
+    ast.And, ast.Or, ast.Not, ast.Invert, ast.UAdd, ast.USub,
+    ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
+    ast.Is, ast.IsNot, ast.In, ast.NotIn,
+})
+_AST_SKIP_FIELDS = frozenset({'ctx', 'op', 'ops'})
+_AST_CHILD_FIELDS: dict[type, tuple[str, ...]] = {}
+_AST_SCAN_TYPES = frozenset({
+    ast.Call, ast.Compare, ast.FunctionDef, ast.AsyncFunctionDef, ast.Assign, ast.AnnAssign,
+})
 
 
 @dataclass(frozen=True)
@@ -103,15 +133,21 @@ def _matches(name: str, patterns) -> bool:
 def scoped_files(root: Path, config: dict) -> dict[str, list[str]]:
     scope = config['scope']
     excluded = scope.get('exclude', [])
+    py_patterns = scope.get('python', [])
+    js_patterns = scope.get('javascript', [])
     result = {'python': [], 'javascript': []}
     for name in _listed_files(root):
-        path = root / name
-        if _matches(name, excluded) or not path.is_file() or path.is_symlink():
+        if _matches(name, excluded):
             continue
-        for language in result:
-            if _matches(name, scope.get(language, [])):
-                result[language].append(name)
-                break
+        if _matches(name, py_patterns):
+            language = 'python'
+        elif _matches(name, js_patterns):
+            language = 'javascript'
+        else:
+            continue
+        path = root / name
+        if path.is_file() and not path.is_symlink():
+            result[language].append(name)
     return result
 
 
@@ -204,6 +240,83 @@ def _vocabulary(root: Path, spec: dict) -> tuple[set[str], tuple[int, int] | Non
     return set(), None
 
 
+def _survey_scan(tree: ast.AST) -> tuple[list, set[int], dict[int, set]]:
+    """Fast BFS survey collecting only nodes inspected by scan_python, in exact ast.walk order."""
+    relevant, docstrings, contents = [], set(), {}
+    todo = deque([(tree, ())])
+    popleft = todo.popleft
+    append_todo = todo.append
+    append_rel = relevant.append
+    Constant = ast.Constant
+    Expr = ast.Expr
+    Call = ast.Call
+    FunctionDef = ast.FunctionDef
+    AsyncFunctionDef = ast.AsyncFunctionDef
+    Attribute = ast.Attribute
+    Name = ast.Name
+    AST = ast.AST
+    leaf_types = _AST_LEAF_TYPES
+    scan_types = _AST_SCAN_TYPES
+    fields_cache = _AST_CHILD_FIELDS
+    skip_fields = _AST_SKIP_FIELDS
+    while todo:
+        node, owners = popleft()
+        cls = type(node)
+        if cls is Constant:
+            val = node.value
+            val_type = type(val)
+            if val_type is str:
+                append_rel(node)
+            elif owners and (val_type is int or val_type is float) and val == 0o600:
+                for owner in owners:
+                    owner.add('private-mode')
+            continue
+        if cls in scan_types:
+            append_rel(node)
+        if cls in leaf_types:
+            continue
+        body = getattr(node, 'body', None)
+        if type(body) is list:
+            for statement in body:
+                if type(statement) is Expr:
+                    sv = statement.value
+                    if type(sv) is Constant and type(sv.value) is str:
+                        docstrings.add(id(sv))
+            if cls is FunctionDef or cls is AsyncFunctionDef:
+                owner_set = set()
+                contents[id(node)] = owner_set
+                owners = (*owners, owner_set)
+        elif owners and cls is Call:
+            found = None
+            if _is_net_call(node):
+                found = {'net'}
+            func = node.func
+            if type(func) is Attribute and func.attr in ('replace', 'rename') and type(func.value) is Name and func.value.id == 'os':
+                if found is None:
+                    found = {'os-replace'}
+                else:
+                    found.add('os-replace')
+            if found is not None:
+                for owner in owners:
+                    owner.update(found)
+        fields = fields_cache.get(cls)
+        if fields is None:
+            fields = tuple(f for f in cls._fields if f not in skip_fields)
+            fields_cache[cls] = fields
+        for field in fields:
+            value = getattr(node, field, None)
+            if value is None:
+                continue
+            vtype = type(value)
+            if vtype is list:
+                for item in value:
+                    if isinstance(item, AST):
+                        append_todo((item, owners))
+            elif isinstance(value, AST):
+                append_todo((value, owners))
+    return relevant, docstrings, contents
+
+
 def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tuple[list[Finding], list[tuple]]:
     findings: list[Finding] = []
     schema_hits: list[tuple] = []
@@ -211,10 +324,10 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
         tree = ast.parse(source, filename=name)
     except SyntaxError as error:
         return [Finding('parse-error', name, error.lineno or 1, 'syntax', 'File could not be parsed')], []
-    nodes, docstrings, contents = _survey(tree)
+    nodes, docstrings, contents = _survey_scan(tree)
     minimum = rules.get('inline-limit', {}).get('minimum', 1000)
     schema_re = re.compile(rules['schema-id-spread']['pattern']) if 'schema-id-spread' in rules else None
-    lines = source.decode('utf-8', errors='replace').splitlines()
+    lines = None
 
     def add(rule, node, key):
         if rule in rules:
@@ -222,11 +335,24 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
 
     def based(node) -> bool:
         # Hex/octal/binary literals are code points or bit masks (same as the JS lexer).
+        nonlocal lines
+        if lines is None:
+            lines = source.decode('utf-8', errors='replace').splitlines()
         line = lines[node.lineno - 1] if 0 < getattr(node, 'lineno', 0) <= len(lines) else ''
         return line[node.col_offset:node.col_offset + 2].lower() in ('0x', '0o', '0b')
 
+    Constant = ast.Constant
+    Call = ast.Call
+    Compare = ast.Compare
+    FunctionDef = ast.FunctionDef
+    AsyncFunctionDef = ast.AsyncFunctionDef
+    Assign = ast.Assign
+    AnnAssign = ast.AnnAssign
     for node in nodes:
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
+        cls = type(node)
+        if cls is Constant:
+            if id(node) in docstrings:
+                continue
             text = node.value
             match = _HOST_RE.search(text)
             if match:
@@ -242,7 +368,7 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
                 values, span = vocabulary['values'], vocabulary['span']
                 if text in values and not (vocabulary['owner'] == name and span and span[0] <= node.lineno <= span[1]):
                     add('vocabulary-literal', node, f'{vocabulary["id"]}:{text}')
-        elif isinstance(node, ast.Call):
+        elif cls is Call:
             call = _call_name(node)
             if _is_net_call(node):
                 exprs = [kw.value for kw in node.keywords if kw.arg == 'timeout']
@@ -264,12 +390,12 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
                 value = _number(node.args[0])
                 if isinstance(value, int) and value >= minimum:
                     add('inline-limit', node.args[0], str(value))
-        elif isinstance(node, ast.Compare):
+        elif cls is Compare:
             for operand in (node.left, *node.comparators):
                 value = _number(operand)
                 if value is not None and not isinstance(value, bool) and abs(value) >= minimum and not based(operand):
                     add('inline-limit', operand, _fmt(value))
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        elif cls is FunctionDef or cls is AsyncFunctionDef:
             positional = [*node.args.posonlyargs, *node.args.args]
             pairs = list(zip(positional[len(positional) - len(node.args.defaults):], node.args.defaults))
             pairs += [(a, d) for a, d in zip(node.args.kwonlyargs, node.args.kw_defaults) if d is not None]
@@ -284,8 +410,8 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
                     add('network-timeout-literal', default, _fmt(value))
             if contents[id(node)] >= {'private-mode', 'os-replace'}:
                 add('private-atomic-writer', node, node.name)
-        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        elif cls is Assign or cls is AnnAssign:
+            targets = node.targets if cls is Assign else [node.target]
             value = _number(node.value) if node.value is not None else None
             if isinstance(value, int) and 1024 <= value <= 65535 and any(
                     isinstance(t, ast.Name) and 'PORT' in t.id.upper() for t in targets):
@@ -298,6 +424,8 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tu
 def js_tokens(text: str) -> list[tuple[str, str, int]]:
     """Tokenize JS/JSX without comments. Strings and regexes never span lines."""
     tokens: list[tuple[str, str, int]] = []
+    append = tokens.append
+    master_match = _JS_MASTER_RE.match
     i, n, line = 0, len(text), 1
 
     def regex_allowed():
@@ -309,27 +437,41 @@ def js_tokens(text: str) -> list[tuple[str, str, int]]:
         return kind == 'id' and value in _JS_REGEX_PREV_WORDS
 
     while i < n:
-        c = text[i]
-        if c == '\n':
-            line += 1
-            i += 1
-        elif c.isspace():
-            i += 1
-        elif text.startswith('//', i):
-            end = text.find('\n', i)
-            i = n if end < 0 else end
-        elif text.startswith('/*', i):
-            end = text.find('*/', i + 2)
-            end = n if end < 0 else end + 2
+        match = master_match(text, i)
+        if match is not None:
+            group = match.lastgroup
+            if group == 'ws' or group == 'lcom':
+                i = match.end()
+                continue
+            if group == 'nl':
+                end = match.end()
+                line += end - i
+                i = end
+                continue
+            if group == 'id':
+                append(('id', match.group(), line))
+                i = match.end()
+                continue
+            if group == 'op':
+                append(('p', match.group(), line))
+                i = match.end()
+                continue
+            if group == 'dq' or group == 'sq':
+                end = match.end()
+                append(('str', text[i + 1:end - 1], line))
+                i = end
+                continue
+            if group == 'num':
+                append(('num', match.group(), line))
+                i = match.end()
+                continue
+            # group == 'bcom'
+            end = match.end()
             line += text.count('\n', i, end)
             i = end
-        elif c in '\'"':
-            j = i + 1
-            while j < n and text[j] != c and text[j] != '\n':
-                j += 2 if text[j] == '\\' else 1
-            tokens.append(('str', text[i + 1:min(j, n)], line))
-            i = j + 1 if j < n and text[j] == c else j
-        elif c == '`':
+            continue
+        c = text[i]
+        if c == '`':
             j, depth = i + 1, 0
             while j < n:
                 ch = text[j]
@@ -345,43 +487,58 @@ def js_tokens(text: str) -> list[tuple[str, str, int]]:
                 if ch == '}' and depth:
                     depth -= 1
                 j += 1
-            tokens.append(('tmpl', text[i + 1:min(j, n)], line))
+            append(('tmpl', text[i + 1:min(j, n)], line))
             line += text.count('\n', i, min(j, n))
             i = j + 1
-        elif c == '/' and regex_allowed():
-            j, in_class = i + 1, False
-            while j < n and text[j] != '\n':
-                ch = text[j]
-                if ch == '\\':
-                    j += 2
-                    continue
-                if ch == '[':
-                    in_class = True
-                elif ch == ']':
-                    in_class = False
-                elif ch == '/' and not in_class:
-                    break
-                j += 1
-            if j < n and text[j] == '/':
-                k = j + 1
-                while k < n and text[k].isalpha():
-                    k += 1
-                tokens.append(('re', text[i + 1:j], line))
-                i = k
+        elif c == '/':
+            if regex_allowed():
+                j, in_class = i + 1, False
+                while j < n and text[j] != '\n':
+                    ch = text[j]
+                    if ch == '\\':
+                        j += 2
+                        continue
+                    if ch == '[':
+                        in_class = True
+                    elif ch == ']':
+                        in_class = False
+                    elif ch == '/' and not in_class:
+                        break
+                    j += 1
+                if j < n and text[j] == '/':
+                    k = j + 1
+                    while k < n and text[k].isalpha():
+                        k += 1
+                    append(('re', text[i + 1:j], line))
+                    i = k
+                else:
+                    append(('p', '/', line))
+                    i += 1
+            elif text.startswith('/=', i):
+                append(('p', '/=', line))
+                i += 2
             else:
-                tokens.append(('p', '/', line))
+                append(('p', '/', line))
                 i += 1
-        elif c.isdigit() or (c == '.' and i + 1 < n and text[i + 1].isdigit()):
-            match = _JS_NUMBER_RE.match(text, i)
-            tokens.append(('num', match.group(0), line))
-            i = match.end()
+        elif c in '\'"':
+            j = i + 1
+            while j < n and text[j] != c and text[j] != '\n':
+                j += 2 if text[j] == '\\' else 1
+            append(('str', text[i + 1:min(j, n)], line))
+            i = j + 1 if j < n and text[j] == c else j
+        elif c.isspace():
+            i += 1
         elif c.isalpha() or c in '_$':
-            match = _JS_IDENT_RE.match(text, i)
-            tokens.append(('id', match.group(0), line))
-            i = match.end()
+            m = _JS_IDENT_RE.match(text, i)
+            if m is not None:
+                append(('id', m.group(0), line))
+                i = m.end()
+            else:
+                append(('p', c, line))
+                i += 1
         else:
             op = _JS_PUNCT_RE.match(text, i).group(0)
-            tokens.append(('p', op, line))
+            append(('p', op, line))
             i += len(op)
     return tokens
 

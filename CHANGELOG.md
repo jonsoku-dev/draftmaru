@@ -4,6 +4,20 @@
 
 1.13.0부터 공개 저장소에는 1.13.0 커밋 하나만 있습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 이전 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.13.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 미발행
+
+사용자 명령의 시작 시간과 반복 검사(SSOT 검사, 유출 검사, Design 동기화 변경 목록, 패널 빌드)의 실행 시간을 줄였습니다. 출력과 CLI 계약, 검사 범위는 그대로입니다.
+
+- 영향 영역: 시작 점검 · 도구 · 패널 개발
+- 변경:
+  - 명령 시작(`tools/figma_control.py`, `tools/figma_workspace.py`, `tools/local_endpoint.py`, `tools/plugin_startup.py`, `tools/graph_sync.py`, `tools/plugin_panel.py`): `metrics`, `plugin_panel`, `http.client`, `http.server`, `plugin_startup`, `workspace_recipes`, `panel_artifacts`, `specification_contract`를 실제로 쓰는 경로에서만 불러오고, `figma_control`의 `LOADED_IMPLEMENTATION`·`LOADED_NATIVE_IMPLEMENTATION`·`Handler`·`ThreadingHTTPServer`를 첫 접근 시 계산하도록 지연했습니다(`serve()` 진입 시에는 이전처럼 즉시 고정). `figma_workspace.trusted_sources()`는 `os.scandir`로 디렉터리를 순회해 파일별 추가 `stat`을 줄였고, `plugin_panel.load_view_registry()`는 뷰 표식이 없는 파일의 UTF-8 디코딩을 건너뜁니다. 같은 기기 새 프로세스 기준(`-B`, 5회 최소값) `figma_control.py setup-status`가 178.3ms에서 83.0ms로(2.15배), `figma_workspace.py --help`가 116.0ms에서 57.4ms로(2.02배), `plugin_startup.py check`가 141.9ms에서 84.2ms로(1.69배), `graph_sync.py --help`가 81.1ms에서 56.2ms로(1.44배) 줄었습니다.
+  - SSOT 검사(`tools/ssot_scan.py`): Python 검사에 필요한 AST 노드만 수집하는 `_survey_scan`과 JS/JSX 마스터 정규식 토크나이저를 적용하고, `scoped_files`가 경로 패턴을 먼저 걸러 불필요한 `stat` 호출을 줄였습니다. `ssot_scan.py check`가 1021.4ms에서 736.2ms로(1.39배), `maintenance.py check`가 1137.6ms에서 892.7ms로(1.27배) 줄었으며 전체 저장소 탐지 결과와 JS 토큰이 이전과 같습니다.
+  - 유출 검사(`tools/publish_guard.py`): `tree` 명령의 중복 `git rev-parse` 호출을 없애고, `scan`에서 ASCII 비공개 용어 사전 검사를 `bytes.lower()`로 수행하며 제너레이터 할당을 제거했습니다. `publish_guard.py tree`가 805.6ms에서 717.3ms로(1.12배) 줄었고 결과는 같습니다.
+  - Design 동기화 변경 목록(`tools/graph_sync.py`의 `selection_manifest`): 문자열 식별자 해시 입력을 직접 구성하고 컴포넌트 대상 목록을 재사용해 1,024개 컴포넌트 기준 변경 목록 단계가 30.4ms에서 20.4ms로(1.50배) 줄었습니다(`tests/benchmark_graph_sync.py`의 단계별 SHA-256 동일).
+  - 패널 빌드(`panel-ui/build.mjs`): 독립적인 JSON 읽기, JS/CSS esbuild 번들, 라이선스 파일 읽기를 병렬화해 232.4ms에서 216.6ms로(1.07배) 줄었으며 생성 파일 바이트는 같습니다.
+  - 검사: `tests/test_command_startup.py`에 `figma_control`·`figma_workspace`의 지연 로딩과 지연 속성 해석 검사를 추가했습니다.
+- 직접 패치했다면 확인할 점: `tools/figma_control.py`, `tools/figma_workspace.py`, `tools/local_endpoint.py`, `tools/ssot_scan.py`, `tools/publish_guard.py`, `tools/graph_sync.py`, `panel-ui/build.mjs`를 고쳤다면 충돌을 확인하세요. 설정 형식이나 CLI 계약 변경은 없습니다.
+
 ## 1.14.0 · 2026-12-16
 
 원본 저장소 운영 헌법을 추가하고, 시작 점검이 포크·사설 저장소의 릴리스를 원본 기준으로 차단하던 문제와 원본을 `origin`으로 둔 로컬 클론의 패치를 자동 갱신으로 덮어쓰던 문제를 고쳤습니다. Design 동기화가 소수 FLOAT 토큰을 Figma의 32비트 저장값과 다르게 보던 문제를 고치고, 변경 목록·유출 검사·SSOT 검사·방향 검토·명령 시작을 빠르게 했습니다.
