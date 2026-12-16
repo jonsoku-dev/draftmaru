@@ -8,7 +8,7 @@ import sys
 import design_directions as directions
 import local_endpoint
 import workflow
-from workflow import State, Event
+from workflow import State
 
 
 def _cause(exc):

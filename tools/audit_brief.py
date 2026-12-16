@@ -10,7 +10,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import sys
 
 MAX_REVIEW_BYTES = 1_000_000
 MAX_REVIEW_TEXT = 4000

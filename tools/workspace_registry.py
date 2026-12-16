@@ -38,21 +38,9 @@ def _empty_registry() -> dict[str, Any]:
 
 def _read_private_json(path: Path, *, limit: int = 262144) -> dict[str, Any] | None:
     try:
-        path = Path(path).expanduser().absolute()
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
-            return None
-        if os.name == 'posix':
-            st = path.stat()
-            if st.st_mode & 0o077 or st.st_uid != os.getuid():
-                return None
-        data = decode_json(path.read_bytes())
-        return data if isinstance(data, dict) else None
+        return private_io.read_private_json(path, limit=limit, decoder=decode_json)
     except (OSError, ValueError, UnicodeDecodeError):
         return None
-
-
-def _atomic_write_private(path: Path, data: dict[str, Any]) -> None:
-    private_io.atomic_write_json(path, data)
 
 
 def _read_registry(path: Path) -> dict[str, Any]:
@@ -166,7 +154,7 @@ def register_workspace(
                 last = next(i for i in reversed(range(1, len(rows))) if rows[i]['path'] != reg.get('default_workspace'))
                 rows.pop(last)
             reg['workspaces'] = rows
-            _atomic_write_private(path, reg)
+            private_io.atomic_write_json(path, reg)
         return True
     except Exception:
         return False
