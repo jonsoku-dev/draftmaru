@@ -4,6 +4,16 @@
 
 1.13.0부터 공개 저장소에는 1.13.0 커밋 하나만 있습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 이전 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.13.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 미발행
+
+과거 버그 회귀 검사와 시작 점검·유출 검사·작업 수명주기 불변조건 검사를 추가했습니다.
+
+- 영향 영역: 검사
+- 변경:
+  - 회귀 검사(`tests/test_past_bug_regressions.py`): 원본 로컬 클론의 상태를 읽지 못할 때(`local-state-unreadable`) 자동 갱신을 건너뛰고 `--strict-source`에서 차단하는 동작(1.14.0)과, `native_value_paths.build_graph`가 고정된 API 카탈로그·감사 자료를 한 번씩만 읽는 동작(1.9.1)을 고정했습니다.
+  - 불변조건 검사(`tests/test_startup_decision_properties.py`, `tests/test_publish_guard_prefilter_property.py`, `tests/test_operation_lifecycle_walks.py`): 고정 시드 무작위 입력으로 시작 점검의 `--strict-source` 단조성·상태-근거 매핑·`check`/`forbidden` 무쓰기·`ensure` 멱등성, `publish_guard.scan` 사전 필터의 무필터 동치성, `figma_control` 작업 수명주기의 종료 상태 불변성·영수증 일치·파일당 동시 활성 제한을 검증합니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.14.0 · 2026-12-16
 
 원본 저장소 운영 헌법을 추가하고, 시작 점검이 포크·사설 저장소의 릴리스를 원본 기준으로 차단하던 문제와 원본을 `origin`으로 둔 로컬 클론의 패치를 자동 갱신으로 덮어쓰던 문제를 고쳤습니다. Design 동기화가 소수 FLOAT 토큰을 Figma의 32비트 저장값과 다르게 보던 문제를 고치고, 변경 목록·유출 검사·SSOT 검사·방향 검토·명령 시작을 빠르게 했습니다.
