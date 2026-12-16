@@ -56,22 +56,6 @@ def default_config(schema: dict[str, Any] | None = None) -> dict[str, Any]:
     }
 
 
-def _read_private_json(path: Path, limit: int) -> dict[str, Any]:
-    path = Path(path).expanduser().absolute()
-    if os.name == 'posix':
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
-            raise ValueError('Metrics config must be a bounded regular file without symlinks')
-        stat = path.stat()
-        if stat.st_mode & 0o077 or stat.st_uid != os.getuid():
-            raise ValueError('Metrics config requires owner-only permissions (0600)')
-    elif path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
-        raise ValueError('Metrics config must be a bounded regular file without symlinks')
-    data = json.loads(path.read_bytes().decode('utf-8'))
-    if not isinstance(data, dict):
-        raise ValueError('Metrics config root must be a JSON object')
-    return data
-
-
 def validate_http_url(url: str, *, allow_insecure_http: bool = False) -> str:
     """Enforce https:// for remote targets while allowing localhost http://."""
     if not isinstance(url, str) or not url.strip():
@@ -270,7 +254,7 @@ def load_effective_config(
         if not path.exists() and not path.is_symlink():
             continue
         try:
-            raw = _read_private_json(path, limit)
+            raw = private_io.read_private_json(path, limit=limit, label='Metrics config')
             validated = validate_config(raw, schema=schema_doc, registry=registry)
             partial = _explicit_layer(raw, validated)
             effective = validate_config(merge_config(effective, partial), schema=schema_doc, registry=registry)

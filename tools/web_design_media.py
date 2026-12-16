@@ -24,7 +24,6 @@ FETCH_TIMEOUT_SEC = MEDIA_LIMITS['fetchTimeoutMs'] / 1000
 CAPTURE_INDEX_SCHEMA = 'draftmaru-pinned-media-v1'
 MAX_MEDIA_BYTES = 8_000_000
 MAX_VIDEO_BYTES = 100_000_000
-SVG_TAGS = {'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'defs', 'clipPath', 'linearGradient', 'radialGradient', 'stop'}
 SVG_ATTRS = {
     'svg': {'viewBox', 'width', 'height', 'xmlns', 'fill', 'stroke'},
     'g': {'fill', 'stroke', 'stroke-width', 'opacity', 'transform', 'fill-rule', 'clip-rule', 'clip-path'},
@@ -79,7 +78,7 @@ def normalize_svg(data):
         if tag in ('title', 'desc', 'metadata'):
             return None
         count += 1
-        if tag not in SVG_TAGS or count > MEDIA_LIMITS['maxSvgElements'] or (node.text and node.text.strip()):
+        if tag not in SVG_ATTRS or count > MEDIA_LIMITS['maxSvgElements'] or (node.text and node.text.strip()):
             raise ValueError('SVG contains unsupported content')
         attrs = {}
         if tag == 'defs' and parent_tag is not None and parent_tag != 'svg':

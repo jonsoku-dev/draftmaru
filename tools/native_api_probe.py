@@ -5,13 +5,13 @@ import hashlib
 from collections import deque
 from datetime import datetime, timezone
 import json
-import os
 import re
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import private_io
 import schema_ids
 from figma_api_inventory import MemberIndex, load as load_catalog
 import api_priority
@@ -552,19 +552,6 @@ def _read_json(path, limit):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
-def _write_private_new(path, content):
-    path = Path(path).expanduser().absolute()
-    if (any(parent.is_symlink() for parent in [path, *path.parents])
-            or not path.parent.is_dir()):
-        raise ValueError('Output parent must exist and must not contain symlinks.')
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
-    with os.fdopen(fd, 'wb') as stream:
-        os.fchmod(stream.fileno(), 0o600)
-        stream.write(content.encode('utf-8'))
-        stream.flush()
-        os.fsync(stream.fileno())
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -592,7 +579,7 @@ def main(argv=None):
         encoded = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + '\n'
         if args.out:
             target = Path(args.out).expanduser().absolute()
-            _write_private_new(target, encoded)
+            private_io.write_private_new(target, encoded)
             print(json.dumps({'api_probe_selection': str(args.out), 'targets': len(plan['targets']),
                               'planned_getters': plan['budget']['planned_getters'],
                               'candidate_offset': plan['candidateOffset'],

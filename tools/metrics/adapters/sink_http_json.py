@@ -1,15 +1,10 @@
 """Generic HTTP/HTTPS JSON push sink adapter with declarative payload mapping."""
 from __future__ import annotations
 
-import json
 import re
-import time
 from typing import Any
-import urllib.error
-import urllib.request
 
-import runtime_limits
-
+from . import post_json_sink
 from ..config import validate_http_url
 from ..ports import PushSinkAdapter
 from ..registry import load_schema
@@ -131,55 +126,13 @@ class HttpJsonSinkAdapter(PushSinkAdapter):
         return body
 
     def send(self, items: list[dict[str, Any]], snapshot: MetricSnapshot | None = None) -> SendResult:
-        started = time.monotonic()
-        try:
-            headers = self.secret_resolver.resolve_headers(self.sink_config.get('headers'))
-        except ValueError as exc:
-            return SendResult(
-                ok=False,
-                sent_count=0,
-                error=redact_value(exc),
-                latency_ms=(time.monotonic() - started) * 1000,
-                retryable=False,
-            )
-        headers.setdefault('Content-Type', 'application/json')
-        body = json.dumps(self.build_payload(items, snapshot), ensure_ascii=True, allow_nan=False).encode('utf-8')
-        request = urllib.request.Request(
-            self.sink_config['url'],
-            data=body,
-            headers=headers,
+        return post_json_sink(
+            self,
+            self.build_payload(items, snapshot),
+            len(items),
             method=self.sink_config.get('method', 'POST'),
+            default_timeout=DEFAULT_TIMEOUT_SEC,
         )
-        timeout = float(self.sink_config.get('timeout_sec', DEFAULT_TIMEOUT_SEC))
-        try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                status = int(getattr(response, 'status', 200))
-                response.read(runtime_limits.NETWORK['maxErrorResponseBytes'])
-                return SendResult(
-                    ok=200 <= status < 300,
-                    sent_count=len(items),
-                    status_code=status,
-                    error=None if 200 <= status < 300 else f'HTTP {status}',
-                    latency_ms=(time.monotonic() - started) * 1000,
-                    retryable=status >= 500 or status == 429,
-                )
-        except urllib.error.HTTPError as exc:
-            return SendResult(
-                ok=False,
-                sent_count=0,
-                status_code=int(exc.code),
-                error=f'HTTP {exc.code}',
-                latency_ms=(time.monotonic() - started) * 1000,
-                retryable=exc.code >= 500 or exc.code == 429,
-            )
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            return SendResult(
-                ok=False,
-                sent_count=0,
-                error=redact_value(exc),
-                latency_ms=(time.monotonic() - started) * 1000,
-                retryable=True,
-            )
 
     def healthcheck(self) -> dict[str, Any]:
         return {
