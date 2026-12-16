@@ -6,7 +6,7 @@ const vm = require('node:vm');
 vm.runInThisContext(execFileSync('python3.13', ['-B', '-c',
   'import json,sys; sys.path.insert(0, sys.argv[1]); import graph_sync; sys.stdout.write("var GRAPH_SYNC_SCHEMA = "+json.dumps(graph_sync.SCHEMA)+";")',
   path.join(__dirname, '../tools')], {encoding: 'utf8'}));
-const {graphTokenSync} = require('../figma-bridge/graph_token_sync.js');
+const {graphTokenSync, graphSyncEqual} = require('../figma-bridge/graph_token_sync.js');
 
 function world() {
   const state = {writes: 0, marker: '', exports: 0, fonts: []};
@@ -649,4 +649,26 @@ test('failed style initialization removes the unassigned partial copy', async ()
     error.readback.status === 'rolled-back' && error.rollback_conflicts.length === 0);
   assert.equal(w.styles.size, 1);
   assert.equal(w.main.children[0].textStyleId, 'source-style');
+});
+
+test('a fractional FLOAT root applies and verifies when Figma stores it at 32-bit precision', async () => {
+  const w = world();
+  for (const v of w.values.values()) {
+    const set = v.setValueForMode;
+    v.setValueForMode = function(mode, next) {set.call(this, mode, typeof next === 'number' ? Math.fround(next) : next);};
+  }
+  w.plan.tokens = [{...w.plan.tokens[0], value: 12.1}];
+  w.plan.components[0].properties = {fontSize: 'b/type/button'};
+  const read = await graphTokenSync(w.figma, w.plan, 'apply');
+  assert.equal(read.tokens[0].resolved, Math.fround(12.1));
+  assert.equal(read.components[1].consumers[0].value, Math.fround(12.1));
+});
+
+test('float32 equality never merges different numbers or non-numbers', () => {
+  assert.equal(graphSyncEqual(12.1, Math.fround(12.1)), true);
+  assert.equal(graphSyncEqual(12.1, 12.2), false);
+  assert.equal(graphSyncEqual(1, true), false);
+  assert.equal(graphSyncEqual('12.1', 12.1), false);
+  assert.equal(graphSyncEqual(NaN, NaN), false);
+  assert.equal(graphSyncEqual(1e39, 2e39), false);
 });
