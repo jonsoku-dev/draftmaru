@@ -21,12 +21,10 @@ class CommandStartupTests(unittest.TestCase):
             "'metrics' in sys.modules, "
             "'plugin_panel' in sys.modules, "
             "'http.client' in sys.modules, "
-            "'plugin_startup' in sys.modules, "
-            "'LOADED_IMPLEMENTATION' in vars(figma_control), "
-            "'LOADED_NATIVE_IMPLEMENTATION' in vars(figma_control))"
+            "'plugin_startup' in sys.modules)"
         )
         result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
-        self.assertEqual(result.stdout.split(), ['False'] * 6)
+        self.assertEqual(result.stdout.split(), ['False'] * 4)
 
     def test_control_lazy_attributes_resolve_and_cache(self):
         sys.path.insert(0, str(ROOT / 'tools'))

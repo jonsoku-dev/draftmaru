@@ -82,6 +82,28 @@ def _metrics_implementation_bytes():
     return b'\0'.join(chunks)
 
 
+def _compute_loaded_implementation():
+    return hashlib.sha256(
+        Path(__file__).read_bytes()
+        + b'\0' + Path(workspace.__file__).read_bytes()
+        + b'\0' + Path(detail_projection.__file__).read_bytes()
+        + b'\0' + Path(relay_view.__file__).read_bytes()
+        + b'\0' + Path(change_journal.__file__).read_bytes()
+        + b'\0' + PROFILE_POLICY_PATH.read_bytes()
+        + b'\0' + Path(relay_limits.__file__).read_bytes()
+        + b'\0' + (relay_limits.ROOT / relay_limits.LIMITS_FILE).read_bytes()
+        + b'\0' + Path(workspace_registry.__file__).read_bytes()
+        + b'\0' + Path(local_endpoint.__file__).read_bytes()
+        + b'\0' + (Path(__file__).resolve().parent / 'plugin_startup.py').read_bytes()
+        + b'\0' + Path(private_io.__file__).read_bytes()
+        + b'\0' + Path(schema_ids.__file__).read_bytes()
+        + b'\0' + schema_ids.REGISTRY_PATH.read_bytes()
+        + b'\0' + Path(runtime_limits.__file__).read_bytes()
+        + b'\0' + runtime_limits.LIMITS_PATH.read_bytes()
+        + b'\0' + _metrics_implementation_bytes()
+    ).hexdigest()
+
+
 def _loaded_native_implementation():
     value = globals().get('LOADED_NATIVE_IMPLEMENTATION')
     if value is None:
@@ -93,27 +115,14 @@ def _loaded_native_implementation():
 def _loaded_implementation():
     value = globals().get('LOADED_IMPLEMENTATION')
     if value is None:
-        value = hashlib.sha256(
-            Path(__file__).read_bytes()
-            + b'\0' + Path(workspace.__file__).read_bytes()
-            + b'\0' + Path(detail_projection.__file__).read_bytes()
-            + b'\0' + Path(relay_view.__file__).read_bytes()
-            + b'\0' + Path(change_journal.__file__).read_bytes()
-            + b'\0' + PROFILE_POLICY_PATH.read_bytes()
-            + b'\0' + Path(relay_limits.__file__).read_bytes()
-            + b'\0' + (relay_limits.ROOT / relay_limits.LIMITS_FILE).read_bytes()
-            + b'\0' + Path(workspace_registry.__file__).read_bytes()
-            + b'\0' + Path(local_endpoint.__file__).read_bytes()
-            + b'\0' + (Path(__file__).resolve().parent / 'plugin_startup.py').read_bytes()
-            + b'\0' + Path(private_io.__file__).read_bytes()
-            + b'\0' + Path(schema_ids.__file__).read_bytes()
-            + b'\0' + schema_ids.REGISTRY_PATH.read_bytes()
-            + b'\0' + Path(runtime_limits.__file__).read_bytes()
-            + b'\0' + runtime_limits.LIMITS_PATH.read_bytes()
-            + b'\0' + _metrics_implementation_bytes()
-        ).hexdigest()
+        value = _compute_loaded_implementation()
         globals()['LOADED_IMPLEMENTATION'] = value
     return value
+
+
+if __name__ != '__main__':
+    LOADED_NATIVE_IMPLEMENTATION = workspace.trusted_sources()
+    LOADED_IMPLEMENTATION = _compute_loaded_implementation()
 
 
 def _http_exception():
