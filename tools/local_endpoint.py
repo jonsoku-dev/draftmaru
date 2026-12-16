@@ -16,7 +16,6 @@ import re
 from socketserver import TCPServer
 from typing import NamedTuple
 
-import private_io
 import relay_limits
 import runtime_limits
 
@@ -88,6 +87,7 @@ def origin_pattern(suffix: str = '') -> re.Pattern[str]:
 
 def read_endpoint(root, *, limit: int = 4096) -> tuple[int, str] | None:
     """Fail-open read of ``control.json`` → ``(port, token)``; never writes."""
+    import private_io
     try:
         data = private_io.read_private_json(Path(root) / 'control.json', limit=limit)
     except (OSError, ValueError, UnicodeDecodeError):
