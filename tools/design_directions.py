@@ -388,11 +388,6 @@ def review_packet_sha256(data):
     return digest({key: data.get(key) for key in keys})
 
 
-def _requests_figma(text):
-    from review_destination import resolve
-    return resolve(text) == 'figma'
-
-
 def _figma_scope(data):
     declared = data.get('review_destination')
     if declared not in ('local', 'figma'):

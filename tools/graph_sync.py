@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from conditional_publish import PublishConflict, publish, read_file, root_directory
 from plugin_panel import render_panel
 from specification_contract import spec_label_prelude
-from graph_design_system import load_graph, resolve_design_system, emit_web_module, read_web_module, recover_web_module, update_graph_values, _atomic_write, _encode, _validate_value, _validate_property, SUPPORTED_PROPERTY_TYPES
+from graph_design_system import load_graph, resolve_design_system, emit_web_module, read_web_module, recover_web_module, update_graph_values, _atomic_write, _encode, _number, _validate_value, _validate_property, SUPPORTED_PROPERTY_TYPES
 import runtime_limits
 
 SCHEMA = 'figma-flow-graph-token-sync-v1'
@@ -295,7 +295,17 @@ def same_value(first, second):
         except ValueError:
             return False
         return all(math.isclose(first[channel], second[channel], rel_tol=0, abs_tol=1e-6) for channel in 'rgb')
-    return first == second
+    if first == second:
+        return True
+    # Figma keeps numbers at 32-bit precision, so 12.1 reads back as 12.100000381469727.
+    return _number(first) and _number(second) and _float32(first) == _float32(second)
+
+
+def _float32(value):
+    try:
+        return struct.unpack('f', struct.pack('f', value))[0]
+    except OverflowError:
+        return value
 
 
 def unique(items, key, label):
@@ -1209,11 +1219,31 @@ def combine_web_proofs(graph, proof_paths):
     return result
 
 
+def _flat_identity(*pairs):
+    """SHA-256 of `_encode(dict(pairs))`, built directly when every value is a string."""
+    if all(isinstance(value, str) for _, value in pairs):
+        body = ',\n'.join(f'  "{key}": {_json_string(value)}' for key, value in pairs)
+        raw = ('{\n' + body + '\n}\n').encode('utf-8')
+    else:
+        raw = _encode(dict(pairs))
+    return hashlib.sha256(raw).hexdigest()
+
+
+_json_string = json.encoder.encode_basestring
+
+
 def selection_manifest(plan):
     """Host-owned identities and indivisible root/consumer closure for the exact plan."""
-    def identity(value):
-        return hashlib.sha256(_encode(value)).hexdigest()
-    display_value = json.JSONEncoder(ensure_ascii=False).encode
+    identity = _flat_identity
+    encode, shown = json.JSONEncoder(ensure_ascii=False).encode, {}
+
+    def display_value(value):
+        if isinstance(value, (dict, list)) or value == 0:  # 0.0 == -0.0 but they print differently
+            return encode(value)
+        key = (type(value), value)
+        if key not in shown:
+            shown[key] = encode(value)
+        return shown[key]
     roots = {}
     for token in plan['tokens']:
         root = token.get('root_variable_id') or token.get('root_variable_name')
@@ -1237,20 +1267,20 @@ def selection_manifest(plan):
     changes = []
     for root, tokens, keys, consumers in groups:
         token = tokens[0]
-        common = {'group': identity({'root': root}), 'token_keys': keys, 'root': root,
+        common = {'group': identity(('root', root)), 'token_keys': keys, 'root': root,
                   'before': display_value(token.get('before')),
                   'after': display_value(token['value'])}
         root_token = next((item for item in tokens if item.get('variable_id') == root), token)
         targets = []
-        changes.append({**common, 'identity': identity({'kind': 'token', 'root': root}),
+        changes.append({**common, 'identity': identity(('kind', 'token'), ('root', root)),
                         'kind': 'token', 'name': root_token.get('variable_name', root), 'targets': targets})
         for component, field in consumers:
             name = component['id'] + '.' + field
             targets.append(name)
-            changes.append({**common, 'identity': identity({'kind': 'component_field', 'component': component['id'], 'field': field}),
+            changes.append({**common, 'identity': identity(('kind', 'component_field'), ('component', component['id']), ('field', field)),
                             'kind': 'component_field', 'component_id': component['id'], 'field': field,
                             'name': name, 'targets': component['main_keys'] + component['instance_keys']})
-    return {'schema': schema_ids.ID['selectionV2'], 'plan_sha256': identity(plan), 'changes': changes}
+    return {'schema': schema_ids.ID['selectionV2'], 'plan_sha256': hashlib.sha256(_encode(plan)).hexdigest(), 'changes': changes}
 
 
 def graph_panel(mode, scope, plan=None, session=None):
