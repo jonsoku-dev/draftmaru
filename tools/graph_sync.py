@@ -303,7 +303,7 @@ def same_value(first, second):
 
 def _float32(value):
     try:
-        return struct.unpack('f', struct.pack('f', value))[0]
+        return struct.unpack('<f', struct.pack('<f', value))[0]
     except OverflowError:
         return value
 
