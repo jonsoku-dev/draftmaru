@@ -273,7 +273,6 @@ class ResolveInvariants(GeneratedCases):
         with self.assertRaises((ValueError, RecursionError)):
             resolve_design_system({'design_system': {'version': 1, 'tokens': ring, 'components': {}}})
 
-    @unittest.expectedFailure
     def test_counterexample_deep_alias_chain_resolves_only_in_one_order(self):
         """G2 does not hold for long chains: resolution recurses once per alias hop.
 
@@ -542,7 +541,6 @@ class GraphFileInvariants(GeneratedCases):
             with self.subTest(seed=seed):
                 check(*design_case(seed), seed)
 
-    @unittest.expectedFailure
     def test_counterexample_same_colour_spelled_two_ways_is_a_conflict(self):
         """Hidden rule: two updates for one root conflict only when the sync sees different values.
 
@@ -855,7 +853,6 @@ class WebProjectionInvariants(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 resolve_design_system(base('Inter', bad))
 
-    @unittest.expectedFailure
     def test_counterexample_open_bracket_in_font_family_swallows_later_rules(self):
         """G15 fails for font families with an unmatched `(` or `[`.
 
@@ -926,7 +923,6 @@ class WebModuleInNode(NodeHarness):
         results, exported = self.exports([graph])
         self.assertNotEqual(exported[0]['tokens'], results[0]['tokens'])
 
-    @unittest.expectedFailure
     def test_counterexample_token_or_component_named_proto_vanishes_from_the_module(self):
         """G17 fails for the name `__proto__`.
 
@@ -1149,7 +1145,6 @@ class EqualityTwins(NodeHarness):
         self.assertTrue(any(model_equal(a, b) and 5e-7 < gap(a, b) for a in colours for b in colours))
         self.assertTrue(any(not model_equal(a, b) and gap(a, b) < 2e-6 for a in colours for b in colours))
 
-    @unittest.expectedFailure
     def test_counterexample_integer_beyond_32_bit_range_crashes_the_comparison(self):
         """G18 fails for integers of 2**128 and above.
 
@@ -1299,7 +1294,6 @@ class PairedFiles(GeneratedCases):
         self.for_each_case(check)
         self.assertGreater(min(seen.values()), 60)
 
-    @unittest.expectedFailure
     def test_counterexample_status_calls_an_untouched_figma_file_drifted(self):
         """G20 fails for the values Figma actually returns.
 
@@ -1360,7 +1354,6 @@ class PairedFiles(GeneratedCases):
         graph, native, _, _ = design_case(0)
         self.assertEqual(json.loads(self.status(self.pair(graph, native)[0])[1])['graph_matches_pairing'], True)
 
-    @unittest.expectedFailure
     def test_counterexample_huge_integer_in_the_graph_is_a_crash_not_a_refusal(self):
         """G21 fails when the wrong value is a huge integer.
 
@@ -1375,7 +1368,6 @@ class PairedFiles(GeneratedCases):
         path.write_bytes(_encode(graph))
         self.assertEqual(self.status(folder)[0], 2)
 
-    @unittest.expectedFailure
     def test_counterexample_malformed_readback_is_a_crash_not_a_refusal(self):
         """The same contract for the readback file: G8 shows a wrong value or a missing row is
         refused, but a wrong shape is not.
@@ -1503,7 +1495,6 @@ class ComponentFieldTwins(NodeHarness):
         self.assertGreater(accepted, 100)
         self.assertEqual({case[3] for case in cases}, {None, *FAULTS})
 
-    @unittest.expectedFailure
     def test_counterexample_long_emoji_label_is_accepted_by_python_and_refused_by_the_plugin(self):
         """G22 fails for TEXT between the two ways of counting 2000.
 

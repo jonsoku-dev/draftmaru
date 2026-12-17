@@ -18,7 +18,12 @@ import tempfile
 from urllib.parse import urlsplit
 
 from conditional_publish import PublishConflict, publish, read_file, root_directory
-from graph_design_system import load_graph, resolve_design_system, emit_web_module, read_web_module, recover_web_module, update_graph_values, _atomic_write, _encode, _number, _validate_value, _validate_property, SUPPORTED_PROPERTY_TYPES
+from graph_design_system import (
+    load_graph, resolve_design_system, emit_web_module, read_web_module,
+    recover_web_module, update_graph_values, _atomic_write, _encode,
+    _float32, _number, _utf16_len, _validate_value, _validate_property,
+    same_value, SUPPORTED_PROPERTY_TYPES,
+)
 import runtime_limits
 
 SCHEMA = 'figma-flow-graph-token-sync-v1'
@@ -133,12 +138,12 @@ def _validate_component_field_value(field_type, value, field, allowed_swap_ids=N
     if field_type == 'BOOLEAN':
         valid = isinstance(value, bool)
     elif field_type == 'FLOAT':
-        valid = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        valid = _number(value)
     elif field_type == 'STRING':
         valid = isinstance(value, str) and bool(value.strip()) and all(ord(c) >= 32 for c in value)
     elif field_type == 'TEXT':
         valid = (isinstance(value, str) and bool(value.strip())
-                 and len(value) <= runtime_limits.LIMITS['componentFields']['maxTextLength']
+                 and _utf16_len(value) <= runtime_limits.LIMITS['componentFields']['maxTextLength']
                  and all(ord(c) >= 32 for c in value) and not _SECRET_FIELD_RE.search(value))
     elif field_type == 'INSTANCE_SWAP':
         valid = (isinstance(value, str) and value == value.strip() and bool(value) and len(value) <= 200 and
@@ -283,30 +288,9 @@ def save(path, value):
     _atomic_write(path, _encode(value))
 
 
-def same_value(first, second):
-    if isinstance(first, bool) != isinstance(second, bool):
-        return False
-    if isinstance(first, dict) and isinstance(second, dict) and set('rgb') <= set(first) and set('rgb') <= set(second):
-        try:
-            _validate_value('COLOR', first, 'comparison')
-            _validate_value('COLOR', second, 'comparison')
-        except ValueError:
-            return False
-        return all(math.isclose(first[channel], second[channel], rel_tol=0, abs_tol=1e-6) for channel in 'rgb')
-    if first == second:
-        return True
-    # Figma keeps numbers at 32-bit precision, so 12.1 reads back as 12.100000381469727.
-    return _number(first) and _number(second) and _float32(first) == _float32(second)
-
-
-def _float32(value):
-    try:
-        return struct.unpack('<f', struct.pack('<f', value))[0]
-    except OverflowError:
-        return value
-
-
 def unique(items, key, label):
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        raise ValueError(f'invalid native {label} list')
     matches = [item for item in items if item.get('id') == key or item.get('semanticKey') == key]
     if len(matches) != 1:
         raise ValueError(f'missing or ambiguous {label}: {key}')
@@ -326,6 +310,8 @@ _TEXT_FIELDS = {'fontFamily', 'fontSize', 'color', 'characters'}
 
 class _NativeNodes:
     def __init__(self, nodes):
+        if not isinstance(nodes, list) or any(not isinstance(node, dict) for node in nodes):
+            raise ValueError('invalid native nodes list')
         self.rows = nodes
         self.matches = {}
         for node in nodes:
@@ -440,19 +426,27 @@ def consumer_targets(node, descendants, field):
 
 def native_property(node, field):
     """Read one supported canonical property, rejecting lossy native projections."""
+    if not isinstance(node, dict):
+        raise ValueError('invalid native node')
     if field not in SUPPORTED_PROPERTY_TYPES:
         raise ValueError(f'unsupported native component property: {field}')
+    if 'boundVariables' in node and not isinstance(node['boundVariables'], dict):
+        raise ValueError(f'invalid native boundVariables: {node.get("id")}')
     bound = node.get('boundVariables', {})
     if field in {'backgroundColor', 'color', 'borderColor'}:
         paint_field = 'strokes' if field == 'borderColor' else 'fills'
         if node.get('strokeStyleId' if field == 'borderColor' else 'fillStyleId'):
             raise ValueError(f'style-backed native paint is unsupported: {node["id"]}.{field}')
         paints = node.get(paint_field)
-        if not isinstance(paints, list) or len(paints) != 1 or paints[0].get('type') != 'SOLID' or paints[0].get('visible') is False or paints[0].get('opacity', 1) != 1:
+        if (not isinstance(paints, list) or len(paints) != 1 or not isinstance(paints[0], dict)
+                or paints[0].get('type') != 'SOLID' or paints[0].get('visible') is False
+                or paints[0].get('opacity', 1) != 1 or not isinstance(paints[0].get('color'), dict)):
             raise ValueError(f'unsupported or mixed native paint: {node["id"]}.{field}')
         paint = paints[0]
         value = {**paint['color'], 'a': 1}
-        binding = paint.get('boundVariables', {}).get('color', bound.get(paint_field))
+        if 'boundVariables' in paint and paint['boundVariables'] is not None and not isinstance(paint['boundVariables'], dict):
+            raise ValueError(f'invalid native paint boundVariables: {node["id"]}.{field}')
+        binding = (paint.get('boundVariables') or {}).get('color', bound.get(paint_field))
     elif field == 'borderRadius':
         corners = ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius']
         values = [node.get(corner, node.get('cornerRadius')) for corner in corners]
@@ -464,10 +458,14 @@ def native_property(node, field):
             raise ValueError(f'mixed native corner bindings: {node["id"]}')
         binding = bindings[0]
     elif field == 'instanceSwap':
+        if 'componentProperties' in node and node['componentProperties'] is not None and not isinstance(node['componentProperties'], dict):
+            raise ValueError(f'invalid native componentProperties: {node["id"]}')
         swap_props = [prop for prop in (node.get('componentProperties') or {}).values()
                       if isinstance(prop, dict) and prop.get('type') == 'INSTANCE_SWAP']
         if len(swap_props) == 1:
             value = swap_props[0].get('value')
+            if 'boundVariables' in swap_props[0] and swap_props[0]['boundVariables'] is not None and not isinstance(swap_props[0]['boundVariables'], dict):
+                raise ValueError(f'invalid native swap boundVariables: {node["id"]}')
             binding = (swap_props[0].get('boundVariables') or {}).get('value')
         elif len(swap_props) > 1:
             raise ValueError(f'ambiguous native instanceSwap properties: {node["id"]}')
@@ -483,7 +481,16 @@ def native_property(node, field):
         native_field = _NATIVE_FIELDS.get(field, field)
         if field in {'width', 'height'} and node.get('layoutSizingHorizontal' if field == 'width' else 'layoutSizingVertical') != 'FIXED':
             raise ValueError(f'native {field} requires fixed layout sizing')
-        value = node.get('nativeFontFamily', node.get('fontName', {}).get('family')) if field == 'fontFamily' else node.get(native_field)
+        if field == 'fontFamily':
+            if 'nativeFontFamily' in node:
+                value = node.get('nativeFontFamily')
+            else:
+                font_name = node.get('fontName')
+                if font_name is not None and not isinstance(font_name, dict):
+                    raise ValueError(f'invalid native fontName: {node.get("id")}')
+                value = (font_name or {}).get('family')
+        else:
+            value = node.get(native_field)
         binding = bound.get(native_field)
     if isinstance(binding, list):
         if not binding or any(item != binding[0] for item in binding):
@@ -785,13 +792,27 @@ def reject_shared_consumers(baseline, plan, actual):
             identity = value['id']
         return None
     for node in baseline['nodes']:
+        if not isinstance(node, dict):
+            raise ValueError('invalid native node')
         if 'boundVariables' not in node and 'fills' not in node and 'strokes' not in node:
             continue
+        if 'boundVariables' in node and not isinstance(node['boundVariables'], dict):
+            raise ValueError('invalid native boundVariables')
         bindings_by_field = list(node.get('boundVariables', {}).items())
         for paint_field in ('fills', 'strokes'):
-            for paint in node.get(paint_field, []):
-                if paint.get('boundVariables', {}).get('color'):
-                    bindings_by_field.append((paint_field, paint['boundVariables']['color']))
+            paints = node.get(paint_field, [])
+            if paints is None:
+                paints = []
+            if not isinstance(paints, list):
+                raise ValueError('invalid native paints')
+            for paint in paints:
+                if not isinstance(paint, dict):
+                    raise ValueError('invalid native paint')
+                paint_bound = paint.get('boundVariables')
+                if paint_bound is not None and not isinstance(paint_bound, dict):
+                    raise ValueError('invalid native boundVariables')
+                if isinstance(paint_bound, dict) and paint_bound.get('color'):
+                    bindings_by_field.append((paint_field, paint_bound['color']))
         if not bindings_by_field:
             continue
         fill = 'color' if node['type'] == 'TEXT' else 'backgroundColor'
@@ -803,11 +824,18 @@ def reject_shared_consumers(baseline, plan, actual):
 
 
 def normalize(data, plan, *, _nodes=None):
+    if not isinstance(data, dict):
+        raise ValueError('invalid native readback')
     if data.get('schema') == schema_ids.ID['graphTokenReadback']:
         return data
-    nodes = _nodes or _NativeNodes(data['nodes'])
-    variables = {v['id']: v for v in data['variables']}
-    collection = unique(data['collections'], plan['collection_id'], 'collection')
+    nodes = _nodes or _NativeNodes(data.get('nodes'))
+    raw_variables = data.get('variables')
+    if not isinstance(raw_variables, list) or any(not isinstance(v, dict) or not isinstance(v.get('id'), str) for v in raw_variables):
+        raise ValueError('invalid native variables list')
+    variables = {v['id']: v for v in raw_variables}
+    collection = unique(data.get('collections'), plan['collection_id'], 'collection')
+    if not isinstance(collection.get('modes'), list) or not isinstance(collection.get('defaultModeId'), str):
+        raise ValueError('invalid native collection')
     mode = collection['defaultModeId']
     result = {'file_key': data.get('fileKey'), 'page_id': data.get('pageId'),
               'collection_id': collection['id'], 'tokens': [], 'components': []}
@@ -818,7 +846,10 @@ def normalize(data, plan, *, _nodes=None):
             if current['id'] in chain:
                 raise ValueError('native alias cycle')
             chain.append(current['id'])
-            value = current['valuesByMode'][mode]
+            values_by_mode = current.get('valuesByMode')
+            if not isinstance(values_by_mode, dict):
+                raise ValueError('invalid native variable valuesByMode')
+            value = values_by_mode[mode]
             if not isinstance(value, dict) or value.get('type') != 'VARIABLE_ALIAS':
                 break
             current = variables[value['id']]
@@ -842,15 +873,20 @@ def normalize(data, plan, *, _nodes=None):
 
 
 def verify_readback(plan, data, expected=None, identities=None, allow_node_edits=False):
+    if not isinstance(data, dict):
+        raise ValueError('invalid native readback')
     if 'status' in data or data.get('migration_pending'):
         raise ValueError('native readback reports failed or pending migration')
     for field in ('file_key', 'page_id', 'collection_id'):
         if data.get(field) != plan[field]:
             raise ValueError(f'wrong native {field}')
-    if len(data.get('tokens', [])) != len(plan['tokens']):
+    token_rows = data.get('tokens', [])
+    if not isinstance(token_rows, list) or any(not isinstance(row, dict) for row in token_rows):
+        raise ValueError('invalid native tokens list')
+    if len(token_rows) != len(plan['tokens']):
         raise ValueError('native token coverage mismatch')
     by_key = {}
-    for row in data.get('tokens', []):
+    for row in token_rows:
         if isinstance(row.get('key'), str):
             _record_unique(by_key, row['key'], row)
     observed, root_values, tokens = {}, {}, {}
@@ -870,8 +906,11 @@ def verify_readback(plan, data, expected=None, identities=None, allow_node_edits
         observed[token['key']] = actual['resolved']
         if expected is not None and not same_value(actual['resolved'], expected[token['key']]):
             raise ValueError(f'native value mismatch: {token["key"]}')
+    component_rows = data.get('components', [])
+    if not isinstance(component_rows, list) or any(not isinstance(row, dict) for row in component_rows):
+        raise ValueError('invalid native components list')
     by_node = {}
-    for row in data.get('components', []):
+    for row in component_rows:
         if isinstance(row.get('id'), str) and isinstance(row.get('node_id'), str):
             _record_unique(by_node, (row['id'], row['node_id']), row)
     expected_nodes = set()
@@ -889,8 +928,11 @@ def verify_readback(plan, data, expected=None, identities=None, allow_node_edits
             is_main = key in component['main_keys']
             if actual.get('type') != ('COMPONENT' if is_main else 'INSTANCE') or actual.get('main_component_id') not in component['main_keys']:
                 raise ValueError('native main/instance identity mismatch')
+            consumers_list = actual.get('consumers', [])
+            if not isinstance(consumers_list, list) or any(not isinstance(consumer, dict) for consumer in consumers_list):
+                raise ValueError('invalid native consumers list')
             by_field = defaultdict(list)
-            for consumer in actual.get('consumers', []):
+            for consumer in consumers_list:
                 if isinstance(consumer.get('field'), str):
                     by_field[consumer['field']].append(consumer)
             for field, token_key in component['properties'].items():
@@ -1405,6 +1447,8 @@ def export_bundle(graph_path, out, web_module, baseline=None, pairing=None, plug
 
 def import_values(graph_path, pairing, readback, web_module, out, apply=False, node_edit_scope=None, *,
                   expected_graph_sha256=None, expected_web_sha256=None):
+    if not isinstance(readback, dict):
+        raise ValueError('invalid native readback')
     if readback.get('partial_apply'):
         raise ValueError('partial apply is not native edit intent; export again with its full readback')
     if Path(graph_path).resolve() == Path(web_module).resolve():
@@ -1801,10 +1845,13 @@ def main(argv=None):
                 result['graph_matches_pairing'] = graph.source_sha256 == pairing['graph_sha256']
                 if args.readback:
                     observed, _ = verify_readback(pairing['plan'], normalize(read(args.readback), pairing['plan']), identities=pairing['consumer_ids'])
-                    result['native_matches_graph'] = observed == resolved['tokens']
+                    result['native_matches_graph'] = (
+                        set(observed) == set(resolved['tokens'])
+                        and all(same_value(observed[k], resolved['tokens'][k]) for k in resolved['tokens'])
+                    )
         print(json.dumps(result, ensure_ascii=False))
         return 0
-    except (ValueError, KeyError, OSError, RuntimeError, TypeError) as error:
+    except (ValueError, KeyError, OSError, RuntimeError, TypeError, OverflowError) as error:
         print(f'graph_sync: {error}', file=sys.stderr)
         return 2
 
