@@ -1,5 +1,6 @@
-const test = require('node:test');
+const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -11,8 +12,16 @@ const CHROMIUM_PIPE_URL = pathToFileURL(path.join(ROOT, 'tools/chromium_pipe.mjs
 
 const FAKE_CHROME_SCRIPT = `
 import fs from 'node:fs';
+import net from 'node:net';
 
-const configPath = process.argv[2];
+if (process.env.FAKE_CHROME_NOOP === '1') {
+  process.exit(0);
+}
+
+const configPath = process.env.FAKE_CHROME_CONFIG;
+if (!configPath) {
+  throw Error('FAKE_CHROME_CONFIG is required');
+}
 const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 const counterPath = config.counterPath;
 const logPath = config.logPath;
@@ -43,10 +52,16 @@ if (config.stderrLines && config.stderrLines[attempt - 1]) {
 }
 
 const mode = (config.modes && config.modes[attempt - 1]) || config.defaultMode || 'ok';
-const input = fs.createReadStream(null, { fd: 3, encoding: 'utf8' });
-const output = fs.createWriteStream(null, { fd: 4 });
+// Use non-blocking pipe sockets rather than fs.createReadStream(fd: 3), whose blocking
+// libuv threadpool read keeps process.exit(0) wedged until parent SIGTERM on macOS.
+const input = new net.Socket({ fd: 3, readable: true, writable: false });
+const output = new net.Socket({ fd: 4, readable: false, writable: true });
+input.setEncoding('utf8');
 input.on('error', () => {});
 output.on('error', () => {});
+
+// Keep process alive when hanging so parent timeout / kill paths are exercised.
+const keepAlive = setInterval(() => {}, 60000);
 
 let buf = '';
 let seenSessionCommand = false;
@@ -87,15 +102,16 @@ input.on('data', chunk => {
     } else if (method === 'Runtime.evaluate') {
       respond(id, { result: { type: 'string', value: 'ok-' + attempt } });
     } else if (method === 'Browser.close') {
-      output.end(JSON.stringify({ id, result: {} }) + '\\0', () => process.exit(0));
+      output.end(JSON.stringify({ id, result: {} }) + '\\0', () => {
+        clearInterval(keepAlive);
+        process.exit(0);
+      });
     } else {
       respond(id, {});
     }
   }
 });
 
-// Keep process alive when hanging so parent timeout / kill paths are exercised.
-const keepAlive = setInterval(() => {}, 60000);
 input.on('end', () => {
   if (mode === 'ok') {
     clearInterval(keepAlive);
@@ -104,27 +120,51 @@ input.on('end', () => {
 });
 `;
 
+// Reuse one warmed wrapper executable across tests so macOS syspolicyd only scans the
+// freshly written script once instead of stalling the first attempt of each test.
+let sharedHarness = null;
+
+before(async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'fake-chrome-harness-'));
+  const scriptPath = path.join(dir, 'fake-chrome.mjs');
+  const wrapperPath = path.join(dir, 'fake-chrome');
+  await fsp.writeFile(scriptPath, FAKE_CHROME_SCRIPT, 'utf8');
+  const wrapper = `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(scriptPath)} "$@"\n`;
+  await fsp.writeFile(wrapperPath, wrapper, { mode: 0o755 });
+  execFileSync(wrapperPath, ['--noop'], {
+    stdio: 'ignore',
+    env: { ...process.env, FAKE_CHROME_NOOP: '1' },
+  });
+  sharedHarness = { dir, binary: wrapperPath };
+});
+
+after(async () => {
+  if (sharedHarness) {
+    await fsp.rm(sharedHarness.dir, { recursive: true, force: true });
+    sharedHarness = null;
+  }
+});
+
 async function makeFakeBrowser(options) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'fake-chrome-test-'));
-  const scriptPath = path.join(dir, 'fake-chrome.mjs');
   const configPath = path.join(dir, 'config.json');
   const counterPath = path.join(dir, 'counter.txt');
   const logPath = path.join(dir, 'invocations.jsonl');
-  const wrapperPath = path.join(dir, 'fake-chrome');
 
-  await fsp.writeFile(scriptPath, FAKE_CHROME_SCRIPT, 'utf8');
   await fsp.writeFile(configPath, JSON.stringify({ ...options, counterPath, logPath }), 'utf8');
-  const wrapper = `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(scriptPath)} ${JSON.stringify(configPath)} "$@"\n`;
-  await fsp.writeFile(wrapperPath, wrapper, { mode: 0o755 });
+  const prevConfig = process.env.FAKE_CHROME_CONFIG;
+  process.env.FAKE_CHROME_CONFIG = configPath;
 
   return {
     dir,
-    binary: wrapperPath,
+    binary: sharedHarness.binary,
     readInvocations() {
       if (!fs.existsSync(logPath)) return [];
       return fs.readFileSync(logPath, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
     },
     async cleanup() {
+      if (prevConfig === undefined) delete process.env.FAKE_CHROME_CONFIG;
+      else process.env.FAKE_CHROME_CONFIG = prevConfig;
       await fsp.rm(dir, { recursive: true, force: true });
     },
   };
