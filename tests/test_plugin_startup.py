@@ -998,6 +998,36 @@ class StartupTests(unittest.TestCase):
                     self.assertEqual(host.native(root,False)['status'],'files-current')
                 self.assertEqual(snapshot(),before)
 
+    def test_source_bytes_skips_git_rejects_symlinks_and_oversized_files(self):
+        root = self.root / 'tree'
+        (root / 'sub').mkdir(parents=True)
+        (root / 'a.txt').write_bytes(b'alpha')
+        (root / 'sub/b.txt').write_bytes(b'beta')
+        (root / '.git/objects').mkdir(parents=True)
+        (root / '.git/HEAD').write_bytes(b'ref: refs/heads/main\n')
+        os.symlink(root / 'a.txt', root / '.git/ignored-link')
+        expected = {
+            'a.txt': workspace.digest(b'alpha'),
+            os.path.join('sub', 'b.txt'): workspace.digest(b'beta'),
+        }
+        self.assertEqual(startup.source_bytes(root), expected)
+        self.assertEqual(startup.source_bytes(self.root / 'missing-dir'), {})
+        link = root / 'escape.txt'
+        os.symlink(root / 'a.txt', link)
+        with self.assertRaises(startup.ExceptionStatus) as ctx:
+            startup.source_bytes(root)
+        self.assertEqual(str(ctx.exception), 'unsafe-source')
+        link.unlink()
+        dir_link = root / 'linked-dir'
+        os.symlink(root / 'sub', dir_link)
+        with self.assertRaises(startup.ExceptionStatus) as ctx:
+            startup.source_bytes(root)
+        self.assertEqual(str(ctx.exception), 'unsafe-source')
+        dir_link.unlink()
+        with patch.object(workspace, 'MAX_BYTES', 3):
+            with self.assertRaisesRegex(ValueError, 'bounded regular file'):
+                startup.source_bytes(root)
+
     def adapter_for_native(self):
         host = startup.HostAdapter()
         host.inventory = Mock(side_effect=startup.ExceptionStatus('unknown-source'))

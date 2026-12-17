@@ -14,30 +14,30 @@ import time
 import unittest
 
 HEAVY_TEST_FILES = (
-    'test_snapshot_distribution.py',
-    'test_interactive_capture_release.py',
-    'test_publish_guard.py',
     'test_invariants_durable_state.py',
-    'test_promote_idea.py',
-    'test_booking_design_pipeline.py',
     'test_invariants_release_guard.py',
-    'test_invariants_planners.py',
-    'test_figma_control.py',
+    'test_interactive_capture_release.py',
+    'test_snapshot_distribution.py',
     'test_asset_exchange.py',
+    'test_invariants_planners.py',
+    'test_invariants_graph_core.py',
+    'test_promote_idea.py',
+    'test_publish_guard.py',
+    'test_booking_design_pipeline.py',
     'test_split_marketplace.py',
     'test_relay_publication.py',
     'test_owned_production_workspace_interactions.py',
-    'test_invariants_graph_core.py',
-    'test_figma_workspace.py',
-    'test_owned_production_workspace_rail_memory.py',
     'test_affected_tests.py',
     'test_fork_release_policy.py',
-    'test_fork_archive_admission.py',
-    'test_plugin_startup.py',
-    'test_alignment_audit.py',
-    'test_registry_intent.py',
     'test_design_review.py',
+    'test_figma_workspace.py',
+    'test_plugin_startup.py',
+    'test_figma_control.py',
+    'test_fork_archive_admission.py',
     'test_figma_bridge.py',
+    'test_registry_intent.py',
+    'test_owned_production_workspace_rail_memory.py',
+    'test_alignment_audit.py',
     'test_figma_live_preview.py',
     'test_traceable_handoff.py',
     'test_metrics.py',
@@ -46,7 +46,17 @@ HEAVY_TEST_FILES = (
     'test_workspace_chat.py',
     'test_workspace_publish_guard.py',
 )
+_HEAVY_TEST_RANK_SOURCE = HEAVY_TEST_FILES
+_HEAVY_TEST_RANK = {name: index for index, name in enumerate(HEAVY_TEST_FILES)}
 _WORKER_SENTINEL = '__TEST_SHARDS_JSON__ '
+
+
+def _heavy_rank():
+    global _HEAVY_TEST_RANK, _HEAVY_TEST_RANK_SOURCE
+    if _HEAVY_TEST_RANK_SOURCE is not HEAVY_TEST_FILES:
+        _HEAVY_TEST_RANK = {name: index for index, name in enumerate(HEAVY_TEST_FILES)}
+        _HEAVY_TEST_RANK_SOURCE = HEAVY_TEST_FILES
+    return _HEAVY_TEST_RANK
 
 
 def discover_test_files(start_dir, pattern='test*.py'):
@@ -80,21 +90,36 @@ def select_shard_files(files, shard, total):
     if shard < 1 or shard > total:
         raise ValueError(f'Shard index must be between 1 and {total} (got {shard})')
     file_list = list(files)
-    rank = {name: index for index, name in enumerate(HEAVY_TEST_FILES)}
-    heavy = sorted(
-        (index for index, path in enumerate(file_list) if path.name in rank),
-        key=lambda index: (rank[file_list[index].name], index),
-    )
-    light = [index for index, path in enumerate(file_list) if path.name not in rank]
-    buckets = [[] for _ in range(total)]
-    for pos, index in enumerate(heavy):
-        cycle, offset = divmod(pos, total)
-        bucket = offset if cycle % 2 == 0 else total - 1 - offset
-        buckets[bucket].append(index)
-    for index in light:
-        bucket = min(range(total), key=lambda idx: (len(buckets[idx]), idx))
-        buckets[bucket].append(index)
-    selected = [file_list[index] for index in sorted(buckets[shard - 1])]
+    target = shard - 1
+    rank = _heavy_rank()
+    heavy = []
+    light = []
+    for index, path in enumerate(file_list):
+        name_rank = rank.get(path.name)
+        if name_rank is not None:
+            heavy.append((name_rank, index))
+        else:
+            light.append(index)
+    if not heavy:
+        chosen_indices = light[target::total]
+    else:
+        heavy.sort()
+        stride = total * 2
+        chosen_indices = [item[1] for item in heavy[target::stride]]
+        chosen_indices.extend(item[1] for item in heavy[stride - 1 - target::stride])
+        cycles, rem = divmod(len(heavy), total)
+        if rem == 0:
+            chosen_indices.extend(light[target::total])
+        else:
+            short_count = total - rem
+            if cycles % 2 == 0:
+                if target >= rem and target - rem < len(light):
+                    chosen_indices.append(light[target - rem])
+            elif target < short_count and target < len(light):
+                chosen_indices.append(light[target])
+            chosen_indices.extend(light[short_count + target::total])
+        chosen_indices.sort()
+    selected = [file_list[index] for index in chosen_indices]
     if not selected:
         raise ValueError(
             f'Shard {shard}/{total} selected 0 test files out of {len(file_list)} discovered'
@@ -150,7 +175,7 @@ def plan_worker_batches(selected_files, workers, batch_size=5):
         return []
     if workers == 1 or len(files) <= 1:
         return [files]
-    rank = {name: index for index, name in enumerate(HEAVY_TEST_FILES)}
+    rank = _heavy_rank()
     heavy = sorted((path for path in files if path.name in rank), key=lambda path: (rank[path.name], str(path)))
     light = [path for path in files if path.name not in rank]
     batches = [[path] for path in heavy]

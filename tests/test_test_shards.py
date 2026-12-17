@@ -310,6 +310,41 @@ class TestShardsTests(unittest.TestCase):
                 prefixes = {path.name[:6] for path in batch}
                 self.assertEqual(len(prefixes), 2, [path.name for path in batch])
 
+    def test_select_shard_files_matches_reference_snake_bucket_algorithm(self):
+        rank = {name: index for index, name in enumerate(test_shards.HEAVY_TEST_FILES)}
+
+        def reference(files, shard, total):
+            file_list = list(files)
+            heavy = sorted(
+                (index for index, path in enumerate(file_list) if path.name in rank),
+                key=lambda index: (rank[file_list[index].name], index),
+            )
+            light = [index for index, path in enumerate(file_list) if path.name not in rank]
+            buckets = [[] for _ in range(total)]
+            for pos, index in enumerate(heavy):
+                cycle, offset = divmod(pos, total)
+                bucket = offset if cycle % 2 == 0 else total - 1 - offset
+                buckets[bucket].append(index)
+            for index in light:
+                bucket = min(range(total), key=lambda idx: (len(buckets[idx]), idx))
+                buckets[bucket].append(index)
+            return [file_list[index] for index in sorted(buckets[shard - 1])]
+
+        for heavy_count in (0, 1, 3, 5, 8, 12):
+            for light_count in (0, 1, 2, 7, 13):
+                if heavy_count + light_count == 0:
+                    continue
+                files = [Path(f'tests/{name}') for name in test_shards.HEAVY_TEST_FILES[:heavy_count]]
+                files += [Path(f'tests/test_light_{idx:02d}.py') for idx in range(light_count)]
+                files.sort()
+                for total in range(1, min(len(files), 7) + 1):
+                    for shard in range(1, total + 1):
+                        self.assertEqual(
+                            test_shards.select_shard_files(files, shard, total),
+                            reference(files, shard, total),
+                            (heavy_count, light_count, total, shard),
+                        )
+
 
 if __name__ == '__main__':
     unittest.main()

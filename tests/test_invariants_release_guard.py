@@ -5,6 +5,7 @@ small reference model written here. A `test_counterexample_*` test asserts an in
 an expected failure and reports "unexpected success" once the behaviour is fixed. A failing generated case prints
 its seed. Leak-shaped probe strings are assembled at run time so this file passes the guard it tests.
 """
+import atexit
 from collections import Counter
 import hashlib
 import itertools
@@ -567,13 +568,39 @@ def planted_file(seed, plants=None):
 class GuardRepo:
     """A throwaway repository with its own copy of the guard, so the guard's root is that repository."""
 
+    _template = None
+
+    @classmethod
+    def _ensure_template(cls):
+        if cls._template is not None and cls._template[0].is_dir():
+            return cls._template
+        holder = Path(tempfile.mkdtemp(prefix='figma-flow-guard-template-')).resolve()
+        atexit.register(shutil.rmtree, holder, True)
+        home = holder / 'home'
+        home.mkdir()
+        env = clean_env(home)
+        root = holder / 'guarded'
+        (root / 'tools').mkdir(parents=True)
+        shutil.copy(TOOLS / 'publish_guard.py', root / 'tools/publish_guard.py')
+        (root / 'tools/publish-guard-allow.json').write_text(json.dumps({'placeholderNames': ['example-designer'], 'tokens': []}))
+        for args in (('init', '-q', '-b', 'main'), ('add', '-A'), ('commit', '-q', '--allow-empty', '-m', 'base')):
+            subprocess.run(['git', '-C', str(root), *args], env=env, capture_output=True, check=True, timeout=60)
+        base = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], env=env, capture_output=True, check=True, timeout=60).stdout.decode().rstrip('\r\n')
+        cls._template = (root, base)
+        return cls._template
+
     def __init__(self, case, allow=None):
         self.case, self.root = case, case.tmp / 'guarded'
-        (self.root / 'tools').mkdir(parents=True)
-        shutil.copy(TOOLS / 'publish_guard.py', self.root / 'tools/publish_guard.py')
-        self.allow(allow or {'placeholderNames': ['example-designer'], 'tokens': []})
-        self.git('init', '-q', '-b', 'main')
-        self.base = self.commit('base')
+        if allow is None:
+            template_root, template_base = self._ensure_template()
+            shutil.copytree(template_root, self.root)
+            self.base = template_base
+        else:
+            (self.root / 'tools').mkdir(parents=True)
+            shutil.copy(TOOLS / 'publish_guard.py', self.root / 'tools/publish_guard.py')
+            self.allow(allow)
+            self.git('init', '-q', '-b', 'main')
+            self.base = self.commit('base')
 
     def allow(self, table):
         (self.root / 'tools/publish-guard-allow.json').write_text(json.dumps(table))
@@ -799,12 +826,14 @@ def iterate(suite):
 def partition_violations(select, files):
     """Reasons why `select` does not split `files` into ordered, disjoint, complete and balanced shards."""
     problems = []
+    sorted_files = sorted(files)
+    order = {path: index for index, path in enumerate(files)}
     for total in range(1, len(files) + 1):
         shards = [select(files, shard, total) for shard in range(1, total + 1)]
         flat = [path for shard in shards for path in shard]
-        if sorted(flat) != sorted(files):
+        if sorted(flat) != sorted_files:
             problems.append(f'{total}: union differs or overlaps')
-        if any(shard != sorted(shard, key=files.index) for shard in shards):
+        if any(shard != sorted(shard, key=order.__getitem__) for shard in shards):
             problems.append(f'{total}: order changed')
         if max(map(len, shards)) - min(map(len, shards)) > 1:
             problems.append(f'{total}: unbalanced')
