@@ -26,7 +26,7 @@ class AlignmentAuditTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = HTTPServer(('127.0.0.1', 0), Handler)
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True); cls.thread.start()
+        cls.thread = threading.Thread(target=cls.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True); cls.thread.start()
         cls.url = f'http://127.0.0.1:{cls.server.server_port}/fixture?case=alignment#home'
 
     @classmethod

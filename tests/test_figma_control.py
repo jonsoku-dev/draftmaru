@@ -68,7 +68,7 @@ class ControlTests(unittest.TestCase):
         server.workspace, server.token = self.root, settings['token']
         settings['port'] = server.server_port
         workspace.atomic(self.root / 'control.json', workspace.encode(settings))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return server
@@ -1056,7 +1056,7 @@ class ControlTests(unittest.TestCase):
         config = control.config(self.root)
         server = ThreadingHTTPServer(('127.0.0.1', 0), control.Handler)
         server.workspace, server.token = self.root, config['token']
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         thread.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)

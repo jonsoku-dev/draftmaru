@@ -172,7 +172,7 @@ class VerifyTest(unittest.TestCase):
 class ServeTest(unittest.TestCase):
     def start(self, root, access_log=None):
         server, _ = workspace.make_server(root, '127.0.0.1', 0, access_log)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
         self.addCleanup(server.server_close)

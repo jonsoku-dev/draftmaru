@@ -63,7 +63,7 @@ class GraphInteractionTest(unittest.TestCase):
                         entry['sha256'] = hashlib.sha256((root / 'graph.json').read_bytes()).hexdigest()
                 (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
             server, _ = workspace.make_server(root, '127.0.0.1', 0)
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
             thread.start()
             try:
                 url = f'http://127.0.0.1:{server.server_address[1]}/index.html#/review?package=pkg-field-input'

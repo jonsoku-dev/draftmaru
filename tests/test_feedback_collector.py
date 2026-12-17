@@ -51,7 +51,7 @@ class FeedbackCollectorTests(unittest.TestCase):
 
     def start(self, adapters=None):
         self.server = create_server(self.db, self.grants, adapters=adapters)
-        self.thread = Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         self.thread.start()
         self.addCleanup(self.stop, self.server, self.thread)
 

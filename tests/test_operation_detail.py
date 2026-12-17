@@ -56,7 +56,7 @@ class OperationDetailTests(unittest.TestCase):
         server.workspace, server.token = self.root, settings['token']
         settings['port'] = server.server_port
         workspace.atomic(self.root / 'control.json', workspace.encode(settings))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         thread.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -857,7 +857,7 @@ class OperationDetailTests(unittest.TestCase):
                 self.wfile.write(body)
 
         pair_server = ThreadingHTTPServer(('127.0.0.1', 0), PairHandler)
-        pair_thread = threading.Thread(target=pair_server.serve_forever, daemon=True)
+        pair_thread = threading.Thread(target=pair_server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         pair_thread.start()
         self.addCleanup(pair_server.server_close)
         self.addCleanup(pair_server.shutdown)

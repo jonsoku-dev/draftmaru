@@ -24,7 +24,7 @@ class SyncHTTPTest(unittest.TestCase):
         self.server.session.sync.return_value = {'status': 'applied'}
         self.server.preview, self.server.preview_url = object(), 'http://127.0.0.1:12345/'
         self.server.apply_lock = threading.Lock()
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.body = {'file_key': 'cards', 'page_id': '2:77', 'readback': {'scope': 'paired-active-import-page',

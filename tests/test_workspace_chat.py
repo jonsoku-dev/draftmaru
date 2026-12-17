@@ -48,7 +48,7 @@ class WorkspaceChatTest(unittest.TestCase):
 
     def start(self):
         self.server = ChatServer(self.workspace, cli=str(self.cli), timeout=5, port=0)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 

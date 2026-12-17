@@ -105,7 +105,7 @@ class MetricsInsightsCliTests(unittest.TestCase):
                 pass
 
         with HTTPServer(('127.0.0.1', 0), Receiver) as server:
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
             thread.start()
             try:
                 env = {**os.environ, 'TEST_METRICS_URL': f'http://127.0.0.1:{server.server_port}/records'}
