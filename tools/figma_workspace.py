@@ -21,6 +21,7 @@ import re
 import secrets
 import subprocess
 import tempfile
+import time
 import uuid
 
 from relay_limits import control_transport, read_limits
@@ -206,9 +207,16 @@ def _source_files(folder, ignored):
     return files
 
 
+_TRUSTED_SOURCES_CACHE = None
+
+
 def trusted_sources():
-    hasher = hashlib.sha256()
+    global _TRUSTED_SOURCES_CACHE
+    safe_cutoff = time.time_ns() - 2_000_000_000
     seen = set()
+    matched = []
+    signature = []
+    cacheable = True
     ignored = {'node_modules', '__pycache__', '.cache', '.pytest_cache', '.mypy_cache', '.git'}
     for folder in ('tools', 'figma-bridge', 'library'):
         for relative, entry in _source_files(folder, ignored):
@@ -222,13 +230,27 @@ def trusted_sources():
                 if _entry_test(entry, os.DirEntry.is_symlink):
                     raise ValueError('Trusted generator sources cannot be symlinks')
                 seen.add(relative)
-                hasher.update(relative.encode())
-                with open(entry.path, 'rb') as stream:
-                    hasher.update(stream.read())
+                matched.append((relative, entry.path))
+                st = entry.stat(follow_symlinks=False)
+                signature.append((relative, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+                if st.st_mtime_ns >= safe_cutoff or st.st_ctime_ns >= safe_cutoff:
+                    cacheable = False
     missing = [name for name in runtime_module_names() if f'figma-bridge/{name}' not in seen]
     if missing:
         raise ValueError('runtime module missing from trusted sources')
-    return hasher.hexdigest()
+    cache_key = (os.fspath(ROOT), tuple(signature)) if cacheable else None
+    cached = _TRUSTED_SOURCES_CACHE
+    if cacheable and cached is not None and cached[0] == cache_key:
+        return cached[1]
+    hasher = hashlib.sha256()
+    for relative, file_path in matched:
+        hasher.update(relative.encode())
+        with open(file_path, 'rb') as stream:
+            hasher.update(stream.read())
+    result = hasher.hexdigest()
+    if cacheable:
+        _TRUSTED_SOURCES_CACHE = (cache_key, result)
+    return result
 
 
 def load_runtime_boundary_trace():

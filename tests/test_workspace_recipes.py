@@ -83,6 +83,61 @@ class WorkspaceRecipeTest(unittest.TestCase):
                     self.assertNotEqual(workspace.trusted_sources(), before)
                     path.write_text(original)
 
+    def test_trusted_sources_stat_cache_hits_only_when_settled_and_detects_all_mutations(self):
+        import builtins
+        import time
+        import figma_workspace as workspace
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bridge = root / 'figma-bridge'
+            bridge.mkdir()
+            for name in workspace.runtime_module_names():
+                (bridge / name).write_text('// runtime\n')
+            (root / 'tools').mkdir()
+            target = root / 'tools/compiler.py'
+            target.write_text('# v1\n')
+            (root / 'library').mkdir()
+            with patch.object(workspace, 'ROOT', root), patch.object(workspace, '_TRUSTED_SOURCES_CACHE', None):
+                base_ns = time.time_ns()
+                # Within 2s racy window: cache must not be used even for same-length overwrites.
+                with patch.object(workspace.time, 'time_ns', return_value=base_ns):
+                    d1 = workspace.trusted_sources()
+                    target.write_text('# v2\n')
+                    d2 = workspace.trusted_sources()
+                    self.assertNotEqual(d1, d2)
+                    self.assertIsNone(workspace._TRUSTED_SOURCES_CACHE)
+                # After >2s settle: second call hits cache without opening source files.
+                settled_ns = base_ns + 5_000_000_000
+                with patch.object(workspace.time, 'time_ns', return_value=settled_ns):
+                    d_settled = workspace.trusted_sources()
+                    self.assertEqual(d_settled, d2)
+                    self.assertIsNotNone(workspace._TRUSTED_SOURCES_CACHE)
+                    real_open = builtins.open
+                    opened = []
+                    def counting_open(file, *args, **kwargs):
+                        opened.append(file)
+                        return real_open(file, *args, **kwargs)
+                    with patch('builtins.open', side_effect=counting_open):
+                        self.assertEqual(workspace.trusted_sources(), d_settled)
+                    self.assertEqual(opened, [])
+                    # Same-length in-place edit invalidates cache via mtime/ctime & racy guard.
+                    target.write_text('# v3\n')
+                    d3 = workspace.trusted_sources()
+                    self.assertNotEqual(d3, d_settled)
+                    # Extra file invalidates cache even when clock advances further.
+                    extra = root / 'tools/extra.py'
+                    extra.write_text('# extra\n')
+                    with patch.object(workspace.time, 'time_ns', return_value=settled_ns + 5_000_000_000):
+                        d4 = workspace.trusted_sources()
+                        self.assertNotEqual(d4, d3)
+                        extra.unlink()
+                        self.assertEqual(workspace.trusted_sources(), d3)
+                    # Symlink check still runs even when a cache entry exists.
+                    target.unlink()
+                    target.symlink_to(bridge / workspace.runtime_module_names()[0])
+                    with self.assertRaisesRegex(ValueError, 'symlink'):
+                        workspace.trusted_sources()
+
     @unittest.skipUnless(os.environ.get('FIGMA_SDK_TEST_TYPESCRIPT'), 'Set FIGMA_SDK_TEST_TYPESCRIPT for independent bundle regeneration')
     def test_bundled_javascript_matches_real_pinned_compiler(self):
         import figma_sdk_project as sdk
