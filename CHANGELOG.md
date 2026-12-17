@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.4로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.5 · 2026-12-18
+
+포크 계보·키 없는 스냅샷 검증(`tools/fork_release_policy.py`)의 검증기 모듈 재로딩과 불필요한 임시 저장소 초기화를 줄이고, 스냅샷·분리 카탈로그·포크 계보 테스트 스위트의 픽스처 재사용과 경량 CLI 전송 래퍼를 적용해 실행 속도를 높였습니다. 검증 규칙, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · CI · 테스트
+- 변경:
+  - 포크·스냅샷 계보 검증(`tools/fork_release_policy.py`, `tests/test_fork_release_policy.py`): `snapshot_verifier()`에 파일 `stat`(경로·`mtime_ns`·크기) 기반 모듈 캐시를 추가해 같은 프로세스 내 반복 검증 시 `snapshot_provenance.py`를 매번 다시 읽고 실행하지 않도록 개선했으며(파일 누락·비정규 파일 시 캐시 무효화 및 `snapshot-verifier-unavailable` 차단 유지), `archived_snapshot()`이 `git init --bare` 전에 `canonical_tag()`를 먼저 확인해 버전 불일치 시 즉시 종료하도록 순서를 조정했습니다. 캐시 재사용과 누락 헬퍼 거부 회귀 테스트를 추가했습니다.
+  - 스냅샷·분리 카탈로그·포크 계보 테스트(`tests/test_snapshot_distribution.py`, `tests/test_split_marketplace.py`, `tests/test_fork_release_policy.py`, `tests/test_fork_archive_admission.py`): 테스트마다 동일한 기준 Git 저장소·ZIP·승인 태그를 반복 생성하던 `setUp()`을 `atexit` 정리가 붙은 불변 클래스 템플릿 복사(`_ensure_templates`/`_ensure_template`, `load_approved_candidate()`)로 전환하고, `test_snapshot_distribution.py`의 CLI 서브프로세스 래퍼가 테스트 모듈 전체 대신 자립형 경량 `urllib.request.urlopen` 스텁만 로드하도록 바꿨습니다. 동일 기기 단독 실행 기준 4개 스위트 합계가 46.38초에서 32.21초~33.44초로(1.39배~1.44배, `test_snapshot_distribution` 21.77초→15.43초~16.35초 · `test_split_marketplace` 11.10초→7.33초~7.73초 · `test_fork_release_policy` 7.08초→5.59초~5.90초 · `test_fork_archive_admission` 6.43초→3.86초) 단축되었고, `test_shards.py --workers auto` 전체(2,257개)가 69.48초에서 67.14초로 줄었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.4 · 2026-12-18
 
 `tests/test_chromium_pipe_startup.cjs` 가짜 브라우저 하니스의 파이프 종료 교착과 macOS 최초 실행 지연 플레이크를 해결해 `test-other-suites` 실행 속도와 안정성을 높였습니다. 제품 코드, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
