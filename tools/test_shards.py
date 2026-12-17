@@ -1,10 +1,44 @@
 #!/usr/bin/env python3
 """Run a deterministic shard of Python unittest files without altering the test set."""
 import argparse
+import concurrent.futures
 import fnmatch
+import json
+import os
 from pathlib import Path
+import signal
+import subprocess
 import sys
+import tempfile
+import time
 import unittest
+
+HEAVY_TEST_FILES = (
+    'test_snapshot_distribution.py',
+    'test_figma_control.py',
+    'test_relay_publication.py',
+    'test_owned_production_workspace_rail_memory.py',
+    'test_publish_guard.py',
+    'test_promote_idea.py',
+    'test_booking_design_pipeline.py',
+    'test_interactive_capture_release.py',
+    'test_owned_production_workspace_interactions.py',
+    'test_figma_workspace.py',
+    'test_split_marketplace.py',
+    'test_workspace_chat.py',
+    'test_asset_exchange.py',
+    'test_plugin_startup.py',
+    'test_fork_archive_admission.py',
+    'test_fork_release_policy.py',
+    'test_finalize_history_scope.py',
+    'test_traceable_handoff.py',
+    'test_registry_intent.py',
+    'test_metrics.py',
+    'test_workspace_publish_guard.py',
+    'test_graph_generated.py',
+    'test_figma_bridge.py',
+)
+_WORKER_SENTINEL = '__TEST_SHARDS_JSON__ '
 
 
 def discover_test_files(start_dir, pattern='test*.py'):
@@ -73,13 +107,152 @@ def load_shard_suite(start_dir, selected_files, top_level_dir=None):
     return suite
 
 
+def resolve_workers(raw):
+    """Parse --workers ('auto' or positive integer)."""
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        count = raw
+    elif raw == 'auto':
+        return max(1, min(os.cpu_count() or 1, 10))
+    else:
+        try:
+            count = int(raw)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f'Worker count must be a positive integer or "auto" (got {raw!r})') from exc
+    if count < 1:
+        raise ValueError(f'Worker count must be >= 1 (got {count})')
+    return count
+
+
+def plan_worker_batches(selected_files, workers, batch_size=8):
+    """Partition selected_files into deterministic worker batches without changing coverage."""
+    resolve_workers(workers)
+    files = list(selected_files)
+    if not files:
+        return []
+    if workers == 1 or len(files) <= 1:
+        return [files]
+    rank = {name: index for index, name in enumerate(HEAVY_TEST_FILES)}
+    heavy = sorted((path for path in files if path.name in rank), key=lambda path: (rank[path.name], str(path)))
+    light = [path for path in files if path.name not in rank]
+    batches = [[path] for path in heavy]
+    if light:
+        chunk = min(batch_size, max(1, (len(light) + workers - 1) // workers))
+        for start in range(0, len(light), chunk):
+            batches.append(light[start:start + chunk])
+    flattened = [path for batch in batches for path in batch]
+    if len(flattened) != len(files) or set(flattened) != set(files):
+        raise AssertionError('Worker batch partitioning changed the test file set')
+    return batches
+
+
+def _run_worker_batch(start_path, top_level_dir, batch_files, *, verbose=False):
+    with tempfile.TemporaryDirectory(prefix='figma-flow-shard-worker-') as xdg:
+        env = {**os.environ, 'XDG_CONFIG_HOME': str(Path(xdg).resolve())}
+        command = [
+            sys.executable,
+            '-B',
+            str(Path(__file__).resolve()),
+            '--start-dir',
+            str(start_path),
+        ]
+        if top_level_dir is not None:
+            command.extend(['--top-level-dir', str(top_level_dir)])
+        if verbose:
+            command.append('-v')
+        command.extend(['--_worker-files', *(str(path) for path in batch_files)])
+        process = subprocess.Popen(
+            command,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=os.name == 'posix',
+        )
+        try:
+            stdout, stderr = process.communicate()
+            code = process.returncode
+        finally:
+            if os.name == 'posix':
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            elif process.poll() is None:
+                process.kill()
+                process.wait()
+    meta = None
+    clean_lines = []
+    for line in stderr.splitlines():
+        if line.startswith(_WORKER_SENTINEL):
+            try:
+                meta = json.loads(line[len(_WORKER_SENTINEL):])
+                continue
+            except ValueError:
+                pass
+        clean_lines.append(line)
+    clean_stderr = '\n'.join(clean_lines)
+    ok = (
+        code == 0
+        and isinstance(meta, dict)
+        and bool(meta.get('successful'))
+        and int(meta.get('testsRun', 0)) > 0
+    )
+    return ok, meta, batch_files, stdout, clean_stderr
+
+
+def run_parallel(start_path, selected_files, workers, *, top_level_dir=None, verbose=False):
+    """Execute selected_files across isolated worker processes without dropping any test."""
+    batches = plan_worker_batches(selected_files, workers)
+    started = time.perf_counter()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(batches))) as pool:
+        outcomes = list(pool.map(
+            lambda batch: _run_worker_batch(start_path, top_level_dir, batch, verbose=verbose),
+            batches,
+        ))
+    elapsed = time.perf_counter() - started
+    tests_run = 0
+    skipped = 0
+    failures = 0
+    errors = 0
+    bad_batches = 0
+    for ok, meta, batch_files, stdout, clean_stderr in outcomes:
+        if isinstance(meta, dict):
+            tests_run += int(meta.get('testsRun', 0))
+            skipped += int(meta.get('skipped', 0))
+            batch_failures = int(meta.get('failures', 0))
+            batch_errors = int(meta.get('errors', 0))
+            failures += batch_failures
+            errors += batch_errors
+        else:
+            batch_failures = 0
+            batch_errors = 0
+        if not ok:
+            bad_batches += 1
+            if meta is None or (batch_failures == 0 and batch_errors == 0):
+                errors += 1
+            label = ', '.join(path.name for path in batch_files)
+            print(f'=== FAILED WORKER BATCH ({label}) ===', file=sys.stderr)
+            if stdout.strip():
+                print(stdout.rstrip(), file=sys.stderr)
+            if clean_stderr.strip():
+                print(clean_stderr.rstrip(), file=sys.stderr)
+    print(f'Ran {tests_run} tests in {elapsed:.3f}s across {workers} workers', file=sys.stderr)
+    if bad_batches == 0 and tests_run > 0 and failures == 0 and errors == 0:
+        print(f'\nOK (skipped={skipped})' if skipped else '\nOK', file=sys.stderr)
+        return 0
+    print(f'\nFAILED (failures={failures}, errors={errors})', file=sys.stderr)
+    return 1
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--start-dir', default='tests')
     parser.add_argument('--pattern', default='test*.py')
     parser.add_argument('--top-level-dir', default=None)
-    parser.add_argument('--shard', type=int, required=True, help='1-based shard index (1..total)')
-    parser.add_argument('--total', type=int, required=True, help='Total number of shards (>= 1)')
+    parser.add_argument('--shard', type=int, default=1, help='1-based shard index (1..total)')
+    parser.add_argument('--total', type=int, default=1, help='Total number of shards (>= 1)')
+    parser.add_argument('--workers', default='1', help='Worker processes ("1" serial, N >= 1, or "auto")')
+    parser.add_argument('--_worker-files', nargs='+', default=None, help=argparse.SUPPRESS)
     parser.add_argument('-v', '--verbose', action='store_true')
     parser.add_argument('--list', action='store_true', dest='list_only')
     return parser.parse_args(argv)
@@ -88,13 +261,36 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
     try:
+        workers = resolve_workers(args.workers)
         start_path = Path(args.start_dir).resolve()
+        if args._worker_files is not None:
+            worker_files = [Path(item).resolve() for item in args._worker_files]
+            suite = load_shard_suite(start_path, worker_files, top_level_dir=args.top_level_dir)
+            runner = unittest.TextTestRunner(verbosity=2 if args.verbose else 1)
+            result = runner.run(suite)
+            summary = {
+                'testsRun': result.testsRun,
+                'skipped': len(result.skipped),
+                'failures': len(result.failures),
+                'errors': len(result.errors),
+                'successful': result.wasSuccessful(),
+            }
+            print(_WORKER_SENTINEL + json.dumps(summary), file=sys.stderr)
+            return 0 if result.wasSuccessful() else 1
         files = discover_test_files(start_path, pattern=args.pattern)
         selected = select_shard_files(files, args.shard, args.total)
         if args.list_only:
             for path in selected:
                 print(path.relative_to(start_path).as_posix())
             return 0
+        if workers > 1:
+            return run_parallel(
+                start_path,
+                selected,
+                workers,
+                top_level_dir=args.top_level_dir,
+                verbose=args.verbose,
+            )
         suite = load_shard_suite(start_path, selected, top_level_dir=args.top_level_dir)
     except ValueError as exc:
         print(f'test_shards: {exc}', file=sys.stderr)
