@@ -190,6 +190,34 @@ class SpecificationContractTests(unittest.TestCase):
         observed.pop('human_annotation', None)
         self.assertTrue(contract.validate_specification(spec, observed, native_id='native:1', source_owner_hash='b' * 64)['passed'])
 
+    def test_cached_screen_traces_isolate_mutations_and_check_screen_node_type(self):
+        import json
+        booking_graph = json.loads((Path(__file__).resolve().parents[1] / 'apps/little-hands/design/graph.json').read_bytes())
+        specs = contract.derive_specifications(booking_graph)
+        same_screen = [s for s in specs if s['screen_id'] == specs[0]['screen_id']]
+        self.assertGreater(len(same_screen), 1)
+        original_reqs = copy.deepcopy(same_screen[1]['trace']['requirements'])
+        original_rels = copy.deepcopy(same_screen[1]['trace']['relationships'])
+        same_screen[0]['trace']['requirements'].append({'id': 'mutated'})
+        same_screen[0]['trace']['relationships'].append({'from': 'x', 'to': 'y', 'type': 'z'})
+        self.assertEqual(same_screen[1]['trace']['requirements'], original_reqs)
+        self.assertEqual(same_screen[1]['trace']['relationships'], original_rels)
+
+        graph = fixture()
+        graph['nodes'].append({'id': 'other_screen', 'type': 'screen', 'title': '다른 화면',
+                                'annotation': {'purpose': '다른 화면의 목적을 정리한다.', 'journey': '다른 화면으로 이동해 결과를 확인한다.'}})
+        graph['edges'].append({'from': 'req', 'to': 'other_screen', 'type': 'appears on'})
+        specs_multi = contract.derive_specifications(graph)
+        deliver_spec = next(item for item in specs_multi if item['id'] == 'deliver')
+        appears_on = [r for r in deliver_spec['trace']['relationships'] if r['type'] == 'appears on']
+        self.assertEqual(appears_on, [{'from': 'req', 'to': 'screen', 'type': 'appears on'}])
+
+        graph['edges'].append({'from': 'req', 'to': 'idle', 'type': 'appears on'})
+        by_id = {node['id']: node for node in graph['nodes']}
+        non_screen = contract._trace(graph, by_id['idle'], 'idle', by_id)
+        self.assertEqual(non_screen['status'], 'complete')
+        self.assertEqual([r['type'] for r in non_screen['relationships']], ['checked by', 'accepted by'])
+
 
 if __name__ == '__main__':
     unittest.main()
