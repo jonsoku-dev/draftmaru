@@ -30,10 +30,12 @@ def policy(root):
     return data
 
 
-def graph_decode_findings(root):
+def graph_decode_findings(root, *, parsed=None):
     findings = []
     for name, functions in policy(root)['graphDecoding'].items():
-        tree = ast.parse((root / name).read_bytes(), filename=name)
+        tree = parsed.get(name) if parsed is not None else None
+        if tree is None:
+            tree = ast.parse((root / name).read_bytes(), filename=name)
         imports = list(ast.walk(tree))
         modules = {a.asname or a.name for n in imports if isinstance(n, ast.Import)
                    for a in n.names if a.name == 'json'}
@@ -231,7 +233,9 @@ def main():
         return 0
     if args.command == 'check':
         import ssot_scan
-        findings = graph_decode_findings(ROOT) + ssot_scan.check(ROOT)
+        parsed = {}
+        ssot_findings = ssot_scan.check(ROOT, parsed=parsed)
+        findings = graph_decode_findings(ROOT, parsed=parsed) + ssot_findings
         for item in findings:
             print(f"{item['path']}:{item['line']}: {item['message']}", file=sys.stderr)
         return int(bool(findings))
