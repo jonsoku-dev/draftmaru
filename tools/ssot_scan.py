@@ -317,13 +317,16 @@ def _survey_scan(tree: ast.AST) -> tuple[list, set[int], dict[int, set]]:
     return relevant, docstrings, contents
 
 
-def scan_python(name: str, source: bytes, rules: dict, vocabularies: list) -> tuple[list[Finding], list[tuple]]:
+def scan_python(name: str, source: bytes, rules: dict, vocabularies: list, *,
+                parsed: dict[str, ast.AST] | None = None) -> tuple[list[Finding], list[tuple]]:
     findings: list[Finding] = []
     schema_hits: list[tuple] = []
     try:
         tree = ast.parse(source, filename=name)
     except SyntaxError as error:
         return [Finding('parse-error', name, error.lineno or 1, 'syntax', 'File could not be parsed')], []
+    if parsed is not None:
+        parsed[name] = tree
     nodes, docstrings, contents = _survey_scan(tree)
     minimum = rules.get('inline-limit', {}).get('minimum', 1000)
     schema_re = re.compile(rules['schema-id-spread']['pattern']) if 'schema-id-spread' in rules else None
@@ -607,7 +610,7 @@ def scan_javascript(name: str, text: str, rules: dict) -> tuple[list[Finding], l
 
 # --------------------------------------------------------------------------- scan
 
-def scan(root: Path = ROOT, config: dict | None = None) -> list[Finding]:
+def scan(root: Path = ROOT, config: dict | None = None, *, parsed: dict[str, ast.AST] | None = None) -> list[Finding]:
     root = Path(root)
     config = config or load_config(root)
     rules = config['rules']
@@ -621,7 +624,7 @@ def scan(root: Path = ROOT, config: dict | None = None) -> list[Finding]:
     findings: list[Finding] = []
     schema_index: dict[str, list[tuple[str, int]]] = defaultdict(list)
     for name in files['python']:
-        found, hits = scan_python(name, (root / name).read_bytes(), rules, vocabularies)
+        found, hits = scan_python(name, (root / name).read_bytes(), rules, vocabularies, parsed=parsed)
         findings += found
         for value, line in hits:
             schema_index[value].append((name, line))
@@ -742,11 +745,11 @@ def compare(findings, baseline: dict[str, int]) -> dict:
     return {'current': current, 'grown': grown, 'stale': stale}
 
 
-def check(root: Path = ROOT) -> list[dict]:
+def check(root: Path = ROOT, *, parsed: dict[str, ast.AST] | None = None) -> list[dict]:
     """Return maintenance findings: new debt beyond the baseline and resolved-but-unlocked debt."""
     root = Path(root)
     config = load_config(root)
-    findings = scan(root, config)
+    findings = scan(root, config, parsed=parsed)
     result = compare(findings, load_baseline(root, config))
     problems = []
     by_bucket = defaultdict(list)

@@ -82,6 +82,24 @@ class MaintenanceContractTests(unittest.TestCase):
             self.assertIn({'path':'tools/probe.py','line':1,'hint':'review-possible-workaround'},result['pythonComments'])
             self.assertIn({'path':'tools/probe.py','line':3,'graphFunctions':[]},result['rawDecoderCandidates'])
 
+    def test_check_reuses_parsed_asts_across_ssot_scan_and_graph_decoding(self):
+        import ast
+        from tools import ssot_scan
+        parsed = {}
+        self.assertEqual(ssot_scan.check(maintenance.ROOT, parsed=parsed), [])
+        expected = maintenance.graph_decode_findings(maintenance.ROOT)
+        self.assertTrue(any(name in parsed for name in maintenance.policy(maintenance.ROOT)['graphDecoding']))
+        parsed_subset = {name: tree for name, tree in parsed.items() if name != 'skills/draftmaru/scripts/graph.py'}
+        orig_parse = ast.parse
+        reparsed = []
+        def tracking_parse(source, filename='<unknown>', *args, **kwargs):
+            reparsed.append(filename)
+            return orig_parse(source, filename=filename, *args, **kwargs)
+        with patch('ast.parse', side_effect=tracking_parse):
+            actual = maintenance.graph_decode_findings(maintenance.ROOT, parsed=parsed_subset)
+        self.assertEqual(actual, expected)
+        self.assertEqual(reparsed, ['skills/draftmaru/scripts/graph.py'])
+
 
 if __name__ == '__main__':
     unittest.main()
