@@ -4,6 +4,17 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.9로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.10 · 2026-12-18
+
+테스트 샤딩 선택(`tools/test_shards.py`), 시작 점검 패키지 바이트 해싱·권한 확인(`tools/plugin_startup.py`), 릴리스 가드 불변조건 테스트(`tests/test_invariants_release_guard.py`)의 핫 패스에서 이차(`O(N×total)`) 샤드 배분 루프, `.git` 전체 순회·중복 해싱, 반복 Git 템플릿 초기화를 제거해 실행 속도와 CI 샤드 균형을 개선했습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 시작 점검 · 도구 · CI · 테스트
+- 변경:
+  - 테스트 샤딩(`tools/test_shards.py`, `tests/test_test_shards.py`): `select_shard_files()`의 `min(range(total), key=...)` 이차 루프와 매 호출 `HEAVY_TEST_FILES` 딕셔너리 재생성을 단일 패스 + 모듈 수준 순위 캐시(`_heavy_rank()`) + `O(N + H log H)` 닫힌형 단일 버킷 슬라이스 계산으로 교체했습니다. `HEAVY_TEST_FILES` 순서를 실제 병렬 실행 시간 기준으로 정렬해 상위 4개 대형 스위트(`test_invariants_durable_state.py`·`test_invariants_release_guard.py`·`test_interactive_capture_release.py`·`test_snapshot_distribution.py`)가 CI 4개 샤드에 고르게 분산되도록 조정했습니다. 동일 기기 `select_shard_files()` 1,640회(출력 해시 `0fa05ed229ea` 일치)가 108.13ms(중앙값 108.21ms)에서 6.76ms(중앙값 6.80ms)로(15.9배~16.0배) 단축되었으며, 기존 스네이크·최소 길이 버킷 기준 구현과의 완전 일치 회귀 테스트를 추가했습니다.
+  - 시작 점검(`tools/plugin_startup.py`, `tests/test_plugin_startup.py`): `source_bytes()`를 `sorted(root.rglob('*'))`에서 `.git`을 진입 전에 건너뛰고 `O_NOFOLLOW`·단일 `os.fstat()`·`hashlib.file_digest()`로 해싱하는 재귀 `os.scandir()`로 전환했으며, `candidate()`에서 `release_provenance` 비활성·동일 버전 경로의 중복 `source_bytes(release)` 호출을 제거했습니다. `authority()`·`package_identity()`·`require()` 정규식을 모듈 수준에서 사전 컴파일하고 `canonical_source()`의 정본 조직 식별자를 캐시(`_canonical_organization()`)했습니다. 동일 기기 전체 저장소 클론(1,852개 파일, 출력 해시 `700ec9a62f49` 일치) 기준 `source_bytes()`가 392.23ms(중앙값 463.71ms)에서 96.36ms(중앙값 96.51ms)로(4.07배~4.80배) 단축되었으며, `.git` 제외·심볼릭 링크 차단(`unsafe-source`)·크기 초과 거부를 검증하는 회귀 테스트를 추가했습니다.
+  - 릴리스 가드 불변조건 테스트(`tests/test_invariants_release_guard.py`): `GuardRepo` 기본 허용표 경로에 `atexit` 정리가 붙은 불변 클래스 기준 저장소 템플릿(`_ensure_template()`)을 도입해 중복 `git init`/`add`/`commit` 44회를 제거하고, `partition_violations()`의 정렬·인덱스 매핑을 루프 밖으로 끌어올렸습니다(검증 대상·단언 조건 변경 없음). 동일 기기 3회 단독 실행 기준 `test_invariants_release_guard.py`가 21.527초(중앙값 24.635초)에서 12.319초(중앙값 12.508초)로(1.75배~1.97배) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.9 · 2026-12-18
 
 토큰 코드 범위 분석(`tools/token_code_scope.py`), 변경 적용 오케스트레이터(`tools/apply_figma_change.py`), 내구성 동기화 세션(`tools/figma_sync_session.py`)의 중복 경로 검증·이중 CSS 파싱·중복 JSON 파싱/컴파일을 제거하고, 내구성 불변조건 테스트(`tests/test_invariants_durable_state.py`)의 트리 스냅샷 헬퍼를 `os.scandir`로 전환해 실행 속도를 높였습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
