@@ -844,6 +844,23 @@ class GraphTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Cannot read graph JSON", result.stderr)
 
+    def test_unpaired_surrogate_fast_path_matches_surrogate_pair_rules(self):
+        for text, expected in (
+            ("", False),
+            ("plain ascii id", False),
+            ("한글 제목 😀", False),
+            ("\ud800\udc00", False),
+            ("prefix \ud83d\ude00 suffix", False),
+            ("\ud800", True),
+            ("\udc00", True),
+            ("\udc00\ud800", True),
+            ("\ud800\ud800\udc00", True),
+            ("\ud800\udc00\udc00", True),
+            ("한글\ud800", True),
+        ):
+            with self.subTest(text=repr(text)):
+                self.assertEqual(graph._has_unpaired_surrogate(text), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

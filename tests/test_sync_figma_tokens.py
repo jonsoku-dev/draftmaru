@@ -295,6 +295,33 @@ class SyncFigmaTokenTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['changed_roots'], ['palette.blue'])
 
+    def test_sync_tokens_avoids_redundant_design_compiles_across_unchanged_changed_and_chain(self):
+        import shutil
+        from unittest import mock
+
+        with mock.patch.object(sync, 'compile_design', wraps=sync.compile_design) as sync_spy, \
+             mock.patch.object(sync.design_graph, 'compile_design', wraps=sync.design_graph.compile_design) as graph_spy:
+            unchanged = self.run_sync()
+            self.assertEqual(unchanged['changes'], [])
+            self.assertEqual(sync_spy.call_count, 1)
+            self.assertEqual(graph_spy.call_count, 0)
+
+            shutil.rmtree(self.base / 'out')
+            sync_spy.reset_mock()
+            graph_spy.reset_mock()
+            changed = self.prepare_chain()
+            self.assertEqual(changed['changed_roots'], ['palette.blue'])
+            self.assertEqual(sync_spy.call_count, 2)
+            self.assertEqual(graph_spy.call_count, 0)
+
+            self.next_after.write_bytes(self.next_before.read_bytes())
+            sync_spy.reset_mock()
+            graph_spy.reset_mock()
+            chained = self.run_chain()
+            self.assertEqual(chained['changes'], [])
+            self.assertEqual(sync_spy.call_count, 1)
+            self.assertEqual(graph_spy.call_count, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

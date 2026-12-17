@@ -25,10 +25,7 @@ from design_system import compile_design, components_css, render
 from figma_bridge import MAX_BYTES, PX_PER_REM, dimension_source, variable_value, validate
 
 
-def read_json(path):
-    path = Path(path)
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
-        raise ValueError('inputs must be regular JSON files of at most 2 MB')
+def _parse_json(raw):
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -36,10 +33,16 @@ def read_json(path):
                 raise ValueError(f'duplicate JSON key: {key}')
             result[key] = value
         return result
-    raw = path.read_bytes()
-    data = json.loads(raw, object_pairs_hook=unique,
+    return json.loads(raw, object_pairs_hook=unique,
                       parse_constant=lambda value: (_ for _ in ()).throw(ValueError('non-finite JSON number')))
-    return data, hashlib.sha256(raw).hexdigest()
+
+
+def read_json(path):
+    path = Path(path)
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
+        raise ValueError('inputs must be regular JSON files of at most 2 MB')
+    raw = path.read_bytes()
+    return _parse_json(raw), hashlib.sha256(raw).hexdigest()
 
 
 def metadata(item, key):
@@ -192,37 +195,41 @@ def difference_paths(before, after, path='#'):
     return [] if before == after else [path]
 
 
-def impact_report(product, design, design_path, graph_path, out, roots):
-    augmented = design_graph.augment(product, design, graph_path, design_path, out / 'dependencies.json')
-    compiled = compile_design(design)
+def impact_report(product, design, design_path, graph_path, out, roots, *, compiled=None, graph_sha=None, design_sha=None):
+    compiled = compiled if compiled is not None else compile_design(design)
+    augmented = design_graph.augment(
+        product, design, graph_path, design_path, out / 'dependencies.json',
+        compiled=compiled, graph_sha=graph_sha, design_sha=design_sha,
+    )
     affected = set(roots)
-    while True:
-        inherited = {path for path, token in compiled['tokens'].items() if token['alias'] in affected}
-        if inherited <= affected:
-            break
-        affected.update(inherited)
-    by_id = {node['id']: node for node in augmented['nodes']}
-    relations = {(edge['from'], edge['to']) for edge in augmented['edges'] if edge['type'] == 'depends-on'}
     variants, screens = [], {}
-    for name, component in sorted(compiled['components'].items()):
-        for variant, styles in sorted(component['variants'].items()):
-            properties = [{'property': prop, 'token': token} for prop, token in sorted(styles.items()) if token in affected]
-            if not properties:
-                continue
-            node_id = design_graph.stable_id('COMPONENT', name, variant)
-            consumers = sorted(screen['id'] for screen in compiled['screens'] if (node_id, screen['id']) in relations)
-            variants.append({'component': name, 'variant': variant, 'node_id': node_id, 'properties': properties, 'declared_screen_ids': consumers})
-            for screen_id in consumers:
-                screen = screens.setdefault(screen_id, {'screen_id': screen_id, 'node_id': screen_id,
-                                                         'source': by_id[screen_id].get('source'), 'paths': []})
-                for token in sorted({item['token'] for item in properties}):
-                    chain = [token]
-                    while chain[-1] not in roots:
-                        chain.append(compiled['tokens'][chain[-1]]['alias'])
-                    ids = [design_graph.stable_id('TOKEN', path) for path in reversed(chain)] + [node_id, screen_id]
-                    if any((a, b) not in relations for a, b in zip(ids, ids[1:])):
-                        raise ValueError('missing generated impact dependency')
-                    screen['paths'].append({'root': chain[-1], 'token': token, 'component': name, 'variant': variant, 'node_ids': ids})
+    if affected:
+        while True:
+            inherited = {path for path, token in compiled['tokens'].items() if token['alias'] in affected}
+            if inherited <= affected:
+                break
+            affected.update(inherited)
+        by_id = {node['id']: node for node in augmented['nodes']}
+        relations = {(edge['from'], edge['to']) for edge in augmented['edges'] if edge['type'] == 'depends-on'}
+        for name, component in sorted(compiled['components'].items()):
+            for variant, styles in sorted(component['variants'].items()):
+                properties = [{'property': prop, 'token': token} for prop, token in sorted(styles.items()) if token in affected]
+                if not properties:
+                    continue
+                node_id = design_graph.stable_id('COMPONENT', name, variant)
+                consumers = sorted(screen['id'] for screen in compiled['screens'] if (node_id, screen['id']) in relations)
+                variants.append({'component': name, 'variant': variant, 'node_id': node_id, 'properties': properties, 'declared_screen_ids': consumers})
+                for screen_id in consumers:
+                    screen = screens.setdefault(screen_id, {'screen_id': screen_id, 'node_id': screen_id,
+                                                             'source': by_id[screen_id].get('source'), 'paths': []})
+                    for token in sorted({item['token'] for item in properties}):
+                        chain = [token]
+                        while chain[-1] not in roots:
+                            chain.append(compiled['tokens'][chain[-1]]['alias'])
+                        ids = [design_graph.stable_id('TOKEN', path) for path in reversed(chain)] + [node_id, screen_id]
+                        if any((a, b) not in relations for a, b in zip(ids, ids[1:])):
+                            raise ValueError('missing generated impact dependency')
+                        screen['paths'].append({'root': chain[-1], 'token': token, 'component': name, 'variant': variant, 'node_ids': ids})
     return ({'changed_roots': sorted(roots), 'inherited_aliases': sorted(affected - set(roots)),
              'affected_tokens': sorted(affected), 'variants': variants, 'screens': [screens[key] for key in sorted(screens)]}, augmented)
 
@@ -246,15 +253,23 @@ def check_prior(prior_dir, sources, current, page_id):
     pins = prior.get('pins')
     if not isinstance(pins, dict) or any(not isinstance(pins.get(key), dict) for key in ('graph', 'resolved', 'after')):
         raise ValueError('prior-sync input pins are missing or invalid')
+    artifact_bytes = {}
     for name in sorted(expected_artifacts):
         path = prior_dir / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES or hashlib.sha256(path.read_bytes()).hexdigest() != artifacts[name]:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
             raise ValueError(f'corrupt prior-sync artifact: {name}')
-    prior_design, _ = read_json(prior_dir / 'design.json')
-    prior_resolved, _ = read_json(prior_dir / 'resolved.json')
-    if design_graph.fingerprint(prior_design) != receipt.get('design_canonical_sha256') or prior_design != sources['design'][0]:
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != artifacts[name]:
+            raise ValueError(f'corrupt prior-sync artifact: {name}')
+        if name in ('design.json', 'resolved.json'):
+            artifact_bytes[name] = raw
+    prior_design = _parse_json(artifact_bytes['design.json'])
+    prior_resolved = _parse_json(artifact_bytes['resolved.json'])
+    prior_design_fp = design_graph.fingerprint(prior_design)
+    if prior_design_fp != receipt.get('design_canonical_sha256') or prior_design != sources['design'][0]:
         raise ValueError('current design does not match prior-sync output design')
-    if compile_design(prior_design) != prior_resolved or current != prior_resolved:
+    prior_compiled = current if prior_design_fp == design_graph.fingerprint(sources['design'][0]) else compile_design(prior_design)
+    if prior_compiled != prior_resolved or current != prior_resolved:
         raise ValueError('prior-sync compiled design/resolved artifact mismatch')
     origin = receipt.get('origin', {})
     if not isinstance(origin, dict) or origin.get('resolved_sha256') != sources['resolved'][1] or origin.get('page_id') != page_id or prior.get('page_id') != page_id or prior.get('collection_id') != origin.get('collection_id'):
@@ -297,7 +312,7 @@ def sync_tokens(design_path, resolved_path, before_path, after_path, page_id, gr
     if origin is None:
         origin = {'resolved_sha256': sources['resolved'][1], 'design_sha256': sources['design'][1],
                   'graph_sha256': sources['graph'][1], 'page_id': page_id, 'collection_id': a_collection['id']}
-    revised, changes = copy.deepcopy(design), []
+    revised, changes = None, []
     for path, token in current['tokens'].items():
         a, b = a_tokens[path], b_tokens[path]
         if a['id'] != b['id']:
@@ -309,14 +324,23 @@ def sync_tokens(design_path, resolved_path, before_path, after_path, page_id, gr
             raise ValueError(f'stale baseline token value: {path}')
         if same(token['type'], old, new):
             continue
+        if revised is None:
+            revised = copy.deepcopy(design)
         target = revised['tokens']
         for part in path.split('.'):
             target = target[part]
         value = scalar_edit(target['$value'], token['type'], new)
         changes.append({'token': path, 'before': target['$value'], 'after': value, 'figma_variable_id': a['id']})
         target['$value'] = value
-    result = compile_design(revised)
-    report, dependencies = impact_report(sources['graph'][0], design, design_path, graph_path, out, {change['token'] for change in changes})
+    if revised is None:
+        revised, result = design, current
+    else:
+        result = compile_design(revised)
+    report, dependencies = impact_report(
+        sources['graph'][0], design, design_path, graph_path, out,
+        {change['token'] for change in changes},
+        compiled=current, graph_sha=sources['graph'][1], design_sha=sources['design'][1],
+    )
     dependency_json = json_text(dependencies)
     selected_ids = {variable['id'] for variable in a_tokens.values()}
     unrelated = lambda export: {key: [item for item in export[key] if item['id'] not in ({page_id} if key == 'pages' else selected_ids if key == 'variables' else {a_collection['id']})] for key in ('pages', 'variables', 'collections')}

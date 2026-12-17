@@ -203,6 +203,23 @@ class DesignGraphTests(unittest.TestCase):
         self.assertEqual(moved['nodes'][1]['source'], 'https://example.com/page#part')
         self.assertTrue((relocated / moved['nodes'][0]['source'].split('#')[0]).is_file())
 
+    def test_augment_pins_disk_drift_and_audit_reports_duplicate_edges_with_single_compile(self):
+        from unittest import mock
+
+        result = self.run_augment()
+        (self.base / 'design.json').write_text(json.dumps({**self.design, 'screens': []}))
+        with self.assertRaisesRegex(ValueError, 'source inputs changed before pinning'):
+            design_graph.augment(self.graph, self.design, self.base / 'graph.json', self.base / 'design.json', self.base / 'out.json')
+        (self.base / 'design.json').write_text(json.dumps(self.design))
+        duplicated = copy.deepcopy(result)
+        design_edge = next(edge for edge in duplicated['edges'] if edge['type'] == 'depends-on')
+        duplicated['edges'].append(dict(design_edge))
+        with mock.patch.object(design_graph, 'compile_design', wraps=design_graph.compile_design) as spy:
+            report = self.audit_graph(duplicated)
+        self.assertEqual(spy.call_count, 1)
+        self.assertFalse(report['clear'])
+        self.assertEqual(report['duplicate_design_edges'], [design_edge])
+
 
 if __name__ == '__main__':
     unittest.main()
