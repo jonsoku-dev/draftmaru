@@ -77,7 +77,8 @@ if os.environ.get('REPLACE_LOGS'):
 print('Generated fixture, controlled fake Codex; not a real model run.')
 """)
         fake.chmod(0o755)
-        self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ.get('PATH', ''), PROMOTION_FIXTURE=str(self.fixture))
+        self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ.get('PATH', ''),
+                        PROMOTION_FIXTURE=str(self.fixture), PYTHONDONTWRITEBYTECODE='1')
         self.out = self.root / 'project'
         baseline = self.root / 'existing-ui.html'
         if (self.fixture / 'app/index.html').exists():
@@ -98,7 +99,7 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
         catalog['projects'][0]['technical_scope'] = {'targets': ['app/count.cjs'], 'protected_ui': [
             {'path': 'app/index.html', 'source': str(baseline), 'sha256': self.sha(baseline)}]}
         self.catalog.write_text(json.dumps(catalog))
-        return subprocess.run([sys.executable, str(PROMOTE), '--catalog', str(self.catalog), '--idea', 'Counter',
+        return subprocess.run([sys.executable, '-B', str(PROMOTE), '--catalog', str(self.catalog), '--idea', 'Counter',
             '--graph', str(self.draft), '--brief', str(self.brief), '--intent', 'technical', '--out', str(out or self.out), *extra],
             capture_output=True, text=True, env=env or self.env, timeout=20)
 
@@ -117,7 +118,7 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
         result = self.run_promote('--intent', 'create', '--prepare-only')
         self.assertEqual(result.returncode, 0, result.stderr)
         before = {str(path.relative_to(self.out)): path.read_bytes() for path in self.out.rglob('*') if path.is_file()}
-        result = subprocess.run([sys.executable, str(PROMOTE), '--finish', '--out', str(self.out)], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, '-B', str(PROMOTE), '--finish', '--out', str(self.out)], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('WAIT_SELECTION', result.stderr)
         self.assertEqual(before, {str(path.relative_to(self.out)): path.read_bytes() for path in self.out.rglob('*') if path.is_file()})
@@ -189,7 +190,7 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
         self.assertEqual(result.returncode, 0, result.stderr)
         shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
         (self.out / 'app/index.html').write_text('<h1>New UI</h1>')
-        result = subprocess.run([sys.executable, str(PROMOTE), '--finish', '--out', str(self.out)], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, '-B', str(PROMOTE), '--finish', '--out', str(self.out)], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('protected existing UI', result.stderr)
         self.assertFalse((self.out / 'admission').exists())
@@ -287,7 +288,7 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
         self.assertFalse((self.out / 'admission').exists())
         self.assertEqual(json.loads((self.out / 'promotion-status.json').read_text())['phase'], 'prepared')
         shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
-        result = subprocess.run([sys.executable, str(PROMOTE), '--finish', '--out', str(self.out)], capture_output=True, text=True, env=self.env)
+        result = subprocess.run([sys.executable, '-B', str(PROMOTE), '--finish', '--out', str(self.out)], capture_output=True, text=True, env=self.env)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_stale_hash_and_startup_pin_reject_before_project_creation(self):
@@ -381,7 +382,7 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
         shutil.copytree(self.fixture, other, dirs_exist_ok=True)
         (other / 'app/linked.cjs').unlink()
         os.link(outside, other / 'app/linked.cjs')
-        result = subprocess.run([sys.executable, str(PROMOTE), '--finish', '--out', str(other)], capture_output=True, text=True, env=self.env)
+        result = subprocess.run([sys.executable, '-B', str(PROMOTE), '--finish', '--out', str(other)], capture_output=True, text=True, env=self.env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('hardlinks', result.stderr)
         self.assertEqual(outside.read_text(), 'preserve')
@@ -406,7 +407,7 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
         self.assertEqual(result.returncode, 0)
         shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
         (self.out / 'app/count.cjs').write_text('exports.increment=n=>n-1;\n')
-        argv = [sys.executable, str(PROMOTE), '--finish', '--out', str(self.out)]
+        argv = [sys.executable, '-B', str(PROMOTE), '--finish', '--out', str(self.out)]
         result = subprocess.run(argv, capture_output=True, text=True, env=self.env)
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(json.loads((self.out / 'promotion-status.json').read_text())['recoverable'])
@@ -445,7 +446,7 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
             "const end=Date.now()+10000;"
             "while(Date.now()<end&&fs.readFileSync(target,'utf8')===before){await new Promise(r=>setTimeout(r,25));}"
             "});")
-        process = subprocess.Popen([sys.executable, str(PROMOTE), '--finish', '--out', str(self.out)],
+        process = subprocess.Popen([sys.executable, '-B', str(PROMOTE), '--finish', '--out', str(self.out)],
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
         deadline = time.monotonic() + 15
         signaled = False
@@ -479,8 +480,8 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
             sys.path.remove(str(ROOT / 'tools'))
         marker = self.root / 'descendant-survived'
         child = 'import pathlib,time;time.sleep(.4);pathlib.Path(' + repr(str(marker)) + ').write_text("bad")'
-        parent = 'import subprocess,sys,time;subprocess.Popen([sys.executable,"-c",' + repr(child) + ']);time.sleep(5)'
-        execution = module.run_logged([sys.executable, '-c', parent], self.out, 'logs/timeout', timeout=.1)
+        parent = 'import subprocess,sys,time;subprocess.Popen([sys.executable,"-B","-c",' + repr(child) + ']);time.sleep(5)'
+        execution = module.run_logged([sys.executable, '-B', '-c', parent], self.out, 'logs/timeout', timeout=.1)
         self.assertEqual(execution['exit_code'], 124)
         self.assertTrue(execution['timed_out'])
         time.sleep(.5)
