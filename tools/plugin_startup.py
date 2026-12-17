@@ -2,12 +2,15 @@
 """Check each workflow's package and native files; apply only proven safe updates."""
 import argparse
 from contextlib import nullcontext
+import errno
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -63,6 +66,24 @@ import runtime_limits
 SCHEMA = 'draftmaru-startup-v1'
 CATALOG = '.agents/plugins/marketplace.json'
 CATALOG_BYTES = 128 * 1024
+_SECRET_URL_RE = re.compile(r'gh[pousr]_|github_pat_|glpat-|\bsk-', re.I)
+_SCP_URL_RE = re.compile(r'git@([A-Za-z0-9][A-Za-z0-9.-]*):([A-Za-z0-9._/-]+)')
+_HOST_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]*')
+_USER_RE = re.compile(r'[A-Za-z0-9._-]+')
+_PKG_NAME_RE = re.compile(r'[a-z0-9][a-z0-9-]{0,127}')
+_PKG_VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
+_HEX64_RE = re.compile(r'[a-f0-9]{64}')
+_HEX32_RE = re.compile(r'[a-f0-9]{32}')
+_OPEN_NOFOLLOW_FLAGS = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+_CANONICAL_ORG_CACHE = (None, None)
+
+
+def _canonical_organization():
+    global _CANONICAL_ORG_CACHE
+    authority_url = fork_release_policy.CANONICAL_AUTHORITY
+    if _CANONICAL_ORG_CACHE[0] != authority_url:
+        _CANONICAL_ORG_CACHE = (authority_url, fork_release_policy.organization_identity(authority_url))
+    return _CANONICAL_ORG_CACHE[1]
 
 
 class ExceptionStatus(ValueError):
@@ -80,9 +101,9 @@ class ExceptionStatus(ValueError):
 
 
 def authority(value):
-    if not isinstance(value, str) or not value or re.search(r'gh[pousr]_|github_pat_|glpat-|\bsk-', value, re.I):
+    if not isinstance(value, str) or not value or _SECRET_URL_RE.search(value):
         raise ExceptionStatus('unknown-source')
-    scp = re.fullmatch(r'git@([A-Za-z0-9][A-Za-z0-9.-]*):([A-Za-z0-9._/-]+)', value)
+    scp = _SCP_URL_RE.fullmatch(value)
     if scp:
         value = 'ssh://git@' + scp[1] + '/' + scp[2]
     try:
@@ -91,10 +112,10 @@ def authority(value):
     except ValueError:
         raise ExceptionStatus('unknown-source') from None
     if (parsed.scheme not in {'https', 'ssh'} or not parsed.hostname or
-            not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*', parsed.hostname) or
+            not _HOST_RE.fullmatch(parsed.hostname) or
             parsed.password or parsed.query or parsed.fragment or
             (parsed.scheme == 'https' and parsed.username) or
-            (parsed.username and not re.fullmatch(r'[A-Za-z0-9._-]+', parsed.username)) or
+            (parsed.username and not _USER_RE.fullmatch(parsed.username)) or
             (port is not None and port not in runtime_limits.TCP_PORTS) or
             not parsed.path.startswith('/') or '..' in parsed.path.split('/')):
         raise ExceptionStatus('unknown-source')
@@ -109,9 +130,9 @@ def package_identity(root):
     b = workspace.read(root / '.codex-plugin/plugin.json', limit=128 * 1024)
     if not isinstance(a, dict) or not isinstance(b, dict):
         raise ExceptionStatus('package-identity-mismatch')
-    if (not isinstance(a.get('name'), str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,127}', a['name']) or
+    if (not isinstance(a.get('name'), str) or not _PKG_NAME_RE.fullmatch(a['name']) or
             b.get('name') != a['name'] or a.get('version') != b.get('version') or
-            not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', str(a.get('version')))):
+            not _PKG_VERSION_RE.fullmatch(str(a.get('version')))):
         raise ExceptionStatus('package-identity-mismatch')
     return a['name'], a['version']
 
@@ -128,14 +149,38 @@ def package(root, expected_name=NAME):
 
 def source_bytes(root):
     root = Path(root)
+    if not root.is_dir():
+        return {}
     result = {}
-    for path in sorted(root.rglob('*')):
-        if '.git' in path.relative_to(root).parts:
-            continue
-        if path.is_symlink():
-            raise ExceptionStatus('unsafe-source')
-        if path.is_file():
-            result[str(path.relative_to(root))] = workspace.digest(workspace.regular(path).read_bytes())
+    max_bytes = workspace.MAX_BYTES
+    sep = os.sep
+
+    def walk(directory, prefix):
+        with os.scandir(directory) as listing:
+            entries = sorted(listing, key=lambda entry: entry.name)
+        for entry in entries:
+            name = entry.name
+            if name == '.git':
+                continue
+            if entry.is_symlink():
+                raise ExceptionStatus('unsafe-source')
+            rel = f'{prefix}{sep}{name}' if prefix else name
+            if entry.is_dir(follow_symlinks=False):
+                walk(entry.path, rel)
+            elif entry.is_file(follow_symlinks=False):
+                try:
+                    fd = os.open(entry.path, _OPEN_NOFOLLOW_FLAGS)
+                except OSError as error:
+                    if error.errno == errno.ELOOP:
+                        raise ExceptionStatus('unsafe-source') from None
+                    raise
+                with os.fdopen(fd, 'rb') as stream:
+                    st = os.fstat(stream.fileno())
+                    if not stat.S_ISREG(st.st_mode) or st.st_size > max_bytes:
+                        raise ValueError('Expected a bounded regular file without symlinks')
+                    result[rel] = hashlib.file_digest(stream, 'sha256').hexdigest()
+
+    walk(os.fspath(root), '')
     return result
 
 
@@ -473,8 +518,7 @@ class HostAdapter:
             entry = self.verified_catalog_entry(inventory)
             external = entry['source']
             trusted = authority(external.get('url'))
-            if fork_release_policy.organization_identity(trusted) == fork_release_policy.organization_identity(
-                    fork_release_policy.CANONICAL_AUTHORITY):
+            if fork_release_policy.organization_identity(trusted) == _canonical_organization():
                 raise ExceptionStatus('catalog-plugin-source-is-canonical')
             subpath = Path('.')
             if external['source'] == 'git-subdir':
@@ -576,16 +620,23 @@ class HostAdapter:
                 raise ExceptionStatus('snapshot-organization-unverified', {'action':
                     'Register the organization Git marketplace or a local Git checkout with its verified origin.'})
             candidate['registered_git_root'] = root
-        if inventory.get('source_type') != 'git' and not inventory.get('shared') and (
-                inventory.get('release_provenance', True) or candidate['version'] != inventory['version'] or
-                source_bytes(release) != source_bytes(inventory['installedPath'])):
-            receipt = workspace.encode({'schema':'draftmaru-startup-source-v1', 'authority':trusted, 'tag':tag, 'sha':sha})
-            if marked:
-                if (release / '.draftmaru-source.json').exists():
-                    raise ExceptionStatus('snapshot-source-receipt-conflict')
-                candidate['source_receipt'] = receipt
-            workspace.atomic(release / '.draftmaru-source.json', receipt)
-        expected = source_bytes(release)
+        expected = None
+        if inventory.get('source_type') != 'git' and not inventory.get('shared'):
+            needs_receipt = inventory.get('release_provenance', True) or candidate['version'] != inventory['version']
+            if not needs_receipt:
+                expected = source_bytes(release)
+                needs_receipt = expected != source_bytes(inventory['installedPath'])
+            if needs_receipt:
+                receipt = workspace.encode({'schema':'draftmaru-startup-source-v1', 'authority':trusted, 'tag':tag, 'sha':sha})
+                if marked:
+                    if (release / '.draftmaru-source.json').exists():
+                        raise ExceptionStatus('snapshot-source-receipt-conflict')
+                    candidate['source_receipt'] = receipt
+                workspace.atomic(release / '.draftmaru-source.json', receipt)
+                if expected is not None:
+                    expected['.draftmaru-source.json'] = workspace.digest(receipt)
+        if expected is None:
+            expected = source_bytes(release)
         return {**candidate, 'snapshot_marked':marked, 'path':str(release), 'package_path':subpath.as_posix(), 'bytes':expected,
                 'descriptor_sha256':workspace.digest(descriptor_path.read_bytes()), 'marketplace_entry':rows[0]}
 
@@ -982,8 +1033,7 @@ def source_unverifiable(error):
 def canonical_source(url):
     """True only for the original repository; forks, mirrors and private hosts answer for their own releases."""
     try:
-        return (fork_release_policy.organization_identity(url) ==
-                fork_release_policy.organization_identity(fork_release_policy.CANONICAL_AUTHORITY))
+        return fork_release_policy.organization_identity(url) == _canonical_organization()
     except fork_release_policy.PolicyError:
         return False
 
@@ -1176,8 +1226,8 @@ def require(adapter, **options):
              native.get('status') == 'files-current' and native.get('loaded') == 'current-self-reported' and
              native.get('server_online') is True and isinstance(runtime, dict) and
              runtime.get('version') == result['codex']['version'] and
-             re.fullmatch(r'[a-f0-9]{64}', str(runtime.get('implementation'))) and
-             re.fullmatch(r'[a-f0-9]{32}', str(runtime.get('generation'))))
+             _HEX64_RE.fullmatch(str(runtime.get('implementation'))) and
+             _HEX32_RE.fullmatch(str(runtime.get('generation'))))
     review = result['codex'].get('upstream', {}).get('provenanceMode') == 'canonical-review'
     admitted = 'review-ready' if review else 'ready'
     if result['codex'].get('status') == 'source-unverified':
