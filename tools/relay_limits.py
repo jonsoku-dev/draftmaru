@@ -1,15 +1,36 @@
 """Shared limits used by the native relay, Codex readers, and the published UI."""
 import json
+import os
 from pathlib import Path
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMITS_FILE = Path('library/figma-profile/read-limits.json')
+_LIMITS_CACHE = {}
 
 
 def read_limits(root=ROOT):
-    data = json.loads((root / LIMITS_FILE).read_bytes())
+    root = Path(root)
+    path = root / LIMITS_FILE
+    safe_cutoff = time.time_ns() - 2_000_000_000
+    cache_key = os.fspath(root)
+    try:
+        st = os.stat(path)
+    except OSError:
+        st = None
+    sig = None
+    cacheable = False
+    if st is not None:
+        sig = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        cacheable = st.st_mtime_ns < safe_cutoff and st.st_ctime_ns < safe_cutoff
+        cached = _LIMITS_CACHE.get(cache_key)
+        if cacheable and cached is not None and cached[0] == sig:
+            return dict(cached[1])
+    data = json.loads(path.read_bytes())
     if type(data.get('maxNodes')) is not int or data['maxNodes'] <= 0:
         raise ValueError('Read limits require a positive integer maxNodes')
+    if cacheable:
+        _LIMITS_CACHE[cache_key] = (sig, dict(data))
     return data
 
 

@@ -8,6 +8,7 @@ import argparse
 import schema_ids
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from functools import lru_cache
 try:
     import fcntl
 except ImportError:
@@ -164,23 +165,36 @@ def public_runtime_symbols():
     )
 
 
+_SHARED_RUNTIME_HEADER = (
+    'globalThis.WORKSPACE_PANEL_CONTRACTS = '
+    + json.dumps(PANEL_CONTRACT_GRAPH, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
+    + ';\nglobalThis.WORKSPACE_ACTIVITY_CONTRACT = '
+    + json.dumps(WORKSPACE_ACTIVITY_CONTRACT, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
+    + ';\n'
+)
+_TRUSTED_IGNORED = frozenset(('node_modules', '__pycache__', '.cache', '.pytest_cache', '.mypy_cache', '.git'))
+_SCRIPT_CLOSE_RE = re.compile(r'</script', re.I)
+
+
+class _SuffixView:
+    __slots__ = ('suffix',)
+
+    def __init__(self, suffix):
+        self.suffix = suffix
+
+
+@lru_cache(maxsize=None)
+def _file_suffix(name):
+    dot = name.rfind('.')
+    return _SuffixView(name[dot:] if dot > 0 else '')
+
+
 def assemble_shared_runtime(bridge):
-    contract = json.dumps(PANEL_CONTRACT_GRAPH, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
-    activity = json.dumps(WORKSPACE_ACTIVITY_CONTRACT, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
-    prefix = 'globalThis.WORKSPACE_PANEL_CONTRACTS = ' + contract + ';\n'
-    prefix += 'globalThis.WORKSPACE_ACTIVITY_CONTRACT = ' + activity + ';\n'
     from plugin_panel import panel_messages
     chat_messages = panel_messages('chat')
     copy = {key: chat_messages['chat.' + key] for key in ('defaultPrompt', 'redactedEmail')}
-    prefix += 'const FLOW_CHAT_COPY = ' + json.dumps(copy, ensure_ascii=True) + ';\n'
+    prefix = _SHARED_RUNTIME_HEADER + 'const FLOW_CHAT_COPY = ' + json.dumps(copy, ensure_ascii=True) + ';\n'
     return prefix + '\n'.join((Path(bridge) / name).read_text(encoding='utf-8') for name in runtime_module_names())
-
-
-def _entry_test(entry, test):
-    try:
-        return test(entry)
-    except OSError:
-        return False
 
 
 def _source_files(folder, ignored):
@@ -196,19 +210,29 @@ def _source_files(folder, ignored):
         except OSError:
             continue
         for entry in entries:
-            relative = directory + '/' + entry.name
-            if not _entry_test(entry, os.DirEntry.is_dir):
+            name = entry.name
+            relative = directory + '/' + name
+            try:
+                is_dir = entry.is_dir()
+            except OSError:
+                is_dir = False
+            if not is_dir:
                 files.append((relative, entry))
             # Release audit records describe other revisions and are never compiled into the host.
-            elif (entry.name not in ignored and relative != 'library/figma-api/audit'
-                  and not _entry_test(entry, os.DirEntry.is_symlink)):
-                pending.append(relative)
+            elif name not in ignored and relative != 'library/figma-api/audit':
+                try:
+                    is_link = entry.is_symlink()
+                except OSError:
+                    is_link = False
+                if not is_link:
+                    pending.append(relative)
     # The same order as sorting the Path objects: component by component.
     files.sort(key=lambda item: item[0].split('/'))
     return files
 
 
 _TRUSTED_SOURCES_CACHE = None
+_PUBLISH_STATIC_CACHE = None
 
 
 def trusted_sources():
@@ -218,17 +242,26 @@ def trusted_sources():
     matched = []
     signature = []
     cacheable = True
-    ignored = {'node_modules', '__pycache__', '.cache', '.pytest_cache', '.mypy_cache', '.git'}
     for folder in ('tools', 'figma-bridge', 'library'):
-        for relative, entry in _source_files(folder, ignored):
+        for relative, entry in _source_files(folder, _TRUSTED_IGNORED):
             # npm's local parser installation is tooling, not a native runtime input.
             if relative == 'library/figma-api/package-lock.json':
                 continue
-            path = Path(entry.name)
+            path = _file_suffix(entry.name)
             runtime_source = path.suffix in {'.py', '.js', '.html', '.css', '.json'}
             library_source = folder == 'library' and path.suffix in {'.cjs', '.mjs', '.ts'}
-            if (runtime_source or library_source) and _entry_test(entry, os.DirEntry.is_file):
-                if _entry_test(entry, os.DirEntry.is_symlink):
+            if not (runtime_source or library_source):
+                continue
+            try:
+                is_file = entry.is_file()
+            except OSError:
+                is_file = False
+            if is_file:
+                try:
+                    is_link = entry.is_symlink()
+                except OSError:
+                    is_link = False
+                if is_link:
                     raise ValueError('Trusted generator sources cannot be symlinks')
                 seen.add(relative)
                 matched.append((relative, entry.path))
@@ -869,28 +902,45 @@ def publish(workspace, catalogue, *, expected_implementation=None):
         domains.add(control['url'])
     if len(domains) > 8:
         raise ValueError('Workspace exceeds its exact localhost origin limit')
+    global _PUBLISH_STATIC_CACHE
     from panel_artifacts import read_panel_artifact
     from plugin_panel import display_name, registered_home_model, registered_home_view, render_app, supported_locales
     bridge = ROOT / 'figma-bridge'
-    code = 'const WORKSPACE_RUNTIME = ' + json.dumps(runtime) + ';\n'
     home_model = registered_home_model()
-    code += 'const WORKSPACE_PET_LIMITS = ' + json.dumps(home_model['petRoom']['limits']) + ';\n'
-    code += 'const WORKSPACE_READ_LIMITS = ' + json.dumps(read_limits(ROOT)) + ';\n'
-    code += 'const WORKSPACE_RELAY_VIEWER = true;\n'
-    code += 'const FLOW_LOCALES = ' + json.dumps(list(supported_locales()), ensure_ascii=True) + ';\n'
-    code += 'const FLOW_TASKS = [' + ',\n'.join(tasks) + '];\n'
-    code += 'const FLOW_RETIRED = ' + json.dumps(tombstones, ensure_ascii=True) + ';\n'
-    react_js = re.sub(r'</script', lambda _match: r'<\/script', read_panel_artifact(bridge.parent, 'script'), flags=re.I)
-    code += 'const packagedReact = ' + json.dumps(react_js) + ';\n'
-    code += 'const packagedCSS = ' + json.dumps(read_panel_artifact(bridge.parent, 'bundleStyle')) + ';\n'
-    code += "function workspaceAppHtml(template){return template.replace('/* FLOW_SHARED_PANEL_STYLES */',()=>packagedCSS).replace('/* FLOW_SHARED_REACT_APPLICATION */',()=>packagedReact);}" + '\n'
-    code += 'const WORKSPACE_CONTROL_CONFIG = ' + json.dumps(control, ensure_ascii=True) + ';\n'
-    policy = read(ROOT / 'library' / 'figma-profile' / 'policy.json')
-    control_transport(policy)
-    code += 'const WORKSPACE_PROFILE_POLICY = ' + json.dumps(policy, ensure_ascii=True) + ';\n'
-    for source in ('profile_policy.js', 'workspace_profile.js', 'relay_view.js', 'workspace_changes.js'):
-        code += (bridge / source).read_text(encoding='utf-8') + '\n'
-    code += assemble_shared_runtime(bridge)
+    static_key = (os.fspath(ROOT), runtime['implementation'])
+    static_cached = _PUBLISH_STATIC_CACHE
+    if static_cached is not None and static_cached[0] == static_key:
+        limits_locales_js, packaged_assets_js, runtime_footer_js = static_cached[1]
+    else:
+        limits_locales_js = (
+            'const WORKSPACE_READ_LIMITS = ' + json.dumps(read_limits(ROOT)) + ';\n'
+            'const WORKSPACE_RELAY_VIEWER = true;\n'
+            'const FLOW_LOCALES = ' + json.dumps(list(supported_locales()), ensure_ascii=True) + ';\n'
+        )
+        react_js = _SCRIPT_CLOSE_RE.sub(lambda _match: r'<\/script', read_panel_artifact(bridge.parent, 'script'))
+        packaged_assets_js = (
+            'const packagedReact = ' + json.dumps(react_js) + ';\n'
+            'const packagedCSS = ' + json.dumps(read_panel_artifact(bridge.parent, 'bundleStyle')) + ';\n'
+            "function workspaceAppHtml(template){return template.replace('/* FLOW_SHARED_PANEL_STYLES */',()=>packagedCSS).replace('/* FLOW_SHARED_REACT_APPLICATION */',()=>packagedReact);}\n"
+        )
+        policy = read(ROOT / 'library' / 'figma-profile' / 'policy.json')
+        control_transport(policy)
+        footer_parts = ['const WORKSPACE_PROFILE_POLICY = ' + json.dumps(policy, ensure_ascii=True) + ';\n']
+        for source in ('profile_policy.js', 'workspace_profile.js', 'relay_view.js', 'workspace_changes.js'):
+            footer_parts.append((bridge / source).read_text(encoding='utf-8') + '\n')
+        footer_parts.append(assemble_shared_runtime(bridge))
+        runtime_footer_js = ''.join(footer_parts)
+        _PUBLISH_STATIC_CACHE = (static_key, (limits_locales_js, packaged_assets_js, runtime_footer_js))
+    code = ''.join((
+        'const WORKSPACE_RUNTIME = ', json.dumps(runtime), ';\n',
+        'const WORKSPACE_PET_LIMITS = ', json.dumps(home_model['petRoom']['limits']), ';\n',
+        limits_locales_js,
+        'const FLOW_TASKS = [', ',\n'.join(tasks), '];\n',
+        'const FLOW_RETIRED = ', json.dumps(tombstones, ensure_ascii=True), ';\n',
+        packaged_assets_js,
+        'const WORKSPACE_CONTROL_CONFIG = ', json.dumps(control, ensure_ascii=True), ';\n',
+        runtime_footer_js,
+    ))
     if runtime['implementation'] != trusted_sources():
         raise ValueError('Trusted runtime sources changed during publication; retry')
     atomic(folder / 'code.js', code.encode())

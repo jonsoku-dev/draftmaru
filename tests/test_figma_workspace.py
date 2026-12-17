@@ -487,6 +487,31 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(workspace.read(records[0], private=True)['catalogue_before'], before)
 
+    def test_cached_publish_matches_cold_publish_and_artifact_cache_sees_edits(self):
+        import panel_artifacts
+        cat = workspace.current(self.path)
+        workspace._PUBLISH_STATIC_CACHE = None
+        workspace._TRUSTED_SOURCES_CACHE = None
+        cold = workspace.publish(self.path, cat)
+        warm = workspace.publish(self.path, cat)
+        cold_dir = self.path / '.generations' / cold['generation']
+        warm_dir = self.path / '.generations' / warm['generation']
+        self.assertEqual((cold_dir / 'ui.html').read_bytes(), (warm_dir / 'ui.html').read_bytes())
+        self.assertEqual(
+            (cold_dir / 'code.js').read_text().replace(cold['generation'], '<GEN>'),
+            (warm_dir / 'code.js').read_text().replace(warm['generation'], '<GEN>'),
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'tools').mkdir()
+            (root / 'figma-bridge/assets').mkdir(parents=True)
+            contract = {'panelArtifacts': {'script': 'app.js', 'shellStyle': 'shell.css', 'licenses': 'lic.txt'}}
+            (root / 'tools/maintenance-contract.json').write_text(json.dumps(contract), encoding='utf-8')
+            (root / 'figma-bridge/assets/app.js').write_text('console.log(1);', encoding='utf-8')
+            self.assertEqual(panel_artifacts.read_panel_artifact(root, 'script'), 'console.log(1);')
+            (root / 'figma-bridge/assets/app.js').write_text('console.log(2);', encoding='utf-8')
+            self.assertEqual(panel_artifacts.read_panel_artifact(root, 'script'), 'console.log(2);')
+
 
 if __name__ == '__main__':
     unittest.main()
