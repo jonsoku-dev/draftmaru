@@ -19,7 +19,7 @@ DISCLOSURE=HEAD+'''<div id="faq"><div class="item"><button aria-expanded="false"
  const open=button.getAttribute('aria-expanded')==='false';
  for(const other of document.querySelectorAll('button')){const yes=open&&other===button;other.setAttribute('aria-expanded',String(yes));document.getElementById(other.getAttribute('aria-controls')).hidden=!yes;}
 }</script></body></html>'''
-CAROUSEL=HEAD+'''<style>#rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;touch-action:pan-x;width:100%;height:188px}article{flex:0 0 100%;scroll-snap-align:center;padding:15px;background:#eee}article:nth-child(2){background:#ddd}body{min-height:1500px;padding-top:390px}</style><div id="rail"><article><h2>First class</h2><p>Morning session</p></article><article><h2>Second class</h2><p>Afternoon session</p></article></div><script>const rail=document.getElementById('rail');let timer;function arm(){clearInterval(timer);timer=setInterval(()=>{rail.scrollTo({left:rail.scrollLeft>rail.clientWidth/2?0:rail.clientWidth,behavior:'instant'})},2600)}arm();rail.addEventListener('touchend',arm)</script></body></html>'''
+CAROUSEL=HEAD+'''<style>#rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;touch-action:pan-x;width:100%;height:188px}article{flex:0 0 100%;scroll-snap-align:center;padding:15px;background:#eee}article:nth-child(2){background:#ddd}body{min-height:1500px;padding-top:390px}</style><div id="rail"><article><h2>First class</h2><p>Morning session</p></article><article><h2>Second class</h2><p>Afternoon session</p></article></div><script>const rail=document.getElementById('rail');let timer;function arm(){clearInterval(timer);timer=setInterval(()=>{rail.scrollTo({left:rail.scrollLeft>rail.clientWidth/2?0:rail.clientWidth,behavior:'instant'})},4000)}arm();rail.addEventListener('touchend',arm)</script></body></html>'''
 
 
 class InteractiveBrowserTests(unittest.TestCase):
@@ -70,7 +70,7 @@ class InteractiveBrowserTests(unittest.TestCase):
         self.assertEqual(len(obs['states']),3)
 
     def test_carousel_autoplay_and_real_gesture_are_recorded(self):
-        obs=self.capture('carousel',CAROUSEL,['--rail','#rail','--interval-ms','2600','--first-card','First class'])
+        obs=self.capture('carousel',CAROUSEL,['--rail','#rail','--interval-ms','4000','--first-card','First class'])
         self.assertEqual(len(obs['states']),2)
 
 
