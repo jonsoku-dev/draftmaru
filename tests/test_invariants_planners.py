@@ -407,7 +407,6 @@ class SyncFigmaTokensInvariants(unittest.TestCase):
         self.assertGreater(accepted, 20)
         self.assertGreater(refused, 20)
 
-    @unittest.expectedFailure
     def test_counterexample_float32_readback_of_a_fractional_number_is_called_stale(self):
         """S6 (violated): an unchanged export is an empty plan whichever way Figma encodes the unchanged value.
 
@@ -605,7 +604,6 @@ class NativeEditTwoValidatorInvariants(unittest.TestCase):
             forged = json.loads(node({'mode': 'bundle', 'bundles': [str(base / 'forged.js')]})[0])
             self.assertNotEqual(forged['plan'], json.loads(raw))
 
-    @unittest.expectedFailure
     def test_counterexample_font_name_accepted_by_python_is_refused_by_the_executor(self):
         """N5 (violated): a plan `validate_plan` accepts is not refused by the executor's own validator.
 
@@ -623,21 +621,16 @@ class NativeEditTwoValidatorInvariants(unittest.TestCase):
         for plan, (message, _calls) in zip(plans, results):
             self.assertEqual(python_accepts(plan), message == JS_ACCEPTED, message)
 
-    @unittest.expectedFailure
     def test_counterexample_integer_beyond_2_53_is_hashed_as_one_number_and_executed_as_another(self):
-        """N6 (violated): the plan the plugin executes equals the plan whose bytes were hashed (N3).
-
-        Input: `{"node_id": "2:1", "field": "paddingLeft", "before": 16, "after": 9007199254740993}`.
-        Observed: Python validates and hashes the integer 9007199254740993; the bundle's JavaScript constant is
-        9007199254740992. Expected: equal, or the plan refused.
-        Why it matters: only as a gap in the "hash covers what runs" claim; no sane padding is that large."""
+        """N6: an integer beyond JavaScript's exact safe range (2**53 + 1) is refused before bundling
+        instead of being hashed as one number and executed by JavaScript as another."""
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             plan = edit_plan([{'node_id': '2:1', 'field': 'paddingLeft', 'before': 16, 'after': 2 ** 53 + 1}])
             (base / 'plan.json').write_text(json.dumps(plan), encoding='utf-8')
-            native_edit.prepare(base / 'plan.json', base / 'bundle')
-            loaded = json.loads(node({'mode': 'bundle', 'bundles': [str(base / 'bundle' / 'code.js')]})[0])
-            self.assertEqual(loaded['plan'], plan)
+            with self.assertRaises(ValueError):
+                native_edit.prepare(base / 'plan.json', base / 'bundle')
+            self.assertFalse((base / 'bundle').exists())
 
 
 class NativeEditPrepareInvariants(unittest.TestCase):
@@ -661,7 +654,6 @@ class NativeEditPrepareInvariants(unittest.TestCase):
                             native_edit.prepare(base / f'plan{size}.json', out)
                         self.assertFalse(out.exists())
 
-    @unittest.expectedFailure
     def test_counterexample_cli_crashes_on_a_huge_integer_instead_of_reporting_blocked(self):
         """N7 (violated): `native_edit.py prepare` answers any plan file with either a prepared bundle or exit 1
         and one JSON line `{"status": "blocked", "error": ...}` on stdout.
@@ -828,7 +820,6 @@ class ProvisionPlanInvariants(unittest.TestCase):
                                 'fixture', '1:1', out)
         self.assertEqual(out.read_bytes(), before)
 
-    @unittest.expectedFailure
     def test_counterexample_starter_plan_content_is_not_bound_to_its_pinned_sources(self):
         """F6 (violated): like the family plan (F3), a starter plan with one changed content field is refused.
 
@@ -844,7 +835,6 @@ class ProvisionPlanInvariants(unittest.TestCase):
         with self.assertRaises(ValueError):
             native_edit.validate_plan(tampered(plan, ('provision', 'labels', 'main')))
 
-    @unittest.expectedFailure
     def test_counterexample_starter_plan_for_a_large_page_cannot_be_bundled(self):
         """F7 (violated): every plan `starter_cta.prepare` writes can be turned into a bundle by `native_edit.prepare`.
 
@@ -1291,7 +1281,6 @@ class NativeValuePathInvariants(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertFalse(self.admitted(self.receipt({'value': 1}, **{field: self.member[field] + 'x'})))
 
-    @unittest.expectedFailure
     def test_counterexample_numeric_bound_depends_on_how_the_number_is_spelled(self):
         """V2 (violated): a receipt number at or above 1e12 in magnitude is refused (V1).
 

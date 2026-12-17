@@ -4,14 +4,16 @@ import argparse
 import schema_ids
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 
 from graph_design_system import load_graph, resolve_design_system
 from graph_sync import token_native_names
 from native_handoff import little_hands_source_labels, normalize
-from native_edit import PLAN_SCHEMA, validate_plan
+from native_edit import ID, MAX_PROVISION_PLAN_BYTES, PLAN_SCHEMA, validate_plan
 from native_appearance import appearance
+import runtime_limits
 
 
 STARTER = appearance('starterCta')
@@ -20,6 +22,7 @@ PLAN_KIND = schema_ids.ID['starterCtaProvision']
 SEED_COLLECTION = STARTER['seedCollection']
 SEED_VARIABLE = STARTER['seedVariable']
 INSTANCE_KEYS = tuple(STARTER['instanceKeys'])
+SHA256_RE = re.compile(r'[a-f0-9]{64}')
 
 
 def _color(value, name):
@@ -30,12 +33,29 @@ def _color(value, name):
 
 def _root_projection(row):
     box = row.get('absoluteBoundingBox')
-    if not isinstance(box, dict) or not all(type(box.get(field)) in (int, float) for field in ('x', 'y', 'width', 'height')):
+    if (not isinstance(row.get('id'), str) or not ID.fullmatch(row['id'])
+            or not isinstance(row.get('type'), str) or not isinstance(row.get('name'), str)):
+        raise ValueError(f'Valid top-level node identity required: {row.get("id")}')
+    if (not isinstance(box, dict)
+            or not all(type(box.get(field)) in (int, float) and math.isfinite(box[field])
+                       for field in ('x', 'y', 'width', 'height'))):
         raise ValueError(f'Actual top-level bounds required: {row.get("id")}')
     return {field: row.get(field) for field in ('id', 'type', 'name', 'semanticKey', 'x', 'y', 'width', 'height', 'absoluteBoundingBox')}
 
 
-def prepare(graph_path, readback_path, file_key, page_id, out):
+def _regular_source_file(raw_path, label):
+    if not isinstance(raw_path, str) or not Path(raw_path).is_absolute():
+        raise ValueError(f'Absolute pinned path required: {label}')
+    candidate = Path(raw_path)
+    if candidate.is_symlink() or not candidate.is_file():
+        raise ValueError(f'Pinned Starter CTA source changed or is unavailable: {label}')
+    resolved = candidate.resolve()
+    if str(resolved) != raw_path:
+        raise ValueError(f'Pinned Starter CTA source changed or is unavailable: {label}')
+    return resolved
+
+
+def _build_provision(graph_path, readback_path, file_key, page_id):
     graph_file = Path(graph_path).resolve()
     graph = load_graph(graph_file)
     resolved = resolve_design_system(graph)
@@ -51,7 +71,8 @@ def prepare(graph_path, readback_path, file_key, page_id, out):
         raise ValueError('Resolved graph primary action color is unavailable')
     _, native_names = token_native_names(graph, require_namespace=True)
 
-    raw = Path(readback_path).read_bytes()
+    rb_file = Path(readback_path).resolve()
+    raw = rb_file.read_bytes()
     readback = json.loads(raw)
     if (readback.get('schema') != schema_ids.ID['graphNativeDiscovery'] or readback.get('fileKey') != file_key
             or readback.get('pageId') != page_id or readback.get('allowed_page_ids') != [page_id]):
@@ -68,6 +89,8 @@ def prepare(graph_path, readback_path, file_key, page_id, out):
         raise ValueError('Existing CTA workbench key belongs to another parent')
     root_rows = [_root_projection(row) for row in readback['nodes'] if parents.get(row['id']) == page_id and row['id'] != (frame or {}).get('id')]
     root_rows.sort(key=lambda row: row['id'])
+    if len(root_rows) > runtime_limits.LIMITS['nativeEdit']['maxRoots']:
+        raise ValueError('Bounded existing page root snapshot required')
     expected_parents = {key: ROOT_KEY for key in (STARTER['mainKey'], *INSTANCE_KEYS)}
     for key, parent_key in expected_parents.items():
         matches = [row for row in readback['nodes'] if row.get('semanticKey') == key]
@@ -83,14 +106,14 @@ def prepare(graph_path, readback_path, file_key, page_id, out):
             raise ValueError('Existing CTA workbench requires its uniquely owned seed token collection')
     elif seed_collections:
         raise ValueError('CTA seed collection already exists without its owned frame; inspect the partial run')
-    token_file = graph_file.parent / 'tokens.json'
+    token_file = (graph_file.parent / 'tokens.json').resolve()
     token_bytes = token_file.read_bytes()
     palette = json.loads(token_bytes)['colors']
     background = {channel: token_value[channel] for channel in 'rgb'}
     text_color = _color(palette['cream'], 'cream')
     if frame:
         box = frame.get('absoluteBoundingBox')
-        if not isinstance(box, dict):
+        if not isinstance(box, dict) or not all(type(box.get(k)) in (int, float) and math.isfinite(box[k]) for k in ('x', 'y')):
             raise ValueError('Existing owned CTA workbench bounds are required')
         position = {'x': box['x'], 'y': box['y']}
     else:
@@ -103,32 +126,91 @@ def prepare(graph_path, readback_path, file_key, page_id, out):
     labels = copy_source.get('template_branch_labels', {})
     if any(not isinstance(labels.get(key), str) or not labels[key] for key in INSTANCE_KEYS):
         raise ValueError('Both booking CTA branch labels must exist in the declared app template')
-    template = Path(__file__).resolve().parents[1] / copy_source['source']
+    template = (Path(__file__).resolve().parents[1] / copy_source['source']).resolve()
+    provision = {
+        'schema': PLAN_KIND, 'graph_sha256': graph.source_sha256,
+        'token_source_sha256': hashlib.sha256(token_bytes).hexdigest(),
+        'readback_sha256': hashlib.sha256(raw).hexdigest(),
+        'source_graph_path': str(graph_file), 'token_source_path': str(token_file),
+        'readback_path': str(rb_file),
+        'frame_key': ROOT_KEY, 'main_key': STARTER['mainKey'], 'instance_keys': list(INSTANCE_KEYS),
+        'seed_collection_name': SEED_COLLECTION, 'seed_variable_name': SEED_VARIABLE,
+        'canonical_variable_name': native_names[STARTER['semanticToken']],
+        'background_color': background, 'text_color': text_color,
+        'labels': {'main': STARTER['mainLabel'], **labels},
+        'label_source_path': str(template), 'label_source_sha256': copy_source['source_sha256'],
+        'page_roots': root_rows, 'position': position,
+    }
+    return provision, graph.source_sha256, hashlib.sha256(raw).hexdigest()
+
+
+def validate_provision(plan):
+    provision = plan.get('provision')
+    required = {
+        'schema', 'graph_sha256', 'token_source_sha256', 'readback_sha256', 'frame_key', 'main_key',
+        'instance_keys', 'seed_collection_name', 'seed_variable_name', 'canonical_variable_name',
+        'background_color', 'text_color', 'labels', 'page_roots', 'position',
+        'source_graph_path', 'token_source_path', 'readback_path',
+    }
+    label_pair = {'label_source_path', 'label_source_sha256'}
+    if (not isinstance(provision, dict)
+            or provision.get('schema') != PLAN_KIND
+            or set(provision) not in (required, required | label_pair)):
+        raise ValueError('Exact Little Hands CTA provision contract required')
+    if (provision['frame_key'] != ROOT_KEY or provision['main_key'] != STARTER['mainKey']
+            or provision['instance_keys'] != list(INSTANCE_KEYS)):
+        raise ValueError('Stable Little Hands booking CTA semantic keys required')
+    if provision['seed_collection_name'] != SEED_COLLECTION or provision['seed_variable_name'] != SEED_VARIABLE:
+        raise ValueError('Dedicated owned Little Hands CTA seed token mapping required')
+    if provision['canonical_variable_name'] != STARTER['canonicalVariableName']:
+        raise ValueError('Current graph native semantic token name required')
+
+    digest_fields = ['graph_sha256', 'token_source_sha256', 'readback_sha256']
+    sources = [('source_graph_path', 'graph_sha256'), ('token_source_path', 'token_source_sha256'), ('readback_path', 'readback_sha256')]
+    if 'label_source_path' in provision:
+        digest_fields.append('label_source_sha256')
+        sources.append(('label_source_path', 'label_source_sha256'))
+    for field in digest_fields:
+        if not isinstance(provision[field], str) or not SHA256_RE.fullmatch(provision[field]):
+            raise ValueError(f'Valid pinned {field} required')
+    for path_field, digest_field in sources:
+        resolved = _regular_source_file(provision[path_field], path_field)
+        if hashlib.sha256(resolved.read_bytes()).hexdigest() != provision[digest_field]:
+            raise ValueError(f'Pinned Starter CTA source changed or is unavailable: {path_field}')
+
+    expected, _, _ = _build_provision(
+        provision['source_graph_path'],
+        provision['readback_path'],
+        plan['file_key'],
+        plan['page_id'],
+    )
+    if json.dumps(provision, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError('Starter CTA provision plan differs from its pinned canonical sources')
+    return plan
+
+
+def prepare(graph_path, readback_path, file_key, page_id, out):
+    if not isinstance(file_key, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', file_key):
+        raise ValueError('Exact safe native file_key required')
+    if not isinstance(page_id, str) or not ID.fullmatch(page_id):
+        raise ValueError('Exact safe native page_id required')
+    output = Path(out)
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f'Refusing to overwrite existing provision plan: {output}')
+    provision, graph_sha256, readback_sha256 = _build_provision(graph_path, readback_path, file_key, page_id)
     plan = {
         'schema': PLAN_SCHEMA, 'file_key': file_key, 'page_id': page_id,
-        'provision': {
-            'schema': PLAN_KIND, 'graph_sha256': graph.source_sha256,
-            'token_source_sha256': hashlib.sha256(token_bytes).hexdigest(),
-            'readback_sha256': hashlib.sha256(raw).hexdigest(),
-            'source_graph_path': str(graph_file), 'token_source_path': str(token_file.resolve()),
-            'readback_path': str(Path(readback_path).resolve()),
-            'frame_key': ROOT_KEY, 'main_key': STARTER['mainKey'], 'instance_keys': list(INSTANCE_KEYS),
-            'seed_collection_name': SEED_COLLECTION, 'seed_variable_name': SEED_VARIABLE,
-            'canonical_variable_name': native_names[STARTER['semanticToken']],
-            'background_color': background, 'text_color': text_color,
-            'labels': {'main': STARTER['mainLabel'], **labels},
-            'label_source_path': str(template), 'label_source_sha256': copy_source['source_sha256'],
-            'page_roots': root_rows, 'position': position,
-        },
+        'provision': provision,
     }
     validate_plan(plan)
-    output = Path(out)
+    payload = (json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
+    if len(payload) > MAX_PROVISION_PLAN_BYTES:
+        raise ValueError('Bounded plan JSON required')
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open('x', encoding='utf-8') as stream:
-        json.dump(plan, stream, ensure_ascii=False, indent=2, allow_nan=False)
-        stream.write('\n')
+    with output.open('xb') as stream:
+        stream.write(payload)
     return {'plan': str(output.resolve()), 'file_key': file_key, 'page_id': page_id,
-            'graph_sha256': graph.source_sha256, 'readback_sha256': hashlib.sha256(raw).hexdigest(),
+            'graph_sha256': graph_sha256, 'readback_sha256': readback_sha256,
             'status': 'prepared-not-executed'}
 
 

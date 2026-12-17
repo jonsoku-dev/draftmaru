@@ -127,11 +127,24 @@ def native_value(kind, value):
     return value
 
 
+def _float32(value):
+    try:
+        packed = struct.unpack('<f', struct.pack('<f', value))[0]
+    except (OverflowError, struct.error):
+        return None
+    return packed if math.isfinite(packed) else None
+
+
 def same(kind, left, right):
     left, right = native_value(kind, left), native_value(kind, right)
     if kind == 'color':
         return color_bytes(left) == color_bytes(right)
-    return left == right
+    if left == right:
+        return True
+    if kind in {'number', 'dimension'}:
+        left_f32, right_f32 = _float32(left), _float32(right)
+        return left_f32 is not None and left_f32 == right_f32
+    return False
 
 
 def color_bytes(channels):

@@ -30,9 +30,32 @@ NODE_FIELDS = frozenset(NODE_EDIT_POLICY['fields'])
 ID = re.compile(r'(?:I?\d+:\d+)(?:;\d+:\d+)*\Z')
 
 
+MAX_SAFE_JS_INT = (1 << 53) - 1
+MAX_PLAN_BYTES = 128_000
+MAX_PROVISION_PLAN_BYTES = 2_000_000
+PROVISION_SCHEMAS = frozenset((
+    schema_ids.ID['componentFamiliesProvision'],
+    schema_ids.ID['starterCtaProvision'],
+))
+
+
+def _check_js_safe_integers(root):
+    stack = [root]
+    while stack:
+        value = stack.pop()
+        if type(value) is int:
+            if abs(value) > MAX_SAFE_JS_INT:
+                raise ValueError('Integer exceeds JavaScript exact safe integer range')
+        elif isinstance(value, list):
+            stack.extend(value)
+        elif isinstance(value, dict):
+            stack.extend(value.values())
+
+
 def validate_plan(plan):
     if not isinstance(plan, dict) or plan.get('schema') != PLAN_SCHEMA:
         raise ValueError('Explicit native edit plan schema required')
+    _check_js_safe_integers(plan)
     variants = set(plan) - {'schema', 'file_key', 'page_id'}
     if 'code_inputs' in variants and variants - {'code_inputs'} in ({'adoption'}, {'variableedit'}):
         variants.remove('code_inputs')
@@ -155,53 +178,8 @@ def validate_plan(plan):
         if isinstance(provision, dict) and provision.get('schema') == schema_ids.ID['componentFamiliesProvision']:
             from family_provision import validate_provision
             return validate_provision(plan)
-        required = {'schema', 'graph_sha256', 'token_source_sha256', 'readback_sha256', 'frame_key', 'main_key',
-                    'instance_keys', 'seed_collection_name', 'seed_variable_name', 'canonical_variable_name', 'background_color', 'text_color',
-                    'labels', 'page_roots', 'position', 'source_graph_path', 'token_source_path', 'readback_path'}
-        if not isinstance(provision, dict) or set(provision) not in (required, required | {'label_source_path', 'label_source_sha256'}) or provision['schema'] != schema_ids.ID['starterCtaProvision']:
-            raise ValueError('Exact Little Hands CTA provision contract required')
-        for field in ('graph_sha256', 'token_source_sha256', 'readback_sha256'):
-            if not isinstance(provision[field], str) or not re.fullmatch(r'[a-f0-9]{64}', provision[field]):
-                raise ValueError(f'Valid pinned {field} required')
-        sources = [('source_graph_path', 'graph_sha256'), ('token_source_path', 'token_source_sha256'), ('readback_path', 'readback_sha256')]
-        if 'label_source_path' in provision:
-            sources.append(('label_source_path', 'label_source_sha256'))
-        for field, digest_field in sources:
-            source = provision[field]
-            if not isinstance(source, str) or not Path(source).is_absolute() or hashlib.sha256(Path(source).read_bytes()).hexdigest() != provision[digest_field]:
-                raise ValueError(f'Pinned Starter CTA source changed or is unavailable: {field}')
-        from native_appearance import appearance
-        starter = appearance('starterCta')
-        if (provision['frame_key'] != starter['frameKey'] or provision['main_key'] != starter['mainKey']
-                or provision['instance_keys'] != starter['instanceKeys']):
-            raise ValueError('Stable Little Hands booking CTA semantic keys required')
-        if provision['seed_collection_name'] != starter['seedCollection'] or provision['seed_variable_name'] != starter['seedVariable']:
-            raise ValueError('Dedicated owned Little Hands CTA seed token mapping required')
-        if provision['canonical_variable_name'] != starter['canonicalVariableName']:
-            raise ValueError('Current graph native semantic token name required')
-        for field in ('background_color', 'text_color'):
-            _validate_value('COLOR', provision[field], field)
-            _validate_property('backgroundColor', 'COLOR', provision[field])
-        if (not isinstance(provision['labels'], dict) or set(provision['labels']) != {'main', *provision['instance_keys']}
-                or any(not isinstance(label, str) or not label.strip() or len(label) > 120 for label in provision['labels'].values())):
-            raise ValueError('Exact bounded CTA main and instance labels required')
-        position = provision['position']
-        if not isinstance(position, dict) or set(position) != {'x', 'y'} or any(type(position[key]) not in (int, float) or not math.isfinite(position[key]) for key in position):
-            raise ValueError('Finite existing-page CTA frame position required')
-        roots = provision['page_roots']
-        if not isinstance(roots, list) or len(roots) > NATIVE_EDIT_LIMITS['maxRoots']:
-            raise ValueError('Bounded existing page root snapshot required')
-        seen = set()
-        fields = {'id', 'type', 'name', 'semanticKey', 'x', 'y', 'width', 'height', 'absoluteBoundingBox'}
-        for row in roots:
-            if (not isinstance(row, dict) or set(row) != fields or not isinstance(row['id'], str) or not ID.fullmatch(row['id'])
-                    or row['id'] in seen or not isinstance(row['type'], str) or not isinstance(row['name'], str)):
-                raise ValueError('Invalid or duplicate existing page root')
-            seen.add(row['id'])
-            box = row['absoluteBoundingBox']
-            if not isinstance(box, dict) or set(box) != {'x', 'y', 'width', 'height'} or any(type(box[key]) not in (int, float) or not math.isfinite(box[key]) for key in box):
-                raise ValueError('Finite existing page root bounds required')
-        return plan
+        from starter_cta import validate_provision as validate_starter_provision
+        return validate_starter_provision(plan)
     if 'variableedit' in plan:
         row = plan['variableedit']
         if not isinstance(row, dict) or set(row) != {'variable_id', 'mode_id', 'before', 'after'}:
@@ -213,6 +191,8 @@ def validate_plan(plan):
             _validate_value(kind, value, row['variable_id'])
             if kind == 'STRING':
                 _validate_property('fontFamily', kind, value)
+                if value != value.strip('\ufeff'):
+                    raise ValueError('invalid component property value: fontFamily')
             if kind == 'FLOAT' and value < 0:
                 raise ValueError('Supported native variable sizes must be non-negative')
         if type(row['before']) is not type(row['after']) and not all(type(v) in (int, float) for v in (row['before'], row['after'])):
@@ -241,6 +221,8 @@ def validate_plan(plan):
         for value in (row['before'], row['after']):
             _validate_value(SUPPORTED_PROPERTY_TYPES[row['field']], value, row['field'])
             _validate_property(row['field'], SUPPORTED_PROPERTY_TYPES[row['field']], value)
+            if row['field'] == 'fontFamily' and value != value.strip('\ufeff'):
+                raise ValueError('invalid component property value: fontFamily')
     return plan
 
 
@@ -249,12 +231,13 @@ def prepare(plan_path, out, plugin_id=None):
     if len(raw) > WEB_LIMITS['maxGraphBytes']:
         raise ValueError('Bounded native edit plan required')
     parsed = decode_json(raw)
-    is_family_provision = (
+    is_provision = (
         isinstance(parsed, dict)
         and isinstance(parsed.get('provision'), dict)
-        and parsed['provision'].get('schema') == schema_ids.ID['componentFamiliesProvision']
+        and parsed['provision'].get('schema') in PROVISION_SCHEMAS
     )
-    if len(raw) > (2_000_000 if is_family_provision else 128_000) and 'web_design' not in parsed:
+    plan_limit = MAX_PROVISION_PLAN_BYTES if is_provision else MAX_PLAN_BYTES
+    if len(raw) > plan_limit and 'web_design' not in parsed:
         raise ValueError('Bounded plan JSON required')
     plan = validate_plan(parsed)
     if plugin_id and not re.fullmatch(r'\d+', plugin_id):
@@ -550,7 +533,7 @@ def main():
         else:
             print(json.dumps(prepare(args.plan, args.out, args.plugin_id)))
         return 0
-    except (OSError, ValueError, TypeError, KeyError) as error:
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError) as error:
         print(json.dumps({'status':'blocked', 'error':str(error)}))
         return 1
 
