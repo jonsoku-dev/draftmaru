@@ -517,7 +517,7 @@ def finish_prepared(out, request=None, *, selection_path=None):
     write_json(out / 'logs/tests.json', execution, exclusive=True, root=out)
     status(out, 'admitting', attempt=attempt_number)
     checker = Path(check_project.__file__).resolve()
-    admission = run_logged([sys.executable, str(checker), '--init', '--brief', str(out / 'brief.md'), '--graph', str(out / 'graph.json'),
+    admission = run_logged([sys.executable, '-B', str(checker), '--init', '--brief', str(out / 'brief.md'), '--graph', str(out / 'graph.json'),
                             '--bindings', str(out / 'bindings.json'), '--intent', request.get('design_intent', 'create'), '--out', str(out / 'admission')], out, 'logs/admission')
     write_json(out / 'logs/admission.json', admission, exclusive=True, root=out)
     if admission['exit_code']:
