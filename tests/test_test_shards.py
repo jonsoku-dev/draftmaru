@@ -185,6 +185,92 @@ class TestShardsTests(unittest.TestCase):
                 self.assertEqual(int(total_match.group(1)), expected_total, rel)
             self.assertIn('kind: other', text, rel)
 
+    def test_plan_worker_batches_partitions_exact_files_and_prioritizes_heavy_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = ('test_alpha.py', 'test_beta.py', 'test_figma_control.py', 'test_snapshot_distribution.py', 'test_zeta.py')
+            files = []
+            for name in names:
+                p = root / name
+                p.write_text('import unittest\nclass T(unittest.TestCase):\n    def test_ok(self): pass\n', encoding='utf-8')
+                files.append(p.resolve())
+            batches = test_shards.plan_worker_batches(files, workers=4, batch_size=2)
+            self.assertEqual([b[0].name for b in batches[:2]], ['test_snapshot_distribution.py', 'test_figma_control.py'])
+            self.assertEqual(len(batches[0]), 1)
+            self.assertEqual(len(batches[1]), 1)
+            flattened = [p for batch in batches for p in batch]
+            self.assertEqual(len(flattened), len(files))
+            self.assertEqual(set(flattened), set(files))
+
+    def test_parallel_workers_run_full_temp_suite_and_match_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for idx in range(4):
+                (root / f'test_m{idx}.py').write_text(
+                    f'import os, unittest\nclass M{idx}(unittest.TestCase):\n'
+                    f'    def test_case(self): self.assertTrue(bool(os.environ.get("XDG_CONFIG_HOME")))\n',
+                    encoding='utf-8',
+                )
+            proc = subprocess.run(
+                [sys.executable, '-B', str(ROOT / 'tools/test_shards.py'),
+                 '--start-dir', str(root), '--workers', '2'],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn('Ran 4 tests', proc.stderr)
+
+    def test_parallel_workers_fail_nonzero_on_failing_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'test_ok.py').write_text(
+                'import unittest\nclass Ok(unittest.TestCase):\n    def test_ok(self): pass\n',
+                encoding='utf-8',
+            )
+            (root / 'test_bad.py').write_text(
+                'import unittest\nclass Bad(unittest.TestCase):\n    def test_fail(self): self.fail("boom")\n',
+                encoding='utf-8',
+            )
+            proc = subprocess.run(
+                [sys.executable, '-B', str(ROOT / 'tools/test_shards.py'),
+                 '--start-dir', str(root), '--workers', '2'],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn('boom', proc.stderr)
+            self.assertIn('FAILED (failures=1', proc.stderr)
+
+    def test_parallel_workers_fail_nonzero_on_empty_test_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'test_ok.py').write_text(
+                'import unittest\nclass Ok(unittest.TestCase):\n    def test_ok(self): pass\n',
+                encoding='utf-8',
+            )
+            (root / 'test_empty.py').write_text('VALUE = 1\n', encoding='utf-8')
+            proc = subprocess.run(
+                [sys.executable, '-B', str(ROOT / 'tools/test_shards.py'),
+                 '--start-dir', str(root), '--workers', '2'],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn('0 test cases', proc.stderr)
+
+    def test_invalid_worker_arguments_fail_exit_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'test_one.py').write_text(
+                'import unittest\nclass T(unittest.TestCase):\n    def test_x(self): pass\n',
+                encoding='utf-8',
+            )
+            for raw in ('0', '-2', 'bogus'):
+                with self.subTest(raw=raw):
+                    proc = subprocess.run(
+                        [sys.executable, '-B', str(ROOT / 'tools/test_shards.py'),
+                         '--start-dir', str(root), '--workers', raw],
+                        capture_output=True, text=True, timeout=30,
+                    )
+                    self.assertEqual(proc.returncode, 2)
+
 
 if __name__ == '__main__':
     unittest.main()
