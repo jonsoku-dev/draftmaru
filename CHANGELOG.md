@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.10로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.11 · 2026-12-18
+
+작업공간 발행(`tools/figma_workspace.py`), 오프라인 패널 렌더링(`tools/plugin_panel.py`), 패널 자산·읽기 한도 조회(`tools/panel_artifacts.py`, `tools/relay_limits.py`)의 핫 패스에서 반복적인 정적 번들 인코딩·로케일 재검증·펫 PNG 재해싱·`Path` 객체 할당을 제거해 작업공간 준비·발행 및 테스트 속도를 높였습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 플러그인 본체 · 도구 · 테스트
+- 변경:
+  - 작업공간 발행 및 신뢰 소스 해싱(`tools/figma_workspace.py`, `tests/test_figma_workspace.py`): `publish()`의 정적 런타임 조각(`WORKSPACE_READ_LIMITS`·`FLOW_LOCALES`·`packagedReact`·`packagedCSS`·`WORKSPACE_PROFILE_POLICY`·브리지 공유 스크립트)을 `(ROOT, runtime['implementation'])` 기준으로 캐시하고, `assemble_shared_runtime()`의 고정 계약 JSON 헤더(`_SHARED_RUNTIME_HEADER`)를 모듈 로드 시 한 번만 직렬화했습니다. `trusted_sources()`에서는 `_entry_test` 래퍼를 인라인화하고 항목별 `Path(entry.name)` 생성을 `@lru_cache(maxsize=None)` 기반 `_file_suffix()`로 대체해 동일한 파일 범위·심볼릭 링크 차단·TOCTOU 검사를 유지하면서 오버헤드를 줄였습니다. 동일 기기 기준 `publish()` 30회(UI SHA-256 `36c5d7f0e456` 및 냉/온 `code.js` 바이트 일치)가 0.9794초(중앙값 0.9879초)에서 0.3997초(중앙값 0.4052초)로(2.44배), `trusted_sources()` 200회가 0.8567초(중앙값 0.8888초)에서 0.7008초(중앙값 0.7013초)로(1.27배) 단축되었으며 냉/온 `publish()` 바이트 일치 및 자산 편집 감지 회귀 테스트를 추가했습니다.
+  - 오프라인 패널·자산·읽기 한도(`tools/plugin_panel.py`, `tools/panel_artifacts.py`, `tools/relay_limits.py`, `tests/test_pet_home.py`): `load_locales()`가 매 호출 로케일 파일을 한 번씩 읽되 원문 내용 기준으로 검증 결과와 뷰별 인라인 JSON을 캐시하도록 개선해 인메모리 편집 감지를 유지하면서 반복 파싱·검증을 제거했습니다. `_pet_assets()`는 단일 `os.lstat()` + 2초 안전 컷오프 기반 `stat` 캐시로 정적 PNG 재읽기·SHA-256·base64 인코딩을 생략하고, `render_app()`은 이스케이프된 React 번들·`panel_i18n.js`·`display_name()`·홈 모델 직렬화를 안전하게 캐시하며, `read_panel_artifact()`와 `read_limits()`에도 2초 컷오프 기반 `stat` 캐시를 추가했습니다. 동일 기기 기준 등록 홈 `render_app()` 50회(UI SHA-256 `36c5d7f0e456` 일치)가 0.5702초(중앙값 0.5747초)에서 0.1452초(중앙값 0.1499초)로(3.83배~3.93배), `test_figma_workspace.py`가 4.296초(중앙값 4.333초)에서 3.024초(중앙값 3.065초)로(1.41배), `finalize_*.py`(76개)가 14.859초(중앙값 15.294초)에서 13.239초(중앙값 13.284초)로(1.15배) 단축되었으며 홈 모델 변경 시 인라인 캐시 비사용 회귀 테스트를 추가했습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.10 · 2026-12-18
 
 테스트 샤딩 선택(`tools/test_shards.py`), 시작 점검 패키지 바이트 해싱·권한 확인(`tools/plugin_startup.py`), 릴리스 가드 불변조건 테스트(`tests/test_invariants_release_guard.py`)의 핫 패스에서 이차(`O(N×total)`) 샤드 배분 루프, `.git` 전체 순회·중복 해싱, 반복 Git 템플릿 초기화를 제거해 실행 속도와 CI 샤드 균형을 개선했습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
