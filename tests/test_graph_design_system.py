@@ -254,6 +254,25 @@ class GraphDesignSystemTests(unittest.TestCase):
         emit_web_module(self.path, out, expected_sha256=self.sha())
         self.assertIn(self.sha(), out.read_text())
 
+    def test_update_graph_values_return_matches_reloaded_resolution_and_color_bounds(self):
+        self.graph['design_foundations'] = {
+            'roles': [{'token': 'color/action', 'value': '#000000', 'source_values': ['#000000']}]
+        }
+        self.graph['design_system']['tokens']['color/action'] = {'type': 'COLOR', 'value': {'r': 0.1, 'g': 0.2, 'b': 0.3}}
+        self.graph['design_system']['components']['invite-primary']['properties']['backgroundColor'] = 'color/action'
+        self.path.write_text(json.dumps(self.graph, indent=2) + '\n', encoding='utf-8')
+        updated = {'r': 0.25, 'g': 0.5, 'b': 0.75, 'a': 1}
+        returned = update_graph_values(self.path, {'color/action': updated, 'space/x': 28}, self.sha())
+        reloaded = resolve_design_system(load_graph(self.path))
+        self.assertEqual(returned, reloaded)
+        self.assertFalse(graph_design_system.same_value({'r': 0.25, 'g': 0.5, 'b': 0.75, 'extra': 0}, updated))
+        self.assertFalse(graph_design_system.same_value({'r': 0.25, 'g': 0.5, 'b': 0.75, 'a': 0.5}, updated))
+        self.assertFalse(graph_design_system.same_value(10 ** 400, 1))
+        self.assertTrue(graph_design_system._number(2 ** 128))
+        self.assertFalse(graph_design_system._number(10 ** 400))
+        with self.assertRaisesRegex(ValueError, 'invalid STRING token value'):
+            graph_design_system._validate_value('STRING', 'Inter\x1f', 'font/ui')
+
     def test_concurrent_cas_writers_only_one_can_succeed(self):
         context = multiprocessing.get_context('fork')
         queue = context.Queue()
