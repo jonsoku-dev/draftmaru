@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -130,3 +131,68 @@ class Environment(unittest.TestCase):
         self.assertEqual(plugin_startup.install_difference(actual,source)['kind'],'generated-bytecode')
         actual['app.py']='changed'
         self.assertEqual(plugin_startup.install_difference(actual,source)['kind'],'package-difference')
+
+    def test_ios_probes_support_parallel_execution_with_preserved_precedence(self):
+        runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-demo'
+        device = dict(name='FigmaFlow-run', isAvailable=True, udid='owned', state='Booted')
+        data = dict(runtimes=[dict(identifier=runtime, isAvailable=True)], devices={runtime: [device]})
+        orig_run_probes = setup._run_probes
+
+        def parallel_probe(overrides):
+            responses = {
+                'xcrun --find xcodebuild': reply('/chosen/Xcode/usr/bin/xcodebuild'),
+                'xcodebuild -version': reply('Xcode 18'),
+                'xcodebuild -checkFirstLaunchStatus': reply(''),
+                'xcrun --sdk iphonesimulator --show-sdk-version': reply('19.0'),
+                'xcrun xcresulttool help export attachments': reply('help'),
+                'xcrun simctl list --json': reply(json.dumps(data)),
+                'xcrun simctl bootstatus owned': reply('Device already booted'),
+                'xcrun simctl io owned screenshot --type=png -': reply(PNG_SAMPLE),
+            }
+            responses.update(overrides)
+            barrier = threading.Barrier(6, timeout=2.0)
+            probe_keys = {
+                'xcrun --find xcodebuild',
+                'xcodebuild -version',
+                'xcodebuild -checkFirstLaunchStatus',
+                'xcrun --sdk iphonesimulator --show-sdk-version',
+                'xcrun xcresulttool help export attachments',
+                'xcrun simctl list --json',
+            }
+
+            def fake_concurrent(*args, **kwargs):
+                key = ' '.join(args)
+                if key in probe_keys:
+                    barrier.wait()
+                return responses.get(key, reply())
+
+            with patch.dict(os.environ, {'FIGMA_FLOW_SIMULATOR_ID': 'owned', 'DEVELOPER_DIR': str(ROOT)}), \
+                    patch.object(setup.shutil, 'which', return_value='/usr/bin/command'), \
+                    patch.object(setup, 'command', fake_concurrent), \
+                    patch.object(setup, '_run_probes', side_effect=lambda specs: orig_run_probes(specs, parallel=True)):
+                return setup.ios(False)
+
+        ready = parallel_probe({})
+        self.assertEqual(ready['state'], 'ready')
+        self.assertEqual(ready['xcode'], 'Xcode 18')
+
+        # Error precedence stays intact even when all 6 probes run concurrently.
+        precedence = parallel_probe({
+            'xcrun --find xcodebuild': reply('', 'license required', 1),
+            'xcodebuild -checkFirstLaunchStatus': reply('', 'first launch', 1),
+            'xcrun --sdk iphonesimulator --show-sdk-version': reply('', 'missing', 1),
+        })
+        self.assertEqual(precedence['state'], 'license')
+
+        precedence_sdk = parallel_probe({
+            'xcodebuild -checkFirstLaunchStatus': reply('', 'first launch', 1),
+            'xcrun --sdk iphonesimulator --show-sdk-version': reply('', 'missing', 1),
+            'xcrun xcresulttool help export attachments': reply('', 'unknown subcommand', 1),
+        })
+        self.assertEqual(precedence_sdk['state'], 'first-launch')
+
+        precedence_att = parallel_probe({
+            'xcrun --sdk iphonesimulator --show-sdk-version': reply('', 'missing', 1),
+            'xcrun xcresulttool help export attachments': reply('', 'unknown subcommand', 1),
+        })
+        self.assertEqual(precedence_att['state'], 'missing-sdk')

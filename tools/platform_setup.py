@@ -58,6 +58,19 @@ def command(*argv, timeout=20, env=None, binary=False):
     return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=not binary, timeout=timeout, env=env)
 
 
+_DEFAULT_COMMAND = command
+
+
+def _run_probes(specs, *, parallel=None):
+    use_parallel = (command is _DEFAULT_COMMAND) if parallel is None else bool(parallel)
+    if not use_parallel or len(specs) <= 1:
+        return [command(*argv) for argv in specs]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=len(specs)) as pool:
+        futures = [pool.submit(command, *argv) for argv in specs]
+        return [future.result() for future in futures]
+
+
 def screen_ready(*args,env=None):
     image = command(*args,timeout=15,env=env,binary=True)
     return (not image.returncode and isinstance(image.stdout,bytes) and
@@ -106,8 +119,14 @@ def ios(prepare):
         return status('invalid-selection', '선택한 DEVELOPER_DIR 경로를 확인하세요.')
     if not shutil.which('xcodebuild') or not shutil.which('xcrun'):
         return status('missing-tool', '기존 Xcode를 선택하거나 Mac App Store에서 호환 안정판을 설치하세요.')
-    selected = command('xcrun', '--find', 'xcodebuild')
-    version = command('xcodebuild', '-version')
+    selected, version, launch, sdk, attachments, result = _run_probes((
+        ('xcrun', '--find', 'xcodebuild'),
+        ('xcodebuild', '-version'),
+        ('xcodebuild', '-checkFirstLaunchStatus'),
+        ('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'),
+        ('xcrun', 'xcresulttool', 'help', 'export', 'attachments'),
+        ('xcrun', 'simctl', 'list', '--json'),
+    ))
     if selected.returncode or version.returncode:
         if 'license' in (selected.stderr + version.stderr).lower():
             return status('license', '선택한 Xcode를 열어 사용자가 약관을 검토하세요.')
@@ -116,22 +135,18 @@ def ios(prepare):
     choice = os.getenv('FIGMA_FLOW_XCODE_VERSION')
     if choice and version.stdout.splitlines()[0] != 'Xcode ' + choice:
         return status('invalid-selection', '선택한 버전의 DEVELOPER_DIR를 지정하세요.', **info)
-    launch = command('xcodebuild', '-checkFirstLaunchStatus')
     if launch.returncode:
         return status('first-launch' if 'license' not in launch.stderr.lower() else 'license',
                       '선택한 Xcode를 열고 약관과 추가 구성 요소 설치를 직접 확인하세요.', **info)
-    sdk = command('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version')
     if sdk.returncode:
         return status('missing-sdk', '선택한 Xcode에서 iPhone Simulator SDK를 확인하세요.', **info)
     info['sdk'] = sdk.stdout.strip()
-    attachments = command('xcrun', 'xcresulttool', 'help', 'export', 'attachments')
     if attachments.returncode:
         if re.search('unknown subcommand|unrecognized subcommand|unknown argument', attachments.stderr, re.I):
             return status('unsupported-feature',
                           '이 Xcode는 검수 화면을 내보내는 xcresulttool export attachments를 지원하지 않습니다. '
                           '해당 기능이 있는 Xcode를 이 작업에만 선택하세요.', **info)
         return status('missing-component', 'Xcode의 xcresulttool 구성 요소를 확인하세요.', **info)
-    result = command('xcrun', 'simctl', 'list', '--json')
     if result.returncode:
         return status('core-simulator-unavailable', 'Xcode의 추가 구성 요소 설치를 완료하세요.', **info)
     data = decode_json(result.stdout)
