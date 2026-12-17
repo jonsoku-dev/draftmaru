@@ -4,6 +4,15 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.2로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.3 · 2026-12-18
+
+공개 전 유출 검사(`tools/publish_guard.py`)의 커밋 범위·푸시 검사와 트리 스캔 속도를 높였습니다. 검사 규칙, 탐지 출력, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · CI · 테스트
+- 변경:
+  - 공개 전 유출 검사(`tools/publish_guard.py`, `tests/test_publish_guard.py`): `commits`·`push` 명령에서 커밋마다 반복 실행하던 `git show`/`git diff-tree`/`git cat-file` 호출(커밋당 5회)을 `load_commit_info()`(`git log --no-walk=unsorted --stdin -z` 1회)와 `commits_files()`(`git diff-tree --stdin` 1회 + 고유 블롭 중복 제거 `git cat-file --batch` 1회)로 통합하고, `scan()`의 리터럴 사전 검사를 단일 컴파일 바이트 정규식(`_mark_regex`)으로 줄였습니다. 동일 기기 기준 `publish_guard.py commits HEAD`(68커밋)가 8.519초(중앙값 12.135초)에서 1.282초(중앙값 1.286초)로(6.65배~9.44배), `publish_guard.py tree`가 0.979초에서 0.827초로(1.18배) 단축되었고 출력은 바이트 단위로 동일합니다. 빈 커밋·빈 커밋 메시지·병합 커밋·이름 변경·커밋 메타데이터 유출에 대한 일괄 스캔 회귀 테스트를 추가했습니다.
+- 직접 패치했다면 확인할 점: `tools/publish_guard.py`의 내부 헬퍼 `commit_files()`·`commit_metadata()`를 일괄 헬퍼 `commits_files()`·`load_commit_info()`로 교체했습니다. 외부 CLI 명령(`tree`, `push`, `commits`, `accounts`), 설정 파일 형식, 유출 검사 규칙은 변경되지 않았습니다.
+
 ## 1.16.2 · 2026-12-18
 
 테스트 샤딩·병렬 워커 스케줄링과 범용 네이티브 앱 검수(`native-app-verify`)의 실행 속도를 높이고, Xcode 첨부 파일 매칭과 CI 회귀를 고쳤으며, 동봉 스킬 지침을 간결하게 정리했습니다. 기존 제품 기능, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
