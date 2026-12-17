@@ -155,3 +155,30 @@ class ForkReleaseTests(unittest.TestCase):
         self.upstream.rename(self.root/'offline')
         with self.assertRaises(ValueError):
             self.align()
+
+    def test_read_git_blobs_and_verified_checkout_guardrails(self):
+        policy = startup.fork_release_policy
+        head = self.git(self.org, 'rev-parse', 'HEAD')
+        for bad_spec in ('HEAD:missing.json', 'HEAD^{tree}', 'HEAD\nHEAD:plugin.json'):
+            with self.subTest(bad_spec=bad_spec), self.assertRaisesRegex(policy.PolicyError, 'release-manifest-unverified'):
+                policy.read_git_blobs(self.org, [bad_spec], reason='release-manifest-unverified')
+        valid = policy.read_git_blobs(self.org, [head + ':plugin.json', head + ':.codex-plugin/plugin.json'], reason='release-manifest-unverified')
+        self.assertEqual(policy.validate_manifest_pair(valid), '1.0.0')
+        with self.assertRaisesRegex(policy.PolicyError, 'release-manifest-mismatch'):
+            policy.verify_checkout(
+                self.org, head, verified_commit=head,
+                verified_manifests=[b'{"name":"a","version":"1.0.0"}', b'{"name":"b","version":"1.0.0"}'],
+                verified_has_marker=False,
+            )
+        with self.assertRaisesRegex(policy.PolicyError, 'release-manifest-unverified'):
+            policy.verify_checkout(
+                self.org, head, verified_commit=head,
+                verified_manifests=[b'{"name":"draftmaru","version":"1.0.0-rc.1"}', b'{"name":"draftmaru","version":"1.0.0-rc.1"}'],
+                verified_has_marker=False,
+            )
+        self.git(self.org, 'tag', 'v2.0.0')
+        with self.assertRaisesRegex(policy.PolicyError, 'fork-tag-version-mismatch'):
+            policy.verify_checkout(
+                self.org, 'refs/tags/v2.0.0', verified_commit=head,
+                verified_manifests=valid, verified_has_marker=False,
+            )

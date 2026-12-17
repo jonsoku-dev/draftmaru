@@ -67,24 +67,68 @@ def git(repo, *args, reason):
         raise PolicyError(reason) from None
 
 
+def read_git_blobs(repo, specs, *, reason):
+    if not specs or any('\n' in spec or '\r' in spec for spec in specs):
+        raise PolicyError(reason)
+    try:
+        raw = subprocess.run(
+            ['git', '--no-replace-objects', '-C', str(repo), 'cat-file', '--batch'],
+            input=('\n'.join(specs) + '\n').encode(),
+            capture_output=True, timeout=120, check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        raise PolicyError(reason) from None
+    blobs, pos = [], 0
+    for _ in specs:
+        nl = raw.find(b'\n', pos)
+        if nl == -1:
+            raise PolicyError(reason)
+        try:
+            parts = raw[pos:nl].decode('ascii', errors='strict').split(' ')
+        except UnicodeDecodeError:
+            raise PolicyError(reason) from None
+        if len(parts) != 3 or parts[1] != 'blob':
+            raise PolicyError(reason)
+        try:
+            size = int(parts[2])
+        except ValueError:
+            raise PolicyError(reason) from None
+        start = nl + 1
+        end = start + size
+        if size < 0 or end >= len(raw) or raw[end:end + 1] != b'\n':
+            raise PolicyError(reason)
+        blobs.append(raw[start:end])
+        pos = end + 1
+    if pos != len(raw):
+        raise PolicyError(reason)
+    return blobs
+
+
+def validate_manifest_pair(raw_manifests):
+    if len(raw_manifests) != 2:
+        raise PolicyError('release-manifest-unverified')
+    manifests = []
+    for raw in raw_manifests:
+        try:
+            data = raw.decode() if isinstance(raw, bytes) else raw
+            item = json.loads(data)
+            name, version = item['name'], item['version']
+        except (UnicodeError, TypeError, KeyError, ValueError):
+            raise PolicyError('release-manifest-unverified') from None
+        if not isinstance(name, str) or not name or not isinstance(version, str) or not re.fullmatch(r'\d+\.\d+\.\d+', version):
+            raise PolicyError('release-manifest-unverified')
+        manifests.append((name, version))
+    if manifests[0] != manifests[1]:
+        raise PolicyError('release-manifest-mismatch')
+    return manifests[0][1]
+
+
 def manifest_version(repo, commit, package_path):
     path = Path(package_path)
     if path.is_absolute() or '..' in path.parts:
         raise PolicyError('invalid-package-path')
-    manifests = []
-    for filename in ('plugin.json','.codex-plugin/plugin.json'):
-        data = git(repo,'show',commit+':'+(path/filename).as_posix(),reason='release-manifest-unverified')
-        try:
-            item = json.loads(data)
-            name, version = item['name'], item['version']
-        except (TypeError, KeyError, ValueError):
-            raise PolicyError('release-manifest-unverified') from None
-        if not isinstance(name,str) or not name or not isinstance(version,str) or not re.fullmatch(r'\d+\.\d+\.\d+', version):
-            raise PolicyError('release-manifest-unverified')
-        manifests.append((name,version))
-    if manifests[0] != manifests[1]:
-        raise PolicyError('release-manifest-mismatch')
-    return manifests[0][1]
+    specs = [commit + ':' + (path / filename).as_posix() for filename in ('plugin.json', '.codex-plugin/plugin.json')]
+    return validate_manifest_pair(read_git_blobs(repo, specs, reason='release-manifest-unverified'))
 
 
 def canonical_tag(repo, version):
@@ -169,9 +213,9 @@ def approval_evidence(repo, upstream, authority):
     commit = entries.get(ref + '^{}', entries[ref])
     git(repo, 'fetch', '--no-tags', '--depth=1', f'--filter=blob:limit={APPROVAL_BYTES + 1}', authority, ref, reason=reason)
     check_fetch(repo, {'tag_object':entries[ref], 'sha':commit})
-    entry = git(repo, 'ls-tree', commit, '--', 'snapshot.json', reason=reason)
-    match = re.fullmatch(r'100644 blob ([0-9a-f]{40}|[0-9a-f]{64})\tsnapshot\.json', entry)
-    if not match or not 0 < int(git(repo, 'cat-file', '-s', match[1], reason=reason)) <= APPROVAL_BYTES:
+    entry = git(repo, 'ls-tree', '-l', commit, '--', 'snapshot.json', reason=reason)
+    match = re.fullmatch(r'100644 blob ([0-9a-f]{40}|[0-9a-f]{64}) +(\d+)\tsnapshot\.json', entry)
+    if not match or not 0 < int(match[2]) <= APPROVAL_BYTES:
         raise PolicyError(reason)
     try:
         receipt = subprocess.run(['git', '--no-replace-objects', '-C', str(repo), 'cat-file', 'blob', match[1]],
@@ -238,15 +282,25 @@ def verify_tagged(repo, candidate):
                 raise
 
 
-def verify_checkout(checkout, ref='HEAD', package_path='.', *, snapshot_evidence=None):
+def verify_checkout(checkout, ref='HEAD', package_path='.', *, snapshot_evidence=None,
+                    verified_commit=None, verified_manifests=None, verified_has_marker=None):
     checkout = Path(checkout).resolve()
-    commit = git(checkout,'rev-parse','--verify','--end-of-options',ref+'^{commit}',reason='candidate-ref-unverified')
-    version = manifest_version(checkout,commit,package_path)
-    name = git(checkout,'rev-parse','--symbolic-full-name','--verify','--end-of-options',ref,
-               reason='candidate-ref-unverified')
-    if name.startswith('refs/tags/') and name.removeprefix('refs/tags/').removeprefix('v') != version:
-        raise PolicyError('fork-tag-version-mismatch')
-    if snapshot_marker(checkout, commit, package_path):
+    is_verified_sha = (verified_commit is not None and ref == verified_commit
+                       and bool(re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', ref)))
+    commit = verified_commit if is_verified_sha else git(
+        checkout, 'rev-parse', '--verify', '--end-of-options', ref + '^{commit}', reason='candidate-ref-unverified')
+    if is_verified_sha and verified_manifests is not None and package_path == '.':
+        version = validate_manifest_pair(verified_manifests)
+    else:
+        version = manifest_version(checkout, commit, package_path)
+    if not is_verified_sha:
+        name = git(checkout, 'rev-parse', '--symbolic-full-name', '--verify', '--end-of-options', ref,
+                   reason='candidate-ref-unverified')
+        if name.startswith('refs/tags/') and name.removeprefix('refs/tags/').removeprefix('v') != version:
+            raise PolicyError('fork-tag-version-mismatch')
+    has_marker = (verified_has_marker if is_verified_sha and verified_has_marker is not None and package_path == '.'
+                  else snapshot_marker(checkout, commit, package_path))
+    if has_marker:
         return archived_snapshot(checkout, commit, package_path, version,
                                  {} if snapshot_evidence is None else snapshot_evidence)
     with tempfile.TemporaryDirectory(prefix='draftmaru-lineage-') as tmp:
