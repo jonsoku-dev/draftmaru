@@ -17,6 +17,7 @@ Python 3.13과 `.nvmrc`의 Node를 사용한다. 저장소 밖 가상환경에 `
 
 ```sh
 python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
+python3 -B tools/test_env.py python3 -B -m unittest discover -s tests -p 'finalize_*.py'
 python3 -B tools/test_env.py python3 -B tools/test_shards.py --start-dir tests --workers auto
 python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
 python3 -B tools/maintenance.py check
