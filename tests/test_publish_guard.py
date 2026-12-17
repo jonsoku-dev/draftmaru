@@ -37,34 +37,66 @@ def load_guard():
 
 
 class PublishGuardTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._template = Path(tempfile.mkdtemp(prefix='publish-guard-template-'))
+        try:
+            cls._template_repo = repo = cls._template / 'repo'
+            (repo / 'tools').mkdir(parents=True)
+            (repo / '.github').mkdir()
+            for tool in ('publish_guard.py', 'test_env.py'):
+                shutil.copy(ROOT / 'tools' / tool, repo / 'tools' / tool)
+            (repo / 'tools/publish-guard-allow.json').write_text(json.dumps({
+                'placeholderNames': ['example-designer'],
+                'tokens': [{'file': 'fixture.py', 'line': 2}],
+            }))
+            (repo / '.github/push-accounts.json').write_text(json.dumps({'Origin-Owner/draftmaru': ['helper']}))
+            cls._template_bin = bin_dir = cls._template / 'bin'
+            bin_dir.mkdir()
+            (bin_dir / 'git').symlink_to(shutil.which('git'))
+            gh = bin_dir / 'gh'
+            gh.write_text(FAKE_GH)
+            gh.chmod(0o755)
+            home = cls._template / 'home'
+            home.mkdir()
+            env = {
+                'PATH': str(bin_dir), 'HOME': str(home), 'GIT_CONFIG_NOSYSTEM': '1',
+                'GIT_CONFIG_GLOBAL': str(cls._template / 'gitconfig'),
+                'GIT_AUTHOR_NAME': 'a', 'GIT_COMMITTER_NAME': 'a',
+                'GIT_AUTHOR_EMAIL': '7+origin-owner@users.noreply.github.com',
+                'GIT_COMMITTER_EMAIL': '7+origin-owner@users.noreply.github.com',
+            }
+            for args in (
+                ('init', '-q', '-b', 'main'),
+                ('remote', 'add', 'origin', 'git@github.com:origin-owner/draftmaru.git'),
+            ):
+                subprocess.run(['git', *args], cwd=repo, env=env, capture_output=True, text=True, check=True)
+            (repo / 'README.md').write_text('clean\n')
+            for args in (('add', '-A'), ('commit', '-q', '-m', 'README.md')):
+                subprocess.run(['git', *args], cwd=repo, env=env, capture_output=True, text=True, check=True)
+        except BaseException:
+            shutil.rmtree(cls._template, ignore_errors=True)
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls._template, ignore_errors=True)
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='publish-guard-'))
         self.addCleanup(shutil.rmtree, self.tmp)
         self.repo = self.tmp / 'repo'
-        (self.repo / 'tools').mkdir(parents=True)
-        (self.repo / '.github').mkdir()
-        for tool in ('publish_guard.py', 'test_env.py'):
-            shutil.copy(ROOT / 'tools' / tool, self.repo / 'tools' / tool)
-        (self.repo / 'tools/publish-guard-allow.json').write_text(json.dumps({
-            'placeholderNames': ['example-designer'],
-            'tokens': [{'file': 'fixture.py', 'line': 2}],
-        }))
-        (self.repo / '.github/push-accounts.json').write_text(json.dumps({'Origin-Owner/draftmaru': ['helper']}))
+        shutil.copytree(self._template_repo, self.repo)
         self.bin = self.tmp / 'bin'
-        self.bin.mkdir()
-        (self.bin / 'git').symlink_to(shutil.which('git'))
-        gh = self.bin / 'gh'
-        gh.write_text(FAKE_GH)
-        gh.chmod(0o755)
+        shutil.copytree(self._template_bin, self.bin, symlinks=True)
         self.home = self.tmp / 'home'
         self.home.mkdir()
         self.env = {
             'PATH': str(self.bin), 'HOME': str(self.home), 'GIT_CONFIG_NOSYSTEM': '1',
             'GIT_CONFIG_GLOBAL': str(self.tmp / 'gitconfig'), 'FAKE_GH_LOGIN': 'origin-owner', 'FAKE_GH_ID': '7',
+            'GIT_AUTHOR_EMAIL': '7+origin-owner@users.noreply.github.com',
+            'GIT_COMMITTER_EMAIL': '7+origin-owner@users.noreply.github.com',
         }
-        self.git('init', '-q', '-b', 'main')
-        self.git('remote', 'add', 'origin', 'git@github.com:origin-owner/draftmaru.git')
-        self.commit('README.md', 'clean\n', email='7+origin-owner@users.noreply.github.com')
 
     def git(self, *args):
         return subprocess.run(['git', *args], cwd=self.repo, env={**self.env, 'GIT_AUTHOR_NAME': 'a', 'GIT_COMMITTER_NAME': 'a'},
