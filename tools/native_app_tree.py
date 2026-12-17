@@ -8,6 +8,7 @@ import zlib
 
 MAX_XML_BYTES = 4 * 1024 * 1024
 MAX_TREE_NODES = 4096
+MAX_STEP_ISSUES = 256
 DEFAULT_EDGE_TOLERANCE_PX = 0
 DEFAULT_CLIP_TOLERANCE_PX = 2
 DEFAULT_OVERLAP_TOLERANCE_PX = 2
@@ -76,13 +77,6 @@ def _parse_android_bounds(text: str | None) -> list[int] | None:
     return [int(value) for value in numbers]
 
 
-def _subtree_has_text(elem: ET.Element) -> bool:
-    for child in elem.iter('node'):
-        if child is not elem and (child.attrib.get('text') or '').strip():
-            return True
-    return False
-
-
 def parse_android_hierarchy(raw: bytes, package: str) -> list[dict]:
     """Parse ``uiautomator dump`` XML into normalized tree nodes scoped to ``package``."""
     if not isinstance(raw, (bytes, bytearray)):
@@ -104,39 +98,53 @@ def parse_android_hierarchy(raw: bytes, package: str) -> list[dict]:
     except ET.ParseError as exc:
         raise ValueError('Invalid Android hierarchy XML') from exc
 
-    nodes: list[dict] = []
+    preorder: list[ET.Element] = []
+    walk_stack = [root]
+    while walk_stack:
+        elem = walk_stack.pop()
+        preorder.append(elem)
+        walk_stack.extend(elem)
 
-    def visit(elem: ET.Element, parent_bounds: list[int] | None) -> None:
+    descendant_has_text: dict[int, bool] = {}
+    for elem in reversed(preorder):
         for child in elem:
-            if len(nodes) >= MAX_TREE_NODES:
-                return
-            if child.tag != 'node':
-                visit(child, parent_bounds)
-                continue
-            row = child.attrib
-            bounds = _parse_android_bounds(row.get('bounds'))
-            if row.get('package') == package and bounds is not None:
-                text = row.get('text') or ''
-                label = row.get('content-desc') or ''
-                nodes.append({
-                    'index': len(nodes),
-                    'id': row.get('resource-id') or '',
-                    'text': text,
-                    'label': label,
-                    'class_name': row.get('class') or '',
-                    'bounds': bounds,
-                    'parent_bounds': list(parent_bounds) if parent_bounds is not None else None,
-                    'clickable': row.get('clickable', '').lower() == 'true',
-                    'enabled': row.get('enabled', 'true').lower() != 'false',
-                    'visible': row.get('visible-to-user', 'true').lower() != 'false',
-                    'clipped': False,
-                    'truncated': _has_ellipsis(text) or _has_ellipsis(label),
-                    'is_leaf_text': bool(text.strip()) and not _subtree_has_text(child),
-                })
-            next_parent = bounds if bounds is not None else parent_bounds
-            visit(child, next_parent)
+            child_has_own = child.tag == 'node' and bool((child.attrib.get('text') or '').strip())
+            if child_has_own or descendant_has_text.get(id(child), False):
+                descendant_has_text[id(elem)] = True
+                break
 
-    visit(root, None)
+    nodes: list[dict] = []
+    stack: list[tuple[ET.Element, list[int] | None]] = [(child, None) for child in reversed(list(root))]
+    while stack and len(nodes) < MAX_TREE_NODES:
+        child, parent_bounds = stack.pop()
+        if child.tag != 'node':
+            for grand in reversed(list(child)):
+                stack.append((grand, parent_bounds))
+            continue
+        row = child.attrib
+        bounds = _parse_android_bounds(row.get('bounds'))
+        if row.get('package') == package and bounds is not None:
+            text = row.get('text') or ''
+            label = row.get('content-desc') or ''
+            nodes.append({
+                'index': len(nodes),
+                'id': row.get('resource-id') or '',
+                'text': text,
+                'label': label,
+                'class_name': row.get('class') or '',
+                'bounds': bounds,
+                'parent_bounds': list(parent_bounds) if parent_bounds is not None else None,
+                'clickable': row.get('clickable', '').lower() == 'true',
+                'enabled': row.get('enabled', 'true').lower() != 'false',
+                'visible': row.get('visible-to-user', 'true').lower() != 'false',
+                'clipped': False,
+                'truncated': _has_ellipsis(text) or _has_ellipsis(label),
+                'is_leaf_text': bool(text.strip()) and not descendant_has_text.get(id(child), False),
+            })
+        next_parent = bounds if bounds is not None else parent_bounds
+        for grand in reversed(list(child)):
+            stack.append((grand, next_parent))
+
     return nodes
 
 
@@ -267,7 +275,8 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
     def fail(code: str, **detail) -> None:
         if code not in failures:
             failures.append(code)
-        issues.append(_issue(code, **detail))
+        if len(issues) < MAX_STEP_ISSUES:
+            issues.append(_issue(code, **detail))
 
     for needle in checks.get('expect_text', ()):
         if not any(needle in node['text'] or needle in node['label'] for node in visible_nodes):
@@ -319,24 +328,41 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
             if node.get('is_leaf_text') and (node['text'] or '').strip()
             and node['bounds'][2] > node['bounds'][0] and node['bounds'][3] > node['bounds'][1]
         ]
-        for i, first in enumerate(text_leaves):
+        ordered = sorted(text_leaves, key=lambda item: (item['bounds'][1], item['bounds'][0], item['index']))
+        count = len(ordered)
+        overlap_cap = max(1, MAX_STEP_ISSUES - len(issues))
+        overlap_hits: list[tuple[int, int, dict, dict]] = []
+        for i in range(count):
+            first = ordered[i]
             ax1, ay1, ax2, ay2 = first['bounds']
-            for second in text_leaves[i + 1:]:
+            first_parent = first.get('parent_bounds')
+            for j in range(i + 1, count):
+                second = ordered[j]
                 bx1, by1, bx2, by2 = second['bounds']
-                ix = min(ax2, bx2) - max(ax1, bx1)
-                iy = min(ay2, by2) - max(ay1, by1)
-                if ix <= overlap_tol or iy <= overlap_tol:
+                if ay2 - by1 <= overlap_tol:
+                    break
+                if min(ax2, bx2) - max(ax1, bx1) <= overlap_tol:
                     continue
-                different_container = first.get('parent_bounds') != second.get('parent_bounds')
+                if min(ay2, by2) - max(ay1, by1) <= overlap_tol:
+                    continue
+                different_container = first_parent != second.get('parent_bounds')
                 strict_nest = (
                     (_box_contains(first['bounds'], second['bounds']) or _box_contains(second['bounds'], first['bounds']))
                     and different_container
                 )
                 if strict_nest:
                     continue
-                fail('overlap', first_index=first['index'], second_index=second['index'],
-                     first_text=first['text'], second_text=second['text'],
-                     first_bounds=first['bounds'], second_bounds=second['bounds'])
+                a, b = (first, second) if first['index'] <= second['index'] else (second, first)
+                overlap_hits.append((a['index'], b['index'], a, b))
+                if len(overlap_hits) >= overlap_cap:
+                    break
+            if len(overlap_hits) >= overlap_cap:
+                break
+        overlap_hits.sort(key=lambda item: (item[0], item[1]))
+        for _, _, a, b in overlap_hits:
+            fail('overlap', first_index=a['index'], second_index=b['index'],
+                 first_text=a['text'], second_text=b['text'],
+                 first_bounds=a['bounds'], second_bounds=b['bounds'])
 
     return {
         'tree_status': 'observed',
