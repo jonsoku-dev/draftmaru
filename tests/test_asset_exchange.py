@@ -617,3 +617,12 @@ class AssetExchangeCLI(unittest.TestCase):
         graph.write_bytes(graph.read_bytes() + b' ')
         broken = self.cli('apply', operation, *selected, *reviewed)
         self.assertIn('Canonical graph changed', broken.stderr)
+
+
+class AssetExchangeSubsetOracle(unittest.TestCase):
+    def test_subset_export_oracle_script_passes(self):
+        result = subprocess.run(
+            [sys.executable, '-B', str(ROOT / 'tests/asset_exchange_subset_oracle.py')],
+            cwd=ROOT, capture_output=True, text=True, timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
