@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.11로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.12 · 2026-12-18
+
+자산 교환(`tools/asset_exchange.py`, `tools/asset_exchange_io.py`), 웹 미디어 수집(`tools/web_design_media.py`, `tools/web_design.py`), 아이디어 승격·프로젝트 검사(`tools/promote_idea.py`, `tools/check_project.py`)의 시작 시 불필요한 무거운 모듈 로딩과 중복 해시 계산을 제거해 CLI 시작 시간과 테스트 실행 속도를 높였습니다. 검증 규칙, 공개 심볼, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 자산 교환·제어 영수증 검증·웹 미디어(`tools/local_endpoint.py`, `tools/figma_control.py`, `tools/asset_exchange.py`, `tools/asset_exchange_io.py`, `tools/web_design_media.py`, `tools/web_design.py`): 순수 상태비저장 제어 영수증 검증 헬퍼(`identity`, `scope`, `lifecycle_present`, `validate_lifecycle`, `PHASES`, `LIFECYCLE_FIELDS`, `FILE_KEY`, `MAX_FILE_KEY_LENGTH`)를 `tools/local_endpoint.py`로 단일 소유하고 `tools/figma_control.py`에서 그대로 재노출해 `asset_exchange.py`가 `figma_control` 임포트 시 415개 파일 해시(`LOADED_IMPLEMENTATION`·`LOADED_NATIVE_IMPLEMENTATION`)를 계산하지 않도록 개선했습니다. `valid_png`를 `tools/web_design_media.py`로 단일 소유하고 `tools/web_design.py`에서 재노출했으며, `web_design_media.py`의 네트워크·서브프로세스·XML·스레드 풀 임포트와 `asset_exchange.py`의 캡처 증거 전용 검증 임포트(`validate_svg`, `image_signature`, `video_signature`)를 실제 사용 시점으로 지연했습니다. 동일 기기(`-B`, 5회) 기준 `tools/asset_exchange.py --help`가 173.8ms(중앙값 178.8ms)에서 73.3ms(중앙값 76.1ms)로(2.35배), `import web_design_media`가 69.8ms(중앙값 75.4ms)에서 33.1ms(중앙값 33.2ms)로(2.27배), `tests/test_asset_exchange.py`(3회)가 18.027초(중앙값 18.117초)에서 11.096초(중앙값 11.237초)로(1.61배, -38.0%) 단축되었습니다.
+  - 아이디어 승격·프로젝트 검사(`tools/promote_idea.py`, `tools/check_project.py`, `tests/test_command_startup.py`): `promote_idea.py`의 최상위 `import check_project`와 단계별 모듈(`audit_project`, `safe_node_tests`, `design_directions`, `workflow`)을 제거·지연해 `ssot`·`graph` 직접 지연 로딩 및 로컬 `check_project.py` 경로 해석으로 전환했고, `check_project.py`도 `graph_diff`, `trace_report`, `native_handoff`, `design_review`, `design_directions`, `app_states`, `workflow`를 실제 분기 시점에 로드하되 PEP 562 `__getattr__`로 기존 `check_project.<module>` 외부 호출 호환성을 유지했습니다. 동일 기기(`-B`, 5회) 기준 `tools/promote_idea.py --help`가 112.2ms(중앙값 115.2ms)에서 42.6ms(중앙값 43.4ms)로(2.65배), `tools/check_project.py --help`가 95.8ms(중앙값 97.3ms)에서 48.4ms(중앙값 51.2ms)로(1.90배), `tests/test_promote_idea.py`(3회)가 16.959초(중앙값 17.074초)에서 15.663초(중앙값 15.726초)로(1.09배) 단축되었으며, 지연 임포트 및 단일 원천 심볼 동일성 회귀 테스트 3건을 `tests/test_command_startup.py`에 추가했습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.11 · 2026-12-18
 
 작업공간 발행(`tools/figma_workspace.py`), 오프라인 패널 렌더링(`tools/plugin_panel.py`), 패널 자산·읽기 한도 조회(`tools/panel_artifacts.py`, `tools/relay_limits.py`)의 핫 패스에서 반복적인 정적 번들 인코딩·로케일 재검증·펫 PNG 재해싱·`Path` 객체 할당을 제거해 작업공간 준비·발행 및 테스트 속도를 높였습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
