@@ -4,6 +4,18 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.15.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.15.1 · 2026-12-17
+
+유지보수성과 로컬·CI 테스트 실행 속도를 높이기 위해 워크스페이스 생성·스펙 계산·폰트 레이아웃·포크 릴리스 검증·AST 스캔의 중복 연산과 서브프로세스 대기를 줄이고, `test_shards` 병렬 워커 실행을 CI까지 확장했습니다. 제품 기능과 CLI·설정 계약은 그대로입니다.
+
+- 영향 영역: 도구 · 시작·배포 검증 · 예제 앱 · CI · 테스트
+- 변경:
+  - 워크스페이스(`tools/figma_workspace.py`): `trusted_sources()`에 2초 racy 가드를 포함한 프로세스 내 stat 서명 캐시를 추가하고, `generate()`가 `ROOT == _INSTALL_ROOT`인 `discover`·`sync` 작업에서 `graph_sync.discovery_bundle`·`graph_sync.export_bundle`을 인프로세스로 직접 호출합니다(임시 `ROOT` 재정의 시 기존 서브프로세스 폴백 유지).
+  - 스펙·예제 앱 생성(`tools/specification_contract.py`, `apps/little-hands/design/source.py`): `derive_specifications()`가 호출당 1회만 그래프 엣지를 인덱싱하고 화면별 trace를 재사용하며(`deepcopy` 격리 유지), `source.py`가 네이티브 폰트 보정 JSON을 호출당 1회 해시 인덱싱하고 컨테이너 자손을 `O(1)` 딕셔너리로 조회합니다.
+  - 릴리스·보안 검증(`tools/fork_release_policy.py`, `tools/release_archive.py`, `tools/ssot_scan.py`, `tools/maintenance.py`): `manifest_version()`의 두 매니페스트 읽기를 `git cat-file --batch`(`read_git_blobs`) 1회로 통합하고, `approval_evidence()`가 `git ls-tree -l`로 모드·해시·크기를 한 번에 검사하며, `release_archive.run()`과 `verify_checkout()` 사이의 중복 커밋·매니페스트·마커 `git` 조회를 제거했습니다. `maintenance.py check`는 `ssot_scan.check()`가 파싱한 Python AST를 `graph_decode_findings()`와 공유해 중복 `ast.parse()` 호출을 줄였습니다(`189회 → 172회`). `tools/promote_idea.py`의 `check_project` 실행에는 `-B`를 추가했습니다.
+  - 병렬 테스트·검증 속도(`tools/test_shards.py`, `.github/workflows/test.yml`, `library/delivery/test.yml.in`, `AGENTS.md`, `tests/`): `test_shards.py`에 격리 워커 병렬 실행(`--workers N|auto`)을 추가해 CI 4개 샤드(`--workers auto`)에 적용했고(`--shard` 기본 직렬 동작 유지), 브라우저 interaction/rail-memory/presentation-oracle 테스트의 독립 Chromium 병렬화, 단기 테스트 HTTP 서버(22개 파일) `serve_forever(poll_interval=0.01)` 적용, `test_publish_guard.py` `setUpClass` 템플릿 복제, `test_interactive_capture_release.py` 캐러셀 간격(`1600ms`)·`test_promote_idea.py` `-B` 적용으로 전체 Python 스위트 실행 시간을 크게 단축했습니다.
+- 직접 패치했다면 확인할 점: `tools/figma_workspace.py`, `tools/specification_contract.py`, `tools/fork_release_policy.py`, `tools/release_archive.py`, `tools/ssot_scan.py`, `tools/maintenance.py`, `tools/test_shards.py`, `tools/promote_idea.py`, `apps/little-hands/design/source.py`를 직접 수정했다면 충돌을 확인하세요. 설정 형식과 CLI 계약 변경은 없습니다.
+
 ## 1.15.0 · 2026-12-17
 
 사용자 명령의 시작 시간과 반복 검사(SSOT 검사, 유출 검사, Design 동기화 변경 목록, 패널 빌드)의 실행 시간을 줄이고, 참조되지 않는 코드와 중복 헬퍼를 정리했으며, 과거 버그 회귀 검사와 숨은 불변조건 검사를 추가했습니다. 제품 기능과 CLI 계약, 검사 범위는 그대로입니다.
