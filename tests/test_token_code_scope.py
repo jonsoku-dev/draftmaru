@@ -115,6 +115,25 @@ class TokenCodeScopeTest(unittest.TestCase):
         report = analyze(self.root, self.before, self.before)
         self.assertTrue(any('components.css' in g for g in report['gaps']))
 
+    def test_single_pass_css_masks_multiline_comments_and_preserves_override_order(self):
+        css = self.root / 'app/style.css'
+        css.write_text(
+            css.read_text()
+            + '\n/* line 1\n   .primary { background: #abcdef; }\n   line 3 */\n'
+            + '.primary.first { background: #111111; }\n'
+            + '.primary.second { background: #222222; }\n'
+        )
+        first = analyze(self.root, self.before, self.after)
+        overrides = [o for o in first['possible_overrides'] if o['value'] in {'#111111', '#222222', '#abcdef'}]
+        self.assertEqual(list(dict.fromkeys(o['value'] for o in overrides)), ['#111111', '#222222'])
+        self.assertGreater(len(overrides), 2)
+        self.assertEqual([o['value'] for o in overrides], sorted((o['value'] for o in overrides)))
+        same_ref = analyze(self.root, self.before, self.before)
+        same_copy = analyze(self.root, self.before, copy.deepcopy(self.before))
+        self.assertEqual(same_ref, same_copy)
+        self.assertEqual(same_ref['possible_overrides'], [])
+        self.assertEqual(same_ref['observed_consumers'], [])
+
 
 if __name__ == '__main__':
     unittest.main()

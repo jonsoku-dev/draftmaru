@@ -54,6 +54,13 @@ def html_report(impact, scope, receipt):
             '<p><a href="token-plan/impact.json">설계 근거</a> · <a href="code-scope.json">코드 사용처</a> · <a href="result.json">실행 기록</a></p></html>')
 
 
+def _file_sha(path):
+    path = Path(path)
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > sync.MAX_BYTES:
+        raise ValueError('inputs must be regular JSON files of at most 2 MB')
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def run(project, resolved, before, after, page_id, output, apply=False, prior_sync=None):
     root = Path(project).resolve(strict=True)
     output = Path(output).absolute()
@@ -63,9 +70,9 @@ def run(project, resolved, before, after, page_id, output, apply=False, prior_sy
     graph = code.within(root, 'graph.json')
     bindings = code.within(root, 'bindings.json')
     inputs = {'design':design,'graph':graph,'bindings':bindings,'resolved':resolved,'before':before,'after':after}
-    def pins():
-        return {k:sync.read_json(p)[1] for k,p in inputs.items()}
-    first = pins()
+    loaded = {k:sync.read_json(p) for k,p in inputs.items()}
+    first = {k:sha for k,(_,sha) in loaded.items()}
+    source, source_sha = loaded['design']
     prior = None
     if prior_sync is not None:
         previous = Path(prior_sync).resolve(strict=True)
@@ -83,8 +90,7 @@ def run(project, resolved, before, after, page_id, output, apply=False, prior_sy
             impact = sync.sync_tokens(design,resolved,before,after,page_id,graph,directory)
         else:
             impact = sync.sync_tokens(design,resolved,before,after,page_id,graph,directory,prior_sync=prior)
-        source, source_sha = sync.read_json(design)
-        revised, _ = sync.read_json(directory / 'design.json')
+        revised = sync.read_json(directory / 'design.json')[0] if impact['changes'] else source
         scope = code.analyze(root, source, revised)
         save(output/'code-scope.json', scope)
         if {item['root'] for s in impact['screens'] for item in s['paths']} - set(impact['changed_roots']):
@@ -97,8 +103,8 @@ def run(project, resolved, before, after, page_id, output, apply=False, prior_sy
         receipt.update(planned_files=[i['path'] for i in changes],
                        declared_screens=[s['screen_id'] for s in impact['screens']],
                        observed_code_ids=sorted({node for use in scope['observed_consumers'] for node in use['code_ids']}),
-                       token_report_sha256=sync.read_json(directory/'impact.json')[1])
-        if pins() != first:
+                       token_report_sha256=_file_sha(directory/'impact.json'))
+        if {k:_file_sha(p) for k,p in inputs.items()} != first:
             raise ValueError('Inputs changed during planning. Inspect a fresh report.')
         receipt.update(expected_after={i['path']:hashlib.sha256(i['content'].encode()).hexdigest() for i in changes})
         # Render first so a reporting failure cannot occur between coordinated project writes.

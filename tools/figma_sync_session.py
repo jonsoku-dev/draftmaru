@@ -29,11 +29,11 @@ class SyncSession:
     def _read(self, path):
         return tokens.read_json(path)[0]
 
-    def _write(self, path, value):
+    def _write(self, path, value, *, text=None):
         fd, name = tempfile.mkstemp(prefix='.state-', dir=path.parent)
         try:
             with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-                stream.write(change.encode(value))
+                stream.write(change.encode(value) if text is None else text)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(name, path)
@@ -45,26 +45,38 @@ class SyncSession:
         finally:
             Path(name).unlink(missing_ok=True)
 
+    def _identity_loaded(self):
+        resolved_loaded = tokens.read_json(self.resolved)
+        graph_loaded = tokens.read_json(change.code.within(self.project, 'graph.json'))
+        bindings_sha = tokens.read_json(change.code.within(self.project, 'bindings.json'))[1]
+        identity = {'project': str(self.project), 'resolved': str(self.resolved),
+                    'resolved_sha256': resolved_loaded[1], 'page_id': self.page_id,
+                    'graph_sha256': graph_loaded[1],
+                    'bindings_sha256': bindings_sha}
+        return identity, {'resolved': resolved_loaded, 'graph': graph_loaded}
+
     def _identity(self):
-        return {'project': str(self.project), 'resolved': str(self.resolved),
-                'resolved_sha256': tokens.read_json(self.resolved)[1], 'page_id': self.page_id,
-                'graph_sha256': tokens.read_json(change.code.within(self.project, 'graph.json'))[1],
-                'bindings_sha256': tokens.read_json(change.code.within(self.project, 'bindings.json'))[1]}
+        return self._identity_loaded()[0]
 
     def _hashes(self):
         return {name: hashlib.sha256(change.code.within(self.project, name).read_bytes()).hexdigest()
                 for name in ('design.json', 'app/tokens.css', 'app/components.css')}
 
-    def _css_guard(self):
-        model = compile_design(self._read(change.code.within(self.project, 'design.json')))
+    def _css_guard(self, model=None):
+        if model is None:
+            model = compile_design(self._read(change.code.within(self.project, 'design.json')))
         for name, expected in [('app/tokens.css', render(model, True)[1]),
                                ('app/components.css', components_css(model))]:
             if change.code.within(self.project, name).read_bytes() != expected.encode():
                 raise ValueError(f'{name}: generated CSS differs from current design; refusing sync')
 
-    def _validate(self, state):
-        if state['identity'] != self._identity():
+    def _validate(self, state, *, identity=None, loaded_identity=None):
+        if identity is None:
+            identity, loaded_identity = self._identity_loaded()
+        if state['identity'] != identity:
             raise ValueError('Session project, page, resolved, graph or bindings changed.')
+        compiled = None
+        snapshot_data = None
         if state.get('prior'):
             wrapper = Path(state['prior'])
             result = self._read(wrapper / 'result.json')
@@ -75,17 +87,27 @@ class SyncSession:
                               ('resolved', self.resolved)]:
                 if report.get('pins', {}).get(key, {}).get('path') != str(path):
                     raise ValueError('Applied wrapper belongs to another project or resolved path.')
-            sources = {key: tokens.read_json(path) for key, path in (
-                ('design', self.project / 'design.json'), ('resolved', self.resolved),
-                ('graph', self.project / 'graph.json'), ('before', state['snapshot']))}
-            tokens.check_prior(wrapper / 'token-plan', sources, compile_design(sources['design'][0]), self.page_id)
-        self._css_guard()
+            if loaded_identity is None:
+                resolved_loaded = tokens.read_json(self.resolved)
+                graph_loaded = tokens.read_json(self.project / 'graph.json')
+            else:
+                resolved_loaded = loaded_identity['resolved']
+                graph_loaded = loaded_identity['graph']
+            sources = {'design': tokens.read_json(self.project / 'design.json'),
+                       'resolved': resolved_loaded, 'graph': graph_loaded,
+                       'before': tokens.read_json(state['snapshot'])}
+            compiled = compile_design(sources['design'][0])
+            tokens.check_prior(wrapper / 'token-plan', sources, compiled, self.page_id)
+            snapshot_data = sources['before'][0]
+        self._css_guard(compiled)
+        return snapshot_data
 
-    def _result(self, wrapper, status):
+    def _result(self, wrapper, status, *, impact=None):
         if wrapper is None:
             return dict(status=status, changed_tokens=[], screens=[], code_ids=[], files=[], report=None)
         receipt = self._read(wrapper / 'result.json')
-        impact = self._read(wrapper / 'token-plan/impact.json')
+        if impact is None:
+            impact = self._read(wrapper / 'token-plan/impact.json')
         return dict(status=status, changed_tokens=impact['changed_roots'],
                     screens=receipt['declared_screens'], code_ids=receipt['observed_code_ids'],
                     files=receipt['planned_files'], report=str(wrapper))
@@ -129,7 +151,7 @@ class SyncSession:
         state.update(prior=str(wrapper), snapshot=str(Path(pending['slot']) / 'snapshot.json'))
         self._write(self.directory / 'state.json', state)
         (self.directory / 'pending.json').unlink()
-        return self._result(wrapper, 'baseline' if pending['baseline'] else 'applied')
+        return self._result(wrapper, 'baseline' if pending['baseline'] else 'applied', impact=impact)
 
     def _recover(self, state):
         journal = self.directory / 'pending.json'
@@ -248,16 +270,19 @@ class SyncSession:
             state_path = self.directory / 'state.json'
             if not state_path.exists() and not (self.directory / 'pending.json').exists():
                 return None
+            current_identity, loaded_identity = self._identity_loaded()
             state = self._read(state_path) if state_path.exists() else {
-                'identity': self._identity(), 'prior': None, 'snapshot': None}
-            if state['identity'] != self._identity():
+                'identity': current_identity, 'prior': None, 'snapshot': None}
+            if state['identity'] != current_identity:
                 raise ValueError('Session project, page, resolved, graph or bindings changed.')
             if self.prior and state.get('prior') and state.get('bootstrap_source') != self.prior:
                 raise ValueError('Bootstrap prior does not match the existing session chain.')
-            self._recover(state)
+            recovered = self._recover(state)
             if state_path.exists():
                 state = self._read(state_path)
-            self._validate(state)
+            if recovered:
+                current_identity, loaded_identity = self._identity_loaded()
+            snapshot_data = self._validate(state, identity=current_identity, loaded_identity=loaded_identity)
             if not state.get('prior'):
                 return None
             snapshot = Path(state['snapshot'])
@@ -270,7 +295,7 @@ class SyncSession:
             wrapper = slot / 'applied'
             impact = self._read(wrapper / 'token-plan/impact.json')
             status = 'applied' if impact['changes'] else 'baseline'
-            return self._read(snapshot), self._result(wrapper, status)
+            return snapshot_data, self._result(wrapper, status, impact=impact)
 
     def sync(self, readback):
         if not isinstance(readback, dict):
@@ -282,8 +307,9 @@ class SyncSession:
         with os.fdopen(descriptor, 'r+') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             state_path = self.directory / 'state.json'
-            state = self._read(state_path) if state_path.exists() else {'identity': self._identity(), 'prior': None, 'snapshot': None}
-            if state['identity'] != self._identity():
+            current_identity, loaded_identity = self._identity_loaded()
+            state = self._read(state_path) if state_path.exists() else {'identity': current_identity, 'prior': None, 'snapshot': None}
+            if state['identity'] != current_identity:
                 raise ValueError('Session project, page, resolved, graph or bindings changed.')
             if self.prior and state.get('prior') and state.get('bootstrap_source') != self.prior:
                 raise ValueError('Bootstrap prior does not match the existing session chain.')
@@ -292,6 +318,7 @@ class SyncSession:
                 state = self._read(state_path)
                 if self._read(state['snapshot']) == readback:
                     return recovered
+                current_identity, loaded_identity = self._identity_loaded()
             if self.prior and state.get('prior') is None:
                 wrapper = Path(self.prior)
                 receipt = self._read(wrapper / 'result.json')
@@ -306,18 +333,23 @@ class SyncSession:
                 snapshot.write_bytes(exported.read_bytes())
                 os.chmod(snapshot, 0o600)
                 state.update(prior=str(wrapper), snapshot=str(snapshot), bootstrap_source=self.prior)
-                self._validate(state)
+                snapshot_data = self._validate(state, identity=current_identity, loaded_identity=loaded_identity)
                 self._write(state_path, state)
-            self._validate(state)
+            else:
+                snapshot_data = self._validate(state, identity=current_identity, loaded_identity=loaded_identity)
             incoming_time = self._timestamp(readback)
-            latest = state.get('latest_exported_at') or (self._timestamp(self._read(state['snapshot'])) if state.get('snapshot') else None)
+            latest = state.get('latest_exported_at') or (
+                self._timestamp(snapshot_data) if snapshot_data is not None else (
+                    self._timestamp(self._read(state['snapshot'])) if state.get('snapshot') else None
+                )
+            )
             if latest and (incoming_time is None or datetime.fromisoformat(incoming_time) < datetime.fromisoformat(latest)):
                 raise ValueError('Readback is older than the last accepted native snapshot.')
-            if state.get('prior') and self._read(state['snapshot']) == readback:
+            if state.get('prior') and snapshot_data == readback:
                 return self._result(None, 'unchanged')
             slot = Path(tempfile.mkdtemp(prefix='run-', dir=self.directory))
             snapshot = slot / 'snapshot.json'
-            self._write(snapshot, readback)
+            self._write(snapshot, readback, text=encoded)
             baseline = state.get('prior') is None
             pending = {'identity': state['identity'], 'slot': str(slot), 'before': self._hashes(), 'baseline': baseline}
             self._write(self.directory / 'pending.json', pending)

@@ -17,6 +17,12 @@ VAR = re.compile(r'var\(\s*(--[\w-]+)')
 RULE = re.compile(r'([^{}]+)\{([^{}]*)\}')
 DECL = re.compile(r'([\w-]+)\s*:\s*([^;]+)')
 CLASS = re.compile(r'\.([\w-]+)')
+MASK_PATTERN = re.compile(r"""/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`""")
+SIMPLE_CLASS = re.compile(r'\s*\.[\w-]+\s*')
+HTML_STYLE = re.compile(r'<style\b|\bstyle\s*=', re.I)
+JS_CLASS = re.compile(r'\.className\s*=\s*([\'\"])([^\'\"]*)\1|\.classList\.(?:add|toggle|remove)\(\s*([\'\"])([^\'\"]*)\3')
+JS_STYLE = re.compile(r'\.style\b|\.setProperty\s*\(|\.cssText\b|<style\b|style\s*=')
+SHA256_RE = re.compile(r'[0-9a-f]{64}')
 MAX_SOURCE_FILE_BYTES = 2_000_000
 
 
@@ -45,13 +51,14 @@ def within(root, relative):
 
 def mask_comments_and_strings(source, strings=True):
     # Preserve offsets and line numbers for source evidence.
-    pattern = r"""/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
     def mask(match):
         value = match.group()
         if not strings and value[0] in '"\'`':
             return value
-        return ''.join('\n' if c == '\n' else ' ' for c in value)
-    return re.sub(pattern, mask, source)
+        if '\n' not in value:
+            return ' ' * len(value)
+        return '\n'.join(' ' * len(part) for part in value.split('\n'))
+    return MASK_PATTERN.sub(mask, source)
 
 
 class HTMLUses(HTMLParser):
@@ -64,8 +71,11 @@ class HTMLUses(HTMLParser):
         screen = attrs.get('id') if attrs.get('id') in self.screens else (self.stack[-1][1] if self.stack else None)
         if tag not in {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}:
             self.stack.append((tag, screen))
-        for name in attrs.get('class', '').split():
-            self.uses.append((name, self.getpos()[0], screen, attrs.get('class', '').split()))
+        classes = attrs.get('class', '').split()
+        if classes:
+            line = self.getpos()[0]
+            for name in classes:
+                self.uses.append((name, line, screen, list(classes)))
 
     def handle_endtag(self, tag):
         for i in range(len(self.stack) - 1, -1, -1):
@@ -76,9 +86,21 @@ class HTMLUses(HTMLParser):
 
 def analyze(project, before, after, apply=False):
     root = Path(project).resolve(strict=True)
-    old = compile_design(read_json(before) if isinstance(before, (str, Path)) else before)
-    new = compile_design(read_json(after) if isinstance(after, (str, Path)) else after)
-    graph, bindings = read_json(within(root, 'graph.json')), read_json(within(root, 'bindings.json'))
+    before_data = read_json(before) if isinstance(before, (str, Path)) else before
+    after_data = before_data if before is after else (read_json(after) if isinstance(after, (str, Path)) else after)
+    same_design = before_data is after_data or before_data == after_data
+    old = compile_design(before_data)
+    new = old if same_design else compile_design(after_data)
+    validated = {}
+
+    def project_path(relative):
+        path = validated.get(relative)
+        if path is None:
+            path = within(root, relative)
+            validated[relative] = path
+        return path
+
+    graph, bindings = read_json(project_path('graph.json')), read_json(project_path('bindings.json'))
     if graph.get('version') != 1 or bindings.get('version') != 1 or not isinstance(graph.get('nodes'), list) or not isinstance(graph.get('edges'), list) or not isinstance(bindings.get('evidence'), dict):
         raise ValueError('invalid graph or bindings metadata')
     nodes = {n['id']: n['type'] for n in graph['nodes']}
@@ -91,7 +113,7 @@ def analyze(project, before, after, apply=False):
         if node not in nodes or not isinstance(paths, list) or any(not isinstance(p, str) or not p for p in paths):
             raise ValueError('invalid binding evidence')
         for path in paths:
-            within(root, path)
+            project_path(path)
     screens = {k for k, v in nodes.items() if v == 'screen'}
     evidence = bindings['evidence']
     codepaths = {}
@@ -100,10 +122,10 @@ def analyze(project, before, after, apply=False):
             for p in paths:
                 if p.startswith('app/'):
                     codepaths.setdefault(p, []).append(code)
-    changed = {k for k in old['tokens'].keys() | new['tokens'].keys() if old['tokens'].get(k) != new['tokens'].get(k)}
+    changed = set() if same_design else {k for k in old['tokens'].keys() | new['tokens'].keys() if old['tokens'].get(k) != new['tokens'].get(k)}
     css_changed = {'--' + x.replace('.', '-') for x in changed}
     declarations, aliases, gaps, unknowns = [], {}, [], []
-    app = within(root, 'app')
+    app = project_path('app')
     runtime_extensions = {'.html', '.htm', '.css', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vue', '.svelte'}
     inventory = []
     if not app.is_dir():
@@ -124,105 +146,160 @@ def analyze(project, before, after, apply=False):
                 unknowns.append({'source': rel, 'reason': 'runtime source is not bound to a graph code node'})
             elif path.suffix.lower() not in {'.css', '.html', '.js'}:
                 unknowns.append({'source': rel, 'reason': 'runtime source language is unsupported'})
-    for path in sorted(codepaths):
-        if path.startswith('app/') and not within(root, path).is_file():
+    sorted_codepaths = sorted(codepaths)
+    codepath_stats = {}
+    for path in sorted_codepaths:
+        target = project_path(path)
+        try:
+            info = target.stat()
+        except OSError:
+            info = None
+        codepath_stats[path] = info if (info is not None and stat.S_ISREG(info.st_mode)) else None
+        if path.startswith('app/') and codepath_stats[path] is None:
             unknowns.append({'source': path, 'reason': 'bound runtime source is missing'})
-    css_files = sorted(p for p in codepaths if p.endswith('.css') and within(root, p).is_file() and within(root, p).stat().st_size <= MAX_SOURCE_FILE_BYTES)
+    css_files = [p for p in sorted_codepaths if p.endswith('.css') and codepath_stats[p] is not None and codepath_stats[p].st_size <= MAX_SOURCE_FILE_BYTES]
 
+    override_candidates = []
     for path in css_files:
-        data = within(root, path).read_text(encoding='utf-8')
+        data = project_path(path).read_text(encoding='utf-8')
         if '@' in data or '/*' in data:
             gaps.append(f'{path}: nested rules, comments or at-rules may not be fully analyzed')
         clean = mask_comments_and_strings(data)
         for rule in RULE.finditer(clean):
             selector, body = rule.groups()
+            selector_stripped = selector.strip()
+            line = None
+            names = None
+            simple = None
             for decl in DECL.finditer(body):
                 prop, value = decl.groups()
                 refs = VAR.findall(value)
                 if prop.startswith('--'):
                     aliases.setdefault(prop, set()).update(refs)
-                    if selector.strip() != ':root':
-                        unknowns.append({'source': path, 'line': data.count('\n', 0, rule.start() + len(selector) - len(selector.lstrip())) + 1, 'selector': selector.strip(), 'reason': 'scoped custom property definition may affect runtime cascade'})
+                    if selector_stripped != ':root':
+                        if line is None:
+                            line = data.count('\n', 0, rule.start() + len(selector) - len(selector.lstrip())) + 1
+                        unknowns.append({'source': path, 'line': line, 'selector': selector_stripped, 'reason': 'scoped custom property definition may affect runtime cascade'})
                 elif refs:
-                    names = CLASS.findall(selector)
-                    simple = bool(re.fullmatch(r'\s*\.[\w-]+\s*', selector))
+                    if names is None:
+                        names = CLASS.findall(selector)
+                    if simple is None:
+                        simple = bool(SIMPLE_CLASS.fullmatch(selector))
+                    if line is None:
+                        line = data.count('\n', 0, rule.start() + len(selector) - len(selector.lstrip())) + 1
                     for name in names:
-                        declarations.append((path, data.count('\n', 0, rule.start() + len(selector) - len(selector.lstrip())) + 1, name, prop, refs, simple))
+                        declarations.append((path, line, name, prop, refs, simple))
                     if not names:
-                        unknowns.append({'source': path, 'line': data.count('\n', 0, rule.start() + len(selector) - len(selector.lstrip())) + 1, 'selector': selector.strip(), 'property': prop, 'tokens': refs, 'reason': 'token consumer selector has no class and is not mapped'})
+                        unknowns.append({'source': path, 'line': line, 'selector': selector_stripped, 'property': prop, 'tokens': refs, 'reason': 'token consumer selector has no class and is not mapped'})
                     if not simple:
-                        gaps.append(f'{path}: complex selector {selector.strip()!r} requires runtime verification')
+                        gaps.append(f'{path}: complex selector {selector_stripped!r} requires runtime verification')
+                else:
+                    if names is None:
+                        names = CLASS.findall(selector)
+                    if names:
+                        if line is None:
+                            line = data.count('\n', 0, rule.start() + len(selector) - len(selector.lstrip())) + 1
+                        override_candidates.append((path, line, selector_stripped, names, prop, value.strip()))
     def reaches(name, seen=None):
         seen = set() if seen is None else seen
         if name in seen:
             return False
         seen.add(name)
         return name in css_changed or any(reaches(n, seen) for n in aliases.get(name, ()))
-    relevant = [x for x in declarations if any(reaches(v) for v in x[4])]
+    relevant = [x for x in declarations if any(reaches(v) for v in x[4])] if css_changed else []
+    relevant_by_class = {}
+    for item in relevant:
+        relevant_by_class.setdefault(item[2], []).append(item)
+    impl_by_to = {}
+    state_screens_by_to = {}
+    if relevant:
+        for edge in graph['edges']:
+            etype = edge['type']
+            if etype == 'implemented by':
+                impl_by_to.setdefault(edge['to'], []).append(edge['from'])
+            elif etype == 'has state' and edge['from'] in screens:
+                state_screens_by_to.setdefault(edge['to'], []).append(edge['from'])
     uses = []
-    for path in sorted(codepaths):
-        if not path.endswith(('.html', '.js')) or not within(root, path).is_file() or within(root, path).stat().st_size > MAX_SOURCE_FILE_BYTES:
+    for path in sorted_codepaths:
+        if not path.endswith(('.html', '.js')) or codepath_stats[path] is None or codepath_stats[path].st_size > MAX_SOURCE_FILE_BYTES:
             continue
-        data = within(root, path).read_text(encoding='utf-8')
+        data = project_path(path).read_text(encoding='utf-8')
         if path.endswith('.html'):
             parser = HTMLUses(screens)
             parser.feed(data)
             found = parser.uses
-            for match in re.finditer(r'<style\b|\bstyle\s*=', data, re.I):
+            for match in HTML_STYLE.finditer(data):
                 unknowns.append({'source': path, 'line': data.count('\n', 0, match.start()) + 1, 'reason': 'inline style or style element is not analyzed'})
         else:
             found = []
             clean = mask_comments_and_strings(data, strings=False)
             code_only = mask_comments_and_strings(data)
-            for match in re.finditer(r'\.className\s*=\s*([\'\"])([^\'\"]*)\1|\.classList\.(?:add|toggle|remove)\(\s*([\'\"])([^\'\"]*)\3', clean):
+            for match in JS_CLASS.finditer(clean):
                 if not code_only[match.start():match.start() + 1].strip():
                     continue
-                for cls in (match.group(2) or match.group(4)).split():
-                    found.append((cls, data.count('\n', 0, match.start()) + 1, None, (match.group(2) or match.group(4)).split()))
+                classes = (match.group(2) or match.group(4)).split()
+                line = data.count('\n', 0, match.start()) + 1
+                for cls in classes:
+                    found.append((cls, line, None, list(classes)))
             gaps.append(f'{path}: computed classes and runtime DOM placement are not resolved')
-            for match in re.finditer(r'\.style\b|\.setProperty\s*\(|\.cssText\b|<style\b|style\s*=', clean):
+            for match in JS_STYLE.finditer(clean):
                 unknowns.append({'source': path, 'line': data.count('\n', 0, match.start()) + 1, 'reason': 'dynamic or embedded style may use tokens and is not analyzed'})
+        if not relevant_by_class or not found:
+            continue
+        owners = None
+        inferred_screens = None
+        sorted_traces = None
         for cls, line, screen, all_classes in found:
-            for css_path, css_line, name, prop, refs, simple in relevant:
-                if cls != name:
-                    continue
+            matches = relevant_by_class.get(cls)
+            if not matches:
+                continue
+            if owners is None:
                 owners = sorted(codepaths[path])
-                implementations = [e for e in graph['edges'] if e['type'] == 'implemented by' and e['to'] in owners]
-                traces = [[e['from'], e['to']] for e in implementations if e['from'] in screens]
-                traces += [[edge['from'], edge['to'], impl['to']] for impl in implementations for edge in graph['edges'] if edge['type'] == 'has state' and edge['from'] in screens and edge['to'] == impl['from']]
+                implementations = [(frm, owner) for owner in owners for frm in impl_by_to.get(owner, ())]
+                traces = [[frm, to] for frm, to in implementations if frm in screens]
+                traces += [[screen_id, frm, to] for frm, to in implementations for screen_id in state_screens_by_to.get(frm, ())]
                 inferred_screens = sorted({trace[0] for trace in traces})
-                uses.append({'source': path, 'line': line, 'class': cls, 'property': prop, 'css_source': css_path, 'css_line': css_line, 'tokens': refs, 'component': cls.split('--', 1)[0] if '--' in cls else None, 'code_ids': owners, 'screen_ids': [screen] if screen else [], 'candidate_screen_ids': [] if screen else inferred_screens, 'candidate_screen_traces': [] if screen else sorted(traces), 'co_classes': all_classes, 'evidence': 'literal class' if simple else 'class only; selector match unproven'})
+                sorted_traces = sorted(traces)
+            component = cls.split('--', 1)[0] if '--' in cls else None
+            for css_path, css_line, name, prop, refs, simple in matches:
+                uses.append({'source': path, 'line': line, 'class': cls, 'property': prop, 'css_source': css_path, 'css_line': css_line, 'tokens': refs, 'component': component, 'code_ids': list(owners), 'screen_ids': [screen] if screen else [], 'candidate_screen_ids': [] if screen else list(inferred_screens), 'candidate_screen_traces': [] if screen else [list(t) for t in sorted_traces], 'co_classes': all_classes, 'evidence': 'literal class' if simple else 'class only; selector match unproven'})
     candidates = []
-    for screen in new['screens']:
-        for el in screen['elements']:
-            if el['kind'] == 'component' and any(x[2] == el['component'] + '--' + el['variant'] for x in relevant):
-                candidates.append({'screen_id': screen['id'], 'component': el['component'], 'variant': el['variant'], 'element_id': el.get('id')})
+    if relevant_by_class:
+        for screen in new['screens']:
+            for el in screen['elements']:
+                if el['kind'] == 'component' and (el['component'] + '--' + el['variant']) in relevant_by_class:
+                    candidates.append({'screen_id': screen['id'], 'component': el['component'], 'variant': el['variant'], 'element_id': el.get('id')})
+    used_classes = {x['class'] for x in uses}
     for _, _, cls, _, _, _ in relevant:
-        if not any(x['class'] == cls for x in uses):
+        if cls not in used_classes:
             gaps.append(f'{cls}: affected CSS selector has no observed literal class usage')
     overrides = []
-    for path in css_files:
-        data = within(root, path).read_text(encoding='utf-8')
-        clean = mask_comments_and_strings(data)
-        for rule in RULE.finditer(clean):
-            selector, body = rule.groups()
-            names = CLASS.findall(selector)
-            for decl in DECL.finditer(body):
-                prop, value = decl.groups()
-                if VAR.search(value):
-                    continue
-                for use in uses:
-                    if prop == use['property'] and any(n in use['co_classes'] for n in names):
-                        overrides.append({'source': path, 'line': data.count('\n', 0, rule.start() + len(selector) - len(selector.lstrip())) + 1, 'selector': selector.strip(), 'property': prop, 'value': value.strip(), 'consumer_source': use['source'], 'consumer_line': use['line'], 'status': 'candidate; cascade and selector match unverified'})
+    if uses:
+        uses_by_prop = {}
+        for use in uses:
+            uses_by_prop.setdefault(use['property'], []).append((use, set(use['co_classes'])))
+        for path, line, selector_stripped, names, prop, value_stripped in override_candidates:
+            prop_uses = uses_by_prop.get(prop)
+            if not prop_uses:
+                continue
+            for use, co_classes in prop_uses:
+                if any(n in co_classes for n in names):
+                    overrides.append({'source': path, 'line': line, 'selector': selector_stripped, 'property': prop, 'value': value_stripped, 'consumer_source': use['source'], 'consumer_line': use['line'], 'status': 'candidate; cascade and selector match unverified'})
     plan = []
-    generated = [('app/tokens.css', render(old, True)[1], render(new, True)[1]), ('app/components.css', components_css(old), components_css(new))]
+    old_tokens_css = render(old, True)[1]
+    old_components_css = components_css(old)
+    if same_design:
+        new_tokens_css, new_components_css = old_tokens_css, old_components_css
+    else:
+        new_tokens_css, new_components_css = render(new, True)[1], components_css(new)
+    generated = [('app/tokens.css', old_tokens_css, new_tokens_css), ('app/components.css', old_components_css, new_components_css)]
     for path, expected, target in generated:
         if path not in codepaths:
             if expected != target:
                 raise ValueError(f'{path}: changed generated asset is not bound to a code node')
             gaps.append(f'{path}: generated asset is not bound to a code node')
             continue
-        current = within(root, path).read_bytes()
+        current = project_path(path).read_bytes()
         if current == target.encode():
             continue
         if expected == target:
@@ -269,7 +346,7 @@ def apply_changes(project, changes):
     try:
         for item in changes:
             path = item['path']
-            if path not in allowed or path in seen or not isinstance(item.get('content'), str) or not re.fullmatch(r'[0-9a-f]{64}', item.get('preimage_sha256', '')):
+            if path not in allowed or path in seen or not isinstance(item.get('content'), str) or not SHA256_RE.fullmatch(item.get('preimage_sha256', '')):
                 raise ValueError(f'invalid or duplicate change: {path}')
             seen.add(path)
             target, info, original = checked(path, item['preimage_sha256'])

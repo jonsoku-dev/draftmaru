@@ -67,20 +67,30 @@ def sha(data):
 
 def tree(root, skip=()):
     """Every entry below root: relative name -> kind, permission bits and bytes (or link target)."""
+    skip_set = set(skip)
     found = {}
-    for path in sorted(Path(root).rglob('*')):
-        name = path.relative_to(root).as_posix()
-        if any(name == item or name.startswith(item + '/') for item in skip):
-            continue
-        info = path.lstat()
-        if stat.S_ISLNK(info.st_mode):
-            found[name] = ('link', os.readlink(path))
-        elif stat.S_ISDIR(info.st_mode):
-            found[name] = ('dir', stat.S_IMODE(info.st_mode))
-        elif stat.S_ISREG(info.st_mode):
-            found[name] = ('file', stat.S_IMODE(info.st_mode), path.read_bytes())
-        else:
-            found[name] = ('special', stat.S_IFMT(info.st_mode))
+
+    def walk(folder, prefix):
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                name = f'{prefix}{entry.name}'
+                if name in skip_set:
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                mode = info.st_mode
+                if stat.S_ISLNK(mode):
+                    found[name] = ('link', os.readlink(entry.path))
+                elif stat.S_ISDIR(mode):
+                    found[name] = ('dir', stat.S_IMODE(mode))
+                    walk(entry.path, name + '/')
+                elif stat.S_ISREG(mode):
+                    with open(entry.path, 'rb') as stream:
+                        found[name] = ('file', stat.S_IMODE(mode), stream.read())
+                else:
+                    found[name] = ('special', stat.S_IFMT(mode))
+
+    if os.path.isdir(root):
+        walk(os.fspath(root), '')
     return found
 
 

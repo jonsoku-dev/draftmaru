@@ -241,3 +241,15 @@ SyncSession(sys.argv[2], sys.argv[3], 'main:page', sys.argv[4]).sync(json.load(o
         css.write_text(css.read_text() + '/* user */')
         with self.assertRaisesRegex(ValueError, 'generated CSS'):
             self.session().last_comparison()
+
+    def test_sync_reuses_validated_identity_and_still_rejects_mid_session_drift(self):
+        self.session().sync(self.snapshot())
+        with patch.object(SyncSession, '_identity_loaded', wraps=SyncSession._identity_loaded, autospec=True) as spy:
+            self.assertEqual(self.session().sync(self.snapshot())['status'], 'unchanged')
+            self.assertEqual(spy.call_count, 1)
+            self.assertIsNotNone(self.session().last_comparison())
+            self.assertEqual(spy.call_count, 2)
+        graph_path = self.app / 'graph.json'
+        graph_path.write_text(graph_path.read_text() + '\n')
+        with self.assertRaisesRegex(ValueError, 'Session project'):
+            self.session().sync(self.snapshot())
