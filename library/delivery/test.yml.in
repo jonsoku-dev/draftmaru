@@ -176,4 +176,4 @@ jobs:
         if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'shard'
         run: |
           export DYLD_LIBRARY_PATH="$FIGMA_FLOW_FONT_SHAPING_LIB"
-          python -B tools/test_env.py python -B tools/test_shards.py --start-dir tests --shard "${{ matrix.shard }}" --total 4 -v
+          python -B tools/test_env.py python -B tools/test_shards.py --start-dir tests --shard "${{ matrix.shard }}" --total 4 --workers auto -v
