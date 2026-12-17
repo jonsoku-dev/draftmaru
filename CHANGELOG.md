@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.7로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.8 · 2026-12-18
+
+정본 디자인 시스템 해석(`tools/graph_design_system.py`)과 그래프-네이티브 토큰 동기화(`tools/graph_sync.py`)의 핫 패스에서 불필요한 `copy.deepcopy`·집합 할당·이차(`O(C²)`) 스캔·중복 디스크 재로드를 제거해 실행 속도를 높였습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 정본 디자인 시스템(`tools/graph_design_system.py`, `tests/test_graph_design_system.py`): 스칼라·단일 깊이 `COLOR` 값에 `_copy_token_value()`를 적용하고 빈 `design_foundations`의 불필요한 `copy.deepcopy`를 건너뛰며, `_number()` 빠른 경로(`sys.float_info.max_exp`), 집합·제너레이터 할당 없는 `_is_valid_color()`/`_validate_value()`/`same_value()`, 사전 컴파일 정규식과 CSS 속성명 캐시(`_CSS_PROPERTY_NAMES`)를 도입했습니다. `update_graph_values()`가 `web_module` 없이 호출될 때 방금 해석한 결과의 `graphSha256`만 갱신해 반환하도록 해 디스크 재읽기·재파싱·재해석을 제거했고, `update_graph_values` 반환값 일치 및 색상·숫자·문자열 경계 회귀 테스트를 추가했습니다.
+  - 그래프-네이티브 동기화(`tools/graph_sync.py`): `verify_readback()`의 `main_keys` 집합화·바인딩 사전 할당 제거·단일 소비자 정렬 생략, `plan_scope()`의 `_NativeNodes.by_id` 및 `pages_set` 재사용, `reject_shared_consumers()`의 `root_of()` 메모이제이션, `build_adoption_plan()`·`component_node_edits()`의 `O(C²)` 컴포넌트 선형 검색(`next(...)`)을 `O(1)` 인덱스 조회로 교체, `selection_manifest()`의 컴포넌트·필드 JSON 직렬화 캐시, `import_values()` 중복 `load_graph()` 제거, `pair` 명령의 인메모리 웹 모듈 비교를 적용했습니다. 동일 기기 기준 `benchmark_graph_sync.py 2048`(5단계 SHA-256 바이트 일치) 합계가 307.11ms(중앙값 310.37ms)에서 284.56ms(중앙값 291.86ms)로(`plan` 94.24ms→81.29ms · `verify` 27.10ms→23.85ms), `build_adoption_plan(256)`가 13.53ms에서 9.23ms로(1.47배), `component_node_edits(256)`가 5.64ms에서 3.24ms로(1.74배), `test_invariants_graph_core.py`가 6.559초에서 6.064초로 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.7 · 2026-12-18
 
 오프라인 토큰 동기화(`tools/sync_figma_tokens.py`), 디자인 의존성 그래프(`tools/design_graph.py`), 휴대용 그래프 검증(`skills/figma-flow/scripts/graph.py`)의 중복 컴파일·중복 파일 읽기·이차(`O(E²)`) 순회를 제거해 실행 속도를 높였습니다. (`v1.16.6` 태그는 `plugin.json` 버전이 `1.16.5`로 남아 GitHub Release를 발행하지 않았으며, [원본 저장소 운영 헌법](GOVERNANCE.md)의 이력 보존 원칙에 따라 태그를 옮기지 않고 `1.16.7`로 정식 발행합니다.) 검증 규칙, 출력 형식, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
