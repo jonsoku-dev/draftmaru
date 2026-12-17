@@ -1,4 +1,5 @@
 """Drive the gate disclosure and evidence rail in a real browser from edited copies of the canonical graph."""
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -49,38 +50,37 @@ def renamed(prefixes):
 
 class GraphInteractionTest(unittest.TestCase):
     def observe(self, change=None):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name) / 'examples' / 'owned-production-workspace'
-        shutil.copytree(FIXTURE, root, ignore=shutil.ignore_patterns('.DS_Store', '__pycache__'))
-        if change:
-            graph = json.loads((root / 'graph.json').read_text(encoding='utf-8'))
-            change(graph)
-            (root / 'graph.json').write_text(json.dumps(graph, indent=2) + '\n', encoding='utf-8')
-            manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
-            for entry in manifest['files']:
-                if entry['path'] == 'graph.json':
-                    entry['sha256'] = hashlib.sha256((root / 'graph.json').read_bytes()).hexdigest()
-            (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
-        server, _ = workspace.make_server(root, '127.0.0.1', 0)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            url = f'http://127.0.0.1:{server.server_address[1]}/index.html#/review?package=pkg-field-input'
+        with tempfile.TemporaryDirectory() as tmp_name:
+            root = Path(tmp_name) / 'examples' / 'owned-production-workspace'
+            shutil.copytree(FIXTURE, root, ignore=shutil.ignore_patterns('.DS_Store', '__pycache__'))
+            if change:
+                graph = json.loads((root / 'graph.json').read_text(encoding='utf-8'))
+                change(graph)
+                (root / 'graph.json').write_text(json.dumps(graph, indent=2) + '\n', encoding='utf-8')
+                manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
+                for entry in manifest['files']:
+                    if entry['path'] == 'graph.json':
+                        entry['sha256'] = hashlib.sha256((root / 'graph.json').read_bytes()).hexdigest()
+                (root / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+            server, _ = workspace.make_server(root, '127.0.0.1', 0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
             try:
-                result = subprocess.run(['node', str(DRIVER), url], capture_output=True, text=True, timeout=120, check=True)
-            except FileNotFoundError:
-                self.skipTest('node is not on PATH')
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(5)
-        observed = json.loads(result.stdout.strip().splitlines()[-1])
-        if 'skipped' in observed:
-            if os.environ.get('CI'):
-                self.fail(f"Browser unavailable in CI: {observed['skipped']}")
-            self.skipTest(observed['skipped'])
-        return observed
+                url = f'http://127.0.0.1:{server.server_address[1]}/index.html#/review?package=pkg-field-input'
+                try:
+                    result = subprocess.run(['node', str(DRIVER), url], capture_output=True, text=True, timeout=120, check=True)
+                except FileNotFoundError:
+                    self.skipTest('node is not on PATH')
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(5)
+            observed = json.loads(result.stdout.strip().splitlines()[-1])
+            if 'skipped' in observed:
+                if os.environ.get('CI'):
+                    self.fail(f"Browser unavailable in CI: {observed['skipped']}")
+                self.skipTest(observed['skipped'])
+            return observed
 
     def test_graph_rules_drive_the_disclosure_and_rail(self):
         cases = {
@@ -92,9 +92,10 @@ class GraphInteractionTest(unittest.TestCase):
             'rail starts at the second card': (set_field('STATE-RAIL-BROWSING', 'initial_position', 1), {'rail': [1, 2, 2, 2, 1, 0, 0]}),
             'component ids renamed': (renamed(('STATE-GATES-', 'ACT-GATE-', 'STATE-RAIL-', 'ACT-RAIL-', 'CMP-')), BASELINE),
         }
-        for name, (change, expected) in cases.items():
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            observed_list = list(pool.map(self.observe, [change for change, _ in cases.values()]))
+        for (name, (_, expected)), observed in zip(cases.items(), observed_list):
             with self.subTest(name):
-                observed = self.observe(change)
                 for key, sequence in expected.items():
                     self.assertEqual(observed[key], sequence, f'{name}: {key}')
 
