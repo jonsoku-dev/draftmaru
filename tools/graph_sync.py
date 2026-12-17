@@ -829,7 +829,7 @@ def normalize(data, plan, *, _nodes=None):
     if data.get('schema') == schema_ids.ID['graphTokenReadback']:
         return data
     nodes = _nodes or _NativeNodes(data.get('nodes'))
-    raw_variables = data.get('variables')
+    raw_variables = data['variables']
     if not isinstance(raw_variables, list) or any(not isinstance(v, dict) or not isinstance(v.get('id'), str) for v in raw_variables):
         raise ValueError('invalid native variables list')
     variables = {v['id']: v for v in raw_variables}

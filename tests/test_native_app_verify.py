@@ -832,12 +832,16 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
                     ]), encoding='utf-8')
                     (out_att / 'manifest.json').write_text(json.dumps([
                         {'attachments': [
-                            {'suggestedHumanReadableName': 'app-0-screen', 'exportedFileName': 's0.png', 'deviceId': 'SIM-UDID-3'},
-                            {'suggestedHumanReadableName': 'app-0-tree', 'exportedFileName': 't0.json', 'deviceId': 'SIM-UDID-3'},
+                            {'suggestedHumanReadableName': 'app-0-screenshot_0_00000000-0000-0000-0000-000000000000.png', 'exportedFileName': 's0.png', 'deviceId': 'SIM-UDID-3'},
+                            {'suggestedHumanReadableName': 'app-0-screen_0_11111111-2222-3333-4444-555555555555.png', 'exportedFileName': 's0.png', 'deviceId': 'SIM-UDID-3'},
+                            {'suggestedHumanReadableName': 'app-0-tree_0_11111111-2222-3333-4444-555555555556.json', 'exportedFileName': 't0.json', 'deviceId': 'SIM-UDID-3'},
                         ]},
                     ]), encoding='utf-8')
                     return reply('')
                 return reply('')
+
+            self.assertIsNone(native_app_verify.IOS_XCRESULT_RE.search('app-0-screenshot_0_00000000-0000-0000-0000-000000000000.png'))
+            self.assertIsNotNone(native_app_verify.IOS_XCRESULT_RE.search('app-0-screen_0_11111111-2222-3333-4444-555555555555.png'))
 
             with patch.object(platform_setup, 'inspect', return_value=readiness), \
                     patch.object(platform_setup, 'command', side_effect=fake_xc), \

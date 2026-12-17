@@ -54,7 +54,7 @@ ONLY_TESTING_RE = re.compile(r'[A-Za-z0-9_./-]{1,160}')
 SAFE_ASCII_RE = re.compile(r'[\x20-\x7e]{1,256}')
 REMOTE_APK_RE = re.compile(r'/(?:data|system|product|vendor)/[A-Za-z0-9_~./+=-]+\.apk')
 SHA256_HEX_RE = re.compile(r'[0-9a-f]{64}')
-IOS_XCRESULT_RE = re.compile(r'app-(\d+)-(screen|tree)\b')
+IOS_XCRESULT_RE = re.compile(r'(?<![A-Za-z0-9_-])app-(\d+)-(screen|tree)(?![A-Za-z-])')
 
 _ENGINE_FILES = (
     'tools/native_app_tree.py',
