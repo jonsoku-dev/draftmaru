@@ -136,17 +136,46 @@ def jpeg_size(data):
     marker_pattern = re.compile(rb'\xff+([^\xff])')
     while offset + 4 < len(data) and data[offset] == 255:
         offset += 1
-        while data[offset] == 255:
+        while offset < len(data) and data[offset] == 255:
             offset += 1
+        if offset + 3 > len(data):
+            break
         marker = data[offset]
         size = int.from_bytes(data[offset + 1:offset + 3], 'big')
         end = offset + 1 + size
         if size < 2 or end >= len(data) - 1:
             break
-        if marker in {0xc0, 0xc1, 0xc2} and size >= 11:
-            if dimensions or size != 8 + data[offset + 8] * 3:
+        body = data[offset + 3:end]
+        if 0xc0 <= marker <= 0xcf and marker not in {0xc4, 0xc8, 0xcc}:
+            if (marker not in {0xc0, 0xc1, 0xc2} or dimensions or size < 11
+                    or data[offset + 8] == 0 or size != 8 + data[offset + 8] * 3):
                 break
             dimensions = [int.from_bytes(data[offset + p:offset + p + 2], 'big') for p in (6, 4)]
+        elif marker == 0xc4:
+            if not body:
+                break
+            pos = 0
+            while pos < len(body):
+                if pos + 17 > len(body) or (body[pos] >> 4) > 1 or (body[pos] & 0x0f) > 3:
+                    break
+                total = sum(body[pos + 1:pos + 17])
+                if pos + 17 + total > len(body):
+                    break
+                pos += 17 + total
+            if pos != len(body):
+                break
+        elif marker == 0xdb:
+            if not body:
+                break
+            pos = 0
+            while pos < len(body):
+                pq, tq = body[pos] >> 4, body[pos] & 0x0f
+                step = 65 if pq == 0 else 129 if pq == 1 else 0
+                if not step or tq > 3 or pos + step > len(body):
+                    break
+                pos += step
+            if pos != len(body):
+                break
         if marker == 0xda and dimensions and end < len(data) - 2:
             for next_marker in marker_pattern.finditer(data, end):
                 kind = next_marker[1][0]

@@ -157,36 +157,82 @@ class SyncSession:
         if (wrapper / 'token-plan/impact.json').is_file() and (wrapper / 'code-scope.json').is_file():
             impact, report_sha = tokens.read_json(wrapper / 'token-plan/impact.json')
             scope = self._read(wrapper / 'code-scope.json')
-            changes = list(scope['plan'])
-            if impact['changes']:
-                changes.append({'path': 'design.json', 'content': (wrapper / 'token-plan/design.json').read_text()})
-            expected = dict(pending['before'])
-            expected.update({item['path']: hashlib.sha256(item['content'].encode()).hexdigest() for item in changes})
-            if current == expected:
-                receipt = {'status': 'applied', 'applied': True, 'page_id': self.page_id,
-                           'planned_files': [item['path'] for item in changes],
-                           'declared_screens': [item['screen_id'] for item in impact['screens']],
-                           'observed_code_ids': sorted({node for use in scope['observed_consumers'] for node in use['code_ids']}),
-                           'token_report_sha256': report_sha, 'expected_after': {item['path']: expected[item['path']] for item in changes}}
-                receipt_path = wrapper / 'result.json'
-                if receipt_path.exists():
-                    existing = self._read(receipt_path)
-                    expected_inputs = {
-                        'design': pending['before']['design.json'],
-                        'graph': pending['identity']['graph_sha256'],
-                        'bindings': pending['identity']['bindings_sha256'],
-                        'resolved': pending['identity']['resolved_sha256'],
-                        'before': tokens.read_json(state['snapshot'] if state.get('prior') else slot / 'snapshot.json')[1],
-                        'after': tokens.read_json(slot / 'snapshot.json')[1]}
-                    if ('inputs' in existing and existing['inputs'] != expected_inputs) or any(
-                            key in existing and existing[key] != receipt[key]
-                            for key in ('token_report_sha256', 'expected_after', 'page_id')):
-                        raise ValueError('Interrupted sync receipt pins differ from the journal or artifacts.')
-                    receipt = dict(existing, **receipt)
-                self._write(receipt_path, receipt)
-                candidate = dict(state, prior=str(wrapper), snapshot=str(Path(pending['slot']) / 'snapshot.json'))
-                self._validate(candidate)
-                return self._finish(state, pending)
+            design_plan = wrapper / 'token-plan/design.json'
+            if not impact['changes'] or design_plan.is_file():
+                changes = list(scope['plan'])
+                if impact['changes']:
+                    changes.append({'path': 'design.json', 'content': design_plan.read_text(encoding='utf-8')})
+                expected = dict(pending['before'])
+                expected.update({item['path']: hashlib.sha256(item['content'].encode()).hexdigest() for item in changes})
+                partial = (current != expected and current != pending['before']
+                           and all(current[name] in (pending['before'][name], expected[name]) for name in current))
+                if current == expected or partial:
+                    receipt = {'status': 'applied', 'applied': True, 'page_id': self.page_id,
+                               'planned_files': [item['path'] for item in changes],
+                               'declared_screens': [item['screen_id'] for item in impact['screens']],
+                               'observed_code_ids': sorted({node for use in scope['observed_consumers'] for node in use['code_ids']}),
+                               'token_report_sha256': report_sha, 'expected_after': {item['path']: expected[item['path']] for item in changes}}
+                    receipt_path = wrapper / 'result.json'
+                    prior_snapshot_sha = tokens.read_json(state['snapshot'] if state.get('prior') else slot / 'snapshot.json')[1]
+                    after_snapshot_sha = tokens.read_json(slot / 'snapshot.json')[1]
+                    if receipt_path.exists():
+                        existing = self._read(receipt_path)
+                        expected_inputs = {
+                            'design': pending['before']['design.json'],
+                            'graph': pending['identity']['graph_sha256'],
+                            'bindings': pending['identity']['bindings_sha256'],
+                            'resolved': pending['identity']['resolved_sha256'],
+                            'before': prior_snapshot_sha,
+                            'after': after_snapshot_sha}
+                        if ('inputs' in existing and existing['inputs'] != expected_inputs) or any(
+                                key in existing and existing[key] != receipt[key]
+                                for key in ('token_report_sha256', 'expected_after', 'page_id')):
+                            raise ValueError('Interrupted sync receipt pins differ from the journal or artifacts.')
+                        receipt = dict(existing, **receipt)
+                    if partial:
+                        if not design_plan.is_file():
+                            raise ValueError('Interrupted sync is missing planned design artifacts.')
+                        pins = impact.get('pins', {})
+                        for key, path, sha in (('design', self.project / 'design.json', pending['before']['design.json']),
+                                               ('graph', self.project / 'graph.json', pending['identity']['graph_sha256']),
+                                               ('resolved', self.resolved, pending['identity']['resolved_sha256'])):
+                            if pins.get(key, {}).get('path') != str(path) or pins.get(key, {}).get('sha256') != sha:
+                                raise ValueError('Interrupted sync impact pins differ from the project or journal.')
+                        if pins.get('before', {}).get('sha256') != prior_snapshot_sha:
+                            raise ValueError('Interrupted sync before snapshot pin differs from session state.')
+                        planned_design = tokens.read_json(design_plan)
+                        compiled = compile_design(planned_design[0])
+                        tokens.check_prior(
+                            wrapper / 'token-plan',
+                            {'design': planned_design,
+                             'resolved': tokens.read_json(self.resolved),
+                             'graph': tokens.read_json(change.code.within(self.project, 'graph.json')),
+                             'before': tokens.read_json(slot / 'snapshot.json')},
+                            compiled,
+                            self.page_id,
+                        )
+                        planned_by_path = {item['path']: item['content'] for item in changes}
+                        for css_path, expected_css in (('app/tokens.css', render(compiled, True)[1]),
+                                                       ('app/components.css', components_css(compiled))):
+                            css_bytes = (planned_by_path[css_path].encode()
+                                         if css_path in planned_by_path
+                                         else change.code.within(self.project, css_path).read_bytes())
+                            if css_bytes != expected_css.encode():
+                                raise ValueError(f'{css_path}: planned CSS differs from planned design; refusing sync')
+                        remaining = []
+                        for item in changes:
+                            item_path = item.get('path')
+                            if current.get(item_path) != expected.get(item_path):
+                                if item.get('preimage_sha256') not in (None, pending['before'][item_path]):
+                                    raise ValueError('Interrupted sync plan preimage differs from pending baseline.')
+                                remaining.append({'path': item_path, 'content': item['content'], 'preimage_sha256': pending['before'][item_path]})
+                        change.code.apply_changes(self.project, remaining)
+                        if self._hashes() != expected:
+                            raise ValueError('Interrupted sync recovery did not reach expected project state.')
+                    self._write(receipt_path, receipt)
+                    candidate = dict(state, prior=str(wrapper), snapshot=str(Path(pending['slot']) / 'snapshot.json'))
+                    self._validate(candidate)
+                    return self._finish(state, pending)
         if current != pending['before']:
             raise ValueError('Interrupted sync has partial writes or local edits; inspect pending.json before continuing.')
         if Path(pending['slot']).exists():

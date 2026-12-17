@@ -118,7 +118,9 @@ def tree_inventory(root, source_receipt=None, *, git_metadata=False):
             valid_path(name)
             mode = entry.lstat().st_mode
             if stat.S_ISDIR(mode):
+                before = len(files)
                 visit(entry)
+                require(len(files) > before, "Empty package directory is not supported")
             else:
                 require(stat.S_ISREG(mode), "Unexpected package file type")
                 with entry.open("rb") as data:

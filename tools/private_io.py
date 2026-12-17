@@ -85,16 +85,16 @@ def atomic_write_dir_fd(
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
     temporary = None
     try:
-        if exclusive:
-            descriptor = os.open(name, flags, PRIVATE_FILE_MODE, dir_fd=parent_fd)
-        else:
-            temporary = temp_prefix + secrets.token_hex(12)
-            descriptor = os.open(temporary, flags, PRIVATE_FILE_MODE, dir_fd=parent_fd)
+        candidate = temp_prefix + secrets.token_hex(12)
+        descriptor = os.open(candidate, flags, PRIVATE_FILE_MODE, dir_fd=parent_fd)
+        temporary = candidate
         with os.fdopen(descriptor, 'wb') as stream:
             stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
-        if temporary:
+        if exclusive:
+            os.link(temporary, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd, follow_symlinks=False)
+        else:
             os.replace(temporary, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
             temporary = None
     finally:

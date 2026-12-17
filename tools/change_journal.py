@@ -15,10 +15,34 @@ MAX_STREAMS = 32
 MAX_AGE = 7 * 24 * 60 * 60
 SOURCE_TTL = 20
 MAX_SOURCES = 16
+MAX_RECENCY_JOURNALS = 64
 KNOWN_PROPERTIES = frozenset(json.loads((Path(__file__).resolve().parents[1] /
                                         'library/figma-profile/policy.json').read_bytes())['nodeChangeProperties'])
 CHANGE_TYPES = {'CREATE', 'DELETE', 'PROPERTY_CHANGE'}
 _condition = threading.Condition()
+_recency_by_path = {}
+_touch_tick = 0
+
+
+def _recency_key(path):
+    try:
+        return str(Path(path).resolve())
+    except OSError:
+        return str(path)
+
+
+def _recency_for(path, *, create=False):
+    rkey = _recency_key(path)
+    entry = _recency_by_path.pop(rkey, None)
+    if entry is None:
+        if not create:
+            return None
+        entry = {'streams': {}, 'sources': {}}
+        while len(_recency_by_path) >= MAX_RECENCY_JOURNALS:
+            oldest_key = next(iter(_recency_by_path))
+            _recency_by_path.pop(oldest_key, None)
+    _recency_by_path[rkey] = entry
+    return entry
 
 
 def _key(file_key, page_id):
@@ -36,6 +60,7 @@ def _read(path):
             raise ValueError('Invalid change journal')
         return value
     except FileNotFoundError:
+        _recency_by_path.pop(_recency_key(path), None)
         return {'schema': 'draftmaru-change-journal-v1', 'streams': {}}
 
 
@@ -49,13 +74,21 @@ def _write(path, value):
         os.close(fd)
 
 
-def _stream(value, file_key, page_id):
+def _stream(value, file_key, page_id, *, recency=None):
     key = _key(file_key, page_id)
     stream = value['streams'].get(key)
     if stream is None:
         if len(value['streams']) >= MAX_STREAMS:
-            oldest = min(value['streams'], key=lambda k: value['streams'][k].get('touched_at', 0))
+            mem_streams = recency['streams'] if recency else {}
+            oldest = min(
+                value['streams'],
+                key=lambda k: (1, mem_streams[k][1]) if k in mem_streams else (0, value['streams'][k].get('touched_at', 0)),
+            )
             del value['streams'][oldest]
+            if recency:
+                recency['streams'].pop(oldest, None)
+                for skey in [pair for pair in recency['sources'] if pair[0] == oldest]:
+                    recency['sources'].pop(skey, None)
         stream = {'file_key': file_key, 'page_id': page_id, 'epoch': secrets.token_hex(16), 'seq': 0,
                   'events': [], 'sources': {}, 'scope': None, 'status': 'available', 'reason': None,
                   'touched_at': time.time()}
@@ -122,10 +155,13 @@ def ingest(path, batch, verified_scope, *, reconnected=False, on_accepted=None):
         raise ValueError('Invalid native change gap')
     if status == 'unavailable' and (events or gap is not None):
         raise ValueError('Unavailable listener batches cannot contain changes or gaps')
+    global _touch_tick
     path = Path(path)
     with _condition:
         value = _read(path)
-        stream = _stream(value, scope['file_key'], scope['page_id'])
+        recency = _recency_for(path, create=True)
+        stream_key = _key(scope['file_key'], scope['page_id'])
+        stream = _stream(value, scope['file_key'], scope['page_id'], recency=recency)
         sources = stream['sources']
         key = _source_key(scope)
         source = sources.get(key)
@@ -140,9 +176,24 @@ def ingest(path, batch, verified_scope, *, reconnected=False, on_accepted=None):
                 _append_gap(stream, 'session_rollover', prior['cursor']['seq'])
                 rollover = True
             if len(sources) >= MAX_SOURCES:
-                stale = [item_key for item_key, item in sources.items() if now - item.get('last_seen', 0) > SOURCE_TTL]
-                evict = stale[0] if stale else min(sources, key=lambda item_key: sources[item_key].get('last_seen', 0))
+                mem_sources = recency['sources']
+                stale = [
+                    item_key for item_key, item in sources.items()
+                    if now - max(
+                        item.get('last_seen', 0),
+                        mem_sources[(stream_key, item_key)][0] if (stream_key, item_key) in mem_sources else 0,
+                    ) > SOURCE_TTL
+                ]
+                evict = stale[0] if stale else min(
+                    sources,
+                    key=lambda item_key: (
+                        (1, mem_sources[(stream_key, item_key)][1])
+                        if (stream_key, item_key) in mem_sources
+                        else (0, sources[item_key].get('last_seen', 0))
+                    ),
+                )
                 sources.pop(evict, None)
+                mem_sources.pop((stream_key, evict), None)
             source = {'epoch': cursor['epoch'], 'cursor': {'epoch': cursor['epoch'], 'seq': 0},
                       'session_id': scope['session_id'], 'generation': scope['generation'],
                       'last_seen': now, 'status': status, 'reason': reason}
@@ -180,10 +231,20 @@ def ingest(path, batch, verified_scope, *, reconnected=False, on_accepted=None):
                 raise ValueError('Native change cursor exceeds received events')
             accepted['seq'] = cursor['seq']
         source['cursor'] = accepted
+        _touch_tick += 1
+        recency['streams'][stream_key] = (now, _touch_tick)
+        recency['sources'][(stream_key, key)] = (now, _touch_tick)
         accepted_rows = stream['events'][first_new_row:]
         changed = source_created or bool(accepted_rows) or prior_status != status
         stream['events'] = stream['events'][-MAX_EVENTS:]
         if changed:
+            for skey, srow in value['streams'].items():
+                if skey in recency['streams']:
+                    srow['touched_at'] = max(srow.get('touched_at', 0), recency['streams'][skey][0])
+            for src_key, src_row in sources.items():
+                mem_src = recency['sources'].get((stream_key, src_key))
+                if mem_src is not None:
+                    src_row['last_seen'] = max(src_row.get('last_seen', 0), mem_src[0])
             _write(path, value)
         if on_accepted:
             on_accepted(accepted_rows)
