@@ -196,6 +196,36 @@ async function harness(command, editor='figma', mode='default', confirm=false) {
         result = subprocess.run(['node'], input=script, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_discover_in_process_matches_subprocess_and_rejects_invalid_options(self):
+        import re
+        import figma_workspace as workspace
+        real_run = subprocess.run
+        with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            issued = temp / 'issued.json'
+            issued.write_text('{"id":"12345"}')
+            ws = temp / 'workspace'
+            workspace.init(ws, issued)
+            args = ['--file-key', 'F', '--page-id', '1:2', '--include-page-id', '1:3', '--include-page-id', '1:4']
+            with patch.object(workspace.subprocess, 'run', side_effect=AssertionError('unexpected subprocess spawn')):
+                task = workspace.prepare(ws, 'disc', 'Discover', 'discover', args, infer_thread=False)
+                with self.assertRaisesRegex(ValueError, 'Trusted generator rejected the task'):
+                    workspace.prepare(ws, 'bad-disc', 'Bad', 'discover', ['--file-key', 'F', '--page-id', '1:2', '--read-measure', 'bogus'], infer_thread=False)
+                with self.assertRaisesRegex(ValueError, 'Trusted generator rejected the task'):
+                    workspace.generate('sync', ['--graph', str(temp / 'missing.json')], {'--graph': str(temp / 'missing.json')}, temp / 'sync-out', '12345')
+            sub_out = temp / 'sub-out'
+            real_run([sys.executable, '-B', str(ROOT / 'tools/graph_sync.py'), 'discover', *args, '--out', str(sub_out), '--plugin-id', '12345'],
+                     cwd=ROOT, check=True, capture_output=True)
+            inproc_dir = Path(task['artifacts'])
+            self.assertEqual((inproc_dir / 'manifest.json').read_bytes(), (sub_out / 'manifest.json').read_bytes())
+            scrub_ui = lambda raw: re.sub(r'"session":\s*"[^"]+"', '"session": "SESSION"', raw)
+            self.assertEqual(scrub_ui((inproc_dir / 'ui.html').read_text(encoding='utf-8')),
+                             scrub_ui((sub_out / 'ui.html').read_text(encoding='utf-8')))
+            scrub = lambda raw: re.sub(r'const GRAPH_PANEL_SESSION = "[^"]+";', 'const GRAPH_PANEL_SESSION = "SESSION";', raw)
+            inproc_code = (inproc_dir / 'code.js').read_text(encoding='utf-8')
+            self.assertIn('"allowed_page_ids": ["1:2", "1:3", "1:4"]', inproc_code)
+            self.assertEqual(scrub(inproc_code), scrub((sub_out / 'code.js').read_text(encoding='utf-8')))
+
 
 if __name__ == '__main__':
     unittest.main()
