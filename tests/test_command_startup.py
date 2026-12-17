@@ -44,6 +44,57 @@ class CommandStartupTests(unittest.TestCase):
         self.assertIn('_NoRedirect', kinds)
         self.assertNotIn('ProxyHandler', kinds)
 
+    def test_asset_exchange_and_media_defer_control_web_and_network_modules(self):
+        code = (
+            'import sys, asset_exchange, asset_exchange_io, web_design_media; '
+            "print("
+            "'figma_control' in sys.modules, "
+            "'web_design' in sys.modules, "
+            "'web_design_source' in sys.modules, "
+            "'urllib.request' in sys.modules, "
+            "'http.client' in sys.modules, "
+            "'xml.etree.ElementTree' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 6)
+
+    def test_promote_idea_and_check_project_defer_heavy_phase_modules(self):
+        code_promote = (
+            'import sys, promote_idea; '
+            "print("
+            "'check_project' in sys.modules, "
+            "'audit_project' in sys.modules, "
+            "'safe_node_tests' in sys.modules, "
+            "'design_directions' in sys.modules, "
+            "'workflow' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code_promote], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 5)
+        code_check = (
+            'import sys, check_project; '
+            "print("
+            "'graph_diff' in sys.modules, "
+            "'trace_report' in sys.modules, "
+            "'native_handoff' in sys.modules, "
+            "'design_review' in sys.modules, "
+            "'design_directions' in sys.modules, "
+            "'app_states' in sys.modules, "
+            "'workflow' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code_check], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 7)
+
+    def test_reexported_control_and_media_contracts_keep_single_source_of_truth(self):
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import figma_control
+        import local_endpoint
+        import web_design
+        import web_design_media
+        for name in ('MAX_FILE_KEY_LENGTH', 'FILE_KEY', 'LIFECYCLE_FIELDS', 'PHASES',
+                     'identity', 'scope', 'lifecycle_present', 'validate_lifecycle'):
+            self.assertIs(getattr(figma_control, name), getattr(local_endpoint, name), name)
+        self.assertIs(web_design.valid_png, web_design_media.valid_png)
+
 
 if __name__ == '__main__':
     unittest.main()

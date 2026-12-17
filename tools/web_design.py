@@ -15,13 +15,12 @@ from pathlib import Path
 import re
 import sys
 import xml.etree.ElementTree as ET
-import zlib
 
 SCRIPT_ROOT = Path(__file__).resolve().parents[1] / 'skills/draftmaru/scripts'
 sys.path.insert(0, str(SCRIPT_ROOT))
 from graph import validate_graph as validate_canonical_graph
 import runtime_limits
-from web_design_media import SVG_ATTRS
+from web_design_media import SVG_ATTRS, valid_png
 
 WL = runtime_limits.WEB_DESIGN
 SCHEMA = schema_ids.ID['webDesign']
@@ -1012,41 +1011,6 @@ def validate_interaction_evidence(graph_path, graph):
             total += len(data)
             if total > WL['maxPreviewBytes']:
                 raise ValueError('Unique interaction screenshots exceed the 8 MB evidence limit')
-
-
-def valid_png(data):
-    """Check PNG chunk bounds, CRCs, and viewport dimensions without decoding pixels."""
-    if not isinstance(data, bytes) or not data.startswith(b'\x89PNG\r\n\x1a\n'):
-        return False
-    offset, width, height, saw_idat, saw_iend = 8, None, None, False, False
-    while offset + 12 <= len(data):
-        size = int.from_bytes(data[offset:offset + 4], 'big')
-        chunk_type = data[offset + 4:offset + 8]
-        end = offset + 8 + size
-        if end + 4 > len(data):
-            return False
-        payload = data[offset + 8:end]
-        crc = int.from_bytes(data[end:end + 4], 'big')
-        if zlib.crc32(chunk_type + payload) & 0xffffffff != crc:
-            return False
-        if offset == 8:
-            if chunk_type != b'IHDR' or size != 13:
-                return False
-            width = int.from_bytes(payload[:4], 'big')
-            height = int.from_bytes(payload[4:8], 'big')
-            if not 1 <= width <= WL['maxDimension'] or not 1 <= height <= WL['maxDimension']:
-                return False
-        elif chunk_type == b'IHDR':
-            return False
-        if chunk_type == b'IDAT':
-            saw_idat = True
-        if chunk_type == b'IEND':
-            if size != 0 or end + 4 != len(data):
-                return False
-            saw_iend = True
-            break
-        offset = end + 4
-    return bool(width and height and saw_idat and saw_iend)
 
 
 def _read_join_inputs(graph_path, observation_path, out_path):

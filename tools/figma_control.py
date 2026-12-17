@@ -190,8 +190,8 @@ RELAY_REQUEST_TTL = 120
 SESSION_RETENTION_TTL = 60
 MAX_TRACKED_SESSIONS = 64
 MAX_ACTIVE_FILES = 64
-MAX_FILE_KEY_LENGTH = 128
-FILE_KEY = re.compile(rf'[A-Za-z0-9]{{1,{MAX_FILE_KEY_LENGTH}}}')
+MAX_FILE_KEY_LENGTH = local_endpoint.MAX_FILE_KEY_LENGTH
+FILE_KEY = local_endpoint.FILE_KEY
 # ASCII keys and 32-character operation IDs, plus the JSON indentation and latest ID.
 ACTIVE_MAP_BYTES = MAX_ACTIVE_FILES * (MAX_FILE_KEY_LENGTH + 32 + 16) + 128
 PROFILE_PLANS = set(PROFILE_POLICY['options']['plans'])
@@ -795,19 +795,8 @@ def state_dir(root):
     return directory
 
 
-def identity(value, label):
-    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value):
-        raise ValueError('Invalid ' + label)
-    return value
-
-
-def scope(file_key, page_id, revision):
-    if not isinstance(file_key, str) or not FILE_KEY.fullmatch(file_key):
-        raise ValueError('Exact Figma file key required')
-    if not isinstance(page_id, str) or not re.fullmatch(r'[0-9]+:[0-9]+', page_id):
-        raise ValueError('Exact numeric Figma page ID required')
-    if not isinstance(revision, str) or not re.fullmatch(r'[a-f0-9]{64}', revision):
-        raise ValueError('Exact task revision SHA256 required')
+identity = local_endpoint.identity
+scope = local_endpoint.scope
 
 
 def handoff_request_signature(root, request):
@@ -1004,24 +993,10 @@ def recovery_read(request, row, data, original, *, root=None):
             and all(isinstance(data.get(key), list) for key in ('variables', 'collections')))
 
 
-LIFECYCLE_FIELDS = ('lifecycle_version', 'operation_id', 'phase_events', 'recovery_of')
-PHASES = {'queued', 'claimed', 'native-started', 'result-received', 'reconciled', 'uncertain'}
-
-
-def lifecycle_present(request):
-    return any(field in request for field in LIFECYCLE_FIELDS)
-
-
-def validate_lifecycle(request):
-    events = request.get('phase_events')
-    recovery = request.get('recovery_of') if 'recovery_of' in request else False
-    valid_recovery = recovery is None or (
-        isinstance(recovery, list) and all(isinstance(item, str) and re.fullmatch(r'[a-f0-9]{32}', item) for item in recovery))
-    valid_events = isinstance(events, list) and all(
-        isinstance(event, dict) and event.get('source') == 'server' and event.get('phase') in PHASES and isinstance(event.get('time'), str)
-        for event in events)
-    if request.get('lifecycle_version') != 1 or request.get('operation_id') != request.get('id') or not valid_events or not valid_recovery:
-        raise ValueError('Invalid operation lifecycle')
+LIFECYCLE_FIELDS = local_endpoint.LIFECYCLE_FIELDS
+PHASES = local_endpoint.PHASES
+lifecycle_present = local_endpoint.lifecycle_present
+validate_lifecycle = local_endpoint.validate_lifecycle
 
 
 def record_phase(request, phase):

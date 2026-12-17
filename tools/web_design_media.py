@@ -1,21 +1,11 @@
 """Collect exact, public browser media requests as hash-pinned local bytes."""
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
-import ipaddress
 from pathlib import Path
 import re
-import shutil
-import socket
-import subprocess
 import struct
-import urllib.error
-import urllib.request
-import xml.etree.ElementTree as ET
-from urllib.parse import urlsplit
-import argparse
+import zlib
 
-import local_endpoint
 import runtime_limits
 
 MEDIA_LIMITS = runtime_limits.LIMITS['media']
@@ -43,8 +33,44 @@ SVG_ATTRS = {
 SVG_COLOR = re.compile(r'#[0-9a-fA-F]{3,4}(?:[0-9a-fA-F]{2})?\Z')
 
 
+def valid_png(data):
+    """Check PNG chunk bounds, CRCs, and viewport dimensions without decoding pixels."""
+    if not isinstance(data, bytes) or not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return False
+    offset, width, height, saw_idat, saw_iend = 8, None, None, False, False
+    while offset + 12 <= len(data):
+        size = int.from_bytes(data[offset:offset + 4], 'big')
+        chunk_type = data[offset + 4:offset + 8]
+        end = offset + 8 + size
+        if end + 4 > len(data):
+            return False
+        payload = data[offset + 8:end]
+        crc = int.from_bytes(data[end:end + 4], 'big')
+        if zlib.crc32(chunk_type + payload) & 0xffffffff != crc:
+            return False
+        if offset == 8:
+            if chunk_type != b'IHDR' or size != 13:
+                return False
+            width = int.from_bytes(payload[:4], 'big')
+            height = int.from_bytes(payload[4:8], 'big')
+            if not 1 <= width <= WEB_LIMITS['maxDimension'] or not 1 <= height <= WEB_LIMITS['maxDimension']:
+                return False
+        elif chunk_type == b'IHDR':
+            return False
+        if chunk_type == b'IDAT':
+            saw_idat = True
+        if chunk_type == b'IEND':
+            if size != 0 or end + 4 != len(data):
+                return False
+            saw_iend = True
+            break
+        offset = end + 4
+    return bool(width and height and saw_idat and saw_iend)
+
+
 def normalize_svg(data):
     """Strip XML declaration/comments/metadata and emit only native vector primitives."""
+    import xml.etree.ElementTree as ET
     text = data.decode('utf-8')
     if len(data) > WEB_LIMITS['maxSvgChars'] or re.search(r'<!\s*DOCTYPE|<!\s*ENTITY|<\?(?!xml\s)', text, re.I):
         raise ValueError('SVG has unsafe declarations or exceeds 200 KB')
@@ -176,6 +202,7 @@ def apply_svg_silhouette(svg, color):
     """Apply a brightness-zero SVG filter result to bounded literal vector paints."""
     if not re.fullmatch(r'#[0-9a-fA-F]{6}', str(color)):
         return None
+    import xml.etree.ElementTree as ET
     root = ET.fromstring(svg)
     solid = color.lower()
     for node in root.iter():
@@ -195,10 +222,12 @@ def apply_svg_silhouette(svg, color):
 
 
 def _no_redirect(self, req, fp, code, msg, headers, newurl):
+    import urllib.error
     raise urllib.error.HTTPError(req.full_url, code, 'redirect refused', headers, fp)
 
 
 def _origin_tuple(value):
+    from urllib.parse import urlsplit
     parts = urlsplit(value)
     if (parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password
             or parts.path not in ('', '/') or parts.query or parts.fragment):
@@ -211,6 +240,8 @@ def _origin_tuple(value):
 
 
 def _is_local_host(host):
+    import ipaddress
+    import local_endpoint
     if host.lower().rstrip('.') == local_endpoint.ORIGIN_HOST:
         return True
     try:
@@ -220,6 +251,8 @@ def _is_local_host(host):
 
 
 def _public_addresses(host, port):
+    import ipaddress
+    import socket
     try:
         return [ipaddress.ip_address(host)]
     except ValueError:
@@ -242,6 +275,7 @@ def _detected_raster_mime(raw, response_mime):
 
 
 def _request_policy(url, page_origin, reviewed_origins):
+    from urllib.parse import urlsplit
     parts = urlsplit(url)
     if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password or parts.fragment:
         raise ValueError('Media URL must be credential-free HTTP(S) without a fragment')
@@ -260,6 +294,8 @@ def _request_policy(url, page_origin, reviewed_origins):
 
 
 def _video_fallback(source, output_dir):
+    import shutil
+    import subprocess
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
         return {'status': 'unavailable', 'reason': 'ffmpeg not installed'}
@@ -287,6 +323,8 @@ def _video_fallback(source, output_dir):
 
 
 def _video_metadata(source):
+    import shutil
+    import subprocess
     ffprobe = shutil.which('ffprobe')
     if not ffprobe:
         return {'metadataStatus': 'unavailable', 'reason': 'ffprobe not installed'}
@@ -311,6 +349,8 @@ def _video_metadata(source):
 
 
 def _video_derivative(source, output_dir, source_metadata):
+    import shutil
+    import subprocess
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
         return {'status': 'unavailable', 'reason': 'ffmpeg not installed'}
@@ -353,6 +393,7 @@ def _video_derivative(source, output_dir, source_metadata):
 
 
 def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
+    import urllib.request
     try:
         if not page_origin:
             raise ValueError('Capture page origin is required for media fetch policy')
@@ -399,6 +440,7 @@ def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
 
 def collect(surveys, directory, index_path, captures=()):
     """Fetch unique observed img/video-poster/background media and retain failures."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     targets = set()
     video_targets = set()
     for path in surveys:
@@ -482,6 +524,7 @@ def collect(surveys, directory, index_path, captures=()):
 
 
 def main():
+    import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--survey', action='append', required=True, type=Path)
     parser.add_argument('--capture', action='append', default=[], type=Path)

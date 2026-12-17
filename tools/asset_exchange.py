@@ -14,13 +14,11 @@ from urllib.parse import urlsplit
 
 import asset_exchange_io as asset_io
 from asset_export import EXPORT_LIMITS, validate_export
-import figma_control as control
 import figma_workspace as workspace
 from graph_document import contract, decode_json
+import local_endpoint
 import schema_ids
-from web_design import image_signature, validate_svg
 from web_design_media import CAPTURE_INDEX_SCHEMA, MAX_MEDIA_BYTES, MAX_VIDEO_BYTES
-from web_design_source import video_signature
 
 CONSUMER_SCHEMA = 'draftmaru-asset-consumers-v1'
 MAX_CAPTURE_URL_CHARS = 8192
@@ -41,7 +39,7 @@ MAX_LAYER_DIMENSION = EXPORT_LIMITS['maxLayerDimension']
 
 def accepted_export(root, operation_id, key, file_key, page_id, revision):
     """Resolve only the normal control store and its current signed task admission."""
-    control.scope(file_key, page_id, revision)
+    local_endpoint.scope(file_key, page_id, revision)
     if not OPERATION_ID.fullmatch(operation_id):
         raise ValueError('Exact native control operation ID required')
     parts = Path(root).expanduser().absolute().parts[1:]
@@ -56,18 +54,18 @@ def accepted_export(root, operation_id, key, file_key, page_id, revision):
             with asset_io.directory(('.control', folder), start=root_fd) as parent:
                 records.append(decode_json(asset_io.read_file(parent, filename, 32768, private=True)[0]))
         request, receipt = records
-        expected = {'schema': control.SCHEMA, 'id': operation_id, 'key': key, 'operation': 'read',
+        expected = {'schema': local_endpoint.CONTROL_SCHEMA, 'id': operation_id, 'key': key, 'operation': 'read',
                     'file_key': file_key, 'page_id': page_id, 'revision': revision, 'state': 'ok',
                     'evidence': 'authenticated-running-plugin-result; not independent origin authentication'}
         if (not isinstance(receipt, dict) or request != receipt
                 or any(receipt.get(field) != value for field, value in expected.items())):
             raise ValueError('No matching successful terminal export in this workspace')
-        control.validate_lifecycle(receipt)
+        local_endpoint.validate_lifecycle(receipt)
         if [event['phase'] for event in receipt['phase_events']][-1:] != ['result-received']:
             raise ValueError('Export is missing its terminal native result event')
         if not OPERATION_ID.fullmatch(receipt.get('claim_id', '')):
             raise ValueError('Export is missing its native claim')
-        control.identity(receipt.get('session_id'), 'plugin session')
+        local_endpoint.identity(receipt.get('session_id'), 'plugin session')
         task = next((row for row in workspace.current(root, repair=False)['tasks']
                      if (row['key'], row['revision']) == (key, revision)), None)
         if not task or (task['kind'], task.get('fileKey'), task.get('pageId')) != ('native-edit', file_key, page_id):
@@ -298,12 +296,19 @@ def verify_capture_bytes(root_fd, evidence):
     if workspace.digest(raw) != evidence['sha256']:
         raise ValueError('Captured media bytes differ from their SHA-256 pin')
     if mime == 'image/svg+xml':
+        from web_design import validate_svg
         try:
             validate_svg(raw.decode('utf-8'))
         except ValueError:
             raise ValueError('Captured media does not match its SVG type') from None
-    elif not (video_signature(raw, mime) if kind == 'video' else image_signature(raw, mime)):
-        raise ValueError('Captured media does not match its declared type')
+    elif kind == 'video':
+        from web_design_source import video_signature
+        if not video_signature(raw, mime):
+            raise ValueError('Captured media does not match its declared type')
+    else:
+        from web_design import image_signature
+        if not image_signature(raw, mime):
+            raise ValueError('Captured media does not match its declared type')
 
 
 def consumer_inventory(root_fd, mapping, assets):
