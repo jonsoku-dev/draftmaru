@@ -20,7 +20,12 @@ REQUIRED_EDGE_FIELDS = {"from", "to", "type"}
 NODE_STRING_FIELDS = ("id", "title", "source", "detail", "type", "status")
 
 
+_SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+
+
 def _has_unpaired_surrogate(value):
+    if value.isascii() or not _SURROGATE_RE.search(value):
+        return False
     index = 0
     while index < len(value):
         codepoint = ord(value[index])
