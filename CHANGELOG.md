@@ -4,6 +4,17 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.8로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.9 · 2026-12-18
+
+토큰 코드 범위 분석(`tools/token_code_scope.py`), 변경 적용 오케스트레이터(`tools/apply_figma_change.py`), 내구성 동기화 세션(`tools/figma_sync_session.py`)의 중복 경로 검증·이중 CSS 파싱·중복 JSON 파싱/컴파일을 제거하고, 내구성 불변조건 테스트(`tests/test_invariants_durable_state.py`)의 트리 스냅샷 헬퍼를 `os.scandir`로 전환해 실행 속도를 높였습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 토큰 코드 범위 분석(`tools/token_code_scope.py`, `tests/test_token_code_scope.py`): 정규식(`MASK_PATTERN`·`SIMPLE_CLASS`·`HTML_STYLE`·`JS_CLASS`·`JS_STYLE`·`SHA256_RE`)을 모듈 수준에서 사전 컴파일하고 `mask_comments_and_strings()`의 문자별 파이썬 루프를 줄 단위 문자열 연산으로 교체했습니다. `analyze()` 내에서 고유 상대 경로별 `within()` 검증과 파일 `stat`을 1회만 수행하도록 캐시하고, CSS 파일을 한 번만 읽고 마스킹하며 오버라이드 후보를 수집하도록 통합했으며, `relevant_by_class`·`impl_by_to`·`state_screens_by_to` 인덱스로 `O(F×R×E²)` 스캔을 제거하고 동일 디자인(`before == after`)에서 중복 `compile_design()`·CSS 렌더링을 생략했습니다. 동일 기기 `analyze()` 100회(변경 50 + 무변경 50, 출력 SHA-256 일치)가 0.813초에서 0.423초(중앙값 0.425초)로(1.91배), `TokenCodeScopeInvariants`가 1.924초에서 1.333초로(1.44배) 단축되었으며 다중 줄 주석 마스킹·오버라이드 순서·동일 디자인 빠른 경로 회귀 테스트를 추가했습니다.
+  - 변경 적용 및 동기화 세션(`tools/apply_figma_change.py`, `tools/figma_sync_session.py`, `tests/test_figma_sync_session.py`): `apply_figma_change.run()`이 초기 입력 핀에서 읽은 `design.json`을 재사용하고 무변경 시 `directory/design.json` 재파싱을 생략하며 사후 입력 핀·`impact.json` 검증을 바이트 SHA-256 비교(`_file_sha`)로 줄였습니다. `SyncSession`은 `_identity_loaded()`로 `resolved`·`graph.json` 파싱 결과를 `_validate()`와 공유해 중복 `compile_design()`·`snapshot.json`·`impact.json` 재읽기를 제거하고, 이미 직렬화한 `readback` 문자열을 `snapshot.json` 쓰기에 재사용했습니다. 동일 기기 `SyncSession` 31회 호출(상태 해시 일치)이 0.474초에서 0.348초로(1.36배), `test_figma_sync_session.py`가 1.334초에서 1.031초로(1.29배) 단축되었으며 동일 세션 재사용 및 중간 `graph.json` 변경 거부 회귀 테스트를 추가했습니다.
+  - 내구성 불변조건 테스트(`tests/test_invariants_durable_state.py`): `tree()` 스냅샷 헬퍼를 `Path.rglob('*')`에서 `os.scandir()` 재귀 순회(제외 경로 조기 건너뛰기)로 교체했습니다(검증 대상·단언 조건 변경 없음). `SyncSessionInvariants`가 4.968초에서 3.849초로(1.29배), `WorkspaceRegistryInvariants`가 1.955초에서 1.599초로(1.22배), `test_invariants_durable_state.py` 전체가 14.411초에서 11.829초로(1.22배) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.8 · 2026-12-18
 
 정본 디자인 시스템 해석(`tools/graph_design_system.py`)과 그래프-네이티브 토큰 동기화(`tools/graph_sync.py`)의 핫 패스에서 불필요한 `copy.deepcopy`·집합 할당·이차(`O(C²)`) 스캔·중복 디스크 재로드를 제거해 실행 속도를 높였습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
