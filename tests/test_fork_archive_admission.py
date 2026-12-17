@@ -65,9 +65,7 @@ class SnapshotArtifactAdmission(unittest.TestCase):
         self.fixture = snapshots.SnapshotDistributionTests()
         self.addCleanup(self.fixture.doCleanups)
         self.fixture.setUp()
-        self.fixture.prepare_candidate()
-        self.fixture.release_org()
-        self.fixture.approve_candidate()
+        self.fixture.load_approved_candidate()
         self.inventory = self.fixture.host.inventory()
 
     def test_rechecks_final_zip_before_publication(self):

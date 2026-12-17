@@ -1,7 +1,9 @@
 """Exercise official-tag alignment against real Git histories with network disabled."""
+import atexit
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,11 +18,55 @@ CLI = Path(startup.__file__).with_name('fork_release_policy.py')
 
 
 class ForkReleaseTests(unittest.TestCase):
+    _template = None
+
+    @staticmethod
+    def _git(repo, *args, env=None):
+        return subprocess.check_output(['git','-c','user.name=Fixture','-c','user.email=test@example.invalid',
+                                        '-c','commit.gpgsign=false','-c','tag.gpgsign=false',*args],
+                                       cwd=repo, env=env, stderr=subprocess.DEVNULL).decode().strip()
+
+    @classmethod
+    def _ensure_template(cls):
+        if cls._template is not None and cls._template.exists():
+            return
+        cls._template = Path(tempfile.mkdtemp(prefix='fork-release-template-')).resolve()
+        atexit.register(cls._cleanup_template)
+        try:
+            upstream = package(cls._template/'upstream')
+            org = cls._template/'organization'
+            env = {**os.environ, 'GIT_ALLOW_PROTOCOL':'file', 'GIT_CONFIG_GLOBAL':os.devnull, 'GIT_CONFIG_NOSYSTEM':'1'}
+            cls._git(upstream, 'init','-q', env=env)
+            cls._git(upstream, 'add','.', env=env)
+            cls._git(upstream, 'commit','-qm','fixture', env=env)
+            cls._git(upstream, 'tag','-am','official','v1.0.0', env=env)
+            cls._git(cls._template, 'clone','-q',str(upstream),str(org), env=env)
+        except BaseException:
+            cls._cleanup_template()
+            raise
+
+    @classmethod
+    def _cleanup_template(cls):
+        root = cls._template
+        cls._template = None
+        if root is not None:
+            shutil.rmtree(root, ignore_errors=True)
+
+    @classmethod
+    def setUpClass(cls):
+        cls._ensure_template()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._cleanup_template()
+
     def setUp(self):
+        self._ensure_template()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.upstream = package(self.root/'upstream')
+        shutil.copytree(self._template, self.root, dirs_exist_ok=True)
+        self.upstream = self.root/'upstream'
         self.org = self.root/'organization'
         env = {'GIT_ALLOW_PROTOCOL':'file','GIT_CONFIG_GLOBAL':os.devnull,'GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_COUNT':'2',
                'GIT_CONFIG_KEY_0':'url.'+self.upstream.resolve().as_uri()+'.insteadOf','GIT_CONFIG_VALUE_0':CANONICAL,
@@ -28,17 +74,12 @@ class ForkReleaseTests(unittest.TestCase):
         env_patch = patch.dict(os.environ, env)
         env_patch.start()
         self.addCleanup(env_patch.stop)
-        self.git(self.upstream, 'init','-q')
-        self.commit(self.upstream)
-        self.git(self.upstream, 'tag','-am','official','v1.0.0')
-        self.git(self.root, 'clone','-q',str(self.upstream),str(self.org))
         self.host = startup.HostAdapter(installed_root=self.org)
         self.addCleanup(self.host.discard)
         self.inventory = dict(authority=ORGANIZATION, version='1.0.0', marketplace='company-private',source_type='git')
 
     def git(self, repo, *args):
-        return subprocess.check_output(['git','-c','user.name=Fixture','-c','user.email=test@example.invalid',
-                                        *args], cwd=repo, stderr=subprocess.DEVNULL).decode().strip()
+        return self._git(repo, *args)
 
     def commit(self, repo):
         self.git(repo,'add','.')
@@ -182,3 +223,23 @@ class ForkReleaseTests(unittest.TestCase):
                 self.org, 'refs/tags/v2.0.0', verified_commit=head,
                 verified_manifests=valid, verified_has_marker=False,
             )
+
+    def test_snapshot_verifier_caches_unchanged_helper_and_rejects_missing_helper(self):
+        policy = startup.fork_release_policy
+        first = policy.snapshot_verifier()
+        second = policy.snapshot_verifier()
+        self.assertIs(first, second)
+        isolated_dir = self.root / 'isolated-verifier'
+        isolated_dir.mkdir()
+        isolated_copy = isolated_dir / 'fork_release_policy.py'
+        isolated_copy.write_bytes(CLI.read_bytes())
+        probe = (
+            'import importlib.util, sys; '
+            'spec = importlib.util.spec_from_file_location("isolated_policy", sys.argv[1]); '
+            'mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); '
+            'mod.snapshot_verifier()'
+        )
+        run = subprocess.run([sys.executable, '-IB', '-c', probe, str(isolated_copy)],
+                             capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn('snapshot-verifier-unavailable', run.stderr)
