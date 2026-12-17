@@ -20,8 +20,8 @@ from urllib.parse import urlsplit
 from conditional_publish import PublishConflict, publish, read_file, root_directory
 from graph_design_system import (
     load_graph, resolve_design_system, emit_web_module, read_web_module,
-    recover_web_module, update_graph_values, _atomic_write, _encode,
-    _float32, _number, _utf16_len, _validate_value, _validate_property,
+    recover_web_module, update_graph_values, web_module_source, _atomic_write, _encode,
+    _float32, _is_valid_color, _number, _utf16_len, _validate_value, _validate_property,
     same_value, SUPPORTED_PROPERTY_TYPES,
 )
 import runtime_limits
@@ -129,6 +129,10 @@ def commit_selective_apply(payload, selection, observed):
 
 
 _COMPONENT_FIELD_TYPES = {'FLOAT', 'STRING', 'TEXT', 'BOOLEAN', 'COLOR', 'INSTANCE_SWAP'}
+_CTRL_CHAR_RE = re.compile(r'[\x00-\x1f]')
+_INSTANCE_SWAP_RE = re.compile(r'[A-Za-z0-9_.:/-]+')
+_NATIVE_NAMESPACE_RE = re.compile(r'ssot/[A-Za-z0-9][A-Za-z0-9_-]*')
+_NATIVE_TOKEN_NAME_RE = re.compile(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*')
 _SECRET_FIELD_RE = re.compile(
     r'(?i)(?:sk-[a-z0-9]{16,}|ghp_[a-z0-9]{16,}|figd_[a-z0-9_-]{16,}|bearer\s+[a-z0-9._-]{16,}|-----begin [a-z ]*private key-----)'
 )
@@ -136,29 +140,25 @@ _SECRET_FIELD_RE = re.compile(
 
 def _validate_component_field_value(field_type, value, field, allowed_swap_ids=None):
     if field_type == 'BOOLEAN':
-        valid = isinstance(value, bool)
+        valid = type(value) is bool
     elif field_type == 'FLOAT':
         valid = _number(value)
     elif field_type == 'STRING':
-        valid = isinstance(value, str) and bool(value.strip()) and all(ord(c) >= 32 for c in value)
+        valid = isinstance(value, str) and bool(value.strip()) and not _CTRL_CHAR_RE.search(value)
     elif field_type == 'TEXT':
         valid = (isinstance(value, str) and bool(value.strip())
                  and _utf16_len(value) <= runtime_limits.LIMITS['componentFields']['maxTextLength']
-                 and all(ord(c) >= 32 for c in value) and not _SECRET_FIELD_RE.search(value))
+                 and not _CTRL_CHAR_RE.search(value) and not _SECRET_FIELD_RE.search(value))
     elif field_type == 'INSTANCE_SWAP':
         valid = (isinstance(value, str) and value == value.strip() and bool(value) and len(value) <= 200 and
-                 bool(re.fullmatch(r'[A-Za-z0-9_.:/-]+', value)) and not value.lower().startswith(('http:', 'https:')))
+                 bool(_INSTANCE_SWAP_RE.fullmatch(value)) and not value.lower().startswith(('http:', 'https:')))
         if not valid:
             raise ValueError(f'invalid component field value: {field}')
         if allowed_swap_ids is not None and value not in allowed_swap_ids:
             raise ValueError(f'disallowed swap target: {field}')
         return
     elif field_type == 'COLOR':
-        try:
-            _validate_value('COLOR', value, field)
-            valid = True
-        except ValueError:
-            valid = False
+        valid = _is_valid_color(value)
     else:
         raise ValueError(f'unsupported component field type: {field_type}')
     if not valid:
@@ -314,8 +314,11 @@ class _NativeNodes:
             raise ValueError('invalid native nodes list')
         self.rows = nodes
         self.matches = {}
+        self.by_id = {}
         for node in nodes:
             identity, semantic = node.get('id'), node.get('semanticKey')
+            if 'id' in node:
+                self.by_id[identity] = node
             if isinstance(identity, str):
                 _record_unique(self.matches, identity, node)
             if isinstance(semantic, str) and semantic != identity:
@@ -377,34 +380,35 @@ def token_native_names(graph, require_namespace=False):
             raise ValueError('adoption requires design_system.id or namespace')
         return None, {key: key for key in design['tokens']}
     namespace = namespace.rstrip('/') if isinstance(namespace, str) else ''
-    if not re.fullmatch(r'ssot/[A-Za-z0-9][A-Za-z0-9_-]*', namespace):
+    if not _NATIVE_NAMESPACE_RE.fullmatch(namespace):
         raise ValueError('invalid design system native namespace')
     # Figma groups nested token names with slashes. The graph retains its authored keys.
     names = {key: namespace + '/' + key.removeprefix(namespace + '/').replace('.', '/') for key in design['tokens']}
-    if any(not re.fullmatch(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*', name) for name in names.values()) or len(set(names.values())) != len(names):
+    if any(not _NATIVE_TOKEN_NAME_RE.fullmatch(name) for name in names.values()) or len(set(names.values())) != len(names):
         raise ValueError('invalid or duplicate native token names')
     return namespace, names
 
 
-def plan_scope(graph, baseline, plan):
+def plan_scope(graph, baseline, plan, *, _nodes=None):
     declared = graph['design_system'].get('native', {})
     pages = declared.get('allowed_page_ids', [plan['page_id']])
-    if not isinstance(pages, list) or not pages or len(set(pages)) != len(pages) or not all(isinstance(page, str) and page for page in pages) or plan['page_id'] not in pages:
+    pages_set = set(pages) if isinstance(pages, list) else set()
+    if not isinstance(pages, list) or not pages or len(pages_set) != len(pages) or not all(isinstance(page, str) and page for page in pages) or plan['page_id'] not in pages_set:
         raise ValueError('explicit allowed native page IDs required')
-    if baseline.get('schema') == schema_ids.ID['graphNativeDiscovery'] and set(baseline.get('allowed_page_ids', [])) != set(pages):
+    if baseline.get('schema') == schema_ids.ID['graphNativeDiscovery'] and set(baseline.get('allowed_page_ids', [])) != pages_set:
         raise ValueError('discovery allowed pages differ from graph native scope')
     plan['allowed_page_ids'] = pages
     plan['node_page_ids'] = {}
-    nodes = {node['id']: node for node in baseline['nodes']}
+    nodes = _nodes.by_id if _nodes is not None else {node['id']: node for node in baseline['nodes']}
     for component in plan['components']:
         for identity in component['main_keys'] + component['instance_keys']:
             cursor, seen = identity, set()
-            while cursor in nodes and cursor not in pages:
+            while cursor in nodes and cursor not in pages_set:
                 if cursor in seen:
                     raise ValueError('native node parent cycle')
                 seen.add(cursor)
                 cursor = nodes[cursor].get('parentId')
-            if cursor not in pages:
+            if cursor not in pages_set:
                 raise ValueError(f'component outside allowed native pages: {identity}')
             plan['node_page_ids'][identity] = cursor
 
@@ -617,7 +621,7 @@ def build_adoption_plan(graph, baseline, previous=None):
             'variable_name': native_names[key], 'create': True, 'root_variable_name': native_names[chain[-1]],
             'alias_chain_names': [native_names[name] for name in chain]})
     plan['components'] = _plan_components(graph, nodes)
-    plan_scope(graph, baseline, plan)
+    plan_scope(graph, baseline, plan, _nodes=nodes)
     mains = {identity for component in plan['components'] for identity in component['main_keys']}
     admitted_instances = {identity for component in plan['components'] for identity in component['instance_keys']}
     for node in baseline['nodes']:
@@ -625,7 +629,9 @@ def build_adoption_plan(graph, baseline, previous=None):
             raise ValueError('adoption main has undeclared instance consumer')
     actual = normalize(baseline, {**plan, 'tokens': []}, _nodes=nodes)
     assigned = set()
+    actual_by_node = {}
     for group in actual['components']:
+        actual_by_node[(group['id'], group['node_id'])] = group
         for consumer in group['consumers']:
             identity = (consumer['node_id'], consumer['field'])
             if identity in assigned:
@@ -633,17 +639,27 @@ def build_adoption_plan(graph, baseline, previous=None):
             assigned.add(identity)
     variables = {variable['id']: variable for variable in baseline['variables']}
     for component in plan['components']:
+        main_keys = set(component['main_keys'])
+        prev_props = previous['declarations'].get(component['id'], {}).get('properties', {}) if previous is not None else None
         for node_id in component['main_keys'] + component['instance_keys']:
-            group = next(group for group in actual['components'] if group['id'] == component['id'] and group['node_id'] == node_id)
-            main = node_id in component['main_keys']
-            if group['type'] != ('COMPONENT' if main else 'INSTANCE') or group['main_component_id'] not in component['main_keys']:
+            group = actual_by_node[(component['id'], node_id)]
+            main = node_id in main_keys
+            if group['type'] != ('COMPONENT' if main else 'INSTANCE') or group['main_component_id'] not in main_keys:
                 raise ValueError('adoption component source mismatch')
+            consumers_by_field = {}
+            for consumer in group['consumers']:
+                c_field = consumer['field']
+                bucket = consumers_by_field.get(c_field)
+                if bucket is None:
+                    consumers_by_field[c_field] = [consumer]
+                else:
+                    bucket.append(consumer)
             for field, key in component['properties'].items():
-                if previous is not None and field in previous['declarations'].get(component['id'], {}).get('properties', {}):
+                if prev_props is not None and field in prev_props:
                     continue
                 if key in existing_tokens:
                     raise ValueError('new migration properties require a new dedicated token')
-                consumers = [consumer for consumer in group['consumers'] if consumer['field'] == field]
+                consumers = consumers_by_field.get(field)
                 if not consumers:
                     raise ValueError('adoption requires actual consumers')
                 for consumer in consumers:
@@ -755,7 +771,8 @@ def build_plan(graph, baseline, adopt=False):
                 if not same_value(value, resolved['tokens'][cursor]):
                     raise ValueError(f'native token value mismatch: {cursor}')
                 break
-            if value != {'type': 'VARIABLE_ALIAS', 'id': named[alias]['id']}:
+            if (not isinstance(value, dict) or len(value) != 2 or
+                    value.get('type') != 'VARIABLE_ALIAS' or value.get('id') != named[alias]['id']):
                 raise ValueError(f'alias topology mismatch: {cursor}')
             cursor = alias
         plan['tokens'].append({'key': key, 'type': definition['type'], 'value': resolved['tokens'][key],
@@ -763,7 +780,7 @@ def build_plan(graph, baseline, adopt=False):
             'root_variable_id': chain[-1], 'alias_chain': chain})
     nodes = _NativeNodes(baseline['nodes'])
     plan['components'] = _plan_components(graph, nodes)
-    plan_scope(graph, baseline, plan)
+    plan_scope(graph, baseline, plan, _nodes=nodes)
     actual = normalize(baseline, plan, _nodes=nodes)
     del nodes
     verify_readback(plan, actual, resolved['tokens'])
@@ -775,52 +792,81 @@ def reject_shared_consumers(baseline, plan, actual):
     allowed = {(consumer['node_id'], consumer['field']) for component in actual['components'] for consumer in component['consumers']}
     roots = {token['root_variable_id'] for token in plan['tokens']}
     variables = {variable['id']: variable for variable in baseline['variables']}
-    collection = unique(baseline['collections'], plan['collection_id'], 'collection')
+    collection_id = plan['collection_id']
+    collection = unique(baseline['collections'], collection_id, 'collection')
     mode = collection['defaultModeId']
+    root_cache = {}
+
     def root_of(identity):
+        cached = root_cache.get(identity, ...)
+        if cached is not ...:
+            return cached
         seen = set()
-        while identity in variables:
-            if identity in seen:
+        trail = []
+        current = identity
+        resolved_root = None
+        while current in variables:
+            cached = root_cache.get(current, ...)
+            if cached is not ...:
+                resolved_root = cached
+                break
+            if current in seen:
                 raise ValueError('native alias cycle')
-            seen.add(identity)
-            variable = variables[identity]
-            if variable['variableCollectionId'] != plan['collection_id']:
-                return None
+            seen.add(current)
+            trail.append(current)
+            variable = variables[current]
+            if variable['variableCollectionId'] != collection_id:
+                resolved_root = None
+                break
             value = variable['valuesByMode'][mode]
             if not isinstance(value, dict) or value.get('type') != 'VARIABLE_ALIAS':
-                return identity
-            identity = value['id']
-        return None
+                resolved_root = current
+                break
+            current = value['id']
+        for step in trail:
+            root_cache[step] = resolved_root
+        return resolved_root
+
     for node in baseline['nodes']:
         if not isinstance(node, dict):
             raise ValueError('invalid native node')
-        if 'boundVariables' not in node and 'fills' not in node and 'strokes' not in node:
+        has_bv = 'boundVariables' in node
+        has_fills = 'fills' in node
+        has_strokes = 'strokes' in node
+        if not (has_bv or has_fills or has_strokes):
             continue
-        if 'boundVariables' in node and not isinstance(node['boundVariables'], dict):
+        bv = node.get('boundVariables') if has_bv else None
+        if has_bv and not isinstance(bv, dict):
             raise ValueError('invalid native boundVariables')
-        bindings_by_field = list(node.get('boundVariables', {}).items())
-        for paint_field in ('fills', 'strokes'):
-            paints = node.get(paint_field, [])
-            if paints is None:
-                paints = []
-            if not isinstance(paints, list):
-                raise ValueError('invalid native paints')
-            for paint in paints:
-                if not isinstance(paint, dict):
-                    raise ValueError('invalid native paint')
-                paint_bound = paint.get('boundVariables')
-                if paint_bound is not None and not isinstance(paint_bound, dict):
-                    raise ValueError('invalid native boundVariables')
-                if isinstance(paint_bound, dict) and paint_bound.get('color'):
-                    bindings_by_field.append((paint_field, paint_bound['color']))
-        if not bindings_by_field:
+        paint_bindings = None
+        if has_fills or has_strokes:
+            for paint_field in ('fills', 'strokes'):
+                paints = node.get(paint_field)
+                if paints is None:
+                    continue
+                if not isinstance(paints, list):
+                    raise ValueError('invalid native paints')
+                for paint in paints:
+                    if not isinstance(paint, dict):
+                        raise ValueError('invalid native paint')
+                    paint_bound = paint.get('boundVariables')
+                    if paint_bound is not None and not isinstance(paint_bound, dict):
+                        raise ValueError('invalid native boundVariables')
+                    if isinstance(paint_bound, dict) and paint_bound.get('color'):
+                        if paint_bindings is None:
+                            paint_bindings = []
+                        paint_bindings.append((paint_field, paint_bound['color']))
+        if not bv and not paint_bindings:
             continue
+        node_id = node['id']
         fill = 'color' if node['type'] == 'TEXT' else 'backgroundColor'
-        for field, bindings in bindings_by_field:
-            canonical = fill if field == 'fills' else _CANONICAL_FIELDS.get(field, field)
-            for binding in bindings if isinstance(bindings, list) else [bindings]:
-                if isinstance(binding, dict) and binding.get('type') == 'VARIABLE_ALIAS' and root_of(binding['id']) in roots and (node['id'], canonical) not in allowed:
-                    raise ValueError(f'shared native token has undeclared consumer: {node["id"]}.{field}; use explicit adoption')
+        sources = (bv.items(), paint_bindings) if (bv and paint_bindings) else (bv.items(),) if bv else (paint_bindings,)
+        for source in sources:
+            for field, bindings in source:
+                canonical = fill if field == 'fills' else _CANONICAL_FIELDS.get(field, field)
+                for binding in bindings if isinstance(bindings, list) else (bindings,):
+                    if isinstance(binding, dict) and binding.get('type') == 'VARIABLE_ALIAS' and root_of(binding['id']) in roots and (node_id, canonical) not in allowed:
+                        raise ValueError(f'shared native token has undeclared consumer: {node_id}.{field}; use explicit adoption')
 
 
 def normalize(data, plan, *, _nodes=None):
@@ -915,49 +961,67 @@ def verify_readback(plan, data, expected=None, identities=None, allow_node_edits
             _record_unique(by_node, (row['id'], row['node_id']), row)
     expected_nodes = set()
     consumer_ids = {}
+    node_page_ids = plan.get('node_page_ids')
     for component in plan['components']:
-        if not component['main_keys'] or not component['instance_keys']:
+        comp_mains = component['main_keys']
+        comp_instances = component['instance_keys']
+        if not comp_mains or not comp_instances:
             raise ValueError('main and instance scope required')
-        for key in component['main_keys'] + component['instance_keys']:
-            expected_nodes.add((component['id'], key))
-            actual = by_node.get((component['id'], key))
+        comp_id = component['id']
+        main_keys = set(comp_mains)
+        comp_props = component['properties'].items()
+        for key in comp_mains + comp_instances:
+            node_key = (comp_id, key)
+            expected_nodes.add(node_key)
+            actual = by_node.get(node_key)
             if actual is None:
                 raise ValueError('native component coverage mismatch')
-            if plan.get('node_page_ids') and actual.get('page_id') != plan['node_page_ids'][key]:
+            if node_page_ids and actual.get('page_id') != node_page_ids[key]:
                 raise ValueError('native component page mismatch')
-            is_main = key in component['main_keys']
-            if actual.get('type') != ('COMPONENT' if is_main else 'INSTANCE') or actual.get('main_component_id') not in component['main_keys']:
+            is_main = key in main_keys
+            if actual.get('type') != ('COMPONENT' if is_main else 'INSTANCE') or actual.get('main_component_id') not in main_keys:
                 raise ValueError('native main/instance identity mismatch')
             consumers_list = actual.get('consumers', [])
             if not isinstance(consumers_list, list) or any(not isinstance(consumer, dict) for consumer in consumers_list):
                 raise ValueError('invalid native consumers list')
-            by_field = defaultdict(list)
+            by_field = {}
             for consumer in consumers_list:
-                if isinstance(consumer.get('field'), str):
-                    by_field[consumer['field']].append(consumer)
-            for field, token_key in component['properties'].items():
+                c_field = consumer.get('field')
+                if isinstance(c_field, str):
+                    bucket = by_field.get(c_field)
+                    if bucket is None:
+                        by_field[c_field] = [consumer]
+                    else:
+                        bucket.append(consumer)
+            for field, token_key in comp_props:
                 consumers = by_field.get(field)
                 if not consumers:
                     raise ValueError(f'missing native consumer: {key}.{field}')
-                ids = [c['node_id'] for c in consumers]
-                ids.sort()
-                identity_key = f'{component["id"]}:{key}:{field}'
+                if len(consumers) == 1:
+                    ids = [consumers[0]['node_id']]
+                else:
+                    ids = [c['node_id'] for c in consumers]
+                    ids.sort()
+                identity_key = f'{comp_id}:{key}:{field}'
                 if identities is not None and identities.get(identity_key) != ids:
                     raise ValueError('native consumer identity changed')
                 consumer_ids[identity_key] = ids
                 token = tokens[token_key]
+                token_type = token['type']
+                token_var_id = token['variable_id']
+                expected_value = observed[token_key]
                 for consumer in consumers:
                     binding = consumer.get('binding')
                     if binding is not None and (not isinstance(binding, dict) or binding.get('type') != 'VARIABLE_ALIAS' or not isinstance(binding.get('id'), str) or not binding['id']):
                         raise ValueError('invalid native consumer binding')
                     value = consumer.get('value')
-                    _validate_value(token['type'], value, token_key)
-                    _validate_property(field, token['type'], value)
-                    if consumer.get('token', token_key) != token_key or ('root_value' in consumer and not same_value(consumer['root_value'], observed[token_key])):
+                    _validate_value(token_type, value, token_key)
+                    _validate_property(field, token_type, value)
+                    if consumer.get('token', token_key) != token_key or ('root_value' in consumer and not same_value(consumer['root_value'], expected_value)):
                         raise ValueError('native consumer token/root observation mismatch')
-                    if not allow_node_edits and (binding != {'type': 'VARIABLE_ALIAS', 'id': token['variable_id']} or not same_value(value, observed[token_key])):
+                    if not allow_node_edits and (binding is None or binding['id'] != token_var_id or len(binding) != 2 or not same_value(value, expected_value)):
                         raise ValueError(f'native binding/getter mismatch: {key}.{field}')
-    if len(data.get('components', [])) != len(expected_nodes):
+    if len(component_rows) != len(expected_nodes):
         raise ValueError('unexpected native component scope')
     return observed, consumer_ids
 
@@ -1036,10 +1100,11 @@ def component_node_edits(graph, pairing, data, observed):
     resolved = check_pairing(graph, pairing)
     plan = pairing['plan']
     token_map = {token['key']: token for token in plan['tokens']}
+    declarations_by_id = {component['id']: component for component in plan['components']}
     direct, repairs = {}, {}
     unsupported = copy.deepcopy(data.get('unsupported_changes', []))
     for group in data['components']:
-        declaration = next(component for component in plan['components'] if component['id'] == group['id'])
+        declaration = declarations_by_id[group['id']]
         unsupported.extend(copy.deepcopy(group.get('unsupported_changes', [])))
         for consumer in group['consumers']:
             field = consumer['field']
@@ -1049,7 +1114,8 @@ def component_node_edits(graph, pairing, data, observed):
             key = declaration['properties'][field]
             token = token_map[key]
             binding = consumer.get('binding')
-            if binding == {'type': 'VARIABLE_ALIAS', 'id': token['variable_id']} and same_value(consumer['value'], observed[key]):
+            if (isinstance(binding, dict) and len(binding) == 2 and binding.get('type') == 'VARIABLE_ALIAS'
+                    and binding.get('id') == token['variable_id'] and same_value(consumer['value'], observed[key])):
                 continue
             root = resolved['primitiveRoots'][key]
             value = consumer['value']
@@ -1297,17 +1363,27 @@ def selection_manifest(plan):
         token = tokens[0]
         if not token.get('create') and same_value(token.get('before'), token['value']):
             continue
-        keys = sorted(item['key'] for item in tokens)
         consumers = []
-        groups.append((root, tokens, keys, consumers))
-        for key in set(keys):
+        if len(tokens) == 1:
+            key = token['key']
+            keys = [key]
+            groups.append((root, tokens, keys, consumers))
             by_key[key].append(consumers)
+        else:
+            keys = sorted(item['key'] for item in tokens)
+            groups.append((root, tokens, keys, consumers))
+            for key in set(keys):
+                by_key[key].append(consumers)
     comp_targets = {}
+    comp_json = {}
+    field_json = {}
     if groups:
         for component in plan['components']:
             for field, key in component['properties'].items():
-                for consumers in by_key.get(key, ()):
-                    consumers.append((component, field))
+                buckets = by_key.get(key)
+                if buckets is not None:
+                    for consumers in buckets:
+                        consumers.append((component, field))
     changes = []
     append_change = changes.append
     for root, tokens, keys, consumers in groups:
@@ -1321,7 +1397,7 @@ def selection_manifest(plan):
             token_id = identity(('kind', 'token'), ('root', root))
         before_s = display_value(token.get('before'))
         after_s = display_value(token['value'])
-        root_token = next((item for item in tokens if item.get('variable_id') == root), token)
+        root_token = token if len(tokens) == 1 else next((item for item in tokens if item.get('variable_id') == root), token)
         targets = []
         append_change({'group': group_id, 'token_keys': keys, 'root': root,
                        'before': before_s, 'after': after_s, 'identity': token_id,
@@ -1331,8 +1407,16 @@ def selection_manifest(plan):
             name = comp_id + '.' + field
             targets.append(name)
             if type(comp_id) is str and type(field) is str:
+                cj = comp_json.get(comp_id)
+                if cj is None:
+                    cj = json_str(comp_id)
+                    comp_json[comp_id] = cj
+                fj = field_json.get(field)
+                if fj is None:
+                    fj = json_str(field)
+                    field_json[field] = fj
                 cf_id = sha256(
-                    f'{{\n  "kind": "component_field",\n  "component": {json_str(comp_id)},\n  "field": {json_str(field)}\n}}\n'.encode('utf-8')
+                    f'{{\n  "kind": "component_field",\n  "component": {cj},\n  "field": {fj}\n}}\n'.encode('utf-8')
                 ).hexdigest()
             else:
                 cf_id = identity(('kind', 'component_field'), ('component', comp_id), ('field', field))
@@ -1487,8 +1571,7 @@ def import_values(graph_path, pairing, readback, web_module, out, apply=False, n
         staged_graph.write_bytes(graph_before)
         if updates:
             update_graph_values(staged_graph, updates, graph.source_sha256)
-        emit_web_module(staged_graph, staged_web)
-        report['graph_sha256_after'] = load_graph(staged_graph).source_sha256
+        report['graph_sha256_after'] = emit_web_module(staged_graph, staged_web)['graphSha256']
         save(report_path, report)
         if apply:
             print(json.dumps({'applying_component_scope': report['affected_components'], 'unsupported_changes': unsupported}, ensure_ascii=False), file=sys.stderr)
@@ -1822,12 +1905,11 @@ def main(argv=None):
                 verify_web_proof(graph, proof)
                 result['web_proof'] = proof
             if args.web_module:
-                with tempfile.TemporaryDirectory() as temporary:
-                    expected = Path(temporary) / 'tokens.mjs'
-                    emit_web_module(args.graph, expected)
-                    if expected.read_bytes() != Path(args.web_module).read_bytes():
-                        raise ValueError('generated web module differs from graph')
-                result['web_module_sha256'] = hashlib.sha256(Path(args.web_module).read_bytes()).hexdigest()
+                expected_web = web_module_source(resolve_design_system(graph)).encode('utf-8')
+                actual_web = Path(args.web_module).read_bytes()
+                if expected_web != actual_web:
+                    raise ValueError('generated web module differs from graph')
+                result['web_module_sha256'] = hashlib.sha256(actual_web).hexdigest()
             protected = {Path(args.graph).resolve(), Path(args.readback).resolve(), plan_path.resolve()}
             protected.update(Path(path).resolve() for path in (args.web_module, args.web_proof) if path)
             if Path(args.out).resolve() in protected:
