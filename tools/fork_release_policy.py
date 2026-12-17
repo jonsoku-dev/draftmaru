@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -15,14 +16,28 @@ APPROVAL_BYTES = 4096
 SNAPSHOT_MARKER = '.draftmaru-provenance'
 
 
+_SNAPSHOT_VERIFIER_CACHE = None
+
+
 def snapshot_verifier():
     # v1.7.0 CI copies only this file and runs it with Python isolated mode.
+    global _SNAPSHOT_VERIFIER_CACHE
     helper = Path(__file__).with_name('snapshot_provenance.py')
-    if not helper.is_file():
+    try:
+        info = helper.stat()
+    except OSError:
+        _SNAPSHOT_VERIFIER_CACHE = None
+        raise PolicyError('snapshot-verifier-unavailable') from None
+    if not stat.S_ISREG(info.st_mode):
+        _SNAPSHOT_VERIFIER_CACHE = None
         raise PolicyError('snapshot-verifier-unavailable')
+    key = (str(helper), info.st_mtime_ns, info.st_size)
+    if _SNAPSHOT_VERIFIER_CACHE is not None and _SNAPSHOT_VERIFIER_CACHE[0] == key:
+        return _SNAPSHOT_VERIFIER_CACHE[1]
     spec = importlib.util.spec_from_file_location('snapshot_provenance', helper)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    _SNAPSHOT_VERIFIER_CACHE = (key, module)
     return module
 
 
@@ -244,8 +259,8 @@ def snapshot_proof(root, upstream, commit, evidence, **options):
 
 def archived_snapshot(repo, commit, package_path, version, evidence):
     with tempfile.TemporaryDirectory(prefix='draftmaru-snapshot-') as tmp:
-        git(tmp, 'init', '--bare', '.', reason='lineage-check-unavailable')
         upstream = canonical_tag(tmp, version)
+        git(tmp, 'init', '--bare', '.', reason='lineage-check-unavailable')
         archive = Path(tmp) / 'candidate.tar'
         git(repo, '--literal-pathspecs', 'archive', '--output=' + str(archive), commit, '--', package_path,
             reason='snapshot-archive-unverified')
