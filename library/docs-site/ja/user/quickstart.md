@@ -2,11 +2,11 @@
 
 > Draftmaru をインストールし、登録した Design ファイルで選択したレイヤーを読み取ります。
 
-初回は練習用の Design ファイルで、レイヤーを 1 つ選んで位置と大きさを読み取ります。Codex と Figma Desktop を同じコンピューターで実行し、編集できる Figma Design ファイルを用意してください。以下のワークスペース登録用 CLI は、macOS と Linux の POSIX ファイル保護を使用します。Windows で利用する場合は、[環境設定の案内](https://github.com/jonsoku-dev/draftmaru/blob/v1.15.1/docs/guide.md#environment)で対応する手順を確認してください。
+初回は練習用の Design ファイルで、レイヤーを 1 つ選んで位置と大きさを読み取ります。Codex と Figma Desktop を同じコンピューターで実行し、編集できる Figma Design ファイルを用意してください。以下のワークスペース登録用 CLI は、macOS と Linux の POSIX ファイル保護を使用します。Windows で利用する場合は、[環境設定の案内](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.0/docs/guide.md#environment)で対応する手順を確認してください。
 
 ## Codex にインストールを依頼する
 
-組織版は公式の最新公開安定版と同じバージョンを使います。Git の履歴または[鍵不要のスナップショット](https://github.com/jonsoku-dev/draftmaru/blob/v1.15.1/CONTRIBUTING.md#keyless-snapshot-distribution)で配布元を確認します。バージョンが古い場合や配布元を確認できない場合は、組織の管理者に更新を依頼してください。公式マーケットプレイスを使用する場合、このガイドの対象は `v1.13.0` です。[公式リリース一覧](https://github.com/jonsoku-dev/draftmaru/releases)
+組織版は公式の最新公開安定版と同じバージョンを使います。Git の履歴または[鍵不要のスナップショット](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.0/CONTRIBUTING.md#keyless-snapshot-distribution)で配布元を確認します。バージョンが古い場合や配布元を確認できない場合は、組織の管理者に更新を依頼してください。公式マーケットプレイスを使用する場合、このガイドの対象は `v1.13.0` です。[公式リリース一覧](https://github.com/jonsoku-dev/draftmaru/releases)
 
 組織指定のマーケットプレイスから最新安定版を使います。Codex にインストールや復旧を依頼できます。
 

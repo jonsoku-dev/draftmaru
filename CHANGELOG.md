@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.15.1로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.0 · 2026-12-17
+
+전용 iOS Simulator·Android Emulator에서 임의의 사용자 네이티브 앱을 실행·캡처·검증하는 범용 네이티브 앱 검수 도구를 추가하고, macOS CI 캐러셀 픽스처 자동재생 간격을 안정값(`2600ms`)으로 복구했습니다. 기존 예약 샘플 검수와 CLI·설정 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 스키마 · 기능 라우팅 · 정본 사양 · 문서 · 테스트
+- 변경:
+  - 범용 네이티브 앱 검수(`tools/native_app_tree.py`, `tools/native_app_verify.py`, `library/schema-ids.json`, `tools/figma_feature.py`, `specs/native-app-verify/`, `specs/graph-roots.json`, `specs/README.md`, `docs/guide.md`, `tests/test_native_app_verify.py`): Computer Use·호스트 hook 없이 `xcrun simctl`·`xcodebuild`·`xcresulttool` 및 `adb`·`uiautomator`·`screencap`으로 임의의 iOS `.app`/`bundle_id`·Android `.apk`/`package`+`activity`를 2단계 승인 해시(`--approve`) 기반으로 실행·캡처·재검증(`verify`)·CSP HTML 보고(`report`)하는 `init`/`run`/`verify`/`report` CLI와 공통 뷰 트리 판정기(`expect_text`, `expect_id`, `forbid_text`, `offscreen`, `zero-area`, `clipped`, `overlap`, iOS direct 모드의 `tree_status: "unobserved"` 명시 처리)를 추가했습니다.
+  - CI 안정화(`tests/test_interactive_capture_release.py`): macOS CI 러너에서 캐러셀 기록 도중 자동재생 타이머가 먼저 만료되던 회귀를 막기 위해 픽스처 간격을 `1600ms`에서 `2600ms`로 복구했습니다.
+- 직접 패치했다면 확인할 점: `library/schema-ids.json`, `tools/figma_feature.py`, `specs/graph-roots.json`, `specs/README.md`, `docs/guide.md`를 직접 수정했다면 충돌을 확인하세요. 기존 `tools/platform_verify.py` 샘플 검수, 설정 형식, CLI 계약 변경은 없습니다.
+
 ## 1.15.1 · 2026-12-17
 
 유지보수성과 로컬·CI 테스트 실행 속도를 높이기 위해 워크스페이스 생성·스펙 계산·폰트 레이아웃·포크 릴리스 검증·AST 스캔의 중복 연산과 서브프로세스 대기를 줄이고, `test_shards` 병렬 워커 실행을 CI까지 확장했습니다. 제품 기능과 CLI·설정 계약은 그대로입니다.
