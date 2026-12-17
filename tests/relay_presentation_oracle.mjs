@@ -12,8 +12,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { chromiumBinary, until, withChromiumPage } = await import(pathToFileURL(path.join(root, 'tools/chromium_pipe.mjs')));
 const CRITERIA = ['stale', 'busy', 'result', 'chrome', 'labels'];
+const RELAY_CRITERIA = new Set(['stale', 'busy', 'result', 'labels']);
+const CHROME_VIEWS = ['import', 'review', 'graph', 'chat', 'workspace'];
+const CHROME_LEGACY = ['figma-bridge/ui.html', 'figma-bridge/graph-panel.html', 'figma-bridge/workspace_home.html', 'figma-bridge/workspace_chat.html'];
 const selected = process.argv.slice(2);
 for (const name of selected) assert.ok(CRITERIA.includes(name), 'unknown oracle criterion: ' + name);
+const activeCriteria = selected.length ? selected : CRITERIA;
 
 let binary;
 try { binary = chromiumBinary(); }
@@ -26,8 +30,19 @@ const python = (code, input = '') => {
   if (result.status !== 0) throw Error('panel render failed: ' + result.stderr);
   return result.stdout;
 };
-const app = (view) => python('from plugin_panel import render_app;sys.stdout.write(render_app(sys.stdin.read()))', view);
-const legacy = (file) => python('from pathlib import Path;from plugin_panel import render_panel;sys.stdout.write(render_panel(Path(sys.stdin.read()).read_text()))', file);
+const viewsNeeded = [...(activeCriteria.some(name => RELAY_CRITERIA.has(name)) ? ['relay'] : []), ...(activeCriteria.includes('chrome') ? CHROME_VIEWS : [])];
+const legacyNeeded = activeCriteria.includes('chrome') ? CHROME_LEGACY : [];
+const rendered = JSON.parse(python(
+  'import json;from pathlib import Path;from plugin_panel import render_app, render_panel;'
+  + 'req=json.loads(sys.stdin.read());'
+  + 'sys.stdout.write(json.dumps({'
+  + '"apps":{v:render_app(v) for v in req["views"]},'
+  + '"legacy":{f:render_panel(Path(f).read_text()) for f in req["legacy"]}'
+  + '}))',
+  JSON.stringify({ views: viewsNeeded, legacy: legacyNeeded }),
+));
+const app = (view) => rendered.apps[view];
+const legacy = (file) => rendered.legacy[file];
 
 // A fake Figma host page: the relay runs in an iframe and only receives what the oracle posts.
 async function withRelay(body) {
@@ -156,11 +171,11 @@ const checks = {
         assert.equal(header.gap, 0, `standalone ${label} language toolbar must sit at the trailing edge without a phantom gap`);
         return header;
       };
-      for (const view of ['import', 'review', 'graph', 'chat', 'workspace']) {
+      for (const view of CHROME_VIEWS) {
         const header = await show(view, app(view), `document.querySelector('header.masthead select') && document.querySelector('main h1') ? true : null`);
         assert.ok(header.title.startsWith(product), `standalone ${view} document title must keep the product name`);
       }
-      for (const file of ['figma-bridge/ui.html', 'figma-bridge/graph-panel.html', 'figma-bridge/workspace_home.html', 'figma-bridge/workspace_chat.html']) {
+      for (const file of CHROME_LEGACY) {
         await show(file, legacy(file), "document.querySelector('header.masthead select') ? true : null");
       }
     });
@@ -184,7 +199,10 @@ const checks = {
   },
 };
 
-for (const name of selected.length ? selected : CRITERIA) {
+const outcomes = await Promise.allSettled(activeCriteria.map(async (name) => {
   await checks[name]();
-  console.log('ok ' + name);
-}
+  return name;
+}));
+const failed = outcomes.find(outcome => outcome.status === 'rejected');
+if (failed) throw failed.reason;
+for (const { value: name } of outcomes) console.log('ok ' + name);
