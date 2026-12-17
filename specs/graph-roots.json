@@ -12,6 +12,7 @@
     { "path": "specs/live-change-sync/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/local-profile-init/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/metrics-export/graph.json", "role": "canonical-feature-graph" },
+    { "path": "specs/native-app-verify/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/pet-studio/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/plugin-docs/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/pre-figma-quality/graph.json", "role": "canonical-feature-graph" },

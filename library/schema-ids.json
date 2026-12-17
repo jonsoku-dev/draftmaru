@@ -80,6 +80,12 @@
         "figma-bridge/native_api_probe.js"
       ]
     },
+    "nativeAppReport": {
+      "id": "draftmaru-native-app-report-v1"
+    },
+    "nativeAppSpec": {
+      "id": "draftmaru-native-app-spec-v1"
+    },
     "nativeDirectionReadback": {
       "id": "draftmaru-native-direction-readback-v1",
       "mirrors": [

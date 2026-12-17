@@ -1,0 +1,348 @@
+"""Parse, normalize, and evaluate native mobile view hierarchies and PNG captures."""
+from __future__ import annotations
+
+import math
+import re
+import xml.etree.ElementTree as ET
+import zlib
+
+MAX_XML_BYTES = 4 * 1024 * 1024
+MAX_TREE_NODES = 4096
+DEFAULT_EDGE_TOLERANCE_PX = 0
+DEFAULT_CLIP_TOLERANCE_PX = 2
+DEFAULT_OVERLAP_TOLERANCE_PX = 2
+
+_PNG_HEADER = b'\x89PNG\r\n\x1a\n'
+_BOUNDS_RE = re.compile(r'-?\d+')
+_UNSAFE_XML_RE = re.compile(rb'<!(?:DOCTYPE|ENTITY)\b', re.IGNORECASE)
+
+
+def validate_png(image: bytes) -> tuple[int, int]:
+    """Validate a complete PNG image and return ``(width, height)`` in pixels."""
+    if not isinstance(image, (bytes, bytearray)) or len(image) < 33 or not bytes(image).startswith(_PNG_HEADER):
+        raise ValueError('Invalid PNG screen image')
+    raw = bytes(image)
+    if raw[12:16] != b'IHDR':
+        raise ValueError('Missing PNG header chunk')
+    width = int.from_bytes(raw[16:20], 'big')
+    height = int.from_bytes(raw[20:24], 'big')
+    if width <= 0 or height <= 0:
+        raise ValueError('Invalid PNG screen dimensions')
+    cursor = 8
+    pixels = False
+    while cursor + 12 <= len(raw):
+        size = int.from_bytes(raw[cursor:cursor + 4], 'big')
+        if size > len(raw) - cursor - 12:
+            raise ValueError('Truncated PNG chunk')
+        chunk_type = raw[cursor + 4:cursor + 8]
+        chunk = raw[cursor + 4:cursor + 8 + size]
+        crc = raw[cursor + 8 + size:cursor + 12 + size]
+        if zlib.crc32(chunk) != int.from_bytes(crc, 'big'):
+            raise ValueError('Damaged PNG chunk checksum')
+        cursor += size + 12
+        if chunk_type == b'IDAT' and size > 0:
+            pixels = True
+        elif chunk_type == b'IEND':
+            if size == 0 and pixels and cursor == len(raw):
+                return width, height
+            raise ValueError('Malformed PNG end chunk')
+    raise ValueError('Incomplete PNG screen image')
+
+
+def _has_ellipsis(value: str) -> bool:
+    stripped = value.strip()
+    return bool(stripped) and (stripped.endswith('\u2026') or stripped.endswith('...'))
+
+
+def _coerce_bounds(value) -> list[int | float] | None:
+    if isinstance(value, dict):
+        keys = ('x', 'y', 'width', 'height')
+        if all(k in value and type(value[k]) in (int, float) and math.isfinite(value[k]) for k in keys):
+            x, y, w, h = value['x'], value['y'], value['width'], value['height']
+            return [x, y, x + w, y + h]
+        return None
+    if isinstance(value, (list, tuple)) and len(value) == 4 and all(
+            type(v) in (int, float) and math.isfinite(v) for v in value):
+        return list(value)
+    return None
+
+
+def _parse_android_bounds(text: str | None) -> list[int] | None:
+    if not text:
+        return None
+    numbers = _BOUNDS_RE.findall(text)
+    if len(numbers) != 4:
+        return None
+    return [int(value) for value in numbers]
+
+
+def _subtree_has_text(elem: ET.Element) -> bool:
+    for child in elem.iter('node'):
+        if child is not elem and (child.attrib.get('text') or '').strip():
+            return True
+    return False
+
+
+def parse_android_hierarchy(raw: bytes, package: str) -> list[dict]:
+    """Parse ``uiautomator dump`` XML into normalized tree nodes scoped to ``package``."""
+    if not isinstance(raw, (bytes, bytearray)):
+        raise ValueError('Android hierarchy payload must be bytes')
+    data = bytes(raw)
+    if len(data) > MAX_XML_BYTES:
+        raise ValueError('Android hierarchy XML exceeds size limit')
+    if _UNSAFE_XML_RE.search(data):
+        raise ValueError('Unsafe XML declarations are rejected')
+    if not isinstance(package, str) or not package:
+        raise ValueError('Android package name required for hierarchy scoping')
+    start = data.find(b'<hierarchy')
+    end = data.find(b'</hierarchy>', start) if start >= 0 else -1
+    if start < 0 or end < 0:
+        raise ValueError('Android hierarchy unavailable')
+    xml_slice = data[start:end + len(b'</hierarchy>')]
+    try:
+        root = ET.fromstring(xml_slice)
+    except ET.ParseError as exc:
+        raise ValueError('Invalid Android hierarchy XML') from exc
+
+    nodes: list[dict] = []
+
+    def visit(elem: ET.Element, parent_bounds: list[int] | None) -> None:
+        for child in elem:
+            if len(nodes) >= MAX_TREE_NODES:
+                return
+            if child.tag != 'node':
+                visit(child, parent_bounds)
+                continue
+            row = child.attrib
+            bounds = _parse_android_bounds(row.get('bounds'))
+            if row.get('package') == package and bounds is not None:
+                text = row.get('text') or ''
+                label = row.get('content-desc') or ''
+                nodes.append({
+                    'index': len(nodes),
+                    'id': row.get('resource-id') or '',
+                    'text': text,
+                    'label': label,
+                    'class_name': row.get('class') or '',
+                    'bounds': bounds,
+                    'parent_bounds': list(parent_bounds) if parent_bounds is not None else None,
+                    'clickable': row.get('clickable', '').lower() == 'true',
+                    'enabled': row.get('enabled', 'true').lower() != 'false',
+                    'visible': row.get('visible-to-user', 'true').lower() != 'false',
+                    'clipped': False,
+                    'truncated': _has_ellipsis(text) or _has_ellipsis(label),
+                    'is_leaf_text': bool(text.strip()) and not _subtree_has_text(child),
+                })
+            next_parent = bounds if bounds is not None else parent_bounds
+            visit(child, next_parent)
+
+    visit(root, None)
+    return nodes
+
+
+def normalize_ios_tree(raw_nodes: list[dict]) -> list[dict]:
+    """Normalize an XCUITest / accessibility node list to the common schema."""
+    if not isinstance(raw_nodes, list):
+        raise ValueError('iOS view tree must be a list of nodes')
+    if len(raw_nodes) > MAX_TREE_NODES:
+        raise ValueError('iOS view tree exceeds node limit')
+    normalized: list[dict] = []
+    for index, item in enumerate(raw_nodes):
+        if not isinstance(item, dict):
+            raise ValueError('Each iOS view tree entry must be an object')
+        bounds = _coerce_bounds(item.get('bounds') if 'bounds' in item else item.get('frame'))
+        if bounds is None:
+            raise ValueError('iOS view tree entry requires numeric bounds or frame')
+        raw_text = item.get('text') if 'text' in item else item.get('value', '')
+        text = raw_text if isinstance(raw_text, str) else ''
+        raw_label = item.get('label', '')
+        label = raw_label if isinstance(raw_label, str) else ''
+        raw_id = item.get('id') if 'id' in item else item.get('identifier', '')
+        node_id = raw_id if isinstance(raw_id, str) else ''
+        raw_class = item.get('class_name') if 'class_name' in item else item.get('elementType', '')
+        class_name = raw_class if isinstance(raw_class, str) else ''
+        parent_raw = item.get('parent_bounds')
+        parent_bounds = _coerce_bounds(parent_raw) if parent_raw is not None else None
+        clickable = bool(item['clickable']) if 'clickable' in item else bool(item.get('hittable', False))
+        normalized.append({
+            'index': index,
+            'id': node_id,
+            'text': text,
+            'label': label,
+            'class_name': class_name,
+            'bounds': bounds,
+            'parent_bounds': parent_bounds,
+            'clickable': clickable,
+            'enabled': bool(item.get('enabled', True)),
+            'visible': bool(item.get('visible', True)),
+            'clipped': bool(item.get('clipped', False)),
+            'truncated': bool(item.get('truncated', False)) or _has_ellipsis(text) or _has_ellipsis(label),
+            'is_leaf_text': bool(item['is_leaf_text']) if 'is_leaf_text' in item else bool(text.strip()),
+        })
+    return normalized
+
+
+def _matches_id(node_id: str, expected: str) -> bool:
+    return bool(expected) and (node_id == expected or node_id.endswith(':id/' + expected))
+
+
+def _matches_selector(node: dict, selector: dict) -> bool:
+    if 'id' in selector and not _matches_id(node['id'], selector['id']):
+        return False
+    if 'text' in selector and node['text'] != selector['text']:
+        return False
+    if 'label' in selector and node['label'] != selector['label']:
+        return False
+    if 'text_contains' in selector:
+        needle = selector['text_contains']
+        if needle not in node['text'] and needle not in node['label']:
+            return False
+    return True
+
+
+def find_target_node(nodes: list[dict], selector: dict) -> dict:
+    """Resolve one visible target node matching ``selector``."""
+    if not isinstance(selector, dict) or not any(
+            key in selector for key in ('id', 'text', 'label', 'text_contains')):
+        raise ValueError('Target selector requires at least one matching key')
+    matches = [node for node in nodes if node.get('visible', True) and _matches_selector(node, selector)]
+    if 'occurrence' in selector:
+        occurrence = selector['occurrence']
+        if type(occurrence) is not int or occurrence < 0:
+            raise ValueError('Selector occurrence must be a non-negative integer')
+        if occurrence >= len(matches):
+            raise ValueError('Target element not found')
+        return matches[occurrence]
+    if not matches:
+        raise ValueError('Target element not found')
+    if len(matches) > 1:
+        raise ValueError('Ambiguous target selector')
+    return matches[0]
+
+
+def _box_contains(outer: list[int | float], inner: list[int | float]) -> bool:
+    return outer[0] <= inner[0] and outer[1] <= inner[1] and outer[2] >= inner[2] and outer[3] >= inner[3]
+
+
+def _issue(code: str, **detail) -> dict:
+    return {'code': code, **detail}
+
+
+def _number_or(value, default: int | float) -> int | float:
+    if value is None:
+        return default
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise ValueError('Tolerance must be a non-negative finite number')
+    return value
+
+
+def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: dict) -> dict:
+    """Evaluate expected checks and layout health invariants for one verification step."""
+    width, height = screen_size
+    if width <= 0 or height <= 0:
+        raise ValueError('Screen dimensions must be positive')
+    checks = step.get('checks') or {}
+    if nodes is None:
+        needs_tree = bool(
+            checks.get('expect_text')
+            or checks.get('expect_id')
+            or checks.get('forbid_text')
+            or checks.get('require_tree') is True
+        )
+        failures = ['tree-unobserved'] if needs_tree else []
+        issues = [_issue('tree-unobserved', detail='Native view hierarchy was not observed for tree assertions.')] if needs_tree else []
+        return {
+            'tree_status': 'unobserved',
+            'node_count': 0,
+            'screen': [width, height],
+            'issues': issues,
+            'failures': failures,
+            'warnings': ['tree-unobserved'],
+        }
+
+    visible_nodes = [node for node in nodes if node.get('visible', True)]
+    issues: list[dict] = []
+    failures: list[str] = []
+
+    def fail(code: str, **detail) -> None:
+        if code not in failures:
+            failures.append(code)
+        issues.append(_issue(code, **detail))
+
+    for needle in checks.get('expect_text', ()):
+        if not any(needle in node['text'] or needle in node['label'] for node in visible_nodes):
+            fail('missing-text:' + needle, expected=needle)
+
+    expect_ids = list(checks.get('expect_id', ()))
+    for want_id in expect_ids:
+        if not any(_matches_id(node['id'], want_id) for node in visible_nodes):
+            fail('missing-id:' + want_id, expected=want_id)
+
+    for needle in checks.get('forbid_text', ()):
+        for node in visible_nodes:
+            if needle in node['text'] or needle in node['label']:
+                fail('forbidden-text:' + needle, index=node['index'], text=node['text'], label=node['label'], forbidden=needle)
+                break
+
+    edge_tol = _number_or(checks.get('edge_tolerance_px'), DEFAULT_EDGE_TOLERANCE_PX)
+    clip_tol = _number_or(checks.get('clip_tolerance_px'), DEFAULT_CLIP_TOLERANCE_PX)
+    overlap_tol = _number_or(checks.get('overlap_tolerance_px'), DEFAULT_OVERLAP_TOLERANCE_PX)
+    check_offscreen = checks.get('check_offscreen', True)
+    check_clipping = checks.get('check_clipping', True)
+    check_overlap = checks.get('check_overlap', True)
+    allow_ellipsis = set(checks.get('allow_ellipsis', ()))
+
+    for node in visible_nodes:
+        left, top, right, bottom = node['bounds']
+        named = bool((node['text'] or '').strip() or (node['label'] or '').strip() or (node['id'] or '').strip())
+        if check_offscreen and named:
+            if right <= left or bottom <= top:
+                fail('zero-area', index=node['index'], id=node['id'], text=node['text'], bounds=node['bounds'])
+            elif left < -edge_tol or top < -edge_tol or right > width + edge_tol or bottom > height + edge_tol:
+                fail('offscreen', index=node['index'], id=node['id'], text=node['text'], bounds=node['bounds'])
+        if check_clipping:
+            truncated = bool(node.get('truncated')) and node['text'] not in allow_ellipsis and node['label'] not in allow_ellipsis
+            parent = node.get('parent_bounds')
+            parent_overflow = (
+                named and right > left and bottom > top and parent is not None
+                and parent[2] > parent[0] and parent[3] > parent[1]
+                and (left < parent[0] - clip_tol or top < parent[1] - clip_tol
+                     or right > parent[2] + clip_tol or bottom > parent[3] + clip_tol)
+            )
+            if node.get('clipped') is True or truncated or parent_overflow:
+                fail('clipped', index=node['index'], id=node['id'], text=node['text'],
+                     bounds=node['bounds'], parent_bounds=parent)
+
+    if check_overlap:
+        text_leaves = [
+            node for node in visible_nodes
+            if node.get('is_leaf_text') and (node['text'] or '').strip()
+            and node['bounds'][2] > node['bounds'][0] and node['bounds'][3] > node['bounds'][1]
+        ]
+        for i, first in enumerate(text_leaves):
+            ax1, ay1, ax2, ay2 = first['bounds']
+            for second in text_leaves[i + 1:]:
+                bx1, by1, bx2, by2 = second['bounds']
+                ix = min(ax2, bx2) - max(ax1, bx1)
+                iy = min(ay2, by2) - max(ay1, by1)
+                if ix <= overlap_tol or iy <= overlap_tol:
+                    continue
+                different_container = first.get('parent_bounds') != second.get('parent_bounds')
+                strict_nest = (
+                    (_box_contains(first['bounds'], second['bounds']) or _box_contains(second['bounds'], first['bounds']))
+                    and different_container
+                )
+                if strict_nest:
+                    continue
+                fail('overlap', first_index=first['index'], second_index=second['index'],
+                     first_text=first['text'], second_text=second['text'],
+                     first_bounds=first['bounds'], second_bounds=second['bounds'])
+
+    return {
+        'tree_status': 'observed',
+        'node_count': len(nodes),
+        'screen': [width, height],
+        'issues': issues,
+        'failures': sorted(failures),
+        'warnings': [],
+    }
