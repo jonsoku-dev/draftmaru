@@ -28,7 +28,7 @@ def snapshot_verifier():
 
 CANONICAL_SLUG = 'jonsoku-dev/figma-flow'
 CANONICAL_AUTHORITY = 'https://github.com/' + CANONICAL_SLUG + '.git'
-TAG = re.compile(r'([a-f0-9]{40}|[a-f0-9]{64})\s+refs/tags/(v?(\d+)\.(\d+)\.(\d+))(\^\{\})?')
+TAG = re.compile(r'([a-f0-9]{40}|[a-f0-9]{64})\trefs/tags/(v?([0-9]+)\.([0-9]+)\.([0-9]+))(\^\{\})?', re.ASCII)
 
 
 class PolicyError(ValueError):
@@ -39,7 +39,8 @@ def latest_stable(refs):
     objects = {}
     commits = {}
     versions = {}
-    for line in refs.splitlines():
+    for raw in refs.split('\n'):
+        line = raw[:-1] if raw.endswith('\r') else raw
         match = TAG.fullmatch(line)
         if match:
             name = match[2]
@@ -62,7 +63,7 @@ def git(repo, *args, reason):
     try:
         result = subprocess.run(['git','--no-replace-objects','-C',str(repo),*args],
                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=120, check=True)
-        return result.stdout.decode().strip()
+        return result.stdout.decode().rstrip('\r\n')
     except (OSError, subprocess.SubprocessError, UnicodeError):
         raise PolicyError(reason) from None
 
@@ -115,7 +116,7 @@ def validate_manifest_pair(raw_manifests):
             name, version = item['name'], item['version']
         except (UnicodeError, TypeError, KeyError, ValueError):
             raise PolicyError('release-manifest-unverified') from None
-        if not isinstance(name, str) or not name or not isinstance(version, str) or not re.fullmatch(r'\d+\.\d+\.\d+', version):
+        if not isinstance(name, str) or not name or not isinstance(version, str) or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
             raise PolicyError('release-manifest-unverified')
         manifests.append((name, version))
     if manifests[0] != manifests[1]:

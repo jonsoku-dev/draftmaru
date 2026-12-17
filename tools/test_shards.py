@@ -91,15 +91,12 @@ def load_shard_suite(start_dir, selected_files, top_level_dir=None):
     if top_str not in sys.path:
         sys.path.insert(0, top_str)
     loader = unittest.TestLoader()
+    loader._top_level_dir = top_str
     suite = unittest.TestSuite()
     for path in selected_files:
-        suite.addTests(
-            loader.discover(
-                start_dir=str(path.parent),
-                pattern=path.name,
-                top_level_dir=top_str,
-            )
-        )
+        rel = Path(path).resolve().relative_to(top_path)
+        module_name = '.'.join((*rel.parent.parts, rel.stem))
+        suite.addTests(loader.loadTestsFromName(module_name))
     if suite.countTestCases() == 0:
         raise ValueError(
             f'Shard selected {len(selected_files)} file(s) but loaded 0 test cases'
