@@ -29,7 +29,7 @@ class ServerTest(unittest.TestCase):
         catalog.write_text(json.dumps({'version': 1, 'projects': [{'label': 'idea', 'status': 'draft',
             'graph_sha256': hashlib.sha256(graph.read_bytes()).hexdigest(), 'nodes': [], 'edges': [], 'trace': None}]}))
         self.server = IdeaServer(catalog, 'idea', graph, brief, root / 'new')
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         self.thread.start()
 
     def tearDown(self):

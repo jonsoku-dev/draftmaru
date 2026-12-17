@@ -76,7 +76,7 @@ class DestinationTests(unittest.TestCase):
     def receiver(self, statuses):
         server = ThreadingHTTPServer(('127.0.0.1', 0), _Receiver)
         server.statuses, server.calls = list(statuses), []
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return server, f'http://127.0.0.1:{server.server_port}/reports'

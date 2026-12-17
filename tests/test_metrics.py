@@ -97,7 +97,7 @@ class MetricsSubsystemTests(unittest.TestCase):
         server.token = settings['token']
         settings['port'] = server.server_port
         workspace.atomic(self.root / 'control.json', workspace.encode(settings))
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         thread.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -108,7 +108,7 @@ class MetricsSubsystemTests(unittest.TestCase):
         server.received = []
         server.status_code = status_code
         server.delay_sec = delay_sec
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         thread.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)

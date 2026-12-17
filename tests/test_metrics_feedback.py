@@ -123,7 +123,7 @@ class FeedbackReportTests(unittest.TestCase):
     def collector(self, statuses=()):
         server = ThreadingHTTPServer(('127.0.0.1', 0), _Collector)
         server.bodies, server.statuses = [], list(statuses)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return server
@@ -134,7 +134,7 @@ class FeedbackReportTests(unittest.TestCase):
         server.workspace, server.token = self.root, settings['token']
         settings['port'] = server.server_port
         workspace.atomic(self.root / 'control.json', workspace.encode(settings))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 

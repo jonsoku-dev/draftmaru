@@ -19,7 +19,7 @@ class DesignRoutesServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = app.create_server()
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         cls.thread.start()
 
     @classmethod

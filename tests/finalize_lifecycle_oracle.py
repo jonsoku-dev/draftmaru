@@ -38,7 +38,7 @@ class FinalizeLifecycle(unittest.TestCase):
             workspace.publish(self.root, workspace.current(self.root))
         self.server.workspace = self.root
         self.server.token = control.config(self.root)['token']
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(self.server.shutdown)
         self.runtime = workspace.current(self.root)['runtime']
         self.request = control.enqueue(self.root, 'discovery', 'read', 'fixturefile', '12:1', prepared['revision'], 120)

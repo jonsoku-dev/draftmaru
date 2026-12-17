@@ -36,7 +36,7 @@ class ControlCapacity(unittest.TestCase):
         control.enable(self.root, self.server.server_port)
         self.server.workspace = self.root
         self.server.token = control.config(self.root)['token']
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(self.server.shutdown)
         control.enqueue(self.root, 'discovery', 'read', 'fixturefile', '12:1', prepared['revision'], 120)
         claim = control.poll(self.root, {'session_id': 'capacity-session', 'file_key': 'fixturefile',
