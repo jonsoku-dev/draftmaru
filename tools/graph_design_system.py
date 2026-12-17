@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import struct
 from pathlib import Path
 import tempfile
 
@@ -37,7 +38,39 @@ def load_graph(path):
 
 
 def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _utf16_len(text):
+    return len(text.encode('utf-16-le', 'surrogatepass')) // 2
+
+
+def _float32(value):
+    try:
+        return struct.unpack('<f', struct.pack('<f', value))[0]
+    except (OverflowError, struct.error):
+        return value
+
+
+def same_value(first, second):
+    if isinstance(first, bool) != isinstance(second, bool):
+        return False
+    if isinstance(first, dict) and isinstance(second, dict) and set('rgb') <= set(first) and set('rgb') <= set(second):
+        try:
+            _validate_value('COLOR', first, 'comparison')
+            _validate_value('COLOR', second, 'comparison')
+        except ValueError:
+            return False
+        return all(math.isclose(first[channel], second[channel], rel_tol=0, abs_tol=1e-6) for channel in 'rgb')
+    if first == second:
+        return True
+    # Figma keeps numbers at 32-bit precision, so 12.1 reads back as 12.100000381469727.
+    return _number(first) and _number(second) and _float32(first) == _float32(second)
 
 
 def _validate_value(kind, value, name):
@@ -76,8 +109,8 @@ def _validate_property(prop, kind, value):
         raise ValueError(f'unsupported component property: {prop}')
     valid = kind == SUPPORTED_PROPERTY_TYPES[prop]
     if prop == 'fontFamily':
-        valid = (valid and value == value.strip() and len(value) <= 200 and
-                 not any(c in value for c in ',;:{}\\\"\'<>/'))
+        valid = (valid and value == value.strip() and _utf16_len(value) <= 200
+                 and not any(c in value for c in ',;:{}\\\"\'<>/'))
     elif prop == 'characters':
         valid = (valid and len(value) <= runtime_limits.LIMITS['componentFields']['maxTextLength']
                  and not _SECRET_VALUE_RE.search(value))
@@ -126,6 +159,18 @@ def _stylesheet(declarations, mui_components):
                 if value is False:
                     css_items.append('display: none')
                 continue
+            if prop == 'fontFamily':
+                stack = []
+                pairs = {')': '(', ']': '['}
+                for char in value:
+                    if char in '([':
+                        stack.append(char)
+                    elif char in ')]':
+                        if not stack or stack[-1] != pairs[char]:
+                            raise ValueError(f'invalid web fontFamily: {name}')
+                        stack.pop()
+                if stack:
+                    raise ValueError(f'invalid web fontFamily: {name}')
             css_items.append(re.sub(r'[A-Z]', lambda match: '-' + match[0].lower(), prop) + ': ' + value)
         if css_items:
             rules.append(selector + ' { ' + '; '.join(css_items) + '; }')
@@ -149,36 +194,44 @@ def resolve_design_system(graph):
         raise ValueError('design_system requires tokens and components maps')
     values, roots = {}, {}
 
-    def resolve(name, visiting):
-        if not isinstance(name, str) or not name or name not in definitions:
-            raise ValueError(f'unknown token: {name}')
-        if name in visiting:
-            raise ValueError(f'token alias cycle: {name}')
-        if name in values:
-            return
-        token = definitions[name]
-        if not isinstance(token, dict) or (('value' in token) == ('alias' in token)):
-            raise ValueError(f'token requires exactly one value or alias: {name}')
-        kind = token.get('type')
-        if 'alias' in token:
-            target = token['alias']
-            resolve(target, visiting | {name})
-            if kind != definitions[target]['type']:
+    def resolve(start_name):
+        path = []
+        visiting = set()
+        current = start_name
+        while True:
+            if not isinstance(current, str) or not current or current not in definitions:
+                raise ValueError(f'unknown token: {current}')
+            if current in visiting:
+                raise ValueError(f'token alias cycle: {current}')
+            if current in values:
+                break
+            token = definitions[current]
+            if not isinstance(token, dict) or (('value' in token) == ('alias' in token)):
+                raise ValueError(f'token requires exactly one value or alias: {current}')
+            if 'alias' in token:
+                visiting.add(current)
+                path.append(current)
+                current = token['alias']
+            else:
+                _validate_value(token.get('type'), token['value'], current)
+                values[current], roots[current] = copy.deepcopy(token['value']), current
+                break
+        while path:
+            name = path.pop()
+            target = definitions[name]['alias']
+            if definitions[name].get('type') != definitions[target]['type']:
                 raise ValueError(f'token alias type mismatch: {name}')
             values[name], roots[name] = copy.deepcopy(values[target]), roots[target]
-        else:
-            _validate_value(kind, token['value'], name)
-            values[name], roots[name] = copy.deepcopy(token['value']), name
 
     for name in definitions:
-        resolve(name, set())
+        resolve(name)
     components = {}
     for name, component in declarations.items():
         if not isinstance(name, str) or not name or not isinstance(component, dict) or not isinstance(component.get('properties'), dict):
             raise ValueError('components require named properties maps')
         components[name] = {}
         for prop, ref in component['properties'].items():
-            resolve(ref, set())
+            resolve(ref)
             _validate_property(prop, definitions[ref]['type'], values[ref])
             components[name][prop] = copy.deepcopy(values[ref])
     mui_components = {}
@@ -242,10 +295,25 @@ def _emit_web_module_locked(graph_path, out):
     return result
 
 
+def _has_proto_key(value):
+    if isinstance(value, dict):
+        return '__proto__' in value or any(_has_proto_key(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_has_proto_key(item) for item in value)
+    return False
+
+
+def _js_value(value):
+    encoded = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    if _has_proto_key(value):
+        return f'JSON.parse({json.dumps(encoded, ensure_ascii=False)})'
+    return encoded
+
+
 def web_module_source(result):
     """Render the generated web module from one already-resolved graph snapshot."""
     return '// Generated from the canonical graph; do not edit.\n' + ''.join(
-        f'export const {name} = {json.dumps(result[name], ensure_ascii=False, allow_nan=False)};\n'
+        f'export const {name} = {_js_value(result[name])};\n'
         for name in ('graphSha256', 'tokens', 'components', 'muiComponents', 'primitiveRoots', 'graphStylesheet'))
 
 
@@ -319,7 +387,7 @@ def update_graph_values(graph_path, updates, expected_sha256, *, web_module=None
                 raise ValueError(f'unknown token: {name}')
             root = before['primitiveRoots'][name]
             _validate_value(graph['design_system']['tokens'][root]['type'], value, root)
-            if root in writes and writes[root] != value:
+            if root in writes and not same_value(writes[root], value):
                 raise ValueError(f'conflicting alias updates: {root}')
             writes[root] = value
         for root, value in writes.items():
