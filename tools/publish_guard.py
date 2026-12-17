@@ -155,13 +155,35 @@ def hooks_reminder():
     return 'the leak-check hooks are off. Turn them on with `git config core.hooksPath .githooks`.'
 
 
-def read_blobs(entries):
-    """entries: [(path, blob id)] -> [(path, bytes)] in one git cat-file process."""
+_MARK_RE_CACHE = {}
+
+
+def _mark_regex(home_marks, token_entries):
+    key = (home_marks, tuple(byte_marks for _, _, byte_marks, _ in token_entries))
+    compiled = _MARK_RE_CACHE.get(key)
+    if compiled is None:
+        all_marks = list(home_marks)
+        for _, _, byte_marks, _ in token_entries:
+            all_marks.extend(byte_marks)
+        compiled = re.compile(b'|'.join(re.escape(mark) for mark in all_marks))
+        _MARK_RE_CACHE[key] = compiled
+    return compiled
+
+
+def _read_blob_map(entries):
+    """entries: [(path, blob id)] -> {blob id: bytes} in one git cat-file process."""
     if not entries:
-        return []
-    out = git('cat-file', '--batch', input=''.join(f'{blob}\n' for _, blob in entries).encode())
-    files, at = [], 0
+        return {}
+    unique = []
+    first_path = {}
     for path, blob in entries:
+        if blob not in first_path:
+            first_path[blob] = path
+            unique.append(blob)
+    out = git('cat-file', '--batch', input=''.join(f'{blob}\n' for blob in unique).encode())
+    contents, at = {}, 0
+    for blob in unique:
+        path = first_path[blob]
         try:
             header_end = out.index(b'\n', at)
             parts = out[at:header_end].split()
@@ -170,9 +192,15 @@ def read_blobs(entries):
             size = int(parts[2])
         except (ValueError, IndexError):
             raise Blocked(f'Cannot read blob {blob} for {path}.') from None
-        files.append((path, out[header_end + 1:header_end + 1 + size]))
+        contents[blob] = out[header_end + 1:header_end + 1 + size]
         at = header_end + 2 + size
-    return files
+    return contents
+
+
+def read_blobs(entries):
+    """entries: [(path, blob id)] -> [(path, bytes)] in one git cat-file process."""
+    contents = _read_blob_map(entries)
+    return [(path, contents[blob]) for path, blob in entries]
 
 
 def disk_files(top, skip=()):
@@ -199,17 +227,35 @@ def staged_files(in_git=None):
     return read_blobs(entries) + extra
 
 
-def commit_files(commit):
-    rows = git('diff-tree', '-r', '-z', '--root', '--relative', '--no-commit-id', '--diff-filter=AMRCT', '-m', commit).decode().split('\0')
-    entries, index = {}, 0
+def commits_files(commits):
+    """commits: [sha, ...] -> {sha: [(path, bytes), ...]} in two git processes."""
+    if not commits:
+        return {}
+    rows = git(
+        'diff-tree', '--stdin', '-r', '-z', '--root', '--relative', '--diff-filter=AMRCT', '-m',
+        input=''.join(f'{commit}\n' for commit in commits).encode(),
+    ).decode().split('\0')
+    by_commit = {commit: {} for commit in commits}
+    current, index = None, 0
     while index < len(rows) - 1:
-        meta = rows[index].split()
+        row = rows[index]
+        if not row.startswith(':'):
+            current = row.split()[0]
+            by_commit.setdefault(current, {})
+            index += 1
+            continue
+        meta = row.split()
         renamed = meta[-1][:1] in 'RC'
         path = rows[index + 2] if renamed else rows[index + 1]
-        if meta[1] != '160000':
-            entries[path] = meta[3]
+        if meta[1] != '160000' and current is not None:
+            by_commit[current][path] = meta[3]
         index += 3 if renamed else 2
-    return read_blobs(sorted(entries.items()))
+    ordered = {commit: sorted(by_commit[commit].items()) for commit in commits}
+    contents = _read_blob_map([item for commit in commits for item in ordered[commit]])
+    return {
+        commit: [(path, contents[blob]) for path, blob in ordered[commit]]
+        for commit in commits
+    }
 
 
 def scan(files, terms, allow, guarded):
@@ -219,6 +265,7 @@ def scan(files, terms, allow, guarded):
     findings = []
     home_marks_str = tuple(mark.decode() for mark in HOME_MARKS)
     token_entries = tuple((pattern, label, marks, tuple(mark.decode() for mark in marks)) for pattern, label, marks in TOKENS)
+    mark_re = _mark_regex(HOME_MARKS, token_entries)
     ascii_terms = tuple(term.encode('ascii') for term in terms) if terms and all(term.isascii() for term in terms) else None
     denied = DENIED_PATHS if guarded else ()
     for path, data in files:
@@ -234,19 +281,19 @@ def scan(files, terms, allow, guarded):
                 if term in lower_path:
                     findings.append(f'{path}: the file name contains a private term. Rename the file.')
                     break
-        home = (b'/home/' in data) or (b'Users' in data and any(mark in data for mark in HOME_MARKS))
-        if HOME_MARKS != (b'/Users/', b'/home/', b':\\Users\\', b':\\\\Users\\\\'):
-            home = any(mark in data for mark in HOME_MARKS)
+        home = False
         tokens = []
-        for pattern, label, byte_marks, str_marks in token_entries:
-            if len(byte_marks) == 1:
-                if byte_marks[0] in data:
-                    tokens.append((pattern, label, str_marks))
-            else:
-                for mark in byte_marks:
-                    if mark in data:
+        if mark_re.search(data) is not None:
+            home = any(mark in data for mark in HOME_MARKS)
+            for pattern, label, byte_marks, str_marks in token_entries:
+                if len(byte_marks) == 1:
+                    if byte_marks[0] in data:
                         tokens.append((pattern, label, str_marks))
-                        break
+                else:
+                    for mark in byte_marks:
+                        if mark in data:
+                            tokens.append((pattern, label, str_marks))
+                            break
         found = ()
         if ascii_terms is not None and b'\xc4\xb0' not in data and b'\xe2\x84\xaa' not in data:
             lower_bytes = data.lower()
@@ -306,11 +353,45 @@ def allowed_emails(login=None, user_id=None):
     return emails
 
 
-def check_emails(commits, emails):
+def load_commit_info(commits):
+    """Read author/committer emails, names, and commit messages for all commits in one git call."""
+    if not commits:
+        return {}
+    raw = git(
+        'log', '--no-walk=unsorted', '--stdin', '-z',
+        '--format=%H%x00%ae%x00%ce%x00%an%n%cn%x00%B',
+        input=''.join(f'{commit}\n' for commit in commits).encode(),
+    )
+    if raw.endswith(b'\0'):
+        raw = raw[:-1]
+    parts = raw.split(b'\0') if raw else []
+    if len(parts) % 5 != 0:
+        raise Blocked('Cannot parse commit metadata from git log.')
+    info = {}
+    for index in range(0, len(parts), 5):
+        sha = parts[index].decode('ascii')
+        author_email = parts[index + 1].decode('utf-8', errors='replace')
+        committer_email = parts[index + 2].decode('utf-8', errors='replace')
+        authors = parts[index + 3]
+        message = parts[index + 4]
+        metadata = []
+        if message:
+            metadata.append(('<commit-message>', message))
+        if authors:
+            metadata.append(('<commit-author>', authors))
+        info[sha] = (author_email, committer_email, metadata)
+    for commit in commits:
+        if commit not in info:
+            raise Blocked(f'Cannot read metadata for commit {commit}.')
+    return info
+
+
+def check_emails(commits, emails, commit_info=None):
     emails = emails | {'noreply@github.com'}
+    info = load_commit_info(commits) if commit_info is None else commit_info
     findings = []
     for commit in commits:
-        author, committer = git('show', '-s', '--format=%ae%n%ce', commit).decode().split()
+        author, committer, _metadata = info[commit]
         for role, email in (('author', author), ('committer', committer)):
             if email.lower() not in emails:
                 findings.append(f'{commit[:12]}: {role} email is not allowed. Use your GitHub noreply address or run `git config --local --add figmaflow.allowedEmail <address>`, then amend the commit.')
@@ -338,23 +419,17 @@ def pushed_commits(remote, lines):
     return commits
 
 
-def commit_metadata(commit):
-    entries = []
-    message = git('show', '-s', '--format=%B', commit)
-    if message:
-        entries.append(('<commit-message>', message))
-    authors = git('show', '-s', '--format=%an%n%cn', commit)
-    if authors:
-        entries.append(('<commit-author>', authors))
-    return entries
-
-
-def scan_commits(commits, terms, allow, guarded):
+def scan_commits(commits, terms, allow, guarded, commit_info=None):
+    if not commits:
+        return []
+    info = load_commit_info(commits) if commit_info is None else commit_info
+    files_by_commit = commits_files(commits)
     findings = []
     for commit in commits:
+        _author, _committer, metadata = info[commit]
         findings += [
             f'{commit[:12]} {finding}'
-            for finding in scan(commit_files(commit) + commit_metadata(commit), terms, allow, guarded)
+            for finding in scan(files_by_commit[commit] + metadata, terms, allow, guarded)
         ]
     return findings
 
@@ -411,20 +486,22 @@ def main(argv, stdin=sys.stdin):
         if command == 'push' and len(argv) == 3:
             slug = guarded_slug(argv[2])
             commits = pushed_commits(argv[1], stdin.read().splitlines())
+            commit_info = load_commit_info(commits)
             findings = []
             if slug:
                 login, user_id = account()
-                findings += check_account(slug, login) + check_emails(commits, allowed_emails(login, user_id))
-            findings += scan_commits(commits, terms, allow, bool(slug))
+                findings += check_account(slug, login) + check_emails(commits, allowed_emails(login, user_id), commit_info=commit_info)
+            findings += scan_commits(commits, terms, allow, bool(slug), commit_info=commit_info)
             return report(findings, maintainer_notes(bool(slug), terms))
         if command == 'commits' and len(argv) == 2:
             guarded = checkout_is_guarded()
             notes = maintainer_notes(guarded, terms)
             commits = git('rev-list', '--reverse', argv[1]).decode().split()
-            findings = scan_commits(commits, terms, allow, guarded)
+            commit_info = load_commit_info(commits)
+            findings = scan_commits(commits, terms, allow, guarded, commit_info=commit_info)
             emails = allowed_emails() if guarded else set()
             if emails:
-                findings += check_emails(commits, emails)
+                findings += check_emails(commits, emails, commit_info=commit_info)
             elif guarded:
                 notes.append('author emails skipped: set PUBLISH_GUARD_EMAILS or figmaflow.allowedEmail')
             return report(findings, notes)

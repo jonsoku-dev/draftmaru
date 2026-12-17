@@ -259,6 +259,29 @@ class PublishGuardTest(unittest.TestCase):
         self.assertIn('author emails skipped', output)
         self.assertBlocked(self.guard('commits', 'HEAD', PUBLISH_GUARD_EMAILS='7+origin-owner@users.noreply.github.com'), 'email is not allowed')
 
+    def test_batched_commit_scan_handles_empty_merge_and_metadata_leaks(self):
+        base = self.git('rev-parse', 'HEAD')
+        self.git('commit', '-q', '--allow-empty', '--allow-empty-message', '-m', '')
+        self.assertClean(self.guard('commits', f'{base}..HEAD'))
+        self.git('checkout', '-q', '-b', 'side')
+        token = 'ghp_' + 'A1' * 18
+        side_commit = self.commit('side.txt', f'token = "{token}"\n')
+        self.git('checkout', '-q', 'main')
+        self.commit('main.txt', 'clean\n')
+        self.git('merge', '-q', '--no-ff', 'side', '-m', 'merge side branch')
+        merge_commit = self.git('rev-parse', 'HEAD')
+        self.git('mv', 'main.txt', 'moved.txt')
+        self.git('commit', '-q', '-m', f'see {USERS}/notes')
+        msg_commit = self.git('rev-parse', 'HEAD')
+        code, output = self.guard('commits', f'{base}..HEAD')
+        self.assertEqual(code, 1, output)
+        self.assertIn(f'{side_commit[:12]} side.txt:1: GitHub token', output)
+        self.assertIn(f'{merge_commit[:12]} side.txt:1: GitHub token', output)
+        self.assertIn(f'{msg_commit[:12]} <commit-message>:1: personal home path', output)
+        push_code, push_out = self.push()
+        self.assertEqual(push_code, 1, push_out)
+        self.assertIn(f'{msg_commit[:12]} <commit-message>:1: personal home path', push_out)
+
     def test_accounts_subcommand_adds_and_removes_logins(self):
         self.assertEqual(self.guard('accounts', 'add', 'origin-owner/FIGMA-FLOW', 'second')[0], 0)
         table = json.loads((self.repo / '.github/push-accounts.json').read_text())
