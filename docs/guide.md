@@ -83,6 +83,25 @@ Codex에서 결과물과 검토 순서를 지정하세요. 별도 설치 프롬�
 
 [29개 인수 항목](../specs/002-platform-design/acceptance.md)
 
+<a id="native-app-verify"></a>
+
+### 사용자 네이티브 앱 직접 검수 (iOS · Android)
+
+예약 샘플 대신 사용자 자신의 iOS `.app`/`bundle_id` 또는 Android `.apk`/`package`·`activity`를 전용 시뮬레이터·에뮬레이터에서 실행해 화면과 뷰 트리를 확인하려면 `tools/native_app_verify.py`를 사용합니다. Computer Use나 호스트 hook 없이 `xcrun simctl`·`xcodebuild`·`adb`·`uiautomator`만 사용하며, 실행 전 바이너리 SHA-256과 기기 식별자를 고정한 승인 해시(`--approve`)를 확인합니다.
+
+```sh
+python3 -B tools/native_app_verify.py init --platform android --package com.example.app --activity .MainActivity --out APP_SPEC.json
+python3 -B tools/native_app_verify.py run --spec APP_SPEC.json --large
+python3 -B tools/native_app_verify.py run --spec APP_SPEC.json --large --approve APPROVAL_SHA256 --out NEW_RESULT_DIR
+python3 -B tools/native_app_verify.py verify --result NEW_RESULT_DIR/result.json --spec APP_SPEC.json
+python3 -B tools/native_app_verify.py report --result NEW_RESULT_DIR/result.json --spec APP_SPEC.json --out NEW_REPORT.html
+```
+
+- **Android (`uiautomator` + `screencap`)**: `launch`, `open_url`, `tap`(셀렉터 또는 좌표), `input_text`, `back`, `wait` 단계마다 뷰 계층 XML과 PNG를 수집해 기대 텍스트·리소스 ID·금지 텍스트·화면 이탈(`offscreen`)·영역 0(`zero-area`)·잘림(`clipped`)·형제 문구 겹침(`overlap`)을 판정합니다. `--large`는 실행 전 `font_scale`을 저장했다가 종료 시 원래 값으로 복구합니다.
+- **iOS (`direct` vs `xctest`)**: 기본 `direct` 모드는 `launch`, `open_url`, `wait` 단계의 스크린샷(`simctl io screenshot`)과 Dynamic Type(`--large`) 전환·복구를 수행하되 뷰 트리를 추정하지 않고 `tree_status: "unobserved"`로 정직하게 기록합니다(트리 단언 지정 시 실패 처리). 뷰 계층까지 검사하려면 `app.xctest`에 XCUITest 대상(`app-<step>-screen`·`app-<step>-tree` 첨부)을 지정합니다.
+
+[범용 네이티브 앱 검수 사양](../specs/native-app-verify/spec.md)
+
 <a id="quickstart-lifecycle"></a>
 
 ## 빠른 시작: 1회 설정 · 세션 사용 · 멀티탭 동시작업

@@ -92,6 +92,15 @@ ROUTES = [
              'python3 tools/native_edit.py web-design --graph NEW_GRAPH_JSON --file-key FILE_KEY --page-id PAGE_ID --out NEW_PLAN_JSON',
              'Prepare NEW_PLAN_JSON as a native-edit task, apply in the registered workspace and compare the native preview and readback.'],
             ['Use an authorized rendered page, local pinned image bytes, and a chosen Design destination. See docs/web-design-capture.md.']),
+    feature('native-app-verify',
+            'native-app-verify|native app verify|네이티브 앱 검수|앱 검수|apk 검수|ipa 검수|ios 앱 검수|안드로이드 앱 검수',
+            'flow',
+            ['python3 -B tools/native_app_verify.py init --platform android --out APP_SPEC.json',
+             'python3 -B tools/native_app_verify.py run --spec APP_SPEC.json',
+             'python3 -B tools/native_app_verify.py run --spec APP_SPEC.json --approve APPROVAL_SHA256 --out NEW_RESULT_DIR',
+             'python3 -B tools/native_app_verify.py verify --result NEW_RESULT_DIR/result.json --spec APP_SPEC.json'],
+            ['Run inside a dedicated iOS Simulator or Android Emulator verified by tools/platform_setup.py; no Computer Use or host hooks are used.',
+             'Inspect the proposed spec, binary SHA-256 and target device before passing --approve. See docs/guide.md#native-app-verify.']),
     feature('graph-review', 'review board|graph review|검토 보드|근거 그래프', 'flow',
             ['python3 tools/native_edit.py graph-review --graph GRAPH_JSON --node NODE_ID --file-key FILE_KEY --page-id PAGE_ID --out NEW_PLAN_JSON',
              'Prepare the reviewed plan as a native-edit task in the registered workspace and inspect a fresh native read.'],
@@ -198,9 +207,12 @@ def route(query, catalog=None):
     requested = platform_setup.targets(query)
     if requested and not requires_figma_first(query):
         setup = {name: platform_setup.inspect(name) for name in requested}
+        steps = [f'python3 -B tools/platform_verify.py {name} --large' for name in requested]
+        if any(name in ('ios', 'android') for name in requested):
+            steps.append('python3 -B tools/native_app_verify.py run --spec APP_SPEC.json')
         return {**base, 'status':'routed', 'environment':setup,
                 'routes':[feature('platform-review', 'platform review', 'flow',
-                    [f'python3 -B tools/platform_verify.py {name} --large' for name in requested],
+                    steps,
                     ['Read the proposed sample, design and build identity. Require exact approval before interaction.'])],
                 'next_action':next((row['next_action'] for row in setup.values() if row['next_action']),
                                    'Review the local verification request and current build.')}

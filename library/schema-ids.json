@@ -80,6 +80,12 @@
         "figma-bridge/native_api_probe.js"
       ]
     },
+    "nativeAppReport": {
+      "id": "figma-flow-native-app-report-v1"
+    },
+    "nativeAppSpec": {
+      "id": "figma-flow-native-app-spec-v1"
+    },
     "nativeDirectionReadback": {
       "id": "figma-flow-native-direction-readback-v1",
       "mirrors": [

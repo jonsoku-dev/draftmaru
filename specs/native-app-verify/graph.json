@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "id": "native-app-verify",
+  "title": "범용 네이티브 모바일 앱 검수",
+  "nodes": [
+    {
+      "id": "REQ-APP-01",
+      "type": "requirement",
+      "title": "사용자 네이티브 앱 지정과 바이너리 지문 기반 2단계 승인 게이트",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-APP-02",
+      "type": "requirement",
+      "title": "전용 Android 에뮬레이터 실행·큰 글씨 전환·uiautomator 및 screencap 수집",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-APP-03",
+      "type": "requirement",
+      "title": "공통 뷰 트리 레이아웃 판정과 미관찰 트리 정직 표시",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-APP-04",
+      "type": "requirement",
+      "title": "iOS direct/XCUITest 실행, 독립 재검증(verify) 및 CSP HTML 보고서",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-APP-05",
+      "type": "requirement",
+      "title": "기능 라우팅과 통합 사용자 가이드 연결",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-APP-01",
+      "type": "acceptance",
+      "title": "승인 없는 실행 차단, 잘못된 입력·심볼릭 링크·미지원 iOS 조작 거부",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; local mock tests do not claim real device runtime proof."
+    },
+    {
+      "id": "AC-APP-02",
+      "type": "acceptance",
+      "title": "모의 Android 설치·font_scale 복구·셀렉터 탭·딥링크·뒤로가기·캡처 검증",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; real Android Emulator runs are verified separately by user receipts."
+    },
+    {
+      "id": "AC-APP-03",
+      "type": "acceptance",
+      "title": "텍스트·ID·이탈·잘림·겹침 판정 및 nodes=None 트리 단언 실패 처리",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; local evaluator unit tests do not substitute for device screenshots."
+    },
+    {
+      "id": "AC-APP-04",
+      "type": "acceptance",
+      "title": "모의 iOS direct/XCUITest, verify 변조 차단 및 report.html CSP·이스케이프",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; real Xcode Simulator builds remain unverified until executed locally."
+    },
+    {
+      "id": "AC-APP-05",
+      "type": "acceptance",
+      "title": "init 생성 및 figma_feature 라우팅 호환 유지",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; verified via local unit tests."
+    },
+    {
+      "id": "CODE-APP-TREE",
+      "type": "code",
+      "title": "네이티브 뷰 트리 파싱·정규화·PNG·레이아웃 판정 모듈",
+      "status": "unverified",
+      "source": "../../tools/native_app_tree.py"
+    },
+    {
+      "id": "CODE-APP-VERIFY",
+      "type": "code",
+      "title": "범용 네이티브 앱 검수 CLI 및 iOS/Android 드라이버",
+      "status": "unverified",
+      "source": "../../tools/native_app_verify.py"
+    },
+    {
+      "id": "CODE-APP-ROUTE",
+      "type": "code",
+      "title": "네이티브 앱 검수 기능 라우터 통합",
+      "status": "unverified",
+      "source": "../../tools/figma_feature.py"
+    },
+    {
+      "id": "TEST-APP-VERIFY",
+      "type": "test",
+      "title": "범용 네이티브 앱 검수 단위 및 모의 통합 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_native_app_verify.py"
+    }
+  ],
+  "edges": [
+    { "from": "REQ-APP-01", "to": "AC-APP-01", "type": "accepted by" },
+    { "from": "REQ-APP-02", "to": "AC-APP-02", "type": "accepted by" },
+    { "from": "REQ-APP-03", "to": "AC-APP-03", "type": "accepted by" },
+    { "from": "REQ-APP-04", "to": "AC-APP-04", "type": "accepted by" },
+    { "from": "REQ-APP-05", "to": "AC-APP-05", "type": "accepted by" },
+    { "from": "REQ-APP-01", "to": "CODE-APP-VERIFY", "type": "implemented by" },
+    { "from": "REQ-APP-02", "to": "CODE-APP-VERIFY", "type": "implemented by" },
+    { "from": "REQ-APP-03", "to": "CODE-APP-TREE", "type": "implemented by" },
+    { "from": "REQ-APP-04", "to": "CODE-APP-VERIFY", "type": "implemented by" },
+    { "from": "REQ-APP-05", "to": "CODE-APP-ROUTE", "type": "implemented by" },
+    { "from": "CODE-APP-VERIFY", "to": "CODE-APP-TREE", "type": "uses" },
+    { "from": "CODE-APP-VERIFY", "to": "TEST-APP-VERIFY", "type": "checked by" },
+    { "from": "CODE-APP-TREE", "to": "TEST-APP-VERIFY", "type": "checked by" },
+    { "from": "CODE-APP-ROUTE", "to": "TEST-APP-VERIFY", "type": "checked by" },
+    { "from": "AC-APP-01", "to": "TEST-APP-VERIFY", "type": "checked by" },
+    { "from": "AC-APP-02", "to": "TEST-APP-VERIFY", "type": "checked by" },
+    { "from": "AC-APP-03", "to": "TEST-APP-VERIFY", "type": "checked by" },
+    { "from": "AC-APP-04", "to": "TEST-APP-VERIFY", "type": "checked by" },
+    { "from": "AC-APP-05", "to": "TEST-APP-VERIFY", "type": "checked by" }
+  ]
+}
