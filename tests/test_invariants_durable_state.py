@@ -320,7 +320,6 @@ class PrivateIoInvariants(unittest.TestCase):
                 self.assertEqual(refused[kind]['before'], {'state.bin': ('file', 0o644, b'previous')})
                 self.assertEqual(refused[kind]['after'], refused[kind]['before'])
 
-    @unittest.expectedFailure
     def test_counterexample_refused_exclusive_write_leaves_a_truncated_file_under_the_final_name(self):
         """D3 (counterexample): a write that fails publishes nothing.
 
@@ -826,7 +825,6 @@ class ChangeJournalInvariants(unittest.TestCase):
                 self.assertEqual((complete[length:].strip(), answer), (b'', whole), f'prefix of {length} bytes')
         self.assertGreater(refused, len(complete) - 8)
 
-    @unittest.expectedFailure
     def test_counterexample_a_live_session_is_locked_out_after_its_stream_is_evicted(self):
         """D10 (counterexample): a plugin session the journal has acknowledged can always continue from the
         cursor it was acknowledged at.
@@ -1185,7 +1183,6 @@ class SyncSessionInvariants(unittest.TestCase):
                                      (None, ['applied', 'unchanged'], [True, 'applied'], True))
 
     @unittest.skipUnless(hasattr(os, 'fork'), 'crash points are injected in a forked child')
-    @unittest.expectedFailure
     def test_counterexample_a_sync_killed_between_two_project_file_renames_wedges_the_session(self):
         """D14 (counterexample): after a crash at any point, sending the same click again completes the sync.
 
@@ -1422,7 +1419,6 @@ class WorkspaceRegistryInvariants(unittest.TestCase):
             rows = json.loads(workspace_registry.registry_path().read_bytes())['workspaces']
             self.assertEqual(sorted(row['path'] for row in rows), sorted(str(path) for path in paths))
 
-    @unittest.expectedFailure
     def test_counterexample_discovery_lists_one_directory_twice_after_a_registered_path_becomes_a_symlink(self):
         """D18 (counterexample): discovery returns each real workspace directory at most once.
 
@@ -1772,7 +1768,6 @@ class SnapshotProvenanceInvariants(unittest.TestCase):
         self.assertLessEqual({'flip one bit', 'append a byte', 'add a file', 'delete a file', 'rename a file',
                               'toggle the executable bit', 'edit the receipt'}, applied)
 
-    @unittest.expectedFailure
     def test_counterexample_an_added_empty_directory_still_verifies(self):
         """D22 (counterexample): any change to the set of paths in a verified tree fails verification.
 
@@ -2033,7 +2028,6 @@ class AssetExchangeIoInvariants(unittest.TestCase):
         forged[19] ^= 0x10
         self.assertEqual((measured(bytes(forged), 'PNG'), png_structure(bytes(forged))), (None, None))
 
-    @unittest.expectedFailure
     def test_counterexample_jpegs_that_no_decoder_can_use_are_accepted(self):
         """D25 (counterexample): a JPEG that `measure` accepts is structurally sound: its tables fit their
         segments and it has one frame header, the one whose size is reported.

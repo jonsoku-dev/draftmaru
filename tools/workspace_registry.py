@@ -164,25 +164,44 @@ def discover_workspaces() -> list[dict[str, Any]]:
     """Return currently valid registered workspaces on this PC without mutating disk."""
     reg = load_registry()
     default_ws = reg.get('default_workspace')
+    resolved_default = None
+    if isinstance(default_ws, str):
+        try:
+            resolved_default = str(Path(default_ws).expanduser().resolve())
+        except OSError:
+            resolved_default = default_ws
     found: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen_raw: set[str] = set()
+    by_resolved: dict[str, dict[str, Any]] = {}
     for row in reg['workspaces']:
         raw_path = row.get('path')
-        if not isinstance(raw_path, str) or raw_path in seen:
+        if not isinstance(raw_path, str) or raw_path in seen_raw:
             continue
-        seen.add(raw_path)
+        seen_raw.add(raw_path)
         info = inspect_workspace_dir(Path(raw_path))
         if not info.get('valid'):
             continue
-        found.append({
+        is_default = (
+            info['path'] == default_ws
+            or raw_path == default_ws
+            or (resolved_default is not None and info['path'] == resolved_default)
+        )
+        existing = by_resolved.get(info['path'])
+        if existing is not None:
+            if is_default:
+                existing['is_default'] = True
+            continue
+        entry = {
             'path': info['path'],
             'plugin_id': info['plugin_id'],
             'control_port': info['control_port'],
-            'is_default': info['path'] == default_ws,
+            'is_default': is_default,
             'registered_at': row.get('registered_at'),
             'updated_at': row.get('updated_at'),
             'valid': True,
-        })
+        }
+        by_resolved[info['path']] = entry
+        found.append(entry)
     return found
 
 
