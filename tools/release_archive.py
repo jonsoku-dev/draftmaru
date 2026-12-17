@@ -73,17 +73,27 @@ def inspect_archive(archive, root):
 def run(args):
     repo = Path(args.repo).resolve()
     target = commit_id(repo, args.ref)
-    declared = package_version(repo, target)
-    if decode_json(git(repo, 'show', target + ':.codex-plugin/plugin.json'))['version'] != declared:
+    raw_manifests = fork_release_policy.read_git_blobs(
+        repo, [target + ':plugin.json', target + ':.codex-plugin/plugin.json'],
+        reason='release-manifest-unverified',
+    )
+    declared = decode_json(raw_manifests[0].decode())['version']
+    if not isinstance(declared, str) or not VERSION.fullmatch(declared):
+        raise ValueError('Invalid package version')
+    if decode_json(raw_manifests[1].decode())['version'] != declared:
         raise ValueError('Manifest versions differ at the candidate commit.')
     named_ref = git(repo, 'rev-parse', '--symbolic-full-name', args.ref)
     tag = named_ref.removeprefix('refs/tags/') if named_ref.startswith('refs/tags/') else ''
     if tag and (tag.startswith('v') or tag[0].isdigit()) and tag.removeprefix('v') != declared:
         raise ValueError('Tag does not match the portable plugin manifest.')
     lineage, snapshot_evidence = None, {}
+    has_marker = fork_release_policy.snapshot_marker(repo, target, '.')
     # Lineage needs the original's releases online, so only an organization that asks for it, or ships a keyless snapshot, pays that cost.
-    if args.verify_lineage or fork_release_policy.snapshot_marker(repo, target, '.'):
-        lineage = fork_release_policy.verify_checkout(repo, target, snapshot_evidence=snapshot_evidence)
+    if args.verify_lineage or has_marker:
+        lineage = fork_release_policy.verify_checkout(
+            repo, target, snapshot_evidence=snapshot_evidence,
+            verified_commit=target, verified_manifests=raw_manifests, verified_has_marker=has_marker,
+        )
     with tempfile.TemporaryDirectory() as temp:
         artifact = Path(temp) / 'source.zip'
         archive_source(repo, target, artifact)
