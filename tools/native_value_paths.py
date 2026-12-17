@@ -420,8 +420,10 @@ def _safe_receipt(value, plan, policy):
 def _validate_projected_value(value, depth=0):
     if depth > 8:
         raise ValueError('Projected value exceeds the nesting bound.')
-    if value is None or type(value) in (bool, int, float):
-        if isinstance(value, float) and not (value == value and abs(value) < MAX_ABS_FLOAT):
+    if value is None or type(value) is bool:
+        return
+    if type(value) in (int, float):
+        if not (value == value and abs(value) < MAX_ABS_FLOAT):
             raise ValueError('Projected numbers must be finite and bounded.')
         return
     if isinstance(value, str):
