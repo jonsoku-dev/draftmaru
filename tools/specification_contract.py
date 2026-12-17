@@ -85,38 +85,64 @@ def connected_board_reference(nodes, parents, target_id, specification, *, page_
     return found[0] if len(found) == 1 else None
 
 
-def _trace(graph, node, screen_id, by_id):
-    relationships = []
+def _trace_index(graph, by_id):
+    reqs_by_screen = {}
+    acc_by_req = {}
+    tests_by_acc = {}
+    for edge in graph.get('edges', []):
+        if not isinstance(edge, dict):
+            continue
+        rel = edge.get('type')
+        source = edge.get('from')
+        target = edge.get('to')
+        if rel == 'appears on' and by_id.get(source, {}).get('type') == 'requirement':
+            reqs_by_screen.setdefault(target, set()).add(source)
+        elif rel == 'accepted by' and by_id.get(target, {}).get('type') == 'acceptance':
+            acc_by_req.setdefault(source, set()).add(target)
+        elif rel == 'checked by' and by_id.get(target, {}).get('type') == 'test':
+            tests_by_acc.setdefault(source, set()).add(target)
+    return reqs_by_screen, acc_by_req, tests_by_acc
 
-    def links(source, relation, target_type):
-        found = []
-        for edge in graph.get('edges', []):
-            if (isinstance(edge, dict) and edge.get('from') == source and edge.get('type') == relation
-                    and by_id.get(edge.get('to'), {}).get('type') == target_type):
-                link = {key: edge[key] for key in ('from', 'to', 'type')}
-                if link not in relationships:
-                    relationships.append(link)
-                found.append(edge['to'])
-        return sorted(set(found))
 
-    requirements = sorted({edge['from'] for edge in graph.get('edges', [])
-                           if isinstance(edge, dict) and edge.get('to') == screen_id
-                           and edge.get('type') == 'appears on'
-                           and by_id.get(edge.get('from'), {}).get('type') == 'requirement'})
-    acceptance, tests = set(), set()
+def _screen_trace(screen_id, by_id, index):
+    reqs_by_screen, acc_by_req, tests_by_acc = index
+    requirements = sorted(reqs_by_screen.get(screen_id, ()))
+    screen_is_screen = by_id.get(screen_id, {}).get('type') == 'screen'
+    acceptance, tests, rel_set = set(), set(), set()
     covered = bool(requirements)
     for requirement in requirements:
-        links(requirement, 'appears on', 'screen')
-        # Only this screen's relationship belongs to this target's trace.
-        relationships[:] = [edge for edge in relationships
-                            if edge['type'] != 'appears on' or edge['to'] == screen_id]
-        criteria = links(requirement, 'accepted by', 'acceptance')
+        if screen_is_screen:
+            rel_set.add((requirement, 'appears on', screen_id))
+        criteria = sorted(acc_by_req.get(requirement, ()))
         covered &= bool(criteria)
         acceptance.update(criteria)
         for criterion in criteria:
-            checks = links(criterion, 'checked by', 'test')
+            rel_set.add((requirement, 'accepted by', criterion))
+            checks = sorted(tests_by_acc.get(criterion, ()))
             covered &= bool(checks)
             tests.update(checks)
+            for check_id in checks:
+                rel_set.add((criterion, 'checked by', check_id))
+
+    def references(identities):
+        return [{key: copy.deepcopy(by_id[identity][key]) for key in
+                 ('id', 'type', 'title', 'status', 'source') if key in by_id[identity]}
+                for identity in sorted(identities)]
+
+    relationships = [{'from': src, 'to': dst, 'type': rel} for src, rel, dst in sorted(rel_set)]
+    status = 'complete' if covered else 'partial' if requirements else 'unverified'
+    return status, references(requirements), references(acceptance), references(tests), relationships
+
+
+def _trace(graph, node, screen_id, by_id, *, index=None, screen_cache=None):
+    if index is None:
+        index = _trace_index(graph, by_id)
+    cached = screen_cache.get(screen_id) if screen_cache is not None else None
+    if cached is None:
+        cached = _screen_trace(screen_id, by_id, index)
+        if screen_cache is not None:
+            screen_cache[screen_id] = cached
+    status, req_refs, acc_refs, test_refs, relationships = cached
     authority = {}
     if 'source' in node:
         authority['node_source'] = copy.deepcopy(node['source'])
@@ -125,15 +151,10 @@ def _trace(graph, node, screen_id, by_id):
     if 'annotation_authority' in graph:
         authority['graph_annotation_authority'] = copy.deepcopy(graph['annotation_authority'])
 
-    def references(identities):
-        return [{key: copy.deepcopy(by_id[identity][key]) for key in
-                 ('id', 'type', 'title', 'status', 'source') if key in by_id[identity]}
-                for identity in sorted(identities)]
-
-    return {'status': 'complete' if covered else 'partial' if requirements else 'unverified',
-            'requirements': references(requirements), 'acceptance': references(acceptance),
-            'tests': references(tests),
-            'relationships': sorted(relationships, key=lambda edge: (edge['from'], edge['type'], edge['to'])),
+    return {'status': status,
+            'requirements': copy.deepcopy(req_refs), 'acceptance': copy.deepcopy(acc_refs),
+            'tests': copy.deepcopy(test_refs),
+            'relationships': copy.deepcopy(relationships),
             'source_authority': authority,
             'authority_basis': 'canonical-graph-relationships; external references not read'}
 
@@ -149,6 +170,8 @@ def derive_specifications(graph, *, source_graph_sha256=None):
     if locale not in SECTION_TITLES:
         raise ValueError('specification_locale must be ko, en or ja')
     by_id = {node['id']: node for node in graph['nodes']}
+    index = _trace_index(graph, by_id)
+    screen_cache = {}
     specifications = []
     for note in notes:
         node = by_id[note.get('action', note['id'])]
@@ -166,7 +189,7 @@ def derive_specifications(graph, *, source_graph_sha256=None):
                 'annotation_text': annotation_text, 'sections': sections,
                 'source_graph_sha256': source_hash, 'source_graph_encoding': encoding,
                 'display_text': display_text,
-                'trace': _trace(graph, node, note['screen_id'], by_id)}
+                'trace': _trace(graph, node, note['screen_id'], by_id, index=index, screen_cache=screen_cache)}
         spec['meaning_sha256'] = _meaning_hash(spec)
         specifications.append(spec)
     return specifications
