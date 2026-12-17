@@ -39,6 +39,7 @@ MAX_URL_CHARS = 512
 MAX_TEXT_INPUT_CHARS = 256
 MAX_LAUNCH_ITEMS = 32
 MAX_LAUNCH_STR_CHARS = 256
+ANDROID_CAPTURE_WORKERS = 2
 ALLOWED_ACTIONS = ('launch', 'open_url', 'tap', 'input_text', 'back', 'wait')
 
 SPEC_ID_RE = re.compile(r'[a-z][a-z0-9-]{0,49}')
@@ -220,7 +221,8 @@ def _validate_ios_app(app: dict, base_dir: Path) -> dict:
     xctest = None
     if 'xctest' in app and app['xctest'] is not None:
         xc = app['xctest']
-        if not isinstance(xc, dict) or not xc.keys() <= {'project', 'scheme', 'only_testing'}:
+        allowed_xc = {'project', 'scheme', 'only_testing', 'derived_data', 'test_without_building'}
+        if not isinstance(xc, dict) or not xc.keys() <= allowed_xc:
             raise ValueError('Invalid app.xctest configuration')
         project = _resolve_local_path(xc.get('project'), base_dir, want_dir=True, suffix='.xcodeproj')
         pbx = project / 'project.pbxproj'
@@ -230,7 +232,32 @@ def _validate_ios_app(app: dict, base_dir: Path) -> dict:
         only_testing = None
         if 'only_testing' in xc and xc['only_testing'] is not None:
             only_testing = _require_str(xc['only_testing'], ONLY_TESTING_RE, 'xctest.only_testing', max_len=160)
-        xctest = {'project': str(project), 'scheme': scheme, 'only_testing': only_testing}
+        derived_data = None
+        if 'derived_data' in xc and xc['derived_data'] is not None:
+            raw_dd = xc['derived_data']
+            if not isinstance(raw_dd, str) or not raw_dd or '\x00' in raw_dd:
+                raise ValueError('Invalid xctest.derived_data path')
+            dd_path = Path(raw_dd)
+            joined_dd = dd_path if dd_path.is_absolute() else (base_dir / dd_path)
+            _reject_symlinks(joined_dd, 'Symlink derived_data path is not allowed')
+            if joined_dd.exists() and not joined_dd.is_dir():
+                raise ValueError('xctest.derived_data must be a directory')
+            derived_data = str(joined_dd.parent.resolve() / joined_dd.name)
+        test_without_building = xc.get('test_without_building', False)
+        if type(test_without_building) is not bool:
+            raise ValueError('xctest.test_without_building must be boolean')
+        if test_without_building:
+            if derived_data is None:
+                raise ValueError('xctest.test_without_building requires xctest.derived_data')
+            if not Path(derived_data).is_dir():
+                raise ValueError('xctest.test_without_building requires an existing xctest.derived_data directory')
+        xctest = {
+            'project': str(project),
+            'scheme': scheme,
+            'only_testing': only_testing,
+            'derived_data': derived_data,
+            'test_without_building': test_without_building,
+        }
     return {
         'bundle_id': bundle_id,
         'app_path': str(app_path) if app_path is not None else None,
@@ -468,39 +495,44 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
         prev_font_scale = raw_scale if re.fullmatch(r'\d+(?:\.\d+)?', raw_scale) else '1.0'
         _adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3', readiness=readiness)
 
+    from concurrent.futures import ThreadPoolExecutor
+
     current_nodes: list[dict] = []
     try:
-        for index, step in enumerate(spec['steps']):
-            action = step['action']
-            if action == 'launch':
-                _adb('shell', 'am', 'force-stop', package, readiness=readiness)
-                _adb('shell', 'am', 'start', '-W', '-n', f'{package}/{activity}', readiness=readiness)
-            elif action == 'open_url':
-                _adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW',
-                     '-d', shlex.quote(step['url']), package, readiness=readiness)
-            elif action == 'tap':
-                if 'target' in step:
-                    node = native_app_tree.find_target_node(current_nodes, step['target'])
-                    l, t, r, b = node['bounds']
-                    x, y = int((l + r) // 2), int((t + b) // 2)
-                else:
-                    x, y = step['coords']
-                _adb('shell', 'input', 'tap', str(x), str(y), readiness=readiness)
-            elif action == 'input_text':
-                if 'target' in step:
-                    node = native_app_tree.find_target_node(current_nodes, step['target'])
-                    l, t, r, b = node['bounds']
-                    _adb('shell', 'input', 'tap', str(int((l + r) // 2)), str(int((t + b) // 2)), readiness=readiness)
-                encoded = shlex.quote(step['text'].replace(' ', '%s'))
-                _adb('shell', 'input', 'text', encoded, readiness=readiness)
-            elif action == 'back':
-                _adb('shell', 'input', 'keyevent', 'KEYCODE_BACK', readiness=readiness)
-            if step['wait_sec'] > 0:
-                time.sleep(step['wait_sec'])
-            xml_raw = _adb('exec-out', 'uiautomator', 'dump', '/dev/tty', readiness=readiness)
-            current_nodes = native_app_tree.parse_android_hierarchy(xml_raw, package)
-            png = _adb('exec-out', 'screencap', '-p', readiness=readiness)
-            capture(index, current_nodes, png, {'mode': 'uiautomator', 'action': action})
+        with ThreadPoolExecutor(max_workers=ANDROID_CAPTURE_WORKERS) as pool:
+            for index, step in enumerate(spec['steps']):
+                action = step['action']
+                if action == 'launch':
+                    _adb('shell', 'am', 'force-stop', package, readiness=readiness)
+                    _adb('shell', 'am', 'start', '-W', '-n', f'{package}/{activity}', readiness=readiness)
+                elif action == 'open_url':
+                    _adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW',
+                         '-d', shlex.quote(step['url']), package, readiness=readiness)
+                elif action == 'tap':
+                    if 'target' in step:
+                        node = native_app_tree.find_target_node(current_nodes, step['target'])
+                        l, t, r, b = node['bounds']
+                        x, y = int((l + r) // 2), int((t + b) // 2)
+                    else:
+                        x, y = step['coords']
+                    _adb('shell', 'input', 'tap', str(x), str(y), readiness=readiness)
+                elif action == 'input_text':
+                    if 'target' in step:
+                        node = native_app_tree.find_target_node(current_nodes, step['target'])
+                        l, t, r, b = node['bounds']
+                        _adb('shell', 'input', 'tap', str(int((l + r) // 2)), str(int((t + b) // 2)), readiness=readiness)
+                    encoded = shlex.quote(step['text'].replace(' ', '%s'))
+                    _adb('shell', 'input', 'text', encoded, readiness=readiness)
+                elif action == 'back':
+                    _adb('shell', 'input', 'keyevent', 'KEYCODE_BACK', readiness=readiness)
+                if step['wait_sec'] > 0:
+                    time.sleep(step['wait_sec'])
+                xml_future = pool.submit(_adb, 'exec-out', 'uiautomator', 'dump', '/dev/tty', readiness=readiness)
+                png_future = pool.submit(_adb, 'exec-out', 'screencap', '-p', readiness=readiness)
+                xml_raw = xml_future.result()
+                png = png_future.result()
+                current_nodes = native_app_tree.parse_android_hierarchy(xml_raw, package)
+                capture(index, current_nodes, png, {'mode': 'uiautomator', 'action': action})
     finally:
         if large and prev_font_scale is not None:
             _adb('shell', 'settings', 'put', 'system', 'font_scale', prev_font_scale, readiness=readiness)
@@ -525,18 +557,28 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
     try:
         if app['xctest']:
             xc = app['xctest']
+            action_arg = 'test-without-building' if xc.get('test_without_building') else 'test'
             with tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 bundle = root / 'run.xcresult'
                 attachments = root / 'attachments'
+                if xc.get('derived_data'):
+                    dd_dir = Path(xc['derived_data'])
+                    _reject_symlinks(dd_dir, 'Symlink derived_data path is not allowed')
+                    if not xc.get('test_without_building'):
+                        private_io.ensure_private_parent(dd_dir)
+                        dd_dir.mkdir(mode=private_io.PRIVATE_DIR_MODE, exist_ok=True)
+                    derived_path = str(dd_dir)
+                else:
+                    derived_path = str(root / 'Build')
                 cmd = [
-                    'xcodebuild', 'test',
+                    'xcodebuild', action_arg,
                     '-project', xc['project'],
                     '-scheme', xc['scheme'],
                     '-jobs', '2',
                     '-destination', 'platform=iOS Simulator,id=' + udid,
                     '-parallel-testing-enabled', 'NO',
-                    '-derivedDataPath', str(root / 'Build'),
+                    '-derivedDataPath', derived_path,
                     '-resultBundlePath', str(bundle),
                 ]
                 if xc.get('only_testing'):
@@ -631,7 +673,13 @@ def _format_app_label(request: dict) -> str:
     return f"{env.get('bundle_id', '')} [{env.get('mode', 'direct')}]"
 
 
-def render_report(record: dict, result_dir: Path, out_html: Path) -> None:
+def render_report(
+    record: dict,
+    result_dir: Path,
+    out_html: Path,
+    *,
+    png_cache: dict[str, bytes] | None = None,
+) -> None:
     """Render an offline CSP-protected HTML verification report with inline step screenshots."""
     raw_out = Path(out_html).expanduser().absolute()
     _reject_symlinks(raw_out, 'Refusing symlink report destination')
@@ -656,11 +704,15 @@ def render_report(record: dict, result_dir: Path, out_html: Path) -> None:
             if row['tree_status'] == 'unobserved'
             else f'<span class="badge ok">트리 관찰({row["node_count"]}개 노드)</span>'
         )
-        img_path = Path(result_dir) / row['screenshot']
-        _reject_symlinks(img_path)
-        png_bytes = img_path.read_bytes()
-        if sha(png_bytes) != row['sha256']:
-            raise ValueError('Screenshot checksum changed while rendering report')
+        cached = png_cache.get(row['screenshot']) if png_cache is not None else None
+        if isinstance(cached, (bytes, bytearray)):
+            png_bytes = bytes(cached)
+        else:
+            img_path = Path(result_dir) / row['screenshot']
+            _reject_symlinks(img_path)
+            png_bytes = img_path.read_bytes()
+            if sha(png_bytes) != row['sha256']:
+                raise ValueError('Screenshot checksum changed while rendering report')
         failures_html = ', '.join(escape(item, quote=True) for item in row['failures']) or '없음'
         issues_html = ''.join(
             f'<li><code>{escape(str(issue.get("code", "")), quote=True)}</code>'
@@ -756,6 +808,8 @@ def run_spec(
         'failure': None,
     }
 
+    captured_pngs: dict[str, bytes] = {}
+
     def capture(step_index: int, nodes: list[dict] | None, png: bytes, meta: dict) -> None:
         if step_index != len(report['steps']) or step_index >= len(spec['steps']):
             raise ValueError('Unexpected step capture sequence')
@@ -764,6 +818,7 @@ def run_spec(
         evaluation = native_app_tree.evaluate_step(nodes, (width, height), step)
         filename = f'{step_index:02}.png'
         private_io.atomic_write(out_dir / filename, png, create_parent=False)
+        captured_pngs[filename] = bytes(png)
         report['steps'].append({
             'index': step_index,
             'name': step['name'],
@@ -794,7 +849,7 @@ def run_spec(
             raise ValueError('Stale app spec, build, or device state')
         report['status'] = 'failed' if any(row['failures'] for row in report['steps']) else 'passed'
         report['ended'] = time.time()
-        render_report(report, out_dir, out_dir / 'report.html')
+        render_report(report, out_dir, out_dir / 'report.html', png_cache=captured_pngs)
     except Exception as exc:
         report['failure'] = type(exc).__name__
         raise
@@ -814,7 +869,12 @@ def run_spec(
     }
 
 
-def verify_report(result_path: Path, spec_path: Path | None = None) -> dict:
+def verify_report(
+    result_path: Path,
+    spec_path: Path | None = None,
+    *,
+    png_out: dict[str, bytes] | None = None,
+) -> dict:
     """Independently re-verify a recorded ``result.json``, PNG screenshots, and tree evaluations."""
     path = _resolve_local_path(str(result_path), Path.cwd())
     record = read_json(path)
@@ -867,6 +927,8 @@ def verify_report(result_path: Path, spec_path: Path | None = None) -> dict:
         width, height = native_app_tree.validate_png(png)
         if row.get('screen') != [width, height]:
             raise ValueError('Screen dimension mismatch: ' + row['screenshot'])
+        if png_out is not None:
+            png_out[row['screenshot']] = png
         nodes = row.get('nodes')
         if row.get('tree_status') == 'observed':
             if not isinstance(nodes, list):
@@ -1001,8 +1063,9 @@ def main(argv: list[str] | None = None) -> int:
                 'steps': len(record['steps']),
             }, ensure_ascii=False))
             return 0
-        record = verify_report(args.result, args.spec)
-        render_report(record, args.result.parent, args.out)
+        verified_pngs: dict[str, bytes] = {}
+        record = verify_report(args.result, args.spec, png_out=verified_pngs)
+        render_report(record, args.result.parent, args.out, png_cache=verified_pngs)
         print(json.dumps({'status': 'rendered', 'out': str(args.out)}, ensure_ascii=False))
         return 0
     except (ImportError, OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.SubprocessError) as exc:
