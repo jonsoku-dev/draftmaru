@@ -4,6 +4,17 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.1으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.2 · 2026-12-18
+
+테스트 샤딩·병렬 워커 스케줄링과 범용 네이티브 앱 검수(`native-app-verify`)의 실행 속도를 높이고, Xcode 첨부 파일 매칭과 CI 회귀를 고쳤으며, 동봉 스킬 지침을 간결하게 정리했습니다. 기존 제품 기능, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 스킬 · 문서 · CI · 테스트
+- 변경:
+  - 테스트 샤딩·병렬 실행(`tools/test_shards.py`, `tests/test_test_shards.py`): `HEAVY_TEST_FILES`를 실측 실행 시간 순으로 갱신하고 신규 대형 불변조건·검증 테스트 8개(`test_invariants_durable_state.py`, `test_invariants_release_guard.py`, `test_invariants_planners.py`, `test_invariants_graph_core.py`, `test_affected_tests.py`, `test_alignment_audit.py`, `test_design_review.py`, `test_figma_live_preview.py`)를 포함했습니다. `select_shard_files()`가 대형 파일을 스네이크 순으로 샤드 간 균등 배분해(입력 순서·파일 수 편차 ≤1 유지) CI 4샤드 쏠림을 없애고, `plan_worker_batches()`가 일반 테스트를 접두사 뭉침 없이 스트라이드 인터리빙(`batch_size=5`)으로 배분해 동일 기기 `--workers auto` 전체 스위트 실행 시간을 140.72초에서 72.28초로(1.95배) 단축했습니다. `test_test_shards.py`의 하위 패키지 발견 테스트에는 `sys.path`·`sys.modules` 원복을 추가했습니다.
+  - 범용 네이티브 앱 검수 성능 및 수정(`tools/native_app_tree.py`, `tools/native_app_verify.py`, `tools/platform_setup.py`, `tools/graph_sync.py`, `tests/test_native_app_verify.py`, `tests/test_platform_setup.py`, `tests/test_interactive_capture_release.py`): 뷰 트리 분석 병목을 줄이고 보고서 쓰기를 지연하며, 플랫폼 프로브·캡처 병렬화와 빌드 캐시를 적용했습니다. Xcode `xcresult` 첨부 이름 정규식(`IOS_XCRESULT_RE`)의 경계 매칭을 보강하고 `graph_sync.normalize()`의 누락된 `variables` 키 처리와 CI 회귀를 수정했습니다.
+  - 스킬·에이전트 지침(`AGENTS.md`, `skills/draftmaru/SKILL.md`, `skills/figma-plugin-setup/SKILL.md`, `skills/graph-ssot/SKILL.md`): 중복 서술을 줄이고 핵심 규칙 중심으로 지침을 간결하게 정리했습니다.
+- 직접 패치했다면 확인할 점: `tools/test_shards.py`, `tools/native_app_tree.py`, `tools/native_app_verify.py`, `tools/platform_setup.py`, `tools/graph_sync.py` 또는 `skills/*/SKILL.md`를 직접 수정했다면 충돌을 확인하세요. 설정 파일 형식과 외부 CLI 계약 호환성은 유지됩니다.
+
 ## 1.16.1 · 2026-12-17
 
 불변조건 검사에서 발견한 반례 46건(`@unittest.expectedFailure` 전체)을 제품 코드와 테스트 실행기에서 해결해 모두 상시 통과 회귀 테스트로 전환했습니다.

@@ -2,11 +2,11 @@
 
 > Draftmaru를 설치하고 등록된 Design 파일에서 선택한 레이어를 실제로 읽습니다.
 
-첫 연결에서는 연습용 Design 파일에서 레이어 하나의 위치와 크기를 읽습니다. 같은 컴퓨터에서 Codex와 Figma Desktop을 실행하고 편집할 수 있는 Figma Design 파일을 준비하세요. 아래 등록 작업공간 CLI는 macOS와 Linux의 POSIX 파일 보호를 사용합니다. Windows에서는 [설치 환경 안내](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.1/docs/guide.md#environment)에서 지원되는 경로를 확인하세요.
+첫 연결에서는 연습용 Design 파일에서 레이어 하나의 위치와 크기를 읽습니다. 같은 컴퓨터에서 Codex와 Figma Desktop을 실행하고 편집할 수 있는 Figma Design 파일을 준비하세요. 아래 등록 작업공간 CLI는 macOS와 Linux의 POSIX 파일 보호를 사용합니다. Windows에서는 [설치 환경 안내](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.2/docs/guide.md#environment)에서 지원되는 경로를 확인하세요.
 
 ## Codex에 설치 맡기기
 
-조직에서 지정한 마켓플레이스를 사용합니다. 조직 릴리스는 정본 Draftmaru의 최신 공개 안정 버전과 같아야 합니다. Git 계보 또는 [키 없는 스냅샷](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.1/CONTRIBUTING.md#keyless-snapshot-distribution)으로 배포를 검증합니다. 배포가 뒤처졌거나 검증이 실패하면 조직 관리자에게 갱신을 요청하세요. 공식 마켓플레이스를 쓰는 경우 이 문서의 버전은 `v1.13.0`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/draftmaru/releases) Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
+조직에서 지정한 마켓플레이스를 사용합니다. 조직 릴리스는 정본 Draftmaru의 최신 공개 안정 버전과 같아야 합니다. Git 계보 또는 [키 없는 스냅샷](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.2/CONTRIBUTING.md#keyless-snapshot-distribution)으로 배포를 검증합니다. 배포가 뒤처졌거나 검증이 실패하면 조직 관리자에게 갱신을 요청하세요. 공식 마켓플레이스를 쓰는 경우 이 문서의 버전은 `v1.13.0`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/draftmaru/releases) Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
 
 > 이 호스트에 등록된 조직 지정 Draftmaru 마켓플레이스를 확인하고 최신 안정 릴리스를 설치해 줘. 실제 설치 경로와 기존 작업공간을 확인하고, Figma에서 내가 할 등록·실행 단계를 알려 줘.
 
