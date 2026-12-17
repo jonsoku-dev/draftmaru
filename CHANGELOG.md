@@ -4,6 +4,17 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.5로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.6 · 2026-12-18
+
+오프라인 토큰 동기화(`tools/sync_figma_tokens.py`), 디자인 의존성 그래프(`tools/design_graph.py`), 휴대용 그래프 검증(`skills/draftmaru/scripts/graph.py`)의 중복 컴파일·중복 파일 읽기·이차(`O(E²)`) 순회를 제거해 실행 속도를 높였습니다. 검증 규칙, 출력 형식, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 스킬 · 도구 · 테스트
+- 변경:
+  - 휴대용 그래프 검증(`skills/draftmaru/scripts/graph.py`, `tests/test_graph.py`): `_has_unpaired_surrogate()`에 `str.isascii()`와 컴파일된 정규식(`_SURROGATE_RE`) 빠른 경로를 추가해 서로게이트가 없는 일반 문자열에서 문자별 `ord()` 루프를 건너뛰도록 개선했습니다(서로게이트가 포함된 문자열은 기존 페어 검사 규칙 그대로 유지). 동일 기기 기준 `validate_graph(specs/codex-relay/graph.json)` 500회 실행이 0.422초에서 0.105초로(4.02배) 단축되었으며, ASCII·한글·이모지·정상 서로게이트 쌍·단독/역순 서로게이트 회귀 테스트를 추가했습니다.
+  - 디자인 의존성 그래프(`tools/design_graph.py`, `tests/test_design_graph.py`): `_read_json_and_sha()`로 JSON 디코딩과 SHA-256 계산을 파일당 1회 읽기로 통합하고, `augment()`·`_build()`·`audit()`가 이미 컴파일된 디자인(`compiled`)과 검증된 입력 해시(`graph_sha`, `design_sha`)를 재사용할 수 있도록 선택 키워드 인자를 추가했습니다(직접 호출 시 디스크 변경 검증 유지). `_build()`의 간선 중복 검사를 집합(`seen_depends_on`) 기반 `O(1)`로, `audit()`의 `duplicate_design_edges` 계산을 단일 패스 `O(E)`로 바꾸고 경로 접두사(`prefix`)와 노드 ID 재계산을 줄였습니다. 디스크 드리프트 거부·중복 간선 탐지·단일 컴파일 회귀 테스트를 추가했습니다.
+  - 오프라인 토큰 동기화(`tools/sync_figma_tokens.py`, `tests/test_sync_figma_tokens.py`): `sync_tokens()`가 변경 없는 동기화에서 `copy.deepcopy(design)`과 `compile_design(revised)`를 생략하고 `impact_report()`·`design_graph.augment()`에 컴파일 결과와 입력 해시를 전달하며, `check_prior()`가 해시 검증 시 읽은 바이트에서 `design.json`·`resolved.json`을 바로 파싱하고 동일 디자인 핑거프린트에서 중복 컴파일을 건너뛰도록 개선했습니다. 동일 기기 150회(`변경 50 + 무변경 50 + 체인 50`) 기준 `compile_design()` 호출이 650회에서 198회로(3.28배 감소), 파일 열기가 3,150회에서 2,450회로(700회 감소), 실행 시간이 0.400초에서 0.322초로(1.24배) 줄었고, `SyncFigmaTokensInvariants`가 5.795초(중앙값 5.851초)에서 5.308초(중앙값 5.523초)로 단축되었습니다. 무변경·변경·체인 경로의 컴파일 횟수 회귀 테스트를 추가했습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.5 · 2026-12-18
 
 포크 계보·키 없는 스냅샷 검증(`tools/fork_release_policy.py`)의 검증기 모듈 재로딩과 불필요한 임시 저장소 초기화를 줄이고, 스냅샷·분리 카탈로그·포크 계보 테스트 스위트의 픽스처 재사용과 경량 CLI 전송 래퍼를 적용해 실행 속도를 높였습니다. 검증 규칙, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
