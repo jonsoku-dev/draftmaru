@@ -4,6 +4,19 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.1 · 2026-12-17
+
+불변조건 검사에서 발견한 반례 46건(`@unittest.expectedFailure` 전체)을 제품 코드와 테스트 실행기에서 해결해 모두 상시 통과 회귀 테스트로 전환했습니다.
+
+- 영향 영역: 디자인 그래프 · 계획 검증 · 영속 상태 · 시작 점검 · 유출 검사 · 릴리스 패키징 · CI
+- 변경:
+  - 디자인 그래프(`tools/graph_design_system.py`, `tools/graph_sync.py`): 반복문 기반 별칭 해소로 깊은 체인·순환의 `RecursionError`를 없애고, `status --readback`과 `update_graph_values`가 `same_value`(float32·COLOR 알파 생략) 기준으로 비교하도록 통일했습니다. `fontFamily`의 짝이 맞지 않는 `(`/`)`/`[`/`]` 거부, `WEB` 모듈 내 `__proto__` 키의 `JSON.parse(...)` 안전 출력, UTF-16 단위 길이 일치(`_utf16_len`), 초대형 정수(`OverflowError`) 및 손상된 readback(`boundVariables: null` 등)의 `ValueError` 차단을 적용했습니다.
+  - 계획 검증(`tools/sync_figma_tokens.py`, `tools/native_edit.py`, `tools/starter_cta.py`, `tools/family_provision.py`, `tools/native_value_paths.py`): `sync_tokens`에 float32 왕복 비교(`_float32`)를 추가하고, `native_edit`에서 JS 안전 정수 범위(`±(2^53 - 1)`)와 `fontFamily` 양끝 `U+FEFF`·`OverflowError`/`RecursionError` blocked 보고를 맞췄습니다. `starter_cta` 계획을 피닝된 원본으로부터 재계산 검증(`validate_provision`)하고 `provision` 상한(`2_000_000`바이트)으로 통일했으며, `native_value_paths`의 크기 제한을 정수에도 동일 적용했습니다.
+  - 영속 상태(`tools/private_io.py`, `tools/conditional_publish.py`, `tools/change_journal.py`, `tools/figma_sync_session.py`, `tools/workspace_registry.py`, `tools/snapshot_provenance.py`, `tools/asset_exchange_io.py`): `atomic_write_dir_fd(..., exclusive=True)`가 임시 파일 스테이징 후 `os.link`로 승격하도록 고쳐 쓰기 실패 시 빈/잘린 최종 파일을 남기지 않으며, `conditional_publish.publish`가 `RENAME_SWAP` 사후 검증을 스테이징 정리 직후로 옮겨 macOS APFS 네임캐시 레이스를 해소했습니다. `change_journal`이 디스크 무변경 원칙을 지키면서 메모리 내 최근 활동 시각으로 유휴 하트비트 스트림/소스 축출을 방지하고, `SyncSession._recover`가 파일 교체 사이 크래시 후 검증된 롤포워드를 지원하며, `discover_workspaces`는 심볼릭 링크로 통합된 동일 실제 디렉터리를 중복 제거하고, `snapshot_provenance`는 빈 패키지 하위 디렉터리를 거부하고, `jpeg_size`는 중복 `SOF`·초과 `DHT`/`DQT` 테이블을 차단합니다.
+  - 시작·유출·배포·샤드(`tools/fork_release_policy.py`, `tools/plugin_startup.py`, `tools/publish_guard.py`, `tools/test_shards.py`, `tools/release_archive.py`, `tools/delivery_config.py`): 태그 파서가 `git` 출력 끝 `\r\n`만 제거(`.rstrip('\r\n')`)하고 ASCII 숫자·`\t`·`\n` 분리만 허용하며, `plugin_startup`은 상위 새 릴리스 태그 확인 뒤 fetch 실패, 잘못된 `--authority`, 원본 조회 불가 스냅샷 마커의 바이트 불일치를 모두 차단하고 로컬 클론 자체 변경은 `GOVERNANCE.md` 표에 따라 `ready-unverified-source`(`local-changes`)로 일관 처리합니다. `publish_guard`는 초반 NUL 건너뛰기 제거·OpenPGP 블록·JSON 이스케이프 Windows 경로·비ASCII 홈 폴더명·`-` 끝 Google 키·파일명 토큰·허용 줄 1회성 소진·커밋 메시지·타입 변경(`T`)·서브모듈(`160000`) 건너뛰기를 지원하고, `test_shards`는 점 표기 모듈명으로 파일을 직접 로드해 하위 패키지 중복 로드를 막으며, `release_archive`는 Git 트리의 raw 블롭으로 직접 ZIP을 생성해 `autocrlf`·로컬 attributes 영향을 없애고 안정 3자리 버전만 허용하며, `delivery_config`는 렌더링된 워크플로의 모든 `uses:` 40자 SHA 피닝을 검증합니다.
+  - CI 커버리지(`tests/test_panel_view_registry.py`, `tests/finalize_selective_sync.py`, `tests/test_asset_exchange.py`, `tests/test_relay_publication.py`, `tests/test_invariants_ci_coverage.py`): 누락되어 있던 `test_panel_view_registry.mjs`, `finalize_selective_sync.py`, `asset_exchange_subset_oracle.py`, `relay_result_detail_oracle.mjs`를 CI 수집 스위트에 연결했습니다.
+- 직접 패치했다면 확인할 점: `tools/graph_design_system.py`, `tools/graph_sync.py`, `tools/native_edit.py`, `tools/starter_cta.py`, `tools/conditional_publish.py`, `tools/plugin_startup.py`, `tools/publish_guard.py`, `tools/release_archive.py`를 직접 수정했다면 충돌을 확인하세요. 설정 파일 형식과 외부 CLI 계약 호환성은 유지됩니다.
+
 ## 1.16.0 · 2026-12-17
 
 전용 iOS Simulator·Android Emulator에서 임의의 사용자 네이티브 앱을 실행·캡처·검증하는 범용 네이티브 앱 검수 도구를 추가하고, macOS CI 캐러셀 픽스처 자동재생 간격을 안정값(`2600ms`)으로 복구했습니다. 기존 예약 샘플 검수와 CLI·설정 계약은 그대로 유지됩니다.
