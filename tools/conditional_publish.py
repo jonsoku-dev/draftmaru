@@ -139,45 +139,43 @@ def publish(parent, name, data, baseline, *, write, limit=None, new_mode=0o644, 
                         os.link(name, name, src_dir_fd=staging, dst_dir_fd=parent, follow_symlinks=False)
                     except FileExistsError:
                         return raced('Target was created by another writer during publication')
-                    return written()
-
-                with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=staging), 'rb') as stream:
-                    os.fchmod(stream.fileno(), stat.S_IMODE(info.st_mode) & 0o777)
-                    prepared = os.fstat(stream.fileno())
-                try:
-                    latest = os.stat(name, dir_fd=parent, follow_symlinks=False)
-                except FileNotFoundError:
-                    return raced('Target was removed during publication')
-                if signature(latest) != signature(info):
-                    return raced('Target changed during publication')
-
-                # After the exchange even an unverified entry belongs to the editor.
-                recovery = f'{temporary}/{name}'
-                keep = True
-                try:
-                    exchange_files(staging, parent, name)
-                except OSError as error:
+                else:
+                    with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=staging), 'rb') as stream:
+                        os.fchmod(stream.fileno(), stat.S_IMODE(info.st_mode) & 0o777)
+                        prepared = os.fstat(stream.fileno())
                     try:
-                        staged = os.stat(name, dir_fd=staging, follow_symlinks=False)
-                    except OSError:
-                        raise PublishConflict(recovery) from error
-                    if signature(staged) != signature(prepared):
-                        raise PublishConflict(recovery) from error
-                    keep = False
-                    if isinstance(error, FileNotFoundError):
+                        latest = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                    except FileNotFoundError:
                         return raced('Target was removed during publication')
-                    raise
+                    if signature(latest) != signature(info):
+                        return raced('Target changed during publication')
 
-                try:
-                    displaced, moved = read_file(staging, name, limit)
-                except (OSError, ValueError) as error:
-                    raise PublishConflict(recovery) from error
-                # Exchange can change ctime even if the inode and bytes match.
-                if displaced != before or signature(moved)[:-1] != signature(info)[:-1]:
-                    raise PublishConflict(recovery)
-                # shortcut: atomic saves are covered, later writes through old descriptors need retained backups.
-                keep = False
-                return written()
+                    # After the exchange even an unverified entry belongs to the editor.
+                    recovery = f'{temporary}/{name}'
+                    keep = True
+                    try:
+                        exchange_files(staging, parent, name)
+                    except OSError as error:
+                        try:
+                            staged = os.stat(name, dir_fd=staging, follow_symlinks=False)
+                        except OSError:
+                            raise PublishConflict(recovery) from error
+                        if signature(staged) != signature(prepared):
+                            raise PublishConflict(recovery) from error
+                        keep = False
+                        if isinstance(error, FileNotFoundError):
+                            return raced('Target was removed during publication')
+                        raise
+
+                    try:
+                        displaced, moved = read_file(staging, name, limit)
+                    except (OSError, ValueError) as error:
+                        raise PublishConflict(recovery) from error
+                    # Exchange can change ctime even if the inode and bytes match.
+                    if displaced != before or signature(moved)[:-1] != signature(info)[:-1]:
+                        raise PublishConflict(recovery)
+                    # shortcut: atomic saves are covered, later writes through old descriptors need retained backups.
+                    keep = False
             finally:
                 if not keep:
                     try:
@@ -187,3 +185,5 @@ def publish(parent, name, data, baseline, *, write, limit=None, new_mode=0o644, 
     finally:
         if not keep:
             os.rmdir(temporary, dir_fd=parent)
+    # Verify after unlinking the displaced staging entry so macOS APFS purges any stale RENAME_SWAP namecache entry.
+    return written()
