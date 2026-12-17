@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import random
 import struct
 import subprocess
 import sys
@@ -160,6 +161,104 @@ class NativeAppTreeTests(unittest.TestCase):
         self.assertEqual(shot_only['tree_status'], 'unobserved')
         self.assertEqual(shot_only['failures'], [])
         self.assertEqual(shot_only['warnings'], ['tree-unobserved'])
+
+    def test_parse_android_hierarchy_handles_deep_nesting_and_nested_text_leaves(self):
+        depth = 1200
+        parts = ['<hierarchy rotation="0">']
+        for i in range(depth):
+            text = 'Deep leaf' if i == depth - 1 else ''
+            parts.append(f'<node package="com.example.shop" text="{text}" bounds="[0,0][1080,2400]">')
+        parts.extend(['</node>'] * depth)
+        parts.append('</hierarchy>')
+        nodes = native_app_tree.parse_android_hierarchy(''.join(parts).encode('utf-8'), 'com.example.shop')
+        self.assertEqual(len(nodes), depth)
+        self.assertFalse(nodes[0]['is_leaf_text'])
+        self.assertEqual(nodes[1]['parent_bounds'], [0, 0, 1080, 2400])
+        self.assertTrue(nodes[-1]['is_leaf_text'])
+
+        nested_xml = (
+            b'<hierarchy rotation="0">'
+            b'<node package="com.example.shop" text="Outer" bounds="[0,0][1080,2400]">'
+            b'<wrapper><node package="com.example.shop" text="Inner" bounds="[10,10][200,50]" /></wrapper>'
+            b'</node></hierarchy>'
+        )
+        nested = native_app_tree.parse_android_hierarchy(nested_xml, 'com.example.shop')
+        self.assertEqual(len(nested), 2)
+        self.assertFalse(nested[0]['is_leaf_text'])
+        self.assertTrue(nested[1]['is_leaf_text'])
+        self.assertEqual(nested[1]['parent_bounds'], [0, 0, 1080, 2400])
+
+    def test_evaluate_step_sweepline_matches_bruteforce_and_caps_issues(self):
+        rng = random.Random(20261217)
+        parent_a = [0, 0, 500, 1000]
+        parent_b = [50, 50, 450, 950]
+        sample_nodes = []
+        for idx in range(90):
+            x = rng.randint(0, 400)
+            y = rng.randint(0, 900)
+            w = rng.randint(10, 120)
+            h = rng.randint(10, 60)
+            pb = parent_a if idx % 3 else parent_b
+            sample_nodes.append({
+                'index': idx,
+                'id': f'n_{idx}',
+                'text': f'Label {idx}',
+                'label': '',
+                'class_name': 'TextView',
+                'bounds': [x, y, x + w, y + h],
+                'parent_bounds': pb,
+                'clickable': False,
+                'enabled': True,
+                'visible': True,
+                'clipped': False,
+                'truncated': False,
+                'is_leaf_text': True,
+            })
+
+        def brute_overlaps(nodes, tol=2):
+            pairs = []
+            for i, first in enumerate(nodes):
+                ax1, ay1, ax2, ay2 = first['bounds']
+                for second in nodes[i + 1:]:
+                    bx1, by1, bx2, by2 = second['bounds']
+                    if min(ax2, bx2) - max(ax1, bx1) <= tol or min(ay2, by2) - max(ay1, by1) <= tol:
+                        continue
+                    diff_parent = first.get('parent_bounds') != second.get('parent_bounds')
+                    box_a = first['bounds']
+                    box_b = second['bounds']
+                    a_in_b = box_b[0] <= box_a[0] and box_b[1] <= box_a[1] and box_b[2] >= box_a[2] and box_b[3] >= box_a[3]
+                    b_in_a = box_a[0] <= box_b[0] and box_a[1] <= box_b[1] and box_a[2] >= box_b[2] and box_a[3] >= box_b[3]
+                    if (a_in_b or b_in_a) and diff_parent:
+                        continue
+                    pairs.append((first['index'], second['index']))
+            return pairs
+
+        oracle_pairs = brute_overlaps(sample_nodes)
+        self.assertGreater(len(oracle_pairs), 10)
+        self.assertLess(len(oracle_pairs), native_app_tree.MAX_STEP_ISSUES)
+        ev = native_app_tree.evaluate_step(sample_nodes, (600, 1200), {
+            'checks': {'check_offscreen': False, 'check_clipping': False},
+        })
+        got_pairs = [(row['first_index'], row['second_index']) for row in ev['issues'] if row['code'] == 'overlap']
+        self.assertEqual(got_pairs, oracle_pairs)
+
+        non_overlapping = [{
+            'index': i, 'id': f'r_{i}', 'text': f'Row {i}', 'label': '', 'class_name': 'TextView',
+            'bounds': [16, i * 40, 1000, i * 40 + 30], 'parent_bounds': [0, 0, 1080, 160000],
+            'clickable': False, 'enabled': True, 'visible': True, 'clipped': False, 'truncated': False, 'is_leaf_text': True,
+        } for i in range(4000)]
+        clean = native_app_tree.evaluate_step(non_overlapping, (1080, 160000), {})
+        self.assertEqual(clean['failures'], [])
+        self.assertEqual(len(clean['issues']), 0)
+
+        dense_overlap = [{
+            'index': i, 'id': f'd_{i}', 'text': f'Dense {i}', 'label': '', 'class_name': 'TextView',
+            'bounds': [10, 10 + (i % 10), 400, 50 + (i % 10)], 'parent_bounds': [0, 0, 1080, 2400],
+            'clickable': False, 'enabled': True, 'visible': True, 'clipped': False, 'truncated': False, 'is_leaf_text': True,
+        } for i in range(4000)]
+        capped = native_app_tree.evaluate_step(dense_overlap, (1080, 2400), {})
+        self.assertEqual(capped['failures'], ['overlap'])
+        self.assertLessEqual(len(capped['issues']), native_app_tree.MAX_STEP_ISSUES)
 
 
 class NativeAppSpecValidationTests(unittest.TestCase):
@@ -520,6 +619,132 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
             self.assertTrue(any('native_app_verify.py' in step for step in android_route['routes'][0]['next_steps']))
         generic_route = figma_feature.route('네이티브 앱 검수')
         self.assertEqual([r['id'] for r in generic_route['routes']], ['native-app-verify'])
+
+    def test_android_remote_sha256_prefers_on_device_hash_and_falls_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apk = root / 'app.apk'
+            apk_bytes = b'on-device-sha-test-apk'
+            apk.write_bytes(apk_bytes)
+            digest = native_app_verify.sha(apk_bytes)
+            spec_path = self._write_json(root / 'spec.json', {
+                'schema': native_app_verify.SPEC_SCHEMA,
+                'id': 'sha-fast-path',
+                'title': 'APK 해시 단축',
+                'platform': 'android',
+                'app': {'package': 'com.example.shop', 'activity': '.MainActivity', 'apk': 'app.apk', 'install': False},
+                'steps': [{'name': '실행', 'action': 'launch'}],
+            })
+            readiness = {'state': 'ready', 'device': 'Draftmaru-AVD', 'serial': 'emulator-5558',
+                         'port': 5138, 'adb': '/sdk/adb', 'display': 'responsive'}
+            spec = native_app_verify.validate_spec(json.loads(spec_path.read_text(encoding='utf-8')), root)
+
+            seen_fast = []
+
+            def fast_adb(*args, **kwargs):
+                seen_fast.append(args)
+                if args[:3] == ('shell', 'getprop', 'ro.boot.qemu.avd_name'):
+                    return b'Draftmaru-AVD\n'
+                if args[:3] == ('shell', 'getprop', 'ro.build.version.sdk'):
+                    return b'34\n'
+                if args[:3] == ('shell', 'pm', 'path'):
+                    return b'package:/data/app/com.example.shop-1/base.apk\n'
+                if args[:2] == ('shell', 'sha256sum'):
+                    return f'{digest}  /data/app/com.example.shop-1/base.apk\n'.encode()
+                raise AssertionError(f'Unexpected fallback call: {args}')
+
+            with patch.object(native_app_verify, '_adb', side_effect=fast_adb):
+                ident = native_app_verify.inspect_app_identity(spec, readiness)
+            self.assertEqual(ident['build'], digest)
+            self.assertFalse(any(call[:2] == ('exec-out', 'cat') for call in seen_fast))
+
+            seen_fallback = []
+
+            def fallback_adb(*args, **kwargs):
+                seen_fallback.append(args)
+                if args[:2] == ('shell', 'sha256sum'):
+                    raise subprocess.CalledProcessError(1, args)
+                if args[:2] == ('exec-out', 'cat'):
+                    return apk_bytes
+                return b'ok\n'
+
+            with patch.object(native_app_verify, '_adb', side_effect=fallback_adb):
+                self.assertEqual(
+                    native_app_verify._android_remote_sha256('/data/app/com.example.shop-1/base.apk', readiness),
+                    digest,
+                )
+            self.assertTrue(any(call[:2] == ('exec-out', 'cat') for call in seen_fallback))
+
+    def test_ios_identity_reuses_readiness_xcode_and_run_writes_result_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_dir = root / 'DemoApp.app'
+            app_dir.mkdir()
+            (app_dir / 'Info.plist').write_bytes(plistlib.dumps({
+                'CFBundleIdentifier': 'com.example.demo',
+                'CFBundleExecutable': 'DemoApp',
+            }))
+            (app_dir / 'DemoApp').write_bytes(b'macho-bin')
+            spec_path = self._write_json(root / 'ios_spec.json', {
+                'schema': native_app_verify.SPEC_SCHEMA,
+                'id': 'ios-once',
+                'title': 'iOS 1회 기록',
+                'platform': 'ios',
+                'app': {'bundle_id': 'com.example.demo', 'app_path': 'DemoApp.app'},
+                'steps': [
+                    {'name': '시작', 'action': 'launch'},
+                    {'name': '링크', 'action': 'open_url', 'url': 'demoapp://next'},
+                    {'name': '대기', 'action': 'wait'},
+                ],
+            })
+            readiness = {
+                'state': 'ready', 'device': 'SIM-UDID-9', 'runtime': 'iOS-19-2',
+                'display': 'responsive', 'xcode': 'Xcode 18.0\nBuild version 18A1',
+            }
+            png = make_png(390, 844)
+            cmds = []
+
+            def fake_ios_cmd(*argv, timeout=20, env=None, binary=False):
+                cmds.append(argv)
+                if argv[:2] == ('xcodebuild', '-version'):
+                    raise AssertionError('xcodebuild -version should not rerun when readiness includes xcode')
+                if argv[:4] == ('xcrun', 'simctl', 'io', 'SIM-UDID-9') and 'screenshot' in argv:
+                    return reply(png)
+                return reply('')
+
+            write_targets = []
+            orig_write_json = native_app_verify.private_io.atomic_write_json
+
+            def record_write_json(path, data, **kwargs):
+                write_targets.append(Path(path).name)
+                return orig_write_json(path, data, **kwargs)
+
+            with patch.object(platform_setup, 'inspect', return_value=readiness), \
+                    patch.object(platform_setup, 'command', side_effect=fake_ios_cmd), \
+                    patch('platform_target.remember'), \
+                    patch.object(native_app_verify.private_io, 'atomic_write_json', side_effect=record_write_json):
+                _, dry = native_app_verify.run_spec(spec_path)
+                out_dir = root / 'once-out'
+                code, res = native_app_verify.run_spec(spec_path, approve=dry['approve'], out=out_dir)
+            self.assertEqual(code, 0)
+            self.assertEqual(res['steps'], 3)
+            self.assertEqual(write_targets, ['result.json'])
+
+            def failing_ios_cmd(*argv, timeout=20, env=None, binary=False):
+                if argv[:3] == ('xcrun', 'simctl', 'openurl'):
+                    raise subprocess.CalledProcessError(1, argv)
+                return fake_ios_cmd(*argv, timeout=timeout, env=env, binary=binary)
+
+            fail_dir = root / 'fail-once-out'
+            with patch.object(platform_setup, 'inspect', return_value=readiness), \
+                    patch.object(platform_setup, 'command', side_effect=failing_ios_cmd), \
+                    patch('platform_target.remember'):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    native_app_verify.run_spec(spec_path, approve=dry['approve'], out=fail_dir)
+            partial = json.loads((fail_dir / 'result.json').read_text(encoding='utf-8'))
+            self.assertEqual(partial['status'], 'incomplete')
+            self.assertEqual(partial['failure'], 'CalledProcessError')
+            self.assertEqual(len(partial['steps']), 1)
 
 
 if __name__ == '__main__':

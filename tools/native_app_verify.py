@@ -360,6 +360,17 @@ def _android_remote_apk(package: str, readiness: dict) -> str:
     raise ValueError('Android package not installed on emulator: ' + package)
 
 
+def _android_remote_sha256(remote_path: str, readiness: dict) -> str:
+    try:
+        out = _adb('shell', 'sha256sum', remote_path, readiness=readiness, timeout=60).decode('utf-8', 'replace').strip()
+    except subprocess.SubprocessError:
+        out = ''
+    digest = out.split(None, 1)[0].lower() if out else ''
+    if SHA256_HEX_RE.fullmatch(digest):
+        return digest
+    return sha(_adb('exec-out', 'cat', remote_path, readiness=readiness, timeout=120))
+
+
 def _hash_ios_bundle(bundle_dir: Path, bundle_id: str) -> str:
     _reject_symlinks(bundle_dir)
     plist_path = bundle_dir / 'Info.plist'
@@ -393,12 +404,12 @@ def inspect_app_identity(spec: dict, readiness: dict) -> dict:
             build = sha(local_apk.read_bytes())
             if not app['install']:
                 remote_path = _android_remote_apk(app['package'], readiness)
-                remote_sha = sha(_adb('exec-out', 'cat', remote_path, readiness=readiness, timeout=120))
+                remote_sha = _android_remote_sha256(remote_path, readiness)
                 if remote_sha != build:
                     raise ValueError('Installed APK does not match local spec apk')
         else:
             remote_path = _android_remote_apk(app['package'], readiness)
-            build = sha(_adb('exec-out', 'cat', remote_path, readiness=readiness, timeout=120))
+            build = _android_remote_sha256(remote_path, readiness)
         return {
             'device': readiness['device'],
             'api': api,
@@ -409,10 +420,14 @@ def inspect_app_identity(spec: dict, readiness: dict) -> dict:
         }
 
     udid = readiness['device']
-    xcode_res = platform_setup.command('xcodebuild', '-version')
-    if xcode_res.returncode:
-        raise ValueError('Xcode unavailable for iOS identity check')
-    xcode = xcode_res.stdout.strip()
+    cached_xcode = readiness.get('xcode')
+    if isinstance(cached_xcode, str) and cached_xcode.strip():
+        xcode = cached_xcode.strip()
+    else:
+        xcode_res = platform_setup.command('xcodebuild', '-version')
+        if xcode_res.returncode:
+            raise ValueError('Xcode unavailable for iOS identity check')
+        xcode = xcode_res.stdout.strip()
     mode = 'xctest' if app['xctest'] else 'direct'
     parts: list[str] = []
     if app['app_path']:
@@ -443,7 +458,7 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
     if app['install']:
         _adb('install', '-r', app['apk'], readiness=readiness, timeout=180)
         remote_path = _android_remote_apk(package, readiness)
-        installed_sha = sha(_adb('exec-out', 'cat', remote_path, readiness=readiness, timeout=120))
+        installed_sha = _android_remote_sha256(remote_path, readiness)
         if installed_sha != expected_build:
             raise ValueError('Installed APK digest mismatch after adb install')
 
@@ -765,7 +780,6 @@ def run_spec(
             'warnings': evaluation['warnings'],
             'meta': meta,
         })
-        private_io.atomic_write_json(out_dir / 'result.json', report, create_parent=False)
 
     try:
         if spec['platform'] == 'android':
