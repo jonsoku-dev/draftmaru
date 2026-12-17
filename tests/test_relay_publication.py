@@ -67,3 +67,13 @@ class RelayPublicationTests(unittest.TestCase):
         if result.returncode == 77:
             self._skip_or_fail_missing_chromium()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_viewer_keeps_localized_result_detail_across_polls_and_faults(self):
+        result = subprocess.run(
+            ['node', str(ROOT / 'tests/relay_result_detail_oracle.mjs')],
+            cwd=ROOT, env={**os.environ, 'PYTHON': sys.executable},
+            capture_output=True, text=True, timeout=120,
+        )
+        if result.returncode == 77:
+            self._skip_or_fail_missing_chromium()
+        self.assertEqual(result.returncode, 0, result.stderr)

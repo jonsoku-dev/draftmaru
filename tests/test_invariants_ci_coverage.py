@@ -5,10 +5,7 @@ shards of tools/test_shards.py), Python files named by a `unittest discover -s t
 *.cjs files directly in tests/ (`tools/graph_governance.py test-other-suites`, whose contract tests run under
 `verify`). Any other check runs only when a file that those rules run names it.
 
-Each test states one invariant (its ID opens the docstring) and reads the real tree and the real workflow. A
-`test_counterexample_*` test asserts an invariant that is false today: it is an expected failure and reports
-"unexpected success" once every listed file is run. The listed files pass when run by hand, so these are gaps in
-coverage, not hidden failures.
+Each test states one invariant (its ID opens the docstring) and reads the real tree and the real workflow.
 """
 import ast
 import fnmatch
@@ -125,39 +122,26 @@ class CiCoverageInvariants(unittest.TestCase):
     def test_every_file_the_shards_collect_defines_a_test(self):
         """K3: every tests/test*.py file defines at least one test method (or builds its suite in load_tests), so
         no shard file runs nothing. Proven over the real tree; tools/test_shards.py also refuses such a file at
-        run time. The same statement for the other discovery pattern is counterexample K5."""
+        run time."""
         empty = [path.name for path in self.collected
                  if fnmatch.fnmatch(path.name, SHARD_PATTERN) and test_methods(path) == 0]
         self.assertEqual(empty, [])
 
-    @unittest.expectedFailure
-    def test_counterexample_a_node_suite_with_an_mjs_extension_is_never_run(self):
+    def test_every_node_mjs_or_js_suite_is_run(self):
         """K4: every Node test suite under tests/ (a file that imports node:test) is run by CI, whatever its
-        extension. Counterexample: tests/test_panel_view_registry.mjs holds two tests; the *.cjs rule does not
-        match it and no file in the repository names it. Reproduce: `node --test
-        tests/test_panel_view_registry.mjs` passes by hand, and the name appears in no CI log."""
+        extension (including tests/test_panel_view_registry.mjs)."""
         suites = [path for path in sorted(TESTS.rglob('*')) if path.suffix in ('.mjs', '.js') and path.is_file()
                   and 'node:test' in path.read_text(encoding='utf-8', errors='replace')]
         self.assertEqual([path.relative_to(ROOT).as_posix() for path in suites
                           if not named_by_a_runner(path, self.runners)], [])
 
-    @unittest.expectedFailure
-    def test_counterexample_a_collected_file_without_test_cases_runs_nothing(self):
-        """K5: every Python file a workflow discovery pattern collects contributes at least one test.
-        Counterexample: tests/finalize_selective_sync.py matches finalize_*.py but defines only main(), so
-        discovery imports it and runs nothing; the Node suite it drives (tests/helpers/finalize_selective_sync.cjs)
-        is therefore never run either. Reproduce: `python3 -B -m unittest discover -s tests -p
-        finalize_selective_sync.py` prints "Ran 0 tests", while `python3 -B tests/finalize_selective_sync.py`
-        runs the oracle."""
+    def test_every_collected_python_file_defines_a_test(self):
+        """K5: every Python file a workflow discovery pattern collects contributes at least one test."""
         self.assertEqual([path.name for path in self.collected if test_methods(path) == 0], [])
 
-    @unittest.expectedFailure
-    def test_counterexample_two_oracle_scripts_are_run_by_nothing(self):
+    def test_every_oracle_script_is_run(self):
         """K6: every oracle script under tests/ (*_oracle.py, *_oracle.mjs; the *.cjs ones fall under K2) is
-        executed by a file CI runs. Counterexample: tests/asset_exchange_subset_oracle.py and
-        tests/relay_result_detail_oracle.mjs are named only by a spec graph, which executes nothing; the three
-        sibling relay oracles are run by tests/test_relay_publication.py. Reproduce: search the repository for
-        either file name."""
+        executed by a file CI runs."""
         oracles = [path for path in sorted(TESTS.glob('*_oracle.*')) if path.suffix in ('.py', '.mjs')]
         self.assertGreaterEqual(len(oracles), 5)
         self.assertEqual([path.name for path in oracles if not named_by_a_runner(path, self.runners)], [])

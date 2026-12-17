@@ -1,9 +1,11 @@
 """Frozen RD04 oracle: exercise the exported production panel and sandbox handler."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -47,9 +49,19 @@ def main():
         export_bundle(path, directory / 'bundle', directory / 'tokens.mjs', pairing=paired)
         (directory / 'native.json').write_text(json.dumps(native))
         (directory / 'marker.json').write_text(json.dumps(readback['baseline']))
-        subprocess.run(['node', '--test', str(ROOT / 'tests/helpers/finalize_selective_sync.cjs')],
-                       env={**__import__('os').environ, 'RD04_BUNDLE': str(directory)}, check=True)
+        result = subprocess.run(
+            ['node', '--test', str(ROOT / 'tests/helpers/finalize_selective_sync.cjs')],
+            env={**os.environ, 'RD04_BUNDLE': str(directory)},
+            capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode != 0:
+            raise AssertionError(result.stdout + result.stderr)
+
+
+class FinalizeSelectiveSyncTests(unittest.TestCase):
+    def test_selective_sync_production_bundle_oracle(self):
+        main()
 
 
 if __name__ == '__main__':
-    main()
+    unittest.main()

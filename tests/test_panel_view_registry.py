@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -97,6 +98,13 @@ class PanelViewRegistryTests(unittest.TestCase):
                 plugin_panel.load_view_registry(root=root, graph_path=graph_path)
         finally:
             temporary.cleanup()
+
+    def test_node_bundler_view_registry_suite(self):
+        result = subprocess.run(
+            ['node', '--test', str(ROOT / 'tests/test_panel_view_registry.mjs')],
+            cwd=ROOT, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':
