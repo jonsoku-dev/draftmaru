@@ -31,6 +31,7 @@ import runtime_limits
 import workspace_registry
 
 ROOT = Path(__file__).resolve().parents[1]
+_INSTALL_ROOT = ROOT
 PANEL_CONTRACT_GRAPH = json.loads((ROOT / 'library' / 'panel-design' / 'contracts.json').read_text(encoding='utf-8'))
 PANEL_CONTRACTS = {node['id']: node for node in PANEL_CONTRACT_GRAPH['nodes']}
 DEPENDENCY_ARTIFACTS = tuple(PANEL_CONTRACTS['dependency-artifacts']['values'])
@@ -343,6 +344,44 @@ def paired_compile(options, output, plugin_id):
     return owner['file_key'], owner['page_id']
 
 
+def _run_graph_sync(kind, options, output, plugin_id):
+    import graph_sync
+    try:
+        if kind == 'discover':
+            file_key = options.get('--file-key')
+            page_id = options.get('--page-id')
+            if not file_key or not page_id:
+                raise ValueError('explicit native file and page IDs required')
+            graph_sync.discovery_bundle(
+                file_key,
+                page_id,
+                list(options.get('--include-page-id') or []),
+                str(output),
+                plugin_id,
+                options.get('--api-probe'),
+                options.get('--read-measure'),
+            )
+        else:
+            graph_path = options.get('--graph')
+            native_readback = options.get('--native-readback')
+            pairing = graph_sync.read(options['--pairing']) if options.get('--pairing') else None
+            if not graph_path or (not native_readback and not pairing):
+                raise ValueError('provide --native-readback or --pairing')
+            graph_sync.export_bundle(
+                graph_path,
+                str(output),
+                str(output / 'web-module.mjs'),
+                graph_sync.read(native_readback) if native_readback else None,
+                pairing,
+                plugin_id,
+                bool(options.get('--adopt')),
+                graph_sync.read(options['--import-report']) if options.get('--import-report') else None,
+            )
+    except (ValueError, KeyError, OSError, RuntimeError, TypeError) as error:
+        raise ValueError('Trusted generator rejected the task; verify its source pins and admission requirements') from error
+    return output
+
+
 def generate(kind, args, options, output, plugin_id):
     file_key = page_id = None
     if kind == 'native-edit' and '--recipe' in options:
@@ -353,6 +392,8 @@ def generate(kind, args, options, output, plugin_id):
     elif kind == 'import' and '--paired-state' in options:
         file_key, page_id = paired_compile(options, output, plugin_id)
         bundle = output
+    elif kind in ('discover', 'sync') and ROOT == _INSTALL_ROOT:
+        bundle = _run_graph_sync(kind, options, output, plugin_id)
     else:
         if kind == 'import':
             command, tail, bundle = 'figma_bridge.py', args, output

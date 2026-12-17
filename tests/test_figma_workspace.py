@@ -96,14 +96,20 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_foreign_generated_manifest_is_rejected_before_publication(self):
         before = (self.path / 'manifest.json').read_bytes()
-        def foreign(command, **kwargs):
-            out = Path(command[command.index('--out') + 1])
+        def write_foreign(out):
             out.mkdir()
             (out / 'manifest.json').write_text(json.dumps({'id': '99999', 'main': 'code.js', 'ui': 'ui.html'}))
             (out / 'code.js').write_text('throw Error("foreign")')
             (out / 'ui.html').write_text('<p>Foreign</p>')
+        def foreign_inproc(kind, options, out, plugin_id):
+            write_foreign(out)
+            return out
+        def foreign_subprocess(command, **kwargs):
+            write_foreign(Path(command[command.index('--out') + 1]))
             return subprocess.CompletedProcess(command, 0, b'', b'')
-        with patch.object(workspace.subprocess, 'run', side_effect=foreign), self.assertRaisesRegex(ValueError, 'identity'):
+        with patch.object(workspace, '_run_graph_sync', side_effect=foreign_inproc), self.assertRaisesRegex(ValueError, 'identity'):
+            self.prepare()
+        with patch.object(workspace, '_INSTALL_ROOT', None), patch.object(workspace.subprocess, 'run', side_effect=foreign_subprocess), self.assertRaisesRegex(ValueError, 'identity'):
             self.prepare()
         self.assertEqual((self.path / 'manifest.json').read_bytes(), before)
         self.assertEqual(workspace.list_tasks(self.path)['tasks'], [])
