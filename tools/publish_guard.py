@@ -10,6 +10,7 @@ Home paths and token formats are checked everywhere. Emails, private terms, inte
 the push account are maintainer checks: they run only for a github.com repository listed in
 .github/push-accounts.json, so forks, mirrors, ZIP copies and non-GitHub remotes skip them.
 """
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -36,18 +37,18 @@ DENIED_PATHS = (
     (re.compile(r'^(evidence|captures|receipts)/'), 'local evidence or capture folder'),
     (re.compile(r'(^|/)visual-review-images/'), 'review capture folder'),
 )
-HOME_PATH = re.compile(r'(?:/Users/|/home/|[A-Za-z]:\\Users\\)([A-Za-z0-9][A-Za-z0-9._-]*)')
+HOME_PATH = re.compile(r'(?:/Users/|/home/|[A-Za-z]:(?:\\Users\\|\\\\Users\\\\))([\w][\w.-]*)')
 # Each pattern carries the literal text every match of it contains, so a file or line without that text skips the regex.
-HOME_MARKS = (b'/Users/', b'/home/', b':\\Users\\')
+HOME_MARKS = (b'/Users/', b'/home/', b':\\Users\\', b':\\\\Users\\\\')
 TOKENS = (
     (re.compile(r'\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}'), 'GitHub token',
      (b'ghp_', b'gho_', b'ghu_', b'ghs_', b'ghr_', b'github_pat_')),
     (re.compile(r'\bAKIA[0-9A-Z]{16}\b'), 'AWS access key', (b'AKIA',)),
-    (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'), 'private key', (b'PRIVATE KEY-----',)),
+    (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----'), 'private key', (b'PRIVATE KEY-----', b'PRIVATE KEY BLOCK-----')),
     (re.compile(r'\bxox[abposr]-[A-Za-z0-9-]{10,}'), 'Slack token', (b'xox',)),
     (re.compile(r'\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}'), 'API secret key', (b'sk-',)),
     (re.compile(r'\bfigd_[A-Za-z0-9_-]{20,}'), 'Figma token', (b'figd_',)),
-    (re.compile(r'\bAIza[0-9A-Za-z_-]{35}\b'), 'Google API key', (b'AIza',)),
+    (re.compile(r'\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])'), 'Google API key', (b'AIza',)),
 )
 REMOTE = re.compile(r'^(?:(?P<scheme>[a-z+]+)://(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d+)?/|(?:[^@/:]+@)?(?P<alias>[^:/]+):)'
                     r'(?P<owner>[^/]+)/(?P<repo>[^/]+?)(?:\.git)?/?$')
@@ -88,7 +89,7 @@ def read_json(relative):
 
 def load_allow():
     data = read_json(ALLOW_FILE)
-    return {name.lower() for name in data.get('placeholderNames', [])}, {(row['file'], row['line']) for row in data.get('tokens', [])}
+    return {name.lower() for name in data.get('placeholderNames', [])}, Counter((row['file'], row['line']) for row in data.get('tokens', []))
 
 
 def private_terms():
@@ -160,9 +161,15 @@ def read_blobs(entries):
         return []
     out = git('cat-file', '--batch', input=''.join(f'{blob}\n' for _, blob in entries).encode())
     files, at = [], 0
-    for path, _ in entries:
-        header_end = out.index(b'\n', at)
-        size = int(out[at:header_end].split()[2])
+    for path, blob in entries:
+        try:
+            header_end = out.index(b'\n', at)
+            parts = out[at:header_end].split()
+            if len(parts) != 3 or parts[1] != b'blob':
+                raise ValueError('not a blob')
+            size = int(parts[2])
+        except (ValueError, IndexError):
+            raise Blocked(f'Cannot read blob {blob} for {path}.') from None
         files.append((path, out[header_end + 1:header_end + 1 + size]))
         at = header_end + 2 + size
     return files
@@ -193,19 +200,21 @@ def staged_files(in_git=None):
 
 
 def commit_files(commit):
-    rows = git('diff-tree', '-r', '-z', '--root', '--relative', '--no-commit-id', '--diff-filter=AMRC', '-m', commit).decode().split('\0')
+    rows = git('diff-tree', '-r', '-z', '--root', '--relative', '--no-commit-id', '--diff-filter=AMRCT', '-m', commit).decode().split('\0')
     entries, index = {}, 0
     while index < len(rows) - 1:
         meta = rows[index].split()
         renamed = meta[-1][:1] in 'RC'
         path = rows[index + 2] if renamed else rows[index + 1]
-        entries[path] = meta[3]
+        if meta[1] != '160000':
+            entries[path] = meta[3]
         index += 3 if renamed else 2
     return read_blobs(sorted(entries.items()))
 
 
 def scan(files, terms, allow, guarded):
     names, token_lines = allow
+    token_budget = dict(token_lines) if isinstance(token_lines, dict) else {key: 1 for key in token_lines}
     terms = terms if guarded else None
     findings = []
     home_marks_str = tuple(mark.decode() for mark in HOME_MARKS)
@@ -216,16 +225,17 @@ def scan(files, terms, allow, guarded):
         for pattern, label in denied:
             if pattern.search(path):
                 findings.append(f'{path}: {label} must not be published. Remove it with `git rm --cached {path}`; .gitignore keeps it local.')
+        for pattern, label, _byte_marks, str_marks in token_entries:
+            if any(mark in path for mark in str_marks) and pattern.search(path):
+                findings.append(f'{path}: {label} in file name. Rename the file and rotate it.')
         if terms:
             lower_path = path.lower()
             for term in terms:
                 if term in lower_path:
                     findings.append(f'{path}: the file name contains a private term. Rename the file.')
                     break
-        if b'\0' in data[:8192]:
-            continue
-        home = (b'/home/' in data) or (b'Users' in data and (b'/Users/' in data or b':\\Users\\' in data))
-        if HOME_MARKS != (b'/Users/', b'/home/', b':\\Users\\'):
+        home = (b'/home/' in data) or (b'Users' in data and any(mark in data for mark in HOME_MARKS))
+        if HOME_MARKS != (b'/Users/', b'/home/', b':\\Users\\', b':\\\\Users\\\\'):
             home = any(mark in data for mark in HOME_MARKS)
         tokens = []
         for pattern, label, byte_marks, str_marks in token_entries:
@@ -264,8 +274,12 @@ def scan(files, terms, allow, guarded):
             for pattern, label, marks in tokens:
                 for mark in marks:
                     if mark in line:
-                        if pattern.search(line) and (path, number) not in token_lines:
-                            findings.append(f'{path}:{number}: {label}. Delete it and rotate it; a synthetic test value goes in {ALLOW_FILE} as file and line.')
+                        for _match in pattern.finditer(line):
+                            remaining = token_budget.get((path, number), 0)
+                            if remaining > 0:
+                                token_budget[(path, number)] = remaining - 1
+                            else:
+                                findings.append(f'{path}:{number}: {label}. Delete it and rotate it; a synthetic test value goes in {ALLOW_FILE} as file and line.')
                         break
             if found:
                 lower_line = line.lower()
@@ -324,10 +338,24 @@ def pushed_commits(remote, lines):
     return commits
 
 
+def commit_metadata(commit):
+    entries = []
+    message = git('show', '-s', '--format=%B', commit)
+    if message:
+        entries.append(('<commit-message>', message))
+    authors = git('show', '-s', '--format=%an%n%cn', commit)
+    if authors:
+        entries.append(('<commit-author>', authors))
+    return entries
+
+
 def scan_commits(commits, terms, allow, guarded):
     findings = []
     for commit in commits:
-        findings += [f'{commit[:12]} {finding}' for finding in scan(commit_files(commit), terms, allow, guarded)]
+        findings += [
+            f'{commit[:12]} {finding}'
+            for finding in scan(commit_files(commit) + commit_metadata(commit), terms, allow, guarded)
+        ]
     return findings
 
 

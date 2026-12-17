@@ -28,26 +28,32 @@ guard = load_guard()
 
 
 def reference_scan(files, terms, allow, guarded):
-    """1.13.0 publish_guard.scan: every pattern on every line, no prefilter."""
+    """Unfiltered reference model for publish_guard.scan."""
     names, token_lines = allow
+    token_budget = dict(token_lines) if isinstance(token_lines, dict) else {key: 1 for key in token_lines}
     terms = terms if guarded else None
     findings = []
     for path, data in files:
         for pattern, label in guard.DENIED_PATHS if guarded else ():
             if pattern.search(path):
                 findings.append(f'{path}: {label} must not be published. Remove it with `git rm --cached {path}`; .gitignore keeps it local.')
+        for pattern, label, _marks in guard.TOKENS:
+            if pattern.search(path):
+                findings.append(f'{path}: {label} in file name. Rename the file and rotate it.')
         if terms and any(term in path.lower() for term in terms):
             findings.append(f'{path}: the file name contains a private term. Rename the file.')
-        if b'\0' in data[:8192]:
-            continue
         text = data.decode('utf-8', errors='replace')
         for number, line in enumerate(text.splitlines(), 1):
             for match in guard.HOME_PATH.finditer(line):
                 if match.group(1).rstrip('.').lower() not in names:
                     findings.append(f'{path}:{number}: personal home path `{match.group(0)}`. Use a relative path or a placeholder such as /Users/example-designer.')
             for pattern, label, _marks in guard.TOKENS:
-                if pattern.search(line) and (path, number) not in token_lines:
-                    findings.append(f'{path}:{number}: {label}. Delete it and rotate it; a synthetic test value goes in {guard.ALLOW_FILE} as file and line.')
+                for _match in pattern.finditer(line):
+                    remaining = token_budget.get((path, number), 0)
+                    if remaining > 0:
+                        token_budget[(path, number)] = remaining - 1
+                    else:
+                        findings.append(f'{path}:{number}: {label}. Delete it and rotate it; a synthetic test value goes in {guard.ALLOW_FILE} as file and line.')
             lowered = line.lower()
             if terms and any(term in lowered for term in terms):
                 findings.append(f'{path}:{number}: private term. Replace it with a neutral name.')

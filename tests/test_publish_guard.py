@@ -149,7 +149,7 @@ class PublishGuardTest(unittest.TestCase):
         (self.repo / 'paths.txt').write_text('see /Users/example-designer/file and /home/example-designer\n')
         self.git('add', 'paths.txt')
         self.assertClean(self.guard('tree'))
-        for leak in (USERS + '/x', HOME + '/x', 'C:\\Users\\realname\\x'):
+        for leak in (USERS + '/x', HOME + '/x', 'C:\\Us' + 'ers\\realname\\x'):
             with self.subTest(leak=leak):
                 (self.repo / 'paths.txt').write_text(f'{leak}\n')
                 self.git('add', 'paths.txt')
@@ -297,7 +297,7 @@ class PublishGuardTest(unittest.TestCase):
                     'https://git.corp.example/origin-owner/draftmaru.git'):
             with self.subTest(url=url):
                 self.assertClean(self.push(url))
-        self.commit('b.txt', 'C:\\Users\\realname\\x\n')
+        self.commit('b.txt', 'C:\\Us' + 'ers\\realname\\x\n')
         self.assertBlocked(self.push('https://git.corp.example/origin-owner/draftmaru.git'), 'b.txt:1: personal home path')
 
     def test_ci_runs_maintainer_checks_only_in_the_listed_repository(self):

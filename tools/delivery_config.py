@@ -46,6 +46,10 @@ def templates(root):
         result = FIELD.sub(expand, (root/src).read_text(encoding='utf-8'))
         if '{{delivery.' in result:
             raise ValueError('Unresolved workflow reference in ' + name)
+        for raw_ref in re.findall(r'^\s*(?:-\s+)?uses:\s*([^\s#]+)', result, re.M):
+            ref = raw_ref[1:-1] if len(raw_ref) >= 2 and raw_ref[0] == raw_ref[-1] and raw_ref[0] in ("'", '"') else raw_ref
+            if not ref.startswith('./') and not re.fullmatch(r'[\w.-]+/[\w./-]+@[0-9a-f]{40}', ref):
+                raise ValueError('CI actions require exact Git SHAs: ' + ref)
         entries[dst] = '# Generated from ' + src.as_posix() + ' and ' + GRAPH.as_posix() + '.\n' + result
     if set((root/GRAPH.parent).glob('*.yml.in')) != {root / spec['source'] for spec in graph['workflows'].values()}:
         raise ValueError('Unregistered delivery template')

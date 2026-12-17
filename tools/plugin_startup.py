@@ -111,7 +111,7 @@ def package_identity(root):
         raise ExceptionStatus('package-identity-mismatch')
     if (not isinstance(a.get('name'), str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,127}', a['name']) or
             b.get('name') != a['name'] or a.get('version') != b.get('version') or
-            not re.fullmatch(r'\d+\.\d+\.\d+', str(a.get('version')))):
+            not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', str(a.get('version')))):
         raise ExceptionStatus('package-identity-mismatch')
     return a['name'], a['version']
 
@@ -196,7 +196,7 @@ class HostAdapter:
             raise ExceptionStatus('unsupported-host-response') from None
 
     def git(self, *args, stage, cwd=None):
-        return self.command(['git', *args], stage=stage, cwd=cwd, raw=True).decode().strip()
+        return self.command(['git', *args], stage=stage, cwd=cwd, raw=True).decode().rstrip('\r\n')
 
     @staticmethod
     def codex_config(home):
@@ -458,9 +458,15 @@ class HostAdapter:
         return entries[0]
 
     def candidate(self, source, inventory):
-        if inventory.get('authority') and self.authority_url and authority(inventory['authority']) != authority(self.authority_url):
-            raise ExceptionStatus('source-authority-mismatch')
+        expected_authority = None
+        if self.authority_url is not None:
+            try:
+                expected_authority = authority(self.authority_url)
+            except ExceptionStatus:
+                raise ExceptionStatus('source-authority-mismatch') from None
         trusted = authority(inventory.get('authority'))
+        if expected_authority is not None and trusted != expected_authority:
+            raise ExceptionStatus('source-authority-mismatch')
         external = inventory.get('package_source')
         split = isinstance(external, dict) and external.get('source') in ('url', 'git-subdir')
         if split:
@@ -501,16 +507,25 @@ class HostAdapter:
                     or ('ref' in external and ref not in (tag, 'refs/tags/' + tag))):
                 raise ExceptionStatus('catalog-release-pin-mismatch', {'action':
                     'Pin the organization catalog entry to the latest plugin release version and its full commit SHA.'})
-        if tuple(map(int, version.split('.'))) < tuple(map(int, inventory['version'].split('.'))):
+        stable_version = tuple(map(int, version.split('.')))
+        installed_version = tuple(map(int, inventory['version'].split('.')))
+        if stable_version < installed_version:
             raise ExceptionStatus('installed-newer-than-release')
         candidate = {'source': str(source), 'authority': trusted, **stable,
-                     'release_commits': sorted({line.split()[0] for line in refs.splitlines() if line.strip()})}
+                     'release_commits': sorted({line.split()[0] for line in refs.split('\n') if line.strip()})}
         directory = Path(tempfile.mkdtemp(prefix='draftmaru-release-'))
         self.temporary = directory
         os.chmod(directory, 0o700)
         repo = directory / 'repo'
         self.command(['git', 'init', '--bare', str(repo)], stage='git-release-init', raw=True)
-        self.command(['git', '-C', str(repo), 'fetch', '--depth=1', candidate['authority'], 'refs/tags/' + candidate['tag']], stage='git-release-fetch', raw=True)
+        try:
+            self.command(['git', '-C', str(repo), 'fetch', '--depth=1', candidate['authority'], 'refs/tags/' + candidate['tag']], stage='git-release-fetch', raw=True)
+        except ExceptionStatus as error:
+            if stable_version > installed_version and str(error) == 'offline-auth-or-host-unavailable':
+                diagnostic = dict(error.diagnostic or {})
+                diagnostic['update_required'] = True
+                raise ExceptionStatus(str(error), diagnostic) from None
+            raise
         if self.git('-C', str(repo), 'rev-parse', 'FETCH_HEAD^{commit}', stage='git-release-verify') != candidate['sha']:
             raise ExceptionStatus('release-changed-during-check')
         paths = ['--', ':(literal)' + subpath.as_posix()] if split and subpath != Path('.') else []
@@ -956,6 +971,8 @@ class HostAdapter:
 def source_unverifiable(error):
     """True when the release source could not be checked at all, as opposed to checked and found wrong."""
     diagnostic = error.diagnostic or {}
+    if diagnostic.get('update_required'):
+        return False
     stage, kind = diagnostic.get('stage', ''), diagnostic.get('kind')
     reachable = kind in {'command-failed', 'command-timeout'} and stage in {'git-release-tags', 'git-release-fetch', 'git-catalog-fetch'}
     return (str(error) in {'unknown-source', 'canonical-release-unavailable', 'no-stable-release'} or
@@ -998,6 +1015,7 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 raise ExceptionStatus('native-ownership-or-inputs-unverified') from None
         checkout = os.environ.get('DRAFTMARU_CANONICAL_CHECKOUT')
         revision = os.environ.get('DRAFTMARU_REVIEW_REVISION')
+        verified_error = None
         if checkout or revision:
             import canonical_candidate
             if not checkout or not strict or source is not None or (revision and figma_access != 'allowed'):
@@ -1022,11 +1040,18 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 adapter.review_file = file_hash
                 upstream = {**upstream, 'status':'review-only'}
         else:
+            verified_error = None
             try:
                 candidate = adapter.candidate(source, inventory)
                 if candidate.get('snapshot_marked') or ((strict or apply) and (
                         strict_source or canonical_source(candidate['authority']))):
-                    upstream = adapter.verify_upstream(candidate)
+                    try:
+                        upstream = adapter.verify_upstream(candidate)
+                    except ExceptionStatus as error:
+                        if strict_source or not source_unverifiable(error):
+                            raise
+                        verified_error = error
+                        upstream = None
                 else:
                     # Canonical lineage binds the original repository; a fork opts in with --strict-source or a snapshot marker.
                     upstream = {'status':'not-required', 'authority':candidate['authority']}
@@ -1042,24 +1067,52 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
         if candidate is not None:
             same_version = candidate['version'] == inventory['version']
             installed_bytes = source_bytes(inventory['installedPath']) if same_version else None
-            if same_version and installed_bytes == candidate['bytes']:
-                if candidate.get('snapshot_proof'):
-                    adapter.verify_snapshot_install(inventory['installedPath'], candidate)
-                if strict:
-                    adapter.verify_registered_target(candidate, inventory)
-                result['codex'] = {'status':'current', 'version':inventory['version'], 'authority':candidate['authority']}
-                if strict:
-                    result['codex']['marketplace_target'] = 'current'
-            elif (inventory.get('source_type') == 'local' and canonical_source(candidate['authority'])
-                    and (changes := adapter.local_changes(inventory, candidate))):
+
+            def local_clone_changes_result(candidate_data):
+                changes = (
+                    adapter.local_changes(inventory, candidate_data)
+                    if (inventory.get('source_type') == 'local' and canonical_source(candidate_data['authority'])
+                        and not candidate_data.get('canonical'))
+                    else None
+                )
+                if not changes:
+                    return None
                 diagnostic = {'stage':'local-clone', 'kind':changes[0], 'action':
                     'The local clone of the original has its own changes, so it was not updated automatically. '
                     'To update, commit or set aside your changes and move the clone to the latest release tag. '
                     'To keep your patches, point origin at your own repository.'}
                 if strict_source:
                     raise ExceptionStatus('local-changes', diagnostic)
-                result['codex'] = {'status':'source-unverified', 'version':inventory['version'], 'reason':'local-changes',
-                                   'diagnostic':diagnostic, 'action':diagnostic['action']}
+                return {'status':'source-unverified', 'version':inventory['version'], 'reason':'local-changes',
+                        'diagnostic':diagnostic, 'action':diagnostic['action']}
+
+            if same_version and installed_bytes == candidate['bytes']:
+                if candidate.get('snapshot_proof'):
+                    adapter.verify_snapshot_install(inventory['installedPath'], candidate)
+                local_override = None
+                if strict:
+                    try:
+                        adapter.verify_registered_target(candidate, inventory)
+                    except ExceptionStatus as error:
+                        if str(error) == 'registered-marketplace-target-stale':
+                            local_override = local_clone_changes_result(candidate)
+                        if local_override is None:
+                            raise
+                if local_override is not None:
+                    result['codex'] = local_override
+                elif verified_error is not None:
+                    result['codex'] = {'status':'source-unverified', 'version':inventory['version'], 'reason':str(verified_error),
+                                       **({'diagnostic':verified_error.diagnostic} if verified_error.diagnostic else {}),
+                                       'action':'This install runs without release verification. Rerun with --strict-source '
+                                                'where its Git source and release tags are reachable to verify it.'}
+                else:
+                    result['codex'] = {'status':'current', 'version':inventory['version'], 'authority':candidate['authority']}
+                    if strict:
+                        result['codex']['marketplace_target'] = 'current'
+            elif verified_error is not None:
+                raise verified_error
+            elif (local_override := local_clone_changes_result(candidate)) is not None:
+                result['codex'] = local_override
             elif candidate.get('canonical'):
                 raise ExceptionStatus('installed-bytes-unverified',install_difference(installed_bytes,candidate['bytes']))
             elif candidate.get('split_catalog') and same_version:
@@ -1080,7 +1133,7 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 else:
                     upgrade = adapter.upgrade_shared if inventory.get('shared') else adapter.upgrade
                 result['codex'] = upgrade(candidate, inventory)
-            if strict or apply:
+            if (strict or apply) and upstream is not None:
                 result['codex']['upstream'] = upstream
     except ExceptionStatus as error:
         result['codex'] = error.result()

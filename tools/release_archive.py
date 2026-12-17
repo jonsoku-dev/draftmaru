@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Package a release ZIP from one Git commit after its manifest checks, and the fork lineage checks when asked, pass."""
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -10,7 +11,8 @@ import stat
 import subprocess
 import sys
 import tempfile
-from zipfile import ZipFile
+import zipfile
+from zipfile import ZipFile, ZipInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fork_release_policy
@@ -18,11 +20,13 @@ from graph_document import decode_json
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = 'draftmaru-plugin/'
-VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?')
+ZIP_EPOCH_YEAR = 1980
+VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 
 
 def git(repo, *args):
-    return subprocess.check_output(['git', '-C', str(repo), *args], stderr=subprocess.PIPE).decode().strip()
+    env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'TZ': 'UTC'}
+    return subprocess.check_output(['git', '--no-replace-objects', '-C', str(repo), *args], stderr=subprocess.PIPE, env=env).decode().strip()
 
 
 def commit_id(repo, ref):
@@ -39,8 +43,51 @@ def package_version(repo, commit):
 
 
 def archive_source(repo, commit, target):
-    subprocess.run(['git', '-C', str(repo), 'archive', '--format=zip', '--prefix=' + PREFIX,
-                    '--output', str(target), commit], check=True, env={**os.environ, 'TZ': 'UTC'})
+    env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'TZ': 'UTC'}
+    timestamp = int(git(repo, 'show', '-s', '--format=%ct', commit))
+    created = datetime.fromtimestamp(timestamp, timezone.utc)
+    if created.year < ZIP_EPOCH_YEAR:
+        date_time = (ZIP_EPOCH_YEAR, 1, 1, 0, 0, 0)
+    else:
+        date_time = (created.year, created.month, created.day, created.hour, created.minute, created.second)
+    tree_raw = subprocess.check_output(
+        ['git', '--no-replace-objects', '-C', str(repo), 'ls-tree', '-rz', '--full-tree', commit],
+        stderr=subprocess.PIPE, env=env,
+    )
+    entries = []
+    for record in tree_raw.split(b'\0'):
+        if not record:
+            continue
+        meta_raw, path_raw = record.split(b'\t', 1)
+        mode, kind, oid = meta_raw.decode('ascii').split(' ', 2)
+        name = path_raw.decode('utf-8')
+        if kind != 'blob' or mode not in ('100644', '100755'):
+            raise ValueError(f'Unsupported archive tree entry: {mode} {kind} {name}')
+        entries.append((name, mode, oid))
+    entries.sort(key=lambda item: item[0])
+    blobs = fork_release_policy.read_git_blobs(
+        repo, [oid for _, _, oid in entries], reason='archive-blob-unreadable',
+    ) if entries else []
+    dirs = {PREFIX}
+    for name, _, _ in entries:
+        parent = PurePosixPath(name).parent
+        while parent != PurePosixPath('.'):
+            dirs.add(PREFIX + parent.as_posix() + '/')
+            parent = parent.parent
+    dir_rows = [(d, None, None, None) for d in sorted(dirs)]
+    file_rows = [(PREFIX + name, mode, data, None) for (name, mode, _), data in zip(entries, blobs)]
+    all_rows = sorted(dir_rows + file_rows, key=lambda item: item[0])
+    with ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED) as zipped:
+        zipped.comment = commit.encode('ascii')
+        for arcname, mode, data, _ in all_rows:
+            info = ZipInfo(arcname, date_time=date_time)
+            info.create_system = 3
+            if data is None:
+                info.external_attr = (0o40755 << 16) | 0x10
+                zipped.writestr(info, b'', compress_type=zipfile.ZIP_STORED)
+            else:
+                info.external_attr = int(mode, 8) << 16
+                zipped.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
 
 
 def inspect_archive(archive, root):
