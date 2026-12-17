@@ -15,28 +15,36 @@ import unittest
 
 HEAVY_TEST_FILES = (
     'test_snapshot_distribution.py',
-    'test_figma_control.py',
-    'test_relay_publication.py',
-    'test_owned_production_workspace_rail_memory.py',
+    'test_interactive_capture_release.py',
     'test_publish_guard.py',
+    'test_invariants_durable_state.py',
     'test_promote_idea.py',
     'test_booking_design_pipeline.py',
-    'test_interactive_capture_release.py',
-    'test_owned_production_workspace_interactions.py',
-    'test_figma_workspace.py',
-    'test_split_marketplace.py',
-    'test_workspace_chat.py',
+    'test_invariants_release_guard.py',
+    'test_invariants_planners.py',
+    'test_figma_control.py',
     'test_asset_exchange.py',
-    'test_plugin_startup.py',
-    'test_fork_archive_admission.py',
+    'test_split_marketplace.py',
+    'test_relay_publication.py',
+    'test_owned_production_workspace_interactions.py',
+    'test_invariants_graph_core.py',
+    'test_figma_workspace.py',
+    'test_owned_production_workspace_rail_memory.py',
+    'test_affected_tests.py',
     'test_fork_release_policy.py',
-    'test_finalize_history_scope.py',
-    'test_traceable_handoff.py',
+    'test_fork_archive_admission.py',
+    'test_plugin_startup.py',
+    'test_alignment_audit.py',
     'test_registry_intent.py',
-    'test_metrics.py',
-    'test_workspace_publish_guard.py',
-    'test_graph_generated.py',
+    'test_design_review.py',
     'test_figma_bridge.py',
+    'test_figma_live_preview.py',
+    'test_traceable_handoff.py',
+    'test_metrics.py',
+    'test_finalize_history_scope.py',
+    'test_graph_generated.py',
+    'test_workspace_chat.py',
+    'test_workspace_publish_guard.py',
 )
 _WORKER_SENTINEL = '__TEST_SHARDS_JSON__ '
 
@@ -71,11 +79,25 @@ def select_shard_files(files, shard, total):
         raise ValueError(f'Shard total must be >= 1 (got {total})')
     if shard < 1 or shard > total:
         raise ValueError(f'Shard index must be between 1 and {total} (got {shard})')
-    # shortcut: round-robin by sorted filename (index % total); switch to duration-weighted sharding if shard runtime skew grows.
-    selected = [path for index, path in enumerate(files) if index % total == shard - 1]
+    file_list = list(files)
+    rank = {name: index for index, name in enumerate(HEAVY_TEST_FILES)}
+    heavy = sorted(
+        (index for index, path in enumerate(file_list) if path.name in rank),
+        key=lambda index: (rank[file_list[index].name], index),
+    )
+    light = [index for index, path in enumerate(file_list) if path.name not in rank]
+    buckets = [[] for _ in range(total)]
+    for pos, index in enumerate(heavy):
+        cycle, offset = divmod(pos, total)
+        bucket = offset if cycle % 2 == 0 else total - 1 - offset
+        buckets[bucket].append(index)
+    for index in light:
+        bucket = min(range(total), key=lambda idx: (len(buckets[idx]), idx))
+        buckets[bucket].append(index)
+    selected = [file_list[index] for index in sorted(buckets[shard - 1])]
     if not selected:
         raise ValueError(
-            f'Shard {shard}/{total} selected 0 test files out of {len(files)} discovered'
+            f'Shard {shard}/{total} selected 0 test files out of {len(file_list)} discovered'
         )
     return selected
 
@@ -120,7 +142,7 @@ def resolve_workers(raw):
     return count
 
 
-def plan_worker_batches(selected_files, workers, batch_size=8):
+def plan_worker_batches(selected_files, workers, batch_size=5):
     """Partition selected_files into deterministic worker batches without changing coverage."""
     resolve_workers(workers)
     files = list(selected_files)
@@ -134,8 +156,9 @@ def plan_worker_batches(selected_files, workers, batch_size=8):
     batches = [[path] for path in heavy]
     if light:
         chunk = min(batch_size, max(1, (len(light) + workers - 1) // workers))
-        for start in range(0, len(light), chunk):
-            batches.append(light[start:start + chunk])
+        batch_count = (len(light) + chunk - 1) // chunk
+        for offset in range(batch_count):
+            batches.append(light[offset::batch_count])
     flattened = [path for batch in batches for path in batch]
     if len(flattened) != len(files) or set(flattened) != set(files):
         raise AssertionError('Worker batch partitioning changed the test file set')

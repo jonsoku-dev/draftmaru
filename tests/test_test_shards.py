@@ -110,6 +110,11 @@ class TestShardsTests(unittest.TestCase):
                     self.assertNotEqual(proc.returncode, 0)
 
     def test_subpackage_discovery_matches_unittest_discover(self):
+        saved_path, saved_modules = list(sys.path), set(sys.modules)
+        self.addCleanup(lambda: (
+            sys.path.__setitem__(slice(None), saved_path),
+            [sys.modules.pop(name, None) for name in set(sys.modules) - saved_modules],
+        ))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'test_root.py').write_text(
@@ -270,6 +275,40 @@ class TestShardsTests(unittest.TestCase):
                         capture_output=True, text=True, timeout=30,
                     )
                     self.assertEqual(proc.returncode, 2)
+
+    def test_select_shard_files_balances_heavy_files_and_preserves_order(self):
+        files = test_shards.discover_test_files(ROOT / 'tests')
+        heavy_names = set(test_shards.HEAVY_TEST_FILES)
+        shards = [test_shards.select_shard_files(files, shard, 4) for shard in range(1, 5)]
+        heavy_counts = [sum(1 for path in shard if path.name in heavy_names) for shard in shards]
+        total_counts = [len(shard) for shard in shards]
+        self.assertLessEqual(max(heavy_counts) - min(heavy_counts), 1, heavy_counts)
+        self.assertLessEqual(max(total_counts) - min(total_counts), 1, total_counts)
+        top_four = list(test_shards.HEAVY_TEST_FILES[:4])
+        top_owners = {
+            name: index
+            for index, shard in enumerate(shards)
+            for path in shard
+            if (name := path.name) in top_four
+        }
+        self.assertEqual(len(set(top_owners.values())), 4, top_owners)
+        for shard in shards:
+            self.assertEqual(shard, sorted(shard, key=files.index))
+
+    def test_plan_worker_batches_interleaves_same_prefix_light_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = [f'test_a_{i}.py' for i in range(4)] + [f'test_z_{i}.py' for i in range(4)]
+            files = []
+            for name in names:
+                p = root / name
+                p.write_text('import unittest\nclass T(unittest.TestCase):\n    def test_ok(self): pass\n', encoding='utf-8')
+                files.append(p.resolve())
+            batches = test_shards.plan_worker_batches(files, workers=2, batch_size=2)
+            self.assertEqual(len(batches), 4)
+            for batch in batches:
+                prefixes = {path.name[:6] for path in batch}
+                self.assertEqual(len(prefixes), 2, [path.name for path in batch])
 
 
 if __name__ == '__main__':
