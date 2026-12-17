@@ -4,6 +4,15 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.3로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.4 · 2026-12-18
+
+`tests/test_chromium_pipe_startup.cjs` 가짜 브라우저 하니스의 파이프 종료 교착과 macOS 최초 실행 지연 플레이크를 해결해 `test-other-suites` 실행 속도와 안정성을 높였습니다. 제품 코드, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: CI · 테스트
+- 변경:
+  - Chromium 파이프 시작 테스트(`tests/test_chromium_pipe_startup.cjs`): 가짜 브라우저의 파이프 FD 3/4 입출력을 블로킹 `fs.createReadStream`/`fs.createWriteStream`에서 논블로킹 `net.Socket`으로 전환해 `Browser.close` 시 `process.exit(0)`가 부모의 2초 `SIGTERM` 타임아웃에 걸리지 않고 정상 종료되도록 고쳤습니다. 또한 테스트마다 새 셸 래퍼를 만들지 않고 `before()`에서 단일 래퍼를 1회 예열·재사용(`FAKE_CHROME_CONFIG`로 테스트별 격리 유지)해 macOS `syspolicyd` 최초 `execve` 지연이 1차 시도 타임아웃을 일으키는 플레이크를 제거했습니다. 기존 타임아웃·검증 조건은 그대로 유지되며, 동일 기기 기준 `test_chromium_pipe_startup.cjs`가 19.69초(간헐 실패 20.78초)에서 9.00초~9.08초로(2.19배), `test-other-suites` 전체(605개)가 20.09초에서 13.97초로(1.44배) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.3 · 2026-12-18
 
 공개 전 유출 검사(`tools/publish_guard.py`)의 커밋 범위·푸시 검사와 트리 스캔 속도를 높였습니다. 검사 규칙, 탐지 출력, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
