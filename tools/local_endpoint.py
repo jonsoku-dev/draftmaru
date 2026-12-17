@@ -33,6 +33,44 @@ DEFAULT_PORTS = dict(ENDPOINT['defaultPorts'])
 ORIGIN_PATTERN = re.compile(r'http://' + re.escape(ORIGIN_HOST) + r':([0-9]{1,5})')
 READINESS_ROUTE = '/control/readiness'
 _TOKEN = re.compile(r'[a-f0-9]{64}')
+MAX_FILE_KEY_LENGTH = 128
+FILE_KEY = re.compile(rf'[A-Za-z0-9]{{1,{MAX_FILE_KEY_LENGTH}}}')
+_IDENTITY_RE = re.compile(r'[A-Za-z0-9_-]{1,128}')
+_PAGE_ID_RE = re.compile(r'[0-9]+:[0-9]+')
+_OP_ID_RE = re.compile(r'[a-f0-9]{32}')
+LIFECYCLE_FIELDS = ('lifecycle_version', 'operation_id', 'phase_events', 'recovery_of')
+PHASES = {'queued', 'claimed', 'native-started', 'result-received', 'reconciled', 'uncertain'}
+
+
+def identity(value, label):
+    if not isinstance(value, str) or not _IDENTITY_RE.fullmatch(value):
+        raise ValueError('Invalid ' + label)
+    return value
+
+
+def scope(file_key, page_id, revision):
+    if not isinstance(file_key, str) or not FILE_KEY.fullmatch(file_key):
+        raise ValueError('Exact Figma file key required')
+    if not isinstance(page_id, str) or not _PAGE_ID_RE.fullmatch(page_id):
+        raise ValueError('Exact numeric Figma page ID required')
+    if not isinstance(revision, str) or not _TOKEN.fullmatch(revision):
+        raise ValueError('Exact task revision SHA256 required')
+
+
+def lifecycle_present(request):
+    return any(field in request for field in LIFECYCLE_FIELDS)
+
+
+def validate_lifecycle(request):
+    events = request.get('phase_events')
+    recovery = request.get('recovery_of') if 'recovery_of' in request else False
+    valid_recovery = recovery is None or (
+        isinstance(recovery, list) and all(isinstance(item, str) and _OP_ID_RE.fullmatch(item) for item in recovery))
+    valid_events = isinstance(events, list) and all(
+        isinstance(event, dict) and event.get('source') == 'server' and event.get('phase') in PHASES and isinstance(event.get('time'), str)
+        for event in events)
+    if request.get('lifecycle_version') != 1 or request.get('operation_id') != request.get('id') or not valid_events or not valid_recovery:
+        raise ValueError('Invalid operation lifecycle')
 
 
 def __getattr__(name: str):

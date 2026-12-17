@@ -2,13 +2,11 @@
 import math
 from pathlib import Path
 import re
-import xml.etree.ElementTree as ET
 
 from asset_export import EXPORT_LIMITS
 import conditional_publish
 from conditional_publish import directory, read_file, root_directory  # re-exported to asset_exchange and traceable_handoff
-from web_design import valid_png
-from web_design_media import SVG_ATTRS
+from web_design_media import SVG_ATTRS, valid_png
 
 MAX_ASSET_BYTES = EXPORT_LIMITS['maxItemBytes']
 EXTENSIONS = {'PNG': {'.png'}, 'JPG': {'.jpg', '.jpeg'}, 'SVG': {'.svg'}, 'PDF': {'.pdf'}}
@@ -42,6 +40,7 @@ def filename_format(filename):
 
 
 def svg_size(data):
+    import xml.etree.ElementTree as ET
     text = data.decode('utf-8-sig')
     text = re.sub(r'\A<\?xml version=(?:\'1\.0\'|"1\.0")(?: encoding=(?:\'UTF-8\'|"UTF-8"))?\s*\?>',
                   '', text, count=1, flags=re.I)

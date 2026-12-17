@@ -14,27 +14,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(SCRIPTS))
 from graph_document import decode_json
 import graph
-import graph_diff
 import ssot
-import trace_report
-import native_handoff
-import design_review
-import design_directions
-import app_states
-import workflow
-from workflow import State
+
+_LAZY_MODULES = frozenset({'graph_diff', 'trace_report', 'native_handoff', 'design_review', 'design_directions', 'app_states', 'workflow'})
+
+
+def __getattr__(name):
+    if name in _LAZY_MODULES:
+        module = __import__(name)
+        globals()[name] = module
+        return module
+    if name == 'State':
+        from workflow import State as _State
+        globals()['State'] = _State
+        return _State
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 def selected_creation(data, bindings, bindings_path, graph_path, intent, manifest=None, brief_path=None):
+    import design_review
     active = intent if intent != 'auto' else (manifest or {}).get('design_intent',
         'create' if design_review.frontend(data, bindings) or 'design_review' in bindings else 'technical')
     if active not in design_review.OPERATIONS:
         if active != 'inspect' and brief_path:
+            import design_directions
             design_directions.require_non_app_scope(Path(brief_path).read_text())
         return active, None
+    import design_directions
     declaration = bindings.get('design_directions')
     if not isinstance(declaration, dict) or not isinstance(declaration.get('selection'), str):
-        raise design_directions.SelectionRequired(f'{State.WAIT_SELECTION.name}: current actual user-selected direction is required before creation admission')
+        raise design_directions.SelectionRequired(f'{design_directions.State.WAIT_SELECTION.name}: current actual user-selected direction is required before creation admission')
     selection_path = bindings_path.parent / declaration['selection']
     if brief_path is None:
         return active, design_directions.require_implementation_selection(selection_path, graph_path)
@@ -95,6 +104,7 @@ def evaluate_native(data, bindings, bindings_path, inputs, check, *, strict_crea
         required = required or resolve(Path(inputs['brief']).read_text(), explicit=direction.get('review_destination') if direction else None, graph_requires=data.get('requires_figma') is True) == 'figma'
     if not required:
         return None
+    import native_handoff
     report = native_handoff.evaluate(None, None)
     report['errors'] = []
     report['inputs'] = {key: {'path': str(path.absolute()), 'sha256': check['inputs'][key]['sha256']}
@@ -130,6 +140,7 @@ def evaluate_native(data, bindings, bindings_path, inputs, check, *, strict_crea
         if expected_keys and (len(expected_keys) != 1 or actual_key not in expected_keys):
             raise ValueError('native readback file key does not match declared Figma source')
         if strict_creation:
+            import design_directions
             selected = design_directions.require_selected(bindings_path.parent / bindings['design_directions']['selection'])
             selected_graph = design_directions.read(selected['product_graph'])
             import annotation_contract
@@ -245,7 +256,10 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
         import traceable_handoff
         handoff_result = traceable_handoff.evaluate(data, bindings.get('traceable_handoff'), inputs['graph'], manifest,
                                                     base, check, handoff_workspace, handoff_operations)
-    diff = graph_diff.compare_graphs(previous_graph, inputs["graph"], manifest, check) if previous_graph else None
+    diff = None
+    if previous_graph:
+        import graph_diff
+        diff = graph_diff.compare_graphs(previous_graph, inputs["graph"], manifest, check)
     audit_result = None
     if audit:
         import audit_project
@@ -258,8 +272,12 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
         except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
             audit_result = {'version': 1, 'status': 'error', 'error': str(exc), 'acceptance_claim': 'not-established'}
     native_result = evaluate_native(data, bindings, inputs['bindings'], inputs, check, strict_creation=direction is not None, direction=direction)
-    app_state_result = app_states.validate(inputs['graph'], bindings.get('app_state_ssot'), inputs['bindings'].parent) if direction else None
+    app_state_result = None
+    if direction:
+        import app_states
+        app_state_result = app_states.validate(inputs['graph'], bindings.get('app_state_ssot'), inputs['bindings'].parent)
     # Active intent and exact selected contract were checked before any report mutation.
+    import design_review
     creative_required = active_intent in design_review.OPERATIONS
     creative_paths = [inputs['bindings'].parent / bindings.get('authorities', {}).get('implementation', '')]
     if isinstance(bindings.get('native_handoff'), dict) and isinstance(bindings['native_handoff'].get('readback'), str):
@@ -311,7 +329,10 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
         graph._write_exclusive(out / 'screen-spec.json', json.dumps(
             {'schema': native_result['schema'], 'status': native_result['status'], 'screens': native_result['screens']},
             ensure_ascii=False, indent=2) + '\n')
+        import native_handoff
         graph._write_exclusive(out / 'screen-spec.md', native_handoff.markdown(native_result))
+    import workflow
+    from workflow import State
     summary.update(workflow_graph_sha256=workflow.graph_hash(), workflow_state=State.SELECTED.value if direction else State.BRIEF.value,
                    workflow_symbol=State.SELECTED.name if direction else State.BRIEF.name, direction_selection=direction,
                    app_state_ssot=app_state_result)
@@ -329,6 +350,7 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
     if diff is not None:
         graph._write_exclusive(out / "graph-diff.json", json.dumps(diff, ensure_ascii=False, indent=2) + "\n")
     try:
+        import trace_report
         payload = trace_report.prepare(inputs["graph"], out / "check.json")
         if payload["graph_sha256"] != graph_hash:
             raise ValueError("Graph changed during report generation.")
@@ -390,8 +412,12 @@ def init_project(brief, graph_path, bindings_path, out, *, audit=False, project=
     rebase(current)
     current = ssot.compare(current, None)
     current["scope"] = "local-only"
-    current.update(revision=1, parent_sha256=None, design_review_policy=1,
-                   design_intent=intent if intent != 'auto' else ('create' if design_review.frontend(data, bindings) or 'design_review' in bindings else 'technical'))
+    if intent != 'auto':
+        design_intent = intent
+    else:
+        import design_review
+        design_intent = 'create' if design_review.frontend(data, bindings) or 'design_review' in bindings else 'technical'
+    current.update(revision=1, parent_sha256=None, design_review_policy=1, design_intent=design_intent)
     current["manifest_sha256"] = ssot.digest(current)
     manifest_path = out / "manifest-001.json"
     reject_output_references(out, manifest_path, current, data, bindings, graph_path, bindings_path, own_manifest=True)

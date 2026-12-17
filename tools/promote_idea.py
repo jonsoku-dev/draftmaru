@@ -11,12 +11,21 @@ import stat
 import subprocess
 import sys
 
-import check_project
-import audit_project
 import private_io
-import safe_node_tests
-import design_directions
-from workflow import State
+
+_TOOLS = Path(__file__).resolve().parent
+_SCRIPTS = _TOOLS.parent / 'skills/figma-flow/scripts'
+
+
+def _scripts_module(name):
+    if str(_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(_SCRIPTS))
+    return __import__(name)
+
+
+def _design_directions():
+    import design_directions
+    return design_directions
 
 
 PROMPT = """Use the installed $figma-flow skill to build the selected local application in this fresh project.
@@ -157,7 +166,7 @@ def write_json(path, data, *, exclusive=False, root=None):
 
 
 def read(path):
-    return check_project.ssot.read_local(Path(path), capture=True)
+    return _scripts_module('ssot').read_local(Path(path), capture=True)
 
 
 def parse(raw):
@@ -206,7 +215,7 @@ def prepare(catalog, idea, graph_path, brief, out, *, catalog_sha256=None, graph
     if selected.get('graph_sha256') != inputs['draft']['sha256']:
         raise ValueError('Draft raw graph SHA-256 does not match the selected catalog entry')
     draft = parse(inputs['draft']['raw'])
-    errors, _ = check_project.graph.validate_graph(draft, include_figma_warnings=False)
+    errors, _ = _scripts_module('graph').validate_graph(draft, include_figma_warnings=False)
     if errors:
         raise ValueError('Invalid draft: ' + '; '.join(errors))
     catalog_nodes = [{k: v for k, v in node.items() if k != 'freshness'} for node in selected.get('nodes', [])]
@@ -218,8 +227,9 @@ def prepare(catalog, idea, graph_path, brief, out, *, catalog_sha256=None, graph
         raise ValueError('Brief is empty')
     # The preparation packet itself contains an executable app-building prompt.
     brief_text = inputs['brief']['raw'].decode('utf-8')
-    design_directions.require_app_allowed(brief_text)
-    if design_directions.requires_figma_first(brief_text):
+    directions = _design_directions()
+    directions.require_app_allowed(brief_text)
+    if directions.requires_figma_first(brief_text):
         require_selection({'design_intent': intent}, graph_path, selection_path, brief)
     request = {'version': 1, 'idea': idea, 'inputs': {name: {k: v for k, v in item.items() if k != 'raw'} for name, item in inputs.items()},
                'screen_ids': [n['id'] for n in draft['nodes'] if n['type'] == 'screen'],
@@ -325,7 +335,7 @@ def validate_generated(out, request):
     if request['screen_ids'] != [node['id'] for node in draft['nodes'] if node['type'] == 'screen']:
         raise SecurityError('Pinned requested screen scope changed')
     generated = parse(project_read(out, 'graph.json')[1])
-    errors, _ = check_project.graph.validate_graph(generated, strict_local=True)
+    errors, _ = _scripts_module('graph').validate_graph(generated, strict_local=True)
     if errors:
         raise RecoverableError('Generated coverage invalid: ' + '; '.join(errors))
     original = {node['id']: node['type'] for node in draft['nodes']}
@@ -359,6 +369,7 @@ def validate_generated(out, request):
         if not file.startswith('tests/') or Path(file).suffix not in ('.js', '.mjs', '.cjs'):
             raise RecoverableError('Mapped tests must be concrete JavaScript files in tests/')
         mapped[key] = file
+    import safe_node_tests
     receipts = {key: 'evidence/promotion-receipts/' + safe_node_tests.receipt_name(file) for key, file in mapped.items()}
     pending_receipts = set(receipts.values())
     evidence = bindings.get('evidence', {})
@@ -468,6 +479,8 @@ def finish_prepared(out, request=None, *, selection_path=None):
         attempt_number += 1
     attempt = out / f'logs/attempt-{attempt_number}'
     mkdir_project(out, str(attempt.relative_to(out)))
+    import audit_project
+    import safe_node_tests
     snapshot = source_snapshot(out)
     audit = audit_project.audit_project(out, out / 'graph.json', out / 'bindings.json', out / 'brief.md',
                                         [out / name for name in snapshot if name == 'screen-spec.md' or name.startswith('specs/')])
@@ -516,7 +529,7 @@ def finish_prepared(out, request=None, *, selection_path=None):
     receipt_check(out, execution)
     write_json(out / 'logs/tests.json', execution, exclusive=True, root=out)
     status(out, 'admitting', attempt=attempt_number)
-    checker = Path(check_project.__file__).resolve()
+    checker = _TOOLS / 'check_project.py'
     admission = run_logged([sys.executable, '-B', str(checker), '--init', '--brief', str(out / 'brief.md'), '--graph', str(out / 'graph.json'),
                             '--bindings', str(out / 'bindings.json'), '--intent', request.get('design_intent', 'create'), '--out', str(out / 'admission')], out, 'logs/admission')
     write_json(out / 'logs/admission.json', admission, exclusive=True, root=out)
@@ -548,7 +561,8 @@ def technical_scope(catalog, idea, graph_path):
     if scope is None and not any(node.get('type') == 'screen' for node in draft.get('nodes', [])):
         return None
     if not isinstance(scope, dict) or not scope.get('targets') or not isinstance(scope.get('protected_ui'), list):
-        raise design_directions.SelectionRequired(f'{State.WAIT_SELECTION.name}: technical intent needs bounded non-UI targets and pinned existing UI')
+        directions = _design_directions()
+        raise directions.SelectionRequired(f'{directions.State.WAIT_SELECTION.name}: technical intent needs bounded non-UI targets and pinned existing UI')
     for target in scope['targets']:
         path = Path(target)
         if path.is_absolute() or '..' in path.parts or path.parts[:1] != ('app',) or path.suffix.lower() in {'.html', '.css', '.scss', '.jsx', '.tsx', '.svg', '.png', '.jpg', '.webp'}:
@@ -565,10 +579,11 @@ def technical_scope(catalog, idea, graph_path):
 
 
 def require_selection(request, graph_path, selection_path, brief_path):
+    directions = _design_directions()
     if request.get('design_intent') == 'technical':
-        design_directions.require_non_app_scope(read(brief_path)[1].decode('utf-8'))
+        directions.require_non_app_scope(read(brief_path)[1].decode('utf-8'))
         return None
-    return design_directions.admit_implementation(selection_path, graph_path, brief_path)
+    return directions.admit_implementation(selection_path, graph_path, brief_path)
 
 
 def promote(catalog, idea, graph_path, brief, out, *, prepare_only=False, selection_path=None, **pins):
