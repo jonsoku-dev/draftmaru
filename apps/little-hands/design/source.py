@@ -288,23 +288,50 @@ def font_role(weight, tokens):
     return 'display' if weight >= tokens['typography']['display_min_weight'] else 'body'
 
 
-def observed_native_text(text, tokens=None):
+def _load_native_calibrations(tokens):
+    style_weights = {}
+    for font_token in tokens['fonts'].values():
+        style_weights.setdefault(font_token['native_style'], font_token['weight'])
+    by_key = {}
+    for filename in ('native-font-calibration.json', 'native-font-calibration-v2.json'):
+        path = ROOT / filename
+        if not path.is_file():
+            continue
+        calibration = json.loads(path.read_text())
+        if calibration.get('schema') != 'littlehands-native-font-calibration-v1' or not calibration.get('source_evidence', {}).get('artifact_sha256'):
+            raise ValueError('Pinned actual native text calibration required.')
+        file_sha = sha(path)
+        for row in calibration['texts']:
+            if row.get('type') != 'TEXT' or row.get('textAutoResize') != 'WIDTH_AND_HEIGHT':
+                continue
+            if (row.get('lineHeight') or {}).get('unit') != 'PIXELS' or (row.get('letterSpacing') or {}).get('unit') != 'PIXELS':
+                continue
+            font = row.get('fontName') or {}
+            variation = font.get('variationSettings') or {}
+            weight = variation['wght'] if 'wght' in variation else style_weights.get(font.get('style'))
+            chars = row.get('characters')
+            family = font.get('family')
+            font_style = font.get('style')
+            font_size = row.get('fontSize')
+            if not (isinstance(chars, str) and isinstance(family, str) and isinstance(font_style, str)
+                    and isinstance(font_size, (int, float)) and (weight is None or isinstance(weight, (int, float)))):
+                continue
+            by_key.setdefault((chars, family, font_style, weight, font_size), []).append((row, calibration, path, file_sha))
+    return by_key
+
+
+def observed_native_text(text, tokens=None, *, calibrations=None):
     if tokens is None:
         tokens = json.loads((ROOT / 'tokens.json').read_bytes())
+    if calibrations is None:
+        calibrations = _load_native_calibrations(tokens)
     style=text['style'];value=text.get('raw_value',text['value']);face=tokens['fonts'][font_role(style['fontWeight'],tokens)]['native_style'];matches=[]
-    for filename in ('native-font-calibration.json','native-font-calibration-v2.json'):
-        path=ROOT/filename
-        if not path.is_file():continue
-        calibration=json.loads(path.read_text())
-        if calibration.get('schema')!='littlehands-native-font-calibration-v1' or not calibration.get('source_evidence',{}).get('artifact_sha256'):
-            raise ValueError('Pinned actual native text calibration required.')
-        for row in calibration['texts']:
-            font=row.get('fontName',{});weight=font.get('variationSettings',{}).get('wght',next((f['weight'] for f in tokens['fonts'].values() if f['native_style']==font.get('style')),None))
-            if (row.get('type')=='TEXT' and row.get('characters')==value and font.get('family')==style['fontFamily'] and font.get('style')==face and weight==style['fontWeight'] and row.get('fontSize')==style['fontSize'] and row.get('lineHeight',{}).get('unit')=='PIXELS' and abs(row['lineHeight']['value']-style['leading'])<.001 and row.get('letterSpacing',{}).get('unit')=='PIXELS' and abs(row['letterSpacing']['value']-style['letter_spacing'])<.000001 and row.get('textAutoResize')=='WIDTH_AND_HEIGHT'):
-                matches.append((row,calibration,path))
+    for row, calibration, path, file_sha in calibrations.get((value, style['fontFamily'], face, style['fontWeight'], style['fontSize']), ()):
+        if abs(row['lineHeight']['value']-style['leading'])<.001 and abs(row['letterSpacing']['value']-style['letter_spacing'])<.000001:
+            matches.append((row,calibration,path,file_sha))
     if len(matches)>1:raise ValueError('Ambiguous actual text calibration: '+text['id'])
     if not matches:return None
-    row,calibration,path=matches[0]
+    row,calibration,path,file_sha=matches[0]
     if not all(isinstance(row.get(field),(int,float)) and math.isfinite(row[field]) and row[field]>0 for field in ('width','height')):
         raise ValueError('Positive actual native text calibration geometry required.')
     file_digest = calibration.get('fileKeySha256')
@@ -312,7 +339,7 @@ def observed_native_text(text, tokens=None):
         file_digest = hashlib.sha256(calibration['fileKey'].encode()).hexdigest()
     if not isinstance(file_digest, str) or not re.fullmatch(r'[0-9a-f]{64}', file_digest):
         raise ValueError('Pinned source file fingerprint required for native text calibration.')
-    return {'file':path.name,'sha256':sha(path),'sanitized_getter_sha256':calibration['source_evidence']['artifact_sha256'],'raw_getter_sha256':calibration['source_evidence'].get('raw_getter_sha256'),'file_key_sha256':file_digest,'page_id':calibration['pageId'],'node_id':row['id'],'width':row['width'],'height':row['height'],'scope':'Observed intrinsic TEXT allocation for this exact characters/family/style/weight/size/leading/tracking only; raw CSS box is retained.'}
+    return {'file':path.name,'sha256':file_sha,'sanitized_getter_sha256':calibration['source_evidence']['artifact_sha256'],'raw_getter_sha256':calibration['source_evidence'].get('raw_getter_sha256'),'file_key_sha256':file_digest,'page_id':calibration['pageId'],'node_id':row['id'],'width':row['width'],'height':row['height'],'scope':'Observed intrinsic TEXT allocation for this exact characters/family/style/weight/size/leading/tracking only; raw CSS box is retained.'}
 
 
 def authored_controls(data):
@@ -872,9 +899,24 @@ def build_family_design(root=ROOT, family_targets=None):
     }
 
 
-def layout_for(data, palette, styles, assets, mappings, output=ROOT, family_targets=None, tokens=None):
+def _member_keys(key):
+    keys = [key]
+    if key.endswith('-value'):
+        keys.append(key[:-6])
+    if key.endswith('-current-underline'):
+        keys.append(key[:-18])
+    pos = key.find('-edge-')
+    while pos != -1:
+        keys.append(key[:pos])
+        pos = key.find('-edge-', pos + 6)
+    return keys
+
+
+def layout_for(data, palette, styles, assets, mappings, output=ROOT, family_targets=None, tokens=None, *, calibrations=None):
     if tokens is None:
         tokens = json.loads((ROOT / 'tokens.json').read_bytes())
+    if calibrations is None:
+        calibrations = _load_native_calibrations(tokens)
     layers, products = [], {}
     for surface in data['surfaces']:
         x,y,w,h = surface['box']
@@ -915,7 +957,7 @@ def layout_for(data, palette, styles, assets, mappings, output=ROOT, family_targ
         x,y,w,h = text['box']; s = text['style']
         value=text.get('raw_value',text['value'])
         if text.get('text_context',{}).get('block_content'):w=math.ceil(w)
-        calibration=observed_native_text(text,tokens)
+        calibration=observed_native_text(text,tokens,calibrations=calibrations)
         if calibration:w=max(w,calibration['width']);h=max(h,calibration['height'])
         if not text['value'].strip() or w <= 0 or h <= 0:
             continue
@@ -937,7 +979,7 @@ def layout_for(data, palette, styles, assets, mappings, output=ROOT, family_targ
             raise ValueError('Visible action without label: '+control['id'])
         if s['fontFamily'] != tokens['fonts'][font_role(s['fontWeight'],tokens)]['family']:
             raise ValueError('Measured control fallback font needs review: '+control['id'])
-        calibration=observed_native_text({'id':control['id'],'value':control['label'],'style':s},tokens)
+        calibration=observed_native_text({'id':control['id'],'value':control['label'],'style':s},tokens,calibrations=calibrations)
         native_box=list(control['box'])
         if control.get('native_key')=='brand' and calibration:
             border=s.get('borders',[{'width':s['stroke_width']}] * 4)
@@ -964,14 +1006,25 @@ def layout_for(data, palette, styles, assets, mappings, output=ROOT, family_targ
     by_selector={row['selector']:row for row in measured}
     declarations={}
     owners={}
+    member_owner={}
+    for idx, row in enumerate(measured):
+        selector=row['selector']
+        for member in row.get('members', ()):
+            member_owner[member]=(idx, selector)
     for key in targets:
-        candidates=[row for row in measured if any(key==member or key.startswith(member+'-edge-') or key==member+'-value' or key==member+'-current-underline' for member in row.get('members',[]))]
-        if candidates:owners[key]=candidates[-1]['selector']
+        best=None
+        for base in _member_keys(key):
+            found=member_owner.get(base)
+            if found is not None and (best is None or found[0] > best[0]):
+                best=found
+        if best is not None:
+            owners[key]=best[1]
     active=set(owners.values())
     for selector in list(active):
         row=by_selector[selector]
         while row.get('parent_selector') in by_selector:
             active.add(row['parent_selector']);row=by_selector[row['parent_selector']]
+    targets_by_member=None
     for row in measured:
         if row['selector'] not in active:continue
         parent=by_selector.get(row.get('parent_selector'))
@@ -979,8 +1032,12 @@ def layout_for(data, palette, styles, assets, mappings, output=ROOT, family_targ
         x,y,w,h=row['box']
         declarations[row['selector']]={'key':row['id'],'kind':'frame','box':[x-(parent['box'][0] if parent else 0),y-(parent['box'][1] if parent else 0),w,h],'clip':row.get('css',{}).get('overflow_x') in ('auto','scroll','hidden') or row.get('css',{}).get('overflow_y') in ('auto','scroll','hidden'),'children':[]}
         if declarations[row['selector']]['clip']:
-            member_keys=row.get('members',[])
-            descendants=[layer for key,layer in targets.items() if any(key==member or key.startswith(member+'-edge-') or key==member+'-value' or key==member+'-current-underline' for member in member_keys)]
+            if targets_by_member is None:
+                targets_by_member={}
+                for key, layer in targets.items():
+                    for base in _member_keys(key):
+                        targets_by_member.setdefault(base, []).append(layer)
+            descendants=[layer for member in row.get('members', ()) for layer in targets_by_member.get(member, ())]
             horizontal=row.get('css',{}).get('overflow_x') in ('auto','scroll') and any(layer['x']<x-.5 or layer['x']+layer['w']>x+w+.5 for layer in descendants)
             vertical=row.get('css',{}).get('overflow_y') in ('auto','scroll') and any(layer['y']<y-.5 or layer['y']+layer['h']>y+h+.5 for layer in descendants)
             declarations[row['selector']]['scroll']='both' if horizontal and vertical else 'horizontal' if horizontal else 'vertical' if vertical else 'none'
@@ -1303,6 +1360,7 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
     product = json.loads((APP/'booking/product.json').read_bytes())
     brand = html.escape(product['serviceName'])
     tokens = json.loads((ROOT / 'tokens.json').read_bytes())
+    calibrations = _load_native_calibrations(tokens)
     palette = dict(tokens['colors'])
     body_size = tokens['font_sizes_px']['body']
     body_family = tokens['fonts']['body']['family']
@@ -1359,7 +1417,7 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
             if (sid,vp) not in captures:continue
             data,path=captures[sid,vp]
             local_mappings=[]
-            layout=layout_for(data,palette,styles[vp],assets,local_mappings,output,family_targets=family_targets,tokens=tokens)
+            layout=layout_for(data,palette,styles[vp],assets,local_mappings,output,family_targets=family_targets,tokens=tokens,calibrations=calibrations)
             state_layouts[vp][sid]=layout
             mappings.extend({'state':sid,'viewport':vp,'measurement':path.relative_to(ROOT).as_posix(),**row} for row in local_mappings)
             for control in authored_controls(data):
