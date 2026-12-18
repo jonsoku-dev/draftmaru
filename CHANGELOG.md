@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.17로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.18 · 2026-12-18
+
+SSOT 신선도 확인(`skills/figma-flow/scripts/ssot.py`)에 인프로세스 함수 `check_manifest()`를 분리하고, 변경 테스트 플래너(`tools/affected_tests.py`)의 반복 `ssot.py check` 서브프로세스 2~4회 스폰과 프로젝트 검사·아이디어 미리보기 서버(`tools/check_project.py`, `tools/serve_ideas.py`)의 전역 `stdout`/`stderr` 리다이렉트·이중 JSON 직렬화를 제거해 계획 수립·테스트 실행 속도와 스레드 안전성을 높였습니다. 검증 규칙, 드리프트 재검사 횟수, 출력 바이트, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 스킬 · 도구 · 테스트
+- 변경:
+  - SSOT 신선도 인프로세스 API(`skills/figma-flow/scripts/ssot.py`, `tests/test_ssot.py`): `ssot.py check` 명령 본문을 재사용 가능한 `check_manifest(manifest_path)`로 추출해 `(report, exit_code)`를 반환하도록 정리하고, `main()`이 이를 호출하도록 단일화했습니다. 정상(`exit 0`)·오래됨(`exit 2`)·변조 매니페스트 오류 경로에서 CLI와 완전히 일치함을 검증하는 회귀 테스트 1건을 추가했습니다.
+  - 변경 테스트 플래너·프로젝트 검사·아이디어 서버(`tools/affected_tests.py`, `tools/check_project.py`, `tools/serve_ideas.py`, `tests/test_affected_tests.py`, `tests/test_command_startup.py`): `affected_tests.py`가 이미 임포트한 `ssot`를 두고 실행당 2~4회 `subprocess.run(ssot.py check)`를 스폰하던 경로를 모두 인프로세스 `ssot.check_manifest()`로 교체하고(불필요한 `subprocess` 임포트 제거), `audit_project`·`safe_node_tests` 임포트를 실제 실행 시점까지 지연했습니다. `check_project.py`와 멀티스레드 HTTP 서버 `serve_ideas.py`에서도 `contextlib.redirect_stdout`/`io.StringIO`를 거치던 `ssot.main(['check', ...])` 호출을 `ssot.check_manifest()` 직접 호출로 교체했습니다(`test_affected_tests.py` 서브프로세스 `-B` 적용 및 `affected_tests` 지연 임포트 회귀 테스트 1건 추가). 동일 기기 기준 `affected_tests.py` 계획 CLI(5회, `plan.json` SHA-256 `9aef8db98822` 일치)가 189.2ms(중앙값 193.1ms)에서 117.9ms(중앙값 122.6ms)로(1.58배, -36.5%), `--run` CLI(3회)가 465.5ms(중앙값 469.9ms)에서 321.5ms(중앙값 322.5ms)로(1.46배, -31.4%), `tests/test_affected_tests.py`(3회)가 8.823초(중앙값 8.885초)에서 6.290초(중앙값 6.306초)로(1.41배, -2.58초 / -29.0%) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.17 · 2026-12-18
 
 작업공간 준비·회수·시작 점검(`tools/figma_workspace.py`, `tools/plugin_startup.py`), 입력 효과 기록(`tools/input_effect.py`), 메트릭 패키지(`tools/metrics/`)에서 불필요한 교차 모듈 즉시 로딩과 중복 스키마 읽기를 제거해 CLI 시작·작업 준비 및 `finalize_*.py` 테스트 실행 속도를 높였습니다. 검증 규칙, 제어 스키마 단일 원본, 공개 API, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
