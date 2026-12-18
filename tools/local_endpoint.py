@@ -33,6 +33,7 @@ DEFAULT_PORTS = dict(ENDPOINT['defaultPorts'])
 ORIGIN_PATTERN = re.compile(r'http://' + re.escape(ORIGIN_HOST) + r':([0-9]{1,5})')
 READINESS_ROUTE = '/control/readiness'
 WS_CONTROL_ROUTE = '/control/ws'
+DYNAMIC_PLAN_ROUTE = '/control/dynamic-plan'
 DAEMON_SOCKET_NAME = 'daemon.sock'
 _TOKEN = re.compile(r'[a-f0-9]{64}')
 MAX_FILE_KEY_LENGTH = 128

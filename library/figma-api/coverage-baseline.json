@@ -8441,7 +8441,7 @@
     },
     {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "8d3e9f89b134b161f74d6e4e7b2b21da84959dadf426001acc1678b1ca0030ec"
+      "sha256": "96e094594985688ae37421d809cc916252433b46e22d49acadebeb956ee8bfaf"
     },
     {
       "path": "figma-bridge/workspace_host.js",

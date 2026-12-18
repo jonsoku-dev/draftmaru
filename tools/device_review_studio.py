@@ -248,6 +248,36 @@ def render_studio_html(
     )
 
 
+def _dispatch_studio_overlay(workspace, daemon_socket: Path | None, *, file_key: str, page_id: str, payload: dict) -> dict:
+    sock = ff_rpc.resolve_socket_path(workspace, daemon_socket)
+    if sock.exists():
+        try:
+            return ff_rpc.rpc_call(
+                sock,
+                'overlay.dispatch',
+                {'file_key': file_key, 'page_id': page_id, 'payload': payload},
+            )
+        except (OSError, RuntimeError, ValueError):
+            pass
+    import figma_control
+    res = figma_control.run_dynamic_plan(
+        workspace,
+        kind='device-overlay',
+        file_key=file_key,
+        page_id=page_id,
+        payload=payload,
+    )
+    if res.get('state') != 'ok':
+        raise RuntimeError(res.get('error') or f"Dynamic plan {res.get('state')}")
+    return {
+        'plan_id': res['plan_id'],
+        'session_id': res.get('session_id'),
+        'status': 'ok',
+        'transport': 'control-poll',
+        'readback': res.get('result'),
+    }
+
+
 class DeviceReviewStudioServer:
     """Loopback Verification Companion Studio bridging Figma WS daemon and workspace verdicts."""
 
@@ -358,34 +388,28 @@ class DeviceReviewStudioServer:
                         return
 
                     if self.path == '/api/jump':
-                        sock = ff_rpc.resolve_socket_path(studio.workspace, studio.daemon_socket)
-                        res = ff_rpc.rpc_call(
-                            sock,
-                            'overlay.dispatch',
-                            {
-                                'file_key': body.get('file_key') or studio.report.get('figma_file_key'),
-                                'page_id': body.get('page_id') or studio.report.get('figma_page_id'),
-                                'payload': {'action': 'jump', 'nodeId': body['node_id']},
-                            },
+                        res = _dispatch_studio_overlay(
+                            studio.workspace,
+                            studio.daemon_socket,
+                            file_key=body.get('file_key') or studio.report.get('figma_file_key'),
+                            page_id=body.get('page_id') or studio.report.get('figma_page_id'),
+                            payload={'action': 'jump', 'nodeId': body['node_id']},
                         )
                         self._send_json(200, {'ok': True, 'daemon': res})
                         return
 
                     if self.path == '/api/overlay':
-                        sock = ff_rpc.resolve_socket_path(studio.workspace, studio.daemon_socket)
-                        res = ff_rpc.rpc_call(
-                            sock,
-                            'overlay.dispatch',
-                            {
-                                'file_key': body.get('file_key') or studio.report.get('figma_file_key'),
-                                'page_id': body.get('page_id') or studio.report.get('figma_page_id'),
-                                'payload': {
-                                    'action': body.get('action', 'place'),
-                                    'targetFrameId': body.get('target_frame_id'),
-                                    'label': body.get('label', 'Device Verify'),
-                                    'issues': body.get('issues', []),
-                                    'visible': body.get('visible', True),
-                                },
+                        res = _dispatch_studio_overlay(
+                            studio.workspace,
+                            studio.daemon_socket,
+                            file_key=body.get('file_key') or studio.report.get('figma_file_key'),
+                            page_id=body.get('page_id') or studio.report.get('figma_page_id'),
+                            payload={
+                                'action': body.get('action', 'place'),
+                                'targetFrameId': body.get('target_frame_id'),
+                                'label': body.get('label', 'Device Verify'),
+                                'issues': body.get('issues', []),
+                                'visible': body.get('visible', True),
                             },
                         )
                         self._send_json(200, {'ok': True, 'daemon': res})
