@@ -5,6 +5,7 @@
     { "path": "specs/alignment-audit/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/codex-relay/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/design-specialization/graph.json", "role": "canonical-feature-graph" },
+    { "path": "specs/device-design-verify/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/editable-web/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/feedback-collection/graph.json", "role": "canonical-feature-graph" },
     { "path": "specs/graph-review/graph.json", "role": "canonical-feature-graph" },

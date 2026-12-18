@@ -32,6 +32,8 @@ FIGMA_ORIGINS = frozenset({'null', 'https://www.figma.com', 'https://figma.com'}
 DEFAULT_PORTS = dict(ENDPOINT['defaultPorts'])
 ORIGIN_PATTERN = re.compile(r'http://' + re.escape(ORIGIN_HOST) + r':([0-9]{1,5})')
 READINESS_ROUTE = '/control/readiness'
+WS_CONTROL_ROUTE = '/control/ws'
+DAEMON_SOCKET_NAME = 'daemon.sock'
 _TOKEN = re.compile(r'[a-f0-9]{64}')
 MAX_FILE_KEY_LENGTH = 128
 FILE_KEY = re.compile(rf'[A-Za-z0-9]{{1,{MAX_FILE_KEY_LENGTH}}}')
@@ -119,6 +121,10 @@ def accepted_host_headers(port: int) -> set[str]:
 
 def origin(port: int) -> str:
     return f'http://{ORIGIN_HOST}:{port}'
+
+
+def ws_origin(port: int) -> str:
+    return f'ws://{ORIGIN_HOST}:{port}'
 
 
 def bind_origin(port: int) -> str:

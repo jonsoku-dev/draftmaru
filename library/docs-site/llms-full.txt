@@ -18,19 +18,24 @@ Codex가 요청을 받아 같은 컴퓨터의 로컬 릴레이에 작업을 넣�
 
 작업 종류에 따라 실행할 수 있는 동작이 정해집니다. 예를 들어 `discover`는 `read`만, `native-edit`는 `read`와 준비된 계획의 `apply`를 지원합니다. 서로 다른 파일의 세션은 각각 지정할 수 있습니다. 한 파일 안에서는 실행이 직렬화됩니다.
 
-`run --no-wait`의 응답은 접수 기록입니다. `status`로 종결 결과를 확인하고 `readback`을 열어 실제 대상과 값이 맞는지 대조합니다. 작업의 실행 성공, 개별 항목의 결과, 디자인 승인 및 웹과의 일치는 각각 근거가 필요합니다. [Codex 릴레이 계약](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/specs/codex-relay/spec.md)
+`run --no-wait`의 응답은 접수 기록입니다. `status`로 종결 결과를 확인하고 `readback`을 열어 실제 대상과 값이 맞는지 대조합니다. 작업의 실행 성공, 개별 항목의 결과, 디자인 승인 및 웹과의 일치는 각각 근거가 필요합니다. [Codex 릴레이 계약](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/specs/codex-relay/spec.md)
 
 ### 그래프를 기준으로 변경하기
 
 요구사항, 화면, 코드, 검증을 안정적인 ID로 연결합니다. 기능을 바꿀 때는 실제 사용 장면에 연결된 인수 조건과 해당 정본 그래프를 먼저 확인하세요. 그래프, Figma의 읽기 결과와 웹의 실측값을 비교할 때는 같은 범위와 입력을 사용합니다.
 
-역동기화는 변경 이벤트를 받아 Figma의 현재 값을 다시 읽고 그래프 반영 후보를 만듭니다. 수신 공백, 리스너 중단, 세션·커서 불일치가 확인되면 자동 반영은 검토 대기 상태로 전환됩니다. 실제 Figma 바인딩 수정은 별도의 서명된 작업이 필요합니다. [라이브 변경 동기화 계약](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/specs/live-change-sync/spec.md)
+역동기화는 변경 이벤트를 받아 Figma의 현재 값을 다시 읽고 그래프 반영 후보를 만듭니다. 수신 공백, 리스너 중단, 세션·커서 불일치가 확인되면 자동 반영은 검토 대기 상태로 전환됩니다. 실제 Figma 바인딩 수정은 별도의 서명된 작업이 필요합니다. [라이브 변경 동기화 계약](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/specs/live-change-sync/spec.md)
+
+### v2.0 영속 데몬과 멀티 디바이스 파이프라인
+
+- **영속 데몬·바이너리 저장소** — `tools/figma_daemon.py`가 WebSocket(`/control/ws`, `FFBL` 바이너리 프레임)과 UDS JSON-RPC(`tools/ff_rpc.py`)를 처리하고, `tools/blob_store.py`와 `tools/dynamic_plan.py`가 대용량 이미지·서명된 무재실행 계획을 관리합니다. `figma-bridge/native_fast_read.js`와 `figma-bridge/device_overlay.js`는 플러그인 `code.js`에 함께 번들됩니다.
+- **멀티 디바이스 팜·비교·스튜디오** — `tools/device_farm.py`·`framework_adapters.py`가 병렬 디바이스 관측을 수행하고, `tools/design_device_diff.py`·`prototype_journey.py`·`device_review_studio.py`·`live_token_bridge.py`가 3계층 비교, 여정 컴파일, HMAC-SHA256 사인오프와 CSP 적용 검수 UI를 제공합니다. [멀티 디바이스 검수 계약](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/specs/device-design-verify/spec.md)
 
 ---
 
 ## 개발자 가이드
 
-Draftmaru의 변경은 실제 Figma Design 사용 장면과 정본 그래프의 인수 조건에 연결합니다. 처음 수정하는 영역이라면 저장소의 [제품 헌법](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/CONSTITUTION.md)과 [기능 명세 목록](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/specs/README.md)에서 해당 계약을 찾으세요.
+Draftmaru의 변경은 실제 Figma Design 사용 장면과 정본 그래프의 인수 조건에 연결합니다. 처음 수정하는 영역이라면 저장소의 [제품 헌법](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/CONSTITUTION.md)과 [기능 명세 목록](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/specs/README.md)에서 해당 계약을 찾으세요.
 
 - [구조와 실행 경계](/dev/architecture.md)에서 Codex, 로컬 릴레이, Figma 호스트와 그래프의 책임을 확인합니다.
 - [로컬에서 수정하고 검증하기](/dev/local-development.md)에서 변경 영향 분석, 빌드와 실행 검사를 시작합니다.
@@ -58,7 +63,7 @@ Draftmaru 문서 사이트는 한국어와 일본어 문서를 텍스트로도 �
 
 ## 로컬에서 수정하고 검증하기
 
-저장소 루트에서 작업합니다. Node 버전은 `.nvmrc`에 맞춥니다. Python 의존성은 저장소 밖의 가상환경에 설치합니다. Draftmaru 패널의 npm 프로젝트는 `panel-ui/`에 있습니다. [개발 기여 안내](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/CONTRIBUTING.md)
+저장소 루트에서 작업합니다. Node 버전은 `.nvmrc`에 맞춥니다. Python 의존성은 저장소 밖의 가상환경에 설치합니다. Draftmaru 패널의 npm 프로젝트는 `panel-ui/`에 있습니다. [개발 기여 안내](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/CONTRIBUTING.md)
 
 ### 유출 검사 훅과 기본 검사
 
@@ -88,7 +93,7 @@ python -B tools/test_env.py python -B -m unittest discover -s tests
 python -B tools/test_env.py node --test tests/*.cjs
 ```
 
-패널 그래프나 구현·검증 정책을 변경했다면, 실제 비교 기준을 지정해 `python3 -B tools/graph_governance.py verify --base origin/main`처럼 집계 검사를 실행합니다. 기준에 따라 `origin/main`을 해당 커밋이나 브랜치로 바꾸세요. [유지보수 검증 절차](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/docs/maintenance-verification.md)
+패널 그래프나 구현·검증 정책을 변경했다면, 실제 비교 기준을 지정해 `python3 -B tools/graph_governance.py verify --base origin/main`처럼 집계 검사를 실행합니다. 기준에 따라 `origin/main`을 해당 커밋이나 브랜치로 바꾸세요. [유지보수 검증 절차](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/docs/maintenance-verification.md)
 
 ### 실제 Figma에서 인수 조건 확인하기
 
@@ -100,11 +105,11 @@ python -B tools/test_env.py node --test tests/*.cjs
 
 ## 릴리스 준비와 배포 검증
 
-게시 권한이 있는 유지보수자가 후보 버전의 Git 커밋, 아카이브, 설치된 런타임을 순서대로 확인합니다. 절차의 정본은 [개발과 릴리스](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/CONTRIBUTING.md)입니다.
+게시 권한이 있는 유지보수자가 후보 버전의 Git 커밋, 아카이브, 설치된 런타임을 순서대로 확인합니다. 절차의 정본은 [개발과 릴리스](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/CONTRIBUTING.md)입니다.
 
 1. 루트 `plugin.json`에 버전을 반영하고 `python3 -B tools/plugin_manifest.py --write`로 Codex 매니페스트를 생성합니다. README 설치 태그와 CHANGELOG 항목을 대조합니다.
 2. 후보 트리에서 영향받는 검사와 클린 설치를 검증합니다.
-3. 통과한 `main` 커밋에 주석 태그를 붙입니다. 저장소 밖에서 `tools/release_archive.py`로 해당 태그의 릴리스 ZIP과 SHA-256 체크섬을 생성합니다. [공식 기여 안내](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/CONTRIBUTING.md#버전과-github-release)
+3. 통과한 `main` 커밋에 주석 태그를 붙입니다. 저장소 밖에서 `tools/release_archive.py`로 해당 태그의 릴리스 ZIP과 SHA-256 체크섬을 생성합니다. [공식 기여 안내](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/CONTRIBUTING.md#버전과-github-release)
 4. 이전 안정 태그 대비 변경 파일 목록(`.files`)과 통합 diff(`.diff`)를 만듭니다. Git 이력 없이 ZIP을 받은 다운스트림도 바뀐 내용을 읽고 골라 반영할 수 있습니다.
 5. GitHub Actions 결과를 확인합니다. ZIP·체크섬·변경 목록·diff를 GitHub Release에 첨부하고, ZIP과 체크섬을 다시 내려받아 해시를 확인합니다. 기존에 게시한 태그와 파일을 보존하고, 변경된 배포 파일에는 새 버전을 사용합니다.
 
@@ -112,7 +117,7 @@ python -B tools/test_env.py node --test tests/*.cjs
 
 복구 가능한 기존 설치 사본과 작업공간 전체를 보존하세요. 해당 환경에서 대체된 설치만 해제합니다. 기존 고정 Figma 등록은 같은 ID·경로에서 새 빌드로 갱신합니다.
 
-서버를 새 `installedPath`에서 실행하고 인증된 Figma 런타임의 `version`, `implementation`, `generation`을 후보 값과 대조합니다. 마지막으로 선택 레이어 하나의 실제 읽기 값을 Figma에 열린 문서와 비교합니다. [이전 설치 정리와 실행본 확인 절차](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/docs/guide.md#install-replacement)
+서버를 새 `installedPath`에서 실행하고 인증된 Figma 런타임의 `version`, `implementation`, `generation`을 후보 값과 대조합니다. 마지막으로 선택 레이어 하나의 실제 읽기 값을 Figma에 열린 문서와 비교합니다. [이전 설치 정리와 실행본 확인 절차](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/docs/guide.md#install-replacement)
 
 ---
 
@@ -132,11 +137,11 @@ Draftmaru는 Codex에서 요청을 받고, 열어 둔 Figma Design 파일에서 
 
 ## 설치와 첫 읽기
 
-첫 연결에서는 연습용 Design 파일에서 레이어 하나의 위치와 크기를 읽습니다. 같은 컴퓨터에서 Codex와 Figma Desktop을 실행하고 편집할 수 있는 Figma Design 파일을 준비하세요. 아래 등록 작업공간 CLI는 macOS와 Linux의 POSIX 파일 보호를 사용합니다. Windows에서는 [설치 환경 안내](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/docs/guide.md#environment)에서 지원되는 경로를 확인하세요.
+첫 연결에서는 연습용 Design 파일에서 레이어 하나의 위치와 크기를 읽습니다. 같은 컴퓨터에서 Codex와 Figma Desktop을 실행하고 편집할 수 있는 Figma Design 파일을 준비하세요. 아래 등록 작업공간 CLI는 macOS와 Linux의 POSIX 파일 보호를 사용합니다. Windows에서는 [설치 환경 안내](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/docs/guide.md#environment)에서 지원되는 경로를 확인하세요.
 
 ### Codex에 설치 맡기기
 
-조직에서 지정한 마켓플레이스를 사용합니다. 조직 릴리스는 정본 Draftmaru의 최신 공개 안정 버전과 같아야 합니다. Git 계보 또는 [키 없는 스냅샷](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/CONTRIBUTING.md#keyless-snapshot-distribution)으로 배포를 검증합니다. 배포가 뒤처졌거나 검증이 실패하면 조직 관리자에게 갱신을 요청하세요. 공식 마켓플레이스를 쓰는 경우 이 문서의 버전은 `v1.13.0`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/draftmaru/releases) Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
+조직에서 지정한 마켓플레이스를 사용합니다. 조직 릴리스는 정본 Draftmaru의 최신 공개 안정 버전과 같아야 합니다. Git 계보 또는 [키 없는 스냅샷](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/CONTRIBUTING.md#keyless-snapshot-distribution)으로 배포를 검증합니다. 배포가 뒤처졌거나 검증이 실패하면 조직 관리자에게 갱신을 요청하세요. 공식 마켓플레이스를 쓰는 경우 이 문서의 버전은 `v1.13.0`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/draftmaru/releases) Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
 
 > 이 호스트에 등록된 조직 지정 Draftmaru 마켓플레이스를 확인하고 최신 안정 릴리스를 설치해 줘. 실제 설치 경로와 기존 작업공간을 확인하고, Figma에서 내가 할 등록·실행 단계를 알려 줘.
 
@@ -190,11 +195,11 @@ Figma 패널의 **연결 정보**를 열어 플러그인 ID, 포트, 세대와 �
 
 - 적용 영수증의 `layout_drifts`에서 `reason` 원문과 `element_id`를 확인합니다.
 - 실제 `read` 결과로 `inspect-flow --require-text-geometry`와 HTML 보고서를 실행해 실패 종류(`text_misaligned`, `text_overlap`, `text_overflow`)와 요소 번호를 확인합니다.
-- 원본 웹의 칸 폭·간격·글꼴(설치된 글꼴 사용, Figma로 옮겨지지 않는 `font-feature-settings: "palt"`·음수 `word-spacing` 제거)을 고쳐 다시 캡처·생성하거나, Figma에서 직접 조정한 뒤 다시 `read`합니다. 수동 편집한 프레임은 재적용 시 보존됩니다. [생성 단계의 문구 배치 확인하기](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/docs/guide.md#generation-text-layout)
+- 원본 웹의 칸 폭·간격·글꼴(설치된 글꼴 사용, Figma로 옮겨지지 않는 `font-feature-settings: "palt"`·음수 `word-spacing` 제거)을 고쳐 다시 캡처·생성하거나, Figma에서 직접 조정한 뒤 다시 `read`합니다. 수동 편집한 프레임은 재적용 시 보존됩니다. [생성 단계의 문구 배치 확인하기](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/docs/guide.md#generation-text-layout)
 
 ### 업데이트 뒤 처음 읽기 확인하기
 
-업데이트 전에 진행 중이거나 결과가 미확인인 작업을 확인하세요. Codex가 이전 설치의 복구 사본과 등록 작업공간을 보존한 뒤, 대상 환경에서 대체된 항목만 정리하도록 요청합니다. 새 설치 경로의 런타임과 Figma 패널의 버전·구현·세대를 대조하고, 같은 등록에서 실제 레이어 읽기를 한 번 수행합니다. [설치 교체와 되돌리기 절차](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/docs/guide.md#install-replacement)
+업데이트 전에 진행 중이거나 결과가 미확인인 작업을 확인하세요. Codex가 이전 설치의 복구 사본과 등록 작업공간을 보존한 뒤, 대상 환경에서 대체된 항목만 정리하도록 요청합니다. 새 설치 경로의 런타임과 Figma 패널의 버전·구현·세대를 대조하고, 같은 등록에서 실제 레이어 읽기를 한 번 수행합니다. [설치 교체와 되돌리기 절차](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/docs/guide.md#install-replacement)
 
 공개 이슈에는 버전, 실패한 단계, 기대값, 관찰한 오류를 적으세요. 실제 파일 키, 초대 링크, 작업공간 인증값과 원본 영수증은 비공개로 보관합니다.
 
@@ -213,7 +218,7 @@ Design 탭에서 **Draftmaru**를 열고 대상 레이어를 선택합니다. Co
 | 여러 방향 비교 | “같은 브리프로 예약 확인 화면 두 안을 비교해 줘. 검토 화면과 후보 ID를 보여 주고 내가 하나를 고르면 제작을 준비해 줘.” |
 | 디자인에서 에셋 내보내기 | “이 페이지에서 선택한 카드만 PNG로 내보내 줘. 파일별 크기와 내보내기 결과를 확인해 줘. 앱에서 교체할 이미지는 비교 결과를 본 뒤 내가 선택할게.” |
 
-구체적인 방향이 있으면 한 안으로 진행합니다. 비교를 요청하면 Codex가 현재 후보를 보여 주고 선택을 기다립니다. 작업 중 쓰기 범위를 바꾸려면 새 대상을 명시하세요. Figma 파일의 실제 권한은 계속 적용됩니다. [에셋 교환 상세 절차](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/docs/asset-exchange.md)
+구체적인 방향이 있으면 한 안으로 진행합니다. 비교를 요청하면 Codex가 현재 후보를 보여 주고 선택을 기다립니다. 작업 중 쓰기 범위를 바꾸려면 새 대상을 명시하세요. Figma 파일의 실제 권한은 계속 적용됩니다. [에셋 교환 상세 절차](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/docs/asset-exchange.md)
 
 ### 현재 페이지의 변경 감시하기
 
@@ -221,14 +226,18 @@ Design 탭에서 **Draftmaru**를 열고 대상 레이어를 선택합니다. Co
 
 감시 중에는 해당 페이지, 플러그인 패널, 로컬 서버와 감시 프로세스를 열어 둡니다. 이벤트는 변경된 노드와 속성 이름을 기록합니다. 값은 서명된 읽기 작업으로 다시 확인합니다. Codex 대화로 알림을 요청하면 변경 건수, 제한된 속성 이름, 로컬 영수증 경로가 대기열에 들어갑니다. `queued`는 대기열이 알림을 받았다는 뜻입니다.
 
-연결이 끊기거나 페이지가 바뀌면 수신 공백이 생길 수 있습니다. 현재 값을 다시 읽고 미리보기를 확인하세요. 감시가 끝나면 Codex에 종료를 요청하고 상태가 `stopped`인지 확인하세요. [이벤트와 감시의 상세 계약](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/specs/live-change-sync/spec.md)
+연결이 끊기거나 페이지가 바뀌면 수신 공백이 생길 수 있습니다. 현재 값을 다시 읽고 미리보기를 확인하세요. 감시가 끝나면 Codex에 종료를 요청하고 상태가 `stopped`인지 확인하세요. [이벤트와 감시의 상세 계약](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/specs/live-change-sync/spec.md)
 
 ### 작업 결과와 영수증 확인하기
 
 Codex에 **작업 ID, 최종 상태, 실제 읽기 파일을 확인한 결과**를 요청하세요. 접수만 된 작업은 아직 완료 결과가 없습니다. 에셋 작업은 개별 항목이 실패할 수 있으므로 항목별 상태도 확인합니다. 디자인 승인이나 웹과의 일치는 해당 시안과 측정 근거를 보고 별도로 판정합니다.
 
-웹 화면을 Figma로 가져온 뒤에는 적용 영수증의 `layout_drifts`에 `reason`이 남았는지 확인하고, 실제 `read` 결과로 `inspect-flow --require-text-geometry`를 실행해 문구 겹침·정렬·넘침을 점검합니다. [생성 단계의 문구 배치 확인하기](https://github.com/jonsoku-dev/draftmaru/blob/v1.16.26/docs/guide.md#generation-text-layout)
+웹 화면을 Figma로 가져온 뒤에는 적용 영수증의 `layout_drifts`에 `reason`이 남았는지 확인하고, 실제 `read` 결과로 `inspect-flow --require-text-geometry`를 실행해 문구 겹침·정렬·넘침을 점검합니다. [생성 단계의 문구 배치 확인하기](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/docs/guide.md#generation-text-layout)
 
 :::caution
 캔버스 쓰기가 `uncertain`이라면 같은 작업을 다시 보내기 전에 현재 페이지를 읽어 무엇이 반영됐는지 확인하세요. 결과가 불확실한 요청의 영수증과 작업 ID를 보관합니다.
 :::
+
+### 멀티 디바이스 구현 비교와 스튜디오 (v2.0)
+
+iOS Simulator, Android Emulator, 루프백 WebView CDP 실행 결과를 Figma Design 프레임과 직접 대조할 때는 `figma_feature.py route "device farm"` 또는 `"design device diff"`로 절차를 확인하세요. 승인 해시로 매트릭스 실행을 고정한 뒤 3계층 비교(토큰 색차·타이포·터치 타겟/키보드 가림·OS 크롬 마스킹 SSIM)와 비파괴 캔버스 오버레이(`[Draftmaru · Device Verify]`), 릴리스 사인오프 영수증을 생성할 수 있습니다. [멀티 디바이스 검수 가이드](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/docs/guide.md#device-design-verify) · [사양 및 그래프](https://github.com/jonsoku-dev/draftmaru/blob/v2.0.0/specs/device-design-verify/spec.md)

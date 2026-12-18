@@ -33,8 +33,32 @@
     "control": {
       "id": "draftmaru-control-v1"
     },
+    "daemonRpc": {
+      "id": "draftmaru-daemon-rpc-v2"
+    },
+    "designDeviceDiff": {
+      "id": "draftmaru-design-device-diff-v2"
+    },
     "designReview": {
       "id": "draftmaru-design-review-v1"
+    },
+    "deviceAgentRpc": {
+      "id": "draftmaru-device-agent-rpc-v2"
+    },
+    "deviceFarmReport": {
+      "id": "draftmaru-device-farm-report-v2"
+    },
+    "deviceMatrix": {
+      "id": "draftmaru-device-matrix-v2"
+    },
+    "deviceOverlayPlan": {
+      "id": "draftmaru-device-overlay-v2",
+      "mirrors": [
+        "figma-bridge/device_overlay.js"
+      ]
+    },
+    "dynamicPlan": {
+      "id": "draftmaru-dynamic-plan-v2"
     },
     "exampleReadback": {
       "id": "draftmaru-example-readback-v1",
@@ -64,6 +88,9 @@
         "figma-bridge/graph_token_sync.js",
         "figma-bridge/workspace_control.js"
       ]
+    },
+    "liveTokenPreview": {
+      "id": "draftmaru-live-token-preview-v2"
     },
     "majorReview": {
       "id": "draftmaru-major-review-v1"
@@ -108,6 +135,18 @@
         "figma-bridge/native_provision.js"
       ]
     },
+    "nativeFastDelta": {
+      "id": "draftmaru-native-fast-delta-v2",
+      "mirrors": [
+        "figma-bridge/native_fast_read.js"
+      ]
+    },
+    "nativeFastRead": {
+      "id": "draftmaru-native-fast-read-v2",
+      "mirrors": [
+        "figma-bridge/native_fast_read.js"
+      ]
+    },
     "nativeGeometryFailure": {
       "id": "draftmaru-native-geometry-failure-v1",
       "mirrors": [
@@ -146,12 +185,18 @@
     "pluginApiMemberAudit": {
       "id": "draftmaru-plugin-api-member-audit-v1"
     },
+    "prototypeJourney": {
+      "id": "draftmaru-prototype-journey-v2"
+    },
     "readback": {
       "id": "draftmaru-readback-v1",
       "mirrors": [
         "figma-bridge/code.js",
         "figma-bridge/workspace_control.js"
       ]
+    },
+    "releaseSignoff": {
+      "id": "draftmaru-release-signoff-v2"
     },
     "selectionV2": {
       "id": "draftmaru-selection-v2"
@@ -177,6 +222,9 @@
       "mirrors": [
         "figma-bridge/native_provision.js"
       ]
+    },
+    "variancePolicy": {
+      "id": "draftmaru-variance-policy-v2"
     },
     "viewerResult": {
       "id": "draftmaru-viewer-result-v1",

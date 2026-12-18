@@ -59,6 +59,11 @@ async function controlRequest(route, body, readResult = false) {
         if (typeof contentLength === 'string' && /^[0-9]{1,12}$/.test(contentLength.trim()) && Number(contentLength.trim()) > responseLimit) {
           throw Object.assign(Error('Local command payload exceeds its limit'), {code: 'payload-limit-exceeded'});
         }
+        if (typeof response.text === 'function') {
+          const rawText = await response.text();
+          controlPayloadSize(rawText, responseLimit);
+          return JSON.parse(rawText);
+        }
         const value = await response.json();
         controlPayloadSize(JSON.stringify(value), responseLimit);
         return value;

@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Compile Figma Design prototype flows (flowStartingPoints & reactions) into multi-device journeys."""
+from __future__ import annotations
+
+import argparse
+from collections import deque
+import json
+from pathlib import Path
+import sys
+
+import private_io
+import runtime_limits
+import schema_ids
+
+_SUPPORTED_TRIGGERS = {'ON_CLICK', 'ON_DRAG', 'MOUSE_DOWN', 'ON_PRESS', 'AFTER_TIMEOUT'}
+_BACK_NAV_TYPES = {'BACK', 'CLOSE'}
+
+
+def _farm_limits():
+    return runtime_limits.LIMITS['deviceFarm']
+
+
+def _index_nodes(figma_doc: dict) -> tuple[dict[str, dict], dict[str, str], list[dict]]:
+    nodes_by_id: dict[str, dict] = {}
+    owner_frame: dict[str, str] = {}
+    starts: list[dict] = []
+
+    def walk(node: dict, current_frame_id: str | None) -> None:
+        if not isinstance(node, dict):
+            return
+        nid = str(node.get('id') or '')
+        ntype = str(node.get('type') or '')
+        next_frame = nid if (current_frame_id is None and ntype in ('FRAME', 'COMPONENT', 'INSTANCE', 'SECTION')) else current_frame_id
+        if nid:
+            nodes_by_id[nid] = node
+            if next_frame:
+                owner_frame[nid] = next_frame
+        for child in node.get('children') or ():
+            walk(child, next_frame)
+
+    if isinstance(figma_doc.get('flowStartingPoints'), list):
+        starts.extend(figma_doc['flowStartingPoints'])
+
+    for root in figma_doc.get('roots') or figma_doc.get('frames') or ():
+        walk(root, str(root.get('id') or '') or None)
+
+    for key, val in (figma_doc.get('nodes') or {}).items() if isinstance(figma_doc.get('nodes'), dict) else ():
+        if isinstance(val, dict):
+            node = {'id': key, **val} if 'id' not in val else val
+            walk(node, owner_frame.get(key) or key)
+
+    if not starts and isinstance(figma_doc.get('page'), dict):
+        page = figma_doc['page']
+        if isinstance(page.get('flowStartingPoints'), list):
+            starts.extend(page['flowStartingPoints'])
+        for child in page.get('children') or ():
+            walk(child, str(child.get('id') or '') or None)
+
+    return nodes_by_id, owner_frame, starts
+
+
+def _screen_summary(node: dict | None, screen_id: str) -> dict:
+    if node is None:
+        return {'screen_id': screen_id, 'name': screen_id, 'expect_text': [], 'expect_id': []}
+    texts: list[str] = []
+    ids: list[str] = []
+
+    def collect(cur: dict) -> None:
+        if not isinstance(cur, dict):
+            return
+        txt = cur.get('characters') or cur.get('text')
+        if isinstance(txt, str) and txt.strip() and len(texts) < 4:
+            texts.append(txt.strip())
+        sem = cur.get('semanticKey') or cur.get('semantic_id')
+        if isinstance(sem, str) and sem.strip() and len(ids) < 4:
+            ids.append(sem.strip())
+        for child in cur.get('children') or ():
+            collect(child)
+
+    collect(node)
+    return {
+        'screen_id': screen_id,
+        'name': str(node.get('name') or screen_id),
+        'expect_text': texts,
+        'expect_id': ids,
+    }
+
+
+def _collect_reactions(root_node: dict) -> list[tuple[dict, dict]]:
+    found: list[tuple[dict, dict]] = []
+
+    def walk(node: dict) -> None:
+        if not isinstance(node, dict):
+            return
+        for reaction in node.get('reactions') or ():
+            if isinstance(reaction, dict):
+                found.append((node, reaction))
+        for child in node.get('children') or ():
+            walk(child)
+
+    walk(root_node)
+    return found
+
+
+def _reaction_to_action(trigger_type: str, nav: str) -> str:
+    if nav in _BACK_NAV_TYPES:
+        return 'back'
+    if nav == 'URL':
+        return 'open_url'
+    if trigger_type == 'ON_DRAG':
+        return 'swipe'
+    if trigger_type == 'MOUSE_DOWN':
+        return 'long_press'
+    if trigger_type == 'AFTER_TIMEOUT':
+        return 'wait_idle'
+    return 'tap'
+
+
+def _selector_for_node(node: dict) -> dict:
+    for key in ('semanticKey', 'semantic_id', 'testID', 'accessibilityIdentifier', 'testTag', 'data-testid'):
+        val = node.get(key)
+        if isinstance(val, str) and val.strip():
+            return {'id': val.strip()}
+    txt = node.get('characters') or node.get('text')
+    if isinstance(txt, str) and txt.strip():
+        return {'text': txt.strip()}
+    name = node.get('name')
+    if isinstance(name, str) and name.strip():
+        return {'text': name.strip()}
+    return {'id': str(node.get('id') or 'unknown')}
+
+
+def compile_journey(
+    figma_doc: dict,
+    *,
+    start_flow_id: str | None = None,
+    max_steps: int | None = None,
+) -> dict:
+    """Compile Figma prototype flows into a bounded deterministic verification journey."""
+    if not isinstance(figma_doc, dict):
+        raise ValueError('Figma prototype document must be an object')
+    limit_cap = int(_farm_limits()['maxStepsPerJourney'])
+    step_limit = limit_cap if max_steps is None else min(limit_cap, max(1, int(max_steps)))
+    nodes_by_id, owner_frame, starts = _index_nodes(figma_doc)
+    if not starts:
+        first_frames = [
+            nid for nid, node in nodes_by_id.items()
+            if node.get('type') in ('FRAME', 'COMPONENT') and owner_frame.get(nid) == nid
+        ]
+        if first_frames:
+            starts = [{'nodeId': first_frames[0], 'name': nodes_by_id[first_frames[0]].get('name', 'Start')}]
+    if not starts:
+        raise ValueError('No Figma flowStartingPoints or root frames found')
+
+    chosen = None
+    if start_flow_id:
+        chosen = next((s for s in starts if s.get('nodeId') == start_flow_id or s.get('name') == start_flow_id), None)
+        if chosen is None:
+            raise ValueError(f'Prototype flow start not found: {start_flow_id}')
+    else:
+        chosen = starts[0]
+
+    start_id = str(chosen['nodeId'])
+    start_node = nodes_by_id.get(start_id)
+    start_summary = _screen_summary(start_node, start_id)
+
+    steps: list[dict] = [
+        {
+            'step_id': 'step-0',
+            'action': 'launch',
+            'source_screen_id': start_id,
+            'target_screen_id': start_id,
+            'figma_frame_id': start_id,
+            'figma_frame_name': start_summary['name'],
+            'checks': {
+                'expect_text': start_summary['expect_text'],
+                'expect_id': start_summary['expect_id'],
+                'check_touch_targets': True,
+                'check_keyboard_occlusion': True,
+            },
+        }
+    ]
+
+    visited_screens = {start_id}
+    visited_edges: set[tuple[str, str, str]] = set()
+    queue = deque([(start_id, [start_id])])
+    skipped_cycles = 0
+
+    while queue and len(steps) < step_limit:
+        screen_id, stack_trail = queue.popleft()
+        screen_node = nodes_by_id.get(screen_id)
+        if screen_node is None:
+            continue
+        for source_node, reaction in _collect_reactions(screen_node):
+            if len(steps) >= step_limit:
+                break
+            trigger = (reaction.get('trigger') or {}).get('type') or 'ON_CLICK'
+            if trigger not in _SUPPORTED_TRIGGERS:
+                continue
+            action_obj = reaction.get('action') or (reaction.get('actions') or [{}])[0]
+            if not isinstance(action_obj, dict):
+                continue
+            atype = str(action_obj.get('type') or 'NODE')
+            nav = str(action_obj.get('navigation') or ('URL' if atype == 'URL' else 'NAVIGATE'))
+            dest_id = str(action_obj.get('destinationId') or '')
+            if nav in _BACK_NAV_TYPES:
+                dest_id = stack_trail[-2] if len(stack_trail) > 1 else start_id
+            edge_key = (str(source_node.get('id') or ''), nav, dest_id or str(action_obj.get('url') or ''))
+            if edge_key in visited_edges:
+                continue
+            visited_edges.add(edge_key)
+
+            step_action = _reaction_to_action(trigger, nav)
+            target_screen_id = owner_frame.get(dest_id, dest_id) if dest_id else screen_id
+            dest_node = nodes_by_id.get(target_screen_id)
+            dest_summary = _screen_summary(dest_node, target_screen_id)
+            step_entry: dict = {
+                'step_id': f'step-{len(steps)}',
+                'action': step_action,
+                'trigger': trigger,
+                'navigation': nav,
+                'source_screen_id': screen_id,
+                'source_node_id': str(source_node.get('id') or ''),
+                'target_screen_id': target_screen_id,
+                'figma_frame_id': target_screen_id,
+                'figma_frame_name': dest_summary['name'],
+                'checks': {
+                    'expect_text': dest_summary['expect_text'],
+                    'expect_id': dest_summary['expect_id'],
+                    'check_touch_targets': True,
+                    'check_keyboard_occlusion': True,
+                },
+            }
+            if step_action == 'open_url':
+                step_entry['url'] = str(action_obj.get('url') or 'https://example.invalid')
+            elif step_action not in ('back', 'wait_idle'):
+                step_entry['target'] = _selector_for_node(source_node)
+            if action_obj.get('type') == 'CONDITIONAL':
+                step_entry['branch_note'] = 'Compiled default primary branch'
+
+            steps.append(step_entry)
+            if dest_id and target_screen_id not in visited_screens:
+                visited_screens.add(target_screen_id)
+                queue.append((target_screen_id, [*stack_trail, target_screen_id]))
+            elif dest_id and target_screen_id in visited_screens:
+                skipped_cycles += 1
+
+    return {
+        'schema': schema_ids.ID['prototypeJourney'],
+        'flow_id': start_id,
+        'flow_name': str(chosen.get('name') or start_summary['name']),
+        'step_count': len(steps),
+        'screen_count': len(visited_screens),
+        'skipped_cycles': skipped_cycles,
+        'steps': steps,
+    }
+
+
+def export_platform_spec(
+    journey: dict,
+    *,
+    platform: str,
+    target_id: str,
+    device: str,
+    app: dict | None = None,
+    agent_port: int | None = None,
+) -> dict:
+    """Export a compiled prototype journey into a ``device_farm`` matrix manifest."""
+    if not isinstance(journey, dict) or journey.get('schema') != schema_ids.ID['prototypeJourney']:
+        raise ValueError('Invalid prototype journey schema')
+    clean_platform = platform.strip().casefold()
+    if clean_platform not in ('ios', 'android', 'web'):
+        raise ValueError(f'Unsupported journey target platform: {platform}')
+    target = {
+        'id': target_id,
+        'platform': clean_platform,
+        'device': device,
+        'app': app or {},
+    }
+    if agent_port is not None:
+        if clean_platform == 'web':
+            target['cdp_port'] = agent_port
+        else:
+            target['agent_port'] = agent_port
+    return {
+        'schema': schema_ids.ID['deviceMatrix'],
+        'name': f"{journey.get('flow_name', 'journey')} ({clean_platform})",
+        'figma_frame': {'id': journey['flow_id'], 'name': journey.get('flow_name', '')},
+        'targets': [target],
+        'steps': [
+            {
+                **{k: v for k, v in step.items() if k in ('action', 'target', 'url', 'checks')},
+                'figma_frame_id': step['figma_frame_id'],
+                'step_id': step['step_id'],
+            }
+            for step in journey['steps']
+        ],
+    }
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    cmp_cmd = sub.add_parser('compile', help='Compile Figma prototype reactions into journey JSON')
+    cmp_cmd.add_argument('--input', type=Path, required=True)
+    cmp_cmd.add_argument('--start-flow-id')
+    cmp_cmd.add_argument('--out', type=Path)
+
+    exp_cmd = sub.add_parser('export-spec', help='Export journey JSON into device_farm matrix manifest')
+    exp_cmd.add_argument('--journey', type=Path, required=True)
+    exp_cmd.add_argument('--platform', choices=('ios', 'android', 'web'), required=True)
+    exp_cmd.add_argument('--target-id', required=True)
+    exp_cmd.add_argument('--device', required=True)
+    exp_cmd.add_argument('--out', type=Path)
+
+    args = parser.parse_args(argv)
+    try:
+        if args.command == 'compile':
+            doc = json.loads(args.input.read_bytes())
+            res = compile_journey(doc, start_flow_id=args.start_flow_id)
+            if args.out is not None:
+                private_io.atomic_write_json(args.out, res)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0
+        journey = json.loads(args.journey.read_bytes())
+        res = export_platform_spec(journey, platform=args.platform, target_id=args.target_id, device=args.device)
+        if args.out is not None:
+            private_io.atomic_write_json(args.out, res)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f'prototype-journey: {exc}', file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

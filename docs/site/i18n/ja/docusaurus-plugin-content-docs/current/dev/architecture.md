@@ -24,3 +24,8 @@ Codex が依頼を受け付け、同じコンピューターのローカルリ�
 要件、画面、コード、検証を安定した ID でつなぎます。機能を変えるときは、実際の利用場面に結び付いた受け入れ条件と該当する正本グラフを先に確認します。グラフ、Figma の読み取り結果、Web の実測値を比較するときは、同じ対象範囲と入力を使います。
 
 逆同期は変更イベントを受け取り、Figma の現在値を再取得してグラフへの反映候補を作ります。受信できなかった区間、リスナーの停止、セッションやカーソルの不一致が見つかると、自動反映は確認待ちになります。Figma のバインディングを実際に変更するには、署名付きの作業を別途準備します。[ライブ変更同期の仕様](https://github.com/jonsoku-dev/draftmaru/blob/main/specs/live-change-sync/spec.md)
+
+## v2.0 永続デーモンとマルチデバイスパイプライン
+
+- **永続デーモン・バイナリ保存** — `tools/figma_daemon.py` が WebSocket（`/control/ws`、`FFBL` バイナリフレーム）と UDS JSON-RPC（`tools/ff_rpc.py`）を処理し、`tools/blob_store.py` と `tools/dynamic_plan.py` が画像ブロブと署名付き再起動不要プランを管理します。`figma-bridge/native_fast_read.js` と `figma-bridge/device_overlay.js` はプラグインの `code.js` に同梱されます。
+- **マルチデバイスファーム・照合・スタジオ** — `tools/device_farm.py`・`framework_adapters.py` が並列デバイス観測を実行し、`tools/design_device_diff.py`・`prototype_journey.py`・`device_review_studio.py`・`live_token_bridge.py` が3階層差分比較、ジャーニー生成、HMAC-SHA256 署名レシート、CSP 保護レビュー UI を提供します。[マルチデバイス検証仕様](https://github.com/jonsoku-dev/draftmaru/blob/main/specs/device-design-verify/spec.md)

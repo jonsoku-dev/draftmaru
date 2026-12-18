@@ -27,6 +27,7 @@ https://github.com/jonsoku-dev/draftmaru.git의 docs/guide.md를 따라.
 |---|---|
 | API별 실행 경로·지원 근거·확인된 미구현 항목 | [공개 Plugin API 1,382개 멤버 대조](library/figma-api/audit/report.md) |
 | Figma 기능 찾기·로컬 예제 실행 | [기능별 경로](docs/guide.md#local-figma-features) · [`design-grid` 준비·실행](docs/figma-recipes.md#run-design-grid-through-draftmaru) |
+| 멀티 디바이스 디자인 검수 · 3계층 비교 · 스튜디오 | [멀티 디바이스 검수 가이드](docs/guide.md#device-design-verify) · [멀티 디바이스 검수 사양](specs/device-design-verify/spec.md) |
 | 처음 설치·고정 manifest 등록·첫 예제 | [설치부터 검토까지](docs/guide.md#2-클론하고-codex에-설치) |
 | 한 번 실행한 뒤 Codex에서 관리 | [로컬 제어](docs/guide.md#기본-흐름-한-번-실행하고-codex에-맡기기) · [문맥·프로필·승인·결과](docs/guide.md#11-codex에서-대화-프로필-승인-결과-관리) |
 | 선택한 원화·배치를 유지한 0.25.0 본제작 | [입력 핀과 verify-production](docs/guide.md#selected-rich-production) |

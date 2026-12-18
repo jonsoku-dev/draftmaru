@@ -111,5 +111,45 @@
     "importConnectTimeout": 5000,
     "relaySnapshotTimeout": 5000,
     "workspaceHeartbeat": 1000
+  },
+  "blobStore": {
+    "maxBlobBytes": 67108864,
+    "maxMediaTypeChars": 128
+  },
+  "dynamicPlan": {
+    "maxPayloadBytes": 4194304,
+    "defaultTtlSeconds": 300,
+    "maxTtlSeconds": 3600,
+    "maxPlansRetained": 256
+  },
+  "daemon": {
+    "maxWsFrameBytes": 67108864,
+    "maxRpcFrameBytes": 16777216,
+    "maxWsClients": 64,
+    "binaryHeaderMaxBytes": 65536,
+    "maxConcurrentReads": 8
+  },
+  "deviceFarm": {
+    "maxMatrixTargets": 32,
+    "maxStepsPerJourney": 128,
+    "maxAgentPayloadBytes": 16777216,
+    "maxTreeNodes": 4096,
+    "maxTouchTargetIssues": 256,
+    "frameIdleWindowMs": 400,
+    "agentConnectTimeoutMs": 5000,
+    "agentRequestTimeoutMs": 15000,
+    "minIosTouchTargetPt": 44,
+    "minAndroidTouchTargetDp": 48,
+    "maxParallelDevices": 8
+  },
+  "designDeviceDiff": {
+    "maxHeatmapPixels": 16000000,
+    "maxIssuesPerTarget": 512,
+    "maxVerdictsRetained": 2048,
+    "maxStudioBodyBytes": 262144,
+    "maxTokenKeys": 2048,
+    "defaultColorDeltaE": 1.5,
+    "defaultFontTolerancePx": 1.0,
+    "defaultLayoutTolerancePt": 2.0
   }
 }

@@ -6,6 +6,8 @@ import re
 import xml.etree.ElementTree as ET
 import zlib
 
+import runtime_limits
+
 MAX_XML_BYTES = 4 * 1024 * 1024
 MAX_TREE_NODES = 4096
 MAX_STEP_ISSUES = 256
@@ -172,7 +174,7 @@ def normalize_ios_tree(raw_nodes: list[dict]) -> list[dict]:
         parent_raw = item.get('parent_bounds')
         parent_bounds = _coerce_bounds(parent_raw) if parent_raw is not None else None
         clickable = bool(item['clickable']) if 'clickable' in item else bool(item.get('hittable', False))
-        normalized.append({
+        entry = {
             'index': index,
             'id': node_id,
             'text': text,
@@ -186,7 +188,11 @@ def normalize_ios_tree(raw_nodes: list[dict]) -> list[dict]:
             'clipped': bool(item.get('clipped', False)),
             'truncated': bool(item.get('truncated', False)) or _has_ellipsis(text) or _has_ellipsis(label),
             'is_leaf_text': bool(item['is_leaf_text']) if 'is_leaf_text' in item else bool(text.strip()),
-        })
+        }
+        for optional_key in ('semantic_id', 'framework', 'role', 'computed_style', 'touch_target_pt'):
+            if optional_key in item and item[optional_key] is not None:
+                entry[optional_key] = item[optional_key]
+        normalized.append(entry)
     return normalized
 
 
@@ -195,8 +201,11 @@ def _matches_id(node_id: str, expected: str) -> bool:
 
 
 def _matches_selector(node: dict, selector: dict) -> bool:
-    if 'id' in selector and not _matches_id(node['id'], selector['id']):
-        return False
+    if 'id' in selector:
+        want = selector['id']
+        semantic = node.get('semantic_id') or ''
+        if not (_matches_id(node['id'], want) or _matches_id(semantic, want)):
+            return False
     if 'text' in selector and node['text'] != selector['text']:
         return False
     if 'label' in selector and node['label'] != selector['label']:
@@ -363,6 +372,93 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
             fail('overlap', first_index=a['index'], second_index=b['index'],
                  first_text=a['text'], second_text=b['text'],
                  first_bounds=a['bounds'], second_bounds=b['bounds'])
+
+    if checks.get('check_touch_targets', False):
+        farm_limits = runtime_limits.LIMITS['deviceFarm']
+        platform = str(step.get('platform') or checks.get('platform') or 'ios').casefold()
+        density = step.get('density', 1.0)
+        if type(density) not in (int, float) or not math.isfinite(density) or density <= 0:
+            raise ValueError('Device density must be positive')
+        default_min_pt = float(farm_limits['minAndroidTouchTargetDp'] if platform == 'android' else farm_limits['minIosTouchTargetPt'])
+        min_pt = float(_number_or(checks.get('min_touch_target_pt'), default_min_pt))
+        allow_small = set(checks.get('allow_small_targets', ()))
+        for node in visible_nodes:
+            if not node.get('clickable') or not node.get('enabled', True):
+                continue
+            semantic = str(node.get('semantic_id') or node.get('id') or '')
+            if node['id'] in allow_small or semantic in allow_small or node['text'] in allow_small:
+                continue
+            left, top, right, bottom = node['bounds']
+            w_pt = max(0.0, float(right - left)) / float(density)
+            h_pt = max(0.0, float(bottom - top)) / float(density)
+            if w_pt < min_pt or h_pt < min_pt:
+                fail(
+                    'small-touch-target',
+                    index=node['index'],
+                    id=node['id'],
+                    semantic_id=semantic,
+                    text=node['text'],
+                    bounds=node['bounds'],
+                    width_pt=round(w_pt, 2),
+                    height_pt=round(h_pt, 2),
+                    min_pt=min_pt,
+                )
+
+    if checks.get('check_keyboard_occlusion', False):
+        kb_bounds = _coerce_bounds(step.get('keyboard_bounds'))
+        if kb_bounds is None and checks.get('keyboard_height_px') is not None:
+            kb_h = _number_or(checks.get('keyboard_height_px'), 0)
+            if kb_h > 0:
+                kb_bounds = [0, max(0, height - kb_h), width, height]
+        if kb_bounds is not None and kb_bounds[2] > kb_bounds[0] and kb_bounds[3] > kb_bounds[1]:
+            protected_ids = set(checks.get('protected_ids', ()))
+            for node in visible_nodes:
+                if not node.get('clickable') and node.get('id') not in protected_ids and node.get('semantic_id') not in protected_ids:
+                    continue
+                nx1, ny1, nx2, ny2 = node['bounds']
+                if min(nx2, kb_bounds[2]) - max(nx1, kb_bounds[0]) > overlap_tol and min(ny2, kb_bounds[3]) - max(ny1, kb_bounds[1]) > overlap_tol:
+                    fail(
+                        'keyboard-occlusion',
+                        index=node['index'],
+                        id=node['id'],
+                        semantic_id=node.get('semantic_id') or node['id'],
+                        text=node['text'],
+                        bounds=node['bounds'],
+                        keyboard_bounds=kb_bounds,
+                    )
+
+    if checks.get('check_safe_area', False):
+        insets = step.get('safe_area_insets') or checks.get('safe_area_insets') or {}
+        if isinstance(insets, dict):
+            top_inset = float(_number_or(insets.get('top'), 0))
+            bottom_inset = float(_number_or(insets.get('bottom'), 0))
+            left_inset = float(_number_or(insets.get('left'), 0))
+            right_inset = float(_number_or(insets.get('right'), 0))
+            allow_unsafe = set(checks.get('allow_unsafe_area', ()))
+            safe_left = left_inset - edge_tol
+            safe_top = top_inset - edge_tol
+            safe_right = width - right_inset + edge_tol
+            safe_bottom = height - bottom_inset + edge_tol
+            for node in visible_nodes:
+                named = bool((node['text'] or '').strip() or (node['label'] or '').strip() or (node['id'] or '').strip())
+                if not named:
+                    continue
+                semantic = str(node.get('semantic_id') or node.get('id') or '')
+                if node['id'] in allow_unsafe or semantic in allow_unsafe or node['text'] in allow_unsafe:
+                    continue
+                nx1, ny1, nx2, ny2 = node['bounds']
+                if nx2 <= nx1 or ny2 <= ny1:
+                    continue
+                if nx1 < safe_left or ny1 < safe_top or nx2 > safe_right or ny2 > safe_bottom:
+                    fail(
+                        'safe-area-violation',
+                        index=node['index'],
+                        id=node['id'],
+                        semantic_id=semantic,
+                        text=node['text'],
+                        bounds=node['bounds'],
+                        safe_area_insets={'top': top_inset, 'right': right_inset, 'bottom': bottom_inset, 'left': left_inset},
+                    )
 
     return {
         'tree_status': 'observed',

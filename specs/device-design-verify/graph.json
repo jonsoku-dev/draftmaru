@@ -1,0 +1,326 @@
+{
+  "version": 1,
+  "id": "device-design-verify",
+  "title": "Draftmaru v2 멀티 디바이스 디자인 검수 및 고속 브리지",
+  "nodes": [
+    {
+      "id": "REQ-V2-01",
+      "type": "requirement",
+      "title": "WS/UDS 영속 데몬, 바이너리 블롭 저장소, 서명된 동적 계획 및 고속 리더",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-V2-02",
+      "type": "requirement",
+      "title": "승인 기반 멀티 디바이스 검수 팜, 영속 드라이버 및 크로스 플랫폼 어댑터",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-V2-03",
+      "type": "requirement",
+      "title": "3계층 디자인-디바이스 비교(CIEDE2000 토큰·레이아웃/접근성·크롬 마스킹 SSIM)",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-V2-04",
+      "type": "requirement",
+      "title": "플랫폼 차이 정책, 면제 영속화 및 HMAC-SHA256 릴리스 사인오프 영수증",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-V2-05",
+      "type": "requirement",
+      "title": "Figma 프로토타입 flowStartingPoints 및 reactions 기반 여정 컴파일러",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-V2-06",
+      "type": "requirement",
+      "title": "비파괴 캔버스 오버레이, 라이브 토큰 프리뷰, 검수 컴패니언 스튜디오 및 라우팅",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-V2-01",
+      "type": "acceptance",
+      "title": "모의 WS/UDS 데몬·바이너리 블롭·서명 계획·고속 리더 동작 및 지연 검증",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; local loopback and mock Figma runtime tests do not substitute for live Figma Desktop sessions."
+    },
+    {
+      "id": "AC-V2-02",
+      "type": "acceptance",
+      "title": "승인 게이트·병렬 매트릭스·축 복구·모의 Android/iOS/CDP·44pt/48dp 및 키보드 가림 검증",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; loopback mock agents do not claim real Android Emulator, iOS Simulator, or physical device acceptance."
+    },
+    {
+      "id": "AC-V2-03",
+      "type": "acceptance",
+      "title": "PNG 코덱·CIEDE2000·OS 크롬 마스킹 오탐 0건·토큰/스타일 드리프트 및 히트맵 블롭 검증",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; synthetic PNG and mock observation fixtures remain separate from production app screenshots."
+    },
+    {
+      "id": "AC-V2-04",
+      "type": "acceptance",
+      "title": "플랫폼 차이 정책 분류·면제 재검증·사인오프 영수증 서명 및 변조 거부 검증",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; real release gates require approved user builds and Figma Design revisions."
+    },
+    {
+      "id": "AC-V2-05",
+      "type": "acceptance",
+      "title": "순환 프로토타입 그래프 컴파일 및 디바이스 팜 매트릭스 스펙 변환 검증",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; compiled journeys rely on real prototype execution for runtime proof."
+    },
+    {
+      "id": "AC-V2-06",
+      "type": "acceptance",
+      "title": "비파괴 오버레이·노드 점프·CSP/XSS 방어·토큰 5종 출력 및 스튜디오–데몬 왕복 검증",
+      "status": "unverified",
+      "source": "spec.md",
+      "detail": "Acceptance source is registered; Node VM and loopback HTTP tests do not claim real Figma canvas plugin UI runtime proof."
+    },
+    {
+      "id": "CODE-V2-DAEMON",
+      "type": "code",
+      "title": "영속 asyncio WS/UDS 데몬 및 v2 RPC 라우터",
+      "status": "unverified",
+      "source": "../../tools/figma_daemon.py"
+    },
+    {
+      "id": "CODE-V2-BLOB",
+      "type": "code",
+      "title": "콘텐츠 주소 바이너리 블롭 저장소",
+      "status": "unverified",
+      "source": "../../tools/blob_store.py"
+    },
+    {
+      "id": "CODE-V2-PLAN",
+      "type": "code",
+      "title": "HMAC-SHA256 서명 동적 실행 계획 발급·검증기",
+      "status": "unverified",
+      "source": "../../tools/dynamic_plan.py"
+    },
+    {
+      "id": "CODE-V2-RPC",
+      "type": "code",
+      "title": "경량 Unix 도메인 소켓 JSON-RPC 클라이언트",
+      "status": "unverified",
+      "source": "../../tools/ff_rpc.py"
+    },
+    {
+      "id": "CODE-V2-FASTREAD",
+      "type": "code",
+      "title": "Figma 샌드박스 1-pass 및 O(K) 증분 고속 리더",
+      "status": "unverified",
+      "source": "../../figma-bridge/native_fast_read.js"
+    },
+    {
+      "id": "CODE-V2-ADAPTERS",
+      "type": "code",
+      "title": "크로스 플랫폼 UI 프레임워크 어댑터 및 계산 스타일 정규화기",
+      "status": "unverified",
+      "source": "../../tools/framework_adapters.py"
+    },
+    {
+      "id": "CODE-V2-TREE",
+      "type": "code",
+      "title": "터치 타겟·키보드 가림·Safe Area 검사 확장 트리 평가기",
+      "status": "unverified",
+      "source": "../../tools/native_app_tree.py"
+    },
+    {
+      "id": "CODE-V2-FARM",
+      "type": "code",
+      "title": "멀티 디바이스 검수 팜 및 영속 루프백 드라이버",
+      "status": "unverified",
+      "source": "../../tools/device_farm.py"
+    },
+    {
+      "id": "CODE-V2-DIFF",
+      "type": "code",
+      "title": "3계층 디자인-디바이스 비교 엔진 및 암호화 사인오프 영수증",
+      "status": "unverified",
+      "source": "../../tools/design_device_diff.py"
+    },
+    {
+      "id": "CODE-V2-JOURNEY",
+      "type": "code",
+      "title": "Figma 프로토타입 반응 기반 멀티 플랫폼 여정 컴파일러",
+      "status": "unverified",
+      "source": "../../tools/prototype_journey.py"
+    },
+    {
+      "id": "CODE-V2-OVERLAY",
+      "type": "code",
+      "title": "Figma Design 비파괴 캔버스 검증 오버레이 및 변수 모드 리더",
+      "status": "unverified",
+      "source": "../../figma-bridge/device_overlay.js"
+    },
+    {
+      "id": "CODE-V2-TOKENS",
+      "type": "code",
+      "title": "실시간 디자인 토큰 핫 프리뷰 브리지",
+      "status": "unverified",
+      "source": "../../tools/live_token_bridge.py"
+    },
+    {
+      "id": "CODE-V2-STUDIO",
+      "type": "code",
+      "title": "검수 컴패니언 스튜디오 HTML 렌더러 및 루프백 서버",
+      "status": "unverified",
+      "source": "../../tools/device_review_studio.py"
+    },
+    {
+      "id": "CODE-V2-ROUTES",
+      "type": "code",
+      "title": "v2 멀티 디바이스·비교·여정·스튜디오 기능 라우터",
+      "status": "unverified",
+      "source": "../../tools/figma_feature.py"
+    },
+    {
+      "id": "TEST-V2-DAEMON",
+      "type": "test",
+      "title": "영속 WS/UDS 데몬 및 바이너리 프레임 통합 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_figma_daemon.py"
+    },
+    {
+      "id": "TEST-V2-BLOB",
+      "type": "test",
+      "title": "바이너리 블롭 저장소 무결성 및 격리 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_blob_store.py"
+    },
+    {
+      "id": "TEST-V2-PLAN",
+      "type": "test",
+      "title": "서명된 동적 계획 만료·재사용·변조 거부 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_dynamic_plan.py"
+    },
+    {
+      "id": "TEST-V2-FASTREAD",
+      "type": "test",
+      "title": "Figma 고속·증분 리더 Node 단위 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_native_fast_read.cjs"
+    },
+    {
+      "id": "TEST-V2-ADAPTERS",
+      "type": "test",
+      "title": "크로스 플랫폼 어댑터 및 44pt/48dp·키보드 가림 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_framework_adapters.py"
+    },
+    {
+      "id": "TEST-V2-FARM",
+      "type": "test",
+      "title": "멀티 디바이스 검수 팜 병렬 실행 및 영속 드라이버 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_device_farm.py"
+    },
+    {
+      "id": "TEST-V2-DIFF",
+      "type": "test",
+      "title": "3계층 비교·크롬 마스킹·면제·사인오프 변조 거부 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_design_device_diff.py"
+    },
+    {
+      "id": "TEST-V2-JOURNEY",
+      "type": "test",
+      "title": "프로토타입 순환 여정 컴파일 및 팜 스펙 내보내기 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_prototype_journey.py"
+    },
+    {
+      "id": "TEST-V2-OVERLAY",
+      "type": "test",
+      "title": "비파괴 캔버스 오버레이 Node VM 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_device_overlay.cjs"
+    },
+    {
+      "id": "TEST-V2-TOKENS",
+      "type": "test",
+      "title": "라이브 토큰 프리뷰 5종 출력 및 루프백 인증 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_live_token_bridge.py"
+    },
+    {
+      "id": "TEST-V2-STUDIO",
+      "type": "test",
+      "title": "검수 컴패니언 스튜디오·데몬 v2 RPC·v2 라우팅 통합 테스트",
+      "status": "unverified",
+      "source": "../../tests/test_device_review_studio.py"
+    }
+  ],
+  "edges": [
+    { "from": "REQ-V2-01", "to": "AC-V2-01", "type": "accepted by" },
+    { "from": "REQ-V2-02", "to": "AC-V2-02", "type": "accepted by" },
+    { "from": "REQ-V2-03", "to": "AC-V2-03", "type": "accepted by" },
+    { "from": "REQ-V2-04", "to": "AC-V2-04", "type": "accepted by" },
+    { "from": "REQ-V2-05", "to": "AC-V2-05", "type": "accepted by" },
+    { "from": "REQ-V2-06", "to": "AC-V2-06", "type": "accepted by" },
+
+    { "from": "REQ-V2-01", "to": "CODE-V2-DAEMON", "type": "implemented by" },
+    { "from": "REQ-V2-01", "to": "CODE-V2-BLOB", "type": "implemented by" },
+    { "from": "REQ-V2-01", "to": "CODE-V2-PLAN", "type": "implemented by" },
+    { "from": "REQ-V2-01", "to": "CODE-V2-RPC", "type": "implemented by" },
+    { "from": "REQ-V2-01", "to": "CODE-V2-FASTREAD", "type": "implemented by" },
+    { "from": "REQ-V2-02", "to": "CODE-V2-ADAPTERS", "type": "implemented by" },
+    { "from": "REQ-V2-02", "to": "CODE-V2-TREE", "type": "implemented by" },
+    { "from": "REQ-V2-02", "to": "CODE-V2-FARM", "type": "implemented by" },
+    { "from": "REQ-V2-03", "to": "CODE-V2-DIFF", "type": "implemented by" },
+    { "from": "REQ-V2-04", "to": "CODE-V2-DIFF", "type": "implemented by" },
+    { "from": "REQ-V2-05", "to": "CODE-V2-JOURNEY", "type": "implemented by" },
+    { "from": "REQ-V2-06", "to": "CODE-V2-OVERLAY", "type": "implemented by" },
+    { "from": "REQ-V2-06", "to": "CODE-V2-TOKENS", "type": "implemented by" },
+    { "from": "REQ-V2-06", "to": "CODE-V2-STUDIO", "type": "implemented by" },
+    { "from": "REQ-V2-06", "to": "CODE-V2-ROUTES", "type": "implemented by" },
+
+    { "from": "CODE-V2-DAEMON", "to": "TEST-V2-DAEMON", "type": "checked by" },
+    { "from": "CODE-V2-DAEMON", "to": "TEST-V2-STUDIO", "type": "checked by" },
+    { "from": "CODE-V2-BLOB", "to": "TEST-V2-BLOB", "type": "checked by" },
+    { "from": "CODE-V2-PLAN", "to": "TEST-V2-PLAN", "type": "checked by" },
+    { "from": "CODE-V2-RPC", "to": "TEST-V2-DAEMON", "type": "checked by" },
+    { "from": "CODE-V2-FASTREAD", "to": "TEST-V2-FASTREAD", "type": "checked by" },
+    { "from": "CODE-V2-ADAPTERS", "to": "TEST-V2-ADAPTERS", "type": "checked by" },
+    { "from": "CODE-V2-TREE", "to": "TEST-V2-ADAPTERS", "type": "checked by" },
+    { "from": "CODE-V2-FARM", "to": "TEST-V2-FARM", "type": "checked by" },
+    { "from": "CODE-V2-DIFF", "to": "TEST-V2-DIFF", "type": "checked by" },
+    { "from": "CODE-V2-JOURNEY", "to": "TEST-V2-JOURNEY", "type": "checked by" },
+    { "from": "CODE-V2-OVERLAY", "to": "TEST-V2-OVERLAY", "type": "checked by" },
+    { "from": "CODE-V2-OVERLAY", "to": "TEST-V2-STUDIO", "type": "checked by" },
+    { "from": "CODE-V2-TOKENS", "to": "TEST-V2-TOKENS", "type": "checked by" },
+    { "from": "CODE-V2-STUDIO", "to": "TEST-V2-STUDIO", "type": "checked by" },
+    { "from": "CODE-V2-ROUTES", "to": "TEST-V2-STUDIO", "type": "checked by" },
+
+    { "from": "AC-V2-01", "to": "TEST-V2-DAEMON", "type": "checked by" },
+    { "from": "AC-V2-01", "to": "TEST-V2-BLOB", "type": "checked by" },
+    { "from": "AC-V2-01", "to": "TEST-V2-PLAN", "type": "checked by" },
+    { "from": "AC-V2-01", "to": "TEST-V2-FASTREAD", "type": "checked by" },
+    { "from": "AC-V2-02", "to": "TEST-V2-ADAPTERS", "type": "checked by" },
+    { "from": "AC-V2-02", "to": "TEST-V2-FARM", "type": "checked by" },
+    { "from": "AC-V2-03", "to": "TEST-V2-DIFF", "type": "checked by" },
+    { "from": "AC-V2-04", "to": "TEST-V2-DIFF", "type": "checked by" },
+    { "from": "AC-V2-05", "to": "TEST-V2-JOURNEY", "type": "checked by" },
+    { "from": "AC-V2-06", "to": "TEST-V2-OVERLAY", "type": "checked by" },
+    { "from": "AC-V2-06", "to": "TEST-V2-TOKENS", "type": "checked by" },
+    { "from": "AC-V2-06", "to": "TEST-V2-STUDIO", "type": "checked by" }
+  ]
+}

@@ -86,6 +86,7 @@ REST는 OAuth/PAT/plan access token 등 현재 지원 인증과 최소 scope를 
 | `figma-bridge/code.js` | local variables/collections, component·variant·화면 생성, `setReactionsAsync` 기반 native 클릭 연결, readback | 전체 prototype action, Motion timeline, team library 발행, 모든 node 속성 왕복을 보증하지 않음 |
 | `figma-bridge/code.js`·`semantic_components.js`의 layout/readback 필드 | 현재 선언된 sizing·padding·일부 layout 필드와 semantic component 처리 | 일반 Plugin API의 GRID 지원만으로 Flow grid track 완전 import/export가 생기지 않음 |
 | `figma-bridge/native_edit.js`, `tools/native_edit.py` | 계획과 현재 관측값에 고정된 허용 field·기존 local variable 수정, 충돌·rollback 처리 | arbitrary field setter·remote variable 직접 변경 아님 |
+| `tools/figma_daemon.py`, `device_farm.py`, `design_device_diff.py`, `prototype_journey.py`, `live_token_bridge.py`, `device_review_studio.py`, `figma-bridge/native_fast_read.js`, `device_overlay.js` | 영속 WS/UDS 데몬, `blob_store`, 서명 동적 계획, 승인 기반 멀티 디바이스 병렬 팜, 3계층 비교·사인오프, 프로토타입 여정 컴파일, 비파괴 오버레이·스튜디오·라이브 토큰 프리뷰 | 모의 루프백 에이전트·합성 PNG 통과는 실제 Figma Desktop·시뮬레이터·실기기 시각 인수를 대체하지 않음 |
 | `skills/draftmaru/references/token-sync.md` | 문서에 명시된 제한된 토큰·binding 및 실제 비교 경로 | 임의 파일·전체 페이지·asset·반응·스타일의 양방향 동기화 아님 |
 
 **완료 보고:** 사용한 경로, 대상 제품/파일/페이지/노드, 변경 전후 getter·실제 이미지/재생·웹 동작 증거, 남은 권한/미검증 범위를 적는다. “공식 경로를 찾음”, “로컬 테스트 통과”, “실제 계정에서 실행”, “제품 인수 통과”를 별도로 보고한다.
