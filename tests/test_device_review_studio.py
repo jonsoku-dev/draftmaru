@@ -362,6 +362,276 @@ class DeviceReviewStudioTest(unittest.TestCase):
                 daemon_loop.call_soon_threadsafe(daemon_loop.stop)
                 d_thread.join(timeout=5)
 
+    def test_live_http_control_poll_dynamic_plan_and_studio_fallback_with_assembled_code_js(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            ws = base / 'ws'
+            assigned = base / 'assigned.json'
+            assigned.write_text('{"id": "12345"}', encoding='utf-8')
+            figma_workspace.init(ws, assigned)
+            figma_control.enable(ws, local_endpoint.DEFAULT_PORTS['control'])
+
+            settings = figma_control.config(ws)
+            httpd = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, 0), figma_control.Handler)
+            httpd.workspace = ws
+            httpd.token = settings['token']
+            try:
+                settings['port'] = int(httpd.server_port)
+                figma_workspace.atomic(ws / 'control.json', figma_workspace.encode(settings))
+                figma_workspace.refresh(ws)
+                manifest = json.loads((ws / 'manifest.json').read_text(encoding='utf-8'))
+                code_path = ws / manifest['main']
+                self.assertTrue(code_path.is_file())
+
+                srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+                srv_thread.start()
+
+                runner_js = r"""
+const fs = require('node:fs');
+const vm = require('node:vm');
+const readline = require('node:readline');
+
+const codePath = process.argv[1];
+const storage = new Map();
+let nextNode = 200;
+function makeNode(type) {
+  const node = {
+    id: '20:' + (nextNode++),
+    type,
+    name: '',
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 100,
+    visible: true,
+    fills: [],
+    strokes: [],
+    strokeWeight: 1,
+    children: [],
+    pluginData: {},
+    setPluginData(k, v) { this.pluginData[k] = v; },
+    getPluginData(k) { return this.pluginData[k] || ''; },
+    resize(w, h) { this.width = w; this.height = h; },
+    appendChild(c) { c.parent = this; this.children.push(c); },
+    remove() {
+      if (this.parent && Array.isArray(this.parent.children)) {
+        this.parent.children = this.parent.children.filter(c => c !== this);
+      }
+    },
+  };
+  return node;
+}
+const page = {
+  id: '1:1',
+  name: 'Checkout Page',
+  type: 'PAGE',
+  children: [],
+  selection: [],
+  async loadAsync() {},
+  appendChild(c) { c.parent = this; this.children.push(c); },
+  getPluginData() { return ''; },
+};
+const hero = makeNode('FRAME');
+hero.id = '10:1';
+hero.name = 'Checkout Frame';
+hero.x = 40;
+hero.y = 80;
+hero.width = 390;
+hero.height = 844;
+hero.fills = [{ visible: true, type: 'SOLID', color: { r: 1, g: 1, b: 1 }, opacity: 1 }];
+page.appendChild(hero);
+
+function findById(node, id) {
+  if (!node) return null;
+  if (node.id === id) return node;
+  for (const child of node.children || []) {
+    const found = findById(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+let jumped = [];
+const figma = {
+  fileKey: 'designfile1',
+  pluginId: '12345',
+  editorType: 'figma',
+  mode: 'default',
+  apiVersion: '1.0.0',
+  command: 'default',
+  currentUser: { id: 'designer-1', name: 'Designer' },
+  root: { name: 'Checkout Doc' },
+  currentPage: page,
+  clientStorage: {
+    async getAsync(k) { return storage.get(k); },
+    async setAsync(k, v) { storage.set(k, v); },
+  },
+  ui: { postMessage() {} },
+  showUI() {},
+  on() {},
+  off() {},
+  async getNodeByIdAsync(id) { return findById(page, id); },
+  createFrame: () => makeNode('FRAME'),
+  createRectangle: () => makeNode('RECTANGLE'),
+  createEllipse: () => makeNode('ELLIPSE'),
+  variables: { async getLocalVariableCollectionsAsync() { return []; } },
+  viewport: { scrollAndZoomIntoView(nodes) { jumped = nodes.map(n => n.id); } },
+};
+
+const env = {
+  figma,
+  __html__: 'HOME',
+  console,
+  fetch,
+  setTimeout,
+  clearTimeout,
+  setInterval,
+  clearInterval,
+};
+vm.createContext(env);
+vm.runInContext(fs.readFileSync(codePath, 'utf8'), env, { filename: codePath });
+
+let running = true;
+async function pollLoop() {
+  await env.workspaceControlTick();
+  while (running) {
+    await new Promise(r => setTimeout(r, 10));
+    await env.workspaceControlTick();
+  }
+}
+pollLoop().catch(err => {
+  console.error(err);
+  process.exitCode = 1;
+});
+process.stdout.write(JSON.stringify({ ready: true }) + '\n');
+readline.createInterface({ input: process.stdin }).on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.cmd === 'state') {
+    process.stdout.write(JSON.stringify({
+      childIds: page.children.map(c => c.id),
+      selection: page.selection.map(n => n.id),
+      jumped,
+    }) + '\n');
+  } else if (msg.cmd === 'stop') {
+    running = false;
+    process.exit(0);
+  }
+});
+"""
+                proc = subprocess.Popen(
+                    ['node', '-e', runner_js, str(code_path)],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                try:
+                    ready_line = proc.stdout.readline()
+                    self.assertEqual(json.loads(ready_line)['ready'], True)
+
+                    # Wait until the assembled plugin polls in and becomes current-self-reported.
+                    deadline = threading.Event()
+                    ready_ok = False
+                    for _ in range(100):
+                        if figma_control.native_state(ws, file_key='designfile1', page_id='1:1')['native_status'] == 'current-self-reported':
+                            ready_ok = True
+                            break
+                        deadline.wait(0.05)
+                    self.assertTrue(ready_ok, 'assembled code.js plugin never became current-self-reported')
+
+                    # 1. Zero-reopen fast-read & delta-read via HTTP control polling
+                    fast = figma_control.run_dynamic_plan(
+                        ws, kind='fast-read', file_key='designfile1', page_id='1:1', payload={},
+                    )
+                    self.assertEqual(fast['state'], 'ok')
+                    self.assertEqual(fast['result']['schema'], 'draftmaru-native-fast-read-v2')
+                    self.assertTrue(any(n['id'] == '10:1' for n in fast['result']['nodes']))
+
+                    delta = figma_control.run_dynamic_plan(
+                        ws, kind='delta-read', file_key='designfile1', page_id='1:1', payload={'nodeIds': ['10:1']},
+                    )
+                    self.assertEqual(delta['state'], 'ok')
+                    self.assertEqual(delta['result']['schema'], 'draftmaru-native-fast-delta-v2')
+                    self.assertEqual([n['id'] for n in delta['result']['nodes']], ['10:1'])
+
+                    cli_run = subprocess.run(
+                        [
+                            sys.executable, '-B', str(ROOT / 'tools' / 'figma_control.py'),
+                            'plan-run', '--workspace', str(ws),
+                            '--kind', 'delta-read',
+                            '--file-key', 'designfile1',
+                            '--page-id', '1:1',
+                            '--payload-json', json.dumps({'nodeIds': ['10:1']}),
+                        ],
+                        capture_output=True, text=True, timeout=15, check=True,
+                    )
+                    cli_data = json.loads(cli_run.stdout)
+                    self.assertEqual(cli_data['state'], 'ok')
+                    self.assertEqual(cli_data['result']['nodes'][0]['name'], 'Checkout Frame')
+
+                    # 2. DeviceReviewStudioServer falls back to HTTP control-poll when no daemon is running
+                    report = {
+                        'name': 'Checkout Fallback',
+                        'figma_file_key': 'designfile1',
+                        'figma_page_id': '1:1',
+                        'figma_frame_id': '10:1',
+                        'figma_revision': 'a' * 64,
+                        'graph_sha256': 'b' * 64,
+                        'diffs': [],
+                    }
+                    studio = device_review_studio.DeviceReviewStudioServer(ws, report)
+                    info = studio.start()
+                    try:
+                        headers = {
+                            'Host': local_endpoint.host_header(info['port']),
+                            'Authorization': 'Bearer ' + info['token'],
+                            'Content-Type': 'application/json',
+                        }
+                        conn = local_endpoint.connect(info['port'])
+                        conn.request('POST', '/api/overlay', json.dumps({
+                            'action': 'place',
+                            'target_frame_id': '10:1',
+                            'label': 'iPhone 16 Pro',
+                            'issues': [{'code': 'color-drift', 'verdict': 'fix-required', 'bounds': [0, 0, 120, 40]}],
+                        }).encode('utf-8'), headers)
+                        place_res = json.loads(conn.getresponse().read().decode('utf-8'))
+                        conn.close()
+                        self.assertTrue(place_res['ok'], place_res)
+                        self.assertEqual(place_res['daemon']['transport'], 'control-poll')
+                        overlay_id = place_res['daemon']['readback']['overlayNodeId']
+
+                        conn = local_endpoint.connect(info['port'])
+                        conn.request('POST', '/api/jump', json.dumps({'node_id': '10:1'}).encode('utf-8'), headers)
+                        jump_res = json.loads(conn.getresponse().read().decode('utf-8'))
+                        conn.close()
+                        self.assertTrue(jump_res['ok'], jump_res)
+                        self.assertEqual(jump_res['daemon']['readback']['nodeId'], '10:1')
+
+                        proc.stdin.write(json.dumps({'cmd': 'state'}) + '\n')
+                        proc.stdin.flush()
+                        page_state = json.loads(proc.stdout.readline())
+                        self.assertIn(overlay_id, page_state['childIds'])
+                        self.assertEqual(page_state['selection'], ['10:1'])
+                        self.assertEqual(page_state['jumped'], ['10:1'])
+                    finally:
+                        studio.stop()
+                finally:
+                    try:
+                        proc.stdin.write(json.dumps({'cmd': 'stop'}) + '\n')
+                        proc.stdin.flush()
+                    except OSError:
+                        pass
+                    for stream in (proc.stdin, proc.stdout, proc.stderr):
+                        if stream is not None:
+                            try:
+                                stream.close()
+                            except OSError:
+                                pass
+                    proc.wait(timeout=5)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
 
 if __name__ == '__main__':
     unittest.main()

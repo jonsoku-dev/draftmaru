@@ -426,7 +426,70 @@ async function workspaceControlTick() {
       workspaceRelayViewerState(workspaceRelayStatus);
     }
     cmd = reply.operation;
-    if (!cmd) return;
+    if (!cmd) {
+      const dplan = reply && typeof reply === 'object' ? reply.dynamic_plan : null;
+      if (!dplan || typeof dplan !== 'object') return;
+      const dplanAction = String((dplan.payload && dplan.payload.action) || 'place');
+      const mutatingOverlay = dplan.kind === 'device-overlay' && ['place', 'toggle', 'clear'].includes(dplanAction);
+      const policyOp = mutatingOverlay ? 'apply' : 'read';
+      const allowLargeRead = dplan.kind === 'fast-read' || dplan.kind === 'delta-read';
+      const planReceipt = {
+        dynamic_plan_id: dplan.plan_id,
+        claim_id: dplan.claim_id,
+        session_id: dplan.session_id,
+        file_key: dplan.file_key,
+        page_id: dplan.page_id,
+      };
+      if (home === workspaceHomeSession) controlState('running', true);
+      if (relayMode) {workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');}
+      try {
+        if (workspaceActive || home !== workspaceHomeSession || dplan.session_id !== controlRunSession)
+          throw Error('The open workspace session changed.');
+        if (typeof WORKSPACE_RUNTIME !== 'undefined' && WORKSPACE_RUNTIME &&
+            dplan.target_kernel_sha256 !== WORKSPACE_RUNTIME.implementation)
+          throw Error('Dynamic plan kernel implementation differs from the loaded workspace.');
+        if (typeof dplan.expires_at === 'number' && Date.now() * 0.001 >= dplan.expires_at)
+          throw Error('Dynamic plan expired before native execution.');
+        if (figma.fileKey !== dplan.file_key || !figma.currentPage || figma.currentPage.id !== dplan.page_id)
+          throw Error('Dynamic plan scope differs from the active Figma file or page.');
+        if (typeof workspaceNeedsProfileAdmission === 'function' && workspaceNeedsProfileAdmission(policyOp)) {
+          const file = figma.fileKey, page = figma.currentPage.id;
+          if (!await workspaceProfileAdmit(policyOp))
+            throw Error('The local profile or current Figma context does not allow this operation.');
+          if (figma.fileKey !== file || figma.currentPage.id !== page ||
+              (typeof dplan.expires_at === 'number' && Date.now() * 0.001 >= dplan.expires_at))
+            throw Error('Scope or deadline changed while admitting dynamic plan.');
+        } else if (typeof workspaceProfileAllows === 'function' && !workspaceProfileAllows(policyOp)) {
+          throw Error('The local profile or current Figma context does not allow this operation.');
+        }
+        if (typeof dispatchV2DynamicPlan !== 'function')
+          throw Error('dispatchV2DynamicPlan is not loaded in this runtime.');
+        const data = await dispatchV2DynamicPlan(figma, figma.currentPage, dplan);
+        planReceipt.readback_json = JSON.stringify(data);
+        planReceipt.status = 'ok';
+      } catch (error) {
+        planReceipt.status = 'error';
+        planReceipt.error = String(error.message || error).slice(0, 1900);
+      } finally {
+        if ((mutatingOverlay || (dplan.kind === 'device-overlay' && dplanAction === 'jump')) &&
+            typeof workspaceSampleSelectionChanges === 'function') {
+          workspaceSampleSelectionChanges(true);
+        }
+      }
+      cmd = planReceipt;
+      await controlRequest('result', planReceipt, allowLargeRead);
+      if (relayMode) {
+        workspaceRelayStatus = 'live';
+        workspaceRelayLastResult = planReceipt.status === 'ok' ? 'ok' : 'error';
+        workspaceRelayResultDetail = planReceipt.status === 'ok' ? null : {code: 'native-task-failed', message: planReceipt.error};
+        workspaceRelayError = planReceipt.status === 'ok' ? null : (planReceipt.error || 'Dynamic plan failed');
+        if (planReceipt.status === 'ok') workspaceRelayLastOkAt = new Date().toISOString();
+        workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
+      }
+      if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
+      if (home === workspaceHomeSession) controlState(planReceipt.status === 'ok' ? 'finished' : 'failed', false);
+      return;
+    }
     const receipt = Object.fromEntries(['id','claim_id','session_id','revision','file_key','page_id'].map(k=>[k,cmd[k]]));
     if (home === workspaceHomeSession) controlState('running', true);
     if (relayMode) {workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');}

@@ -414,3 +414,139 @@ test('relay poll holds only after the server advertises it, chains held polls, a
   await env.workspaceControlTick();
   assert.equal(Object.hasOwn(polls()[4].body,'hold_id'),false,'a rejected poll stops holding until the server advertises it again');
 });
+
+test('workspaceControlTick executes signed dynamic_plan (fast-read and device-overlay) and enforces kernel/profile checks', async () => {
+  const overlaySource = fs.readFileSync(path.join(__dirname, '../figma-bridge/device_overlay.js'), 'utf8');
+  const fastReadSource = fs.readFileSync(path.join(__dirname, '../figma-bridge/native_fast_read.js'), 'utf8');
+  const kernelSha = 'b'.repeat(64);
+  const frameNode = {
+    id: '10:1',
+    name: 'Hero Card',
+    type: 'FRAME',
+    x: 100,
+    y: 200,
+    width: 390,
+    height: 844,
+    visible: true,
+    children: [],
+    fills: [{visible: true, type: 'SOLID', color: {r: 1, g: 1, b: 1}, opacity: 1}],
+    getPluginData() {return '';},
+  };
+  let nextOverlayId = 900;
+  function makeMockNode(type) {
+    const n = {
+      id: '90:' + (nextOverlayId++),
+      type,
+      name: '',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      visible: true,
+      fills: [],
+      strokes: [],
+      strokeWeight: 1,
+      children: [],
+      pluginData: {},
+      setPluginData(k, v) {this.pluginData[k] = v;},
+      getPluginData(k) {return this.pluginData[k] || '';},
+      resize(w, h) {this.width = w; this.height = h;},
+      appendChild(child) {child.parent = this; this.children.push(child);},
+      remove() {
+        if (this.parent && Array.isArray(this.parent.children)) {
+          this.parent.children = this.parent.children.filter(c => c !== this);
+        }
+      },
+    };
+    return n;
+  }
+  const page = {
+    id: '0:1',
+    name: 'Design Page',
+    type: 'PAGE',
+    children: [frameNode],
+    selection: [],
+    async loadAsync() {},
+    appendChild(child) {child.parent = this; this.children.push(child);},
+    getPluginData() {return '';},
+  };
+  frameNode.parent = page;
+  let planQueue = [];
+  const receipts = [];
+  const makeHarness = (allowEdit = true) => {
+    receipts.length = 0;
+    const env = {
+      WORKSPACE_PROFILE_POLICY: policy,
+      WORKSPACE_CONTROL_CONFIG: {url: 'http://localhost:1234', token: 'local'},
+      WORKSPACE_RUNTIME: {version: '2.0.1', implementation: kernelSha, generation: 'c'.repeat(32)},
+      figma: {
+        fileKey: 'file-v2',
+        currentPage: page,
+        ui: {postMessage() {}},
+        async getNodeByIdAsync(id) {
+          if (id === page.id) return page;
+          return page.children.find(c => c.id === id) || null;
+        },
+        createFrame: () => makeMockNode('FRAME'),
+        createRectangle: () => makeMockNode('RECTANGLE'),
+        createEllipse: () => makeMockNode('ELLIPSE'),
+        variables: {async getLocalVariableCollectionsAsync() {return [];}},
+        viewport: {scrollAndZoomIntoView() {}},
+      },
+      workspaceActive: null,
+      workspaceHomeSession: 'home',
+      workspaceRelayViewer: false,
+      workspaceState: {history: [], locale: 'en'},
+      workspaceServerHistory: [],
+      workspaceJournalUnavailable: false,
+      workspaceInputFreshness: [],
+      workspaceNeedsProfileAdmission: op => op === 'apply',
+      workspaceProfileAdmit: async op => op === 'apply' ? allowEdit : true,
+      workspaceProfileAllows: op => op === 'apply' ? allowEdit : true,
+      workspaceHandleScopeChange: async () => {},
+      workspaceRefreshJournal: async () => {},
+      controlState() {},
+      async controlRequest(route, body, readResult) {
+        if (route === 'poll') {
+          const next = planQueue.shift();
+          return {operation: null, native_status: 'current-self-reported', ...(next ? {dynamic_plan: {...next, session_id: body.session_id, claim_id: 'f'.repeat(32)}} : {})};
+        }
+        receipts.push({route, body, readResult});
+        return {accepted: true};
+      },
+    };
+    vm.runInNewContext(fastReadSource + '\n' + overlaySource + '\n' + source, env);
+    return env;
+  };
+
+  // 1. fast-read sets readResult=true; device-overlay place mutates non-destructively and sets readResult=false
+  const env = makeHarness(true);
+  planQueue = [
+    {plan_id: '1'.repeat(32), kind: 'fast-read', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {}},
+    {plan_id: '2'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'place', targetFrameId: '10:1', label: 'iPhone 16'}},
+  ];
+  await env.workspaceControlTick();
+  await env.workspaceControlTick();
+  assert.equal(receipts.length, 2);
+  assert.equal(receipts[0].readResult, true);
+  assert.equal(receipts[0].body.status, 'ok');
+  assert.equal(JSON.parse(receipts[0].body.readback_json).schema, 'draftmaru-native-fast-read-v2');
+  assert.equal(receipts[1].readResult, false);
+  assert.equal(receipts[1].body.status, 'ok');
+  const placeOut = JSON.parse(receipts[1].body.readback_json);
+  assert.equal(placeOut.action, 'place');
+  assert.ok(page.children.some(c => c.id === placeOut.overlayNodeId));
+
+  // 2. Mutating overlay rejected when profile denies apply; kernel mismatch also rejected
+  const deniedEnv = makeHarness(false);
+  planQueue = [
+    {plan_id: '3'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'place', targetFrameId: '10:1'}},
+    {plan_id: '4'.repeat(32), kind: 'fast-read', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: 'e'.repeat(64), expires_at: Date.now() / 1000 + 60, payload: {}},
+  ];
+  await deniedEnv.workspaceControlTick();
+  await deniedEnv.workspaceControlTick();
+  assert.equal(receipts[0].body.status, 'error');
+  assert.match(receipts[0].body.error, /does not allow/);
+  assert.equal(receipts[1].body.status, 'error');
+  assert.match(receipts[1].body.error, /kernel implementation differs/);
+});

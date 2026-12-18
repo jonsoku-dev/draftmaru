@@ -985,7 +985,28 @@ class DraftmaruDaemon:
                 persist=bool(params.get('persist', False)),
             )
 
-        session = self._select_session(envelope['file_key'], envelope['page_id'], params.get('session_id'))
+        timeout = params.get('timeout')
+        wait_seconds = local_endpoint.timeout_seconds('serverRead') if timeout is None else float(timeout)
+        try:
+            session = self._select_session(envelope['file_key'], envelope['page_id'], params.get('session_id'))
+        except (ValueError, RuntimeError):
+            if params.get('session_id') is not None:
+                raise
+            via_control = await asyncio.to_thread(
+                figma_control.run_dynamic_plan,
+                self.workspace_root,
+                envelope=envelope,
+                timeout=wait_seconds,
+            )
+            if via_control.get('state') != 'ok':
+                raise RuntimeError(via_control.get('error') or f"Dynamic plan {via_control.get('state')}")
+            return {
+                'plan_id': envelope['plan_id'],
+                'session_id': via_control.get('session_id'),
+                'status': 'ok',
+                'transport': 'control-poll',
+                'readback': via_control.get('result'),
+            }
         if session.runtime and session.runtime.get('implementation') != envelope['target_kernel_sha256']:
             raise ValueError('Connected plugin kernel implementation differs from dynamic plan target_kernel_sha256')
 
@@ -996,8 +1017,6 @@ class DraftmaruDaemon:
         loop = asyncio.get_running_loop()
         fut = loop.create_future()
         self.pending_plans[plan_id] = (session.session_id, fut)
-        timeout = params.get('timeout')
-        wait_seconds = local_endpoint.timeout_seconds('serverRead') if timeout is None else float(timeout)
         try:
             await self._send_ws_json(session.client, {'type': 'plan:dispatch', 'plan': envelope})
             reply = await asyncio.wait_for(fut, timeout=wait_seconds)

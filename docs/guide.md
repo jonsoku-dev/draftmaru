@@ -129,9 +129,12 @@ python3 -B tools/device_review_studio.py render --report DIFF.json --out REVIEW_
 # 5. 라이브 디자인 토큰 프리뷰 (CSS · React Native · SwiftUI · Compose · Flutter)
 python3 -B tools/live_token_bridge.py diff --before BEFORE_TOKENS.json --after AFTER_TOKENS.json
 python3 -B tools/live_token_bridge.py emit --workspace WORKSPACE --tokens AFTER_TOKENS.json
+
+# 6. 플러그인 재실행 없이 HTTP 제어 폴링으로 서명된 동적 계획 실행 (`figma_control.py serve` 실행 중)
+python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-read --file-key FILE_KEY --page-id PAGE_ID
 ```
 
-- **비파괴 캔버스 오버레이**: `figma-bridge/device_overlay.js`는 원본 Design 프레임(`targetFrameId`)을 수정하지 않고 옆에 `[Draftmaru · Device Verify]` 형제 프레임을 생성·토글·정리하며, 선택 노드 검사(`selection-inspect`)와 변수 모드(`read-modes`)·오차 노드로 바로 이동(`jump`)하는 경로를 제공합니다.
+- **비파괴 캔버스 오버레이**: `figma-bridge/device_overlay.js`는 원본 Design 프레임(`targetFrameId`)을 수정하지 않고 옆에 `[Draftmaru · Device Verify]` 형제 프레임을 생성·토글·정리하며, 선택 노드 검사(`selection-inspect`)와 변수 모드(`read-modes`)·오차 노드로 바로 이동(`jump`)하는 경로를 제공합니다. `figma_control.py serve` 실행 중에는 `/control/poll`을 통해 별도 WebSocket 연결 없이도 `plan-run`과 검수 스튜디오의 이동·오버레이 버튼이 동작합니다.
 - **실제 런타임 구분**: 루프백 모의 테스트 통과만으로 실제 Figma Desktop 세션·물리 디바이스 인수가 완료되지는 않으며, 최종 릴리스 게이트(`create_signoff`)는 실제 승인된 빌드와 현재 Figma Design 리비전을 함께 검증합니다. [멀티 디바이스 검수 사양](../specs/device-design-verify/spec.md)
 
 <a id="quickstart-lifecycle"></a>
@@ -1636,6 +1639,36 @@ python3 -B tools/design_actions.py inspect-flow --graph GRAPH.json --readback RE
 
 Full field definitions, all `reason` strings, remediation steps, and limits are in [생성 단계의 문구 배치 확인하기](#generation-text-layout).
 
+## Multi-device design verification and zero-reopen dynamic plans
+
+On top of the v1 panel and control boundary (`editorType: ["figma"]`, zero Computer Use, zero host hooks), v2 introduces a pure-stdlib WebSocket/UDS daemon (`tools/figma_daemon.py`), SHA-256 content-addressed blob storage (`tools/blob_store.py`), multi-device verification runs, and a three-layer Figma-vs-device comparator:
+
+```sh
+# 1. Start the persistent daemon (UDS RPC + WebSocket bridge)
+python3 -B tools/figma_daemon.py serve --workspace WORKSPACE
+
+# 2. Compute approval_sha256 for a device matrix, then execute the approved matrix
+python3 -B tools/device_farm.py plan --manifest MATRIX.json
+python3 -B tools/device_farm.py run --workspace WORKSPACE --manifest MATRIX.json --approve APPROVAL_SHA256 --out FARM_REPORT.json
+
+# 3. Compile Figma prototype interactions into platform verification steps
+python3 -B tools/prototype_journey.py compile --input FIGMA_DOC.json --out JOURNEY.json
+python3 -B tools/prototype_journey.py export-spec --journey JOURNEY.json --platform ios --target-id ios-main --device SIM_UDID --out MATRIX.json
+
+# 4. Run 3-layer comparison (CIEDE2000 tokens / layout + 44pt/48dp / OS-chrome-masked SSIM), record waivers, verify sign-off & render studio HTML
+python3 -B tools/design_device_diff.py compare --workspace WORKSPACE --figma-json FIGMA_FRAME.json --device-json DEVICE_OBS.json --out DIFF.json
+python3 -B tools/design_device_diff.py waive --workspace WORKSPACE --fingerprint FINGERPRINT --status platform-variance --reason REASON
+python3 -B tools/design_device_diff.py verify-signoff --workspace WORKSPACE --receipt SIGNOFF.json
+python3 -B tools/device_review_studio.py render --report DIFF.json --out REVIEW_STUDIO.html
+
+# 5. Live token hot preview (CSS, React Native, SwiftUI, Compose, Flutter) & live zero-reopen dynamic plans via control polling
+python3 -B tools/live_token_bridge.py diff --before BEFORE_TOKENS.json --after AFTER_TOKENS.json
+python3 -B tools/live_token_bridge.py emit --workspace WORKSPACE --tokens AFTER_TOKENS.json
+python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-read --file-key FILE_KEY --page-id PAGE_ID
+```
+
+`figma-bridge/device_overlay.js` places `[Draftmaru · Device Verify]` overlays beside target frames without modifying original design layers, and `figma_control.py serve` automatically bridges signed v2 dynamic plans (`fast-read`, `delta-read`, `device-overlay`, `selection-inspect`, `token-preview`) over `/control/poll` even when no direct WebSocket client is attached. Loopback/Node VM tests do not substitute for visual sign-off in physical Figma Desktop and target simulators. [Multi-device spec](../specs/device-design-verify/spec.md)
+
 ## Read the UI
 
 **Historical UI reference:** the task navigation and action controls described below belong to the earlier panel. The current Draftmaru panel is a passive viewer. Use [Codex context, profile and task commands](#11-codex에서-대화-프로필-승인-결과-관리) for current work.
@@ -1857,6 +1890,36 @@ node "$PLUGIN_ROOT/tools/web_disclosure_capture.mjs" \
 ```
 
 コンパイラと Figma ブリッジは `initialState` から有向グラフ探索（directed traversal）で全状態へ到達できることを要求し、孤立した循環は拒否します。Figma では各開始フレームのトリガー上に透明な `Open · 質問`、`Close · 質問`、`Switch · 質問` のホットスポット（`ON_CLICK` → `NAVIGATE`）を配置し、質問文・回答文・シェブロンベクターは編集可能なまま保ちます。Plan、準備、Apply、Read、**プレゼンテーション**は上記と同じです。[入力形式](web-disclosure-input.md) · [SaaS FAQ 受入記録](../specs/interactive-web/disclosure.md)
+## マルチデバイス実装検収と再起動不要の動的プラン
+
+v1 のパネル・制御境界（`editorType: ["figma"]`、Computer Use とホスト hook 不使用）を維持したまま、v2 では Python 3.13 標準ライブラリ製の永続 WebSocket/UDS デーモン（`tools/figma_daemon.py`）、SHA-256 バイナリ保存（`tools/blob_store.py`）、マルチデバイス並行検収と 3 階層デザイン–デバイス比較を利用できます。
+
+```sh
+# 1. 永続デーモンを起動（UDS RPC + WebSocket ブリッジ）
+python3 -B tools/figma_daemon.py serve --workspace WORKSPACE
+
+# 2. 承認ハッシュ（approval_sha256）を確認してからマルチデバイスマトリックスを実行
+python3 -B tools/device_farm.py plan --manifest MATRIX.json
+python3 -B tools/device_farm.py run --workspace WORKSPACE --manifest MATRIX.json --approve APPROVAL_SHA256 --out FARM_REPORT.json
+
+# 3. Figma プロトタイプの遷移からプラットフォーム別検収マトリックスを生成
+python3 -B tools/prototype_journey.py compile --input FIGMA_DOC.json --out JOURNEY.json
+python3 -B tools/prototype_journey.py export-spec --journey JOURNEY.json --platform ios --target-id ios-main --device SIM_UDID --out MATRIX.json
+
+# 4. 3 階層比較・例外免除の永続化・署名レシート検証・スタジオ HTML 生成
+python3 -B tools/design_device_diff.py compare --workspace WORKSPACE --figma-json FIGMA_FRAME.json --device-json DEVICE_OBS.json --out DIFF.json
+python3 -B tools/design_device_diff.py waive --workspace WORKSPACE --fingerprint FINGERPRINT --status platform-variance --reason REASON
+python3 -B tools/design_device_diff.py verify-signoff --workspace WORKSPACE --receipt SIGNOFF.json
+python3 -B tools/device_review_studio.py render --report DIFF.json --out REVIEW_STUDIO.html
+
+# 5. ライブトークン変換プレビューと制御ポーリング経由の再起動不要プラン実行
+python3 -B tools/live_token_bridge.py diff --before BEFORE_TOKENS.json --after AFTER_TOKENS.json
+python3 -B tools/live_token_bridge.py emit --workspace WORKSPACE --tokens AFTER_TOKENS.json
+python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-read --file-key FILE_KEY --page-id PAGE_ID
+```
+
+`figma-bridge/device_overlay.js` は元のデザインフレームを変更せず隣に `[Draftmaru · Device Verify]` オーバーレイを配置し、`figma_control.py serve` 起動中は WebSocket 未接続時でも `/control/poll` 経由で動的プランとスタジオの移動・オーバーレイ操作をそのまま中継します。ループバック／模擬テストの通過だけで実機および Figma Desktop の最終視覚承認に代えることはできません。[マルチデバイス検収仕様](../specs/device-design-verify/spec.md)
+
 ## 画面の見方
 
 **過去の UI の記録:** 以下のタスク一覧・操作ボタン・チャット接続は旧パネルの資料です。現在の Draftmaru パネルは状態ビューアです。現在の操作は [Codex の文脈・プロファイル・作業コマンド](#11-codexで-対話-プロフィール-承認-結果を管理)を参照してください。

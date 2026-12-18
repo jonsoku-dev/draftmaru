@@ -15,6 +15,7 @@ import schema_ids
 import hashlib
 import hmac
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -146,6 +147,10 @@ def __getattr__(name):
         import plugin_startup as _plugin_startup
         globals()['plugin_startup'] = _plugin_startup
         return _plugin_startup
+    if name == 'dynamic_plan':
+        import dynamic_plan as _dynamic_plan
+        globals()['dynamic_plan'] = _dynamic_plan
+        return _dynamic_plan
     if name == 'metrics':
         import metrics as _metrics
         globals()['metrics'] = _metrics
@@ -1608,6 +1613,303 @@ OP_DONE_EVENTS = {}
 OP_DONE_LOCK = threading.Lock()
 _OP_DONE_POLL_STEP = .05
 _MAX_OP_DONE_EVENTS = 256
+DYNAMIC_PLANS = {}
+DYNAMIC_PLAN_SEQ = {}
+DYNAMIC_PLANS_LOCK = threading.RLock()
+_MAX_DYNAMIC_PLANS = 128
+_DYNAMIC_PLAN_KINDS = (
+    'fast-read',
+    'delta-read',
+    'asset-export',
+    'selection-inspect',
+    'device-overlay',
+    'token-preview',
+)
+
+
+def _dynamic_plan_seq(root):
+    root_key = str(Path(root).resolve())
+    with DYNAMIC_PLANS_LOCK:
+        return DYNAMIC_PLAN_SEQ.get(root_key, 0)
+
+
+def _is_mutating_dynamic_plan(envelope):
+    if not isinstance(envelope, dict) or envelope.get('kind') != 'device-overlay':
+        return False
+    payload = envelope.get('payload') or {}
+    action = str(payload.get('action') or 'place') if isinstance(payload, dict) else 'place'
+    return action in {'place', 'toggle', 'clear'}
+
+
+def _dynamic_plan_summary(record):
+    return {
+        'plan_id': record['plan_id'],
+        'file_key': record['file_key'],
+        'page_id': record['page_id'],
+        'state': record['state'],
+        'session_id': record.get('session_id'),
+        'result': record.get('result'),
+        'error': record.get('error'),
+    }
+
+
+def _prune_dynamic_plans_unlocked(plans, now):
+    for pid, rec in list(plans.items()):
+        if rec['state'] not in TERMINAL and now >= rec['deadline']:
+            rec.update(state='expired', completed_at=now, error=rec.get('error') or 'Dynamic plan expired')
+    while len(plans) >= _MAX_DYNAMIC_PLANS:
+        terminal = sorted((r for r in plans.values() if r['state'] in TERMINAL), key=lambda r: r['created_at'])
+        victim = terminal[0] if terminal else min(plans.values(), key=lambda r: r['created_at'])
+        plans.pop(victim['plan_id'], None)
+
+
+def _claim_dynamic_plan_unlocked(root, *, session_id, file_key, page_id, runtime, legacy, file_uncertainties):
+    root_key = str(Path(root).resolve())
+    impl = runtime.get('implementation') if isinstance(runtime, dict) else None
+    now = time.time()
+    with DYNAMIC_PLANS_LOCK:
+        plans = DYNAMIC_PLANS.get(root_key)
+        if not plans:
+            return None
+        for rec in plans.values():
+            if rec['state'] != 'pending':
+                continue
+            envelope = rec['envelope']
+            if now >= rec['deadline'] or now >= float(envelope['expires_at']):
+                rec.update(state='expired', completed_at=now, error=rec.get('error') or 'Dynamic plan expired')
+                continue
+            if envelope['file_key'] != file_key or envelope['page_id'] != page_id:
+                continue
+            if impl != envelope['target_kernel_sha256']:
+                continue
+            if _is_mutating_dynamic_plan(envelope) and (legacy in ('unchecked', 'held') or file_uncertainties):
+                continue
+            claim_id = secrets.token_hex(16)
+            rec.update(state='claimed', claim_id=claim_id, session_id=session_id, claimed_at=now)
+            return {**envelope, 'claim_id': claim_id, 'session_id': session_id}
+    return None
+
+
+def submit_dynamic_plan(root, payload):
+    """Queue and optionally await a signed v2 dynamic plan via HTTP control polling."""
+    if not isinstance(payload, dict) or payload.get('action') not in {'submit', 'status'}:
+        raise ValueError('Dynamic plan action submit or status required')
+    action = payload['action']
+    if action == 'status':
+        if set(payload) != {'action', 'plan_id'} or not isinstance(payload['plan_id'], str) or not re.fullmatch(r'[a-f0-9]{32}', payload['plan_id']):
+            raise ValueError('Valid dynamic plan_id required')
+        root_key = str(workspace.private_dir(root).resolve())
+        with DYNAMIC_PLANS_LOCK:
+            rec = DYNAMIC_PLANS.get(root_key, {}).get(payload['plan_id'])
+            if rec is None:
+                return {'plan_id': payload['plan_id'], 'state': 'unknown', 'result': None, 'error': None}
+            if rec['state'] not in TERMINAL and time.time() >= rec['deadline']:
+                rec.update(state='expired', completed_at=time.time(), error=rec.get('error') or 'Dynamic plan expired')
+            return _dynamic_plan_summary(rec)
+
+    if set(payload) - {'action', 'envelope', 'wait', 'timeout', 'require_session'} or 'envelope' not in payload:
+        raise ValueError('Exact dynamic plan submit fields required')
+    wait_result = payload.get('wait', True)
+    require_session = payload.get('require_session', False)
+    if type(wait_result) is not bool or type(require_session) is not bool:
+        raise ValueError('Invalid dynamic plan boolean option')
+    max_wait = runtime_limits.LIMITS['control']['maxWaitSeconds']
+    wait_timeout = local_endpoint.timeout_seconds('serverRead') if payload.get('timeout') is None else payload['timeout']
+    if (not isinstance(wait_timeout, (int, float)) or isinstance(wait_timeout, bool) or
+            not math.isfinite(wait_timeout) or not 0.1 <= wait_timeout <= max_wait):
+        raise ValueError(f'Dynamic plan timeout must be between 0.1 and {max_wait} seconds')
+
+    verified = _lazy_module('dynamic_plan').verify_plan(root, payload['envelope'])
+    with workspace.locked(root) as root:
+        config(root)
+        catalogue = workspace.current(root, repair=False)
+        expected_impl = (catalogue.get('runtime') or {}).get('implementation')
+        if verified['target_kernel_sha256'] != expected_impl:
+            raise ValueError('Dynamic plan target_kernel_sha256 differs from current workspace runtime')
+        if require_session:
+            state = native_state(root, file_key=verified['file_key'], page_id=verified['page_id'])
+            if state['native_status'] != 'current-self-reported':
+                raise ReadinessError('No verified Figma plugin session is open on this file and page; reopen the registered Draftmaru plugin')
+        directory = state_dir(root)
+        if _is_mutating_dynamic_plan(verified) and uncertainties_for_file(directory, verified['file_key']):
+            raise ControlDiagnostic('Previous mutation remains uncertain for this file')
+
+    root_key = str(root.resolve())
+    plan_id = verified['plan_id']
+    done_key, done_event = _register_op_done(root_key, 'dplan:' + plan_id) if wait_result else (None, None)
+    try:
+        with DYNAMIC_PLANS_LOCK:
+            plans = DYNAMIC_PLANS.setdefault(root_key, {})
+            if plan_id in plans:
+                raise ValueError('Dynamic plan ID already submitted')
+            now = time.time()
+            _prune_dynamic_plans_unlocked(plans, now)
+            deadline = min(float(verified['expires_at']), now + float(wait_timeout))
+            record = {
+                'plan_id': plan_id,
+                'envelope': verified,
+                'file_key': verified['file_key'],
+                'page_id': verified['page_id'],
+                'state': 'pending',
+                'created_at': now,
+                'claimed_at': None,
+                'completed_at': None,
+                'deadline': deadline,
+                'claim_id': None,
+                'session_id': None,
+                'result': None,
+                'error': None,
+            }
+            plans[plan_id] = record
+            DYNAMIC_PLAN_SEQ[root_key] = DYNAMIC_PLAN_SEQ.get(root_key, 0) + 1
+        _wake_poll_holds(verified['file_key'])
+        if not wait_result:
+            return _dynamic_plan_summary(record)
+        while True:
+            with DYNAMIC_PLANS_LOCK:
+                current = DYNAMIC_PLANS.get(root_key, {}).get(plan_id)
+                if current is None:
+                    raise ValueError('Dynamic plan state disappeared')
+                now = time.time()
+                if current['state'] not in TERMINAL and now >= current['deadline']:
+                    current.update(state='expired', completed_at=now,
+                                   error=current.get('error') or 'Dynamic plan timed out waiting for plugin execution')
+                if current['state'] in TERMINAL:
+                    return _dynamic_plan_summary(current)
+                remaining = max(0.01, current['deadline'] - now)
+            done_event.wait(min(_OP_DONE_POLL_STEP, remaining))
+            done_event.clear()
+    finally:
+        if done_key is not None:
+            with OP_DONE_LOCK:
+                if OP_DONE_EVENTS.get(done_key) is done_event:
+                    OP_DONE_EVENTS.pop(done_key, None)
+
+
+def _dynamic_plan_result(root, payload, *, large_body_bytes=None):
+    required = {'dynamic_plan_id', 'claim_id', 'session_id', 'file_key', 'page_id', 'status'}
+    if not required <= set(payload) or set(payload) - required - {'readback_json', 'error'} or payload['status'] not in {'ok', 'error'}:
+        raise ValueError('Exact dynamic plan result fields required')
+    plan_id = payload['dynamic_plan_id']
+    claim_id = payload['claim_id']
+    for field in (plan_id, claim_id):
+        if not isinstance(field, str) or not re.fullmatch(r'[a-f0-9]{32}', field):
+            raise ValueError('Invalid dynamic plan result identifier')
+    identity(payload['session_id'], 'plugin session')
+    scope(payload['file_key'], payload['page_id'], '0' * 64)
+    raw = payload.get('readback_json')
+    large_read = large_body_bytes is not None
+    if large_read and (payload['status'] != 'ok' or raw is None or not 0 < large_body_bytes <= MAX_LARGE_READ_BODY):
+        raise ValueError('A large dynamic plan result requires a successful bounded read')
+    decoded = None
+    if raw is not None:
+        if not isinstance(raw, str):
+            raise ValueError('Dynamic plan readback must be a bounded JSON object string')
+        raw_bytes = len(raw.encode('utf-8'))
+        if raw_bytes > (MAX_LARGE_READBACK if large_read else MAX_READBACK):
+            raise ValueError('Dynamic plan readback exceeds byte limit')
+        decoded = json.loads(raw)
+        if not isinstance(decoded, dict):
+            raise ValueError('Dynamic plan readback must be a JSON object')
+    elif payload['status'] == 'ok':
+        raise ValueError('Successful dynamic plan requires readback_json')
+    if payload.get('error') is not None and (
+            not isinstance(payload['error'], str)
+            or len(payload['error']) > runtime_limits.LIMITS['control']['maxErrorChars']):
+        raise ValueError('Invalid dynamic plan error')
+
+    fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+    root_resolved = workspace.private_dir(root).resolve()
+    root_key = str(root_resolved)
+    with DYNAMIC_PLANS_LOCK:
+        record = DYNAMIC_PLANS.get(root_key, {}).get(plan_id)
+        if not record:
+            raise ValueError('Unknown dynamic plan result')
+        if record['state'] in {'ok', 'error'}:
+            if (record.get('result_fingerprint') != fingerprint or
+                    record.get('claim_id') != claim_id or record.get('session_id') != payload['session_id'] or
+                    record.get('file_key') != payload['file_key'] or record.get('page_id') != payload['page_id']):
+                raise ValueError('Terminal dynamic plan result differs from accepted result')
+            return {'accepted': True, 'dynamic_plan_id': plan_id, 'state': record['state']}
+        if record['state'] != 'claimed':
+            raise ValueError('No current dynamic plan claim accepts this result')
+        if (record.get('claim_id') != claim_id or record.get('session_id') != payload['session_id'] or
+                record.get('file_key') != payload['file_key'] or record.get('page_id') != payload['page_id']):
+            raise ValueError('Dynamic plan result claim or scope mismatch')
+        record.update(
+            state=payload['status'],
+            result=decoded,
+            error=payload.get('error'),
+            completed_at=time.time(),
+            result_fingerprint=fingerprint,
+        )
+
+    with workspace.locked(root_resolved) as locked_root:
+        expected_runtime = workspace.current(locked_root, repair=False).get('runtime')
+        client = NATIVE_CLIENTS.get(root_key)
+        session_entry = NATIVE_SESSIONS.get((root_key, payload['session_id']))
+        now_seen = time.time()
+        if client and 'session_id' in client and expected_runtime:
+            if (session_entry and session_entry.get('runtime') == expected_runtime
+                    and session_entry.get('file_key') == payload['file_key']):
+                session_entry['seen_at'] = now_seen
+            if client.get('session_id') == payload['session_id'] and client.get('runtime') == expected_runtime:
+                client['seen_at'] = now_seen
+    _signal_operation_done(root_key, 'dplan:' + plan_id)
+    return {'accepted': True, 'dynamic_plan_id': plan_id, 'state': payload['status']}
+
+
+def run_dynamic_plan(root, *, kind=None, file_key=None, page_id=None, payload=None, envelope=None,
+                     timeout=None, persist=False, require_session=True):
+    """Issue/verify and dispatch a signed dynamic plan to the live Figma plugin via HTTP control polling."""
+    ws_root = workspace.private_dir(root)
+    settings = config(ws_root)
+    dp = _lazy_module('dynamic_plan')
+    if envelope is None:
+        env_obj = dp.issue_plan(
+            ws_root,
+            kind=kind,
+            file_key=file_key,
+            page_id=page_id,
+            payload=payload or {},
+            token=settings['token'],
+            persist=bool(persist),
+        )
+    else:
+        env_obj = dp.verify_plan(ws_root, envelope, token=settings['token'])
+
+    wait_seconds = local_endpoint.timeout_seconds('serverRead') if timeout is None else float(timeout)
+    request_body = {
+        'action': 'submit',
+        'envelope': env_obj,
+        'wait': True,
+        'timeout': wait_seconds,
+        'require_session': bool(require_session),
+    }
+    try:
+        reply = local_endpoint.post_json(
+            settings['port'],
+            settings['token'],
+            local_endpoint.DYNAMIC_PLAN_ROUTE,
+            request_body,
+            limit=MAX_LARGE_READBACK,
+            timeout=wait_seconds + local_endpoint.timeout_seconds('longPollSlack'),
+        )
+    except (OSError, _http_exception()):
+        client_entry = _native_client(str(ws_root.resolve()), file_key=env_obj['file_key'])
+        if client_entry and time.time() - client_entry.get('seen_at', 0) <= RELAY_TTL:
+            return submit_dynamic_plan(ws_root, request_body)
+        raise ReadinessError('Control server unavailable; start figma_control.py serve --workspace WORKSPACE') from None
+    if len(reply.body) > MAX_LARGE_READBACK:
+        raise ReadinessError('Dynamic plan response exceeded byte limit')
+    try:
+        decoded = json.loads(reply.body)
+    except (ValueError, UnicodeError):
+        decoded = None
+    if reply.status != 200 or not isinstance(decoded, dict):
+        msg = decoded.get('error') if isinstance(decoded, dict) and isinstance(decoded.get('error'), str) else f'HTTP {reply.status}'
+        raise ReadinessError(f'Dynamic plan dispatch failed: {msg}')
+    return decoded
 
 
 def _wake_poll_holds(file_key=None):
@@ -1694,9 +1996,11 @@ def poll(root, payload):
         # Sample before the first pass so an enqueue between that pass and the hold still wakes it.
         directory = state_dir(workspace.private_dir(root)) if wake is not None else None
         marker = _active_marker(directory) if wake is not None else None
+        dplan_seq = _dynamic_plan_seq(root) if wake is not None else 0
         value = {**_poll_once(root, fields), 'poll_hold': True}
         # A poll that delivered edits returns at once so the plugin's chained poll drains any backlog.
-        if (wake is None or value['operation'] is not None or (value.get('relay') or {}).get('profile_request') or
+        if (wake is None or value['operation'] is not None or value.get('dynamic_plan') is not None or
+                (value.get('relay') or {}).get('profile_request') or
                 (fields.get('change_batch') or {}).get('events')):
             return value
         deadline = time.monotonic() + POLL_HOLD_SECONDS
@@ -1705,11 +2009,12 @@ def poll(root, payload):
             if remaining <= 0:
                 break
             woken = wake.wait(min(POLL_HOLD_STEP, remaining))
-            if _active_marker(directory) != marker:
+            if _active_marker(directory) != marker or _dynamic_plan_seq(root) != dplan_seq:
                 marker = _active_marker(directory)
+                dplan_seq = _dynamic_plan_seq(root)
                 # Claim only: the relay context and change batch were already recorded by the first pass.
                 claim = _poll_once(root, {key: payload[key] for key in ('session_id', 'file_key', 'page_id', 'runtime') if key in payload})
-                if claim['operation'] is not None:
+                if claim['operation'] is not None or claim.get('dynamic_plan') is not None:
                     return {**value, **claim}
             if woken:
                 break
@@ -1808,7 +2113,20 @@ def _poll_once(root, payload):
             profile_command = relay.get('profile_request') if relay is not None else None
             if profile_command:
                 relay_mark_dispatched(root, profile_command['request_id'])
-            return {**value, **({'relay': relay} if relay is not None else {}),
+            dplan_cmd = None
+            if value.get('operation') is None and native['native_status'] == 'current-self-reported' and runtime is not None:
+                dplan_cmd = _claim_dynamic_plan_unlocked(
+                    root,
+                    session_id=session,
+                    file_key=payload['file_key'],
+                    page_id=payload['page_id'],
+                    runtime=runtime,
+                    legacy=legacy,
+                    file_uncertainties=file_uncertainties,
+                )
+            return {**value,
+                    **({'dynamic_plan': dplan_cmd} if dplan_cmd is not None else {}),
+                    **({'relay': relay} if relay is not None else {}),
                     **({'changes': change_receipt} if change_receipt is not None else {})}
         if not request or request['state'] != 'pending':
             advice = {'native_action': LEGACY_RECOVERY} if legacy and not request else {}
@@ -1857,6 +2175,8 @@ def handoff_signature(root, receipt):
 
 
 def result(root, payload, *, large_body_bytes=None):
+    if isinstance(payload, dict) and 'dynamic_plan_id' in payload:
+        return _dynamic_plan_result(root, payload, large_body_bytes=large_body_bytes)
     required = {'id', 'claim_id', 'session_id', 'file_key', 'page_id', 'revision', 'status'}
     if not required <= set(payload) or set(payload) - required - {'readback_json', 'error', 'change_fence'} or payload['status'] not in {'ok', 'error'}:
         raise ValueError('Exact plugin result fields required')
@@ -2314,7 +2634,7 @@ class _HandlerMixin:
         return False
 
     def allowed(self):
-        return (self.path in {'/control/poll', '/control/result', '/control/result-large', '/control/readiness', '/control/native-started', '/control/history', '/control/history-detail', '/control/relay', '/control/changes', '/control/poll-wake'} and self.headers.get('Host') == local_endpoint.host_header(self.server.server_port)
+        return (self.path in {'/control/poll', '/control/result', '/control/result-large', '/control/readiness', '/control/native-started', '/control/history', '/control/history-detail', '/control/relay', '/control/changes', '/control/poll-wake', local_endpoint.DYNAMIC_PLAN_ROUTE} and self.headers.get('Host') == local_endpoint.host_header(self.server.server_port)
                 and self.headers.get('Origin') in ORIGINS | {None})
 
     def do_OPTIONS(self):
@@ -2393,7 +2713,7 @@ class _HandlerMixin:
                 return self.reply(200, {'flushed': True, 'sinks': serialized})
             except (ValueError, KeyError, TypeError, OSError):
                 return self.reply(409, {'error': 'Metrics flush request rejected'})
-        self.connection.settimeout(local_endpoint.timeout_seconds('serverLongPoll' if self.path == '/control/changes' else 'serverRead'))
+        self.connection.settimeout(local_endpoint.timeout_seconds('serverLongPoll' if self.path in {'/control/changes', local_endpoint.DYNAMIC_PLAN_ROUTE} else 'serverRead'))
         if not self.allowed() or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + self.server.token):
             return self.reply(403, {'error': 'Control authentication or endpoint rejected'})
         length = self.headers.get('Content-Length', '')
@@ -2425,6 +2745,8 @@ class _HandlerMixin:
                 value = relay_command(self.server.workspace, payload)
             elif self.path == '/control/poll-wake':
                 value = poll_wake(payload)
+            elif self.path == local_endpoint.DYNAMIC_PLAN_ROUTE:
+                value = submit_dynamic_plan(self.server.workspace, payload)
             elif self.path == '/control/changes':
                 if set(payload) - {'file_key', 'page_id', 'cursor', 'timeout'} or not {'file_key', 'page_id', 'timeout'} <= set(payload):
                     raise ValueError('Exact change query fields required')
@@ -2438,6 +2760,10 @@ class _HandlerMixin:
             return self.reply(404, {'error': 'Control operation not found in this scope', 'reason': error.reason})
         except detail_projection.OperationRejectedError as error:
             return self.reply(409, {'error': 'Control request rejected; inspect private operation status', 'reason': error.reason})
+        except ControlDiagnostic as error:
+            if self.path == local_endpoint.DYNAMIC_PLAN_ROUTE:
+                return self.reply(409, {'error': str(error), 'reason': 'session-unavailable'})
+            return self.reply(409, {'error': 'Control request rejected; inspect private operation status'})
         except (ValueError, KeyError, TypeError, OSError):
             if self.path == '/control/history-detail':
                 return self.reply(409, {'error': 'Control request rejected; inspect private operation status', 'reason': 'request-rejected'})
@@ -2801,12 +3127,19 @@ def main(argv=None):
     first_cmd.add_argument('--file-key', help='Exact Figma file key when more than one page is connected')
     first_cmd.add_argument('--page-id', help='Exact Figma page ID to use with --file-key')
     first_cmd.add_argument('--timeout', type=float, default=30, help='Seconds to wait for the live read (default: 30)')
-    for name in ('enable', 'serve', 'run', 'status', 'sessions', 'context', 'profile', 'changes'):
+    for name in ('enable', 'serve', 'run', 'plan-run', 'status', 'sessions', 'context', 'profile', 'changes'):
         command = commands.add_parser(name)
         command.add_argument('--workspace', type=Path, required=True)
         if name == 'enable':
             command.add_argument('--port', type=int, required=True)
             command.add_argument('--refresh', action='store_true', help='Refresh workspace automatically if control config is not yet embedded')
+        elif name == 'plan-run':
+            command.add_argument('--kind', choices=_DYNAMIC_PLAN_KINDS, required=True)
+            command.add_argument('--file-key', required=True)
+            command.add_argument('--page-id', required=True)
+            command.add_argument('--payload-json', default='{}')
+            command.add_argument('--timeout', type=float, default=None)
+            command.add_argument('--persist', action='store_true')
         elif name == 'status':
             command.add_argument('--id')
             command.add_argument('--file-key', help='Inspect the latest operation state for a specific Figma file key')
@@ -2868,6 +3201,21 @@ def main(argv=None):
         elif args.command == 'serve':
             serve(args.workspace)
             return 0
+        elif args.command == 'plan-run':
+            plan_payload = json.loads(args.payload_json)
+            if not isinstance(plan_payload, dict):
+                raise ValueError('Dynamic plan payload JSON must decode to an object')
+            value = run_dynamic_plan(
+                args.workspace,
+                kind=args.kind,
+                file_key=args.file_key,
+                page_id=args.page_id,
+                payload=plan_payload,
+                timeout=args.timeout,
+                persist=args.persist,
+            )
+            print(json.dumps(value, ensure_ascii=True, allow_nan=False))
+            return 0 if value.get('state') == 'ok' else 2
         elif args.command == 'status':
             value = status(args.workspace, args.id, file_key=args.file_key)
         elif args.command == 'sessions':
