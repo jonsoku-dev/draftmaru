@@ -7,7 +7,6 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -90,33 +89,6 @@ def archive_source(repo, commit, target):
                 zipped.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
 
 
-def inspect_archive(archive, root):
-    """Extract regular files under the expected prefix, refusing unsafe or duplicate members."""
-    files, seen = set(), set()
-    with ZipFile(archive) as zipped:
-        for entry in zipped.infolist():
-            if entry.orig_filename != entry.filename or not entry.filename.startswith(PREFIX):
-                raise ValueError('Unexpected archive prefix.')
-            mode = entry.external_attr >> 16
-            kind = stat.S_IFMT(mode)
-            if (entry.filename in seen or mode & 0o7000 or
-                    kind not in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG)):
-                raise ValueError('Duplicate or unsafe archive member: ' + entry.filename)
-            seen.add(entry.filename)
-            name = entry.filename[len(PREFIX):].removesuffix('/')
-            if not name or entry.is_dir():
-                continue
-            if PurePosixPath(name).is_absolute() or '..' in PurePosixPath(name).parts:
-                raise ValueError('Unsafe archive path: ' + entry.filename)
-            files.add(name)
-            path = root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(zipped.read(entry))
-            if mode & 0o111:
-                path.chmod(0o755)
-    return files
-
-
 def run(args):
     repo = Path(args.repo).resolve()
     target = commit_id(repo, args.ref)
@@ -145,10 +117,10 @@ def run(args):
         artifact = Path(temp) / 'source.zip'
         archive_source(repo, target, artifact)
         if lineage and lineage.get('provenanceMode') == 'keyless-snapshot':
-            tree = Path(temp) / 'tree'
-            inspect_archive(artifact, tree)
-            actual = fork_release_policy.snapshot_proof(tree, {'version': declared, 'sha': lineage['commit'],
-                'tag': lineage['tag']}, target, snapshot_evidence)
+            actual = fork_release_policy.snapshot_zip_proof(
+                artifact, {'version': declared, 'sha': lineage['commit'], 'tag': lineage['tag']},
+                target, snapshot_evidence,
+            )
             if actual != lineage:
                 raise ValueError('Archive snapshot proof mismatch.')
         dest = Path(args.archive)
