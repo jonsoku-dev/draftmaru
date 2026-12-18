@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.25로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.26 · 2026-12-18
+
+로컬 제어·메트릭 CLI(`tools/figma_control.py`, `tools/metrics/cli.py`, `tools/metrics/destinations.py`, `tools/metrics/feedback.py`, `tools/metrics/registry.py`)의 도움말·하위 명령 시작 경로에서 불필요한 네트워크(`urllib.request`·`http.client`)·허브·어댑터·포트·비밀 모듈 즉시 임포트와 `default_registry()` 선초기화를 PEP 562 지연 로딩으로 정리하고, 메트릭 테스트(`tests/test_metrics.py`)의 오프라인 `doctor` 검증에서 닫히지 않은 수신 소켓 대기를 해소했습니다. 이로써 `figma_control.py --help` 시작 시간이 112.3ms에서 66.6ms로(1.69배), `import metrics.cli`가 89.3ms에서 47.7ms로(1.87배), `import metrics.destinations`가 76.1ms에서 33.8ms로(2.25배), `tests/test_metrics.py` 실행 시간이 4.300초에서 1.277초로(3.37배) 단축되었습니다. CLI 출력, 오류 계약, 모듈 공개 속성과 지연 캐시는 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 제어·메트릭 CLI 지연 시작(`tools/figma_control.py`, `tools/metrics/cli.py`, `tools/metrics/destinations.py`, `tools/metrics/feedback.py`, `tools/metrics/registry.py`): `figma_control.py main()`이 최상위 `--help`나 비메트릭 하위 명령(`setup-status --help` 등)에서 `metrics_cli`를 불러오지 않고 동일한 `metrics` 도움말 항목만 등록하도록 정리했습니다. `tools/metrics/registry.py`는 타입 주석 전용 `ports` 임포트를 `TYPE_CHECKING`으로 옮기고 `secrets.redact_value`를 필터 호출 시점으로 지연했습니다. `tools/metrics/cli.py`·`destinations.py`·`feedback.py`는 `http.client`·`urllib`·`platform`·`uuid`·`config`·`hub`·`secrets`·`feedback` 즉시 임포트와 `run_metrics_cli()` 상단의 무조건 `default_registry()` 호출을 제거해 실제 필요한 하위 명령(`list-adapters`, 설정 변경, `test`, 오프라인 `snapshot`/`doctor`/`watch`, 전송 경로)에서만 로드하도록 전환하고 PEP 562 `__getattr__`로 기존 모듈 속성(`MetricsHub`, `default_registry`, `feedback`, `SecretResolver`, `_NoRedirect`, `GAP_REASONS` 등) 호환을 유지했습니다.
+  - 메트릭·시작 회귀 테스트(`tests/test_metrics.py`, `tests/test_command_startup.py`): `test_8_headless_cli_workflow_and_dynamic_reload`의 오프라인 `doctor` 검증 직전 `server.shutdown()` 뒤에 `server.server_close()`를 추가해 미종료 리슨 소켓 백로그 3초 타임아웃을 제거했고, `figma_control.py` 도움말과 `metrics` CLI/목적지/피드백/레지스트리 지연 로딩 및 속성 해석을 확인하는 회귀 테스트 2건을 추가했습니다. 동일 기기 측정(5회/3회, 도움말 및 `destination list` 출력 SHA-256 일치) 기준 `figma_control.py --help`가 109.2ms(중앙값 112.3ms)에서 64.1ms(중앙값 66.6ms)로(1.69배), `setup-status --help`가 110.7ms에서 64.2ms로(1.72배), `metrics --help`가 112.8ms에서 73.3ms로(1.54배), `metrics destination list`가 121.1ms에서 79.5ms로(1.52배), `import metrics.cli`가 89.3ms에서 47.7ms로(1.87배), `import metrics.destinations`가 76.1ms에서 33.8ms로(2.25배), `import metrics.feedback`가 74.4ms에서 45.1ms로(1.65배), `tests/test_metrics.py`가 4.300초에서 1.277초로(3.37배) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.25 · 2026-12-18
 
 스냅샷 출처 검증(`tools/snapshot_provenance.py`)의 `tree_inventory()`에서 1.16.21부터 FIFO·특수 파일에 `entry.is_file(follow_symlinks=False)` 사전 판정과 `O_NONBLOCK` 없이 `os.open()`을 호출해 POSIX 환경에서 무기한 차단되던 회귀를 수정하고, `tools/plugin_startup.py`·`tools/graph_governance.py`·`tools/owned_production_workspace.py`의 정규 파일 열기 플래그에도 `O_NONBLOCK`을 추가해 TOCTOU FIFO 차단을 막았습니다. 이로써 `tests/test_invariants_durable_state.py` 실행 시간이 163.42초에서 11.80초로(13.85배), 전체 병렬 스위트(`tools/test_shards.py --workers auto`)가 169.59초에서 60.98초로(2.78배) 단축되었습니다. 검증 규칙, 해시 형식, 오류 계약은 그대로 유지됩니다.
