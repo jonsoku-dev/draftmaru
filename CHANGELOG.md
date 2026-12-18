@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.20으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.21 · 2026-12-18
+
+키리스 스냅샷·릴리스 아카이브 검증(`tools/snapshot_provenance.py`, `tools/fork_release_policy.py`, `tools/release_archive.py`)에서 임시 디스크 압축 해제(`tarfile.extractall`, `inspect_archive`)와 이중 ZIP 해싱을 인메모리 스트리밍 검증·단일 패스 복사 해싱·`os.scandir`+`O_NOFOLLOW` 트리 순회로 전환하고 승인 태그 미존재 시 아카이브 전 조기 실패하도록 정리해 실제 저장소 규모 스냅샷 검증과 아카이브 재검증 속도를 5.3~5.7배 높였습니다. 검증 규칙, 승인 영수증·해시 형식, 포크 계보 정책, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 릴리스 패키징 · 시작 점검 · 도구 · 테스트
+- 변경:
+  - 스냅샷 출처 검증(`tools/snapshot_provenance.py`, `tests/test_snapshot_provenance.py`): `verify_tar_candidate()`와 `verify_zip_candidate()`를 추가해 임시 디렉터리 추출 없이 스트리밍 TAR·ZIP에서 정규 파일·디렉터리·권한 비트·경로 규칙·빈 디렉터리 금지·단일 `.figma-flow-provenance/snapshot.json` 영수증·플러그인 매니페스트 일치를 단일 패스로 검증하도록 정리했습니다. `official_manifest()`와 `archive_manifest()`는 `_copy_and_digest()` 단일 패스 복사·해싱과 `hashlib.file_digest()`·매니페스트 원문 재사용으로 22MB대 공식 ZIP의 중복 전체 해싱과 매니페스트 이중 압축 해제를 제거했습니다. `tree_inventory()`는 `os.scandir()` `d_type` 분기·`os.open(..., O_NOFOLLOW)`+`os.fstat()` 단일 열기·`_valid_segment()`로 전환하고, `verify_candidate()`는 `tree_inventory()` 전에 영수증 바이트와 승인 영수증 일치를 먼저 확인하도록 정리했습니다(인메모리 TAR/ZIP 동등성·서브디렉터리 `package_path`·심볼릭 링크·빈 디렉터리·변조 차단 회귀 테스트 1건 추가).
+  - 포크 정책·릴리스 패키징(`tools/fork_release_policy.py`, `tools/release_archive.py`, `tests/test_fork_release_policy.py`): `fork_release_policy.archived_snapshot()`가 `approval_evidence(..., init_repo=True)`를 `git archive`보다 먼저 실행해 승인 태그 누락 시 `git init --bare`·`git archive`를 건너뛰고, 승인 확인 뒤에는 `git archive --format=tar` 표준출력을 `verify_tar_candidate()`로 직접 스트리밍하도록 전환했습니다(`upstream_release(..., init_repo=True)`도 버전 불일치 시 `git init --bare` 생략). `release_archive.py`는 디스크 추출 레거시 `inspect_archive()`를 제거하고 `fork_release_policy.snapshot_zip_proof()`로 최종 ZIP을 인메모리 재검증하도록 교체했습니다(승인 누락 조기 실패 회귀 테스트 1건 추가). 동일 기기 실제 저장소(1,853파일, 3회 측정, 출력 해시 일치) 기준 `archived_snapshot()`이 664.89ms(중앙값 681.40ms)에서 118.85ms(중앙값 119.18ms)로(5.72배, -82.5%), `release_archive` ZIP 재검증이 462.21ms(중앙값 478.76ms)에서 89.74ms(중앙값 90.67ms)로(5.28배, -81.1%), `tree_inventory()`가 125.57ms(중앙값 131.13ms)에서 98.48ms(중앙값 99.91ms)로(1.31배, -23.8%), `official_manifest(local zip)`가 97.62ms(중앙값 100.15ms)에서 88.54ms(중앙값 89.26ms)로(1.12배) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.20 · 2026-12-18
 
 공개 전 유출 검사(`tools/publish_guard.py`)의 `scan()`과 `scan_commits()`에서 프리픽스 트라이 바이트 마크 정규식, UTF-8 디코딩 전 바이트 수준 토큰·홈 경로 사전 검증, U+0130(`İ`)·U+212A(`K`) 국소 윈도우 대소문자 검사, 그리고 동일 블롭 콘텐츠 스캔 캐시를 도입해 트리 및 커밋 범위 유출 검사 속도를 1.46~1.70배 높였습니다. 검사 규칙, 탐지 출력, 예외 허용 예산, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
