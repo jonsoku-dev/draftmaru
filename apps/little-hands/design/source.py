@@ -31,6 +31,27 @@ SCREEN_MEANING = CAPTURE_PLAN['screenMeaning']
 WEB_BEHAVIOR = CAPTURE_PLAN['webBehavior']
 
 
+_JSON_SCALARS = (str, int, float, bool, type(None))
+_SAFE_RE = re.compile(r'[^A-Za-z0-9_-]')
+_HEX_COLOR_RE = re.compile(r'#[0-9a-fA-F]{6}')
+_RGBA_COLOR_RE = re.compile(r'rgba?\(([^)]+)\)')
+_NATIVE_KEY_SELECTOR_RE = re.compile(r'\[data-native-key="([^"]+)"\]')
+_LABEL_KEY_RE = re.compile(r'<label\b[^>]*data-native-key="([^"]+)"[^>]*>(.*?)</label>', re.S)
+_TAG_RE = re.compile(r'<[^>]+>')
+_CSS_HREF_RE = re.compile(r'href="(/static/[^"]+\.css)"')
+
+
+def _clone_json(value):
+    t = type(value)
+    if t in _JSON_SCALARS:
+        return value
+    if t is list:
+        return [_clone_json(item) for item in value]
+    if t is dict:
+        return {k: _clone_json(v) for k, v in value.items()}
+    return json.loads(json.dumps(value))
+
+
 def write_json(path, value):
     content=json.dumps(value,ensure_ascii=False,indent=2)+'\n'
     if not path.is_file() or path.read_text()!=content:path.write_text(content,encoding='utf-8')
@@ -41,7 +62,7 @@ def sha(path):
 
 
 def safe(value):
-    return re.sub(r'[^A-Za-z0-9_-]', '-', value)
+    return _SAFE_RE.sub('-', value)
 
 
 class GalleryParser(HTMLParser):
@@ -107,10 +128,10 @@ class GalleryParser(HTMLParser):
 def color(value, palette, fallback=None):
     if value in ('transparent','rgba(0, 0, 0, 0)','none',None):
         return fallback
-    if re.fullmatch(r'#[0-9a-fA-F]{6}',value):
+    if _HEX_COLOR_RE.fullmatch(value):
         hex_value = value.lower()
     else:
-        match = re.fullmatch(r'rgba?\(([^)]+)\)',value)
+        match = _RGBA_COLOR_RE.fullmatch(value)
         if not match:
             raise ValueError('Unsupported measured color ' + str(value))
         values = [float(v.strip()) for v in match[1].split(',')]
@@ -135,7 +156,7 @@ def restore_transport_aliases(data, path):
             if text['selector'] not in prior:
                 raise ValueError('Unresolvable transport style alias: '+text['id'])
             original=prior[text['selector']]
-            text['style']=json.loads(json.dumps(original['style']))
+            text['style']=_clone_json(original['style'])
             resolutions.append({'key':text['id'],'actual_style_source':original['id'],'selector':text['selector'],'capture':path.name,'reason':'CUA transport serialized a repeated style object as [Circular]; exact same measured DOM selector, no inferred style.'})
         elif isinstance(style,dict):prior[text['selector']]=text
         else:raise ValueError('Unsupported actual text style representation: '+text['id'])
@@ -243,23 +264,27 @@ def resolve_target(sid, control, captures, overrides):
 
 
 def inline_label_records(data):
-    records=[];skip=set()
-    for index,text in enumerate(data['texts']):
+    records=[];skip=set();texts=data['texts'];n=len(texts);labels=None
+    fields=('fontFamily','fontWeight','fontSize','leading','letter_spacing','ink')
+    for index,text in enumerate(texts):
         if index in skip:continue
-        record=json.loads(json.dumps(text))
-        match=re.fullmatch(r'\[data-native-key="([^"]+)"\]',text['selector'])
-        if match and index+1<len(data['texts']):
-            next_text=data['texts'][index+1]
-            raw_label=re.search(r'<label\b[^>]*data-native-key="'+re.escape(match[1])+r'"[^>]*>(.*?)</label>',data['html'],re.S)
-            literal=html.unescape(re.sub(r'<[^>]+>','',raw_label[1])) if raw_label else ''
-            literal=' '.join(literal.split())
-            fields=('fontFamily','fontWeight','fontSize','leading','letter_spacing','ink')
-            if (next_text['value']=='*' and literal==text['value'].strip()+' *' and
-                all(text['style'][key]==next_text['style'][key] for key in fields) and
-                abs(text['box'][1]-next_text['box'][1])<.5 and
-                abs(text['box'][0]+text['box'][2]-next_text['box'][0])<1):
-                record.update(value=literal,raw_value=literal,box=[text['box'][0],text['box'][1],next_text['box'][0]+next_text['box'][2]-text['box'][0],text['box'][3]],merged_fragments=[text['id'],next_text['id']])
-                skip.add(index+1)
+        record=_clone_json(text)
+        if index+1<n and texts[index+1]['value']=='*':
+            match=_NATIVE_KEY_SELECTOR_RE.fullmatch(text['selector'])
+            if match:
+                next_text=texts[index+1]
+                if (all(text['style'][key]==next_text['style'][key] for key in fields) and
+                    abs(text['box'][1]-next_text['box'][1])<.5 and
+                    abs(text['box'][0]+text['box'][2]-next_text['box'][0])<1):
+                    if labels is None:
+                        labels = {}
+                        for key, body in _LABEL_KEY_RE.findall(data['html']):
+                            if key not in labels:
+                                labels[key] = ' '.join(html.unescape(_TAG_RE.sub('', body)).split())
+                    literal = labels.get(match[1], '')
+                    if literal == text['value'].strip() + ' *':
+                        record.update(value=literal,raw_value=literal,box=[text['box'][0],text['box'][1],next_text['box'][0]+next_text['box'][2]-text['box'][0],text['box'][3]],merged_fragments=[text['id'],next_text['id']])
+                        skip.add(index+1)
         records.append(record)
     return records
 
@@ -1083,7 +1108,7 @@ def share_control_styles(styles, state_layouts, nodes, palette_options):
         for viewport,variants in styles.items():
             if old not in variants:continue
             current=variants[old]
-            if variant not in shared[viewport]:shared[viewport][variant]=json.loads(json.dumps(current))
+            if variant not in shared[viewport]:shared[viewport][variant]=_clone_json(current)
             else:shared[viewport][variant]['maxWidth']=max(shared[viewport][variant]['maxWidth'],current['maxWidth'])
     for viewport,states in state_layouts.items():
         for layout in states.values():
@@ -1201,9 +1226,9 @@ def reconcile(current, proposal, baseline, *, prior_orphans=None):
     if current is not None and (not isinstance(current, dict) or
                                 not all(isinstance(current.get(k), list) for k in ('nodes', 'edges'))):
         raise ValueError('Expected an existing graph with nodes and edges arrays')
-    current = json.loads(json.dumps(current)) if current is not None else {}
-    proposal = json.loads(json.dumps(proposal))
-    base = json.loads(json.dumps(baseline)) if baseline is not None else {}
+    current = _clone_json(current) if current is not None else {}
+    proposal = _clone_json(proposal)
+    base = _clone_json(baseline) if baseline is not None else {}
     prior_orphan_nodes = {
         item['id'] for item in (prior_orphans or ())
         if isinstance(item, dict) and item.get('kind') == 'node' and isinstance(item.get('id'), str)
@@ -1328,7 +1353,7 @@ def build(base_graph=None, proposal_out=None, expected_sha256=None, family_targe
 def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=None):
     captures=load_captures()
     unverified_ua_internals=[{'state':sid,'viewport':vp,'selector':control['selector'],'type':control['type'],'checked':control.get('checked'),'box':control['box'],'reason':'UA-native mark paint is not exposed by measured CSS; no mark is invented by the adapter.'} for (sid,vp),(data,path) in captures.items() for control in data['controls'] if control.get('type') in ('checkbox','radio') and control['style']['fill'] in ('rgba(0, 0, 0, 0)','transparent') and not control['style']['stroke_width']]
-    stylesheet_epochs=sorted({route for data,path in captures.values() for route in re.findall(r'href="(/static/[^"]+\.css)"',data['html'])})
+    stylesheet_epochs=sorted({route for data,path in captures.values() for route in _CSS_HREF_RE.findall(data['html'])})
     metadata_pending=[{'state':sid,'viewport':vp,'capture':path.name} for (sid,vp),(data,path) in captures.items() if any(not {'element_box','content_box','glyph_box','raw_value','text_context'}<=set(text) for text in data['texts'])]
     manifest_path=STATIC_ROOT/'staticfiles.json'
     current_stylesheet=None
@@ -1519,8 +1544,9 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
     write_json(output/'dom-map.json',{'schema':'little-hands-source-dom-map-v1','controls_and_layers':mappings,'transport_alias_resolutions':[row for data,path in captures.values() for row in data.get('_transport_alias_resolutions',[])],'scope':'Original actual DOM selectors map to state-prefixed source/native keys. No runtime/native verification claim.'})
     missing=[{'state':'state-'+row[0],'viewport':vp} for row in STATES for vp in ('desktop','mobile') if ('state-'+row[0],vp) not in captures]
     write_json(output/'source-status.json',{'schema':'little-hands-design-source-status-v1','actual_captures':len(captures),'unverified_ua_internals':unverified_ua_internals,'metadata_pending':metadata_pending,'stylesheet_epochs':stylesheet_epochs,'current_manifest_stylesheet':current_stylesheet,'source_epoch_current':stylesheet_current,'pending_measurements':missing,'pending_previews':[p for p in ('previews/littlehands-desktop.jpg','previews/littlehands-mobile.jpg') if not (ROOT/p).is_file()],'orphan_candidates':review['orphan_candidates'],'native_handoff':'pending','visual_quality':'unverified','approval':'not-recorded','graph_acceptance':'unverified'})
-    write_json(output/'specifications.json',{'schema':'draftmaru-specification-export-v1','source_graph':{'path':'graph.json','sha256':digest},'specifications':derive_specifications(graph,source_graph_sha256=digest)})
-    (output/'screen-spec.md').write_text(render_screen_spec(graph,source_graph_sha256=digest))
+    specs = derive_specifications(graph, source_graph_sha256=digest)
+    write_json(output/'specifications.json',{'schema':'draftmaru-specification-export-v1','source_graph':{'path':'graph.json','sha256':digest},'specifications':specs})
+    (output/'screen-spec.md').write_text(render_screen_spec(graph,source_graph_sha256=digest,specifications=specs))
     notes_html=[]
     for current in nodes:
         if current['type'] not in ('screen','action'):continue

@@ -36,14 +36,7 @@ class RegenerationTest(unittest.TestCase):
 
     def test_canonical_edits_survive_repeated_build(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            design = root / 'apps/little-hands/design'
-            shutil.copytree(HERE, design, ignore=shutil.ignore_patterns('reviews', '.draftmaru', '__pycache__'))
-            app = design.parent
-            for name in ('templates', 'static', 'booking', 'ARCHITECTURE.md'):
-                (app / name).symlink_to(HERE.parent / name)
-            for name in ('tools', 'skills'):
-                (root / name).symlink_to(HERE.parents[2] / name)
+            _, design = self._copy_design_workspace(temporary)
             path = design / 'graph.json'
             graph = json.loads(path.read_bytes())
             req = next(row for row in graph['nodes'] if row['id'] == 'REQ-006')
@@ -51,7 +44,7 @@ class RegenerationTest(unittest.TestCase):
             graph['edges'].append({'from': 'REQ-006', 'type': 'depends-on', 'to': 'TEST-006'})
             graph['design_system'] = {'version': 1, 'tokens': {'cta': {'type': 'FLOAT', 'value': 22}}, 'components': {}}
             path.write_text(json.dumps(graph, ensure_ascii=False))
-            command = [sys.executable, str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
+            command = [sys.executable, '-B', str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
             for _ in range(2):
                 subprocess.run(command, check=True, capture_output=True)
                 self.assertEqual(json.loads(path.read_bytes()), graph, 'regeneration lost canonical edits')
@@ -65,7 +58,7 @@ class RegenerationTest(unittest.TestCase):
                 "source.REQS = [('REQ-011','추가 정책',None), *reversed(source.REQS)]; "
                 "source.STATIC_ROOT = source.ROOT/'source_assets'; source.build()"
             )
-            subprocess.run([sys.executable, '-c', drive], cwd=design, check=True, capture_output=True)
+            subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, check=True, capture_output=True)
             result = json.loads(path.read_bytes())
             old_ids = {node['id'] for node in graph['nodes']}
             self.assertEqual([node for node in result['nodes'] if node['id'] in old_ids], graph['nodes'])
@@ -78,7 +71,7 @@ class RegenerationTest(unittest.TestCase):
             self.assertNotEqual(stale.returncode, 0)
             self.assertIn(b'Stale graph SHA256', stale.stderr)
             drive = drive.replace("source.build()", "source.REQS = [(r, 'source changed' if r == 'REQ-006' else t, v) for r,t,v in source.REQS]; source.build()")
-            conflict = subprocess.run([sys.executable, '-c', drive], cwd=design, capture_output=True)
+            conflict = subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, capture_output=True)
             self.assertNotEqual(conflict.returncode, 0)
             self.assertIn(b'Graph edit conflicts', conflict.stderr)
             for name, raw in previous.items():
@@ -87,7 +80,7 @@ class RegenerationTest(unittest.TestCase):
     def _copy_design_workspace(self, temporary):
         root = Path(temporary)
         design = root / 'apps/little-hands/design'
-        shutil.copytree(HERE, design, ignore=shutil.ignore_patterns('reviews', '.draftmaru', '__pycache__'))
+        shutil.copytree(HERE, design, ignore=shutil.ignore_patterns('reviews', '.draftmaru', '*.ttf', '__pycache__'))
         app = design.parent
         for name in ('templates', 'static', 'booking', 'ARCHITECTURE.md'):
             (app / name).symlink_to(HERE.parent / name)
@@ -103,7 +96,7 @@ class RegenerationTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             _, design = self._copy_design_workspace(temporary)
-            cmd = [sys.executable, str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
+            cmd = [sys.executable, '-B', str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
             subprocess.run(cmd, check=True, capture_output=True)
 
             graph_path = design / 'graph.json'
@@ -165,7 +158,7 @@ class RegenerationTest(unittest.TestCase):
                 "source.STATIC_ROOT = source.ROOT/'source_assets'; "
                 "source.build()"
             )
-            run = subprocess.run([sys.executable, '-c', drive], cwd=design, check=True, capture_output=True, text=True)
+            run = subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, check=True, capture_output=True, text=True)
             summary = json.loads(run.stdout)
             self.assertIn("graph/nodes/('REQ-006',)/status", summary['retained_legacy_edits'])
             self.assertIn("graph/nodes/('REQ-006',)/detail", summary['retained_legacy_edits'])
@@ -179,7 +172,7 @@ class RegenerationTest(unittest.TestCase):
     def test_states_and_reqs_mid_insertion_and_reorder_preserve_ids_and_prototype_edits(self):
         with tempfile.TemporaryDirectory() as temporary:
             _, design = self._copy_design_workspace(temporary)
-            cmd = [sys.executable, str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
+            cmd = [sys.executable, '-B', str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
             subprocess.run(cmd, check=True, capture_output=True)
 
             graph_path = design / 'graph.json'
@@ -200,7 +193,7 @@ class RegenerationTest(unittest.TestCase):
                 "source.STATIC_ROOT = source.ROOT/'source_assets'; "
                 "source.build()"
             )
-            subprocess.run([sys.executable, '-c', drive], cwd=design, check=True, capture_output=True)
+            subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, check=True, capture_output=True)
 
             result = json.loads(graph_path.read_bytes())
             nodes = {node['id']: node for node in result['nodes']}
@@ -218,7 +211,7 @@ class RegenerationTest(unittest.TestCase):
     def test_deleted_source_reports_orphan_candidates_with_traceable_evidence_across_runs(self):
         with tempfile.TemporaryDirectory() as temporary:
             root, design = self._copy_design_workspace(temporary)
-            cmd = [sys.executable, str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
+            cmd = [sys.executable, '-B', str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
             run1 = subprocess.run(cmd, check=True, capture_output=True, text=True)
             status1 = json.loads((design / 'source-status.json').read_bytes())
             self.assertEqual(status1['orphan_candidates'], [])
@@ -238,7 +231,7 @@ class RegenerationTest(unittest.TestCase):
                 "source.STATIC_ROOT = source.ROOT/'source_assets'; "
                 "source.build()"
             )
-            run2 = subprocess.run([sys.executable, '-c', drive], cwd=design, check=True, capture_output=True, text=True)
+            run2 = subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, check=True, capture_output=True, text=True)
             out2 = json.loads(run2.stdout)
             status2 = json.loads((design / 'source-status.json').read_bytes())
             self.assertEqual(out2['orphan_candidates'], status2['orphan_candidates'])
@@ -260,13 +253,13 @@ class RegenerationTest(unittest.TestCase):
             self.assertEqual(merged_nodes['REQ-006']['status'], 'verified')
             self.assertEqual(merged_nodes['REQ-006']['review_note'], 'Approved prior evidence for REQ-006')
             impact = subprocess.run(
-                [sys.executable, str(root / 'skills/draftmaru/scripts/graph.py'), 'impact', str(graph_path), '--from', 'REQ-006'],
+                [sys.executable, '-B', str(root / 'skills/draftmaru/scripts/graph.py'), 'impact', str(graph_path), '--from', 'REQ-006'],
                 check=True, capture_output=True, text=True,
             )
             self.assertIn('TEST-006-cutoff', impact.stdout)
 
             # Subsequent regeneration continues reporting the unreviewed orphan candidates.
-            subprocess.run([sys.executable, '-c', drive], cwd=design, check=True, capture_output=True, text=True)
+            subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, check=True, capture_output=True, text=True)
             status3 = json.loads((design / 'source-status.json').read_bytes())
             orphan_nodes3 = {item['id'] for item in status3['orphan_candidates'] if item['kind'] == 'node'}
             self.assertEqual(orphan_nodes3, {'REQ-006', 'AC-006', 'TEST-006'})
@@ -275,7 +268,7 @@ class RegenerationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             _, design = self._copy_design_workspace(temporary)
             proposal_file = Path(temporary) / 'outside-proposal.json'
-            cmd = [sys.executable, str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
+            cmd = [sys.executable, '-B', str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
             subprocess.run([*cmd, '--proposal-out', str(proposal_file)], check=True, capture_output=True)
             shutil.rmtree(design / '.draftmaru')
 
@@ -286,7 +279,7 @@ class RegenerationTest(unittest.TestCase):
                 "source.STATIC_ROOT = source.ROOT/'source_assets'; "
                 f"source.build(base_graph=Path({str(proposal_file)!r}))"
             )
-            subprocess.run([sys.executable, '-c', drive], cwd=design, check=True, capture_output=True, text=True)
+            subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, check=True, capture_output=True, text=True)
             status = json.loads((design / 'source-status.json').read_bytes())
             orphan_ids = {item['id'] for item in status['orphan_candidates'] if item['kind'] == 'node'}
             self.assertEqual(orphan_ids, {'REQ-009', 'AC-009', 'TEST-009'})

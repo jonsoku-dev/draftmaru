@@ -73,7 +73,7 @@ def export(graph_path, out):
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
     contract = {'schema': 'draftmaru-specification-export-v1', 'source_graph': pin, 'specifications': specs}
     (output/'specifications.json').write_text(json.dumps(contract, ensure_ascii=False, indent=2)+'\n')
-    (output/'screen-spec.md').write_text(render_screen_spec(graph, source_graph_sha256=pin['sha256']))
+    (output/'screen-spec.md').write_text(render_screen_spec(graph, source_graph_sha256=pin['sha256'], specifications=specs))
     (output/'contract.json').write_text(json.dumps({'schema': contract['schema'], 'source_graph': pin, 'specification_ids': [s['id'] for s in specs]}, indent=2)+'\n')
     return contract
 

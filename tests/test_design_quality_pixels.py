@@ -97,4 +97,21 @@ class PixelContrast(unittest.TestCase):
         report=self.run_doc([picture(),panel,text()],assets)
         self.assertIn('contrast-unknown',codes(report,'warnings'));self.assertIn('contrast',codes(report,'errors'))
 
+    def test_solid_rect_fast_path_preserves_partial_rect_and_invalid_layer_validation(self):
+        state = document([], {})['candidates'][0]['state_layouts']['mobile']['entry']
+        colors = {'paper': '#FFFFFF', 'ink': '#000000'}
+        resolver = quality._PixelContrast(self.root, {}, colors, state)
+        # Empty layer stack resolves directly to state background.
+        empty = resolver.measure([], text(), (0, 0, 0))
+        self.assertEqual(empty['min_ratio'], 21)
+        # Full opaque rect covering the text region resolves directly to rect fill.
+        full = [dict(id='bg', kind='rect', x=0, y=0, w=64, h=64, fill='ink', role='surface')]
+        self.assertEqual(resolver.measure(full, text(), (1, 1, 1))['min_ratio'], 21)
+        # Partial rect leaves some pixels as white canvas, so worst-case contrast stays 1.0.
+        partial = [dict(id='half', kind='rect', x=0, y=0, w=16, h=64, fill='ink', role='surface')]
+        self.assertEqual(resolver.measure(partial, text(), (1, 1, 1))['min_ratio'], 1)
+        # Invalid rounded rect underneath a full opaque rect must still fail validation.
+        rounded_under = [dict(id='bad', kind='rect', x=0, y=0, w=64, h=64, fill='ink', radius=4, role='surface'), *full]
+        self.assertIsNone(resolver.measure(rounded_under, text(), (1, 1, 1))['min_ratio'])
+
 if __name__=='__main__':unittest.main()

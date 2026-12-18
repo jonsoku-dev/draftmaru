@@ -10,6 +10,8 @@ from annotation_contract import SEMANTIC_FIELDS, derive_notes
 SCHEMA = 'draftmaru-readable-spec-v1'
 NATIVE_SCHEMA = 'draftmaru-native-spec-v1'
 HUMAN_SCHEMA = 'draftmaru-human-annotation-v1'
+_SHA256_RE = re.compile(r'[0-9a-fA-F]{64}')
+_JSON_SCALARS = (str, int, float, bool, type(None))
 SECTION_FIELDS = ('purpose', 'precondition', 'behavior', 'result', 'failure', 'journey', 'platform_scope')
 SECTION_TITLES = {
     'ko': {'summary': '요약', 'purpose': '목적', 'precondition': '사용 조건', 'behavior': '동작', 'result': '결과',
@@ -26,6 +28,17 @@ def spec_label_prelude():
     """Bind the native runtime to this module's link labels and spec schemas."""
     binding = {'labels': SPEC_LABELS, 'schemas': {'readable': SCHEMA, 'native': NATIVE_SCHEMA, 'human': HUMAN_SCHEMA}}
     return 'var FLOW_SPEC = ' + _json(binding) + ';\nvar FLOW_SPEC_LABELS = FLOW_SPEC.labels;\n'
+
+
+def _clone_json(value):
+    t = type(value)
+    if t in _JSON_SCALARS:
+        return value
+    if t is list:
+        return [_clone_json(item) for item in value]
+    if t is dict:
+        return {k: _clone_json(v) for k, v in value.items()}
+    return copy.deepcopy(value)
 
 
 def _json(value):
@@ -125,7 +138,7 @@ def _screen_trace(screen_id, by_id, index):
                 rel_set.add((criterion, 'checked by', check_id))
 
     def references(identities):
-        return [{key: copy.deepcopy(by_id[identity][key]) for key in
+        return [{key: _clone_json(by_id[identity][key]) for key in
                  ('id', 'type', 'title', 'status', 'source') if key in by_id[identity]}
                 for identity in sorted(identities)]
 
@@ -145,16 +158,16 @@ def _trace(graph, node, screen_id, by_id, *, index=None, screen_cache=None):
     status, req_refs, acc_refs, test_refs, relationships = cached
     authority = {}
     if 'source' in node:
-        authority['node_source'] = copy.deepcopy(node['source'])
+        authority['node_source'] = _clone_json(node['source'])
     if 'annotation_authority' in node:
-        authority['annotation_authority'] = copy.deepcopy(node['annotation_authority'])
+        authority['annotation_authority'] = _clone_json(node['annotation_authority'])
     if 'annotation_authority' in graph:
-        authority['graph_annotation_authority'] = copy.deepcopy(graph['annotation_authority'])
+        authority['graph_annotation_authority'] = _clone_json(graph['annotation_authority'])
 
     return {'status': status,
-            'requirements': copy.deepcopy(req_refs), 'acceptance': copy.deepcopy(acc_refs),
-            'tests': copy.deepcopy(test_refs),
-            'relationships': copy.deepcopy(relationships),
+            'requirements': _clone_json(req_refs), 'acceptance': _clone_json(acc_refs),
+            'tests': _clone_json(test_refs),
+            'relationships': _clone_json(relationships),
             'source_authority': authority,
             'authority_basis': 'canonical-graph-relationships; external references not read'}
 
@@ -162,7 +175,7 @@ def _trace(graph, node, screen_id, by_id, *, index=None, screen_cache=None):
 def derive_specifications(graph, *, source_graph_sha256=None):
     """Project existing annotations without filling missing meaning from titles."""
     notes = derive_notes(graph)
-    if source_graph_sha256 is not None and not re.fullmatch(r'[0-9a-fA-F]{64}', source_graph_sha256):
+    if source_graph_sha256 is not None and not _SHA256_RE.fullmatch(source_graph_sha256):
         raise ValueError('source_graph_sha256 must be a SHA256 hex digest')
     source_hash = source_graph_sha256.lower() if source_graph_sha256 is not None else _sha(graph)
     encoding = 'file-bytes-sha256' if source_graph_sha256 is not None else 'canonical-json-sha256:utf-8:sorted-keys:compact'
@@ -175,7 +188,7 @@ def derive_specifications(graph, *, source_graph_sha256=None):
     specifications = []
     for note in notes:
         node = by_id[note.get('action', note['id'])]
-        meaning = {key: copy.deepcopy(note[key]) for key in SEMANTIC_FIELDS if key in note}
+        meaning = {key: _clone_json(note[key]) for key in SEMANTIC_FIELDS if key in note}
         if 'action' in note:
             meaning['action'] = note['action']
         summary = note.get('summary') or note.get('behavior') or note.get('purpose')
@@ -224,7 +237,7 @@ def validate_specification(expected, observed, *, native_id=None, semantic_key=N
         elif observed.get('target_id') != native_id:
             errors.append('native target_id missing or mismatched')
         owner = observed.get('source_owner_hash')
-        if not isinstance(owner, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', owner):
+        if not isinstance(owner, str) or not _SHA256_RE.fullmatch(owner):
             errors.append('source_owner_hash must be a SHA256 hex digest')
         elif source_owner_hash is not None and owner != source_owner_hash:
             errors.append('source_owner_hash mismatched')
@@ -295,12 +308,13 @@ def validate_specification(expected, observed, *, native_id=None, semantic_key=N
     return report
 
 
-def render_screen_spec(graph, *, source_graph_sha256=None):
+def render_screen_spec(graph, *, source_graph_sha256=None, specifications=None):
     """Render the same projection; this generated document is not another SSOT."""
     lines = ['# Screen specifications', '',
              'Generated from canonical graph annotations; not a second source of truth.',
              'External source references are retained, not claims that their contents were read.', '']
-    for spec in derive_specifications(graph, source_graph_sha256=source_graph_sha256):
+    items = derive_specifications(graph, source_graph_sha256=source_graph_sha256) if specifications is None else specifications
+    for spec in items:
         lines.extend(['## ' + spec['title'], '', spec['display_text'], '',
                       '<details>', '<summary>Technical references</summary>', '', '```json',
                       json.dumps(spec, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False),
