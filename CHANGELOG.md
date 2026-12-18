@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.16로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.17 · 2026-12-18
+
+작업공간 준비·회수·시작 점검(`tools/figma_workspace.py`, `tools/plugin_startup.py`), 입력 효과 기록(`tools/input_effect.py`), 메트릭 패키지(`tools/metrics/`)에서 불필요한 교차 모듈 즉시 로딩과 중복 스키마 읽기를 제거해 CLI 시작·작업 준비 및 `finalize_*.py` 테스트 실행 속도를 높였습니다. 검증 규칙, 제어 스키마 단일 원본, 공개 API, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 시작 점검 · 도구 · 테스트
+- 변경:
+  - 작업공간·시작 점검(`tools/figma_workspace.py`, `tools/plugin_startup.py`, `tests/finalize_historical_restore.py`, `tests/test_command_startup.py`): `require_idle_publication()`·`retire()` 및 `plugin_startup.native()`가 제어 스키마·파일 키 상수만 읽기 위해 `tools/figma_control.py` 전체와 그 구현 해싱을 임포트하던 경로를 이미 공유 중인 `local_endpoint.CONTROL_SCHEMA`·`local_endpoint.FILE_KEY` 직접 참조로 교체했습니다. `prepare()`와 `public_task_metadata()`는 `input_record`/`input_summary`가 없는 작업에서 `input_effect` 로딩을 건너뛰고, `_emit_workspace_prepare_metric()`은 활성 `control.json` 엔드포인트가 없을 때 `metrics` 패키지를 로드하지 않도록 정리했습니다(`finalize_historical_restore.py` 서브프로세스 `-B` 적용 포함). 동일 기기(5회) 기준 `figma_workspace.py prepare` CLI가 일반 `discover` 315.2ms(중앙값 330.5ms)에서 161.0ms(중앙값 167.9ms)로(1.97배, -49.2%), `--input-record` 포함 경로가 329.7ms(중앙값 335.8ms)에서 179.5ms(중앙값 195.2ms)로(1.72배, -41.9%) 단축되었으며, 동일 기기(3회) 기준 `tests/finalize_historical_restore.py`가 6.506초(중앙값 6.557초)에서 3.810초(중앙값 3.854초)로(1.70배, -41.2%), 전체 `finalize_*.py`(76건)가 15.505초(중앙값 15.557초)에서 12.144초(중앙값 12.216초)로(1.27배, -21.5%) 단축되었습니다.
+  - 입력 효과·메트릭 패키지(`tools/input_effect.py`, `tools/metrics/__init__.py`, `tools/metrics/adapters/__init__.py`, `tools/metrics/registry.py`, `tools/metrics/sources.py`, `tests/test_command_startup.py`): `input_effect.py`에서 `design_directions`·`design_system` 임포트를 실제 사용하는 `html_channel()`·`design_channel()` 내부로 지연해 `import input_effect`가 110.6ms(중앙값 115.8ms)에서 38.3ms(중앙값 39.2ms)로(2.95배) 단축되었습니다. `tools/metrics/__init__.py`를 PEP 562 지연 `__getattr__`로 전환해 모든 `__all__` 공개 심볼을 유지하면서도 `emit_cli_source_event()` 경로에서 `metrics.hub`·`metrics.adapters`·`urllib.request`·`http.client`를 로드하지 않게 했고, `tools/metrics/adapters/__init__.py`의 `urllib` 임포트를 `post_json_sink()` 내부로 지연했으며, `tools/metrics/registry.py`의 `load_schema()`에 2초 안전 컷오프 `stat` 캐시와 JSON 사본 복제를, `tools/metrics/sources.py`의 `emit_cli_source_event()`에 `_read_control_endpoint()` 조기 확인을 적용했습니다(`import metrics + emit_cli` 87.4ms → 61.2ms, `import metrics.hub` 89.8ms → 76.7ms; 시작 지연 회귀 테스트 3건 추가).
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.16 · 2026-12-18
 
 화면 스펙 파생·렌더링(`tools/specification_contract.py`, `tools/specifications.py`), 디자인 품질 픽셀 대비 평가(`tools/design_quality.py`), 그리고 예제 예약 앱 디자인 파이프라인(`apps/little-hands/design/prepare_fonts.py`, `source.py`, `test_regeneration.py`)의 중복 `copy.deepcopy`·중복 스펙 파생·중복 래스터 합성·직렬 폰트 인스턴스화를 제거해 품질 검사·스펙 내보내기·파이프라인 테스트 실행 시간을 단축했습니다. 검증 규칙, 출력 바이트, 래스터 SHA-256 재검사, 외부 CLI 계약은 그대로 유지됩니다.
