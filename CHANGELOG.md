@@ -4,6 +4,17 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.15로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.16 · 2026-12-18
+
+화면 스펙 파생·렌더링(`tools/specification_contract.py`, `tools/specifications.py`), 디자인 품질 픽셀 대비 평가(`tools/design_quality.py`), 그리고 예제 예약 앱 디자인 파이프라인(`apps/little-hands/design/prepare_fonts.py`, `source.py`, `test_regeneration.py`)의 중복 `copy.deepcopy`·중복 스펙 파생·중복 래스터 합성·직렬 폰트 인스턴스화를 제거해 품질 검사·스펙 내보내기·파이프라인 테스트 실행 시간을 단축했습니다. 검증 규칙, 출력 바이트, 래스터 SHA-256 재검사, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 화면 스펙 파생·렌더링(`tools/specification_contract.py`, `tools/specifications.py`, `tests/test_specification_rendering.py`): `_screen_trace()`·`_trace()`·`derive_specifications()`의 `copy.deepcopy()`를 JSON 전용 경량 재귀 복사(`_clone_json`)로 교체하고 SHA-256 정규식(`_SHA256_RE`)을 모듈 수준에서 사전 컴파일했으며, `render_screen_spec()`에 선택 인자 `specifications=None`을 추가해 `tools/specifications.py`와 호출자가 이미 계산한 스펙을 중복 재파생 없이 그대로 렌더링하도록 개선했습니다(사본 격리 및 `specifications` 재사용 회귀 테스트 1건 추가). 동일 기기(3회, 출력 SHA-256 `842d44b48504`/`5d832bdc40cc` 일치) 기준 `derive_specifications` + `render_screen_spec` 10회가 445.59ms(중앙값 447.89ms)에서 재사용 경로 200.62ms(중앙값 203.54ms)로(2.20배, -54.6%) 단축되었습니다.
+  - 디자인 품질 픽셀 대비 평가(`tools/design_quality.py`, `tests/test_design_quality_pixels.py`): `_State`에 색상 RGB 캐시와 레이어·텍스트 박스 사전 계산(`_boxes`, `_text_boxes`)을 도입하고, `_PixelContrast`에서 이미지 레이어가 없는 교차 영역에 대해 검증된 단색 사각형 빠른 경로(`_solid_rect_colors`)와 영역 색상 캐시(`_region_colors_cache`)를 적용하는 한편 `evaluate()` 범위에서 디코딩된 래스터 자산 캐시와 Pillow 참조를 공유하도록 개선했습니다(이미지 레이어가 교차할 때는 매 호출 파일 바이트·SHA-256을 재검증하고, 단색 사각형 아래의 둥근 모서리·무효 레이어 검증도 그대로 유지하며 회귀 테스트 1건을 추가). 동일 기기(3회, 출력 SHA-256 `dcfcb84f5806` 일치) 기준 `design_quality.evaluate()`가 735.83ms(중앙값 742.49ms)에서 192.04ms(중앙값 194.81ms)로(3.81배, -73.8%) 단축되었습니다.
+  - 예약 앱 디자인 파이프라인(`apps/little-hands/design/prepare_fonts.py`, `source.py`, `test_regeneration.py`): `prepare_fonts.py`가 선언된 가변 폰트 굵기별 인스턴스화를 `ProcessPoolExecutor`로 병렬 생성하도록 전환하고(`Hahmlet-Bold.ttf` `44f74700375f`·`Hahmlet-Regular.ttf` `82a17b9d858a` 바이트 일치), `source.py`의 `inline_label_records()`/`reconcile()`에서 반복 `json.loads(json.dumps(...))`·불필요한 HTML 정규식 스캔·중복 `derive_specifications()` 호출을 제거했으며, `test_regeneration.py`의 서브프로세스에 `-B`를 일관 적용하고 불필요한 `*.ttf` 복사를 제외했습니다. 동일 기기(3회) 기준 `prepare_fonts.py`가 4,419.06ms(중앙값 4,462.41ms)에서 2,537.21ms(중앙값 2,557.78ms)로(1.74배), `source.py`가 379.43ms(중앙값 387.33ms)에서 296.91ms(중앙값 297.70ms)로(1.30배), `tests/test_booking_design_pipeline.py`가 15.068초(중앙값 15.248초)에서 10.599초(중앙값 10.657초)로(1.43배, -4.59초) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.15 · 2026-12-18
 
 웹 캐러셀 캡처(`tools/web_carousel_capture.mjs`)에서 마지막 자동 재생 전환(`(count - 1) -> 0`) 직후 이미 첫 카드의 새 타이머 구간에 진입한 상태에서도 무조건 한 바퀴를 더 대기하던 중복 `waitCycle()`을 제거하고, 스크린샷 지연에 밀리던 `boundaryTime` 기준 시각을 전환 관측 시점으로 바로잡아 실제 캐러셀 캡처와 인터랙션 테스트 시간을 단축했습니다. 자동 재생 주기 검증, 수동 스와이프 검증, 출력 형식, 외부 CLI 계약은 그대로 유지됩니다.
