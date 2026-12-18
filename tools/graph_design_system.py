@@ -31,11 +31,26 @@ def _encode(value):
     return (_GRAPH_JSON.encode(value) + '\n').encode('utf-8')
 
 
+def _clone_json(value):
+    t = type(value)
+    if t is str or t is int or t is float or t is bool or value is None:
+        return value
+    if t is dict or isinstance(value, dict):
+        return {k: _clone_json(v) for k, v in value.items()}
+    if t is list or isinstance(value, list):
+        return [_clone_json(item) for item in value]
+    return copy.deepcopy(value)
+
+
+def load_graph_bytes(raw, source_sha256=None):
+    graph = LoadedGraph(decode_json(raw))
+    graph.source_sha256 = hashlib.sha256(raw).hexdigest() if source_sha256 is None else source_sha256
+    return graph
+
+
 def load_graph(path):
     raw = Path(path).read_bytes()
-    graph = LoadedGraph(decode_json(raw))
-    graph.source_sha256 = hashlib.sha256(raw).hexdigest()
-    return graph
+    return load_graph_bytes(raw)
 
 
 _FLOAT32_STRUCT = struct.Struct('<f')
@@ -305,7 +320,7 @@ def resolve_design_system(graph):
         mui_components[name] = mui_props
     if 'design_foundations' in graph:
         raw_foundations = graph['design_foundations']
-        foundations = {} if raw_foundations == {} else copy.deepcopy(raw_foundations)
+        foundations = {} if raw_foundations == {} else _clone_json(raw_foundations)
     else:
         foundations = {}
     for role in foundations.get('roles', []):
@@ -323,7 +338,10 @@ def resolve_design_system(graph):
                 role['alias'] = definitions[name]['alias']
             else:
                 role.pop('alias', None)
-    return {'graphSha256': getattr(graph, 'source_sha256', hashlib.sha256(_encode(graph)).hexdigest()),
+    graph_sha = getattr(graph, 'source_sha256', None)
+    if graph_sha is None:
+        graph_sha = hashlib.sha256(_encode(graph)).hexdigest()
+    return {'graphSha256': graph_sha,
             'tokens': values, 'components': components, 'muiComponents': mui_components, 'primitiveRoots': roots,
             'designFoundations': foundations, 'graphStylesheet': _stylesheet(declarations, mui_components)}
 

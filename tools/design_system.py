@@ -40,23 +40,53 @@ DOM_SOURCE_STRING_KEYS = {
     "aria_describedby", "fieldset_legend", "table_caption", "th_scope",
 }
 DOM_SOURCE_BOOL_KEYS = {"required", "disabled", "checked", "readonly"}
+_DOM_SOURCE_ALL_KEYS = frozenset(DOM_SOURCE_STRING_KEYS) | frozenset(DOM_SOURCE_BOOL_KEYS)
+_HTTP_URL_RE = re.compile(r"https?://", re.IGNORECASE)
+_PROP_ID_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
+_HEX_FALLBACK_RE = re.compile(r"#[0-9a-fA-F]{6}")
+_OWNER_KEY_RE = re.compile(r"[A-Za-z][A-Za-z0-9._:-]{0,119}")
+_ALLOWED_TOKEN_TYPES = frozenset({"color", "dimension", "number", "fontFamily"})
+_TOKEN_LEAF_KEYS = frozenset({"$type", "$value", "$description"})
+_COLOR_DICT_KEYS = frozenset({"colorSpace", "components", "alpha", "hex"})
+_DIM_DICT_KEYS = frozenset({"value", "unit"})
+_ALLOWED_COMPONENT_KEYS = frozenset({"usage", "properties", "family", "layout", "swap_targets", "slots", "variant_axes"})
+_ALLOWED_COMPONENT_KEYS_WITH_VARIANTS = _ALLOWED_COMPONENT_KEYS | {"variants"}
+_SCREEN_REQUIRED_KEYS = frozenset({"id", "title", "trace", "elements"})
+_SCREEN_ALLOWED_KEYS = _SCREEN_REQUIRED_KEYS | {"annotation"}
+_ELEMENT_BASE_METADATA = frozenset({"id", "target_screen", "annotation", "action_id", "dom_source"})
+_NON_COMPONENT_ELEMENT_REQUIRED = frozenset({"kind", "text"})
+_NON_COMPONENT_ELEMENT_ALLOWED = _NON_COMPONENT_ELEMENT_REQUIRED | _ELEMENT_BASE_METADATA
+_COMPONENT_ELEMENT_REQUIRED = frozenset({"kind", "text", "component", "variant"})
+_COMPONENT_ELEMENT_ALLOWED = _COMPONENT_ELEMENT_REQUIRED | _ELEMENT_BASE_METADATA | {"property_values"}
+_ALLOWED_FAMILY_KEYS = frozenset({"id", "version", "component", "layout", "axes", "properties", "usage"})
+_ALLOWED_PROP_KEYS = frozenset({"id", "name", "type", "target", "targetKey", "default_value", "allowedFamilyIds", "preferred_values"})
+
+
+def _clone_json(value):
+    t = type(value)
+    if t is str or t is int or t is float or t is bool or value is None:
+        return value
+    if t is dict or isinstance(value, dict):
+        return {k: _clone_json(v) for k, v in value.items()}
+    if t is list or isinstance(value, list):
+        return [_clone_json(item) for item in value]
+    return copy.deepcopy(value)
 
 
 def _validate_dom_source(dom_source, context):
     if not isinstance(dom_source, dict) or not dom_source:
         raise ValueError(f"dom_source must be a nonempty object in {context}")
-    unknown = set(dom_source) - DOM_SOURCE_STRING_KEYS - DOM_SOURCE_BOOL_KEYS
-    if unknown:
+    if not dom_source.keys() <= _DOM_SOURCE_ALL_KEYS:
+        unknown = dom_source.keys() - _DOM_SOURCE_ALL_KEYS
         raise ValueError(f"unsupported dom_source fields in {context}: {', '.join(sorted(unknown))}")
-    for key in DOM_SOURCE_STRING_KEYS & set(dom_source):
-        val = dom_source[key]
-        if not isinstance(val, str) or not val.strip() or len(val) > 512:
-            raise ValueError(f"invalid dom_source.{key} in {context}")
-        if re.search(r"https?://", val, re.IGNORECASE):
-            raise ValueError(f"external URL forbidden in {context}.dom_source.{key}")
-        reject_secret_like_text(val, f"{context}.dom_source.{key}")
-    for key in DOM_SOURCE_BOOL_KEYS & set(dom_source):
-        if not isinstance(dom_source[key], bool):
+    for key, val in dom_source.items():
+        if key in DOM_SOURCE_STRING_KEYS:
+            if not isinstance(val, str) or not val.strip() or len(val) > 512:
+                raise ValueError(f"invalid dom_source.{key} in {context}")
+            if _HTTP_URL_RE.search(val) is not None:
+                raise ValueError(f"external URL forbidden in {context}.dom_source.{key}")
+            reject_secret_like_text(val, f"{context}.dom_source.{key}")
+        elif not isinstance(val, bool):
             raise ValueError(f"dom_source.{key} must be boolean in {context}")
 
 
@@ -66,11 +96,9 @@ def _compile_component_families(raw_families, components, screens):
     seen_ids = set()
     seen_components = {}
     normalized_families = []
-    allowed_family_keys = {"id", "version", "component", "layout", "axes", "properties", "usage"}
-    allowed_prop_keys = {"id", "name", "type", "target", "targetKey", "default_value", "allowedFamilyIds", "preferred_values"}
 
     for entry in raw_families:
-        if not isinstance(entry, dict) or set(entry) - allowed_family_keys:
+        if not isinstance(entry, dict) or not entry.keys() <= _ALLOWED_FAMILY_KEYS:
             raise ValueError("invalid componentFamilies entry")
         fid = entry.get("id")
         if not isinstance(fid, str) or fid not in CANONICAL_COMPONENT_FAMILIES:
@@ -113,12 +141,13 @@ def _compile_component_families(raw_families, components, screens):
             raise ValueError(f"component family properties must be a list of at most 32 items: {fid}")
         seen_prop_ids = set()
         norm_props = []
+        axis_names = set(cleaned_axes) | {"Variant"}
         for prop in raw_props:
-            if not isinstance(prop, dict) or set(prop) - allowed_prop_keys:
+            if not isinstance(prop, dict) or not prop.keys() <= _ALLOWED_PROP_KEYS:
                 raise ValueError(f"invalid property declaration in family {fid}")
             pid = prop.get("id")
             ptype = prop.get("type")
-            if not isinstance(pid, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", pid) or pid == "문구":
+            if not isinstance(pid, str) or _PROP_ID_RE.fullmatch(pid) is None or pid == "문구":
                 raise ValueError(f"invalid property id in family {fid}: {pid!r}")
             if pid in seen_prop_ids:
                 raise ValueError(f"duplicate property id in family {fid}: {pid}")
@@ -126,12 +155,12 @@ def _compile_component_families(raw_families, components, screens):
             if ptype not in ("TEXT", "BOOLEAN", "INSTANCE_SWAP"):
                 raise ValueError(f"unsupported property type in family {fid}.{pid}: {ptype!r}")
             t_key = prop.get("targetKey", prop.get("target"))
-            if ("targetKey" in prop and "target" in prop and prop["targetKey"] != prop["target"]) or not isinstance(t_key, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", t_key):
+            if ("targetKey" in prop and "target" in prop and prop["targetKey"] != prop["target"]) or not isinstance(t_key, str) or _PROP_ID_RE.fullmatch(t_key) is None:
                 raise ValueError(f"invalid targetKey in family {fid}.{pid}")
             pname = prop.get("name", pid)
             if not isinstance(pname, str) or not pname.strip() or "#" in pname or pname == "문구":
                 raise ValueError(f"invalid property display name in family {fid}.{pid}")
-            if pid in (set(cleaned_axes) | {"Variant"}) or pname in (set(cleaned_axes) | {"Variant"}):
+            if pid in axis_names or pname in axis_names:
                 raise ValueError(f"property name collides with variant axis in family {fid}.{pid}")
             norm_prop = {"id": pid, "name": pname, "type": ptype, "targetKey": t_key}
             if ptype == "TEXT":
@@ -159,9 +188,9 @@ def _compile_component_families(raw_families, components, screens):
                         raise ValueError("table-row swap slots can only target table-cell")
                     norm_prop["allowedFamilyIds"] = list(dict.fromkeys(allowed_fams))
                 if "default_value" in prop:
-                    norm_prop["default_value"] = copy.deepcopy(prop["default_value"])
+                    norm_prop["default_value"] = _clone_json(prop["default_value"])
                 if "preferred_values" in prop:
-                    norm_prop["preferred_values"] = copy.deepcopy(prop["preferred_values"])
+                    norm_prop["preferred_values"] = _clone_json(prop["preferred_values"])
             norm_props.append(norm_prop)
         norm_entry = {
             "id": fid,
@@ -178,6 +207,11 @@ def _compile_component_families(raw_families, components, screens):
         normalized_families.append(norm_entry)
 
     family_to_comp = {item["id"]: item["component"] for item in normalized_families}
+    elements_by_component = {}
+    for screen in screens:
+        for el in screen.get("elements", ()):
+            if el.get("kind") == "component":
+                elements_by_component.setdefault(el.get("component"), []).append(el)
     preview = []
     for item in normalized_families:
         fid = item["id"]
@@ -230,7 +264,7 @@ def _compile_component_families(raw_families, components, screens):
                 if allowed_comps:
                     compiled_prop["allowed_components"] = allowed_comps
                 if "default_value" in prop:
-                    compiled_prop["default_value"] = copy.deepcopy(prop["default_value"])
+                    compiled_prop["default_value"] = _clone_json(prop["default_value"])
                 elif allowed_comps:
                     first_c = allowed_comps[0]
                     first_v = next(iter(components[first_c]["variants"]))
@@ -238,7 +272,7 @@ def _compile_component_families(raw_families, components, screens):
                 else:
                     raise ValueError(f"INSTANCE_SWAP property {fid}.{pid} requires default_value or mapped allowedFamilyIds")
                 if "preferred_values" in prop:
-                    compiled_prop["preferred_values"] = copy.deepcopy(prop["preferred_values"])
+                    compiled_prop["preferred_values"] = _clone_json(prop["preferred_values"])
                 elif allowed_comps:
                     compiled_prop["preferred_values"] = [
                         {"component": ac, "variant": av}
@@ -252,10 +286,7 @@ def _compile_component_families(raw_families, components, screens):
             comp["properties"] = comp_props
         if swap_targets_union:
             comp["swap_targets"] = swap_targets_union
-        direct_instances = [
-            el for screen in screens for el in screen.get("elements", [])
-            if el.get("kind") == "component" and el.get("component") == comp_name
-        ]
+        direct_instances = elements_by_component.get(comp_name, ())
         preserved = sorted({
             f"{el.get('id', comp_name)}.{pk}"
             for el in direct_instances
@@ -291,21 +322,20 @@ def compile_design(data):
     def collect(group, prefix=(), inherited=None):
         if not isinstance(group, dict) or not group:
             raise ValueError("token groups must be nonempty objects")
-        allowed_type = {"color", "dimension", "number", "fontFamily"}
         group_type = group.get("$type", inherited)
-        if group_type is not None and group_type not in allowed_type:
+        if group_type is not None and group_type not in _ALLOWED_TOKEN_TYPES:
             raise ValueError(f"invalid group type: {'.'.join(prefix)}")
         if "$description" in group and not isinstance(group["$description"], str):
             raise ValueError("description must be text")
         for key, item in sorted(group.items()):
-            if key in {"$type", "$description"}:
+            if key == "$type" or key == "$description":
                 continue
-            if not isinstance(key, str) or not NAME.fullmatch(key):
+            if not isinstance(key, str) or NAME.fullmatch(key) is None:
                 raise ValueError(f"invalid token name: {key}")
             path = prefix + (key,)
             if isinstance(item, dict) and "$value" in item:
                 kind = item.get("$type", group_type)
-                if set(item) - {"$type", "$value", "$description"} or kind not in allowed_type or ("$description" in item and not isinstance(item["$description"], str)):
+                if not item.keys() <= _TOKEN_LEAF_KEYS or kind not in _ALLOWED_TOKEN_TYPES or ("$description" in item and not isinstance(item["$description"], str)):
                     raise ValueError(f"invalid token: {'.'.join(path)}")
                 raw[".".join(path)] = {"$type": kind, "$value": item["$value"]}
             else:
@@ -341,9 +371,9 @@ def compile_design(data):
             value = target["value"]
         kind = token["$type"]
         if isinstance(value, dict) and kind == "color":
-            if set(value) - {"colorSpace", "components", "alpha", "hex"} or value.get("colorSpace") != "srgb" or not isinstance(value.get("components"), list) or len(value["components"]) != 3:
+            if not value.keys() <= _COLOR_DICT_KEYS or value.get("colorSpace") != "srgb" or not isinstance(value.get("components"), list) or len(value["components"]) != 3:
                 raise ValueError(f"unsupported color value: {path}")
-            if "hex" in value and (not isinstance(value["hex"], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value["hex"])):
+            if "hex" in value and (not isinstance(value["hex"], str) or _HEX_FALLBACK_RE.fullmatch(value["hex"]) is None):
                 raise ValueError(f"invalid color fallback: {path}")
             channels = value["components"] + [value.get("alpha", 1)]
             if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0 <= x <= 1 for x in channels):
@@ -353,7 +383,7 @@ def compile_design(data):
             value = "#" + "".join(f"{x:02x}" for x in (encoded if encoded[3] != 255 else encoded[:3]))
         elif isinstance(value, dict) and kind == "dimension":
             number = value.get("value")
-            if set(value) != {"value", "unit"} or value.get("unit") not in {"px", "rem"} or not isinstance(number, (int, float)) or isinstance(number, bool) or not math.isfinite(number) or number < 0:
+            if value.keys() != _DIM_DICT_KEYS or value.get("unit") not in ("px", "rem") or not isinstance(number, (int, float)) or isinstance(number, bool) or not math.isfinite(number) or number < 0:
                 raise ValueError(f"invalid dimension value: {path}")
             value = format(Decimal(str(number)), "f") + value["unit"]
         valid = ((kind == "color" and isinstance(value, str) and COLOR.fullmatch(value)) or
@@ -372,17 +402,16 @@ def compile_design(data):
     raw_screens = data.get("screens")
     if not isinstance(raw_components, dict) or not raw_components or not isinstance(raw_screens, list) or not raw_screens:
         raise ValueError("components and screens are required")
-    components = copy.deepcopy(raw_components)
-    screens = copy.deepcopy(raw_screens)
+    components = _clone_json(raw_components)
+    screens = _clone_json(raw_screens)
     classes = set()
-    allowed_component_keys = {"usage", "properties", "family", "layout", "swap_targets", "slots", "variant_axes"}
     for name, component in components.items():
-        if not NAME.fullmatch(name) or not isinstance(component, dict) or set(component) - allowed_component_keys != {"variants"} or not isinstance(component.get("variants"), dict) or not component["variants"]:
+        if NAME.fullmatch(name) is None or not isinstance(component, dict) or "variants" not in component or not component.keys() <= _ALLOWED_COMPONENT_KEYS_WITH_VARIANTS or not isinstance(component["variants"], dict) or not component["variants"]:
             raise ValueError(f"invalid component: {name}")
         if "usage" in component and (not isinstance(component["usage"], str) or not component["usage"].strip()):
             raise ValueError(f"usage description must be source text: {name}")
         for variant, styles in component["variants"].items():
-            if not NAME.fullmatch(variant) or not isinstance(styles, dict) or not styles:
+            if NAME.fullmatch(variant) is None or not isinstance(styles, dict) or not styles:
                 raise ValueError(f"invalid variant: {name}.{variant}")
             class_name = f"{name}--{variant}"
             if class_name in classes:
@@ -399,11 +428,11 @@ def compile_design(data):
     screen_ids = {screen.get("id") for screen in screens if isinstance(screen, dict) and isinstance(screen.get("id"), str)}
     element_ids = set()
     for screen in screens:
-        if not isinstance(screen, dict) or not {"id", "title", "trace", "elements"} <= set(screen) or set(screen) - {"id", "title", "trace", "elements", "annotation"} or ("annotation" in screen and not isinstance(screen["annotation"], str)) or not isinstance(screen["id"], str) or not NAME.fullmatch(screen["id"]) or screen["id"] in seen or not isinstance(screen["title"], str) or not isinstance(screen["trace"], list) or not screen["trace"] or not all(isinstance(x, str) and x for x in screen["trace"]) or not isinstance(screen["elements"], list) or not screen["elements"]:
+        if not isinstance(screen, dict) or not (_SCREEN_REQUIRED_KEYS <= screen.keys() <= _SCREEN_ALLOWED_KEYS) or ("annotation" in screen and not isinstance(screen["annotation"], str)) or not isinstance(screen["id"], str) or NAME.fullmatch(screen["id"]) is None or screen["id"] in seen or not isinstance(screen["title"], str) or not isinstance(screen["trace"], list) or not screen["trace"] or not all(isinstance(x, str) and x for x in screen["trace"]) or not isinstance(screen["elements"], list) or not screen["elements"]:
             raise ValueError("invalid screen")
         seen.add(screen["id"])
         for element in screen["elements"]:
-            if not isinstance(element, dict) or element.get("kind") not in {"heading", "text", "component"} or not isinstance(element.get("text"), str):
+            if not isinstance(element, dict) or element.get("kind") not in ("heading", "text", "component") or not isinstance(element.get("text"), str):
                 raise ValueError(f"invalid element in {screen['id']}")
             if any(key in element and (not isinstance(element[key], str) or not element[key]) for key in ("id", "target_screen", "annotation", "action_id")):
                 raise ValueError(f"invalid element metadata in {screen['id']}")
@@ -415,13 +444,11 @@ def compile_design(data):
                 raise ValueError(f"unknown target screen: {element['target_screen']}")
             if "dom_source" in element:
                 _validate_dom_source(element["dom_source"], f"{screen['id']}.{element.get('id', 'element')}")
-            metadata = {"id", "target_screen", "annotation", "action_id", "dom_source"}
             if element["kind"] == "component":
-                metadata.add("property_values")
                 name, variant = element.get("component"), element.get("variant")
-                if set(element) - metadata != {"kind", "text", "component", "variant"} or name not in components or variant not in components[name]["variants"]:
+                if not (_COMPONENT_ELEMENT_REQUIRED <= element.keys() <= _COMPONENT_ELEMENT_ALLOWED) or name not in components or variant not in components[name]["variants"]:
                     raise ValueError(f"unknown component variant in {screen['id']}")
-            elif set(element) - metadata != {"kind", "text"}:
+            elif not (_NON_COMPONENT_ELEMENT_REQUIRED <= element.keys() <= _NON_COMPONENT_ELEMENT_ALLOWED):
                 raise ValueError(f"invalid element in {screen['id']}")
     if "variant_axes" in data:
         attach_declared_axes(components, data["variant_axes"])
@@ -726,42 +753,48 @@ def compile_graph_component_families(
     """Compile a design or canonical graph with componentFamilies into a SemanticFamilyContract."""
     if not isinstance(source, dict):
         raise ValueError("source must be a design or graph object")
-    if not isinstance(owner_key, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9._:-]{0,119}", owner_key):
+    if not isinstance(owner_key, str) or _OWNER_KEY_RE.fullmatch(owner_key) is None:
         raise ValueError("owner_key must be a bounded identifier")
     if not isinstance(workbench_name, str) or not workbench_name.strip() or len(workbench_name) > 120:
         raise ValueError("workbench_name must be bounded text")
     reject_secret_like_text(workbench_name, "workbench_name")
     layout = FAMILY_CONTRACT['native']['workbench']
     pos = {"x": layout['originX'], "y": layout['originY']} if position is None else dict(position)
-    if (set(pos) != {"x", "y"}
+    if (pos.keys() != {"x", "y"}
             or any(not isinstance(pos[k], (int, float)) or isinstance(pos[k], bool) or not math.isfinite(pos[k]) for k in ("x", "y"))):
         raise ValueError("position must be finite {x, y}")
 
     if "nodes" in source and "edges" in source and "screens" not in source:
         nested_design = source.get("component_families_design") or source.get("design_system", {}).get("family_design")
         if isinstance(nested_design, dict):
-            design_input = copy.deepcopy(nested_design)
+            design_input = nested_design
         else:
             raw_families = source.get("componentFamilies") or source.get("design_system", {}).get("componentFamilies")
             if not raw_families:
                 raise ValueError("graph requires componentFamilies declaration")
             design_input = _graph_to_family_design(source, raw_families)
     else:
-        design_input = copy.deepcopy(source)
+        design_input = source
 
     if "componentFamilies" not in design_input:
         raise ValueError("componentFamilies declaration required")
     first_token = next(iter(design_input.get("tokens", {}).values()), None)
     if isinstance(first_token, dict) and "css_name" in first_token and "value" in first_token:
         validate(design_input)
-        compiled = copy.deepcopy(design_input)
-        if "family_preview" not in compiled or "status" not in compiled:
+        if "family_preview" not in design_input or "status" not in design_input:
+            components_copy = _clone_json(design_input["components"])
             norm_fams, st, prev = _compile_component_families(
-                compiled["componentFamilies"], compiled["components"], compiled["screens"]
+                design_input["componentFamilies"], components_copy, design_input["screens"]
             )
-            compiled["componentFamilies"] = norm_fams
-            compiled["status"] = st
-            compiled["family_preview"] = prev
+            compiled = {
+                **design_input,
+                "components": components_copy,
+                "componentFamilies": norm_fams,
+                "status": st,
+                "family_preview": prev,
+            }
+        else:
+            compiled = design_input
     else:
         compiled = compile_design(design_input)
 
@@ -778,6 +811,23 @@ def compile_graph_component_families(
         fid = comp_to_family[comp_name]["id"]
         return f"{owner_key}/variant:{fid}/{variant_name}"
 
+    color_cache = {}
+    dim_cache = {}
+
+    def _token_color(token_path):
+        cached = color_cache.get(token_path)
+        if cached is None:
+            cached = variable_value(tokens[token_path])[1]
+            color_cache[token_path] = cached
+        return dict(cached)
+
+    def _token_dim(token_path):
+        cached = dim_cache.get(token_path)
+        if cached is None:
+            cached = dimension_px(tokens[token_path]["value"])
+            dim_cache[token_path] = cached
+        return cached
+
     def resolve_style(styles_map):
         out = {
             "background": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
@@ -793,30 +843,29 @@ def compile_graph_component_families(
             "fontSize": 14.0,
         }
         for prop, token_path in styles_map.items():
-            tok = tokens[token_path]
             if prop == "background":
-                out["background"] = variable_value(tok)[1]
+                out["background"] = _token_color(token_path)
             elif prop == "color":
-                out["color"] = variable_value(tok)[1]
+                out["color"] = _token_color(token_path)
             elif prop == "border-color":
-                out["borderColor"] = variable_value(tok)[1]
+                out["borderColor"] = _token_color(token_path)
             elif prop == "padding":
-                px = dimension_px(tok["value"])
+                px = _token_dim(token_path)
                 out["paddingTop"] = out["paddingRight"] = out["paddingBottom"] = out["paddingLeft"] = px
             elif prop == "padding-inline":
-                px = dimension_px(tok["value"])
+                px = _token_dim(token_path)
                 out["paddingLeft"] = out["paddingRight"] = px
             elif prop == "padding-block":
-                px = dimension_px(tok["value"])
+                px = _token_dim(token_path)
                 out["paddingTop"] = out["paddingBottom"] = px
             elif prop == "gap":
-                out["itemSpacing"] = dimension_px(tok["value"])
+                out["itemSpacing"] = _token_dim(token_path)
             elif prop == "border-radius":
-                out["cornerRadius"] = dimension_px(tok["value"])
+                out["cornerRadius"] = _token_dim(token_path)
             elif prop == "font-family":
-                out["fontFamily"] = tok["value"]
+                out["fontFamily"] = tokens[token_path]["value"]
             elif prop == "font-size":
-                out["fontSize"] = dimension_px(tok["value"])
+                out["fontSize"] = _token_dim(token_path)
         return out
 
     deps = {item["component"]: set() for item in families}
@@ -906,7 +955,7 @@ def compile_graph_component_families(
             "component": cname,
             "name": spec["name"],
             "layout": comp.get("layout", spec["layout"]),
-            "axes": copy.deepcopy(item["axes"]),
+            "axes": _clone_json(item["axes"]),
             "swapTargets": swap_set_ids,
             "variants": variants_out,
             "properties": props_out,
@@ -940,7 +989,7 @@ def compile_graph_component_families(
                 "propertyValues": prop_vals,
             }
             if "dom_source" in element:
-                inst_entry["domSource"] = copy.deepcopy(element["dom_source"])
+                inst_entry["domSource"] = _clone_json(element["dom_source"])
             instances_out.append(inst_entry)
 
     return {
@@ -963,7 +1012,7 @@ def compile_graph_component_families(
 
 def _graph_to_family_design(graph, raw_families):
     """Synthesize a validated design dict from a canonical graph carrying componentFamilies."""
-    tokens = copy.deepcopy(FAMILY_CONTRACT['tokens'])
+    tokens = _clone_json(FAMILY_CONTRACT['tokens'])
     for role in graph.get("design_foundations", {}).get("roles", []):
         if role.get("kind") == "typography" and (role.get("native") or {}).get("type") == "STRING":
             val = role.get("value", "")
@@ -997,9 +1046,9 @@ def _graph_to_family_design(graph, raw_families):
                 "text": inst.get("text", inst["component"]),
             }
             if "property_values" in inst:
-                el["property_values"] = copy.deepcopy(inst["property_values"])
+                el["property_values"] = _clone_json(inst["property_values"])
             if "dom_source" in inst:
-                el["dom_source"] = copy.deepcopy(inst["dom_source"])
+                el["dom_source"] = _clone_json(inst["dom_source"])
             elements.append(el)
     else:
         for entry in raw_families:
@@ -1015,7 +1064,7 @@ def _graph_to_family_design(graph, raw_families):
     return {
         "version": 1,
         "tokens": tokens,
-        "componentFamilies": copy.deepcopy(raw_families),
+        "componentFamilies": _clone_json(raw_families),
         "components": components,
         "screens": [{
             "id": "graph-family-workbench",

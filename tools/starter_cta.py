@@ -8,10 +8,11 @@ import math
 from pathlib import Path
 import re
 
-from graph_design_system import load_graph, resolve_design_system
+from graph_design_system import load_graph, load_graph_bytes, resolve_design_system
 from graph_sync import token_native_names
 from native_handoff import little_hands_source_labels, normalize
-from native_edit import ID, MAX_PROVISION_PLAN_BYTES, PLAN_SCHEMA, validate_plan
+from native_edit import ID, MAX_PROVISION_PLAN_BYTES, PLAN_SCHEMA, _check_js_safe_integers
+from family_provision import _exact_json_equal
 from native_appearance import appearance
 import runtime_limits
 
@@ -23,10 +24,19 @@ SEED_COLLECTION = STARTER['seedCollection']
 SEED_VARIABLE = STARTER['seedVariable']
 INSTANCE_KEYS = tuple(STARTER['instanceKeys'])
 SHA256_RE = re.compile(r'[a-f0-9]{64}')
+_FILE_KEY_RE = re.compile(r'[A-Za-z0-9_-]+\Z')
+_HEX6_RE = re.compile(r'#[0-9a-fA-F]{6}')
+_PROVISION_REQUIRED = frozenset({
+    'schema', 'graph_sha256', 'token_source_sha256', 'readback_sha256', 'frame_key', 'main_key',
+    'instance_keys', 'seed_collection_name', 'seed_variable_name', 'canonical_variable_name',
+    'background_color', 'text_color', 'labels', 'page_roots', 'position',
+    'source_graph_path', 'token_source_path', 'readback_path',
+})
+_PROVISION_WITH_LABEL = _PROVISION_REQUIRED | {'label_source_path', 'label_source_sha256'}
 
 
 def _color(value, name):
-    if not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
+    if not isinstance(value, str) or _HEX6_RE.fullmatch(value) is None:
         raise ValueError(f'Expected an opaque six-digit CSS color: {name}')
     return {channel: int(value[index:index + 2], 16) / 255 for channel, index in (('r', 1), ('g', 3), ('b', 5))}
 
@@ -55,9 +65,14 @@ def _regular_source_file(raw_path, label):
     return resolved
 
 
-def _build_provision(graph_path, readback_path, file_key, page_id):
-    graph_file = Path(graph_path).resolve()
-    graph = load_graph(graph_file)
+def _build_provision(graph_path, readback_path, file_key, page_id, *, prefetched=None):
+    cached_graph = prefetched.get(graph_path) if prefetched else None
+    if cached_graph is not None:
+        graph_file, graph_bytes, graph_sha = cached_graph
+        graph = load_graph_bytes(graph_bytes, graph_sha)
+    else:
+        graph_file = Path(graph_path).resolve()
+        graph = load_graph(graph_file)
     resolved = resolve_design_system(graph)
     design = graph.get('design_system', {})
     component = design.get('components', {}).get(STARTER['componentId'])
@@ -71,8 +86,13 @@ def _build_provision(graph_path, readback_path, file_key, page_id):
         raise ValueError('Resolved graph primary action color is unavailable')
     _, native_names = token_native_names(graph, require_namespace=True)
 
-    rb_file = Path(readback_path).resolve()
-    raw = rb_file.read_bytes()
+    cached_rb = prefetched.get(readback_path) if prefetched else None
+    if cached_rb is not None:
+        rb_file, raw, rb_sha256 = cached_rb
+    else:
+        rb_file = Path(readback_path).resolve()
+        raw = rb_file.read_bytes()
+        rb_sha256 = hashlib.sha256(raw).hexdigest()
     readback = json.loads(raw)
     if (readback.get('schema') != schema_ids.ID['graphNativeDiscovery'] or readback.get('fileKey') != file_key
             or readback.get('pageId') != page_id or readback.get('allowed_page_ids') != [page_id]):
@@ -81,23 +101,25 @@ def _build_provision(graph_path, readback_path, file_key, page_id):
     page = nodes.get(page_id)
     if not page or page.get('type') != 'PAGE':
         raise ValueError('Actual selected native page is absent from full discovery')
-    owned = [row for row in readback['nodes'] if row.get('semanticKey') == ROOT_KEY]
+    by_semantic_key = {}
+    for row in readback['nodes']:
+        sk = row.get('semanticKey')
+        if sk is not None:
+            by_semantic_key.setdefault(sk, []).append(row)
+    owned = by_semantic_key.get(ROOT_KEY, ())
     if len(owned) > 1:
         raise ValueError('Duplicate owned CTA workbench frame key')
     frame = owned[0] if owned else None
     if frame and parents.get(frame['id']) != page_id:
         raise ValueError('Existing CTA workbench key belongs to another parent')
-    root_rows = [_root_projection(row) for row in readback['nodes'] if parents.get(row['id']) == page_id and row['id'] != (frame or {}).get('id')]
+    frame_id = frame['id'] if frame else None
+    root_rows = [_root_projection(row) for row in readback['nodes'] if parents.get(row['id']) == page_id and row['id'] != frame_id]
     root_rows.sort(key=lambda row: row['id'])
     if len(root_rows) > runtime_limits.LIMITS['nativeEdit']['maxRoots']:
         raise ValueError('Bounded existing page root snapshot required')
-    expected_parents = {key: ROOT_KEY for key in (STARTER['mainKey'], *INSTANCE_KEYS)}
-    for key, parent_key in expected_parents.items():
-        matches = [row for row in readback['nodes'] if row.get('semanticKey') == key]
-        expected_parent_id = frame['id'] if frame and parent_key == ROOT_KEY else None
-        if frame and parent_key != ROOT_KEY:
-            expected_parent_id = next((row['id'] for row in readback['nodes'] if row.get('semanticKey') == parent_key), None)
-        if len(matches) > 1 or (matches and (not frame or parents.get(matches[0]['id']) != expected_parent_id)):
+    for key in (STARTER['mainKey'], *INSTANCE_KEYS):
+        matches = by_semantic_key.get(key, ())
+        if len(matches) > 1 or (matches and (not frame or parents.get(matches[0]['id']) != frame_id)):
             raise ValueError(f'CTA semantic key is already used outside the owned workbench: {key}')
     seed_collections = [row for row in readback.get('collections', []) if row.get('name') == SEED_COLLECTION]
     if frame:
@@ -107,7 +129,12 @@ def _build_provision(graph_path, readback_path, file_key, page_id):
     elif seed_collections:
         raise ValueError('CTA seed collection already exists without its owned frame; inspect the partial run')
     token_file = (graph_file.parent / 'tokens.json').resolve()
-    token_bytes = token_file.read_bytes()
+    cached_tokens = prefetched.get(str(token_file)) if prefetched else None
+    if cached_tokens is not None:
+        _, token_bytes, token_sha256 = cached_tokens
+    else:
+        token_bytes = token_file.read_bytes()
+        token_sha256 = hashlib.sha256(token_bytes).hexdigest()
     palette = json.loads(token_bytes)['colors']
     background = {channel: token_value[channel] for channel in 'rgb'}
     text_color = _color(palette['cream'], 'cream')
@@ -129,8 +156,8 @@ def _build_provision(graph_path, readback_path, file_key, page_id):
     template = (Path(__file__).resolve().parents[1] / copy_source['source']).resolve()
     provision = {
         'schema': PLAN_KIND, 'graph_sha256': graph.source_sha256,
-        'token_source_sha256': hashlib.sha256(token_bytes).hexdigest(),
-        'readback_sha256': hashlib.sha256(raw).hexdigest(),
+        'token_source_sha256': token_sha256,
+        'readback_sha256': rb_sha256,
         'source_graph_path': str(graph_file), 'token_source_path': str(token_file),
         'readback_path': str(rb_file),
         'frame_key': ROOT_KEY, 'main_key': STARTER['mainKey'], 'instance_keys': list(INSTANCE_KEYS),
@@ -141,21 +168,14 @@ def _build_provision(graph_path, readback_path, file_key, page_id):
         'label_source_path': str(template), 'label_source_sha256': copy_source['source_sha256'],
         'page_roots': root_rows, 'position': position,
     }
-    return provision, graph.source_sha256, hashlib.sha256(raw).hexdigest()
+    return provision, graph.source_sha256, rb_sha256
 
 
 def validate_provision(plan):
     provision = plan.get('provision')
-    required = {
-        'schema', 'graph_sha256', 'token_source_sha256', 'readback_sha256', 'frame_key', 'main_key',
-        'instance_keys', 'seed_collection_name', 'seed_variable_name', 'canonical_variable_name',
-        'background_color', 'text_color', 'labels', 'page_roots', 'position',
-        'source_graph_path', 'token_source_path', 'readback_path',
-    }
-    label_pair = {'label_source_path', 'label_source_sha256'}
     if (not isinstance(provision, dict)
             or provision.get('schema') != PLAN_KIND
-            or set(provision) not in (required, required | label_pair)):
+            or provision.keys() not in (_PROVISION_REQUIRED, _PROVISION_WITH_LABEL)):
         raise ValueError('Exact Little Hands CTA provision contract required')
     if (provision['frame_key'] != ROOT_KEY or provision['main_key'] != STARTER['mainKey']
             or provision['instance_keys'] != list(INSTANCE_KEYS)):
@@ -173,24 +193,30 @@ def validate_provision(plan):
     for field in digest_fields:
         if not isinstance(provision[field], str) or not SHA256_RE.fullmatch(provision[field]):
             raise ValueError(f'Valid pinned {field} required')
+    prefetched = {}
     for path_field, digest_field in sources:
-        resolved = _regular_source_file(provision[path_field], path_field)
-        if hashlib.sha256(resolved.read_bytes()).hexdigest() != provision[digest_field]:
+        raw_path = provision[path_field]
+        expected_sha = provision[digest_field]
+        resolved = _regular_source_file(raw_path, path_field)
+        raw_bytes = resolved.read_bytes()
+        if hashlib.sha256(raw_bytes).hexdigest() != expected_sha:
             raise ValueError(f'Pinned Starter CTA source changed or is unavailable: {path_field}')
+        prefetched[raw_path] = (resolved, raw_bytes, expected_sha)
 
     expected, _, _ = _build_provision(
         provision['source_graph_path'],
         provision['readback_path'],
         plan['file_key'],
         plan['page_id'],
+        prefetched=prefetched,
     )
-    if json.dumps(provision, sort_keys=True) != json.dumps(expected, sort_keys=True):
+    if not _exact_json_equal(provision, expected):
         raise ValueError('Starter CTA provision plan differs from its pinned canonical sources')
     return plan
 
 
 def prepare(graph_path, readback_path, file_key, page_id, out):
-    if not isinstance(file_key, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', file_key):
+    if not isinstance(file_key, str) or _FILE_KEY_RE.fullmatch(file_key) is None:
         raise ValueError('Exact safe native file_key required')
     if not isinstance(page_id, str) or not ID.fullmatch(page_id):
         raise ValueError('Exact safe native page_id required')
@@ -202,7 +228,9 @@ def prepare(graph_path, readback_path, file_key, page_id, out):
         'schema': PLAN_SCHEMA, 'file_key': file_key, 'page_id': page_id,
         'provision': provision,
     }
-    validate_plan(plan)
+    _check_js_safe_integers(plan)
+    if provision['canonical_variable_name'] != STARTER['canonicalVariableName']:
+        raise ValueError('Current graph native semantic token name required')
     payload = (json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + '\n').encode('utf-8')
     if len(payload) > MAX_PROVISION_PLAN_BYTES:
         raise ValueError('Bounded plan JSON required')
