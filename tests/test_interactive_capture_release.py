@@ -72,6 +72,15 @@ class InteractiveBrowserTests(unittest.TestCase):
     def test_carousel_autoplay_and_real_gesture_are_recorded(self):
         obs=self.capture('carousel',CAROUSEL,['--rail','#rail','--interval-ms','4000','--first-card','First class'])
         self.assertEqual(len(obs['states']),2)
+        inputs={(edge['from'],edge['to'],edge['input']) for edge in obs['transitions']}
+        self.assertEqual(inputs,{
+            ('WEB-saas-feature-1','WEB-saas-feature-2','autoplay'),
+            ('WEB-saas-feature-2','WEB-saas-feature-1','autoplay'),
+            ('WEB-saas-feature-1','WEB-saas-feature-1','swipe-right'),
+            ('WEB-saas-feature-1','WEB-saas-feature-2','swipe-left'),
+            ('WEB-saas-feature-2','WEB-saas-feature-2','swipe-left'),
+            ('WEB-saas-feature-2','WEB-saas-feature-1','swipe-right'),
+        })
 
 
 if __name__=='__main__':
