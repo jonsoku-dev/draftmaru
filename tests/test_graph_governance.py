@@ -137,6 +137,38 @@ class PanelGovernanceTests(unittest.TestCase):
             self.assertEqual(['required proof'], report['suites']['original.cjs']['missingCases'])
             self.assertEqual('passed', report['suites']['other.cjs']['status'])
 
+    def test_contract_proof_preserves_suite_order_under_concurrent_completion(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / 'slow.cjs').write_text(
+                "require('node:test')('slow proof', async () => { await new Promise((r) => setTimeout(r, 60)); });"
+            )
+            (root / 'fast.cjs').write_text("require('node:test')('fast proof', () => {});")
+            report = gate.contract_proof(root, {'slow.cjs': ['slow proof'], 'fast.cjs': ['fast proof']})
+            self.assertEqual('passed', report['status'])
+            self.assertEqual(['slow.cjs', 'fast.cjs'], list(report['suites']))
+
+    def test_snapshot_hashes_regular_executable_and_symlink_entries_deterministically(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
+            import subprocess
+            subprocess.run(['git', '-C', scratch, 'init', '-q'], check=True, capture_output=True, env=env)
+            (root / 'panel-ui/src').mkdir(parents=True)
+            (root / 'panel-ui/src/a.js').write_bytes(b'export const a = 1;\n')
+            script = root / 'panel-ui/src/run.js'
+            script.write_bytes(b'export const b = 2;\n')
+            script.chmod(0o755)
+            os.symlink('missing-target.js', root / 'panel-ui/src/broken.js')
+            graph = {'nodes': [{'paths': ['panel-ui/src/**']}]}
+            first = gate.snapshot(root, graph)
+            second = gate.snapshot(root, graph)
+            self.assertEqual(first, second)
+            self.assertEqual(first['paths'], 3)
+            script.chmod(0o644)
+            third = gate.snapshot(root, graph)
+            self.assertNotEqual(third['sha256'], first['sha256'])
+
     def test_required_stages_and_tap_cannot_omit_or_skip_evidence(self):
         stages = {stage: {'status': 'passed', 'evidence': {'present': True}} for stage in gate.STAGES}
         self.assertEqual('passed', gate.aggregate(stages))

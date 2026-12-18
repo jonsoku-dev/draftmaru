@@ -290,6 +290,50 @@ class GraphImpactMigrationTests(unittest.TestCase):
         self.assertEqual(observed['ambiguous-new.txt']['moveCandidate']['evidence'], 'ambiguous-identical-bytes-and-mode')
         self.assertEqual(observed['untracked.txt']['after']['sha256'], sha256(b'untracked\0data').hexdigest())
 
+    def test_compiled_glob_matches_recursive_reference_on_edge_cases(self):
+        from fnmatch import fnmatchcase
+        from functools import lru_cache
+        from graph_impact import matches_path
+
+        def reference_matches_path(path, pattern):
+            if not any(mark in pattern for mark in ('*', '?', '[')):
+                return path == pattern
+            segments = tuple(pattern.split('/'))
+            parts = tuple(path.split('/'))
+
+            @lru_cache(maxsize=None)
+            def match(pattern_at, path_at):
+                if pattern_at == len(segments):
+                    return path_at == len(parts)
+                if segments[pattern_at] == '**':
+                    return match(pattern_at + 1, path_at) or (
+                        path_at < len(parts) and match(pattern_at, path_at + 1)
+                    )
+                return (
+                    path_at < len(parts) and fnmatchcase(parts[path_at], segments[pattern_at])
+                    and match(pattern_at + 1, path_at + 1)
+                )
+
+            return match(0, 0)
+
+        patterns = [
+            'a/b.js', '**', 'a/**', '**/b.js', 'a/**/b.js', 'a/**/**/b.js', '**/a/**/b/**',
+            'panel-ui/src/**/*.jsx', 'panel-ui/src/*.?js', 'src/[a-c]*.js', 'src/[!a-c]*.js',
+            'src/[]a].js', 'src/[a/b].js', 'src/[unclosed.js', 'src/a--z.js', 'src/[a--z].js',
+            'src/a**b/*.js',
+        ]
+        paths = [
+            '', 'a', 'a/', 'a/b.js', 'b.js', '/b.js', 'a/x/b.js', 'a/x/y/b.js', 'a/b.jsx', 'ab.js',
+            'x/a/b/y', 'x/a/m/b/y', 'a/b', 'panel-ui/src/App.jsx', 'panel-ui/src/sub/App.jsx',
+            'panel-ui/src/a.cjs', 'panel-ui/src/a.mjs', 'panel-ui/src/a.js',
+            'src/a1.js', 'src/d1.js', 'src/].js', 'src/a.js', 'src/a/b.js', 'src/[unclosed.js',
+            'src/a--z.js', 'src/-.js', 'src/axxb/c.js', 'src/a/b/c.js',
+        ]
+        for pattern in patterns:
+            for path in paths:
+                with self.subTest(pattern=pattern, path=path):
+                    self.assertEqual(matches_path(path, pattern), reference_matches_path(path, pattern))
+
 
 if __name__ == '__main__':
     unittest.main()

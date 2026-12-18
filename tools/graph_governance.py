@@ -3,12 +3,14 @@
 import argparse
 import schema_ids
 from collections import Counter
-from hashlib import sha256
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
 import posixpath
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -91,16 +93,35 @@ def bind_graph(graph, policy):
 def snapshot(root, graph):
     paths = set(git(root, 'ls-files', '-co', '--exclude-standard', '-z').decode().split('\0')) - {''}
     patterns = {pattern for node in graph['nodes'] for pattern in node['paths']}
-    wanted = {path for path in paths if any(graph_impact.matches_path(path, pattern) for pattern in patterns)}
+    literals = {pattern for pattern in patterns if not graph_impact._has_glob(pattern)}
+    globs = [graph_impact._compile_glob(pattern) for pattern in patterns - literals]
+    wanted = paths & literals
+    if globs:
+        wanted |= {path for path in paths - wanted if any(matcher.match(path) for matcher in globs)}
     for directory in (Path(SOURCE), ASSET_DIR, DOC_DIR):
         wanted.update(path.as_posix() for path in managed_files(root, directory))
     content = {}
+    o_nofollow = getattr(os, 'O_NOFOLLOW', 0)
     for name in sorted(wanted):
         path = root / name
-        if path.is_symlink():
-            content[name] = {'symlink': str(path.readlink())}
-        elif path.is_file():
-            content[name] = {'sha256': sha256(path.read_bytes()).hexdigest(), 'executable': bool(path.stat().st_mode & 0o111)}
+        try:
+            info = os.lstat(path)
+        except OSError:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            content[name] = {'symlink': os.readlink(path)}
+        elif stat.S_ISREG(info.st_mode):
+            try:
+                fd = os.open(path, os.O_RDONLY | o_nofollow)
+            except OSError:
+                continue
+            with os.fdopen(fd, 'rb') as handle:
+                finfo = os.fstat(handle.fileno())
+                if stat.S_ISREG(finfo.st_mode):
+                    content[name] = {
+                        'sha256': file_digest(handle, 'sha256').hexdigest(),
+                        'executable': bool(finfo.st_mode & 0o111),
+                    }
     return {'sha256': digest(content), 'paths': len(content)}
 
 
@@ -261,18 +282,28 @@ def _run_node_tests(root, command, *, capture=False):
         return subprocess.run(command, cwd=root, check=False, env=env)
 
 
+def _run_contract_suite(root, source, names):
+    command = ['node', '--test', '--test-reporter=tap', source]
+    checks = _run_node_tests(root, command, capture=True)
+    proof = tap_proof(checks.stdout, checks.returncode, names)
+    proof.update(command=command, outputSha256=sha256((checks.stdout + checks.stderr).encode()).hexdigest())
+    if proof['status'] != 'passed':
+        proof['diagnostic'] = '\n'.join((checks.stdout + checks.stderr).splitlines()[-24:])
+    return proof
+
+
 def contract_proof(root, tests):
     if not tests or any(not parts_are_safe(path) or not cases or not isinstance(cases, list) for path, cases in tests.items()):
         raise ValueError('Declare the named panel contract tests and source paths in the Graph')
-    results = {}
-    for source, names in tests.items():
-        command = ['node', '--test', '--test-reporter=tap', source]
-        checks = _run_node_tests(root, command, capture=True)
-        proof = tap_proof(checks.stdout, checks.returncode, names)
-        proof.update(command=command, outputSha256=sha256((checks.stdout + checks.stderr).encode()).hexdigest())
-        if proof['status'] != 'passed':
-            proof['diagnostic'] = '\n'.join((checks.stdout + checks.stderr).splitlines()[-24:])
-        results[source] = proof
+    items = list(tests.items())
+    if len(items) == 1:
+        source, names = items[0]
+        results = {source: _run_contract_suite(root, source, names)}
+    else:
+        workers = min(len(items), os.cpu_count() or 4)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [(source, pool.submit(_run_contract_suite, root, source, names)) for source, names in items]
+            results = {source: future.result() for source, future in futures}
     return {'status': 'passed' if all(row['status'] == 'passed' for row in results.values()) else 'incomplete',
             'suites': results}
 
@@ -292,8 +323,20 @@ def quality_proof(root):
         'lint:knip': ['node', 'knip.config.mjs', '--json'],
     }
     with tempfile.TemporaryDirectory(prefix='draftmaru-quality-') as scratch:
-        environment = {**os.environ, **dict.fromkeys(('TMPDIR', 'TMP', 'TEMP'), scratch)}
-        results = {task: run(project, command, env=environment) for task, command in commands.items()}
+        scratch_path = Path(scratch)
+
+        def run_task(index, command):
+            task_tmp = scratch_path / f'task-{index}'
+            task_tmp.mkdir()
+            environment = {**os.environ, **dict.fromkeys(('TMPDIR', 'TMP', 'TEMP'), str(task_tmp))}
+            return run(project, command, env=environment)
+
+        with ThreadPoolExecutor(max_workers=len(commands)) as pool:
+            futures = [
+                (task, pool.submit(run_task, index, command))
+                for index, (task, command) in enumerate(commands.items())
+            ]
+            results = {task: future.result() for task, future in futures}
     for task, completed in results.items():
         output = completed.stdout + completed.stderr
         status = 'passed' if completed.returncode == 0 else 'failed'
@@ -436,16 +479,20 @@ def verify(root, graph, policy, base):
     report = {'schema': 'draftmaru-governance-report-v1', 'version': git(root, 'rev-parse', 'HEAD').decode().strip(),
               'scope': graph['scope'], 'snapshot': start, 'stages': stages}
 
-    def checked(name, callback):
+    def evaluate(name, callback):
         try:
             evidence, issues = callback()
-            stages[name] = {'status': 'failed' if any(row['severity'] == 'error' for row in issues) else 'passed',
-                            'evidence': evidence, 'findings': issues}
+            return {'status': 'failed' if any(row['severity'] == 'error' for row in issues) else 'passed',
+                    'evidence': evidence, 'findings': issues}
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-            stages[name] = {'status': 'unknown', 'findings': [
+            return {'status': 'unknown', 'findings': [
                 finding(name, 'unknown', str(error), action='supply-evidence')]}
 
+    def checked(name, callback):
+        stages[name] = evaluate(name, callback)
+
     observation = {}
+
     def verify_structure():
         observation.update(observe(root, graph, policy))
         bindings, issues = structure(graph, policy['panelBoundaries'], observation)
@@ -457,6 +504,9 @@ def verify(root, graph, policy, base):
     def verify_usage():
         return {'usage': observation['usage'], 'cycles': observation['cycles'],
                 'dispositions': graph['dispositions']}, usage_findings(graph, observation)
+
+    def verify_structure_and_usage():
+        return evaluate('structure', verify_structure), evaluate('usage', verify_usage)
 
     def verify_generation():
         paths = check_generated(root, policy)
@@ -470,20 +520,27 @@ def verify(root, graph, policy, base):
             evidence['delivery'] = [path.as_posix() for path in sorted(delivery_config.templates(root))]
         return evidence, issues
 
-    checked('structure', verify_structure)
-    checked('usage', verify_usage)
-    checked('generation', verify_generation)
-
     def verify_contract():
         proof = contract_proof(root, graph['contractTests'])
         return proof, [] if proof['status'] == 'passed' else [
             finding('behavioral-evidence', 'needs-review', 'Run all required panel contract scenarios without failures or skips.',
                     action='verify-contract')]
 
-    checked('contract', verify_contract)
-    checked('quality', lambda: quality_proof(root))
     guide = 'docs/maintenance-verification.md'
-    checked('documentation', lambda: ({'path': guide, 'sha256': sha256((root / guide).read_bytes()).hexdigest()}, []))
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        structure_usage_future = pool.submit(verify_structure_and_usage)
+        generation_future = pool.submit(evaluate, 'generation', verify_generation)
+        contract_future = pool.submit(evaluate, 'contract', verify_contract)
+        quality_future = pool.submit(evaluate, 'quality', lambda: quality_proof(root))
+        documentation_future = pool.submit(
+            evaluate, 'documentation',
+            lambda: ({'path': guide, 'sha256': sha256((root / guide).read_bytes()).hexdigest()}, []),
+        )
+        stages['structure'], stages['usage'] = structure_usage_future.result()
+        stages['generation'] = generation_future.result()
+        stages['contract'] = contract_future.result()
+        stages['quality'] = quality_future.result()
+        stages['documentation'] = documentation_future.result()
 
     def verify_impact():
         impact = compare(root, graph, base, policy=policy, current=observation)
