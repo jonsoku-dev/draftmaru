@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.21로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.22 · 2026-12-18
+
+공개 전 유출 검사(`tools/publish_guard.py`)에서 푸시 계정 조회(`account()`)의 중복 `gh api user` 호출 2회를 단일 JSON 호출로 통합하고, `test_env.py`가 매 실행마다 부르는 `hooks_reminder()`의 훅 활성·비보호 저장소 조기 반환, `commits` 범위 조회 단일 `git log` 병합(`load_range_commit_info()`), `push` 경로의 계정 우선 확인과 `O(1)` 커밋 중복 제거를 적용해 실제 푸시 계정 확인을 2.1배, 훅 경고를 2.8배, 관련 테스트 스위트(`tests/test_publish_guard.py`, `tests/test_invariants_release_guard.py`)를 1.23~1.39배 단축했습니다. 검사 규칙, 탐지 출력, 차단 메시지, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 공개 전 유출 검사(`tools/publish_guard.py`): `account()`가 `gh api user --jq .login`과 `gh api user --jq .id`를 두 번 호출하던 경로를 단일 `gh api user` JSON 파싱으로 통합해 실제 `git push`당 GitHub API 왕복을 절반으로 줄이고, 빈 응답·비JSON·누락/불리언 `id`를 동일 `Blocked` 메시지로 차단하도록 정리했습니다. `hooks_reminder()`는 `guarded_repos()`가 비어 있으면 Git을 호출하지 않고, `core.hooksPath == '.githooks'`이면 단일 `git config` 호출로 즉시 반환해 `tools/test_env.py` 실행 오버헤드를 줄였습니다. `guarded_slug()`·`checkout_is_guarded()`·`check_account()`에 선택 `repos` 인자를 추가해 `.github/push-accounts.json` 중복 읽기를 없앴고, `main('push')`가 계정 확인을 `pushed_commits()`/`load_commit_info()`보다 먼저 수행해 미인증·누락 `gh`에서 즉시 실패하도록 정리했습니다. `pushed_commits()`의 `O(C²)` 리스트 중복 검사를 집합(`seen`)으로 교체하고, `main('commits')`의 `git rev-list` + `git log --stdin` 2회 호출을 단일 `load_range_commit_info()`(`git log --reverse -z`)로 통합했습니다.
+  - 유출 검사 테스트(`tests/test_publish_guard.py`, `tests/test_invariants_release_guard.py`): `test_publish_guard.py`의 `FAKE_GH`를 단일 `gh api user` JSON 응답 POSIX `/bin/sh` 심볼릭 링크 래퍼로 전환하고, `test_publish_guard.py`·`GuardRepo`에서 핵심 CLI 서브프로세스 검증(`guard_cli`)을 유지한 채 반복 행위·반례 검증을 인프로세스 `publish_guard.main()` 호출로 정리했습니다(`GuardRepo.__init__`의 `allow` 지정 시 템플릿 재사용 포함, `account()` 단일 호출·오류 페이로드 차단 및 `hooks_reminder()` 조기 반환 회귀 테스트 2건 추가). 동일 기기 측정 기준 `publish_guard.account()`(3회 라이브)가 899.4ms(중앙값 918.0ms)에서 435.5ms(중앙값 436.9ms)로(2.10배, -52.4%), `hooks_reminder()`(5회)가 47.1ms(중앙값 47.9ms)에서 16.1ms(중앙값 16.8ms)로(2.85배, -64.9%), `tools/test_env.py` 무연산 시작(5회)이 96.5ms(중앙값 97.8ms)에서 66.2ms(중앙값 68.3ms)로(1.43배, -30.2%), `tests/test_publish_guard.py`(3회, 23→25테스트)가 13.044초(중앙값 13.228초)에서 9.348초(중앙값 9.493초)로(1.39배, -28.2%), `tests/test_invariants_release_guard.py`(3회)가 12.323초(중앙값 12.726초)에서 10.229초(중앙값 10.381초)로(1.23배, -18.4%) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.21 · 2026-12-18
 
 키리스 스냅샷·릴리스 아카이브 검증(`tools/snapshot_provenance.py`, `tools/fork_release_policy.py`, `tools/release_archive.py`)에서 임시 디스크 압축 해제(`tarfile.extractall`, `inspect_archive`)와 이중 ZIP 해싱을 인메모리 스트리밍 검증·단일 패스 복사 해싱·`os.scandir`+`O_NOFOLLOW` 트리 순회로 전환하고 승인 태그 미존재 시 아카이브 전 조기 실패하도록 정리해 실제 저장소 규모 스냅샷 검증과 아카이브 재검증 속도를 5.3~5.7배 높였습니다. 검증 규칙, 승인 영수증·해시 형식, 포크 계보 정책, 외부 CLI 계약은 그대로 유지됩니다.
