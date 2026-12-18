@@ -156,18 +156,122 @@ def hooks_reminder():
 
 
 _MARK_RE_CACHE = {}
+_TOKEN_BYTES_RE_CACHE = {}
+_UTF8_DOTTED_I = b'\xc4\xb0'
+_UTF8_KELVIN = b'\xe2\x84\xaa'
+_STANDARD_HOME_MARKS = HOME_MARKS
+_HOME_SEARCH_MARKS = (b'/Users/', b'/home/', b'Users\\')
+_UNIX_HOME_BYTES_RE = re.compile(rb'/(?:Users|home)/[\w\x80-\xff]', re.ASCII)
+_WIN_HOME_BYTES_RE = re.compile(rb'[A-Za-z]:(?:\\Users\\|\\\\Users\\\\)[\w\x80-\xff]', re.ASCII)
 
 
-def _mark_regex(home_marks, token_entries):
-    key = (home_marks, tuple(byte_marks for _, _, byte_marks, _ in token_entries))
+def _trie_bytes_regex(marks):
+    tree = {}
+    for mark in sorted(set(marks)):
+        if not mark:
+            continue
+        node = tree
+        for byte in mark:
+            node = node.setdefault(byte, {})
+        node[None] = True
+    if not tree:
+        return re.compile(rb'(?!)')
+
+    def emit(node):
+        if None in node:
+            return b''
+        children = sorted((byte, child) for byte, child in node.items() if byte is not None)
+        singles, others = [], []
+        for byte, child in children:
+            if None in child:
+                singles.append(byte)
+            else:
+                others.append((byte, child))
+        parts = []
+        if len(singles) > 1:
+            escaped = b''.join(
+                b'\\' + bytes([byte]) if byte in b'\\-[]^' else bytes([byte])
+                for byte in singles
+            )
+            parts.append(b'[' + escaped + b']')
+        elif len(singles) == 1:
+            parts.append(re.escape(bytes([singles[0]])))
+        for byte, child in others:
+            prefix = [byte]
+            cur = child
+            while len(cur) == 1 and None not in cur:
+                next_byte, next_cur = next(iter(cur.items()))
+                prefix.append(next_byte)
+                cur = next_cur
+            parts.append(re.escape(bytes(prefix)) + emit(cur))
+        return parts[0] if len(parts) == 1 else b'(?:' + b'|'.join(parts) + b')'
+
+    return re.compile(emit(tree))
+
+
+def _token_bytes_regex(pattern):
+    key = (pattern.pattern, pattern.flags)
+    if key in _TOKEN_BYTES_RE_CACHE:
+        return _TOKEN_BYTES_RE_CACHE[key]
+    raw = pattern.pattern
+    if raw.isascii() and (pattern.flags & ~re.UNICODE) == 0 and not any(
+        token in raw for token in (r'\w', r'\d', r'\s', r'\W', r'\D', r'\S')
+    ):
+        compiled = re.compile(raw.replace(r'\b', '').encode('ascii'))
+    else:
+        compiled = None
+    _TOKEN_BYTES_RE_CACHE[key] = compiled
+    return compiled
+
+
+def _mark_regex(home_marks, token_entries, extra_marks=()):
+    key = (home_marks, tuple(entry[2] for entry in token_entries), extra_marks)
     compiled = _MARK_RE_CACHE.get(key)
     if compiled is None:
-        all_marks = list(home_marks)
-        for _, _, byte_marks, _ in token_entries:
-            all_marks.extend(byte_marks)
-        compiled = re.compile(b'|'.join(re.escape(mark) for mark in all_marks))
+        all_marks = list(_HOME_SEARCH_MARKS if home_marks == _STANDARD_HOME_MARKS else home_marks)
+        for entry in token_entries:
+            all_marks.extend(entry[2])
+        all_marks.extend(extra_marks)
+        compiled = _trie_bytes_regex(all_marks)
         _MARK_RE_CACHE[key] = compiled
     return compiled
+
+
+def _scan_utf8_case_windows(data, needle, candidate_terms, max_len, already_found):
+    remaining = [term for term in candidate_terms if term not in already_found]
+    if not remaining:
+        return []
+    pos = data.find(needle)
+    if pos == -1:
+        return []
+    pad = max_len * 3 + 4
+    needle_len = len(needle)
+    data_len = len(data)
+    windows = []
+    while pos != -1:
+        start = pos - pad if pos > pad else 0
+        end = pos + needle_len + pad
+        if end > data_len:
+            end = data_len
+        if windows and start <= windows[-1][1]:
+            if end > windows[-1][1]:
+                windows[-1] = (windows[-1][0], end)
+        else:
+            windows.append((start, end))
+        pos = data.find(needle, pos + needle_len)
+    extra = []
+    for start, end in windows:
+        chunk = data[start:end].decode('utf-8', errors='replace').lower()
+        still = []
+        for term in remaining:
+            if term in chunk:
+                extra.append(term)
+            else:
+                still.append(term)
+        if not still:
+            break
+        remaining = still
+    return extra
 
 
 def _read_blob_map(entries):
@@ -258,21 +362,41 @@ def commits_files(commits):
     }
 
 
-def scan(files, terms, allow, guarded):
+def _prepare_scan(terms, guarded):
+    terms = terms if guarded else None
+    home_marks_str = tuple(mark.decode() for mark in HOME_MARKS)
+    token_entries = tuple(
+        (pattern, label, marks, tuple(mark.decode() for mark in marks), _token_bytes_regex(pattern))
+        for pattern, label, marks in TOKENS
+    )
+    ascii_terms = tuple(term.encode('ascii') for term in terms) if terms and all(term.isascii() for term in terms) else None
+    i_terms = tuple(term for term in terms if term.endswith('i')) if ascii_terms is not None else ()
+    k_terms = tuple(term for term in terms if 'k' in term) if ascii_terms is not None else ()
+    max_i_len = max((len(term) for term in i_terms), default=0)
+    max_k_len = max((len(term) for term in k_terms), default=0)
+    extra_marks = ((_UTF8_DOTTED_I,) if i_terms else ()) + ((_UTF8_KELVIN,) if k_terms else ())
+    mark_re = _mark_regex(HOME_MARKS, token_entries, extra_marks)
+    denied = DENIED_PATHS if guarded else ()
+    standard_home_marks = HOME_MARKS == _STANDARD_HOME_MARKS
+    return (
+        terms, home_marks_str, token_entries, mark_re, ascii_terms,
+        i_terms, k_terms, max_i_len, max_k_len, denied, standard_home_marks,
+    )
+
+
+def _scan_with_plan(files, allow, plan, content_cache):
     names, token_lines = allow
     token_budget = dict(token_lines) if isinstance(token_lines, dict) else {key: 1 for key in token_lines}
-    terms = terms if guarded else None
+    (
+        terms, home_marks_str, token_entries, mark_re, ascii_terms,
+        i_terms, k_terms, max_i_len, max_k_len, denied, standard_home_marks,
+    ) = plan
     findings = []
-    home_marks_str = tuple(mark.decode() for mark in HOME_MARKS)
-    token_entries = tuple((pattern, label, marks, tuple(mark.decode() for mark in marks)) for pattern, label, marks in TOKENS)
-    mark_re = _mark_regex(HOME_MARKS, token_entries)
-    ascii_terms = tuple(term.encode('ascii') for term in terms) if terms and all(term.isascii() for term in terms) else None
-    denied = DENIED_PATHS if guarded else ()
     for path, data in files:
         for pattern, label in denied:
             if pattern.search(path):
                 findings.append(f'{path}: {label} must not be published. Remove it with `git rm --cached {path}`; .gitignore keeps it local.')
-        for pattern, label, _byte_marks, str_marks in token_entries:
+        for pattern, label, _byte_marks, str_marks, _bytes_re in token_entries:
             if any(mark in path for mark in str_marks) and pattern.search(path):
                 findings.append(f'{path}: {label} in file name. Rename the file and rotate it.')
         if terms:
@@ -281,35 +405,51 @@ def scan(files, terms, allow, guarded):
                 if term in lower_path:
                     findings.append(f'{path}: the file name contains a private term. Rename the file.')
                     break
-        home = False
-        tokens = []
-        if mark_re.search(data) is not None:
-            home = any(mark in data for mark in HOME_MARKS)
-            for pattern, label, byte_marks, str_marks in token_entries:
-                if len(byte_marks) == 1:
-                    if byte_marks[0] in data:
-                        tokens.append((pattern, label, str_marks))
+        cached = content_cache.get(id(data)) if content_cache is not None else None
+        text = None
+        if cached is None:
+            home = False
+            tokens = []
+            mark_hit = mark_re.search(data) is not None
+            if mark_hit:
+                if standard_home_marks:
+                    if (b'/Users/' in data or b'/home/' in data) and _UNIX_HOME_BYTES_RE.search(data) is not None:
+                        home = True
+                    elif (b':\\Users\\' in data or b':\\\\Users\\\\' in data) and _WIN_HOME_BYTES_RE.search(data) is not None:
+                        home = True
                 else:
-                    for mark in byte_marks:
-                        if mark in data:
-                            tokens.append((pattern, label, str_marks))
-                            break
-        found = ()
-        if ascii_terms is not None and b'\xc4\xb0' not in data and b'\xe2\x84\xaa' not in data:
-            lower_bytes = data.lower()
-            found = [term for term, bterm in zip(terms, ascii_terms) if bterm in lower_bytes]
-            if not (home or tokens or found):
-                continue
-            text = data.decode('utf-8', errors='replace')
-        else:
-            if not (home or tokens or terms):
-                continue
-            text = data.decode('utf-8', errors='replace')
-            if terms:
+                    home = any(mark in data for mark in HOME_MARKS)
+                for pattern, label, byte_marks, str_marks, bytes_re in token_entries:
+                    if len(byte_marks) == 1:
+                        hit = byte_marks[0] in data
+                    else:
+                        hit = any(mark in data for mark in byte_marks)
+                    if hit and (bytes_re is None or bytes_re.search(data) is not None):
+                        tokens.append((pattern, label, str_marks))
+            if ascii_terms is not None:
+                lower_bytes = data.lower()
+                found_list = [term for term, bterm in zip(terms, ascii_terms) if bterm in lower_bytes]
+                if mark_hit:
+                    if i_terms:
+                        found_list.extend(_scan_utf8_case_windows(data, _UTF8_DOTTED_I, i_terms, max_i_len, found_list))
+                    if k_terms:
+                        found_list.extend(_scan_utf8_case_windows(data, _UTF8_KELVIN, k_terms, max_k_len, found_list))
+                found = tuple(found_list)
+            elif terms:
+                text = data.decode('utf-8', errors='replace')
                 lowered = text.lower()
-                found = [term for term in terms if term in lowered]
-            if not (home or tokens or found):
-                continue
+                found = tuple(term for term in terms if term in lowered)
+            else:
+                found = ()
+            tokens = tuple(tokens)
+            if content_cache is not None:
+                content_cache[id(data)] = (home, tokens, found)
+        else:
+            home, tokens, found = cached
+        if not (home or tokens or found):
+            continue
+        if text is None:
+            text = data.decode('utf-8', errors='replace')
         for number, line in enumerate(text.splitlines(), 1):
             if home:
                 for mark in home_marks_str:
@@ -335,6 +475,12 @@ def scan(files, terms, allow, guarded):
                         findings.append(f'{path}:{number}: private term. Replace it with a neutral name.')
                         break
     return findings
+
+
+def scan(files, terms, allow, guarded):
+    plan = _prepare_scan(terms, guarded)
+    content_cache = {} if isinstance(files, (list, tuple)) else None
+    return _scan_with_plan(files, allow, plan, content_cache)
 
 
 def account():
@@ -424,12 +570,14 @@ def scan_commits(commits, terms, allow, guarded, commit_info=None):
         return []
     info = load_commit_info(commits) if commit_info is None else commit_info
     files_by_commit = commits_files(commits)
+    plan = _prepare_scan(terms, guarded)
+    content_cache = {}
     findings = []
     for commit in commits:
         _author, _committer, metadata = info[commit]
         findings += [
             f'{commit[:12]} {finding}'
-            for finding in scan(files_by_commit[commit] + metadata, terms, allow, guarded)
+            for finding in _scan_with_plan(files_by_commit[commit] + metadata, allow, plan, content_cache)
         ]
     return findings
 

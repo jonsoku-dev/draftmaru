@@ -282,6 +282,18 @@ class PublishGuardTest(unittest.TestCase):
         self.assertEqual(push_code, 1, push_out)
         self.assertIn(f'{msg_commit[:12]} <commit-message>:1: personal home path', push_out)
 
+    def test_scan_commits_isolates_allowlist_budget_across_commits_sharing_a_blob(self):
+        token = 'ghp_' + 'A1' * 18
+        body = f'x = 1\ny = "{token}"\n'
+        base = self.git('rev-parse', 'HEAD')
+        self.commit('fixture.py', body)
+        self.commit('other.txt', 'clean\n')
+        copy_commit = self.commit('copy.py', body)
+        code, output = self.guard('commits', f'{base}..HEAD')
+        self.assertEqual(code, 1, output)
+        self.assertNotIn('fixture.py:2: GitHub token', output)
+        self.assertIn(f'{copy_commit[:12]} copy.py:2: GitHub token', output)
+
     def test_accounts_subcommand_adds_and_removes_logins(self):
         self.assertEqual(self.guard('accounts', 'add', 'origin-owner/DRAFTMARU', 'second')[0], 0)
         table = json.loads((self.repo / '.github/push-accounts.json').read_text())

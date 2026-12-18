@@ -170,6 +170,40 @@ class PrefilterMatchesEveryLineScan(unittest.TestCase):
         expected = {label for _, label, _ in guard.TOKENS} | {'personal home path', 'private term'}
         self.assertLessEqual(expected, labels)
 
+    def test_ascii_terms_match_unicode_case_folding_windows_and_duplicate_blobs(self):
+        # Exercises U+0130 (\xc4\xb0 -> 'i\u0307'), U+212A (\xe2\x84\xaa -> 'k'),
+        # combined \u212a\u0130, non-ASCII home usernames, shared blob objects with
+        # per-path allowlists, and generator inputs.
+        token = 'ghp_' + 'A1' * 18
+        shared_token_blob = f'x = 1\ny = "{token}"\n'.encode('utf-8')
+        pad = b'\xff\xfe' * 2048
+        files = [
+            ('dotted-end.bin', pad + 'prefix team\u0130 suffix'.encode('utf-8') + pad),
+            ('dotted-mid.bin', pad + 'prefix \u0130tems suffix'.encode('utf-8') + pad),
+            ('kelvin.bin', pad + 'prefix \u212aernel suffix'.encode('utf-8') + pad),
+            ('combined.bin', pad + 'prefix \u212a\u0130 suffix'.encode('utf-8') + pad),
+            ('sk-false.css', b'.task-card { mask-image: none; } /Users/ \n'),
+            ('non-ascii-home.txt', ('/Us' + 'ers/\ud64d\uae38\ub3d9/file\nC:\\Us' + 'ers\\\u00e9l\u00e8ve\\x\n').encode('utf-8')),
+            ('allowed.py', shared_token_blob),
+            ('blocked.py', shared_token_blob),
+        ]
+        terms = ['teami', 'items', 'kernel', 'ki']
+        allow = ({'example-designer'}, {('allowed.py', 2): 1})
+        expected = reference_scan(files, terms, allow, True)
+        self.assertEqual(guard.scan(files, terms, allow, True), expected)
+        # Verify generator input (no id-based cache) matches identically.
+        self.assertEqual(guard.scan((item for item in files), terms, allow, True), expected)
+        # Ensure the Unicode case-folding, non-ASCII home, and shared-blob findings actually fired.
+        self.assertTrue(any('dotted-end.bin:1: private term' in item for item in expected))
+        self.assertFalse(any('dotted-mid.bin' in item for item in expected))
+        self.assertTrue(any('kelvin.bin:1: private term' in item for item in expected))
+        self.assertTrue(any('combined.bin:1: private term' in item for item in expected))
+        self.assertFalse(any('sk-false.css' in item for item in expected))
+        self.assertTrue(any('non-ascii-home.txt:1: personal home path' in item for item in expected))
+        self.assertTrue(any('non-ascii-home.txt:2: personal home path' in item for item in expected))
+        self.assertFalse(any('allowed.py' in item for item in expected))
+        self.assertTrue(any('blocked.py:2: GitHub token' in item for item in expected))
+
 
 if __name__ == '__main__':
     unittest.main()
