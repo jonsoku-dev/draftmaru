@@ -2,6 +2,7 @@ import json
 import contextlib
 import io
 from pathlib import Path
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -170,3 +171,118 @@ class KeylessSnapshot(unittest.TestCase):
             (self.root / name).write_text('{"name":"team-flow","version":"1.7.0"}')
         self.organization()
         self.assertEqual(self.verify()["provenanceMode"], "keyless-snapshot")
+
+    def _tar_from_root(self, package_prefix="", extra_entries=()):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as archive:
+            if package_prefix:
+                d = tarfile.TarInfo(package_prefix)
+                d.type = tarfile.DIRTYPE
+                d.mode = 0o755
+                archive.addfile(d)
+            for path in sorted(self.root.rglob("*")):
+                rel = path.relative_to(self.root).as_posix()
+                name = f"{package_prefix}/{rel}" if package_prefix else rel
+                info = tarfile.TarInfo(name)
+                if path.is_dir():
+                    info.type = tarfile.DIRTYPE
+                    info.mode = 0o755
+                    archive.addfile(info)
+                else:
+                    raw = path.read_bytes()
+                    info.size = len(raw)
+                    info.mode = 0o755 if path.stat().st_mode & 0o111 else 0o644
+                    archive.addfile(info, io.BytesIO(raw))
+            for info, payload in extra_entries:
+                archive.addfile(info, io.BytesIO(payload) if payload is not None else None)
+        buf.seek(0)
+        return buf
+
+    def _zip_from_root(self, extra_entries=()):
+        target = self.work / "candidate.zip"
+        with zipfile.ZipFile(target, "w") as archive:
+            root_dir = zipfile.ZipInfo("draftmaru-plugin/")
+            root_dir.external_attr = (0o40755 << 16) | 0x10
+            archive.writestr(root_dir, b"")
+            for path in sorted(self.root.rglob("*")):
+                rel = path.relative_to(self.root).as_posix()
+                if path.is_dir():
+                    info = zipfile.ZipInfo(f"draftmaru-plugin/{rel}/")
+                    info.external_attr = (0o40755 << 16) | 0x10
+                    archive.writestr(info, b"")
+                else:
+                    info = zipfile.ZipInfo(f"draftmaru-plugin/{rel}")
+                    mode = 0o100755 if path.stat().st_mode & 0o111 else 0o100644
+                    info.external_attr = mode << 16
+                    archive.writestr(info, path.read_bytes())
+            for info, payload in extra_entries:
+                archive.writestr(info, payload)
+        return target
+
+    def test_in_memory_tar_and_zip_verification_match_disk_and_reject_tampering(self):
+        (self.root / "tool").chmod(0o755)
+        self.organization()
+        expected = self.verify()
+        # Tar root and subdirectory package_path parity
+        for pkg_prefix, pkg_arg in (("", "."), ("nested/pkg", "nested/pkg")):
+            with self.subTest(pkg=pkg_arg):
+                actual = provenance.verify_tar_candidate(
+                    self._tar_from_root(pkg_prefix), self.version, self.commit, self.org,
+                    canonical_manifest=self.manifest, organization_approval=self.approval,
+                    package_path=pkg_arg,
+                )
+                self.assertEqual(actual, expected)
+        # ZIP parity
+        cand_zip = self._zip_from_root()
+        actual_zip = provenance.verify_zip_candidate(
+            cand_zip, self.version, self.commit, self.org,
+            canonical_manifest=self.manifest, organization_approval=self.approval,
+        )
+        self.assertEqual(actual_zip, expected)
+        # Tar rejects symlink, empty dir, extra provenance file
+        sym = tarfile.TarInfo("link")
+        sym.type = tarfile.SYMTYPE
+        sym.linkname = "tool"
+        with self.assertRaises(provenance.UnsupportedArchiveMemberError):
+            provenance.verify_tar_candidate(
+                self._tar_from_root(extra_entries=((sym, None),)), self.version, self.commit, self.org,
+                canonical_manifest=self.manifest, organization_approval=self.approval,
+            )
+        empty_dir = tarfile.TarInfo("empty")
+        empty_dir.type = tarfile.DIRTYPE
+        empty_dir.mode = 0o755
+        with self.assertRaisesRegex(ValueError, "Empty package directory"):
+            provenance.verify_tar_candidate(
+                self._tar_from_root(extra_entries=((empty_dir, None),)), self.version, self.commit, self.org,
+                canonical_manifest=self.manifest, organization_approval=self.approval,
+            )
+        extra_meta = tarfile.TarInfo(f"{provenance.META}/extra")
+        extra_meta.size = 1
+        extra_meta.mode = 0o644
+        with self.assertRaisesRegex(ValueError, "provenance evidence"):
+            provenance.verify_tar_candidate(
+                self._tar_from_root(extra_entries=((extra_meta, b"x"),)), self.version, self.commit, self.org,
+                canonical_manifest=self.manifest, organization_approval=self.approval,
+            )
+        # ZIP rejects unsafe prefix, empty dir, executable receipt, and symlink mode
+        bad_prefix = zipfile.ZipInfo("other/file.txt")
+        bad_prefix.external_attr = 0o100644 << 16
+        with self.assertRaisesRegex(ValueError, "Unexpected archive prefix"):
+            provenance.verify_zip_candidate(
+                self._zip_from_root(extra_entries=((bad_prefix, b"x"),)), self.version, self.commit, self.org,
+                canonical_manifest=self.manifest, organization_approval=self.approval,
+            )
+        empty_zip_dir = zipfile.ZipInfo("draftmaru-plugin/empty/")
+        empty_zip_dir.external_attr = (0o40755 << 16) | 0x10
+        with self.assertRaisesRegex(ValueError, "Empty package directory"):
+            provenance.verify_zip_candidate(
+                self._zip_from_root(extra_entries=((empty_zip_dir, b""),)), self.version, self.commit, self.org,
+                canonical_manifest=self.manifest, organization_approval=self.approval,
+            )
+        sym_zip = zipfile.ZipInfo("draftmaru-plugin/link")
+        sym_zip.external_attr = 0o120777 << 16
+        with self.assertRaisesRegex(ValueError, "Duplicate or unsafe archive member"):
+            provenance.verify_zip_candidate(
+                self._zip_from_root(extra_entries=((sym_zip, b"tool"),)), self.version, self.commit, self.org,
+                canonical_manifest=self.manifest, organization_approval=self.approval,
+            )

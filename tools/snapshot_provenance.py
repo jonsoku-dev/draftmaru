@@ -3,10 +3,10 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import stat
-import shutil
+import tarfile
 from urllib import request
 import tempfile
 import zipfile
@@ -16,6 +16,17 @@ RELEASE_REQUEST_TIMEOUT_SECONDS = 60
 REPOSITORY = "jonsoku-dev/draftmaru"
 RECEIPT = "snapshot.json"
 PLUGIN_MANIFESTS = ("plugin.json", ".codex-plugin/plugin.json")
+_PLUGIN_MANIFEST_SET = frozenset(PLUGIN_MANIFESTS)
+_BAD_PATH_RE = re.compile(r"[\\:\x00-\x1f\x7f]")
+_VERSION_RE = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
+_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
+_NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,127}")
+_DIGEST_RE = re.compile(r"sha256:[a-f0-9]{64}")
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+
+class UnsupportedArchiveMemberError(ValueError):
+    """Raised when a snapshot archive contains a non-regular, non-directory member."""
 
 
 def encoded(value):
@@ -27,9 +38,14 @@ def digest(data):
 
 
 def file_digest(stream):
+    return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _copy_and_digest(source, dest):
     h = hashlib.sha256()
-    for block in iter(lambda: stream.read(1024 * 1024), b""):
+    while block := source.read(1024 * 1024):
         h.update(block)
+        dest.write(block)
     return h.hexdigest()
 
 
@@ -41,7 +57,7 @@ def require(condition, message):
 def valid_path(name):
     parts = name.split("/")
     require(all(p not in ("", ".", "..") and p.casefold() != ".git" for p in parts)
-            and parts[0].casefold() != META and not re.search(r"[\\:\x00-\x1f\x7f]", name),
+            and parts[0].casefold() != META and not _BAD_PATH_RE.search(name),
             "Invalid package path")
 
 
@@ -51,8 +67,7 @@ def record(mode, checksum):
 
 
 def header(version, commit):
-    require(re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version)
-            and re.fullmatch(r"[0-9a-f]{40}", commit), "Invalid stable version or commit")
+    require(_VERSION_RE.fullmatch(version) and _COMMIT_RE.fullmatch(commit), "Invalid stable version or commit")
     return {"version": version, "canonicalCommit": commit}
 
 
@@ -61,25 +76,28 @@ def check_plugin_manifests(payloads, version, expected_name=None):
         manifest = json.loads(data)
         require(isinstance(manifest, dict) and manifest.get("version") == version, "Plugin version mismatch")
         name = manifest.get("name")
-        require(isinstance(name, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,127}", name)
+        require(isinstance(name, str) and _NAME_RE.fullmatch(name)
                 and (expected_name is None or name == expected_name), "Plugin name mismatch")
         expected_name = name
 
 
-def archive_manifest(archive, version, commit):
+def archive_manifest(archive, version, commit, *, archive_hash=None):
     fields = header(version, commit)
     files = {}
+    manifests = {}
     with Path(archive).open("rb") as stream:
-        archive_hash = file_digest(stream)
+        if archive_hash is None:
+            archive_hash = file_digest(stream)
         with zipfile.ZipFile(stream) as z:
             require(z.comment == commit.encode("ascii"), "Release ZIP commit differs from canonical tag")
             names = set()
             prefix = "draftmaru-plugin/"
+            prefix_len = len(prefix)
             for info in z.infolist():
                 name = info.orig_filename
                 require(name.startswith(prefix) and name not in names, "Invalid or duplicate ZIP entry")
                 names.add(name)
-                rel = name[len(prefix):].removesuffix("/")
+                rel = name[prefix_len:].removesuffix("/")
                 mode = info.external_attr >> 16
                 if rel or name != prefix:
                     valid_path(rel)
@@ -88,13 +106,29 @@ def archive_manifest(archive, version, commit):
                     continue
                 require(stat.S_IFMT(mode) in (0, stat.S_IFREG), "Invalid ZIP file type")
                 with z.open(info) as data:
-                    files[rel] = record(mode or 0o644, file_digest(data))
-            require(all(name in files for name in PLUGIN_MANIFESTS), "Missing release ZIP plugin manifest")
-            check_plugin_manifests((z.read(prefix + name) for name in PLUGIN_MANIFESTS), version, "draftmaru")
+                    if rel in _PLUGIN_MANIFEST_SET:
+                        raw = data.read()
+                        files[rel] = record(mode or 0o644, digest(raw))
+                        manifests[rel] = raw
+                    else:
+                        files[rel] = record(mode or 0o644, file_digest(data))
+            require(all(name in manifests for name in PLUGIN_MANIFESTS), "Missing release ZIP plugin manifest")
+            check_plugin_manifests((manifests[name] for name in PLUGIN_MANIFESTS), version, "draftmaru")
     return {**fields, "schema": 1, "archiveSha256": archive_hash, "files": files}
 
 
+def _valid_segment(part, *, is_root=False):
+    require(
+        part not in ("", ".", "..")
+        and part.casefold() != ".git"
+        and (not is_root or part.casefold() != META)
+        and not _BAD_PATH_RE.search(part),
+        "Invalid package path",
+    )
+
+
 def tree_inventory(root, source_receipt=None, *, git_metadata=False):
+    root = Path(root)
     receipt = root / ".draftmaru-source.json"
     if source_receipt is not None:
         mode = receipt.lstat().st_mode
@@ -102,31 +136,38 @@ def tree_inventory(root, source_receipt=None, *, git_metadata=False):
                 "Unexpected host source receipt")
     files = {}
 
-    def visit(folder):
-        for entry in folder.iterdir():
-            name = entry.relative_to(root).as_posix()
-            if name == META or (entry == receipt and source_receipt is not None):
-                continue
-            if name == ".git" and git_metadata:
-                mode = entry.lstat().st_mode
-                if isinstance(git_metadata, bytes):
-                    require(stat.S_ISREG(mode) and not mode & 0o7111 and entry.read_bytes() == git_metadata,
-                            "Invalid registered Git worktree pointer")
+    def visit(folder_path, prefix):
+        is_root = not prefix
+        with os.scandir(folder_path) as entries:
+            for entry in entries:
+                entry_name = entry.name
+                name = entry_name if is_root else f"{prefix}/{entry_name}"
+                if is_root:
+                    if entry_name == META or (entry_name == ".draftmaru-source.json" and source_receipt is not None):
+                        continue
+                    if entry_name == ".git" and git_metadata:
+                        mode = entry.stat(follow_symlinks=False).st_mode
+                        if isinstance(git_metadata, bytes):
+                            require(stat.S_ISREG(mode) and not mode & 0o7111 and Path(entry.path).read_bytes() == git_metadata,
+                                    "Invalid registered Git worktree pointer")
+                        else:
+                            require(git_metadata is True and stat.S_ISDIR(mode), "Invalid host Git metadata directory")
+                        continue
+                _valid_segment(entry_name, is_root=is_root)
+                if entry.is_symlink():
+                    raise ValueError("Unexpected package file type")
+                if entry.is_dir(follow_symlinks=False):
+                    before = len(files)
+                    visit(entry.path, name)
+                    require(len(files) > before, "Empty package directory is not supported")
                 else:
-                    require(git_metadata is True and stat.S_ISDIR(mode), "Invalid host Git metadata directory")
-                continue
-            valid_path(name)
-            mode = entry.lstat().st_mode
-            if stat.S_ISDIR(mode):
-                before = len(files)
-                visit(entry)
-                require(len(files) > before, "Empty package directory is not supported")
-            else:
-                require(stat.S_ISREG(mode), "Unexpected package file type")
-                with entry.open("rb") as data:
-                    files[name] = record(mode, file_digest(data))
+                    fd = os.open(entry.path, os.O_RDONLY | _O_NOFOLLOW)
+                    with os.fdopen(fd, "rb") as data:
+                        mode = os.fstat(fd).st_mode
+                        require(stat.S_ISREG(mode), "Unexpected package file type")
+                        files[name] = record(mode, file_digest(data))
 
-    visit(root)
+    visit(os.fspath(root), "")
     return files
 
 
@@ -153,22 +194,40 @@ def official_manifest(version, commit, archive=None):
     require(len(assets) == 1 and assets[0].get("browser_download_url") == url,
             "Canonical ZIP asset missing or ambiguous")
     expected = assets[0].get("digest")
-    require(isinstance(expected, str) and re.fullmatch(r"sha256:[a-f0-9]{64}", expected),
+    require(isinstance(expected, str) and _DIGEST_RE.fullmatch(expected),
             "Canonical release asset has no SHA-256 digest")
     with tempfile.TemporaryDirectory() as tmp:
         private_zip = Path(tmp) / "release.zip"
         source = Path(archive).open("rb") if archive is not None else request.urlopen(url, timeout=RELEASE_REQUEST_TIMEOUT_SECONDS)
         with source, private_zip.open("xb") as output:
-            shutil.copyfileobj(source, output)
-        with private_zip.open("rb") as stream:
-            require("sha256:" + file_digest(stream) == expected, "Canonical ZIP digest mismatch")
-        return archive_manifest(private_zip, version, commit)
+            archive_hash = _copy_and_digest(source, output)
+        require("sha256:" + archive_hash == expected, "Canonical ZIP digest mismatch")
+        return archive_manifest(private_zip, version, commit, archive_hash=archive_hash)
 
 
 def org_statement(version, commit, organization, base_hash, files):
     require(bool(organization), "Missing registered organization identity")
     return {**header(version, commit), "schema": 1, "organization": organization,
             "canonicalManifestSha256": base_hash, "candidateTreeSha256": digest(encoded(files))}
+
+
+def _mark_ancestors(populated_dirs, rel):
+    pos = rel.rfind("/")
+    while pos != -1:
+        parent = rel[:pos]
+        if parent in populated_dirs:
+            break
+        populated_dirs.add(parent)
+        pos = parent.rfind("/")
+
+
+def _verify_inventory(version, canonical_commit, organization, *, canonical_manifest,
+                      organization_approval, receipt_bytes, files, manifest_payloads):
+    require(receipt_bytes == organization_approval, "Organization snapshot mismatch")
+    statement = org_statement(version, canonical_commit, organization, digest(encoded(canonical_manifest)), files)
+    require(receipt_bytes == encoded(statement), "Organization snapshot mismatch")
+    check_plugin_manifests(manifest_payloads, version)
+    return {**statement, "provenanceMode": "keyless-snapshot"}
 
 
 def verify_candidate(root, version, canonical_commit, organization, *, canonical_manifest,
@@ -179,13 +238,174 @@ def verify_candidate(root, version, canonical_commit, organization, *, canonical
         exact_dir(evidence, {RECEIPT})
         require(all(canonical_manifest.get(k) == v for k, v in header(version, canonical_commit).items()),
                 "Canonical release mismatch")
+        receipt_bytes = (evidence / RECEIPT).read_bytes()
+        require(receipt_bytes == organization_approval, "Organization snapshot mismatch")
         files = tree_inventory(root, source_receipt, git_metadata=git_metadata)
-        statement = org_statement(version, canonical_commit, organization, digest(encoded(canonical_manifest)), files)
-        require((evidence / RECEIPT).read_bytes() == organization_approval == encoded(statement),
-                "Organization snapshot mismatch")
-        check_plugin_manifests(((root / name).read_bytes() for name in PLUGIN_MANIFESTS), version)
-        return {**statement, "provenanceMode": "keyless-snapshot"}
+        return _verify_inventory(
+            version, canonical_commit, organization,
+            canonical_manifest=canonical_manifest,
+            organization_approval=organization_approval,
+            receipt_bytes=receipt_bytes,
+            files=files,
+            manifest_payloads=((root / name).read_bytes() for name in PLUGIN_MANIFESTS),
+        )
     except (OSError, UnicodeError, RecursionError, KeyError, TypeError) as exc:
+        raise ValueError("Invalid snapshot evidence") from exc
+
+
+def verify_tar_candidate(stream, version, canonical_commit, organization, *, canonical_manifest,
+                         organization_approval, package_path="."):
+    try:
+        require(all(canonical_manifest.get(k) == v for k, v in header(version, canonical_commit).items()),
+                "Canonical release mismatch")
+        pkg = PurePosixPath(package_path)
+        require(not pkg.is_absolute() and ".." not in pkg.parts, "Invalid package path")
+        pkg_str = pkg.as_posix()
+        rel_prefix = "" if pkg_str == "." else pkg_str + "/"
+        rel_prefix_len = len(rel_prefix)
+        meta_prefix = META + "/"
+        meta_prefix_len = len(meta_prefix)
+        files = {}
+        dirs = set()
+        populated_dirs = set()
+        seen = set()
+        meta_entries = {}
+        manifests = {}
+        meta_dir_seen = False
+        with tarfile.open(fileobj=stream, mode="r|") as archive:
+            for entry in archive:
+                if not (entry.isfile() or entry.isdir()):
+                    raise UnsupportedArchiveMemberError("Unsupported snapshot archive member")
+                raw_name = entry.name
+                norm = raw_name.rstrip("/") if entry.isdir() else raw_name
+                if rel_prefix:
+                    if norm == pkg_str:
+                        require(entry.isdir(), "Invalid package path")
+                        continue
+                    require(raw_name.startswith(rel_prefix), "Invalid package path")
+                    rel = norm[rel_prefix_len:]
+                else:
+                    if entry.isdir() and norm in ("", "."):
+                        continue
+                    rel = norm
+                if rel == META:
+                    require(entry.isdir(), "Unexpected or missing provenance evidence")
+                    meta_dir_seen = True
+                    continue
+                if rel.startswith(meta_prefix):
+                    meta_dir_seen = True
+                    sub = rel[meta_prefix_len:]
+                    require(sub == RECEIPT and entry.isfile() and not entry.mode & 0o7111
+                            and RECEIPT not in meta_entries,
+                            "Unexpected or missing provenance evidence")
+                    extracted = archive.extractfile(entry)
+                    require(extracted is not None, "Invalid snapshot evidence")
+                    meta_entries[RECEIPT] = extracted.read()
+                    continue
+                valid_path(rel)
+                require(rel not in seen, "Duplicate package path")
+                seen.add(rel)
+                if entry.isdir():
+                    dirs.add(rel)
+                    continue
+                extracted = archive.extractfile(entry)
+                require(extracted is not None, "Invalid snapshot evidence")
+                if rel in _PLUGIN_MANIFEST_SET:
+                    raw = extracted.read()
+                    files[rel] = record(entry.mode, digest(raw))
+                    manifests[rel] = raw
+                else:
+                    files[rel] = record(entry.mode, file_digest(extracted))
+                _mark_ancestors(populated_dirs, rel)
+        require(meta_dir_seen and set(meta_entries) == {RECEIPT}, "Unexpected or missing provenance evidence")
+        require(not (dirs - populated_dirs), "Empty package directory is not supported")
+        require(all(name in manifests for name in PLUGIN_MANIFESTS), "Invalid snapshot evidence")
+        return _verify_inventory(
+            version, canonical_commit, organization,
+            canonical_manifest=canonical_manifest,
+            organization_approval=organization_approval,
+            receipt_bytes=meta_entries[RECEIPT],
+            files=files,
+            manifest_payloads=(manifests[name] for name in PLUGIN_MANIFESTS),
+        )
+    except UnsupportedArchiveMemberError:
+        raise
+    except (OSError, UnicodeError, RecursionError, KeyError, TypeError, tarfile.TarError) as exc:
+        raise ValueError("Invalid snapshot evidence") from exc
+
+
+def verify_zip_candidate(archive, version, canonical_commit, organization, *, canonical_manifest,
+                         organization_approval, prefix="draftmaru-plugin/"):
+    try:
+        require(all(canonical_manifest.get(k) == v for k, v in header(version, canonical_commit).items()),
+                "Canonical release mismatch")
+        prefix_len = len(prefix)
+        meta_prefix = META + "/"
+        meta_prefix_len = len(meta_prefix)
+        seen_raw = set()
+        seen_rel = set()
+        files = {}
+        dirs = set()
+        populated_dirs = set()
+        meta_entries = {}
+        manifests = {}
+        meta_dir_seen = False
+        with zipfile.ZipFile(archive) as zipped:
+            for entry in zipped.infolist():
+                require(entry.orig_filename == entry.filename and entry.filename.startswith(prefix),
+                        "Unexpected archive prefix.")
+                mode = entry.external_attr >> 16
+                kind = stat.S_IFMT(mode)
+                require(
+                    entry.filename not in seen_raw
+                    and not (mode & 0o7000)
+                    and kind in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG),
+                    "Duplicate or unsafe archive member: " + entry.filename,
+                )
+                seen_raw.add(entry.filename)
+                rel = entry.filename[prefix_len:].removesuffix("/")
+                if not rel:
+                    require(entry.is_dir(), "Duplicate or unsafe archive member: " + entry.filename)
+                    continue
+                if rel == META:
+                    require(entry.is_dir(), "Unexpected or missing provenance evidence")
+                    meta_dir_seen = True
+                    continue
+                if rel.startswith(meta_prefix):
+                    meta_dir_seen = True
+                    sub = rel[meta_prefix_len:]
+                    require(sub == RECEIPT and not entry.is_dir() and not (mode & 0o7111)
+                            and RECEIPT not in meta_entries,
+                            "Unexpected or missing provenance evidence")
+                    with zipped.open(entry) as data:
+                        meta_entries[RECEIPT] = data.read()
+                    continue
+                valid_path(rel)
+                require(rel not in seen_rel, "Duplicate or unsafe archive member: " + entry.filename)
+                seen_rel.add(rel)
+                if entry.is_dir():
+                    dirs.add(rel)
+                    continue
+                with zipped.open(entry) as data:
+                    if rel in _PLUGIN_MANIFEST_SET:
+                        raw = data.read()
+                        files[rel] = record(mode or 0o644, digest(raw))
+                        manifests[rel] = raw
+                    else:
+                        files[rel] = record(mode or 0o644, file_digest(data))
+                _mark_ancestors(populated_dirs, rel)
+        require(meta_dir_seen and set(meta_entries) == {RECEIPT}, "Unexpected or missing provenance evidence")
+        require(not (dirs - populated_dirs), "Empty package directory is not supported")
+        require(all(name in manifests for name in PLUGIN_MANIFESTS), "Invalid snapshot evidence")
+        return _verify_inventory(
+            version, canonical_commit, organization,
+            canonical_manifest=canonical_manifest,
+            organization_approval=organization_approval,
+            receipt_bytes=meta_entries[RECEIPT],
+            files=files,
+            manifest_payloads=(manifests[name] for name in PLUGIN_MANIFESTS),
+        )
+    except (OSError, UnicodeError, RecursionError, KeyError, TypeError, zipfile.BadZipFile) as exc:
         raise ValueError("Invalid snapshot evidence") from exc
 
 

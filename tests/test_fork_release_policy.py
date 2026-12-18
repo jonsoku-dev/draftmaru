@@ -243,3 +243,19 @@ class ForkReleaseTests(unittest.TestCase):
                              capture_output=True, text=True)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn('snapshot-verifier-unavailable', run.stderr)
+
+    def test_archived_snapshot_fails_fast_before_git_archive_when_approval_is_missing(self):
+        policy = startup.fork_release_policy
+        self.git(self.org, 'remote', 'set-url', 'origin', ORGANIZATION)
+        head = self.git(self.org, 'rev-parse', 'HEAD')
+        seen_cmds = []
+        real_popen = policy.subprocess.Popen
+
+        def spy_popen(cmd, *args, **kwargs):
+            seen_cmds.append(list(cmd))
+            return real_popen(cmd, *args, **kwargs)
+
+        with patch.object(policy.subprocess, 'Popen', side_effect=spy_popen):
+            with self.assertRaisesRegex(policy.PolicyError, 'snapshot-approval-unverified'):
+                policy.archived_snapshot(self.org, head, '.', '1.0.0', {})
+        self.assertFalse(any('archive' in cmd or 'init' in cmd for cmd in seen_cmds), seen_cmds)
