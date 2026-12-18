@@ -79,6 +79,7 @@ def validate_lifecycle(request):
 def __getattr__(name: str):
     if name == 'LoopbackHTTPServer':
         from http.server import ThreadingHTTPServer
+        import socket
         from socketserver import TCPServer
 
         class LoopbackHTTPServer(ThreadingHTTPServer):
@@ -88,6 +89,14 @@ def __getattr__(name: str):
                 TCPServer.server_bind(self)
                 self.server_name = ORIGIN_HOST
                 self.server_port = self.server_address[1]
+
+            def get_request(self):
+                conn, addr = super().get_request()
+                try:
+                    conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                except OSError:
+                    pass
+                return conn, addr
 
         globals()['LoopbackHTTPServer'] = LoopbackHTTPServer
         return LoopbackHTTPServer
@@ -174,9 +183,28 @@ def send_json_reply(handler, status: int, payload, *, origins=FIGMA_ORIGINS,
     handler.wfile.write(body)
 
 
+_NO_DELAY_HTTP_CONN_CLS = None
+
+
 def connect(port: int, *, timeout_kind: str = 'request', timeout: float | None = None):
-    import http.client
-    return http.client.HTTPConnection(BIND_HOST, port, timeout=timeout_seconds(timeout_kind) if timeout is None else timeout)
+    global _NO_DELAY_HTTP_CONN_CLS
+    cls = _NO_DELAY_HTTP_CONN_CLS
+    if cls is None:
+        import http.client
+        import socket
+
+        class _NoDelayHTTPConnection(http.client.HTTPConnection):
+            def connect(self):
+                super().connect()
+                if self.sock is not None:
+                    try:
+                        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    except OSError:
+                        pass
+
+        _NO_DELAY_HTTP_CONN_CLS = _NoDelayHTTPConnection
+        cls = _NoDelayHTTPConnection
+    return cls(BIND_HOST, port, timeout=timeout_seconds(timeout_kind) if timeout is None else timeout)
 
 
 def request(port: int, token: str, method: str, route: str, body: bytes | None = None, *, limit: int,

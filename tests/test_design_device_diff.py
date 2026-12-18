@@ -1,10 +1,12 @@
 """Tests for tri-layer Design-vs-Device diff engine and cryptographic release sign-off."""
 from __future__ import annotations
 
+import struct
 import sys
 from pathlib import Path
 import tempfile
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -216,6 +218,117 @@ class DesignDeviceDiffTest(unittest.TestCase):
                 figma_revision='c' * 64, graph_sha256='d' * 64, target_diffs=[diff_res],
             )
             self.assertEqual(blocked['release_gate'], 'blocked')
+
+    def test_swar_threshold_exhaustive_and_pure_png_up_filter_equivalence(self):
+        # 1. Exhaustive verification over all 65,536 (256 x 256) byte pairs and odd lengths
+        thresh = design_device_diff._PIXEL_DELTA_THRESHOLD
+        all_a = bytes(a for a in range(256) for _ in range(256))
+        all_b = bytes(b for _ in range(256) for b in range(256))
+        mv_a, mv_b = memoryview(all_a), memoryview(all_b)
+        for chunk_len in (64, 63, 65):
+            for offset in range(0, len(all_a), chunk_len):
+                sa = mv_a[offset:offset + chunk_len]
+                sb = mv_b[offset:offset + chunk_len]
+                expected = any(abs(x - y) > thresh for x, y in zip(sa, sb))
+                self.assertEqual(design_device_diff._swar_has_exceeding_byte(sa, sb, thresh), expected)
+        # Single-byte edge cases
+        self.assertFalse(design_device_diff._swar_has_exceeding_byte(memoryview(b'\x10'), memoryview(b'\x22'), thresh))
+        self.assertTrue(design_device_diff._swar_has_exceeding_byte(memoryview(b'\x10'), memoryview(b'\x23'), thresh))
+
+        # 2. Pure-stdlib PNG scanline filter decoding equivalence (Up/Sub/Average/Paeth)
+        w, h = 15, 6
+        stride = w * 4
+        pixels = bytearray((i * 17) & 0xFF for i in range(stride * h))
+        scan = bytearray()
+        for y in range(h):
+            ftype = y % 5  # exercise 0, 1, 2, 3, 4 across rows (with row 5 back to 0)
+            row = pixels[y * stride:(y + 1) * stride]
+            prev = pixels[(y - 1) * stride:y * stride] if y > 0 else bytes(stride)
+            scan.append(ftype)
+            for i in range(stride):
+                a = row[i - 4] if i >= 4 else 0
+                b = prev[i]
+                c = prev[i - 4] if i >= 4 else 0
+                if ftype == 0:
+                    pred = 0
+                elif ftype == 1:
+                    pred = a
+                elif ftype == 2:
+                    pred = b
+                elif ftype == 3:
+                    pred = (a + b) >> 1
+                else:
+                    pred = design_device_diff._paeth(a, b, c)
+                scan.append((row[i] - pred) & 0xFF)
+
+        def mk_chunk(tag: bytes, payload: bytes) -> bytes:
+            return struct.pack('!I', len(payload)) + tag + payload + struct.pack('!I', zlib.crc32(tag + payload) & 0xFFFFFFFF)
+
+        png_mixed = (
+            b'\x89PNG\r\n\x1a\n'
+            + mk_chunk(b'IHDR', struct.pack('!IIBBBBB', w, h, 8, 6, 0, 0, 0))
+            + mk_chunk(b'IDAT', zlib.compress(bytes(scan), 1))
+            + mk_chunk(b'IEND', b'')
+        )
+        orig_img, orig_chops = design_device_diff.Image, design_device_diff.ImageChops
+        try:
+            design_device_diff.Image = None
+            design_device_diff.ImageChops = None
+            dw, dh, decoded = design_device_diff.decode_png_rgba(png_mixed)
+            self.assertEqual((dw, dh), (w, h))
+            self.assertEqual(bytes(decoded), bytes(pixels))
+        finally:
+            design_device_diff.Image = orig_img
+            design_device_diff.ImageChops = orig_chops
+
+    def test_retina_subpixel_aa_fast_diff_and_connected_box_coalescing(self):
+        w, h = 600, 900
+        figma_buf = bytearray((248, 250, 252, 255)) * (w * h)
+        device_buf = bytearray(figma_buf)
+        # Global 1-LSB subpixel AA jitter everywhere (breaks naive byte-equality early exit)
+        for i in range(0, len(device_buf), 16):
+            device_buf[i] ^= 1
+        # Two separated drifting components: badge y=[120,168) and CTA y=[720,784)
+        for (x1, y1, x2, y2), rgba in [
+            ((40, 120, 220, 168), (234, 88, 12, 255)),
+            ((40, 720, 560, 784), (220, 38, 38, 255)),
+        ]:
+            span = bytes(rgba) * (x2 - x1)
+            for y in range(y1, y2):
+                off = (y * w + x1) * 4
+                device_buf[off:off + len(span)] = span
+
+        figma_png = design_device_diff.encode_png_rgba(w, h, figma_buf)
+        device_png = design_device_diff.encode_png_rgba(w, h, device_buf)
+
+        with tempfile.TemporaryDirectory() as ws_pure, tempfile.TemporaryDirectory() as ws_default:
+            orig_img, orig_chops = design_device_diff.Image, design_device_diff.ImageChops
+            try:
+                design_device_diff.Image = None
+                design_device_diff.ImageChops = None
+                pure_res = design_device_diff.diff_visual_frames(
+                    figma_png, device_png, workspace=ws_pure, chrome_masks=[[0, 0, w, 40]],
+                )
+                _, _, pure_heat_rgba = design_device_diff.decode_png_rgba(
+                    blob_store.get_blob(ws_pure, pure_res['heatmap_sha256']),
+                )
+            finally:
+                design_device_diff.Image = orig_img
+                design_device_diff.ImageChops = orig_chops
+
+            default_res = design_device_diff.diff_visual_frames(
+                figma_png, device_png, workspace=ws_default, chrome_masks=[[0, 0, w, 40]],
+            )
+            _, _, default_heat_rgba = design_device_diff.decode_png_rgba(
+                blob_store.get_blob(ws_default, default_res['heatmap_sha256']),
+            )
+
+            self.assertEqual(len(pure_res['diff_boxes']), 2)
+            self.assertEqual(pure_res['diff_boxes'], default_res['diff_boxes'])
+            self.assertEqual(pure_res['diff_pixels'], default_res['diff_pixels'])
+            self.assertEqual(pure_heat_rgba, default_heat_rgba)
+            self.assertEqual(pure_res['diff_boxes'][0]['bounds'], [40, 120, 224, 168])
+            self.assertEqual(pure_res['diff_boxes'][1]['bounds'], [40, 720, 560, 784])
 
 
 if __name__ == '__main__':

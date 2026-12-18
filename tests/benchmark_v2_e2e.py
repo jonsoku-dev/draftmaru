@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import http.client
 import json
 from pathlib import Path
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -97,6 +100,138 @@ def benchmark_diff_engine() -> dict:
         }
 
 
+def benchmark_retina_aa_diff() -> dict:
+    w, h = 1179, 2556
+    stride = w * 4
+    raw_scan = bytearray((stride + 1) * h)
+    row_pat = bytes((248, 250, 252, 255)) * w
+    for y in range(h):
+        off = y * (stride + 1)
+        raw_scan[off] = 2  # PNG Up filter
+        if y == 0:
+            raw_scan[off + 1:off + 1 + stride] = row_pat
+
+    def mk_chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack('!I', len(data)) + tag + data + struct.pack('!I', zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    png_a = (
+        b'\x89PNG\r\n\x1a\n'
+        + mk_chunk(b'IHDR', struct.pack('!IIBBBBB', w, h, 8, 6, 0, 0, 0))
+        + mk_chunk(b'IDAT', zlib.compress(bytes(raw_scan), 1))
+        + mk_chunk(b'IEND', b'')
+    )
+    orig_img, orig_chops = design_device_diff.Image, design_device_diff.ImageChops
+    design_device_diff.Image = None
+    design_device_diff.ImageChops = None
+    try:
+        t0 = time.perf_counter()
+        _, _, dec_a = design_device_diff.decode_png_rgba(png_a)
+        pure_up_decode_ms = (time.perf_counter() - t0) * 1000.0
+        buf_b = bytearray(dec_a)
+        for i in range(0, len(buf_b), 16):
+            buf_b[i] ^= 1  # global subpixel AA noise
+        cta = bytes((220, 38, 38, 255)) * (1107 - 72)
+        for y in range(2160, 2328):
+            off = (y * w + 72) * 4
+            buf_b[off:off + len(cta)] = cta
+        png_b = design_device_diff.encode_png_rgba(w, h, buf_b)
+        with tempfile.TemporaryDirectory() as ws:
+            t1 = time.perf_counter()
+            res_pure = design_device_diff.diff_visual_frames(png_a, png_b, workspace=ws, chrome_masks=[[0, 0, w, 132]])
+            pure_diff_ms = (time.perf_counter() - t1) * 1000.0
+    finally:
+        design_device_diff.Image = orig_img
+        design_device_diff.ImageChops = orig_chops
+
+    pil_diff_ms = None
+    if orig_img is not None:
+        with tempfile.TemporaryDirectory() as ws:
+            t2 = time.perf_counter()
+            design_device_diff.diff_visual_frames(png_a, png_b, workspace=ws, chrome_masks=[[0, 0, w, 132]])
+            pil_diff_ms = round((time.perf_counter() - t2) * 1000.0, 2)
+    return {
+        'dimensions': [w, h],
+        'pure_png_up_decode_ms': round(pure_up_decode_ms, 2),
+        'pure_stdlib_diff_ms': round(pure_diff_ms, 2),
+        'pillow_diff_ms': pil_diff_ms,
+        'coalesced_diff_boxes': len(res_pure['diff_boxes']),
+    }
+
+
+def benchmark_http_dynamic_plan() -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        ws = Path(tmp) / 'ws'
+        assigned = Path(tmp) / 'a.json'
+        assigned.write_text('{"id":"12345"}', encoding='utf-8')
+        figma_workspace.init(ws, assigned)
+        figma_control.enable(ws, local_endpoint.DEFAULT_PORTS['control'])
+        settings = figma_control.config(ws)
+        httpd = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, 0), figma_control.Handler)
+        httpd.workspace = ws
+        httpd.token = settings['token']
+        settings['port'] = int(httpd.server_port)
+        figma_workspace.atomic(ws / 'control.json', figma_workspace.encode(settings))
+        figma_workspace.refresh(ws)
+        runtime = figma_workspace.current(ws)['runtime']
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        stop = False
+
+        def fake_plugin():
+            idx = 0
+            while not stop:
+                idx += 1
+                try:
+                    rep = local_endpoint.post_json(
+                        settings['port'], settings['token'], '/control/poll',
+                        {'session_id': 'sess-bench', 'file_key': 'file1', 'page_id': '1:1', 'runtime': runtime, 'hold_id': f'{idx:032x}'},
+                        limit=1048576, timeout=5.0,
+                    )
+                except (OSError, http.client.HTTPException):
+                    break
+                if rep.status != 200:
+                    break
+                dplan = json.loads(rep.body).get('dynamic_plan')
+                if dplan:
+                    try:
+                        local_endpoint.post_json(
+                            settings['port'], settings['token'], '/control/result',
+                            {
+                                'dynamic_plan_id': dplan['plan_id'],
+                                'claim_id': dplan['claim_id'],
+                                'session_id': 'sess-bench',
+                                'file_key': 'file1',
+                                'page_id': '1:1',
+                                'status': 'ok',
+                                'readback_json': '{"ok":true}',
+                            },
+                            limit=65536, timeout=5.0,
+                        )
+                    except (OSError, http.client.HTTPException):
+                        break
+
+        tp = threading.Thread(target=fake_plugin, daemon=True)
+        tp.start()
+        try:
+            while figma_control.native_state(ws, file_key='file1', page_id='1:1')['native_status'] != 'current-self-reported':
+                time.sleep(0.005)
+            samples: list[float] = []
+            for _ in range(20):
+                t0 = time.perf_counter()
+                res = figma_control.run_dynamic_plan(ws, kind='delta-read', file_key='file1', page_id='1:1', payload={'nodeIds': ['1:2']})
+                assert res['state'] == 'ok'
+                samples.append((time.perf_counter() - t0) * 1000.0)
+        finally:
+            stop = True
+            httpd.shutdown()
+            httpd.server_close()
+            tp.join(timeout=2.0)
+        return {
+            'n': len(samples),
+            'median_ms': round(statistics.median(samples), 3),
+            'p90_ms': round(sorted(samples)[18], 3),
+        }
+
+
 def benchmark_multi_device_farm() -> dict:
     png = _draw_test_png(390, 844, delta=False)
     delay_per_capture_sec = 0.03
@@ -153,14 +288,18 @@ def benchmark_multi_device_farm() -> dict:
 
 def main() -> int:
     diff_bench = benchmark_diff_engine()
+    retina_bench = benchmark_retina_aa_diff()
+    http_plan_bench = benchmark_http_dynamic_plan()
     farm_bench = benchmark_multi_device_farm()
     phase1_proc = subprocess.run([sys.executable, '-B', str(ROOT / 'tests' / 'benchmark_v2_phase1.py')], capture_output=True, text=True)
     phase1_json = json.loads(phase1_proc.stdout) if phase1_proc.returncode == 0 else {'error': phase1_proc.stderr}
     summary = {
         'benchmark': 'draftmaru-v2-e2e-synthetic',
         'phase1_transport_and_reader': phase1_json,
+        'http_control_poll_dynamic_plan': http_plan_bench,
         'phase2_multi_device_farm': farm_bench,
         'phase3_tri_layer_diff': diff_bench,
+        'phase3_retina_aa_diff': retina_bench,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if phase1_proc.returncode == 0 else 1

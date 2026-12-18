@@ -4,6 +4,21 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [2.0.1로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 2.0.2 · 2026-12-19
+
+Draftmaru 2.0.2는 `v2.0.1`에서 실측한 두 가지 실전 10배급 병목—(1) 서브픽셀 안티에일리어싱(1/255 LSB 지터)이 섞인 3x Retina(`1179×2556`) 화면 비교와 파편화된 `diff_boxes`, (2) HTTP `/control/poll` 기반 동적 계획 왕복 및 매 호출 415파일 재해싱 지연—을 순수 Python 3.13 표준 라이브러리 SWAR 비트연산과 `TCP_NODELAY`·커널 해시 캐시로 제거한 성능·검수 정밀도 릴리스입니다. 기존 v1/v2 API, PNG·CIEDE2000 정확도, 지연 CLI 시작(`test_command_startup.py`) 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 문서 · 테스트
+- 변경:
+  - 3x Retina 시각 비교 SWAR/C 가속·컴포넌트 바운딩 박스 병합(`tools/design_device_diff.py`):
+    - 순수 표준 라이브러리 PNG `Up` 필터(`ftype == 2`) 디코더를 16비트 레인 Big-Int SWAR 행 연산(`_swar_up_decode_row`)으로 전환해 `1179×2556` 디코딩을 497.62ms에서 20.20ms로(24.6배) 단축했습니다.
+    - Pillow 활성 시 `ImageChops.difference` C 마스크, 무의존 표준 라이브러리 모드 시 16비트 레인 바이어스 SWAR 비교(`_swar_has_exceeding_byte`)로 임계값(`> 18`) 미만 서브픽셀 AA 밴드·타일을 조기 스킵해 전역 AA 지터가 포함된 3x Retina 비교를 순수 표준 라이브러리 기준 2,082.28ms→216.47ms(9.62배), Pillow 기준 1,595.79ms→162.52ms(9.82배)로 줄였습니다.
+    - 인접 `8×8` 변경 타일을 8-연결 컴포넌트로 병합하는 `_coalesce_diff_boxes()`를 도입해 단일 CTA 버튼 변경 시 `diff_boxes`를 `1179×2556` 기준 2,730개→1개(`390×844` 기준 301개→1개)로 통합해 `device_overlay.js` 핀 상한(`MAX_PINS = 64`) 누락을 해소했습니다.
+    - `match_nodes()` Tier 3 휴리스틱 매칭에서 기기 노드 정규화 좌표를 사전 계산하고 `0.18` 맨해튼 프리체크로 불필요한 `hypot` 호출을 건너뛰도록 정리했습니다(1,000×1,000 노드 매칭 493.56ms→~123ms 수준).
+  - HTTP `/control/poll` 동적 계획 Nagle 해소 및 커널 SHA-256 재사용(`tools/local_endpoint.py`, `tools/figma_control.py`): `LoopbackHTTPServer.get_request()`와 `local_endpoint.connect()` 소켓에 지연 임포트 보장을 유지한 채 `TCP_NODELAY`를 켜고, `figma_control.run_dynamic_plan()`이 이미 검증된 `_loaded_native_implementation()` 해시를 `issue_plan()`에 전달해 매 호출 415파일 SHA-256 재순회(3.98ms→0.011ms)를 제거했습니다. 동일 기기 실측(`tests/benchmark_v2_e2e.py`, `n=20`) 기준 HTTP `/control/dynamic-plan` 왕복 지연이 중앙값 28.098ms→5.384ms(5.22배), p90 77.126ms→6.957ms(11.09배)로 단축되었습니다.
+  - 전수 동등성·병합 테스트 및 벤치마크 확장(`tests/test_design_device_diff.py`, `tests/benchmark_v2_e2e.py`): 65,536개(256×256) 바이트 쌍 전수 및 PNG 필터 `0..4` 순수 디코더 동등성 테스트, `600×900` 전역 AA 지터+다중 컴포넌트 병합 일관성 테스트(순수/Pillow 동일 픽셀·동일 `diff_boxes`), Retina AA·HTTP 동적 계획 벤치마크를 추가했습니다.
+- 직접 패치했다면 확인할 점: `tools/design_device_diff.py`의 `diff_visual_frames()`가 반환하는 `visual.diff_boxes`는 이제 8-연결 단위로 병합된 컴포넌트 바운딩 박스(각 항목에 `tile_count` 포함)를 반환합니다.
+
 ## 2.0.1 · 2026-12-19
 
 Draftmaru 2.0.1은 실제 Figma Desktop 제어 서버(`figma_control.py serve`)의 HTTP 롱폴링 채널(`/control/poll`·`/control/result`·`/control/dynamic-plan`)과 조립된 플러그인 본체(`figma-bridge/workspace_control.js`)를 직결해 별도 WebSocket 연결이나 플러그인 재실행 없이도 서명된 v2 동적 계획(`fast-read`·`delta-read`·`device-overlay`·`selection-inspect`·`token-preview`)을 즉시 실행하도록 보완하고, `CHANGELOG.md`의 릴리스 페이지 상대 링크를 백틱 표기로 정리했으며, `docs/guide.md`에 영어·일본어 v2 멀티 디바이스 검수 안내를 추가한 유지보수 릴리스입니다.
