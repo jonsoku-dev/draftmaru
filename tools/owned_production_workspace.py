@@ -99,7 +99,10 @@ def read_approved(root, rel, expected_sha256):
         raise WorkspaceError([f'not a regular file: {rel}'], 403)
     if not current.resolve().is_relative_to(root.resolve()):
         raise WorkspaceError([f'path resolves outside the fixture: {rel}'], 403)
-    fd = os.open(current, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+    fd = os.open(
+        current,
+        os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0),
+    )
     with os.fdopen(fd, 'rb') as handle:
         opened = os.fstat(handle.fileno())
         if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):

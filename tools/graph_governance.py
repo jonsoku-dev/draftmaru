@@ -101,7 +101,7 @@ def snapshot(root, graph):
     for directory in (Path(SOURCE), ASSET_DIR, DOC_DIR):
         wanted.update(path.as_posix() for path in managed_files(root, directory))
     content = {}
-    o_nofollow = getattr(os, 'O_NOFOLLOW', 0)
+    open_flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
     for name in sorted(wanted):
         path = root / name
         try:
@@ -112,7 +112,7 @@ def snapshot(root, graph):
             content[name] = {'symlink': os.readlink(path)}
         elif stat.S_ISREG(info.st_mode):
             try:
-                fd = os.open(path, os.O_RDONLY | o_nofollow)
+                fd = os.open(path, open_flags)
             except OSError:
                 continue
             with os.fdopen(fd, 'rb') as handle:

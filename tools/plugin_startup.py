@@ -74,7 +74,9 @@ _PKG_NAME_RE = re.compile(r'[a-z0-9][a-z0-9-]{0,127}')
 _PKG_VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
 _HEX64_RE = re.compile(r'[a-f0-9]{64}')
 _HEX32_RE = re.compile(r'[a-f0-9]{32}')
-_OPEN_NOFOLLOW_FLAGS = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+_OPEN_NOFOLLOW_FLAGS = (
+    os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+)
 _CANONICAL_ORG_CACHE = (None, None)
 
 
