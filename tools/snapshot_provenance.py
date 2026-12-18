@@ -1,5 +1,6 @@
 """Create and check canonical release ZIP and organization snapshot inventories."""
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -22,7 +23,9 @@ _VERSION_RE = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 _COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 _NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,127}")
 _DIGEST_RE = re.compile(r"sha256:[a-f0-9]{64}")
-_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_OPEN_REGULAR_FLAGS = (
+    os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+)
 
 
 class UnsupportedArchiveMemberError(ValueError):
@@ -160,12 +163,19 @@ def tree_inventory(root, source_receipt=None, *, git_metadata=False):
                     before = len(files)
                     visit(entry.path, name)
                     require(len(files) > before, "Empty package directory is not supported")
-                else:
-                    fd = os.open(entry.path, os.O_RDONLY | _O_NOFOLLOW)
+                elif entry.is_file(follow_symlinks=False):
+                    try:
+                        fd = os.open(entry.path, _OPEN_REGULAR_FLAGS)
+                    except OSError as exc:
+                        if exc.errno == errno.ELOOP:
+                            raise ValueError("Unexpected package file type") from None
+                        raise
                     with os.fdopen(fd, "rb") as data:
                         mode = os.fstat(fd).st_mode
                         require(stat.S_ISREG(mode), "Unexpected package file type")
                         files[name] = record(mode, file_digest(data))
+                else:
+                    raise ValueError("Unexpected package file type")
 
     visit(os.fspath(root), "")
     return files

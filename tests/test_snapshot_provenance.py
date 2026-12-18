@@ -1,9 +1,11 @@
-import json
 import contextlib
 import io
+import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -286,3 +288,27 @@ class KeylessSnapshot(unittest.TestCase):
                 self._zip_from_root(extra_entries=((sym_zip, b"tool"),)), self.version, self.commit, self.org,
                 canonical_manifest=self.manifest, organization_approval=self.approval,
             )
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO rejection is POSIX behaviour")
+    def test_tree_inventory_rejects_fifo_without_blocking(self):
+        fifo = self.root / "named-pipe"
+        os.mkfifo(fifo)
+        unblocked = False
+
+        def rescue():
+            nonlocal unblocked
+            unblocked = True
+            with contextlib.suppress(OSError):
+                os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+
+        timer = threading.Timer(1.0, rescue)
+        timer.daemon = True
+        timer.start()
+        try:
+            with self.assertRaisesRegex(ValueError, "Unexpected package file type"):
+                provenance.tree_inventory(self.root)
+        finally:
+            timer.cancel()
+        self.assertFalse(unblocked, "tree_inventory blocked trying to open a FIFO")
+        if hasattr(os, "O_NONBLOCK"):
+            self.assertTrue(provenance._OPEN_REGULAR_FLAGS & os.O_NONBLOCK)
