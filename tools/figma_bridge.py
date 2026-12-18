@@ -36,10 +36,23 @@ _SECRET_TEXT_PATTERNS = (
 )
 
 
+_MAX_TEXT_LENGTH = runtime_limits.LIMITS['componentFields']['maxTextLength']
+_CTRL_CHAR_RE = re.compile(r'[\x00-\x08\x0b-\x1f]')
+_DIMENSION_RE = re.compile(r'(?:0|[0-9]+(?:\.[0-9]+)?)(?:px|rem)')
+_COLOR_HEX_RE = re.compile(r'#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?')
+_TOKEN_PATH_RE = re.compile(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*')
+_IDENT_RE = re.compile(r'[A-Za-z0-9_-]+')
+_TARGET_ID_RE = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')
+_REF_KEYS = frozenset({'component', 'variant'})
+_PROP_REQUIRED = frozenset({'type', 'target', 'default_value'})
+_PROP_ALLOWED_BASE = _PROP_REQUIRED | {'name'}
+_PROP_ALLOWED_SWAP = _PROP_ALLOWED_BASE | {'preferred_values', 'allowed_components'}
+
+
 def reject_secret_like_text(value, context='component property'):
     if (not isinstance(value, str)
-            or len(value) > runtime_limits.LIMITS['componentFields']['maxTextLength']
-            or any(ord(ch) < 32 and ch not in ('\n', '\t') for ch in value)):
+            or len(value) > _MAX_TEXT_LENGTH
+            or _CTRL_CHAR_RE.search(value) is not None):
         raise ValueError(f'Invalid text value in {context}')
     for pattern in _SECRET_TEXT_PATTERNS:
         if pattern.search(value):
@@ -57,7 +70,7 @@ def read_json(path):
 
 def dimension_px(value):
     """Convert one px/rem token using the bridge ratio. Callers own unit checks."""
-    if not isinstance(value, str) or not re.fullmatch(r'(?:0|[0-9]+(?:\.[0-9]+)?)(?:px|rem)', value):
+    if not isinstance(value, str) or _DIMENSION_RE.fullmatch(value) is None:
         raise ValueError(f'Unsupported dimension: {value!r}')
     return float(value[:-3]) * PX_PER_REM if value.endswith('rem') else float(value[:-2])
 
@@ -72,10 +85,15 @@ def dimension_source(px, unit):
 
 def variable_value(token):
     kind, value = token.get('type'), token.get('value')
-    if kind == 'color' and isinstance(value, str) and re.fullmatch(r'#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?', value):
-        return 'COLOR', dict(zip(('r', 'g', 'b', 'a'), [int(value[i:i + 2], 16) / 255 for i in (1, 3, 5)] + [int(value[7:9], 16) / 255 if len(value) == 9 else 1]))
-    if kind == 'dimension' and isinstance(value, str) and re.fullmatch(r'(?:0|[0-9]+(?:\.[0-9]+)?)(?:px|rem)', value):
-        return 'FLOAT', dimension_px(value)
+    if kind == 'color' and isinstance(value, str) and _COLOR_HEX_RE.fullmatch(value) is not None:
+        return 'COLOR', {
+            'r': int(value[1:3], 16) / 255,
+            'g': int(value[3:5], 16) / 255,
+            'b': int(value[5:7], 16) / 255,
+            'a': int(value[7:9], 16) / 255 if len(value) == 9 else 1,
+        }
+    if kind == 'dimension' and isinstance(value, str) and _DIMENSION_RE.fullmatch(value) is not None:
+        return 'FLOAT', float(value[:-3]) * PX_PER_REM if value.endswith('rem') else float(value[:-2])
     if kind == 'boolean' and isinstance(value, bool):
         return 'BOOLEAN', value
     if kind == 'number' and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
@@ -88,7 +106,7 @@ def variable_value(token):
 def validate_component_properties(components, screens):
     """Validate the bounded local property/slot contract before native writes."""
     def reference(value):
-        if (not isinstance(value, dict) or set(value) != {'component', 'variant'}
+        if (not isinstance(value, dict) or value.keys() != _REF_KEYS
                 or not isinstance(value.get('component'), str) or not isinstance(value.get('variant'), str)
                 or value['variant'] not in components.get(value['component'], {}).get('variants', {})):
             raise ValueError('Component property swap must reference an existing local component variant')
@@ -119,7 +137,7 @@ def validate_component_properties(components, screens):
         if 'slots' in component:
             raw_slots = component['slots']
             if (not isinstance(raw_slots, list) or len(raw_slots) > 32
-                    or any(not isinstance(slot, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*', slot) for slot in raw_slots)):
+                    or any(not isinstance(slot, str) or _TARGET_ID_RE.fullmatch(slot) is None for slot in raw_slots)):
                 raise ValueError(f'Component slots must be valid target identifiers: {name}')
             explicit_slots = set(raw_slots)
         properties = component.get('properties', {})
@@ -135,9 +153,8 @@ def validate_component_properties(components, screens):
                 raise ValueError('Component property identifiers must be nonempty names without #')
             if not isinstance(prop, dict) or prop.get('type') not in ('TEXT', 'BOOLEAN', 'INSTANCE_SWAP'):
                 raise ValueError('Declared component properties support TEXT, BOOLEAN, and INSTANCE_SWAP only')
-            required = {'type', 'target', 'default_value'}
-            allowed = required | {'name'} | ({'preferred_values', 'allowed_components'} if prop['type'] == 'INSTANCE_SWAP' else set())
-            if not required <= set(prop) or set(prop) - allowed or not isinstance(prop['target'], str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*', prop['target']):
+            allowed = _PROP_ALLOWED_SWAP if prop['type'] == 'INSTANCE_SWAP' else _PROP_ALLOWED_BASE
+            if not (_PROP_REQUIRED <= prop.keys() <= allowed) or not isinstance(prop['target'], str) or _TARGET_ID_RE.fullmatch(prop['target']) is None:
                 raise ValueError('Component properties require type, target and default_value')
             display = prop.get('name', prop_id)
             if not isinstance(display, str) or not display.strip() or '#' in display or display == '문구':
@@ -245,7 +262,7 @@ def validate(data):
         raise ValueError('Expected 1..100 screens')
     values = {}
     for name, token in tokens.items():
-        if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*', name) or not isinstance(token, dict):
+        if not isinstance(name, str) or _TOKEN_PATH_RE.fullmatch(name) is None or not isinstance(token, dict):
             raise ValueError('Token paths must be dot-separated identifiers')
         values[name] = variable_value(token)
     for name, token in tokens.items():
@@ -260,11 +277,11 @@ def validate(data):
             alias = tokens[alias].get('alias')
     variants_count = 0
     for name, component in components.items():
-        if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', name) or not isinstance(component, dict) or not isinstance(component.get('variants'), dict) or not component['variants']:
+        if not isinstance(name, str) or _IDENT_RE.fullmatch(name) is None or not isinstance(component, dict) or not isinstance(component.get('variants'), dict) or not component['variants']:
             raise ValueError('Components require named variants')
         for variant, props in component['variants'].items():
             variants_count += 1
-            if not isinstance(variant, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', variant) or not isinstance(props, dict) or any(not isinstance(path, str) or path not in tokens for path in props.values()):
+            if not isinstance(variant, str) or _IDENT_RE.fullmatch(variant) is None or not isinstance(props, dict) or any(not isinstance(path, str) or path not in tokens for path in props.values()):
                 raise ValueError('Every component variant property must reference a resolved token')
     if variants_count > 200:
         raise ValueError('At most 200 component variants are supported')

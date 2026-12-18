@@ -273,6 +273,16 @@ class GraphDesignSystemTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'invalid STRING token value'):
             graph_design_system._validate_value('STRING', 'Inter\x1f', 'font/ui')
 
+    def test_resolve_design_system_reuses_source_sha256_without_reencoding(self):
+        loaded = load_graph(self.path)
+        with patch.object(graph_design_system, '_encode', side_effect=AssertionError('unexpected re-encode')):
+            resolved = resolve_design_system(loaded)
+        self.assertEqual(resolved['graphSha256'], loaded.source_sha256)
+        plain = dict(loaded)
+        plain_resolved = resolve_design_system(plain)
+        self.assertEqual(len(plain_resolved['graphSha256']), 64)
+        self.assertEqual(plain_resolved['tokens'], resolved['tokens'])
+
     def test_concurrent_cas_writers_only_one_can_succeed(self):
         context = multiprocessing.get_context('fork')
         queue = context.Queue()

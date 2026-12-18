@@ -529,6 +529,69 @@ class FamilyProvisionPlanTests(unittest.TestCase):
             self.assertIn('design_source_sha256', r_graph)
             self.assertEqual(r_graph['position'], {'x': 0, 'y': 0})
 
+    def test_exact_json_equal_rejects_type_and_signed_zero_mismatches(self):
+        eq = family_provision._exact_json_equal
+        self.assertTrue(eq({'a': [1, 2.5, True, None, 'x']}, {'a': [1, 2.5, True, None, 'x']}))
+        for left, right in (
+            (1, True),
+            (0, False),
+            (1, 1.0),
+            (0.0, -0.0),
+            ([1, 2], (1, 2)),
+            ({'a': 1}, {'a': 1.0}),
+            ({'a': 0}, {'a': False}),
+            ({'a': 1}, {'a': 1, 'b': 2}),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertFalse(eq(left, right))
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            design_path = base / 'design.json'
+            design_path.write_text(json.dumps(sample_six_family_design(), indent=2) + '\n', encoding='utf-8')
+            rb_path = base / 'readback.json'
+            rb_path.write_text(json.dumps(sample_discovery(include_sibling=False), indent=2) + '\n', encoding='utf-8')
+            plan_path = base / 'plan.json'
+            family_provision.prepare(design_path, rb_path, 'sample_file_01', '10:1', plan_path)
+            valid = json.loads(plan_path.read_text(encoding='utf-8'))
+            native_edit.validate_plan(valid)
+            tampered_float = copy.deepcopy(valid)
+            tampered_float['provision']['position']['x'] = 0.0
+            with self.assertRaisesRegex(ValueError, 'differs from its pinned canonical sources'):
+                native_edit.validate_plan(tampered_float)
+            tampered_bool = copy.deepcopy(valid)
+            tampered_bool['provision']['contract']['version'] = True
+            with self.assertRaisesRegex(ValueError, 'differs from its pinned canonical sources'):
+                native_edit.validate_plan(tampered_bool)
+
+    def test_compile_graph_component_families_preserves_and_isolates_caller_input(self):
+        import design_system
+        raw = sample_six_family_design()
+        raw_before = copy.deepcopy(raw)
+        compiled = design_system.compile_design(raw)
+        compiled_before = copy.deepcopy(compiled)
+        stripped = copy.deepcopy(compiled)
+        stripped.pop('family_preview', None)
+        stripped.pop('status', None)
+        stripped_before = copy.deepcopy(stripped)
+
+        from_raw = design_system.compile_graph_component_families(raw)
+        from_compiled = design_system.compile_graph_component_families(compiled)
+        from_stripped = design_system.compile_graph_component_families(stripped)
+        self.assertEqual(from_raw, from_compiled)
+        self.assertEqual(from_raw, from_stripped)
+        self.assertEqual(raw, raw_before)
+        self.assertEqual(compiled, compiled_before)
+        self.assertEqual(stripped, stripped_before)
+
+        from_compiled['componentSets'][0]['axes']['state'].append('mutated')
+        from_compiled['componentSets'][0]['variants'][0]['style']['background']['r'] = -1.0
+        for inst in from_compiled['instances']:
+            if 'domSource' in inst:
+                inst['domSource']['tag'] = 'mutated'
+                break
+        self.assertEqual(compiled, compiled_before)
+        self.assertEqual(design_system.compile_graph_component_families(compiled), from_raw)
+
 
 if __name__ == '__main__':
     unittest.main()
