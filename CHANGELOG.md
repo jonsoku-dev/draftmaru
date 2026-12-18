@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.12로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.13 · 2026-12-18
+
+디자인 시스템·컴포넌트 패밀리 컴파일(`tools/design_system.py`, `tools/figma_bridge.py`, `tools/graph_design_system.py`)과 네이티브 프로비저닝 플래너(`tools/family_provision.py`, `tools/starter_cta.py`)의 핫 패스에서 중복 `copy.deepcopy`, `getattr` 기본 인자 즉시 평가로 인한 그래프 JSON 재직렬화, 고정 입력 파일 이중 읽기·재해싱, `prepare()` 내부 중복 재빌드를 제거해 컴파일·검증·테스트 실행 속도를 높였습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 디자인 시스템·브리지·그래프 해석(`tools/design_system.py`, `tools/figma_bridge.py`, `tools/graph_design_system.py`, `tests/test_graph_design_system.py`): `design_system.py`와 `graph_design_system.py`에 JSON 전용 경량 재귀 복사(`_clone_json`)를 도입하고, `compile_graph_component_families()`의 이중 전체 `deepcopy`를 제거해 읽기 전용 입력과 이미 컴파일된 입력을 불필요하게 복제하지 않도록 개선했으며(변형별 토큰 색상·치수 해석 결과는 호출 내 캐시하고 반환 사본은 독립 유지), `_compile_component_families()`의 `O(F×E)` 요소 스캔을 `elements_by_component` 단일 패스 인덱스로 전환했습니다. `figma_bridge.py`는 제어 문자·치수·색상·토큰 경로·식별자 정규식과 허용 키 `frozenset`을 모듈 수준에서 사전 컴파일하고 `variable_value()`의 치수 중복 정규식 검사를 제거했습니다. `graph_design_system.resolve_design_system()`에서 `getattr(graph, 'source_sha256', hashlib.sha256(_encode(graph)).hexdigest())`가 이미 `source_sha256`이 있는 `LoadedGraph`에서도 매번 전체 그래프를 JSON 직렬화·해싱하던 즉시 평가를 제거하고 회귀 테스트 1건을 추가했습니다. 동일 기기(3회, 출력 SHA-256 `10fa2be0c272`·`6e06b6e9ef42` 일치) 기준 `compile_design()` 200회가 51.65ms(중앙값 52.22ms)에서 33.43ms(중앙값 33.50ms)로(1.56배), `compile_graph_component_families()` 200회가 원본 입력 107.98ms(중앙값 111.50ms)에서 48.23ms(중앙값 48.65ms)로(2.29배)·컴파일 입력 130.75ms(중앙값 131.65ms)에서 26.12ms(중앙값 26.99ms)로(4.88배) 단축되었습니다.
+  - 컴포넌트 패밀리·Starter CTA 프로비저닝(`tools/family_provision.py`, `tools/starter_cta.py`, `tests/test_family_provision.py`): `validate_provision()`이 고정된 원본 그래프·디자인·리드백·토큰 파일을 1회만 읽고 SHA-256을 검증한 바이트(`prefetched`, `load_graph_bytes`)를 재사용해 이중 파일 읽기·재해싱을 제거했으며, `json.dumps(..., sort_keys=True)` 2회 직렬화 비교를 타입(`int`/`float`/`bool`)과 부호 있는 0(`-0.0`/`0.0`)까지 동일하게 구분하는 단락 비교 `_exact_json_equal()`로 교체했습니다. `prepare()`에서는 방금 생성한 `provision`을 다시 파일 읽기·재컴파일하던 중복 검증을 `_check_js_safe_integers()`와 엔벌로프 확인으로 대체했고, `starter_cta._build_provision()`의 `readback['nodes']` `semanticKey` 반복 스캔과 중복 리드백 해싱을 단일 패스로 통합했습니다. 동일 기기(3회) 기준 `family_provision.prepare()` 50회가 135.34ms(중앙값 137.11ms)에서 44.19ms(중앙값 46.50ms)로(2.95배), `family_provision.validate_plan()` 50회가 70.94ms(중앙값 70.96ms)에서 38.68ms(중앙값 38.89ms)로(1.82배), `starter_cta.prepare()` 25회가 444.36ms(중앙값 458.33ms)에서 132.99ms(중앙값 133.51ms)로(3.43배), `starter_cta.validate_plan()` 25회가 236.17ms(중앙값 243.95ms)에서 136.76ms(중앙값 136.80ms)로(1.78배), `ProvisionPlanInvariants`가 3.073초(중앙값 3.150초)에서 1.656초(중앙값 1.680초)로(1.88배), `tests/test_invariants_planners.py` 전체가 12.104초(중앙값 12.310초)에서 10.159초(중앙값 10.457초)로(1.18배) 단축되었으며 타입·`-0.0` 불일치 거부 및 호출자 입력 비변이 회귀 테스트 2건을 추가했습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.12 · 2026-12-18
 
 자산 교환(`tools/asset_exchange.py`, `tools/asset_exchange_io.py`), 웹 미디어 수집(`tools/web_design_media.py`, `tools/web_design.py`), 아이디어 승격·프로젝트 검사(`tools/promote_idea.py`, `tools/check_project.py`)의 시작 시 불필요한 무거운 모듈 로딩과 중복 해시 계산을 제거해 CLI 시작 시간과 테스트 실행 속도를 높였습니다. 검증 규칙, 공개 심볼, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
