@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.13로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.14 · 2026-12-18
+
+유지보수 계약 검사(`tools/maintenance.py`)와 SSoT 정적 스캐너(`tools/ssot_scan.py`)에서 173개 전체 AST 보관으로 인한 GC 부담, 17개 파일 전체 `ast.walk` 순회, JavaScript 전체 토큰 배열 생성, Python 문자열·어휘·미러 JSON 중복 파싱을 제거해 `maintenance.py check`·`ssot_scan.py check` 및 관련 테스트 실행 속도를 높였습니다. 검증 규칙, 탐지 결과, 공개 API, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 유지보수 계약 검사(`tools/maintenance.py`, `tests/test_maintenance_contract.py`): `graph_decode_findings()`가 대상 파일 전체를 `ast.walk()`하던 방식을 모듈 최상위 스코프(다른 함수·클래스 본문 제외) + 대상 그래프 경계 함수 본문만 순회하는 `_walk_function_ast()`·`_collect_json_imports()`로 교체해 불필요한 AST 순회를 제거하고 함수 스코프 격리를 정확히 유지했습니다. `maintenance.py check`는 `ssot_scan.check(..., parsed=parsed, parsed_paths=graph_paths)`로 `graphDecoding` 대상 17개 파일의 AST만 보관하도록 제한해 173개 AST 보관에 따른 GC 오버헤드를 제거했으며, 조건부·함수 내부 임포트와 스코프 격리 및 `parsed_paths` 필터링 회귀 테스트를 추가했습니다. 동일 기기(3회) 기준 `graph_decode_findings(parsed)`가 50.27ms(중앙값 50.52ms)에서 5.99ms(중앙값 6.09ms)로(8.30배), `graph_decode_findings(cold)`가 110.61ms(중앙값 111.49ms)에서 70.82ms(중앙값 71.73ms)로(1.55배), `tests/test_maintenance_contract.py`가 1,464.0ms(중앙값 1,487.0ms)에서 1,029.3ms(중앙값 1,031.3ms)로(1.44배) 단축되었습니다.
+  - SSoT 정적 스캐너(`tools/ssot_scan.py`, `tests/test_ssot_scan.py`): `scan_javascript()`를 비캡처 분기 정규식(`_JS_SCAN_RE`) 기반 스트리밍 스캐너와 경계 한정 `_js_timer_last_arg()`·지연 `_last_js_code_token()`으로 전환해 60개 JS/JSX/MJS 파일 전체의 탐지 결과와 100% 동일하게 일치하면서 26만+ 토큰 배열 할당을 제거했습니다(`js_tokens()` 공개 API는 그대로 유지). `_survey_scan()`은 `list` 스택 + `_POP_OWNER` 센티넬·`_AST_BODY_TYPES`·비-AST 스칼라 필드 제외(`_AST_SKIP_FIELDS`)·임포트 리프 조기 건너뛰기로 정리했고, `scan()`·`scan_python()`은 어휘 소유 파일(`tools/figma_control.py`)의 사전 파싱 AST 재사용, `schema_re`·`_literal_prefix()`·`vocab_union` 1회 컴파일 및 문자열 사전 필터, `scoped_files()`의 정규식 글롭 컴파일(`_compile_globs`, 기존 `_matches` 제거)·단일 `os.lstat()`, `apply_mirrors()`의 JSON 파일별 캐시(`resolve_source(..., _cache=...)`)를 적용했습니다. 동일 기기(3회) 기준 `scan_javascript()` 60개 파일이 135.7ms~143.7ms에서 37.68ms(중앙값 38.01ms)로(3.78배), `ssot_scan.scan(ROOT)`가 898.9ms(중앙값 931.3ms)에서 577.2ms(중앙값 578.5ms)로(1.61배), `maintenance.py check` CLI가 1,027.3ms(중앙값 1,035.2ms)에서 639.4ms(중앙값 649.0ms)로(1.60배), `tests/test_ssot_scan.py`가 1,846.9ms(중앙값 1,869.9ms)에서 1,494.3ms(중앙값 1,521.6ms)로(1.23배) 단축되었으며 JS 스트리밍 스캐너 경계 사례 회귀 테스트 1건을 추가했습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.13 · 2026-12-18
 
 디자인 시스템·컴포넌트 패밀리 컴파일(`tools/design_system.py`, `tools/figma_bridge.py`, `tools/graph_design_system.py`)과 네이티브 프로비저닝 플래너(`tools/family_provision.py`, `tools/starter_cta.py`)의 핫 패스에서 중복 `copy.deepcopy`, `getattr` 기본 인자 즉시 평가로 인한 그래프 JSON 재직렬화, 고정 입력 파일 이중 읽기·재해싱, `prepare()` 내부 중복 재빌드를 제거해 컴파일·검증·테스트 실행 속도를 높였습니다. 검증 규칙, 출력 바이트, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
