@@ -2728,8 +2728,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     raw_argv = sys.argv[1:] if argv is None else list(argv)
-    if not raw_argv or raw_argv[0] == 'metrics' or '-h' in raw_argv or '--help' in raw_argv:
+    if raw_argv and raw_argv[0] == 'metrics':
         _lazy_module('metrics_cli').register_metrics_subparser(commands)
+    else:
+        commands.add_parser('metrics', help='Inspect PC-local metrics and configure optional delivery')
     setup_cmd = commands.add_parser('setup-status', help='Check existing PC workspace and connection status without re-configuring')
     setup_cmd.add_argument('--workspace', type=Path)
     setup_cmd.add_argument('--key')

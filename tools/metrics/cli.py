@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
-import http.client
 import json
 from pathlib import Path
 import time
@@ -13,20 +12,46 @@ from typing import Any
 import local_endpoint
 import private_io
 
-from . import feedback
-from .config import (
-    load_effective_config,
-    merge_config,
-    save_config,
-    user_config_path,
-    validate_config,
-    workspace_config_path,
-)
-from .hub import MetricsHub, default_registry
 from .registry import load_schema
-from .secrets import redact_value
 
 MAX_WATCH_COUNT = 1000
+
+_LAZY_EXPORTS = {
+    'feedback': ('.feedback', None),
+    'MetricsHub': ('.hub', 'MetricsHub'),
+    'default_registry': ('.hub', 'default_registry'),
+    'load_effective_config': ('.config', 'load_effective_config'),
+    'merge_config': ('.config', 'merge_config'),
+    'save_config': ('.config', 'save_config'),
+    'user_config_path': ('.config', 'user_config_path'),
+    'validate_config': ('.config', 'validate_config'),
+    'workspace_config_path': ('.config', 'workspace_config_path'),
+    'redact_value': ('.secrets', 'redact_value'),
+}
+
+
+def __getattr__(name: str) -> Any:
+    spec = _LAZY_EXPORTS.get(name)
+    if spec is None:
+        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    import importlib
+    mod_name, attr_name = spec
+    module = importlib.import_module(mod_name, __package__)
+    value = module if attr_name is None else getattr(module, attr_name)
+    globals()[name] = value
+    return value
+
+
+def _resolve(name: str) -> Any:
+    value = globals().get(name)
+    if value is None:
+        return __getattr__(name)
+    return value
+
+
+def _http_exception():
+    import http.client
+    return http.client.HTTPException
 
 
 def _parse_bool(value: str) -> bool:
@@ -47,10 +72,10 @@ def _parse_kv(value: str) -> tuple[str, str]:
 
 def _target_path(args: argparse.Namespace) -> Path:
     if getattr(args, 'use_global', False):
-        return user_config_path()
+        return _resolve('user_config_path')()
     if getattr(args, 'workspace', None) is None:
         raise ValueError('Specify --workspace PATH or --global')
-    return workspace_config_path(args.workspace)
+    return _resolve('workspace_config_path')(args.workspace)
 
 
 def _load_or_init_target(path: Path, schema: dict[str, Any]) -> dict[str, Any]:
@@ -74,7 +99,7 @@ def _read_control(workspace: Path) -> tuple[int, str] | None:
 def _http_get_local(port: int, path: str, token: str, *, timeout_kind: str = 'request') -> tuple[int, bytes] | None:
     try:
         reply = local_endpoint.request(port, token, 'GET', path, limit=_REPLY_LIMIT, timeout_kind=timeout_kind)
-    except (OSError, http.client.HTTPException):
+    except (OSError, _http_exception()):
         return None
     return reply.status, reply.body[:_REPLY_LIMIT]
 
@@ -83,7 +108,7 @@ def _http_post_local(port: int, path: str, token: str, payload: dict[str, Any], 
                      timeout_kind: str = 'bulkRequest') -> tuple[int, bytes] | None:
     try:
         reply = local_endpoint.post_json(port, token, path, payload, limit=_REPLY_LIMIT, timeout_kind=timeout_kind)
-    except (OSError, http.client.HTTPException, ValueError):
+    except (OSError, _http_exception(), ValueError):
         return None
     return reply.status, reply.body[:_REPLY_LIMIT]
 
@@ -214,6 +239,11 @@ _CONFIG_ACTIONS = {'init', 'enable', 'disable', 'set-source', 'set-pull', 'set-p
 
 
 def _update_config(args, path, registry):
+    load_effective_config = _resolve('load_effective_config')
+    merge_config = _resolve('merge_config')
+    save_config = _resolve('save_config')
+    validate_config = _resolve('validate_config')
+    redact_value = _resolve('redact_value')
     schema = registry.schema
     action = args.metrics_action
     scope = None if getattr(args, 'use_global', False) else args.workspace
@@ -338,10 +368,10 @@ def _update_config(args, path, registry):
 
 def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> tuple[int, str]:
     """Execute a metrics CLI subcommand and return (exit_code, stdout_text)."""
-    registry = default_registry()
     action = args.metrics_action
 
     if action == 'list-adapters':
+        registry = _resolve('default_registry')()
         return 0, json.dumps(registry.describe(), ensure_ascii=True, indent=2) + '\n'
 
     if action == 'destination':
@@ -353,17 +383,19 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
         try:
             return _run_improvement(args)
         except (ValueError, OverflowError) as exc:
-            return 2, json.dumps({'error': redact_value(exc)[:300]}, ensure_ascii=True) + '\n'
+            return 2, json.dumps({'error': _resolve('redact_value')(exc)[:300]}, ensure_ascii=True) + '\n'
         except OSError:
             return 2, json.dumps({'error': 'Check the private journal and output path permissions'}) + '\n'
 
     if action in _CONFIG_ACTIONS:
+        registry = _resolve('default_registry')()
         path = _target_path(args)
         with private_io.locked_update(path):
             return _update_config(args, path, registry)
 
     if action == 'test':
-        hub = MetricsHub(args.workspace, registry=registry, start_workers=False)
+        registry = _resolve('default_registry')()
+        hub = _resolve('MetricsHub')(args.workspace, registry=registry, start_workers=False)
         try:
             result = hub.test_sink(args.sink, dry_run=args.dry_run)
         finally:
@@ -378,7 +410,8 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
             resp = _http_get_local(port, endpoint, token)
             if resp is not None and resp[0] == 200:
                 return 0, resp[1].decode('utf-8')
-        hub = MetricsHub(args.workspace, registry=registry, start_workers=False)
+        registry = _resolve('default_registry')()
+        hub = _resolve('MetricsHub')(args.workspace, registry=registry, start_workers=False)
         try:
             _ctype, body = hub.render_pull(args.format)
             return 0, body.decode('utf-8')
@@ -392,7 +425,8 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
             resp = _http_get_local(port, '/metrics/doctor', token)
             if resp is not None and resp[0] == 200:
                 return 0, resp[1].decode('utf-8')
-        hub = MetricsHub(args.workspace, registry=registry, start_workers=False)
+        registry = _resolve('default_registry')()
+        hub = _resolve('MetricsHub')(args.workspace, registry=registry, start_workers=False)
         try:
             live_state = live_state_fn(args.workspace) if live_state_fn else None
             report = hub.doctor_report(live_state=live_state, server_online=False)
@@ -423,6 +457,7 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
             raise ValueError(f'Watch count must be between 1 and {MAX_WATCH_COUNT}')
         lines: list[str] = []
         ready_reached = False
+        registry = None
         for sample_idx in range(1, args.count + 1):
             report = None
             ctrl = _read_control(args.workspace)
@@ -432,7 +467,9 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
                 if resp is not None and resp[0] == 200:
                     report = json.loads(resp[1].decode('utf-8'))
             if report is None:
-                hub = MetricsHub(args.workspace, registry=registry, start_workers=False)
+                if registry is None:
+                    registry = _resolve('default_registry')()
+                hub = _resolve('MetricsHub')(args.workspace, registry=registry, start_workers=False)
                 try:
                     live_state = live_state_fn(args.workspace) if live_state_fn else None
                     report = hub.doctor_report(live_state=live_state, server_online=False)
@@ -478,7 +515,7 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
         try:
             return _run_feedback(args)
         except ValueError as exc:  # messages are authored in feedback/config; redact anyway
-            message = redact_value(exc)[:300]
+            message = _resolve('redact_value')(exc)[:300]
         except OSError:
             message = 'Cannot read or write the feedback file; check the path and its permissions'
         except (KeyError, TypeError):
@@ -490,6 +527,7 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
 
 def _run_improvement(args: argparse.Namespace) -> tuple[int, str]:
     from . import improvement, journal
+    feedback = _resolve('feedback')
 
     now = datetime.now(timezone.utc)
     end = args.end_exclusive or now.strftime('%Y-%m-%dT%H:%M:%S.%fZ')
@@ -507,6 +545,8 @@ def _run_improvement(args: argparse.Namespace) -> tuple[int, str]:
 
 
 def _run_feedback(args: argparse.Namespace) -> tuple[int, str]:
+    feedback = _resolve('feedback')
+    redact_value = _resolve('redact_value')
     action = args.metrics_action
     if action in {'feedback-start', 'feedback-end'}:
         if args.out.exists() or args.out.is_symlink():

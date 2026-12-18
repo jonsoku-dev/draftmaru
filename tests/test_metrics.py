@@ -602,6 +602,7 @@ class MetricsSubsystemTests(unittest.TestCase):
 
         # Offline doctor
         server.shutdown()
+        server.server_close()
         code, raw = run_cli('metrics', 'doctor', '--workspace', str(self.root))
         self.assertEqual(code, 0)
         doc = json.loads(raw)

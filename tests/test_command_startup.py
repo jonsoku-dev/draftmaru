@@ -244,6 +244,57 @@ class CommandStartupTests(unittest.TestCase):
         result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.split(), ['False'] * 5)
 
+    def test_figma_control_help_defers_metrics_package(self):
+        code = (
+            'import contextlib, io, sys, figma_control\n'
+            'for argv in (["--help"], ["setup-status", "--help"]):\n'
+            '    buf = io.StringIO()\n'
+            '    with contextlib.redirect_stdout(buf):\n'
+            '        try:\n'
+            '            figma_control.main(argv)\n'
+            '        except SystemExit as exc:\n'
+            '            assert exc.code == 0\n'
+            '    assert "metrics" in buf.getvalue() or argv[0] == "setup-status"\n'
+            'print("metrics" in sys.modules, "metrics.cli" in sys.modules, '
+            '"urllib.request" in sys.modules, "http.client" in sys.modules)\n'
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 4)
+
+    def test_metrics_cli_destinations_feedback_and_registry_defer_hub_and_network(self):
+        code = (
+            'import contextlib, io, json, sys, tempfile\n'
+            'from pathlib import Path\n'
+            'from metrics import cli, destinations, feedback, registry\n'
+            'on_import = [m in sys.modules for m in ('
+            '"metrics.hub", "metrics.adapters", "metrics.ports", "metrics.types", "metrics.config", '
+            '"metrics.secrets", "urllib.request", "http.client", "platform", "uuid")]\n'
+            'with tempfile.TemporaryDirectory() as tmp:\n'
+            '    ws = Path(tmp) / "ws"\n'
+            '    ws.mkdir(mode=0o700)\n'
+            '    import argparse\n'
+            '    parser = argparse.ArgumentParser()\n'
+            '    cli.register_metrics_subparser(parser.add_subparsers(dest="command", required=True))\n'
+            '    args = parser.parse_args(["metrics", "destination", "list", "--workspace", str(ws)])\n'
+            '    rc, out = cli.run_metrics_cli(args)\n'
+            '    assert rc == 0 and json.loads(out) == {"destinations": []}\n'
+            'after_dest = [m in sys.modules for m in ("metrics.hub", "metrics.adapters", "urllib.request", "http.client")]\n'
+            'print(json.dumps({"on_import": on_import, "after_dest": after_dest}))\n'
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        import json
+        observed = json.loads(result.stdout)
+        self.assertEqual(observed['on_import'], [False] * 10)
+        self.assertEqual(observed['after_dest'], [False] * 4)
+        sys.path.insert(0, str(ROOT / 'tools'))
+        from metrics import cli as metrics_cli, destinations, feedback
+        self.assertIsNotNone(metrics_cli.MetricsHub)
+        self.assertIsNotNone(metrics_cli.default_registry)
+        self.assertIsNotNone(metrics_cli.feedback)
+        self.assertIsNotNone(destinations.SecretResolver)
+        self.assertIsNotNone(feedback._NoRedirect)
+        self.assertIn('unknown', feedback.GAP_REASONS)
+
 
 if __name__ == '__main__':
     unittest.main()
