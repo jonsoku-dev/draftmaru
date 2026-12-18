@@ -1,4 +1,6 @@
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -7,25 +9,38 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 ZERO = '0' * 40
 GH_HELP_TEXT = 'gh auth login 후 다시 푸시'
 # Built at run time so this file itself passes the guard.
 USERS, HOME = '/Users/' + 'realname', '/home/' + 'realname'
-FAKE_GH = f'''#!{sys.executable}
-import os, sys
-args = sys.argv[1:]
-login = os.environ.get('FAKE_GH_LOGIN')
-if not login:
-    sys.exit(1)
-if args[:2] == ['api', 'user']:
-    print(login if args[-1] == '.login' else os.environ.get('FAKE_GH_ID', '7'))
-    sys.exit(0)
-if args[:1] == ['api'] and args[1].startswith('orgs/'):
-    _, org, _, user = args[1].split('/')
-    sys.exit(0 if f'{{org}}:{{user}}' in os.environ.get('FAKE_GH_MEMBERS', '').split(',') else 1)
-sys.exit(1)
+FAKE_GH = '''#!/bin/sh
+set -eu
+[ -n "${FAKE_GH_LOGIN:-}" ] || exit 1
+if [ "${1:-}" = "api" ] && [ "${2:-}" = "user" ] && [ "$#" -eq 2 ]; then
+    if [ -n "${FAKE_GH_USER_JSON:-}" ]; then
+        printf '%s\\n' "$FAKE_GH_USER_JSON"
+    else
+        printf '{"login":"%s","id":%s}\\n' "$FAKE_GH_LOGIN" "${FAKE_GH_ID:-7}"
+    fi
+    exit 0
+fi
+if [ "${1:-}" = "api" ]; then
+    case "${2:-}" in
+        orgs/*/members/*)
+            rest=${2#orgs/}
+            org=${rest%%/members/*}
+            user=${rest#*/members/}
+            case ",${FAKE_GH_MEMBERS:-}," in
+                *",$org:$user,"*) exit 0 ;;
+            esac
+            exit 1
+            ;;
+    esac
+fi
+exit 1
 '''
 
 
@@ -34,6 +49,9 @@ def load_guard():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+_GUARD = load_guard()
 
 
 class PublishGuardTest(unittest.TestCase):
@@ -88,7 +106,9 @@ class PublishGuardTest(unittest.TestCase):
         self.repo = self.tmp / 'repo'
         shutil.copytree(self._template_repo, self.repo)
         self.bin = self.tmp / 'bin'
-        shutil.copytree(self._template_bin, self.bin, symlinks=True)
+        self.bin.mkdir()
+        for entry in self._template_bin.iterdir():
+            (self.bin / entry.name).symlink_to(entry.resolve())
         self.home = self.tmp / 'home'
         self.home.mkdir()
         self.env = {
@@ -111,15 +131,24 @@ class PublishGuardTest(unittest.TestCase):
         self.git('commit', '-q', '-m', path)
         return self.git('rev-parse', 'HEAD')
 
-    def guard(self, *args, stdin='', cwd=None, **env):
+    def guard_cli(self, *args, stdin='', cwd=None, **env):
         cwd = cwd or self.repo
         result = subprocess.run([sys.executable, '-B', str(cwd / 'tools/publish_guard.py'), *args], cwd=cwd, input=stdin,
                                 env={**self.env, **env}, capture_output=True, text=True, check=False)
         return result.returncode, result.stdout + result.stderr
 
-    def push(self, url='git@github.com:origin-owner/figma-flow.git', **env):
+    def guard(self, *args, stdin='', cwd=None, **env):
+        target = Path(cwd or self.repo).resolve()
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.object(_GUARD, 'ROOT', target), patch.dict(os.environ, {**self.env, **env}, clear=True), \
+             redirect_stdout(stdout), redirect_stderr(stderr):
+            code = _GUARD.main(list(args), stdin=io.StringIO(stdin))
+        return code, stdout.getvalue() + stderr.getvalue()
+
+    def push(self, url='git@github.com:origin-owner/figma-flow.git', cli=False, **env):
         head = self.git('rev-parse', 'HEAD')
-        return self.guard('push', 'origin', url, stdin=f'refs/heads/main {head} refs/heads/main {ZERO}\n', **env)
+        runner = self.guard_cli if cli else self.guard
+        return runner('push', 'origin', url, stdin=f'refs/heads/main {head} refs/heads/main {ZERO}\n', **env)
 
     def assertBlocked(self, outcome, text):
         code, output = outcome
@@ -132,8 +161,8 @@ class PublishGuardTest(unittest.TestCase):
         self.assertIn('publish_guard: clean', output)
 
     def test_clean_tree_and_clean_push_pass(self):
-        self.assertClean(self.guard('tree'))
-        self.assertClean(self.push())
+        self.assertClean(self.guard_cli('tree'))
+        self.assertClean(self.push(cli=True))
 
     def test_internal_record_paths_fail(self):
         for path in ('docs/llm-wiki/page.md', 'specs/app/tasks.md', 'docs/next-roadmap/plan.md', '.design-gate/gate.mjs', 'evidence/run.json'):
@@ -228,6 +257,42 @@ class PublishGuardTest(unittest.TestCase):
         self.assertBlocked(self.push(FAKE_GH_LOGIN=''), 'gh auth login 후 다시 푸시')
         (self.bin / 'gh').unlink()
         self.assertBlocked(self.push(), 'gh auth login 후 다시 푸시')
+
+    def test_account_uses_single_gh_api_user_call_and_rejects_malformed_payloads(self):
+        calls = []
+
+        def fake_gh(*args):
+            calls.append(args)
+            return json.dumps({'login': 'origin-owner', 'id': 7})
+
+        with patch.object(_GUARD, 'gh', side_effect=fake_gh):
+            self.assertEqual(_GUARD.account(), ('origin-owner', '7'))
+        self.assertEqual(calls, [('api', 'user')])
+
+        for bad in ('not-json', '[]', '{}', '{"login":"","id":7}', '{"login":"ok","id":true}', '{"login":"ok","id":null}'):
+            with self.subTest(payload=bad):
+                self.assertBlocked(self.push(FAKE_GH_USER_JSON=bad), GH_HELP_TEXT)
+
+    def test_hooks_reminder_short_circuits_when_hooks_enabled_or_no_guarded_repos(self):
+        self.git('config', 'core.hooksPath', '.githooks')
+        calls = []
+        real_git = _GUARD.git
+
+        def spy_git(*args, **kwargs):
+            calls.append(args)
+            return real_git(*args, **kwargs)
+
+        with patch.object(_GUARD, 'ROOT', self.repo.resolve()), patch.dict(os.environ, self.env, clear=True), \
+             patch.object(_GUARD, 'git', side_effect=spy_git):
+            self.assertIsNone(_GUARD.hooks_reminder())
+        self.assertEqual(calls, [('config', 'core.hooksPath')])
+
+        calls.clear()
+        (self.repo / '.github/push-accounts.json').write_text('{}\n')
+        with patch.object(_GUARD, 'ROOT', self.repo.resolve()), patch.dict(os.environ, self.env, clear=True), \
+             patch.object(_GUARD, 'git', side_effect=spy_git):
+            self.assertIsNone(_GUARD.hooks_reminder())
+        self.assertEqual(calls, [])
 
     def test_remote_url_forms(self):
         guard = load_guard()
@@ -347,7 +412,7 @@ class PublishGuardTest(unittest.TestCase):
         shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns('.git'))
         (copy / 'docs/llm-wiki').mkdir(parents=True)
         (copy / 'docs/llm-wiki/page.md').write_text('ok\n')
-        code, output = self.guard('tree', cwd=copy)
+        code, output = self.guard_cli('tree', cwd=copy)
         self.assertEqual(code, 0, output)
         self.assertIn('no Git checkout: scanned the files on disk', output)
         (copy / 'leak.txt').write_text(HOME + '/x\n')
