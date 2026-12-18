@@ -4,8 +4,6 @@ from __future__ import annotations
 import json
 import time
 from typing import Any
-import urllib.error
-import urllib.request
 
 import runtime_limits
 
@@ -27,6 +25,9 @@ def post_json_sink(
     method: str = 'POST',
     default_timeout: float,
 ) -> SendResult:
+    import urllib.error
+    import urllib.request
+
     started = time.monotonic()
     try:
         headers = sink.secret_resolver.resolve_headers(sink.sink_config.get('headers'))

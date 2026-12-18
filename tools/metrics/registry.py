@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import time
 from typing import Any
 
 from .ports import PullAdapter, PushSinkAdapter, SourceAdapter
@@ -12,14 +14,34 @@ from .secrets import redact_value
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / 'library' / 'metrics' / 'schema.json'
 _SAFE_KEY = re.compile(r'^[A-Za-z0-9_.:-]{1,64}$')
+_SCHEMA_CACHE: tuple[tuple[str, int, int, int, int], dict[str, Any]] | None = None
+
+
+def _clone_json(value: Any) -> Any:
+    value_type = type(value)
+    if value_type is dict:
+        return {k: _clone_json(v) for k, v in value.items()}
+    if value_type is list:
+        return [_clone_json(item) for item in value]
+    return value
 
 
 def load_schema(path: Path | None = None) -> dict[str, Any]:
     """Load the canonical metrics SSoT schema from library/metrics/schema.json."""
+    global _SCHEMA_CACHE
     target = Path(path) if path is not None else SCHEMA_PATH
+    st = target.stat()
+    cacheable = max(st.st_mtime_ns, st.st_ctime_ns) < time.time_ns() - 2_000_000_000
+    cache_key = (os.fspath(target), st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    cached = _SCHEMA_CACHE
+    if cacheable and cached is not None and cached[0] == cache_key:
+        return _clone_json(cached[1])
     data = json.loads(target.read_text(encoding='utf-8'))
     if data.get('schema') != 'figma-flow-metrics-schema-v1':
         raise ValueError('Unsupported metrics schema file')
+    if cacheable:
+        _SCHEMA_CACHE = (cache_key, data)
+        return _clone_json(data)
     return data
 
 

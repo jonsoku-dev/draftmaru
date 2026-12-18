@@ -933,7 +933,7 @@ class HostAdapter:
                 'native', '--workspace', str(path), '--figma-access', 'allowed', *([] if apply else ['--read-only'])],
                 stage='native-startup-apply' if apply else 'native-startup-check', timeout=1800)
         with (workspace.locked(path) if apply else nullcontext(workspace.private_dir(path))) as root:
-            from figma_control import FILE_KEY, SCHEMA as CONTROL_SCHEMA
+            from local_endpoint import CONTROL_SCHEMA, FILE_KEY
             file_key = self.file_key if scoped and not apply else None
             if file_key is not None and (not isinstance(file_key, str) or not FILE_KEY.fullmatch(file_key)):
                 raise ExceptionStatus('invalid-native-file-scope')

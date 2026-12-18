@@ -546,8 +546,7 @@ def sign_catalogue(workspace, catalogue):
 
 
 def require_idle_publication(workspace):
-    # figma_control imports this module, so the control schema is read at call time.
-    from figma_control import SCHEMA as CONTROL_SCHEMA
+    CONTROL_SCHEMA = local_endpoint.CONTROL_SCHEMA
     directory = child(workspace, '.control')
     if not directory.exists():
         return
@@ -829,11 +828,11 @@ def load_task_dependency_fixtures(root):
 
 def public_task_metadata(task):
     """Copy the public task fields and explicit dependency edges. Extra edge fields stay out."""
-    from input_effect import _safe_ref
     metadata = {key: task.get(key) for key in ('key', 'title', 'project', 'kind', 'fileKey', 'pageId', 'threadId', 'revision', 'handoff')}
     metadata['has_input_record'] = isinstance(task.get('input_record'), dict)
     summary = task.get('input_summary')
-    if isinstance(summary, list):
+    if isinstance(summary, list) and summary:
+        from input_effect import _safe_ref
         rows = []
         for row in summary:
             ref = row.get('ref') if isinstance(row, dict) else None
@@ -996,6 +995,8 @@ def init(workspace, id_from, chat_port=None):
 
 def _emit_workspace_prepare_metric(workspace, kind, status, key, tasks):
     try:
+        if local_endpoint.read_endpoint(workspace) is None:
+            return
         counts = {}
         for row in tasks or []:
             row_kind = row.get('kind')
@@ -1021,10 +1022,13 @@ def prepare(workspace, key, title, kind, generator_args, project=None, thread_id
     if kind not in OPTIONS:
         raise ValueError('Unknown trusted task kind')
     args, options, pins = arguments(kind, generator_args)
-    import input_effect
-    pinned = input_effect.summarize_input_record(input_record) if input_record is not None else None
-    if pinned is not None and len(pinned['bytes']) > MAX_PINNED_BYTES:
-        raise ValueError('Input record exceeds the admission limit')
+    input_effect = None
+    pinned = None
+    if input_record is not None:
+        import input_effect
+        pinned = input_effect.summarize_input_record(input_record)
+        if len(pinned['bytes']) > MAX_PINNED_BYTES:
+            raise ValueError('Input record exceeds the admission limit')
     if input_root is not None:
         if pinned is None:
             raise ValueError('--input-root requires an input record')
@@ -1428,7 +1432,7 @@ def retire(workspace, tasks):
         directory = child(root, '.control')
         marker = child(root, '.control/uncertainty.json')
         if marker.exists():
-            from figma_control import SCHEMA as CONTROL_SCHEMA
+            CONTROL_SCHEMA = local_endpoint.CONTROL_SCHEMA
             pending = read(marker, private=True, limit=1_000_000)
             if not isinstance(pending, dict) or pending.get('schema') != CONTROL_SCHEMA or not isinstance(pending.get('operations'), dict):
                 raise ValueError('Invalid private uncertainty marker')

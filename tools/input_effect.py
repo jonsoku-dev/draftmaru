@@ -15,9 +15,6 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
 
-import design_directions
-import design_system
-
 MAX_REQUESTED_PATHS = 4096
 MAX_REQUESTED_PATH_LEN = 2048
 
@@ -519,6 +516,7 @@ def _html_asset(path, root, ref, source, kind, asset_map, base_url):
 
 
 def html_channel(path, root, *, required_facts=None, asset_map=None):
+    import design_directions
     root = _root(root)
     raw = path.read_bytes()
     text = raw.decode('utf-8')
@@ -661,6 +659,7 @@ def url_channel(path):
 
 
 def design_channel(path, root, expected_version):
+    import design_system
     data = _load_json(path)
     compiled = design_system.compile_design(data)
     parent = path.parent
