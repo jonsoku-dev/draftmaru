@@ -139,6 +139,21 @@ test('child permissions', async () => {
 """
 
 
+def _has_forbidden_links(root):
+    stack = [os.fspath(root)]
+    while stack:
+        current = stack.pop()
+        with os.scandir(current) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    return True
+                if entry.is_dir(follow_symlinks=False):
+                    stack.append(entry.path)
+                elif entry.is_file(follow_symlinks=False) and entry.stat(follow_symlinks=False).st_nlink != 1:
+                    return True
+    return False
+
+
 def run_tests(project, files, receipt_dir, *, timeout=60):
     """Create immutable per-file receipts; TestRunError.results retains partial evidence.
 
@@ -148,9 +163,8 @@ def run_tests(project, files, receipt_dir, *, timeout=60):
     project, receipt_dir = Path(project).resolve(), Path(receipt_dir).absolute()
     if not files or len(files) != len(set(files)):
         raise ValueError('Select nonempty unique concrete test files')
-    for path in project.rglob('*'):
-        if path.is_symlink() or (path.is_file() and path.stat().st_nlink != 1):
-            raise ValueError('Project symlinks and hardlinks are not permitted during execution')
+    if _has_forbidden_links(project):
+        raise ValueError('Project symlinks and hardlinks are not permitted during execution')
     targets = {file: safe_file(project, file) for file in files}
     snapshots = {file: _digest(target) for file, target in targets.items()}
     executables = {}

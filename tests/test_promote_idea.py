@@ -1,7 +1,9 @@
+import atexit
 import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -15,8 +17,55 @@ for directory in (ROOT / 'tools', ROOT / 'tests'):
         sys.path.insert(0, str(directory))
 from direction_fixture import selected_direction
 import promote_idea
+import safe_node_tests
 
 PROMOTE = ROOT / 'tools/promote_idea.py'
+
+_FAKE_CODEX_SCRIPT = """import json, os, pathlib, shutil, sys
+prompt = sys.stdin.read()
+pathlib.Path('invocation.json').write_text(json.dumps({'argv': sys.argv[1:], 'prompt': prompt}))
+if os.environ.get('FAKE_FAIL'):
+    sys.exit(7)
+fixture = os.environ.get('PROMOTION_REPAIR_FIXTURE', os.environ['PROMOTION_FIXTURE']) if 'Repair the existing' in prompt else os.environ['PROMOTION_FIXTURE']
+shutil.copytree(fixture, pathlib.Path.cwd(), dirs_exist_ok=True)
+if os.environ.get('REPLACE_LOGS'):
+    shutil.rmtree('logs')
+    os.symlink(os.environ['REPLACE_LOGS'], 'logs')
+print('Generated fixture, controlled fake Codex; not a real model run.')
+"""
+_SHARED_FAKE_BIN = None
+
+
+def _shared_fake_bin():
+    global _SHARED_FAKE_BIN
+    if _SHARED_FAKE_BIN is not None and _SHARED_FAKE_BIN.is_dir():
+        return _SHARED_FAKE_BIN
+    temp = tempfile.TemporaryDirectory(prefix='promote-fake-bin-')
+    atexit.register(temp.cleanup)
+    bin_dir = Path(temp.name)
+    real_codex = str(Path(shutil.which('codex')).resolve())
+    fake = bin_dir / 'codex'
+    if os.name == 'posix':
+        runner = bin_dir / '_fake_codex.py'
+        runner.write_text(_FAKE_CODEX_SCRIPT, encoding='utf-8')
+        fake.write_text(
+            '#!/bin/sh\n'
+            f'if [ "$1" = sandbox ]; then exec {shlex.quote(real_codex)} "$@"; fi\n'
+            f'exec {shlex.quote(sys.executable)} -B {shlex.quote(str(runner))} "$@"\n',
+            encoding='utf-8',
+        )
+    else:
+        fake.write_text(
+            '#!' + sys.executable + '\n'
+            + 'import os, sys\n'
+            + 'REAL_CODEX=' + repr(real_codex) + '\n'
+            + "if sys.argv[1:2] == ['sandbox']: os.execv(REAL_CODEX, [REAL_CODEX, *sys.argv[1:]])\n"
+            + _FAKE_CODEX_SCRIPT,
+            encoding='utf-8',
+        )
+    fake.chmod(0o755)
+    _SHARED_FAKE_BIN = bin_dir
+    return bin_dir
 
 
 class PromoteTests(unittest.TestCase):
@@ -62,21 +111,7 @@ class PromoteTests(unittest.TestCase):
         for key in ('AC-001', 'TEST-001'):
             bindings['evidence'][key].append('tests/count.test.cjs')
         (self.fixture / 'bindings.json').write_text(json.dumps(bindings))
-        self.bin = self.root / 'bin'
-        self.bin.mkdir()
-        fake = self.bin / 'codex'
-        fake.write_text('#!' + sys.executable + '\nREAL_CODEX=' + repr(str(Path(shutil.which('codex')).resolve())) + '\n' + """import json,os,pathlib,shutil,sys
-if sys.argv[1:2] == ['sandbox']: os.execv(REAL_CODEX,[REAL_CODEX,*sys.argv[1:]])
-prompt=sys.stdin.read()
-pathlib.Path('invocation.json').write_text(json.dumps({'argv':sys.argv[1:],'prompt':prompt}))
-if os.environ.get('FAKE_FAIL'): sys.exit(7)
-fixture=os.environ.get('PROMOTION_REPAIR_FIXTURE',os.environ['PROMOTION_FIXTURE']) if 'Repair the existing' in prompt else os.environ['PROMOTION_FIXTURE']
-shutil.copytree(fixture, pathlib.Path.cwd(), dirs_exist_ok=True)
-if os.environ.get('REPLACE_LOGS'):
- shutil.rmtree('logs');os.symlink(os.environ['REPLACE_LOGS'],'logs')
-print('Generated fixture, controlled fake Codex; not a real model run.')
-""")
-        fake.chmod(0o755)
+        self.bin = _shared_fake_bin()
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ.get('PATH', ''),
                         PROMOTION_FIXTURE=str(self.fixture), PYTHONDONTWRITEBYTECODE='1')
         self.out = self.root / 'project'
@@ -502,6 +537,55 @@ print('Generated fixture, controlled fake Codex; not a real model run.')
         (self.fixture / 'bindings.json').write_text(json.dumps(data))
         result = self.run_promote(out=self.root / 'external')
         self.assertIn('escapes the project', result.stderr)
+
+    def test_parse_rejects_non_finite_json_constants(self):
+        for payload in (b'{"n": NaN}', b'{"n": Infinity}', b'{"n": -Infinity}'):
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError):
+                    promote_idea.parse(payload)
+        self.assertEqual(promote_idea.parse(b'{"ok": [1, 2.5, true, null]}'), {'ok': [1, 2.5, True, None]})
+
+    def test_forbidden_link_scanners_catch_nested_symlinks_and_hardlinks(self):
+        outside = self.root / 'outside-target.txt'
+        outside.write_text('keep', encoding='utf-8')
+        tree = self.root / 'clean-tree'
+        (tree / 'a/b').mkdir(parents=True)
+        (tree / 'a/b/file.txt').write_text('ok', encoding='utf-8')
+        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
+            self.assertFalse(scanner(tree))
+        broken_link = tree / 'a/b/broken'
+        broken_link.symlink_to(self.root / 'nonexistent')
+        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
+            self.assertTrue(scanner(tree))
+        broken_link.unlink()
+        dir_link = tree / 'a/dirlink'
+        dir_link.symlink_to(self.root)
+        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
+            self.assertTrue(scanner(tree))
+        dir_link.unlink()
+        hardlink = tree / 'a/b/hard.txt'
+        os.link(outside, hardlink)
+        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
+            self.assertTrue(scanner(tree))
+        hardlink.unlink()
+        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
+            self.assertFalse(scanner(tree))
+
+    def test_validate_generated_rejects_missing_depends_on_path_and_wrong_checked_by_binding(self):
+        req = promote_idea.prepare(self.catalog, 'Counter', self.draft, self.brief, self.out, intent='technical')
+        shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
+        self.assertEqual(promote_idea.validate_generated(self.out, req), ['tests/count.test.cjs'])
+        graph = json.loads((self.out / 'graph.json').read_text())
+        no_dep = dict(graph, edges=[e for e in graph['edges'] if not (e['from'] == 'CODE-001' and e['type'] == 'depends-on')])
+        (self.out / 'graph.json').write_text(json.dumps(no_dep))
+        with self.assertRaisesRegex(promote_idea.RecoverableError, 'dependency path'):
+            promote_idea.validate_generated(self.out, req)
+        (self.out / 'graph.json').write_text(json.dumps(graph))
+        bindings = json.loads((self.out / 'bindings.json').read_text())
+        bindings['evidence']['AC-001'] = [self.receipt]
+        (self.out / 'bindings.json').write_text(json.dumps(bindings))
+        with self.assertRaisesRegex(promote_idea.RecoverableError, 'checked-by links'):
+            promote_idea.validate_generated(self.out, req)
 
 
 if __name__ == '__main__':
