@@ -13,13 +13,10 @@ else:
 import json
 from collections import deque
 from pathlib import Path
-import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/draftmaru/scripts"))
 import ssot
-import safe_node_tests
-import audit_project
 
 
 def sha(path):
@@ -57,10 +54,12 @@ def main(argv=None):
         manifest_sha, manifest_bytes = ssot.read_local(manifest_path, capture=True)
         baseline = decode_json(manifest_bytes)
         ssot.validate_manifest(baseline)
-        check = subprocess.run([sys.executable, str(Path(ssot.__file__)), "check", str(manifest_path)], capture_output=True, text=True)
-        if check.returncode not in (0, 2):
-            raise ValueError("SSOT check failed: " + check.stderr.strip())
-        report = decode_json(check.stdout)
+        try:
+            report, check_code = ssot.check_manifest(manifest_path)
+        except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
+            raise ValueError("SSOT check failed: " + str(exc)) from exc
+        if check_code not in (0, 2):
+            raise ValueError("SSOT check failed")
         if report["unavailable_authorities"] or report["changed_review_pins"]:
             raise ValueError("Required authority or review proof unavailable or changed")
         for node in report["nodes"].values():
@@ -71,6 +70,10 @@ def main(argv=None):
         graph = decode_json(graph_bytes)
         if sha(manifest_path) != manifest_sha or graph_sha != report['inputs']['graph']['sha256']:
             raise ValueError("Manifest or graph drifted during SSOT check")
+        if __package__:
+            from . import audit_project
+        else:
+            import audit_project
         audit = audit_project.audit_project(root, graph_path,
                     manifest_path.parent / baseline['inputs']['bindings']['path'],
                     manifest_path.parent / baseline['inputs']['brief']['path'], args.spec, project_only=False, review=args.review)
@@ -118,8 +121,11 @@ def main(argv=None):
                 raise ValueError("Declared inputs drifted during planning")
         if any(sha(root / name) != digest for name, digest in audit['inputs'].items()):
             raise ValueError('Audit inputs drifted during planning')
-        recheck = subprocess.run([sys.executable, str(Path(ssot.__file__)), "check", str(manifest_path)], capture_output=True, text=True)
-        if recheck.returncode not in (0, 2) or decode_json(recheck.stdout) != report or sha(mapping_path) != mapping_sha or sha(manifest_path) != manifest_sha:
+        try:
+            recheck_report, recheck_code = ssot.check_manifest(manifest_path)
+        except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
+            raise ValueError("Inputs drifted during planning") from exc
+        if recheck_code not in (0, 2) or recheck_report != report or sha(mapping_path) != mapping_sha or sha(manifest_path) != manifest_sha:
             raise ValueError("Inputs drifted during planning")
         out.mkdir(parents=False, exist_ok=False)
         created = True
@@ -222,12 +228,19 @@ def main(argv=None):
         if before[str(manifest_path)] != manifest_sha or before[str(mapping_path)] != mapping_sha or before[str(graph_path)] != report['inputs']['graph']['sha256']:
             raise ValueError("Manifest, mapping or graph drifted during planning")
         def current_check():
-            result = subprocess.run([sys.executable, str(Path(ssot.__file__)), "check", str(manifest_path)], capture_output=True, text=True)
-            if result.returncode not in (0, 2):
+            try:
+                result, code = ssot.check_manifest(manifest_path)
+            except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
+                raise ValueError("SSOT check failed during execution") from exc
+            if code not in (0, 2):
                 raise ValueError("SSOT check failed during execution")
-            return decode_json(result.stdout)
+            return result
         if current_check() != report:
             raise ValueError("Inputs drifted during planning")
+        if __package__:
+            from . import safe_node_tests
+        else:
+            import safe_node_tests
         run_result = {"tests": [], "sandbox": {}}
         execution_error = None
         try:

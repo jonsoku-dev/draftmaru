@@ -35,7 +35,7 @@ class AffectedTests(unittest.TestCase):
         (self.root / name).write_text(json.dumps(data))
 
     def run_cli(self, out, *flags):
-        return subprocess.run([sys.executable, str(PLUGIN / 'tools/affected_tests.py'), str(self.root / 'manifest.json'), '--project', str(self.root), '--mapping', str(self.root / 'mapping.json'), '--out', str(self.root / out), *flags], capture_output=True, text=True)
+        return subprocess.run([sys.executable, '-B', str(PLUGIN / 'tools/affected_tests.py'), str(self.root / 'manifest.json'), '--project', str(self.root), '--mapping', str(self.root / 'mapping.json'), '--out', str(self.root / out), *flags], capture_output=True, text=True)
 
     def test_selective_execution_and_exclusion(self):
         (self.root / 'a.txt').write_text('changed')

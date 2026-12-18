@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Check a project's existing SSOT manifest without running project code."""
 import argparse
-import contextlib
-import io
 import json
 import os
 import sys
@@ -240,12 +238,10 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
     reject_output_references(out, manifest_path, manifest, data, bindings, inputs["graph"], inputs["bindings"],
                              own_manifest=own_output, previous_graph=previous_graph)
     errors, warnings = graph.validate_graph(data, strict_local=True)
-    stdout, stderr = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-        ssot_exit = ssot.main(["check", str(manifest_path)])
-    if ssot_exit == 1:
-        raise ValueError(stderr.getvalue().strip() or "SSOT check failed.")
-    check = decode_json(stdout.getvalue())
+    try:
+        check, ssot_exit = ssot.check_manifest(manifest_path)
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
+        raise ValueError(str(exc) or "SSOT check failed.") from exc
     if (check.get("change_explanation", {}).get("baseline_manifest_sha256") != manifest["manifest_sha256"]
             or ssot.read_local(manifest_path)[0] != manifest_bytes_hash
             or check["inputs"]["graph"]["sha256"] != graph_hash
@@ -346,7 +342,7 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
         graph._write_exclusive(out / 'design-review.json', json.dumps(creative_result, ensure_ascii=False, indent=2) + '\n')
         if not creative_result['passed']:
             summary.update(status='design-review-blocked', acceptance_claim='blocked-by-design-review')
-    graph._write_exclusive(out / "check.json", stdout.getvalue())
+    graph._write_exclusive(out / "check.json", json.dumps(check, ensure_ascii=True, sort_keys=True, indent=2) + "\n")
     if diff is not None:
         graph._write_exclusive(out / "graph-diff.json", json.dumps(diff, ensure_ascii=False, indent=2) + "\n")
     try:

@@ -356,6 +356,34 @@ def changed_review_pins(manifest, base):
             if reference(ref["path"], base, base) != ref]
 
 
+def check_manifest(manifest_path):
+    """Re-read inputs for a saved manifest and return (report, exit_code)."""
+    previous = read_json(manifest_path)
+    validate_manifest(previous)
+    base = Path(manifest_path).absolute().parent
+    inputs = {key: base / ref["path"] for key, ref in previous["inputs"].items()}
+    scope = previous.get("scope", "full")
+    if scope not in ("full", "local-only"):
+        raise ValueError("Invalid scope in manifest.")
+    current = compare(build(inputs["brief"], inputs["graph"], inputs["bindings"], base, scope), previous)
+    if scope == "local-only":
+        current["scope"] = scope
+    target, affected = review_target(current, previous)
+    current["change_explanation"] = change_explanation(current, previous)
+    current["review_target_sha256"] = target
+    current["review_affected_ids"] = affected
+    current["review_requirements"] = "Human judgment of all affected IDs, including removals, remains necessary; remote state is unchecked."
+    unavailable = [key for key, ref in current["authorities"].items()
+                   if ref["availability"] != "local-hashed" and not
+                   (scope == "local-only" and key == "visual" and ref["availability"] == "remote-unchecked")]
+    if scope == "local-only":
+        current["scope_limitation"] = "Local content freshness only; visual authority and remote state are not verified."
+    current["unavailable_authorities"] = unavailable
+    current["changed_review_pins"] = changed_review_pins(previous, base)
+    exit_code = 2 if unavailable or current["changed_review_pins"] or current["removed_nodes"] or current["changed_inputs"] or any(node["freshness"] != "content-current" for node in current["nodes"].values()) else 0
+    return current, exit_code
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -400,30 +428,9 @@ def main(argv=None):
             graph._write_exclusive(Path(args.out), json.dumps(current, ensure_ascii=True, sort_keys=True, indent=2) + "\n")
             print(json.dumps({"manifest": str(args.out), "revision": current["revision"], "manifest_sha256": current["manifest_sha256"]}))
             return 0
-        previous = read_json(args.manifest)
-        validate_manifest(previous)
-        base = Path(args.manifest).absolute().parent
-        inputs = {key: base / ref["path"] for key, ref in previous["inputs"].items()}
-        scope = previous.get("scope", "full")
-        if scope not in ("full", "local-only"):
-            raise ValueError("Invalid scope in manifest.")
-        current = compare(build(inputs["brief"], inputs["graph"], inputs["bindings"], base, scope), previous)
-        if scope == "local-only":
-            current["scope"] = scope
-        target, affected = review_target(current, previous)
-        current["change_explanation"] = change_explanation(current, previous)
-        current["review_target_sha256"] = target
-        current["review_affected_ids"] = affected
-        current["review_requirements"] = "Human judgment of all affected IDs, including removals, remains necessary; remote state is unchecked."
-        unavailable = [key for key, ref in current["authorities"].items()
-                       if ref["availability"] != "local-hashed" and not
-                       (scope == "local-only" and key == "visual" and ref["availability"] == "remote-unchecked")]
-        if scope == "local-only":
-            current["scope_limitation"] = "Local content freshness only; visual authority and remote state are not verified."
-        current["unavailable_authorities"] = unavailable
-        current["changed_review_pins"] = changed_review_pins(previous, base)
+        current, exit_code = check_manifest(args.manifest)
         print(json.dumps(current, ensure_ascii=True, sort_keys=True, indent=2))
-        return 2 if unavailable or current["changed_review_pins"] or current["removed_nodes"] or current["changed_inputs"] or any(node["freshness"] != "content-current" for node in current["nodes"].values()) else 0
+        return exit_code
     except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
