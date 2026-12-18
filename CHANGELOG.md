@@ -4,6 +4,15 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.19로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.20 · 2026-12-18
+
+공개 전 유출 검사(`tools/publish_guard.py`)의 `scan()`과 `scan_commits()`에서 프리픽스 트라이 바이트 마크 정규식, UTF-8 디코딩 전 바이트 수준 토큰·홈 경로 사전 검증, U+0130(`İ`)·U+212A(`K`) 국소 윈도우 대소문자 검사, 그리고 동일 블롭 콘텐츠 스캔 캐시를 도입해 트리 및 커밋 범위 유출 검사 속도를 1.46~1.70배 높였습니다. 검사 규칙, 탐지 출력, 예외 허용 예산, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 공개 전 유출 검사(`tools/publish_guard.py`, `tests/test_publish_guard_prefilter_property.py`, `tests/test_publish_guard.py`): `_mark_regex()`를 공통 접두사 트라이 바이트 정규식(`_trie_bytes_regex`, `Users\` 앵커)으로 전환하고 ASCII 비공개 용어의 U+0130(`b'\xc4\xb0'`, 끝 글자 `'i'` 용어 존재 시)·U+212A(`b'\xe2\x84\xaa'`, `'k'` 포함 용어 존재 시) 마크를 통합해 별도 전체 패스와 34개 바이너리·비ASCII 파일(13.34MB) 전체 UTF-8 디코딩을 국소 병합 윈도우 검사(`_scan_utf8_case_windows`)로 대체했습니다. UTF-8 디코딩·줄 분할 전에 `_token_bytes_regex()`와 `_UNIX_HOME_BYTES_RE`/`_WIN_HOME_BYTES_RE`로 거짓 양성(예: `sk-` 84파일/5.57MB)을 걸러내고, 리스트 입력 `scan()`과 `scan_commits()`에서 `_prepare_scan()` 및 `id(data)` 기반 콘텐츠 스캔 캐시를 공유해 중복 블롭 재스캔을 제거했습니다(유니코드 케이스 폴딩 윈도우·비ASCII 홈 경로·공유 블롭 허용 예산 격리·제너레이터 입력 회귀 테스트 2건 추가). 동일 기기 기준 `publish_guard.py tree`(5회, 출력 해시 `89c262c59a65` 일치)가 876.5ms(중앙값 885.9ms)에서 599.3ms(중앙값 608.6ms)로(1.46배, -31.3%), `publish_guard.py commits HEAD`(117커밋 3회, 출력 해시 `0b4aa1b4a6b6` 일치)가 1,897.9ms(중앙값 1,910.1ms)에서 1,162.8ms(중앙값 1,170.7ms)로(1.63배, -38.7%), 인프로세스 `scan()`이 678.1ms에서 400.8ms로(1.69배), `scan_commits()`가 1,756.8ms에서 1,053.3ms로(1.67배) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.19 · 2026-12-18
 
 시안 준비·검증(`tools/figma_draft.py`), 실시간 페이지 추적(`tools/figma_follow.py`), 작업 근거 요약(`tools/design_evidence.py`), 디자인-코드 추적 인계(`tools/traceable_handoff.py`)에서 실행 경로에 필요하지 않은 무거운 모듈의 최상위 즉시 로딩(`figma_control` 415파일 해싱·`http.server`·`design_directions`·`design_quality`·`plugin_panel`·`graph_design_system` 등)을 PEP 562 `__getattr__` 기반 지연 로딩과 `local_endpoint` 단일 원천 계약 직접 참조로 전환해 CLI 시작·상태 조회·모듈 임포트 속도를 2.0~4.2배 높였습니다. 검증 규칙, 공개 심볼·모킹 호환성, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
