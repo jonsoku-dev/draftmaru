@@ -4,6 +4,15 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.14로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.15 · 2026-12-18
+
+웹 캐러셀 캡처(`tools/web_carousel_capture.mjs`)에서 마지막 자동 재생 전환(`(count - 1) -> 0`) 직후 이미 첫 카드의 새 타이머 구간에 진입한 상태에서도 무조건 한 바퀴를 더 대기하던 중복 `waitCycle()`을 제거하고, 스크린샷 지연에 밀리던 `boundaryTime` 기준 시각을 전환 관측 시점으로 바로잡아 실제 캐러셀 캡처와 인터랙션 테스트 시간을 단축했습니다. 자동 재생 주기 검증, 수동 스와이프 검증, 출력 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 웹 캐러셀 캡처(`tools/web_carousel_capture.mjs`, `tests/test_web_carousel_capture.cjs`, `tests/test_interactive_capture_release.py`): 자동 재생 루프에서 전환 관측 시점(`pollAt`)으로 `boundaryTime`과 `elapsedMs`를 기록해 `Page.captureScreenshot` 지연이 측정 간격에 섞이지 않도록 정리하고, 마지막 카드(`count - 1`) 최종 관측 시각(`lastOnLastCardAt`)을 보수적 시작 기준으로 저장해 `(count - 1) -> 0` 전환 직후 첫 카드에 안정적으로 정착해 있으며 충분한 제스처 여유(`FRESH_START_GESTURE_BUDGET_MS = 1800ms`)가 남아 있을 때(`hasFreshStartWindow()`) 중복 `waitCycle()` 없이 바로 수동 스와이프 검증을 시작하도록 개선했습니다(여유 부족·다른 카드 시작·오프셋 이탈 시 기존 `waitCycle()`로 폴백). CLI 진입점을 직접 실행 시에만 수행하도록 분리해 `hasFreshStartWindow()` 경계 사례 단위 테스트(`tests/test_web_carousel_capture.cjs`, 2건)를 추가하고, `tests/test_interactive_capture_release.py`의 캐러셀 테스트가 6개 전환(`autoplay` 2건 + `swipe-left`/`swipe-right` 4건) 전체를 검증하도록 강화했습니다. 동일 기기(3회) 기준 `test_carousel_autoplay_and_real_gesture_are_recorded`가 20.921초(중앙값 21.015초)에서 13.012초(중앙값 13.024초)로(1.61배, -7.99초), `tests/test_interactive_capture_release.py` 전체가 27.285초(중앙값 27.498초)에서 19.386초(중앙값 19.463초)로(1.41배, -8.04초) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.14 · 2026-12-18
 
 유지보수 계약 검사(`tools/maintenance.py`)와 SSoT 정적 스캐너(`tools/ssot_scan.py`)에서 173개 전체 AST 보관으로 인한 GC 부담, 17개 파일 전체 `ast.walk` 순회, JavaScript 전체 토큰 배열 생성, Python 문자열·어휘·미러 JSON 중복 파싱을 제거해 `maintenance.py check`·`ssot_scan.py check` 및 관련 테스트 실행 속도를 높였습니다. 검증 규칙, 탐지 결과, 공개 API, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
