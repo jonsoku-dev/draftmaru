@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Serve one explicitly selected catalog draft with a single local build."""
 import argparse
-import contextlib
-import io
 import hashlib
 import hmac
 import json
@@ -229,8 +227,10 @@ def verify_reviewed(out, manifest_path, idea, catalog_hash, graph_hash, brief_ha
     errors, _ = check_project.graph.validate_graph(graph, strict_local=True)
     if errors:
         raise ValueError('Reviewed graph fails strict local validation')
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        result = check_project.ssot.main(['check', str(manifest_path)])
+    try:
+        _, result = check_project.ssot.check_manifest(manifest_path)
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
+        raise ValueError('Reviewed project is stale or unavailable') from exc
     if result != 0:
         raise ValueError('Reviewed project is stale or unavailable')
     return app_pins

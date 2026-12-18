@@ -160,6 +160,19 @@ class CommandStartupTests(unittest.TestCase):
         self.assertEqual(observed['first'], [False] * 7)
         self.assertEqual(observed['second'], [False] * 6)
 
+    def test_affected_tests_defers_audit_sandbox_and_subprocess_modules(self):
+        code = (
+            'import sys, affected_tests; '
+            "print("
+            "'safe_node_tests' in sys.modules, "
+            "'audit_project' in sys.modules, "
+            "'audit_dependencies' in sys.modules, "
+            "'audit_brief' in sys.modules, "
+            "'subprocess' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 5)
+
 
 if __name__ == '__main__':
     unittest.main()

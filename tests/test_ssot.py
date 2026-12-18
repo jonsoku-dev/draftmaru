@@ -496,6 +496,25 @@ class SsotTests(unittest.TestCase):
         (self.root / "brief.md").unlink()
         self.assertEqual(self.cli(*args)[0], 1)
 
+    def test_check_manifest_matches_cli_for_current_stale_and_invalid(self):
+        self.snapshot()
+        cli_code, cli_report, _ = self.cli("check", self.root / "state.json")
+        direct_report, direct_code = ssot.check_manifest(self.root / "state.json")
+        self.assertEqual((direct_code, direct_report), (cli_code, cli_report))
+        self.assertEqual(direct_code, 0)
+
+        (self.root / "proof.txt").write_text("changed proof", encoding="utf-8")
+        cli_code, cli_report, _ = self.cli("check", self.root / "state.json")
+        direct_report, direct_code = ssot.check_manifest(self.root / "state.json")
+        self.assertEqual((direct_code, direct_report), (cli_code, cli_report))
+        self.assertEqual(direct_code, 2)
+
+        tampered = json.loads((self.root / "state.json").read_text(encoding="utf-8"))
+        tampered["revision"] = 99
+        self.write("state.json", tampered)
+        with self.assertRaises(ValueError):
+            ssot.check_manifest(self.root / "state.json")
+
 
 if __name__ == "__main__":
     unittest.main()
