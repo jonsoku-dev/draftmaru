@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.22로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.23 · 2026-12-18
+
+패널 거버넌스 검증(`tools/graph_governance.py`)과 영향 그래프 경로 매칭(`tools/graph_impact.py`)에서 반복 글롭 매칭의 호출별 `@lru_cache` 클로저 생성을 모듈 캐시 컴파일 정규식(`_compile_glob`)으로 교체하고, `snapshot()`의 리터럴·글롭 경로 분리 및 `os.lstat`·`O_NOFOLLOW`·`hashlib.file_digest()` 단일 열기 해싱, `verify()`·`contract_proof()`·`quality_proof()`의 독립 읽기 전용 단계·스위트·린터 병렬 실행을 도입해 전체 거버넌스 검증(`verify --base HEAD`) 속도를 1.75배, 스냅샷 해싱 속도를 2.35~2.59배 높였습니다. 검증 규칙, 보고서 스키마·단계 순서, 신선도 검사, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 영향 그래프 경로 매칭(`tools/graph_impact.py`, `tests/test_graph_impact_migration.py`): `matches_path()`가 글롭 패턴 호출마다 새 `@lru_cache` 재귀 클로저를 생성하던 경로를 `@lru_cache(maxsize=512)` 기반 `_compile_glob()`·`_segment_regex()`로 교체해 `/` 경계를 넘는 오매칭 없이 C 정규식 단일 패스로 판정하도록 정리했습니다(경계 패턴 17종 × 경로 28종 전수 기준 재귀 구현 동등성 회귀 테스트 1건 추가).
+  - 패널 거버넌스 검증(`tools/graph_governance.py`, `tests/test_graph_governance.py`): `snapshot()`이 노드 경로 패턴을 리터럴 집합 교집합(`paths & literals`)과 컴파일된 글롭으로 분리하고 `os.lstat()`·`os.open(..., O_NOFOLLOW)`·`os.fstat()`·`hashlib.file_digest()`로 심볼릭 링크·정규 파일·실행 비트를 원자적으로 해싱하도록 개선했습니다. `contract_proof()`(다중 Node 계약 스위트), `quality_proof()`(4종 린터, 작업별 격리 `TMPDIR`), `verify()`(독립 읽기 전용 단계 `structure+usage`·`generation`·`contract`·`quality`·`documentation`)를 `ThreadPoolExecutor`로 병렬 실행하되 결과 딕셔너리·`stages` 삽입 순서와 오류 포착·`freshness` 재검증을 기존과 동일하게 유지했습니다(비동기 완료 순서 무관 스위트 순서 보존·`snapshot()` 결정적 해시 회귀 테스트 2건 추가). 동일 기기 측정(3~5회) 기준 `graph_governance.py verify --base HEAD --json`이 2,998.1ms(중앙값 3,204.2ms)에서 1,767.8ms(중앙값 1,831.3ms)로(1.75배, -42.8%), 인프로세스 `verify()`가 2,906.3ms(중앙값 2,918.0ms)에서 1,577.3ms(중앙값 1,651.0ms)로(1.77~1.84배), `snapshot()`이 90.9ms(중앙값 94.5ms)에서 35.1ms(중앙값 40.2ms)로(2.35~2.59배, -57.4%), `matches_path()`(1,853경로 × 56패턴)가 47.3ms(중앙값 47.6ms)에서 23.7ms(중앙값 24.1ms)로(1.97배), `contract_proof()`가 1,339.5ms에서 1,071.6ms로(1.25배), `quality_proof()`가 679.3ms에서 566.4ms로(1.20배) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.22 · 2026-12-18
 
 공개 전 유출 검사(`tools/publish_guard.py`)에서 푸시 계정 조회(`account()`)의 중복 `gh api user` 호출 2회를 단일 JSON 호출로 통합하고, `test_env.py`가 매 실행마다 부르는 `hooks_reminder()`의 훅 활성·비보호 저장소 조기 반환, `commits` 범위 조회 단일 `git log` 병합(`load_range_commit_info()`), `push` 경로의 계정 우선 확인과 `O(1)` 커밋 중복 제거를 적용해 실제 푸시 계정 확인을 2.1배, 훅 경고를 2.8배, 관련 테스트 스위트(`tests/test_publish_guard.py`, `tests/test_invariants_release_guard.py`)를 1.23~1.39배 단축했습니다. 검사 규칙, 탐지 출력, 차단 메시지, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
