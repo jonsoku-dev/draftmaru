@@ -96,33 +96,50 @@ def _covers(layer, px, py):
     return x <= px <= x + w and y <= py <= y + h
 
 
+_SHA256_RE = re.compile(r'[0-9a-fA-F]{64}')
+_UNSUPPORTED_TRANSFORM_KEYS = ('transform', 'imageTransform', 'gradientTransform', 'crop', 'cropTransform', 'objectPosition', 'filters')
+
+
 class _PixelContrast:
     """Conservative authored-raster compositor; never treats a screenshot receipt as proof."""
 
-    def __init__(self, layout_dir, assets, colors, state):
+    def __init__(self, layout_dir, assets, colors, state, *, asset_cache=None, layer_boxes=None, pillow=None):
         self.dir = Path(layout_dir).resolve() if layout_dir else None
         self.assets, self.colors, self.state = assets, colors, state
-        self.cache = {}
-        self.pillow = None
-        if self.dir:
+        self.cache = {} if asset_cache is None else asset_cache
+        self._color_cache = {}
+        self._region_colors_cache = {}
+        self._layer_boxes = {} if layer_boxes is None else layer_boxes
+        self.pillow = pillow
+        if self.dir and self.pillow is None:
             try:
                 from PIL import Image, ImageDraw, ImageChops
                 self.pillow = (Image, ImageDraw, ImageChops)
             except ImportError:
                 pass
 
+    def _layer_box(self, layer):
+        key = id(layer)
+        box = self._layer_boxes.get(key)
+        if box is None:
+            box = _box(layer)
+            self._layer_boxes[key] = box
+        return box
+
     def _asset(self, name):
         record = self.assets.get(name)
-        if not isinstance(record, dict) or record.get('reference') or not isinstance(record.get('path'), str) or not re.fullmatch('[0-9a-fA-F]{64}', str(record.get('sha256', ''))):
+        if not isinstance(record, dict) or record.get('reference') or not isinstance(record.get('path'), str) or not _SHA256_RE.fullmatch(str(record.get('sha256', ''))):
             raise ValueError('Missing pinned non-reference raster asset: ' + str(name))
         path = self.dir / record['path']
         if path.is_symlink() or not path.resolve().is_relative_to(self.dir) or not path.is_file() or path.stat().st_size > runtime_limits.EVIDENCE['maxFileBytes']:
             raise ValueError('Raster asset must be a bounded owned regular file: ' + str(name))
         raw = path.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != record['sha256'].lower():
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != record['sha256'].lower():
             raise ValueError('Raster asset SHA-256 mismatch: ' + str(name))
-        if name in self.cache:
-            return self.cache[name]
+        cache_key = (name, digest)
+        if cache_key in self.cache:
+            return self.cache[cache_key]
         Image = self.pillow[0]
         with Image.open(io.BytesIO(raw)) as source:
             if source.width * source.height > runtime_limits.EVIDENCE['maxQualityImagePixels'] or getattr(source, 'n_frames', 1) != 1:
@@ -130,16 +147,36 @@ class _PixelContrast:
             if source.mode not in ('RGB', 'RGBA', 'L', 'LA', 'P') or source.info.get('icc_profile') or source.info.get('gamma', .45455) != .45455 or source.getexif().get(274, 1) != 1:
                 raise ValueError('Unsupported raster color profile, mode or orientation: ' + str(name))
             image = source.convert('RGBA')
-        self.cache[name] = image
+        self.cache[cache_key] = image
         return image
 
     def _color(self, role):
-        return tuple(round(channel * 255) for channel in _rgb(self.colors[role]))
+        cached = self._color_cache.get(role)
+        if cached is None:
+            cached = tuple(round(channel * 255) for channel in _rgb(self.colors[role]))
+            self._color_cache[role] = cached
+        return cached
+
+    def _validate_layer(self, layer):
+        x, y, width, height = self._layer_box(layer)
+        if not all(math.isfinite(v) for v in (x, y, width, height)) or width <= 0 or height <= 0:
+            raise ValueError('Invalid layer geometry')
+        opacity = layer.get('opacity', 1)
+        if type(opacity) not in (int, float) or not math.isfinite(opacity) or not 0 <= opacity <= 1:
+            raise ValueError('Invalid authored opacity')
+        if opacity == 0:
+            return x, y, width, height, 0
+        for key in _UNSUPPORTED_TRANSFORM_KEYS:
+            if key in layer:
+                raise ValueError('Unsupported authored transform: ' + key)
+        if layer.get('rotation', 0) != 0 or layer.get('blendMode', 'NORMAL') != 'NORMAL' or layer.get('effects') or layer.get('shadows') or 'stroke' in layer or 'stroke_width' in layer:
+            raise ValueError('Unsupported authored transform, blend, effects or stroke')
+        return x, y, width, height, opacity
 
     def _mask(self, layer, region):
         Image, ImageDraw, _ = self.pillow
         left, top, right, bottom = region
-        x, y, width, height = _box(layer)
+        x, y, width, height = self._layer_box(layer)
         mask = Image.new('L', (right-left, bottom-top), 0)
         # Pixel centers define the authored raster grid; the text crop rounds outward.
         box = (math.ceil(x-left-.5), math.ceil(y-top-.5), math.ceil(x+width-left-.5)-1, math.ceil(y+height-top-.5)-1)
@@ -151,19 +188,9 @@ class _PixelContrast:
         Image, _, ImageChops = self.pillow
         left, top, right, bottom = region
         size = (right-left, bottom-top)
-        x, y, width, height = _box(layer)
-        if not all(math.isfinite(v) for v in (x,y,width,height)) or width <= 0 or height <= 0:
-            raise ValueError('Invalid layer geometry')
-        opacity = layer.get('opacity', 1)
-        if type(opacity) not in (int,float) or not math.isfinite(opacity) or not 0 <= opacity <= 1:
-            raise ValueError('Invalid authored opacity')
+        x, y, width, height, opacity = self._validate_layer(layer)
         if opacity == 0:
             return Image.new('RGBA', size)
-        for key in ('transform', 'imageTransform', 'gradientTransform', 'crop', 'cropTransform', 'objectPosition', 'filters'):
-            if key in layer:
-                raise ValueError('Unsupported authored transform: ' + key)
-        if layer.get('rotation', 0) != 0 or layer.get('blendMode', 'NORMAL') != 'NORMAL' or layer.get('effects') or layer.get('shadows') or 'stroke' in layer or 'stroke_width' in layer:
-            raise ValueError('Unsupported authored transform, blend, effects or stroke')
         kind = layer.get('kind')
         if kind == 'rect':
             if layer.get('radius', 0) != 0:
@@ -213,6 +240,37 @@ class _PixelContrast:
         tile.putalpha(alpha)
         return tile
 
+    def _solid_rect_colors(self, intersecting, region, size):
+        """Fast path when every intersecting layer is a valid non-image rect and the result is uniform."""
+        bg_color = self._color(self.state['bg'])
+        if not intersecting:
+            return (bg_color,)
+        left, top, _, _ = region
+        width_px, height_px = size
+        top_full_color = bg_color
+        has_partial_above_full = False
+        for layer in intersecting:
+            x, y, width, height, opacity = self._validate_layer(layer)
+            if opacity == 0:
+                continue
+            if layer.get('kind') != 'rect':
+                return None
+            if layer.get('radius', 0) != 0:
+                raise ValueError('Rounded background edges require a matching raster asset')
+            fill_color = self._color(layer['fill'])
+            x0 = math.ceil(x - left - .5)
+            y0 = math.ceil(y - top - .5)
+            x1 = math.ceil(x + width - left - .5) - 1
+            y1 = math.ceil(y + height - top - .5) - 1
+            if x1 < x0 or y1 < y0:
+                continue
+            if opacity == 1 and x0 <= 0 and y0 <= 0 and x1 >= width_px - 1 and y1 >= height_px - 1:
+                top_full_color = fill_color
+                has_partial_above_full = False
+            else:
+                has_partial_above_full = True
+        return None if has_partial_above_full else (top_full_color,)
+
     def measure(self, layers, text, ink):
         unknown=lambda reason:{'method':'unresolved-authored-background','reason':str(reason),'min_ratio':None}
         if not self.dir:
@@ -229,17 +287,34 @@ class _PixelContrast:
             size=(region[2]-region[0],region[3]-region[1])
             if size[0]*size[1]>runtime_limits.EVIDENCE['maxThumbnailPixels']:
                 raise ValueError('Text raster bounds exceed the conservative measurement budget')
-            image=self.pillow[0].new('RGBA',size,self._color(self.state['bg'])+(255,))
+            text_box = (x, y, width, height)
+            intersecting = []
+            has_image = False
             for layer in layers:
-                if layer.get('kind')=='text' or not _intersection(_box(layer),(x,y,width,height)):
+                kind = layer.get('kind')
+                if kind == 'text':
                     continue
-                image=self.pillow[0].alpha_composite(image,self._paint(layer,region))
-            if image.getchannel('A').getextrema()!=(255,255):
-                raise ValueError('Composite background is not fully covered and opaque')
-            # Deduplicating colors does not skip any covered pixel; all distinct pixels participate.
-            rgb_image=image.convert('RGB')
-            data=rgb_image.get_flattened_data() if hasattr(rgb_image,'get_flattened_data') else rgb_image.getdata()
-            colors=set(data)
+                if _intersection(self._layer_box(layer), text_box):
+                    intersecting.append(layer)
+                    if kind == 'image':
+                        has_image = True
+            cache_key = None if has_image else (region, tuple(id(layer) for layer in intersecting))
+            colors = self._region_colors_cache.get(cache_key) if cache_key is not None else None
+            if colors is None:
+                if not has_image:
+                    colors = self._solid_rect_colors(intersecting, region, size)
+                if colors is None:
+                    image=self.pillow[0].new('RGBA',size,self._color(self.state['bg'])+(255,))
+                    for layer in intersecting:
+                        image=self.pillow[0].alpha_composite(image,self._paint(layer,region))
+                    if image.getchannel('A').getextrema()!=(255,255):
+                        raise ValueError('Composite background is not fully covered and opaque')
+                    # Deduplicating colors does not skip any covered pixel; all distinct pixels participate.
+                    rgb_image=image.convert('RGB')
+                    data=rgb_image.get_flattened_data() if hasattr(rgb_image,'get_flattened_data') else rgb_image.getdata()
+                    colors=frozenset(data)
+                if cache_key is not None:
+                    self._region_colors_cache[cache_key] = colors
             ratio=min(contrast_ratio(ink,tuple(c/255 for c in color))for color in colors)
             return {'method':'pinned-raster-composite-all-bounding-pixels','min_ratio':ratio,'pixels':size[0]*size[1],
                     'bounds':list(region),'sampling':'Pillow bilinear raster scaling; premultiplied-sRGB gradient stops; outward text crop'}
@@ -329,9 +404,14 @@ class _State:
         self.layers = [l for l in state.get('layers', []) if isinstance(l, dict)]
         self.texts = [l for l in self.layers if l.get('kind') == 'text']
         self.shapes = [l for l in self.layers if l.get('kind') != 'text']
+        self._rgb_cache = {}
+        self._boxes = {id(l): _box(l) for l in self.layers if all(k in l for k in ('x', 'y', 'w', 'h'))}
+        self._text_boxes = [self._boxes[id(t)] for t in self.texts]
         self.metrics = {'text_measurement': 'none'}
         self.strict_fonts = strict_fonts
-        self.pixel_contrast = pixel_contrast or _PixelContrast(None, {}, colors, state)
+        self.pixel_contrast = pixel_contrast or _PixelContrast(None, {}, colors, state, layer_boxes=self._boxes)
+        if self.pixel_contrast._layer_boxes is not self._boxes:
+            self.pixel_contrast._layer_boxes.update(self._boxes)
 
     def add(self, severity, code, layer, message):
         self.report[severity + 's'].append({'code': code, 'severity': severity, 'candidate': self.candidate['id'],
@@ -339,9 +419,14 @@ class _State:
                                             'message': message, 'fix': FIX[code]})
 
     def color(self, name):
+        cached = self._rgb_cache.get(name)
+        if cached is not None:
+            return cached
         if name not in self.colors:
             raise ValueError('선언되지 않은 색상 역할: %s/%s' % (self.candidate['id'], name))
-        return _rgb(self.colors[name])
+        cached = _rgb(self.colors[name])
+        self._rgb_cache[name] = cached
+        return cached
 
     def run(self):
         self.contrast()
@@ -453,12 +538,15 @@ class _State:
                          '레이어가 프레임 밖으로 %gpx 나갑니다.' % round(outside, 1))
 
     def text_boxes(self):
+        text_boxes = self._text_boxes
         for i, a in enumerate(self.texts):
-            for b in self.texts[i + 1:]:
-                ba, bb = _box(a), _box(b)
-                smaller = min(ba[2] * ba[3], bb[2] * bb[3])
+            ba = text_boxes[i]
+            area_a = ba[2] * ba[3]
+            for j in range(i + 1, len(self.texts)):
+                bb = text_boxes[j]
+                smaller = min(area_a, bb[2] * bb[3])
                 if smaller > 0 and _intersection(ba, bb) > OVERLAP_SHARE * smaller:
-                    self.add('error', 'text-overlap', b['id'], '텍스트 "%s"와 "%s"의 박스가 겹칩니다.' % (a['id'], b['id']))
+                    self.add('error', 'text-overlap', self.texts[j]['id'], '텍스트 "%s"와 "%s"의 박스가 겹칩니다.' % (a['id'], self.texts[j]['id']))
         measured = estimated = 0
         for layer in self.texts:
             size = float(layer.get('size', 0))
@@ -500,8 +588,8 @@ class _State:
             bx = tuple(float(v) for v in box)
             if bx[3] < min_h or bx[2] < CONTROL_MIN_W:
                 self.add('error', 'control-size', control_id, '버튼 영역 %gx%g가 최소 %dx%d보다 작습니다.' % (bx[2], bx[3], CONTROL_MIN_W, min_h))
-            for layer in self.texts:
-                if _intersection(bx, _box(layer)) > 0:
+            for layer, tbox in zip(self.texts, self._text_boxes):
+                if _intersection(bx, tbox) > 0:
                     self.add('error', 'control-text-overlap', control_id, '버튼 영역이 텍스트 "%s"와 겹칩니다.' % layer['id'])
             self.control_colors(control_id, bx, variant)
 
@@ -629,12 +717,23 @@ def evaluate(layout, layout_dir=None, strict=False):
         raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
     report = {'schema': SCHEMA, 'passed': False, 'strict': bool(strict), 'errors': [], 'warnings': [], 'metrics': {}}
     fonts = _Fonts(layout_dir)
+    asset_cache = {}
+    pillow = None
+    if layout_dir:
+        try:
+            from PIL import Image, ImageDraw, ImageChops
+            pillow = (Image, ImageDraw, ImageChops)
+        except ImportError:
+            pass
     for candidate in _candidates(layout):
         colors = candidate.get('colors') or {}
         variants = _variants(candidate, layout_dir)
         for viewport, states in (candidate.get('state_layouts') or {}).items():
             for index, (state_id, state) in enumerate(states.items()):
-                checker = _State(report, candidate, viewport, state_id, state, colors, fonts, index == 0, strict, variants, _PixelContrast(layout_dir, layout.get('assets', {}), colors, state))
+                checker = _State(
+                    report, candidate, viewport, state_id, state, colors, fonts, index == 0, strict, variants,
+                    _PixelContrast(layout_dir, layout.get('assets', {}), colors, state, asset_cache=asset_cache, pillow=pillow),
+                )
                 report['metrics']['%s/%s/%s' % (candidate['id'], viewport, state_id)] = checker.run()
     report['passed'] = not report['errors'] and not (strict and report['warnings'])
     report['summary'] = summarize(report)

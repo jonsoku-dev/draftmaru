@@ -178,6 +178,18 @@ class ReadableRenderingTests(unittest.TestCase):
             result = figma_bridge.inspect_readback(root / 'readback.json', root / 'source.json', root / 'build/expected-native-handoff.json')
             self.assertTrue(result['matches_supplied_source'], result)
 
+    def test_render_screen_spec_reuses_supplied_specifications_and_isolates_cloned_traces(self):
+        graph = graph_fixture()
+        digest = 'a' * 64
+        specs = specification_contract.derive_specifications(graph, source_graph_sha256=digest)
+        expected_md = specification_contract.render_screen_spec(graph, source_graph_sha256=digest)
+        with patch.object(specification_contract, 'derive_specifications', side_effect=AssertionError('should not re-derive')):
+            reused_md = specification_contract.render_screen_spec(graph, source_graph_sha256=digest, specifications=specs)
+        self.assertEqual(reused_md, expected_md)
+        specs[0]['trace']['requirements'][0]['title'] = 'mutated'
+        self.assertNotEqual(specs[1]['trace']['requirements'][0]['title'], 'mutated')
+        self.assertNotEqual(graph['nodes'][2]['title'], 'mutated')
+
 
 if __name__ == '__main__':
     unittest.main()
