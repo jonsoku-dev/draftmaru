@@ -37,6 +37,15 @@ function inspectRail(selector, align, firstCard) {
     viewport: { width: innerWidth, height: innerHeight }, observedAt: new Date().toISOString() };
 }
 
+export const FRESH_START_GESTURE_BUDGET_MS = 1800;
+
+export function hasFreshStartWindow(state, cycleStartTime, now, interval) {
+  if (!state || state.index !== 0 || Math.abs(state.offset) >= 2) return false;
+  if (!Number.isFinite(cycleStartTime) || !Number.isFinite(now) || !Number.isFinite(interval)) return false;
+  const elapsed = now - cycleStartTime;
+  return elapsed >= 0 && elapsed + FRESH_START_GESTURE_BUDGET_MS < interval;
+}
+
 async function capture(options, out, interval, width, height) {
   await withChromiumPage(chromiumBinary(options.chrome), async ({ command, evaluate, product }) => {
     const rail = (align = false) => evaluate('(' + inspectRail.toString() + ')(' + JSON.stringify(options.rail) + ',' + align + ',' + JSON.stringify(options['first-card'] || '') + ')');
@@ -55,7 +64,7 @@ async function capture(options, out, interval, width, height) {
     const screenshot = async name => output(name, Buffer.from((await command('Page.captureScreenshot', { format:'png' })).data,'base64'));
     const captures = new Map(), edges = new Map(), trace = [];
     const firstTick = Date.now();
-    let last, lastStable, boundaryTime;
+    let last, lastStable, boundaryTime, cycleStartTime, lastOnLastCardAt;
     const fullIntervals = [];
     const edge = async (from,to,input,detail) => {
       const key = from + ':' + input;
@@ -67,13 +76,21 @@ async function capture(options, out, interval, width, height) {
     const deadline = Date.now() + interval * (count + 3) + 15000;
     while (Date.now() < deadline) {
       const s = await rail();
+      const pollAt = Date.now();
+      if (s && s.index === count - 1) lastOnLastCardAt = pollAt;
       if (s && last && s.index===last.index && Math.abs(s.offset)<2 && Math.abs(s.scroll-last.scroll)<0.25) {
         if (lastStable && lastStable.index !== s.index && s.index === (lastStable.index + 1) % count) {
-          const elapsedMs = Date.now() - boundaryTime;
+          const elapsedMs = pollAt - boundaryTime;
           if (edges.size) fullIntervals.push(elapsedMs);
           await edge(lastStable.index, s.index, 'autoplay', {before:lastStable, after:s, elapsedMs});
+          boundaryTime = pollAt;
+          if (s.index === 0) {
+            cycleStartTime = lastOnLastCardAt ?? pollAt;
+            lastOnLastCardAt = undefined;
+          }
+        } else if (!lastStable || lastStable.index !== s.index) {
+          boundaryTime = pollAt;
         }
-        if (!lastStable || lastStable.index!==s.index) boundaryTime=Date.now();
         lastStable=s;
         if (!captures.has(s.index)) {
           const id=ids[s.index];
@@ -112,8 +129,13 @@ async function capture(options, out, interval, width, height) {
       return settled.index;
     };
     // Start at the beginning of a fresh timer window so timeout cannot be mistaken for touch input.
+    // Reuse the fresh card-0 window immediately after the final (count-1)->0 autoplay wrap when enough
+    // interval remains; otherwise wait for the next clean wrap.
     const waitCycle=async()=>{await until(async()=>{const s=await rail();return s.index===count-1 && Math.abs(s.offset)<2;},Date.now()+interval*(count+1),'Last card missing');await until(async()=>{const s=await rail();return s.index===0 && Math.abs(s.offset)<2;},Date.now()+interval*2,'First card missing');};
-    await waitCycle();
+    const readyState = await rail();
+    if (!hasFreshStartWindow(readyState, cycleStartTime, Date.now(), interval)) {
+      await waitCycle();
+    }
     const backAtStart=await swipe(0,'swipe-right');
     if(backAtStart!==0 && backAtStart!==count-1) throw Error('Unexpected manual starting boundary');
     for(let i=0;i<count-1;i++) if(await swipe(i,'swipe-left')!==i+1) throw Error('Manual forward gesture did not reach the adjacent card');
@@ -135,12 +157,18 @@ async function capture(options, out, interval, width, height) {
   });
 }
 
-const {values} = parseArgs({options:Object.fromEntries(['url','rail','out','interval-ms','first-card','chrome','width','height','id'].map(key=>[key,{type:'string'}]).concat([['help',{type:'boolean'}]]))});
-if(values.help){console.log(help);process.exit(0);}
-const width=Number(values.width||390),height=Number(values.height||844),interval=Number(values['interval-ms']);
-if(!values.rail || !values.out || !/^https?:\/\//.test(values.url||'') || !Number.isInteger(interval) || interval<1000 || interval>60000 ||
-   ![width,height].every(n=>Number.isInteger(n)&&n>=100&&n<=4096))throw Error(help);
-values.id ||= 'captured-feature-carousel';
-const out=path.resolve(values.out);
-await mkdir(out,{mode:0o700});
-await capture(values,out,interval,width,height);
+async function runCli() {
+  const {values} = parseArgs({options:Object.fromEntries(['url','rail','out','interval-ms','first-card','chrome','width','height','id'].map(key=>[key,{type:'string'}]).concat([['help',{type:'boolean'}]]))});
+  if(values.help){console.log(help);process.exit(0);}
+  const width=Number(values.width||390),height=Number(values.height||844),interval=Number(values['interval-ms']);
+  if(!values.rail || !values.out || !/^https?:\/\//.test(values.url||'') || !Number.isInteger(interval) || interval<1000 || interval>60000 ||
+     ![width,height].every(n=>Number.isInteger(n)&&n>=100&&n<=4096))throw Error(help);
+  values.id ||= 'captured-feature-carousel';
+  const out=path.resolve(values.out);
+  await mkdir(out,{mode:0o700});
+  await capture(values,out,interval,width,height);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await runCli();
+}
