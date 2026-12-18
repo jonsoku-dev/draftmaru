@@ -21,6 +21,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -64,20 +65,44 @@ _JS_MASTER_RE = re.compile(
     r'|(?P<op>' + _JS_NON_SLASH_OPS + r'|[^ \t\r\f\v\n\'"`/A-Za-z0-9_$])'
 )
 
+_JS_SCAN_RE = re.compile(
+    r'/(?:/[^\n]*|\*[\s\S]*?(?:\*/|\Z))?'
+    r'|"(?:\\.|[^"\\\n])*"?'
+    r"|'(?:\\.|[^'\\\n])*'?"
+    r'|`'
+    r'|>(?:>>=?|>=?|=)?'
+    r'|<(?:<=?|=)?'
+    r'|=(?:==?|>)'
+    r'|!==?'
+    r'|\bset(?:Timeout|Interval)\b'
+)
+_JS_SKIP_WS_COM_RE = re.compile(r'(?:[ \t\r\f\v\n]+|//[^\n]*|/\*[\s\S]*?(?:\*/|\Z))*')
+
 _AST_LEAF_TYPES = frozenset({
     ast.Constant, ast.Name, ast.Load, ast.Store, ast.Del,
     ast.Pass, ast.Break, ast.Continue,
+    ast.Import, ast.ImportFrom, ast.Global, ast.Nonlocal, ast.alias,
     ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow,
     ast.LShift, ast.RShift, ast.BitOr, ast.BitXor, ast.BitAnd, ast.MatMult,
     ast.And, ast.Or, ast.Not, ast.Invert, ast.UAdd, ast.USub,
     ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
     ast.Is, ast.IsNot, ast.In, ast.NotIn,
 })
-_AST_SKIP_FIELDS = frozenset({'ctx', 'op', 'ops'})
+_AST_BODY_TYPES = frozenset({
+    ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef,
+    ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith,
+    ast.Try, ast.ExceptHandler, ast.match_case,
+} | ({ast.TryStar} if hasattr(ast, 'TryStar') else set()))
+_AST_SKIP_FIELDS = frozenset({
+    'ctx', 'op', 'ops', 'id', 'attr', 'name', 'arg', 'asname',
+    'module', 'level', 'is_async', 'simple', 'conversion', 'kind',
+    'type_comment', 'names',
+})
 _AST_CHILD_FIELDS: dict[type, tuple[str, ...]] = {}
 _AST_SCAN_TYPES = frozenset({
     ast.Call, ast.Compare, ast.FunctionDef, ast.AsyncFunctionDef, ast.Assign, ast.AnnAssign,
 })
+_POP_OWNER = object()
 
 
 @dataclass(frozen=True)
@@ -126,27 +151,70 @@ def _listed_files(root: Path) -> list[str]:
                   if path.is_file() and not skip & set(path.relative_to(root).parts))
 
 
-def _matches(name: str, patterns) -> bool:
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+def _compile_globs(patterns) -> re.Pattern | None:
+    if not patterns:
+        return None
+    return re.compile('|'.join(fnmatch.translate(pattern) for pattern in patterns))
+
+
+def _literal_prefix(pattern: str) -> str | None:
+    """Return a safe leading literal prefix for fullmatch prefiltering, or None if unsafe."""
+    depth = 0
+    in_class = False
+    i = 0
+    n = len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == '\\':
+            i += 2
+            continue
+        if in_class:
+            if ch == ']':
+                in_class = False
+        elif ch == '[':
+            in_class = True
+        elif ch == '(':
+            depth += 1
+        elif ch == ')' and depth:
+            depth -= 1
+        elif ch == '|' and depth == 0:
+            return None
+        i += 1
+    meta = set('\\[]().*+?{}^$|')
+    end = 0
+    while end < n and pattern[end] not in meta:
+        end += 1
+    if end < n and pattern[end] in '?*{':
+        end = max(0, end - 1)
+    return pattern[:end] if end else None
 
 
 def scoped_files(root: Path, config: dict) -> dict[str, list[str]]:
     scope = config['scope']
-    excluded = scope.get('exclude', [])
-    py_patterns = scope.get('python', [])
-    js_patterns = scope.get('javascript', [])
+    excluded_re = _compile_globs(scope.get('exclude', []))
+    py_re = _compile_globs(scope.get('python', []))
+    js_re = _compile_globs(scope.get('javascript', []))
+    excluded_match = excluded_re.match if excluded_re is not None else None
+    py_match = py_re.match if py_re is not None else None
+    js_match = js_re.match if js_re is not None else None
     result = {'python': [], 'javascript': []}
+    root_prefix = str(root) + os.sep
+    lstat = os.lstat
+    is_reg = stat.S_ISREG
     for name in _listed_files(root):
-        if _matches(name, excluded):
+        if excluded_match is not None and excluded_match(name) is not None:
             continue
-        if _matches(name, py_patterns):
+        if py_match is not None and py_match(name) is not None:
             language = 'python'
-        elif _matches(name, js_patterns):
+        elif js_match is not None and js_match(name) is not None:
             language = 'javascript'
         else:
             continue
-        path = root / name
-        if path.is_file() and not path.is_symlink():
+        try:
+            st = lstat(root_prefix + name)
+        except OSError:
+            continue
+        if is_reg(st.st_mode):
             result[language].append(name)
     return result
 
@@ -217,12 +285,15 @@ def _fmt(value) -> str:
     return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
 
 
-def _vocabulary(root: Path, spec: dict) -> tuple[set[str], tuple[int, int] | None]:
+def _vocabulary(root: Path, spec: dict, *, pre_parsed: dict[str, tuple[bytes, ast.AST]] | None = None) -> tuple[set[str], tuple[int, int] | None]:
     """Read vocabulary values from their owning Python assignment (the SSoT)."""
     owner = root / spec['owner']
     if not owner.is_file():
         return set(), None
-    tree = ast.parse(owner.read_bytes(), filename=spec['owner'])
+    raw = owner.read_bytes()
+    tree = ast.parse(raw, filename=spec['owner'])
+    if pre_parsed is not None:
+        pre_parsed[spec['owner']] = (raw, tree)
     for node in tree.body:
         targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
         if not any(isinstance(t, ast.Name) and t.id == spec['symbol'] for t in targets) or node.value is None:
@@ -241,11 +312,12 @@ def _vocabulary(root: Path, spec: dict) -> tuple[set[str], tuple[int, int] | Non
 
 
 def _survey_scan(tree: ast.AST) -> tuple[list, set[int], dict[int, set]]:
-    """Fast BFS survey collecting only nodes inspected by scan_python, in exact ast.walk order."""
+    """Fast stack-based survey collecting only nodes inspected by scan_python."""
     relevant, docstrings, contents = [], set(), {}
-    todo = deque([(tree, ())])
-    popleft = todo.popleft
-    append_todo = todo.append
+    owners: list[set] = []
+    stack: list = [tree]
+    pop = stack.pop
+    append = stack.append
     append_rel = relevant.append
     Constant = ast.Constant
     Expr = ast.Expr
@@ -257,16 +329,23 @@ def _survey_scan(tree: ast.AST) -> tuple[list, set[int], dict[int, set]]:
     AST = ast.AST
     leaf_types = _AST_LEAF_TYPES
     scan_types = _AST_SCAN_TYPES
+    body_types = _AST_BODY_TYPES
     fields_cache = _AST_CHILD_FIELDS
     skip_fields = _AST_SKIP_FIELDS
-    while todo:
-        node, owners = popleft()
+    net_calls = _NET_CALLS
+    POP = _POP_OWNER
+    while stack:
+        node = pop()
+        if node is POP:
+            owners.pop()
+            continue
         cls = type(node)
         if cls is Constant:
             val = node.value
             val_type = type(val)
             if val_type is str:
-                append_rel(node)
+                if id(node) not in docstrings:
+                    append_rel(node)
             elif owners and (val_type is int or val_type is float) and val == 0o600:
                 for owner in owners:
                     owner.add('private-mode')
@@ -275,61 +354,79 @@ def _survey_scan(tree: ast.AST) -> tuple[list, set[int], dict[int, set]]:
             append_rel(node)
         if cls in leaf_types:
             continue
-        body = getattr(node, 'body', None)
-        if type(body) is list:
-            for statement in body:
+        if cls in body_types:
+            for statement in node.body:
                 if type(statement) is Expr:
                     sv = statement.value
                     if type(sv) is Constant and type(sv.value) is str:
                         docstrings.add(id(sv))
             if cls is FunctionDef or cls is AsyncFunctionDef:
-                owner_set = set()
+                owner_set: set[str] = set()
                 contents[id(node)] = owner_set
-                owners = (*owners, owner_set)
+                append(POP)
+                owners.append(owner_set)
         elif owners and cls is Call:
-            found = None
-            if _is_net_call(node):
-                found = {'net'}
             func = node.func
-            if type(func) is Attribute and func.attr in ('replace', 'rename') and type(func.value) is Name and func.value.id == 'os':
-                if found is None:
-                    found = {'os-replace'}
-                else:
-                    found.add('os-replace')
-            if found is not None:
-                for owner in owners:
-                    owner.update(found)
+            ft = type(func)
+            if ft is Name:
+                cname = func.id
+                if cname in net_calls or cname == 'settimeout':
+                    for owner in owners:
+                        owner.add('net')
+            elif ft is Attribute:
+                cname = func.attr
+                if cname in net_calls or cname == 'settimeout':
+                    for owner in owners:
+                        owner.add('net')
+                elif cname == 'open' and type(func.value) is Name and 'opener' in func.value.id.lower():
+                    for owner in owners:
+                        owner.add('net')
+                if cname in ('replace', 'rename') and type(func.value) is Name and func.value.id == 'os':
+                    for owner in owners:
+                        owner.add('os-replace')
         fields = fields_cache.get(cls)
         if fields is None:
             fields = tuple(f for f in cls._fields if f not in skip_fields)
             fields_cache[cls] = fields
+        nd = node.__dict__
         for field in fields:
-            value = getattr(node, field, None)
+            value = nd.get(field)
             if value is None:
                 continue
             vtype = type(value)
             if vtype is list:
                 for item in value:
                     if isinstance(item, AST):
-                        append_todo((item, owners))
+                        append(item)
             elif isinstance(value, AST):
-                append_todo((value, owners))
+                append(value)
     return relevant, docstrings, contents
 
 
 def scan_python(name: str, source: bytes, rules: dict, vocabularies: list, *,
-                parsed: dict[str, ast.AST] | None = None) -> tuple[list[Finding], list[tuple]]:
+                parsed: dict[str, ast.AST] | None = None,
+                parsed_paths: set[str] | frozenset[str] | None = None,
+                tree: ast.AST | None = None,
+                schema_re: re.Pattern | None = None,
+                schema_prefix: str | None = None,
+                vocab_union: set[str] | frozenset[str] | None = None) -> tuple[list[Finding], list[tuple]]:
     findings: list[Finding] = []
     schema_hits: list[tuple] = []
-    try:
-        tree = ast.parse(source, filename=name)
-    except SyntaxError as error:
-        return [Finding('parse-error', name, error.lineno or 1, 'syntax', 'File could not be parsed')], []
-    if parsed is not None:
+    if tree is None:
+        try:
+            tree = ast.parse(source, filename=name)
+        except SyntaxError as error:
+            return [Finding('parse-error', name, error.lineno or 1, 'syntax', 'File could not be parsed')], []
+    if parsed is not None and (parsed_paths is None or name in parsed_paths):
         parsed[name] = tree
     nodes, docstrings, contents = _survey_scan(tree)
     minimum = rules.get('inline-limit', {}).get('minimum', 1000)
-    schema_re = re.compile(rules['schema-id-spread']['pattern']) if 'schema-id-spread' in rules else None
+    if schema_re is None and 'schema-id-spread' in rules:
+        schema_pat = rules['schema-id-spread']['pattern']
+        schema_re = re.compile(schema_pat)
+        schema_prefix = _literal_prefix(schema_pat)
+    if vocab_union is None and vocabularies:
+        vocab_union = frozenset().union(*(v['values'] for v in vocabularies))
     lines = None
 
     def add(rule, node, key):
@@ -351,26 +448,35 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list, *,
     AsyncFunctionDef = ast.AsyncFunctionDef
     Assign = ast.Assign
     AnnAssign = ast.AnnAssign
+    host_search = _HOST_RE.search
+    url_port_finditer = _URL_PORT_RE.finditer
+    flag_port_finditer = _FLAG_PORT_RE.finditer
+    route_match = _ROUTE_RE.match
+    schema_fullmatch = schema_re.fullmatch if schema_re is not None else None
     for node in nodes:
         cls = type(node)
         if cls is Constant:
-            if id(node) in docstrings:
-                continue
             text = node.value
-            match = _HOST_RE.search(text)
-            if match:
-                add('loopback-literal', node, match.group(0).lstrip('/\\'))
-            for pattern in (_URL_PORT_RE, _FLAG_PORT_RE):
-                for hit in pattern.finditer(text):
+            if 'localhost' in text or '127' in text:
+                match = host_search(text)
+                if match:
+                    add('loopback-literal', node, match.group(0).lstrip('/\\'))
+                if ':' in text:
+                    for hit in url_port_finditer(text):
+                        add('port-literal', node, hit.group(0).rsplit(':', 1)[-1])
+            if 'port' in text and '--' in text:
+                for hit in flag_port_finditer(text):
                     add('port-literal', node, re.search(r'\d+$', hit.group(0)).group(0))
-            if _ROUTE_RE.match(text):
+            if text.startswith('/control/') and route_match(text):
                 add('control-route-literal', node, text)
-            if schema_re and schema_re.fullmatch(text):
-                schema_hits.append((text, node.lineno))
-            for vocabulary in vocabularies:
-                values, span = vocabulary['values'], vocabulary['span']
-                if text in values and not (vocabulary['owner'] == name and span and span[0] <= node.lineno <= span[1]):
-                    add('vocabulary-literal', node, f'{vocabulary["id"]}:{text}')
+            if schema_fullmatch is not None and (schema_prefix is None or text.startswith(schema_prefix)):
+                if schema_fullmatch(text):
+                    schema_hits.append((text, node.lineno))
+            if vocab_union and text in vocab_union:
+                for vocabulary in vocabularies:
+                    values, span = vocabulary['values'], vocabulary['span']
+                    if text in values and not (vocabulary['owner'] == name and span and span[0] <= node.lineno <= span[1]):
+                        add('vocabulary-literal', node, f'{vocabulary["id"]}:{text}')
         elif cls is Call:
             call = _call_name(node)
             if _is_net_call(node):
@@ -555,85 +661,443 @@ def _js_number(raw: str) -> float | None:
         return None
 
 
-def scan_javascript(name: str, text: str, rules: dict) -> tuple[list[Finding], list[tuple]]:
+def _last_js_code_token(text: str, seg_start: int, seg_end: int,
+                        prev_kind: str | None, prev_val: str | None, prev_pos: int):
+    j = seg_end - 1
+    while j >= seg_start and text[j] in ' \t\r\f\v\n':
+        j -= 1
+    if j < seg_start:
+        return prev_kind, prev_val, prev_pos
+    c = text[j]
+    if c in ')]}':
+        return 'p', c, j
+    if c.isalnum() or c in '_$.':
+        k = j
+        while k > seg_start and (text[k - 1].isalnum() or text[k - 1] in '_$.+-'):
+            k -= 1
+        tail = text[k:j + 1]
+        if (tail[0].isalpha() or tail[0] in '_$') and tail.replace('_', '').replace('$', '').isalnum():
+            return 'id', tail, k
+        if tail.isdigit():
+            return 'num', tail, k
+        tok_k, tok_v, tok_p = prev_kind, prev_val, prev_pos
+        pos = 0
+        tlen = len(tail)
+        master_match = _JS_MASTER_RE.match
+        while pos < tlen:
+            match = master_match(tail, pos)
+            if match is None:
+                tok_k, tok_v, tok_p = 'p', tail[pos], k + pos
+                pos += 1
+                continue
+            group = match.lastgroup
+            if group == 'id':
+                tok_k, tok_v, tok_p = 'id', match.group(), k + pos
+            elif group == 'num':
+                tok_k, tok_v, tok_p = 'num', match.group(), k + pos
+            elif group == 'op':
+                tok_k, tok_v, tok_p = 'p', match.group(), k + pos
+            pos = match.end()
+        return tok_k, tok_v, tok_p
+    return 'p', c, j
+
+
+def _js_timer_last_arg(text: str, open_paren_pos: int) -> tuple[str, int] | None:
+    """Scan balanced tokens from `(` of setTimeout/setInterval until its closing `)`."""
+    master_match = _JS_MASTER_RE.match
+    regex_prev = _JS_REGEX_PREV_WORDS
+    n = len(text)
+    i = open_paren_pos
+    depth = 0
+    last_arg_tokens: list[tuple[str, str, int]] | None = None
+    prev_k: str | None = None
+    prev_v: str | None = None
+    while i < n:
+        match = master_match(text, i)
+        if match is not None:
+            group = match.lastgroup
+            end = match.end()
+            if group in ('ws', 'lcom', 'nl', 'bcom'):
+                i = end
+                continue
+            if group == 'op':
+                k, v = 'p', match.group()
+            elif group == 'id':
+                k, v = 'id', match.group()
+            elif group == 'num':
+                k, v = 'num', match.group()
+            else:
+                k, v = 'str', text[i + 1:end - 1]
+            tok_pos = i
+            i = end
+        else:
+            c = text[i]
+            tok_pos = i
+            if c == '`':
+                j, td = i + 1, 0
+                while j < n:
+                    ch = text[j]
+                    if ch == '\\':
+                        j += 2
+                        continue
+                    if td == 0 and ch == '`':
+                        break
+                    if text.startswith('${', j):
+                        td += 1
+                        j += 2
+                        continue
+                    if ch == '}' and td:
+                        td -= 1
+                    j += 1
+                k, v = 'tmpl', text[i + 1:min(j, n)]
+                i = j + 1
+            elif c == '/':
+                allowed = (prev_k is None) or (prev_k == 'p' and prev_v not in (')', ']', '}')) \
+                    or (prev_k == 'id' and prev_v in regex_prev)
+                if allowed:
+                    j, in_class = i + 1, False
+                    while j < n and text[j] != '\n':
+                        ch = text[j]
+                        if ch == '\\':
+                            j += 2
+                            continue
+                        if ch == '[':
+                            in_class = True
+                        elif ch == ']':
+                            in_class = False
+                        elif ch == '/' and not in_class:
+                            break
+                        j += 1
+                    if j < n and text[j] == '/':
+                        kk = j + 1
+                        while kk < n and text[kk].isalpha():
+                            kk += 1
+                        k, v = 're', text[i + 1:j]
+                        i = kk
+                    else:
+                        k, v = 'p', '/'
+                        i += 1
+                elif text.startswith('/=', i):
+                    k, v = 'p', '/='
+                    i += 2
+                else:
+                    k, v = 'p', '/'
+                    i += 1
+            elif c in '\'"':
+                j = i + 1
+                while j < n and text[j] != c and text[j] != '\n':
+                    j += 2 if text[j] == '\\' else 1
+                k, v = 'str', text[i + 1:min(j, n)]
+                i = j + 1 if j < n and text[j] == c else j
+            elif c.isspace():
+                i += 1
+                continue
+            elif c.isalpha() or c in '_$':
+                ident = _JS_IDENT_RE.match(text, i)
+                if ident is not None:
+                    k, v = 'id', ident.group(0)
+                    i = ident.end()
+                else:
+                    k, v = 'p', c
+                    i += 1
+            else:
+                v = _JS_PUNCT_RE.match(text, i).group(0)
+                k = 'p'
+                i += len(v)
+        prev_k, prev_v = k, v
+        if k == 'p' and v in '([{':
+            depth += 1
+            if depth > 1 and last_arg_tokens is not None:
+                last_arg_tokens.append((k, v, tok_pos))
+        elif k == 'p' and v in ')]}':
+            depth -= 1
+            if depth == 0:
+                break
+            if last_arg_tokens is not None:
+                last_arg_tokens.append((k, v, tok_pos))
+        elif k == 'p' and v == ',' and depth == 1:
+            last_arg_tokens = []
+        elif last_arg_tokens is not None:
+            last_arg_tokens.append((k, v, tok_pos))
+    if last_arg_tokens is not None and len(last_arg_tokens) == 1 and last_arg_tokens[0][0] == 'num':
+        return last_arg_tokens[0][1], last_arg_tokens[0][2]
+    return None
+
+
+def scan_javascript(name: str, text: str, rules: dict, *,
+                    schema_re: re.Pattern | None = None,
+                    schema_prefix: str | None = None) -> tuple[list[Finding], list[tuple]]:
     findings: list[Finding] = []
     schema_hits: list[tuple] = []
-    tokens = js_tokens(text)
     minimum = rules.get('inline-limit', {}).get('minimum', 1000)
-    schema_re = re.compile(rules['schema-id-spread']['pattern']) if 'schema-id-spread' in rules else None
+    if schema_re is None and 'schema-id-spread' in rules:
+        schema_pat = rules['schema-id-spread']['pattern']
+        schema_re = re.compile(schema_pat)
+        schema_prefix = _literal_prefix(schema_pat)
+    has_loopback = 'loopback-literal' in rules
+    has_port = 'port-literal' in rules
+    has_route = 'control-route-literal' in rules
+    has_timer = 'timer-literal' in rules
+    has_limit = 'inline-limit' in rules
+    schema_fullmatch = schema_re.fullmatch if schema_re is not None else None
 
     def add(rule, line, key):
         if rule in rules:
             findings.append(Finding(rule, name, line, key, rules[rule]['message']))
 
-    for index, (kind, value, line) in enumerate(tokens):
-        if kind in ('str', 'tmpl', 're'):
-            match = _HOST_RE.search(value)
-            if match:
-                add('loopback-literal', line, match.group(0).replace('\\', '').lstrip('/'))
-            if kind != 're':
-                for hit in _URL_PORT_RE.finditer(value):
-                    add('port-literal', line, hit.group(0).rsplit(':', 1)[-1])
-                if _ROUTE_RE.match(value):
-                    add('control-route-literal', line, value)
-                if kind == 'str' and schema_re and schema_re.fullmatch(value):
-                    schema_hits.append((value, line))
-        elif kind == 'id' and value in ('setTimeout', 'setInterval') and index + 1 < len(tokens) \
-                and tokens[index + 1][1] == '(':
-            depth, last_arg_start, j = 0, None, index + 1
-            while j < len(tokens):
-                t_kind, t_value, _ = tokens[j]
-                if t_kind == 'p' and t_value in '([{':
-                    depth += 1
-                elif t_kind == 'p' and t_value in ')]}':
-                    depth -= 1
-                    if depth == 0:
-                        break
-                elif t_kind == 'p' and t_value == ',' and depth == 1:
-                    last_arg_start = j + 1
-                j += 1
-            if last_arg_start is not None and j - last_arg_start == 1 and tokens[last_arg_start][0] == 'num':
-                number = _js_number(tokens[last_arg_start][1])
-                if number:
-                    add('timer-literal', tokens[last_arg_start][2], _fmt(number))
-        elif kind == 'num':
-            number = _js_number(value)
-            if number is None or number < minimum:
+    line_pos = 0
+    line_num = 1
+
+    def line_at(offset: int) -> int:
+        nonlocal line_pos, line_num
+        if offset >= line_pos:
+            line_num += text.count('\n', line_pos, offset)
+            line_pos = offset
+            return line_num
+        return text.count('\n', 0, offset) + 1
+
+    host_search = _HOST_RE.search
+    url_port_finditer = _URL_PORT_RE.finditer
+    route_match = _ROUTE_RE.match
+
+    def check_literal(kind: str, value: str, offset: int) -> None:
+        if 'localhost' in value or '127' in value:
+            if has_loopback:
+                match = host_search(value)
+                if match:
+                    add('loopback-literal', line_at(offset), match.group(0).replace('\\', '').lstrip('/'))
+            if kind != 're' and has_port and ':' in value:
+                for hit in url_port_finditer(value):
+                    add('port-literal', line_at(offset), hit.group(0).rsplit(':', 1)[-1])
+        if kind != 're':
+            if has_route and value.startswith('/control/') and route_match(value):
+                add('control-route-literal', line_at(offset), value)
+            if kind == 'str' and schema_fullmatch is not None:
+                if (schema_prefix is None or value.startswith(schema_prefix)) and schema_fullmatch(value):
+                    schema_hits.append((value, line_at(offset)))
+
+    n = len(text)
+    pos = 0
+    seg_start = 0
+    pending_slice: tuple[int, int] | None = None
+    prev_kind: str | None = None
+    prev_val: str | None = None
+    prev_pos = -1
+    seen_limit_nums: set[int] = set()
+    regex_prev = _JS_REGEX_PREV_WORDS
+    compare_ops = _JS_COMPARE
+    scan_finditer = _JS_SCAN_RE.finditer
+    skip_ws_com = _JS_SKIP_WS_COM_RE.match
+    num_start = _JS_NUMBER_RE.match
+
+    def resolve_prev(s: int):
+        nonlocal prev_kind, prev_val, prev_pos, pending_slice
+        if seg_start < s:
+            j = s - 1
+            while j >= seg_start and text[j] in ' \t\r\f\v\n':
+                j -= 1
+            if j >= seg_start:
+                pending_slice = None
+                return _last_js_code_token(text, seg_start, j + 1, prev_kind, prev_val, prev_pos)
+        if pending_slice is not None:
+            ps, pe = pending_slice
+            pending_slice = None
+            prev_kind, prev_val, prev_pos = _last_js_code_token(text, ps, pe, prev_kind, prev_val, prev_pos)
+        return prev_kind, prev_val, prev_pos
+
+    while pos < n:
+        jumped = False
+        for match in scan_finditer(text, pos):
+            s = match.start()
+            e = match.end()
+            c = text[s]
+            if c == '"' or c == "'":
+                if e - s >= 2 and text[e - 1] == c:
+                    if text[e - 2] != '\\':
+                        val = text[s + 1:e - 1]
+                    else:
+                        bs = 0
+                        idx = e - 2
+                        while idx > s and text[idx] == '\\':
+                            bs += 1
+                            idx -= 1
+                        val = text[s + 1:e - 1] if bs % 2 == 0 else text[s + 1:e]
+                else:
+                    val = text[s + 1:e]
+                check_literal('str', val, s)
+                pending_slice = None
+                prev_kind, prev_val, prev_pos = 'str', val, s
+                seg_start = e
                 continue
-            before = tokens[index - 1] if index else None
-            after = tokens[index + 1] if index + 1 < len(tokens) else None
-            if (before and before[0] == 'p' and before[1] in _JS_COMPARE) or \
-                    (after and after[0] == 'p' and after[1] in _JS_COMPARE):
-                add('inline-limit', line, _fmt(number))
+            if c == '/':
+                if e - s > 1:
+                    # Comment (`//...` or `/*...*/`)
+                    if seg_start < s and text[seg_start:s].strip():
+                        pending_slice = (seg_start, s)
+                    seg_start = e
+                    continue
+                pk, pv, _ = resolve_prev(s)
+                allowed = (pk is None) or (pk == 'p' and pv not in (')', ']', '}')) \
+                    or (pk == 'id' and pv in regex_prev)
+                if allowed:
+                    j, in_class = s + 1, False
+                    while j < n and text[j] != '\n':
+                        ch = text[j]
+                        if ch == '\\':
+                            j += 2
+                            continue
+                        if ch == '[':
+                            in_class = True
+                        elif ch == ']':
+                            in_class = False
+                        elif ch == '/' and not in_class:
+                            break
+                        j += 1
+                    if j < n and text[j] == '/':
+                        k = j + 1
+                        while k < n and text[k].isalpha():
+                            k += 1
+                        val = text[s + 1:j]
+                        check_literal('re', val, s)
+                        pending_slice = None
+                        prev_kind, prev_val, prev_pos = 're', val, s
+                        pos = k
+                        seg_start = pos
+                        jumped = True
+                        break
+                    pending_slice = None
+                    prev_kind, prev_val, prev_pos = 'p', '/', s
+                    seg_start = e
+                    continue
+                if text.startswith('/=', s):
+                    pending_slice = None
+                    prev_kind, prev_val, prev_pos = 'p', '/=', s
+                    pos = s + 2
+                    seg_start = pos
+                    jumped = True
+                    break
+                pending_slice = None
+                prev_kind, prev_val, prev_pos = 'p', '/', s
+                seg_start = e
+                continue
+            if c == '`':
+                j, depth = s + 1, 0
+                while j < n:
+                    ch = text[j]
+                    if ch == '\\':
+                        j += 2
+                        continue
+                    if depth == 0 and ch == '`':
+                        break
+                    if text.startswith('${', j):
+                        depth += 1
+                        j += 2
+                        continue
+                    if ch == '}' and depth:
+                        depth -= 1
+                    j += 1
+                val = text[s + 1:min(j, n)]
+                check_literal('tmpl', val, s)
+                pending_slice = None
+                prev_kind, prev_val, prev_pos = 'tmpl', val, s
+                pos = j + 1
+                seg_start = pos
+                jumped = True
+                break
+            if c == 's':
+                if has_timer and (s == 0 or text[s - 1] != '$') and (e == n or text[e] != '$'):
+                    after_pos = skip_ws_com(text, e).end()
+                    if after_pos < n and text[after_pos] == '(':
+                        hit = _js_timer_last_arg(text, after_pos)
+                        if hit is not None:
+                            number = _js_number(hit[0])
+                            if number:
+                                add('timer-literal', line_at(hit[1]), _fmt(number))
+                pending_slice = None
+                prev_kind, prev_val, prev_pos = 'id', text[s:e], s
+                seg_start = e
+                continue
+            op = text[s:e]
+            if op in compare_ops and has_limit:
+                j = s - 1
+                while j >= seg_start and text[j] in ' \t\r\f\v\n':
+                    j -= 1
+                if j >= seg_start:
+                    cj = text[j]
+                    if cj.isdigit() or cj in '._':
+                        pk, pv, pp = _last_js_code_token(text, seg_start, j + 1, prev_kind, prev_val, prev_pos)
+                        if pk == 'num' and pp not in seen_limit_nums:
+                            number = _js_number(pv)
+                            if number is not None and number >= minimum:
+                                seen_limit_nums.add(pp)
+                                add('inline-limit', line_at(pp), _fmt(number))
+                elif pending_slice is not None or prev_kind == 'num':
+                    pk, pv, pp = resolve_prev(s)
+                    if pk == 'num' and pp not in seen_limit_nums:
+                        number = _js_number(pv)
+                        if number is not None and number >= minimum:
+                            seen_limit_nums.add(pp)
+                            add('inline-limit', line_at(pp), _fmt(number))
+                k = e
+                while k < n and text[k] in ' \t\r\f\v\n':
+                    k += 1
+                if k < n and text[k] == '/':
+                    k = skip_ws_com(text, k).end()
+                if k < n and (text[k].isdigit() or text[k] == '.'):
+                    nm = num_start(text, k)
+                    if nm is not None and k not in seen_limit_nums:
+                        number = _js_number(nm.group())
+                        if number is not None and number >= minimum:
+                            seen_limit_nums.add(k)
+                            add('inline-limit', line_at(k), _fmt(number))
+            pending_slice = None
+            prev_kind, prev_val, prev_pos = 'p', op, s
+            seg_start = e
+        if not jumped:
+            break
     return findings, schema_hits
 
 
 # --------------------------------------------------------------------------- scan
 
-def scan(root: Path = ROOT, config: dict | None = None, *, parsed: dict[str, ast.AST] | None = None) -> list[Finding]:
+def scan(root: Path = ROOT, config: dict | None = None, *,
+         parsed: dict[str, ast.AST] | None = None,
+         parsed_paths: set[str] | frozenset[str] | None = None) -> list[Finding]:
     root = Path(root)
     config = config or load_config(root)
     rules = config['rules']
+    pre_parsed: dict[str, tuple[bytes, ast.AST]] = {}
     vocabularies = []
     for spec in rules.get('vocabulary-literal', {}).get('vocabularies', []):
-        values, span = _vocabulary(root, spec)
+        values, span = _vocabulary(root, spec, pre_parsed=pre_parsed)
         if not values:
             raise ValueError(f'Vocabulary {spec["id"]} has no values in {spec["owner"]}:{spec["symbol"]}')
         vocabularies.append({**spec, 'values': values, 'span': span})
+    vocab_union = frozenset().union(*(v['values'] for v in vocabularies)) if vocabularies else frozenset()
+    spread = rules.get('schema-id-spread')
+    schema_re = re.compile(spread['pattern']) if spread else None
+    schema_prefix = _literal_prefix(spread['pattern']) if spread else None
     files = scoped_files(root, config)
     findings: list[Finding] = []
     schema_index: dict[str, list[tuple[str, int]]] = defaultdict(list)
     for name in files['python']:
-        found, hits = scan_python(name, (root / name).read_bytes(), rules, vocabularies, parsed=parsed)
+        cached = pre_parsed.pop(name, None)
+        if cached is not None:
+            raw_bytes, cached_tree = cached
+        else:
+            raw_bytes, cached_tree = (root / name).read_bytes(), None
+        found, hits = scan_python(name, raw_bytes, rules, vocabularies,
+                                  parsed=parsed, parsed_paths=parsed_paths, tree=cached_tree,
+                                  schema_re=schema_re, schema_prefix=schema_prefix, vocab_union=vocab_union)
         findings += found
         for value, line in hits:
             schema_index[value].append((name, line))
     for name in files['javascript']:
-        found, hits = scan_javascript(name, (root / name).read_text(encoding='utf-8', errors='replace'), rules)
+        found, hits = scan_javascript(name, (root / name).read_text(encoding='utf-8', errors='replace'), rules,
+                                      schema_re=schema_re, schema_prefix=schema_prefix)
         findings += found
         for value, line in hits:
             schema_index[value].append((name, line))
-    spread = rules.get('schema-id-spread')
     mirrors = list(config.get('mirrors', []))
     if spread:
         registry = load_schema_registry(root, spread) if spread.get('registry') else {}
@@ -663,10 +1127,15 @@ def scan(root: Path = ROOT, config: dict | None = None, *, parsed: dict[str, ast
 HARD_RULES = frozenset({'mirror-drift', 'mirror-stale', 'parse-error'})
 
 
-def resolve_source(root: Path, source: str):
+def resolve_source(root: Path, source: str, *, _cache: dict[str, object] | None = None):
     """Resolve ``path#/json/pointer`` against a repository JSON file."""
     path, _, pointer = source.partition('#')
-    value = json.loads((root / path).read_bytes())
+    if _cache is not None and path in _cache:
+        value = _cache[path]
+    else:
+        value = json.loads((root / path).read_bytes())
+        if _cache is not None:
+            _cache[path] = value
     for part in [p.replace('~1', '/').replace('~0', '~') for p in pointer.split('/')[1:]]:
         value = value[int(part)] if isinstance(value, list) else value[part]
     return value
@@ -685,11 +1154,12 @@ def apply_mirrors(root: Path, mirrors: list, findings: list[Finding]) -> list[Fi
     claimed: Counter[tuple[str, str, str]] = Counter()
     suppressed: set[tuple[str, str, str]] = set()
     extra: list[Finding] = []
+    source_cache: dict[str, object] = {}
     for mirror in mirrors:
         if set(mirror) - {'rule', 'key', 'paths', 'source', 'name'} or not mirror.get('paths'):
             raise ValueError(f'Invalid mirror declaration: {mirror}')
         try:
-            value = resolve_source(root, mirror['source'])
+            value = resolve_source(root, mirror['source'], _cache=source_cache)
         except (OSError, KeyError, IndexError, ValueError):
             value = None
         expected = value if isinstance(value, str) else _fmt(value) if type(value) in (int, float) else None
@@ -745,11 +1215,12 @@ def compare(findings, baseline: dict[str, int]) -> dict:
     return {'current': current, 'grown': grown, 'stale': stale}
 
 
-def check(root: Path = ROOT, *, parsed: dict[str, ast.AST] | None = None) -> list[dict]:
+def check(root: Path = ROOT, *, parsed: dict[str, ast.AST] | None = None,
+          parsed_paths: set[str] | frozenset[str] | None = None) -> list[dict]:
     """Return maintenance findings: new debt beyond the baseline and resolved-but-unlocked debt."""
     root = Path(root)
     config = load_config(root)
-    findings = scan(root, config, parsed=parsed)
+    findings = scan(root, config, parsed=parsed, parsed_paths=parsed_paths)
     result = compare(findings, load_baseline(root, config))
     problems = []
     by_bucket = defaultdict(list)

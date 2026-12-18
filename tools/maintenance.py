@@ -30,27 +30,89 @@ def policy(root):
     return data
 
 
+_SCOPE_SKIP_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+_BLOCK_ATTRS = ('body', 'orelse', 'finalbody', 'handlers', 'cases')
+
+
+def _collect_json_imports(node, modules, decoders):
+    cls = type(node)
+    if cls is ast.Import:
+        for alias in node.names:
+            if alias.name == 'json':
+                modules.add(alias.asname or alias.name)
+    elif cls is ast.ImportFrom and node.module == 'json':
+        for alias in node.names:
+            if alias.name in ('load', 'loads'):
+                decoders.add(alias.asname or alias.name)
+
+
+def _walk_function_ast(root_node):
+    nodes = []
+    stack = [root_node]
+    pop = stack.pop
+    append = stack.append
+    append_node = nodes.append
+    AST = ast.AST
+    while stack:
+        node = pop()
+        append_node(node)
+        for field in node._fields:
+            value = getattr(node, field, None)
+            if value is None:
+                continue
+            if type(value) is list:
+                for item in value:
+                    if isinstance(item, AST):
+                        append(item)
+            elif isinstance(value, AST):
+                append(value)
+    return nodes
+
+
 def graph_decode_findings(root, *, parsed=None):
     findings = []
     for name, functions in policy(root)['graphDecoding'].items():
         tree = parsed.get(name) if parsed is not None else None
         if tree is None:
             tree = ast.parse((root / name).read_bytes(), filename=name)
-        imports = list(ast.walk(tree))
-        modules = {a.asname or a.name for n in imports if isinstance(n, ast.Import)
-                   for a in n.names if a.name == 'json'}
-        decoders = {a.asname or a.name for n in imports
-                    if isinstance(n, ast.ImportFrom) and n.module == 'json'
-                    for a in n.names if a.name in ('load', 'loads')}
-        declared = {n.name:n for n in tree.body if isinstance(n, ast.FunctionDef)}
+        modules, decoders = set(), set()
+        declared = {}
+        stack = []
+        for stmt in tree.body:
+            if type(stmt) is ast.FunctionDef:
+                declared[stmt.name] = stmt
+            else:
+                stack.append(stmt)
+        while stack:
+            node = stack.pop()
+            if type(node) in (ast.Import, ast.ImportFrom):
+                _collect_json_imports(node, modules, decoders)
+            elif not isinstance(node, _SCOPE_SKIP_TYPES):
+                for attr in _BLOCK_ATTRS:
+                    sub = getattr(node, attr, None)
+                    if sub:
+                        stack.extend(sub)
         for function in functions:
             if function not in declared:
                 findings.append({'path':name, 'line':1, 'message':f'Register the replacement for graph boundary {function}.'})
                 continue
-            for n in ast.walk(declared[function]):
+            fn_nodes = _walk_function_ast(declared[function])
+            fn_modules = modules
+            fn_decoders = decoders
+            for n in fn_nodes:
+                cls = type(n)
+                if cls is ast.Import or cls is ast.ImportFrom:
+                    if fn_modules is modules:
+                        fn_modules = set(modules)
+                    if fn_decoders is decoders:
+                        fn_decoders = set(decoders)
+                    _collect_json_imports(n, fn_modules, fn_decoders)
+            if not fn_modules and not fn_decoders:
+                continue
+            for n in fn_nodes:
                 if (isinstance(n, ast.Attribute) and n.attr in ('load','loads')
-                        and isinstance(n.value, ast.Name) and n.value.id in modules
-                        or isinstance(n, ast.Name) and n.id in decoders):
+                        and isinstance(n.value, ast.Name) and n.value.id in fn_modules
+                        or isinstance(n, ast.Name) and n.id in fn_decoders):
                     findings.append({'path':name, 'line':n.lineno,
                         'message':'Raw JSON decoding can silently select a duplicate graph field. Use graph_document.read_json/decode_json or the portable graph decoder.'})
     return findings
@@ -234,7 +296,8 @@ def main():
     if args.command == 'check':
         import ssot_scan
         parsed = {}
-        ssot_findings = ssot_scan.check(ROOT, parsed=parsed)
+        graph_paths = frozenset(policy(ROOT)['graphDecoding'])
+        ssot_findings = ssot_scan.check(ROOT, parsed=parsed, parsed_paths=graph_paths)
         findings = graph_decode_findings(ROOT, parsed=parsed) + ssot_findings
         for item in findings:
             print(f"{item['path']}:{item['line']}: {item['message']}", file=sys.stderr)
