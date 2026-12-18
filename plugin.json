@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "draftmaru",
-  "version": "1.16.20",
+  "version": "1.16.21",
   "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
   "extensions": {
     "com.openai": {
