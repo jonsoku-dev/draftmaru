@@ -27,6 +27,7 @@ description: Turn briefs into verified Figma Design screens, token-synced specs,
 | 요청 유형 | 먼저 실행할 명령 | 정본 참조 문서 |
 |---|---|---|
 | 실행 검수 (웹 · iOS · Android · 사용자 앱) | `python3 -B tools/figma_feature.py route "요청"` | [등록된 검수 시나리오](../../docs/guide.md#platform-review), [환경과 등록 복구](../figma-plugin-setup/SKILL.md) |
+| 멀티 디바이스 팜 · 3계층 비교 · 여정 · 스튜디오 | `python3 -B tools/figma_feature.py route "device farm"` | [멀티 디바이스 검수 가이드](../../docs/guide.md#device-design-verify), [멀티 디바이스 검수 사양](../../specs/device-design-verify/spec.md) |
 | 저장소 자체 수정 · 검증 | `python3 -B tools/maintenance.py check` | [실행 검증 프로필](../../docs/maintenance-verification.md), [산출물 정리 절차](../../docs/maintenance-verification.md#검증-산출물-정리) |
 | 공개 기능 라우팅 · 맞춤 SDK | `python3 -B tools/figma_feature.py route FEATURE` | [기능별 실행 경로](references/figma-feature-routes.md), [SDK 프로젝트](../../docs/figma-sdk-project.md) |
 | 작업공간 제어 · 선택 읽기 · 이력 | `figma_control.py context` / `select-node` / `selection-info` | [기능 대조표](../../specs/codex-relay/parity-inventory.json), [설치·작업 목록 가이드](../../docs/guide.md) |

@@ -33,8 +33,32 @@
     "control": {
       "id": "figma-flow-control-v1"
     },
+    "daemonRpc": {
+      "id": "figma-flow-daemon-rpc-v2"
+    },
+    "designDeviceDiff": {
+      "id": "figma-flow-design-device-diff-v2"
+    },
     "designReview": {
       "id": "figma-flow-design-review-v1"
+    },
+    "deviceAgentRpc": {
+      "id": "figma-flow-device-agent-rpc-v2"
+    },
+    "deviceFarmReport": {
+      "id": "figma-flow-device-farm-report-v2"
+    },
+    "deviceMatrix": {
+      "id": "figma-flow-device-matrix-v2"
+    },
+    "deviceOverlayPlan": {
+      "id": "figma-flow-device-overlay-v2",
+      "mirrors": [
+        "figma-bridge/device_overlay.js"
+      ]
+    },
+    "dynamicPlan": {
+      "id": "figma-flow-dynamic-plan-v2"
     },
     "exampleReadback": {
       "id": "figma-flow-example-readback-v1",
@@ -64,6 +88,9 @@
         "figma-bridge/graph_token_sync.js",
         "figma-bridge/workspace_control.js"
       ]
+    },
+    "liveTokenPreview": {
+      "id": "figma-flow-live-token-preview-v2"
     },
     "majorReview": {
       "id": "figma-flow-major-review-v1"
@@ -108,6 +135,18 @@
         "figma-bridge/native_provision.js"
       ]
     },
+    "nativeFastDelta": {
+      "id": "figma-flow-native-fast-delta-v2",
+      "mirrors": [
+        "figma-bridge/native_fast_read.js"
+      ]
+    },
+    "nativeFastRead": {
+      "id": "figma-flow-native-fast-read-v2",
+      "mirrors": [
+        "figma-bridge/native_fast_read.js"
+      ]
+    },
     "nativeGeometryFailure": {
       "id": "figma-flow-native-geometry-failure-v1",
       "mirrors": [
@@ -146,12 +185,18 @@
     "pluginApiMemberAudit": {
       "id": "figma-flow-plugin-api-member-audit-v1"
     },
+    "prototypeJourney": {
+      "id": "figma-flow-prototype-journey-v2"
+    },
     "readback": {
       "id": "figma-flow-readback-v1",
       "mirrors": [
         "figma-bridge/code.js",
         "figma-bridge/workspace_control.js"
       ]
+    },
+    "releaseSignoff": {
+      "id": "figma-flow-release-signoff-v2"
     },
     "selectionV2": {
       "id": "figma-flow-selection-v2"
@@ -177,6 +222,9 @@
       "mirrors": [
         "figma-bridge/native_provision.js"
       ]
+    },
+    "variancePolicy": {
+      "id": "figma-flow-variance-policy-v2"
     },
     "viewerResult": {
       "id": "figma-flow-viewer-result-v1",

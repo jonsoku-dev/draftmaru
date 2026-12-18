@@ -1,0 +1,980 @@
+#!/usr/bin/env python3
+"""High-speed multi-device verification farm for Figma Flow v2.
+
+Supports persistent loopback drivers for Android, iOS Simulator XCUITest runners,
+and Web/WebView Chrome DevTools Protocol targets, with approval-gated matrix expansion,
+concurrent execution, and content-addressable PNG storage in ``tools/blob_store.py``.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import time
+import urllib.parse
+
+import blob_store
+import framework_adapters
+import local_endpoint
+import native_app_tree
+import platform_target
+import private_io
+import runtime_limits
+import schema_ids
+
+ALLOWED_PLATFORMS = ('ios', 'android', 'web')
+ALLOWED_ACTIONS = (
+    'launch',
+    'tap',
+    'input_text',
+    'scroll',
+    'swipe',
+    'long_press',
+    'back',
+    'open_url',
+    'wait_idle',
+    'toggle_theme',
+    'set_locale',
+    'set_font_scale',
+    'trigger_keyboard',
+    'capture',
+)
+_SNAPSHOT_RE = re.compile(r'[A-Za-z0-9._-]{1,64}')
+_ID_RE = re.compile(r'[A-Za-z0-9._:-]{1,128}')
+_LOCALE_RE = re.compile(r'[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*')
+_WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+_WS_EXT_16 = 126
+_WS_EXT_64 = 127
+_WS_SMALL_MAX = 0xFFFF
+_IO_CHUNK_BYTES = 4096
+_ANDROID_SNAPSHOT_BIN = 'emulator'
+
+
+def _farm_limits():
+    return runtime_limits.LIMITS['deviceFarm']
+
+
+def _sha256_json(payload) -> str:
+    canonical = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def _require_str(value, label: str, *, pattern: re.Pattern | None = None) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f'{label} must be a non-empty string')
+    cleaned = value.strip()
+    if pattern is not None and not pattern.fullmatch(cleaned):
+        raise ValueError(f'{label} contains unsupported characters')
+    return cleaned
+
+
+def _validate_target(target: dict, index: int) -> dict:
+    if not isinstance(target, dict):
+        raise ValueError(f'Target {index} must be an object')
+    platform = _require_str(target.get('platform'), f'targets[{index}].platform').casefold()
+    if platform not in ALLOWED_PLATFORMS:
+        raise ValueError(f'Unsupported device target platform: {platform}')
+    target_id = _require_str(target.get('id', f'{platform}-{index}'), f'targets[{index}].id', pattern=_ID_RE)
+    device = target.get('device') or target.get('udid') or target.get('serial') or target.get('avd') or target_id
+    device = _require_str(str(device), f'targets[{index}].device')
+
+    agent_port = target.get('agent_port')
+    if agent_port is not None and not local_endpoint.valid_port(agent_port):
+        raise ValueError(f'targets[{index}].agent_port must be an unprivileged TCP port')
+
+    cdp_port = target.get('cdp_port')
+    if cdp_port is not None and not local_endpoint.valid_port(cdp_port):
+        raise ValueError(f'targets[{index}].cdp_port must be an unprivileged TCP port')
+
+    snapshot = target.get('snapshot')
+    if snapshot is not None:
+        snapshot = _require_str(snapshot, f'targets[{index}].snapshot', pattern=_SNAPSHOT_RE)
+
+    density = target.get('density', 1.0)
+    if type(density) not in (int, float) or density <= 0:
+        raise ValueError(f'targets[{index}].density must be positive')
+
+    viewport = target.get('viewport')
+    if viewport is not None:
+        if (not isinstance(viewport, (list, tuple)) or len(viewport) != 2
+                or any(type(v) is not int or v <= 0 for v in viewport)):
+            raise ValueError(f'targets[{index}].viewport must be [width, height] integers')
+        viewport = [int(viewport[0]), int(viewport[1])]
+
+    chrome_masks = target.get('chrome_masks', [])
+    if not isinstance(chrome_masks, list):
+        raise ValueError(f'targets[{index}].chrome_masks must be a list')
+
+    safe_area = target.get('safe_area_insets')
+    if safe_area is not None and not isinstance(safe_area, dict):
+        raise ValueError(f'targets[{index}].safe_area_insets must be an object')
+
+    framework = target.get('framework')
+    if framework is not None and framework not in framework_adapters.FRAMEWORKS:
+        raise ValueError(f'Unsupported framework adapter hint: {framework}')
+
+    app = target.get('app', {})
+    if not isinstance(app, dict):
+        raise ValueError(f'targets[{index}].app must be an object')
+
+    return {
+        'id': target_id,
+        'platform': platform,
+        'device': device,
+        'avd': target.get('avd'),
+        'serial': target.get('serial'),
+        'udid': target.get('udid'),
+        'snapshot': snapshot,
+        'agent_port': agent_port,
+        'cdp_port': cdp_port,
+        'ws_path': target.get('ws_path', '/devtools/page/1'),
+        'framework': framework,
+        'density': float(density),
+        'viewport': viewport,
+        'chrome_masks': chrome_masks,
+        'safe_area_insets': safe_area or {},
+        'app': app,
+    }
+
+
+def _validate_axes(axes: dict | None) -> list[dict]:
+    if axes is None:
+        return [{}]
+    if not isinstance(axes, dict):
+        raise ValueError('matrix axes must be an object')
+    themes = axes.get('themes') or [None]
+    font_scales = axes.get('font_scales') or [None]
+    locales = axes.get('locales') or [None]
+    orientations = axes.get('orientations') or [None]
+    expanded: list[dict] = []
+    for theme in themes:
+        if theme is not None and theme not in ('light', 'dark'):
+            raise ValueError('Theme axis supports only light or dark')
+        for font_scale in font_scales:
+            if font_scale is not None and (type(font_scale) not in (int, float, str) or isinstance(font_scale, bool)):
+                raise ValueError('Invalid font_scale axis value')
+            for locale in locales:
+                if locale is not None:
+                    _require_str(locale, 'axes.locales', pattern=_LOCALE_RE)
+                for orientation in orientations:
+                    if orientation is not None and orientation not in ('portrait', 'landscape'):
+                        raise ValueError('Orientation axis supports only portrait or landscape')
+                    entry = {}
+                    if theme is not None:
+                        entry['theme'] = theme
+                    if font_scale is not None:
+                        entry['font_scale'] = font_scale
+                    if locale is not None:
+                        entry['locale'] = locale
+                    if orientation is not None:
+                        entry['orientation'] = orientation
+                    expanded.append(entry)
+    return expanded or [{}]
+
+
+def _validate_steps(steps: list) -> list[dict]:
+    max_steps = int(_farm_limits()['maxStepsPerJourney'])
+    if not isinstance(steps, list) or not steps:
+        raise ValueError('Matrix manifest requires at least one step')
+    if len(steps) > max_steps:
+        raise ValueError(f'Matrix steps exceed maximum ({max_steps})')
+    validated: list[dict] = []
+    for idx, step in enumerate(steps):
+        if not isinstance(step, dict):
+            raise ValueError(f'steps[{idx}] must be an object')
+        action = _require_str(step.get('action', 'capture'), f'steps[{idx}].action')
+        if action not in ALLOWED_ACTIONS:
+            raise ValueError(f'Unsupported device action: {action}')
+        if action == 'open_url':
+            url = _require_str(step.get('url'), f'steps[{idx}].url')
+            parsed = urllib.parse.urlparse(url)
+            if not parsed.scheme:
+                raise ValueError(f'steps[{idx}].url requires a valid URL scheme')
+        if action == 'input_text' and not isinstance(step.get('text'), str):
+            raise ValueError(f'steps[{idx}].text required for input_text')
+        checks = step.get('checks', {})
+        if not isinstance(checks, dict):
+            raise ValueError(f'steps[{idx}].checks must be an object')
+        wait_sec = step.get('wait_sec', 0.0)
+        if type(wait_sec) not in (int, float) or wait_sec < 0:
+            raise ValueError(f'steps[{idx}].wait_sec must be non-negative')
+        validated.append({**step, 'action': action, 'checks': checks, 'wait_sec': float(wait_sec)})
+    return validated
+
+
+def validate_matrix_manifest(manifest: dict) -> dict:
+    """Validate and normalize a multi-device matrix manifest."""
+    if not isinstance(manifest, dict):
+        raise ValueError('Device matrix manifest must be an object')
+    if manifest.get('schema') != schema_ids.ID['deviceMatrix']:
+        raise ValueError(f'Invalid device matrix schema: expected {schema_ids.ID["deviceMatrix"]}')
+    raw_targets = manifest.get('targets')
+    if not isinstance(raw_targets, list) or not raw_targets:
+        raise ValueError('Device matrix requires at least one target')
+    targets = [_validate_target(item, idx) for idx, item in enumerate(raw_targets)]
+    axis_combos = _validate_axes(manifest.get('axes'))
+    max_runs = int(_farm_limits()['maxMatrixTargets'])
+    if len(targets) * len(axis_combos) > max_runs:
+        raise ValueError(f'Expanded device matrix runs exceed limit ({max_runs})')
+    steps = _validate_steps(manifest.get('steps'))
+    return {
+        'schema': schema_ids.ID['deviceMatrix'],
+        'name': str(manifest.get('name') or 'device-matrix'),
+        'figma_frame': manifest.get('figma_frame'),
+        'targets': targets,
+        'axis_combos': axis_combos,
+        'steps': steps,
+    }
+
+
+def plan_matrix(manifest: dict) -> dict:
+    """Expand a matrix manifest into concrete device runs and compute approval SHA-256."""
+    normalized = validate_matrix_manifest(manifest)
+    runs: list[dict] = []
+    for target in normalized['targets']:
+        for axis in normalized['axis_combos']:
+            suffix_parts = [f'{k}={axis[k]}' for k in sorted(axis)]
+            run_id = target['id'] + ('/' + ','.join(suffix_parts) if suffix_parts else '')
+            runs.append({
+                'run_id': run_id,
+                'target': target,
+                'axis': axis,
+            })
+    approval_payload = {
+        'schema': normalized['schema'],
+        'runs': [
+            {
+                'run_id': row['run_id'],
+                'platform': row['target']['platform'],
+                'device': row['target']['device'],
+                'app': row['target']['app'],
+                'axis': row['axis'],
+            }
+            for row in runs
+        ],
+        'steps': normalized['steps'],
+    }
+    approval_sha256 = _sha256_json(approval_payload)
+    return {
+        'schema': normalized['schema'],
+        'name': normalized['name'],
+        'run_count': len(runs),
+        'runs': runs,
+        'steps': normalized['steps'],
+        'figma_frame': normalized['figma_frame'],
+        'approval_sha256': approval_sha256,
+    }
+
+
+def android_snapshot_boot_command(avd: str, snapshot_name: str, *, emulator_bin: str | None = None) -> list[str]:
+    """Build a safe argv list to cold/snapshot-boot an approved Android AVD without a shell."""
+    clean_avd = _require_str(avd, 'avd', pattern=_ID_RE)
+    clean_snap = _require_str(snapshot_name, 'snapshot_name', pattern=_SNAPSHOT_RE)
+    binary = emulator_bin or shutil.which(_ANDROID_SNAPSHOT_BIN) or _ANDROID_SNAPSHOT_BIN
+    return [binary, '-avd', clean_avd, '-snapshot', clean_snap, '-no-boot-anim', '-no-audio']
+
+
+def _extract_node_coords(node: dict, fallback=None) -> tuple[int, int]:
+    bounds = node.get('bounds')
+    if bounds and len(bounds) == 4:
+        return int((bounds[0] + bounds[2]) // 2), int((bounds[1] + bounds[3]) // 2)
+    if fallback is not None:
+        return int(fallback[0]), int(fallback[1])
+    raise ValueError('Target element has no coordinates')
+
+
+def _read_bounded_line(sock: socket.socket, max_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = sock.recv(_IO_CHUNK_BYTES)
+        if not chunk:
+            break
+        nl = chunk.find(b'\n')
+        if nl >= 0:
+            total += nl
+            if total > max_bytes:
+                raise ValueError('Device agent response exceeds byte limit')
+            chunks.append(chunk[:nl])
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise ValueError('Device agent response exceeds byte limit')
+        chunks.append(chunk)
+    return b''.join(chunks)
+
+
+class BaseDeviceDriver:
+    """Common interface for persistent and fallback mobile/web verification drivers."""
+
+    driver_mode = 'base'
+
+    def __init__(self, target: dict) -> None:
+        self.target = target
+        self._restorers: list = []
+
+    def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
+        return {'action': action, 'status': 'noop'}
+
+    def apply_axis(self, axis: dict) -> None:
+        if axis.get('theme') in ('light', 'dark'):
+            self.perform('toggle_theme', {'theme': axis['theme']}, None)
+        if axis.get('font_scale') is not None:
+            self.perform('set_font_scale', {'font_scale': axis['font_scale']}, None)
+        if axis.get('locale') is not None:
+            self.perform('set_locale', {'locale': axis['locale']}, None)
+
+    def observe(self) -> dict:
+        raise NotImplementedError
+
+    def close(self) -> None:
+        for fn in reversed(self._restorers):
+            try:
+                fn()
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                pass
+        self._restorers.clear()
+
+
+class AndroidPersistentDriver(BaseDeviceDriver):
+    """Persistent loopback JSON-RPC Android driver with ``adb`` fallback."""
+
+    def __init__(self, target: dict, *, runner=subprocess.run) -> None:
+        super().__init__(target)
+        self.runner = runner
+        self.agent_port = target.get('agent_port')
+        self.driver_mode = 'persistent-agent' if self.agent_port is not None else 'adb-fallback'
+        self._serial = str(target.get('serial') or target.get('device'))
+        self._package = str((target.get('app') or {}).get('package') or '')
+        self._activity = str((target.get('app') or {}).get('activity') or '')
+
+    def _rpc(self, method: str, params: dict) -> dict:
+        max_bytes = int(_farm_limits()['maxAgentPayloadBytes'])
+        timeout = local_endpoint.timeout_seconds('serverRead')
+        request = {
+            'schema': schema_ids.ID['deviceAgentRpc'],
+            'method': method,
+            'params': params,
+        }
+        raw_req = (json.dumps(request, ensure_ascii=True) + '\n').encode('utf-8')
+        with socket.create_connection((local_endpoint.BIND_HOST, int(self.agent_port)), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(raw_req)
+            raw_line = _read_bounded_line(sock, max_bytes)
+        if not raw_line:
+            raise RuntimeError('Empty response from Android persistent agent')
+        reply = json.loads(raw_line.decode('utf-8'))
+        if reply.get('error'):
+            raise RuntimeError(f'Android persistent agent error: {reply["error"]}')
+        return reply.get('result') if isinstance(reply.get('result'), dict) else reply
+
+    def _adb(self, *args: str) -> bytes:
+        timeout = local_endpoint.timeout_seconds('serverRead')
+        result = self.runner(
+            ['adb', '-s', self._serial, *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=timeout,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or b'').decode('utf-8', errors='replace').strip()
+            raise RuntimeError(f'adb {" ".join(args)} failed: {detail or result.returncode}')
+        return result.stdout if isinstance(result.stdout, (bytes, bytearray)) else str(result.stdout).encode('utf-8')
+
+    def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
+        payload = {k: v for k, v in step.items() if k != 'checks'}
+        if action in ('tap', 'long_press', 'input_text') and 'target' in step and current_nodes is not None:
+            node = native_app_tree.find_target_node(current_nodes, step['target'])
+            x, y = _extract_node_coords(node, step.get('coords'))
+            payload = {**payload, 'coords': [x, y], 'resolved_node_id': node.get('id', '')}
+
+        if self.agent_port is not None:
+            if action == 'wait_idle':
+                return self._wait_idle_loop()
+            if action == 'toggle_theme':
+                self._restorers.append(lambda: self._rpc('action', {'action': 'toggle_theme', 'theme': 'light'}))
+            elif action == 'set_font_scale':
+                self._restorers.append(lambda: self._rpc('action', {'action': 'set_font_scale', 'font_scale': 1.0}))
+            return self._rpc('action', payload)
+
+        if action == 'launch' and self._package and self._activity:
+            self._adb('shell', 'am', 'force-stop', self._package)
+            self._adb('shell', 'am', 'start', '-W', '-n', f'{self._package}/{self._activity}')
+        elif action == 'open_url':
+            url = step['url']
+            if self._package:
+                self._adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', url, self._package)
+            else:
+                self._adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', url)
+        elif action == 'tap':
+            x, y = payload.get('coords') or (0, 0)
+            self._adb('shell', 'input', 'tap', str(int(x)), str(int(y)))
+        elif action == 'long_press':
+            x, y = payload.get('coords') or (0, 0)
+            duration_ms = int(step.get('duration_ms', 800))
+            self._adb('shell', 'input', 'swipe', str(int(x)), str(int(y)), str(int(x)), str(int(y)), str(duration_ms))
+        elif action in ('scroll', 'swipe'):
+            start = step.get('from_coords') or [200, 700]
+            end = step.get('to_coords') or [200, 200]
+            duration_ms = int(step.get('duration_ms', 250))
+            self._adb('shell', 'input', 'swipe', str(int(start[0])), str(int(start[1])),
+                      str(int(end[0])), str(int(end[1])), str(duration_ms))
+        elif action == 'input_text':
+            if 'coords' in payload:
+                self._adb('shell', 'input', 'tap', str(int(payload['coords'][0])), str(int(payload['coords'][1])))
+            self._adb('shell', 'input', 'text', step['text'].replace(' ', '%s'))
+        elif action == 'back':
+            self._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        elif action == 'toggle_theme':
+            night = 'yes' if step.get('theme') == 'dark' else 'no'
+            self._adb('shell', 'cmd', 'uimode', 'night', night)
+            self._restorers.append(lambda: self._adb('shell', 'cmd', 'uimode', 'night', 'no'))
+        elif action == 'set_font_scale':
+            prev = self._adb('shell', 'settings', 'get', 'system', 'font_scale').decode('utf-8', errors='replace').strip()
+            scale = str(step.get('font_scale', '1.0'))
+            self._adb('shell', 'settings', 'put', 'system', 'font_scale', scale)
+            if re.fullmatch(r'\d+(?:\.\d+)?', prev):
+                self._restorers.append(lambda p=prev: self._adb('shell', 'settings', 'put', 'system', 'font_scale', p))
+        elif action == 'wait_idle':
+            return self._wait_idle_loop()
+        return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
+
+    def _wait_idle_loop(self) -> dict:
+        prev_digest = None
+        for attempt in range(3):
+            obs = self.observe()
+            digest = hashlib.sha256(obs['png']).hexdigest()
+            if prev_digest == digest:
+                return {'action': 'wait_idle', 'status': 'stable', 'attempts': attempt + 1}
+            prev_digest = digest
+            time.sleep(0.02)
+        return {'action': 'wait_idle', 'status': 'settled', 'attempts': 3}
+
+    def observe(self) -> dict:
+        if self.agent_port is not None:
+            result = self._rpc('snapshot', {'package': self._package})
+            png = base64.b64decode(result['png_base64'].encode('ascii'))
+            screen = tuple(result.get('screen') or native_app_tree.validate_png(png))
+            return {
+                'nodes': result.get('nodes'),
+                'png': png,
+                'screen': screen,
+                'keyboard_bounds': result.get('keyboard_bounds'),
+                'safe_area_insets': result.get('safe_area_insets') or self.target.get('safe_area_insets') or {},
+                'meta': {'mode': self.driver_mode, 'agent_port': self.agent_port},
+            }
+        xml_raw = self._adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+        png = self._adb('exec-out', 'screencap', '-p')
+        screen = native_app_tree.validate_png(png)
+        nodes = native_app_tree.parse_android_hierarchy(xml_raw, self._package) if self._package else None
+        return {
+            'nodes': nodes,
+            'png': png,
+            'screen': screen,
+            'keyboard_bounds': None,
+            'safe_area_insets': self.target.get('safe_area_insets') or {},
+            'meta': {'mode': self.driver_mode},
+        }
+
+
+class IosPersistentDriver(BaseDeviceDriver):
+    """Persistent loopback XCUITest HTTP runner driver with ``simctl`` fallback."""
+
+    def __init__(self, target: dict, *, command=subprocess.run) -> None:
+        super().__init__(target)
+        self.command = command
+        self.agent_port = target.get('agent_port')
+        self.driver_mode = 'persistent-xcuitest' if self.agent_port is not None else 'simctl-fallback'
+        self._udid = str(target.get('udid') or target.get('device'))
+        self._bundle_id = str((target.get('app') or {}).get('bundle_id') or '')
+
+    def _http_json(self, method: str, path: str, body: dict | None = None) -> dict:
+        max_bytes = int(_farm_limits()['maxAgentPayloadBytes'])
+        conn = local_endpoint.connect(int(self.agent_port), timeout_kind='serverRead')
+        headers = {'Host': local_endpoint.host_header(int(self.agent_port))}
+        encoded = None
+        if body is not None:
+            encoded = json.dumps(body, ensure_ascii=True).encode('utf-8')
+            headers['Content-Type'] = 'application/json'
+        try:
+            conn.request(method, path, encoded, headers)
+            resp = conn.getresponse()
+            raw = resp.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                raise ValueError('iOS runner response exceeds byte limit')
+            if resp.status >= 400:
+                raise RuntimeError(f'iOS persistent runner HTTP {resp.status}')
+            return json.loads(raw.decode('utf-8'))
+        finally:
+            conn.close()
+
+    def _simctl(self, *args: str, binary: bool = False):
+        timeout = local_endpoint.timeout_seconds('serverRead')
+        env = platform_target.ios_environment()
+        res = self.command(
+            ['xcrun', 'simctl', *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=timeout,
+            env=env,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(f'simctl {" ".join(args)} failed: {res.returncode}')
+        return res.stdout
+
+    def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
+        payload = {k: v for k, v in step.items() if k != 'checks'}
+        if action in ('tap', 'long_press', 'input_text') and 'target' in step and current_nodes is not None:
+            node = native_app_tree.find_target_node(current_nodes, step['target'])
+            x, y = _extract_node_coords(node, step.get('coords'))
+            payload = {**payload, 'coords': [x, y], 'resolved_node_id': node.get('id', '')}
+
+        if self.agent_port is not None:
+            if action == 'wait_idle':
+                return self._http_json('POST', '/action', {'action': 'wait_idle'})
+            if action == 'toggle_theme':
+                self._restorers.append(lambda: self._http_json('POST', '/action', {'action': 'toggle_theme', 'theme': 'light'}))
+            elif action == 'set_font_scale':
+                self._restorers.append(lambda: self._http_json('POST', '/action', {'action': 'set_font_scale', 'font_scale': 'large'}))
+            return self._http_json('POST', '/action', {'action': action, **payload})
+
+        if action == 'launch' and self._bundle_id:
+            self._simctl('terminate', self._udid, self._bundle_id)
+            self._simctl('launch', self._udid, self._bundle_id)
+        elif action == 'open_url':
+            self._simctl('openurl', self._udid, step['url'])
+        elif action == 'toggle_theme':
+            appearance = 'dark' if step.get('theme') == 'dark' else 'light'
+            self._simctl('ui', self._udid, 'appearance', appearance)
+            self._restorers.append(lambda: self._simctl('ui', self._udid, 'appearance', 'light'))
+        elif action == 'set_font_scale':
+            size_name = str(step.get('font_scale') or 'large')
+            self._simctl('ui', self._udid, 'content_size', size_name)
+            self._restorers.append(lambda: self._simctl('ui', self._udid, 'content_size', 'large'))
+        elif action in ('tap', 'scroll', 'swipe', 'long_press', 'input_text', 'trigger_keyboard'):
+            raise ValueError(f'iOS action {action} requires a persistent XCUITest runner agent_port')
+        return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
+
+    def observe(self) -> dict:
+        if self.agent_port is not None:
+            state = self._http_json('GET', '/state')
+            png = base64.b64decode(state['png_base64'].encode('ascii'))
+            screen = tuple(state.get('screen') or native_app_tree.validate_png(png))
+            return {
+                'nodes': state.get('nodes'),
+                'png': png,
+                'screen': screen,
+                'keyboard_bounds': state.get('keyboard_bounds'),
+                'safe_area_insets': state.get('safe_area_insets') or self.target.get('safe_area_insets') or {},
+                'meta': {'mode': self.driver_mode, 'agent_port': self.agent_port},
+            }
+        shot = self._simctl('io', self._udid, 'screenshot', '--type=png', '-', binary=True)
+        png = bytes(shot)
+        screen = native_app_tree.validate_png(png)
+        return {
+            'nodes': None,
+            'png': png,
+            'screen': screen,
+            'keyboard_bounds': None,
+            'safe_area_insets': self.target.get('safe_area_insets') or {},
+            'meta': {'mode': self.driver_mode},
+        }
+
+
+def _ws_encode_client_frame(opcode: int, payload: bytes) -> bytes:
+    mask = secrets.token_bytes(4)
+    header = bytearray([0x80 | (opcode & 0x0F)])
+    length = len(payload)
+    if length < _WS_EXT_16:
+        header.append(0x80 | length)
+    elif length <= _WS_SMALL_MAX:
+        header.append(0x80 | _WS_EXT_16)
+        header.extend(struct.pack('!H', length))
+    else:
+        header.append(0x80 | _WS_EXT_64)
+        header.extend(struct.pack('!Q', length))
+    header.extend(mask)
+    masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+    return bytes(header) + masked
+
+
+def _recv_exact(sock: socket.socket, count: int, prebuffer: bytearray) -> bytes:
+    while len(prebuffer) < count:
+        chunk = sock.recv(max(_IO_CHUNK_BYTES, count - len(prebuffer)))
+        if not chunk:
+            raise ConnectionError('Unexpected WebSocket EOF from CDP target')
+        prebuffer.extend(chunk)
+    out = bytes(prebuffer[:count])
+    del prebuffer[:count]
+    return out
+
+
+def _ws_read_server_frame(sock: socket.socket, prebuffer: bytearray, max_bytes: int) -> tuple[int, bytes]:
+    first = _recv_exact(sock, 2, prebuffer)
+    opcode = first[0] & 0x0F
+    length = first[1] & 0x7F
+    if length == _WS_EXT_16:
+        length = struct.unpack('!H', _recv_exact(sock, 2, prebuffer))[0]
+    elif length == _WS_EXT_64:
+        length = struct.unpack('!Q', _recv_exact(sock, 8, prebuffer))[0]
+    if length > max_bytes:
+        raise ValueError('CDP WebSocket frame exceeds size limit')
+    if first[1] & 0x80:
+        mask = _recv_exact(sock, 4, prebuffer)
+        raw = _recv_exact(sock, length, prebuffer)
+        payload = bytes(b ^ mask[i & 3] for i, b in enumerate(raw))
+    else:
+        payload = _recv_exact(sock, length, prebuffer)
+    return opcode, payload
+
+
+class WebViewCdpDriver(BaseDeviceDriver):
+    """Pure-stdlib loopback Chrome DevTools Protocol driver for Web & Hybrid WebViews."""
+
+    driver_mode = 'cdp-websocket'
+
+    def __init__(self, target: dict) -> None:
+        super().__init__(target)
+        port = target.get('cdp_port') or target.get('agent_port')
+        if not local_endpoint.valid_port(port):
+            raise ValueError('WebViewCdpDriver requires a valid loopback cdp_port or agent_port')
+        self.port = int(port)
+        self.ws_path = str(target.get('ws_path') or '/devtools/page/1')
+        self._sock: socket.socket | None = None
+        self._prebuffer = bytearray()
+        self._msg_id = 0
+
+    def _ensure_ws(self) -> socket.socket:
+        if self._sock is not None:
+            return self._sock
+        timeout = local_endpoint.timeout_seconds('serverRead')
+        sock = socket.create_connection((local_endpoint.BIND_HOST, self.port), timeout=timeout)
+        sock.settimeout(timeout)
+        key = base64.b64encode(secrets.token_bytes(16)).decode('ascii')
+        req = (
+            f'GET {self.ws_path} HTTP/1.1\r\n'
+            f'Host: {local_endpoint.host_header(self.port)}\r\n'
+            'Upgrade: websocket\r\n'
+            'Connection: Upgrade\r\n'
+            f'Sec-WebSocket-Key: {key}\r\n'
+            'Sec-WebSocket-Version: 13\r\n\r\n'
+        ).encode('ascii')
+        sock.sendall(req)
+        buf = bytearray()
+        while b'\r\n\r\n' not in buf:
+            chunk = sock.recv(_IO_CHUNK_BYTES)
+            if not chunk:
+                sock.close()
+                raise ConnectionError('CDP WebSocket handshake closed prematurely')
+            buf.extend(chunk)
+        end_idx = buf.find(b'\r\n\r\n') + 4
+        header_bytes = bytes(buf[:end_idx])
+        self._prebuffer.extend(buf[end_idx:])
+        status_line = header_bytes.split(b'\r\n', 1)[0].decode('ascii', errors='replace')
+        if ' 101 ' not in status_line:
+            sock.close()
+            raise ConnectionError(f'CDP WebSocket rejected handshake: {status_line}')
+        self._sock = sock
+        return sock
+
+    def _cdp_call(self, method: str, params: dict | None = None) -> dict:
+        max_bytes = int(_farm_limits()['maxAgentPayloadBytes'])
+        sock = self._ensure_ws()
+        self._msg_id += 1
+        call_id = self._msg_id
+        payload = json.dumps({'id': call_id, 'method': method, 'params': params or {}}, ensure_ascii=True).encode('utf-8')
+        sock.sendall(_ws_encode_client_frame(0x1, payload))
+        while True:
+            opcode, data = _ws_read_server_frame(sock, self._prebuffer, max_bytes)
+            if opcode == 0x8:
+                raise ConnectionError('CDP WebSocket closed by target')
+            if opcode == 0x9:
+                sock.sendall(_ws_encode_client_frame(0xA, data))
+                continue
+            if opcode != 0x1:
+                continue
+            msg = json.loads(data.decode('utf-8'))
+            if msg.get('id') == call_id:
+                if msg.get('error'):
+                    raise RuntimeError(f'CDP error in {method}: {msg["error"]}')
+                return msg.get('result') or {}
+
+    def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
+        if action == 'launch' or action == 'open_url':
+            url = step.get('url')
+            if url:
+                return self._cdp_call('Page.navigate', {'url': url})
+            return self._cdp_call('Runtime.evaluate', {'expression': 'location.href', 'returnByValue': True})
+        if action == 'toggle_theme':
+            scheme = 'dark' if step.get('theme') == 'dark' else 'light'
+            self._restorers.append(lambda: self._cdp_call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': 'light'}]}))
+            return self._cdp_call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': scheme}]})
+        if action in ('tap', 'long_press'):
+            x, y = step.get('coords') or (0, 0)
+            if 'target' in step and current_nodes is not None:
+                node = native_app_tree.find_target_node(current_nodes, step['target'])
+                x, y = _extract_node_coords(node, step.get('coords'))
+            self._cdp_call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
+            return self._cdp_call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
+        if action == 'input_text':
+            return self._cdp_call('Input.insertText', {'text': step['text']})
+        if action in ('scroll', 'swipe'):
+            delta_y = int(step.get('delta_y', 400))
+            return self._cdp_call('Runtime.evaluate', {'expression': f'window.scrollBy(0, {delta_y}); true', 'returnByValue': True})
+        if action == 'wait_idle':
+            return self._cdp_call('Runtime.evaluate', {'expression': 'document.readyState', 'returnByValue': True})
+        return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
+
+    def observe(self) -> dict:
+        dom_res = self._cdp_call('Runtime.evaluate', {'expression': 'window.__figmaFlowDomSnapshot()', 'returnByValue': True})
+        raw_val = ((dom_res.get('result') or {}).get('value')) if isinstance(dom_res, dict) else None
+        shot_res = self._cdp_call('Page.captureScreenshot', {'format': 'png'})
+        png = base64.b64decode(shot_res['data'].encode('ascii'))
+        screen = native_app_tree.validate_png(png)
+        dpr = float(self.target.get('density') or 1.0)
+        nodes = framework_adapters.normalize_cdp_dom(raw_val, viewport=screen, dpr=dpr) if isinstance(raw_val, list) else None
+        return {
+            'nodes': nodes,
+            'png': png,
+            'screen': screen,
+            'keyboard_bounds': None,
+            'safe_area_insets': self.target.get('safe_area_insets') or {},
+            'meta': {'mode': self.driver_mode, 'cdp_port': self.port},
+        }
+
+    def close(self) -> None:
+        try:
+            super().close()
+        finally:
+            if self._sock is not None:
+                try:
+                    self._sock.sendall(_ws_encode_client_frame(0x8, b''))
+                except OSError:
+                    pass
+                try:
+                    self._sock.close()
+                except OSError:
+                    pass
+                self._sock = None
+
+
+def default_driver_factory(target: dict) -> BaseDeviceDriver:
+    platform = target['platform']
+    if platform == 'android':
+        return AndroidPersistentDriver(target)
+    if platform == 'ios':
+        return IosPersistentDriver(target)
+    if platform == 'web':
+        return WebViewCdpDriver(target)
+    raise ValueError(f'Unsupported platform for driver: {platform}')
+
+
+def _execute_single_run(
+    workspace: Path | None,
+    run_entry: dict,
+    steps: list[dict],
+    *,
+    driver_factory,
+    store_blobs: bool,
+) -> dict:
+    started = time.monotonic()
+    target = run_entry['target']
+    axis = run_entry['axis']
+    driver = driver_factory(target)
+    step_results: list[dict] = []
+    current_nodes: list[dict] | None = None
+    detected_framework = target.get('framework') or 'unknown'
+    try:
+        driver.apply_axis(axis)
+        for index, step in enumerate(steps):
+            action_meta = driver.perform(step['action'], step, current_nodes)
+            if step['wait_sec'] > 0:
+                time.sleep(step['wait_sec'])
+            obs = driver.observe()
+            raw_nodes = obs.get('nodes')
+            detected_framework, normalized_nodes = framework_adapters.normalize_tree(
+                raw_nodes,
+                platform=target['platform'],
+                framework=target.get('framework'),
+                density=target.get('density', 1.0),
+            )
+            current_nodes = normalized_nodes
+            eval_step = {
+                **step,
+                'platform': target['platform'],
+                'density': target.get('density', 1.0),
+                'keyboard_bounds': obs.get('keyboard_bounds'),
+                'safe_area_insets': obs.get('safe_area_insets') or target.get('safe_area_insets') or {},
+            }
+            evaluated = native_app_tree.evaluate_step(normalized_nodes, tuple(obs['screen']), eval_step)
+            png_bytes = bytes(obs['png'])
+            blob_meta = None
+            if store_blobs and workspace is not None:
+                blob_meta = blob_store.put_blob(workspace, png_bytes, media_type='image/png')
+            step_results.append({
+                'step_index': index,
+                'action': step['action'],
+                'driver_mode': getattr(driver, 'driver_mode', 'unknown'),
+                'action_meta': action_meta,
+                'tree_status': evaluated['tree_status'],
+                'node_count': evaluated['node_count'],
+                'screen': evaluated['screen'],
+                'failures': evaluated['failures'],
+                'warnings': evaluated['warnings'],
+                'issues': evaluated['issues'],
+                'nodes': normalized_nodes,
+                'keyboard_bounds': obs.get('keyboard_bounds'),
+                'safe_area_insets': eval_step['safe_area_insets'],
+                'screenshot_sha256': blob_meta['sha256'] if blob_meta else hashlib.sha256(png_bytes).hexdigest(),
+                'screenshot_bytes': len(png_bytes),
+            })
+    finally:
+        driver.close()
+
+    elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+    all_failures = [f for step_row in step_results for f in step_row['failures']]
+    return {
+        'run_id': run_entry['run_id'],
+        'target_id': target['id'],
+        'platform': target['platform'],
+        'framework': detected_framework,
+        'driver_mode': getattr(driver, 'driver_mode', 'unknown'),
+        'density': target.get('density', 1.0),
+        'chrome_masks': target.get('chrome_masks', []),
+        'safe_area_insets': target.get('safe_area_insets', {}),
+        'axis': axis,
+        'elapsed_ms': elapsed_ms,
+        'failure_count': len(all_failures),
+        'status': 'passed' if not all_failures else 'failed',
+        'steps': step_results,
+    }
+
+
+async def run_matrix(
+    workspace: str | Path | None,
+    manifest: dict,
+    *,
+    approval_sha256: str | None = None,
+    driver_factory=None,
+    max_parallel: int | None = None,
+    store_blobs: bool = True,
+) -> dict:
+    """Run an approval-gated multi-device verification matrix concurrently."""
+    plan = plan_matrix(manifest)
+    expected = plan['approval_sha256']
+    if approval_sha256 != expected:
+        return {
+            'schema': schema_ids.ID['deviceFarmReport'],
+            'status': 'approval-required',
+            'execution': 'blocked',
+            'approval_sha256': expected,
+            'run_count': plan['run_count'],
+            'planned_runs': [row['run_id'] for row in plan['runs']],
+        }
+
+    factory = driver_factory or default_driver_factory
+    ws_path = Path(workspace).resolve() if workspace is not None else None
+    max_cap = int(_farm_limits()['maxParallelDevices'])
+    concurrency = max(1, min(max_cap, int(max_parallel or min(max_cap, max(1, plan['run_count'])))))
+    semaphore = asyncio.Semaphore(concurrency)
+    started = time.monotonic()
+
+    async def _run_guarded(entry: dict) -> dict:
+        async with semaphore:
+            return await asyncio.to_thread(
+                _execute_single_run,
+                ws_path,
+                entry,
+                plan['steps'],
+                driver_factory=factory,
+                store_blobs=store_blobs,
+            )
+
+    results = await asyncio.gather(*(_run_guarded(entry) for entry in plan['runs']))
+    total_ms = round((time.monotonic() - started) * 1000.0, 2)
+    failed_runs = sum(1 for row in results if row['status'] != 'passed')
+    return {
+        'schema': schema_ids.ID['deviceFarmReport'],
+        'name': plan['name'],
+        'status': 'passed' if failed_runs == 0 else 'failed',
+        'execution': 'completed',
+        'approval_sha256': expected,
+        'figma_frame': plan.get('figma_frame'),
+        'concurrency': concurrency,
+        'run_count': len(results),
+        'failed_runs': failed_runs,
+        'elapsed_ms': total_ms,
+        'runs': results,
+    }
+
+
+def run_matrix_sync(
+    workspace: str | Path | None,
+    manifest: dict,
+    *,
+    approval_sha256: str | None = None,
+    driver_factory=None,
+    max_parallel: int | None = None,
+    store_blobs: bool = True,
+) -> dict:
+    """Synchronous convenience wrapper around :func:`run_matrix`."""
+    return asyncio.run(
+        run_matrix(
+            workspace,
+            manifest,
+            approval_sha256=approval_sha256,
+            driver_factory=driver_factory,
+            max_parallel=max_parallel,
+            store_blobs=store_blobs,
+        )
+    )
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    plan_cmd = sub.add_parser('plan', help='Expand a device matrix manifest and print approval_sha256')
+    plan_cmd.add_argument('--manifest', type=Path, required=True)
+
+    run_cmd = sub.add_parser('run', help='Execute an approved multi-device verification matrix')
+    run_cmd.add_argument('--workspace', type=Path, required=True)
+    run_cmd.add_argument('--manifest', type=Path, required=True)
+    run_cmd.add_argument('--approve', dest='approval_sha256')
+    run_cmd.add_argument('--max-parallel', type=int)
+    run_cmd.add_argument('--out', type=Path)
+
+    args = parser.parse_args(argv)
+    try:
+        manifest = json.loads(args.manifest.read_bytes())
+        if args.command == 'plan':
+            print(json.dumps(plan_matrix(manifest), ensure_ascii=False, indent=2))
+            return 0
+        report = run_matrix_sync(
+            args.workspace,
+            manifest,
+            approval_sha256=args.approval_sha256,
+            max_parallel=args.max_parallel,
+        )
+        if args.out is not None:
+            private_io.atomic_write_json(args.out, report)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report.get('status') in ('passed', 'approval-required') else 1
+    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
+        print(f'device-farm: {exc}', file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

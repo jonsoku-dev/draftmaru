@@ -1595,13 +1595,65 @@ def enqueue(root, key, operation, file_key, page_id, revision, timeout, *, focus
         save(directory, request)
         by_file[file_key] = request['id']
         _write_active_map(directory, by_file, request['id'])
-        return request
+    _wake_poll_holds(file_key)
+    return request
 
 
 POLL_HOLD_SECONDS = local_endpoint.timeout_seconds('pollHold')
 POLL_HOLD_STEP = .02  # enqueue runs in a separate CLI process, so a held poll watches active.json
 POLL_HOLDS = {}
+POLL_HOLD_FILES = {}
 POLL_HOLDS_LOCK = threading.Lock()
+OP_DONE_EVENTS = {}
+OP_DONE_LOCK = threading.Lock()
+_OP_DONE_POLL_STEP = .05
+_MAX_OP_DONE_EVENTS = 256
+
+
+def _wake_poll_holds(file_key=None):
+    with POLL_HOLDS_LOCK:
+        for hold_id, event in list(POLL_HOLDS.items()):
+            target = POLL_HOLD_FILES.get(hold_id)
+            if file_key is None or target is None or target == file_key:
+                event.set()
+
+
+def _register_op_done(root_key, operation_id):
+    key = (root_key, operation_id)
+    with OP_DONE_LOCK:
+        event = OP_DONE_EVENTS.get(key)
+        if event is None:
+            while len(OP_DONE_EVENTS) >= _MAX_OP_DONE_EVENTS:
+                del OP_DONE_EVENTS[next(iter(OP_DONE_EVENTS))]
+            event = threading.Event()
+            OP_DONE_EVENTS[key] = event
+        return key, event
+
+
+def _signal_operation_done(root_key, operation_id):
+    with OP_DONE_LOCK:
+        event = OP_DONE_EVENTS.get((root_key, operation_id))
+        if event is not None:
+            event.set()
+
+
+def wait_for_operation(root, operation_id, timeout=None):
+    """Wait for ``operation_id`` to reach a terminal state with instant in-process wakeup."""
+    root_key = str(Path(root).resolve())
+    key, event = _register_op_done(root_key, operation_id)
+    try:
+        value = status(root, operation_id)
+        deadline = value['deadline'] if timeout is None else min(value['deadline'], time.time() + timeout)
+        while value['state'] not in TERMINAL:
+            remaining = max(0.01, deadline - time.time())
+            event.wait(min(_OP_DONE_POLL_STEP, remaining))
+            event.clear()
+            value = status(root, operation_id)
+        return value
+    finally:
+        with OP_DONE_LOCK:
+            if OP_DONE_EVENTS.get(key) is event:
+                OP_DONE_EVENTS.pop(key, None)
 
 
 def _poll_hold_event(hold_id):
@@ -1634,6 +1686,9 @@ def poll(root, payload):
     """Plugin poll. With hold_id, an idle reply waits up to pollHold for a newly queued operation."""
     hold_id = payload.get('hold_id') if isinstance(payload, dict) else None
     wake = _poll_hold_event(hold_id) if hold_id is not None else None
+    if wake is not None:
+        with POLL_HOLDS_LOCK:
+            POLL_HOLD_FILES[hold_id] = payload.get('file_key') if isinstance(payload, dict) else None
     try:
         fields = {key: item for key, item in payload.items() if key != 'hold_id'} if isinstance(payload, dict) else payload
         # Sample before the first pass so an enqueue between that pass and the hold still wakes it.
@@ -1645,19 +1700,25 @@ def poll(root, payload):
                 (fields.get('change_batch') or {}).get('events')):
             return value
         deadline = time.monotonic() + POLL_HOLD_SECONDS
-        while not wake.wait(max(0, min(POLL_HOLD_STEP, deadline - time.monotonic()))) and time.monotonic() < deadline:
-            if _active_marker(directory) == marker:
-                continue
-            marker = _active_marker(directory)
-            # Claim only: the relay context and change batch were already recorded by the first pass.
-            claim = _poll_once(root, {key: payload[key] for key in ('session_id', 'file_key', 'page_id', 'runtime') if key in payload})
-            if claim['operation'] is not None:
-                return {**value, **claim}
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            woken = wake.wait(min(POLL_HOLD_STEP, remaining))
+            if _active_marker(directory) != marker:
+                marker = _active_marker(directory)
+                # Claim only: the relay context and change batch were already recorded by the first pass.
+                claim = _poll_once(root, {key: payload[key] for key in ('session_id', 'file_key', 'page_id', 'runtime') if key in payload})
+                if claim['operation'] is not None:
+                    return {**value, **claim}
+            if woken:
+                break
         return value
     finally:
         if wake is not None:
             with POLL_HOLDS_LOCK:
                 POLL_HOLDS.pop(hold_id, None)
+                POLL_HOLD_FILES.pop(hold_id, None)
 
 
 def _poll_once(root, payload):
@@ -1914,6 +1975,7 @@ def result(root, payload, *, large_body_bytes=None):
                 session_entry['seen_at'] = now_seen
             if client.get('session_id') == payload['session_id'] and client.get('runtime') == expected_runtime:
                 client['seen_at'] = now_seen
+    _signal_operation_done(root_key, request['id'])
     _record_operation_terminal(
         root,
         request,
@@ -2612,9 +2674,7 @@ def run_control_operation(root, key, operation, file_key, page_id, revision, tim
     value = enqueue(root, key, operation, file_key, page_id, revision, timeout,
                     focus_page=focus_page, viewer_options=viewer_options, **admission)
     if not no_wait:
-        while value['state'] not in TERMINAL:
-            time.sleep(min(.2, max(.01, value['deadline'] - time.time())))
-            value = status(root, value['id'])
+        value = wait_for_operation(root, value['id'])
     return value
 
 

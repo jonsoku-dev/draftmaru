@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 602,
+    "no-static-reference": 600,
     "qualified-static-reference": 72,
-    "unresolved-receiver-name-reference": 708
+    "unresolved-receiver-name-reference": 710
   },
   "declaration_sha256": "46685808f4994664397367ff855ff87619f8177370da572f7d3acfd2553dc95a",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -1103,7 +1103,7 @@
       "id": "BuzzAPI.createFrame#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BuzzAPI.createInstance#1",
@@ -1781,7 +1781,7 @@
       "id": "ViewportAPI.bounds#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ViewportAPI.slidesView#4",
@@ -8340,6 +8340,10 @@
       "sha256": "ac7f718c41204191d1a40ed8b27171d6882a597ec5250d13cb5697a05c88627d"
     },
     {
+      "path": "figma-bridge/device_overlay.js",
+      "sha256": "8438f0fad8ad4fe731d373b39a67d30d3629553d5fecc94922260163bd40edf6"
+    },
+    {
       "path": "figma-bridge/direction_review.js",
       "sha256": "b85c935082fdb46fcd433f6e70c2ff5e1d8c1bcb77aaa839ab1f4afc73241231"
     },
@@ -8368,6 +8372,10 @@
       "sha256": "c50fb45b9386b45709acabcd8a337206fc13b4b5f6b8f1abcbc1bb3fca85eebc"
     },
     {
+      "path": "figma-bridge/native_fast_read.js",
+      "sha256": "f7e296a641c8eaa0e55637040ed797e58fbc616b723e06b690b7af1f5b116ec3"
+    },
+    {
       "path": "figma-bridge/native_graph_review.js",
       "sha256": "462acd7ca4224d4810bf4c299dcba0603f77989085c3ffcc1a5f7299daf205d4"
     },
@@ -8381,7 +8389,7 @@
     },
     {
       "path": "figma-bridge/native_semantic_read.js",
-      "sha256": "a79aa6b166df07dc39727d9db6372e988f15422d955345b3514a98945ed59628"
+      "sha256": "578f792b918c31235bae57ce6758b59913c393ff329899a78699e315b60a12e3"
     },
     {
       "path": "figma-bridge/native_specifications.js",
@@ -8445,7 +8453,7 @@
     },
     {
       "path": "figma-bridge/workspace_transport.js",
-      "sha256": "db0e01f7106f57b1ff7b2106836de0faa4c50ce8f61d5760e049b84cb5ddde48"
+      "sha256": "2de81449b2a9b3513067bd49641c94e8796a5d908ecd565b1468a1b6f0b8a70c"
     },
     {
       "path": "library/figma-recipes/bundled/design-shapes.js",

@@ -36,22 +36,47 @@ function summaryProjectable(request) {
   return request.fields.every(field => summaryFields.has(field));
 }
 
+function fastCloneSummaryValue(value) {
+  if (value === null || typeof value !== "object") return value;
+  return JSON.parse(JSON.stringify(value));
+}
+
 async function projectNativeSummary(figma, page, request) {
   const fail = message => { throw new Error(`Native semantic read: ${message}`); };
   if (!page?.id || typeof page.loadAsync !== "function") fail("selected page required");
   await page.loadAsync();
-  const nodes = [page, ...page.findAll(() => true)];
   const byId = new Map();
-  for (const node of nodes) {
-    if (!request.nodeIds.includes(node.id) || byId.has(node.id)) continue;
+  const readSummaryRow = node => {
     const row = {id: node.id, parentId: node.parent?.id || null, type: node.type, name: node.name};
     for (const field of request.fields) {
       if (!(field in node)) continue;
       const value = node[field];
       if (value === undefined || typeof value === "symbol") continue;
-      row[field] = JSON.parse(JSON.stringify(value));
+      row[field] = fastCloneSummaryValue(value);
     }
-    byId.set(node.id, row);
+    return row;
+  };
+  if (request.directLookup === true && typeof figma?.getNodeByIdAsync === "function") {
+    const resolved = await Promise.all(request.nodeIds.map(id => id === page.id ? Promise.resolve(page) : figma.getNodeByIdAsync(id)));
+    for (let i = 0; i < request.nodeIds.length; i++) {
+      const id = request.nodeIds[i];
+      const node = resolved[i];
+      if (!node || node.removed || node.id !== id) continue;
+      if (node !== page) {
+        let owner = node.parent;
+        while (owner && owner.type !== "PAGE") owner = owner.parent;
+        if (owner?.id !== page.id) continue;
+      }
+      byId.set(id, readSummaryRow(node));
+    }
+  } else {
+    const wanted = new Set(request.nodeIds);
+    const nodes = [page, ...page.findAll(() => true)];
+    for (const node of nodes) {
+      if (!wanted.has(node.id) || byId.has(node.id)) continue;
+      byId.set(node.id, readSummaryRow(node));
+      if (byId.size === wanted.size) break;
+    }
   }
   if (byId.size !== request.nodeIds.length) fail("summary node missing");
   return {

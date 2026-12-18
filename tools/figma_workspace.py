@@ -925,7 +925,7 @@ def publish(workspace, catalogue, *, expected_implementation=None):
         policy = read(ROOT / 'library' / 'figma-profile' / 'policy.json')
         control_transport(policy)
         footer_parts = ['const WORKSPACE_PROFILE_POLICY = ' + json.dumps(policy, ensure_ascii=True) + ';\n']
-        for source in ('profile_policy.js', 'workspace_profile.js', 'relay_view.js', 'workspace_changes.js'):
+        for source in ('profile_policy.js', 'workspace_profile.js', 'relay_view.js', 'workspace_changes.js', 'native_fast_read.js', 'device_overlay.js'):
             footer_parts.append((bridge / source).read_text(encoding='utf-8') + '\n')
         footer_parts.append(assemble_shared_runtime(bridge))
         runtime_footer_js = ''.join(footer_parts)

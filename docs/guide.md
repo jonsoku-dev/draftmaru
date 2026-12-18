@@ -102,6 +102,38 @@ python3 -B tools/native_app_verify.py report --result NEW_RESULT_DIR/result.json
 
 [범용 네이티브 앱 검수 사양](../specs/native-app-verify/spec.md)
 
+<a id="device-design-verify"></a>
+
+### 멀티 디바이스 디자인 검수 · 3계층 비교 · 스튜디오 (v2.0)
+
+v2.0에서는 영속 WS/UDS 데몬(`tools/figma_daemon.py`)과 SHA-256 블롭 저장소(`tools/blob_store.py`) 위에서 여러 iOS Simulator, Android Emulator, 루프백 Web/WebView CDP 대상을 동시에 실행하고 Figma Design 원본과 3계층(토큰 색차 CIEDE2000·폰트·패딩 / 레이아웃·44pt·48dp·키보드 가림 / OS 크롬 마스킹 SSIM·히트맵)으로 대조할 수 있습니다. Computer Use와 호스트 hook은 사용하지 않습니다.
+
+```sh
+# 1. 영속 데몬 기동 (UDS RPC + WebSocket 브리지)
+python3 -B tools/figma_daemon.py serve --workspace WORKSPACE
+
+# 2. 멀티 디바이스 매트릭스 계획(approval_sha256 확인) 후 승인 실행
+python3 -B tools/device_farm.py plan --manifest MATRIX.json
+python3 -B tools/device_farm.py run --workspace WORKSPACE --manifest MATRIX.json --approve APPROVAL_SHA256 --out FARM_REPORT.json
+
+# 3. 프로토타입 여정 컴파일 → 플랫폼별 매트릭스 내보내기
+python3 -B tools/prototype_journey.py compile --input FIGMA_DOC.json --out JOURNEY.json
+python3 -B tools/prototype_journey.py export-spec --journey JOURNEY.json --platform ios --target-id ios-main --device SIM_UDID --out MATRIX.json
+
+# 4. 3계층 비교 · 면제 영속화 · 사인오프 검증 · 스튜디오 HTML 렌더링
+python3 -B tools/design_device_diff.py compare --workspace WORKSPACE --figma-json FIGMA_FRAME.json --device-json DEVICE_OBS.json --out DIFF.json
+python3 -B tools/design_device_diff.py waive --workspace WORKSPACE --fingerprint FINGERPRINT --status platform-variance --reason REASON
+python3 -B tools/design_device_diff.py verify-signoff --workspace WORKSPACE --receipt SIGNOFF.json
+python3 -B tools/device_review_studio.py render --report DIFF.json --out REVIEW_STUDIO.html
+
+# 5. 라이브 디자인 토큰 프리뷰 (CSS · React Native · SwiftUI · Compose · Flutter)
+python3 -B tools/live_token_bridge.py diff --before BEFORE_TOKENS.json --after AFTER_TOKENS.json
+python3 -B tools/live_token_bridge.py emit --workspace WORKSPACE --tokens AFTER_TOKENS.json
+```
+
+- **비파괴 캔버스 오버레이**: `figma-bridge/device_overlay.js`는 원본 Design 프레임(`targetFrameId`)을 수정하지 않고 옆에 `[Figma Flow · Device Verify]` 형제 프레임을 생성·토글·정리하며, 선택 노드 검사(`selection-inspect`)와 변수 모드(`read-modes`)·오차 노드로 바로 이동(`jump`)하는 경로를 제공합니다.
+- **실제 런타임 구분**: 루프백 모의 테스트 통과만으로 실제 Figma Desktop 세션·물리 디바이스 인수가 완료되지는 않으며, 최종 릴리스 게이트(`create_signoff`)는 실제 승인된 빌드와 현재 Figma Design 리비전을 함께 검증합니다. [멀티 디바이스 검수 사양](../specs/device-design-verify/spec.md)
+
 <a id="quickstart-lifecycle"></a>
 
 ## 빠른 시작: 1회 설정 · 세션 사용 · 멀티탭 동시작업

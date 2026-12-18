@@ -1,0 +1,264 @@
+"""Zero-reopen signed dynamic plan issuer and verifier for Figma Flow v2."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import math
+from pathlib import Path
+import re
+import secrets
+import time
+
+import figma_control
+import figma_workspace
+import local_endpoint
+import private_io
+import runtime_limits
+import schema_ids
+
+ALLOWED_KINDS = frozenset({
+    'fast-read',
+    'delta-read',
+    'asset-export',
+    'selection-inspect',
+    'device-overlay',
+    'token-preview',
+})
+
+_PLAN_ID_RE = re.compile(r'[a-f0-9]{32}')
+_HEX64_RE = re.compile(r'[a-f0-9]{64}')
+_ENVELOPE_OVERHEAD_BYTES = 8192
+_REQUIRED_KEYS = frozenset({
+    'schema',
+    'plan_id',
+    'kind',
+    'file_key',
+    'page_id',
+    'payload',
+    'payload_sha256',
+    'target_kernel_sha256',
+    'issued_at',
+    'expires_at',
+    'signature',
+})
+
+
+def _limits():
+    return runtime_limits.LIMITS['dynamicPlan']
+
+
+def _canonical_json(value: dict) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('utf-8')
+
+
+def _sign(token: str, unsigned: dict) -> str:
+    return hmac.new(token.encode('utf-8'), _canonical_json(unsigned), hashlib.sha256).hexdigest()
+
+
+def _is_finite_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def plans_dir(root) -> Path:
+    """Return and ensure ``<workspace>/.control/dynamic-plans`` with 0700 permissions."""
+    workspace = figma_workspace.private_dir(root)
+    control_dir = figma_workspace.private_dir(workspace / '.control', create=True)
+    return figma_workspace.private_dir(control_dir / 'dynamic-plans', create=True)
+
+
+def _existing_plans_dir(root) -> Path | None:
+    workspace = figma_workspace.private_dir(root)
+    control_dir = workspace / '.control'
+    if control_dir.is_symlink():
+        raise ValueError('Refusing symlink in dynamic plan store')
+    if not control_dir.exists():
+        return None
+    figma_workspace.private_dir(control_dir)
+    target = control_dir / 'dynamic-plans'
+    if target.is_symlink():
+        raise ValueError('Refusing symlink in dynamic plan store')
+    if not target.exists():
+        return None
+    return figma_workspace.private_dir(target)
+
+
+def _prune_old_plans(directory: Path, max_retained: int) -> None:
+    files = []
+    for entry in directory.iterdir():
+        if entry.is_symlink():
+            raise ValueError('Refusing symlink in dynamic plan store')
+        if entry.is_file() and entry.name.endswith('.json') and _PLAN_ID_RE.fullmatch(entry.stem):
+            files.append(entry)
+    if len(files) <= max_retained:
+        return
+    files.sort(key=lambda item: (item.stat().st_mtime_ns, item.name))
+    for stale in files[:len(files) - max_retained]:
+        stale.unlink(missing_ok=True)
+
+
+def issue_plan(
+    root,
+    *,
+    kind: str,
+    file_key: str,
+    page_id: str,
+    payload: dict,
+    ttl_seconds: float | None = None,
+    target_kernel_sha256: str | None = None,
+    token: str | None = None,
+    persist: bool = True,
+) -> dict:
+    """Sign and persist a dynamic plan for immediate dispatch without plugin reopen."""
+    limits = _limits()
+    if not isinstance(kind, str) or kind not in ALLOWED_KINDS:
+        raise ValueError(f'Unsupported dynamic plan kind: {kind!r}')
+    local_endpoint.scope(file_key, page_id, '0' * 64)
+    if not isinstance(payload, dict):
+        raise ValueError('Dynamic plan payload must be a JSON object')
+    payload_bytes = _canonical_json(payload)
+    if len(payload_bytes) > limits['maxPayloadBytes']:
+        raise ValueError('Dynamic plan payload exceeds byte limit')
+
+    ttl = limits['defaultTtlSeconds'] if ttl_seconds is None else ttl_seconds
+    if not _is_finite_number(ttl) or ttl <= 0 or ttl > limits['maxTtlSeconds']:
+        raise ValueError('Dynamic plan TTL is outside permitted bounds')
+
+    if target_kernel_sha256 is None:
+        kernel_sha = figma_workspace.trusted_sources()
+    elif isinstance(target_kernel_sha256, str) and _HEX64_RE.fullmatch(target_kernel_sha256):
+        kernel_sha = target_kernel_sha256
+    else:
+        raise ValueError('Invalid target kernel SHA-256')
+
+    if token is None:
+        workspace = figma_workspace.private_dir(root)
+        token = figma_control.config(workspace)['token']
+    issued_at = time.time()
+    unsigned = {
+        'schema': schema_ids.ID['dynamicPlan'],
+        'plan_id': secrets.token_hex(16),
+        'kind': kind,
+        'file_key': file_key,
+        'page_id': page_id,
+        'payload': json.loads(payload_bytes.decode('utf-8')),
+        'payload_sha256': hashlib.sha256(payload_bytes).hexdigest(),
+        'target_kernel_sha256': kernel_sha,
+        'issued_at': issued_at,
+        'expires_at': issued_at + float(ttl),
+    }
+    envelope = {**unsigned, 'signature': _sign(token, unsigned)}
+
+    if persist:
+        directory = plans_dir(root)
+        _prune_old_plans(directory, max(0, limits['maxPlansRetained'] - 1))
+        private_io.atomic_write_json(directory / f"{envelope['plan_id']}.json", envelope, create_parent=False)
+    return envelope
+
+
+def verify_plan(
+    root,
+    envelope: dict,
+    *,
+    expected_file_key: str | None = None,
+    expected_page_id: str | None = None,
+    expected_kernel_sha256: str | None = None,
+    now: float | None = None,
+    check_expiry: bool = True,
+    token: str | None = None,
+) -> dict:
+    """Verify structure, scope, kernel pin, TTL, and HMAC signature of ``envelope``."""
+    limits = _limits()
+    if not isinstance(envelope, dict) or set(envelope) != _REQUIRED_KEYS:
+        raise ValueError('Dynamic plan envelope fields are invalid')
+    if envelope['schema'] != schema_ids.ID['dynamicPlan']:
+        raise ValueError('Dynamic plan schema mismatch')
+    if not isinstance(envelope['plan_id'], str) or not _PLAN_ID_RE.fullmatch(envelope['plan_id']):
+        raise ValueError('Invalid dynamic plan ID')
+    if not isinstance(envelope['kind'], str) or envelope['kind'] not in ALLOWED_KINDS:
+        raise ValueError('Unsupported dynamic plan kind')
+
+    local_endpoint.scope(envelope['file_key'], envelope['page_id'], '0' * 64)
+    if not isinstance(envelope['payload'], dict):
+        raise ValueError('Dynamic plan payload must be a JSON object')
+    payload_bytes = _canonical_json(envelope['payload'])
+    if len(payload_bytes) > limits['maxPayloadBytes']:
+        raise ValueError('Dynamic plan payload exceeds byte limit')
+    if (not isinstance(envelope['payload_sha256'], str)
+            or hashlib.sha256(payload_bytes).hexdigest() != envelope['payload_sha256']):
+        raise ValueError('Dynamic plan payload digest mismatch')
+
+    kernel_sha = envelope['target_kernel_sha256']
+    if not isinstance(kernel_sha, str) or not _HEX64_RE.fullmatch(kernel_sha):
+        raise ValueError('Invalid target kernel SHA-256')
+
+    issued_at = envelope['issued_at']
+    expires_at = envelope['expires_at']
+    if not _is_finite_number(issued_at) or not _is_finite_number(expires_at) or expires_at < issued_at:
+        raise ValueError('Invalid dynamic plan timestamps')
+    if expires_at - issued_at > limits['maxTtlSeconds']:
+        raise ValueError('Dynamic plan TTL exceeds maximum allowed window')
+
+    current_time = time.time() if now is None else now
+    if not _is_finite_number(current_time):
+        raise ValueError('Invalid verification timestamp')
+    if check_expiry and current_time > expires_at:
+        raise ValueError('Dynamic plan expired')
+
+    if expected_file_key is not None and envelope['file_key'] != expected_file_key:
+        raise ValueError('Dynamic plan file_key mismatch')
+    if expected_page_id is not None and envelope['page_id'] != expected_page_id:
+        raise ValueError('Dynamic plan page_id mismatch')
+    if expected_kernel_sha256 is not None and kernel_sha != expected_kernel_sha256:
+        raise ValueError('Dynamic plan kernel digest mismatch')
+
+    signature = envelope['signature']
+    if not isinstance(signature, str) or not _HEX64_RE.fullmatch(signature):
+        raise ValueError('Invalid dynamic plan signature format')
+
+    if token is None:
+        workspace = figma_workspace.private_dir(root)
+        token = figma_control.config(workspace)['token']
+    unsigned = {key: value for key, value in envelope.items() if key != 'signature'}
+    expected_sig = _sign(token, unsigned)
+    if not hmac.compare_digest(expected_sig, signature):
+        raise ValueError('Dynamic plan signature verification failed')
+
+    return json.loads(_canonical_json(envelope).decode('utf-8'))
+
+
+def load_plan(root, plan_id: str) -> dict:
+    """Load and verify signature/structure of persisted plan ``plan_id``."""
+    if not isinstance(plan_id, str) or not _PLAN_ID_RE.fullmatch(plan_id):
+        raise ValueError('Invalid dynamic plan ID')
+    directory = _existing_plans_dir(root)
+    if directory is None:
+        raise FileNotFoundError(f'Dynamic plan not found: {plan_id}')
+    path = directory / f'{plan_id}.json'
+    if not path.exists() and not path.is_symlink():
+        raise FileNotFoundError(f'Dynamic plan not found: {plan_id}')
+    limit = _limits()['maxPayloadBytes'] + _ENVELOPE_OVERHEAD_BYTES
+    data = private_io.read_private_json(path, limit=limit, label='Dynamic plan')
+    verified = verify_plan(root, data, check_expiry=False)
+    if verified['plan_id'] != plan_id:
+        raise ValueError('Dynamic plan ID does not match filename')
+    return verified
+
+
+def list_plans(root) -> list[dict]:
+    """List persisted verified dynamic plans sorted newest first."""
+    directory = _existing_plans_dir(root)
+    if directory is None:
+        return []
+    limit = _limits()['maxPayloadBytes'] + _ENVELOPE_OVERHEAD_BYTES
+    rows = []
+    for entry in directory.iterdir():
+        if entry.is_symlink():
+            raise ValueError('Refusing symlink in dynamic plan store')
+        if not entry.is_file() or not entry.name.endswith('.json') or not _PLAN_ID_RE.fullmatch(entry.stem):
+            continue
+        data = private_io.read_private_json(entry, limit=limit, label='Dynamic plan')
+        verified = verify_plan(root, data, check_expiry=False)
+        rows.append(verified)
+    rows.sort(key=lambda item: (item['issued_at'], item['plan_id']), reverse=True)
+    return rows
