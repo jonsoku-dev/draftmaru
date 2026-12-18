@@ -10,27 +10,78 @@ import json
 import math
 import os
 from pathlib import Path
-import secrets
 import re
-import shutil
 import sys
-import zipfile
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TOOLS=Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path: sys.path.insert(0,str(TOOLS))
 import schema_ids
 from graph_document import decode_json
-from report_appearance import report_css
-from embedded_assets import embedded_asset_warnings
-from plugin_panel import render_panel
-import annotation_contract
-from specification_contract import SECTION_TITLES, spec_label_prelude
-from draft_foundation_audit import audit_draft_foundations
-from draft_token_plan import foundation_bindings
-import design_directions
-import design_quality
 import local_endpoint
+
+
+def _lazy(name):
+    value = globals().get(name)
+    if value is None:
+        return __getattr__(name)
+    return value
+
+
+def _build_draft_receiver():
+    from http.server import BaseHTTPRequestHandler
+
+    class DraftReceiver(BaseHTTPRequestHandler):
+        def do_OPTIONS(self):
+            self.send_response(204);self.send_header('Access-Control-Allow-Origin','*');self.send_header('Access-Control-Allow-Headers','Authorization,Content-Type');self.send_header('Access-Control-Allow-Methods','POST,OPTIONS');self.end_headers()
+        def do_POST(self):
+            import hmac
+            try:
+                if self.path!='/draft-readback'or self.headers.get('Host')!=local_endpoint.host_header(self.server.server_port)or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.capability):raise ValueError('Exact paired local draft endpoint required')
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<MAX_DRAFT_BODY_BYTES or self.headers.get('Transfer-Encoding'):raise ValueError('Bounded draft JSON required')
+                raw=json.loads(self.rfile.read(length));packet=json.loads(self.server.packet.read_text())
+                if not raw.get('fileKey')or packet['fileKey']and raw.get('fileKey')!=packet['fileKey']or raw.get('instance_sha256')!=packet['instance_sha256'] or raw.get('packet_sha256')!=packet['packet_sha256']:raise ValueError('Exact prepared direction-review packet required')
+                stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ');folder=self.server.output/stamp;write_json(folder/'readback.json',raw)
+                report=verify_native_review(packet['manifest'],folder/'readback.json');write_json(folder/'receipt.json',report)
+                write_json(self.server.output/'latest.json',{'folder':str(folder),'passed':report['passed'],'packet_sha256':packet['packet_sha256']})
+                status=200 if report['passed']else 409
+            except(ValueError,OSError,TypeError,KeyError)as error:report={'passed':False,'errors':[str(error)]};status=409
+            body=json.dumps(report,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Access-Control-Allow-Origin','*');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+
+    return DraftReceiver
+
+
+def __getattr__(name):
+    if name == 'design_directions':
+        import design_directions as _mod
+    elif name == 'design_quality':
+        import design_quality as _mod
+    elif name == 'annotation_contract':
+        import annotation_contract as _mod
+    elif name == 'report_css':
+        from report_appearance import report_css as _mod
+    elif name == 'embedded_asset_warnings':
+        from embedded_assets import embedded_asset_warnings as _mod
+    elif name == 'render_panel':
+        from plugin_panel import render_panel as _mod
+    elif name == 'SECTION_TITLES':
+        from specification_contract import SECTION_TITLES as _mod
+    elif name == 'spec_label_prelude':
+        from specification_contract import spec_label_prelude as _mod
+    elif name == 'audit_draft_foundations':
+        from draft_foundation_audit import audit_draft_foundations as _mod
+    elif name == 'foundation_bindings':
+        from draft_token_plan import foundation_bindings as _mod
+    elif name == 'HTTPServer':
+        from http.server import HTTPServer as _mod
+    elif name == 'BaseHTTPRequestHandler':
+        from http.server import BaseHTTPRequestHandler as _mod
+    elif name == 'DraftReceiver':
+        _mod = _build_draft_receiver()
+    else:
+        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    globals()[name] = _mod
+    return _mod
 
 PLUGIN=TOOLS.parent
 HELPERS=('semantic_tokens.js','native_annotations.js','native_semantic_read.js','foundation_palette.js','design_note_board.js')
@@ -55,10 +106,11 @@ def review_renderer_hash(sources):
 
 
 def review_locale(packet):
+    section_titles = _lazy('SECTION_TITLES')
     locales = set()
     for candidate in packet.get('candidates', []):
         locale = candidate.get('graph', {}).get('specification_locale')
-        locales.add(locale if isinstance(locale, str) and locale in SECTION_TITLES else 'ko')
+        locales.add(locale if isinstance(locale, str) and locale in section_titles else 'ko')
     return next(iter(locales)) if len(locales) == 1 else 'ko'
 
 
@@ -88,7 +140,7 @@ def review_plugin_code(packet_json, helpers, review_source, *, catalog=None):
             catalog = json.loads((PLUGIN / 'figma-bridge' / REVIEW_CATALOG).read_bytes())
         native = {key: values for key, values in catalog.items() if key.startswith('review.native.')}
         localization = 'var FLOW_REVIEW_NATIVE_MESSAGES = ' + json.dumps(native, ensure_ascii=True, separators=(',', ':')) + ';\n'
-    return 'const DRAFT=' + packet_json + ';\n' + spec_label_prelude() + production + localization + helpers + '\n' + review_source
+    return 'const DRAFT=' + packet_json + ';\n' + _lazy('spec_label_prelude')() + production + localization + helpers + '\n' + review_source
 
 def canonical_sha(value): return sha(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
 def now(): return datetime.now(timezone.utc).isoformat()
@@ -96,15 +148,16 @@ def write_json(path,value): path.parent.mkdir(parents=True,exist_ok=True);path.w
 
 
 def checked_review(manifest):
-    result=design_directions.validate_draft(Path(manifest),require_native_review=False)
+    directions = _lazy('design_directions')
+    result=directions.validate_draft(Path(manifest),require_native_review=False)
     data=result['data']
     counts = (1,) if data.get('mode') == 'direct' else (2, 3)
     if data.get('scope')!='exploratory-only' or len(data['candidates']) not in counts:
         raise ValueError('Checked exploratory candidate count differs from the requested direction mode')
     for candidate in data['candidates']:
         for field in ('source','review','product_graph'):
-            design_directions.current(candidate[field])
-        for preview in candidate['previews']: design_directions.current(preview['file'])
+            directions.current(candidate[field])
+        for preview in candidate['previews']: directions.current(preview['file'])
     return data
 
 
@@ -289,7 +342,7 @@ def layout_errors(authored):
                     try:
                         targets = [*l.get('layers', []), *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), box))} for control_id, box in l.get('control_boxes', {}).items()),
                                    *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), button.get('box', [])))} for control_id, button in (l.get('product_buttons') or {}).items())]
-                        design_directions.normalize_layer_containers({**l, 'layers': targets})
+                        _lazy('design_directions').normalize_layer_containers({**l, 'layers': targets})
                     except (ValueError, TypeError) as error:
                         problems.append(key + ': invalid containers: ' + str(error))
                 controls=set(l.get('control_boxes')or{});seen=set()
@@ -373,7 +426,7 @@ def _observed_production_geometry(request, path, expected):
     """Check a declared subpixel correction against its pinned actual DOM observation."""
     try:
         record = request['measurements'][path[1] + '|' + path[2]]
-        data = json.loads(design_directions.current(record['source']).read_text())
+        data = json.loads(_lazy('design_directions').current(record['source']).read_text())
         if data.get('viewport') != path[1] or data.get('state') not in path[2]:
             return False
         if len(path) == 6 and path[3] == 'layers':
@@ -394,8 +447,9 @@ def _observed_production_geometry(request, path, expected):
 def _selected_production_inputs(selected, reviewed, authored, layout_path, graph_path, request_path):
     if not request_path or not graph_path:
         raise ValueError('Selected production requires pinned --change-request and --product-graph')
+    directions = _lazy('design_directions')
     request = decode_json(Path(request_path).read_text())
-    original_layout = design_directions.current(reviewed.get('native_layout') or reviewed['native_target']['layout'], Path(reviewed['project_root']))
+    original_layout = directions.current(reviewed.get('native_layout') or reviewed['native_target']['layout'], Path(reviewed['project_root']))
     original = decode_json(original_layout.read_text())
     old = next(row for row in original['candidates'] if row['id'] == selected['candidate_id'])
     if authored.get('schema') != schema_ids.ID['authoredNativeProduction'] or authored.get('scope') != 'selected-production' or len(authored.get('candidates', [])) != 1:
@@ -406,7 +460,7 @@ def _selected_production_inputs(selected, reviewed, authored, layout_path, graph
                   'review_layout_sha256': sha(original_layout.read_bytes())}
     if authored.get('sourceSelection') != provenance or candidate.get('id') != selected['candidate_id']:
         raise ValueError('Production layout source selection differs from actual chosen candidate')
-    graph_pin = design_directions.pin(graph_path)
+    graph_pin = directions.pin(graph_path)
     expected = {'schema': 'draftmaru-selected-production-change-v1', 'selection': {'path': selected['selection_path'], 'sha256': selected['selection_sha256']},
                 'candidate_id': selected['candidate_id'], 'reviewed_layout': {'path': str(original_layout.resolve()), 'sha256': provenance['review_layout_sha256']},
                 'production_layout': {'path': str(layout_path), 'sha256': sha(layout_path.read_bytes())}, 'production_graph': graph_pin}
@@ -416,9 +470,9 @@ def _selected_production_inputs(selected, reviewed, authored, layout_path, graph
         raise ValueError('Only explicitly authorized contrast/sync categories are supported')
     user = request.get('user', {})
     user_path = Path(user.get('path', '')).resolve()
-    if not user_path.is_relative_to(design_directions.user_record_root().resolve()) or user_path.is_symlink() or not user_path.is_file():
+    if not user_path.is_relative_to(directions.user_record_root().resolve()) or user_path.is_symlink() or not user_path.is_file():
         raise ValueError('Actual managed user turn required for production revision')
-    message = next((row for row in design_directions._messages(user_path) if row['prefix_length'] == user.get('prefix_length')), None)
+    message = next((row for row in directions._messages(user_path) if row['prefix_length'] == user.get('prefix_length')), None)
     directive = user.get('directive')
     human = selected.get('human', {})
     if (user_path != Path(human.get('path', '')).resolve()
@@ -432,7 +486,7 @@ def _selected_production_inputs(selected, reviewed, authored, layout_path, graph
         raise ValueError('Managed directive must explicitly authorize each production change category')
 
     graph = decode_json(Path(graph_path).read_text())
-    previous_graph = decode_json(design_directions.current(selected['product_graph']).read_text())
+    previous_graph = decode_json(directions.current(selected['product_graph']).read_text())
     if {k:v for k,v in graph.items() if k not in ('design_foundations','design_system')} != {k:v for k,v in previous_graph.items() if k not in ('design_foundations','design_system')}:
         raise ValueError('Selected graph nodes, edges, actions and prototype semantics must stay unchanged')
     if 'design_system' in graph:
@@ -548,11 +602,11 @@ def _selected_production_inputs(selected, reviewed, authored, layout_path, graph
             raise ValueError('Production must reuse the exact previously reviewed art assets')
         if {k:v for k,v in asset.items() if k not in ('path','sha256')} != {k:v for k,v in previous.items() if k not in ('path','sha256')}:
             raise ValueError('Reference replacement may only change screenshot file/hash')
-        if reference_changes.get(name) != {'before':design_directions.pin(previous_path),'after':design_directions.pin(actual_path)}:
+        if reference_changes.get(name) != {'before':directions.pin(previous_path),'after':directions.pin(actual_path)}:
             raise ValueError('Exact original/new screenshot reference pins required')
     if any(name not in authored['assets'] or not authored['assets'][name].get('reference') for name in reference_changes):
         raise ValueError('Reference authority cannot replace campaign art')
-    return provenance, graph_pin, design_directions.pin(request_path)
+    return provenance, graph_pin, directions.pin(request_path)
 
 
 def _reachable(edges, starts):
@@ -580,7 +634,7 @@ def _review_prototype(graph, *, complete=False):
     if (not isinstance(starts, list) or any(not isinstance(key, str) or not key.strip() or key not in states for key in starts)
             or len(set(starts)) != len(starts) or entry not in starts):
         raise ValueError('Unique existing entry_states including entry_state required')
-    notes = annotation_contract.derive_notes(graph)
+    notes = _lazy('annotation_contract').derive_notes(graph)
     controls = {(note['action'], note['control_id']): note for note in notes if note['kind'] == 'action'}
     nodes = {node['id']: node for node in graph['nodes']}
     for state in states.values():
@@ -633,7 +687,7 @@ def _shared_component_roles(graph, source, states, nodes):
             raise ValueError('Component palette must reference canonical actions, variants and states')
     variants = {sample['variant'] for sample in samples}
     roles = {role['token']: role['kind'] for role in foundations['roles']}
-    bound = {(target['key'], roles[role['token']]) for role in foundation_bindings(source, graph)
+    bound = {(target['key'], roles[role['token']]) for role in _lazy('foundation_bindings')(source, graph)
              for target in role['bindings']}
     for viewport in ('desktop', 'mobile'):
         for variant in source['control_styles'][viewport]:
@@ -695,38 +749,40 @@ def require_complete_flow(graph, source):
 
 
 def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,product_graph=None,change_request=None):
-    selected = design_directions.require_selected(selection_path) if selection_path else None
+    directions = _lazy('design_directions')
+    quality_mod = _lazy('design_quality')
+    selected = directions.require_selected(selection_path) if selection_path else None
     if selected:
         if manifest and Path(manifest).resolve() != Path(selected['draft_path']).resolve(): raise ValueError('Production selection and review manifest differ')
         manifest = selected['draft_path']
     data=checked_review(manifest)
     reviewed = data
-    app_review = design_directions._app_review(reviewed)
+    app_review = directions._app_review(reviewed)
     if selected:
         data = copy.deepcopy(data); data['candidates'] = [row for row in data['candidates'] if row['id'] == selected['candidate_id']]
-    packet_hash=design_directions.review_packet_sha256(reviewed)
-    content=decode_json(design_directions.current(data['content']).read_text())
+    packet_hash=directions.review_packet_sha256(reviewed)
+    content=decode_json(directions.current(data['content']).read_text())
     root=Path(data['project_root']).resolve();layout_record=data.get('native_layout')or data.get('native_target',{}).get('layout')
     if not layout_record:raise ValueError('Checked review must pin its owned authored native layout before packaging')
-    pinned_layout=design_directions.current(layout_record,root).resolve()
+    pinned_layout=directions.current(layout_record,root).resolve()
     layout_path=Path(layout_path or pinned_layout).resolve()
     if not selected and layout_path!=pinned_layout:raise ValueError('Explicit layout differs from immutable reviewed layout pin')
     if root not in layout_path.parents: raise ValueError('Authored layout must belong to the reviewed project')
     authored=decode_json(layout_path.read_text());layout_hash=sha(layout_path.read_bytes())
-    if not selected and (authored.get('schema')!=design_quality.LAYOUT_SCHEMA or authored.get('scope')!='exploratory-only'):raise ValueError('Explicit exploratory native layout required')
+    if not selected and (authored.get('schema')!=quality_mod.LAYOUT_SCHEMA or authored.get('scope')!='exploratory-only'):raise ValueError('Explicit exploratory native layout required')
     provenance = graph_pin = request_pin = None
     if selected:
         provenance, graph_pin, request_pin = _selected_production_inputs(selected, reviewed, authored, layout_path, product_graph, change_request)
-        quality = design_quality.evaluate(authored, layout_dir=root)
+        quality = quality_mod.evaluate(authored, layout_dir=root)
         if not quality['passed']:
-            raise ValueError(design_quality.blocking_summary(quality, layout_path))
+            raise ValueError(quality_mod.blocking_summary(quality, layout_path))
 
         data['candidates'][0]['product_graph'] = graph_pin
         source = authored['candidates'][0]
         for preview in data['candidates'][0]['previews']:
             name = source.get('references', {}).get(preview['viewport'])
             if name not in authored['assets'] or authored['assets'][name].get('reference') is not True: raise ValueError('Production reference screenshot required')
-            preview['file'] = design_directions.pin((layout_path.parent/authored['assets'][name]['path']).resolve())
+            preview['file'] = directions.pin((layout_path.parent/authored['assets'][name]['path']).resolve())
     problems=layout_errors(authored)
     if problems:raise ValueError('Authored layout invalid ('+str(len(problems))+'):\n- '+'\n- '.join(problems))
     target=data.get('native_target',{'mode':'current-design-file'})
@@ -740,7 +796,7 @@ def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,pr
     if set(native_candidates)!={c['id']for c in data['candidates']}:raise ValueError('Layout candidate identities must match reviewed candidates')
     candidates=[];assets={};pins=[]
     for candidate in data['candidates']:
-        graph=decode_json(design_directions.current(candidate['product_graph']).read_text());prototype=graph.get('draft_prototype')
+        graph=decode_json(directions.current(candidate['product_graph']).read_text());prototype=graph.get('draft_prototype')
         states, entry, entry_states, notes, action_notes = _review_prototype(graph)
         if app_review:
             prototype = {**prototype, 'entry_states': entry_states}
@@ -768,7 +824,7 @@ def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,pr
                 if 'containers' in state_layout:
                     targets = [*state_layout['layers'], *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), box))} for control_id, box in state_layout['control_boxes'].items()),
                                *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), button['box']))} for control_id, button in (state_layout.get('product_buttons') or {}).items())]
-                    state_layout['containers'] = design_directions.normalize_layer_containers({**state_layout, 'layers': targets})['containers']
+                    state_layout['containers'] = directions.normalize_layer_containers({**state_layout, 'layers': targets})['containers']
                 expected_controls={e['control_id']for e in prototype['bindings']if e['viewport']==viewport and e['source_state']==state_id}
                 if set(state_layout['control_boxes'])!=expected_controls:raise ValueError('Exact state control layout required')
                 if not any(l['kind']=='text'for l in state_layout['layers']):raise ValueError('Editable text required; screenshots-only review is invalid')
@@ -783,7 +839,7 @@ def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,pr
         c={**source,'id':candidate['id'],'title':candidate['title'],'sha256':candidate['sha256'],'graph':graph,'notes':notes,'action_notes':action_notes,'action_labels':{node['id']:node['title']for node in graph['nodes']if node['type']=='action'},'foundations':foundations,'colors':colors,'prototype':prototype,'entry_state':entry,'entry_states':entry_states,'references':refs}
         if data.get('mode') in ('direct', 'compare'):
             c['specifications'] = specification_rows
-        c['foundationBindings'] = foundation_bindings(source, graph)
+        c['foundationBindings'] = _lazy('foundation_bindings')(source, graph)
         candidates.append(c)
     used_assets = None
     if selected:
@@ -1024,7 +1080,7 @@ def _native_single_line_height_ceil(authored, actual, control_source, control_ac
             authored['h'] == leading and actual[3] == math.ceil(leading) and
             actual[:3] == tuple(authored[field] for field in ('x', 'y', 'w')) and
             control_actual == control_source and
-            design_quality._intersection(tuple(authored[field] for field in ('x', 'y', 'w', 'h')), control_source) == 0)
+            _lazy('design_quality')._intersection(tuple(authored[field] for field in ('x', 'y', 'w', 'h')), control_source) == 0)
 
 
 def _native_single_line_allocation_ceil(authored, actual):
@@ -1325,7 +1381,7 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
             if actual is not None and node.get("visible", True):
                 texts.append((name, actual))
                 text_sources[name] = layer
-        allows_bleed = not is_text and layer.get("role") in design_quality.BLEED_ROLES
+        allows_bleed = not is_text and layer.get("role") in _lazy('design_quality').BLEED_ROLES
         if actual is not None and off_canvas(actual, node) and not allows_bleed:
             add(
                 "off-canvas",
@@ -1470,18 +1526,19 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
             main_key = candidate['id'] + '.' + viewport + '.component.' + variant
             findings.extend(_native_control_icon_findings(main, keyed.get(main_key + '.label', {}), keyed.get(main_key + '.icon'), style, main_key, assets))
 
+    quality_mod = _lazy('design_quality')
     rendered_texts = texts + control_labels
     for index, (name, box) in enumerate(rendered_texts):
         for other_name, other_box in rendered_texts[index + 1 :]:
             smaller_area = min(box[2] * box[3], other_box[2] * other_box[3])
             if (
-                design_quality._intersection(box, other_box)
-                > design_quality.OVERLAP_SHARE * smaller_area
+                quality_mod._intersection(box, other_box)
+                > quality_mod.OVERLAP_SHARE * smaller_area
             ):
                 if (name in text_sources and other_name in text_sources and
                         _native_single_line_allocation_ceil(text_sources[name], box) and
                         _native_single_line_allocation_ceil(text_sources[other_name], other_box) and
-                        design_quality._intersection(design_quality._box(text_sources[name]), design_quality._box(text_sources[other_name])) == 0):
+                        quality_mod._intersection(quality_mod._box(text_sources[name]), quality_mod._box(text_sources[other_name])) == 0):
                     continue
                 add(
                     "text-overlap",
@@ -1492,7 +1549,7 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
                 )
     for name, box in texts:
         for control_name, control_box in controls:
-            if design_quality._intersection(box, control_box) > 0:
+            if quality_mod._intersection(box, control_box) > 0:
                 if _native_single_line_height_ceil(text_sources[name], box, control_sources[control_name], control_box):
                     continue
                 add(
@@ -1508,24 +1565,25 @@ def _attested_review_packet(manifest_path, raw):
     sidecar = Path(manifest_path).resolve().parent / 'renderer-snapshot.json'
     if not sidecar.exists():
         return packet
-    snapshot = json.loads(design_directions.current(design_directions.pin(sidecar)).read_text())
+    directions = _lazy('design_directions')
+    snapshot = json.loads(directions.current(directions.pin(sidecar)).read_text())
     source_records = snapshot.get('sources', {})
     if (snapshot.get('schema') != schema_ids.ID['nativeRendererSnapshot']
             or not isinstance(source_records, dict) or 'direction_review.js' not in source_records):
         raise ValueError('Exact historical renderer source set required')
-    renderer = design_directions.current(source_records['direction_review.js']).read_bytes()
+    renderer = directions.current(source_records['direction_review.js']).read_bytes()
     names = review_renderer_sources(renderer.decode())
     if set(source_records) != set(names):
         raise ValueError('Exact historical renderer source set required')
-    sources = {name: design_directions.current(source_records[name]).read_bytes() for name in names}
-    original = json.loads(design_directions.current(snapshot['packet']).read_text())
+    sources = {name: directions.current(source_records[name]).read_bytes() for name in names}
+    original = json.loads(directions.current(snapshot['packet']).read_text())
     if original.get('schema') != schema_ids.ID['nativeDirectionReview'] or original.get('scope') != 'exploratory-only' or original.get('production_admitted') is not False:
         raise ValueError('Historical snapshot must be an original exploratory review packet')
     if original['importer_sha256'] != review_renderer_hash(sources):
         raise ValueError('Historical renderer implementation digest differs from exact archived sources')
     catalog = json.loads(sources[REVIEW_CATALOG]) if REVIEW_CATALOG in sources else None
     code = review_plugin_code(json.dumps(original, ensure_ascii=False), '\n'.join(sources[name].decode() for name in HELPERS), renderer.decode(), catalog=catalog)
-    if design_directions.current(snapshot['code']).read_bytes() != code.encode():
+    if directions.current(snapshot['code']).read_bytes() != code.encode():
         raise ValueError('Historical generated code does not exactly contain its attested packet and sources')
     instance = canonical_sha({'packet':original['packet_sha256'],'layout':original['layout_sha256'],'fileKey':original['fileKey'],'importer':original['importer_sha256']})
     if original['instance_sha256'] != instance:
@@ -1737,7 +1795,7 @@ def _verify_native_packet(packet,readback_path,*,complete_flow=False):
                 if not isinstance(link,dict)or link.get('type')!='NODE'or link.get('value')!=target['id']:raise ValueError('Actual same-file Design target hyperlink missing')
                 if text.get('y',0)+text.get('height',0)>board_node.get('height',0)-board_node.get('paddingBottom',0)+1:raise ValueError('Ordinary note board clips readable text')
             report['design_note_board_checks'].append({'candidate':candidate['id'],'board_id':board_node['id'],'linked_targets':len(targets),'design_url':'https://www.figma.com/design/'+raw['fileKey']+'?node-id='+board_node['id'].replace(':','-')})
-            audit=audit_draft_foundations(raw,candidate,production_packet=packet if packet["scope"] == "selected-production" else None);report['foundation_checks'].append(audit)
+            audit=_lazy('audit_draft_foundations')(raw,candidate,production_packet=packet if packet["scope"] == "selected-production" else None);report['foundation_checks'].append(audit)
             if not audit.get('passed',audit.get('ok')):raise ValueError('Actual draft foundations: '+'; '.join(audit.get('errors',[])))
         if not raw.get('variables')or not raw.get('collections')or not raw.get('textStyles'):raise ValueError('Actual native variables and typography styles required')
         variable_ids={v['id']for v in raw['variables']}
@@ -1781,7 +1839,7 @@ def verify_native_production(packet_path,readback_path):
         if packet != declared: raise ValueError('Prepared production packet differs from current admitted source pins')
         report = _verify_native_packet(packet, readback_path)
         report['schema'] = 'draftmaru-native-selected-production-verification-v1'
-        report['source_packet'] = design_directions.pin(packet_path)
+        report['source_packet'] = _lazy('design_directions').pin(packet_path)
         report['sourceSelection'] = packet['sourceSelection']
         return report
     except (ValueError,KeyError,TypeError,OSError,IndexError,AttributeError) as error:
@@ -1836,14 +1894,14 @@ def prepare(manifest,out,register=False,port=local_endpoint.DEFAULT_PORTS['draft
     if packet['importer_sha256'] != review_renderer_hash(sources):
         raise ValueError('Review renderer sources changed during preparation')
     if not selection_path:
-        admission=design_directions.admit_native_draft(Path(manifest))
+        admission=_lazy('design_directions').admit_native_draft(Path(manifest))
         if admission['packet_sha256']!=packet['packet_sha256']:raise ValueError('Draft admission packet mismatch')
     if not isinstance(plugin_id,str) or not re.fullmatch(r'[0-9]+',plugin_id):raise ValueError('Supply the numeric local plugin ID assigned by Figma; a demo plugin identity cannot be used implicitly')
     out=Path(out).resolve();out.mkdir(parents=True,exist_ok=True)
     write_json(out/'packet.json',packet)
     helpers = '\n'.join(sources[name].decode() for name in HELPERS)
     payload_json = json.dumps(packet, ensure_ascii=False)
-    warnings = embedded_asset_warnings(payload_json, packet['assets'].values())
+    warnings = _lazy('embedded_asset_warnings')(payload_json, packet['assets'].values())
     catalog = json.loads(sources[REVIEW_CATALOG])
     code = review_plugin_code(payload_json, helpers, sources['direction_review.js'].decode(), catalog=catalog)
     portable=out/'plugin';portable.mkdir(exist_ok=True)
@@ -1853,9 +1911,12 @@ def prepare(manifest,out,register=False,port=local_endpoint.DEFAULT_PORTS['draft
     manifest_data={'name':plugin_name,'id':plugin_id,'api':'1.0.0','editorType':['figma'],'main':'code.js','ui':'ui.html','documentAccess':'dynamic-page','enablePrivatePluginApi':True,'networkAccess':{'allowedDomains':['none']}}
     for name,value in{'code.js':code,'ui.html':ui_html(night_demo=night_demo,review=packet),'manifest.json':json.dumps(manifest_data,ensure_ascii=False,indent=2)}.items():(portable/name).write_text(value)
     zip_name='Figma-Selected-Production.zip'if selection_path else'NIGHT-Figma-Draft-Review.zip'if night_demo else'Figma-Direction-Review.zip'
+    import zipfile
     with zipfile.ZipFile(out/zip_name,'w',zipfile.ZIP_DEFLATED)as z:
         for path in portable.iterdir():z.write(path,path.name)
     if register:
+        import secrets
+        import shutil
         pair=PRIVATE/'draft-pair';pair.mkdir(parents=True,exist_ok=True,mode=0o700);token_path=pair/'capability'
         if not token_path.exists():token_path.write_text(secrets.token_hex(32));token_path.chmod(0o600)
         private=PRIVATE/'plugin';private.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -2100,32 +2161,14 @@ window.onmessage = async event => {
 };
 refreshLocale();
 </script></body></html>'''
-    filled = (html.replace('/* REVIEW_STYLES */', report_css('draft')).replace('__PAIR__', pair_json).replace('__REVIEW_SCOPE__', target + ' / ' + page)
+    filled = (html.replace('/* REVIEW_STYLES */', _lazy('report_css')('draft')).replace('__PAIR__', pair_json).replace('__REVIEW_SCOPE__', target + ' / ' + page)
               .replace('__REVIEW_CONTEXT__', context).replace('__REFERENCES__', ''.join(references))
               .replace('__SAVE_BODY__', localized('p', 'saveBodyPaired' if pair else 'saveBodyPortable'))
               .replace('__CREATE_STEP__', text('createStep')).replace('__CREATE_BODY__', text('createBody'))
               .replace('__MAKE__', text('make')).replace('__READ_STEP__', text('readStep'))
               .replace('__DETAILS__', text('details')).replace('__SAVE_STEP__', text('saveStep'))
               .replace('__SAVE__', text('save')).replace('__BOUNDARY__', text('boundary')))
-    return render_panel(filled)
-
-class DraftReceiver(BaseHTTPRequestHandler):
-    def do_OPTIONS(self):
-        self.send_response(204);self.send_header('Access-Control-Allow-Origin','*');self.send_header('Access-Control-Allow-Headers','Authorization,Content-Type');self.send_header('Access-Control-Allow-Methods','POST,OPTIONS');self.end_headers()
-    def do_POST(self):
-        import hmac
-        try:
-            if self.path!='/draft-readback'or self.headers.get('Host')!=local_endpoint.host_header(self.server.server_port)or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+self.server.capability):raise ValueError('Exact paired local draft endpoint required')
-            length=int(self.headers.get('Content-Length','0'))
-            if not 0<length<MAX_DRAFT_BODY_BYTES or self.headers.get('Transfer-Encoding'):raise ValueError('Bounded draft JSON required')
-            raw=json.loads(self.rfile.read(length));packet=json.loads(self.server.packet.read_text())
-            if not raw.get('fileKey')or packet['fileKey']and raw.get('fileKey')!=packet['fileKey']or raw.get('instance_sha256')!=packet['instance_sha256'] or raw.get('packet_sha256')!=packet['packet_sha256']:raise ValueError('Exact prepared direction-review packet required')
-            stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ');folder=self.server.output/stamp;write_json(folder/'readback.json',raw)
-            report=verify_native_review(packet['manifest'],folder/'readback.json');write_json(folder/'receipt.json',report)
-            write_json(self.server.output/'latest.json',{'folder':str(folder),'passed':report['passed'],'packet_sha256':packet['packet_sha256']})
-            status=200 if report['passed']else 409
-        except(ValueError,OSError,TypeError,KeyError)as error:report={'passed':False,'errors':[str(error)]};status=409
-        body=json.dumps(report,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Access-Control-Allow-Origin','*');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+    return _lazy('render_panel')(filled)
 
 
 def main():
@@ -2154,7 +2197,7 @@ def _run(parser,args):
         capability=(args.pair_dir/'capability').read_text().strip()
         if not re.fullmatch(r'[0-9a-f]{64}', capability):parser.error('Valid local pairing is required')
         args.out.mkdir(parents=True,exist_ok=True)
-        with HTTPServer((local_endpoint.BIND_HOST,args.port),DraftReceiver)as server:
+        with _lazy('HTTPServer')((local_endpoint.BIND_HOST,args.port),_lazy('DraftReceiver'))as server:
             server.packet=args.packet.resolve();server.output=args.out.resolve();server.capability=capability;print('Figma draft-only receiver '+str(args.port),flush=True);server.serve_forever()
 
 
