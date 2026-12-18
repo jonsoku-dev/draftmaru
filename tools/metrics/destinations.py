@@ -7,15 +7,10 @@ import json
 import os
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
-import urllib.request
+from typing import TYPE_CHECKING, Any
 
-import local_endpoint
-import private_io
-
-from . import feedback
-from .registry import load_schema
-from .secrets import SecretResolver
+if TYPE_CHECKING:
+    from .secrets import SecretResolver
 
 _CONFIG_NAME = 'metrics-destinations.json'
 _CONFIG_SCHEMA = 'draftmaru-metrics-destinations-v1'
@@ -31,7 +26,28 @@ _SLACK_PATH = re.compile(r'/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9]+')
 _OPENER = None  # Built on first use by _opener().
 
 
+def __getattr__(name: str) -> Any:
+    if name == 'feedback':
+        from . import feedback as _feedback
+        globals()['feedback'] = _feedback
+        return _feedback
+    if name == 'SecretResolver':
+        from .secrets import SecretResolver as _SecretResolver
+        globals()['SecretResolver'] = _SecretResolver
+        return _SecretResolver
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
+
+def _resolve_attr(name: str) -> Any:
+    value = globals().get(name)
+    if value is None:
+        return __getattr__(name)
+    return value
+
+
 def _opener():
+    import urllib.request
+    feedback = _resolve_attr('feedback')
     return feedback._opener(globals(), urllib.request.ProxyHandler({}), feedback._NoRedirect)
 
 
@@ -77,6 +93,7 @@ def _load_config(path: Path) -> dict:
     except FileNotFoundError:
         return {}
     try:
+        feedback = _resolve_attr('feedback')
         raw = feedback._private_bytes(path, _MAX_CONFIG_BYTES, 'Destination settings')
         settings = json.loads(raw)
     except (ValueError, RecursionError):
@@ -96,6 +113,7 @@ def _public_destination(name: str, row: dict) -> dict:
 
 def _load_report(path: Path) -> tuple[bytes, dict]:
     try:
+        feedback = _resolve_attr('feedback')
         raw = feedback._private_bytes(path.expanduser(), feedback.MAX_REPORT_BYTES, 'Report')
         value = json.loads(raw)
         if isinstance(value, dict) and value.get('schema') == feedback.SCHEMA:
@@ -118,6 +136,8 @@ def _resolve(ref: str, resolver: SecretResolver) -> str:
 
 
 def _validate_url(url: str, kind: str) -> None:
+    from urllib.parse import urlsplit
+    import local_endpoint
     try:
         if not re.fullmatch(r'[!-~]{1,4096}', url) or any(char in url for char in ('?', '#', '\\')):
             raise ValueError
@@ -144,6 +164,7 @@ def _validate_url(url: str, kind: str) -> None:
 
 
 def _slack_text(report: dict) -> str:
+    feedback = _resolve_attr('feedback')
     if report['schema'] == feedback.SCHEMA:
         counts = dict.fromkeys(feedback.OUTCOMES, 0)
         for row in report['operations']:
@@ -163,6 +184,8 @@ def _slack_text(report: dict) -> str:
 
 
 def _send_slack(url: str, payload: bytes, headers: dict[str, str]) -> dict:
+    from .registry import load_schema
+    feedback = _resolve_attr('feedback')
     timeout = float(load_schema()['defaults']['sinkTimeoutSec'])
     status, error, retry_after = feedback._post_json(_opener(), url, payload, headers, timeout)
     result = {'status': 'failed', 'attempts': 1, 'http_status': status}
@@ -181,7 +204,7 @@ def _send_slack(url: str, payload: bytes, headers: dict[str, str]) -> dict:
 
 def _send_report(args: argparse.Namespace, row: dict) -> dict:
     raw, report = _load_report(args.report)
-    resolver = SecretResolver()
+    resolver = _resolve_attr('SecretResolver')()
     url = _resolve(row['url_ref'], resolver)
     _validate_url(url, row['type'])
     headers = {'Content-Type': 'application/json'}
@@ -207,6 +230,7 @@ def _send_report(args: argparse.Namespace, row: dict) -> dict:
     elif row['type'] == 'slack':
         result.update(_send_slack(url, payload, headers))
     else:
+        feedback = _resolve_attr('feedback')
         result.update(feedback._submit_bytes(_opener(), url, payload, report['report_id'], headers))
     return result
 
@@ -235,6 +259,7 @@ def register_destination_subparser(actions: argparse._SubParsersAction) -> None:
 
 def run_destination(args: argparse.Namespace) -> tuple[int, str]:
     """Perform one explicit, workspace-scoped destination command."""
+    import private_io
     try:
         path = _config_path(args.workspace)
         action = args.destination_action

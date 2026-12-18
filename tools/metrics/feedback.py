@@ -6,26 +6,20 @@ snapshots of the same serve process; only allowlisted aggregate fields ever leav
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-import http.client
 import json
 import math
 import os
 from pathlib import Path
-import platform
 import re
 import time
-from typing import Any
-import urllib.error
-import urllib.request
-import uuid
+from typing import TYPE_CHECKING, Any
 
 import private_io
 import runtime_limits
 
-from .config import validate_http_url
-from .registry import load_schema
-from .secrets import SecretResolver
-from .types import LIVE_GAP_REASONS as GAP_REASONS
+if TYPE_CHECKING:
+    import urllib.request
+    from .secrets import SecretResolver
 
 SCHEMA = 'draftmaru-feedback-v1'
 START_SCHEMA = 'draftmaru-feedback-start-v1'
@@ -68,7 +62,39 @@ def utc_from_ns(unix_ns: int) -> str:
 
 
 def os_family() -> str:
+    import platform
     return {'Darwin': 'macos', 'Windows': 'windows', 'Linux': 'linux'}.get(platform.system(), 'other')
+
+
+def _gap_reasons() -> frozenset[str]:
+    value = globals().get('GAP_REASONS')
+    if value is None:
+        from .types import LIVE_GAP_REASONS
+        globals()['GAP_REASONS'] = LIVE_GAP_REASONS
+        value = LIVE_GAP_REASONS
+    return value
+
+
+def _no_redirect():
+    value = globals().get('_NoRedirect')
+    if value is None:
+        import urllib.request
+
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *_args, **_kwargs):
+                return None
+
+        globals()['_NoRedirect'] = _NoRedirect
+        value = _NoRedirect
+    return value
+
+
+def __getattr__(name: str) -> Any:
+    if name == 'GAP_REASONS':
+        return _gap_reasons()
+    if name == '_NoRedirect':
+        return _no_redirect()
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 # ---- validation -------------------------------------------------------------------------------
@@ -151,6 +177,7 @@ def validate_report(payload: Any) -> dict:
     if not isinstance(version, str) or not _VERSION.fullmatch(version):
         raise ValueError('report.plugin_version must be MAJOR.MINOR.PATCH')
     report_id = payload['report_id']
+    import uuid
     try:
         parsed_id = uuid.UUID(report_id) if isinstance(report_id, str) else None
     except ValueError:
@@ -191,7 +218,7 @@ def validate_report(payload: Any) -> dict:
         live = _keys(payload['live_changes'], {'changes', 'gaps'}, set(), 'report.live_changes')
         report['live_changes'] = {
             'changes': _rows(live['changes'], {'change_type': CHANGE_TYPES, 'origin': ORIGINS}, 'live_changes.changes'),
-            'gaps': _rows(live['gaps'], {'reason': GAP_REASONS}, 'live_changes.gaps'),
+            'gaps': _rows(live['gaps'], {'reason': _gap_reasons()}, 'live_changes.gaps'),
         }
     if 'delivery' in payload:
         delivery = _keys(payload['delivery'], set(DELIVERY_FIELDS), set(), 'report.delivery')
@@ -250,7 +277,7 @@ def totals(snapshot: dict) -> dict:
             key = _allowed(labels.get('change_type'), CHANGE_TYPES) + '|' + _allowed(labels.get('origin'), ORIGINS)
             changes[key] = changes.get(key, 0) + value
         elif name == 'draftmaru_live_change_gaps_total':
-            key = _allowed(labels.get('reason'), GAP_REASONS)
+            key = _allowed(labels.get('reason'), _gap_reasons())
             gaps[key] = gaps.get(key, 0) + value
         elif name == 'draftmaru_metrics_export_total':
             delivery['export_ok' if labels.get('status') == 'ok' else 'export_error'] += value
@@ -313,6 +340,7 @@ def build_report(start: dict, end: dict, *, include_os: bool = False, report_id:
         raise ValueError('The end snapshot is older than the start file; run feedback-start again')
     if start['instance'] == end['instance'] and start['plugin_version'] != end['plugin_version']:
         raise ValueError('The start file does not match the running serve; run feedback-start again')
+    import uuid
     report: dict[str, Any] = {
         'schema': SCHEMA, 'plugin_id': PLUGIN_ID, 'plugin_version': end['plugin_version'],
         'report_id': report_id or str(uuid.uuid4()),
@@ -393,7 +421,7 @@ def validate_start(value: Any) -> dict:
         **{k: value[k] for k in ('schema', 'instance', 'generated_at', 'plugin_version', 'live_changes_enabled')},
         'operations': operations,
         'changes': {k: _count(n, 'start change count') for k, n in table(value['changes'], (CHANGE_TYPES, ORIGINS), 'start.changes').items()},
-        'gaps': {k: _count(n, 'start gap count') for k, n in table(value['gaps'], (GAP_REASONS,), 'start.gaps').items()},
+        'gaps': {k: _count(n, 'start gap count') for k, n in table(value['gaps'], (_gap_reasons(),), 'start.gaps').items()},
         'delivery': {f: _count(n, 'start delivery count') for f, n in _keys(value['delivery'], set(DELIVERY_FIELDS), set(), 'start.delivery').items()},
     }
 
@@ -438,23 +466,22 @@ def load_report_file(path: Path) -> tuple[bytes, dict]:
 
 # ---- explicit submission ----------------------------------------------------------------------
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *_args, **_kwargs):
-        return None
-
-
 _OPENER = None
 
 
 def _opener(holder: dict, *handlers) -> urllib.request.OpenerDirector:
     """Build ``holder['_OPENER']`` on first use: an opener loads the system CA bundle, which no other command needs."""
     if holder['_OPENER'] is None:
+        import urllib.request
         holder['_OPENER'] = urllib.request.build_opener(*handlers)
     return holder['_OPENER']
 
 
 def _post_json(opener: urllib.request.OpenerDirector, url: str, raw: bytes, headers: dict[str, str],
                timeout: float) -> tuple[int | None, str | None, str | None]:
+    import http.client
+    import urllib.error
+    import urllib.request
     request = urllib.request.Request(url, data=raw, headers=headers, method='POST')
     try:
         with opener.open(request, timeout=timeout) as response:
@@ -480,19 +507,22 @@ def submit(path: Path, url: str, *, headers: dict[str, str] | None = None, allow
            max_retries: int = 2, timeout: float | None = None, sleep=time.sleep,
            secret_resolver: SecretResolver | None = None) -> dict:
     """POST the exact report bytes once per attempt; retries resend the same bytes and report_id."""
+    from .config import validate_http_url
+    from .secrets import SecretResolver as _SecretResolver
     if isinstance(max_retries, bool) or not 0 <= max_retries <= 5:
         raise ValueError('max_retries must be between 0 and 5')
     raw, report = load_report_file(path)
     url = validate_http_url(url, allow_insecure_http=allow_insecure_http)
-    resolved = (secret_resolver or SecretResolver()).resolve_headers(headers)
+    resolved = (secret_resolver or _SecretResolver()).resolve_headers(headers)
     resolved['Content-Type'] = 'application/json'
-    return _submit_bytes(_opener(globals(), _NoRedirect), url, raw, report['report_id'], resolved,
+    return _submit_bytes(_opener(globals(), _no_redirect()), url, raw, report['report_id'], resolved,
                          max_retries=max_retries, timeout=timeout, sleep=sleep)
 
 
 def _submit_bytes(opener: urllib.request.OpenerDirector, url: str, raw: bytes, report_id: str,
                   headers: dict[str, str], *,
                   max_retries: int = 2, timeout: float | None = None, sleep=time.sleep) -> dict:
+    from .registry import load_schema
     timeout = float(load_schema()['defaults']['sinkTimeoutSec']) if timeout is None else timeout
     result = {'report_id': report_id, 'bytes': len(raw), 'attempts': 0, 'status': 'failed',
               'http_status': None, 'failed_attempts': 0}

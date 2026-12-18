@@ -7,10 +7,10 @@ import os
 from pathlib import Path
 import re
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from .ports import PullAdapter, PushSinkAdapter, SourceAdapter
-from .secrets import redact_value
+if TYPE_CHECKING:
+    from .ports import PullAdapter, PushSinkAdapter, SourceAdapter
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / 'library' / 'metrics' / 'schema.json'
 _SAFE_KEY = re.compile(r'^[A-Za-z0-9_.:-]{1,64}$')
@@ -70,6 +70,7 @@ class PrivacyFilter:
             self.static_tags[key] = self._clean_label_value(str(value))
 
     def _clean_label_value(self, raw: Any) -> str:
+        from .secrets import redact_value
         text = redact_value(raw)
         text = re.sub(r'[\r\n\t]+', ' ', text).strip()
         return text[:self.max_label_len]
