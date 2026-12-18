@@ -5,16 +5,34 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
 import argparse
-import base64
 import hashlib
 import json
 from pathlib import Path
 import re
 
-import figma_control as control
-import figma_workspace as workspace
-from graph_document import decode_json
-import private_io
+
+def _lazy(name):
+    value = globals().get(name)
+    if value is None:
+        return __getattr__(name)
+    return value
+
+
+def __getattr__(name):
+    if name == 'control':
+        import figma_control as _mod
+    elif name == 'workspace':
+        import figma_workspace as _mod
+    elif name == 'decode_json':
+        from graph_document import decode_json as _mod
+    elif name == 'private_io':
+        import private_io as _mod
+    elif name == 'base64':
+        import base64 as _mod
+    else:
+        raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+    globals()[name] = _mod
+    return _mod
 
 
 def drift_kind(row):
@@ -67,14 +85,16 @@ def claims(data):
 def _terminal_result(root, operation_id, state):
     if not re.fullmatch('[a-f0-9]{32}',operation_id):
         raise ValueError('Exact operation required')
-    root = workspace.private_dir(root)
-    directory = workspace.private_dir(workspace.child(root,'.control'))
-    operation = control._read_request(directory, operation_id)
+    ws = _lazy('workspace')
+    ctrl = _lazy('control')
+    root = ws.private_dir(root)
+    directory = ws.private_dir(ws.child(root,'.control'))
+    operation = ctrl._read_request(directory, operation_id)
     if operation['state'] != state or not operation.get('readback'):
         raise ValueError('Expected a terminal ' + state + ' readback. Resolve uncertain writes with scoped discovery.')
-    path = workspace.child(directory,'readbacks/' + operation_id + '.json')
-    raw = workspace.regular(path, private=True, limit=control.MAX_READBACK).read_bytes()
-    receipt = workspace.read(workspace.child(directory,'receipts/' + operation_id + '.json'),private=True)
+    path = ws.child(directory,'readbacks/' + operation_id + '.json')
+    raw = ws.regular(path, private=True, limit=ctrl.MAX_READBACK).read_bytes()
+    receipt = ws.read(ws.child(directory,'receipts/' + operation_id + '.json'),private=True)
     if receipt != operation:
         raise ValueError('Terminal receipt differs from the selected operation')
     keys = ('id','claim_id','session_id','file_key','page_id','revision')
@@ -84,15 +104,15 @@ def _terminal_result(root, operation_id, state):
         payload['error'] = operation['error']
     if operation.get('change_fence') is not None:
         payload['change_fence'] = operation['change_fence']
-    if (operation.get('result_payload_sha256') != workspace.digest(json.dumps(payload,sort_keys=True,separators=(',',':')).encode())
+    if (operation.get('result_payload_sha256') != ws.digest(json.dumps(payload,sort_keys=True,separators=(',',':')).encode())
             or not any(event.get('phase') == 'native-started' for event in operation.get('phase_events',[]))):
         raise ValueError('Missing native start or modified readback')
-    return operation, raw, decode_json(raw)
+    return operation, raw, _lazy('decode_json')(raw)
 
 
 def observed_operation(root, operation_id):
     operation, raw, data = _terminal_result(root, operation_id, 'ok')
-    row = control.task(root,operation)
+    row = _lazy('control').task(root,operation)
     if row['kind'] != 'native-edit':
         raise ValueError('Expected an admitted native-edit task')
     edit = data['native_edit']
@@ -104,6 +124,7 @@ def observed_operation(root, operation_id):
 
 def recovery_reactions(root, plan):
     """Bind a legacy orphan to the same admitted input across generator upgrades."""
+    ws = _lazy('workspace')
     flow = plan['prototype_flow']
     ids = flow['recovery']
     before, _, first = _terminal_result(root, ids['before'], 'ok')
@@ -118,15 +139,15 @@ def recovery_reactions(root, plan):
                 or (request['file_key'], request['page_id']) != (plan['file_key'], plan['page_id'])
                 or (data['fileKey'], data['pageId']) != (plan['file_key'], plan['page_id'])):
             raise ValueError('Recovery task, revision or scope changed')
-    rows = [row for row in workspace.current(root, repair=False)['tasks']
+    rows = [row for row in ws.current(root, repair=False)['tasks']
             if row['key'] == failed['key'] and row['kind'] == 'native-edit']
     if (len(rows) != 1 or rows[0]['generator_args'][:1] != ['--plan']
             or (rows[0]['fileKey'], rows[0]['pageId']) != (plan['file_key'], plan['page_id'])):
         raise ValueError('Original prototype task required')
     row = rows[0]
-    raw = workspace.regular(Path(row['generator_args'][1]), limit=128_000).read_bytes()
-    pin = workspace.digest(raw)
-    original = decode_json(raw)['prototype_flow']
+    raw = ws.regular(Path(row['generator_args'][1]), limit=128_000).read_bytes()
+    pin = ws.digest(raw)
+    original = _lazy('decode_json')(raw)['prototype_flow']
     edge, = flow['actions']
     if (pin != row['input_pins']['--plan'] or 'recovery' in original or edge not in original['actions']
             or {**original, 'actions':[edge], 'recovery':ids} != flow):
@@ -146,18 +167,21 @@ def recovery_reactions(root, plan):
 
 
 def summarize(root, operation_id, out, write_id=None):
+    ws = _lazy('workspace')
+    ctrl = _lazy('control')
+    pio = _lazy('private_io')
     operation,row,raw,data = observed_operation(root,operation_id)
     edit = data['native_edit']
     observed = claims(data)
-    setup = control.prepared_status(root,row['key'],operation['revision'])
+    setup = ctrl.prepared_status(root,row['key'],operation['revision'])
     result = {'authored':{'plan_sha256':edit['plan_sha256'],'revision':operation['revision']},
               'rendered':[], 'readback':{'sha256':hashlib.sha256(raw).hexdigest(),'checks':observed},
               'present':{'launched':'unverified','scenario':'unverified'}, 'acceptance':'pending',
-              'target':{'page':row['pageId'],'task':row['key']}, 'version':control.LOADED_VERSION,
+              'target':{'page':row['pageId'],'task':row['key']}, 'version':ctrl.LOADED_VERSION,
               'write':edit['applied'], 'next_action':'read-current' if edit['applied'] else 'compare-evidence'}
     result['workspace'] = {key:setup[key] for key in ('plugin_id','server_online','expected_generation',
                                                       'loaded_generation','state','current_revision')}
-    result['context'] = {'file_sha256':workspace.digest(row['fileKey'].encode()), 'page':row['pageId']}
+    result['context'] = {'file_sha256':ws.digest(row['fileKey'].encode()), 'page':row['pageId']}
     if write_id:
         write, _, write_raw, written = observed_operation(root, write_id)
         if (operation['operation'] != 'read' or write['operation'] != 'apply' or
@@ -165,7 +189,7 @@ def summarize(root, operation_id, out, write_id=None):
                 any(write[k] != operation[k] for k in ('key','revision','file_key','page_id'))):
             raise ValueError('Apply and later read must share task, scope and revision')
         result['write'] = True
-        result['apply'] = {'sha256':workspace.digest(write_raw),'checks':claims(written)}
+        result['apply'] = {'sha256':ws.digest(write_raw),'checks':claims(written)}
     if setup['state'] != 'prepared':
         result['next_action'] = setup['next_action']
     out.mkdir(mode=0o700,exist_ok=False)
@@ -175,14 +199,14 @@ def summarize(root, operation_id, out, write_id=None):
                 'review':[d for d in drifts if d != 'text-fitting']}
         preview = screen.get('preview')
         if preview:
-            png = base64.b64decode(preview['data'],validate=True)
+            png = _lazy('base64').b64decode(preview['data'],validate=True)
             if preview['mimeType'] != 'image/png' or not png.startswith(b'\x89PNG\r\n\x1a\n'):
                 raise ValueError('Malformed preview')
             item.update(attachment=f'screen-{index}.png',sha256=hashlib.sha256(png).hexdigest())
-            private_io.atomic_write(out/item['attachment'],png)
+            pio.atomic_write(out/item['attachment'],png)
         result['rendered'].append(item)
     result['rendered'].sort(key=lambda r:-len(r['review']))
-    private_io.atomic_write_json(out/'manifest.json',result)
+    pio.atomic_write_json(out/'manifest.json',result)
     return result
 
 
@@ -193,6 +217,6 @@ if __name__ == '__main__':
     parser.add_argument('--write-id')
     parser.add_argument('--out',type=Path,required=True)
     args = parser.parse_args()
-    control.require_work_current(args.workspace)
+    _lazy('control').require_work_current(args.workspace)
     value = summarize(args.workspace,args.id,args.out,args.write_id)
     print(json.dumps(value,ensure_ascii=False))

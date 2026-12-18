@@ -173,6 +173,77 @@ class CommandStartupTests(unittest.TestCase):
         result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.split(), ['False'] * 5)
 
+    def test_figma_draft_defers_http_panel_and_design_analyzers(self):
+        code = (
+            'import sys, figma_draft; '
+            "print("
+            "'http.server' in sys.modules, "
+            "'design_directions' in sys.modules, "
+            "'design_quality' in sys.modules, "
+            "'plugin_panel' in sys.modules, "
+            "'report_appearance' in sys.modules, "
+            "'draft_foundation_audit' in sys.modules, "
+            "'draft_token_plan' in sys.modules, "
+            "'embedded_assets' in sys.modules, "
+            "'annotation_contract' in sys.modules, "
+            "'specification_contract' in sys.modules, "
+            "'zipfile' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 11)
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import figma_draft
+        self.assertIsNotNone(figma_draft.DraftReceiver)
+        self.assertIs(figma_draft.DraftReceiver, figma_draft.DraftReceiver)
+        self.assertIsNotNone(figma_draft.design_directions)
+
+    def test_figma_follow_defers_control_graph_and_subprocess_on_import_and_manage(self):
+        code = (
+            'import io, json, sys, tempfile\n'
+            'from contextlib import redirect_stdout\n'
+            'from pathlib import Path\n'
+            'import figma_follow\n'
+            'on_import = [m in sys.modules for m in ("figma_control", "figma_workspace", "graph_design_system", "conditional_publish", "subprocess")]\n'
+            'with tempfile.TemporaryDirectory() as tmp:\n'
+            '    sd = Path(tmp) / "state"\n'
+            '    sd.mkdir(mode=0o700)\n'
+            '    running = sd / "running.json"\n'
+            '    running.write_text(json.dumps({"instance": "a", "scope": {"file_key": "f", "page_id": "1:2"}, "pid": 1}))\n'
+            '    running.chmod(0o600)\n'
+            '    with redirect_stdout(io.StringIO()):\n'
+            '        figma_follow.manage("latest", ["--state-dir", str(sd)])\n'
+            '        figma_follow.manage("status", ["--state-dir", str(sd)])\n'
+            'on_manage = [m in sys.modules for m in ("figma_control", "graph_design_system", "conditional_publish", "relay_view")]\n'
+            'print(json.dumps({"on_import": on_import, "on_manage": on_manage}))\n'
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        import json
+        observed = json.loads(result.stdout)
+        self.assertEqual(observed['on_import'], [False] * 5)
+        self.assertEqual(observed['on_manage'], [False] * 4)
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import figma_follow
+        self.assertIsNotNone(figma_follow.control)
+        self.assertIs(figma_follow.control, figma_follow.control)
+        self.assertIsNotNone(figma_follow.workspace)
+
+    def test_design_evidence_and_traceable_handoff_defer_control_and_workspace(self):
+        code = (
+            'import sys, design_evidence, traceable_handoff; '
+            "assert design_evidence.drift_kind({'reason': 'overlap'}) == 'overlap'; "
+            "assert design_evidence.claims({}) == {}; "
+            "rep = traceable_handoff.evaluate({'nodes': [], 'edges': []}, {}, None, {'manifest_sha256': '0'*64}, None, {'inputs': {'graph': {'sha256': '0'*64}}}, None, ()); "
+            "assert rep['status'] == 'incomplete'; "
+            "print("
+            "'figma_control' in sys.modules, "
+            "'figma_workspace' in sys.modules, "
+            "'asset_exchange_io' in sys.modules, "
+            "'ast' in sys.modules, "
+            "'subprocess' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 5)
+
 
 if __name__ == '__main__':
     unittest.main()
