@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.24로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.25 · 2026-12-18
+
+스냅샷 출처 검증(`tools/snapshot_provenance.py`)의 `tree_inventory()`에서 1.16.21부터 FIFO·특수 파일에 `entry.is_file(follow_symlinks=False)` 사전 판정과 `O_NONBLOCK` 없이 `os.open()`을 호출해 POSIX 환경에서 무기한 차단되던 회귀를 수정하고, `tools/plugin_startup.py`·`tools/graph_governance.py`·`tools/owned_production_workspace.py`의 정규 파일 열기 플래그에도 `O_NONBLOCK`을 추가해 TOCTOU FIFO 차단을 막았습니다. 이로써 `tests/test_invariants_durable_state.py` 실행 시간이 163.42초에서 11.80초로(13.85배), 전체 병렬 스위트(`tools/test_shards.py --workers auto`)가 169.59초에서 60.98초로(2.78배) 단축되었습니다. 검증 규칙, 해시 형식, 오류 계약은 그대로 유지됩니다.
+
+- 영향 영역: 릴리스 패키징 · 시작 점검 · 도구 · 테스트
+- 변경:
+  - 스냅샷 출처 검증(`tools/snapshot_provenance.py`, `tests/test_snapshot_provenance.py`): `tree_inventory()`가 디렉터리·심볼릭 링크가 아닌 항목을 바로 `os.open(..., O_RDONLY | O_NOFOLLOW)`로 열던 경로를 `entry.is_file(follow_symlinks=False)` 선검증 + `_OPEN_REGULAR_FLAGS`(`O_RDONLY | O_NOFOLLOW | O_NONBLOCK`) + `errno.ELOOP` 거부로 고쳐 FIFO·소켓·장치 파일이 `open()`에서 차단되지 않고 즉시 `ValueError("Unexpected package file type")`로 거절되도록 수정했습니다(기존 내부 상수 `_O_NOFOLLOW`를 `_OPEN_REGULAR_FLAGS`로 통합). 무작성자 FIFO가 차단 없이 즉시 거절되고 POSIX `O_NONBLOCK` 플래그가 포함됨을 확인하는 회귀 테스트(`test_tree_inventory_rejects_fifo_without_blocking`) 1건을 추가했습니다.
+  - 정규 파일 열기 방어(`tools/plugin_startup.py`, `tools/graph_governance.py`, `tools/owned_production_workspace.py`): `source_bytes()`, `snapshot()`, `_read_approved_file()`의 `os.open(..., O_RDONLY | O_NOFOLLOW)` 플래그에 `O_NONBLOCK`을 일관 적용해 `scandir`/`lstat`과 `open` 사이 FIFO 교체(TOCTOU) 시 블로킹을 방지했습니다. 동일 기기 측정 기준 FIFO 거절 지연이 504.76ms(구조 타이머 발동)에서 0.090ms(비차단)로, `tree_inventory()`(1,853파일, 출력 해시 `c178250a4388` 일치)가 104.31ms에서 100.17ms로, `SnapshotProvenanceInvariants` 변이 테스트가 151.63초에서 0.65초로(233배), `tests/test_invariants_durable_state.py`가 163.42초에서 11.80초로(13.85배), `test_shards.py --workers auto`가 169.59초에서 60.98초로(2.78배) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.24 · 2026-12-18
 
 아이디어 승격 검증(`tools/promote_idea.py`), 격리 Node 테스트 러너(`tools/safe_node_tests.py`), 승격 테스트 스위트(`tests/test_promote_idea.py`)에서 중복 `rglob` 링크 검사·중복 고정 입력 읽기/재파싱·`parse()` 전체 JSON 재직렬화·이차 의존성 그래프 탐색(`O(N·V·E)`)을 단일 패스 `os.scandir()`/`dir_fd` 캐시·`parse_constant` 비유한수 차단·`depends-on`/`checked by` 사전 인덱싱·호출 내 `local_file()` 검증 캐시로 정리하고, 테스트의 매 `setUp()` 가짜 `codex` 실행 파일 재생성(`syspolicyd` 반복 스캔 및 `sandbox` 경로 파이썬 기동)을 공유 POSIX `/bin/sh` 래퍼로 전환해 승격 검증 속도를 3.36배, 스냅샷 해싱 속도를 2.94배, 승격 테스트 스위트를 1.31배 높였습니다. 보안 경계(`O_NOFOLLOW`·하드링크 차단·`:read-only` 샌드박스 프로브), 오류 순서, 출력 형식, 외부 CLI 계약은 그대로 유지됩니다.
