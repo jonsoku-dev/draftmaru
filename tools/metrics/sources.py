@@ -322,12 +322,12 @@ def emit_cli_source_event(
         return False
     try:
         root = Path(workspace_root).expanduser().absolute()
+        endpoint = _read_control_endpoint(root)
+        if endpoint is None:
+            return False
         schema = load_schema()
         cfg, _ = load_effective_config(root, schema=schema)
         if not cfg.get('enabled') or not cfg.get('sources', {}).get(source_id):
-            return False
-        endpoint = _read_control_endpoint(root)
-        if endpoint is None:
             return False
         port, token = endpoint
         body = json.dumps({'source': source_id, 'payload': payload}, ensure_ascii=True, allow_nan=False).encode('utf-8')

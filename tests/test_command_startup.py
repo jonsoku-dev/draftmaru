@@ -93,7 +93,72 @@ class CommandStartupTests(unittest.TestCase):
         for name in ('MAX_FILE_KEY_LENGTH', 'FILE_KEY', 'LIFECYCLE_FIELDS', 'PHASES',
                      'identity', 'scope', 'lifecycle_present', 'validate_lifecycle'):
             self.assertIs(getattr(figma_control, name), getattr(local_endpoint, name), name)
+        self.assertIs(figma_control.SCHEMA, local_endpoint.CONTROL_SCHEMA)
         self.assertIs(web_design.valid_png, web_design_media.valid_png)
+
+    def test_input_effect_defers_design_analyzers_and_bridge(self):
+        code = (
+            'import sys, input_effect; '
+            "print("
+            "'design_directions' in sys.modules, "
+            "'design_system' in sys.modules, "
+            "'figma_bridge' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 3)
+
+    def test_metrics_package_defers_hub_adapters_and_network_modules(self):
+        code_emit = (
+            'import sys, metrics; '
+            "assert metrics.emit_cli_source_event('/nonexistent-workspace', 'workspace', {}) is False; "
+            "print("
+            "'metrics.hub' in sys.modules, "
+            "'metrics.adapters' in sys.modules, "
+            "'urllib.request' in sys.modules, "
+            "'http.client' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code_emit], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False'] * 4)
+        code_hub = (
+            'import sys, metrics; _ = metrics.MetricsHub; '
+            "print('urllib.request' in sys.modules, 'http.client' in sys.modules)"
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code_hub], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.split(), ['False', 'False'])
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import metrics
+        for name in metrics.__all__:
+            self.assertIsNotNone(getattr(metrics, name), name)
+
+    def test_workspace_prepare_discover_defers_control_metrics_and_design_analyzers(self):
+        code = (
+            'import json, sys, tempfile\n'
+            'from pathlib import Path\n'
+            'import figma_workspace as ws\n'
+            'with tempfile.TemporaryDirectory() as tmp:\n'
+            '    root = Path(tmp)\n'
+            '    assigned = root / "assigned.json"\n'
+            '    assigned.write_text(\'{"id":"12345"}\')\n'
+            '    ws.init(root / "ws", assigned)\n'
+            '    ws.prepare(root / "ws", "d0", "d0", "discover", ["--file-key", "fixturefile", "--page-id", "12:1"])\n'
+            '    no_input = ["figma_control", "metrics", "input_effect", "design_directions", "design_system", "figma_bridge", "urllib.request"]\n'
+            '    first = [name in sys.modules for name in no_input]\n'
+            '    import input_effect\n'
+            '    page = root / "index.html"\n'
+            '    page.write_text("<h1>A</h1>")\n'
+            '    rec = {"schema": input_effect.RESULT_SCHEMA, "channels": {"html": {"assets": []}}, '
+            '"sources": [{"path": "index.html", "sha256": input_effect.digest(page.read_bytes())}]}\n'
+            '    ws.prepare(root / "ws", "d1", "d1", "discover", ["--file-key", "fixturefile", "--page-id", "12:1"], '
+            'input_record=rec, input_root=root)\n'
+            '    with_input = ["figma_control", "metrics", "design_directions", "design_system", "figma_bridge", "urllib.request"]\n'
+            '    second = [name in sys.modules for name in with_input]\n'
+            '    print(json.dumps({"first": first, "second": second}))\n'
+        )
+        result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
+        import json
+        observed = json.loads(result.stdout)
+        self.assertEqual(observed['first'], [False] * 7)
+        self.assertEqual(observed['second'], [False] * 6)
 
 
 if __name__ == '__main__':

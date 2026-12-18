@@ -54,7 +54,7 @@ class HistoricalRestore(unittest.TestCase):
         return ('--input-record', str(self.record), '--input-root', str(self.root))
 
     def cli_prepare(self, key, *extra):
-        return subprocess.run([sys.executable, str(ROOT / 'tools/figma_workspace.py'),
+        return subprocess.run([sys.executable, '-B', str(ROOT / 'tools/figma_workspace.py'),
             'prepare', '--workspace', str(self.path), '--key', key, '--title', key,
             '--kind', 'discover', *extra, '--', '--file-key', 'fixturefile', '--page-id', '12:1'],
             cwd=ROOT, capture_output=True, text=True)
