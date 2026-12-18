@@ -1872,6 +1872,7 @@ def run_dynamic_plan(root, *, kind=None, file_key=None, page_id=None, payload=No
             file_key=file_key,
             page_id=page_id,
             payload=payload or {},
+            target_kernel_sha256=_loaded_native_implementation(),
             token=settings['token'],
             persist=bool(persist),
         )

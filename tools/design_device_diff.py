@@ -23,9 +23,10 @@ import time
 import zlib
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageChops
 except ImportError:
     Image = None
+    ImageChops = None
 
 import blob_store
 import figma_workspace
@@ -42,6 +43,59 @@ _ALLOWED_VERDICTS = ('fix-required', 'platform-variance', 'approved')
 _SSIM_TILE = 8
 _PIXEL_DELTA_THRESHOLD = 18
 _KEY_BYTES = 32
+_SWAR_HI_BASE = 511
+_MAX_SWAR_CACHE = 64
+_SWAR_MASK_CACHE: dict[tuple[int, int], tuple[int, int, int, int]] = {}
+_SWAR_UP_MASK_CACHE: dict[int, tuple[int, int]] = {}
+
+
+def _swar_up_decode_row(row_mv: memoryview, prev_int: int) -> tuple[int, bytes]:
+    stride = len(row_mv)
+    pair = _SWAR_UP_MASK_CACHE.get(stride)
+    if pair is None:
+        if len(_SWAR_UP_MASK_CACHE) >= _MAX_SWAR_CACHE:
+            _SWAR_UP_MASK_CACHE.clear()
+        pairs = (stride + 1) // 2
+        mask_lo = int.from_bytes((b'\xff\x00' * pairs)[:stride], 'little')
+        mask_hi = int.from_bytes((b'\x00\xff' * pairs)[:stride], 'little')
+        pair = (mask_lo, mask_hi)
+        _SWAR_UP_MASK_CACHE[stride] = pair
+    mask_lo, mask_hi = pair
+    cur = int.from_bytes(row_mv, 'little')
+    out_int = (((cur & mask_lo) + (prev_int & mask_lo)) & mask_lo) | (
+        ((cur & mask_hi) + (prev_int & mask_hi)) & mask_hi
+    )
+    return out_int, out_int.to_bytes(stride, 'little')
+
+
+def _swar_has_exceeding_byte(mv_a: memoryview, mv_b: memoryview, threshold: int) -> bool:
+    """Return True iff any byte index ``i`` satisfies ``abs(mv_a[i] - mv_b[i]) > threshold``."""
+    n = len(mv_a)
+    if n == 0:
+        return False
+    entry = _SWAR_MASK_CACHE.get((n, threshold))
+    if entry is None:
+        if len(_SWAR_MASK_CACHE) >= _MAX_SWAR_CACHE:
+            _SWAR_MASK_CACHE.clear()
+        pairs = (n + 1) // 2
+        m_lane = int.from_bytes((b'\xff\x00' * pairs)[:n], 'little')
+        bias_0200 = int.from_bytes(b'\x00\x02' * pairs, 'little')
+        hi_add = int.from_bytes(struct.pack('<H', _SWAR_HI_BASE - threshold) * pairs, 'little')
+        flag_0400 = int.from_bytes(b'\x00\x04' * pairs, 'little')
+        entry = (m_lane, bias_0200, hi_add, flag_0400)
+        _SWAR_MASK_CACHE[(n, threshold)] = entry
+    m_lane, bias_0200, hi_add, flag_0400 = entry
+    ia = int.from_bytes(mv_a, 'little')
+    ib = int.from_bytes(mv_b, 'little')
+    ae = ia & m_lane
+    be = ib & m_lane
+    if (((bias_0200 | ae) - be + hi_add) | ((bias_0200 | be) - ae + hi_add)) & flag_0400:
+        return True
+    if n < 2:
+        return False
+    ao = (ia >> 8) & m_lane
+    bo = (ib >> 8) & m_lane
+    return bool((((bias_0200 | ao) - bo + hi_add) | ((bias_0200 | bo) - ao + hi_add)) & flag_0400)
 
 
 def _diff_limits():
@@ -100,33 +154,42 @@ def decode_png_rgba(raw: bytes) -> tuple[int, int, bytearray]:
     if len(decomp) < expected:
         raise ValueError('Truncated PNG pixel data')
 
-    prev = bytearray(stride)
+    mv_decomp = memoryview(decomp)
+    prev: bytes | bytearray = bytes(stride)
+    prev_int: int | None = 0
     rgba = bytearray(width * height * 4)
     out_idx = 0
     src_idx = 0
     for _y in range(height):
         ftype = decomp[src_idx]
         src_idx += 1
-        row = bytearray(decomp[src_idx:src_idx + stride])
+        row_mv = mv_decomp[src_idx:src_idx + stride]
         src_idx += stride
-        if ftype == 1:
-            for i in range(bpp, stride):
-                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        if ftype == 0:
+            row: bytes | bytearray | memoryview = row_mv
+            prev_int = None
         elif ftype == 2:
-            for i in range(stride):
-                row[i] = (row[i] + prev[i]) & 0xFF
-        elif ftype == 3:
-            for i in range(stride):
-                left = row[i - bpp] if i >= bpp else 0
-                row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
-        elif ftype == 4:
-            for i in range(stride):
-                left = row[i - bpp] if i >= bpp else 0
-                up = prev[i]
-                up_left = prev[i - bpp] if i >= bpp else 0
-                row[i] = (row[i] + _paeth(left, up, up_left)) & 0xFF
-        elif ftype != 0:
-            raise ValueError(f'Unsupported PNG scanline filter: {ftype}')
+            if prev_int is None:
+                prev_int = int.from_bytes(prev, 'little')
+            prev_int, row = _swar_up_decode_row(row_mv, prev_int)
+        else:
+            row = bytearray(row_mv)
+            prev_int = None
+            if ftype == 1:
+                for i in range(bpp, stride):
+                    row[i] = (row[i] + row[i - bpp]) & 0xFF
+            elif ftype == 3:
+                for i in range(stride):
+                    left = row[i - bpp] if i >= bpp else 0
+                    row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
+            elif ftype == 4:
+                for i in range(stride):
+                    left = row[i - bpp] if i >= bpp else 0
+                    up = prev[i]
+                    up_left = prev[i - bpp] if i >= bpp else 0
+                    row[i] = (row[i] + _paeth(left, up, up_left)) & 0xFF
+            else:
+                raise ValueError(f'Unsupported PNG scanline filter: {ftype}')
         prev = row
         if color_type == 6:
             rgba[out_idx:out_idx + width * 4] = row
@@ -428,6 +491,22 @@ def match_nodes(
     # Tier 3: relative normalized geometry fallback (explicitly tagged heuristic)
     fw, fh = max(1.0, float(figma_screen[0])), max(1.0, float(figma_screen[1]))
     dw, dh = max(1.0, float(device_screen[0])), max(1.0, float(device_screen[1]))
+    d_geom: list[tuple[int, float, float, float, float, dict]] = []
+    for j, dnode in d_items:
+        if j in used_d:
+            continue
+        db = _node_bounds(dnode)
+        if db is None:
+            continue
+        d_geom.append((
+            j,
+            ((db[0] + db[2]) * 0.5) / dw,
+            ((db[1] + db[3]) * 0.5) / dh,
+            max(0.0, db[2] - db[0]) / dw,
+            max(0.0, db[3] - db[1]) / dh,
+            dnode,
+        ))
+    hypot = math.hypot
     pairs: list[tuple[float, int, int, dict, dict]] = []
     for i, fnode in f_items:
         if i in used_f:
@@ -437,15 +516,10 @@ def match_nodes(
             continue
         fnx, fny = ((fb[0] + fb[2]) * 0.5) / fw, ((fb[1] + fb[3]) * 0.5) / fh
         fnw, fnh = max(0.0, fb[2] - fb[0]) / fw, max(0.0, fb[3] - fb[1]) / fh
-        for j, dnode in d_items:
-            if j in used_d:
+        for j, dnx, dny, dnw, dnh, dnode in d_geom:
+            if abs(fnx - dnx) > 0.18 or abs(fny - dny) > 0.18:
                 continue
-            db = _node_bounds(dnode)
-            if db is None:
-                continue
-            dnx, dny = ((db[0] + db[2]) * 0.5) / dw, ((db[1] + db[3]) * 0.5) / dh
-            dnw, dnh = max(0.0, db[2] - db[0]) / dw, max(0.0, db[3] - db[1]) / dh
-            dist = math.hypot(fnx - dnx, fny - dny) + 0.5 * math.hypot(fnw - dnw, fnh - dnh)
+            dist = hypot(fnx - dnx, fny - dny) + 0.5 * hypot(fnw - dnw, fnh - dnh)
             if dist <= 0.18:
                 score = max(0.0, round(0.84 - dist * 2.0, 3))
                 pairs.append((score, i, j, fnode, dnode))
@@ -626,6 +700,56 @@ def _normalize_masks(masks: list | None, width: int, height: int, src_w: int, sr
     return out
 
 
+def _coalesce_diff_boxes(raw_tiles: list[dict], tile_size: int) -> list[dict]:
+    """Merge 8-connected diff tiles into component-level bounding boxes."""
+    if not raw_tiles:
+        return []
+    by_grid = {(box['bounds'][0] // tile_size, box['bounds'][1] // tile_size): box for box in raw_tiles}
+    visited: set[tuple[int, int]] = set()
+    merged: list[dict] = []
+    for cell in sorted(by_grid, key=lambda c: (c[1], c[0])):
+        if cell in visited:
+            continue
+        stack = [cell]
+        visited.add(cell)
+        min_x1, min_y1, max_x2, max_y2 = by_grid[cell]['bounds']
+        min_ssim = by_grid[cell]['ssim']
+        total_px = 0
+        count = 0
+        while stack:
+            gx, gy = stack.pop()
+            box = by_grid[(gx, gy)]
+            x1, y1, x2, y2 = box['bounds']
+            if x1 < min_x1:
+                min_x1 = x1
+            if y1 < min_y1:
+                min_y1 = y1
+            if x2 > max_x2:
+                max_x2 = x2
+            if y2 > max_y2:
+                max_y2 = y2
+            if box['ssim'] < min_ssim:
+                min_ssim = box['ssim']
+            total_px += box['diff_pixels']
+            count += 1
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+                    nb = (gx + dx, gy + dy)
+                    if nb in by_grid and nb not in visited:
+                        visited.add(nb)
+                        stack.append(nb)
+        merged.append({
+            'bounds': [min_x1, min_y1, max_x2, max_y2],
+            'ssim': round(min_ssim, 4),
+            'diff_pixels': total_px,
+            'tile_count': count,
+        })
+    merged.sort(key=lambda b: (b['bounds'][1], b['bounds'][0]))
+    return merged
+
+
 def diff_visual_frames(
     figma_png: bytes,
     device_png: bytes,
@@ -661,7 +785,7 @@ def diff_visual_frames(
             mask_map[off + x1:off + x2] = span_mask
             heatmap[(off + x1) * 4:(off + x2) * 4] = span_heat
 
-    # Fast band/tile SSIM (8x8 non-overlapping tiles) using C-speed slice equality early-out.
+    # Fast band/tile SSIM (8x8 non-overlapping tiles) using C/SWAR sub-threshold AA early-skip.
     c1 = (0.01 * 255.0) ** 2
     c2 = (0.03 * 255.0) ** 2
     tile = _SSIM_TILE
@@ -670,6 +794,17 @@ def diff_visual_frames(
     d_mv = memoryview(d_rgba)
     m_mv = memoryview(mask_map)
     tiles_per_row = (fw + tile - 1) // tile
+
+    exceed_mv: memoryview | None = None
+    zero_band: memoryview | None = None
+    if Image is not None and ImageChops is not None:
+        f_rgb = Image.frombytes('RGBA', (fw, fh), bytes(f_rgba)).convert('RGB')
+        d_rgb = Image.frombytes('RGBA', (fw, fh), bytes(d_rgba)).convert('RGB')
+        r_d, g_d, b_d = ImageChops.difference(f_rgb, d_rgb).split()
+        max_ch = ImageChops.lighter(ImageChops.lighter(r_d, g_d), b_d)
+        lut = [0] * (_PIXEL_DELTA_THRESHOLD + 1) + [1] * (255 - _PIXEL_DELTA_THRESHOLD)
+        exceed_mv = memoryview(max_ch.point(lut).tobytes())
+        zero_band = memoryview(bytes(tile * fw))
 
     tile_ssims: list[float] = []
     diff_boxes: list[dict] = []
@@ -681,10 +816,20 @@ def diff_visual_frames(
         band_has_mask = any(y in masked_rows for y in range(ty, ty_end))
         band_start = ty * row_bytes
         band_end = ty_end * row_bytes
-        if not band_has_mask and f_mv[band_start:band_end] == d_mv[band_start:band_end]:
-            tile_ssims.extend([1.0] * tiles_per_row)
-            unmasked_count += (ty_end - ty) * fw
-            continue
+        if not band_has_mask:
+            band_px = (ty_end - ty) * fw
+            if f_mv[band_start:band_end] == d_mv[band_start:band_end]:
+                tile_ssims.extend([1.0] * tiles_per_row)
+                unmasked_count += band_px
+                continue
+            if exceed_mv is not None:
+                band_exceeds = exceed_mv[ty * fw:ty_end * fw] != zero_band[:band_px]
+            else:
+                band_exceeds = _swar_has_exceeding_byte(f_mv[band_start:band_end], d_mv[band_start:band_end], _PIXEL_DELTA_THRESHOLD)
+            if not band_exceeds:
+                tile_ssims.extend([1.0] * tiles_per_row)
+                unmasked_count += band_px
+                continue
 
         for tx in range(0, fw, tile):
             tx_end = min(fw, tx + tile)
@@ -692,14 +837,23 @@ def diff_visual_frames(
             tile_h = ty_end - ty
 
             if not band_has_mask:
-                same_tile = True
-                x0_b = tx * 4
-                x1_b = tx_end * 4
-                for py in range(ty, ty_end):
-                    row_b = py * row_bytes
-                    if f_mv[row_b + x0_b:row_b + x1_b] != d_mv[row_b + x0_b:row_b + x1_b]:
-                        same_tile = False
-                        break
+                if exceed_mv is not None:
+                    zero_row = zero_band[:tile_w]
+                    same_tile = True
+                    for py in range(ty, ty_end):
+                        px_off = py * fw
+                        if exceed_mv[px_off + tx:px_off + tx_end] != zero_row:
+                            same_tile = False
+                            break
+                else:
+                    same_tile = True
+                    x0_b = tx * 4
+                    x1_b = tx_end * 4
+                    for py in range(ty, ty_end):
+                        row_b = py * row_bytes
+                        if _swar_has_exceeding_byte(f_mv[row_b + x0_b:row_b + x1_b], d_mv[row_b + x0_b:row_b + x1_b], _PIXEL_DELTA_THRESHOLD):
+                            same_tile = False
+                            break
                 if same_tile:
                     tile_ssims.append(1.0)
                     unmasked_count += tile_w * tile_h
@@ -762,6 +916,7 @@ def diff_visual_frames(
                     'diff_pixels': tile_diff,
                 })
 
+    diff_boxes = _coalesce_diff_boxes(diff_boxes, tile)
     mean_ssim = round(sum(tile_ssims) / len(tile_ssims), 5) if tile_ssims else 1.0
     diff_ratio = round(diff_pixels / max(1, unmasked_count), 6)
     heatmap_png = encode_png_rgba(fw, fh, heatmap)
