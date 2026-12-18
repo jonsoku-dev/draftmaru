@@ -15,6 +15,16 @@ import private_io
 
 _TOOLS = Path(__file__).resolve().parent
 _SCRIPTS = _TOOLS.parent / 'skills/draftmaru/scripts'
+_UI_SUFFIXES = frozenset({'.html', '.css', '.scss', '.jsx', '.tsx', '.svg', '.png', '.jpg', '.webp'})
+_SNAPSHOT_TOP_FILES = (
+    'brief.md', 'draft.json', 'promotion-catalog.json', 'promotion-request.json',
+    'promotion-prompt.md', 'screen-spec.md', 'graph.json', 'bindings.json', 'test-mapping.json',
+)
+_DEPENDENCY_PAIRS = frozenset(
+    {('requirement', kind) for kind in ('screen', 'state', 'action', 'code', 'acceptance')}
+    | {('screen', kind) for kind in ('state', 'action', 'code')}
+    | {('state', 'code'), ('action', 'code'), ('code', 'code'), ('code', 'test'), ('acceptance', 'test')}
+)
 
 
 def _scripts_module(name):
@@ -118,16 +128,20 @@ def output_parent(root, path):
         raise
 
 
+def _read_dir_fd(parent, name):
+    descriptor = os.open(name, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_NOFOLLOW', 0), dir_fd=parent)
+    with os.fdopen(descriptor, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise SecurityError('Project inputs must be unlinked regular files')
+        raw = stream.read()
+        return hashlib.sha256(raw).hexdigest(), raw
+
+
 def project_read(root, file):
     parent, name = output_parent(root, Path(root) / file)
     try:
-        descriptor = os.open(name, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_NOFOLLOW', 0), dir_fd=parent)
-        with os.fdopen(descriptor, 'rb') as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise SecurityError('Project inputs must be unlinked regular files')
-            raw = stream.read()
-            return hashlib.sha256(raw).hexdigest(), raw
+        return _read_dir_fd(parent, name)
     finally:
         os.close(parent)
 
@@ -169,20 +183,58 @@ def read(path):
     return _scripts_module('ssot').read_local(Path(path), capture=True)
 
 
+def _reject_json_constant(token):
+    raise ValueError(f'Out of range float values are not JSON compliant: {token}')
+
+
 def parse(raw):
-    data = json.loads(raw.decode('utf-8'))
-    json.dumps(data, allow_nan=False)
-    return data
+    return json.loads(raw.decode('utf-8'), parse_constant=_reject_json_constant)
 
 
-def local_file(root, value):
+def _has_forbidden_links(root):
+    stack = [os.fspath(root)]
+    while stack:
+        current = stack.pop()
+        with os.scandir(current) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    return True
+                if entry.is_dir(follow_symlinks=False):
+                    stack.append(entry.path)
+                elif entry.is_file(follow_symlinks=False) and entry.stat(follow_symlinks=False).st_nlink != 1:
+                    return True
+    return False
+
+
+def _iter_regular_files(root, subdir):
+    base = os.path.join(os.fspath(root), subdir)
+    if not os.path.isdir(base):
+        return []
+    found = []
+    stack = [(base, subdir)]
+    while stack:
+        current, rel_prefix = stack.pop()
+        with os.scandir(current) as entries:
+            for entry in entries:
+                rel = f'{rel_prefix}/{entry.name}'
+                if entry.is_symlink():
+                    found.append(rel)
+                elif entry.is_dir(follow_symlinks=False):
+                    stack.append((entry.path, rel))
+                elif entry.is_file(follow_symlinks=False):
+                    found.append(rel)
+    return found
+
+
+def local_file(root, value, *, _resolved_root=None):
     if not isinstance(value, str) or not value or '#' in value or '\\' in value:
         raise SecurityError(f'Expected a narrow local file reference: {value!r}')
     path = Path(value)
     if path.is_absolute() or '..' in path.parts:
         raise SecurityError(f'Reference escapes the project: {value!r}')
     target = root / path
-    if not target.resolve().is_relative_to(root.resolve()):
+    resolved_root = _resolved_root if _resolved_root is not None else root.resolve()
+    if not target.resolve().is_relative_to(resolved_root):
         raise SecurityError(f'Reference escapes the project: {value!r}')
     if not project_read(root, path)[1]:
         raise SecurityError(f'Empty artifact: {value}')
@@ -281,18 +333,40 @@ def run_logged(argv, out, prefix, *, prompt=None, timeout=60):
             os.close(current)
     finally:
         os.close(parent)
-    if any(path.is_symlink() or (path.is_file() and path.stat().st_nlink != 1) for path in out.rglob('*')):
+    if _has_forbidden_links(out):
         raise SecurityError('Generated project replaced controller paths with links')
     return {'argv': argv, 'exit_code': code, 'timed_out': code == 124,
             'stdout': str(stdout.relative_to(out)), 'stderr': str(stderr.relative_to(out))}
 
 
 def source_snapshot(out):
-    files = {out / name for name in ('brief.md', 'draft.json', 'promotion-catalog.json', 'promotion-request.json',
-                                     'promotion-prompt.md', 'screen-spec.md', 'graph.json', 'bindings.json', 'test-mapping.json')}
-    for directory in ('app', 'specs', 'tests'):
-        files.update(path for path in (out / directory).rglob('*') if path.is_file())
-    return {str(path.relative_to(out)): project_read(out, path.relative_to(out))[0] for path in sorted(files)}
+    out_path = Path(out).absolute()
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, 'O_NOFOLLOW', 0)
+    root_fd = os.open(out_path, dir_flags)
+    dir_fds = {'': root_fd}
+    try:
+        def open_dir(rel_dir):
+            fd = dir_fds.get(rel_dir)
+            if fd is not None:
+                return fd
+            parent_rel, _, leaf = rel_dir.rpartition('/')
+            parent_fd = open_dir(parent_rel)
+            fd = os.open(leaf, dir_flags, dir_fd=parent_fd)
+            dir_fds[rel_dir] = fd
+            return fd
+
+        files = list(_SNAPSHOT_TOP_FILES)
+        for directory in ('app', 'specs', 'tests'):
+            files.extend(_iter_regular_files(out_path, directory))
+        files.sort()
+        snapshot = {}
+        for rel in files:
+            parent_rel, _, name = rel.rpartition('/')
+            snapshot[rel] = _read_dir_fd(open_dir(parent_rel), name)[0]
+        return snapshot
+    finally:
+        for fd in dir_fds.values():
+            os.close(fd)
 
 
 def require_snapshot(out, expected):
@@ -301,37 +375,42 @@ def require_snapshot(out, expected):
 
 
 def validate_generated(out, request):
-    if any(path.is_symlink() or (path.is_file() and path.stat().st_nlink != 1) for path in out.rglob('*')):
+    if _has_forbidden_links(out):
         raise SecurityError('Generated project must not contain symlinks or hardlinks')
-    for name, file in [('brief', 'brief.md'), ('draft', 'draft.json'), ('catalog', 'promotion-catalog.json')]:
-        if project_read(out, file)[0] != request['inputs'][name]['sha256']:
+    pinned = {}
+    for name, file in (('brief', 'brief.md'), ('draft', 'draft.json'), ('catalog', 'promotion-catalog.json')):
+        digest, raw = project_read(out, file)
+        if digest != request['inputs'][name]['sha256']:
             raise SecurityError(f'Pinned {name} changed during generation')
+        pinned[name] = raw
     if parse(project_read(out, 'promotion-request.json')[1]) != request:
         raise SecurityError('Pinned promotion request changed during generation')
     if project_read(out, 'promotion-prompt.md')[1].decode('utf-8') != PROMPT:
         raise SecurityError('Pinned promotion prompt changed during generation')
+    catalog = parse(pinned['catalog'])
+    draft = parse(pinned['draft'])
     if request.get('design_intent') == 'technical':
-        scope = technical_scope(out / 'promotion-catalog.json', request['idea'], out / 'draft.json')
-        if scope is None and any(path.suffix.lower() in {'.html', '.css', '.scss', '.jsx', '.tsx', '.svg', '.png', '.jpg', '.webp'} for path in (out / 'app').rglob('*') if path.is_file()):
+        scope = technical_scope(out / 'promotion-catalog.json', request['idea'], out / 'draft.json',
+                                catalog_data=catalog, draft_data=draft)
+        app_files = _iter_regular_files(out, 'app')
+        if scope is None and any(Path(name).suffix.lower() in _UI_SUFFIXES for name in app_files):
             raise SecurityError('Technical generation created UI without a protected existing baseline')
         if scope is not None:
             protected = {item['path']: item['sha256'] for item in scope['protected_ui']}
-            for path in (out / 'app').rglob('*'):
-                if not path.is_file():
-                    continue
-                name = path.relative_to(out).as_posix()
+            targets = set(scope['targets'])
+            seen_protected = set()
+            for name in app_files:
                 if name in protected:
                     if project_read(out, name)[0] != protected[name]:
                         raise SecurityError('Technical generation changed protected existing UI')
-                elif name not in scope['targets']:
+                    seen_protected.add(name)
+                elif name not in targets:
                     raise SecurityError('Technical generation created undeclared app/UI output')
-            if any(not (out / name).is_file() for name in protected):
+            if len(seen_protected) != len(protected):
                 raise SecurityError('Technical generation removed protected existing UI')
-    catalog = parse(project_read(out, 'promotion-catalog.json')[1])
     selected = [item for item in catalog['projects'] if item.get('label') == request['idea']]
     if len(selected) != 1 or selected[0].get('graph_sha256') != request['inputs']['draft']['sha256']:
         raise SecurityError('Prepared catalog pin does not match selected draft')
-    draft = parse(project_read(out, 'draft.json')[1])
     if request['screen_ids'] != [node['id'] for node in draft['nodes'] if node['type'] == 'screen']:
         raise SecurityError('Pinned requested screen scope changed')
     generated = parse(project_read(out, 'graph.json')[1])
@@ -344,15 +423,36 @@ def validate_generated(out, request):
         raise RecoverableError('Generated graph dropped or changed a draft semantic ID/type')
     if {key for key, kind in actual.items() if kind == 'screen'} != set(request['screen_ids']):
         raise RecoverableError('Generated screen scope differs from the selected draft')
-    edges = {(e['from'], e['to'], e['type']) for e in generated['edges']}
+    edges = set()
+    checked_by = {}
+    depends_on = {}
+    for edge in generated['edges']:
+        src, dst, rel = edge['from'], edge['to'], edge['type']
+        edges.add((src, dst, rel))
+        if rel == 'checked by':
+            checked_by.setdefault(src, set()).add(dst)
+        elif rel == 'depends-on':
+            depends_on.setdefault(src, []).append(dst)
     if not {(e['from'], e['to'], e['type']) for e in draft['edges']} <= edges:
         raise RecoverableError('Generated graph dropped a draft relationship')
-    local_file(out, 'screen-spec.md')
-    local_file(out, 'app/index.html')
+    resolved_root = out.resolve()
+    verified_files = {}
+
+    def verify_local(value):
+        if isinstance(value, str):
+            cached = verified_files.get(value)
+            if cached is not None:
+                return cached
+        normalized = local_file(out, value, _resolved_root=resolved_root)
+        verified_files[value] = normalized
+        return normalized
+
+    verify_local('screen-spec.md')
+    verify_local('app/index.html')
     bindings = parse(project_read(out, 'bindings.json')[1])
     if bindings.get('dependency_edge_types') != ['depends-on'] or bindings.get('authorities', {}).get('intent') != 'brief.md':
         raise RecoverableError('Bindings must declare brief intent and explicit depends-on edges')
-    implementation = local_file(out, bindings.get('authorities', {}).get('implementation'))
+    implementation = verify_local(bindings.get('authorities', {}).get('implementation'))
     if not implementation.startswith('app/'):
         raise RecoverableError('Implementation authority must be an app/ file')
     mapping = parse(project_read(out, 'test-mapping.json')[1])
@@ -365,7 +465,7 @@ def validate_generated(out, request):
     for key, files in mapping['tests'].items():
         if not isinstance(files, list) or len(files) != 1:
             raise RecoverableError(f'{key} must map to exactly one focused test file')
-        file = local_file(out, files[0])
+        file = verify_local(files[0])
         if not file.startswith('tests/') or Path(file).suffix not in ('.js', '.mjs', '.cjs'):
             raise RecoverableError('Mapped tests must be concrete JavaScript files in tests/')
         mapped[key] = file
@@ -390,39 +490,44 @@ def validate_generated(out, request):
         if kind == 'acceptance' and source not in pending_receipts:
             raise RecoverableError('Acceptance must use a concrete per-file execution receipt')
         if source not in pending_receipts:
-            local_file(out, source)
+            verify_local(source)
         refs = evidence.get(node_id, [])
         if not isinstance(refs, list):
             raise RecoverableError(f'{node_id} evidence must be a list')
         for ref in refs:
             if ref not in pending_receipts:
-                local_file(out, ref)
+                verify_local(ref)
         if kind == 'test' and set(refs) != {receipts[node_id], mapped[node_id]}:
             raise RecoverableError(f'{node_id} must bind only its actual test file and own receipt')
         if kind == 'acceptance':
-            linked = {edge['to'] for edge in generated['edges'] if edge['from'] == node_id and edge['type'] == 'checked by'}
+            linked = checked_by.get(node_id, ())
             allowed = {item for key in linked for item in (mapped[key], receipts[key])}
             if not refs or set(refs) != allowed or source not in allowed:
                 raise RecoverableError(f'{node_id} must bind only receipts/tests for its checked-by links')
         if kind == 'code' and source not in refs:
             raise RecoverableError(f'{node_id} must bind its actual implementation source')
-    dependency_pairs = {('requirement', kind) for kind in ('screen', 'state', 'action', 'code', 'acceptance')}
-    dependency_pairs |= {('screen', kind) for kind in ('state', 'action', 'code')}
-    dependency_pairs |= {('state', 'code'), ('action', 'code'), ('code', 'code'), ('code', 'test'), ('acceptance', 'test')}
-    for edge in generated['edges']:
-        if edge['type'] == 'depends-on' and (actual[edge['from']], actual[edge['to']]) not in dependency_pairs:
-            raise RecoverableError('Dependency direction does not connect upstream intent to dependent implementation/tests')
+    for src, targets in depends_on.items():
+        src_kind = actual[src]
+        for dst in targets:
+            if (src_kind, actual[dst]) not in _DEPENDENCY_PAIRS:
+                raise RecoverableError('Dependency direction does not connect upstream intent to dependent implementation/tests')
     for node_id, kind in actual.items():
         if kind not in ('requirement', 'code'):
             continue
         seen, pending = set(), [node_id]
+        reached_test = False
         while pending:
             current = pending.pop()
-            for a, b, relation in edges:
-                if a == current and relation == 'depends-on' and b not in seen:
-                    seen.add(b)
-                    pending.append(b)
-        if not any(actual[key] == 'test' for key in seen):
+            for nxt in depends_on.get(current, ()):
+                if nxt not in seen:
+                    if actual[nxt] == 'test':
+                        reached_test = True
+                        break
+                    seen.add(nxt)
+                    pending.append(nxt)
+            if reached_test:
+                break
+        if not reached_test:
             raise RecoverableError(f'{node_id} needs an actual dependency path to its tests')
     return sorted(set(mapped.values()))
 
@@ -485,7 +590,7 @@ def finish_prepared(out, request=None, *, selection_path=None):
     audit = audit_project.audit_project(out, out / 'graph.json', out / 'bindings.json', out / 'brief.md',
                                         [out / name for name in snapshot if name == 'screen-spec.md' or name.startswith('specs/')])
     require_snapshot(out, snapshot)
-    if any(project_read(out, name)[0] != digest for name, digest in audit['inputs'].items()):
+    if any((snapshot[name] if name in snapshot else project_read(out, name)[0]) != digest for name, digest in audit['inputs'].items()):
         raise SecurityError('Local audit inputs changed during analysis')
     audit_path = attempt / 'audit.json'
     write_json(audit_path, audit, exclusive=True, root=out)
@@ -553,10 +658,10 @@ def finish_prepared(out, request=None, *, selection_path=None):
     return 0
 
 
-def technical_scope(catalog, idea, graph_path):
-    data = parse(read(catalog)[1])
+def technical_scope(catalog, idea, graph_path, *, catalog_data=None, draft_data=None):
+    data = parse(read(catalog)[1]) if catalog_data is None else catalog_data
     entries = [item for item in data.get('projects', []) if item.get('label') == idea]
-    draft = parse(read(graph_path)[1])
+    draft = parse(read(graph_path)[1]) if draft_data is None else draft_data
     scope = entries[0].get('technical_scope') if len(entries) == 1 else None
     if scope is None and not any(node.get('type') == 'screen' for node in draft.get('nodes', [])):
         return None
@@ -565,7 +670,7 @@ def technical_scope(catalog, idea, graph_path):
         raise directions.SelectionRequired(f'{directions.State.WAIT_SELECTION.name}: technical intent needs bounded non-UI targets and pinned existing UI')
     for target in scope['targets']:
         path = Path(target)
-        if path.is_absolute() or '..' in path.parts or path.parts[:1] != ('app',) or path.suffix.lower() in {'.html', '.css', '.scss', '.jsx', '.tsx', '.svg', '.png', '.jpg', '.webp'}:
+        if path.is_absolute() or '..' in path.parts or path.parts[:1] != ('app',) or path.suffix.lower() in _UI_SUFFIXES:
             raise ValueError('Technical targets must be bounded non-visual app files')
     seen = set()
     for item in scope['protected_ui']:
