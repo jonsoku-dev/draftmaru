@@ -171,6 +171,35 @@ class DetectorTests(unittest.TestCase):
         tokens = [value for kind, value, _ in ssot_scan.js_tokens('a>>>=b===c?.d=>e**=f...g!==h??i<j') if kind == 'p']
         self.assertEqual(tokens, ['>>>=', '===', '?.', '=>', '**=', '...', '!==', '??', '<'])
 
+    def test_streaming_js_scanner_matches_token_semantics_on_edge_cases(self):
+        sample = textwrap.dedent(r'''
+            const jsx = <span>1000</span>;
+            const chain = a < 1000 < b && a < /* comment */ 2000 && 3000 /* comment */ > c;
+            const nonCompare = (x => 4000) || (x >> 5000) || (x >>>= 6000) || (x < -7000);
+            const numeric = (a <= 1e4) || (b >= 1_500) || (c < 0x1000) || (d < 1000n) || (1000_ > 0);
+            function afterComment() {
+              return // comment before regex
+                /http:\/\/localhost/;
+            }
+            const div = x /* comment */ / 2000;
+            const regexWithNoise = /foo"bar<8000/;
+            const escapedEnd = "escaped \\";
+            const url = 'http://127.0.0.1:45123';
+            setTimeout(() => fn(1, 2), /* delay */ 1200);
+            setInterval(cb, 2500);
+            setTimeout(1500);
+            $setTimeout(cb, 3500);
+            setTimeout$(cb, 4500);
+        ''')
+        findings, _ = ssot_scan.scan_javascript('edge.js', sample, CONFIG['rules'])
+        by_rule = {}
+        for f in findings:
+            by_rule.setdefault(f.rule, []).append(f.key)
+        self.assertEqual(by_rule.get('inline-limit'), ['1000', '1000', '2000', '3000', '10000', '1500', '1000'])
+        self.assertEqual(by_rule.get('loopback-literal'), ['localhost', '127.0.0.1'])
+        self.assertEqual(by_rule.get('port-literal'), ['45123'])
+        self.assertEqual(by_rule.get('timer-literal'), ['1200', '2500'])
+
     def test_schema_ids_are_flagged_only_when_repeated_across_files(self):
         hits = sorted((f.path, f.key) for f in ssot_scan.scan(self.fx.root) if f.rule == 'schema-id-spread')
         self.assertEqual({path for path, _ in hits}, {'tools/client.py', 'tools/steps.py', 'bridge/transport.js'})

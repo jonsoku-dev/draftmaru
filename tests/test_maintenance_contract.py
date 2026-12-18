@@ -85,10 +85,11 @@ class MaintenanceContractTests(unittest.TestCase):
     def test_check_reuses_parsed_asts_across_ssot_scan_and_graph_decoding(self):
         import ast
         from tools import ssot_scan
+        scoped_paths = frozenset(maintenance.policy(maintenance.ROOT)['graphDecoding'])
         parsed = {}
-        self.assertEqual(ssot_scan.check(maintenance.ROOT, parsed=parsed), [])
-        expected = maintenance.graph_decode_findings(maintenance.ROOT)
-        self.assertTrue(any(name in parsed for name in maintenance.policy(maintenance.ROOT)['graphDecoding']))
+        self.assertEqual(ssot_scan.check(maintenance.ROOT, parsed=parsed, parsed_paths=scoped_paths), [])
+        self.assertEqual(set(parsed), scoped_paths)
+        expected = maintenance.graph_decode_findings(maintenance.ROOT, parsed=parsed)
         parsed_subset = {name: tree for name, tree in parsed.items() if name != 'skills/draftmaru/scripts/graph.py'}
         orig_parse = ast.parse
         reparsed = []
@@ -99,6 +100,26 @@ class MaintenanceContractTests(unittest.TestCase):
             actual = maintenance.graph_decode_findings(maintenance.ROOT, parsed=parsed_subset)
         self.assertEqual(actual, expected)
         self.assertEqual(reparsed, ['skills/draftmaru/scripts/graph.py'])
+        reparsed.clear()
+        with patch('ast.parse', side_effect=tracking_parse):
+            self.assertEqual(maintenance.graph_decode_findings(maintenance.ROOT, parsed=parsed), expected)
+        self.assertEqual(reparsed, [])
+
+    def test_graph_decode_findings_checks_conditional_and_local_imports_only_in_scope(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'tools').mkdir()
+            (root / maintenance.CONTRACT).write_text(json.dumps({
+                'schema': 'draftmaru-maintenance-v1',
+                'graphDecoding': {'tools/read.py': ['load_graph']},
+            }))
+            code = root / 'tools/read.py'
+            code.write_text('if True:\n    import json as wire\ndef load_graph(raw):\n    return wire.loads(raw)\n')
+            self.assertEqual([f['line'] for f in maintenance.graph_decode_findings(root)], [4])
+            code.write_text('def load_graph(raw):\n    from json import loads as unmarshal\n    return unmarshal(raw)\n')
+            self.assertEqual([f['line'] for f in maintenance.graph_decode_findings(root)], [3])
+            code.write_text('def other():\n    import json as wire\n    return wire\ndef load_graph(wire):\n    return wire.loads("{}")\n')
+            self.assertEqual(maintenance.graph_decode_findings(root), [])
 
 
 if __name__ == '__main__':
