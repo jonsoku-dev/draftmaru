@@ -123,32 +123,39 @@ def guarded_repos():
     return {name.lower(): {login.lower() for login in logins} for name, logins in read_json(ACCOUNTS_FILE).items()}
 
 
-def guarded_slug(url):
+def guarded_slug(url, repos=None):
     """OWNER/REPO when URL is a github.com repository listed in the accounts file, else None."""
     try:
         host, owner, repo = remote_repo(url)
     except Blocked:
         return None
     slug = f'{owner}/{repo}'.lower()
-    return slug if slug in guarded_repos() and resolves_to_github(host) else None
+    guarded = guarded_repos() if repos is None else repos
+    return slug if slug in guarded and resolves_to_github(host) else None
 
 
-def checkout_is_guarded(in_git=None):
+def checkout_is_guarded(in_git=None, repos=None):
+    guarded = guarded_repos() if repos is None else repos
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         server = os.environ.get('GITHUB_SERVER_URL', '').rstrip('/').lower()
-        return server == 'https://github.com' and os.environ.get('GITHUB_REPOSITORY', '').lower() in guarded_repos()
-    if not (in_git_checkout() if in_git is None else in_git):
+        return server == 'https://github.com' and os.environ.get('GITHUB_REPOSITORY', '').lower() in guarded
+    if not guarded or not (in_git_checkout() if in_git is None else in_git):
         return False
     urls = git('config', '--get-regexp', r'^remote\..*\.(push)?url$', check=False).decode().splitlines()
-    return any(guarded_slug(line.split(None, 1)[-1]) for line in urls)
+    return any(guarded_slug(line.split(None, 1)[-1], repos=guarded) for line in urls)
 
 
 def hooks_reminder():
     """The hooks-off warning for maintainers; None anywhere else, including without Git."""
     try:
-        if os.environ.get('GITHUB_ACTIONS') or not checkout_is_guarded():
+        if os.environ.get('GITHUB_ACTIONS'):
+            return None
+        repos = guarded_repos()
+        if not repos:
             return None
         if git('config', 'core.hooksPath', check=False).decode().strip() == '.githooks':
+            return None
+        if not checkout_is_guarded(repos=repos):
             return None
     except Blocked:
         return None
@@ -484,11 +491,21 @@ def scan(files, terms, allow, guarded):
 
 
 def account():
-    login = gh('api', 'user', '--jq', '.login')
-    user_id = gh('api', 'user', '--jq', '.id')
-    if not login or not user_id:
+    raw = gh('api', 'user')
+    if not raw:
         raise Blocked(f'Cannot read the GitHub login with gh (missing, logged out or offline). Run {GH_HELP}.')
-    return login, user_id
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        data = None
+    login = data.get('login') if isinstance(data, dict) else None
+    raw_id = data.get('id') if isinstance(data, dict) else None
+    if isinstance(raw_id, bool):
+        raw_id = None
+    user_id = str(raw_id).strip() if isinstance(raw_id, (int, str)) else ''
+    if not isinstance(login, str) or not login.strip() or not user_id:
+        raise Blocked(f'Cannot read the GitHub login with gh (missing, logged out or offline). Run {GH_HELP}.')
+    return login.strip(), user_id
 
 
 def allowed_emails(login=None, user_id=None):
@@ -499,20 +516,16 @@ def allowed_emails(login=None, user_id=None):
     return emails
 
 
-def load_commit_info(commits):
-    """Read author/committer emails, names, and commit messages for all commits in one git call."""
-    if not commits:
-        return {}
-    raw = git(
-        'log', '--no-walk=unsorted', '--stdin', '-z',
-        '--format=%H%x00%ae%x00%ce%x00%an%n%cn%x00%B',
-        input=''.join(f'{commit}\n' for commit in commits).encode(),
-    )
+_COMMIT_LOG_FORMAT = '--format=%H%x00%ae%x00%ce%x00%an%n%cn%x00%B'
+
+
+def _parse_commit_info(raw):
     if raw.endswith(b'\0'):
         raw = raw[:-1]
     parts = raw.split(b'\0') if raw else []
     if len(parts) % 5 != 0:
         raise Blocked('Cannot parse commit metadata from git log.')
+    order = []
     info = {}
     for index in range(0, len(parts), 5):
         sha = parts[index].decode('ascii')
@@ -525,11 +538,29 @@ def load_commit_info(commits):
             metadata.append(('<commit-message>', message))
         if authors:
             metadata.append(('<commit-author>', authors))
+        order.append(sha)
         info[sha] = (author_email, committer_email, metadata)
+    return order, info
+
+
+def load_commit_info(commits):
+    """Read author/committer emails, names, and commit messages for all commits in one git call."""
+    if not commits:
+        return {}
+    raw = git(
+        'log', '--no-walk=unsorted', '--stdin', '-z', _COMMIT_LOG_FORMAT,
+        input=''.join(f'{commit}\n' for commit in commits).encode(),
+    )
+    _order, info = _parse_commit_info(raw)
     for commit in commits:
         if commit not in info:
             raise Blocked(f'Cannot read metadata for commit {commit}.')
     return info
+
+
+def load_range_commit_info(rev_range):
+    """Read commits and metadata for a revision range in one git log call."""
+    return _parse_commit_info(git('log', '--reverse', '-z', _COMMIT_LOG_FORMAT, rev_range))
 
 
 def check_emails(commits, emails, commit_info=None):
@@ -544,9 +575,10 @@ def check_emails(commits, emails, commit_info=None):
     return findings
 
 
-def check_account(slug, login):
+def check_account(slug, login, repos=None):
     owner = slug.split('/')[0]
-    if login.lower() == owner or login.lower() in guarded_repos()[slug]:
+    guarded = guarded_repos() if repos is None else repos
+    if login.lower() == owner or login.lower() in guarded[slug]:
         return []
     if gh('api', f'orgs/{owner}/members/{login}') is not None:
         return []
@@ -555,13 +587,17 @@ def check_account(slug, login):
 
 def pushed_commits(remote, lines):
     commits = []
+    seen = set()
     for line in lines:
         parts = line.split()
         if len(parts) != 4 or parts[1] == ZERO:
             continue
         local_sha, remote_sha = parts[1], parts[3]
         known = ['--not', f'--remotes={remote}'] if remote_sha == ZERO else [f'^{remote_sha}']
-        commits += [sha for sha in git('rev-list', '--reverse', local_sha, *known).decode().split() if sha not in commits]
+        for sha in git('rev-list', '--reverse', local_sha, *known).decode().split():
+            if sha not in seen:
+                seen.add(sha)
+                commits.append(sha)
     return commits
 
 
@@ -632,20 +668,23 @@ def main(argv, stdin=sys.stdin):
             notes = maintainer_notes(guarded, terms) + ([] if in_git else ['no Git checkout: scanned the files on disk'])
             return report(scan(staged_files(in_git=in_git), terms, allow, guarded), notes)
         if command == 'push' and len(argv) == 3:
-            slug = guarded_slug(argv[2])
-            commits = pushed_commits(argv[1], stdin.read().splitlines())
-            commit_info = load_commit_info(commits)
+            repos = guarded_repos()
+            slug = guarded_slug(argv[2], repos=repos)
             findings = []
+            login = user_id = None
             if slug:
                 login, user_id = account()
-                findings += check_account(slug, login) + check_emails(commits, allowed_emails(login, user_id), commit_info=commit_info)
+                findings += check_account(slug, login, repos=repos)
+            commits = pushed_commits(argv[1], stdin.read().splitlines())
+            commit_info = load_commit_info(commits)
+            if slug:
+                findings += check_emails(commits, allowed_emails(login, user_id), commit_info=commit_info)
             findings += scan_commits(commits, terms, allow, bool(slug), commit_info=commit_info)
             return report(findings, maintainer_notes(bool(slug), terms))
         if command == 'commits' and len(argv) == 2:
             guarded = checkout_is_guarded()
             notes = maintainer_notes(guarded, terms)
-            commits = git('rev-list', '--reverse', argv[1]).decode().split()
-            commit_info = load_commit_info(commits)
+            commits, commit_info = load_range_commit_info(argv[1])
             findings = scan_commits(commits, terms, allow, guarded, commit_info=commit_info)
             emails = allowed_emails() if guarded else set()
             if emails:

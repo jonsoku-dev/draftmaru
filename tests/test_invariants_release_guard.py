@@ -7,7 +7,9 @@ its seed. Leak-shaped probe strings are assembled at run time so this file passe
 """
 import atexit
 from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+import io
 import itertools
 import json
 import os
@@ -30,6 +32,7 @@ sys.path.insert(0, str(TOOLS))
 import delivery_config
 import fork_release_policy as policy
 import plugin_startup as startup
+import publish_guard
 import release_archive
 import test_shards
 
@@ -591,16 +594,11 @@ class GuardRepo:
 
     def __init__(self, case, allow=None):
         self.case, self.root = case, case.tmp / 'guarded'
-        if allow is None:
-            template_root, template_base = self._ensure_template()
-            shutil.copytree(template_root, self.root)
-            self.base = template_base
-        else:
-            (self.root / 'tools').mkdir(parents=True)
-            shutil.copy(TOOLS / 'publish_guard.py', self.root / 'tools/publish_guard.py')
+        template_root, template_base = self._ensure_template()
+        shutil.copytree(template_root, self.root)
+        self.base = template_base
+        if allow is not None:
             self.allow(allow)
-            self.git('init', '-q', '-b', 'main')
-            self.base = self.commit('base')
 
     def allow(self, table):
         (self.root / 'tools/publish-guard-allow.json').write_text(json.dumps(table))
@@ -618,16 +616,29 @@ class GuardRepo:
         self.git('commit', '-q', '--allow-empty', '-m', message, **env)
         return self.git('rev-parse', 'HEAD')
 
-    def guard(self, *args):
-        result = subprocess.run([sys.executable, '-B', str(self.root / 'tools/publish_guard.py'), *args], cwd=self.root,
-                                env={**self.case.env, 'PYTHONIOENCODING': 'utf-8'}, capture_output=True, encoding='utf-8',
-                                errors='replace', timeout=120, check=False)
+    @staticmethod
+    def _parse_findings(stderr_text):
         findings = set()
-        for line in result.stderr.splitlines():
+        for line in stderr_text.splitlines():
             match = re.fullmatch(r'publish_guard: (?:([0-9a-f]{12}) )?(.+?):(\d+): (personal home path|[A-Za-z ]+)\b.*', line)
             if match:
                 findings.add((match[1], match[2], int(match[3]), match[4]))
-        return result.returncode, findings, result.stdout + result.stderr
+        return findings
+
+    def guard_cli(self, *args):
+        result = subprocess.run([sys.executable, '-B', str(self.root / 'tools/publish_guard.py'), *args], cwd=self.root,
+                                env={**self.case.env, 'PYTHONIOENCODING': 'utf-8'}, capture_output=True, encoding='utf-8',
+                                errors='replace', timeout=120, check=False)
+        return result.returncode, self._parse_findings(result.stderr), result.stdout + result.stderr
+
+    def guard(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.object(publish_guard, 'ROOT', self.root.resolve()), \
+             patch.dict(os.environ, {**self.case.env, 'PYTHONIOENCODING': 'utf-8'}, clear=True), \
+             redirect_stdout(stdout), redirect_stderr(stderr):
+            code = publish_guard.main(list(args), stdin=io.StringIO(''))
+        out_text, err_text = stdout.getvalue(), stderr.getvalue()
+        return code, self._parse_findings(err_text), out_text + err_text
 
     def staged_verdict(self, path, data):
         self.write(path, data)
@@ -651,7 +662,7 @@ class LeakGuardInvariants(Isolated):
             path, data, _ = planted_file(seed, plants=0)
             repo.write(path, data)
         repo.git('add', '-A')
-        code, findings, output = repo.guard('tree')
+        code, findings, output = repo.guard_cli('tree')
         self.assertEqual(code, 1, output[-2000:])
         self.assertEqual(findings ^ expected, set())
         self.assertEqual({label for _, _, _, label in expected},
@@ -689,7 +700,7 @@ class LeakGuardInvariants(Isolated):
                 if state == 'pending':
                     expected |= {(commit[:12], path, line, label) for line, label in plants}
                     live[path] = ('committed', plants)
-        code, findings, output = repo.guard('commits', repo.base + '..HEAD')
+        code, findings, output = repo.guard_cli('commits', repo.base + '..HEAD')
         self.assertEqual(findings ^ expected, set(), output[-2000:])
         self.assertEqual(code, 1)
         self.assertGreater(len({commit for commit, *_ in expected}), 5)
