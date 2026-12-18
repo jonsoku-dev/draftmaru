@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.23로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.24 · 2026-12-18
+
+아이디어 승격 검증(`tools/promote_idea.py`), 격리 Node 테스트 러너(`tools/safe_node_tests.py`), 승격 테스트 스위트(`tests/test_promote_idea.py`)에서 중복 `rglob` 링크 검사·중복 고정 입력 읽기/재파싱·`parse()` 전체 JSON 재직렬화·이차 의존성 그래프 탐색(`O(N·V·E)`)을 단일 패스 `os.scandir()`/`dir_fd` 캐시·`parse_constant` 비유한수 차단·`depends-on`/`checked by` 사전 인덱싱·호출 내 `local_file()` 검증 캐시로 정리하고, 테스트의 매 `setUp()` 가짜 `codex` 실행 파일 재생성(`syspolicyd` 반복 스캔 및 `sandbox` 경로 파이썬 기동)을 공유 POSIX `/bin/sh` 래퍼로 전환해 승격 검증 속도를 3.36배, 스냅샷 해싱 속도를 2.94배, 승격 테스트 스위트를 1.31배 높였습니다. 보안 경계(`O_NOFOLLOW`·하드링크 차단·`:read-only` 샌드박스 프로브), 오류 순서, 출력 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 아이디어 승격·격리 실행(`tools/promote_idea.py`, `tools/safe_node_tests.py`): `parse()`의 전체 `json.dumps(..., allow_nan=False)` 재직렬화를 `json.loads(..., parse_constant=_reject_json_constant)` 단일 패스 비유한수(`NaN`/`Infinity`) 차단으로 교체하고, `run_logged()`·`validate_generated()`·`safe_node_tests.run_tests()`의 중복 `rglob('*')` 링크 순회를 재귀 `os.scandir()` 기반 `_has_forbidden_links()`로 통합했습니다. `source_snapshot()`은 `O_NOFOLLOW` `dir_fd` 캐시와 `_iter_regular_files()`로 중복 디렉터리 열기를 줄였고, `validate_generated()`는 고정 입력(`brief.md`·`draft.json`·`promotion-catalog.json`) 단일 읽기·`technical_scope(..., catalog_data=..., draft_data=...)` 재사용·`checked by`/`depends-on` 단일 패스 인접 인덱싱·호출 내 `verify_local()` 캐시·모듈 수준 `_UI_SUFFIXES`/`_DEPENDENCY_PAIRS` 상수화로 75노드 승격 그래프 검증의 중복 I/O와 이차 탐색을 제거했습니다(`finish_prepared()`의 직전 검증 `snapshot` 재사용 포함).
+  - 승격 테스트(`tests/test_promote_idea.py`): `setUp()`마다 새 파이썬 `codex` 래퍼를 쓰던 경로를 프로세스 공유 `_shared_fake_bin()`(`atexit` 정리, POSIX `/bin/sh`에서 `sandbox` 하위 명령을 실제 `codex`로 즉시 `exec`하고 생성 요청만 파이썬 스텁 실행, 테스트별 환경변수 격리 유지)으로 전환하고, `parse()` 비유한수 차단·`_has_forbidden_links()` 중첩 심볼릭 링크/디렉터리 링크/하드링크 탐지·`validate_generated()` `depends-on` 도달성 및 `checked by` 바인딩 검증 회귀 테스트 3건을 추가했습니다. 동일 기기 측정(3회) 기준 `validate_generated()`(75노드 × 50회, 출력 해시 `2a646340c446` 일치)가 926.84ms(중앙값 937.38ms)에서 271.76ms(중앙값 278.60ms)로(3.36배, -70.3%), `source_snapshot()`(75노드 × 100회)가 412.73ms(중앙값 413.33ms)에서 139.29ms(중앙값 140.36ms)로(2.94배, -66.0%), `tests/test_promote_idea.py`(26→29테스트)가 14.733초(중앙값 14.840초)에서 11.294초(중앙값 11.367초)로(1.31배, -23.4%) 단축되었습니다.
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.23 · 2026-12-18
 
 패널 거버넌스 검증(`tools/graph_governance.py`)과 영향 그래프 경로 매칭(`tools/graph_impact.py`)에서 반복 글롭 매칭의 호출별 `@lru_cache` 클로저 생성을 모듈 캐시 컴파일 정규식(`_compile_glob`)으로 교체하고, `snapshot()`의 리터럴·글롭 경로 분리 및 `os.lstat`·`O_NOFOLLOW`·`hashlib.file_digest()` 단일 열기 해싱, `verify()`·`contract_proof()`·`quality_proof()`의 독립 읽기 전용 단계·스위트·린터 병렬 실행을 도입해 전체 거버넌스 검증(`verify --base HEAD`) 속도를 1.75배, 스냅샷 해싱 속도를 2.35~2.59배 높였습니다. 검증 규칙, 보고서 스키마·단계 순서, 신선도 검사, 외부 CLI 계약은 그대로 유지됩니다.
