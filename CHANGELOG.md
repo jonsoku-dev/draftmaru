@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [1.16.18로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 1.16.19 · 2026-12-18
+
+시안 준비·검증(`tools/figma_draft.py`), 실시간 페이지 추적(`tools/figma_follow.py`), 작업 근거 요약(`tools/design_evidence.py`), 디자인-코드 추적 인계(`tools/traceable_handoff.py`)에서 실행 경로에 필요하지 않은 무거운 모듈의 최상위 즉시 로딩(`figma_control` 415파일 해싱·`http.server`·`design_directions`·`design_quality`·`plugin_panel`·`graph_design_system` 등)을 PEP 562 `__getattr__` 기반 지연 로딩과 `local_endpoint` 단일 원천 계약 직접 참조로 전환해 CLI 시작·상태 조회·모듈 임포트 속도를 2.0~4.2배 높였습니다. 검증 규칙, 공개 심볼·모킹 호환성, 설정 형식, 외부 CLI 계약은 그대로 유지됩니다.
+
+- 영향 영역: 도구 · 테스트
+- 변경:
+  - 시안 준비·검증(`tools/figma_draft.py`): `http.server`(`HTTPServer`, `BaseHTTPRequestHandler`, `DraftReceiver`)·`design_directions`·`design_quality`·`plugin_panel`·`report_appearance`·`draft_foundation_audit`·`draft_token_plan`·`embedded_assets`·`annotation_contract`·`specification_contract`·`zipfile`·`secrets`·`shutil` 임포트를 실제 호출 시점으로 지연하고 PEP 562 `__getattr__`로 기존 모듈 속성·패치 호환을 유지했습니다. 동일 기기(5회) 기준 `figma_draft.py --help`가 112.7ms(중앙값 118.5ms)에서 56.1ms(중앙값 58.2ms)로(2.04배, -50.9%), `import figma_draft`가 117.2ms(중앙값 120.6ms)에서 54.5ms(중앙값 56.7ms)로(2.13배, -53.0%) 단축되었습니다.
+  - 실시간 페이지 추적·근거 요약·추적 인계(`tools/figma_follow.py`, `tools/design_evidence.py`, `tools/traceable_handoff.py`, `tests/test_command_startup.py`): `figma_follow.py`에서 `figma_control`·`figma_workspace`·`graph_design_system`·`conditional_publish`·`relay_view`·`subprocess` 등을 지연 로딩해 `latest`/`status`/`stop` 관리 명령과 `--help`가 `figma_control` 전체 및 415파일 해싱을 건너뛰도록 정리했습니다(`--help` 130.0ms → 33.2ms 3.92배, `latest` 122.7ms → 61.9ms 1.98배, `status` 128.6ms → 61.1ms 2.10배, `import` 132.1ms → 33.0ms 4.00배). `design_evidence.py`에서도 `figma_control`·`figma_workspace`·`graph_document`·`private_io`·`base64`를 지연 로딩했습니다(`--help` 119.7ms → 32.0ms 3.74배, `import` 126.4ms → 30.2ms 4.19배). `traceable_handoff.py`는 이미 공유 중인 `local_endpoint.CONTROL_SCHEMA`·`scope`·`validate_lifecycle` 및 `hashlib.sha256`을 직접 사용하고 `figma_control`·`figma_workspace`를 실제 `operations` 검증 시점(`getter()`)으로, `ast`·`subprocess`를 `source_line()` 내부로 지연했습니다(`import` 136.4ms → 40.7ms 3.35배; 시작 지연 회귀 테스트 3건 추가).
+- 직접 패치했다면 확인할 점: 없음
+
 ## 1.16.18 · 2026-12-18
 
 SSOT 신선도 확인(`skills/figma-flow/scripts/ssot.py`)에 인프로세스 함수 `check_manifest()`를 분리하고, 변경 테스트 플래너(`tools/affected_tests.py`)의 반복 `ssot.py check` 서브프로세스 2~4회 스폰과 프로젝트 검사·아이디어 미리보기 서버(`tools/check_project.py`, `tools/serve_ideas.py`)의 전역 `stdout`/`stderr` 리다이렉트·이중 JSON 직렬화를 제거해 계획 수립·테스트 실행 속도와 스레드 안전성을 높였습니다. 검증 규칙, 드리프트 재검사 횟수, 출력 바이트, 외부 CLI 계약은 그대로 유지됩니다.
