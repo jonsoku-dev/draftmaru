@@ -2,7 +2,7 @@
 
 > 변경 소유권과 영향받는 검사를 확인하고 Figma Design에서 실제 결과를 검증합니다.
 
-저장소 루트에서 작업합니다. Node 버전은 `.nvmrc`에 맞춥니다. Python 의존성은 저장소 밖의 가상환경에 설치합니다. Figma Flow 패널의 npm 프로젝트는 `panel-ui/`에 있습니다. [개발 기여 안내](https://github.com/jonsoku-dev/figma-flow/blob/v1.16.15/CONTRIBUTING.md)
+저장소 루트에서 작업합니다. Node 버전은 `.nvmrc`에 맞춥니다. Python 의존성은 저장소 밖의 가상환경에 설치합니다. Figma Flow 패널의 npm 프로젝트는 `panel-ui/`에 있습니다. [개발 기여 안내](https://github.com/jonsoku-dev/figma-flow/blob/v1.16.16/CONTRIBUTING.md)
 
 ## 유출 검사 훅과 기본 검사
 
@@ -32,7 +32,7 @@ python -B tools/test_env.py python -B -m unittest discover -s tests
 python -B tools/test_env.py node --test tests/*.cjs
 ```
 
-패널 그래프나 구현·검증 정책을 변경했다면, 실제 비교 기준을 지정해 `python3 -B tools/graph_governance.py verify --base origin/main`처럼 집계 검사를 실행합니다. 기준에 따라 `origin/main`을 해당 커밋이나 브랜치로 바꾸세요. [유지보수 검증 절차](https://github.com/jonsoku-dev/figma-flow/blob/v1.16.15/docs/maintenance-verification.md)
+패널 그래프나 구현·검증 정책을 변경했다면, 실제 비교 기준을 지정해 `python3 -B tools/graph_governance.py verify --base origin/main`처럼 집계 검사를 실행합니다. 기준에 따라 `origin/main`을 해당 커밋이나 브랜치로 바꾸세요. [유지보수 검증 절차](https://github.com/jonsoku-dev/figma-flow/blob/v1.16.16/docs/maintenance-verification.md)
 
 ## 실제 Figma에서 인수 조건 확인하기
 
