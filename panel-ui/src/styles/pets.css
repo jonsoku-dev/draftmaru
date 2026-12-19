@@ -8,7 +8,7 @@
 }
 .pet-world {
   isolation: isolate;
-  width: min(var(--pet-dimension-100vw), var(--pet-dimension-133p333vh));
+  width: min(var(--pet-dimension-100pct), var(--pet-dimension-133p333vh));
   aspect-ratio: var(--pet-number-4)/var(--number-3);
   position: relative;
   background-size: cover;
@@ -203,7 +203,7 @@
 .pet-home[data-still=true] .pet-artifact{transition:none;}
 .pet-modal {
   position:fixed;inset:var(--number-0);color:var(--pet-color-4b2e45);outline:none;
-  width:var(--pet-dimension-100vw);max-width:var(--pet-dimension-100vw);height:var(--pet-dimension-100vh);max-height:var(--pet-dimension-100vh);
+  width:var(--pet-dimension-100pct);max-width:var(--pet-dimension-100pct);height:var(--pet-dimension-100pct);max-height:var(--pet-dimension-100pct);
   padding:var(--number-0);margin:var(--number-0);border:none;background:none;
   container-type:inline-size;overflow:hidden;
 }

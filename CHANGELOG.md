@@ -8,12 +8,12 @@
 
 Figma Flow 2.1.1은 `v2.1.0`에서 GitHub Actions `Test Figma Flow` 워크플로우(`test (other suites)`·`test (shard 3/4)`)를 실패시킨 두 가지 CI 검증 문제—`library/figma-recipes/bundle.json`의 이전 `figma-bridge/code.js` 해시(`productionSourceSha256`) 잔존과 macOS CI 부하에서 흔들리던 `tests/test_device_farm.py`의 고정 벽시계 상한(`elapsed < 0.9`)—를 해결한 패치 릴리스입니다. 기존 v1/v2 API, 레시피 런타임 동작 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.
 
-- 영향 영역: 라이브러리 · 문서 · 테스트
+- 영향 영역: 라이브러리 · 패널 · 문서 · 테스트
 - 변경:
   - 레시피 번들 해시 재동기화(`library/figma-recipes/bundle.json`): 2.1.0에서 갱신된 `figma-bridge/code.js`를 pinned TypeScript `5.9.3`(`library/figma-recipes/build.py`)으로 다시 빌드해 `productionSourceSha256`을 최신 소스 해시(`28d8ad2ec472...`)로 맞추고 `Verify pinned public API sources and local examples` 및 `test_library_release_witness.LibraryReleaseWitnessTests.test_recipe_outputs_rebuild_byte_identically_in_a_disposable_tree` 검사를 복구했습니다.
   - 병렬 실행 결정성 검증 보강(`tests/test_device_farm.py`): `2.0.1`·`2.0.2`·`2.1.0`의 GitHub Actions `macos-15` 러너 부하에서 간헐 실패하던 `test_approval_gate_and_concurrent_persistent_drivers_across_all_platforms`의 절대 시간 상한(`elapsed < 0.9`)을 동시 in-flight 피크 계측(`tracker.peak >= 3`), 실행 합계 대비 단축 비율(`report['elapsed_ms'] < sum_run_ms * 0.65`), 안전 상한(`elapsed < 5.0`)으로 교체했습니다.
-  - 좁은 뷰포트 리사이즈 안정화 검증(`tests/test_pet_room.cjs`): `iframe.width=320` 전환 직후 교차 프레임 레이아웃 반영 전 `scrollWidth <= innerWidth`를 검사하던 지점에 `innerWidth === 320` 및 2프레임(`requestAnimationFrame`) 정착 대기와 치수 진단 메시지를 추가했습니다.
-- 직접 패치했다면 확인할 점: `library/figma-recipes/bundle.json` 해시와 `tests/test_device_farm.py`·`tests/test_pet_room.cjs` 테스트 및 `library/docs-site/` 번들만 바뀌며 런타임 JS/Python 동작이나 기존 v1/v2 API, `editorType: ["figma"]` 경계에는 영향이 없습니다.
+  - `PetRoom` 동적 iframe 리사이즈 가로 폭(`--pet-dimension-100pct`) 교정 및 정착 검증(`panel-ui/src/styles/pets.css`, `library/panel-design/tokens.json`, `figma-bridge/assets/*`, `tests/test_pet_room.cjs`): `.pet-world`·`.pet-modal`의 가로 기준을 `:root` 커스텀 프로퍼티 `--pet-dimension-100vw`에서 컨테이닝 블록 기준 `--pet-dimension-100pct`(`100%`)로 바꾸어 `400px → 320px` 동적 축소 및 macOS 클래식 스크롤바 환경에서 가로 오버플로(`scrollWidth > innerWidth`)가 발생하지 않도록 하고, `test_pet_room.cjs`에 `innerWidth === 320` 및 2프레임 정착 대기와 치수 진단을 추가했습니다.
+- 직접 패치했다면 확인할 점: `library/figma-recipes/bundle.json` 해시, `PetRoom` 패널 자산(`figma-bridge/assets/*`, `library/panel-design/tokens.json`), 테스트(`tests/test_device_farm.py`·`tests/test_pet_room.cjs`) 및 `library/docs-site/` 번들만 바뀌며 기존 v1/v2 API와 `editorType: ["figma"]` 경계에는 영향이 없습니다.
 
 ## 2.1.0 · 2026-12-19
 
