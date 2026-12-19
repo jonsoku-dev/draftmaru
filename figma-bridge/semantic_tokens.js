@@ -164,16 +164,25 @@ async function ensureSemanticTokens(figma, page, contract) {
     const existing = localVariables.filter(variable => variable.variableCollectionId === collection.id);
     if (!Array.isArray(collection.variableIds) || collection.variableIds.length !== existing.length || collection.variableIds.some(id => !existing.some(variable => variable.id === id))) fail("managed collection contains unavailable native variables");
     if (existing.some(variable => !definitions.has(variable.name)) || new Set(existing.map(variable => variable.name)).size !== existing.length) fail("managed token names differ from contract");
+    const existingByName = new Map(existing.map(item => [item.name, item]));
+    const jobsByToken = new Map();
+    for (const job of jobs) {
+      let list = jobsByToken.get(job.token);
+      if (!list) { list = []; jobsByToken.set(job.token, list); }
+      list.push(job);
+    }
+    const createdSet = new Set();
     const aliasTargets = new Set([...definitions.values()].filter(item => Object.prototype.hasOwnProperty.call(item, "alias")).map(item => item.alias));
-    const directConsumers = new Set(jobs.map(job => job.token));
+    const directConsumers = new Set(jobsByToken.keys());
     for (const token of definitions.values()) {
-      let variable = existing.find(item => item.name === token.name);
+      let variable = existingByName.get(token.name);
       if (variable && variable.resolvedType !== token.type) fail(`native type mismatch for ${token.name}`);
       if (!variable) {
         variable = figma.variables.createVariable(token.name, collection, token.type);
         created.push(variable);
+        createdSet.add(variable);
       }
-      const tokenJobs = jobs.filter(job => job.token === token.name);
+      const tokenJobs = jobsByToken.get(token.name) || [];
       const scopes = inferScopes(token, tokenJobs);
       if (scopes.length && "scopes" in variable) {
         try { variable.scopes = scopes; } catch (_) {}
@@ -193,7 +202,7 @@ async function ensureSemanticTokens(figma, page, contract) {
     for (const token of definitions.values()) {
       const variable = variables[token.name];
       const isAlias = Object.prototype.hasOwnProperty.call(token, "alias");
-      if (created.includes(variable)) {
+      if (createdSet.has(variable)) {
         if (wantMultiMode) {
           for (const m of collection.modes) {
             const perMode = token.valuesByMode && Object.prototype.hasOwnProperty.call(token.valuesByMode, m.name) ? token.valuesByMode[m.name] : null;

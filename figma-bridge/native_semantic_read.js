@@ -312,47 +312,63 @@ async function compareNativeReadProfiles(figma, page, request) {
     invalidation: "unmeasured"
   };
 }
+const EXPERT_OPT_FIELDS = ["layoutGrids", "gridStyleId", "effectStyleId", "gridRowGap", "gridColumnGap", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnSizes", "gridRowSizes", "description"];
+const EXPERT_STYLE_ID_FIELDS = new Set(["gridStyleId", "effectStyleId"]);
 async function readNativeExpertReadback(figma, page, request) {
   const base = await readNativeSemantics(figma, page, request);
-  const copy = value => JSON.parse(JSON.stringify(value));
-  const nodeMap = new Map([page, ...page.findAll(() => true)].map(node => [node.id, node]));
+  const copy = value => (value !== null && typeof value === "object") ? JSON.parse(JSON.stringify(value)) : value;
+  const allNodes = [page, ...page.findAll(() => true)];
+  const nodeMap = new Map();
+  for (let i = 0; i < allNodes.length; i++) nodeMap.set(allNodes[i].id, allNodes[i]);
   const extraStyleIds = new Set();
-  for (const row of base.nodes || []) {
+  const baseNodes = base.nodes || [];
+  for (let i = 0; i < baseNodes.length; i++) {
+    const row = baseNodes[i];
     const node = nodeMap.get(row.id);
     if (!node) continue;
-    for (const optField of ["layoutGrids", "gridStyleId", "effectStyleId", "gridRowGap", "gridColumnGap", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnSizes", "gridRowSizes", "description"]) {
+    for (let f = 0; f < EXPERT_OPT_FIELDS.length; f++) {
+      const optField = EXPERT_OPT_FIELDS[f];
       if (!(optField in node)) continue;
       try {
         const value = node[optField];
         if (value === undefined || typeof value === "symbol") continue;
         row[optField] = copy(value);
-        if (["gridStyleId", "effectStyleId"].includes(optField) && typeof value === "string" && value) extraStyleIds.add(value);
+        if (EXPERT_STYLE_ID_FIELDS.has(optField) && typeof value === "string" && value) extraStyleIds.add(value);
       } catch (_) {}
     }
   }
   const seenStyleIds = new Set((base.styles || []).map(style => style.id));
-  for (const id of extraStyleIds) {
-    if (seenStyleIds.has(id)) continue;
-    let style = null;
-    try {
-      style = typeof figma.getStyleByIdAsync === "function" ? await figma.getStyleByIdAsync(id) : (typeof figma.getStyleById === "function" ? figma.getStyleById(id) : null);
-    } catch (_) { style = null; }
-    if (!style || !style.id) continue;
-    seenStyleIds.add(style.id);
-    const styleRow = { id: style.id, type: style.type, name: style.name, unavailable_fields: {} };
-    const fields = style.type === "GRID" ? ["layoutGrids"] : style.type === "EFFECT" ? ["effects", "boundVariables"] : [];
-    for (const field of fields) {
-      if (field in style && style[field] !== undefined && typeof style[field] !== "symbol") {
-        styleRow[field] = copy(style[field]);
+  const pendingStyleIds = [...extraStyleIds].filter(id => !seenStyleIds.has(id));
+  if (pendingStyleIds.length) {
+    const resolvedStyles = await Promise.all(pendingStyleIds.map(async id => {
+      try {
+        if (typeof figma.getStyleByIdAsync === "function") return await figma.getStyleByIdAsync(id);
+        return typeof figma.getStyleById === "function" ? figma.getStyleById(id) : null;
+      } catch (_) { return null; }
+    }));
+    for (const style of resolvedStyles) {
+      if (!style || !style.id || seenStyleIds.has(style.id)) continue;
+      seenStyleIds.add(style.id);
+      const styleRow = { id: style.id, type: style.type, name: style.name, unavailable_fields: {} };
+      const fields = style.type === "GRID" ? ["layoutGrids"] : style.type === "EFFECT" ? ["effects", "boundVariables"] : [];
+      for (const field of fields) {
+        if (field in style && style[field] !== undefined && typeof style[field] !== "symbol") {
+          styleRow[field] = copy(style[field]);
+        }
       }
+      base.styles.push(styleRow);
     }
-    base.styles.push(styleRow);
   }
   const api = figma.variables;
   if (api && (base.variables || []).length) {
     const localVars = typeof api.getLocalVariablesAsync === "function" ? await api.getLocalVariablesAsync() : [];
+    const localVarById = new Map();
+    for (let i = 0; i < localVars.length; i++) {
+      const v = localVars[i];
+      if (v && v.id) localVarById.set(v.id, v);
+    }
     for (const varEntry of base.variables) {
-      let variable = localVars.find(v => v && v.id === varEntry.id) || null;
+      let variable = localVarById.get(varEntry.id) || null;
       if (!variable && typeof api.getVariableByIdAsync === "function") {
         try { variable = await api.getVariableByIdAsync(varEntry.id); } catch (_) { variable = null; }
       }

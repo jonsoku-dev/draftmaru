@@ -75,8 +75,14 @@ async function designBindings(figma, plan, operation) {
   const undo = [];
   const desired = value => value?.alias ? {type: 'VARIABLE_ALIAS', id: variables.get(value.alias).id} : value;
   let modeFallback = null;
+  const bindingsByToken = new Map();
+  for (const b of data.bindings) {
+    let list = bindingsByToken.get(b.token);
+    if (!list) { list = []; bindingsByToken.set(b.token, list); }
+    list.push(b);
+  }
   const inferAdoptionScopes = token => {
-    const tokenBindings = data.bindings.filter(b => b.token === token.name);
+    const tokenBindings = bindingsByToken.get(token.name) || [];
     const scopes = new Set();
     if (token.type === 'COLOR') {
       for (const b of tokenBindings) {

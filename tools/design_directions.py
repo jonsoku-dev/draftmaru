@@ -1666,7 +1666,7 @@ def normalize_layer_containers(fixture):
                     col_gap = layout.get('column_gap', layout.get('gap', 0))
                     row_gap = layout.get('row_gap', layout.get('gap', 0))
                     num_rows = (len(children) + cols - 1) // cols
-                    col_widths = [max(children[r * cols + c][2] for r in range(num_rows) if r * cols + c < len(children)) for c in range(cols)]
+                    col_widths = [max((children[r * cols + c][2] for r in range(num_rows) if r * cols + c < len(children)), default=0) for c in range(cols)]
                     row_heights = [max(children[r * cols + c][3] for c in range(cols) if r * cols + c < len(children)) for r in range(num_rows)]
                     col_x = [x]
                     for c in range(1, cols):
@@ -1797,12 +1797,13 @@ def normalize_layout_grids(raw_grids, width=None):
 
 def solve_container_geometry(fixture):
     """Auto-solve child (x, y) coordinates for containers declaring origin or auto_solve."""
-    result = copy.deepcopy(fixture)
-    containers = result.get('containers') if isinstance(result, dict) else None
+    containers = fixture.get('containers') if isinstance(fixture, dict) else None
     if not isinstance(containers, list) or not containers:
-        return result
+        return fixture
     if not any(isinstance(c, dict) and ('origin' in c or (isinstance(c.get('layout'), dict) and c['layout'].get('auto_solve'))) for c in containers):
-        return result
+        return fixture
+    result = copy.deepcopy(fixture)
+    containers = result['containers']
 
     layers = result.get('layers') or []
     by_layer = {row['id']: row for row in layers if isinstance(row, dict) and isinstance(row.get('id'), str)}
@@ -1811,9 +1812,7 @@ def solve_container_geometry(fixture):
     order, visited, visiting = [], set(), set()
 
     def visit(key):
-        if key in visited:
-            return
-        if key in visiting or key not in by_container:
+        if key in visited or key in visiting or key not in by_container:
             return
         visiting.add(key)
         for child_id in by_container[key].get('children') or ():
@@ -1827,21 +1826,44 @@ def solve_container_geometry(fixture):
         if isinstance(container, dict) and isinstance(container.get('key'), str):
             visit(container['key'])
 
-    def item_box(item_id):
+    box_cache = {}
+    pending_shift = {}
+
+    def item_box(item_id, _seen=None):
+        cached = box_cache.get(item_id)
+        if cached is not None:
+            return cached
         if item_id in by_layer:
             row = by_layer[item_id]
             if all(_finite_number(row.get(k)) for k in ('x', 'y', 'w', 'h')):
-                return [row['x'], row['y'], row['w'], row['h']]
+                computed = [row['x'], row['y'], row['w'], row['h']]
+                box_cache[item_id] = computed
+                return computed
             return None
         container = by_container.get(item_id)
         if not container:
             return None
-        child_boxes = [item_box(cid) for cid in container.get('children') or ()]
-        child_boxes = [box for box in child_boxes if box is not None]
+        box = container.get('box')
+        has_valid_box = isinstance(box, list) and len(box) == 4 and all(_finite_number(v) for v in box)
+        if container.get('kind') == 'frame' and has_valid_box:
+            computed = list(box)
+            box_cache[item_id] = computed
+            return computed
+        if _seen is None:
+            _seen = {item_id}
+        elif item_id in _seen:
+            return None
+        else:
+            _seen.add(item_id)
+        try:
+            child_boxes = [b for cid in container.get('children') or () if (b := item_box(cid, _seen)) is not None]
+        finally:
+            _seen.remove(item_id)
         if not child_boxes:
-            box = container.get('box')
-            if isinstance(box, list) and len(box) == 4 and all(_finite_number(v) for v in box):
-                return list(box)
+            if has_valid_box:
+                computed = list(box)
+                box_cache[item_id] = computed
+                return computed
             return None
         x0 = min(b[0] for b in child_boxes)
         y0 = min(b[1] for b in child_boxes)
@@ -1854,11 +1876,11 @@ def solve_container_geometry(fixture):
                 y0 -= pad[0]
                 x1 += pad[1]
                 y1 += pad[2]
-        elif container.get('kind') == 'frame' and isinstance(container.get('box'), list) and len(container['box']) == 4 and all(_finite_number(v) for v in container['box']):
-            return list(container['box'])
-        return [x0, y0, x1 - x0, y1 - y0]
+        computed = [x0, y0, x1 - x0, y1 - y0]
+        box_cache[item_id] = computed
+        return computed
 
-    def translate_subtree(item_id, dx, dy):
+    def queue_shift(item_id, dx, dy):
         if dx == 0 and dy == 0:
             return
         if item_id in by_layer:
@@ -1866,25 +1888,37 @@ def solve_container_geometry(fixture):
             if _finite_number(row.get('x')) and _finite_number(row.get('y')):
                 row['x'] += dx
                 row['y'] += dy
+                cached = box_cache.get(item_id)
+                if cached is not None:
+                    cached[0] = row['x']
+                    cached[1] = row['y']
             return
-        container = by_container.get(item_id)
-        if not container:
+        if item_id not in by_container:
             return
-        if isinstance(container.get('origin'), list) and len(container['origin']) == 2 and all(_finite_number(v) for v in container['origin']):
-            container['origin'] = [container['origin'][0] + dx, container['origin'][1] + dy]
-        if isinstance(container.get('box'), list) and len(container['box']) == 4 and all(_finite_number(v) for v in container['box']):
-            container['box'] = [container['box'][0] + dx, container['box'][1] + dy, container['box'][2], container['box'][3]]
-        for child_id in container.get('children') or ():
-            translate_subtree(child_id, dx, dy)
+        prev = pending_shift.get(item_id)
+        if prev is None:
+            pending_shift[item_id] = [dx, dy]
+        else:
+            prev[0] += dx
+            prev[1] += dy
+        cached = box_cache.get(item_id)
+        if cached is not None:
+            cached[0] += dx
+            cached[1] += dy
 
     def place_child(child_id, new_x, new_y):
         if child_id in by_layer:
-            by_layer[child_id]['x'] = new_x
-            by_layer[child_id]['y'] = new_y
+            row = by_layer[child_id]
+            row['x'] = new_x
+            row['y'] = new_y
+            cached = box_cache.get(child_id)
+            if cached is not None:
+                cached[0] = new_x
+                cached[1] = new_y
             return
         box = item_box(child_id)
         if box is not None:
-            translate_subtree(child_id, new_x - box[0], new_y - box[1])
+            queue_shift(child_id, new_x - box[0], new_y - box[1])
 
     for container in order:
         key = container.get('key', '')
@@ -1931,6 +1965,7 @@ def solve_container_geometry(fixture):
                 for cid, _cw, ch in sized:
                     place_child(cid, inner_x, cy)
                     cy += ch + gap
+                box_cache.pop(key, None)
             elif direction == 'HORIZONTAL' and layout.get('wrap'):
                 max_inner_w = None
                 if _finite_number(layout.get('max_width')):
@@ -1951,11 +1986,13 @@ def solve_container_geometry(fixture):
                     cx += cw + gap
                     row_h = max(row_h, ch)
                     col_in_row += 1
+                box_cache.pop(key, None)
             elif direction == 'HORIZONTAL':
                 cx = inner_x
                 for cid, cw, _ch in sized:
                     place_child(cid, cx, inner_y)
                     cx += cw + gap
+                box_cache.pop(key, None)
             elif direction == 'GRID':
                 cols = layout.get('columns')
                 if type(cols) is not int or cols < 1:
@@ -1965,7 +2002,7 @@ def solve_container_geometry(fixture):
                 if not _finite_number(col_gap) or col_gap < 0 or not _finite_number(row_gap) or row_gap < 0:
                     continue
                 num_rows = (len(sized) + cols - 1) // cols
-                col_widths = [max(sized[r * cols + c][1] for r in range(num_rows) if r * cols + c < len(sized)) for c in range(cols)]
+                col_widths = [max((sized[r * cols + c][1] for r in range(num_rows) if r * cols + c < len(sized)), default=0) for c in range(cols)]
                 row_heights = [max(sized[r * cols + c][2] for c in range(cols) if r * cols + c < len(sized)) for r in range(num_rows)]
                 col_x = [inner_x]
                 for c in range(1, cols):
@@ -1976,9 +2013,36 @@ def solve_container_geometry(fixture):
                 for idx, (cid, _cw, _ch) in enumerate(sized):
                     r, c = divmod(idx, cols)
                     place_child(cid, col_x[c], row_y[r])
+                box_cache.pop(key, None)
         elif container.get('kind') in ('frame', 'group') and has_origin:
             existing = item_box(key)
             if existing is not None:
-                translate_subtree(key, ox - existing[0], oy - existing[1])
+                queue_shift(key, ox - existing[0], oy - existing[1])
+
+    for container in reversed(order):
+        key = container.get('key', '')
+        shift = pending_shift.get(key)
+        if not shift:
+            continue
+        dx, dy = shift
+        if dx == 0 and dy == 0:
+            continue
+        if isinstance(container.get('origin'), list) and len(container['origin']) == 2 and all(_finite_number(v) for v in container['origin']):
+            container['origin'] = [container['origin'][0] + dx, container['origin'][1] + dy]
+        if isinstance(container.get('box'), list) and len(container['box']) == 4 and all(_finite_number(v) for v in container['box']):
+            container['box'] = [container['box'][0] + dx, container['box'][1] + dy, container['box'][2], container['box'][3]]
+        for child_id in container.get('children') or ():
+            if child_id in by_layer:
+                row = by_layer[child_id]
+                if _finite_number(row.get('x')) and _finite_number(row.get('y')):
+                    row['x'] += dx
+                    row['y'] += dy
+            elif child_id in by_container:
+                prev = pending_shift.get(child_id)
+                if prev is None:
+                    pending_shift[child_id] = [dx, dy]
+                else:
+                    prev[0] += dx
+                    prev[1] += dy
 
     return result

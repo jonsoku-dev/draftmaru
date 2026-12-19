@@ -446,98 +446,7 @@ class _State:
         return self.metrics
 
     def expert_checks(self):
-        raw_grids = self.state.get('layout_grids')
-        has_grid = isinstance(raw_grids, list) and len(raw_grids) > 0
-        containers = [c for c in (self.state.get('containers') or []) if isinstance(c, dict)]
-        auto_containers = [c for c in containers if c.get('kind') == 'auto-layout']
-        grid_containers = [c for c in auto_containers if (c.get('layout') or {}).get('direction') == 'GRID']
-        covered_ids = {cid for c in auto_containers for cid in (c.get('children') or ())}
-        non_bg = [l for l in self.layers if l.get('role') != 'background']
-        total_items = len(non_bg)
-        auto_ratio = round(min(1.0, len([l for l in non_bg if l.get('id') in covered_ids]) / total_items), 3) if total_items else 1.0
-
-        align_samples = []
-        first_off_grid = None
-        def on_grid(val):
-            return abs(val - round(val / 8.0) * 8.0) <= 0.5 or (val <= 20 and abs(val - round(val / 4.0) * 4.0) <= 0.5)
-
-        for layer in non_bg:
-            if layer.get('role') in BLEED_ROLES:
-                continue
-            for coord in ('x', 'y'):
-                val = layer.get(coord)
-                if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
-                    ok = on_grid(float(val))
-                    align_samples.append(ok)
-                    if not ok and first_off_grid is None:
-                        first_off_grid = layer.get('id', 'layer')
-
-        spacing_values = set()
-        for container in auto_containers:
-            layout = container.get('layout') or {}
-            for key in ('gap', 'row_gap', 'column_gap', 'counter_gap'):
-                val = layout.get(key)
-                if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
-                    rval = round(float(val), 1)
-                    spacing_values.add(rval)
-                    ok = on_grid(rval)
-                    align_samples.append(ok)
-                    if not ok and first_off_grid is None:
-                        first_off_grid = container.get('key', 'container')
-            pad = layout.get('padding')
-            if isinstance(pad, list):
-                for val in pad:
-                    if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
-                        rval = round(float(val), 1)
-                        spacing_values.add(rval)
-                        ok = on_grid(rval)
-                        align_samples.append(ok)
-                        if not ok and first_off_grid is None:
-                            first_off_grid = container.get('key', 'container')
-
-        if not auto_containers and len(non_bg) >= 2:
-            ordered_y = sorted((_box(l), l.get('id', '')) for l in non_bg if id(l) in self._boxes)
-            for idx in range(1, len(ordered_y)):
-                delta = round(ordered_y[idx][0][1] - (ordered_y[idx - 1][0][1] + ordered_y[idx - 1][0][3]), 1)
-                if 0 < delta < 200:
-                    spacing_values.add(delta)
-
-        align_ratio = round(sum(1 for ok in align_samples if ok) / len(align_samples), 3) if align_samples else 1.0
-
-        pattern_groups = {}
-        for layer in non_bg:
-            if layer.get('role') in ('background', 'divider') or any(k in layer for k in ('component_id', 'component', 'variant')):
-                continue
-            if id(layer) not in self._boxes:
-                continue
-            _lx, _ly, lw, lh = self._boxes[id(layer)]
-            sig = (layer.get('kind'), int(round(lw / 4.0) * 4), int(round(lh / 4.0) * 4), layer.get('fill') or layer.get('ink') or layer.get('role') or '')
-            pattern_groups.setdefault(sig, []).append(layer.get('id', 'layer'))
-        repeated = [ids for ids in pattern_groups.values() if len(ids) >= 3]
-        repeated_count = len(repeated)
-
-        self.metrics['expert_architecture'] = {
-            'has_layout_grid': has_grid,
-            'layout_grid_count': len(raw_grids) if isinstance(raw_grids, list) else 0,
-            'autolayout_coverage': auto_ratio,
-            'autolayout_container_count': len(auto_containers),
-            'grid_container_count': len(grid_containers),
-            'grid_8px_alignment_ratio': align_ratio,
-            'repeated_uncomponentized_groups': repeated_count,
-            'distinct_spacing_sizes': len(spacing_values),
-        }
-        if not self.expert:
-            return
-        if not has_grid:
-            self.add('warning', 'missing-layout-grid', 'screen', '화면에 반응형 컬럼·공간 layout_grids가 선언되지 않았습니다.')
-        if total_items >= 3 and auto_ratio < 0.5:
-            self.add('warning', 'low-autolayout-coverage', 'screen', '요소의 Auto Layout 커버리지(%.0f%%)가 기준 50%%보다 낮습니다.' % (auto_ratio * 100))
-        if repeated_count > 0:
-            self.add('warning', 'repeated-uncomponentized-pattern', repeated[0][0], '반복되는 동일 구조 패턴 %d개 그룹이 컴포넌트로 추출되지 않았습니다.' % repeated_count)
-        if len(align_samples) >= 4 and align_ratio < 0.75:
-            self.add('warning', 'off-8px-grid', first_off_grid or 'screen', '8px 공간 그리드 정렬 비율(%.0f%%)이 기준 75%%보다 낮습니다.' % (align_ratio * 100))
-        if len(spacing_values) > 8:
-            self.add('warning', 'magic-number-proliferation', 'screen', '고유 간격·패딩 수치가 %d종으로 과다하여 스케일 토큰 정리가 필요합니다.' % len(spacing_values))
+        self.metrics['expert_architecture'] = _compute_expert_architecture(self.state, self.layers, self._boxes, warn=self.add)
 
     # -- objective checks -------------------------------------------------
     def background_under(self, index, px, py):
@@ -814,6 +723,122 @@ def _variants(candidate, layout_dir):
     return result
 
 
+def _compute_expert_architecture(state, layers, boxes, warn=None):
+    """Compute per-state expert Figma architecture metrics and optional warnings."""
+    raw_grids = state.get('layout_grids')
+    has_grid = isinstance(raw_grids, list) and len(raw_grids) > 0
+    containers = [c for c in (state.get('containers') or []) if isinstance(c, dict)]
+    auto_containers = [c for c in containers if c.get('kind') == 'auto-layout']
+    grid_containers = [c for c in auto_containers if (c.get('layout') or {}).get('direction') == 'GRID']
+    covered_ids = {cid for c in auto_containers for cid in (c.get('children') or ())}
+    non_bg = [l for l in layers if l.get('role') != 'background']
+    total_items = len(non_bg)
+    auto_covered = sum(1 for l in non_bg if l.get('id') in covered_ids)
+    auto_ratio = round(min(1.0, auto_covered / total_items), 3) if total_items else 1.0
+
+    align_ok = 0
+    align_total = 0
+    first_off_grid = None
+
+    def on_grid(val):
+        return abs(val - round(val / 8.0) * 8.0) <= 0.5 or (val <= 20 and abs(val - round(val / 4.0) * 4.0) <= 0.5)
+
+    for layer in non_bg:
+        if layer.get('role') in BLEED_ROLES:
+            continue
+        for coord in ('x', 'y'):
+            val = layer.get(coord)
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
+                align_total += 1
+                if on_grid(float(val)):
+                    align_ok += 1
+                elif first_off_grid is None:
+                    first_off_grid = layer.get('id', 'layer')
+
+    spacing_values = set()
+    for container in auto_containers:
+        layout = container.get('layout') or {}
+        for key in ('gap', 'row_gap', 'column_gap', 'counter_gap'):
+            val = layout.get(key)
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
+                rval = round(float(val), 1)
+                spacing_values.add(rval)
+                align_total += 1
+                if on_grid(rval):
+                    align_ok += 1
+                elif first_off_grid is None:
+                    first_off_grid = container.get('key', 'container')
+        pad = layout.get('padding')
+        if isinstance(pad, list):
+            for val in pad:
+                if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
+                    rval = round(float(val), 1)
+                    spacing_values.add(rval)
+                    align_total += 1
+                    if on_grid(rval):
+                        align_ok += 1
+                    elif first_off_grid is None:
+                        first_off_grid = container.get('key', 'container')
+
+    if not auto_containers and len(non_bg) >= 2:
+        ordered_y = sorted((boxes[id(l)], l.get('id', '')) for l in non_bg if id(l) in boxes)
+        for idx in range(1, len(ordered_y)):
+            delta = round(ordered_y[idx][0][1] - (ordered_y[idx - 1][0][1] + ordered_y[idx - 1][0][3]), 1)
+            if 0 < delta < 200:
+                spacing_values.add(delta)
+
+    align_ratio = round(align_ok / align_total, 3) if align_total else 1.0
+
+    pattern_groups = {}
+    for layer in non_bg:
+        if layer.get('role') in ('background', 'divider') or any(k in layer for k in ('component_id', 'component', 'variant')):
+            continue
+        lid = id(layer)
+        if lid not in boxes:
+            continue
+        _lx, _ly, lw, lh = boxes[lid]
+        sig = (layer.get('kind'), int(round(lw / 4.0) * 4), int(round(lh / 4.0) * 4), layer.get('fill') or layer.get('ink') or layer.get('role') or '')
+        pattern_groups.setdefault(sig, []).append(layer.get('id', 'layer'))
+    repeated = [ids for ids in pattern_groups.values() if len(ids) >= 3]
+    repeated_count = len(repeated)
+
+    result = {
+        'has_layout_grid': has_grid,
+        'layout_grid_count': len(raw_grids) if isinstance(raw_grids, list) else 0,
+        'autolayout_coverage': auto_ratio,
+        'autolayout_container_count': len(auto_containers),
+        'grid_container_count': len(grid_containers),
+        'grid_8px_alignment_ratio': align_ratio,
+        'repeated_uncomponentized_groups': repeated_count,
+        'distinct_spacing_sizes': len(spacing_values),
+    }
+    if warn is not None:
+        if not has_grid:
+            warn('warning', 'missing-layout-grid', 'screen', '화면에 반응형 컬럼·공간 layout_grids가 선언되지 않았습니다.')
+        if total_items >= 3 and auto_ratio < 0.5:
+            warn('warning', 'low-autolayout-coverage', 'screen', '요소의 Auto Layout 커버리지(%.0f%%)가 기준 50%%보다 낮습니다.' % (auto_ratio * 100))
+        if repeated_count > 0:
+            warn('warning', 'repeated-uncomponentized-pattern', repeated[0][0], '반복되는 동일 구조 패턴 %d개 그룹이 컴포넌트로 추출되지 않았습니다.' % repeated_count)
+        if align_total >= 4 and align_ratio < 0.75:
+            warn('warning', 'off-8px-grid', first_off_grid or 'screen', '8px 공간 그리드 정렬 비율(%.0f%%)이 기준 75%%보다 낮습니다.' % (align_ratio * 100))
+        if len(spacing_values) > 8:
+            warn('warning', 'magic-number-proliferation', 'screen', '고유 간격·패딩 수치가 %d종으로 과다하여 스케일 토큰 정리가 필요합니다.' % len(spacing_values))
+    return result
+
+
+def _summarize_expert_rows(expert_rows):
+    n = len(expert_rows)
+    return {
+        'screen_count': n,
+        'layout_grid_coverage': round(sum(1 for r in expert_rows if r['has_layout_grid']) / n, 3) if n else 0.0,
+        'autolayout_coverage': round(sum(r['autolayout_coverage'] for r in expert_rows) / n, 3) if n else 0.0,
+        'grid_8px_alignment_ratio': round(sum(r['grid_8px_alignment_ratio'] for r in expert_rows) / n, 3) if n else 0.0,
+        'grid_container_count': sum(r['grid_container_count'] for r in expert_rows),
+        'repeated_uncomponentized_groups': sum(r['repeated_uncomponentized_groups'] for r in expert_rows),
+        'max_distinct_spacing_sizes': max((r['distinct_spacing_sizes'] for r in expert_rows), default=0),
+    }
+
+
 def evaluate(layout, layout_dir=None, strict=False, expert=False):
     if not isinstance(layout, dict) or layout.get('schema') not in (LAYOUT_SCHEMA, schema_ids.ID['authoredNativeProduction']):
         raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
@@ -841,15 +866,7 @@ def evaluate(layout, layout_dir=None, strict=False, expert=False):
                 report['metrics']['%s/%s/%s' % (candidate['id'], viewport, state_id)] = checker.run()
     if expert_mode:
         expert_rows = [m['expert_architecture'] for m in report['metrics'].values() if isinstance(m.get('expert_architecture'), dict)]
-        report['expert_architecture'] = {
-            'screen_count': len(expert_rows),
-            'layout_grid_coverage': round(sum(1 for r in expert_rows if r['has_layout_grid']) / len(expert_rows), 3) if expert_rows else 0.0,
-            'autolayout_coverage': round(sum(r['autolayout_coverage'] for r in expert_rows) / len(expert_rows), 3) if expert_rows else 0.0,
-            'grid_8px_alignment_ratio': round(sum(r['grid_8px_alignment_ratio'] for r in expert_rows) / len(expert_rows), 3) if expert_rows else 0.0,
-            'grid_container_count': sum(r['grid_container_count'] for r in expert_rows),
-            'repeated_uncomponentized_groups': sum(r['repeated_uncomponentized_groups'] for r in expert_rows),
-            'max_distinct_spacing_sizes': max((r['distinct_spacing_sizes'] for r in expert_rows), default=0),
-        }
+        report['expert_architecture'] = _summarize_expert_rows(expert_rows)
         report['expert_summary'] = {
             'enabled': True,
             'expert_warnings': sum(1 for w in report['warnings'] if w['code'] in (
@@ -864,7 +881,16 @@ def evaluate(layout, layout_dir=None, strict=False, expert=False):
 
 def expert_metrics(layout, layout_dir=None):
     """Evaluate read-only senior Figma architecture coverage metrics without mutating default evaluate() output."""
-    return evaluate(layout, layout_dir=layout_dir, expert=True)['expert_architecture']
+    if not isinstance(layout, dict) or layout.get('schema') not in (LAYOUT_SCHEMA, schema_ids.ID['authoredNativeProduction']):
+        raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
+    expert_rows = []
+    for candidate in _candidates(layout):
+        for _viewport, states in (candidate.get('state_layouts') or {}).items():
+            for _state_id, state in states.items():
+                layers = [l for l in state.get('layers', []) if isinstance(l, dict)]
+                boxes = {id(l): _box(l) for l in layers if all(k in l for k in ('x', 'y', 'w', 'h'))}
+                expert_rows.append(_compute_expert_architecture(state, layers, boxes))
+    return _summarize_expert_rows(expert_rows)
 
 
 def summarize(report):

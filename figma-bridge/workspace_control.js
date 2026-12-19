@@ -25,9 +25,13 @@ function controlRelayLog(entry) {
 }
 function controlPrimaryTarget() {
   try {
-    if (typeof workspaceRelaySelection === 'function') {
-      const selected = workspaceRelaySelection();
-      if (selected?.[0]?.name) return selected[0].name;
+    const selected = figma.currentPage?.selection;
+    if (Array.isArray(selected)) {
+      const limit = Math.min(selected.length, WORKSPACE_READ_LIMITS.maxNodes);
+      for (let i = 0; i < limit; i++) {
+        const name = selected[i]?.name;
+        if (typeof name === 'string' && name) return name.slice(0, 200);
+      }
     }
     return figma.currentPage?.name || '';
   } catch (_) {
@@ -466,7 +470,7 @@ async function workspaceControlTick() {
         file_key: dplan.file_key,
         page_id: dplan.page_id,
       };
-      if (home === workspaceHomeSession) controlState('running', true);
+      if (!relayMode && home === workspaceHomeSession) controlState('running', true);
       if (relayMode) {
         controlRelayLog({phase:'start', category:dplanCategory, operation:String(dplan.kind || 'plan'), target:dplanTarget, count:dplanSelectionCount});
         workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
@@ -522,7 +526,7 @@ async function workspaceControlTick() {
         workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
       }
       if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
-      if (home === workspaceHomeSession) controlState(planReceipt.status === 'ok' ? 'finished' : 'failed', false);
+      if (!relayMode && home === workspaceHomeSession) controlState(planReceipt.status === 'ok' ? 'finished' : 'failed', false);
       return;
     }
     const receipt = Object.fromEntries(['id','claim_id','session_id','revision','file_key','page_id'].map(k=>[k,cmd[k]]));
@@ -537,7 +541,7 @@ async function workspaceControlTick() {
     const requestedCount = Array.isArray(cmd.viewer_options?.inspect_node_ids) ? cmd.viewer_options.inspect_node_ids.length
       : Array.isArray(cmd.viewer_options?.geometry_node_ids) ? cmd.viewer_options.geometry_node_ids.length
       : typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0;
-    if (home === workspaceHomeSession) controlState('running', true);
+    if (!relayMode && home === workspaceHomeSession) controlState('running', true);
     if (relayMode) {
       controlRelayLog({phase:'start', category:cmdCategory, operation:String(cmd.operation || 'task'), target:cmdTarget, count:requestedCount});
       workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
@@ -596,7 +600,7 @@ async function workspaceControlTick() {
     }
     if (!relayMode) await workspaceRefreshJournal();
     if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
-    if (home === workspaceHomeSession) controlState(receipt.status === 'ok' ? 'finished' : 'failed', false);
+    if (!relayMode && home === workspaceHomeSession) controlState(receipt.status === 'ok' ? 'finished' : 'failed', false);
   } catch (error) {
     controlRetryAt = Date.now() + 8000;
     // Relearn the hold capability from the next reply; a replaced older server rejects hold_id.
@@ -617,9 +621,13 @@ async function workspaceControlTick() {
         operation:workspaceRelayDiagReason || 'offline', code:workspaceRelayDiagnosticCode || workspaceRelayDiagReason || 'offline'});
       workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
     }
-    if (!(typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer)) await workspaceRefreshJournal();
-    if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
-    if (cmd && home === workspaceHomeSession) controlState('uncertain', false);
+    if (!(typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer)) {
+      await workspaceRefreshJournal();
+      if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
+      if (cmd && home === workspaceHomeSession) controlState('uncertain', false);
+    } else if (typeof workspaceHandleScopeChange === 'function') {
+      await workspaceHandleScopeChange();
+    }
   } finally {
     controlPolling = false; controlHold = null;
     if (controlTickAgain) {controlTickAgain = false; workspaceControlTick();}

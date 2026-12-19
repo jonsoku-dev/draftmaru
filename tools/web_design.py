@@ -27,6 +27,11 @@ SCHEMA = schema_ids.ID['webDesign']
 CAROUSEL_TRIGGERS = {'next', 'previous', 'swipe_left', 'swipe_right', 'autoplay'}
 KINDS = {'frame', 'text', 'component', 'image', 'video', 'vector', 'annotation'}
 COLORS = re.compile(r'#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\Z')
+_WEB_GRID_PATTERNS = frozenset(('COLUMNS', 'ROWS', 'GRID'))
+_ALLOWED_LAYOUT_HINTS = frozenset(('mode', 'direction', 'wrap', 'gap', 'counterGap', 'columnGap', 'rowGap', 'gridColumns', 'padding', 'minWidth', 'maxWidth'))
+_LAYOUT_HINT_MODES = frozenset(('FLEX', 'GRID'))
+_LAYOUT_HINT_DIRECTIONS = frozenset(('HORIZONTAL', 'VERTICAL', 'GRID'))
+_WEB_TOKEN_NAME_RE = re.compile(r'--[A-Za-z0-9_-]{1,80}')
 
 
 def _box(box):
@@ -191,9 +196,11 @@ def _validate_web_layout_grids(grids):
     if not isinstance(grids, list) or len(grids) > 8:
         raise ValueError('WEB screen layoutGrids must be a list of at most 8 grids')
     for grid in grids:
-        if not isinstance(grid, dict) or str(grid.get('pattern', '')).upper() not in {'COLUMNS', 'ROWS', 'GRID'}:
+        if not isinstance(grid, dict):
             raise ValueError('Invalid WEB layoutGrids pattern')
-        pat = str(grid['pattern']).upper()
+        pat = str(grid.get('pattern', '')).upper()
+        if pat not in _WEB_GRID_PATTERNS:
+            raise ValueError('Invalid WEB layoutGrids pattern')
         if pat == 'GRID':
             sec = grid.get('sectionSize', 8)
             if type(sec) not in (int, float) or not math.isfinite(sec) or sec <= 0:
@@ -210,10 +217,9 @@ def _validate_layout_hints(element):
     if 'layoutHints' not in element:
         return
     hints = element['layoutHints']
-    allowed = {'mode', 'direction', 'wrap', 'gap', 'counterGap', 'columnGap', 'rowGap', 'gridColumns', 'padding', 'minWidth', 'maxWidth'}
-    if element.get('kind') != 'frame' or not isinstance(hints, dict) or set(hints) - allowed or hints.get('mode') not in {'FLEX', 'GRID'}:
+    if element.get('kind') != 'frame' or not isinstance(hints, dict) or not (hints.keys() <= _ALLOWED_LAYOUT_HINTS) or hints.get('mode') not in _LAYOUT_HINT_MODES:
         raise ValueError('Invalid element layoutHints declaration')
-    if 'direction' in hints and hints['direction'] not in {'HORIZONTAL', 'VERTICAL', 'GRID'}:
+    if 'direction' in hints and hints['direction'] not in _LAYOUT_HINT_DIRECTIONS:
         raise ValueError('Invalid layoutHints direction')
     if 'wrap' in hints and not isinstance(hints['wrap'], bool):
         raise ValueError('Invalid layoutHints wrap flag')
@@ -288,7 +294,7 @@ def validate_graph(graph, require_embedded=False):
         if not isinstance(tokens, dict) or len(tokens) > 256:
             raise ValueError('web_tokens must be a bounded object of at most 256 CSS tokens')
         for tname, tspec in tokens.items():
-            if not isinstance(tname, str) or not re.fullmatch(r'--[A-Za-z0-9_-]{1,80}', tname) or not isinstance(tspec, dict):
+            if not isinstance(tname, str) or not _WEB_TOKEN_NAME_RE.fullmatch(tname) or not isinstance(tspec, dict):
                 raise ValueError('web_tokens keys must be bounded CSS custom properties')
             ttype, tval = tspec.get('type'), tspec.get('value')
             if ttype == 'color':

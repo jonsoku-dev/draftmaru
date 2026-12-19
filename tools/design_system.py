@@ -4,6 +4,7 @@ import argparse
 import copy
 from decimal import Decimal, ROUND_HALF_UP
 import html
+import itertools
 import json
 import math
 import re
@@ -420,7 +421,6 @@ def compile_design(data):
         if "min_width" in component and "max_width" in component and component["min_width"] > component["max_width"]:
             raise ValueError(f"invalid component min_width/max_width: {name}")
         if "cartesian_variants" in component:
-            import itertools
             spec = component.pop("cartesian_variants")
             if not isinstance(spec, dict) or not isinstance(spec.get("axes"), dict) or not spec["axes"]:
                 raise ValueError(f"invalid cartesian_variants: {name}")
@@ -485,12 +485,14 @@ def compile_design(data):
     seen = set()
     screen_ids = {screen.get("id") for screen in screens if isinstance(screen, dict) and isinstance(screen.get("id"), str)}
     element_ids = set()
+    normalize_layout_grids = None
     for screen in screens:
         if not isinstance(screen, dict) or not (_SCREEN_REQUIRED_KEYS <= screen.keys() <= _SCREEN_ALLOWED_KEYS) or ("annotation" in screen and not isinstance(screen["annotation"], str)) or not isinstance(screen["id"], str) or NAME.fullmatch(screen["id"]) is None or screen["id"] in seen or not isinstance(screen["title"], str) or not isinstance(screen["trace"], list) or not screen["trace"] or not all(isinstance(x, str) and x for x in screen["trace"]) or not isinstance(screen["elements"], list) or not screen["elements"]:
             raise ValueError("invalid screen")
         seen.add(screen["id"])
         if "layout_grids" in screen:
-            from design_directions import normalize_layout_grids
+            if normalize_layout_grids is None:
+                from design_directions import normalize_layout_grids
             screen["layout_grids"] = normalize_layout_grids(screen["layout_grids"])
         for element in screen["elements"]:
             if not isinstance(element, dict) or element.get("kind") not in ("heading", "text", "component") or not isinstance(element.get("text"), str):

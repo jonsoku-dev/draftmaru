@@ -41,7 +41,7 @@ function webDefaultLayoutGrids(width) {
   ];
 }
 
-function webResolveLayoutGrids(figma, root, screen, graph) {
+function webResolveLayoutGrids(figma, root, screen, graph, styleCache) {
   const explicit = Array.isArray(screen?.layout?.layoutGrids);
   if (!explicit && graph?.auto_layout_grids !== true) return;
   const grids = explicit ? webClone(screen.layout.layoutGrids) : webDefaultLayoutGrids(screen.layout.width);
@@ -52,13 +52,26 @@ function webResolveLayoutGrids(figma, root, screen, graph) {
   if (typeof figma.createGridStyle === 'function' && 'gridStyleId' in root) {
     try {
       const styleName = `Web/Grid/${screen.layout.width >= WEB_DESKTOP_MIN_WIDTH ? 'Desktop-12col' : screen.layout.width >= WEB_TABLET_MIN_WIDTH ? 'Tablet-8col' : 'Mobile-4col'}`;
-      const existing = typeof figma.getLocalGridStyles === 'function'
-        ? figma.getLocalGridStyles().find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === JSON.stringify(grids))
-        : null;
-      const style = existing || figma.createGridStyle();
-      if (!existing) {
-        style.name = styleName;
-        style.layoutGrids = grids;
+      const sig = JSON.stringify(grids);
+      const cacheKey = styleName + '\0' + sig;
+      let style = styleCache ? styleCache.get(cacheKey) : null;
+      if (!style) {
+        if (styleCache && !styleCache.get('__gridLoaded__')) {
+          const allStyles = typeof figma.getLocalGridStyles === 'function' ? figma.getLocalGridStyles() : [];
+          for (const s of allStyles || []) {
+            if (s && s.name) styleCache.set(s.name + '\0' + JSON.stringify(s.layoutGrids), s);
+          }
+          styleCache.set('__gridLoaded__', true);
+          style = styleCache.get(cacheKey) || null;
+        } else if (!styleCache && typeof figma.getLocalGridStyles === 'function') {
+          style = figma.getLocalGridStyles().find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig) || null;
+        }
+        if (!style) {
+          style = figma.createGridStyle();
+          style.name = styleName;
+          style.layoutGrids = grids;
+        }
+        if (styleCache) styleCache.set(cacheKey, style);
       }
       if (typeof root.setGridStyleIdAsync === 'function') {
         root.setGridStyleIdAsync(style.id).catch(() => { root.layoutGrids = grids; });
@@ -78,47 +91,68 @@ function webBoxesOverlap(a, b, tol = 1.5) {
     && a.y + a.height - tol > b.y && b.y + b.height - tol > a.y;
 }
 
-function webApplyAutoLayoutHints(root, screen) {
+function webApplyAutoLayoutHints(root, screen, framesMap) {
   const hinted = (screen.elements || []).filter(el => el && el.kind === 'frame' && el.layoutHints && !el.mask && !el.paint?.alphaMask && !el.paint?.alphaMasks);
   if (!hinted.length) return;
-  const framesById = new Map();
-  for (const node of root.findAll(n => n && n.type === 'FRAME')) {
-    const eid = typeof node.getPluginData === 'function' ? node.getPluginData(WEB_ELEMENT_ID) : '';
-    if (eid) framesById.set(eid, node);
+  let framesById = null;
+  if (!framesMap) {
+    framesById = new Map();
+    for (const node of root.findAll(n => n && n.type === 'FRAME')) {
+      const eid = typeof node.getPluginData === 'function' ? node.getPluginData(WEB_ELEMENT_ID) : '';
+      if (eid) framesById.set(eid, node);
+    }
   }
-  for (const element of [...hinted].reverse()) {
-    const node = framesById.get(element.id);
-    if (!node || node.layoutMode !== 'NONE' || !Array.isArray(node.children) || !node.children.length) continue;
-    const kids = [...node.children];
-    if (kids.some(c => c.isMask || !Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.width) || !Number.isFinite(c.height) || c.width <= 0 || c.height <= 0)) continue;
+  for (let h = hinted.length - 1; h >= 0; h--) {
+    const element = hinted[h];
+    const entry = framesMap ? framesMap.get(element.id) : framesById.get(element.id);
+    const node = entry && 'frame' in entry ? entry.frame : entry;
+    if (!node || node.layoutMode !== 'NONE') continue;
+    const rawKids = node.children;
+    if (!Array.isArray(rawKids) || !rawKids.length) continue;
+    const items = [];
+    let valid = true;
+    for (let i = 0; i < rawKids.length; i++) {
+      const c = rawKids[i];
+      if (!c || c.isMask) { valid = false; break; }
+      const cx = c.x, cy = c.y, cw = c.width, ch = c.height;
+      if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cw) || !Number.isFinite(ch) || cw <= 0 || ch <= 0) {
+        valid = false; break;
+      }
+      items.push({ node: c, x: cx, y: cy, width: cw, height: ch });
+    }
+    if (!valid) continue;
+    const byX = [...items].sort((a, b) => a.x - b.x);
     let overlaps = false;
-    for (let i = 0; i < kids.length && !overlaps; i++) {
-      for (let j = i + 1; j < kids.length; j++) {
-        if (webBoxesOverlap(kids[i], kids[j], 1.5)) { overlaps = true; break; }
+    for (let i = 0; i < byX.length && !overlaps; i++) {
+      const a = byX[i];
+      const aRight = a.x + a.width - 1.5;
+      for (let j = i + 1; j < byX.length; j++) {
+        const b = byX[j];
+        if (b.x >= aRight) break;
+        if (a.y + a.height - 1.5 > b.y && b.y + b.height - 1.5 > a.y) { overlaps = true; break; }
       }
     }
     if (overlaps) continue;
     const hints = element.layoutHints;
     const mode = hints.mode === 'GRID' ? 'GRID' : (hints.direction === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL');
     if (mode === 'HORIZONTAL' && !hints.wrap) {
-      const sorted = [...kids].sort((a, b) => a.x - b.x);
       let ok = true;
-      for (let i = 1; i < sorted.length; i++) {
-        if (sorted[i].x < sorted[i - 1].x + sorted[i - 1].width - 1.5) { ok = false; break; }
+      for (let i = 1; i < byX.length; i++) {
+        if (byX[i].x < byX[i - 1].x + byX[i - 1].width - 1.5) { ok = false; break; }
       }
       if (!ok) continue;
-      if (sorted.some((c, i) => kids[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c);
+      if (byX.some((c, i) => items[i] !== c) && typeof node.appendChild === 'function') for (const c of byX) node.appendChild(c.node);
     } else if (mode === 'VERTICAL') {
-      const sorted = [...kids].sort((a, b) => a.y - b.y);
+      const sorted = [...items].sort((a, b) => a.y - b.y);
       let ok = true;
       for (let i = 1; i < sorted.length; i++) {
         if (sorted[i].y < sorted[i - 1].y + sorted[i - 1].height - 1.5) { ok = false; break; }
       }
       if (!ok) continue;
-      if (sorted.some((c, i) => kids[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c);
+      if (sorted.some((c, i) => items[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c.node);
     } else if (mode === 'GRID' || hints.wrap) {
-      const sorted = [...kids].sort((a, b) => Math.abs(a.y - b.y) <= 1.5 ? a.x - b.x : a.y - b.y);
-      if (sorted.some((c, i) => kids[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c);
+      const sorted = [...items].sort((a, b) => Math.abs(a.y - b.y) <= 1.5 ? a.x - b.x : a.y - b.y);
+      if (sorted.some((c, i) => items[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c.node);
     }
     const pad = Array.isArray(hints.padding) && hints.padding.length === 4 ? hints.padding : [0, 0, 0, 0];
     node.layoutMode = mode;
@@ -139,7 +173,7 @@ function webApplyAutoLayoutHints(root, screen) {
     }
     if (Number.isFinite(hints.minWidth)) node.minWidth = hints.minWidth;
     if (Number.isFinite(hints.maxWidth)) node.maxWidth = hints.maxWidth;
-    for (const c of node.children) c.layoutPositioning = 'AUTO';
+    for (let i = 0; i < items.length; i++) items[i].node.layoutPositioning = 'AUTO';
   }
 }
 
@@ -2066,7 +2100,8 @@ function webFitLineWrapper(row, element, node, frames, screen) {
 }
 
 function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, images, videos, imageMains,
-                         controls = webPrepareControls(figma, [screen], new Map(), fonts, created)) {
+                         controls = webPrepareControls(figma, [screen], new Map(), fonts, created),
+                         gridStyleCache = null) {
   const fallbackReport = [];
   const layoutDrifts = [];
   const layoutAdjustments = [];
@@ -2152,8 +2187,8 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
     }
     else parent.appendChild(node);
   }
-  webResolveLayoutGrids(figma, root, screen, graph);
-  webApplyAutoLayoutHints(root, screen);
+  webResolveLayoutGrids(figma, root, screen, graph, gridStyleCache);
+  webApplyAutoLayoutHints(root, screen, frames);
   const sceneHash = webSceneHash(root);
   root.setPluginData(WEB_SCENE_HASH, sceneHash);
   baselines.set(root, sceneHash);
@@ -2452,6 +2487,7 @@ async function webApply(figma, plan) {
     webBindDesignTokens(figma, plan.web_design.web_tokens);
     const controls = webPrepareControls(figma, plan.web_design.screens, owned, fonts, created);
     webOrganizeComponentSection(figma, page, plan.web_design, created);
+    const gridStyleCache = new Map();
     for (const screen of plan.web_design.screens) {
       const existing = owned.get(screen.id);
       if (existing) {
@@ -2471,7 +2507,7 @@ async function webApply(figma, plan) {
       const x = rightEdge > 0 ? rightEdge + 160 : 0;
       rightEdge = x + screen.layout.width;
       stage = "creating " + screen.id;
-      receipts.push(webCreateScreen(figma, screen, plan.web_design, created, baselines, fonts, x, images, videos, imageMains, controls));
+      receipts.push(webCreateScreen(figma, screen, plan.web_design, created, baselines, fonts, x, images, videos, imageMains, controls, gridStyleCache));
     }
     synchronousFailure = false;
     const receipt = {schema:'figma-flow-web-design-receipt-v1',graph_id:plan.web_design.graph_id,
