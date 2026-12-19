@@ -94,3 +94,9 @@ REST는 OAuth/PAT/plan access token 등 현재 지원 인증과 최소 scope를 
 ## 그래프 기반 에디터 경로
 
 `graph-review`는 기존 Design 페이지에 선택된 요구사항, 컴포넌트와 검증 근거를 연결한 편집 가능한 검토 보드를 만든다.
+
+## Figma Flow 기본 시니어 아키텍처 경로
+
+- **Grid & `GridStyle`:** `code.js`, `direction_review.js`, `web_design.js` 모두 화면 너비별 반응형 컬럼 그리드 + 8px 공간 그리드를 `GridStyle`(`setGridStyleIdAsync`, 미지원 시 `layoutGrids`)로 적용하며 `native_semantic_read.js`가 선택적으로 재읽는다.
+- **2D Grid & `WRAP` Auto Layout:** `design_directions.py` / `figma_draft.py` / `direction_review.js` / `design_system.py` / `web_design_capture.js`가 `layoutMode = 'GRID'`(`gridColumnCount`, `gridColumnGap`, `gridRowGap`), `layoutWrap = 'WRAP'`(`counterAxisSpacing`), `minWidth`/`maxWidth`와 `origin` 좌표 솔버를 지원한다.
+- **Scoped Variables & 다축 ComponentSet:** `semantic_tokens.js`·`design_adoption.js`·`code.js`·`web_design.js`가 `scopes` 최소화, `WEB` `codeSyntax`, 프리미티브 `hiddenFromPublishing`, Starter 1-mode 폴백을 적용하며, `design_system.py`의 `cartesian_variants`와 `SectionNode` 라이브러리 정리로 다축 컴포넌트 세트를 구성한다.

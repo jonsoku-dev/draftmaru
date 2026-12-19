@@ -10,7 +10,8 @@ import math
 import re
 
 NUMERIC_FIELDS = ('fontSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
-                  'itemSpacing', 'cornerRadius', 'topLeftRadius', 'topRightRadius',
+                  'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap',
+                  'cornerRadius', 'topLeftRadius', 'topRightRadius',
                   'bottomLeftRadius', 'bottomRightRadius')
 
 
@@ -240,7 +241,7 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                     return False
                 if kind == 'auto-layout':
                     direction = declaration.get('layout', {}).get('direction')
-                    if direction not in ('HORIZONTAL', 'VERTICAL') or actual.get('layoutMode') != direction:
+                    if direction not in ('HORIZONTAL', 'VERTICAL', 'GRID') or actual.get('layoutMode') != direction:
                         return False
                 current = actual
                 owner_key, ancestors = declaration.get('parent'), parents(name)
@@ -276,6 +277,10 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                     if paint.get('type') == 'SOLID' and paint.get('visible', True) and paint.get('opacity', 1) > 0:
                         fields.append((field, i, paint.get('boundVariables', {}).get('color'), paint.get('color')))
             for field in NUMERIC_FIELDS:
+                if field in ('gridRowGap', 'gridColumnGap') and node.get('layoutMode') != 'GRID':
+                    continue
+                if field == 'counterAxisSpacing' and node.get('layoutWrap') != 'WRAP':
+                    continue
                 if 'Radius' in field or field == 'cornerRadius':
                     if node.get('type') == 'COMPONENT_SET' and not any(paint.get('visible', True) and paint.get('opacity', 1) > 0 for paint in node.get('fills', []) + node.get('strokes', [])):
                         continue  # Figma's unpainted set-outline radius is editor chrome, not a rendered role.
@@ -362,7 +367,9 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
             children.setdefault(node.get('parentId'), []).append(node)
         corners = ('topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius')
         allowed = {'color': {'fills', 'strokes'}, 'typography': {'fontFamily', 'fontSize'},
-                   'spacing': {'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing'},
+                   'spacing': {'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing',
+                               'counterAxisSpacing', 'gridRowGap', 'gridColumnGap',
+                               'minWidth', 'maxWidth', 'minHeight', 'maxHeight'},
                    'radius': set(corners) | {'cornerRadius'}}
         def actual_value(node, field, paint_index=0):
             if field in ('fills', 'strokes'):
@@ -515,7 +522,7 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                         if len(owners) != 1 or not within(node['id'], owners[0]['id']):
                             fail('intended-target-outside-authored-owner', locator)
                             continue
-                    if role['kind'] == 'spacing' and node.get('layoutMode') not in ('VERTICAL', 'HORIZONTAL'):
+                    if role['kind'] == 'spacing' and node.get('layoutMode') not in ('VERTICAL', 'HORIZONTAL', 'GRID'):
                         fail('intended-spacing-not-used-by-layout', node['id'])
                         continue
                     if field in ('fontFamily', 'fontSize') and (node.get('type') != 'TEXT' or not node.get('characters')):
@@ -606,6 +613,22 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                             'required_semantic_bindings': required_bindings, 'covered_semantic_bindings': len(covered_bindings),
                             'declared_native_bindings': sum(len(row.get('bindings', [])) for row in declarations),
                             'covered_declared_native_bindings': sum(binding['declared'] for binding in covered_bindings)}
+        page_nodes = [node for node in nodes.values() if belongs(node) and visible(node)]
+        all_vars = list(variables.values())
+        scoped_vars = [v for v in all_vars if isinstance(v.get('scopes'), list) and v['scopes'] and 'ALL_SCOPES' not in v['scopes']]
+        syntax_vars = [v for v in all_vars if isinstance(v.get('codeSyntax'), dict) and v['codeSyntax']]
+        grid_screens = [
+            node for node in page_nodes
+            if node.get('parentId') == page_id and node.get('type') == 'FRAME' and (node.get('layoutGrids') or node.get('gridStyleId'))
+        ]
+        grid_containers = [node for node in page_nodes if node.get('layoutMode') == 'GRID']
+        report['expert_architecture'] = {
+            'semantic_binding_ratio': round(len(covered_bindings) / required_bindings, 3) if required_bindings else (1.0 if uses else 0.0),
+            'scoped_variable_ratio': round(len(scoped_vars) / len(all_vars), 3) if all_vars else 0.0,
+            'code_syntax_variables': len(syntax_vars),
+            'screens_with_layout_grids': len(grid_screens),
+            'grid_autolayout_containers': len(grid_containers),
+        }
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         fail('invalid-draft-foundation-evidence', str(exc))
     report['errors'] = [failure['code'] + ': ' + failure['subject'] for failure in failures]

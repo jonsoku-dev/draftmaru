@@ -56,6 +56,11 @@ FIX = {
     'type-scale': '글자 크기를 3–5단계로 정리하세요.',
     'low-density': '시각적 중심을 키우거나 내용을 보강하세요.',
     'contrast-unknown': '고정된 실제 이미지 자산과 원래 레이어 합성 결과로 대비를 측정하세요. 측정이 불가능하면 실제 렌더를 확인하고 한계를 기록하세요.',
+    'missing-layout-grid': '화면 프레임에 반응형 columns layout_grids(데스크톱 12열/태블릿 8열/모바일 4열)와 8px spatial grid를 선언하세요.',
+    'low-autolayout-coverage': '카드·목록·폼 그룹을 VERTICAL/HORIZONTAL/GRID auto-layout 컨테이너로 선언해 수동 절대 좌표를 줄이세요.',
+    'repeated-uncomponentized-pattern': '반복되는 동일 구조·크기 요소는 component_id 또는 variants 기반 컴포넌트로 통합하세요.',
+    'off-8px-grid': '주요 간격(gap/padding)과 배치 좌표를 8px(보조 4px) spatial grid 배수로 정렬하세요.',
+    'magic-number-proliferation': '임의 간격·패딩 수치를 일관된 디자인 토큰 스케일(4/8/12/16/24/32 등)로 통합하세요.',
 }
 
 
@@ -396,9 +401,10 @@ def _estimate(text, size):
 
 
 class _State:
-    def __init__(self, report, candidate, viewport, state_id, state, colors, fonts, entry, strict_fonts, variants=None, pixel_contrast=None):
+    def __init__(self, report, candidate, viewport, state_id, state, colors, fonts, entry, strict_fonts, variants=None, pixel_contrast=None, expert=False):
         self.report, self.candidate, self.viewport, self.state_id = report, candidate, viewport, state_id
         self.variants = variants or {}
+        self.expert = bool(expert)
         self.state, self.colors, self.fonts, self.entry = state, colors, fonts, entry
         self.width, self.height = float(state['width']), float(state['height'])
         self.layers = [l for l in state.get('layers', []) if isinstance(l, dict)]
@@ -435,7 +441,103 @@ class _State:
         self.controls()
         self.bars_and_roles()
         self.composition()
+        if self.expert:
+            self.expert_checks()
         return self.metrics
+
+    def expert_checks(self):
+        raw_grids = self.state.get('layout_grids')
+        has_grid = isinstance(raw_grids, list) and len(raw_grids) > 0
+        containers = [c for c in (self.state.get('containers') or []) if isinstance(c, dict)]
+        auto_containers = [c for c in containers if c.get('kind') == 'auto-layout']
+        grid_containers = [c for c in auto_containers if (c.get('layout') or {}).get('direction') == 'GRID']
+        covered_ids = {cid for c in auto_containers for cid in (c.get('children') or ())}
+        non_bg = [l for l in self.layers if l.get('role') != 'background']
+        total_items = len(non_bg)
+        auto_ratio = round(min(1.0, len([l for l in non_bg if l.get('id') in covered_ids]) / total_items), 3) if total_items else 1.0
+
+        align_samples = []
+        first_off_grid = None
+        def on_grid(val):
+            return abs(val - round(val / 8.0) * 8.0) <= 0.5 or (val <= 20 and abs(val - round(val / 4.0) * 4.0) <= 0.5)
+
+        for layer in non_bg:
+            if layer.get('role') in BLEED_ROLES:
+                continue
+            for coord in ('x', 'y'):
+                val = layer.get(coord)
+                if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
+                    ok = on_grid(float(val))
+                    align_samples.append(ok)
+                    if not ok and first_off_grid is None:
+                        first_off_grid = layer.get('id', 'layer')
+
+        spacing_values = set()
+        for container in auto_containers:
+            layout = container.get('layout') or {}
+            for key in ('gap', 'row_gap', 'column_gap', 'counter_gap'):
+                val = layout.get(key)
+                if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
+                    rval = round(float(val), 1)
+                    spacing_values.add(rval)
+                    ok = on_grid(rval)
+                    align_samples.append(ok)
+                    if not ok and first_off_grid is None:
+                        first_off_grid = container.get('key', 'container')
+            pad = layout.get('padding')
+            if isinstance(pad, list):
+                for val in pad:
+                    if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
+                        rval = round(float(val), 1)
+                        spacing_values.add(rval)
+                        ok = on_grid(rval)
+                        align_samples.append(ok)
+                        if not ok and first_off_grid is None:
+                            first_off_grid = container.get('key', 'container')
+
+        if not auto_containers and len(non_bg) >= 2:
+            ordered_y = sorted((_box(l), l.get('id', '')) for l in non_bg if id(l) in self._boxes)
+            for idx in range(1, len(ordered_y)):
+                delta = round(ordered_y[idx][0][1] - (ordered_y[idx - 1][0][1] + ordered_y[idx - 1][0][3]), 1)
+                if 0 < delta < 200:
+                    spacing_values.add(delta)
+
+        align_ratio = round(sum(1 for ok in align_samples if ok) / len(align_samples), 3) if align_samples else 1.0
+
+        pattern_groups = {}
+        for layer in non_bg:
+            if layer.get('role') in ('background', 'divider') or any(k in layer for k in ('component_id', 'component', 'variant')):
+                continue
+            if id(layer) not in self._boxes:
+                continue
+            _lx, _ly, lw, lh = self._boxes[id(layer)]
+            sig = (layer.get('kind'), int(round(lw / 4.0) * 4), int(round(lh / 4.0) * 4), layer.get('fill') or layer.get('ink') or layer.get('role') or '')
+            pattern_groups.setdefault(sig, []).append(layer.get('id', 'layer'))
+        repeated = [ids for ids in pattern_groups.values() if len(ids) >= 3]
+        repeated_count = len(repeated)
+
+        self.metrics['expert_architecture'] = {
+            'has_layout_grid': has_grid,
+            'layout_grid_count': len(raw_grids) if isinstance(raw_grids, list) else 0,
+            'autolayout_coverage': auto_ratio,
+            'autolayout_container_count': len(auto_containers),
+            'grid_container_count': len(grid_containers),
+            'grid_8px_alignment_ratio': align_ratio,
+            'repeated_uncomponentized_groups': repeated_count,
+            'distinct_spacing_sizes': len(spacing_values),
+        }
+        if not self.expert:
+            return
+        if not has_grid:
+            self.add('warning', 'missing-layout-grid', 'screen', '화면에 반응형 컬럼·공간 layout_grids가 선언되지 않았습니다.')
+        if total_items >= 3 and auto_ratio < 0.5:
+            self.add('warning', 'low-autolayout-coverage', 'screen', '요소의 Auto Layout 커버리지(%.0f%%)가 기준 50%%보다 낮습니다.' % (auto_ratio * 100))
+        if repeated_count > 0:
+            self.add('warning', 'repeated-uncomponentized-pattern', repeated[0][0], '반복되는 동일 구조 패턴 %d개 그룹이 컴포넌트로 추출되지 않았습니다.' % repeated_count)
+        if len(align_samples) >= 4 and align_ratio < 0.75:
+            self.add('warning', 'off-8px-grid', first_off_grid or 'screen', '8px 공간 그리드 정렬 비율(%.0f%%)이 기준 75%%보다 낮습니다.' % (align_ratio * 100))
+        if len(spacing_values) > 8:
+            self.add('warning', 'magic-number-proliferation', 'screen', '고유 간격·패딩 수치가 %d종으로 과다하여 스케일 토큰 정리가 필요합니다.' % len(spacing_values))
 
     # -- objective checks -------------------------------------------------
     def background_under(self, index, px, py):
@@ -712,9 +814,10 @@ def _variants(candidate, layout_dir):
     return result
 
 
-def evaluate(layout, layout_dir=None, strict=False):
+def evaluate(layout, layout_dir=None, strict=False, expert=False):
     if not isinstance(layout, dict) or layout.get('schema') not in (LAYOUT_SCHEMA, schema_ids.ID['authoredNativeProduction']):
         raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
+    expert_mode = bool(expert or layout.get('expert_architecture') is True)
     report = {'schema': SCHEMA, 'passed': False, 'strict': bool(strict), 'errors': [], 'warnings': [], 'metrics': {}}
     fonts = _Fonts(layout_dir)
     asset_cache = {}
@@ -733,11 +836,35 @@ def evaluate(layout, layout_dir=None, strict=False):
                 checker = _State(
                     report, candidate, viewport, state_id, state, colors, fonts, index == 0, strict, variants,
                     _PixelContrast(layout_dir, layout.get('assets', {}), colors, state, asset_cache=asset_cache, pillow=pillow),
+                    expert=expert_mode,
                 )
                 report['metrics']['%s/%s/%s' % (candidate['id'], viewport, state_id)] = checker.run()
+    if expert_mode:
+        expert_rows = [m['expert_architecture'] for m in report['metrics'].values() if isinstance(m.get('expert_architecture'), dict)]
+        report['expert_architecture'] = {
+            'screen_count': len(expert_rows),
+            'layout_grid_coverage': round(sum(1 for r in expert_rows if r['has_layout_grid']) / len(expert_rows), 3) if expert_rows else 0.0,
+            'autolayout_coverage': round(sum(r['autolayout_coverage'] for r in expert_rows) / len(expert_rows), 3) if expert_rows else 0.0,
+            'grid_8px_alignment_ratio': round(sum(r['grid_8px_alignment_ratio'] for r in expert_rows) / len(expert_rows), 3) if expert_rows else 0.0,
+            'grid_container_count': sum(r['grid_container_count'] for r in expert_rows),
+            'repeated_uncomponentized_groups': sum(r['repeated_uncomponentized_groups'] for r in expert_rows),
+            'max_distinct_spacing_sizes': max((r['distinct_spacing_sizes'] for r in expert_rows), default=0),
+        }
+        report['expert_summary'] = {
+            'enabled': True,
+            'expert_warnings': sum(1 for w in report['warnings'] if w['code'] in (
+                'missing-layout-grid', 'low-autolayout-coverage', 'repeated-uncomponentized-pattern',
+                'off-8px-grid', 'magic-number-proliferation',
+            )),
+        }
     report['passed'] = not report['errors'] and not (strict and report['warnings'])
     report['summary'] = summarize(report)
     return report
+
+
+def expert_metrics(layout, layout_dir=None):
+    """Evaluate read-only senior Figma architecture coverage metrics without mutating default evaluate() output."""
+    return evaluate(layout, layout_dir=layout_dir, expert=True)['expert_architecture']
 
 
 def summarize(report):
@@ -750,12 +877,12 @@ def summarize(report):
             'error_codes': count(report['errors']), 'warning_codes': count(report['warnings'])}
 
 
-def run(path, strict=False, project_root=None):
+def run(path, strict=False, project_root=None, expert=False):
     path = Path(path)
     root = Path(project_root).resolve() if project_root else path.parent
     if project_root and not path.resolve().is_relative_to(root):
         raise ValueError('Layout must belong to its declared project root')
-    return evaluate(json.loads(path.read_text()), layout_dir=root, strict=strict)
+    return evaluate(json.loads(path.read_text()), layout_dir=root, strict=strict, expert=expert)
 
 
 def manifest_layout(manifest):
@@ -781,9 +908,10 @@ def main(argv=None):
     parser.add_argument('--project-root', type=Path, help='Owning project root for nested production layouts and pinned assets')
     parser.add_argument('--workspace', type=Path, help='Optional private workspace to forward quality metrics when enabled')
     parser.add_argument('--strict', action='store_true', help='경고도 실패로 처리')
+    parser.add_argument('--expert', action='store_true', help='시니어 Figma 아키텍처 기준 검사 포함')
     args = parser.parse_args(argv)
     try:
-        report = run(args.layout, strict=args.strict, project_root=args.project_root)
+        report = run(args.layout, strict=args.strict, project_root=args.project_root, expert=args.expert)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({'passed': False, 'error': str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 1

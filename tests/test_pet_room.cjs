@@ -13,13 +13,30 @@ test('published room grants only viewer state, defaults to five pets, and keeps 
     {cwd:path.join(__dirname,'..'),maxBuffer:8*1024*1024})
   assert.equal(html.status,0,String(html.stderr))
   const app=`<!doctype html><body><script>
+    window.relayState = {
+      status:'live',
+      file:{key:'test',name:'Sheet'},
+      page:{id:'1:1',name:'Design'},
+      selection:[{id:'4:5',name:'Reserve CTA',type:'INSTANCE'}],
+      selectionTotal:1,
+      selectionTruncated:false,
+      canvas:{
+        pageCount:3,layerCount:18,zoom:100,
+        focus:{id:'4:5',name:'Reserve CTA',type:'INSTANCE',width:180,height:48,x:24,y:120,fill:'#8E3E28',stroke:null,opacity:100,layoutMode:'HORIZONTAL',childCount:2,fontFamily:'Inter',fontStyle:'SemiBold',fontSize:14,cornerRadius:8}
+      },
+      relayLog:[
+        {seq:1,at:'2026-12-19T01:30:00.000Z',phase:'connect',category:'relay',operation:'connect',target:'Design',count:1,total:0,failed:0,code:''}
+      ],
+      relayStats:{completed:0,reads:0,edits:0,errors:0},
+      locale:'ko'
+    };
     window.addEventListener('message',e=>{
       const m=e.data.pluginMessage;
       if(!m)return;
       const post=v=>frames[0].postMessage({pluginMessage:{workspaceSession:'session',requestId:m.requestId||window.id,...v}},'*');
       if(m.type==='workspace-home-ready')window.id=m.requestId;
       if(m.type==='workspace-home-ready'||m.type==='workspace-control-tick')
-        post({type:'workspace-relay-viewer-state',status:'live',file:{key:'test',name:'Sheet'},page:{id:'1:1',name:'Design'},selection:[],locale:'ko'});
+        post({type:'workspace-relay-viewer-state',...window.relayState});
       if(m.type==='workspace-pet'){
         if(m.operation==='preferences')window.preferences=m.value;
         post({type:'workspace-pet-response',operation:m.operation,ok:true,prefs:window.preferences});
@@ -43,6 +60,50 @@ test('published room grants only viewer state, defaults to five pets, and keeps 
       await wait('document.querySelector(".pet-home")?.dataset.default==="bronze"')
       const buttons=await evaluate('Object.values(window.preferences.names)')
       assert.equal(new Set(buttons).size,5)
+
+      // Hybrid HUD shows current page, selected layer, dimensions, and fill swatch, and toggles cleanly.
+      await wait('document.querySelector(".pet-hud-text")?.textContent.includes("Reserve CTA")')
+      assert.match(await probe('document.querySelector(".pet-hud-text").textContent'), /Design.*Reserve CTA.*180×48/)
+      assert.ok(await probe('document.querySelector(".pet-hud-chip .pet-swatch")!=null'))
+      await click('.pet-hud-toggle')
+      await until(()=>evaluate('window.preferences.hud===false'),Date.now()+8000,'collapse hud')
+      assert.equal(await probe('document.querySelector(".pet-hud-chip")'), null)
+      await click('.pet-hud-toggle')
+      await until(()=>evaluate('window.preferences.hud===true'),Date.now()+8000,'expand hud')
+
+      // Easel reflects selected fill and triggers layer briefing speech; folder opens full inspector.
+      assert.ok(await probe('document.querySelector(".pet-easel rect[fill=\\"#8E3E28\\"]")!=null'))
+      await click('.pet-easel')
+      await wait('document.querySelector(".pet-bubble")?.textContent.includes("Reserve CTA")')
+      await click('.pet-folder')
+      await wait('document.querySelector(".pet-inspector-card")!=null')
+      const inspectorText=await probe('document.querySelector(".pet-sheet").textContent')
+      assert.match(inspectorText,/Reserve CTA[\s\S]*INSTANCE[\s\S]*180 × 48[\s\S]*#8E3E28[\s\S]*Inter/)
+      await click('.pet-head button')
+      await wait('!document.querySelector("dialog.pet-modal")')
+
+      // Incoming Codex log events drive log-based speech bubbles, trophy progress, and logbook popup.
+      await evaluate(`window.relayState={...window.relayState,status:'busy',relayLog:[
+        ...window.relayState.relayLog,
+        {seq:2,at:'2026-12-19T01:31:00.000Z',phase:'start',category:'edit',operation:'apply',target:'Reserve CTA',count:1,total:0,failed:0,code:''}
+      ]};true`)
+      await wait('document.querySelector(".pet-bubble")?.textContent.includes("Reserve CTA") && document.querySelector(".pet-laptop[data-busy]")!=null')
+      await evaluate(`window.relayState={...window.relayState,status:'live',lastResult:'ok',relayLog:[
+        ...window.relayState.relayLog,
+        {seq:3,at:'2026-12-19T01:31:02.000Z',phase:'done',category:'edit',operation:'apply',target:'Reserve CTA',count:1,total:0,failed:0,code:''}
+      ],relayStats:{completed:1,reads:0,edits:1,errors:0}};true`)
+      await wait('document.querySelector(".pet-bubble")?.textContent.includes("편집 완료") && document.querySelector(".pet-trophy")?.dataset.completed==="1"')
+
+      // Snack bowl and logbook interactions work and logbook shows recorded exchanges.
+      await click('.pet-snack')
+      await wait('document.querySelector(".pet-bubble")?.textContent.length>0')
+      await click('.pet-logbook')
+      await wait('document.querySelectorAll(".pet-log-row").length===3')
+      assert.match(await probe('document.querySelector(".pet-log-stats").textContent'), /완료 1/)
+      await click('.pet-head button')
+      await wait('!document.querySelector("dialog.pet-modal")')
+
+      // Existing pet choice, scene switching, persistence across reload, and laptop diagnostics.
       await click('.pet-tools button')
       await wait('document.querySelectorAll(".pet-choice").length===5')
       assert.deepEqual(await probe('Array.from(document.querySelectorAll(".pet-row"),n=>n.children.length)'),[2,3])
@@ -59,6 +120,8 @@ test('published room grants only viewer state, defaults to five pets, and keeps 
       await wait('document.querySelector(".pet-home")?.dataset.default==="honey"')
       await click('.pet-laptop')
       await wait('document.querySelector(".relay-context-row strong")?.textContent==="Sheet"')
+      assert.ok(await probe('document.documentElement.scrollWidth<=innerWidth'))
+      await evaluate("document.querySelector('iframe').width=320;true")
       assert.ok(await probe('document.documentElement.scrollWidth<=innerWidth'))
     })
   }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}

@@ -5,6 +5,11 @@ import './styles/pets.css';
 
 const guest = 'guest';
 const ROAM_DELAY_MS = 6500;
+const LOG_SPEECH_MS = 5200;
+const SELECTION_SPEECH_MS = 3600;
+const INTERACT_SPEECH_MS = 3800;
+const DRAG_SPEECH_MS = 1300;
+const PLAY_DURATION_MS = 5700;
 const clamp = (x, a, b) => Math.min(b, Math.max(a,x));
 const duration = row => PetPack.actions[row][2].reduce((x,y) => x+y,0);
 const jsonFile = value => new Blob([JSON.stringify(value)]);
@@ -20,8 +25,8 @@ function preferences(catalog, saved, extra, room) {
   }
   for (const {id} of pets) names[id] ||= PetPack.randomName(Object.values(names));
   return {names, active:pets.some(p=>p.id===saved?.active)?saved.active:pets[0].id,
-    motion:saved?.motion!==false, speech:saved?.speech!==false,
-    scene:(room && saved?.scene==='custom') || Object.hasOwn(catalog.backgrounds, saved?.scene) ? saved.scene : 'room'};
+    motion:saved?.motion!==false, speech:saved?.speech!==false, hud:saved?.hud!==false,
+    scene:(room && saved?.scene==='custom') || Object.hasOwn(catalog.backgrounds, saved?.scene) ? saved?.scene : 'room'};
 }
 
 function useShelf(catalog, channel) {
@@ -129,11 +134,221 @@ async function measureAnchors(pet){
   }));
 }
 
-const standing=(row=0, x=49, line=null, ms=0)=>({row,x,line,until:ms?performance.now()+ms:0,start:performance.now()});
-function travel(from,to,arrival,playUntil=0){
+function EaselSprite({color, kind}) {
+  const fill = color || '#d8c3a5';
+  return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+    <rect x="7" y="1" width="2" height="1" fill="#4b2e45" />
+    <rect x="2" y="2" width="12" height="9" fill="#4b2e45" />
+    <rect x="3" y="3" width="10" height="7" fill="#fff9ec" />
+    <rect x="4" y="4" width="8" height="5" fill={fill} />
+    {kind === 'TEXT' && <>
+      <rect x="5" y="5" width="6" height="1" fill="#fff9ec" />
+      <rect x="7" y="6" width="2" height="2" fill="#fff9ec" />
+    </>}
+    {(kind === 'COMPONENT' || kind === 'INSTANCE') && <>
+      <rect x="7" y="5" width="2" height="1" fill="#fff9ec" />
+      <rect x="6" y="6" width="4" height="1" fill="#fff9ec" />
+      <rect x="7" y="7" width="2" height="1" fill="#fff9ec" />
+    </>}
+    {kind && !['TEXT', 'COMPONENT', 'INSTANCE'].includes(kind) && <>
+      <rect x="5" y="5" width="2" height="2" fill="#fff9ec" />
+      <rect x="8" y="6" width="3" height="2" fill="#ffdf92" />
+    </>}
+    <rect x="2" y="11" width="12" height="1" fill="#8b5a3c" />
+    <rect x="4" y="12" width="2" height="3" fill="#4b2e45" />
+    <rect x="10" y="12" width="2" height="3" fill="#4b2e45" />
+    <rect x="7" y="12" width="2" height="2" fill="#8b5a3c" />
+  </svg>;
+}
+
+function LogbookSprite({active, hasError}) {
+  return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+    <rect x="3" y="3" width="10" height="11" fill="#4b2e45" />
+    <rect x="4" y="4" width="8" height="9" fill="#5165ce" />
+    <rect x="5" y="5" width="6" height="2" fill="#fff1ce" />
+    <rect x="5" y="8" width="4" height="1" fill="#ffdf92" />
+    <rect x="5" y="10" width="6" height="1" fill="#fff1ce" />
+    {active && <>
+      <rect x="11" y="1" width="1" height="5" fill="#4b2e45" />
+      <rect x="12" y="1" width="3" height="2" fill={hasError ? '#bb4434' : '#ffdf92'} />
+    </>}
+  </svg>;
+}
+
+function TrophySprite({completed}) {
+  const tier = completed >= 6 ? 3 : completed >= 3 ? 2 : completed >= 1 ? 1 : 0;
+  const cup = tier === 3 ? '#ffdf92' : tier === 2 ? '#e2e6f0' : tier === 1 ? '#d4874b' : '#b68d69';
+  return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+    <rect x="2" y="12" width="12" height="2" fill="#4b2e45" />
+    <rect x="3" y="11" width="10" height="1" fill="#8b5a3c" />
+    {tier === 0 ? <>
+      <rect x="6" y="5" width="4" height="5" fill="#fff9ec" />
+      <rect x="7" y="6" width="2" height="3" fill={cup} />
+    </> : <>
+      <rect x="5" y="3" width="6" height="5" fill="#4b2e45" />
+      <rect x="6" y="4" width="4" height="3" fill={cup} />
+      <rect x="4" y="4" width="1" height="2" fill={cup} />
+      <rect x="11" y="4" width="1" height="2" fill={cup} />
+      <rect x="7" y="8" width="2" height="2" fill="#4b2e45" />
+      <rect x="6" y="10" width="4" height="1" fill={cup} />
+    </>}
+    {tier >= 3 && <rect x="7" y="1" width="2" height="2" fill="#ffdf92" />}
+  </svg>;
+}
+
+function SnackSprite({fed}) {
+  return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+    {fed > 0 && <>
+      <rect x="5" y="3" width="1" height="2" fill="#fff1ce" />
+      <rect x="10" y="2" width="1" height="2" fill="#fff1ce" />
+    </>}
+    <rect x="4" y="7" width="8" height="2" fill="#ffdf92" />
+    <rect x="5" y="6" width="6" height="1" fill="#a55534" />
+    <rect x="2" y="9" width="12" height="5" fill="#4b2e45" />
+    <rect x="3" y="10" width="10" height="3" fill="#fff1ce" />
+    <rect x="4" y="11" width="8" height="1" fill="#205e52" />
+  </svg>;
+}
+
+function PixelFx({kind, art}) {
+  if (!kind) return null;
+  if (kind === 'heart' || kind === 'spark') return <img className="pet-fx" alt="" src={art[kind]}/>;
+  if (kind === 'lens') {
+    return <svg className="pet-fx" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="3" y="2" width="6" height="6" fill="#4b2e45" />
+      <rect x="4" y="3" width="4" height="4" fill="#a7e6ff" />
+      <rect x="5" y="4" width="1" height="1" fill="#fff9ec" />
+      <rect x="9" y="8" width="2" height="2" fill="#4b2e45" />
+      <rect x="11" y="10" width="3" height="3" fill="#a55534" />
+    </svg>;
+  }
+  if (kind === 'bulb') {
+    return <svg className="pet-fx" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="5" y="2" width="6" height="6" fill="#4b2e45" />
+      <rect x="6" y="3" width="4" height="4" fill="#ffdf92" />
+      <rect x="7" y="4" width="2" height="2" fill="#fff9ec" />
+      <rect x="6" y="8" width="4" height="3" fill="#4b2e45" />
+      <rect x="7" y="9" width="2" height="1" fill="#b68d69" />
+    </svg>;
+  }
+  if (kind === 'bolt') {
+    return <svg className="pet-fx" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="8" y="1" width="4" height="3" fill="#ffdf92" />
+      <rect x="6" y="4" width="4" height="3" fill="#ffdf92" />
+      <rect x="4" y="7" width="7" height="2" fill="#5165ce" />
+      <rect x="6" y="9" width="4" height="3" fill="#ffdf92" />
+      <rect x="5" y="12" width="3" height="2" fill="#ffdf92" />
+    </svg>;
+  }
+  if (kind === 'check') {
+    return <svg className="pet-fx" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="2" y="2" width="12" height="12" fill="#4b2e45" />
+      <rect x="3" y="3" width="10" height="10" fill="#205e52" />
+      <rect x="5" y="8" width="2" height="2" fill="#fff1ce" />
+      <rect x="7" y="9" width="2" height="2" fill="#fff1ce" />
+      <rect x="9" y="6" width="2" height="3" fill="#fff1ce" />
+    </svg>;
+  }
+  if (kind === 'note') {
+    return <svg className="pet-fx" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="6" y="2" width="6" height="2" fill="#4b2e45" />
+      <rect x="6" y="4" width="2" height="7" fill="#4b2e45" />
+      <rect x="10" y="4" width="2" height="6" fill="#4b2e45" />
+      <rect x="3" y="9" width="4" height="3" fill="#a55534" />
+      <rect x="8" y="8" width="4" height="3" fill="#a55534" />
+    </svg>;
+  }
+  if (kind === 'sweat') {
+    return <svg className="pet-fx" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="7" y="2" width="2" height="2" fill="#4b2e45" />
+      <rect x="6" y="4" width="4" height="3" fill="#5165ce" />
+      <rect x="5" y="7" width="6" height="4" fill="#5165ce" />
+      <rect x="6" y="8" width="2" height="2" fill="#fff9ec" />
+      <rect x="6" y="11" width="4" height="2" fill="#4b2e45" />
+    </svg>;
+  }
+  return null;
+}
+
+function formatFocusSpeech(focus, t) {
+  if (!focus) return t('relay.pet.say.easelEmpty');
+  const name = focus.name || focus.type;
+  if (focus.width !== null && focus.height !== null) {
+    return t('relay.pet.say.selectSized', {name, type: focus.type, size: focus.width + '×' + focus.height});
+  }
+  return t('relay.pet.say.selectFocus', {name, type: focus.type});
+}
+
+function formatLogSpeech(entry, t, fallbackPage) {
+  const target = entry.target || fallbackPage || t('relay.unknown');
+  if (entry.phase === 'connect') {
+    return {text: t('relay.pet.say.connect', {target}), goal: 49, arrival: 'call', arrivalRow: 3, fx: 'spark'};
+  }
+  if (entry.phase === 'start') {
+    const startMap = {
+      inspect: {text: entry.count > 1 ? t('relay.pet.say.startInspectMany', {target, count: entry.count}) : t('relay.pet.say.startInspect', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'lens'},
+      'fast-read': {text: t('relay.pet.say.startFastRead', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'bolt'},
+      edit: {text: t('relay.pet.say.startEdit', {target}), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'},
+      import: {text: t('relay.pet.say.startImport', {target}), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'},
+      sync: {text: t('relay.pet.say.startSync', {target}), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'},
+      overlay: {text: t('relay.pet.say.startOverlay', {target}), goal: 29, arrival: 'work', arrivalRow: 7, fx: 'lens'},
+    };
+    const matched = startMap[entry.category] || {text: t('relay.pet.working'), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'};
+    return {...matched, holdBusy: true};
+  }
+  if (entry.phase === 'done') {
+    const doneMap = {
+      inspect: {text: entry.count > 1 ? t('relay.pet.say.doneInspectMany', {count: entry.count}) : t('relay.pet.say.doneInspect', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+      'fast-read': {text: entry.count > 1 ? t('relay.pet.say.doneInspectMany', {count: entry.count}) : t('relay.pet.say.doneInspect', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+      navigate: {text: t('relay.pet.say.doneNavigate', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'bulb'},
+      import: {text: t('relay.pet.say.doneImport', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+      sync: {text: t('relay.pet.say.doneSync', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+      overlay: {text: t('relay.pet.say.doneOverlay'), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+      edit: {text: t('relay.pet.say.doneEdit', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+    };
+    return doneMap[entry.category] || {text: t('relay.pet.done'), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'spark'};
+  }
+  if (entry.phase === 'partial') {
+    return {
+      text: t('relay.pet.say.partial', {failed: entry.failed || 1, total: entry.total || entry.count || 1}),
+      goal: 68, arrival: 'worry', arrivalRow: 5, fx: 'sweat',
+    };
+  }
+  if (entry.phase === 'error') {
+    return {text: t('relay.pet.say.error'), goal: 68, arrival: 'worry', arrivalRow: 5, fx: 'sweat'};
+  }
+  return {text: t('relay.pet.say.retry'), goal: 22, arrival: 'wait', arrivalRow: 6, fx: null};
+}
+
+function formatLogRow(entry, t, fallbackPage) {
+  const target = entry.target || fallbackPage || t('relay.unknown');
+  let base;
+  if (entry.phase === 'connect') base = t('relay.pet.logItem.connect', {target});
+  else if (entry.category === 'inspect' || entry.category === 'fast-read') base = t('relay.pet.logItem.' + entry.category, {target, count: entry.count});
+  else if (entry.category === 'relay') base = t('relay.pet.logItem.relay', {target: entry.code || entry.operation || target});
+  else base = t('relay.pet.logItem.' + entry.category, {target});
+  if (entry.phase === 'partial' && entry.total > 0) {
+    return base + ' · ' + t('relay.result.items', {failed: entry.failed, total: entry.total});
+  }
+  return base;
+}
+
+const standing=(row=0, x=49, line=null, ms=0, speech=null, fx=null)=>({
+  row,x,line,speech,fx,until:ms?performance.now()+ms:0,start:performance.now()
+});
+function travel(from,to,arrival,opts={}){
   const goal=clamp(to,19,81);
-  const ms=Math.max(290,Math.round(Math.abs(from-goal)*(playUntil?12:15)));
-  return {...standing(goal<from?2:1,from),goal,ms,arrival,playUntil};
+  const ms=Math.max(290,Math.round(Math.abs(from-goal)*(opts.playUntil?12:15)));
+  return {
+    ...standing(goal<from?2:1,from,opts.line??null,0,opts.speech??null,opts.fx??null),
+    goal,ms,arrival,
+    playUntil:opts.playUntil||0,
+    arrivalRow:opts.arrivalRow??null,
+    arrivalSpeech:opts.arrivalSpeech??null,
+    arrivalFx:opts.arrivalFx??null,
+    arrivalMs:opts.arrivalMs??0,
+    holdBusy:opts.holdBusy===true,
+  };
 }
 function position(action,now){
   if(!action.ms)return action.x;
@@ -158,20 +373,62 @@ function Portrait({pet,row=0,index=0,skin}) {
   </span>;
 }
 
-function useActor(mode, moving, paused, greet) {
+function useActor({mode, moving, paused, greet, latestLog, focus, pageName, t}) {
   const [action,setAction]=useState(()=>greet?standing(3,49,'greet',duration(3)):standing());
   const [tick,setTick]=useState(()=>performance.now());
   const drag=useRef(null);
   const lastDrag=useRef(-1000);
   const previous=useRef(null);
-  const rest=(x=49)=>standing(mode==='busy'?7:mode==='wait'?6:mode==='error'?5:0,x);
+  const seenLogSeq=useRef(latestLog?.seq||0);
+  const seenFocusId=useRef(undefined);
+  const roamStep=useRef(0);
+  const trickStep=useRef(0);
+  const rest=(x=49,speech=null,ms=0,fx=null)=>standing(mode==='busy'?7:mode==='wait'?6:mode==='error'?5:0,x,null,ms,speech,fx);
+  function arriveFrom(a) {
+    if (a.arrival === 'sleep') return standing(9, a.goal, 'sleep');
+    if (a.arrival === 'ball') return {...standing(11, a.goal, 'play', duration(11)), left: a.goal < a.x, playUntil: a.playUntil};
+    if (a.arrival === 'call') return standing(a.arrivalRow ?? 3, a.goal, 'come', a.arrivalMs || duration(3), a.arrivalSpeech, a.arrivalFx);
+    if (a.arrival === 'inspect') return standing(a.arrivalRow ?? 8, a.goal, null, a.arrivalMs || LOG_SPEECH_MS, a.arrivalSpeech, a.arrivalFx || 'lens');
+    if (a.arrival === 'work') return standing(a.arrivalRow ?? 7, a.goal, null, a.holdBusy ? 0 : (a.arrivalMs || LOG_SPEECH_MS), a.arrivalSpeech, a.arrivalFx || 'bolt');
+    if (a.arrival === 'celebrate') return standing(a.arrivalRow ?? 4, a.goal, null, a.arrivalMs || LOG_SPEECH_MS, a.arrivalSpeech, a.arrivalFx || 'spark');
+    if (a.arrival === 'treat') return standing(a.arrivalRow ?? 10, a.goal, null, a.arrivalMs || INTERACT_SPEECH_MS, a.arrivalSpeech, a.arrivalFx || 'heart');
+    if (a.arrival === 'worry') return standing(a.arrivalRow ?? 5, a.goal, null, a.arrivalMs || LOG_SPEECH_MS, a.arrivalSpeech, a.arrivalFx || 'sweat');
+    return rest(a.goal, a.arrivalSpeech, a.arrivalMs, a.arrivalFx);
+  }
+  function moveTo(from, to, arrival, opts = {}) {
+    if (!moving) return arriveFrom({...opts, x: from, goal: clamp(to, 19, 81), arrival});
+    return travel(from, to, arrival, opts);
+  }
   useEffect(()=>{
     const first=previous.current===null;
     const entered=mode!==previous.current;
     previous.current=mode;
     if(first&&greet&&(mode==='idle'||mode==='done'))return;
-    setAction(!first&&entered&&mode==='done'?standing(4,49,'done',duration(4)):rest());
+    setAction(!first&&entered&&mode==='done'?standing(4,49,'done',duration(4),null,'spark'):rest());
   },[mode,moving]);
+  useEffect(()=>{
+    if(!latestLog || latestLog.seq===seenLogSeq.current)return;
+    seenLogSeq.current=latestLog.seq;
+    const cue=formatLogSpeech(latestLog,t,pageName);
+    setAction(prev=>moveTo(prev.x,cue.goal,cue.arrival,{
+      arrivalRow:cue.arrivalRow,
+      arrivalSpeech:cue.text,
+      arrivalFx:cue.fx,
+      arrivalMs:cue.holdBusy?0:LOG_SPEECH_MS,
+      holdBusy:cue.holdBusy,
+      speech:cue.text,
+      fx:cue.fx,
+    }));
+  },[latestLog?.seq,moving,pageName,t]);
+  useEffect(()=>{
+    const nextId=focus?.id||null;
+    if(seenFocusId.current===undefined){seenFocusId.current=nextId;return;}
+    if(!nextId || nextId===seenFocusId.current)return;
+    seenFocusId.current=nextId;
+    if(mode==='busy')return;
+    const text=formatFocusSpeech(focus,t);
+    setAction(prev=>standing(8,prev.x,null,SELECTION_SPEECH_MS,text,'bulb'));
+  },[focus?.id,mode,t]);
   useEffect(()=>{
     if(paused||drag.current)return;
     let token,last=0,previousFrame=-1;
@@ -180,29 +437,30 @@ function useActor(mode, moving, paused, greet) {
       if(document.hidden){token=requestAnimationFrame(frame);return;}
       const elapsed=now-action.start;
       if(action.ms&&(!moving||elapsed>=action.ms)){
-        const a=action;
-        if(a.arrival==='sleep')setAction(standing(9,a.goal,'sleep'));
-        else if(a.arrival==='ball')setAction({...standing(11,a.goal,'play',duration(11)),left:a.goal<a.x,playUntil:a.playUntil});
-        else if(a.arrival==='call')setAction(standing(3,a.goal,'come',duration(3)));
-        else setAction(rest(a.goal));
+        setAction(arriveFrom(action));
         return;
       }
       if(action.until&&now>=action.until){
-        setAction(moving&&action.playUntil>now?travel(action.x,action.left?78:22,'ball',action.playUntil):rest(action.x));
+        setAction(moving&&action.playUntil>now?travel(action.x,action.left?78:22,'ball',{playUntil:action.playUntil}):rest(action.x));
         return;
       }
-      if((mode==='idle'||mode==='done')&&action.row===0&&moving&&now-start>ROAM_DELAY_MS){
-        setAction(travel(action.x,action.x>55?31:68));return;
+      if((mode==='idle'||mode==='done')&&action.row===0&&!action.speech&&moving&&now-start>ROAM_DELAY_MS){
+        const step=roamStep.current++%4;
+        if(step===0)setAction(travel(action.x,29,'inspect',{arrivalSpeech:focus?formatFocusSpeech(focus,t):t('relay.pet.say.patrol'),arrivalMs:INTERACT_SPEECH_MS}));
+        else if(step===1)setAction(travel(action.x,68,'patrol',{arrivalSpeech:t('relay.pet.say.patrol'),arrivalMs:INTERACT_SPEECH_MS}));
+        else if(step===2)setAction(travel(action.x,56,'call',{arrivalRow:3,arrivalSpeech:t('relay.pet.idle'),arrivalMs:duration(3)}));
+        else setAction(travel(action.x,31));
+        return;
       }
       const index=frameAt(action.row,elapsed);
       if(action.ms?now-last>=24:index!==previousFrame){
         setTick(now);previousFrame=index;last=now;
       }
-      if(moving||action.until)token=requestAnimationFrame(frame);
+      if(moving||action.until||action.ms)token=requestAnimationFrame(frame);
     };
     token=requestAnimationFrame(frame);
     return ()=>cancelAnimationFrame(token);
-  },[action,mode,moving,paused]);
+  },[action,mode,moving,paused,focus,t]);
   const x=position(action,tick);
   const elapsed=Math.max(0,tick-action.start);
   const phase=action.ms?Math.min(.999,elapsed/action.ms)*duration(action.row)*Math.max(1,Math.round(Math.abs(action.goal-action.x)/42)):elapsed;
@@ -211,7 +469,7 @@ function useActor(mode, moving, paused, greet) {
     if(e.pointerId!==drag.current?.id)return;
     if(drag.current.moved){
       lastDrag.current=performance.now();
-      setAction(standing(6,drag.current.x,'come',1300));
+      setAction(standing(6,drag.current.x,'come',DRAG_SPEECH_MS));
     }else setAction(a=>({...a}));
     drag.current=null;
   }
@@ -233,44 +491,93 @@ function useActor(mode, moving, paused, greet) {
     onPointerUp:drop,onPointerCancel:drop,onLostPointerCapture:drop,
     onClick(e){
       if(e.detail&&performance.now()-lastDrag.current<320)return;
-      setAction(action.row===9?standing(3,x,'come',920):standing(10,x,'happy',duration(10)));
+      if(action.row===9){setAction(standing(3,x,'come',920,null,'spark'));return;}
+      const step=trickStep.current++%4;
+      if(step===0)setAction(standing(10,x,'happy',duration(10),null,'heart'));
+      else if(step===1)setAction(standing(4,x,null,INTERACT_SPEECH_MS,t('relay.pet.say.trickJump'),'spark'));
+      else if(step===2)setAction(standing(3,x,'greet',duration(3),null,'note'));
+      else setAction(standing(8,x,null,INTERACT_SPEECH_MS,focus?formatFocusSpeech(focus,t):t('relay.pet.say.patrol'),'lens'));
     },
     onKeyDown(e){
       if(['ArrowLeft','ArrowRight'].includes(e.key)){
         e.preventDefault();
-        if(!e.repeat)setAction(travel(x,x+(e.key==='ArrowRight'?20:-20),'call'));
+        if(!e.repeat)setAction(moveTo(x,x+(e.key==='ArrowRight'?20:-20),'call'));
+      } else if(e.key==='ArrowUp'){
+        e.preventDefault();
+        if(!e.repeat)setAction(standing(4,x,null,INTERACT_SPEECH_MS,t('relay.pet.say.trickJump'),'spark'));
       }
     }
   };
-  return {x,action,index,handlers,setAction};
+  return {x,action,index,handlers,setAction,moveTo};
 }
 
-function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet}) {
-  const {x,index,action,handlers,setAction}=useActor(mode,moving,paused,greet);
-  const line=attention||t('relay.pet.'+(action.line||(mode==='busy'?'working':mode==='done'?'done':'idle')),{name});
+function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet,canvas,latestLog,stats,pageName,selectionLabel,logCount,onOpen}) {
+  const focus=canvas?.focus||null;
+  const {x,index,action,handlers,setAction,moveTo}=useActor({mode,moving,paused,greet,latestLog,focus,pageName,t});
+  const [snacks,setSnacks]=useState(0);
+  const fx=action.fx||(action.row===10?'heart':action.row===4?'spark':null);
+  const defaultKey=action.line||(mode==='busy'?'working':mode==='done'?'done':'idle');
+  const line=attention||action.speech||t('relay.pet.'+defaultKey,{name});
   const anchor=clamp(x,30,70);
   const player=action.playUntil;
+  const hasError=stats.errors>0||mode==='error';
+  function inspectEasel() {
+    if(Math.abs(x-29)<6&&action.row===8){onOpen('folder');return;}
+    const text=formatFocusSpeech(focus,t);
+    setAction(moveTo(x,29,'inspect',{arrivalSpeech:text,arrivalFx:'lens',arrivalMs:INTERACT_SPEECH_MS,speech:text,fx:'lens'}));
+  }
+  function feedTreat() {
+    const next=snacks+1;
+    setSnacks(next);
+    const key=next%2?'snack1':'snack2';
+    const text=t('relay.pet.say.'+key);
+    setAction(moveTo(x,24,'treat',{arrivalSpeech:text,arrivalFx:next%2?'heart':'note',arrivalMs:INTERACT_SPEECH_MS,speech:text,fx:'heart'}));
+  }
+  function visitTrophy() {
+    const text=stats.completed>0?t('relay.pet.say.trophyCount',{completed:stats.completed}):t('relay.pet.say.trophyZero');
+    setAction(moveTo(x,56,'celebrate',{arrivalSpeech:text,arrivalFx:'spark',arrivalMs:INTERACT_SPEECH_MS,speech:text,fx:'spark'}));
+  }
+  function briefStatus() {
+    const text=t('relay.pet.say.briefing',{page:pageName,selection:selectionLabel,completed:stats.completed});
+    setAction(standing(8,x,null,INTERACT_SPEECH_MS,text,'bulb'));
+  }
   return <>
+    <button type="button" className="pet-artifact pet-easel" aria-label={t('relay.pet.easel')}
+      data-active={Boolean(focus)||undefined} onClick={inspectEasel}>
+      <EaselSprite color={focus?.fill} kind={focus?.type}/>
+    </button>
+    <button type="button" className="pet-artifact pet-trophy" aria-label={t('relay.pet.trophy')}
+      data-completed={stats.completed} onClick={visitTrophy}>
+      <TrophySprite completed={stats.completed}/>
+    </button>
+    <button type="button" className="pet-artifact pet-snack" aria-label={t('relay.pet.snack')}
+      onClick={feedTreat}>
+      <SnackSprite fed={snacks}/>
+    </button>
+    <button type="button" className="pet-artifact pet-logbook" aria-label={t('relay.pet.logs')}
+      data-active={logCount>0||undefined} onClick={()=>onOpen('logs')}>
+      <LogbookSprite active={logCount>0} hasError={hasError}/>
+      {logCount>0&&<span className="pet-badge">{logCount}</span>}
+    </button>
     <button type="button" className="pet-zone pet-ball" aria-label={t('relay.pet.ball')}
-      onClick={()=>setAction(travel(x,x<50?78:22,'ball',performance.now()+5700))}/>
+      onClick={()=>setAction(moveTo(x,x<50?78:22,'ball',{playUntil:performance.now()+PLAY_DURATION_MS}))}/>
     <button type="button" className="pet-zone pet-bed" aria-label={t('relay.pet.bed')}
-      onClick={()=>setAction(action.row===9?standing(3,x,'come',900):travel(x,80,'sleep'))}/>
+      onClick={()=>setAction(action.row===9?standing(3,x,'come',900):moveTo(x,80,'sleep'))}/>
     <button type="button" className="pet-floor" aria-label={t('relay.pet.call')} onClick={e=>{
       const b=e.currentTarget.parentElement.getBoundingClientRect();
-      setAction(travel(x,e.detail?(e.clientX-b.left)*100/b.width:49,'call'));
+      setAction(moveTo(x,e.detail?(e.clientX-b.left)*100/b.width:49,'call'));
     }}/>
     <button type="button" className="pet-actor" {...handlers}
       style={{left:x+'%',bottom:action.row===9?'8%':'14%'}}
-      aria-label={name+' · '+t('relay.pet.pet')} aria-keyshortcuts="ArrowLeft ArrowRight"
+      aria-label={name+' · '+t('relay.pet.pet')} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp"
       data-pose={action.row} data-frame={index} data-mirror={action.left||undefined}>
       <Portrait pet={pet} row={action.row} index={index} skin={skin} />
-      {action.row===10&&<img className="pet-fx" alt="" src={art.heart}/>}
-      {action.row===4&&<img className="pet-fx" alt="" src={art.spark}/>}
+      <PixelFx kind={fx} art={art}/>
     </button>
     {player>0&&<img className="pet-toy" alt="" src={art.yarn}
       style={{left:(action.ms?x+(action.goal>action.x?11:-11):action.left?13:87)+'%'}}/>}
     {(speech||attention)&&<button type="button" className="pet-bubble" aria-live="polite"
-      onClick={()=>setAction(standing(8,x,'come',duration(8)))}
+      aria-label={t('relay.pet.brief')} onClick={briefStatus}
       style={{left:anchor+'%',bottom:action.row===9?'46%':action.row===4?'68%':action.row===1||action.row===2?'59%':'65%'}}>
       {line}
     </button>}
@@ -341,12 +648,23 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
   const prefs=shelf?.prefs;
   const skin=shelf?.skin;
   const active=prefs?.active;
+  const showHud=prefs?.hud!==false;
+  const canvas=state.canvas||null;
+  const focus=canvas?.focus||null;
+  const relayLog=Array.isArray(state.relayLog)?state.relayLog:[];
+  const relayStats=state.relayStats||{completed:0,reads:0,edits:0,errors:0};
+  const latestLog=relayLog.length?relayLog[relayLog.length-1]:null;
+  const pageName=state.page?.name||t('relay.unknown');
   const first=useMemo(()=>shelf?.extra?[...catalog.first,{id:guest,...shelf.extra}]:catalog.first,[catalog,shelf?.extra]);
   const current=[...first,...catalog.second].find(p=>p.id===active);
   const scene=skin?.background||(prefs?.scene==='custom'?shelf.background?.background:backgrounds[prefs?.scene])||backgrounds.room;
   const close=()=>open('');
   close.label=words('close');
   const choose=id=>{update({active:id});greet(n=>n+1);close();};
+  const hudFocus=focus
+    ? (focus.name||focus.type)+(state.selectionTotal>1?' (+'+(state.selectionTotal-1)+')':'')+(focus.width!==null&&focus.height!==null?' · '+focus.width+'×'+focus.height:'')
+    : state.selectionTotal>0 ? t('relay.pet.hudLayers',{count:state.selectionTotal}) : words('hudEmpty');
+  const hudText=pageName+' · '+hudFocus;
   function commit(item){
     const {key,data}=item;
     if(key==='extra'){
@@ -393,32 +711,91 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
       </button>)}</div>;
   }
   const options=page==='pets'||page==='backgrounds';
+  const popupTitle=page==='logs'?words('logs'):words(page);
   return <main className="pet-home" lang={locale} aria-label={t('relay.title')}
     data-still={reduced||!prefs?.motion} data-default={active}>
     <div className="pet-world" style={{backgroundImage:'url('+scene+')'}}>
-      <button type="button" className="pet-sign" data-mode={mode} onClick={()=>open('laptop')}>
-        <span role="status">{status}</span>
-      </button>
-      <div className="pet-tools">
-        {['pets','settings'].map(k=><button type="button" key={k} aria-label={words(k)} disabled={!prefs}
-          onClick={()=>open(k)}><img alt="" src={art[k]}/></button>)}
+      <div className="pet-topbar">
+        <button type="button" className="pet-sign" data-mode={mode} onClick={()=>open('laptop')}>
+          <span role="status">{status}</span>
+        </button>
+        <div className="pet-hud" data-collapsed={!showHud||undefined}>
+          {showHud&&<button type="button" className="pet-hud-chip" onClick={()=>open('folder')} title={hudText}>
+            {focus?.fill&&<span className="pet-swatch" style={{backgroundColor:focus.fill}} aria-hidden="true"/>}
+            <span className="pet-hud-text">{hudText}</span>
+          </button>}
+          <button type="button" className="pet-hud-toggle" aria-expanded={showHud}
+            aria-label={words(showHud?'hudHide':'hudShow')} disabled={!prefs}
+            onClick={()=>prefs&&update({hud:!showHud})}>
+            {showHud?'‹':'›'}
+          </button>
+        </div>
+        <div className="pet-tools">
+          {['pets','settings'].map(k=><button type="button" key={k} aria-label={words(k)} disabled={!prefs}
+            onClick={()=>open(k)}><img alt="" src={art[k]}/></button>)}
+        </div>
       </div>
-      {['laptop','folder'].map(k=><button key={k} type="button" className={'pet-zone pet-'+k} aria-label={words(k)}
-        onClick={()=>open(k)}/>)}
+      <button type="button" className="pet-zone pet-laptop" data-busy={mode==='busy'||undefined}
+        aria-label={words('laptop')} onClick={()=>open('laptop')}/>
+      <button type="button" className="pet-zone pet-folder"
+        aria-label={words('folder')} onClick={()=>open('folder')}/>
       {current?<Actor key={active+'-'+greetings} greet={greetings>0} pet={current} name={prefs.names[active]} t={t} art={art} skin={skin}
         paused={Boolean(page)} mode={mode} moving={prefs.motion&&!reduced} speech={prefs.speech}
-        attention={attention||(unavailable?headline:'')} />:<span className="pet-bubble pet-loading">{headline}</span>}
+        attention={attention||(unavailable?headline:'')} canvas={canvas} latestLog={latestLog} stats={relayStats}
+        pageName={pageName} selectionLabel={selection} logCount={relayLog.length} onOpen={open} />
+        :<span className="pet-bubble pet-loading">{headline}</span>}
       {unsaved&&<span role="alert" className="pet-unsaved">{words('unsaved')}</span>}
     </div>
-    {page&&<Popup key={page} art={art} title={words(page)} close={close}>
+    {page&&<Popup key={page} art={art} title={popupTitle} close={close}>
       {page==='laptop'&&children}
       {page==='folder'&&<>
         <dl className="pet-context">
           <dt>{t('relay.file')}</dt><dd>{state.file?.name||t('relay.unknown')}</dd>
-          <dt>{t('relay.page')}</dt><dd>{state.page?.name||t('relay.unknown')}</dd>
+          <dt>{t('relay.page')}</dt><dd>{pageName}</dd>
           <dt>{t('relay.selection.title')}</dt><dd>{selection}</dd>
         </dl>
-        <button type="button" onClick={()=>open('laptop')}>{words('diagnostics')}</button>
+        {canvas&&(canvas.pageCount!==null||canvas.layerCount!==null||canvas.zoom!==null)&&<div className="pet-doc-badges">
+          {(canvas.pageCount!==null||canvas.layerCount!==null)&&<span>{t('relay.pet.inspector.docSummary',{pages:canvas.pageCount??0,layers:canvas.layerCount??0})}</span>}
+          {canvas.zoom!==null&&<span>{t('relay.pet.inspector.zoom',{zoom:canvas.zoom})}</span>}
+        </div>}
+        {focus&&<section className="pet-inspector-card" aria-label={words('inspector.focus')}>
+          <div className="pet-inspector-head">
+            <strong>{focus.name||focus.type}</strong>
+            <span className="pet-pill">{focus.type}</span>
+          </div>
+          <dl className="pet-inspector-grid">
+            {focus.width!==null&&focus.height!==null&&<><dt>{words('inspector.size')}</dt><dd>{focus.width} × {focus.height}</dd></>}
+            {focus.x!==null&&focus.y!==null&&<><dt>{words('inspector.position')}</dt><dd>{focus.x}, {focus.y}</dd></>}
+            {focus.fill&&<><dt>{words('inspector.fill')}</dt><dd><span className="pet-swatch" style={{backgroundColor:focus.fill}} aria-hidden="true"/>{focus.fill}</dd></>}
+            {focus.stroke&&<><dt>{words('inspector.stroke')}</dt><dd><span className="pet-swatch" style={{backgroundColor:focus.stroke}} aria-hidden="true"/>{focus.stroke}</dd></>}
+            {focus.opacity!==null&&focus.opacity<100&&<><dt>{words('inspector.opacity')}</dt><dd>{focus.opacity}%</dd></>}
+            {focus.cornerRadius!==null&&focus.cornerRadius>0&&<><dt>{words('inspector.radius')}</dt><dd>{focus.cornerRadius}</dd></>}
+            {focus.layoutMode&&<><dt>{words('inspector.layout')}</dt><dd>{focus.layoutMode}{focus.childCount!==null?' · '+t('relay.pet.inspector.children',{count:focus.childCount}):''}</dd></>}
+            {focus.fontFamily&&<><dt>{words('inspector.font')}</dt><dd>{[focus.fontFamily,focus.fontStyle,focus.fontSize].filter(Boolean).join(' · ')}</dd></>}
+          </dl>
+        </section>}
+        {state.selection.length>1&&<ul className="pet-layer-list">
+          {state.selection.slice(0,6).map(item=><li key={item.id}><span>{item.name||item.type}</span><small>{item.type}</small></li>)}
+        </ul>}
+        <div className="pet-actions">
+          <button type="button" onClick={()=>open('logs')}>{words('logs')}</button>
+          <button type="button" onClick={()=>open('laptop')}>{words('diagnostics')}</button>
+        </div>
+      </>}
+      {page==='logs'&&<>
+        <p className="pet-log-stats">{t('relay.pet.logStats',relayStats)}</p>
+        {relayLog.length===0?<p className="pet-note">{words('logEmpty')}</p>:
+          <ul className="pet-log-list">
+            {relayLog.slice().reverse().map(item=><li key={item.seq} className="pet-log-row" data-phase={item.phase}>
+              <span className="pet-log-phase">{t('relay.pet.logPhase.'+item.phase)}</span>
+              <span className="pet-log-msg">{formatLogRow(item,t,pageName)}</span>
+              <time dateTime={item.at}>{Number.isFinite(Date.parse(item.at))?new Date(item.at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'}):''}</time>
+            </li>)}
+          </ul>}
+        <div className="pet-actions">
+          <button type="button" onClick={()=>open('folder')}>{words('folder')}</button>
+          <button type="button" onClick={()=>open('laptop')}>{words('diagnostics')}</button>
+        </div>
       </>}
       {page==='rename'&&<Rename name={prefs.names[active]} names={Object.values(prefs.names)}
         pet={current} words={words} save={name=>{update({names:{...prefs.names,[active]:name}});greet(n=>n+1);close();}}/>}
@@ -426,7 +803,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
         <button className="pet-scenery" type="button" onClick={()=>open('backgrounds')}>
           <img src={scene} alt=""/>{words('backgrounds')}<span>›</span>
         </button>
-        {['motion','speech'].map(k=><button className="pet-toggle" key={k} type="button" role="switch"
+        {['motion','speech','hud'].map(k=><button className="pet-toggle" key={k} type="button" role="switch"
           aria-checked={prefs[k]&&!(k==='motion'&&reduced)} disabled={k==='motion'&&reduced}
           onClick={()=>update({[k]:!prefs[k]})}>{words(k)}<span/></button>)}
         <LanguageSelect id="relay-locale" value={state.localePreference??'auto'} onChange={channel.selectLocale} automatic/>

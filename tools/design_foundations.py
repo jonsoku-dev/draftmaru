@@ -16,7 +16,8 @@ from pathlib import Path
 
 KINDS = {'color', 'typography', 'spacing', 'radius'}
 FIELDS = {'color': {'fills', 'strokes'}, 'typography': {'fontSize', 'fontFamily'},
-          'spacing': {'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing'},
+          'spacing': {'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing',
+                      'counterAxisSpacing', 'gridRowGap', 'gridColumnGap'},
           'radius': {'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'}}
 
 
@@ -309,8 +310,12 @@ def validate_foundations(native, contract=None, *, stage='native'):
                     value = node.get(field)
                     if field == 'fontFamily':
                         uses = [0] if node.get('type') == 'TEXT' and (node.get('boundVariables', {}).get(field) or node.get('fontFamilyBinding') or any((role.get('native') or {}).get('type') == 'STRING' for role in roles)) else []
+                    elif field in ('gridRowGap', 'gridColumnGap'):
+                        uses = [0] if isinstance(value, (int, float)) and value > 0 and node.get('layoutMode') == 'GRID' else []
+                    elif field == 'counterAxisSpacing':
+                        uses = [0] if isinstance(value, (int, float)) and value > 0 and node.get('layoutWrap') == 'WRAP' else []
                     else:
-                        uses = [0] if isinstance(value, (int, float)) and value > 0 and (kind != 'spacing' or node.get('layoutMode') in ('VERTICAL', 'HORIZONTAL')) else []
+                        uses = [0] if isinstance(value, (int, float)) and value > 0 and (kind != 'spacing' or node.get('layoutMode') in ('VERTICAL', 'HORIZONTAL', 'GRID')) else []
                 for index in uses:
                     ids = bound_ids(node, field, index)
                     if not ids or any(not identifier or not resolve(identifier) or variables.get(identifier, {}).get('resolvedType') != ('COLOR' if kind == 'color' else 'STRING' if field == 'fontFamily' else 'FLOAT') for identifier in ids):

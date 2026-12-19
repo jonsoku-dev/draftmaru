@@ -975,3 +975,40 @@ test('an account change during native-started cannot dispatch the prepared edit'
   assert.equal(acknowledged,true);
   assert.equal(h.probe.commands.includes('apply'),false);
 });
+
+test('relay viewer exposes bounded canvas metadata and log entries without leaking node text', async () => {
+  const broken = {id:'0:9', type:'FRAME'};
+  Object.defineProperty(broken, 'name', {get(){throw Error('stale node');}});
+  const focusNode = {
+    id:'2:4', name:'Primary CTA', type:'INSTANCE', width:184, height:44, x:16, y:96,
+    fills:[{type:'SOLID', visible:true, color:{r:0.5569, g:0.2431, b:0.1569}}],
+    strokes:[], opacity:0.9, layoutMode:'HORIZONTAL', children:[{id:'2:5'}],
+    fontName:{family:'Inter', style:'SemiBold'}, fontSize:14, cornerRadius:8,
+    characters:'SECRET LAYER TEXT',
+  };
+  const h = harness(false, {
+    relayViewer:true,
+    fileName:'Design file',
+    page:{id:'1:1', name:'Booking', type:'PAGE', children:[broken, focusNode], selection:[broken, focusNode]},
+  });
+  h.figma.root.children = [{id:'1:1'}, {id:'1:2'}];
+  h.figma.viewport.zoom = 1.5;
+  await h.send({type:'workspace-home-ready', locale:'ko', requestId:'req-canvas'});
+  vm.runInContext(`workspaceRelayPushLog({phase:'start', category:'inspect', operation:'selection-info', target:'Primary CTA', count:2});
+    workspaceRelayPushLog({phase:'done', category:'inspect', operation:'selection-info', target:'Primary CTA', count:2});
+    workspaceRelayPushLog({phase:'retry', category:'relay', operation:'server-unreachable', code:'server-unreachable'});
+    workspaceRelayPushLog({phase:'retry', category:'relay', operation:'server-unreachable', code:'server-unreachable'});
+    workspaceRelayViewerState();`, h.context);
+  const state = h.probe.messages.filter(m => m.type === 'workspace-relay-viewer-state').at(-1);
+  assert.equal(JSON.stringify(state).includes('SECRET LAYER TEXT'), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.canvas)), {
+    pageCount:2, layerCount:2, zoom:150,
+    focus:{
+      id:'2:4', name:'Primary CTA', type:'INSTANCE', width:184, height:44, x:16, y:96,
+      fill:'#8E3E28', stroke:null, opacity:90, layoutMode:'HORIZONTAL', childCount:1,
+      fontFamily:'Inter', fontStyle:'SemiBold', fontSize:14, cornerRadius:8,
+    },
+  });
+  assert.equal(state.relayLog.length, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.relayStats)), {completed:1, reads:1, edits:0, errors:0});
+});

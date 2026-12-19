@@ -4,6 +4,7 @@
 No hooks, GUI automation, shell evaluation, default choice or automatic approval.
 Known managed transcript records are recognized locally, not cryptographic identity proof.
 """
+import copy
 import hashlib
 from datetime import datetime
 from html.parser import HTMLParser
@@ -1559,12 +1560,38 @@ def normalize_layer_containers(fixture):
         if kind == 'auto-layout':
             layout = item.get('layout')
             padding = layout.get('padding') if isinstance(layout, dict) else None
-            if (not isinstance(layout, dict) or layout.get('direction') not in {'VERTICAL', 'HORIZONTAL'} or
+            direction = layout.get('direction') if isinstance(layout, dict) else None
+            if (not isinstance(layout, dict) or direction not in {'VERTICAL', 'HORIZONTAL', 'GRID'} or
                     not isinstance(padding, list) or len(padding) != 4 or
                     not all(finite(value) and value >= 0 for value in padding) or
-                    layout.get('width') not in {'fixed', 'hug', 'fill'} or layout.get('height') not in {'fixed', 'hug', 'fill'} or
-                    not finite(layout.get('gap')) or layout['gap'] < 0):
+                    layout.get('width') not in {'fixed', 'hug', 'fill'} or layout.get('height') not in {'fixed', 'hug', 'fill'}):
                 raise ValueError(f'auto-layout declaration required: {key}')
+            gap = layout.get('gap', 0 if direction == 'GRID' else None)
+            if not finite(gap) or gap < 0:
+                raise ValueError(f'auto-layout declaration required: {key}')
+            if direction == 'GRID':
+                cols = layout.get('columns')
+                if type(cols) is not int or cols < 1:
+                    raise ValueError(f'auto-layout grid columns required: {key}')
+                if 'rows' in layout and (type(layout['rows']) is not int or layout['rows'] < 1):
+                    raise ValueError(f'auto-layout grid rows must be positive int: {key}')
+                for gap_key in ('column_gap', 'row_gap'):
+                    if gap_key in layout and (not finite(layout[gap_key]) or layout[gap_key] < 0):
+                        raise ValueError(f'auto-layout declaration required: {key}')
+            if 'wrap' in layout:
+                if not isinstance(layout['wrap'], bool):
+                    raise ValueError(f'auto-layout wrap must be boolean: {key}')
+                if layout['wrap'] and direction != 'HORIZONTAL':
+                    raise ValueError(f'auto-layout wrap requires HORIZONTAL direction: {key}')
+            if 'counter_gap' in layout and (not finite(layout['counter_gap']) or layout['counter_gap'] < 0):
+                raise ValueError(f'auto-layout counter_gap must be finite >= 0: {key}')
+            for bound_key in ('min_width', 'max_width', 'min_height', 'max_height'):
+                if bound_key in layout and (not finite(layout[bound_key]) or layout[bound_key] < 0):
+                    raise ValueError(f'auto-layout {bound_key} must be finite >= 0: {key}')
+            if 'min_width' in layout and 'max_width' in layout and layout['min_width'] > layout['max_width']:
+                raise ValueError(f'auto-layout min_width exceeds max_width: {key}')
+            if 'min_height' in layout and 'max_height' in layout and layout['min_height'] > layout['max_height']:
+                raise ValueError(f'auto-layout min_height exceeds max_height: {key}')
         children = item.get('children')
         if not isinstance(children, list) or not children or not all(isinstance(child, str) and child for child in children) or len(children) != len(set(children)):
             raise ValueError(f'container children required: {key}')
@@ -1633,12 +1660,44 @@ def normalize_layer_containers(fixture):
                 right, bottom = x + width, y + height
             elif item['kind'] == 'auto-layout':
                 layout = item['layout']
-                vertical = layout['direction'] == 'VERTICAL'
-                cursor = y if vertical else x
-                for box in children:
-                    if abs(box[1 if vertical else 0] - cursor) > .5 or abs(box[0 if vertical else 1] - (x if vertical else y)) > .5:
-                        raise ValueError(f'declared flow contradicts pinned geometry: {key}')
-                    cursor += box[3 if vertical else 2] + layout['gap']
+                direction = layout['direction']
+                if direction == 'GRID':
+                    cols = layout['columns']
+                    col_gap = layout.get('column_gap', layout.get('gap', 0))
+                    row_gap = layout.get('row_gap', layout.get('gap', 0))
+                    num_rows = (len(children) + cols - 1) // cols
+                    col_widths = [max(children[r * cols + c][2] for r in range(num_rows) if r * cols + c < len(children)) for c in range(cols)]
+                    row_heights = [max(children[r * cols + c][3] for c in range(cols) if r * cols + c < len(children)) for r in range(num_rows)]
+                    col_x = [x]
+                    for c in range(1, cols):
+                        col_x.append(col_x[c - 1] + col_widths[c - 1] + col_gap)
+                    row_y = [y]
+                    for r in range(1, num_rows):
+                        row_y.append(row_y[r - 1] + row_heights[r - 1] + row_gap)
+                    for idx, box in enumerate(children):
+                        r, c = divmod(idx, cols)
+                        if abs(box[0] - col_x[c]) > .5 or abs(box[1] - row_y[r]) > .5:
+                            raise ValueError(f'declared flow contradicts pinned geometry: {key}')
+                elif layout.get('wrap'):
+                    row_y, row_x, row_max_h = y, x, 0
+                    counter_gap = layout.get('counter_gap', layout['gap'])
+                    for box in children:
+                        if abs(box[1] - row_y) <= .5 and abs(box[0] - row_x) <= .5:
+                            row_x += box[2] + layout['gap']
+                            row_max_h = max(row_max_h, box[3])
+                        elif row_max_h > 0 and abs(box[0] - x) <= .5 and abs(box[1] - (row_y + row_max_h + counter_gap)) <= .5:
+                            row_y = box[1]
+                            row_x = x + box[2] + layout['gap']
+                            row_max_h = box[3]
+                        else:
+                            raise ValueError(f'declared flow contradicts pinned geometry: {key}')
+                else:
+                    vertical = direction == 'VERTICAL'
+                    cursor = y if vertical else x
+                    for box in children:
+                        if abs(box[1 if vertical else 0] - cursor) > .5 or abs(box[0 if vertical else 1] - (x if vertical else y)) > .5:
+                            raise ValueError(f'declared flow contradicts pinned geometry: {key}')
+                        cursor += box[3 if vertical else 2] + layout['gap']
                 top, right_pad, bottom_pad, left = layout['padding']
                 x -= left
                 y -= top
@@ -1651,4 +1710,275 @@ def normalize_layer_containers(fixture):
             bounds(item['key'])
     result = json.loads(json.dumps(fixture))
     result['containers'] = [json.loads(json.dumps(by_key[item['key']])) for item in ordered]
+    return result
+
+
+def _finite_number(value):
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+
+
+DESKTOP_GRID_MIN_WIDTH = 1024
+TABLET_GRID_MIN_WIDTH = 640
+
+
+def default_layout_grids(width):
+    """Return canonical responsive column + 8px spatial grids for a screen width."""
+    if not _finite_number(width) or width <= 0:
+        return []
+    if width >= DESKTOP_GRID_MIN_WIDTH:
+        return [
+            {'pattern': 'COLUMNS', 'alignment': 'STRETCH', 'count': 12, 'gutterSize': 24, 'offset': 64, 'visible': True},
+            {'pattern': 'GRID', 'sectionSize': 8, 'visible': False},
+        ]
+    if width >= TABLET_GRID_MIN_WIDTH:
+        return [
+            {'pattern': 'COLUMNS', 'alignment': 'STRETCH', 'count': 8, 'gutterSize': 20, 'offset': 32, 'visible': True},
+            {'pattern': 'GRID', 'sectionSize': 8, 'visible': False},
+        ]
+    return [
+        {'pattern': 'COLUMNS', 'alignment': 'STRETCH', 'count': 4, 'gutterSize': 16, 'offset': 16, 'visible': True},
+        {'pattern': 'GRID', 'sectionSize': 8, 'visible': False},
+    ]
+
+
+def normalize_layout_grids(raw_grids, width=None):
+    """Normalize and validate screen layout_grids definitions."""
+    if raw_grids is None:
+        return default_layout_grids(width)
+    if not isinstance(raw_grids, list):
+        raise ValueError('layout_grids must be a list')
+    normalized = []
+    for entry in raw_grids:
+        if not isinstance(entry, dict):
+            raise ValueError('layout_grids entry must be an object')
+        pattern = entry.get('pattern')
+        if pattern is None:
+            pattern = 'GRID' if ('sectionSize' in entry or 'size' in entry) and 'count' not in entry and 'columns' not in entry else 'COLUMNS'
+        if not isinstance(pattern, str):
+            raise ValueError('layout_grids pattern must be string')
+        pattern = pattern.upper()
+        if pattern not in {'COLUMNS', 'ROWS', 'GRID'}:
+            raise ValueError(f'Unsupported layout_grids pattern: {pattern}')
+        visible = entry.get('visible', pattern != 'GRID')
+        if not isinstance(visible, bool):
+            raise ValueError('layout_grids visible must be boolean')
+        row = {'pattern': pattern, 'visible': visible}
+        if 'color' in entry:
+            color = entry['color']
+            if not isinstance(color, dict) or any(not _finite_number(color.get(ch)) or color[ch] < 0 or color[ch] > 1 for ch in ('r', 'g', 'b', 'a')):
+                raise ValueError('layout_grids color must contain normalized r/g/b/a floats in [0, 1]')
+            row['color'] = {ch: float(color[ch]) for ch in ('r', 'g', 'b', 'a')}
+        if pattern == 'GRID':
+            section_size = entry.get('sectionSize', entry.get('size', 8))
+            if not _finite_number(section_size) or section_size <= 0:
+                raise ValueError('layout_grids GRID sectionSize must be finite > 0')
+            row['sectionSize'] = section_size
+        else:
+            count = entry.get('count', entry.get('columns'))
+            if type(count) is not int or count < 1:
+                raise ValueError(f'layout_grids {pattern} requires positive integer count')
+            alignment = entry.get('alignment', 'STRETCH')
+            if not isinstance(alignment, str) or alignment.upper() not in {'MIN', 'MAX', 'CENTER', 'STRETCH'}:
+                raise ValueError(f'Unsupported layout_grids alignment: {alignment}')
+            alignment = alignment.upper()
+            gutter = entry.get('gutterSize', entry.get('gutter', 16))
+            offset = entry.get('offset', entry.get('margin', 0))
+            if not _finite_number(gutter) or gutter < 0 or not _finite_number(offset) or offset < 0:
+                raise ValueError(f'layout_grids {pattern} gutterSize and offset must be finite >= 0')
+            row.update({'alignment': alignment, 'count': count, 'gutterSize': gutter, 'offset': offset})
+            if alignment != 'STRETCH':
+                section_size = entry.get('sectionSize', entry.get('size'))
+                if not _finite_number(section_size) or section_size <= 0:
+                    raise ValueError(f'layout_grids {pattern} alignment {alignment} requires positive sectionSize')
+                row['sectionSize'] = section_size
+        normalized.append(row)
+    return normalized
+
+
+def solve_container_geometry(fixture):
+    """Auto-solve child (x, y) coordinates for containers declaring origin or auto_solve."""
+    result = copy.deepcopy(fixture)
+    containers = result.get('containers') if isinstance(result, dict) else None
+    if not isinstance(containers, list) or not containers:
+        return result
+    if not any(isinstance(c, dict) and ('origin' in c or (isinstance(c.get('layout'), dict) and c['layout'].get('auto_solve'))) for c in containers):
+        return result
+
+    layers = result.get('layers') or []
+    by_layer = {row['id']: row for row in layers if isinstance(row, dict) and isinstance(row.get('id'), str)}
+    by_container = {c['key']: c for c in containers if isinstance(c, dict) and isinstance(c.get('key'), str)}
+
+    order, visited, visiting = [], set(), set()
+
+    def visit(key):
+        if key in visited:
+            return
+        if key in visiting or key not in by_container:
+            return
+        visiting.add(key)
+        for child_id in by_container[key].get('children') or ():
+            if child_id in by_container:
+                visit(child_id)
+        visiting.remove(key)
+        visited.add(key)
+        order.append(by_container[key])
+
+    for container in containers:
+        if isinstance(container, dict) and isinstance(container.get('key'), str):
+            visit(container['key'])
+
+    def item_box(item_id):
+        if item_id in by_layer:
+            row = by_layer[item_id]
+            if all(_finite_number(row.get(k)) for k in ('x', 'y', 'w', 'h')):
+                return [row['x'], row['y'], row['w'], row['h']]
+            return None
+        container = by_container.get(item_id)
+        if not container:
+            return None
+        child_boxes = [item_box(cid) for cid in container.get('children') or ()]
+        child_boxes = [box for box in child_boxes if box is not None]
+        if not child_boxes:
+            box = container.get('box')
+            if isinstance(box, list) and len(box) == 4 and all(_finite_number(v) for v in box):
+                return list(box)
+            return None
+        x0 = min(b[0] for b in child_boxes)
+        y0 = min(b[1] for b in child_boxes)
+        x1 = max(b[0] + b[2] for b in child_boxes)
+        y1 = max(b[1] + b[3] for b in child_boxes)
+        if container.get('kind') == 'auto-layout' and isinstance(container.get('layout'), dict):
+            pad = container['layout'].get('padding')
+            if isinstance(pad, list) and len(pad) == 4 and all(_finite_number(v) for v in pad):
+                x0 -= pad[3]
+                y0 -= pad[0]
+                x1 += pad[1]
+                y1 += pad[2]
+        elif container.get('kind') == 'frame' and isinstance(container.get('box'), list) and len(container['box']) == 4 and all(_finite_number(v) for v in container['box']):
+            return list(container['box'])
+        return [x0, y0, x1 - x0, y1 - y0]
+
+    def translate_subtree(item_id, dx, dy):
+        if dx == 0 and dy == 0:
+            return
+        if item_id in by_layer:
+            row = by_layer[item_id]
+            if _finite_number(row.get('x')) and _finite_number(row.get('y')):
+                row['x'] += dx
+                row['y'] += dy
+            return
+        container = by_container.get(item_id)
+        if not container:
+            return
+        if isinstance(container.get('origin'), list) and len(container['origin']) == 2 and all(_finite_number(v) for v in container['origin']):
+            container['origin'] = [container['origin'][0] + dx, container['origin'][1] + dy]
+        if isinstance(container.get('box'), list) and len(container['box']) == 4 and all(_finite_number(v) for v in container['box']):
+            container['box'] = [container['box'][0] + dx, container['box'][1] + dy, container['box'][2], container['box'][3]]
+        for child_id in container.get('children') or ():
+            translate_subtree(child_id, dx, dy)
+
+    def place_child(child_id, new_x, new_y):
+        if child_id in by_layer:
+            by_layer[child_id]['x'] = new_x
+            by_layer[child_id]['y'] = new_y
+            return
+        box = item_box(child_id)
+        if box is not None:
+            translate_subtree(child_id, new_x - box[0], new_y - box[1])
+
+    for container in order:
+        key = container.get('key', '')
+        layout = container.get('layout') if isinstance(container.get('layout'), dict) else None
+        has_origin = 'origin' in container
+        has_auto = bool(layout and layout.get('auto_solve'))
+        if not has_origin and not has_auto:
+            continue
+        if has_origin:
+            origin = container['origin']
+            if not isinstance(origin, list) or len(origin) != 2 or not all(_finite_number(v) for v in origin):
+                raise ValueError(f'valid origin [x, y] required: {key}')
+            ox, oy = origin[0], origin[1]
+        elif isinstance(container.get('box'), list) and len(container['box']) == 4 and all(_finite_number(v) for v in container['box']):
+            ox, oy = container['box'][0], container['box'][1]
+        else:
+            existing = item_box(key)
+            ox, oy = (existing[0], existing[1]) if existing else (0, 0)
+
+        children_ids = list(container.get('children') or ())
+        sized = []
+        missing_child = False
+        for cid in children_ids:
+            box = item_box(cid)
+            if box is None:
+                missing_child = True
+                break
+            sized.append((cid, box[2], box[3]))
+        if missing_child or not sized:
+            continue
+
+        if container.get('kind') == 'auto-layout' and layout is not None:
+            pad = layout.get('padding') if isinstance(layout.get('padding'), list) and len(layout.get('padding')) == 4 else [0, 0, 0, 0]
+            if not all(_finite_number(v) and v >= 0 for v in pad):
+                continue
+            top, right_pad, _bottom_pad, left = pad
+            direction = layout.get('direction')
+            gap = layout.get('gap', 0)
+            if not _finite_number(gap) or gap < 0:
+                continue
+            inner_x, inner_y = ox + left, oy + top
+            if direction == 'VERTICAL':
+                cy = inner_y
+                for cid, _cw, ch in sized:
+                    place_child(cid, inner_x, cy)
+                    cy += ch + gap
+            elif direction == 'HORIZONTAL' and layout.get('wrap'):
+                max_inner_w = None
+                if _finite_number(layout.get('max_width')):
+                    max_inner_w = layout['max_width'] - left - right_pad
+                elif isinstance(container.get('box'), list) and len(container['box']) == 4 and _finite_number(container['box'][2]):
+                    max_inner_w = container['box'][2] - left - right_pad
+                counter_gap = layout.get('counter_gap', gap)
+                if not _finite_number(counter_gap) or counter_gap < 0:
+                    continue
+                cx, cy, row_h, col_in_row = inner_x, inner_y, 0, 0
+                for cid, cw, ch in sized:
+                    if col_in_row > 0 and max_inner_w is not None and (cx - inner_x) + cw > max_inner_w + 0.5:
+                        cy += row_h + counter_gap
+                        cx = inner_x
+                        row_h = 0
+                        col_in_row = 0
+                    place_child(cid, cx, cy)
+                    cx += cw + gap
+                    row_h = max(row_h, ch)
+                    col_in_row += 1
+            elif direction == 'HORIZONTAL':
+                cx = inner_x
+                for cid, cw, _ch in sized:
+                    place_child(cid, cx, inner_y)
+                    cx += cw + gap
+            elif direction == 'GRID':
+                cols = layout.get('columns')
+                if type(cols) is not int or cols < 1:
+                    continue
+                col_gap = layout.get('column_gap', gap)
+                row_gap = layout.get('row_gap', gap)
+                if not _finite_number(col_gap) or col_gap < 0 or not _finite_number(row_gap) or row_gap < 0:
+                    continue
+                num_rows = (len(sized) + cols - 1) // cols
+                col_widths = [max(sized[r * cols + c][1] for r in range(num_rows) if r * cols + c < len(sized)) for c in range(cols)]
+                row_heights = [max(sized[r * cols + c][2] for c in range(cols) if r * cols + c < len(sized)) for r in range(num_rows)]
+                col_x = [inner_x]
+                for c in range(1, cols):
+                    col_x.append(col_x[c - 1] + col_widths[c - 1] + col_gap)
+                row_y = [inner_y]
+                for r in range(1, num_rows):
+                    row_y.append(row_y[r - 1] + row_heights[r - 1] + row_gap)
+                for idx, (cid, _cw, _ch) in enumerate(sized):
+                    r, c = divmod(idx, cols)
+                    place_child(cid, col_x[c], row_y[r])
+        elif container.get('kind') in ('frame', 'group') and has_origin:
+            existing = item_box(key)
+            if existing is not None:
+                translate_subtree(key, ox - existing[0], oy - existing[1])
+
     return result

@@ -187,13 +187,54 @@ def embed_local_assets(web, max_total=8_000_000):
     return pins
 
 
+def _validate_web_layout_grids(grids):
+    if not isinstance(grids, list) or len(grids) > 8:
+        raise ValueError('WEB screen layoutGrids must be a list of at most 8 grids')
+    for grid in grids:
+        if not isinstance(grid, dict) or str(grid.get('pattern', '')).upper() not in {'COLUMNS', 'ROWS', 'GRID'}:
+            raise ValueError('Invalid WEB layoutGrids pattern')
+        pat = str(grid['pattern']).upper()
+        if pat == 'GRID':
+            sec = grid.get('sectionSize', 8)
+            if type(sec) not in (int, float) or not math.isfinite(sec) or sec <= 0:
+                raise ValueError('Invalid WEB GRID layoutGrids sectionSize')
+        else:
+            count = grid.get('count')
+            gutter = grid.get('gutterSize', 16)
+            offset = grid.get('offset', 0)
+            if type(count) is not int or count < 1 or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in (gutter, offset)):
+                raise ValueError('Invalid WEB COLUMNS/ROWS layoutGrids geometry')
+
+
+def _validate_layout_hints(element):
+    if 'layoutHints' not in element:
+        return
+    hints = element['layoutHints']
+    allowed = {'mode', 'direction', 'wrap', 'gap', 'counterGap', 'columnGap', 'rowGap', 'gridColumns', 'padding', 'minWidth', 'maxWidth'}
+    if element.get('kind') != 'frame' or not isinstance(hints, dict) or set(hints) - allowed or hints.get('mode') not in {'FLEX', 'GRID'}:
+        raise ValueError('Invalid element layoutHints declaration')
+    if 'direction' in hints and hints['direction'] not in {'HORIZONTAL', 'VERTICAL', 'GRID'}:
+        raise ValueError('Invalid layoutHints direction')
+    if 'wrap' in hints and not isinstance(hints['wrap'], bool):
+        raise ValueError('Invalid layoutHints wrap flag')
+    if 'gridColumns' in hints and (type(hints['gridColumns']) is not int or not 1 <= hints['gridColumns'] <= 64):
+        raise ValueError('Invalid layoutHints gridColumns')
+    if 'padding' in hints:
+        pad = hints['padding']
+        if not isinstance(pad, list) or len(pad) != 4 or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in pad):
+            raise ValueError('Invalid layoutHints padding')
+    for key in ('gap', 'counterGap', 'columnGap', 'rowGap', 'minWidth', 'maxWidth'):
+        if key in hints and (type(hints[key]) not in (int, float) or not math.isfinite(hints[key]) or hints[key] < 0):
+            raise ValueError(f'Invalid layoutHints {key}')
+
+
 def validate_graph(graph, require_embedded=False):
     errors, _ = validate_canonical_graph(graph)
     if errors:
         raise ValueError('Invalid canonical graph: ' + '; '.join(errors[:3]))
     if (
         not isinstance(graph, dict)
-        or set(graph) - {'version', 'id', 'title', 'nodes', 'edges', 'carousel', 'tabs', 'disclosure'}
+        or set(graph) - {'version', 'id', 'title', 'nodes', 'edges', 'carousel', 'tabs', 'disclosure', 'web_tokens', 'auto_layout_grids', 'component_library_section'}
         or not {'version', 'id', 'title', 'nodes', 'edges'} <= graph.keys()
         or graph.get('version') != 1
         or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,79}', str(graph.get('id', '')))
@@ -239,6 +280,25 @@ def validate_graph(graph, require_embedded=False):
         ):
             raise ValueError('Canonical graph edges must connect declared node IDs')
     carousel = graph.get('carousel')
+    for flag in ('auto_layout_grids', 'component_library_section'):
+        if flag in graph and not isinstance(graph[flag], bool):
+            raise ValueError(f'{flag} must be boolean')
+    if 'web_tokens' in graph:
+        tokens = graph['web_tokens']
+        if not isinstance(tokens, dict) or len(tokens) > 256:
+            raise ValueError('web_tokens must be a bounded object of at most 256 CSS tokens')
+        for tname, tspec in tokens.items():
+            if not isinstance(tname, str) or not re.fullmatch(r'--[A-Za-z0-9_-]{1,80}', tname) or not isinstance(tspec, dict):
+                raise ValueError('web_tokens keys must be bounded CSS custom properties')
+            ttype, tval = tspec.get('type'), tspec.get('value')
+            if ttype == 'color':
+                if not isinstance(tval, str) or not COLORS.fullmatch(tval):
+                    raise ValueError(f'Invalid web_tokens color value: {tname}')
+            elif ttype in ('dimension', 'number'):
+                if type(tval) not in (int, float) or not math.isfinite(tval) or tval < 0:
+                    raise ValueError(f'Invalid web_tokens numeric value: {tname}')
+            else:
+                raise ValueError(f'Unsupported web_tokens type: {tname}')
     screens = [
         node for node in nodes if node.get('type') == 'screen' and node.get('id', '').startswith('WEB-')
     ]
@@ -255,7 +315,7 @@ def validate_graph(graph, require_embedded=False):
         elements = screen.get('elements')
         if (
             not isinstance(layout, dict)
-            or set(layout) - {'width', 'height', 'background'}
+            or set(layout) - {'width', 'height', 'background', 'layoutGrids'}
             or any(
                 type(layout.get(k)) not in (int, float)
                 or not math.isfinite(layout[k])
@@ -265,6 +325,8 @@ def validate_graph(graph, require_embedded=False):
             )
         ):
             raise ValueError('Finite bounded actual viewport dimensions required')
+        if 'layoutGrids' in layout:
+            _validate_web_layout_grids(layout['layoutGrids'])
         if layout.get('background') is not None and not COLORS.fullmatch(layout['background']):
             raise ValueError('Hex screen background required')
         if not isinstance(elements, list) or len(elements) > WL['maxElements']:
@@ -352,6 +414,7 @@ def validate_graph(graph, require_embedded=False):
                             raise ValueError('Text linear gradient stops must be sorted normalized literal colors')
                         previous = stop['position']
             _box(e.get('box'))
+            _validate_layout_hints(e)
             label_box = e.get('props', {}).get('labelBox') if isinstance(e.get('props', {}), dict) else None
             if label_box is not None:
                 _box(label_box)
@@ -1275,6 +1338,9 @@ def build_plan(graph_path, file_key, page_id, out, screen_ids=None, preview_widt
         if not {state['screenId'] for state in graph['disclosure']['states']} <= {screen['id'] for screen in screens}:
             raise ValueError('Selected screens must include every disclosure state')
         web['disclosure'] = copy.deepcopy(graph['disclosure'])
+    for opt_key in ('web_tokens', 'auto_layout_grids', 'component_library_section'):
+        if opt_key in graph:
+            web[opt_key] = copy.deepcopy(graph[opt_key])
     if readback_scope not in ('page', 'screens'):
         raise ValueError('Unknown web design readback scope')
     if readback_scope == 'screens':

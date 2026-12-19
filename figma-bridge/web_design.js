@@ -16,8 +16,191 @@ const WEB_IMAGE_COMPONENT_KEY = 'figma-flow-web-image-component-key';
 const WEB_ELEMENT_ID = 'figma-flow-web-element-id';
 const WEB_TEXT_STYLE = 'figma-flow-web-text-style-v1';
 const WEB_SCENE_VERSION = 'figma-flow-web-scene-version';
+const WEB_DESKTOP_MIN_WIDTH = 1024;
+const WEB_TABLET_MIN_WIDTH = 640;
 const WEB_AVAILABLE_FONT_CACHE = new WeakMap();
 const webClone = value => JSON.parse(JSON.stringify(value));
+
+function webDefaultLayoutGrids(width) {
+  if (!Number.isFinite(width) || width <= 0) return [];
+  if (width >= WEB_DESKTOP_MIN_WIDTH) {
+    return [
+      { pattern: 'COLUMNS', alignment: 'STRETCH', count: 12, gutterSize: 24, offset: 64, visible: true },
+      { pattern: 'GRID', sectionSize: 8, visible: false },
+    ];
+  }
+  if (width >= WEB_TABLET_MIN_WIDTH) {
+    return [
+      { pattern: 'COLUMNS', alignment: 'STRETCH', count: 8, gutterSize: 20, offset: 32, visible: true },
+      { pattern: 'GRID', sectionSize: 8, visible: false },
+    ];
+  }
+  return [
+    { pattern: 'COLUMNS', alignment: 'STRETCH', count: 4, gutterSize: 16, offset: 16, visible: true },
+    { pattern: 'GRID', sectionSize: 8, visible: false },
+  ];
+}
+
+function webResolveLayoutGrids(figma, root, screen, graph) {
+  const explicit = Array.isArray(screen?.layout?.layoutGrids);
+  if (!explicit && graph?.auto_layout_grids !== true) return;
+  const grids = explicit ? webClone(screen.layout.layoutGrids) : webDefaultLayoutGrids(screen.layout.width);
+  if (!grids.length) {
+    if (explicit) root.layoutGrids = [];
+    return;
+  }
+  if (typeof figma.createGridStyle === 'function' && 'gridStyleId' in root) {
+    try {
+      const styleName = `Web/Grid/${screen.layout.width >= WEB_DESKTOP_MIN_WIDTH ? 'Desktop-12col' : screen.layout.width >= WEB_TABLET_MIN_WIDTH ? 'Tablet-8col' : 'Mobile-4col'}`;
+      const existing = typeof figma.getLocalGridStyles === 'function'
+        ? figma.getLocalGridStyles().find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === JSON.stringify(grids))
+        : null;
+      const style = existing || figma.createGridStyle();
+      if (!existing) {
+        style.name = styleName;
+        style.layoutGrids = grids;
+      }
+      if (typeof root.setGridStyleIdAsync === 'function') {
+        root.setGridStyleIdAsync(style.id).catch(() => { root.layoutGrids = grids; });
+      } else {
+        root.layoutGrids = grids;
+      }
+      return;
+    } catch (_) {
+      // Fallback cleanly to direct layoutGrids assignment.
+    }
+  }
+  root.layoutGrids = grids;
+}
+
+function webBoxesOverlap(a, b, tol = 1.5) {
+  return a.x + a.width - tol > b.x && b.x + b.width - tol > a.x
+    && a.y + a.height - tol > b.y && b.y + b.height - tol > a.y;
+}
+
+function webApplyAutoLayoutHints(root, screen) {
+  const hinted = (screen.elements || []).filter(el => el && el.kind === 'frame' && el.layoutHints && !el.mask && !el.paint?.alphaMask && !el.paint?.alphaMasks);
+  if (!hinted.length) return;
+  const framesById = new Map();
+  for (const node of root.findAll(n => n && n.type === 'FRAME')) {
+    const eid = typeof node.getPluginData === 'function' ? node.getPluginData(WEB_ELEMENT_ID) : '';
+    if (eid) framesById.set(eid, node);
+  }
+  for (const element of [...hinted].reverse()) {
+    const node = framesById.get(element.id);
+    if (!node || node.layoutMode !== 'NONE' || !Array.isArray(node.children) || !node.children.length) continue;
+    const kids = [...node.children];
+    if (kids.some(c => c.isMask || !Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.width) || !Number.isFinite(c.height) || c.width <= 0 || c.height <= 0)) continue;
+    let overlaps = false;
+    for (let i = 0; i < kids.length && !overlaps; i++) {
+      for (let j = i + 1; j < kids.length; j++) {
+        if (webBoxesOverlap(kids[i], kids[j], 1.5)) { overlaps = true; break; }
+      }
+    }
+    if (overlaps) continue;
+    const hints = element.layoutHints;
+    const mode = hints.mode === 'GRID' ? 'GRID' : (hints.direction === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL');
+    if (mode === 'HORIZONTAL' && !hints.wrap) {
+      const sorted = [...kids].sort((a, b) => a.x - b.x);
+      let ok = true;
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].x < sorted[i - 1].x + sorted[i - 1].width - 1.5) { ok = false; break; }
+      }
+      if (!ok) continue;
+      if (sorted.some((c, i) => kids[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c);
+    } else if (mode === 'VERTICAL') {
+      const sorted = [...kids].sort((a, b) => a.y - b.y);
+      let ok = true;
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].y < sorted[i - 1].y + sorted[i - 1].height - 1.5) { ok = false; break; }
+      }
+      if (!ok) continue;
+      if (sorted.some((c, i) => kids[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c);
+    } else if (mode === 'GRID' || hints.wrap) {
+      const sorted = [...kids].sort((a, b) => Math.abs(a.y - b.y) <= 1.5 ? a.x - b.x : a.y - b.y);
+      if (sorted.some((c, i) => kids[i] !== c) && typeof node.appendChild === 'function') for (const c of sorted) node.appendChild(c);
+    }
+    const pad = Array.isArray(hints.padding) && hints.padding.length === 4 ? hints.padding : [0, 0, 0, 0];
+    node.layoutMode = mode;
+    node.paddingTop = pad[0];
+    node.paddingRight = pad[1];
+    node.paddingBottom = pad[2];
+    node.paddingLeft = pad[3];
+    if (mode === 'GRID') {
+      if (Number.isInteger(hints.gridColumns) && hints.gridColumns >= 1) node.gridColumnCount = hints.gridColumns;
+      node.gridColumnGap = Number.isFinite(hints.columnGap) ? hints.columnGap : (hints.gap || 0);
+      node.gridRowGap = Number.isFinite(hints.rowGap) ? hints.rowGap : (hints.gap || 0);
+    } else {
+      node.itemSpacing = Number.isFinite(hints.gap) ? hints.gap : 0;
+      if (hints.wrap && mode === 'HORIZONTAL') {
+        node.layoutWrap = 'WRAP';
+        if (Number.isFinite(hints.counterGap)) node.counterAxisSpacing = hints.counterGap;
+      }
+    }
+    if (Number.isFinite(hints.minWidth)) node.minWidth = hints.minWidth;
+    if (Number.isFinite(hints.maxWidth)) node.maxWidth = hints.maxWidth;
+    for (const c of node.children) c.layoutPositioning = 'AUTO';
+  }
+}
+
+function webBindDesignTokens(figma, tokens) {
+  if (!tokens || typeof tokens !== 'object' || !Object.keys(tokens).length) return null;
+  if (!figma.variables || typeof figma.variables.createVariableCollection !== 'function' || typeof figma.variables.createVariable !== 'function') return null;
+  const existingCollections = typeof figma.variables.getLocalVariableCollections === 'function'
+    ? figma.variables.getLocalVariableCollections()
+    : [];
+  const collection = existingCollections.find(c => c && c.name === 'Web Tokens') || figma.variables.createVariableCollection('Web Tokens');
+  const modeId = collection.defaultModeId || collection.modes?.[0]?.modeId;
+  if (collection.modes?.length === 1 && typeof collection.renameMode === 'function') {
+    try { collection.renameMode(modeId, 'Default'); } catch (_) {}
+  }
+  const existingVars = new Map(
+    (typeof figma.variables.getLocalVariables === 'function' ? figma.variables.getLocalVariables() : [])
+      .filter(v => v && v.variableCollectionId === collection.id)
+      .map(v => [v.name, v]),
+  );
+  let count = 0;
+  for (const [cssName, spec] of Object.entries(tokens)) {
+    const cleanName = cssName.replace(/^--/, '').replace(/-/g, '/');
+    const resolvedType = spec.type === 'color' ? 'COLOR' : 'FLOAT';
+    const variable = existingVars.get(cleanName) || figma.variables.createVariable(cleanName, collection, resolvedType);
+    if (resolvedType === 'COLOR') {
+      const parsed = webColor(spec.value);
+      variable.setValueForMode(modeId, { ...parsed.color, a: parsed.opacity });
+      variable.scopes = /text|ink|fg|font/i.test(cssName) ? ['TEXT_FILL'] : /border|stroke|line/i.test(cssName) ? ['STROKE_COLOR'] : ['ALL_FILLS', 'STROKE_COLOR'];
+    } else {
+      variable.setValueForMode(modeId, spec.value);
+      variable.scopes = /radius|round/i.test(cssName) ? ['CORNER_RADIUS'] : /gap|space|pad|margin/i.test(cssName) ? ['GAP'] : /font.*size/i.test(cssName) ? ['FONT_SIZE'] : ['WIDTH_HEIGHT', 'GAP'];
+    }
+    if (typeof variable.setVariableCodeSyntax === 'function') {
+      variable.setVariableCodeSyntax('WEB', `var(${cssName})`);
+    }
+    count += 1;
+  }
+  return { collectionId: collection.id, count };
+}
+
+function webOrganizeComponentSection(figma, page, graph, created) {
+  if (graph?.component_library_section !== true || typeof figma.createSection !== 'function') return null;
+  const createdComponents = [...created].filter(node => node && node.type === 'COMPONENT' && node.parent === page);
+  if (!createdComponents.length) return null;
+  const section = figma.createSection();
+  created.add(section);
+  section.name = 'Web Components';
+  section.x = 0;
+  section.y = -240;
+  let cx = 24;
+  for (const comp of createdComponents) {
+    section.appendChild(comp);
+    comp.x = cx;
+    comp.y = 48;
+    cx += (Number.isFinite(comp.width) ? comp.width : 120) + 24;
+  }
+  if (typeof section.resizeWithoutConstraints === 'function') {
+    section.resizeWithoutConstraints(Math.max(240, cx), 200);
+  }
+  return section;
+}
 
 function webColor(value) {
   const hex = value.slice(1);
@@ -1969,6 +2152,8 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
     }
     else parent.appendChild(node);
   }
+  webResolveLayoutGrids(figma, root, screen, graph);
+  webApplyAutoLayoutHints(root, screen);
   const sceneHash = webSceneHash(root);
   root.setPluginData(WEB_SCENE_HASH, sceneHash);
   baselines.set(root, sceneHash);
@@ -2264,7 +2449,9 @@ async function webApply(figma, plan) {
         throw Error('Web screen changed before component preparation: ' + screen.id);
       }
     }
+    webBindDesignTokens(figma, plan.web_design.web_tokens);
     const controls = webPrepareControls(figma, plan.web_design.screens, owned, fonts, created);
+    webOrganizeComponentSection(figma, page, plan.web_design, created);
     for (const screen of plan.web_design.screens) {
       const existing = owned.get(screen.id);
       if (existing) {

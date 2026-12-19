@@ -42,6 +42,46 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   const round = v => Math.round(v * 100) / 100;
   const numeric = (value, fallback = 0) => Number.isFinite(Number.parseFloat(value)) ? Number.parseFloat(value) : fallback;
+  function extractWebTokens() {
+    const out = {};
+    let computedRoot = null;
+    try { computedRoot = getComputedStyle(document.documentElement); } catch (_) { computedRoot = null; }
+    if (!computedRoot) return out;
+    const rootFontSize = numeric(computedRoot.fontSize, 16);
+    const seen = new Set();
+    const recordProp = prop => {
+      if (!prop || !prop.startsWith('--') || seen.has(prop) || Object.keys(out).length >= 128) return;
+      seen.add(prop);
+      const raw = String(computedRoot.getPropertyValue(prop) || '').trim();
+      if (!raw) return;
+      const hex = color(raw);
+      if (hex) { out[prop] = { type: 'color', value: hex }; return; }
+      const dim = /^(-?\d+(?:\.\d+)?)(px|rem)$/.exec(raw);
+      if (dim) {
+        const px = Number.parseFloat(dim[1]) * (dim[2] === 'rem' ? rootFontSize : 1);
+        if (Number.isFinite(px) && px >= 0) out[prop] = { type: 'dimension', value: round(px) };
+      }
+    };
+    try {
+      const inlineStyle = document.documentElement.style;
+      for (let i = 0; inlineStyle && i < inlineStyle.length; i++) recordProp(inlineStyle[i]);
+    } catch (_) {}
+    try {
+      const sheets = document.styleSheets || [];
+      for (const sheet of sheets) {
+        let rules;
+        try { rules = sheet.cssRules; } catch (_) { continue; }
+        if (!rules) continue;
+        for (const rule of rules) {
+          if (!rule?.selectorText || !rule?.style || !/(?:^|,)\s*(?::root|html)\s*(?:,|$)/.test(rule.selectorText)) continue;
+          for (let i = 0; i < rule.style.length; i++) recordProp(rule.style[i]);
+          if (Object.keys(out).length >= 128) break;
+        }
+        if (Object.keys(out).length >= 128) break;
+      }
+    } catch (_) {}
+    return out;
+  }
   function color(css, includeTransparent = false) {
     if (!css || css === 'none') return null;
     if (css === 'transparent') return includeTransparent ? '#00000000' : null;
@@ -630,8 +670,50 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       }
       const clips = ['hidden','clip','auto','scroll'].includes(s.overflowX)
         && ['hidden','clip','auto','scroll'].includes(s.overflowY);
-      if(Object.keys(p).length || clips || isDisclosure || ['main','section','article','nav','header','footer','aside','form'].includes(tag)){
-        push({id,path,kind:'frame',name:el.getAttribute('aria-label')?.slice(0,100)||tag,clipsContent:clips,box:b,paint:p});childrenPath=[...path,id];
+      const isIconButton = isControl && !isDisclosure && label && label.length<=90 && !!el.querySelector('svg,img');
+      let layoutHints = null;
+      if(['flex','inline-flex'].includes(s.display)){
+        const direction = String(s.flexDirection||'').startsWith('column') ? 'VERTICAL' : 'HORIZONTAL';
+        const gapRaw = direction==='VERTICAL' ? (s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap) : (s.columnGap&&s.columnGap!=='normal'?s.columnGap:s.gap);
+        layoutHints = {
+          mode:'FLEX',
+          direction,
+          wrap: s.flexWrap==='wrap'||s.flexWrap==='wrap-reverse',
+          gap: Math.max(0, round(numeric(gapRaw, 0))),
+          padding: [
+            Math.max(0, round(numeric(s.paddingTop, 0))),
+            Math.max(0, round(numeric(s.paddingRight, 0))),
+            Math.max(0, round(numeric(s.paddingBottom, 0))),
+            Math.max(0, round(numeric(s.paddingLeft, 0))),
+          ],
+        };
+        if(layoutHints.wrap){
+          layoutHints.counterGap = Math.max(0, round(numeric(s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap, 0)));
+        }
+      }else if(['grid','inline-grid'].includes(s.display)){
+        const tpl = String(s.gridTemplateColumns||'').trim();
+        const cols = tpl && tpl!=='none' ? tpl.split(/\s+(?![^()]*\))/).length : 1;
+        layoutHints = {
+          mode:'GRID',
+          direction:'GRID',
+          gridColumns: Math.max(1, cols),
+          columnGap: Math.max(0, round(numeric(s.columnGap&&s.columnGap!=='normal'?s.columnGap:s.gap, 0))),
+          rowGap: Math.max(0, round(numeric(s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap, 0))),
+          padding: [
+            Math.max(0, round(numeric(s.paddingTop, 0))),
+            Math.max(0, round(numeric(s.paddingRight, 0))),
+            Math.max(0, round(numeric(s.paddingBottom, 0))),
+            Math.max(0, round(numeric(s.paddingLeft, 0))),
+          ],
+        };
+      }
+      if(layoutHints){
+        const minW = numeric(s.minWidth, -1), maxW = numeric(s.maxWidth, -1);
+        if(Number.isFinite(minW) && minW>0 && minW<MAX_FRAME) layoutHints.minWidth = round(minW);
+        if(Number.isFinite(maxW) && maxW>0 && maxW<MAX_FRAME) layoutHints.maxWidth = round(maxW);
+      }
+      if(Object.keys(p).length || clips || isDisclosure || isIconButton || ['main','section','article','nav','header','footer','aside','form'].includes(tag)){
+        push({id,path,kind:'frame',name:el.getAttribute('aria-label')?.slice(0,100)||tag,clipsContent:clips,box:b,paint:p,...(layoutHints?{layoutHints}:{})});childrenPath=[...path,id];
       }
       if(tag==='input'||tag==='textarea'){
         // Never inspect the value of a form control. The placeholder has its own pseudo-element style.
@@ -684,9 +766,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   const coverage={requestedExtent:extent,extent,width,height,documentHeight,complete:!reasons.length,reasons,
     lastText:lastText?{elementId:lastText.id,bottom:round(lastText.box.y+lastText.box.height)}:null,
     ...(omissions.length?{omissions}:{})};
+  const webTokens = extractWebTokens();
   return {screen:{id:screenId,type:'screen',title:document.title,status:'observed',
       layout:{width,height,background:color(getComputedStyle(document.body).backgroundColor)||color(getComputedStyle(document.documentElement).backgroundColor)||'#ffffff'},elements:paintOrdered},
     images:unboundImages,canvases,limitations:[...limitations].sort(),origin:location.origin,pathname:location.pathname,
-    extent,coverage,viewport:{width:innerWidth,height:innerHeight},scrollPosition:{x:scrollX,y:scrollY},observedAt:new Date().toISOString()};
+    extent,coverage,viewport:{width:innerWidth,height:innerHeight},scrollPosition:{x:scrollX,y:scrollY},observedAt:new Date().toISOString(),
+    ...(Object.keys(webTokens).length ? {web_tokens: webTokens} : {})};
 }
 if(typeof module!=='undefined')module.exports={captureWebDesign};

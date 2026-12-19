@@ -101,3 +101,9 @@ python3 "$TOOLS/design_actions.py" validate-selection --selection reviews/r1/sel
 ### 색상 사용 계획
 
 색상 역할은 작성할 실제 화면·텍스트·컴포넌트의 배경·도형 fill·텍스트 ink·사용 중인 컨트롤 fill/ink 소비 대상과 연결한다. 그라디언트의 단순 색상 stop은 의미 토큰 사용으로 세지 않는다. stroke는 해당 작성 경로가 실제 속성 바인딩을 지원할 때만 사용 증거로 인정한다. 토큰 목록·범례·팔레트 샘플만으로 화면 사용을 대신하지 않는다. 미사용 색상은 정상 사전 검사에서 Figma 쓰기 전에 차단하므로, 의도한 실제 소비 대상을 보완하거나 필요 없는 역할을 계획에서 제거하고 시안 계약을 다시 검증한다. 가져온 뒤에도 실제 paint와 변수 바인딩을 재읽는다. 탐색 시안의 검증 성공은 사람의 선택이나 본제작 승인이 아니다.
+
+### 반응형 그리드·Auto Layout 솔버·스코프 변수 표준
+
+1. **이중 그리드(`layout_grids` + `GRID` Auto Layout):** 화면 `state_layouts`는 `layout_grids`를 생략해도 런타임에서 너비 기준 기본 그리드(데스크톱 >= 1024px 12열/gutter 24/offset 64, 태블릿 >= 640px 8열, 모바일 4열 + 숨김 8px `GRID`)를 `GridStyle`로 적용하며, 명시적으로 `layout_grids`를 선언할 수도 있다.
+2. **좌표 솔버(`origin`)와 2차원 `GRID`/`wrap`:** `containers`에 `"origin": [x, y]` 또는 `layout.auto_solve: true`를 선언하면 `solve_container_geometry`가 `VERTICAL`, `HORIZONTAL`(및 `wrap: true`, `counter_gap`), `GRID`(`columns`, `column_gap`, `row_gap`) 자식 좌표를 자동 계산해 수동 좌표 오차(`declared flow contradicts pinned geometry`)를 막는다. `min_width`/`max_width`로 반응형 폭 한계도 함께 선언할 수 있다.
+3. **2계층 Scoped Variables & `codeSyntax`:** 순수 alias 대상 프리미티브 변수는 `hiddenFromPublishing: true`로 숨기고 시맨틱 변수로 참조한다. 모든 변수는 용도에 맞는 최소 `scopes`(`TEXT_FILL`, `FRAME_FILL`, `GAP`, `CORNER_RADIUS`, `FONT_SIZE` 등, `ALL_SCOPES` 지양)와 `WEB` `codeSyntax`(`var(--token-name)`)를 자동 설정한다. Starter 플랜의 단일 모드 제한으로 다중 `modes` 추가가 거부되면 `starter-single-mode`로 안전하게 폴백하며 오류를 남기지 않는다.

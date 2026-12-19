@@ -4,6 +4,30 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [2.0.2로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 2.1.0 · 2026-12-19
+
+Figma Flow 2.1.0은 생성·검토·웹캡처되는 Figma Design 파일이 시니어 Figma 숙련자 기준(반응형 `layout_grids`/`GridStyle`·2D `GRID`/`WRAP` Auto Layout·`origin` 좌표 솔버·Scoped 2계층 변수 및 `WEB` `codeSyntax`·다축 `ComponentSet`·`SectionNode` 구성·`--expert` 품질 감사)을 따르도록 전 파이프라인을 고도화하고, Figma 패널의 `PetRoom`에 하이브리드 캔버스 HUD, Codex 릴레이 로그 기반 맥락 발화 및 확장 인터랙티브 액션/아티팩트를 추가한 기능 릴리스입니다. 기존 v1/v2 API, `readNativeSemantics` 해시 핀, `design_quality.py` 기본 출력 스키마 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.
+
+- 영향 영역: 플러그인 본체 · 패널 · 스킬 · 도구 · 문서 · 테스트
+- 변경:
+  - 이중 그리드(`GridStyle`/`layout_grids`) · 2D `GRID`/`WRAP` Auto Layout · `origin` 좌표 솔버(`tools/design_directions.py`, `tools/figma_draft.py`, `figma-bridge/direction_review.js`, `figma-bridge/code.js`):
+    - 화면 너비별 기본 반응형 컬럼 그리드(데스크톱 >= 1024px 12열 / 태블릿 >= 640px 8열 / 모바일 4열) + 숨김 8px 공간 `GRID`를 `default_layout_grids()`·`normalize_layout_grids()`·`resolveDraftLayoutGrids()`·`applyDraftScreenGrid()`·`defaultScreenLayoutGrids()`로 생성해 `GridStyle`(`setGridStyleIdAsync`, 미지원 시 `layoutGrids` 폴백)로 적용했습니다.
+    - 컨테이너에 `'GRID'`(`columns`, `rows`, `column_gap`, `row_gap`) 및 `'HORIZONTAL'`+`wrap`(`counter_gap`), `min_width`/`max_width`/`min_height`/`max_height`를 지원하고, `origin`/`auto_solve` 선언 시 `solve_container_geometry()`가 자식 `(x, y)` 좌표를 자동 계산해 수동 좌표 오차(`declared flow contradicts pinned geometry`)를 차단합니다.
+  - 2계층 Scoped Variables · `WEB` `codeSyntax` · Starter 플랜 폴백(`figma-bridge/semantic_tokens.js`, `figma-bridge/design_adoption.js`, `figma-bridge/code.js`):
+    - `inferScopes()`·`inferAdoptionScopes()`·`inferCodeVariableScopes()`로 `ALL_SCOPES` 대신 용도별 최소 `scopes`(`TEXT_FILL`, `FRAME_FILL`, `SHAPE_FILL`, `STROKE_COLOR`, `GAP`, `CORNER_RADIUS`, `WIDTH_HEIGHT`, `FONT_SIZE`, `STROKE_FLOAT`)를 설정하고, `setVariableCodeSyntax('WEB', 'var(--...)')` 및 순수 alias 대상 프리미티브 변수의 `hiddenFromPublishing = true`를 적용했습니다.
+    - `gridRowGap`, `gridColumnGap`, `counterAxisSpacing`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`, `strokeWeight` 바인딩을 확장하고 Starter 플랜의 1-모드 제한(`Limited to N modes`) 시 `starter-single-mode` 안전 폴백으로 동작하도록 보강했습니다.
+  - 다축 `ComponentSet`(`cartesian_variants`) · `SectionNode` 라이브러리 정리(`tools/design_system.py`, `tools/figma_bridge.py`, `figma-bridge/code.js`):
+    - `cartesian_variants`의 다축 데카르트 곱 조합 확장 및 `cartesian_axes` 매핑을 추가해 `combineAsVariants()`가 단일 `ComponentSet` 안에서 다축 변형(예: `size=sm, tone=brand`)을 생성하도록 했으며 `GRID` 컴포넌트 레이아웃과 `row-gap`/`column-gap`/`counter-gap`/`min-width`/`max-width`/`min-height`/`max-height` 및 화면 `layout_grids`를 지원했습니다. 파운데이션 팔레트와 컴포넌트 라이브러리를 `SectionNode`로 묶고 화면 프레임은 페이지 직속(`page.children`)으로 유지했습니다.
+  - Web-to-Figma 토큰·레이아웃 힌트·섹션 업그레이드(`tools/web_design_capture.js`, `tools/web_design.py`, `figma-bridge/web_design.js`):
+    - `:root`/인라인 `--*` CSS 변수(`web_tokens`) 및 `flex`/`grid` 컨테이너의 `layoutHints`(`mode`, `direction`, `wrap`, `gridColumns`, `gap`, `columnGap`, `rowGap`, `padding`, `minWidth`/`maxWidth`) 추출·검증을 추가하고, `webBindDesignTokens()`, `webResolveLayoutGrids()`, `webApplyAutoLayoutHints()`(1.5px 이내 비중첩·단조 흐름 검증 시 자동 변환), `webOrganizeComponentSection()`을 옵션 플래그로 게이트해 기존 씬 해시 호환성을 유지했습니다.
+  - 확장 Readback · 품질 게이트(`--expert`) · 스탠드얼론 호스트 가드 · 스킬 표준(`figma-bridge/native_semantic_read.js`, `tools/draft_foundation_audit.py`, `tools/design_foundations.py`, `tools/design_quality.py`, `skills/figma-flow/SKILL.md`, `skills/figma-flow/references/visual-quality.md`, `skills/figma-flow/references/direction-selection.md`, `skills/figma-flow/references/figma-feature-routes.md`):
+    - `readNativeSemantics` SHA-256 핀(`8d4f0e5f...`)을 유지한 채 `readNativeExpertReadback()`을 추가해 `layoutGrids`/`gridStyleId`/`GRID`·`EFFECT` 스타일 및 변수 `scopes`/`codeSyntax`/`hiddenFromPublishing`을 읽고, `draft_foundation_audit.py`와 `design_foundations.py`에 `GRID` 감사와 `expert_architecture` 요약 지표를 추가했습니다.
+    - `design_quality.py --expert` (`expert_metrics()`)로 5종 한국어 아키텍처 경고(`missing-layout-grid`, `low-autolayout-coverage`, `repeated-uncomponentized-pattern`, `off-8px-grid`, `magic-number-proliferation`)를 검사하도록 했으며 기본 모드는 기존 골든 출력과 동일하게 유지했습니다.
+  - Figma 패널 `PetRoom` 하이브리드 HUD · Codex 릴레이 로그 발화 · 인터랙티브 아티팩트(`figma-bridge/workspace_host.js`, `figma-bridge/workspace_control.js`, `panel-ui/src/useRelaySnapshot.js`, `panel-ui/src/PetRoom.jsx`, `panel-ui/src/styles/pets.css`, `panel-ui/src/styles/tokens.css`, `library/panel-design/tokens.json`, `figma-bridge/locales/relay.json`, `figma-bridge/assets/*`, `specs/pet-studio/spec.md`, `specs/pet-studio/graph.json`, `docs/guide.md`):
+    - `workspaceRelayCanvas()` 캔버스 요약 메타데이터(`pageCount`, `layerCount`, `zoom`, `focus`)와 바운드 릴레이 로그(`relayLog`·`relayStats`) 전달을 추가하고(스탠드얼론 호스트 테스트용 가드 포함), `PetRoom` 상단·하단 하이브리드 HUD, Codex 로그 기반 맥락 발화, 확장 인터랙티브 액션/아티팩트 및 릴레이 다국어·디자인 토큰을 반영했습니다.
+  - 회귀 테스트 및 API 베이스라인(`tests/test_expert_figma_architecture.py`, `tests/test_expert_figma_bridge.cjs`, `tests/test_pet_room.cjs`, `tests/test_workspace_host.cjs`, `library/figma-api/coverage-baseline.json`): 시니어 Figma 아키텍처 Python/Node 회귀 테스트 및 `PetRoom`/호스트 릴레이 테스트를 추가하고 `coverage-baseline.json`을 TypeScript 5.9.3 기준으로 갱신했습니다.
+- 직접 패치했다면 확인할 점: `figma-bridge/*.js` 변경으로 `library/figma-api/coverage-baseline.json` 해시가 갱신되었고 `figma-bridge/assets/` 패널 자산과 `library/docs-site/` 내장 문서 번들이 재생성되었습니다. 기존 v1/v2 API, `readNativeSemantics` SHA-256 핀, `design_quality.py` 기본 출력 스키마 및 `editorType: ["figma"]` 제품 경계는 호환됩니다.
+
 ## 2.0.2 · 2026-12-19
 
 Figma Flow 2.0.2는 `v2.0.1`에서 실측한 두 가지 실전 10배급 병목—(1) 서브픽셀 안티에일리어싱(1/255 LSB 지터)이 섞인 3x Retina(`1179×2556`) 화면 비교와 파편화된 `diff_boxes`, (2) HTTP `/control/poll` 기반 동적 계획 왕복 및 매 호출 415파일 재해싱 지연—을 순수 Python 3.13 표준 라이브러리 SWAR 비트연산과 `TCP_NODELAY`·커널 해시 캐시로 제거한 성능·검수 정밀도 릴리스입니다. 기존 v1/v2 API, PNG·CIEDE2000 정확도, 지연 CLI 시작(`test_command_startup.py`) 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.
