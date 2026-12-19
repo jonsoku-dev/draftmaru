@@ -274,6 +274,10 @@
 .pet-log-row[data-phase=retry] .pet-log-phase{background:var(--pet-color-966c65);}
 .pet-log-msg{min-width:var(--number-0);overflow-wrap:anywhere;}
 .pet-log-row time{color:var(--pet-color-966c65);font-variant-numeric:tabular-nums;font-size:clamp(var(--dimension-9px),var(--pet-dimension-2p3vw),var(--dimension-11px));}
+.pet-milestone-list{list-style:none;padding:var(--number-0);margin:var(--number-0);display:grid;gap:var(--pet-dimension-1vw);}
+.pet-milestone-row{display:flex;align-items:center;justify-content:space-between;gap:var(--pet-dimension-1p4vw);padding:var(--pet-dimension-1p2vw) var(--pet-dimension-1p6vw);border-radius:var(--dimension-5px);background:var(--pet-color-fff9ec);border:var(--dimension-1px) solid var(--pet-color-b68d69);font-size:clamp(var(--dimension-10px),var(--pet-dimension-2p7vw),var(--dimension-13px));}
+.pet-milestone-row[data-achieved=true] .pet-log-phase{background:var(--pet-color-205e52);}
+.pet-milestone-row[data-achieved=false] .pet-log-phase{background:var(--pet-color-966c65);}
 .pet-sheet .relay-view {min-height:auto;display:block;padding:var(--number-0);}
 .pet-sheet .relay-card {width:var(--pet-dimension-100pct);}
 .pet-sheet .relay-heading h1{font-size:var(--dimension-16px);}

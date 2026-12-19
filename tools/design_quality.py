@@ -7,17 +7,18 @@ weight, no visual anchor, monotone centering, type scale, density) are warnings 
 Reads JSON and optional local font files; never writes to Figma or the layout.
 """
 import argparse
-import schema_ids
+import colorsys
 import hashlib
 import io
-import math
 import json
+import math
 from pathlib import Path
 import re
 import sys
 
 from design_directions import normalize_layer_containers
 import runtime_limits
+import schema_ids
 
 SCHEMA = 'draftmaru-design-quality-v1'
 LAYOUT_SCHEMA = 'draftmaru-authored-native-layout-v1'
@@ -61,6 +62,11 @@ FIX = {
     'repeated-uncomponentized-pattern': '반복되는 동일 구조·크기 요소는 component_id 또는 variants 기반 컴포넌트로 통합하세요.',
     'off-8px-grid': '주요 간격(gap/padding)과 배치 좌표를 8px(보조 4px) spatial grid 배수로 정렬하세요.',
     'magic-number-proliferation': '임의 간격·패딩 수치를 일관된 디자인 토큰 스케일(4/8/12/16/24/32 등)로 통합하세요.',
+    'weak-type-hierarchy': '제목과 본문 글자 크기 대비를 1.5배 이상으로 벌리고 본문 행간(leading/size)을 1.25–1.75 범위로 조정하세요.',
+    'text-overcrowding': '텍스트 영역 비율(55% 초과)을 줄이고 핵심 문구만 남겨 카드·여백으로 분리하세요.',
+    'ai-slop-pattern': '천편일률적인 동일 크기 카드 나열, 보라·인디고 계열 그라디언트, 과도한 그림자·큰 모서리 반경 반복을 줄이고 명확한 위계를 부여하세요.',
+    'whitespace-imbalance': '여백(Negative Space) 비율을 20%–88% 범위로 맞춰 답답한 과밀 또는 빈약한 공백을 해소하세요.',
+    'weak-cta-hierarchy': '화면당 주 CTA 강조 색상은 하나로 통일하고 배경 대비 3.0:1 이상 및 보조 버튼 대비 뚜렷한 크기 위계를 확보하세요.',
 }
 
 
@@ -401,10 +407,11 @@ def _estimate(text, size):
 
 
 class _State:
-    def __init__(self, report, candidate, viewport, state_id, state, colors, fonts, entry, strict_fonts, variants=None, pixel_contrast=None, expert=False):
+    def __init__(self, report, candidate, viewport, state_id, state, colors, fonts, entry, strict_fonts, variants=None, pixel_contrast=None, expert=False, aesthetic=False):
         self.report, self.candidate, self.viewport, self.state_id = report, candidate, viewport, state_id
         self.variants = variants or {}
         self.expert = bool(expert)
+        self.aesthetic = bool(aesthetic)
         self.state, self.colors, self.fonts, self.entry = state, colors, fonts, entry
         self.width, self.height = float(state['width']), float(state['height'])
         self.layers = [l for l in state.get('layers', []) if isinstance(l, dict)]
@@ -443,10 +450,18 @@ class _State:
         self.composition()
         if self.expert:
             self.expert_checks()
+        if self.aesthetic:
+            self.aesthetic_checks()
         return self.metrics
 
     def expert_checks(self):
         self.metrics['expert_architecture'] = _compute_expert_architecture(self.state, self.layers, self._boxes, warn=self.add)
+
+    def aesthetic_checks(self):
+        self.metrics['aesthetic_quality'] = _compute_aesthetic_quality(
+            self.state, self.candidate, self.viewport, self.layers, self._boxes, self.colors,
+            self.entry, variants=self.variants, warn=self.add,
+        )
 
     # -- objective checks -------------------------------------------------
     def background_under(self, index, px, py):
@@ -826,6 +841,246 @@ def _compute_expert_architecture(state, layers, boxes, warn=None):
     return result
 
 
+_AESTHETIC_WARNING_CODES = (
+    'weak-type-hierarchy',
+    'text-overcrowding',
+    'ai-slop-pattern',
+    'whitespace-imbalance',
+    'weak-cta-hierarchy',
+)
+_EXPERT_WARNING_CODES = (
+    'missing-layout-grid',
+    'low-autolayout-coverage',
+    'repeated-uncomponentized-pattern',
+    'off-8px-grid',
+    'magic-number-proliferation',
+)
+
+
+def _safe_rgb(colors, value):
+    if isinstance(value, str) and value in colors:
+        try:
+            return _rgb(colors[value])
+        except ValueError:
+            return None
+    if isinstance(value, str) and value.startswith('#') and len(value) == 7:
+        try:
+            return _rgb(value)
+        except ValueError:
+            return None
+    return None
+
+
+def _is_violet_slop_rgb(rgb):
+    if not rgb:
+        return False
+    h, _l, s = colorsys.rgb_to_hls(*rgb)
+    hue_deg = h * 360.0
+    return 230.0 <= hue_deg <= 295.0 and s >= 0.45
+
+
+def _occupied_ratio_grid(width, height, boxes):
+    if width <= 0 or height <= 0 or not boxes:
+        return 0.0
+    cols, rows = 32, 32
+    mask = [0] * rows
+    cw, ch = width / cols, height / rows
+    for bx, by, bw, bh in boxes:
+        if bw <= 0 or bh <= 0:
+            continue
+        c0 = max(0, min(cols - 1, int(bx / cw)))
+        c1 = max(0, min(cols - 1, int((bx + bw - 1e-6) / cw)))
+        r0 = max(0, min(rows - 1, int(by / ch)))
+        r1 = max(0, min(rows - 1, int((by + bh - 1e-6) / ch)))
+        row_bits = ((1 << (c1 - c0 + 1)) - 1) << c0
+        for r in range(r0, r1 + 1):
+            mask[r] |= row_bits
+    return sum(m.bit_count() for m in mask) / float(cols * rows)
+
+
+def _collect_state_controls(state, variants, candidate=None):
+    cand_variants = (candidate.get('variants') or {}) if isinstance(candidate, dict) else {}
+    vmap = variants or {}
+    controls = [(key, box, vmap.get(key) or cand_variants.get(key)) for key, box in (state.get('control_boxes') or {}).items()]
+    for key, spec in (state.get('product_buttons') or {}).items():
+        if isinstance(spec, dict):
+            controls.append((key, spec.get('box'), spec.get('variant')))
+    return controls
+
+
+def _compute_aesthetic_quality(state, candidate, viewport, layers, boxes, colors, entry, variants=None, warn=None):
+    """Compute quantitative anti-slop aesthetic metrics, warnings, and structured remediations."""
+    width = float(state.get('width') or 0)
+    height = float(state.get('height') or 0)
+    frame_area = max(width * height, 1.0)
+    texts = [l for l in layers if l.get('kind') == 'text' and str(l.get('value', '')).strip()]
+    non_bg = [l for l in layers if l.get('role') != 'background']
+    remediations = []
+
+    def record(code, category, priority, target_layer, message, metric, observed, target, affected=None):
+        if warn is not None:
+            warn('warning', code, target_layer, message)
+        remediations.append({
+            'code': code,
+            'category': category,
+            'priority': priority,
+            'count': len(affected) if affected else 1,
+            'layers': list(affected) if affected else ([target_layer] if target_layer else []),
+            'metric': metric,
+            'observed': observed,
+            'target': target,
+            'fix': FIX[code],
+        })
+
+    # 1. Typography hierarchy & line-height rhythm + text overcrowding
+    sizes = [float(l['size']) for l in texts if isinstance(l.get('size'), (int, float)) and not isinstance(l.get('size'), bool) and math.isfinite(l['size']) and l['size'] > 0]
+    type_contrast = round(max(sizes) / min(sizes), 3) if len(sizes) >= 2 else 1.0
+    bad_leading = []
+    for t in texts:
+        tsize = t.get('size')
+        tlead = t.get('leading')
+        if isinstance(tsize, (int, float)) and isinstance(tlead, (int, float)) and not isinstance(tsize, bool) and not isinstance(tlead, bool) and tsize > 0 and math.isfinite(tlead):
+            ratio = float(tlead) / float(tsize)
+            if (tsize <= 20 and (ratio < 1.15 or ratio > 2.0)) or (tsize > 20 and (ratio < 0.95 or ratio > 1.7)):
+                bad_leading.append(t.get('id', 'text'))
+    weak_type = (len(texts) >= 2 and type_contrast < 1.5) or bool(bad_leading)
+    if weak_type:
+        layer_id = bad_leading[0] if bad_leading else (texts[0].get('id', 'screen') if texts else 'screen')
+        msg = (
+            '제목/본문 글자 크기 대비(%.2fx)가 낮거나 행간 비율이 부자연스럽습니다.' % type_contrast
+            if len(texts) >= 2 and type_contrast < 1.5
+            else '텍스트 %s의 행간 비율이 가독 권장 범위를 벗어났습니다.' % layer_id
+        )
+        record('weak-type-hierarchy', 'typography', 'high', layer_id, msg, 'type_contrast_ratio', type_contrast, '>= 1.5', bad_leading or [t.get('id', 'text') for t in texts[:3]])
+
+    text_area = sum(boxes[id(t)][2] * boxes[id(t)][3] for t in texts if id(t) in boxes)
+    text_density = round(min(1.0, text_area / frame_area), 3)
+    if text_density > 0.55:
+        record('text-overcrowding', 'typography', 'medium', 'screen', '텍스트 면적이 프레임의 %.0f%%를 차지해 시각적으로 과밀합니다.' % (text_density * 100), 'text_density', text_density, '<= 0.55', [t.get('id', 'text') for t in texts[:4]])
+
+    # 2. Anti-slop cliché pattern signals
+    card_groups = {}
+    shadow_layers = []
+    surface_radii = []
+    violet_slop_layers = []
+    for layer in non_bg:
+        role = layer.get('role')
+        if layer.get('kind') in ('rect', 'frame') and role in ('surface', 'frame', None) and id(layer) in boxes:
+            _lx, _ly, lw, lh = boxes[id(layer)]
+            sig = (int(round(lw / 8.0) * 8), int(round(lh / 8.0) * 8), layer.get('fill') or '', round(float(layer.get('radius') or 0), 1))
+            card_groups.setdefault(sig, []).append(layer.get('id', 'layer'))
+        if isinstance(layer.get('shadows'), list) and layer['shadows']:
+            shadow_layers.append(layer.get('id', 'layer'))
+        if layer.get('kind') == 'rect' and role in ('surface', 'frame'):
+            surface_radii.append(float(layer.get('radius') or 0))
+        if layer.get('kind') == 'gradient':
+            for stop in layer.get('stops') or ():
+                if isinstance(stop, dict) and _is_violet_slop_rgb(_safe_rgb(colors, stop.get('color'))):
+                    violet_slop_layers.append(layer.get('id', 'gradient'))
+                    break
+        elif _is_violet_slop_rgb(_safe_rgb(colors, layer.get('fill'))):
+            violet_slop_layers.append(layer.get('id', 'layer'))
+
+    uniform_cards = max((ids for ids in card_groups.values()), key=len, default=[])
+    uniform_large_radius = (
+        len(surface_radii) >= 4
+        and sum(1 for r in surface_radii if r >= 12) >= len(surface_radii) * 0.8
+        and len({round(r) for r in surface_radii}) == 1
+    )
+    slop_reasons = []
+    if len(uniform_cards) >= 4:
+        slop_reasons.append('균일 카드 %d개 반복' % len(uniform_cards))
+    if violet_slop_layers and (any(l.get('kind') == 'gradient' for l in non_bg) or len(shadow_layers) >= 4 or uniform_large_radius):
+        slop_reasons.append('보라·인디고 계열 그라디언트/글로우 편중')
+    if len(shadow_layers) >= 6:
+        slop_reasons.append('과도한 그림자 레이어(%d개)' % len(shadow_layers))
+    if uniform_large_radius and len(uniform_cards) >= 3:
+        slop_reasons.append('모든 카드에 동일한 큰 반경(%dpx) 반복' % round(surface_radii[0]))
+
+    if slop_reasons:
+        affected = (uniform_cards[:4] if len(uniform_cards) >= 4 else violet_slop_layers[:4] or shadow_layers[:4])
+        record('ai-slop-pattern', 'anti-slop', 'medium', affected[0] if affected else 'screen', 'AI 템플릿 전형 패턴이 감지되었습니다(%s).' % ', '.join(slop_reasons), 'slop_signal_count', len(slop_reasons), '0', affected)
+
+    # 3. Whitespace / negative space balance via union bitmask grid
+    controls = _collect_state_controls(state, variants, candidate=candidate)
+    occ_boxes = [boxes[id(l)] for l in non_bg if id(l) in boxes]
+    for _cid, box, _var in controls:
+        if isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in box):
+            occ_boxes.append((float(box[0]), float(box[1]), float(box[2]), float(box[3])))
+    whitespace_ratio = round(max(0.0, 1.0 - _occupied_ratio_grid(width, height, occ_boxes)), 3)
+    if whitespace_ratio < 0.20 or (entry and (non_bg or controls) and whitespace_ratio > 0.88):
+        msg = (
+            '여백 비율(%.0f%%)이 20%% 미만으로 화면이 과밀합니다.' % (whitespace_ratio * 100)
+            if whitespace_ratio < 0.20
+            else '진입 화면 여백 비율(%.0f%%)이 88%%를 넘어 시각적 밀도가 부족합니다.' % (whitespace_ratio * 100)
+        )
+        record('whitespace-imbalance', 'balance', 'medium', 'screen', msg, 'whitespace_ratio', whitespace_ratio, '0.20..0.88', [])
+
+    # 4. Primary CTA focal prominence
+    cta_styles = (candidate.get('control_styles') or {}).get(viewport) or {}
+    bg_rgb = _safe_rgb(colors, state.get('bg'))
+    primary_ctas = []
+    weak_ctas = []
+    cta_areas = []
+    for cid, box, variant in controls:
+        if not (isinstance(box, list) and len(box) == 4):
+            continue
+        style = cta_styles.get(variant) if isinstance(variant, str) else None
+        if not isinstance(style, dict) and len(cta_styles) == 1:
+            only_style = next(iter(cta_styles.values()))
+            style = only_style if isinstance(only_style, dict) else None
+        area = max(0.0, float(box[2])) * max(0.0, float(box[3]))
+        fill_name = style.get('fill') if isinstance(style, dict) else None
+        fill_rgb = _safe_rgb(colors, fill_name)
+        cr = round(contrast_ratio(fill_rgb, bg_rgb), 2) if (fill_rgb and bg_rgb) else None
+        v_low = str(variant or '').casefold()
+        is_secondary_hint = any(tok in v_low for tok in ('secondary', 'ghost', 'outline', 'subtle', 'text', 'link'))
+        is_primary_fill = bool(fill_name) and not is_secondary_hint and (cr is None or cr >= 2.5)
+        cta_areas.append((cid, area, is_primary_fill, fill_name, cr))
+        if is_primary_fill:
+            primary_ctas.append((cid, fill_name, area))
+        elif fill_rgb and bg_rgb and cr is not None and cr < 3.0 and any(tok in v_low for tok in ('primary', 'cta', 'submit', 'main')):
+            weak_ctas.append(cid)
+
+    cta_problem = None
+    if len(primary_ctas) >= 2 and len({f for _id, f, _a in primary_ctas}) == 1:
+        cta_problem = ('중요도 강조 CTA 버튼 %d개(%s)가 동일 강조 색상을 공유해 시선이 분산됩니다.' % (len(primary_ctas), ', '.join(c[0] for c in primary_ctas[:3])), [c[0] for c in primary_ctas])
+    elif weak_ctas:
+        cta_problem = ('주 CTA 버튼(%s)과 배경의 대비가 3.0:1 미만으로 시인성이 약합니다.' % weak_ctas[0], weak_ctas)
+    elif primary_ctas and len(cta_areas) >= 2:
+        max_sec_area = max((a for _cid, a, isp, _f, _c in cta_areas if not isp), default=0.0)
+        max_pri_area = max(a for _cid, _f, a in primary_ctas)
+        if max_sec_area > 0 and max_pri_area < max_sec_area * 0.85:
+            cta_problem = ('주 CTA 크기가 보조 컨트롤보다 작아 시각적 우선순위가 약합니다.', [c[0] for c in primary_ctas])
+    if cta_problem:
+        msg, affected = cta_problem
+        record('weak-cta-hierarchy', 'hierarchy', 'high', affected[0], msg, 'primary_cta_count', len(primary_ctas), '1 distinct prominent CTA', affected)
+
+    return {
+        'type_contrast_ratio': type_contrast,
+        'text_density': text_density,
+        'whitespace_ratio': whitespace_ratio,
+        'uniform_card_cluster': len(uniform_cards),
+        'shadow_layer_count': len(shadow_layers),
+        'primary_cta_count': len(primary_ctas),
+        'remediations': remediations,
+    }
+
+
+def _summarize_aesthetic_rows(rows):
+    n = len(rows)
+    remediations = [item for r in rows for item in r.get('remediations', ())]
+    return {
+        'screen_count': n,
+        'avg_type_contrast_ratio': round(sum(r['type_contrast_ratio'] for r in rows) / n, 3) if n else 0.0,
+        'max_text_density': max((r['text_density'] for r in rows), default=0.0),
+        'avg_whitespace_ratio': round(sum(r['whitespace_ratio'] for r in rows) / n, 3) if n else 0.0,
+        'max_uniform_card_cluster': max((r['uniform_card_cluster'] for r in rows), default=0),
+        'max_shadow_layer_count': max((r['shadow_layer_count'] for r in rows), default=0),
+        'remediations': remediations,
+    }
+
+
 def _summarize_expert_rows(expert_rows):
     n = len(expert_rows)
     return {
@@ -839,10 +1094,11 @@ def _summarize_expert_rows(expert_rows):
     }
 
 
-def evaluate(layout, layout_dir=None, strict=False, expert=False):
+def evaluate(layout, layout_dir=None, strict=False, expert=False, aesthetic=False):
     if not isinstance(layout, dict) or layout.get('schema') not in (LAYOUT_SCHEMA, schema_ids.ID['authoredNativeProduction']):
         raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
     expert_mode = bool(expert or layout.get('expert_architecture') is True)
+    aesthetic_mode = bool(aesthetic or expert_mode or layout.get('aesthetic_gate') is True)
     report = {'schema': SCHEMA, 'passed': False, 'strict': bool(strict), 'errors': [], 'warnings': [], 'metrics': {}}
     fonts = _Fonts(layout_dir)
     asset_cache = {}
@@ -862,6 +1118,7 @@ def evaluate(layout, layout_dir=None, strict=False, expert=False):
                     report, candidate, viewport, state_id, state, colors, fonts, index == 0, strict, variants,
                     _PixelContrast(layout_dir, layout.get('assets', {}), colors, state, asset_cache=asset_cache, pillow=pillow),
                     expert=expert_mode,
+                    aesthetic=aesthetic_mode,
                 )
                 report['metrics']['%s/%s/%s' % (candidate['id'], viewport, state_id)] = checker.run()
     if expert_mode:
@@ -869,10 +1126,14 @@ def evaluate(layout, layout_dir=None, strict=False, expert=False):
         report['expert_architecture'] = _summarize_expert_rows(expert_rows)
         report['expert_summary'] = {
             'enabled': True,
-            'expert_warnings': sum(1 for w in report['warnings'] if w['code'] in (
-                'missing-layout-grid', 'low-autolayout-coverage', 'repeated-uncomponentized-pattern',
-                'off-8px-grid', 'magic-number-proliferation',
-            )),
+            'expert_warnings': sum(1 for w in report['warnings'] if w['code'] in _EXPERT_WARNING_CODES),
+        }
+    if aesthetic_mode:
+        aesthetic_rows = [m['aesthetic_quality'] for m in report['metrics'].values() if isinstance(m.get('aesthetic_quality'), dict)]
+        report['aesthetic_quality'] = _summarize_aesthetic_rows(aesthetic_rows)
+        report['aesthetic_summary'] = {
+            'enabled': True,
+            'aesthetic_warnings': sum(1 for w in report['warnings'] if w['code'] in _AESTHETIC_WARNING_CODES),
         }
     report['passed'] = not report['errors'] and not (strict and report['warnings'])
     report['summary'] = summarize(report)
@@ -893,6 +1154,22 @@ def expert_metrics(layout, layout_dir=None):
     return _summarize_expert_rows(expert_rows)
 
 
+def aesthetic_metrics(layout, layout_dir=None):
+    """Evaluate read-only quantitative anti-slop aesthetic metrics without mutating default evaluate() output."""
+    if not isinstance(layout, dict) or layout.get('schema') not in (LAYOUT_SCHEMA, schema_ids.ID['authoredNativeProduction']):
+        raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
+    rows = []
+    for candidate in _candidates(layout):
+        colors = candidate.get('colors') or {}
+        variants = _variants(candidate, layout_dir)
+        for viewport, states in (candidate.get('state_layouts') or {}).items():
+            for index, (_state_id, state) in enumerate(states.items()):
+                layers = [l for l in state.get('layers', []) if isinstance(l, dict)]
+                boxes = {id(l): _box(l) for l in layers if all(k in l for k in ('x', 'y', 'w', 'h'))}
+                rows.append(_compute_aesthetic_quality(state, candidate, viewport, layers, boxes, colors, index == 0, variants=variants))
+    return _summarize_aesthetic_rows(rows)
+
+
 def summarize(report):
     def count(items):
         result = {}
@@ -903,12 +1180,12 @@ def summarize(report):
             'error_codes': count(report['errors']), 'warning_codes': count(report['warnings'])}
 
 
-def run(path, strict=False, project_root=None, expert=False):
+def run(path, strict=False, project_root=None, expert=False, aesthetic=False):
     path = Path(path)
     root = Path(project_root).resolve() if project_root else path.parent
     if project_root and not path.resolve().is_relative_to(root):
         raise ValueError('Layout must belong to its declared project root')
-    return evaluate(json.loads(path.read_text()), layout_dir=root, strict=strict, expert=expert)
+    return evaluate(json.loads(path.read_text()), layout_dir=root, strict=strict, expert=expert, aesthetic=aesthetic)
 
 
 def manifest_layout(manifest):
@@ -934,10 +1211,11 @@ def main(argv=None):
     parser.add_argument('--project-root', type=Path, help='Owning project root for nested production layouts and pinned assets')
     parser.add_argument('--workspace', type=Path, help='Optional private workspace to forward quality metrics when enabled')
     parser.add_argument('--strict', action='store_true', help='경고도 실패로 처리')
-    parser.add_argument('--expert', action='store_true', help='시니어 Figma 아키텍처 기준 검사 포함')
+    parser.add_argument('--expert', action='store_true', help='시니어 Figma 아키텍처 및 미학 품질 기준 검사 포함')
+    parser.add_argument('--aesthetic', action='store_true', help='Anti-Slop 정량 미학 품질 게이트 검사 포함')
     args = parser.parse_args(argv)
     try:
-        report = run(args.layout, strict=args.strict, project_root=args.project_root, expert=args.expert)
+        report = run(args.layout, strict=args.strict, project_root=args.project_root, expert=args.expert, aesthetic=args.aesthetic)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({'passed': False, 'error': str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 1

@@ -382,6 +382,60 @@ def apply_plan(project, plan):
     apply_changes(project, plan)
 
 
+_CSS_VAR_REF_RE = re.compile(r'^var\(\s*(--[A-Za-z0-9_-]{1,80})\s*(?:,[^)]*)?\)$')
+
+
+def css_custom_property_name(token_path, code_syntax=None):
+    """Resolve a canonical CSS custom property name from codeSyntax.WEB or dotted token path."""
+    if isinstance(code_syntax, str):
+        candidate = code_syntax.strip()
+        match = _CSS_VAR_REF_RE.fullmatch(candidate)
+        if match:
+            return match.group(1)
+        if re.fullmatch(r'--[A-Za-z0-9_-]{1,80}', candidate):
+            return candidate
+    slug = re.sub(r'[^A-Za-z0-9_-]+', '-', str(token_path)).strip('-').lower()
+    return f'--{slug}'
+
+
+def _format_css_token_value(value):
+    if isinstance(value, dict) and {'r', 'g', 'b'} <= value.keys():
+        r = max(0, min(255, round(float(value['r']) * 255)))
+        g = max(0, min(255, round(float(value['g']) * 255)))
+        b = max(0, min(255, round(float(value['b']) * 255)))
+        a = float(value.get('a', 1.0))
+        if a >= 0.999:
+            return f'#{r:02x}{g:02x}{b:02x}'
+        return f'rgba({r}, {g}, {b}, {round(a, 3)})'
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f'{round(float(value), 4):g}px'
+    return str(value)
+
+
+def build_css_diff_proposals(updates, token_specs=None, code_syntax_map=None):
+    """Build non-destructive CSS custom property diff proposals for updated design tokens."""
+    if not isinstance(updates, dict) or not updates:
+        return []
+    specs = token_specs if isinstance(token_specs, dict) else {}
+    syntax_map = code_syntax_map if isinstance(code_syntax_map, dict) else {}
+    proposals = []
+    for token_path in sorted(updates):
+        value = updates[token_path]
+        spec = specs.get(token_path) if isinstance(specs.get(token_path), dict) else {}
+        web_syntax = syntax_map.get(token_path) or spec.get('codeSyntax') or (spec.get('$extensions') or {}).get('web')
+        css_var = css_custom_property_name(token_path, web_syntax)
+        css_val = _format_css_token_value(value)
+        proposals.append({
+            'token': token_path,
+            'css_var': css_var,
+            'code_syntax': f'var({css_var})',
+            'proposed_value': css_val,
+            'declaration': f'{css_var}: {css_val};',
+            'applied': False,
+        })
+    return proposals
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', required=True)

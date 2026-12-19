@@ -56,10 +56,17 @@ def compile_adoption(data, node_id):
     name = data['collection']
     require(isinstance(name, str) and 0 < len(name.strip()) <= 100, 'Expected a page-owned collection name')
     modes = data['modes']
-    require(isinstance(modes, dict) and set(modes) in ({'Light'}, {'Light', 'Dark'}), 'Use Light and optional Dark')
+    require(isinstance(modes, dict) and 1 <= len(modes) <= 4, 'Declare 1 to 4 variable modes')
+    require(all(isinstance(m, str) and KEY.fullmatch(m) for m in modes), 'Mode names must match token key format')
+    if set(modes) == {'Light', 'Dark'}:
+        ordered_modes = ['Light', 'Dark']
+    elif set(modes) == {'Light'}:
+        ordered_modes = ['Light']
+    else:
+        ordered_modes = list(modes)
     tokens = {}
     resolved = {}
-    for mode in sorted(modes, reverse=True):
+    for mode in ordered_modes:
         values = {key: (kind, value) for key, kind, value in flatten(modes[mode])}
         require(0 < len(values) <= 128 and (not tokens or tokens.keys() == values.keys()), 'Mode token set differs')
         for key, (kind, value) in values.items():
@@ -91,11 +98,11 @@ def compile_adoption(data, node_id):
         kind = tokens[key]['type']
         require(SUPPORTED_PROPERTY_TYPES[field] == kind, f'{field} expects {SUPPORTED_PROPERTY_TYPES[field]}')
         _validate_value(kind, row['before'], field)
-        for mode in modes:
+        for mode in ordered_modes:
             _validate_property(field, kind, resolved[key, mode])
             if field in ('width', 'height'):
                 require(resolved[key, mode] > 0, 'Positive fixed size required')
-    return dict(collection=name, modes=sorted(modes, reverse=True), tokens=list(tokens.values()), bindings=bindings)
+    return dict(collection=name, modes=ordered_modes, tokens=list(tokens.values()), bindings=bindings)
 
 
 def validate_prototype(data, node_id):

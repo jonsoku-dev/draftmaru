@@ -89,6 +89,9 @@
         "figma-bridge/workspace_control.js"
       ]
     },
+    "liveAcceptanceReport": {
+      "id": "draftmaru-live-acceptance-report-v1"
+    },
     "liveTokenPreview": {
       "id": "draftmaru-live-token-preview-v2"
     },
@@ -167,6 +170,12 @@
         "panel-ui/src/GraphPanel.jsx",
         "panel-ui/src/ImportPanel.jsx",
         "panel-ui/src/nativeSummary.mjs"
+      ]
+    },
+    "nativeRefactorPlan": {
+      "id": "draftmaru-native-refactor-v1",
+      "mirrors": [
+        "figma-bridge/native_refactor.js"
       ]
     },
     "nativeRendererSnapshot": {

@@ -60,7 +60,7 @@ def validate_plan(plan):
     if 'code_inputs' in variants and variants - {'code_inputs'} in ({'adoption'}, {'variableedit'}):
         variants.remove('code_inputs')
     if not {'file_key', 'page_id'} <= plan.keys() or len(variants) != 1 or not variants <= DESIGN_OPERATIONS | {
-        'edits', 'variableedit', 'specifications', 'provision', 'graph_review', 'web_design', 'asset_exchange'
+        'edits', 'variableedit', 'specifications', 'provision', 'graph_review', 'web_design', 'asset_exchange', 'refactor'
     }:
         raise ValueError('Plan requires exact file/page and one supported edit variant')
     if not isinstance(plan['file_key'], str) or not re.fullmatch(r'[A-Za-z0-9_-]+', plan['file_key']) or not isinstance(plan['page_id'], str) or not ID.fullmatch(plan['page_id']):
@@ -100,6 +100,10 @@ def validate_plan(plan):
         else:
             from asset_place import validate_place
             validate_place(exchange)
+        return plan
+    if 'refactor' in plan:
+        import figma_refactor
+        figma_refactor.validate_refactor_plan(plan['refactor'])
         return plan
     if 'specifications' in plan:
         from specifications import validate_update
@@ -244,7 +248,7 @@ def prepare(plan_path, out, plugin_id=None):
         raise ValueError('Use the actual assigned numeric plugin ID')
     output = Path(out)
     design = DESIGN_OPERATIONS.intersection(plan)
-    private_plan = bool(design) or 'code_inputs' in plan or any(key in plan for key in ('specifications', 'provision', 'graph_review', 'web_design', 'asset_exchange'))
+    private_plan = bool(design) or 'code_inputs' in plan or any(key in plan for key in ('specifications', 'provision', 'graph_review', 'web_design', 'asset_exchange', 'refactor'))
     session = secrets.token_hex(16)
     digest = hashlib.sha256(raw).hexdigest()
     runtime_plan = json.loads(json.dumps(plan))
@@ -283,6 +287,8 @@ def prepare(plan_path, out, plugin_id=None):
         runtime_plan['graph_review'].pop('source_graph_path', None)
     if 'web_design' in runtime_plan:
         runtime_plan['web_design'].pop('source_graph_path', None)
+    if 'refactor' in runtime_plan:
+        runtime_plan['refactor'].pop('readback_path', None)
     data = dict(file_key=plan['file_key'], page_id=plan['page_id'], allowed_page_ids=[plan['page_id']])
     if exchange:
         mode = exchange['mode']
@@ -296,7 +302,7 @@ def prepare(plan_path, out, plugin_id=None):
             'graph_sha256': plan['web_design']['graph_sha256'],
             'screen_ids': [screen['id'] for screen in plan['web_design']['screens']],
         }
-    if design or 'graph_review' in plan or 'web_design' in plan or exchange:
+    if design or 'graph_review' in plan or 'web_design' in plan or 'refactor' in plan or exchange:
         rows = []
     elif 'provision' in plan:
         rows = [plan['provision']]
@@ -380,6 +386,8 @@ def prepare(plan_path, out, plugin_id=None):
         source += '\n' + (ROOT/'figma-bridge/native_graph_review.js').read_text()
     if 'web_design' in plan:
         source += '\n' + (ROOT/'figma-bridge/web_design.js').read_text()
+    if 'refactor' in plan:
+        source += '\n' + (ROOT/'figma-bridge/native_refactor.js').read_text()
     if 'specifications' in plan:
         for helper in ('native_annotations.js', 'design_note_board.js', 'native_specifications.js'):
             source += '\n' + (ROOT/'figma-bridge'/helper).read_text()
@@ -420,6 +428,8 @@ def prepare(plan_path, out, plugin_id=None):
         elif 'web_design' in plan:
             web = plan['web_design']
             pins.append({'path': web['source_graph_path'], 'sha256': web['graph_sha256']})
+        elif 'refactor' in plan and plan['refactor'].get('readback_path'):
+            pins.append({'path': plan['refactor']['readback_path'], 'sha256': plan['refactor']['readback_sha256']})
         pins.extend(asset_pins)
         unique_pins = {}
         for pin in pins:

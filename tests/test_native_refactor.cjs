@@ -1,0 +1,221 @@
+#!/usr/bin/env node
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const refactorSrc = fs.readFileSync(path.join(root, 'figma-bridge/native_refactor.js'), 'utf8');
+
+function buildHarness({ failOnAutoLayout = false } = {}) {
+  let seq = 0;
+  const collections = [];
+  const variables = [];
+  const nodesById = new Map();
+
+  const makeNode = props => {
+    const node = {
+      children: [],
+      boundVariables: {},
+      pluginData: {},
+      visible: true,
+      getPluginData(k) { return this.pluginData[k] || ''; },
+      setPluginData(k, v) { this.pluginData[k] = v; },
+      setBoundVariable(field, v) {
+        if (!v) delete this.boundVariables[field];
+        else this.boundVariables[field] = { type: 'VARIABLE_ALIAS', id: v.id };
+      },
+      appendChild(child) {
+        if (child.parent && child.parent !== this && Array.isArray(child.parent.children)) {
+          child.parent.children = child.parent.children.filter(c => c !== child);
+        }
+        if (!this.children.includes(child)) this.children.push(child);
+        else {
+          this.children = this.children.filter(c => c !== child);
+          this.children.push(child);
+        }
+        child.parent = this;
+      },
+      insertChild(idx, child) {
+        if (child.parent && Array.isArray(child.parent.children)) {
+          child.parent.children = child.parent.children.filter(c => c !== child);
+        }
+        this.children.splice(idx, 0, child);
+        child.parent = this;
+      },
+      clone() {
+        const cloned = makeNode({ ...JSON.parse(JSON.stringify({ id: `clone:${++seq}`, type: this.type, name: this.name, characters: this.characters, x: this.x, y: this.y, width: this.width, height: this.height })) });
+        return cloned;
+      },
+      remove() {
+        this.removed = true;
+        if (this.parent && Array.isArray(this.parent.children)) {
+          this.parent.children = this.parent.children.filter(c => c !== this);
+        }
+      },
+      findOne(pred) {
+        for (const c of this.children) {
+          if (pred(c)) return c;
+          const hit = c.findOne?.(pred);
+          if (hit) return hit;
+        }
+        return null;
+      },
+      ...props,
+    };
+    if (node.id) nodesById.set(node.id, node);
+    return node;
+  };
+
+  const page = makeNode({ id: '0:1', type: 'PAGE', name: 'Messy' });
+  const toolbar = makeNode({
+    id: '1:0', type: 'FRAME', name: 'Toolbar', x: 24, y: 24, width: 320, height: 64,
+    paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, itemSpacing: 0,
+    fills: [{ type: 'SOLID', visible: true, opacity: 1, color: { r: 1, g: 1, b: 1 } }],
+    cornerRadius: 12,
+  });
+  let rawLayoutMode = 'NONE';
+  Object.defineProperty(toolbar, 'layoutMode', {
+    get() { return rawLayoutMode; },
+    set(val) {
+      if (failOnAutoLayout && val !== 'NONE') throw new Error('Simulated Auto Layout failure');
+      rawLayoutMode = val;
+    },
+  });
+  const btnA = makeNode({ id: '1:1', type: 'RECTANGLE', name: 'BtnA', x: 40, y: 36, width: 100, height: 40 });
+  const btnB = makeNode({ id: '1:2', type: 'RECTANGLE', name: 'BtnB', x: 156, y: 36, width: 100, height: 40 });
+  toolbar.appendChild(btnA);
+  toolbar.appendChild(btnB);
+  page.appendChild(toolbar);
+
+  const section = makeNode({ id: '3:0', type: 'FRAME', name: 'Section', layoutMode: 'NONE', x: 24, y: 120, width: 600, height: 200 });
+  const card1 = makeNode({ id: '3:10', type: 'FRAME', name: 'Card', layoutMode: 'NONE', x: 40, y: 140, width: 180, height: 100, fills: [{ type: 'SOLID', visible: true, opacity: 1, color: { r: 1, g: 1, b: 1 } }] });
+  card1.appendChild(makeNode({ id: '3:20', type: 'TEXT', name: 'Title', x: 56, y: 156, width: 120, height: 24, characters: 'Card 1' }));
+  const card2 = makeNode({ id: '3:11', type: 'FRAME', name: 'Card', layoutMode: 'NONE', x: 240, y: 140, width: 180, height: 100, fills: [{ type: 'SOLID', visible: true, opacity: 1, color: { r: 1, g: 1, b: 1 } }] });
+  card2.appendChild(makeNode({ id: '3:21', type: 'TEXT', name: 'Title', x: 256, y: 156, width: 120, height: 24, characters: 'Card 2' }));
+  section.appendChild(card1);
+  section.appendChild(card2);
+  page.appendChild(section);
+
+  const figma = {
+    fileKey: 'file123',
+    currentPage: page,
+    getNodeByIdAsync: async id => nodesById.get(id) || null,
+    createFrame: () => makeNode({ id: `f:${++seq}`, type: 'FRAME', layoutMode: 'NONE' }),
+    createComponent: () => {
+      const comp = makeNode({ id: `c:${++seq}`, type: 'COMPONENT', resize() {}, createInstance() {
+        const inst = makeNode({ id: `i:${++seq}`, type: 'INSTANCE', x: 0, y: 0 });
+        for (const ch of comp.children) inst.appendChild(ch.clone());
+        return inst;
+      } });
+      return comp;
+    },
+    combineAsVariants(comps, parent) {
+      const set = makeNode({ id: `cs:${++seq}`, type: 'COMPONENT_SET' });
+      parent.appendChild(set);
+      for (const c of comps) set.appendChild(c);
+      return set;
+    },
+    variables: {
+      getLocalVariableCollectionsAsync: async () => collections,
+      getLocalVariablesAsync: async () => variables,
+      createVariableCollection(name) {
+        const col = {
+          id: `vc:${++seq}`, name, defaultModeId: 'm:1', pluginData: {},
+          setPluginData(k, v) { this.pluginData[k] = v; },
+          remove() { const idx = collections.indexOf(col); if (idx >= 0) collections.splice(idx, 1); },
+        };
+        collections.push(col);
+        return col;
+      },
+      createVariable(name, col, type) {
+        const v = {
+          id: `v:${++seq}`, name, variableCollectionId: col.id, resolvedType: type, valuesByMode: {},
+          scopes: [], codeSyntax: {},
+          setVariableCodeSyntax(p, expr) { this.codeSyntax[p] = expr; },
+          setValueForMode(mId, val) { this.valuesByMode[mId] = val; },
+          remove() { const idx = variables.indexOf(v); if (idx >= 0) variables.splice(idx, 1); },
+        };
+        variables.push(v);
+        return v;
+      },
+      setBoundVariableForPaint: (paint, field, variable) => ({ ...paint, boundVariables: { [field]: { type: 'VARIABLE_ALIAS', id: variable.id } } }),
+    },
+  };
+
+  const ctx = {
+    Map, Set, Array, Object, Math, JSON, Error,
+    NATIVE_EDIT_SHA256: 'b'.repeat(64),
+    nativeEditScope() {},
+    nativeEditDiscovery: async () => ({ schema: 'draftmaru-graph-native-discovery-v1', fileKey: 'file123', page_id: '0:1', nodes: [], variables: [] }),
+  };
+  vm.runInNewContext(refactorSrc, ctx);
+  return { figma, ctx, page, toolbar, card1, card2, collections, variables };
+}
+
+function makePlan() {
+  return {
+    schema: 'draftmaru-native-edit-plan-v1',
+    file_key: 'file123',
+    page_id: '0:1',
+    refactor: {
+      schema: 'draftmaru-native-refactor-v1',
+      readback_sha256: 'c'.repeat(64),
+      collection_name: 'Refactored Tokens',
+      variable_promotions: [{
+        token_name: 'color/surface-1',
+        type: 'COLOR',
+        value: { r: 1, g: 1, b: 1, a: 1 },
+        scopes: ['FRAME_FILL'],
+        code_syntax: 'var(--color-surface-1)',
+        bindings: [{ node_id: '1:0', field: 'fills', paint_index: 0, before: { r: 1, g: 1, b: 1, a: 1 } }],
+      }],
+      component_extractions: [{
+        component_name: 'Refactored/Card_1',
+        template_node_id: '3:10',
+        width: 180,
+        height: 100,
+        instance_targets: [{ node_id: '3:11', x: 240, y: 140, width: 180, height: 100, text_overrides: ['Card 2'] }],
+      }],
+      auto_layout_conversions: [{
+        frame_id: '1:0',
+        before_layout_mode: 'NONE',
+        direction: 'HORIZONTAL',
+        padding: [12, 16, 12, 16],
+        gap: 16,
+        ordered_children: ['1:1', '1:2'],
+      }],
+    },
+  };
+}
+
+test('native_refactor supports dry-run read, staged apply, and complete undo rollback on failure', async () => {
+  const plan = makePlan();
+
+  // 1) Dry-run read mutates nothing
+  const h1 = buildHarness();
+  const readRes = await h1.ctx.nativeRefactorRun(h1.figma, plan, 'read');
+  assert.equal(readRes.native_edit.applied, false);
+  assert.equal(readRes.refactor.dry_run, true);
+  assert.equal(h1.toolbar.layoutMode, 'NONE');
+  assert.equal(h1.collections.length, 0);
+
+  // 2) Full apply creates scoped variables, ComponentSet + instance with override, and Horizontal Auto Layout
+  const applyRes = await h1.ctx.nativeRefactorRun(h1.figma, plan, 'apply');
+  assert.equal(applyRes.native_edit.applied, true);
+  assert.equal(h1.toolbar.layoutMode, 'HORIZONTAL');
+  assert.equal(h1.toolbar.itemSpacing, 16);
+  assert.equal(h1.toolbar.fills[0].boundVariables.color.id, h1.variables[0].id);
+  assert.equal(h1.variables[0].codeSyntax.WEB, 'var(--color-surface-1)');
+  assert.equal(applyRes.refactor.instances.length, 1);
+  assert.equal(h1.card2.visible, false);
+
+  // 3) Mid-apply failure rolls back all collections, variables, instances, and card visibility
+  const h2 = buildHarness({ failOnAutoLayout: true });
+  await assert.rejects(() => h2.ctx.nativeRefactorRun(h2.figma, plan, 'apply'), /Simulated Auto Layout failure/);
+  assert.equal(h2.collections.length, 0);
+  assert.equal(h2.variables.length, 0);
+  assert.equal(h2.card2.visible, true);
+  assert.equal(h2.toolbar.fills[0].boundVariables, undefined);
+});

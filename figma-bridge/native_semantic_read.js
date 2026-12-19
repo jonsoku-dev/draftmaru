@@ -312,7 +312,7 @@ async function compareNativeReadProfiles(figma, page, request) {
     invalidation: "unmeasured"
   };
 }
-const EXPERT_OPT_FIELDS = ["layoutGrids", "gridStyleId", "effectStyleId", "gridRowGap", "gridColumnGap", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnSizes", "gridRowSizes", "description"];
+const EXPERT_OPT_FIELDS = ["layoutGrids", "gridStyleId", "effectStyleId", "gridRowGap", "gridColumnGap", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnSizes", "gridRowSizes", "description", "isExposedInstance"];
 const EXPERT_STYLE_ID_FIELDS = new Set(["gridStyleId", "effectStyleId"]);
 async function readNativeExpertReadback(figma, page, request) {
   const base = await readNativeSemantics(figma, page, request);

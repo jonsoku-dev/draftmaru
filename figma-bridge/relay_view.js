@@ -22,6 +22,19 @@ function workspaceReadNodeField(node, field, textBudget) {
           return {value:value.map(p => ({type:'SOLID', color:{r:p.color.r,g:p.color.g,b:p.color.b},
             opacity:p.opacity ?? 1, visible:p.visible !== false}))};
         }
+        break;
+      case 'grids':
+        if (Array.isArray(value) && value.length <= 8) {
+          return {value:value.slice(0, 8).map(g => ({
+            pattern:typeof g?.pattern === 'string' ? g.pattern.slice(0, 24) : '',
+            ...(Number.isInteger(g?.count) ? {count:g.count} : {}),
+            ...(Number.isFinite(g?.sectionSize) ? {sectionSize:g.sectionSize} : {}),
+            ...(Number.isFinite(g?.gutterSize) ? {gutterSize:g.gutterSize} : {}),
+            ...(Number.isFinite(g?.offset) ? {offset:g.offset} : {}),
+            ...(typeof g?.alignment === 'string' ? {alignment:g.alignment.slice(0, 24)} : {}),
+          }))};
+        }
+        break;
     }
     return {unavailable:true};
   } catch (_) {

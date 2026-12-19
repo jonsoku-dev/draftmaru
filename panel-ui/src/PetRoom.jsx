@@ -320,6 +320,25 @@ function formatLogSpeech(entry, t, fallbackPage) {
   return {text: t('relay.pet.say.retry'), goal: 22, arrival: 'wait', arrivalRow: 6, fx: null};
 }
 
+function deriveMilestones({canvas, focus, relayLog, relayStats, t}) {
+  const safeStats = relayStats || {completed: 0, reads: 0, edits: 0, errors: 0};
+  const safeLog = Array.isArray(relayLog) ? relayLog : [];
+  const connected = safeStats.completed > 0 || safeLog.some(item => item.phase === 'connect' || item.phase === 'done');
+  const reads = safeStats.reads > 0 || Boolean(canvas?.layerCount);
+  const autoLayout = Boolean(focus?.layoutMode && focus.layoutMode !== 'NONE');
+  const component = focus?.type === 'COMPONENT' || focus?.type === 'COMPONENT_SET' || focus?.type === 'INSTANCE';
+  const edits = safeStats.edits > 0 || safeLog.some(item => item.category === 'sync' || item.category === 'edit' || item.category === 'import');
+  const streak = safeStats.completed >= 3 && safeStats.errors === 0;
+  return [
+    {id: 'connect', achieved: connected, label: t('relay.pet.milestone.connect')},
+    {id: 'reads', achieved: reads, label: t('relay.pet.milestone.reads')},
+    {id: 'autolayout', achieved: autoLayout, label: t('relay.pet.milestone.autolayout')},
+    {id: 'component', achieved: component, label: t('relay.pet.milestone.component')},
+    {id: 'edits', achieved: edits, label: t('relay.pet.milestone.edits')},
+    {id: 'streak', achieved: streak, label: t('relay.pet.milestone.streak', {count: 3})},
+  ];
+}
+
 function formatLogRow(entry, t, fallbackPage) {
   const target = entry.target || fallbackPage || t('relay.unknown');
   let base;
@@ -534,6 +553,7 @@ function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet,ca
     setAction(moveTo(x,24,'treat',{arrivalSpeech:text,arrivalFx:next%2?'heart':'note',arrivalMs:INTERACT_SPEECH_MS,speech:text,fx:'heart'}));
   }
   function visitTrophy() {
+    if(Math.abs(x-56)<6&&action.row===4){onOpen('trophy');return;}
     const text=stats.completed>0?t('relay.pet.say.trophyCount',{completed:stats.completed}):t('relay.pet.say.trophyZero');
     setAction(moveTo(x,56,'celebrate',{arrivalSpeech:text,arrivalFx:'spark',arrivalMs:INTERACT_SPEECH_MS,speech:text,fx:'spark'}));
   }
@@ -655,6 +675,9 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
   const relayLog=Array.isArray(state.relayLog)?state.relayLog:[];
   const relayStats=state.relayStats||{completed:0,reads:0,edits:0,errors:0};
   const latestLog=relayLog.length?relayLog[relayLog.length-1]:null;
+  const milestones=useMemo(()=>deriveMilestones({canvas,focus,relayLog,relayStats,t}),[canvas,focus,relayLog,relayStats,t]);
+  const achievedMilestones=milestones.filter(item=>item.achieved).length;
+  const trophyTier=relayStats.completed>=6?3:relayStats.completed>=3?2:relayStats.completed>=1?1:0;
   const pageName=state.page?.name||t('relay.unknown');
   const first=useMemo(()=>shelf?.extra?[...catalog.first,{id:guest,...shelf.extra}]:catalog.first,[catalog,shelf?.extra]);
   const current=[...first,...catalog.second].find(p=>p.id===active);
@@ -780,7 +803,22 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
         </ul>}
         <div className="pet-actions">
           <button type="button" onClick={()=>open('logs')}>{words('logs')}</button>
+          <button type="button" onClick={()=>open('trophy')}>{words('trophy')}</button>
           <button type="button" onClick={()=>open('laptop')}>{words('diagnostics')}</button>
+        </div>
+      </>}
+      {page==='trophy'&&<>
+        <p className="pet-log-stats">{t('relay.pet.milestone.summary',{achieved:achievedMilestones,total:milestones.length,tier:trophyTier})}</p>
+        <p className="pet-note">{t('relay.pet.logStats',relayStats)}</p>
+        <ul className="pet-milestone-list">
+          {milestones.map(item=><li key={item.id} className="pet-milestone-row" data-achieved={String(item.achieved)}>
+            <span>{item.label}</span>
+            <span className="pet-log-phase">{t('relay.pet.milestone.'+(item.achieved?'achieved':'pending'))}</span>
+          </li>)}
+        </ul>
+        <div className="pet-actions">
+          <button type="button" onClick={()=>open('logs')}>{words('logs')}</button>
+          <button type="button" onClick={()=>open('folder')}>{words('folder')}</button>
         </div>
       </>}
       {page==='logs'&&<>
@@ -794,6 +832,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
             </li>)}
           </ul>}
         <div className="pet-actions">
+          <button type="button" onClick={()=>open('trophy')}>{words('trophy')}</button>
           <button type="button" onClick={()=>open('folder')}>{words('folder')}</button>
           <button type="button" onClick={()=>open('laptop')}>{words('diagnostics')}</button>
         </div>

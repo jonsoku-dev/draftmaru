@@ -56,7 +56,7 @@
 
 ## 4. 기존 검토에 연결하기
 
-선택 전에는 기존 미리보기 → `design_quality.py` → 수정 루프와 후보별 검토 메모에 연결한다. 선택 후에는 기존 `critique.findings` 또는 실제 기준별 `critique.checks`에 요소 위치·관찰·수정값·전후 캡처를 남긴다. 실제로 하지 않은 검사를 `pass`로 채우지 않는다.
+선택 전에는 기존 미리보기 → `design_quality.py` → 수정 루프와 후보별 검토 메모에 연결한다. 정량적 미학 신호(`weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy`)는 `python3 -B tools/design_quality.py --layout ... --aesthetic`로 함께 점검할 수 있으며, 이 수치는 자기 비평의 보조 근거일 뿐 실제 시각 검토와 사용자 인수를 대체하지 않는다. 선택 후에는 기존 `critique.findings` 또는 실제 기준별 `critique.checks`에 요소 위치·관찰·수정값·전후 캡처를 남긴다. 실제로 하지 않은 검사를 `pass`로 채우지 않는다.
 
 수정 후 현재 산출물의 데스크톱·모바일과 영향받은 상태를 다시 확인하고 기존 `prepare_design_review.py`·`check_project.py`를 실행한다. 문서·해시·체크리스트는 미적 완성도나 사용자 인수를 인증하지 않는다. 내장 참조는 외부 설치 스킬로 위장해 receipt의 `skills` 목록에 넣지 않는다.
 

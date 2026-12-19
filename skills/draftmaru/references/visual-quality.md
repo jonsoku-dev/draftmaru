@@ -232,3 +232,21 @@ python3 tools/design_quality.py --layout reviews/r1/native-layout.json --expert 
 | `repeated-uncomponentized-pattern` | 컴포넌트 연결 없이 동일 형태 요소 3회 이상 반복 | `component_id` 또는 `cartesian_variants` 기반 `ComponentSet` 추출 |
 | `off-8px-grid` | 좌표·간격·패딩의 8px(소형 4px) 격자 정렬 비율 75% 미만 | 간격·오프셋을 8px 배수 토큰으로 정렬 |
 | `magic-number-proliferation` | 고유 간격/패딩 수치가 8종 초과 | 공통 spacing 스케일로 통일 |
+
+## Anti-Slop 정량 미학 관문 (--aesthetic)
+
+기본/아키텍처 점검 외에 타이포그래피 위계, 카드 텍스트 밀도, 보라·유리모피즘 등 템플릿 패턴 편향, 여백 균형, 주 CTA 대비 우위를 정량 지표로 보려면 `--aesthetic` 또는 `"aesthetic_quality": true`를 사용한다.
+
+```sh
+python3 -B tools/design_quality.py --layout reviews/r1/native-layout.json --expert --aesthetic --out reviews/r1/quality.json
+```
+
+`aesthetic` 활성화 시 `aesthetic_summary`·`aesthetic_quality`와 구조화된 `remediations`가 함께 기록되며(기본 모드의 기존 스키마 및 `expert_summary['expert_warnings']`의 5개 아키텍처 경고 수 유지, 조회 전용 API는 `design_quality.aesthetic_metrics()`), 아래 5개 경고가 추가된다.
+
+| 코드 | 점검 기준 | 개선 방향 (`remediations`) |
+| --- | --- | --- |
+| `weak-type-hierarchy` | 최대/최소 글꼴 크기 비율 1.6 미만 또는 display–body 단계 부족 | display ≥ body × 1.75 이상 단계 분리 |
+| `text-overcrowding` | 단일 화면 텍스트 문자 수/단어 수 과밀 | 핵심 카피 축약 및 보조 텍스트 계층 분리 |
+| `ai-slop-pattern` | 과도한 보라색 톤 편향, 과밀 칩/배지 또는 상투적 AI 섹션 구성 반복 | 도메인 고유 팔레트·절제된 상태 배지 적용 |
+| `whitespace-imbalance` | 점유 격자 비율 과밀(>0.75)·과소(<0.14) 또는 상하/좌우 여백 불균형 | 호흡 여백 20–55% 유지 및 영역 간 균형 재배치 |
+| `weak-cta-hierarchy` | 주 CTA 면적/시각 대비가 보조 버튼·주변 요소 대비 약함 | 주 CTA 크기·명도 대비 강화 |

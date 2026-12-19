@@ -147,6 +147,9 @@ async function ensureSemanticTokens(figma, page, contract) {
     const wantMultiMode = Array.isArray(contract.modes) && contract.modes.length > 1;
     let modeFallback = null;
     if (!wantMultiMode && collection.modes.length !== 1) fail("managed collection must have one mode");
+    if (wantMultiMode && !createdCollection && collection.modes.length === 1) {
+      modeFallback = "starter-single-mode";
+    }
     if (wantMultiMode && createdCollection) {
       if (typeof collection.renameMode === "function") collection.renameMode(collection.defaultModeId, contract.modes[0]);
       for (const extraMode of contract.modes.slice(1)) {
@@ -218,9 +221,22 @@ async function ensureSemanticTokens(figma, page, contract) {
           variable.setValueForMode(mode, isAlias ? figma.variables.createVariableAlias(variables[token.alias]) : token.value);
         }
       }
-      const actual = variable.valuesByMode[mode];
-      if (isAlias ? !aliasIs(actual, variables[token.alias].id) : actual === undefined || actual && actual.type === "VARIABLE_ALIAS" || (token.type === "FLOAT" ? !Number.isFinite(actual) : token.type === "STRING" ? typeof actual !== "string" : token.type === "BOOLEAN" ? typeof actual !== "boolean" : !actual || !["r", "g", "b"].every(key => Number.isFinite(actual[key])))) fail(`native value or alias mismatch for ${token.name}`);
-      if (contract.strictValues && !isAlias && (token.type === 'COLOR' ? !colorIs(actual,token.value) : actual !== token.value)) fail(`immutable native value differs for ${token.name}`);
+      const modesToCheck = wantMultiMode && modeFallback !== "starter-single-mode" ? collection.modes : [{ modeId: mode, name: collection.modes?.[0]?.name }];
+      for (const mObj of modesToCheck) {
+        const mId = mObj.modeId;
+        const actual = variable.valuesByMode[mId];
+        const perMode = token.valuesByMode && mObj.name && Object.prototype.hasOwnProperty.call(token.valuesByMode, mObj.name) ? token.valuesByMode[mObj.name] : null;
+        if (perMode && typeof perMode === "object" && typeof perMode.alias === "string" && variables[perMode.alias]) {
+          if (!aliasIs(actual, variables[perMode.alias].id)) fail(`native mode alias mismatch for ${token.name}:${mObj.name}`);
+        } else {
+          const checkValue = perMode !== null && perMode !== undefined ? perMode : token.value;
+          const validType = isAlias
+            ? aliasIs(actual, variables[token.alias].id)
+            : actual !== undefined && !(actual && actual.type === "VARIABLE_ALIAS") && (token.type === "FLOAT" ? Number.isFinite(actual) : token.type === "STRING" ? typeof actual === "string" : token.type === "BOOLEAN" ? typeof actual === "boolean" : actual && ["r", "g", "b"].every(key => Number.isFinite(actual[key])));
+          if (!validType) fail(`native value or alias mismatch for ${token.name}`);
+          if (contract.strictValues && !isAlias && (token.type === "COLOR" ? !colorIs(actual, checkValue) : actual !== checkValue)) fail(`immutable native value differs for ${token.name}`);
+        }
+      }
     }
     const bound = (job, variable) => {
       const effectiveStyle = job.textStyle && job.node.textStyleId === job.textStyle.id ? job.textStyle.boundVariables?.[job.field] : null;
@@ -276,7 +292,40 @@ async function ensureSemanticTokens(figma, page, contract) {
       if (job.textStyle && job.node.textStyleId !== job.textStyle.id) fail(`native text style detached at ${job.key}`);
       if (!bound(job, variable)) fail(`native binding readback failed at ${job.key}.${job.field}`);
     }
-    return { collectionId: collection.id, ...(modeFallback ? { modeFallback } : {}), variables, tokens: Object.keys(variables).map(name => ({ name, id: variables[name].id, type: variables[name].resolvedType })), bindings: jobs.map(job => ({ key: job.key, nodeId: job.node.id, field: job.field, paintIndex: job.paint ? job.index : undefined, variableId: variables[job.token].id, inherited: job.instance })), rollback };
+    const appliedFrameModes = [];
+    const skippedFrameModes = [];
+    if (Array.isArray(contract.frameModes) && contract.frameModes.length) {
+      const nodeBySemantic = new Map();
+      for (const n of [page, ...page.findAll(() => true)]) {
+        if (typeof n.getPluginData === "function") {
+          const sk = n.getPluginData("semanticKey");
+          if (sk) nodeBySemantic.set(sk, n);
+        }
+        nodeBySemantic.set(n.id, n);
+      }
+      for (const spec of contract.frameModes) {
+        if (!spec || typeof spec.key !== "string" || typeof spec.modeName !== "string") continue;
+        const targetNode = nodeBySemantic.get(spec.key);
+        const modeObj = (collection.modes || []).find(m => m.name === spec.modeName);
+        if (!targetNode || !modeObj || typeof targetNode.setExplicitVariableModeForCollection !== "function") {
+          if (modeFallback) skippedFrameModes.push({ key: spec.key, modeName: spec.modeName, reason: modeFallback });
+          continue;
+        }
+        const prevExplicit = targetNode.explicitVariableModes?.[collection.id] ?? null;
+        if (prevExplicit !== modeObj.modeId) {
+          undo.push(() => {
+            if (prevExplicit && typeof targetNode.setExplicitVariableModeForCollection === "function") {
+              targetNode.setExplicitVariableModeForCollection(collection, prevExplicit);
+            } else if (typeof targetNode.clearExplicitVariableModeForCollection === "function") {
+              targetNode.clearExplicitVariableModeForCollection(collection);
+            }
+          });
+          targetNode.setExplicitVariableModeForCollection(collection, modeObj.modeId);
+        }
+        appliedFrameModes.push({ key: spec.key, nodeId: targetNode.id, modeId: modeObj.modeId, modeName: spec.modeName });
+      }
+    }
+    return { collectionId: collection.id, ...(modeFallback ? { modeFallback } : {}), ...(appliedFrameModes.length ? { frameModes: appliedFrameModes } : {}), ...(skippedFrameModes.length ? { skippedFrameModes } : {}), variables, tokens: Object.keys(variables).map(name => ({ name, id: variables[name].id, type: variables[name].resolvedType })), bindings: jobs.map(job => ({ key: job.key, nodeId: job.node.id, field: job.field, paintIndex: job.paint ? job.index : undefined, variableId: variables[job.token].id, inherited: job.instance })), rollback };
   } catch (error) {
     try { await rollback(); } catch (rollbackError) { throw new Error(`${error.message}; ${rollbackError.message}`); }
     throw error;

@@ -93,6 +93,9 @@
     "cornerRadius": "number", "paddingLeft": "number", "paddingRight": "number",
     "paddingTop": "number", "paddingBottom": "number", "itemSpacing": "number",
     "layoutMode": "string", "layoutSizingHorizontal": "string", "layoutSizingVertical": "string",
+    "gridRowGap": "number", "gridColumnGap": "number", "counterAxisSpacing": "number",
+    "gridStyleId": "string", "effectStyleId": "string", "textStyleId": "string",
+    "layoutGrids": "grids",
     "fontSize": "number", "fontName": "font", "fills": "paints", "strokes": "paints"
   },
   "taskOperations": {

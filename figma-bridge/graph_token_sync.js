@@ -5,7 +5,7 @@ function graphSyncEqual(a, b) {
   if (a && b && ['r', 'g', 'b'].every(key => typeof a[key] === 'number' && typeof b[key] === 'number')) return ['r', 'g', 'b', 'a'].every(key => Math.abs((a[key] === undefined ? 1 : a[key]) - (b[key] === undefined ? 1 : b[key])) <= 0.000001);
   return JSON.stringify(a) === JSON.stringify(b);
 }
-const GRAPH_SYNC_FIELDS = new Set(['fontFamily', 'fontSize', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'backgroundColor', 'color', 'borderColor', 'borderWidth', 'borderRadius', 'gap', 'minWidth', 'minHeight', 'width', 'height', 'visible', 'characters', 'instanceSwap']);
+const GRAPH_SYNC_FIELDS = new Set(['fontFamily', 'fontSize', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'backgroundColor', 'color', 'borderColor', 'borderWidth', 'borderRadius', 'gap', 'gridRowGap', 'gridColumnGap', 'counterAxisSpacing', 'minWidth', 'minHeight', 'width', 'height', 'visible', 'characters', 'instanceSwap']);
 const graphSyncNativeField = field => ({backgroundColor: 'fills', color: 'fills', borderColor: 'strokes', borderWidth: 'strokeWeight', borderRadius: 'cornerRadius', gap: 'itemSpacing'})[field] || field;
 const graphSyncPaintField = field => ['backgroundColor', 'color', 'borderColor'].includes(field);
 const graphSyncTextField = field => field.startsWith('font') || field === 'color' || field === 'characters';

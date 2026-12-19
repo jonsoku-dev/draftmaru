@@ -206,6 +206,12 @@ def validate_component_properties(components, screens):
                 allowed_swap_sets[(name, prop_id)] = effective_allowed
         if swaps & text_targets:
             raise ValueError('Component property target cannot be both TEXT and INSTANCE_SWAP')
+        if 'exposed_instances' in component:
+            raw_exposed = component['exposed_instances']
+            if (not isinstance(raw_exposed, list) or len(raw_exposed) > 32
+                    or len(set(raw_exposed)) != len(raw_exposed)
+                    or any(not isinstance(slot, str) or slot not in swaps for slot in raw_exposed)):
+                raise ValueError(f'exposed_instances must reference declared INSTANCE_SWAP slots on {name}')
         family_slots = set(CANONICAL_COMPONENT_FAMILIES.get(component.get('family'), {}).get('canonical_text_slots', ()))
         valid_boolean_targets = swaps | text_targets | family_slots | explicit_slots | {'label'}
         for prop in properties.values():
@@ -760,6 +766,8 @@ def compare_declared_component_properties(page, expected):
                 type_ok = (child.get('type') == 'TEXT' if prop['type'] == 'TEXT' else (True if prop['type'] == 'BOOLEAN' else child.get('type') == 'INSTANCE')) if child else False
                 passed = child and expected_child_val is not None and type(observed) is type(expected_child_val) and observed == expected_child_val and type_ok
                 record(identity, prop_id, 'actual-target', bool(passed), observed)
+                if prop['type'] == 'INSTANCE_SWAP' and prop['target'] in definition.get('exposed_instances', []) and child and 'isExposedInstance' in child:
+                    record(identity, prop_id, 'exposed-instance', child.get('isExposedInstance') is True, child.get('isExposedInstance'))
     for screen in expected['screens']:
         for index, element in enumerate(screen['elements']):
             if element['kind'] != 'component':
