@@ -288,6 +288,21 @@ def check_control_icon(style, assets, key):
         raise ValueError('Control icon leaves no padded label width: ' + key)
 
 
+def _box_target(cid, box):
+    if isinstance(box, (list, tuple)) and len(box) == 4:
+        return {'id': cid, 'x': box[0], 'y': box[1], 'w': box[2], 'h': box[3]}
+    return {'id': cid, **dict(zip(('x', 'y', 'w', 'h'), box))}
+
+
+def _container_targets(state):
+    targets = list(state.get('layers', ()))
+    for cid, box in (state.get('control_boxes') or {}).items():
+        targets.append(_box_target(cid, box))
+    for cid, button in (state.get('product_buttons') or {}).items():
+        targets.append(_box_target(cid, button.get('box', ())))
+    return targets
+
+
 def layout_errors(authored):
     """Every authored-layout problem at once (before any packet or Figma write), not only the first."""
     problems=[]
@@ -345,10 +360,10 @@ def layout_errors(authored):
                         problems.append(key + ': invalid layout_grids: ' + str(error))
                 if 'containers' in l:
                     try:
-                        targets = [*l.get('layers', []), *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), box))} for control_id, box in l.get('control_boxes', {}).items()),
-                                   *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), button.get('box', [])))} for control_id, button in (l.get('product_buttons') or {}).items())]
-                        solved_state = _lazy('design_directions').solve_container_geometry({**l, 'layers': targets})
-                        _lazy('design_directions').normalize_layer_containers(solved_state)
+                        directions = _lazy('design_directions')
+                        targets = _container_targets(l)
+                        solved_state = directions.solve_container_geometry({**l, 'layers': targets})
+                        directions.normalize_layer_containers(solved_state)
                     except (ValueError, TypeError) as error:
                         problems.append(key + ': invalid containers: ' + str(error))
                 controls=set(l.get('control_boxes')or{});seen=set()
@@ -830,21 +845,26 @@ def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,pr
                 if 'layout_grids' in state_layout:
                     state_layout['layout_grids'] = directions.normalize_layout_grids(state_layout['layout_grids'], state_layout.get('width'))
                 if 'containers' in state_layout:
-                    targets = [*state_layout['layers'], *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), box))} for control_id, box in state_layout['control_boxes'].items()),
-                               *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), button['box']))} for control_id, button in (state_layout.get('product_buttons') or {}).items())]
-                    solved = directions.solve_container_geometry({**state_layout, 'layers': targets})
-                    solved_by_id = {row['id']: row for row in solved['layers']}
-                    for layer in state_layout['layers']:
-                        if layer['id'] in solved_by_id:
-                            layer['x'] = solved_by_id[layer['id']]['x']
-                            layer['y'] = solved_by_id[layer['id']]['y']
-                    for cid in list(state_layout['control_boxes']):
-                        if cid in solved_by_id:
-                            state_layout['control_boxes'][cid] = [solved_by_id[cid]['x'], solved_by_id[cid]['y'], solved_by_id[cid]['w'], solved_by_id[cid]['h']]
-                    for cid, button in (state_layout.get('product_buttons') or {}).items():
-                        if cid in solved_by_id:
-                            button['box'] = [solved_by_id[cid]['x'], solved_by_id[cid]['y'], solved_by_id[cid]['w'], solved_by_id[cid]['h']]
-                    state_layout['containers'] = directions.normalize_layer_containers(solved)['containers']
+                    targets = _container_targets(state_layout)
+                    if any(isinstance(c, dict) and ('origin' in c or (isinstance(c.get('layout'), dict) and c['layout'].get('auto_solve'))) for c in state_layout['containers']):
+                        solved = directions.solve_container_geometry({**state_layout, 'layers': targets})
+                        solved_by_id = {row['id']: row for row in solved['layers']}
+                        for layer in state_layout['layers']:
+                            row = solved_by_id.get(layer['id'])
+                            if row is not None:
+                                layer['x'] = row['x']
+                                layer['y'] = row['y']
+                        for cid in list(state_layout['control_boxes']):
+                            row = solved_by_id.get(cid)
+                            if row is not None:
+                                state_layout['control_boxes'][cid] = [row['x'], row['y'], row['w'], row['h']]
+                        for cid, button in (state_layout.get('product_buttons') or {}).items():
+                            row = solved_by_id.get(cid)
+                            if row is not None:
+                                button['box'] = [row['x'], row['y'], row['w'], row['h']]
+                        state_layout['containers'] = directions.normalize_layer_containers(solved)['containers']
+                    else:
+                        state_layout['containers'] = directions.normalize_layer_containers({**state_layout, 'layers': targets})['containers']
                 expected_controls={e['control_id']for e in prototype['bindings']if e['viewport']==viewport and e['source_state']==state_id}
                 if set(state_layout['control_boxes'])!=expected_controls:raise ValueError('Exact state control layout required')
                 if not any(l['kind']=='text'for l in state_layout['layers']):raise ValueError('Editable text required; screenshots-only review is invalid')

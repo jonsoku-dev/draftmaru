@@ -41,25 +41,32 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return {key, child: {fixed: null, positioned}};
   }
   const round = v => Math.round(v * 100) / 100;
-  const numeric = (value, fallback = 0) => Number.isFinite(Number.parseFloat(value)) ? Number.parseFloat(value) : fallback;
+  const numeric = (value, fallback = 0) => {
+    const n = Number.parseFloat(value);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  let rootStyle = null;
+  try { rootStyle = getComputedStyle(document.documentElement); } catch (_) { rootStyle = null; }
+  let bodyStyle = null;
+  const WEB_TOKEN_DIM_RE = /^(-?\d+(?:\.\d+)?)(px|rem)$/;
+  const WEB_TOKEN_ROOT_RE = /(?:^|,)\s*(?::root|html)\s*(?:,|$)/;
   function extractWebTokens() {
     const out = {};
-    let computedRoot = null;
-    try { computedRoot = getComputedStyle(document.documentElement); } catch (_) { computedRoot = null; }
-    if (!computedRoot) return out;
-    const rootFontSize = numeric(computedRoot.fontSize, 16);
+    if (!rootStyle) return out;
+    const rootFontSize = numeric(rootStyle.fontSize, 16);
     const seen = new Set();
+    let count = 0;
     const recordProp = prop => {
-      if (!prop || !prop.startsWith('--') || seen.has(prop) || Object.keys(out).length >= 128) return;
+      if (!prop || count >= 128 || !prop.startsWith('--') || seen.has(prop)) return;
       seen.add(prop);
-      const raw = String(computedRoot.getPropertyValue(prop) || '').trim();
+      const raw = String(rootStyle.getPropertyValue(prop) || '').trim();
       if (!raw) return;
       const hex = color(raw);
-      if (hex) { out[prop] = { type: 'color', value: hex }; return; }
-      const dim = /^(-?\d+(?:\.\d+)?)(px|rem)$/.exec(raw);
+      if (hex) { out[prop] = { type: 'color', value: hex }; count++; return; }
+      const dim = WEB_TOKEN_DIM_RE.exec(raw);
       if (dim) {
         const px = Number.parseFloat(dim[1]) * (dim[2] === 'rem' ? rootFontSize : 1);
-        if (Number.isFinite(px) && px >= 0) out[prop] = { type: 'dimension', value: round(px) };
+        if (Number.isFinite(px) && px >= 0) { out[prop] = { type: 'dimension', value: round(px) }; count++; }
       }
     };
     try {
@@ -73,11 +80,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         try { rules = sheet.cssRules; } catch (_) { continue; }
         if (!rules) continue;
         for (const rule of rules) {
-          if (!rule?.selectorText || !rule?.style || !/(?:^|,)\s*(?::root|html)\s*(?:,|$)/.test(rule.selectorText)) continue;
+          if (!rule?.selectorText || !rule?.style || !WEB_TOKEN_ROOT_RE.test(rule.selectorText)) continue;
           for (let i = 0; i < rule.style.length; i++) recordProp(rule.style[i]);
-          if (Object.keys(out).length >= 128) break;
+          if (count >= 128) break;
         }
-        if (Object.keys(out).length >= 128) break;
+        if (count >= 128) break;
       }
     } catch (_) {}
     return out;
@@ -562,14 +569,15 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   function visit(el, path, context = FLOW, parentStyle = null) {
     const tag=el.tagName.toLowerCase();
     if(['script','style','noscript','template','head','iframe'].includes(tag))return;
-    const s=getComputedStyle(el);
+    const s = tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el);
+    if (tag === 'body') bodyStyle = s;
     if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)===0)return;
     const b=box(el.getBoundingClientRect()),id='el-'+(++serial);
     const {key:stack,child:childContext}=stackKey(s,parentStyle,context);
     currentStack=stack;
     // The body scrolls on its own only when the root does not take over its overflow.
     if(['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)
-        &&(tag!=='body'||!['visible',undefined,''].includes(getComputedStyle(document.documentElement).overflowY)))
+        &&(tag!=='body'||!['visible',undefined,''].includes(rootStyle?.overflowY)))
       coverageReasons.add('internal scroll container content is clipped');
     if(b.width<=1&&b.height<=1&&/rect\(0(?:px)?,\s*0(?:px)?,\s*0(?:px)?,\s*0(?:px)?\)/.test(s.clip||''))return;
     const visible=intersects(b);
@@ -659,7 +667,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const label=el.textContent.trim().replace(/\s+/g,' ');
       const isControl=(tag==='a'||tag==='button'||el.getAttribute('role')==='button');
       const isDisclosure=(isControl && (typeof el.hasAttribute==='function'?el.hasAttribute('aria-expanded'):el.getAttribute('aria-expanded')!==null))||tag==='summary';
-      if(isControl && !isDisclosure && el.getClientRects().length===1 && label && label.length<=90 && !el.querySelector('svg,img,picture,input,select,textarea,video,button') && el.children.length<=1){
+      const canLabelButton=isControl && !isDisclosure && label && label.length<=90;
+      const mediaChild=canLabelButton ? el.querySelector('svg,img,picture,input,select,textarea,video,button') : null;
+      if(canLabelButton && el.getClientRects().length===1 && !mediaChild && el.children.length<=1){
         // Reuse visually equivalent controls only. Identity also contains geometry
         // when its height and visual treatment match a prior control.
         const labelRange=document.createRange();labelRange.selectNodeContents(el);
@@ -670,49 +680,50 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       }
       const clips = ['hidden','clip','auto','scroll'].includes(s.overflowX)
         && ['hidden','clip','auto','scroll'].includes(s.overflowY);
-      const isIconButton = isControl && !isDisclosure && label && label.length<=90 && !!el.querySelector('svg,img');
-      let layoutHints = null;
-      if(['flex','inline-flex'].includes(s.display)){
-        const direction = String(s.flexDirection||'').startsWith('column') ? 'VERTICAL' : 'HORIZONTAL';
-        const gapRaw = direction==='VERTICAL' ? (s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap) : (s.columnGap&&s.columnGap!=='normal'?s.columnGap:s.gap);
-        layoutHints = {
-          mode:'FLEX',
-          direction,
-          wrap: s.flexWrap==='wrap'||s.flexWrap==='wrap-reverse',
-          gap: Math.max(0, round(numeric(gapRaw, 0))),
-          padding: [
-            Math.max(0, round(numeric(s.paddingTop, 0))),
-            Math.max(0, round(numeric(s.paddingRight, 0))),
-            Math.max(0, round(numeric(s.paddingBottom, 0))),
-            Math.max(0, round(numeric(s.paddingLeft, 0))),
-          ],
-        };
-        if(layoutHints.wrap){
-          layoutHints.counterGap = Math.max(0, round(numeric(s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap, 0)));
+      const isIconButton = Boolean(mediaChild && (['svg','img'].includes(mediaChild.tagName.toLowerCase()) || el.querySelector('svg,img')));
+      const emitFrame = Object.keys(p).length || clips || isDisclosure || isIconButton || ['main','section','article','nav','header','footer','aside','form'].includes(tag);
+      if(emitFrame){
+        let layoutHints = null;
+        if(['flex','inline-flex'].includes(s.display)){
+          const direction = String(s.flexDirection||'').startsWith('column') ? 'VERTICAL' : 'HORIZONTAL';
+          const gapRaw = direction==='VERTICAL' ? (s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap) : (s.columnGap&&s.columnGap!=='normal'?s.columnGap:s.gap);
+          layoutHints = {
+            mode:'FLEX',
+            direction,
+            wrap: s.flexWrap==='wrap'||s.flexWrap==='wrap-reverse',
+            gap: Math.max(0, round(numeric(gapRaw, 0))),
+            padding: [
+              Math.max(0, round(numeric(s.paddingTop, 0))),
+              Math.max(0, round(numeric(s.paddingRight, 0))),
+              Math.max(0, round(numeric(s.paddingBottom, 0))),
+              Math.max(0, round(numeric(s.paddingLeft, 0))),
+            ],
+          };
+          if(layoutHints.wrap){
+            layoutHints.counterGap = Math.max(0, round(numeric(s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap, 0)));
+          }
+        }else if(['grid','inline-grid'].includes(s.display)){
+          const tpl = String(s.gridTemplateColumns||'').trim();
+          const cols = tpl && tpl!=='none' ? tpl.split(/\s+(?![^()]*\))/).length : 1;
+          layoutHints = {
+            mode:'GRID',
+            direction:'GRID',
+            gridColumns: Math.max(1, cols),
+            columnGap: Math.max(0, round(numeric(s.columnGap&&s.columnGap!=='normal'?s.columnGap:s.gap, 0))),
+            rowGap: Math.max(0, round(numeric(s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap, 0))),
+            padding: [
+              Math.max(0, round(numeric(s.paddingTop, 0))),
+              Math.max(0, round(numeric(s.paddingRight, 0))),
+              Math.max(0, round(numeric(s.paddingBottom, 0))),
+              Math.max(0, round(numeric(s.paddingLeft, 0))),
+            ],
+          };
         }
-      }else if(['grid','inline-grid'].includes(s.display)){
-        const tpl = String(s.gridTemplateColumns||'').trim();
-        const cols = tpl && tpl!=='none' ? tpl.split(/\s+(?![^()]*\))/).length : 1;
-        layoutHints = {
-          mode:'GRID',
-          direction:'GRID',
-          gridColumns: Math.max(1, cols),
-          columnGap: Math.max(0, round(numeric(s.columnGap&&s.columnGap!=='normal'?s.columnGap:s.gap, 0))),
-          rowGap: Math.max(0, round(numeric(s.rowGap&&s.rowGap!=='normal'?s.rowGap:s.gap, 0))),
-          padding: [
-            Math.max(0, round(numeric(s.paddingTop, 0))),
-            Math.max(0, round(numeric(s.paddingRight, 0))),
-            Math.max(0, round(numeric(s.paddingBottom, 0))),
-            Math.max(0, round(numeric(s.paddingLeft, 0))),
-          ],
-        };
-      }
-      if(layoutHints){
-        const minW = numeric(s.minWidth, -1), maxW = numeric(s.maxWidth, -1);
-        if(Number.isFinite(minW) && minW>0 && minW<MAX_FRAME) layoutHints.minWidth = round(minW);
-        if(Number.isFinite(maxW) && maxW>0 && maxW<MAX_FRAME) layoutHints.maxWidth = round(maxW);
-      }
-      if(Object.keys(p).length || clips || isDisclosure || isIconButton || ['main','section','article','nav','header','footer','aside','form'].includes(tag)){
+        if(layoutHints){
+          const minW = numeric(s.minWidth, -1), maxW = numeric(s.maxWidth, -1);
+          if(Number.isFinite(minW) && minW>0 && minW<MAX_FRAME) layoutHints.minWidth = round(minW);
+          if(Number.isFinite(maxW) && maxW>0 && maxW<MAX_FRAME) layoutHints.maxWidth = round(maxW);
+        }
         push({id,path,kind:'frame',name:el.getAttribute('aria-label')?.slice(0,100)||tag,clipsContent:clips,box:b,paint:p,...(layoutHints?{layoutHints}:{})});childrenPath=[...path,id];
       }
       if(tag==='input'||tag==='textarea'){
@@ -767,8 +778,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     lastText:lastText?{elementId:lastText.id,bottom:round(lastText.box.y+lastText.box.height)}:null,
     ...(omissions.length?{omissions}:{})};
   const webTokens = extractWebTokens();
+  const resolvedBodyStyle = bodyStyle || (document.body ? getComputedStyle(document.body) : null);
   return {screen:{id:screenId,type:'screen',title:document.title,status:'observed',
-      layout:{width,height,background:color(getComputedStyle(document.body).backgroundColor)||color(getComputedStyle(document.documentElement).backgroundColor)||'#ffffff'},elements:paintOrdered},
+      layout:{width,height,background:color(resolvedBodyStyle?.backgroundColor)||color(rootStyle?.backgroundColor)||'#ffffff'},elements:paintOrdered},
     images:unboundImages,canvases,limitations:[...limitations].sort(),origin:location.origin,pathname:location.pathname,
     extent,coverage,viewport:{width:innerWidth,height:innerHeight},scrollPosition:{x:scrollX,y:scrollY},observedAt:new Date().toISOString(),
     ...(Object.keys(webTokens).length ? {web_tokens: webTokens} : {})};

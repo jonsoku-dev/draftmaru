@@ -691,22 +691,36 @@ function workspaceHome(notice = '', view = 'tasks', project = null, focus = null
   figma.showUI(workspaceLocaleHtml(__html__), workspaceRelayViewer ? /* flow-window relay */ {width: 400, height: 300, themeColors: true} : /* flow-window workspace */ {width: 560, height: 680, themeColors: true});
   return true;
 }
-function workspaceRelaySelection() {
-  let selected = [];
-  try {if (Array.isArray(figma.currentPage?.selection)) selected = figma.currentPage.selection;} catch (_) {}
+function workspaceReadPageSelection(page) {
+  try {
+    const sel = (page || figma.currentPage)?.selection;
+    return Array.isArray(sel) ? sel : [];
+  } catch (_) {
+    return [];
+  }
+}
+function workspaceRelaySelection(rawSelection) {
+  const selected = Array.isArray(rawSelection) ? rawSelection : workspaceReadPageSelection();
   const result = [];
-  for (const node of selected.slice(0, WORKSPACE_READ_LIMITS.maxNodes)) {
+  const limit = Math.min(selected.length, WORKSPACE_READ_LIMITS.maxNodes);
+  for (let i = 0; i < limit; i++) {
+    const node = selected[i];
     try {
-      const item = {id:typeof node?.id === 'string' ? node.id.slice(0, 200) : '',
-        name:typeof node?.name === 'string' ? node.name.slice(0, 200) : '',
-        type:typeof node?.type === 'string' ? node.type.slice(0, 80) : ''};
+      const rawId = node?.id;
+      const rawName = node?.name;
+      const rawType = node?.type;
+      const item = {
+        id: typeof rawId === 'string' ? rawId.slice(0, 200) : '',
+        name: typeof rawName === 'string' ? rawName.slice(0, 200) : '',
+        type: typeof rawType === 'string' ? rawType.slice(0, 80) : '',
+      };
       if (item.id && item.type) result.push(item);
     } catch (_) {}
   }
   return result;
 }
-function workspaceRelaySelectionTotal() {
-  try {return Array.isArray(figma.currentPage?.selection) ? figma.currentPage.selection.length : 0;} catch (_) {return 0;}
+function workspaceRelaySelectionTotal(rawSelection) {
+  return (Array.isArray(rawSelection) ? rawSelection : workspaceReadPageSelection()).length;
 }
 function workspaceRelayIdentity() {
   try {
@@ -752,29 +766,43 @@ function workspaceRelaySolidHex(paints) {
   } catch (_) {}
   return null;
 }
-function workspaceRelayCanvas() {
+function workspaceRelayCanvas(page, rawSelection) {
   let pageCount = null, layerCount = null, zoom = null, focus = null;
-  try {if (Array.isArray(figma.root?.children)) pageCount = figma.root.children.length;} catch (_) {}
-  try {if (Array.isArray(figma.currentPage?.children)) layerCount = figma.currentPage.children.length;} catch (_) {}
+  try {
+    const rootChildren = figma.root?.children;
+    if (Array.isArray(rootChildren)) pageCount = rootChildren.length;
+  } catch (_) {}
+  const currentPage = page || figma.currentPage;
+  try {
+    const pageChildren = currentPage?.children;
+    if (Array.isArray(pageChildren)) layerCount = pageChildren.length;
+  } catch (_) {}
   try {
     const rawZoom = figma.viewport?.zoom;
     if (Number.isFinite(rawZoom) && rawZoom > 0) zoom = Math.max(1, Math.round(rawZoom * 100));
   } catch (_) {}
-  let selected = [];
-  try {if (Array.isArray(figma.currentPage?.selection)) selected = figma.currentPage.selection;} catch (_) {}
-  for (const node of selected.slice(0, WORKSPACE_READ_LIMITS.maxNodes)) {
+  const selected = Array.isArray(rawSelection) ? rawSelection : workspaceReadPageSelection(currentPage);
+  const limit = Math.min(selected.length, WORKSPACE_READ_LIMITS.maxNodes);
+  for (let i = 0; i < limit; i++) {
+    const node = selected[i];
     try {
-      const id = typeof node?.id === 'string' ? node.id.slice(0, 200) : '';
-      const type = typeof node?.type === 'string' ? node.type.slice(0, 80) : '';
-      const name = typeof node?.name === 'string' ? node.name.slice(0, 200) : '';
+      const rawId = node?.id;
+      const rawType = node?.type;
+      const rawName = node?.name;
+      const id = typeof rawId === 'string' ? rawId.slice(0, 200) : '';
+      const type = typeof rawType === 'string' ? rawType.slice(0, 80) : '';
+      const name = typeof rawName === 'string' ? rawName.slice(0, 200) : '';
       if (!id || !type) continue;
       let width = null, height = null, x = null, y = null;
       try {
-        const box = node.absoluteBoundingBox;
-        const rawW = Number.isFinite(node.width) ? node.width : box?.width;
-        const rawH = Number.isFinite(node.height) ? node.height : box?.height;
-        const rawX = Number.isFinite(node.x) ? node.x : box?.x;
-        const rawY = Number.isFinite(node.y) ? node.y : box?.y;
+        let rawW = node.width, rawH = node.height, rawX = node.x, rawY = node.y;
+        if (!Number.isFinite(rawW) || !Number.isFinite(rawH) || !Number.isFinite(rawX) || !Number.isFinite(rawY)) {
+          const box = node.absoluteBoundingBox;
+          if (!Number.isFinite(rawW)) rawW = box?.width;
+          if (!Number.isFinite(rawH)) rawH = box?.height;
+          if (!Number.isFinite(rawX)) rawX = box?.x;
+          if (!Number.isFinite(rawY)) rawY = box?.y;
+        }
         if (Number.isFinite(rawW) && rawW >= 0) width = Math.round(rawW);
         if (Number.isFinite(rawH) && rawH >= 0) height = Math.round(rawH);
         if (Number.isFinite(rawX)) x = Math.round(rawX);
@@ -785,21 +813,31 @@ function workspaceRelayCanvas() {
       try {fill = workspaceRelaySolidHex(node.fills);} catch (_) {}
       try {stroke = workspaceRelaySolidHex(node.strokes);} catch (_) {}
       try {
-        if (Number.isFinite(node.opacity)) opacity = Math.round(Math.min(1, Math.max(0, node.opacity)) * 100);
+        const rawOpacity = node.opacity;
+        if (Number.isFinite(rawOpacity)) opacity = Math.round(Math.min(1, Math.max(0, rawOpacity)) * 100);
       } catch (_) {}
       try {
-        if (['HORIZONTAL', 'VERTICAL', 'GRID'].includes(node.layoutMode)) layoutMode = node.layoutMode;
-      } catch (_) {}
-      try {if (Array.isArray(node.children)) childCount = node.children.length;} catch (_) {}
-      try {
-        if (typeof node.fontName?.family === 'string') fontFamily = node.fontName.family.slice(0, 80);
-        if (typeof node.fontName?.style === 'string') fontStyle = node.fontName.style.slice(0, 80);
+        const rawLayout = node.layoutMode;
+        if (rawLayout === 'HORIZONTAL' || rawLayout === 'VERTICAL' || rawLayout === 'GRID') layoutMode = rawLayout;
       } catch (_) {}
       try {
-        if (Number.isFinite(node.fontSize) && node.fontSize > 0) fontSize = Math.round(node.fontSize * 10) / 10;
+        const nodeChildren = node.children;
+        if (Array.isArray(nodeChildren)) childCount = nodeChildren.length;
       } catch (_) {}
       try {
-        if (Number.isFinite(node.cornerRadius) && node.cornerRadius >= 0) cornerRadius = Math.round(node.cornerRadius * 10) / 10;
+        const fontName = node.fontName;
+        if (fontName && typeof fontName === 'object') {
+          if (typeof fontName.family === 'string') fontFamily = fontName.family.slice(0, 80);
+          if (typeof fontName.style === 'string') fontStyle = fontName.style.slice(0, 80);
+        }
+      } catch (_) {}
+      try {
+        const rawFontSize = node.fontSize;
+        if (Number.isFinite(rawFontSize) && rawFontSize > 0) fontSize = Math.round(rawFontSize * 10) / 10;
+      } catch (_) {}
+      try {
+        const rawCornerRadius = node.cornerRadius;
+        if (Number.isFinite(rawCornerRadius) && rawCornerRadius >= 0) cornerRadius = Math.round(rawCornerRadius * 10) / 10;
       } catch (_) {}
       focus = {id, name, type, width, height, x, y, fill, stroke, opacity, layoutMode, childCount, fontFamily, fontStyle, fontSize, cornerRadius};
       break;
@@ -850,24 +888,32 @@ function workspaceRelayPushLog(raw) {
 function workspaceRelayViewerState(status = workspaceRelayStatus, error = workspaceRelayError) {
   if (!workspaceRelayViewer || !workspaceHomeSession) return;
   const page = figma.currentPage || null;
-  const selection = workspaceRelaySelection();
-  const selectionTotal = workspaceRelaySelectionTotal();
+  let rawSelection = [];
+  if (typeof workspaceReadPageSelection === 'function') {
+    rawSelection = workspaceReadPageSelection(page);
+  } else {
+    try { if (Array.isArray(page?.selection)) rawSelection = page.selection; } catch (_) {}
+  }
+  const selection = workspaceRelaySelection(rawSelection);
+  const selectionTotal = workspaceRelaySelectionTotal(rawSelection);
   figma.ui.postMessage({type:'workspace-relay-viewer-state', workspaceSession:workspaceHomeSession, locale:workspaceState.locale,
     ...(workspaceRelayRequestId ? {requestId:workspaceRelayRequestId} : {}), status,
     file:{key:figma.fileKey || null, name:typeof figma.root?.name === 'string' ? figma.root.name.slice(0, 200) : ''},
     page:{id:page?.id || null, name:typeof page?.name === 'string' ? page.name.slice(0, 200) : ''},
     selection, selectionTotal, selectionTruncated:selectionTotal > selection.length,
-    canvas:typeof workspaceRelayCanvas === 'function' ? workspaceRelayCanvas() : null,
+    canvas:typeof workspaceRelayCanvas === 'function' ? workspaceRelayCanvas(page, rawSelection) : null,
     relayLog:typeof workspaceRelayLogs !== 'undefined' && Array.isArray(workspaceRelayLogs) ? workspaceRelayLogs.slice() : [],
-    relayStats:typeof workspaceRelayStats === 'object' && workspaceRelayStats ? {...workspaceRelayStats} : {polls:0, dispatches:0, errors:0},
+    relayStats:typeof workspaceRelayStats === 'object' && workspaceRelayStats ? {...workspaceRelayStats} : {completed:0, reads:0, edits:0, errors:0},
     profile:workspaceRelayProfile(), lastOkAt:workspaceRelayLastOkAt,
     lastResult:workspaceRelayLastResult, resultDetail:typeof workspaceRelayResultDetail === 'object' ? workspaceRelayResultDetail : null,
     diagnostics:workspaceRelayDiagnostics(),
     error:typeof error === 'string' ? error.slice(0, 240) : null});
 }
 function workspaceRelayContext() {
-  const selection = workspaceRelaySelection();
-  const selectionTotal = workspaceRelaySelectionTotal();
+  const page = figma.currentPage || null;
+  const rawSelection = workspaceReadPageSelection(page);
+  const selection = workspaceRelaySelection(rawSelection);
+  const selectionTotal = workspaceRelaySelectionTotal(rawSelection);
   return {session_id:controlRunSession, file_key:figma.fileKey || null,
     page_id:figma.currentPage?.id || null, user_id:workspaceRelayIdentity(), selection,
     selection_total:selectionTotal, selection_truncated:selectionTotal > selection.length,
@@ -1339,16 +1385,26 @@ function workspaceInstallHomeListener() {
   figma.ui.onmessage = workspaceOnMessage;
   if (typeof workspaceBindChangePage === 'function') workspaceBindChangePage();
   if (typeof figma !== 'undefined' && typeof figma.on === 'function') {
+    let relayPageHandled = false;
     try { figma.on('currentpagechange', () => {
       if (typeof workspaceBindChangePage === 'function') workspaceBindChangePage();
+      const changed = (figma.fileKey || null) !== workspaceScope.fileKey
+        || (figma.currentPage?.id || null) !== workspaceScope.pageId;
       workspaceHandleScopeChange();
+      relayPageHandled = Boolean(workspaceRelayViewer && changed);
     }); } catch (_) {}
     if (workspaceRelayViewer) {
       try {figma.on('selectionchange', () => {
         if (!workspaceActive && typeof workspaceSampleSelectionChanges === 'function') workspaceSampleSelectionChanges();
         workspaceRelayViewerState();
       });} catch (_) {}
-      try {figma.on('currentpagechange', () => workspaceRelayViewerState());} catch (_) {}
+      try {figma.on('currentpagechange', () => {
+        if (relayPageHandled) {
+          relayPageHandled = false;
+          return;
+        }
+        workspaceRelayViewerState();
+      });} catch (_) {}
     }
   }
 }

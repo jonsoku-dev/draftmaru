@@ -57,7 +57,7 @@ export default function RelayViewer({ locale, t, send, model }) {
   const displayedSelection = state.selectionTruncated
     ? t('relay.selection.truncated', { shown: selected.length, total: state.selectionTotal })
     : selectionLabel;
-  const details = (
+  const renderDetails = () => (
     <main className="relay-view" lang={locale}>
       <section className="relay-card" aria-label={t('relay.title')}>
         <div className="relay-content">
@@ -112,9 +112,9 @@ export default function RelayViewer({ locale, t, send, model }) {
       </section>
     </main>
   );
-  if (!model?.petRoom) return details;
+  if (!model?.petRoom) return renderDetails();
   return <PetRoom catalog={model.petRoom} channel={channel} t={t} locale={locale}
     status={t(`relay.status.${stale ? 'stale' : statusKey}`)}
     headline={t(`relay.headline.${headlineKey}`)} attention={result && t(`relay.result.${result}`)}
-    selection={displayedSelection}>{details}</PetRoom>;
+    selection={displayedSelection} renderDetails={renderDetails} />;
 }

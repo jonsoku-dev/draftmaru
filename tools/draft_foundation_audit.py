@@ -266,9 +266,11 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                 label.get('parentId') != instance.get('id') or not visible(label)):
                 fail('missing-real-product-button-label', control_key)
         uses = report['uses']
+        page_nodes = []
         for node in nodes.values():
             if not belongs(node) or not visible(node):
                 continue
+            page_nodes.append(node)
             fields = []
             if node.get('type') == 'TEXT' and node.get('characters') and (not _number(node.get('fontSize')) or node['fontSize'] <= 0):
                 fail('missing-observed-font-size', node['id'])
@@ -613,21 +615,20 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                             'required_semantic_bindings': required_bindings, 'covered_semantic_bindings': len(covered_bindings),
                             'declared_native_bindings': sum(len(row.get('bindings', [])) for row in declarations),
                             'covered_declared_native_bindings': sum(binding['declared'] for binding in covered_bindings)}
-        page_nodes = [node for node in nodes.values() if belongs(node) and visible(node)]
-        all_vars = list(variables.values())
-        scoped_vars = [v for v in all_vars if isinstance(v.get('scopes'), list) and v['scopes'] and 'ALL_SCOPES' not in v['scopes']]
-        syntax_vars = [v for v in all_vars if isinstance(v.get('codeSyntax'), dict) and v['codeSyntax']]
-        grid_screens = [
-            node for node in page_nodes
+        total_vars = len(variables)
+        scoped_count = sum(1 for v in variables.values() if isinstance(v.get('scopes'), list) and v['scopes'] and 'ALL_SCOPES' not in v['scopes'])
+        syntax_count = sum(1 for v in variables.values() if isinstance(v.get('codeSyntax'), dict) and v['codeSyntax'])
+        grid_screens_count = sum(
+            1 for node in page_nodes
             if node.get('parentId') == page_id and node.get('type') == 'FRAME' and (node.get('layoutGrids') or node.get('gridStyleId'))
-        ]
-        grid_containers = [node for node in page_nodes if node.get('layoutMode') == 'GRID']
+        )
+        grid_containers_count = sum(1 for node in page_nodes if node.get('layoutMode') == 'GRID')
         report['expert_architecture'] = {
             'semantic_binding_ratio': round(len(covered_bindings) / required_bindings, 3) if required_bindings else (1.0 if uses else 0.0),
-            'scoped_variable_ratio': round(len(scoped_vars) / len(all_vars), 3) if all_vars else 0.0,
-            'code_syntax_variables': len(syntax_vars),
-            'screens_with_layout_grids': len(grid_screens),
-            'grid_autolayout_containers': len(grid_containers),
+            'scoped_variable_ratio': round(scoped_count / total_vars, 3) if total_vars else 0.0,
+            'code_syntax_variables': syntax_count,
+            'screens_with_layout_grids': grid_screens_count,
+            'grid_autolayout_containers': grid_containers_count,
         }
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         fail('invalid-draft-foundation-evidence', str(exc))

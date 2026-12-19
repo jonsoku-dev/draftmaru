@@ -354,16 +354,23 @@ function componentLayoutMode(definition) {
   if (!["VERTICAL", "HORIZONTAL", "GRID"].includes(definition.layout)) throw new Error(`Invalid component layout mode: ${definition.layout}`);
   return definition.layout;
 }
-function inferCodeVariableScopes(path, token, kind, payload) {
-  if (Array.isArray(token?.scopes) && token.scopes.length) return [...new Set(token.scopes)];
-  const propUsers = new Set();
+function buildCodeVariablePropUsers(payload) {
+  const byPath = new Map();
   for (const def of Object.values(payload.components || {})) {
     for (const props of Object.values(def.variants || {})) {
       for (const [prop, ref] of Object.entries(props || {})) {
-        if (ref === path) propUsers.add(prop);
+        if (typeof ref !== "string") continue;
+        let users = byPath.get(ref);
+        if (!users) { users = new Set(); byPath.set(ref, users); }
+        users.add(prop);
       }
     }
   }
+  return byPath;
+}
+function inferCodeVariableScopes(path, token, kind, payload, propUsersByPath) {
+  if (Array.isArray(token?.scopes) && token.scopes.length) return [...new Set(token.scopes)];
+  const propUsers = propUsersByPath ? (propUsersByPath.get(path) || new Set()) : (buildCodeVariablePropUsers(payload).get(path) || new Set());
   if (kind === "COLOR") {
     const scopes = new Set();
     if (propUsers.has("color") || /ink|text|foreground/i.test(path)) scopes.add("TEXT_FILL");
@@ -1113,12 +1120,13 @@ async function importDesign(fresh) {
         directConsumerTokens.add(role.token.replace(/\//g, "."));
       }
     }
+    const propUsersByPath = buildCodeVariablePropUsers(PAYLOAD);
     const variables = new Map();
     for (const [path, [kind]] of Object.entries(PAYLOAD.variable_values)) {
       const variable = figma.variables.createVariable(path.replace(/\./g, "/"), collection, kind);
       createdVariables.push(variable);
       const token = PAYLOAD.tokens[path];
-      const scopes = inferCodeVariableScopes(path, token, kind, PAYLOAD);
+      const scopes = inferCodeVariableScopes(path, token, kind, PAYLOAD, propUsersByPath);
       if (scopes.length && "scopes" in variable) { try { variable.scopes = scopes; } catch (_) {} }
       if (typeof variable.setVariableCodeSyntax === "function") {
         const cssSlug = String(token.css_name || path).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();

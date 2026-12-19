@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
 import PetPack from '../../library/panel-design/petPack.js';
 import {LanguageSelect} from './components.jsx';
 import './styles/pets.css';
@@ -134,7 +134,7 @@ async function measureAnchors(pet){
   }));
 }
 
-function EaselSprite({color, kind}) {
+const EaselSprite = memo(function EaselSprite({color, kind}) {
   const fill = color || '#d8c3a5';
   return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
     <rect x="7" y="1" width="2" height="1" fill="#4b2e45" />
@@ -159,9 +159,9 @@ function EaselSprite({color, kind}) {
     <rect x="10" y="12" width="2" height="3" fill="#4b2e45" />
     <rect x="7" y="12" width="2" height="2" fill="#8b5a3c" />
   </svg>;
-}
+});
 
-function LogbookSprite({active, hasError}) {
+const LogbookSprite = memo(function LogbookSprite({active, hasError}) {
   return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
     <rect x="3" y="3" width="10" height="11" fill="#4b2e45" />
     <rect x="4" y="4" width="8" height="9" fill="#5165ce" />
@@ -173,9 +173,9 @@ function LogbookSprite({active, hasError}) {
       <rect x="12" y="1" width="3" height="2" fill={hasError ? '#bb4434' : '#ffdf92'} />
     </>}
   </svg>;
-}
+});
 
-function TrophySprite({completed}) {
+const TrophySprite = memo(function TrophySprite({completed}) {
   const tier = completed >= 6 ? 3 : completed >= 3 ? 2 : completed >= 1 ? 1 : 0;
   const cup = tier === 3 ? '#ffdf92' : tier === 2 ? '#e2e6f0' : tier === 1 ? '#d4874b' : '#b68d69';
   return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
@@ -194,9 +194,9 @@ function TrophySprite({completed}) {
     </>}
     {tier >= 3 && <rect x="7" y="1" width="2" height="2" fill="#ffdf92" />}
   </svg>;
-}
+});
 
-function SnackSprite({fed}) {
+const SnackSprite = memo(function SnackSprite({fed}) {
   return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
     {fed > 0 && <>
       <rect x="5" y="3" width="1" height="2" fill="#fff1ce" />
@@ -208,9 +208,9 @@ function SnackSprite({fed}) {
     <rect x="3" y="10" width="10" height="3" fill="#fff1ce" />
     <rect x="4" y="11" width="8" height="1" fill="#205e52" />
   </svg>;
-}
+});
 
-function PixelFx({kind, art}) {
+const PixelFx = memo(function PixelFx({kind, art}) {
   if (!kind) return null;
   if (kind === 'heart' || kind === 'spark') return <img className="pet-fx" alt="" src={art[kind]}/>;
   if (kind === 'lens') {
@@ -268,7 +268,7 @@ function PixelFx({kind, art}) {
     </svg>;
   }
   return null;
-}
+});
 
 function formatFocusSpeech(focus, t) {
   if (!focus) return t('relay.pet.say.easelEmpty');
@@ -357,7 +357,7 @@ function position(action,now){
   return action.x+(action.goal-action.x)*v;
 }
 
-function Portrait({pet,row=0,index=0,skin}) {
+const Portrait = memo(function Portrait({pet,row=0,index=0,skin}) {
   const [anchors,setAnchors]=useState(null);
   useEffect(()=>{
     if(!skin)return;
@@ -371,7 +371,7 @@ function Portrait({pet,row=0,index=0,skin}) {
     <span className="pet-fur" style={frame} />
     {skin&&anchor&&<img className="pet-decoration" alt="" src={skin.accessory} style={{left:anchor[0]+'%',top:anchor[1]+'%'}}/>}
   </span>;
-}
+});
 
 function useActor({mode, moving, paused, greet, latestLog, focus, pageName, t}) {
   const [action,setAction]=useState(()=>greet?standing(3,49,'greet',duration(3)):standing());
@@ -629,7 +629,7 @@ function useMotion() {
   return reduced;
 }
 
-export default function PetRoom({catalog,channel,t,locale,status,headline,attention,selection,children}) {
+export default function PetRoom({catalog,channel,t,locale,status,headline,attention,selection,children,renderDetails}) {
   const {shelf,unsaved,update}=useShelf(catalog,channel);
   const reduced=useMotion();
   const [page,setPage]=useState('');
@@ -641,6 +641,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
   const fileRef=useRef(null);
   const open=next=>{version.current++;setPage(next);setPending(null);setError('');setReading(false);};
   const words=key=>t('relay.pet.'+key);
+  const logTimeFormatter=useMemo(()=>new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'}),[locale]);
   const {state}=channel;
   const {art,backgrounds}=catalog;
   const unavailable=state.staleSince||state.status==='offline'||state.status==='uncertain';
@@ -747,7 +748,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
       {unsaved&&<span role="alert" className="pet-unsaved">{words('unsaved')}</span>}
     </div>
     {page&&<Popup key={page} art={art} title={popupTitle} close={close}>
-      {page==='laptop'&&children}
+      {page==='laptop'&&(renderDetails?renderDetails():children)}
       {page==='folder'&&<>
         <dl className="pet-context">
           <dt>{t('relay.file')}</dt><dd>{state.file?.name||t('relay.unknown')}</dd>
@@ -789,7 +790,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
             {relayLog.slice().reverse().map(item=><li key={item.seq} className="pet-log-row" data-phase={item.phase}>
               <span className="pet-log-phase">{t('relay.pet.logPhase.'+item.phase)}</span>
               <span className="pet-log-msg">{formatLogRow(item,t,pageName)}</span>
-              <time dateTime={item.at}>{Number.isFinite(Date.parse(item.at))?new Date(item.at).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'}):''}</time>
+              <time dateTime={item.at}>{Number.isFinite(Date.parse(item.at))?logTimeFormatter.format(new Date(item.at)):''}</time>
             </li>)}
           </ul>}
         <div className="pet-actions">

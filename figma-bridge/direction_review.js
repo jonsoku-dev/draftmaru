@@ -36,22 +36,34 @@ async function applyDraftScreenGrid(frame, layout, styleCache) {
   if (!grids.length) return;
   const sig = JSON.stringify(grids);
   const styleName = frame.width >= DRAFT_DESKTOP_MIN_WIDTH ? 'Flow/Grid/Desktop-12col' : frame.width >= DRAFT_TABLET_MIN_WIDTH ? 'Flow/Grid/Tablet-8col' : 'Flow/Grid/Mobile-4col';
+  const cacheKey = styleName + '\0' + sig;
   if (typeof figma.createGridStyle === 'function' && typeof frame.setGridStyleIdAsync === 'function') {
     try {
-      let style = styleCache && styleCache.get(sig);
+      let style = styleCache && (styleCache.get(cacheKey) || styleCache.get(sig));
       if (!style) {
-        if (typeof figma.getLocalGridStylesAsync === 'function') {
-          const existing = await figma.getLocalGridStylesAsync();
-          style = existing.find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig);
-        } else if (typeof figma.getLocalGridStyles === 'function') {
-          style = figma.getLocalGridStyles().find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig);
+        if (styleCache && !styleCache.get('__gridLoaded__')) {
+          const existing = typeof figma.getLocalGridStylesAsync === 'function'
+            ? await figma.getLocalGridStylesAsync()
+            : typeof figma.getLocalGridStyles === 'function' ? figma.getLocalGridStyles() : [];
+          for (const s of existing || []) {
+            if (s && s.name) styleCache.set(s.name + '\0' + JSON.stringify(s.layoutGrids), s);
+          }
+          styleCache.set('__gridLoaded__', true);
+          style = styleCache.get(cacheKey);
+        } else if (!styleCache) {
+          if (typeof figma.getLocalGridStylesAsync === 'function') {
+            const existing = await figma.getLocalGridStylesAsync();
+            style = existing.find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig);
+          } else if (typeof figma.getLocalGridStyles === 'function') {
+            style = figma.getLocalGridStyles().find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig);
+          }
         }
         if (!style) {
           style = figma.createGridStyle();
           style.name = styleName;
           style.layoutGrids = grids;
         }
-        if (styleCache) styleCache.set(sig, style);
+        if (styleCache) styleCache.set(cacheKey, style);
       }
       await frame.setGridStyleIdAsync(style.id);
       return;
@@ -1485,7 +1497,8 @@ async function makeDraft(){if(DRAFT.fileKey&&figma.fileKey!==DRAFT.fileKey)throw
   }));
   return instance;
  };
- let cy=0;for(const c of DRAFT.candidates){const locale = candidateReviewLocale(c);const sourceNotes=new Map(c.notes.map(n=>[n.id,n]));let rowY=cy;for(const viewport of ['desktop','mobile']){const dimensions=c.state_layouts[viewport];let x=0;for(const state of c.prototype.states){const l=dimensions[state.id];if(!l)throw Error('Pinned state layout missing');const key=c.id+'.'+viewport+'.'+state.id,frame=shape(figma.createFrame(),page,key,x,rowY,l.width,l.height);frame.name=c.title+' · '+viewport+' · '+state.title+' · '+reviewNativeText(SELECTED_PRODUCTION?'pageProduction':'pageDraft',locale);frame.clipsContent=true;paint(frame,c,l.bg);frames.set(key,frame);frame.setPluginData('canonicalState',state.id);await applyDraftScreenGrid(frame,l);notes.push(draftAnnotation(c,key,sourceNotes.get(state.screen)));for(const layer of l.layers){if(layer.kind==='image'||layer.kind==='gradient'){const n=(layer.kind==='image'?image:gradient)(frame,key+'.'+layer.id,layer);if(layer.opacity!==undefined)n.opacity=layer.opacity;}else if(layer.kind==='rect'||layer.kind==='ellipse'){const n=shape(layer.kind==='rect'?figma.createRectangle():figma.createEllipse(),frame,key+'.'+layer.id,layer.x,layer.y,layer.w,layer.h);paint(n,c,layer.fill);if(layer.shadows!==undefined)n.effects=draftShadows(layer.shadows,key+'.'+layer.id);if(layer.stroke!==undefined){paint(n,c,layer.stroke,'strokes');n.strokeWeight=layer.stroke_width;n.strokeAlign='INSIDE';}if(layer.kind==='rect'&&layer.radius>0){n.cornerRadius=layer.radius;bind(n,'cornerRadius',num(c.id+'/radius/observed/'+layer.radius,layer.radius));}if(layer.opacity!==undefined)n.opacity=layer.opacity;}else if(layer.kind==='text')await text(frame,key+'.'+layer.id,layer,c);else throw Error('Only declared native draft layer kinds allowed');}
+ const gridStyleCache = new Map();
+ let cy=0;for(const c of DRAFT.candidates){const locale = candidateReviewLocale(c);const sourceNotes=new Map(c.notes.map(n=>[n.id,n]));let rowY=cy;for(const viewport of ['desktop','mobile']){const dimensions=c.state_layouts[viewport];let x=0;for(const state of c.prototype.states){const l=dimensions[state.id];if(!l)throw Error('Pinned state layout missing');const key=c.id+'.'+viewport+'.'+state.id,frame=shape(figma.createFrame(),page,key,x,rowY,l.width,l.height);frame.name=c.title+' · '+viewport+' · '+state.title+' · '+reviewNativeText(SELECTED_PRODUCTION?'pageProduction':'pageDraft',locale);frame.clipsContent=true;paint(frame,c,l.bg);frames.set(key,frame);frame.setPluginData('canonicalState',state.id);await applyDraftScreenGrid(frame,l,gridStyleCache);notes.push(draftAnnotation(c,key,sourceNotes.get(state.screen)));for(const layer of l.layers){if(layer.kind==='image'||layer.kind==='gradient'){const n=(layer.kind==='image'?image:gradient)(frame,key+'.'+layer.id,layer);if(layer.opacity!==undefined)n.opacity=layer.opacity;}else if(layer.kind==='rect'||layer.kind==='ellipse'){const n=shape(layer.kind==='rect'?figma.createRectangle():figma.createEllipse(),frame,key+'.'+layer.id,layer.x,layer.y,layer.w,layer.h);paint(n,c,layer.fill);if(layer.shadows!==undefined)n.effects=draftShadows(layer.shadows,key+'.'+layer.id);if(layer.stroke!==undefined){paint(n,c,layer.stroke,'strokes');n.strokeWeight=layer.stroke_width;n.strokeAlign='INSIDE';}if(layer.kind==='rect'&&layer.radius>0){n.cornerRadius=layer.radius;bind(n,'cornerRadius',num(c.id+'/radius/observed/'+layer.radius,layer.radius));}if(layer.opacity!==undefined)n.opacity=layer.opacity;}else if(layer.kind==='text')await text(frame,key+'.'+layer.id,layer,c);else throw Error('Only declared native draft layer kinds allowed');}
  for(const edge of c.prototype.bindings.filter(e=>e.viewport===viewport&&e.source_state===state.id)){const box=l.control_boxes[edge.control_id];if(!box)throw Error('Pinned canonical control position missing '+edge.control_id);const note=c.action_notes[edge.action+'|'+edge.control_id];const main=mains.get(c.id+'.'+viewport+'.'+note.visual_variant);const n=control(frame,key+'.'+edge.control_id,main,c.action_labels[edge.action],box,locale);notes.push(draftAnnotation(c,key+'.'+edge.control_id,note));edges.push({node:n,target:c.id+'.'+viewport+'.'+edge.target_state});}
  for(const button of draftProductButtons(c,viewport,state)){control(frame,key+'.'+button.id,mains.get(c.id+'.'+viewport+'.'+button.variant),button.label,button.box,candidateReviewLocale(c));if(button.specification)notes.push({key:c.id+'.'+viewport+'.'+state.id+'.'+button.id,label:button.specification.title+'\n'+button.specification.display_text,specification:button.specification});}
  if (Array.isArray(l.containers) && l.containers.length) { const containers = placeDeclaredLayerParents(frame, l.containers, id => page.findOne(node => node.getPluginData('semanticKey') === key + '.' + id), key + '.'); for (const item of l.containers) { const node = containers.get(item.key); if (item.fill) paint(node, c, item.fill); if (item.kind === 'auto-layout') layoutBindings(node); } containerChecks.push({frame, l, prefix: key + '.'}); }

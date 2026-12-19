@@ -4,6 +4,19 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [2.1.1로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 2.1.2 · 2026-12-19
+
+Draftmaru 2.1.2는 2.1.x 런타임·패널·웹 캡처·Python 파이프라인 및 CI 테스트 샤드 전반의 병목을 제거한 최적화 릴리스입니다. `readNativeSemantics` SHA-256 해시 핀, 기존 v1/v2 API 스키마, `design_quality.py` 기본 출력 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.
+
+- 영향 영역: 플러그인 본체 · 패널 · 도구 · 라이브러리 · 문서 · 테스트
+- 변경:
+  - Figma 릴레이 1Hz 폴링 및 제어 최적화(`figma-bridge/workspace_host.js`, `figma-bridge/workspace_control.js`): 페이지 선택 목록을 한 번만 읽는 `workspaceReadPageSelection()`을 도입하고 `workspaceRelaySelection()`·`workspaceRelaySelectionTotal()`·`workspaceRelayCanvas()`가 프록시 게터와 `absoluteBoundingBox`를 중복 조회하지 않도록 정리했으며(유한 좌표 미보유 시에만 폴백), 중복 `currentpagechange` 리스너를 단일 리스너로 통합하고 `controlPrimaryTarget()`의 불필요한 20개 슬라이스·복제 및 중복 `controlState()` 호출을 제거했습니다.
+  - 브리지 스타일·변수·Readback 알고리즘 복잡도 개선(`figma-bridge/direction_review.js`, `figma-bridge/web_design.js`, `figma-bridge/native_semantic_read.js`, `figma-bridge/code.js`, `figma-bridge/semantic_tokens.js`, `figma-bridge/design_adoption.js`): 화면·컬럼 그리드 `gridStyleCache` 재사용 및 `webApplyAutoLayoutHints()`의 1회 좌표 스냅샷 + x좌표 스윕라인 겹침 검사를 도입하고, `readNativeExpertReadback()`(`readNativeSemantics` 무수정)의 `localVars` `Map` 색인(`O(V)`)·병렬 `getStyleByIdAsync`·원시값 빠른 복사를 적용했으며, `buildCodeVariablePropUsers()`와 `Map`/`Set` 조회로 변수 스코프·토큰 적용 루프의 이차(`O(N^2)`) 탐색을 선형화했습니다.
+  - 패널 `PetRoom` 렌더링 및 웹 캡처 지연 제거(`panel-ui/src/PetRoom.jsx`, `panel-ui/src/RelayViewer.jsx`, `figma-bridge/assets/*`, `tools/web_design_capture.js`): 정적 픽셀 스프라이트 컴포넌트(`EaselSprite`, `LogbookSprite`, `TrophySprite`, `SnackSprite`, `PixelFx`, `Portrait`)에 `React.memo`를 적용하고 `Intl.DateTimeFormat` 메모이제이션과 `renderDetails` 지연 평가로 idle 41fps 리렌더 비용을 줄였으며, `web_design_capture.js`의 단일 파싱 `numeric()`·`rootStyle`/`bodyStyle` 캐시·정수 토큰 상한·`emitFrame` 내부 `layoutHints` 지연 계산을 적용했습니다.
+  - Python 지오메트리 솔버·품질 검사·CI 샤드 균형 최적화(`tools/design_directions.py`, `tools/figma_draft.py`, `tools/design_quality.py`, `tools/design_system.py`, `tools/web_design.py`, `tools/draft_foundation_audit.py`, `tools/design_foundations.py`, `tools/test_shards.py`): `solve_container_geometry()`에 바텀업 `box_cache`·지연 `pending_shift`·단일 톱다운 패스(`reversed(order)`) 및 미사용 컨테이너 `deepcopy` 스킵(40단계 중첩 9.45x / 미적용 67.67x 단축, 부분 그리드 `default=0` 가드)을 적용하고, `expert_metrics()` 경량 전용 경로(`_compute_expert_architecture`·`_summarize_expert_rows` 공유, PIL/폰트/대비 패스 생략으로 2.25x 단축)를 분리했으며, `HEAVY_TEST_FILES`를 실측 상위 40개 테스트로 갱신해 4-샤드 분산 균형을 개선했습니다.
+  - 파생 번들 및 베이스라인 재빌드(`library/figma-api/coverage-baseline.json`, `library/figma-recipes/bundle.json`, `library/docs-site/`, `plugin.json`, `.codex-plugin/plugin.json`): pinned TypeScript `5.9.3`으로 커버리지 베이스라인과 레시피 번들을 재빌드하고 버전을 `2.1.2`로 올렸습니다.
+- 직접 패치했다면 확인할 점: 최적화 변경이 포함된 브리지(`figma-bridge/*.js`), 패널 번들(`figma-bridge/assets/*`), 도구(`tools/*.py`, `tools/web_design_capture.js`), `library/figma-api/coverage-baseline.json`, `library/figma-recipes/bundle.json`, `library/docs-site/`가 갱신되었으며 기존 v1/v2 API, `readNativeSemantics` SHA-256 핀, `design_quality.py` 기본 스키마 및 `editorType: ["figma"]` 경계는 유지됩니다.
+
 ## 2.1.1 · 2026-12-19
 
 Draftmaru 2.1.1은 `v2.1.0`에서 GitHub Actions `Test Draftmaru` 워크플로우(`test (other suites)`·`test (shard 3/4)`)를 실패시킨 두 가지 CI 검증 문제—`library/figma-recipes/bundle.json`의 이전 `figma-bridge/code.js` 해시(`productionSourceSha256`) 잔존과 macOS CI 부하에서 흔들리던 `tests/test_device_farm.py`의 고정 벽시계 상한(`elapsed < 0.9`)—를 해결한 패치 릴리스입니다. 기존 v1/v2 API, 레시피 런타임 동작 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.

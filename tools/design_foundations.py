@@ -296,6 +296,7 @@ def validate_foundations(native, contract=None, *, stage='native'):
                 else:
                     coverage['styles'].append({'styleId': role['styleId'], 'nodeId': node['id']})
     # Check actual used native properties too: declarations cannot hide color-only work.
+    has_string_role = any((role.get('native') or {}).get('type') == 'STRING' for role in roles)
     for node in rows:
         if not visible(node):
             continue
@@ -309,7 +310,7 @@ def validate_foundations(native, contract=None, *, stage='native'):
                 else:
                     value = node.get(field)
                     if field == 'fontFamily':
-                        uses = [0] if node.get('type') == 'TEXT' and (node.get('boundVariables', {}).get(field) or node.get('fontFamilyBinding') or any((role.get('native') or {}).get('type') == 'STRING' for role in roles)) else []
+                        uses = [0] if node.get('type') == 'TEXT' and (node.get('boundVariables', {}).get(field) or node.get('fontFamilyBinding') or has_string_role) else []
                     elif field in ('gridRowGap', 'gridColumnGap'):
                         uses = [0] if isinstance(value, (int, float)) and value > 0 and node.get('layoutMode') == 'GRID' else []
                     elif field == 'counterAxisSpacing':
