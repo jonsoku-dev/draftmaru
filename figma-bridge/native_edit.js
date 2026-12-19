@@ -99,6 +99,7 @@ function nativeEditValidatePlan(plan) {
   if(plan.web_design){webValidate(plan);return;}
   if(plan.specifications){nativeSpecificationValidate(plan);return;}
   if(plan.graph_review){graphReviewValidate(plan);return;}
+  if(plan.refactor){nativeRefactorValidate(plan);return;}
   const variable=plan.variableedit,edits=plan.edits;
   if(Boolean(variable)===Boolean(edits))throw Error('Choose node edits or one existing variable edit');
   if(variable){if(!variable.variable_id||!variable.mode_id||!('before'in variable)||!('after'in variable))throw Error('Exact existing variable/mode and values required');return;}
@@ -321,6 +322,7 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
       native_edit: {plan_sha256: NATIVE_EDIT_SHA256, applied: operation === 'apply', operation}};
   }
   if(plan.provision)return nativeProvisionRun(figma,plan,operation);
+  if(plan.refactor)return nativeRefactorRun(figma,plan,operation);
   if (plan.web_design) {
     if (operation === 'read') {
       const readback = await nativeEditDiscovery(figma, plan);

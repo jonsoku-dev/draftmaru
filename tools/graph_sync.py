@@ -1553,12 +1553,23 @@ def import_values(graph_path, pairing, readback, web_module, out, apply=False, n
     updates = merge_roots(graph, pairing, observed)
     output = Path(out)
     output.mkdir(parents=True, exist_ok=False)
+    from token_code_scope import build_css_diff_proposals
+    readback_syntax = {}
+    for var in readback.get('variables', []) if isinstance(readback, dict) else ():
+        if not isinstance(var, dict):
+            continue
+        web_syntax = (var.get('codeSyntax') or {}).get('WEB') if isinstance(var.get('codeSyntax'), dict) else None
+        if isinstance(var.get('name'), str) and web_syntax:
+            readback_syntax[var['name'].replace('/', '.')] = web_syntax
+            readback_syntax[var['name']] = web_syntax
+    css_proposals = build_css_diff_proposals(updates, token_specs=graph.get('design_system', {}).get('tokens'), code_syntax_map=readback_syntax)
     report = {'schema': 'figma-flow-graph-import-report-v1',
               'graph_sha256_before': graph.source_sha256, 'updates': updates, 'applied': False,
               'pairing_advanced': False, 'pairing_graph_sha256': pairing['graph_sha256'],
               'readback_sha256': hashlib.sha256(_encode(readback)).hexdigest(),
               'node_edit_scope': node_edit_scope, 'repair_bindings': repairs,
               'unsupported_changes': unsupported,
+              'css_diff_proposals': css_proposals,
               'affected_components': affected_component_scope(graph, pairing, updates, repairs)}
     report_path = output.resolve() / 'import-report.json'
     # Validate and generate everything before changing canonical files.

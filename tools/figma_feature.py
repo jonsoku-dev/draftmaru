@@ -222,6 +222,22 @@ ROUTES = [
              'python3 -B tools/figma_control.py metrics flush --workspace WORKSPACE'],
             ['PC-local history is enabled by default; pull endpoints and forwarding require separate configuration.',
              'Configure per-PC sinks (http-json, otlp-http, jsonl-file, statsd-udp) and pull endpoints (prometheus, json) in WORKSPACE/metrics.json or ~/.config/figma-flow/metrics.json (0600); Figma plugin networkAccess remains none.']),
+    feature('auto-refactor', 'refactor|auto-refactor|auto refactor|clean up figma|messy file|hardcoded|autolayout convert|리팩토링|자동 리팩토링|파일 정리|하드코딩 제거', 'flow',
+            ['python3 -B tools/figma_refactor.py diagnose --readback READBACK_JSON',
+             'python3 -B tools/figma_refactor.py plan --readback READBACK_JSON --file-key FILE_KEY --page-id PAGE_ID --out REFACTOR_PLAN_JSON',
+             'python3 -B tools/native_edit.py prepare --plan REFACTOR_PLAN_JSON --workspace WORKSPACE --page-id PAGE_ID',
+             'python3 -B tools/figma_refactor.py verify --plan REFACTOR_PLAN_JSON --readback POST_READBACK_JSON'],
+            ['Operates inside an existing authorized Figma Design page only; capture discovery readback before planning and run `prepare` + post-apply `verify`.',
+             'Promotes repeated paint/padding/radius literals to Variables, extracts repeated freeform blocks into ComponentSets/Instances, and converts non-overlapping freeform frames to Auto Layout / GRID.',
+             'Refuses overlapping children or drifted literals rather than corrupting freeform layout stacks.']),
+    feature('live-acceptance', 'live accept|live-acceptance|acceptance|desktop accept|real figma|실환경|실제 피그마|데스크톱 인수|라이브 검증', 'flow',
+            ['python3 -B tools/figma_live_accept.py check-env --workspace WORKSPACE',
+             'python3 -B tools/figma_live_accept.py template --out ACCEPTANCE_REPORT_JSON --workspace WORKSPACE',
+             'python3 -B tools/figma_live_accept.py run --workspace WORKSPACE --out ACCEPTANCE_REPORT_JSON',
+             'python3 -B tools/figma_live_accept.py verify-evidence --report ACCEPTANCE_REPORT_JSON'],
+            ['Checks real Figma Design desktop readiness (`setup_status`, control server, live session with `current-self-reported` runtime) without mocking or forging pass/observed states.',
+             'When live Figma Desktop is closed or unreachable, emits `blocked` / `action-required` guidance honestly; `verify-evidence` requires SHA-256 readback files on disk and real `native-started` journal phases.',
+             'Strict Figma Design boundary: refuses placeholder keys, synthetic readbacks, or unverified `observed` claims.']),
 ]
 
 

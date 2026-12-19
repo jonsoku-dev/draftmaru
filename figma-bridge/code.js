@@ -922,6 +922,21 @@ async function applyDeclaredInstanceProperties(instance, main, element, componen
   markImportedInstanceSlots(instance, element.id || info(main).semantic_id);
 }
 
+function applyExposedNestedInstances(components, definitions) {
+  for (const [name, definition] of Object.entries(definitions || {})) {
+    const exposed = Array.isArray(definition?.exposed_instances) ? definition.exposed_instances : [];
+    if (!exposed.length) continue;
+    for (const variant of Object.keys(definition.variants || {})) {
+      const main = components.get(JSON.stringify([name, variant]));
+      if (!main) continue;
+      for (const slotName of exposed) {
+        const child = (main.children || []).find(item => item.type === "INSTANCE" && item.name === "slot:" + slotName);
+        if (child && "isExposedInstance" in child) child.isExposedInstance = true;
+      }
+    }
+  }
+}
+
 async function reapplyDeclaredComponents(page, nextPayload = PAYLOAD, options = {}) {
   const preserveInstanceOverrides = options.preserveInstanceOverrides !== false;
   const fail = message => { throw new Error("Declared component reapply: " + message); };
@@ -1108,6 +1123,19 @@ async function importDesign(fresh) {
     await figma.setCurrentPageAsync(page);
     collection = figma.variables.createVariableCollection(`${page.name} · ${page.id}`);
     metadata(collection, "token-collection", { bridge: 1, source_sha256: PAYLOAD.source_sha256 });
+    const wantTokenModes = Array.isArray(PAYLOAD.token_modes) && PAYLOAD.token_modes.length > 1;
+    let tokenModeFallback = null;
+    if (wantTokenModes) {
+      if (typeof collection.renameMode === "function") collection.renameMode(collection.defaultModeId, PAYLOAD.token_modes[0]);
+      for (const extraMode of PAYLOAD.token_modes.slice(1)) {
+        try {
+          if (typeof collection.addMode === "function") collection.addMode(extraMode);
+        } catch (err) {
+          if (/Limited to \d+ modes/i.test(String(err))) { tokenModeFallback = "starter-single-mode"; break; }
+          throw err;
+        }
+      }
+    }
     const aliasTargets = new Set(Object.values(PAYLOAD.tokens).map(t => t.alias).filter(Boolean));
     const directConsumerTokens = new Set();
     for (const def of Object.values(PAYLOAD.components || {})) {
@@ -1139,11 +1167,22 @@ async function importDesign(fresh) {
         dimension_base_px: token.type === "dimension" ? PX_PER_REM : null, alias: token.alias || null });
       variables.set(path, variable);
     }
+    const createdModes = wantTokenModes && Array.isArray(collection.modes) && collection.modes.length ? collection.modes : [{ modeId: collection.defaultModeId, name: collection.modes?.[0]?.name }];
     for (const [path, variable] of variables) {
-      const alias = PAYLOAD.tokens[path].alias;
-      variable.setValueForMode(collection.defaultModeId, alias ? figma.variables.createVariableAlias(variables.get(alias)) : PAYLOAD.variable_values[path][1]);
+      const token = PAYLOAD.tokens[path];
+      const alias = token.alias;
+      for (const mObj of createdModes) {
+        const byMode = token.values_by_mode && mObj.name && Object.prototype.hasOwnProperty.call(token.values_by_mode, mObj.name) ? token.values_by_mode[mObj.name] : null;
+        if (byMode && typeof byMode === "object" && typeof byMode.alias === "string" && variables.get(byMode.alias)) {
+          variable.setValueForMode(mObj.modeId, figma.variables.createVariableAlias(variables.get(byMode.alias)));
+        } else if (byMode !== null && byMode !== undefined) {
+          variable.setValueForMode(mObj.modeId, byMode);
+        } else {
+          variable.setValueForMode(mObj.modeId, alias ? figma.variables.createVariableAlias(variables.get(alias)) : PAYLOAD.variable_values[path][1]);
+        }
+      }
     }
-    collection.setPluginData("bloomSemanticTokens", JSON.stringify({pageId:page.id, sourceHash:PAYLOAD.source_sha256, collectionId:collection.id}));
+    collection.setPluginData("bloomSemanticTokens", JSON.stringify({pageId:page.id, sourceHash:PAYLOAD.source_sha256, collectionId:collection.id, ...(tokenModeFallback ? { modeFallback: tokenModeFallback } : {})}));
     const roles = PAYLOAD.foundations.roles;
     const roleOf = kind => roles.find(role => role.kind === kind);
     const space = PAYLOAD.foundations.auxiliary_space, type = PAYLOAD.foundations.auxiliary_type;
@@ -1151,12 +1190,51 @@ async function importDesign(fresh) {
     const variableOf = role => variables.get(role.token.replace(/\//g, "."));
     const styles = new Map();
     if (typeof figma.createTextStyle !== "function") throw new Error("Native text style author API unavailable");
+    const existingTextStyles = typeof figma.getLocalTextStylesAsync === "function"
+      ? await figma.getLocalTextStylesAsync()
+      : typeof figma.getLocalTextStyles === "function" ? figma.getLocalTextStyles() : [];
+    const existingTextByKey = new Map();
+    for (const ts of existingTextStyles || []) {
+      if (ts && ts.name) existingTextByKey.set(`${ts.name}\0${ts.fontSize}`, ts);
+    }
     const sizeRoles = roles.filter(role => role.kind === "typography" && role.native_type === "FLOAT");
     if (!sizeRoles.some(role=>role.token===type.token)) sizeRoles.push(type);
     for (const role of sizeRoles) {
-      const style = figma.createTextStyle(); createdStyles.push(style);
-      style.name = role.token; style.fontName = authoredFont; style.fontSize = role.native_value;
+      let style = existingTextByKey.get(`${role.token}\0${role.native_value}`);
+      if (!style) {
+        style = figma.createTextStyle(); createdStyles.push(style);
+        style.name = role.token; style.fontName = authoredFont; style.fontSize = role.native_value;
+      }
       style.setBoundVariable("fontSize", variableOf(role)); styles.set(role.token, style);
+    }
+    const effectStylesBySig = new Map();
+    let effectStylesLoaded = false;
+    async function applyLocalEffectStyle(targetNode, styleName, effects) {
+      if (!Array.isArray(effects) || !effects.length) return;
+      if (typeof figma.createEffectStyle === "function" && (typeof targetNode.setEffectStyleIdAsync === "function" || "effectStyleId" in targetNode)) {
+        try {
+          const sig = `${styleName}\0${JSON.stringify(effects)}`;
+          if (!effectStylesLoaded) {
+            effectStylesLoaded = true;
+            const existing = typeof figma.getLocalEffectStylesAsync === "function"
+              ? await figma.getLocalEffectStylesAsync()
+              : typeof figma.getLocalEffectStyles === "function" ? figma.getLocalEffectStyles() : [];
+            for (const es of existing || []) {
+              if (es && es.name) effectStylesBySig.set(`${es.name}\0${JSON.stringify(es.effects || [])}`, es);
+            }
+          }
+          let eStyle = effectStylesBySig.get(sig);
+          if (!eStyle) {
+            eStyle = figma.createEffectStyle(); createdStyles.push(eStyle);
+            eStyle.name = styleName; eStyle.effects = effects;
+            effectStylesBySig.set(sig, eStyle);
+          }
+          if (typeof targetNode.setEffectStyleIdAsync === "function") await targetNode.setEffectStyleIdAsync(eStyle.id);
+          else targetNode.effectStyleId = eStyle.id;
+          return;
+        } catch (_) {}
+      }
+      targetNode.effects = effects;
     }
     const styledRoles = new Set();
     async function decorate(node) {
@@ -1237,6 +1315,9 @@ async function importDesign(fresh) {
           metadata(node, `component:${name}/${variant}`, { kind: "component", family: definition.family || null, swap_targets: swapTargets || null, token_properties: props });
           metadata(label, `component:${name}/${variant}/label`);
           applyProps(node, label, props, variables, warnings, fonts);
+          if (Array.isArray(definition.effects) && definition.effects.length) {
+            await applyLocalEffectStyle(node, `Elevation/${name}`, definition.effects);
+          }
           await decorate(node);
           components.set(JSON.stringify([name, variant]), node);
           variants.push([variant, node]);
@@ -1265,6 +1346,7 @@ async function importDesign(fresh) {
       }
     }
     bindDeclaredComponentProperties(components, PAYLOAD.components);
+    applyExposedNestedInstances(components, PAYLOAD.components);
     layoutFoundationSets(library, componentSets);
     await decorate(library);
     library.x = -library.width - 48;
@@ -1294,6 +1376,15 @@ async function importDesign(fresh) {
         await frame.setGridStyleIdAsync(gridStyle.id);
       } else if ("layoutGrids" in frame) {
         try { frame.layoutGrids = grids; } catch (_) {}
+      }
+      if (typeof screen.explicit_mode === "string" && typeof frame.setExplicitVariableModeForCollection === "function") {
+        const targetMode = (collection.modes || []).find(m => m.name === screen.explicit_mode);
+        if (targetMode) {
+          try { frame.setExplicitVariableModeForCollection(collection, targetMode.modeId); } catch (_) {}
+        }
+      }
+      if (Array.isArray(screen.effects) && screen.effects.length) {
+        await applyLocalEffectStyle(frame, `Elevation/Screen/${screen.id}`, screen.effects);
       }
       metadata(frame, screen.id, { kind: "screen", trace: screen.trace || [], annotation: screen.annotation || "" });
       annotate(frame, PAYLOAD.native_handoff.required_annotations[screen.id]);

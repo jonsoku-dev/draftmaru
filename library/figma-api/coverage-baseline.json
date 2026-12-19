@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 582,
-    "qualified-static-reference": 79,
-    "unresolved-receiver-name-reference": 721
+    "no-static-reference": 571,
+    "qualified-static-reference": 84,
+    "unresolved-receiver-name-reference": 727
   },
   "declaration_sha256": "46685808f4994664397367ff855ff87619f8177370da572f7d3acfd2553dc95a",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -563,7 +563,7 @@
       "id": "PluginAPI.createEffectStyle#92",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.createGridStyle#93",
@@ -593,25 +593,25 @@
       "id": "PluginAPI.getLocalTextStylesAsync#97",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getLocalTextStyles#98",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getLocalEffectStylesAsync#99",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getLocalEffectStyles#100",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getLocalGridStylesAsync#101",
@@ -3143,13 +3143,13 @@
       "id": "RowsColsLayoutGrid.alignment#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "RowsColsLayoutGrid.gutterSize#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "RowsColsLayoutGrid.count#3",
@@ -3161,7 +3161,7 @@
       "id": "RowsColsLayoutGrid.sectionSize#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "RowsColsLayoutGrid.offset#5",
@@ -3197,7 +3197,7 @@
       "id": "GridLayoutGrid.sectionSize#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GridLayoutGrid.visible#2",
@@ -4751,7 +4751,7 @@
       "id": "BlendMixin.setEffectStyleIdAsync#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ContainerMixin.expanded#0",
@@ -6875,7 +6875,7 @@
       "id": "InstanceNode.isExposedInstance#10",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "InstanceNode.overrides#11",
@@ -8325,7 +8325,7 @@
     },
     {
       "path": "figma-bridge/code.js",
-      "sha256": "d29011f34bc9662415c3a009f43d0dbd5aa20f8598857ee077e57be30d82b40e"
+      "sha256": "09655f8870b748b2f47c62a165a72491ae2e45d82dc2827e434f307230212d79"
     },
     {
       "path": "figma-bridge/component_lab.js",
@@ -8345,7 +8345,7 @@
     },
     {
       "path": "figma-bridge/direction_review.js",
-      "sha256": "72080df330f2fbbe3a0a2d70b7d7d20bc7d14292a84ca2c54a24b71d60c036e0"
+      "sha256": "893937050cdd5c83418f0bbaf7571e007e5b8d57219172105042f357cde622ee"
     },
     {
       "path": "figma-bridge/foundation_palette.js",
@@ -8353,7 +8353,7 @@
     },
     {
       "path": "figma-bridge/graph_token_sync.js",
-      "sha256": "7a44b8dbc639ee8545fbe1bb6c7ec591f9eccfc17b7ee0d014c4e6c6ed54cff3"
+      "sha256": "1f03da0ebf2cfc2822f5fb63db195cdc9558695d1791b1c6ed55f8eacbbeac76"
     },
     {
       "path": "figma-bridge/native_annotations.js",
@@ -8369,7 +8369,7 @@
     },
     {
       "path": "figma-bridge/native_edit.js",
-      "sha256": "c50fb45b9386b45709acabcd8a337206fc13b4b5f6b8f1abcbc1bb3fca85eebc"
+      "sha256": "15996e6f71df49ba2f83f88ccee8113a3ac951c6bbadbc07a39111023e120c0a"
     },
     {
       "path": "figma-bridge/native_fast_read.js",
@@ -8388,8 +8388,12 @@
       "sha256": "263a6e38eb13bc6b2f84d64d1b5f14b45fe02fc9bc8436d86c6e066c52416eab"
     },
     {
+      "path": "figma-bridge/native_refactor.js",
+      "sha256": "87842814dbc8d7607e68cbc81f2eb3be9205f8188eaa4d5a0024fa0f12251c3e"
+    },
+    {
       "path": "figma-bridge/native_semantic_read.js",
-      "sha256": "e6e4e2caa99f0653011ff7862c5f691ab60399e1b2c8806e3f1506466cf35326"
+      "sha256": "1b9f68b357d252ccf6ce6cadb4687e240e3b792d655239018eddfd5a5d44b443"
     },
     {
       "path": "figma-bridge/native_specifications.js",
@@ -8417,7 +8421,7 @@
     },
     {
       "path": "figma-bridge/relay_view.js",
-      "sha256": "9c429e519c869b7e1f4d9af3a06198691066a7dbf047c95be9dab61a9dcb6034"
+      "sha256": "a1fa626df5e752a32d9237417e0689ddccbc16fe9c574cd8317ba1ad0826123c"
     },
     {
       "path": "figma-bridge/semantic_components.js",
@@ -8425,7 +8429,7 @@
     },
     {
       "path": "figma-bridge/semantic_tokens.js",
-      "sha256": "0aee9f6d78aa2727179e92f4984f3431566f528db82a036c2ee584064799fe44"
+      "sha256": "d98aea36964ba2fb4db1aee9150993c619aa65e15114f6c8783eb81b18521c86"
     },
     {
       "path": "figma-bridge/web_design.js",

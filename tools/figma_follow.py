@@ -195,7 +195,11 @@ def touched_roots(pairing, report, events):
     declarations = {part['id']:part['properties'] for part in pairing['plan']['components']}
     names = {'backgroundColor': {'fills'}, 'color': {'fills'}, 'textColor': {'fills'},
              'borderColor': {'strokes'}, 'borderWidth': {'strokeWeight'},
-             'gap': {'itemSpacing'}, 'width': {'width','size'}, 'height': {'height','size'}}
+             'gap': {'itemSpacing'}, 'gridRowGap': {'gridRowGap', 'gridAutoTracks'},
+             'gridColumnGap': {'gridColumnGap', 'gridAutoTracks'}, 'counterAxisSpacing': {'counterAxisSpacing'},
+             'gridStyleId': {'gridStyleId', 'layoutGrids'}, 'layoutGrids': {'layoutGrids', 'gridStyleId'},
+             'effectStyleId': {'effectStyleId', 'effects'}, 'textStyleId': {'textStyleId'},
+             'width': {'width', 'size'}, 'height': {'height', 'size'}}
     covered = set()
     for component in report['affected_components']:
         for field in component['fields']:
@@ -280,6 +284,8 @@ def fresh_read(args, directory, allow_publish, events=(), live_batch=None):
                                           apply=False,node_edit_scope=mode)
         record.update(state='preview', proposed_updates=len(report['updates']),
                       unsupported_changes=len(report['unsupported_changes']), applied=False)
+        if report.get('css_diff_proposals'):
+            record['css_diff_proposals'] = report['css_diff_proposals']
         if args.apply_clean and not report['updates']:
             graph = _lazy('load_graph')(args.graph)
             expected_web = _lazy('web_module_source')(_lazy('resolve_design_system')(graph)).encode('utf-8')

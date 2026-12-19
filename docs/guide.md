@@ -137,6 +137,14 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-rea
 - **비파괴 캔버스 오버레이**: `figma-bridge/device_overlay.js`는 원본 Design 프레임(`targetFrameId`)을 수정하지 않고 옆에 `[Figma Flow · Device Verify]` 형제 프레임을 생성·토글·정리하며, 선택 노드 검사(`selection-inspect`)와 변수 모드(`read-modes`)·오차 노드로 바로 이동(`jump`)하는 경로를 제공합니다. `figma_control.py serve` 실행 중에는 `/control/poll`을 통해 별도 WebSocket 연결 없이도 `plan-run`과 검수 스튜디오의 이동·오버레이 버튼이 동작합니다.
 - **실제 런타임 구분**: 루프백 모의 테스트 통과만으로 실제 Figma Desktop 세션·물리 디바이스 인수가 완료되지는 않으며, 최종 릴리스 게이트(`create_signoff`)는 실제 승인된 빌드와 현재 Figma Design 리비전을 함께 검증합니다. [멀티 디바이스 검수 사양](../specs/device-design-verify/spec.md)
 
+### 시니어 아키텍처 · Anti-Slop 미학 · 기존 파일 리팩토링 · 실환경 검증 (v2.2)
+
+- **Anti-Slop 정량 미학 관문 (`tools/design_quality.py --aesthetic`)**: 기본·아키텍처 관문과 별도로 `weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy` 경고와 구조화된 `remediations`, 조회 전용 `aesthetic_metrics()`를 제공합니다(기본 출력 스키마 및 `--expert` 5종 아키텍처 지표 불변).
+- **시니어 Figma 시스템 2.2**: `1..4`개 변수 모드(`setExplicitVariableModeForCollection` + Starter 1-mode 폴백), 중첩 인스턴스 노출(`exposed_instances` / `isExposedInstance`), 로컬 `TextStyle`/`EffectStyle` 캐시 재사용, `live-change-sync`의 `GridStyle`·2D `GRID` 간격·비파괴 `css_diff_proposals`를 지원합니다.
+- **기존 Figma 파일 자동 리팩토링 (`tools/figma_refactor.py`)**: 기존 페이지의 discovery readback을 진단(`diagnose`)·계획(`plan`)하고 `native_edit.py prepare`('`refactor`' 변형)와 undo 롤백 가드로 반복 리터럴 변수 승격·반복 블록 컴포넌트 추출·비중첩 프레임 Auto Layout 전환을 적용한 뒤 `verify`로 대조합니다.
+- **실환경 데스크톱 인수 (`tools/figma_live_accept.py`)**: `check-env`·`template`·`run`·`verify-evidence`로 실제 Figma Desktop 세션, `native-started` 저널 단계, 디스크 readback SHA-256을 검증하며 미연결 시 `blocked`/`unverified`만 정직하게 보고합니다.
+- **`PetRoom` 세션 요약·아키텍처 마일스톤**: Figma 패널 트로피 선반 팝업에 현재 세션의 연결·구조 스캔·오토 레이아웃·컴포넌트·반영·무오류 완료 배지를 읽기 전용으로 표시합니다.
+
 <a id="quickstart-lifecycle"></a>
 
 ## 빠른 시작: 1회 설정 · 세션 사용 · 멀티탭 동시작업

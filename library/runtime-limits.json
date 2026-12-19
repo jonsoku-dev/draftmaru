@@ -151,5 +151,10 @@
     "defaultColorDeltaE": 1.5,
     "defaultFontTolerancePx": 1.0,
     "defaultLayoutTolerancePt": 2.0
+  },
+  "refactor": {
+    "maxVariablePromotions": 64,
+    "maxComponentExtractions": 16,
+    "maxAutoLayoutConversions": 32
   }
 }

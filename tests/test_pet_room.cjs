@@ -100,6 +100,12 @@ test('published room grants only viewer state, defaults to five pets, and keeps 
       await click('.pet-logbook')
       await wait('document.querySelectorAll(".pet-log-row").length===3')
       assert.match(await probe('document.querySelector(".pet-log-stats").textContent'), /완료 1/)
+      await click('.pet-actions button')
+      await wait('document.querySelectorAll(".pet-milestone-row").length===6')
+      assert.match(await probe('document.querySelector(".pet-log-stats").textContent'), /세션 달성 .* · 트로피 1등급/)
+      assert.ok(await probe('document.querySelectorAll(".pet-milestone-row[data-achieved=\\"true\\"]").length >= 4'))
+      assert.ok(await probe('document.querySelectorAll(".pet-milestone-row[data-achieved=\\"false\\"]").length >= 1'))
+      assert.ok(await probe('document.documentElement.scrollWidth<=innerWidth'))
       await click('.pet-head button')
       await wait('!document.querySelector("dialog.pet-modal")')
 

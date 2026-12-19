@@ -157,7 +157,8 @@ def _validate_value(kind, value, name):
 
 
 _FLOAT_PROPERTIES = {'fontSize', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom',
-                     'gap', 'borderWidth', 'borderRadius', 'width', 'height', 'minWidth', 'minHeight'}
+                     'gap', 'gridRowGap', 'gridColumnGap', 'counterAxisSpacing',
+                     'borderWidth', 'borderRadius', 'width', 'height', 'minWidth', 'minHeight'}
 _COLOR_PROPERTIES = {'color', 'backgroundColor', 'borderColor'}
 _SECRET_VALUE_RE = re.compile(
     r'(?i)(?:sk-[a-z0-9]{16,}|ghp_[a-z0-9]{16,}|figd_[a-z0-9_-]{16,}|bearer\s+[a-z0-9._-]{16,}|-----begin [a-z ]*private key-----)'
