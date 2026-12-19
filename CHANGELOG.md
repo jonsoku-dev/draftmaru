@@ -4,6 +4,16 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [2.1.0로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 2.1.1 · 2026-12-19
+
+Draftmaru 2.1.1은 `v2.1.0`에서 GitHub Actions `Test Draftmaru` 워크플로우(`test (other suites)`·`test (shard 3/4)`)를 실패시킨 두 가지 CI 검증 문제—`library/figma-recipes/bundle.json`의 이전 `figma-bridge/code.js` 해시(`productionSourceSha256`) 잔존과 macOS CI 부하에서 흔들리던 `tests/test_device_farm.py`의 고정 벽시계 상한(`elapsed < 0.9`)—를 해결한 패치 릴리스입니다. 기존 v1/v2 API, 레시피 런타임 동작 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.
+
+- 영향 영역: 라이브러리 · 문서 · 테스트
+- 변경:
+  - 레시피 번들 해시 재동기화(`library/figma-recipes/bundle.json`): 2.1.0에서 갱신된 `figma-bridge/code.js`를 pinned TypeScript `5.9.3`(`library/figma-recipes/build.py`)으로 다시 빌드해 `productionSourceSha256`을 최신 소스 해시(`28d8ad2ec472...`)로 맞추고 `Verify pinned public API sources and local examples` 및 `test_library_release_witness.LibraryReleaseWitnessTests.test_recipe_outputs_rebuild_byte_identically_in_a_disposable_tree` 검사를 복구했습니다.
+  - 병렬 실행 결정성 검증 보강(`tests/test_device_farm.py`): `2.0.1`·`2.0.2`·`2.1.0`의 GitHub Actions `macos-15` 러너 부하에서 간헐 실패하던 `test_approval_gate_and_concurrent_persistent_drivers_across_all_platforms`의 절대 시간 상한(`elapsed < 0.9`)을 동시 in-flight 피크 계측(`tracker.peak >= 3`), 실행 합계 대비 단축 비율(`report['elapsed_ms'] < sum_run_ms * 0.65`), 안전 상한(`elapsed < 5.0`)으로 교체했습니다.
+- 직접 패치했다면 확인할 점: `library/figma-recipes/bundle.json` 해시와 `tests/test_device_farm.py` 테스트 및 `library/docs-site/` 번들만 바뀌며 런타임 JS/Python 동작이나 기존 v1/v2 API, `editorType: ["figma"]` 경계에는 영향이 없습니다.
+
 ## 2.1.0 · 2026-12-19
 
 Draftmaru 2.1.0은 생성·검토·웹캡처되는 Figma Design 파일이 시니어 Figma 숙련자 기준(반응형 `layout_grids`/`GridStyle`·2D `GRID`/`WRAP` Auto Layout·`origin` 좌표 솔버·Scoped 2계층 변수 및 `WEB` `codeSyntax`·다축 `ComponentSet`·`SectionNode` 구성·`--expert` 품질 감사)을 따르도록 전 파이프라인을 고도화하고, Figma 패널의 `PetRoom`에 하이브리드 캔버스 HUD, Codex 릴레이 로그 기반 맥락 발화 및 확장 인터랙티브 액션/아티팩트를 추가한 기능 릴리스입니다. 기존 v1/v2 API, `readNativeSemantics` 해시 핀, `design_quality.py` 기본 출력 스키마 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.

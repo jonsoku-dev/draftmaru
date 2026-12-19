@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from contextlib import contextmanager
 import hashlib
 import http.server
 import json
@@ -36,11 +37,44 @@ def _make_png(width: int = 8, height: int = 8, rgba: tuple[int, int, int, int] =
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', raw) + chunk(b'IEND', b'')
 
 
+class _ConcurrencyTracker:
+    """Tracks overlapping in-flight mock server requests across concurrent runs."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.in_flight = 0
+        self.peak = 0
+
+    @contextmanager
+    def track(self):
+        with self._lock:
+            self.in_flight += 1
+            if self.in_flight > self.peak:
+                self.peak = self.in_flight
+        try:
+            yield
+        finally:
+            with self._lock:
+                self.in_flight -= 1
+
+
+def _sleep_tracked(delay_sec: float, tracker: _ConcurrencyTracker | None) -> None:
+    if not delay_sec:
+        return
+    if tracker is not None:
+        with tracker.track():
+            time.sleep(delay_sec)
+    else:
+        time.sleep(delay_sec)
+
+
 class _MockAndroidTcpServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
 
 
-def _start_android_mock_agent(png_bytes: bytes, *, delay_sec: float = 0.0):
+def _start_android_mock_agent(
+    png_bytes: bytes, *, delay_sec: float = 0.0, tracker: _ConcurrencyTracker | None = None
+):
     calls: list[dict] = []
     b64 = base64.b64encode(png_bytes).decode('ascii')
 
@@ -51,8 +85,7 @@ def _start_android_mock_agent(png_bytes: bytes, *, delay_sec: float = 0.0):
                 return
             req = json.loads(line.decode('utf-8'))
             calls.append(req)
-            if delay_sec:
-                time.sleep(delay_sec)
+            _sleep_tracked(delay_sec, tracker)
             method = req.get('method')
             if method == 'snapshot':
                 res = {
@@ -85,7 +118,9 @@ def _start_android_mock_agent(png_bytes: bytes, *, delay_sec: float = 0.0):
     return server, thread, calls
 
 
-def _start_ios_mock_runner(png_bytes: bytes, *, delay_sec: float = 0.0):
+def _start_ios_mock_runner(
+    png_bytes: bytes, *, delay_sec: float = 0.0, tracker: _ConcurrencyTracker | None = None
+):
     calls: list[dict] = []
     b64 = base64.b64encode(png_bytes).decode('ascii')
 
@@ -95,8 +130,7 @@ def _start_ios_mock_runner(png_bytes: bytes, *, delay_sec: float = 0.0):
 
         def do_GET(self):
             if self.path == '/state':
-                if delay_sec:
-                    time.sleep(delay_sec)
+                _sleep_tracked(delay_sec, tracker)
                 body = json.dumps({
                     'png_base64': b64,
                     'screen': [390, 844],
@@ -136,7 +170,9 @@ def _start_ios_mock_runner(png_bytes: bytes, *, delay_sec: float = 0.0):
     return server, thread, calls
 
 
-def _start_cdp_mock_server(png_bytes: bytes, *, delay_sec: float = 0.0):
+def _start_cdp_mock_server(
+    png_bytes: bytes, *, delay_sec: float = 0.0, tracker: _ConcurrencyTracker | None = None
+):
     calls: list[dict] = []
     b64 = base64.b64encode(png_bytes).decode('ascii')
 
@@ -197,8 +233,7 @@ def _start_cdp_mock_server(png_bytes: bytes, *, delay_sec: float = 0.0):
                     return
                 req = json.loads(payload.decode('utf-8'))
                 calls.append(req)
-                if delay_sec:
-                    time.sleep(delay_sec)
+                _sleep_tracked(delay_sec, tracker)
                 method = req.get('method')
                 if method == 'Runtime.evaluate':
                     result = {
@@ -243,9 +278,10 @@ class DeviceFarmTest(unittest.TestCase):
 
     def test_approval_gate_and_concurrent_persistent_drivers_across_all_platforms(self):
         png = _make_png(390, 844)
-        android_srv, _, android_calls = _start_android_mock_agent(png, delay_sec=0.05)
-        ios_srv, _, ios_calls = _start_ios_mock_runner(png, delay_sec=0.05)
-        cdp_srv, _, cdp_calls = _start_cdp_mock_server(png, delay_sec=0.05)
+        tracker = _ConcurrencyTracker()
+        android_srv, _, android_calls = _start_android_mock_agent(png, delay_sec=0.05, tracker=tracker)
+        ios_srv, _, ios_calls = _start_ios_mock_runner(png, delay_sec=0.05, tracker=tracker)
+        cdp_srv, _, cdp_calls = _start_cdp_mock_server(png, delay_sec=0.05, tracker=tracker)
         try:
             manifest = {
                 'schema': schema_ids.ID['deviceMatrix'],
@@ -301,8 +337,11 @@ class DeviceFarmTest(unittest.TestCase):
                 self.assertEqual(report['status'], 'passed')
                 self.assertEqual(report['run_count'], 6)
                 self.assertEqual(report['failed_runs'], 0)
-                # 6 runs x (at least 4 actions+observes each x 50ms) would take >1.2s serially.
-                self.assertLess(elapsed, 0.9)
+                # Verify real multi-run overlap and relative speedup instead of a CI-fragile absolute cutoff.
+                sum_run_ms = sum(run['elapsed_ms'] for run in report['runs'])
+                self.assertGreaterEqual(tracker.peak, 3)
+                self.assertLess(report['elapsed_ms'], sum_run_ms * 0.65)
+                self.assertLess(elapsed, 5.0)
 
                 # Verify screenshots were deduplicated and persisted inside blob_store.
                 stat = blob_store.stat_store(ws)
