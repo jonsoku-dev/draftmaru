@@ -122,7 +122,10 @@ test('published room grants only viewer state, defaults to five pets, and keeps 
       await wait('document.querySelector(".relay-context-row strong")?.textContent==="Sheet"')
       assert.ok(await probe('document.documentElement.scrollWidth<=innerWidth'))
       await evaluate("document.querySelector('iframe').width=320;true")
-      assert.ok(await probe('document.documentElement.scrollWidth<=innerWidth'))
+      await wait('innerWidth===320')
+      await evaluate("new Promise(r=>frames[0].requestAnimationFrame(()=>frames[0].requestAnimationFrame(()=>r(true))))")
+      const narrow = await probe('({sw:document.documentElement.scrollWidth,iw:innerWidth,cw:document.documentElement.clientWidth,worldW:document.querySelector(".pet-world")?.getBoundingClientRect().width,modalW:document.querySelector(".pet-modal")?.getBoundingClientRect().width,sheetSw:document.querySelector(".pet-sheet")?.scrollWidth,sheetCw:document.querySelector(".pet-sheet")?.clientWidth})')
+      assert.ok(narrow.sw <= narrow.iw, JSON.stringify(narrow))
     })
   }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 })

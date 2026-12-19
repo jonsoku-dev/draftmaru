@@ -12,7 +12,8 @@ Draftmaru 2.1.1은 `v2.1.0`에서 GitHub Actions `Test Draftmaru` 워크플로�
 - 변경:
   - 레시피 번들 해시 재동기화(`library/figma-recipes/bundle.json`): 2.1.0에서 갱신된 `figma-bridge/code.js`를 pinned TypeScript `5.9.3`(`library/figma-recipes/build.py`)으로 다시 빌드해 `productionSourceSha256`을 최신 소스 해시(`28d8ad2ec472...`)로 맞추고 `Verify pinned public API sources and local examples` 및 `test_library_release_witness.LibraryReleaseWitnessTests.test_recipe_outputs_rebuild_byte_identically_in_a_disposable_tree` 검사를 복구했습니다.
   - 병렬 실행 결정성 검증 보강(`tests/test_device_farm.py`): `2.0.1`·`2.0.2`·`2.1.0`의 GitHub Actions `macos-15` 러너 부하에서 간헐 실패하던 `test_approval_gate_and_concurrent_persistent_drivers_across_all_platforms`의 절대 시간 상한(`elapsed < 0.9`)을 동시 in-flight 피크 계측(`tracker.peak >= 3`), 실행 합계 대비 단축 비율(`report['elapsed_ms'] < sum_run_ms * 0.65`), 안전 상한(`elapsed < 5.0`)으로 교체했습니다.
-- 직접 패치했다면 확인할 점: `library/figma-recipes/bundle.json` 해시와 `tests/test_device_farm.py` 테스트 및 `library/docs-site/` 번들만 바뀌며 런타임 JS/Python 동작이나 기존 v1/v2 API, `editorType: ["figma"]` 경계에는 영향이 없습니다.
+  - 좁은 뷰포트 리사이즈 안정화 검증(`tests/test_pet_room.cjs`): `iframe.width=320` 전환 직후 교차 프레임 레이아웃 반영 전 `scrollWidth <= innerWidth`를 검사하던 지점에 `innerWidth === 320` 및 2프레임(`requestAnimationFrame`) 정착 대기와 치수 진단 메시지를 추가했습니다.
+- 직접 패치했다면 확인할 점: `library/figma-recipes/bundle.json` 해시와 `tests/test_device_farm.py`·`tests/test_pet_room.cjs` 테스트 및 `library/docs-site/` 번들만 바뀌며 런타임 JS/Python 동작이나 기존 v1/v2 API, `editorType: ["figma"]` 경계에는 영향이 없습니다.
 
 ## 2.1.0 · 2026-12-19
 
