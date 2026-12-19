@@ -213,7 +213,9 @@ function text(value, heading = false) {
 function applyProps(node, label, props, variables, warnings, fonts) {
   const corners = ["topLeftRadius", "topRightRadius", "bottomRightRadius", "bottomLeftRadius"];
   const numeric = { radius: corners, cornerRadius: corners, "border-radius": corners,
-    padding: ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"], "padding-inline":["paddingLeft","paddingRight"], "padding-block":["paddingTop","paddingBottom"], gap: ["itemSpacing"] };
+    padding: ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"], "padding-inline":["paddingLeft","paddingRight"], "padding-block":["paddingTop","paddingBottom"], gap: ["itemSpacing"],
+    "row-gap": ["gridRowGap"], "column-gap": ["gridColumnGap"], "counter-gap": ["counterAxisSpacing"],
+    "min-width": ["minWidth"], "max-width": ["maxWidth"], "min-height": ["minHeight"], "max-height": ["maxHeight"] };
   for (const [prop, path] of Object.entries(props)) {
     const variable = variables.get(path);
     const [kind, value] = PAYLOAD.variable_values[path];
@@ -224,7 +226,11 @@ function applyProps(node, label, props, variables, warnings, fonts) {
       const target = prop === "color" ? label : node;
       target[["borderColor", "border-color"].includes(prop) ? "strokes" : "fills"] = [paint];
     } else if (numeric[prop] && kind === "FLOAT" && value >= 0) {
-      for (const field of numeric[prop]) { node[field] = value; node.setBoundVariable(field, variable); }
+      for (const field of numeric[prop]) {
+        if (field in node || ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "itemSpacing", ...corners].includes(field)) {
+          node[field] = value; node.setBoundVariable(field, variable);
+        }
+      }
     } else if (["fontSize", "font-size"].includes(prop) && kind === "FLOAT" && value > 0) {
       label.fontSize = value;
       label.setBoundVariable("fontSize", variable);
@@ -308,7 +314,20 @@ function validateProductionColors(payload) {
 function componentVariantGroups(definition) {
   const entries = Object.entries(definition.variants || {});
   const axes = definition.variant_axes;
-  if (!axes) return [{axis: "Variant", variants: entries}];
+  const cartesianMap = !axes && definition.cartesian_axes && definition.cartesian_axes.map && typeof definition.cartesian_axes.map === "object"
+    ? definition.cartesian_axes.map
+    : null;
+  if (cartesianMap) {
+    const variantNames = {};
+    for (const [variant] of entries) {
+      const mapping = cartesianMap[variant];
+      if (mapping && typeof mapping === "object") {
+        variantNames[variant] = Object.entries(mapping).map(([axisName, val]) => `${axisName}=${val}`).join(", ");
+      }
+    }
+    return [{axis: "Variant", variants: entries, preformatted: false, variantNames}];
+  }
+  if (!axes) return [{axis: "Variant", variants: entries, preformatted: entries.every(([k]) => k.includes("="))}];
   const groups = new Map();
   for (const entry of entries) {
     const hits = Object.entries(axes).filter(([, values]) => Array.isArray(values) && values.includes(entry[0]));
@@ -318,7 +337,7 @@ function componentVariantGroups(definition) {
     if (!groups.has(axis)) groups.set(axis, []);
     groups.get(axis).push(entry);
   }
-  return [...groups.entries()].map(([axis, variants]) => ({axis, variants}));
+  return [...groups.entries()].map(([axis, variants]) => ({axis, variants, preformatted: false}));
 }
 function componentUsageText(definition) {
   if (!Object.prototype.hasOwnProperty.call(definition, "usage")) return undefined;
@@ -332,8 +351,41 @@ function componentSwapTargets(definition) {
 }
 function componentLayoutMode(definition) {
   if (!Object.prototype.hasOwnProperty.call(definition, "layout")) return "VERTICAL";
-  if (!["VERTICAL", "HORIZONTAL"].includes(definition.layout)) throw new Error(`Invalid component layout mode: ${definition.layout}`);
+  if (!["VERTICAL", "HORIZONTAL", "GRID"].includes(definition.layout)) throw new Error(`Invalid component layout mode: ${definition.layout}`);
   return definition.layout;
+}
+function inferCodeVariableScopes(path, token, kind, payload) {
+  if (Array.isArray(token?.scopes) && token.scopes.length) return [...new Set(token.scopes)];
+  const propUsers = new Set();
+  for (const def of Object.values(payload.components || {})) {
+    for (const props of Object.values(def.variants || {})) {
+      for (const [prop, ref] of Object.entries(props || {})) {
+        if (ref === path) propUsers.add(prop);
+      }
+    }
+  }
+  if (kind === "COLOR") {
+    const scopes = new Set();
+    if (propUsers.has("color") || /ink|text|foreground/i.test(path)) scopes.add("TEXT_FILL");
+    if (propUsers.has("borderColor") || propUsers.has("border-color") || /stroke|border|line/i.test(path)) scopes.add("STROKE_COLOR");
+    if (propUsers.has("background") || /bg|surface|paper|brand|accent|primary|canvas/i.test(path)) { scopes.add("FRAME_FILL"); scopes.add("SHAPE_FILL"); }
+    return scopes.size ? [...scopes] : ["FRAME_FILL", "SHAPE_FILL", "TEXT_FILL", "STROKE_COLOR"];
+  }
+  if (kind === "FLOAT") {
+    const scopes = new Set();
+    if (["radius", "cornerRadius", "border-radius"].some(p => propUsers.has(p)) || /radius|corner/i.test(path)) scopes.add("CORNER_RADIUS");
+    if (["padding", "padding-inline", "padding-block", "gap", "row-gap", "column-gap", "counter-gap"].some(p => propUsers.has(p)) || /space|gap|pad/i.test(path)) scopes.add("GAP");
+    if (["min-width", "max-width", "min-height", "max-height"].some(p => propUsers.has(p)) || /width|height/i.test(path)) scopes.add("WIDTH_HEIGHT");
+    if (["fontSize", "font-size"].some(p => propUsers.has(p)) || /^type\.|fontSize/i.test(path)) scopes.add("FONT_SIZE");
+    return [...scopes];
+  }
+  if (kind === "STRING") return ["FONT_FAMILY"];
+  return [];
+}
+function defaultScreenLayoutGrids(width) {
+  if (width >= 900) return [{pattern: "COLUMNS", alignment: "STRETCH", count: 12, gutterSize: 24, offset: 80}, {pattern: "GRID", sectionSize: 8}];
+  if (width >= 600) return [{pattern: "COLUMNS", alignment: "STRETCH", count: 8, gutterSize: 20, offset: 32}, {pattern: "GRID", sectionSize: 8}];
+  return [{pattern: "COLUMNS", alignment: "STRETCH", count: 4, gutterSize: 16, offset: 16}, {pattern: "GRID", sectionSize: 8}];
 }
 function bindOwnedLabelProperty(owner, mains, warnings) {
   const labels = mains.map(main => {
@@ -1049,11 +1101,32 @@ async function importDesign(fresh) {
     await figma.setCurrentPageAsync(page);
     collection = figma.variables.createVariableCollection(`${page.name} · ${page.id}`);
     metadata(collection, "token-collection", { bridge: 1, source_sha256: PAYLOAD.source_sha256 });
+    const aliasTargets = new Set(Object.values(PAYLOAD.tokens).map(t => t.alias).filter(Boolean));
+    const directConsumerTokens = new Set();
+    for (const def of Object.values(PAYLOAD.components || {})) {
+      for (const props of Object.values(def.variants || {})) {
+        for (const ref of Object.values(props || {})) directConsumerTokens.add(ref);
+      }
+    }
+    for (const role of PAYLOAD.foundations?.roles || []) {
+      if (Array.isArray(role.bindings) && role.bindings.length && typeof role.token === "string") {
+        directConsumerTokens.add(role.token.replace(/\//g, "."));
+      }
+    }
     const variables = new Map();
     for (const [path, [kind]] of Object.entries(PAYLOAD.variable_values)) {
       const variable = figma.variables.createVariable(path.replace(/\./g, "/"), collection, kind);
       createdVariables.push(variable);
       const token = PAYLOAD.tokens[path];
+      const scopes = inferCodeVariableScopes(path, token, kind, PAYLOAD);
+      if (scopes.length && "scopes" in variable) { try { variable.scopes = scopes; } catch (_) {} }
+      if (typeof variable.setVariableCodeSyntax === "function") {
+        const cssSlug = String(token.css_name || path).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+        if (cssSlug) { try { variable.setVariableCodeSyntax("WEB", `var(--${cssSlug})`); } catch (_) {} }
+      }
+      if ("hiddenFromPublishing" in variable && aliasTargets.has(path) && !directConsumerTokens.has(path)) {
+        try { variable.hiddenFromPublishing = true; } catch (_) {}
+      }
       metadata(variable, path, { token_type: token.type, source_value: token.value, css_name: token.css_name || null,
         dimension_base_px: token.type === "dimension" ? PX_PER_REM : null, alias: token.alias || null });
       variables.set(path, variable);
@@ -1104,6 +1177,10 @@ async function importDesign(fresh) {
         for (const field of ["paddingTop","paddingRight","paddingBottom","paddingLeft","itemSpacing"]) {
           if (typeof node[field] === "number" && node[field] > 0 && !node.boundVariables?.[field]) { node[field] = space.native_value; node.setBoundVariable(field, variableOf(space)); }
         }
+      } else if (node.layoutMode === "GRID") {
+        for (const field of ["paddingTop","paddingRight","paddingBottom","paddingLeft","gridRowGap","gridColumnGap"]) {
+          if (typeof node[field] === "number" && node[field] > 0 && !node.boundVariables?.[field]) { node[field] = space.native_value; node.setBoundVariable(field, variableOf(space)); }
+        }
       }
       for (const field of ["fills", "strokes"]) if (Array.isArray(node[field])) {
         node[field] = node[field].map(paint => paint.type === "SOLID" && !paint.boundVariables?.color ? figma.variables.setBoundVariableForPaint({...paint,color:{r:ink.native_value.r,g:ink.native_value.g,b:ink.native_value.b},opacity:1}, "color", variableOf(ink)) : paint);
@@ -1136,9 +1213,19 @@ async function importDesign(fresh) {
             node.layoutMode = "HORIZONTAL";
             node.primaryAxisSizingMode = "AUTO";
             node.counterAxisSizingMode = "AUTO";
+          } else if (layoutMode === "GRID") {
+            node.layoutMode = "GRID";
+            const cols = Math.max(1, Number(definition.grid_columns) || 2);
+            if ("gridColumnCount" in node) node.gridColumnCount = cols;
+            if ("gridRowCount" in node) node.gridRowCount = 1;
+            if ("gridColumnGap" in node) node.gridColumnGap = IMPORT_LAYOUT.frameGap;
+            if ("gridRowGap" in node) node.gridRowGap = IMPORT_LAYOUT.frameGap;
           }
+          if (Number.isFinite(definition.min_width) && "minWidth" in node) node.minWidth = definition.min_width;
+          if (Number.isFinite(definition.max_width) && "maxWidth" in node) node.maxWidth = definition.max_width;
           const label = text(name);
           node.appendChild(label);
+          if (usage && "description" in node) node.description = usage;
           metadata(node, `component:${name}/${variant}`, { kind: "component", family: definition.family || null, swap_targets: swapTargets || null, token_properties: props });
           metadata(label, `component:${name}/${variant}/label`);
           applyProps(node, label, props, variables, warnings, fonts);
@@ -1148,7 +1235,11 @@ async function importDesign(fresh) {
         }
         if (variants.length) {
           if (typeof figma.combineAsVariants === "function") {
-            for (const [variant, node] of variants) node.name = `${group.axis}=${variant}`;
+            for (const [variant, node] of variants) {
+              node.name = group.variantNames && group.variantNames[variant]
+                ? group.variantNames[variant]
+                : (group.preformatted ? variant : `${group.axis}=${variant}`);
+            }
             const set = figma.combineAsVariants(variants.map(([, node]) => node), library);
             set.name = multiple ? `${name}/${group.axis}` : name;
             // Figma gives a new variant set a 5px corner radius; leave no unbound rendered radius on the container.
@@ -1171,14 +1262,31 @@ async function importDesign(fresh) {
     library.x = -library.width - 48;
     const screens = new Map();
     const links = [];
+    const gridStyles = new Map();
     for (const [index, screen] of PAYLOAD.screens.entries()) {
       const frame = figma.createFrame();
       page.appendChild(frame);
       frame.name = `${screen.id} · ${screen.title}`;
-      layout(frame, 390, 24);
-      frame.x = index * 470;
+      const screenWidth = Number.isFinite(screen.width) && screen.width > 0 ? screen.width : 390;
+      layout(frame, screenWidth, 24);
+      frame.x = index * (screenWidth + 80);
       frame.y = 0;
       frame.clipsContent = false;
+      const grids = Array.isArray(screen.layout_grids) && screen.layout_grids.length ? screen.layout_grids : defaultScreenLayoutGrids(screenWidth);
+      if (typeof figma.createGridStyle === "function" && typeof frame.setGridStyleIdAsync === "function") {
+        const gKey = JSON.stringify(grids);
+        let gridStyle = gridStyles.get(gKey);
+        if (!gridStyle) {
+          gridStyle = figma.createGridStyle();
+          createdStyles.push(gridStyle);
+          gridStyle.name = `Layout / ${screenWidth >= 900 ? "Desktop 12-col" : screenWidth >= 600 ? "Tablet 8-col" : "Mobile 4-col"}`;
+          gridStyle.layoutGrids = grids;
+          gridStyles.set(gKey, gridStyle);
+        }
+        await frame.setGridStyleIdAsync(gridStyle.id);
+      } else if ("layoutGrids" in frame) {
+        try { frame.layoutGrids = grids; } catch (_) {}
+      }
       metadata(frame, screen.id, { kind: "screen", trace: screen.trace || [], annotation: screen.annotation || "" });
       annotate(frame, PAYLOAD.native_handoff.required_annotations[screen.id]);
       screens.set(screen.id, frame);
@@ -1202,6 +1310,9 @@ async function importDesign(fresh) {
           if (label) metadata(label, `${element.id || `${screen.id}/element:${elementIndex}`}/label`);
         } else node = text(element.text, element.kind === "heading");
         frame.appendChild(node);
+        if (element.kind !== "component" && "layoutSizingHorizontal" in node && frame.layoutMode === "VERTICAL") {
+          try { node.layoutSizingHorizontal = "FILL"; } catch (_) {}
+        }
         node.name = element.text.slice(0, 80) || element.kind;
         metadata(node, element.id || `${screen.id}/element:${elementIndex}`, { kind: element.kind,
           annotation: element.annotation || "", action_id: element.action_id || null, target_screen: element.target_screen || null });
@@ -1248,6 +1359,28 @@ async function importDesign(fresh) {
     }
     await decorate(paletteNode);
     paletteNode.x = library.x - paletteNode.width - 48;
+    if (typeof figma.createSection === "function") {
+      try {
+        const systemSection = figma.createSection();
+        page.appendChild(systemSection);
+        systemSection.name = "Design System · Foundations & Components";
+        metadata(systemSection, "design-system-section");
+        const minX = Math.min(paletteNode.x, library.x) - 32;
+        const minY = Math.min(paletteNode.y, library.y) - 32;
+        const maxX = Math.max(paletteNode.x + paletteNode.width, library.x + library.width) + 32;
+        const maxY = Math.max(paletteNode.y + paletteNode.height, library.y + library.height) + 32;
+        systemSection.x = minX;
+        systemSection.y = minY;
+        if (typeof systemSection.resizeWithoutConstraints === "function") systemSection.resizeWithoutConstraints(Math.max(100, maxX - minX), Math.max(100, maxY - minY));
+        else if (typeof systemSection.resize === "function") systemSection.resize(Math.max(100, maxX - minX), Math.max(100, maxY - minY));
+        const px = paletteNode.x - minX, py = paletteNode.y - minY;
+        const lx = library.x - minX, ly = library.y - minY;
+        systemSection.appendChild(paletteNode);
+        systemSection.appendChild(library);
+        paletteNode.x = px; paletteNode.y = py;
+        library.x = lx; library.y = ly;
+      } catch (_) {}
+    }
     const noteTargets = [page,...page.findAll(()=>true)];
     const boardContract = PAYLOAD.expected_native_handoff.design_note_board;
     if (!boardContract?.required) throw new Error("Required Design-mode note board declaration missing");
@@ -1302,6 +1435,14 @@ async function snapshot(node) {
     } catch (error) {
       (data.unavailable_fields ||= {})[field] = error.message || String(error);
     }
+  }
+  for (const optField of ["layoutGrids", "gridStyleId", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnGap", "gridRowGap"]) {
+    try {
+      if (optField in node) {
+        const value = node[optField];
+        if (value !== undefined && typeof value !== "symbol" && (!Array.isArray(value) || value.length > 0)) data[optField] = value;
+      }
+    } catch (_) {}
   }
   if (node.type === "COMPONENT" || node.type === "COMPONENT_SET") {
     try { data.component_key = node.key; }
@@ -1361,7 +1502,11 @@ async function readback(pages, scope) {
     nodes:nativeReads.flatMap(read => read.nodes), styles:nativeReads.flatMap(read => read.styles), unavailableFields:nativeReads.flatMap(read => read.unavailableFields), rasterImages,
     collections: collections.map(collection => ({ id: collection.id, name: collection.name, modes: collection.modes, defaultModeId: collection.defaultModeId, ...info(collection) })),
     variables: variables.map(variable => ({ id: variable.id, name: variable.name, resolvedType: variable.resolvedType,
-      variableCollectionId: variable.variableCollectionId, valuesByMode: variable.valuesByMode, ...info(variable) })) };
+      variableCollectionId: variable.variableCollectionId, valuesByMode: variable.valuesByMode,
+      ...(Array.isArray(variable.scopes) ? { scopes: variable.scopes } : {}),
+      ...(variable.codeSyntax ? { codeSyntax: variable.codeSyntax } : {}),
+      ...(typeof variable.hiddenFromPublishing === "boolean" ? { hiddenFromPublishing: variable.hiddenFromPublishing } : {}),
+      ...info(variable) })) };
 }
 function pairedPage() {
   if (typeof LOCAL_SYNC === "undefined") throw new ImportActionError("import.reason.unpairedApp", "This build is not paired with a local app.");

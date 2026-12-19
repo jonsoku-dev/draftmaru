@@ -214,3 +214,21 @@ python3 tools/design_actions.py quality --manifest reviews/r1/directions.json
 ## 버튼이 어느 변형을 쓰는지
 
 관문은 `native-layout.json` 옆 후보 폴더의 `annotations.json`에서 control id별 `visual_variant`를 읽어 그 변형의 색으로 판정한다. 주석 파일이 없으면 선언된 모든 변형이 똑같이 결함일 때만 오류로 본다(확실한 경우만 막는다).
+
+## 시니어 Figma 파일 아키텍처 관문 (--expert)
+
+기본 오류·경고 외에 시니어 Figma Design 파일 기준(반응형 `layout_grids`, Auto Layout 커버리지, 8px 공간 그리드, 컴포넌트화 비율, 간격 토큰 일관성)을 점검하려면 `--expert` 또는 레이아웃 루트 `"expert_architecture": true`를 사용한다.
+
+```sh
+python3 tools/design_quality.py --layout reviews/r1/native-layout.json --expert --out reviews/r1/quality.json
+```
+
+보고서의 `expert_architecture` / `expert_summary`는 `--expert` 또는 `"expert_architecture": true` 활성화 시 함께 기록되며(기본 모드의 기존 스키마 호환성 유지, 조회 전용은 `design_quality.expert_metrics`), 아래 5개 경고가 추가된다.
+
+| 코드 | 점검 기준 | 개선 방향 |
+| --- | --- | --- |
+| `missing-layout-grid` | 화면에 `layout_grids` 없음 | 데스크톱 12열·태블릿 8열·모바일 4열 + 8px 공간 그리드 선언 |
+| `low-autolayout-coverage` | 비배경 요소 중 Auto Layout 포함 비율 50% 미만 | 카드·목록·폼을 `VERTICAL`/`HORIZONTAL`/`GRID` 컨테이너로 구조화 |
+| `repeated-uncomponentized-pattern` | 컴포넌트 연결 없이 동일 형태 요소 3회 이상 반복 | `component_id` 또는 `cartesian_variants` 기반 `ComponentSet` 추출 |
+| `off-8px-grid` | 좌표·간격·패딩의 8px(소형 4px) 격자 정렬 비율 75% 미만 | 간격·오프셋을 8px 배수 토큰으로 정렬 |
+| `magic-number-proliferation` | 고유 간격/패딩 수치가 8종 초과 | 공통 spacing 스케일로 통일 |

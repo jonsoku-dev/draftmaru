@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 600,
-    "qualified-static-reference": 72,
-    "unresolved-receiver-name-reference": 710
+    "no-static-reference": 582,
+    "qualified-static-reference": 79,
+    "unresolved-receiver-name-reference": 721
   },
   "declaration_sha256": "46685808f4994664397367ff855ff87619f8177370da572f7d3acfd2553dc95a",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -209,7 +209,7 @@
       "id": "PluginAPI.getStyleById#33",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.variables#34",
@@ -569,7 +569,7 @@
       "id": "PluginAPI.createGridStyle#93",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.createCustomAnimationStyle#94",
@@ -617,13 +617,13 @@
       "id": "PluginAPI.getLocalGridStylesAsync#101",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getLocalGridStyles#102",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getLocalCustomAnimationStylesAsync#103",
@@ -971,7 +971,7 @@
       "id": "VariablesAPI.getLocalVariables#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "VariablesAPI.getLocalVariableCollectionsAsync#6",
@@ -983,7 +983,7 @@
       "id": "VariablesAPI.getLocalVariableCollections#7",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "VariablesAPI.createVariable#8",
@@ -1727,7 +1727,7 @@
       "id": "TimerAPI.total#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TimerAPI.state#2",
@@ -1769,7 +1769,7 @@
       "id": "ViewportAPI.zoom#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "ViewportAPI.scrollAndZoomIntoView#2",
@@ -4835,7 +4835,7 @@
       "id": "AutoLayoutMixin.layoutWrap#10",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "AutoLayoutMixin.primaryAxisAlignItems#11",
@@ -4865,7 +4865,7 @@
       "id": "AutoLayoutMixin.counterAxisSpacing#15",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "AutoLayoutMixin.itemReverseZIndex#16",
@@ -5483,7 +5483,7 @@
       "id": "BaseFrameMixin.layoutGrids#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseFrameMixin.gridStyleId#2",
@@ -5495,7 +5495,7 @@
       "id": "BaseFrameMixin.setGridStyleIdAsync#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseFrameMixin.clipsContent#4",
@@ -7319,7 +7319,7 @@
       "id": "Variable.hiddenFromPublishing#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "Variable.getPublishStatusAsync#4",
@@ -7397,19 +7397,19 @@
       "id": "Variable.scopes#13",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "Variable.codeSyntax#14",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "Variable.setVariableCodeSyntax#15",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "Variable.removeVariableCodeSyntax#16",
@@ -7445,7 +7445,7 @@
       "id": "VariableCollection.hiddenFromPublishing#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariableCollection.getPublishStatusAsync#3",
@@ -8117,7 +8117,7 @@
       "id": "GridStyle.layoutGrids#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GridStyle.boundVariables#2",
@@ -8325,7 +8325,7 @@
     },
     {
       "path": "figma-bridge/code.js",
-      "sha256": "7de8d7296ea2a650eedf22b3f18a54bed9f730f088697519ff17467f38dc4bbd"
+      "sha256": "28d8ad2ec4727d1c1259495f3c7cffbb60cde5594da6cea148db62b7a1fcc5c5"
     },
     {
       "path": "figma-bridge/component_lab.js",
@@ -8333,7 +8333,7 @@
     },
     {
       "path": "figma-bridge/design_adoption.js",
-      "sha256": "44c866ced828d778418ba7649880a7cbe5960494bd072b8d9428d56f38394daf"
+      "sha256": "40d492fd99768b0525128550ab8071e40ec555da637b4b68e96ec80d626b8dd1"
     },
     {
       "path": "figma-bridge/design_note_board.js",
@@ -8345,7 +8345,7 @@
     },
     {
       "path": "figma-bridge/direction_review.js",
-      "sha256": "b85c935082fdb46fcd433f6e70c2ff5e1d8c1bcb77aaa839ab1f4afc73241231"
+      "sha256": "e86129be54eb40290526590731ee21d722d915929f2db963aeff6effc80cefec"
     },
     {
       "path": "figma-bridge/foundation_palette.js",
@@ -8389,7 +8389,7 @@
     },
     {
       "path": "figma-bridge/native_semantic_read.js",
-      "sha256": "578f792b918c31235bae57ce6758b59913c393ff329899a78699e315b60a12e3"
+      "sha256": "ece1158c0054a7f86dd054757462c39eff4ee16ba5afcad71d22ceed7948ad72"
     },
     {
       "path": "figma-bridge/native_specifications.js",
@@ -8425,11 +8425,11 @@
     },
     {
       "path": "figma-bridge/semantic_tokens.js",
-      "sha256": "e2fbf82690c21293d9b1c96e492724169e8569270a99f18e110245865f886a29"
+      "sha256": "7a9caa497c210fbd11ba4b9f845b4a95a09a2e481a4c0501e00fa4a8cf361d54"
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "655756ae0671855bd906882c506f3c2410fa9b8f181be81cd0bac239d25b3197"
+      "sha256": "08b87ee261bac4866c5e17c4f2bb173d83b792383dcdc04d952ae52aeea41634"
     },
     {
       "path": "figma-bridge/workspace_changes.js",
@@ -8441,11 +8441,11 @@
     },
     {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "96e094594985688ae37421d809cc916252433b46e22d49acadebeb956ee8bfaf"
+      "sha256": "682af07937aed2ef64d7f20236fbd58ab5b824ba32b10f510581b5fd2dd03df6"
     },
     {
       "path": "figma-bridge/workspace_host.js",
-      "sha256": "8af4ec5079a95db75d1264bf222d803a9e4b89aa35878d403e8c94077e3f0012"
+      "sha256": "acb63c932071169546788f6d8f6350143b49f577e799785fab45af6bbe20df6d"
     },
     {
       "path": "figma-bridge/workspace_profile.js",

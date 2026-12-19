@@ -17,7 +17,9 @@ async function designBindings(figma, plan, operation) {
     const owner = JSON.parse(collection.getPluginData('bloomSemanticTokens') || 'null');
     designAssert(owner?.pageId === page.id && owner.collectionId === collection.id &&
       owner.adoption === NATIVE_EDIT_SHA256 && !collection.remote, 'Collection ownership or plan changed');
-    designAssert(nativeEditEqual(collection.modes.map(mode => mode.name), data.modes), 'Collection modes changed');
+    const modeNames = collection.modes.map(mode => mode.name);
+    const expectedModes = owner.modeFallback === 'starter-single-mode' ? data.modes.slice(0, 1) : data.modes;
+    designAssert(nativeEditEqual(modeNames, expectedModes), 'Collection modes changed');
     for (const id of collection.variableIds) {
       const variable = await api.getVariableByIdAsync(id);
       designAssert(variable && !variable.remote && variable.variableCollectionId === collection.id &&
@@ -63,7 +65,7 @@ async function designBindings(figma, plan, operation) {
     designAssert((field === 'color') === (node.type === 'TEXT') &&
       ['COMPONENT','FRAME','RECTANGLE','TEXT'].includes(node.type), 'Unsupported binding destination');
     if (field === 'gap' || field.startsWith('padding')) {
-      designAssert(['VERTICAL','HORIZONTAL'].includes(node.layoutMode), 'Auto layout required');
+      designAssert(['VERTICAL','HORIZONTAL','GRID'].includes(node.layoutMode), 'Auto layout required');
     }
     graphSyncWritable(node, field);
     const bound = graphSyncFieldBinding(node, field);
@@ -72,21 +74,58 @@ async function designBindings(figma, plan, operation) {
   }
   const undo = [];
   const desired = value => value?.alias ? {type: 'VARIABLE_ALIAS', id: variables.get(value.alias).id} : value;
+  let modeFallback = null;
+  const inferAdoptionScopes = token => {
+    const tokenBindings = data.bindings.filter(b => b.token === token.name);
+    const scopes = new Set();
+    if (token.type === 'COLOR') {
+      for (const b of tokenBindings) {
+        if (b.field === 'color') scopes.add('TEXT_FILL');
+        else if (b.field === 'borderColor') scopes.add('STROKE_COLOR');
+        else { scopes.add('FRAME_FILL'); scopes.add('SHAPE_FILL'); }
+      }
+      if (!scopes.size) { scopes.add('FRAME_FILL'); scopes.add('SHAPE_FILL'); scopes.add('TEXT_FILL'); }
+    } else if (token.type === 'FLOAT') {
+      for (const b of tokenBindings) {
+        if (b.field === 'borderRadius') scopes.add('CORNER_RADIUS');
+        else if (['gap', 'itemSpacing', 'gridRowGap', 'gridColumnGap', 'counterAxisSpacing'].includes(b.field) || b.field.startsWith('padding')) scopes.add('GAP');
+        else if (['width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'].includes(b.field)) scopes.add('WIDTH_HEIGHT');
+        else if (b.field === 'fontSize') scopes.add('FONT_SIZE');
+        else if (b.field === 'borderWidth' || b.field === 'strokeWeight') scopes.add('STROKE_FLOAT');
+      }
+    }
+    return [...scopes];
+  };
   try {
     if (created) {
       collection = api.createVariableCollection(data.collection);
       undo.push(() => collection.remove());
-      collection.renameMode(collection.defaultModeId, 'Light');
-      if (data.modes.includes('Dark')) collection.addMode('Dark');
+      const primaryMode = data.modes[0] || 'Light';
+      if (typeof collection.renameMode === 'function') collection.renameMode(collection.defaultModeId, primaryMode);
+      for (const modeName of data.modes.slice(1)) {
+        try {
+          if (typeof collection.addMode === 'function') collection.addMode(modeName);
+        } catch (err) {
+          if (/Limited to \d+ modes/i.test(String(err))) { modeFallback = 'starter-single-mode'; break; }
+          throw err;
+        }
+      }
       for (const token of data.tokens) {
         const variable = api.createVariable(token.name, collection, token.type);
+        const scopes = inferAdoptionScopes(token);
+        if (scopes.length && 'scopes' in variable) { try { variable.scopes = scopes; } catch (_) {} }
+        if (typeof variable.setVariableCodeSyntax === 'function') {
+          const slug = token.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
+          if (slug) { try { variable.setVariableCodeSyntax('WEB', 'var(--' + slug + ')'); } catch (_) {} }
+        }
         variables.set(token.name, variable);
       }
       for (const token of data.tokens) for (const mode of collection.modes) {
         variables.get(token.name).setValueForMode(mode.modeId, desired(token.values[mode.name]));
       }
       collection.setPluginData('bloomSemanticTokens', JSON.stringify({pageId: page.id, collectionId: collection.id,
-        adoption: NATIVE_EDIT_SHA256, variables: Object.fromEntries([...variables].map(([key,v]) => [key,v.id]))}));
+        adoption: NATIVE_EDIT_SHA256, ...(modeFallback ? {modeFallback} : {}),
+        variables: Object.fromEntries([...variables].map(([key,v]) => [key,v.id]))}));
       for (const {node, binding} of jobs) {
         const {field, token, before} = binding, variable = variables.get(token);
         undo.push(() => {
@@ -122,6 +161,7 @@ async function designBindings(figma, plan, operation) {
       }));
     const verified = inventory.every(row => row.id && row.current) && consumers.every(row => row.linked || row.override);
     return {collection_id:collection?.id || null, modes:collection?.modes || [], created,
+      ...(modeFallback ? {mode_fallback: modeFallback} : {}),
       live_bindings:verified ? 'verified' : 'pending',
       tokens_resolved:inventory.length, variables_created:created ? variables.size : 0,
       consumers_bound:consumers.filter(row => row.linked).length, inventory, consumers};

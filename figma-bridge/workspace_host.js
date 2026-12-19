@@ -27,6 +27,12 @@ let workspaceRelayLastOkAt = null;
 let workspaceRelayError = null;
 let workspaceRelayLastResult = null;
 let workspaceRelayRequestId = null;
+const WORKSPACE_RELAY_LOG_MAX = 24;
+const WORKSPACE_RELAY_LOG_PHASES = new Set(['connect', 'start', 'done', 'partial', 'error', 'retry']);
+const WORKSPACE_RELAY_LOG_CATEGORIES = new Set(['inspect', 'fast-read', 'edit', 'import', 'sync', 'overlay', 'navigate', 'profile', 'relay']);
+let workspaceRelayLogs = [];
+let workspaceRelayLogSeq = 0;
+let workspaceRelayStats = {completed: 0, reads: 0, edits: 0, errors: 0};
 let workspaceServerHistory = [], workspaceJournalUnavailable = false;
 let workspaceInputFreshness = [];
 let workspaceScope = {session: '', fileKey: null, pageId: null};
@@ -681,6 +687,7 @@ function workspaceHome(notice = '', view = 'tasks', project = null, focus = null
   workspaceHomeSession = workspaceSession();
   workspaceScope = {session: '', fileKey: null, pageId: null};
   workspaceServerHistory = []; workspaceInputFreshness = []; workspaceJournalUnavailable = false;
+  workspaceRelayLogs = []; workspaceRelayLogSeq = 0; workspaceRelayStats = {completed: 0, reads: 0, edits: 0, errors: 0};
   figma.showUI(workspaceLocaleHtml(__html__), workspaceRelayViewer ? /* flow-window relay */ {width: 400, height: 300, themeColors: true} : /* flow-window workspace */ {width: 560, height: 680, themeColors: true});
   return true;
 }
@@ -732,6 +739,114 @@ function workspaceRelayDiagnostics() {
   const code = typeof workspaceRelayDiagnosticCode === 'string' ? workspaceRelayDiagnosticCode : null;
   return {reason, port, pluginId, generation, runtimeStatus, ...(code ? {code} : {})};
 }
+function workspaceRelaySolidHex(paints) {
+  try {
+    if (!Array.isArray(paints)) return null;
+    for (const paint of paints) {
+      if (!paint || paint.type !== 'SOLID' || paint.visible === false || !paint.color) continue;
+      const hex = value => Math.max(0, Math.min(255, Math.round(Number(value) * 255))).toString(16).padStart(2, '0').toUpperCase();
+      if (['r', 'g', 'b'].every(channel => Number.isFinite(paint.color[channel]))) {
+        return '#' + hex(paint.color.r) + hex(paint.color.g) + hex(paint.color.b);
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+function workspaceRelayCanvas() {
+  let pageCount = null, layerCount = null, zoom = null, focus = null;
+  try {if (Array.isArray(figma.root?.children)) pageCount = figma.root.children.length;} catch (_) {}
+  try {if (Array.isArray(figma.currentPage?.children)) layerCount = figma.currentPage.children.length;} catch (_) {}
+  try {
+    const rawZoom = figma.viewport?.zoom;
+    if (Number.isFinite(rawZoom) && rawZoom > 0) zoom = Math.max(1, Math.round(rawZoom * 100));
+  } catch (_) {}
+  let selected = [];
+  try {if (Array.isArray(figma.currentPage?.selection)) selected = figma.currentPage.selection;} catch (_) {}
+  for (const node of selected.slice(0, WORKSPACE_READ_LIMITS.maxNodes)) {
+    try {
+      const id = typeof node?.id === 'string' ? node.id.slice(0, 200) : '';
+      const type = typeof node?.type === 'string' ? node.type.slice(0, 80) : '';
+      const name = typeof node?.name === 'string' ? node.name.slice(0, 200) : '';
+      if (!id || !type) continue;
+      let width = null, height = null, x = null, y = null;
+      try {
+        const box = node.absoluteBoundingBox;
+        const rawW = Number.isFinite(node.width) ? node.width : box?.width;
+        const rawH = Number.isFinite(node.height) ? node.height : box?.height;
+        const rawX = Number.isFinite(node.x) ? node.x : box?.x;
+        const rawY = Number.isFinite(node.y) ? node.y : box?.y;
+        if (Number.isFinite(rawW) && rawW >= 0) width = Math.round(rawW);
+        if (Number.isFinite(rawH) && rawH >= 0) height = Math.round(rawH);
+        if (Number.isFinite(rawX)) x = Math.round(rawX);
+        if (Number.isFinite(rawY)) y = Math.round(rawY);
+      } catch (_) {}
+      let fill = null, stroke = null, opacity = null, layoutMode = null, childCount = null;
+      let fontFamily = null, fontStyle = null, fontSize = null, cornerRadius = null;
+      try {fill = workspaceRelaySolidHex(node.fills);} catch (_) {}
+      try {stroke = workspaceRelaySolidHex(node.strokes);} catch (_) {}
+      try {
+        if (Number.isFinite(node.opacity)) opacity = Math.round(Math.min(1, Math.max(0, node.opacity)) * 100);
+      } catch (_) {}
+      try {
+        if (['HORIZONTAL', 'VERTICAL', 'GRID'].includes(node.layoutMode)) layoutMode = node.layoutMode;
+      } catch (_) {}
+      try {if (Array.isArray(node.children)) childCount = node.children.length;} catch (_) {}
+      try {
+        if (typeof node.fontName?.family === 'string') fontFamily = node.fontName.family.slice(0, 80);
+        if (typeof node.fontName?.style === 'string') fontStyle = node.fontName.style.slice(0, 80);
+      } catch (_) {}
+      try {
+        if (Number.isFinite(node.fontSize) && node.fontSize > 0) fontSize = Math.round(node.fontSize * 10) / 10;
+      } catch (_) {}
+      try {
+        if (Number.isFinite(node.cornerRadius) && node.cornerRadius >= 0) cornerRadius = Math.round(node.cornerRadius * 10) / 10;
+      } catch (_) {}
+      focus = {id, name, type, width, height, x, y, fill, stroke, opacity, layoutMode, childCount, fontFamily, fontStyle, fontSize, cornerRadius};
+      break;
+    } catch (_) {}
+  }
+  return {pageCount, layerCount, zoom, focus};
+}
+function workspaceRelayPushLog(raw) {
+  if (!workspaceRelayViewer || !raw || typeof raw !== 'object') return;
+  const phase = typeof raw.phase === 'string' && WORKSPACE_RELAY_LOG_PHASES.has(raw.phase) ? raw.phase : '';
+  const category = typeof raw.category === 'string' && WORKSPACE_RELAY_LOG_CATEGORIES.has(raw.category) ? raw.category : '';
+  if (!phase || !category) return;
+  const operation = typeof raw.operation === 'string' ? raw.operation.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) : '';
+  const target = typeof raw.target === 'string' ? workspaceScrubSecrets(raw.target).trim().slice(0, 80) : '';
+  const code = typeof raw.code === 'string' ? raw.code.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64) : '';
+  const count = Number.isInteger(raw.count) && raw.count >= 0 ? raw.count : 0;
+  const total = Number.isInteger(raw.total) && raw.total >= 0 ? raw.total : 0;
+  const failed = Number.isInteger(raw.failed) && raw.failed >= 0 ? raw.failed : 0;
+  const previous = workspaceRelayLogs[workspaceRelayLogs.length - 1];
+  if (phase === 'retry' && previous?.phase === 'retry' && previous.code === code) return;
+  if (phase === 'done' && category !== 'relay') {
+    workspaceRelayStats.completed += 1;
+    if (['inspect', 'fast-read', 'navigate'].includes(category)) workspaceRelayStats.reads += 1;
+    else if (['edit', 'import', 'sync', 'overlay'].includes(category)) workspaceRelayStats.edits += 1;
+  } else if (phase === 'partial') {
+    workspaceRelayStats.completed += 1;
+    workspaceRelayStats.edits += 1;
+    workspaceRelayStats.errors += 1;
+  } else if (phase === 'error') {
+    workspaceRelayStats.errors += 1;
+  }
+  workspaceRelayLogs.push({
+    seq: ++workspaceRelayLogSeq,
+    at: new Date().toISOString(),
+    phase,
+    category,
+    operation,
+    target,
+    count,
+    total,
+    failed,
+    code,
+  });
+  if (workspaceRelayLogs.length > WORKSPACE_RELAY_LOG_MAX) {
+    workspaceRelayLogs = workspaceRelayLogs.slice(-WORKSPACE_RELAY_LOG_MAX);
+  }
+}
 function workspaceRelayViewerState(status = workspaceRelayStatus, error = workspaceRelayError) {
   if (!workspaceRelayViewer || !workspaceHomeSession) return;
   const page = figma.currentPage || null;
@@ -742,6 +857,9 @@ function workspaceRelayViewerState(status = workspaceRelayStatus, error = worksp
     file:{key:figma.fileKey || null, name:typeof figma.root?.name === 'string' ? figma.root.name.slice(0, 200) : ''},
     page:{id:page?.id || null, name:typeof page?.name === 'string' ? page.name.slice(0, 200) : ''},
     selection, selectionTotal, selectionTruncated:selectionTotal > selection.length,
+    canvas:typeof workspaceRelayCanvas === 'function' ? workspaceRelayCanvas() : null,
+    relayLog:typeof workspaceRelayLogs !== 'undefined' && Array.isArray(workspaceRelayLogs) ? workspaceRelayLogs.slice() : [],
+    relayStats:typeof workspaceRelayStats === 'object' && workspaceRelayStats ? {...workspaceRelayStats} : {polls:0, dispatches:0, errors:0},
     profile:workspaceRelayProfile(), lastOkAt:workspaceRelayLastOkAt,
     lastResult:workspaceRelayLastResult, resultDetail:typeof workspaceRelayResultDetail === 'object' ? workspaceRelayResultDetail : null,
     diagnostics:workspaceRelayDiagnostics(),
@@ -1008,7 +1126,8 @@ function workspacePetRequest(message) {
     if (operation === 'preferences') {
       if (!validId(value?.active) || !value.names || typeof value.names !== 'object' ||
           Array.isArray(value.names) || Object.keys(value.names).length > 6 ||
-          typeof value.speech !== 'boolean' || typeof value.motion !== 'boolean') return reply({ok:false});
+          typeof value.speech !== 'boolean' || typeof value.motion !== 'boolean' ||
+          (value.hud !== undefined && typeof value.hud !== 'boolean')) return reply({ok:false});
       const names = {};
       for (const name of Object.keys(value.names)) {
         const label = value.names[name];
@@ -1016,7 +1135,8 @@ function workspacePetRequest(message) {
         names[name] = label;
       }
       if (!validId(value.scene)) return reply({ok:false});
-      await storage.setAsync(key,{names,active:value.active,motion:value.motion,speech:value.speech,scene:value.scene});
+      await storage.setAsync(key,{names,active:value.active,motion:value.motion,speech:value.speech,scene:value.scene,
+        ...(typeof value.hud === 'boolean' ? {hud:value.hud} : {})});
     } else if (operation === 'remove') {
       await storage.deleteAsync(key+'.extra');
     } else if (operation === 'clear-skin' || operation === 'clear-background') {

@@ -1,9 +1,89 @@
 import { useEffect, useState } from 'react';
 import { QueryClient, useQuery } from '@tanstack/react-query';
 
-const empty = { status: 'offline', selection: [], selectionTotal: 0, diagnostics: null };
+const emptyStats = { completed: 0, reads: 0, edits: 0, errors: 0 };
+const empty = { status: 'offline', selection: [], selectionTotal: 0, diagnostics: null, canvas: null, relayLog: [], relayStats: emptyStats };
 const states = new Set(['live', 'offline', 'busy', 'uncertain']);
+const logPhases = new Set(['connect', 'start', 'done', 'partial', 'error', 'retry']);
+const logCategories = new Set(['inspect', 'fast-read', 'edit', 'import', 'sync', 'overlay', 'navigate', 'profile', 'relay']);
+const layoutModes = new Set(['HORIZONTAL', 'VERTICAL', 'GRID']);
+const hexColor = /^#[0-9A-Fa-f]{6}$/;
 const nonempty = value => typeof value === 'string' && value.trim() ? value : '';
+const wholeNumber = value => typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+const cleanHex = value => typeof value === 'string' && hexColor.test(value) ? value.toUpperCase() : null;
+const finiteNumber = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+function sanitizeFocus(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = nonempty(raw.id).slice(0, 200);
+  const type = nonempty(raw.type).slice(0, 80);
+  if (!id || !type) return null;
+  const rawFontSize = finiteNumber(raw.fontSize);
+  const rawRadius = finiteNumber(raw.cornerRadius);
+  return {
+    id,
+    name: typeof raw.name === 'string' ? raw.name.slice(0, 200) : '',
+    type,
+    width: wholeNumber(raw.width),
+    height: wholeNumber(raw.height),
+    x: typeof raw.x === 'number' && Number.isFinite(raw.x) ? Math.round(raw.x) : null,
+    y: typeof raw.y === 'number' && Number.isFinite(raw.y) ? Math.round(raw.y) : null,
+    fill: cleanHex(raw.fill),
+    stroke: cleanHex(raw.stroke),
+    opacity: wholeNumber(raw.opacity),
+    layoutMode: typeof raw.layoutMode === 'string' && layoutModes.has(raw.layoutMode) ? raw.layoutMode : null,
+    childCount: wholeNumber(raw.childCount),
+    fontFamily: nonempty(raw.fontFamily).slice(0, 80) || null,
+    fontStyle: nonempty(raw.fontStyle).slice(0, 80) || null,
+    fontSize: rawFontSize !== null && rawFontSize > 0 ? Math.round(rawFontSize * 10) / 10 : null,
+    cornerRadius: rawRadius !== null && rawRadius >= 0 ? Math.round(rawRadius * 10) / 10 : null,
+  };
+}
+
+function sanitizeCanvas(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    pageCount: wholeNumber(raw.pageCount),
+    layerCount: wholeNumber(raw.layerCount),
+    zoom: wholeNumber(raw.zoom),
+    focus: sanitizeFocus(raw.focus),
+  };
+}
+
+function sanitizeRelayLog(raw) {
+  if (!Array.isArray(raw)) return [];
+  const entries = [];
+  for (const row of raw.slice(-24)) {
+    if (!row || typeof row !== 'object') continue;
+    const seq = wholeNumber(row.seq);
+    const phase = typeof row.phase === 'string' && logPhases.has(row.phase) ? row.phase : '';
+    const category = typeof row.category === 'string' && logCategories.has(row.category) ? row.category : '';
+    if (seq === null || !phase || !category) continue;
+    entries.push({
+      seq,
+      at: nonempty(row.at).slice(0, 40),
+      phase,
+      category,
+      operation: nonempty(row.operation).slice(0, 48),
+      target: typeof row.target === 'string' ? row.target.trim().slice(0, 80) : '',
+      count: wholeNumber(row.count) ?? 0,
+      total: wholeNumber(row.total) ?? 0,
+      failed: wholeNumber(row.failed) ?? 0,
+      code: nonempty(row.code).slice(0, 64),
+    });
+  }
+  return entries;
+}
+
+function sanitizeRelayStats(raw) {
+  if (!raw || typeof raw !== 'object') return emptyStats;
+  return {
+    completed: wholeNumber(raw.completed) ?? 0,
+    reads: wholeNumber(raw.reads) ?? 0,
+    edits: wholeNumber(raw.edits) ?? 0,
+    errors: wholeNumber(raw.errors) ?? 0,
+  };
+}
 
 export function useRelaySnapshot(send) {
   const [client] = useState(() => new QueryClient());
@@ -48,6 +128,9 @@ export function useRelaySnapshot(send) {
         status:msg.status, file:msg.file, page:msg.page, selection,
         selectionTotal:Number.isInteger(msg.selectionTotal) ? Math.max(selection.length,msg.selectionTotal) : selection.length,
         selectionTruncated:msg.selectionTruncated === true,
+        canvas:sanitizeCanvas(msg.canvas),
+        relayLog:sanitizeRelayLog(msg.relayLog),
+        relayStats:sanitizeRelayStats(msg.relayStats),
         lastOkAt:nonempty(msg.lastOkAt), lastResult:['ok','partial','error','uncertain'].includes(msg.lastResult) ? msg.lastResult : null,
         profile:msg.profile && typeof msg.profile === 'object' ? msg.profile : null,
         diagnostics,

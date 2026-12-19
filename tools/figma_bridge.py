@@ -121,8 +121,8 @@ def validate_component_properties(components, screens):
                 raise ValueError(f'Unsupported component family on {name}: {family_id!r}')
         if 'layout' in component:
             layout_mode = component['layout']
-            if layout_mode not in ('VERTICAL', 'HORIZONTAL'):
-                raise ValueError(f'Component layout must be VERTICAL or HORIZONTAL: {name}')
+            if layout_mode not in ('VERTICAL', 'HORIZONTAL', 'GRID'):
+                raise ValueError(f'Component layout must be VERTICAL, HORIZONTAL, or GRID: {name}')
             req_layout = CANONICAL_COMPONENT_FAMILIES.get(component.get('family'), {}).get('required_layout')
             if req_layout and layout_mode != req_layout:
                 raise ValueError(f'Component family {component["family"]} requires {req_layout} layout')

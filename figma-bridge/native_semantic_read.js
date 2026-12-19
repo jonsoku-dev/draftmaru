@@ -312,7 +312,59 @@ async function compareNativeReadProfiles(figma, page, request) {
     invalidation: "unmeasured"
   };
 }
-if (typeof module !== "undefined") module.exports = { resolveInstanceSemanticKey, readNativeSemantics, mergeNativeRasterImages, nativeReadGetterLedger, requireFullNativeRead, nativeReadSessionSnapshot, compareNativeReadProfiles };
+async function readNativeExpertReadback(figma, page, request) {
+  const base = await readNativeSemantics(figma, page, request);
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const nodeMap = new Map([page, ...page.findAll(() => true)].map(node => [node.id, node]));
+  const extraStyleIds = new Set();
+  for (const row of base.nodes || []) {
+    const node = nodeMap.get(row.id);
+    if (!node) continue;
+    for (const optField of ["layoutGrids", "gridStyleId", "effectStyleId", "gridRowGap", "gridColumnGap", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnSizes", "gridRowSizes", "description"]) {
+      if (!(optField in node)) continue;
+      try {
+        const value = node[optField];
+        if (value === undefined || typeof value === "symbol") continue;
+        row[optField] = copy(value);
+        if (["gridStyleId", "effectStyleId"].includes(optField) && typeof value === "string" && value) extraStyleIds.add(value);
+      } catch (_) {}
+    }
+  }
+  const seenStyleIds = new Set((base.styles || []).map(style => style.id));
+  for (const id of extraStyleIds) {
+    if (seenStyleIds.has(id)) continue;
+    let style = null;
+    try {
+      style = typeof figma.getStyleByIdAsync === "function" ? await figma.getStyleByIdAsync(id) : (typeof figma.getStyleById === "function" ? figma.getStyleById(id) : null);
+    } catch (_) { style = null; }
+    if (!style || !style.id) continue;
+    seenStyleIds.add(style.id);
+    const styleRow = { id: style.id, type: style.type, name: style.name, unavailable_fields: {} };
+    const fields = style.type === "GRID" ? ["layoutGrids"] : style.type === "EFFECT" ? ["effects", "boundVariables"] : [];
+    for (const field of fields) {
+      if (field in style && style[field] !== undefined && typeof style[field] !== "symbol") {
+        styleRow[field] = copy(style[field]);
+      }
+    }
+    base.styles.push(styleRow);
+  }
+  const api = figma.variables;
+  if (api && (base.variables || []).length) {
+    const localVars = typeof api.getLocalVariablesAsync === "function" ? await api.getLocalVariablesAsync() : [];
+    for (const varEntry of base.variables) {
+      let variable = localVars.find(v => v && v.id === varEntry.id) || null;
+      if (!variable && typeof api.getVariableByIdAsync === "function") {
+        try { variable = await api.getVariableByIdAsync(varEntry.id); } catch (_) { variable = null; }
+      }
+      if (!variable) continue;
+      if ("scopes" in variable && Array.isArray(variable.scopes)) varEntry.scopes = copy(variable.scopes);
+      if ("codeSyntax" in variable && variable.codeSyntax && typeof variable.codeSyntax === "object") varEntry.codeSyntax = copy(variable.codeSyntax);
+      if ("hiddenFromPublishing" in variable && typeof variable.hiddenFromPublishing === "boolean") varEntry.hiddenFromPublishing = variable.hiddenFromPublishing;
+    }
+  }
+  return base;
+}
+if (typeof module !== "undefined") module.exports = { resolveInstanceSemanticKey, readNativeSemantics, readNativeExpertReadback, mergeNativeRasterImages, nativeReadGetterLedger, requireFullNativeRead, nativeReadSessionSnapshot, compareNativeReadProfiles };
 
 function equalNativeValue(a,b){return JSON.stringify(a,(_,value)=>value&&typeof value==="object"&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value)===JSON.stringify(b,(_,value)=>value&&typeof value==="object"&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value);}
 function nativeHumanMarkdownMatches(annotation,spec,url){const label=FLOW_SPEC_LABELS[spec.locale];return Boolean(label&&typeof spec.annotation_text==="string"&&annotation?.labelMarkdown===`${spec.title}\n${spec.annotation_text.trim()}\n\n[${label}](${url})`);}

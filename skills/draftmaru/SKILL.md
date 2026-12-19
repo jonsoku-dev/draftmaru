@@ -71,3 +71,4 @@ python3 -B skills/draftmaru/scripts/trace_report.py GRAPH --check ./run/check.js
 - [ ] Figma 포함 작업은 `native-handoff.json`, `screen-spec.json`, `screen-spec.md` 상태를 포함하며, 미통과 시 `pending_native_handoff` 또는 `blocked`로 명시한다.
 - [ ] 선언된 커버리지, 파일 최신성(`ssot check`), 실제 브라우저/Figma 런타임 검증 결과를 섞지 않는다.
 - [ ] 완료된 요청 범위, 가정, 남은 차단 요인, 실행 가능한 첫 다음 행동을 적고, 권한 없는 푸시·배포·범위 확대를 수행하지 않는다.
+- [ ] Design 산출물에는 화면 `layout_grids`(`GridStyle`), `VERTICAL`/`HORIZONTAL`/`GRID` Auto Layout(수동 좌표 오차 방지를 위한 `origin` 솔버 포함), 2계층 Scoped Variables(`Primitive -> Semantic`, 최소 `scopes` + `WEB` `codeSyntax`), 다축 `ComponentSet`(`cartesian_variants`)과 `SectionNode` 라이브러리 정리를 기본값으로 포함하고 `design_quality.py --expert`로 검증한다.

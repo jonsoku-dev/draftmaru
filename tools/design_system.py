@@ -30,8 +30,8 @@ ALIAS = re.compile(r"^\{([a-zA-Z0-9_.-]+)\}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DIMENSION = re.compile(r"^(?:0|[0-9]+(?:\.[0-9]+)?)(?:px|rem)$")
 FONT = re.compile(r"^[a-zA-Z][a-zA-Z0-9 -]*$")
-PROPERTIES = {"background", "color", "border-color", "padding", "padding-inline", "padding-block", "gap", "border-radius", "font-family", "font-size"}
-PROPERTY_TYPES = {"background": "color", "color": "color", "border-color": "color", "padding": "dimension", "padding-inline": "dimension", "padding-block": "dimension", "gap": "dimension", "border-radius": "dimension", "font-family": "fontFamily", "font-size": "dimension"}
+PROPERTIES = {"background", "color", "border-color", "padding", "padding-inline", "padding-block", "gap", "row-gap", "column-gap", "counter-gap", "min-width", "max-width", "min-height", "max-height", "border-radius", "font-family", "font-size"}
+PROPERTY_TYPES = {"background": "color", "color": "color", "border-color": "color", "padding": "dimension", "padding-inline": "dimension", "padding-block": "dimension", "gap": "dimension", "row-gap": "dimension", "column-gap": "dimension", "counter-gap": "dimension", "min-width": "dimension", "max-width": "dimension", "min-height": "dimension", "max-height": "dimension", "border-radius": "dimension", "font-family": "fontFamily", "font-size": "dimension"}
 PREVIEW_NODE_LIMIT = 512
 PREVIEW_DEPTH_LIMIT = 32
 DOM_SOURCE_STRING_KEYS = {
@@ -49,10 +49,10 @@ _ALLOWED_TOKEN_TYPES = frozenset({"color", "dimension", "number", "fontFamily"})
 _TOKEN_LEAF_KEYS = frozenset({"$type", "$value", "$description"})
 _COLOR_DICT_KEYS = frozenset({"colorSpace", "components", "alpha", "hex"})
 _DIM_DICT_KEYS = frozenset({"value", "unit"})
-_ALLOWED_COMPONENT_KEYS = frozenset({"usage", "properties", "family", "layout", "swap_targets", "slots", "variant_axes"})
+_ALLOWED_COMPONENT_KEYS = frozenset({"usage", "properties", "family", "layout", "swap_targets", "slots", "variant_axes", "grid_columns", "min_width", "max_width", "cartesian_variants", "wrap"})
 _ALLOWED_COMPONENT_KEYS_WITH_VARIANTS = _ALLOWED_COMPONENT_KEYS | {"variants"}
 _SCREEN_REQUIRED_KEYS = frozenset({"id", "title", "trace", "elements"})
-_SCREEN_ALLOWED_KEYS = _SCREEN_REQUIRED_KEYS | {"annotation"}
+_SCREEN_ALLOWED_KEYS = _SCREEN_REQUIRED_KEYS | {"annotation", "layout_grids"}
 _ELEMENT_BASE_METADATA = frozenset({"id", "target_screen", "annotation", "action_id", "dom_source"})
 _NON_COMPONENT_ELEMENT_REQUIRED = frozenset({"kind", "text"})
 _NON_COMPONENT_ELEMENT_ALLOWED = _NON_COMPONENT_ELEMENT_REQUIRED | _ELEMENT_BASE_METADATA
@@ -116,7 +116,7 @@ def _compile_component_families(raw_families, components, screens):
         seen_ids.add(fid)
         seen_components[comp_name] = fid
         layout_mode = entry.get("layout", spec["layout"])
-        if layout_mode not in ("VERTICAL", "HORIZONTAL"):
+        if layout_mode not in ("VERTICAL", "HORIZONTAL", "GRID"):
             raise ValueError(f"invalid layout for family {fid}: {layout_mode!r}")
         if spec["required_layout"] and layout_mode != spec["required_layout"]:
             raise ValueError(f"component family {fid} requires {spec['required_layout']} layout")
@@ -406,7 +406,65 @@ def compile_design(data):
     screens = _clone_json(raw_screens)
     classes = set()
     for name, component in components.items():
-        if NAME.fullmatch(name) is None or not isinstance(component, dict) or "variants" not in component or not component.keys() <= _ALLOWED_COMPONENT_KEYS_WITH_VARIANTS or not isinstance(component["variants"], dict) or not component["variants"]:
+        if NAME.fullmatch(name) is None or not isinstance(component, dict) or not component.keys() <= _ALLOWED_COMPONENT_KEYS_WITH_VARIANTS:
+            raise ValueError(f"invalid component: {name}")
+        if "layout" in component and component["layout"] not in ("VERTICAL", "HORIZONTAL", "GRID"):
+            raise ValueError(f"invalid component layout: {name}")
+        if "grid_columns" in component and (type(component["grid_columns"]) is not int or component["grid_columns"] < 1):
+            raise ValueError(f"invalid component grid_columns: {name}")
+        if "wrap" in component and not isinstance(component["wrap"], bool):
+            raise ValueError(f"invalid component wrap: {name}")
+        for bound_key in ("min_width", "max_width"):
+            if bound_key in component and (isinstance(component[bound_key], bool) or not isinstance(component[bound_key], (int, float)) or not math.isfinite(component[bound_key]) or component[bound_key] < 0):
+                raise ValueError(f"invalid component {bound_key}: {name}")
+        if "min_width" in component and "max_width" in component and component["min_width"] > component["max_width"]:
+            raise ValueError(f"invalid component min_width/max_width: {name}")
+        if "cartesian_variants" in component:
+            import itertools
+            spec = component.pop("cartesian_variants")
+            if not isinstance(spec, dict) or not isinstance(spec.get("axes"), dict) or not spec["axes"]:
+                raise ValueError(f"invalid cartesian_variants: {name}")
+            axes_spec = spec["axes"]
+            axis_names = list(axes_spec)
+            axis_lists = []
+            total_combos = 1
+            cleaned_axes = {}
+            for axis_name in axis_names:
+                vals = axes_spec[axis_name]
+                if not isinstance(axis_name, str) or NAME.fullmatch(axis_name) is None or not isinstance(vals, list) or not vals or len(vals) != len(set(vals)):
+                    raise ValueError(f"invalid cartesian axis: {name}.{axis_name}")
+                for val in vals:
+                    if not isinstance(val, str) or NAME.fullmatch(val) is None:
+                        raise ValueError(f"invalid cartesian value: {name}.{axis_name}.{val}")
+                total_combos *= len(vals)
+                if total_combos > 64:
+                    raise ValueError(f"cartesian_variants exceed 64 combinations: {name}")
+                cleaned_axes[axis_name] = list(vals)
+                axis_lists.append(vals)
+            base_styles = spec.get("base") or {}
+            axis_styles = spec.get("axis_styles") or {}
+            overrides = spec.get("overrides") or {}
+            if not isinstance(base_styles, dict) or not isinstance(axis_styles, dict) or not isinstance(overrides, dict):
+                raise ValueError(f"invalid cartesian_variants styles: {name}")
+            variants_dict = component.setdefault("variants", {})
+            if not isinstance(variants_dict, dict):
+                raise ValueError(f"invalid component: {name}")
+            combo_map = {}
+            for combo in itertools.product(*axis_lists):
+                vname = "_".join(combo)
+                if NAME.fullmatch(vname) is None:
+                    raise ValueError(f"invalid cartesian variant name: {name}.{vname}")
+                merged = dict(base_styles)
+                for axis_name, val in zip(axis_names, combo):
+                    per_val = (axis_styles.get(axis_name) or {}).get(val)
+                    if isinstance(per_val, dict):
+                        merged.update(per_val)
+                if isinstance(overrides.get(vname), dict):
+                    merged.update(overrides[vname])
+                variants_dict.setdefault(vname, merged)
+                combo_map[vname] = dict(zip(axis_names, combo))
+            component["cartesian_axes"] = {"axes": cleaned_axes, "map": combo_map}
+        if "variants" not in component or not isinstance(component["variants"], dict) or not component["variants"]:
             raise ValueError(f"invalid component: {name}")
         if "usage" in component and (not isinstance(component["usage"], str) or not component["usage"].strip()):
             raise ValueError(f"usage description must be source text: {name}")
@@ -431,6 +489,9 @@ def compile_design(data):
         if not isinstance(screen, dict) or not (_SCREEN_REQUIRED_KEYS <= screen.keys() <= _SCREEN_ALLOWED_KEYS) or ("annotation" in screen and not isinstance(screen["annotation"], str)) or not isinstance(screen["id"], str) or NAME.fullmatch(screen["id"]) is None or screen["id"] in seen or not isinstance(screen["title"], str) or not isinstance(screen["trace"], list) or not screen["trace"] or not all(isinstance(x, str) and x for x in screen["trace"]) or not isinstance(screen["elements"], list) or not screen["elements"]:
             raise ValueError("invalid screen")
         seen.add(screen["id"])
+        if "layout_grids" in screen:
+            from design_directions import normalize_layout_grids
+            screen["layout_grids"] = normalize_layout_grids(screen["layout_grids"])
         for element in screen["elements"]:
             if not isinstance(element, dict) or element.get("kind") not in ("heading", "text", "component") or not isinstance(element.get("text"), str):
                 raise ValueError(f"invalid element in {screen['id']}")
@@ -860,6 +921,20 @@ def compile_graph_component_families(
                 out["paddingTop"] = out["paddingBottom"] = px
             elif prop == "gap":
                 out["itemSpacing"] = _token_dim(token_path)
+            elif prop == "row-gap":
+                out["gridRowGap"] = _token_dim(token_path)
+            elif prop == "column-gap":
+                out["gridColumnGap"] = _token_dim(token_path)
+            elif prop == "counter-gap":
+                out["counterAxisSpacing"] = _token_dim(token_path)
+            elif prop == "min-width":
+                out["minWidth"] = _token_dim(token_path)
+            elif prop == "max-width":
+                out["maxWidth"] = _token_dim(token_path)
+            elif prop == "min-height":
+                out["minHeight"] = _token_dim(token_path)
+            elif prop == "max-height":
+                out["maxHeight"] = _token_dim(token_path)
             elif prop == "border-radius":
                 out["cornerRadius"] = _token_dim(token_path)
             elif prop == "font-family":

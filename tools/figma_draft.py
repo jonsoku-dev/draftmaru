@@ -338,11 +338,17 @@ def layout_errors(authored):
             for state_id,l in(states or{}).items():
                 key=f'{cid}.{viewport}.{state_id}'
                 if not isinstance(l,dict)or not all(_finite(l.get(k))and l[k]>0 for k in('width','height')):problems.append(key+': width/height must be finite and > 0');continue
+                if 'layout_grids' in l:
+                    try:
+                        _lazy('design_directions').normalize_layout_grids(l['layout_grids'], l.get('width'))
+                    except (ValueError, TypeError) as error:
+                        problems.append(key + ': invalid layout_grids: ' + str(error))
                 if 'containers' in l:
                     try:
                         targets = [*l.get('layers', []), *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), box))} for control_id, box in l.get('control_boxes', {}).items()),
                                    *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), button.get('box', [])))} for control_id, button in (l.get('product_buttons') or {}).items())]
-                        _lazy('design_directions').normalize_layer_containers({**l, 'layers': targets})
+                        solved_state = _lazy('design_directions').solve_container_geometry({**l, 'layers': targets})
+                        _lazy('design_directions').normalize_layer_containers(solved_state)
                     except (ValueError, TypeError) as error:
                         problems.append(key + ': invalid containers: ' + str(error))
                 controls=set(l.get('control_boxes')or{});seen=set()
@@ -821,10 +827,24 @@ def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,pr
         for viewport in ('desktop','mobile'):
             if set(source['state_layouts'][viewport])!=set(states):raise ValueError('Exact canonical states required in every viewport')
             for state_id,state_layout in source['state_layouts'][viewport].items():
+                if 'layout_grids' in state_layout:
+                    state_layout['layout_grids'] = directions.normalize_layout_grids(state_layout['layout_grids'], state_layout.get('width'))
                 if 'containers' in state_layout:
                     targets = [*state_layout['layers'], *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), box))} for control_id, box in state_layout['control_boxes'].items()),
                                *({'id': control_id, **dict(zip(('x', 'y', 'w', 'h'), button['box']))} for control_id, button in (state_layout.get('product_buttons') or {}).items())]
-                    state_layout['containers'] = directions.normalize_layer_containers({**state_layout, 'layers': targets})['containers']
+                    solved = directions.solve_container_geometry({**state_layout, 'layers': targets})
+                    solved_by_id = {row['id']: row for row in solved['layers']}
+                    for layer in state_layout['layers']:
+                        if layer['id'] in solved_by_id:
+                            layer['x'] = solved_by_id[layer['id']]['x']
+                            layer['y'] = solved_by_id[layer['id']]['y']
+                    for cid in list(state_layout['control_boxes']):
+                        if cid in solved_by_id:
+                            state_layout['control_boxes'][cid] = [solved_by_id[cid]['x'], solved_by_id[cid]['y'], solved_by_id[cid]['w'], solved_by_id[cid]['h']]
+                    for cid, button in (state_layout.get('product_buttons') or {}).items():
+                        if cid in solved_by_id:
+                            button['box'] = [solved_by_id[cid]['x'], solved_by_id[cid]['y'], solved_by_id[cid]['w'], solved_by_id[cid]['h']]
+                    state_layout['containers'] = directions.normalize_layer_containers(solved)['containers']
                 expected_controls={e['control_id']for e in prototype['bindings']if e['viewport']==viewport and e['source_state']==state_id}
                 if set(state_layout['control_boxes'])!=expected_controls:raise ValueError('Exact state control layout required')
                 if not any(l['kind']=='text'for l in state_layout['layers']):raise ValueError('Editable text required; screenshots-only review is invalid')
@@ -1339,7 +1359,15 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
             add('container-scroll-drift', name, 'Restore the declared native scroll overflow and clipping getters.')
         if item['kind'] == 'auto-layout':
             declaration = item['layout']
-            if row.get('layoutMode') != declaration['direction'] or row.get('itemSpacing') != declaration['gap'] or any(
+            direction = declaration['direction']
+            expected_col_gap = declaration.get('column_gap', declaration.get('gap', 0))
+            expected_row_gap = declaration.get('row_gap', declaration.get('gap', 0))
+            gap_mismatch = (
+                (row.get('gridColumnGap') != expected_col_gap if 'gridColumnGap' in row else False) or
+                (row.get('gridRowGap') != expected_row_gap if 'gridRowGap' in row else False)
+            ) if direction == 'GRID' else (row.get('itemSpacing') != declaration['gap'])
+            wrap_mismatch = (declaration.get('wrap') is True and 'layoutWrap' in row and row.get('layoutWrap') != 'WRAP')
+            if row.get('layoutMode') != direction or gap_mismatch or wrap_mismatch or any(
                     row.get(field) != value for field, value in zip(('paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'), declaration['padding'])):
                 add('container-layout-drift', name, 'Restore the declared native Auto Layout direction, gap and padding.')
             for child in item['children']:

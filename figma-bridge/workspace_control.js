@@ -18,6 +18,22 @@ const controlRunSession = Date.now().toString(36) + '-' + Math.random().toString
 const controlAllowed = typeof WORKSPACE_PROFILE_POLICY !== 'undefined' && WORKSPACE_PROFILE_POLICY?.taskOperations
   ? WORKSPACE_PROFILE_POLICY.taskOperations : Object.freeze({});
 
+function controlRelayLog(entry) {
+  if (typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer && typeof workspaceRelayPushLog === 'function') {
+    workspaceRelayPushLog(entry);
+  }
+}
+function controlPrimaryTarget() {
+  try {
+    if (typeof workspaceRelaySelection === 'function') {
+      const selected = workspaceRelaySelection();
+      if (selected?.[0]?.name) return selected[0].name;
+    }
+    return figma.currentPage?.name || '';
+  } catch (_) {
+    return '';
+  }
+}
 function controlState(outcome, busy) {
   if (typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer) {
     if (typeof workspaceRelayViewerState === 'function') workspaceRelayViewerState(busy ? 'busy' : undefined);
@@ -372,6 +388,7 @@ async function workspaceControlTick() {
     if (reply?.changes && changeBatch) changeFeed.acknowledge(reply.changes,changeScope);
     workspaceRelayRuntimeStatus = reply?.native_status || null;
     if (relayMode) {
+      const wasLive = typeof workspaceRelayStatus !== 'undefined' && workspaceRelayStatus === 'live';
       if (controlRelayProfileResult && relay?.profile_result === controlRelayProfileResult) {
         controlRelayProfileResult = null; controlRelayProfileBinding = null;
       }
@@ -393,8 +410,13 @@ async function workspaceControlTick() {
         workspaceRelayStatus = 'offline';
         workspaceRelayError = 'Relay context is unavailable';
       }
+      if (!wasLive && workspaceRelayStatus === 'live') {
+        controlRelayLog({phase:'connect', category:'relay', operation:'connect',
+          target:figma.currentPage?.name || '', count:typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0});
+      }
       const request = remote?.profile_request;
       if (request && matches(request) && typeof workspaceProfileManager !== 'undefined' && workspaceProfileManager && !controlRelayProfileResult) {
+        controlRelayLog({phase:'start', category:'profile', operation:'profile', target:figma.root?.name || ''});
         workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
         try {
           if (!workspaceProfile) {
@@ -418,6 +440,7 @@ async function workspaceControlTick() {
             workspaceRelayLastResult = 'error'; workspaceRelayResultDetail = {code:'profile-save-failed'}; workspaceRelayError = null;
           }
         }
+        controlRelayLog({phase:workspaceRelayLastResult === 'ok' ? 'done' : 'error', category:'profile', operation:'profile', target:figma.root?.name || ''});
         workspaceRelayStatus = 'live';
       }
       if (context && !matches(context)) {
@@ -433,6 +456,9 @@ async function workspaceControlTick() {
       const mutatingOverlay = dplan.kind === 'device-overlay' && ['place', 'toggle', 'clear'].includes(dplanAction);
       const policyOp = mutatingOverlay ? 'apply' : 'read';
       const allowLargeRead = dplan.kind === 'fast-read' || dplan.kind === 'delta-read';
+      const dplanCategory = dplan.kind === 'device-overlay' ? 'overlay' : allowLargeRead ? 'fast-read' : 'inspect';
+      const dplanTarget = controlPrimaryTarget();
+      const dplanSelectionCount = typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0;
       const planReceipt = {
         dynamic_plan_id: dplan.plan_id,
         claim_id: dplan.claim_id,
@@ -441,7 +467,11 @@ async function workspaceControlTick() {
         page_id: dplan.page_id,
       };
       if (home === workspaceHomeSession) controlState('running', true);
-      if (relayMode) {workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');}
+      if (relayMode) {
+        controlRelayLog({phase:'start', category:dplanCategory, operation:String(dplan.kind || 'plan'), target:dplanTarget, count:dplanSelectionCount});
+        workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
+      }
+      let dplanData = null;
       try {
         if (workspaceActive || home !== workspaceHomeSession || dplan.session_id !== controlRunSession)
           throw Error('The open workspace session changed.');
@@ -464,8 +494,8 @@ async function workspaceControlTick() {
         }
         if (typeof dispatchV2DynamicPlan !== 'function')
           throw Error('dispatchV2DynamicPlan is not loaded in this runtime.');
-        const data = await dispatchV2DynamicPlan(figma, figma.currentPage, dplan);
-        planReceipt.readback_json = JSON.stringify(data);
+        dplanData = await dispatchV2DynamicPlan(figma, figma.currentPage, dplan);
+        planReceipt.readback_json = JSON.stringify(dplanData);
         planReceipt.status = 'ok';
       } catch (error) {
         planReceipt.status = 'error';
@@ -479,11 +509,16 @@ async function workspaceControlTick() {
       cmd = planReceipt;
       await controlRequest('result', planReceipt, allowLargeRead);
       if (relayMode) {
+        const dplanCount = Array.isArray(dplanData?.nodes) ? dplanData.nodes.length
+          : Number.isInteger(dplanData?.node_count) ? dplanData.node_count
+          : Array.isArray(dplanData?.overlays) ? dplanData.overlays.length : dplanSelectionCount;
         workspaceRelayStatus = 'live';
         workspaceRelayLastResult = planReceipt.status === 'ok' ? 'ok' : 'error';
         workspaceRelayResultDetail = planReceipt.status === 'ok' ? null : {code: 'native-task-failed', message: planReceipt.error};
         workspaceRelayError = planReceipt.status === 'ok' ? null : (planReceipt.error || 'Dynamic plan failed');
         if (planReceipt.status === 'ok') workspaceRelayLastOkAt = new Date().toISOString();
+        controlRelayLog({phase:planReceipt.status === 'ok' ? 'done' : 'error', category:dplanCategory,
+          operation:String(dplan.kind || 'plan'), target:controlPrimaryTarget() || dplanTarget, count:dplanCount});
         workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
       }
       if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
@@ -491,15 +526,29 @@ async function workspaceControlTick() {
       return;
     }
     const receipt = Object.fromEntries(['id','claim_id','session_id','revision','file_key','page_id'].map(k=>[k,cmd[k]]));
+    const cmdTask = workspaceTasks.get(cmd.key);
+    const cmdCategory = cmd.operation === 'selection-info' || cmd.operation === 'read' ? 'inspect'
+      : ['select-node', 'carousel-select', 'carousel-present'].includes(cmd.operation) ? 'navigate'
+      : ['viewer-history', 'viewer-language'].includes(cmd.operation) ? 'relay'
+      : cmdTask?.kind === 'import' || cmd.operation === 'import' ? 'import'
+      : cmdTask?.kind === 'sync' || cmd.operation === 'sync' ? 'sync'
+      : 'edit';
+    const cmdTarget = controlPrimaryTarget();
+    const requestedCount = Array.isArray(cmd.viewer_options?.inspect_node_ids) ? cmd.viewer_options.inspect_node_ids.length
+      : Array.isArray(cmd.viewer_options?.geometry_node_ids) ? cmd.viewer_options.geometry_node_ids.length
+      : typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0;
     if (home === workspaceHomeSession) controlState('running', true);
-    if (relayMode) {workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');}
-    let failedItems = 0, totalItems = 0, review = null;
+    if (relayMode) {
+      controlRelayLog({phase:'start', category:cmdCategory, operation:String(cmd.operation || 'task'), target:cmdTarget, count:requestedCount});
+      workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
+    }
+    let failedItems = 0, totalItems = 0, review = null, data = null;
     try {
       if (workspaceActive || home !== workspaceHomeSession || cmd.session_id !== controlRunSession) throw Error('The open workspace session changed.');
       const changeBinding = cmd.operation === 'read' && reply.change_fence === true &&
         typeof workspaceChangeBinding !== 'undefined' ? workspaceChangeBinding : null;
       const beforeRead = changeBinding ? workspaceReadChangeFence(changeBinding) : null;
-      const data = await controlExecute(workspaceTasks.get(cmd.key), cmd, async () => {
+      data = await controlExecute(cmdTask, cmd, async () => {
         if (home !== workspaceHomeSession || cmd.session_id !== controlRunSession) throw Error('The open workspace session changed.');
         if (typeof WORKSPACE_RUNTIME !== 'undefined') await controlRequest('native-started', {...receipt, runtime: WORKSPACE_RUNTIME});
       });
@@ -537,6 +586,12 @@ async function workspaceControlTick() {
       workspaceRelayError = receipt.status !== 'ok' ? workspaceRelayResultDetail.message || 'Native task failed'
         : failedItems ? 'Asset items failed: ' + failedItems + ' of ' + totalItems : null;
       if (receipt.status === 'ok') workspaceRelayLastOkAt = new Date().toISOString();
+      const doneTarget = (typeof data?.selected?.name === 'string' && data.selected.name) || controlPrimaryTarget() || cmdTarget;
+      const doneCount = totalItems || (Array.isArray(data?.details?.nodes) ? data.details.nodes.length
+        : Array.isArray(data?.geometry?.nodes) ? data.geometry.nodes.length
+        : Array.isArray(data?.selection?.items) ? data.selection.items.length : requestedCount);
+      controlRelayLog({phase:workspaceRelayLastResult === 'ok' ? 'done' : workspaceRelayLastResult === 'partial' ? 'partial' : 'error',
+        category:cmdCategory, operation:String(cmd.operation || 'task'), target:doneTarget, count:doneCount, total:totalItems, failed:failedItems});
       workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
     }
     if (!relayMode) await workspaceRefreshJournal();
@@ -558,6 +613,8 @@ async function workspaceControlTick() {
       // A size refusal may happen before the request leaves, so it never claims the relay rejected it.
       workspaceRelayError = auth ? 'Local relay rejected authentication' : oversize ? 'Local relay message exceeded its size limit'
         : rejected ? 'Local relay rejected the request' : 'Local relay is unavailable';
+      controlRelayLog({phase:cmd ? 'error' : 'retry', category:'relay',
+        operation:workspaceRelayDiagReason || 'offline', code:workspaceRelayDiagnosticCode || workspaceRelayDiagReason || 'offline'});
       workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
     }
     if (!(typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer)) await workspaceRefreshJournal();
