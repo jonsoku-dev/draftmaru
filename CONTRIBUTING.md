@@ -47,9 +47,9 @@ python3 -B tools/publish_guard.py tree                       # 커밋 전 트리
 python3 -B tools/publish_guard.py commits origin/main..HEAD   # 아직 올리지 않은 커밋
 ```
 
-`pre-push` 훅은 `publish_guard.py push`로 푸시 계정과 푸시되는 모든 커밋을 검사합니다. CI의 `test (other suites)` 작업도 같은 검사를 실행하지만 알림용이며 병합을 막지 않습니다.
+`pre-push` 훅은 `publish_guard.py push`로 푸시 계정과 푸시되는 모든 커밋, 그리고 주석 태그의 메시지와 태거 이름을 검사합니다. CI의 `test (other suites)` 작업도 같은 검사를 실행하지만 알림용이며 병합을 막지 않습니다.
 
-- 개인 절대 경로와 토큰 검사는 어디서나 동작하고, Git 없이 ZIP으로 받은 폴더에서도 `tree`가 디스크의 파일을 검사합니다. 커밋 이메일, 비공개 용어, 내부 기록 경로, 푸시 계정은 유지자용 검사입니다. 원격(CI에서는 `GITHUB_REPOSITORY`)이 [.github/push-accounts.json](.github/push-accounts.json)에 등록된 github.com 저장소일 때만 동작하고, 포크·미러·GitHub가 아닌 원격·원격 없는 복사본에서는 건너뜁니다. 훅은 `core.hooksPath`를 켠 클론에서만 동작하고, 훅이 꺼져 있다는 경고도 등록된 저장소의 클론에서만 나옵니다.
+- 개인 절대 경로와 토큰 검사는 어디서나 동작하고, Git 없이 ZIP으로 받은 폴더에서도 `tree`가 디스크의 파일을 검사합니다. UTF-16·UTF-32로 저장한 텍스트(Windows PowerShell 리디렉션 출력 등)도 UTF-8 텍스트와 같은 줄 번호로 보고합니다. 커밋 이메일, 비공개 용어, 내부 기록 경로, 푸시 계정은 유지자용 검사입니다. 원격(CI에서는 `GITHUB_REPOSITORY`)이 [.github/push-accounts.json](.github/push-accounts.json)에 등록된 github.com 저장소일 때만 동작하고, 포크·미러·GitHub가 아닌 원격·원격 없는 복사본에서는 건너뜁니다. 훅은 `core.hooksPath`를 켠 클론에서만 동작하고, 훅이 꺼져 있다는 경고도 등록된 저장소의 클론에서만 나옵니다.
 - 비공개 용어는 저장소에 적지 않습니다. 로컬에서는 `~/.config/figma-flow/guard-terms`에 한 줄에 하나씩 적고, CI에서는 Actions 시크릿 `PUBLISH_GUARD_TERMS`(줄바꿈 구분)로 전달합니다. 둘 다 없으면 이 항목만 건너뜁니다.
 - 커밋 이메일은 현재 `gh` 로그인 계정의 noreply 주소와 `git config --local --add figmaflow.allowedEmail <주소>`로 각자 등록한 주소만 허용합니다. CI에서는 시크릿 `PUBLISH_GUARD_EMAILS`가 있을 때만 이 항목을 검사합니다.
 - 푸시는 현재 `gh` 로그인 계정이 대상 저장소의 소유자이거나, 소유 조직의 구성원이거나, [.github/push-accounts.json](.github/push-accounts.json)에 그 저장소 이름으로 등록된 계정일 때만 허용합니다. 계정을 추가하려면 `python3 -B tools/publish_guard.py accounts add OWNER/REPO LOGIN`을 실행하거나 파일에 한 줄을 추가합니다. 항목은 저장소 이름별로 따로 적용되므로 원본의 항목이 포크에 적용되지 않습니다. 등록된 github.com 저장소로 푸시할 때 `gh`가 없거나 로그인하지 않았으면 푸시를 멈춥니다. `gh auth login` 후 다시 푸시하세요. 다른 호스트나 등록되지 않은 저장소로의 푸시에는 `gh`가 필요 없습니다.
