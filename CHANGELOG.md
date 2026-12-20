@@ -4,6 +4,19 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [2.2.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 미발행
+
+유출 검사가 UTF-16·UTF-32로 저장한 텍스트와 푸시되는 주석 태그를 읽지 못하던 누락 두 가지를 고쳤습니다. 1.16.1에서 해결한 반례 G4(초반 NUL 바이트)와 G11(커밋 메시지)의 설명에 함께 적혀 있었지만 테스트가 없어 남아 있던 경우입니다. CLI 계약과 설정 형식은 그대로입니다.
+
+- 영향 영역: 도구 · 문서 · 테스트
+- 변경:
+  - 유출 검사(`tools/publish_guard.py`): UTF-16·UTF-32는 ASCII 문자 사이에 NUL 바이트를 넣기 때문에 파일 바이트에서 토큰·홈 경로 표식을 찾지 못해 `tree`와 `commits`가 `clean`을 출력했습니다. 표식의 UTF-16·UTF-32 철자(`_wide_marks`)를 기존 사전 검색 패턴에 함께 넣고, NUL이 있는 파일에서 그 철자가 보이면 `_wide_view`가 BOM 또는 바이트 순서별 읽기(UTF-16은 둘째 바이트부터도)로 해독한 UTF-8 사본을 같은 줄 검사에 넘깁니다. BOM 유무와 바이트 순서에 관계없이 UTF-8 파일과 같은 줄 번호로 한 번만 보고하며, 바이너리 파일 안에 UTF-16으로 저장된 문자열도 읽습니다. 비공개 용어 검사는 이전처럼 UTF-8 바이트에만 적용됩니다.
+  - 푸시 검사(`tools/publish_guard.py`의 `push`): `pushed_tags`가 푸시되는 주석 태그 객체(다른 태그를 가리키는 태그 포함)의 메시지와 태거 이름을 `git cat-file --batch` 한 번으로 읽어 `<tag-message>`·`<tag-tagger>`로 검사합니다. 이전에는 `rev-list`가 나열한 커밋만 읽어 태그 메시지의 토큰·홈 경로가 통과했습니다. 가벼운 태그는 커밋의 다른 이름이라 추가로 읽을 내용이 없습니다.
+  - 성능: 사전 검색 패턴이 커져 이 저장소 전체 트리(1,891개 파일, 62.9MB)의 인프로세스 `scan`이 같은 기기 7회 중앙값 기준 333.9ms에서 352.2ms로(+5.5%) 늘었습니다. NUL이 없는 파일에는 추가 패스가 없습니다.
+  - 검사: `tests/test_publish_guard.py`에 인코딩 8종(UTF-16·UTF-32 × LE·BE × BOM 유무)의 토큰·한글 홈 폴더·플레이스홀더, 바이너리 안 UTF-16 문자열(짝수·홀수 오프셋), 주석 태그 메시지·태거 이름·중첩 태그·한 번의 푸시에서 중복 없이 보고하는지를 추가했습니다. `tests/test_invariants_release_guard.py`의 G14는 G1과 같은 생성 파일 200개를 UTF-16·UTF-32로 저장해도 심은 줄에서 정확히 한 번씩 보고되는지 확인합니다.
+  - 문서(`CONTRIBUTING.md`, `.githooks/pre-push`): 푸시 검사 범위에 주석 태그를, 개인 경로·토큰 검사 범위에 UTF-16·UTF-32 텍스트를 적었습니다.
+- 직접 패치했다면 확인할 점: `tools/publish_guard.py`의 `_scan_with_plan`, `_mark_regex`, `_prepare_scan`을 고쳤다면 충돌을 확인하세요. `_mark_regex`는 패턴 두 개를 돌려주고 scan plan 튜플에 `wide_re`가 추가됐습니다. 이전에 통과하던 UTF-16·UTF-32 파일이나 주석 태그 메시지에 토큰·개인 경로가 있으면 이제 훅이 멈춥니다. CLI와 설정 형식 변경은 없습니다.
+
 ## 2.2.0 · 2026-12-20
 
 Draftmaru 2.2.0은 정량적 Anti-Slop 미학 게이트(`--aesthetic`), 다중 모드 Variable·로컬 `TextStyle`/`EffectStyle`·노출 중첩 인스턴스·CSS diff 역방향 동기화를 포함한 시니어 Figma 시스템 확장, 기존 지저분한 Figma 파일 자동 리팩토링 파이프라인(`tools/figma_refactor.py`·`figma-bridge/native_refactor.js`), 정직한 실환경 Figma Desktop 인수 검증 하니스(`tools/figma_live_accept.py`), 그리고 `PetRoom` 세션 요약·아키텍처 마일스톤 뷰를 추가한 기능 릴리스입니다. `readNativeSemantics` SHA-256 해시 핀(`8d4f0e5f...`), 11개 고정 `productionFunctions`, `design_quality.py` 기본/아키텍처 스키마 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.

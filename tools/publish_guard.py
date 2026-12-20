@@ -2,7 +2,7 @@
 """Stop personal paths, secrets, private terms, internal records and unknown accounts from leaving this machine.
 
   publish_guard.py tree                      scan the staged tree (or the files on disk without Git) and the docs bundle
-  publish_guard.py push REMOTE URL < refs    pre-push: check the push account, then every pushed commit
+  publish_guard.py push REMOTE URL < refs    pre-push: check the push account, then every pushed commit and tag
   publish_guard.py commits RANGE             CI: scan the commits in RANGE and their author emails
   publish_guard.py accounts add|remove OWNER/REPO LOGIN
 
@@ -170,6 +170,34 @@ _STANDARD_HOME_MARKS = HOME_MARKS
 _HOME_SEARCH_MARKS = (b'/Users/', b'/home/', b'Users\\')
 _UNIX_HOME_BYTES_RE = re.compile(rb'/(?:Users|home)/[\w\x80-\xff]', re.ASCII)
 _WIN_HOME_BYTES_RE = re.compile(rb'[A-Za-z]:(?:\\Users\\|\\\\Users\\\\)[\w\x80-\xff]', re.ASCII)
+# UTF-16 and UTF-32 put NUL bytes between ASCII characters, so no mark above is in the bytes of such a file.
+_WIDE_BOMS = ((b'\xff\xfe\0\0', 'utf-32-le'), (b'\0\0\xfe\xff', 'utf-32-be'), (b'\xff\xfe', 'utf-16-le'), (b'\xfe\xff', 'utf-16-be'))
+_WIDE_READINGS = (('utf-16-le', 0), ('utf-16-be', 0), ('utf-32-le', 0), ('utf-32-be', 0), ('utf-16-le', 1), ('utf-16-be', 1))
+
+
+def _wide_marks(marks):
+    """Each mark as UTF-16 and as UTF-32 spell it, in either byte order and from any offset."""
+    return [gap.join(bytes([byte]) for byte in mark) for mark in marks for gap in (b'\0', b'\0\0\0')]
+
+
+def _wide_view(data, marked):
+    """(UTF-8 copy, home, tokens) for the first reading of `data` as UTF-16 or UTF-32 that shows a leak, else None.
+
+    A byte order mark settles the reading. Without one, both byte orders are tried, and UTF-16 also from the
+    second byte, because a binary file can store such a string at an odd offset. One reading is enough: the
+    others that show the leak repeat it (little-endian text read from its second byte is the same text, one
+    character short, in big-endian)."""
+    readings = _WIDE_READINGS
+    for bom, codec in _WIDE_BOMS:
+        if data.startswith(bom):
+            readings = ((codec, len(bom)),)
+            break
+    for codec, start in readings:
+        view = data[start:].decode(codec, errors='replace').encode('utf-8', errors='replace')
+        home, tokens, _mark_hit = marked(view)
+        if home or tokens:
+            return view, home, tokens
+    return None
 
 
 def _trie_bytes_regex(marks):
@@ -232,14 +260,15 @@ def _token_bytes_regex(pattern):
 
 
 def _mark_regex(home_marks, token_entries, extra_marks=()):
+    """Two byte patterns: every mark in its plain or its wide spelling, and the wide spellings alone."""
     key = (home_marks, tuple(entry[2] for entry in token_entries), extra_marks)
     compiled = _MARK_RE_CACHE.get(key)
     if compiled is None:
         all_marks = list(_HOME_SEARCH_MARKS if home_marks == _STANDARD_HOME_MARKS else home_marks)
         for entry in token_entries:
             all_marks.extend(entry[2])
-        all_marks.extend(extra_marks)
-        compiled = _trie_bytes_regex(all_marks)
+        wide = _wide_marks(all_marks)
+        compiled = _trie_bytes_regex([*all_marks, *extra_marks, *wide]), _trie_bytes_regex(wide)
         _MARK_RE_CACHE[key] = compiled
     return compiled
 
@@ -382,11 +411,11 @@ def _prepare_scan(terms, guarded):
     max_i_len = max((len(term) for term in i_terms), default=0)
     max_k_len = max((len(term) for term in k_terms), default=0)
     extra_marks = ((_UTF8_DOTTED_I,) if i_terms else ()) + ((_UTF8_KELVIN,) if k_terms else ())
-    mark_re = _mark_regex(HOME_MARKS, token_entries, extra_marks)
+    mark_re, wide_re = _mark_regex(HOME_MARKS, token_entries, extra_marks)
     denied = DENIED_PATHS if guarded else ()
     standard_home_marks = HOME_MARKS == _STANDARD_HOME_MARKS
     return (
-        terms, home_marks_str, token_entries, mark_re, ascii_terms,
+        terms, home_marks_str, token_entries, mark_re, wide_re, ascii_terms,
         i_terms, k_terms, max_i_len, max_k_len, denied, standard_home_marks,
     )
 
@@ -395,68 +424,34 @@ def _scan_with_plan(files, allow, plan, content_cache):
     names, token_lines = allow
     token_budget = dict(token_lines) if isinstance(token_lines, dict) else {key: 1 for key in token_lines}
     (
-        terms, home_marks_str, token_entries, mark_re, ascii_terms,
+        terms, home_marks_str, token_entries, mark_re, wide_re, ascii_terms,
         i_terms, k_terms, max_i_len, max_k_len, denied, standard_home_marks,
     ) = plan
     findings = []
-    for path, data in files:
-        for pattern, label in denied:
-            if pattern.search(path):
-                findings.append(f'{path}: {label} must not be published. Remove it with `git rm --cached {path}`; .gitignore keeps it local.')
-        for pattern, label, _byte_marks, str_marks, _bytes_re in token_entries:
-            if any(mark in path for mark in str_marks) and pattern.search(path):
-                findings.append(f'{path}: {label} in file name. Rename the file and rotate it.')
-        if terms:
-            lower_path = path.lower()
-            for term in terms:
-                if term in lower_path:
-                    findings.append(f'{path}: the file name contains a private term. Rename the file.')
-                    break
-        cached = content_cache.get(id(data)) if content_cache is not None else None
-        text = None
-        if cached is None:
-            home = False
-            tokens = []
-            mark_hit = mark_re.search(data) is not None
-            if mark_hit:
-                if standard_home_marks:
-                    if (b'/Users/' in data or b'/home/' in data) and _UNIX_HOME_BYTES_RE.search(data) is not None:
-                        home = True
-                    elif (b':\\Users\\' in data or b':\\\\Users\\\\' in data) and _WIN_HOME_BYTES_RE.search(data) is not None:
-                        home = True
-                else:
-                    home = any(mark in data for mark in HOME_MARKS)
-                for pattern, label, byte_marks, str_marks, bytes_re in token_entries:
-                    if len(byte_marks) == 1:
-                        hit = byte_marks[0] in data
-                    else:
-                        hit = any(mark in data for mark in byte_marks)
-                    if hit and (bytes_re is None or bytes_re.search(data) is not None):
-                        tokens.append((pattern, label, str_marks))
-            if ascii_terms is not None:
-                lower_bytes = data.lower()
-                found_list = [term for term, bterm in zip(terms, ascii_terms) if bterm in lower_bytes]
-                if mark_hit:
-                    if i_terms:
-                        found_list.extend(_scan_utf8_case_windows(data, _UTF8_DOTTED_I, i_terms, max_i_len, found_list))
-                    if k_terms:
-                        found_list.extend(_scan_utf8_case_windows(data, _UTF8_KELVIN, k_terms, max_k_len, found_list))
-                found = tuple(found_list)
-            elif terms:
-                text = data.decode('utf-8', errors='replace')
-                lowered = text.lower()
-                found = tuple(term for term in terms if term in lowered)
+
+    def marked(data):
+        """(home, tokens, mark_hit): the home path and token checks that a byte search says `data` may trip."""
+        home = False
+        tokens = []
+        mark_hit = mark_re.search(data) is not None
+        if mark_hit:
+            if standard_home_marks:
+                if (b'/Users/' in data or b'/home/' in data) and _UNIX_HOME_BYTES_RE.search(data) is not None:
+                    home = True
+                elif (b':\\Users\\' in data or b':\\\\Users\\\\' in data) and _WIN_HOME_BYTES_RE.search(data) is not None:
+                    home = True
             else:
-                found = ()
-            tokens = tuple(tokens)
-            if content_cache is not None:
-                content_cache[id(data)] = (home, tokens, found)
-        else:
-            home, tokens, found = cached
-        if not (home or tokens or found):
-            continue
-        if text is None:
-            text = data.decode('utf-8', errors='replace')
+                home = any(mark in data for mark in HOME_MARKS)
+            for pattern, label, byte_marks, str_marks, bytes_re in token_entries:
+                if len(byte_marks) == 1:
+                    hit = byte_marks[0] in data
+                else:
+                    hit = any(mark in data for mark in byte_marks)
+                if hit and (bytes_re is None or bytes_re.search(data) is not None):
+                    tokens.append((pattern, label, str_marks))
+        return home, tuple(tokens), mark_hit
+
+    def report_lines(path, text, home, tokens, found):
         for number, line in enumerate(text.splitlines(), 1):
             if home:
                 for mark in home_marks_str:
@@ -481,6 +476,50 @@ def _scan_with_plan(files, allow, plan, content_cache):
                     if term in lower_line:
                         findings.append(f'{path}:{number}: private term. Replace it with a neutral name.')
                         break
+
+    for path, data in files:
+        for pattern, label in denied:
+            if pattern.search(path):
+                findings.append(f'{path}: {label} must not be published. Remove it with `git rm --cached {path}`; .gitignore keeps it local.')
+        for pattern, label, _byte_marks, str_marks, _bytes_re in token_entries:
+            if any(mark in path for mark in str_marks) and pattern.search(path):
+                findings.append(f'{path}: {label} in file name. Rename the file and rotate it.')
+        if terms:
+            lower_path = path.lower()
+            for term in terms:
+                if term in lower_path:
+                    findings.append(f'{path}: the file name contains a private term. Rename the file.')
+                    break
+        cached = content_cache.get(id(data)) if content_cache is not None else None
+        text = None
+        if cached is None:
+            home, tokens, mark_hit = marked(data)
+            if ascii_terms is not None:
+                lower_bytes = data.lower()
+                found_list = [term for term, bterm in zip(terms, ascii_terms) if bterm in lower_bytes]
+                if mark_hit:
+                    if i_terms:
+                        found_list.extend(_scan_utf8_case_windows(data, _UTF8_DOTTED_I, i_terms, max_i_len, found_list))
+                    if k_terms:
+                        found_list.extend(_scan_utf8_case_windows(data, _UTF8_KELVIN, k_terms, max_k_len, found_list))
+                found = tuple(found_list)
+            elif terms:
+                text = data.decode('utf-8', errors='replace')
+                lowered = text.lower()
+                found = tuple(term for term in terms if term in lowered)
+            else:
+                found = ()
+            # Home paths and tokens are also read from the text a file holds as UTF-16 or UTF-32.
+            wide = _wide_view(data, marked) if mark_hit and b'\0' in data and wide_re.search(data) is not None else None
+            if content_cache is not None:
+                content_cache[id(data)] = (home, tokens, found, wide)
+        else:
+            home, tokens, found, wide = cached
+        if home or tokens or found:
+            report_lines(path, data.decode('utf-8', errors='replace') if text is None else text, home, tokens, found)
+        if wide is not None:
+            view, view_home, view_tokens = wide
+            report_lines(path, view.decode('utf-8'), view_home, view_tokens, ())
     return findings
 
 
@@ -601,6 +640,47 @@ def pushed_commits(remote, lines):
     return commits
 
 
+def pushed_tags(lines):
+    """[(tag object id, [(name, bytes), ...])]: the message and tagger name of every annotated tag a push sends.
+
+    A tag may point at another tag, which the push sends too. A lightweight tag is only a name for a commit."""
+    pending, seen, tags = [], set(), []
+    for line in lines:
+        parts = line.split()
+        if len(parts) == 4 and parts[1] != ZERO and parts[1] not in pending:
+            pending.append(parts[1])
+    while pending:
+        seen.update(pending)
+        out, at, pointed = git('cat-file', '--batch', input=''.join(f'{sha}\n' for sha in pending).encode()), 0, []
+        for sha in pending:
+            try:
+                header_end = out.index(b'\n', at)
+                _name, kind, size = out[at:header_end].split()
+                size = int(size)
+            except ValueError:
+                raise Blocked(f'Cannot read pushed object {sha}.') from None
+            body = out[header_end + 1:header_end + 1 + size]
+            at = header_end + 2 + size
+            if kind != b'tag':
+                continue
+            head, _, message = body.partition(b'\n\n')
+            fields = dict(row.split(b' ', 1) for row in head.split(b'\n') if b' ' in row)
+            tagger = fields.get(b'tagger', b'').rsplit(b' <', 1)[0]
+            tags.append((sha, [(name, data) for name, data in (('<tag-message>', message), ('<tag-tagger>', tagger)) if data]))
+            target = fields.get(b'object', b'').decode('ascii', errors='replace')
+            if fields.get(b'type') == b'tag' and target not in seen and target not in pointed:
+                pointed.append(target)
+        pending = pointed
+    return tags
+
+
+def scan_tags(tags, terms, allow, guarded):
+    if not tags:
+        return []
+    plan = _prepare_scan(terms, guarded)
+    return [f'{sha[:12]} {finding}' for sha, metadata in tags for finding in _scan_with_plan(metadata, allow, plan, None)]
+
+
 def scan_commits(commits, terms, allow, guarded, commit_info=None):
     if not commits:
         return []
@@ -675,11 +755,13 @@ def main(argv, stdin=sys.stdin):
             if slug:
                 login, user_id = account()
                 findings += check_account(slug, login, repos=repos)
-            commits = pushed_commits(argv[1], stdin.read().splitlines())
+            pushed = stdin.read().splitlines()
+            commits = pushed_commits(argv[1], pushed)
             commit_info = load_commit_info(commits)
             if slug:
                 findings += check_emails(commits, allowed_emails(login, user_id), commit_info=commit_info)
             findings += scan_commits(commits, terms, allow, bool(slug), commit_info=commit_info)
+            findings += scan_tags(pushed_tags(pushed), terms, allow, bool(slug))
             return report(findings, maintainer_notes(bool(slug), terms))
         if command == 'commits' and len(argv) == 2:
             guarded = checkout_is_guarded()
