@@ -187,8 +187,21 @@ async function nativeEditDiscovery(figma,plan) {
   }
   const collections=[];
   for(const collection of result.collections){const native=await figma.variables.getVariableCollectionByIdAsync(collection.id);collections.push({...collection,owner:JSON.parse(native.getPluginData('bloomSemanticTokens')||'null')});}
+  const styles=[];
+  for(const [fnName,styleType] of [['getLocalPaintStylesAsync','PAINT'],['getLocalTextStylesAsync','TEXT'],['getLocalEffectStylesAsync','EFFECT'],['getLocalGridStylesAsync','GRID']]){
+    if(typeof figma?.[fnName]!=='function')continue;
+    try{const items=await figma[fnName]();if(Array.isArray(items))for(const item of items)if(item?.id)styles.push({id:item.id,type:item.type||styleType,name:item.name||''});}catch(_){}
+  }
+  const invCollections=[];
+  if(typeof figma?.variables?.getLocalVariableCollectionsAsync==='function'){
+    try{const items=await figma.variables.getLocalVariableCollectionsAsync();if(Array.isArray(items))for(const c of items)if(c?.id)invCollections.push({id:c.id,name:c.name||'',modeCount:Array.isArray(c.modes)?c.modes.length:0,variableIds:Array.isArray(c.variableIds)?[...c.variableIds]:[]});}catch(_){}
+  }
+  const invVariables=[];
+  if(typeof figma?.variables?.getLocalVariablesAsync==='function'){
+    try{const items=await figma.variables.getLocalVariablesAsync();if(Array.isArray(items))for(const v of items)if(v?.id)invVariables.push({id:v.id,name:v.name||'',resolvedType:v.resolvedType||null,variableCollectionId:v.variableCollectionId||null});}catch(_){}
+  }
   nativeEditScope(figma,plan);
-  return {...result,schema:'draftmaru-graph-native-discovery-v1',fileKey:figma.fileKey,pageId:page.id,allowed_page_ids:[page.id],collections,graphSSOT:JSON.parse(page.getPluginData('graphSSOT')||'null'),observed_at:new Date().toISOString()};
+  return {...result,schema:'draftmaru-graph-native-discovery-v1',fileKey:figma.fileKey,pageId:page.id,allowed_page_ids:[page.id],collections,document_inventory:{styles,collections:invCollections,variables:invVariables},graphSSOT:JSON.parse(page.getPluginData('graphSSOT')||'null'),observed_at:new Date().toISOString()};
 }
 function nativeEditPageBindings(page) {
   const ids=new Set();

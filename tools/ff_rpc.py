@@ -23,17 +23,34 @@ _MAX_SUN_PATH_BYTES = 100
 _HEADER = struct.Struct('>I')
 
 
+def _check_sun_path_len(path: Path) -> Path:
+    byte_len = len(os.fspath(path).encode('utf-8'))
+    if byte_len >= _MAX_SUN_PATH_BYTES:
+        raise ValueError(
+            f'Resolved daemon socket path is {byte_len} bytes, exceeding the '
+            f'{_MAX_SUN_PATH_BYTES}-byte AF_UNIX limit: {path}'
+        )
+    return path
+
+
 def resolve_socket_path(workspace_root, socket_path=None) -> Path:
     """Resolve the owner-only UNIX socket path for ``workspace_root``, respecting AF_UNIX limits."""
     if socket_path is not None:
-        return Path(socket_path).expanduser().absolute()
+        return _check_sun_path_len(Path(socket_path).expanduser().absolute())
     workspace = Path(workspace_root).expanduser().resolve()
     candidate = workspace / '.control' / local_endpoint.DAEMON_SOCKET_NAME
     if len(os.fspath(candidate).encode('utf-8')) < _MAX_SUN_PATH_BYTES:
         return candidate
     digest = hashlib.sha256(os.fspath(workspace).encode('utf-8')).hexdigest()[:16]
     uid = os.getuid() if hasattr(os, 'getuid') else 0
-    return Path(tempfile.gettempdir()).resolve() / f'ff-{uid}-{digest}' / local_endpoint.DAEMON_SOCKET_NAME
+    fallback = Path(tempfile.gettempdir()).resolve() / f'ff-{uid}-{digest}' / local_endpoint.DAEMON_SOCKET_NAME
+    if len(os.fspath(fallback).encode('utf-8')) < _MAX_SUN_PATH_BYTES:
+        return fallback
+    if os.name == 'posix' and Path('/tmp').is_dir():
+        short = Path('/tmp') / f'ff-{uid}-{digest}' / local_endpoint.DAEMON_SOCKET_NAME
+        if len(os.fspath(short).encode('utf-8')) < _MAX_SUN_PATH_BYTES:
+            return short
+    return _check_sun_path_len(fallback)
 
 
 def _check_socket_owner(sock_path: Path) -> None:

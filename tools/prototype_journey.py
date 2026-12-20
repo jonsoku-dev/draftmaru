@@ -20,6 +20,15 @@ def _farm_limits():
     return runtime_limits.LIMITS['deviceFarm']
 
 
+def _check_not_control_envelope(doc: dict, label: str = 'input') -> None:
+    if isinstance(doc, dict) and 'result' in doc and ('plan_id' in doc or 'operation_id' in doc) and 'nodes' not in doc:
+        raise ValueError(
+            f'Prototype journey {label} appears to be an outer CLI control envelope '
+            '(contains result with plan_id/operation_id and no top-level nodes); '
+            'pass its inner .readback or .result object instead'
+        )
+
+
 def _index_nodes(figma_doc: dict) -> tuple[dict[str, dict], dict[str, str], list[dict]]:
     nodes_by_id: dict[str, dict] = {}
     owner_frame: dict[str, str] = {}
@@ -41,10 +50,40 @@ def _index_nodes(figma_doc: dict) -> tuple[dict[str, dict], dict[str, str], list
     if isinstance(figma_doc.get('flowStartingPoints'), list):
         starts.extend(figma_doc['flowStartingPoints'])
 
+    raw_nodes = figma_doc.get('nodes')
+    if isinstance(raw_nodes, list):
+        copies: dict[str, dict] = {}
+        page_ids: set[str] = set()
+        for row in raw_nodes:
+            if not isinstance(row, dict) or not row.get('id'):
+                continue
+            nid = str(row['id'])
+            copy = {**row, 'children': list(row.get('children') or [])}
+            copies[nid] = copy
+            if str(copy.get('type') or '') == 'PAGE':
+                page_ids.add(nid)
+                if not starts and isinstance(copy.get('flowStartingPoints'), list):
+                    starts.extend(copy['flowStartingPoints'])
+        roots: list[dict] = []
+        for nid, copy in copies.items():
+            pid = str(copy.get('parentId') or '')
+            if pid and pid in copies:
+                if not any(isinstance(ch, dict) and str(ch.get('id') or '') == nid for ch in copies[pid]['children']):
+                    copies[pid]['children'].append(copy)
+            if pid in page_ids and str(copy.get('type') or '') in ('FRAME', 'COMPONENT', 'SECTION'):
+                roots.append(copy)
+            elif not pid and str(copy.get('type') or '') in ('FRAME', 'COMPONENT', 'SECTION'):
+                roots.append(copy)
+        for root in roots:
+            walk(root, str(root.get('id') or '') or None)
+        for nid, copy in copies.items():
+            if nid not in nodes_by_id:
+                nodes_by_id[nid] = copy
+
     for root in figma_doc.get('roots') or figma_doc.get('frames') or ():
         walk(root, str(root.get('id') or '') or None)
 
-    for key, val in (figma_doc.get('nodes') or {}).items() if isinstance(figma_doc.get('nodes'), dict) else ():
+    for key, val in (raw_nodes or {}).items() if isinstance(raw_nodes, dict) else ():
         if isinstance(val, dict):
             node = {'id': key, **val} if 'id' not in val else val
             walk(node, owner_frame.get(key) or key)
@@ -139,6 +178,7 @@ def compile_journey(
     """Compile Figma prototype flows into a bounded deterministic verification journey."""
     if not isinstance(figma_doc, dict):
         raise ValueError('Figma prototype document must be an object')
+    _check_not_control_envelope(figma_doc, 'input')
     limit_cap = int(_farm_limits()['maxStepsPerJourney'])
     step_limit = limit_cap if max_steps is None else min(limit_cap, max(1, int(max_steps)))
     nodes_by_id, owner_frame, starts = _index_nodes(figma_doc)
@@ -298,6 +338,66 @@ def export_platform_spec(
     }
 
 
+def preflight_journey(
+    doc: dict,
+    *,
+    manifest: dict | None = None,
+    start_flow_id: str | None = None,
+) -> dict:
+    """Validate journey input, reaction count, target config, baseline frames, and approval_sha256."""
+    import device_farm
+
+    _check_not_control_envelope(doc, 'input')
+    is_compiled = isinstance(doc, dict) and doc.get('schema') == schema_ids.ID['prototypeJourney']
+    issues: list[str] = []
+    reaction_count = 0
+    baseline_frames_present = False
+    journey: dict | None = None
+
+    if is_compiled:
+        journey = doc
+        reaction_count = sum(1 for step in doc.get('steps') or [] if step.get('action') != 'launch')
+        baseline_frames_present = bool(doc.get('flow_id')) and all(bool(s.get('figma_frame_id')) for s in doc.get('steps') or [])
+    else:
+        nodes_by_id, _, _ = _index_nodes(doc)
+        reaction_count = sum(len(n.get('reactions') or []) for n in nodes_by_id.values() if isinstance(n, dict))
+        try:
+            journey = compile_journey(doc, start_flow_id=start_flow_id)
+            baseline_frames_present = all(s.get('figma_frame_id') in nodes_by_id for s in journey.get('steps') or [])
+        except ValueError as exc:
+            issues.append(str(exc))
+
+    target_configured = False
+    approval_sha256 = None
+    if manifest is not None:
+        try:
+            plan = device_farm.plan_matrix(manifest)
+            approval_sha256 = plan['approval_sha256']
+            targets = manifest.get('targets') or []
+            target_configured = bool(targets) and all(
+                bool(t.get('platform')) and bool(t.get('device')) for t in targets if isinstance(t, dict)
+            )
+            if not target_configured:
+                issues.append('Target manifest missing platform or device configuration')
+        except ValueError as exc:
+            issues.append(f'Invalid target manifest: {exc}')
+
+    if not baseline_frames_present:
+        issues.append('One or more baseline frame IDs are missing from journey input')
+
+    ok = not issues
+    return {
+        'ok': ok,
+        'reaction_count': reaction_count,
+        'step_count': journey['step_count'] if journey else 0,
+        'screen_count': journey['screen_count'] if journey else 0,
+        'baseline_frames_present': baseline_frames_present,
+        'target_configured': target_configured,
+        'approval_sha256': approval_sha256,
+        'issues': issues,
+    }
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
@@ -312,7 +412,16 @@ def main(argv=None) -> int:
     exp_cmd.add_argument('--platform', choices=('ios', 'android', 'web'), required=True)
     exp_cmd.add_argument('--target-id', required=True)
     exp_cmd.add_argument('--device', required=True)
+    exp_cmd.add_argument('--app-url')
+    exp_cmd.add_argument('--package', dest='app_package')
+    exp_cmd.add_argument('--bundle-id')
+    exp_cmd.add_argument('--port', type=int)
     exp_cmd.add_argument('--out', type=Path)
+
+    pf_cmd = sub.add_parser('preflight', help='Preflight check journey input, targets, baseline frames, and approval digest')
+    pf_cmd.add_argument('--input', type=Path, required=True)
+    pf_cmd.add_argument('--manifest', type=Path)
+    pf_cmd.add_argument('--start-flow-id')
 
     args = parser.parse_args(argv)
     try:
@@ -323,8 +432,28 @@ def main(argv=None) -> int:
                 private_io.atomic_write_json(args.out, res)
             print(json.dumps(res, ensure_ascii=False, indent=2))
             return 0
+        if args.command == 'preflight':
+            doc = json.loads(args.input.read_bytes())
+            manifest = json.loads(args.manifest.read_bytes()) if args.manifest is not None else None
+            res = preflight_journey(doc, manifest=manifest, start_flow_id=args.start_flow_id)
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+            return 0 if res['ok'] else 1
         journey = json.loads(args.journey.read_bytes())
-        res = export_platform_spec(journey, platform=args.platform, target_id=args.target_id, device=args.device)
+        app: dict = {}
+        if args.app_url:
+            app['url'] = args.app_url
+        if args.app_package:
+            app['package'] = args.app_package
+        if args.bundle_id:
+            app['bundle_id'] = args.bundle_id
+        res = export_platform_spec(
+            journey,
+            platform=args.platform,
+            target_id=args.target_id,
+            device=args.device,
+            app=app or None,
+            agent_port=args.port,
+        )
         if args.out is not None:
             private_io.atomic_write_json(args.out, res)
         print(json.dumps(res, ensure_ascii=False, indent=2))

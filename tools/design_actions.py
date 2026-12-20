@@ -56,6 +56,11 @@ def main(argv=None):
     direct = actions.add_parser('admit-direct')
     for name in ('manifest', 'user-event', 'out'):
         direct.add_argument('--' + name, type=Path, required=True)
+    precheck = actions.add_parser('precheck-direct', help='Verify direct-design user authority before authoring')
+    precheck.add_argument('--brief', type=Path, required=True)
+    precheck.add_argument('--user-event', type=Path, required=True)
+    precheck.add_argument('--request-text')
+    precheck.add_argument('--review-destination', choices=('local', 'figma'), default='figma')
     implement = actions.add_parser('admit-implementation', help='Revalidate the current decision before app creation')
     for name in ('selection', 'graph', 'brief'):
         implement.add_argument('--' + name, type=Path, required=True)
@@ -114,6 +119,14 @@ def main(argv=None):
             result = directions.review_draft(args.manifest, args.judgement)
         elif args.action == 'admit-direct':
             result = directions.record_direct_admission(args.manifest, args.user_event, args.out)
+        elif args.action == 'precheck-direct':
+            result = directions.precheck_direct_authority(
+                args.brief, args.user_event,
+                request_text=args.request_text,
+                review_destination=args.review_destination,
+            )
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result['passed'] else 1
         elif args.action == 'select':
             result = directions.record_selection(args.manifest, args.user_event, args.out)
         elif args.action == 'admit-implementation':

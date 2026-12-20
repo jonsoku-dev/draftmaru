@@ -53,6 +53,8 @@ def __getattr__(name):
         globals()['INSPECT_FIELDS'] = _rv.INSPECT_FIELDS
         globals()['MAX_NODES'] = _rv.MAX_NODES
         return globals()[name]
+    elif name == 'color_values':
+        import color_values as _mod
     else:
         raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
     globals()[name] = _mod
@@ -159,6 +161,58 @@ def read_operation(args, key, revision, operation, options=()):
             **({'change_fence': receipt['change_fence']} if 'change_fence' in receipt else {})}
 
 
+def summarize_observed_fields(readback_data, requested_fields=None):
+    """Build a bounded per-node summary of requested fields without leaking unrequested text."""
+    cv = _lazy('color_values')
+    allowed = set(requested_fields) if requested_fields is not None else None
+    summary = {}
+    nodes = (readback_data or {}).get('details', {}).get('nodes', [])
+    for node in nodes:
+        node_id = node.get('id')
+        raw_fields = node.get('fields')
+        if not node_id or not isinstance(raw_fields, dict):
+            continue
+        item = {}
+        for name, entry in raw_fields.items():
+            if name == 'characters' and (allowed is None or 'characters' not in allowed):
+                continue
+            if allowed is not None and name not in allowed:
+                continue
+            if not isinstance(entry, dict) or entry.get('unavailable') or 'value' not in entry:
+                continue
+            value = entry['value']
+            if name in ('fills', 'strokes') and isinstance(value, list):
+                paints = []
+                for paint in value:
+                    if not isinstance(paint, dict):
+                        continue
+                    color = paint.get('color')
+                    if paint.get('type') == 'SOLID' and isinstance(color, dict) and all(k in color for k in ('r', 'g', 'b')):
+                        paints.append(cv.srgb_to_hex({'r': color['r'], 'g': color['g'], 'b': color['b']}))
+                    elif isinstance(paint.get('type'), str):
+                        paints.append(paint['type'])
+                item[name] = paints
+            else:
+                item[name] = value
+        summary[node_id] = item
+    return summary
+
+
+def attach_detail_observation(details, fallback_fields=None):
+    """Parse disk details.readback into detail_readback_path and observed_fields."""
+    if not isinstance(details, dict) or details.get('state') != 'read' or not details.get('readback'):
+        return None, None
+    path = str(details['readback'])
+    fields = details.get('requested_fields')
+    if fields is None:
+        fields = fallback_fields
+    try:
+        data = json.loads(Path(path).read_bytes())
+    except (OSError, ValueError, TypeError):
+        return path, None
+    return path, summarize_observed_fields(data, fields)
+
+
 def inspect_events(args, events):
     inspect_fields = _lazy('INSPECT_FIELDS')
     max_nodes = _lazy('MAX_NODES')
@@ -180,9 +234,15 @@ def inspect_events(args, events):
     if 'characters' in fields:
         options.append('--include-text')
     result = read_operation(args,args.inspect_task,args.inspect_revision,'selection-info',options)
+    requested = sorted(fields)
     result.update(node_count=len(ids), observed_limit=max_nodes, omitted_node_count=max(0,len(ids)-max_nodes),
-                  requested_fields=sorted(fields), unsupported_properties=sorted(changed-set(inspect_fields)-set(aliases)),
+                  requested_fields=requested, unsupported_properties=sorted(changed-set(inspect_fields)-set(aliases)),
                   text_omitted='characters' not in fields and bool({'text','characters'} & changed))
+    detail_path, observed = attach_detail_observation(result, requested)
+    if detail_path is not None:
+        result['detail_readback_path'] = detail_path
+    if observed is not None:
+        result['observed_fields'] = observed
     return result
 
 
@@ -409,8 +469,10 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
     else:
         record = {'schema':SCHEMA,'scope':batch['scope'],'cursor':batch['cursor'], 'events':relevant,
                   'gap':batch.get('gap'), 'received_at':time.time(), 'notification':{'state':'pending' if thread else 'disabled'},
-                  'status':batch.get('status', 'available'), 'offline':bool(batch.get('offline'))}
+                  'status':batch.get('status', 'available'), 'offline':bool(batch.get('offline')),
+                  'change_detected':bool(relevant)}
         save(path, record)
+    record.setdefault('change_detected', bool(relevant))
     if thread and record['notification']['state'] == 'pending':
         now = time.time()
         window_path = directory/'notification-window.json'
@@ -434,6 +496,16 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
             record['details'] = inspect_events(args,relevant)
         except (OSError, ValueError, KeyError, _lazy('subprocess').TimeoutExpired) as exc:
             record['details'] = {'state':'read-required','reason':str(exc)[:200]}
+        fallback_fields = {prop for event in relevant for prop in event.get('properties', [])}
+        if not getattr(args, 'include_text', False):
+            fallback_fields.discard('characters')
+        detail_path, observed = attach_detail_observation(record['details'], sorted(fallback_fields))
+        if detail_path is not None:
+            record['detail_readback_path'] = detail_path
+            record['details'].setdefault('detail_readback_path', detail_path)
+        if observed is not None:
+            record['observed_fields'] = observed
+            record['details'].setdefault('observed_fields', observed)
         save(path,record)
     if args.read_task and (not record.get('read') or record['read']['state'] == 'recovery-required'):
         recovered = recover_batch_apply(args, event_dir) if args.apply_clean else None
@@ -456,6 +528,22 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
         print(json.dumps(record['read'],ensure_ascii=False),flush=True)
         if record['read']['state'] == 'recovery-required':
             raise ValueError(f"Pending local publication needs recovery at {record['read']['recovery']}")
+    if not args.read_task or not args.pairing:
+        record['values_compared'] = 'not-configured'
+        record['css_proposals_status'] = 'not-configured'
+        record['css_diff_proposals_count'] = 0
+    else:
+        read_rec = record.get('read') or {}
+        if read_rec.get('state') in ('preview', 'applied'):
+            css_count = len(read_rec.get('css_diff_proposals') or [])
+            record['values_compared'] = 'compared'
+            record['css_proposals_status'] = 'proposed' if css_count > 0 else 'none-needed'
+            record['css_diff_proposals_count'] = css_count
+        else:
+            record['values_compared'] = 'read-failed'
+            record['css_proposals_status'] = 'not-configured'
+            record['css_diff_proposals_count'] = 0
+    save(path, record)
     update_latest(directory,record,path)
     return path
 
@@ -599,7 +687,108 @@ def manage(action, argv):
     print(json.dumps({'state':state,'scope':running['scope'],'pid':running['pid'] if state!='stopped' else None}))
 
 
+def run_preflight(action, argv):
+    """Non-blocking readiness check for live watch, signed tasks, and pairing preimages."""
+    parser = argparse.ArgumentParser(prog=f'figma_follow.py {action}')
+    parser.add_argument('--workspace', required=True, type=Path)
+    parser.add_argument('--file-key', required=True)
+    parser.add_argument('--page-id', required=True)
+    parser.add_argument('--inspect-task')
+    parser.add_argument('--inspect-revision')
+    parser.add_argument('--read-task')
+    parser.add_argument('--revision')
+    parser.add_argument('--graph', type=Path)
+    parser.add_argument('--pairing', type=Path)
+    parser.add_argument('--web-module', type=Path)
+    args = parser.parse_args(argv)
+    ws_mod = _lazy('workspace')
+    ctrl = _lazy('control')
+    checks = {}
+    errors = []
+    ws = None
+    tasks = {}
+    try:
+        ctrl.scope(args.file_key, args.page_id, '0' * 64)
+        ws = ws_mod.private_dir(args.workspace)
+        catalog = ws_mod.current(ws, repair=False)
+        tasks = {row['key']: row for row in catalog['tasks']}
+        checks['workspace'] = {'ok': True}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        checks['workspace'] = {'ok': False, 'error': str(exc)}
+        errors.append(f'workspace: {exc}')
+
+    if ws is not None:
+        try:
+            ctrl.require_watch_current(ws, args.file_key, args.page_id)
+            checks['watch'] = {'ok': True}
+        except (OSError, ValueError, KeyError, ctrl.ReadinessError) as exc:
+            checks['watch'] = {'ok': False, 'error': str(exc)}
+            errors.append(f'watch: {exc}')
+    else:
+        checks['watch'] = {'ok': False, 'error': 'workspace unavailable'}
+
+    def check_task(name, key, revision, kinds):
+        if not key and not revision:
+            checks[name] = {'ok': True, 'configured': False}
+            return
+        if bool(key) != bool(revision):
+            msg = 'task key and revision must be supplied together'
+            checks[name] = {'ok': False, 'configured': True, 'error': msg}
+            errors.append(f'{name}: {msg}')
+            return
+        row = tasks.get(key)
+        if (not row or row['revision'] != revision or row.get('fileKey') != args.file_key
+                or row.get('pageId') != args.page_id or row['kind'] not in kinds):
+            msg = 'task does not match requested file, page, operation, and revision'
+            checks[name] = {'ok': False, 'configured': True, 'error': msg}
+            errors.append(f'{name}: {msg}')
+            return
+        checks[name] = {'ok': True, 'configured': True, 'kind': row['kind']}
+
+    check_task('inspect_task', args.inspect_task, args.inspect_revision, {'discover'})
+    check_task('read_task', args.read_task, args.revision, {k for k, v in ctrl.OPERATIONS.items() if 'read' in v})
+
+    files = (args.graph, args.pairing, args.web_module)
+    if not any(files):
+        checks['pairing'] = {'ok': True, 'configured': False}
+    elif not all(files):
+        msg = 'supply --graph, --pairing, and --web-module together'
+        checks['pairing'] = {'ok': False, 'configured': True, 'error': msg}
+        errors.append(f'pairing: {msg}')
+    else:
+        detail = {'ok': False, 'configured': True}
+        try:
+            for label, target in (('graph', args.graph), ('pairing', args.pairing), ('web_module', args.web_module)):
+                if not target.is_file():
+                    raise ValueError(f'{label} file missing: {target}')
+            graph_sha = hashlib.sha256(args.graph.read_bytes()).hexdigest()
+            web_sha = hashlib.sha256(args.web_module.read_bytes()).hexdigest()
+            pair = json.loads(args.pairing.read_bytes())
+            plan = pair.get('plan') or {}
+            detail.update(graph_sha256=graph_sha, web_module_sha256=web_sha)
+            if plan.get('file_key') != args.file_key or plan.get('page_id') != args.page_id:
+                raise ValueError('pairing scope does not match requested file/page')
+            if pair.get('graph_sha256') != graph_sha:
+                raise ValueError('graph SHA-256 does not match pairing')
+            if pair.get('web_module_sha256') != web_sha:
+                raise ValueError('web module SHA-256 does not match pairing')
+            detail['ok'] = True
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            detail['error'] = str(exc)
+            errors.append(f'pairing: {exc}')
+        checks['pairing'] = detail
+
+    return {'action': action, 'ok': not errors, 'checks': checks, 'errors': errors}
+
+
 def main():
+    if sys.argv[1:2] in (['preflight'], ['doctor']):
+        try:
+            result = run_preflight(sys.argv[1], sys.argv[2:])
+        except (KeyError, OSError, ValueError) as exc:
+            raise SystemExit(f'figma-follow: {exc}') from None
+        print(json.dumps(result, ensure_ascii=False))
+        raise SystemExit(0 if result['ok'] else 2)
     if sys.argv[1:2] in (['status'],['stop'],['latest']):
         try:
             return manage(sys.argv[1],sys.argv[2:])

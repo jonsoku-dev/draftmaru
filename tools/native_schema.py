@@ -74,6 +74,22 @@ def validate_effects(effects, where, *, allow_hex_color=True, require_shadow_fie
             raise ValueError(f'Invalid effects[{index}] blur effect cannot declare shadow fields at {where}')
 
 
+def literal_effects_for_style(effects):
+    """Project native readback to a literal style without discarding live variable bindings."""
+    if not isinstance(effects, list) or not effects:
+        return None
+    literals = []
+    for effect in effects:
+        if not isinstance(effect, dict) or effect.get('boundVariables', {}) != {}:
+            return None
+        literals.append({key: value for key, value in effect.items() if key != 'boundVariables'})
+    try:
+        validate_effects(literals, 'literal effect style', allow_hex_color=True, require_shadow_fields=False)
+    except ValueError:
+        return None
+    return literals
+
+
 def default_layout_grids(width):
     """Return canonical responsive column + 8px spatial grids for a screen width."""
     if not _finite(width) or width <= 0:

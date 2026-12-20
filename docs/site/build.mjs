@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 import pinReleaseLinks from "./release-links.cjs";
 
+const { stripHeadingIds } = pinReleaseLinks;
+
 const site = fileURLToPath(new URL(".", import.meta.url));
 const library = join(site, "..", "..", "library");
 const bundle = join(library, "docs-site");
@@ -105,33 +107,67 @@ function validate(directory, normalize = false) {
   const sourceFiles = readdirSync(join(site, "docs"), { recursive: true })
     .filter((path) => /\.mdx?$/.test(path));
   if (!sourceFiles.length) throw new Error("No documentation sources found");
+  const headingIdsByLocale = new Map();
+  let defaultSlugs = null;
   for (const locale of locales) {
     const slugs = documentationSlugs(locale, sourceFiles);
+    if (!defaultSlugs) defaultSlugs = slugs;
+    const headingIds = new Map();
+    headingIdsByLocale.set(locale, headingIds);
     for (const page of pages) assertNonemptyFile(join(directory, locale, page));
     for (const slug of slugs) {
-      assertNonemptyFile(join(directory, locale, slug, "index.html"));
+      const htmlPath = join(directory, locale, slug, "index.html");
+      assertNonemptyFile(htmlPath);
+      const html = readFileSync(htmlPath, "utf8");
+      if (html.includes("{#")) {
+        throw new Error(`Raw heading ID syntax leaked into HTML: ${htmlPath}`);
+      }
+      headingIds.set(
+        slug,
+        [...html.matchAll(/<h[2-6][^>]*\bid="([^"]+)"/g)].map((match) => match[1]),
+      );
       const path = join(directory, locale, `${slug}.md`);
       assertNonemptyFile(path);
       const markdown = readFileSync(path, "utf8");
-      const pinned = pinReleaseLinks(markdown);
-      if (pinned !== markdown) {
-        if (!normalize) throw new Error(`Unpinned repository link: ${path}`);
-        writeFileSync(path, pinned);
+      const normalized = stripHeadingIds(pinReleaseLinks(markdown));
+      if (normalized !== markdown) {
+        if (!normalize) throw new Error(`Unnormalized link or heading ID: ${path}`);
+        writeFileSync(path, normalized);
+      }
+      if (normalized.includes("{#")) {
+        throw new Error(`Raw heading ID syntax leaked into markdown: ${path}`);
       }
     }
     for (const textFile of textFiles) {
       const path = join(directory, locale, textFile);
       const text = readFileSync(path, "utf8");
-      const normalized = pinReleaseLinks(text).replaceAll(`${buildOrigin}/`, "/");
+      const normalized = stripHeadingIds(pinReleaseLinks(text)).replaceAll(`${buildOrigin}/`, "/");
       if (!normalized.trim()) {
         throw new Error(`Empty documentation text: ${path}`);
       }
       if (normalize) {
         writeFileSync(path, normalized);
       } else if (normalized !== text) {
-        throw new Error(`Documentation text contains an unnormalized link: ${path}`);
+        throw new Error(`Documentation text contains an unnormalized link or heading ID: ${path}`);
+      }
+      if (normalized.includes("{#")) {
+        throw new Error(`Raw heading ID syntax leaked into text: ${path}`);
       }
       if (textFile === "llms.txt") validateIndex(directory, locale, normalized, slugs);
+    }
+  }
+  const baseHeadingIds = headingIdsByLocale.get(locales[0]);
+  for (const locale of locales.slice(1)) {
+    const localeHeadingIds = headingIdsByLocale.get(locale);
+    for (const slug of defaultSlugs) {
+      const expected = baseHeadingIds.get(slug) || [];
+      const actual = localeHeadingIds.get(slug) || [];
+      if (expected.length !== actual.length || expected.some((id, index) => id !== actual[index])) {
+        throw new Error(
+          `Heading ID parity mismatch for ${slug} (${locales[0] || "ko"} vs ${locale}): ` +
+          `${JSON.stringify(expected)} !== ${JSON.stringify(actual)}`,
+        );
+      }
     }
   }
   for (const name of fonts) {

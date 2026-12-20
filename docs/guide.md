@@ -132,18 +132,31 @@ python3 -B tools/live_token_bridge.py emit --workspace WORKSPACE --tokens AFTER_
 
 # 6. 플러그인 재실행 없이 HTTP 제어 폴링으로 서명된 동적 계획 실행 (`figma_control.py serve` 실행 중)
 python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-read --file-key FILE_KEY --page-id PAGE_ID
+# 변경 노드의 실제 ID를 읽기 계획에 전달합니다.
+python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind delta-read --file-key FILE_KEY --page-id PAGE_ID --payload-json '{"nodeIds":["1:2"]}'
+python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind token-preview --file-key FILE_KEY --page-id PAGE_ID --payload-json '{"nodeId":"1:2"}'
 ```
 
-- **비파괴 캔버스 오버레이**: `figma-bridge/device_overlay.js`는 원본 Design 프레임(`targetFrameId`)을 수정하지 않고 옆에 `[Draftmaru · Device Verify]` 형제 프레임을 생성·토글·정리하며, 선택 노드 검사(`selection-inspect`)와 변수 모드(`read-modes`)·오차 노드로 바로 이동(`jump`)하는 경로를 제공합니다. `figma_control.py serve` 실행 중에는 `/control/poll`을 통해 별도 WebSocket 연결 없이도 `plan-run`과 검수 스튜디오의 이동·오버레이 버튼이 동작합니다.
+- **비파괴 캔버스 오버레이**: `figma-bridge/device_overlay.js`는 원본 Design 프레임(`targetFrameId`)을 수정하지 않고 옆에 `[Draftmaru · Device Verify]` 형제 프레임을 생성·토글·정리하며, 선택 노드 검사(`selection-inspect`)와 변수 모드(`read-modes` 내부 액션, CLI의 `--kind token-preview`)·오차 노드로 바로 이동(`jump`)하는 경로를 제공합니다. `figma_control.py serve` 실행 중에는 `/control/poll`을 통해 별도 WebSocket 연결 없이도 `plan-run`과 검수 스튜디오의 이동·오버레이 버튼이 동작합니다. 위 예시의 노드 ID는 현재 읽기 결과의 실제 ID로 바꿉니다.
 - **실제 런타임 구분**: 루프백 모의 테스트 통과만으로 실제 Figma Desktop 세션·물리 디바이스 인수가 완료되지는 않으며, 최종 릴리스 게이트(`create_signoff`)는 실제 승인된 빌드와 현재 Figma Design 리비전을 함께 검증합니다. [멀티 디바이스 검수 사양](../specs/device-design-verify/spec.md)
 
 ### 시니어 아키텍처 · Anti-Slop 미학 · 기존 파일 리팩토링 · 실환경 검증 (v2.2)
 
 - **Anti-Slop 정량 미학 관문 (`tools/design_quality.py --aesthetic`)**: 기본·아키텍처 관문과 별도로 `weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy` 경고와 구조화된 `remediations`, 조회 전용 `aesthetic_metrics()`를 제공합니다(기본 출력 스키마 및 `--expert` 5종 아키텍처 지표 불변).
 - **시니어 Figma 시스템 2.2**: `1..16`개 변수 모드(`setExplicitVariableModeForCollection` + Starter 1-mode 폴백), 중첩 인스턴스 노출(`exposed_instances` / `isExposedInstance`) 및 `component_properties`(`TEXT` · `BOOLEAN` · `INSTANCE_SWAP`), 로컬 `TextStyle` · `EffectStyle` · `GridStyle` 캐시 재사용 및 승격 리포트(`text_style_promotions` · `effect_style_promotions` · `grid_style_promotions`), `live-change-sync`의 `GridStyle` · 2D `GRID` 간격 · 비파괴 `css_diff_proposals`를 지원합니다.
-- **기존 Figma 파일 자동 리팩토링 (`tools/figma_refactor.py`)**: 기존 페이지의 discovery readback을 진단(`diagnose`)·계획(`plan`)하고 `figma_workspace.py prepare --kind native-edit -- --plan PLAN_JSON`('`refactor`' 변형)와 undo 롤백 가드로 반복 리터럴 변수 승격·반복 블록 컴포넌트 추출·비중첩 프레임 Auto Layout 전환을 적용한 뒤 `verify`로 대조합니다.
-- **실환경 데스크톱 인수 (`tools/figma_live_accept.py`)**: `check-env`·`template`·`run`·`verify-evidence`로 실제 Figma Desktop 세션, `native-started` 저널 단계, 디스크 readback SHA-256을 검증하며 미연결 시 `blocked`/`unverified`만 정직하게 보고합니다.
+- **기존 Figma 파일 자동 리팩토링 (`tools/figma_refactor.py`)**: 기존 페이지의 discovery readback을 `diagnose --readback READBACK.json`·`plan --readback READBACK.json --file-key FILE_KEY --page-id PAGE_ID --out PLAN_JSON`으로 처리합니다. 동적 계획 응답이라면 `result`의 `nodes`를 포함한 실제 읽기 결과를 사용하고 파일·페이지 범위는 원본 응답과 대조합니다. `figma_workspace.py prepare --kind native-edit -- --plan PLAN_JSON`('`refactor`' 변형)과 undo 롤백 가드로 반복 리터럴 변수 승격·반복 블록 컴포넌트 추출·비중첩 프레임 Auto Layout 전환을 적용한 뒤 `verify`로 대조합니다.
+- **실환경 데스크톱 인수 (`tools/figma_live_accept.py`)**: `check-env`·`template`·`run`·`verify-evidence --report REPORT.json --require-all`로 실제 Figma Desktop 세션, v1 작업의 `native-started` 저널 단계 및 서명된 v2 `fast-read` 동적 계획의 `plan_id`·`claim_id`·`result_fingerprint`·디스크 readback(`.control/readbacks/dplan-<plan_id>.json`) SHA-256을 검증하며 미연결 시 `blocked`/`unverified`만 정직하게 보고합니다. `multi-mode-and-styles` 행의 `senior_readback.collection_mode_counts`·`multi_mode_observed`는 Starter 단일 모드(`[1]`, `false`)와 다중 모드(`>1`, `true`)를 구분해 기록합니다.
 - **`PetRoom` 세션 요약·아키텍처 마일스톤**: Figma 패널 트로피 선반 팝업에 현재 세션의 연결·구조 스캔·오토 레이아웃·컴포넌트·반영·무오류 완료 배지를 읽기 전용으로 표시합니다.
+
+### 실환경 QA 회고 반영 운영 규칙 (설치·별칭·세션·증거 가림)
+
+- **등록과 포트 충돌 확인**: Figma 매니페스트 등록 뒤 모달 표시·토스트·실제 등록 경로를 함께 확인합니다. `python3 -B tools/figma_control.py setup-status --workspace WORKSPACE`가 `manifest_path`·`manifest_name`·`port_listener`와 `resolve-port-conflict` 복구 단계를 함께 반환합니다.
+- **동명 후보 구분(`--alias`)**: 여러 후보를 함께 쓸 때는 `figma_workspace.py init --workspace WORKSPACE --id-from <MANIFEST> --alias qa-cand` 또는 `refresh --alias ...`로 개발 메뉴와 `RelayViewer` 별칭(`Draftmaru (<alias>)`)을 부여하고, `python3 -B tools/figma_live_accept.py check-env --workspace WORKSPACE --expect-alias qa-cand --expect-port PORT --expect-generation GEN`으로 의도한 후보를 확인합니다.
+- **범위 지정 패키지 조회와 시작 영수증**: 다른 마켓플레이스 매니페스트가 손상돼도 `plugin_startup.py`가 대상 패키지 범위 조회로 폴백하고 `domain`·`retry_scope`·`lineage_summary`를 구분해 보고합니다(로그인 오류로 오진하지 않음).
+- **v1 재실행 필요 여부와 잔존 세션 구분**: v1 `prepare`·`refresh`는 `reopen_required`·`expected_generation`을 출력하고, v2 `plan-run`(`fast-read`, `delta-read`, `selection-inspect`, `token-preview`, `device-overlay`)은 재실행 없이 동작합니다(`asset-export`는 동적 계획에서 거부되며 정적 `asset_exchange` export read 경로를 사용). 미연결 검사는 `active` 세션과 `lingering` 세션을 구분하고 `check-env --expect-disconnected --wait-disconnected`를 통과한 뒤 실행합니다.
+- **외곽 응답과 실제 읽기 결과 구분**: `plan-run --persist` 파일의 외곽 응답 전체를 다음 도구에 그대로 넘기지 않고 `.readback` 또는 `.result` 객체를 전달합니다(`figma_refactor.py plan --readback ...`, `prototype_journey.py compile`, `figma_live_accept.py verify-evidence --report ...`).
+- **세대 보존 미리보기와 핀 변경 복구**: `figma_workspace.py prepare --preview`로 추가·보존·정리될 세대를 게시 전에 확인하고 QA는 격리 작업공간에서 실행합니다. 검토 영수증 갱신으로 입력 핀이 바뀌면 `StaleTaskInputsError` 안내에 따라 기대 리비전을 확인하고 `--replace-expected`로 재준비합니다.
+- **캔버스 좌표·권한·루프백 뷰어·증거 공유**: 접근성 트리에 없는 캔버스 CTA는 논리 화면 px 단위를 쓰고, 클릭 뒤 결과 화면·선택과 파일 저장 대화상자의 대상 경로·이름을 재확인합니다. 작업공간은 소유자 전용(`0700`), 데몬 소켓은 짧은 `/tmp` `AF_UNIX` 폴백을 사용하며 추적 리포트(`skills/draftmaru/scripts/trace_report.py --serve`)와 검수 스튜디오(`tools/device_review_studio.py serve`)는 루프백 HTTP로 엽니다. 회차 마감과 공유 전 점검은 `tools/figma_live_accept.py seal-round`, `summarize`, `python3 -B tools/publish_guard.py files <PATH>`를 사용하고 이미지·대화 로그는 별도로 가림 처리합니다.
 
 <a id="quickstart-lifecycle"></a>
 

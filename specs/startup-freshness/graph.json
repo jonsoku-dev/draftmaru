@@ -218,6 +218,41 @@
       "title": "Require approves a split Git catalog only when its plugin release pins, approval and installed package agree",
       "status": "unverified",
       "source": "../../tests/test_split_marketplace.py"
+    },
+    {
+      "id": "REQ-STARTUP-QA-HARDENING",
+      "type": "requirement",
+      "status": "observed",
+      "title": "범위 지정 패키지 조회, 계보 요약, 세대 미리보기 및 입력 핀 변경 복구",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-STARTUP-QA-HARDENING",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "범위 조회·계보·세대 미리보기·StaleTaskInputsError 단위 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-STARTUP-HOST-ADAPTER",
+      "type": "code",
+      "status": "verified",
+      "title": "plugin_startup 호스트 어댑터 분리 모듈",
+      "source": "../../tools/startup_host_adapter.py"
+    },
+    {
+      "id": "CODE-WORKSPACE-COMPILER",
+      "type": "code",
+      "status": "verified",
+      "title": "workspace 컴파일러 및 세대 보존 계획 모듈",
+      "source": "../../tools/workspace_compiler.py"
+    },
+    {
+      "id": "TEST-STARTUP-SCOPE",
+      "type": "test",
+      "status": "verified",
+      "title": "마켓플레이스 범위 지정 및 계보 요약 회귀 테스트",
+      "source": "../../tests/test_startup_marketplace_scope.py"
     }
   ],
   "edges": [
@@ -444,6 +479,26 @@
     {
       "from": "AC-UPDATE-03",
       "to": "TEST-UPDATE-07",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-STARTUP-QA-HARDENING",
+      "to": "AC-STARTUP-QA-HARDENING",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-STARTUP-QA-HARDENING",
+      "to": "CODE-STARTUP-HOST-ADAPTER",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-STARTUP-QA-HARDENING",
+      "to": "CODE-WORKSPACE-COMPILER",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-STARTUP-QA-HARDENING",
+      "to": "TEST-STARTUP-SCOPE",
       "type": "checked by"
     }
   ]

@@ -92,6 +92,12 @@
     "liveAcceptanceReport": {
       "id": "draftmaru-live-acceptance-report-v1"
     },
+    "liveAcceptanceSummary": {
+      "id": "draftmaru-live-acceptance-summary-v1"
+    },
+    "liveRoundReceipt": {
+      "id": "draftmaru-live-round-receipt-v1"
+    },
     "liveTokenPreview": {
       "id": "draftmaru-live-token-preview-v2"
     },

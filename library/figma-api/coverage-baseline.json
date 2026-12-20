@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 567,
-    "qualified-static-reference": 84,
-    "unresolved-receiver-name-reference": 731
+    "no-static-reference": 564,
+    "qualified-static-reference": 86,
+    "unresolved-receiver-name-reference": 732
   },
   "declaration_sha256": "46685808f4994664397367ff855ff87619f8177370da572f7d3acfd2553dc95a",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -581,13 +581,13 @@
       "id": "PluginAPI.getLocalPaintStylesAsync#95",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getLocalPaintStyles#96",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getLocalTextStylesAsync#97",
@@ -7985,7 +7985,7 @@
       "id": "PaintStyle.paints#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PaintStyle.boundVariables#2",
@@ -8341,11 +8341,11 @@
     },
     {
       "path": "figma-bridge/device_overlay.js",
-      "sha256": "fa879f35d53b28d087b497b7c6d86d930053b9af7f3bdf308c35e9315dc88a20"
+      "sha256": "d75b97814919f0b3c73d2f9f6b14bf65e6893d2ccd1658c32a0cfe2573c74beb"
     },
     {
       "path": "figma-bridge/direction_review.js",
-      "sha256": "327b8007b64434535639617077d1e77cc44d5d3bcebc99577c0dc4625597c7bc"
+      "sha256": "9b2fe5b8d296ebdcdfdb7c7e59ef1c8990e2518dbe25b59b7bd0c770650283f5"
     },
     {
       "path": "figma-bridge/foundation_palette.js",
@@ -8369,11 +8369,11 @@
     },
     {
       "path": "figma-bridge/native_edit.js",
-      "sha256": "75465635761e1f44aaf123e94a4d2b091fbf9954015e6d5c60c1504920fe553b"
+      "sha256": "d2839c9027366c08ec8293ed0f73f670f833f59a55b67db3e1f9e8752c1825df"
     },
     {
       "path": "figma-bridge/native_fast_read.js",
-      "sha256": "10198eac2529949301df67ed028f352dd26664156e0f58577582cd1abf430ede"
+      "sha256": "43108a1a78b009f737f75873126ef25fb20aa6cb8e1f91b5d079d0d310bda11f"
     },
     {
       "path": "figma-bridge/native_graph_review.js",
@@ -8433,11 +8433,11 @@
     },
     {
       "path": "figma-bridge/semantic_tokens.js",
-      "sha256": "03e07c8deeacc0f66fd1cdf7219634281b84c2b3e12ea3dbda2d6e8542238756"
+      "sha256": "46aa0fb0f765ca97778f226014e0c535f8cc3554374de0114912453c0ec2d3f7"
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "25abb21755a0bf6a752b81d6d59f53bf36c9e5f0f05744d169bce85edf14e5aa"
+      "sha256": "3b5c4881336d2396343d8bdb0339a647228a3e0f37c238c57f64c0cf0bad553a"
     },
     {
       "path": "figma-bridge/workspace_changes.js",
@@ -8453,7 +8453,7 @@
     },
     {
       "path": "figma-bridge/workspace_host.js",
-      "sha256": "4100c2211471e6596448b7da612d55aea0020d2b42cfc093ec2393d8a8136ab9"
+      "sha256": "c869cdeb6bc211112ea8bd43cd2eda28b9f996c2791ca1076c6382d64f8452a5"
     },
     {
       "path": "figma-bridge/workspace_profile.js",

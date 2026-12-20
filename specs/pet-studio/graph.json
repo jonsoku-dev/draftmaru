@@ -3,33 +3,206 @@
   "id": "pet-studio",
   "title": "개인용 도트 펫 제작실",
   "nodes": [
-    {"id":"REQ-PET","type":"requirement","status":"observed","source":"spec.md","title":"개인 펫 오프라인 제작"},
-    {"id":"CODE-PET","type":"code","status":"observed","source":"../../skills/draftmaru-pet/assets/studio.js","title":"포즈와 움직임 검수"},
-    {"id":"CODE-PACK","type":"code","status":"observed","source":"../../library/panel-design/petPack.js","title":"입력 파일 경계"},
-    {"id":"AC-PET","type":"acceptance","status":"observed","source": "spec.md","title":"이름과 파일 왕복"},
-    {"id":"CODE-ROOM","type":"code","status":"observed","source":"../../panel-ui/src/PetRoom.jsx","title":"등록 작업실"},
-    {"id":"CODE-SNAPSHOT","type":"code","status":"observed","source":"../../panel-ui/src/useRelaySnapshot.js","title":"중계 상태와 로그 정규화"},
-    {"id":"CODE-RELAY","type":"code","status":"observed","source":"../../figma-bridge/workspace_host.js","title":"기기 저장 범위와 캔버스 요약"},
-    {"id":"CODE-CONTROL","type":"code","status":"observed","source":"../../figma-bridge/workspace_control.js","title":"Codex 통신 로그 이벤트"},
-    {"id":"CODE-SKIN","type":"code","status":"observed","source":"../../skills/draftmaru-skin/studio.js","title":"배경과 스킨 ZIP"},
-    {"id":"AC-ROOM","type":"acceptance","status":"observed","source": "spec.md","title":"등록 홈과 설정 복원"},
-    {"id":"TEST-ROOM","type":"test","status":"observed","source":"../../tests/test_pet_room.cjs","title":"등록 화면 빌드 검증"},
-    {"id":"TEST-HOST","type":"test","status":"observed","source":"../../tests/test_workspace_host.cjs","title":"호스트 캔버스 요약과 로그 경계"},
-    {"id":"TEST-PET","type":"test","status":"observed","source":"../../tests/test_pet_pack.cjs","title":"동작과 잘못된 입력 검사"}
+    {
+      "id": "REQ-PET",
+      "type": "requirement",
+      "status": "observed",
+      "source": "spec.md",
+      "title": "개인 펫 오프라인 제작"
+    },
+    {
+      "id": "CODE-PET",
+      "type": "code",
+      "status": "observed",
+      "source": "../../skills/draftmaru-pet/assets/studio.js",
+      "title": "포즈와 움직임 검수"
+    },
+    {
+      "id": "CODE-PACK",
+      "type": "code",
+      "status": "observed",
+      "source": "../../library/panel-design/petPack.js",
+      "title": "입력 파일 경계"
+    },
+    {
+      "id": "AC-PET",
+      "type": "acceptance",
+      "status": "observed",
+      "source": "spec.md",
+      "title": "이름과 파일 왕복"
+    },
+    {
+      "id": "CODE-ROOM",
+      "type": "code",
+      "status": "observed",
+      "source": "../../panel-ui/src/PetRoom.jsx",
+      "title": "등록 작업실"
+    },
+    {
+      "id": "CODE-SNAPSHOT",
+      "type": "code",
+      "status": "observed",
+      "source": "../../panel-ui/src/useRelaySnapshot.js",
+      "title": "중계 상태와 로그 정규화"
+    },
+    {
+      "id": "CODE-RELAY",
+      "type": "code",
+      "status": "observed",
+      "source": "../../figma-bridge/workspace_host.js",
+      "title": "기기 저장 범위와 캔버스 요약"
+    },
+    {
+      "id": "CODE-CONTROL",
+      "type": "code",
+      "status": "observed",
+      "source": "../../figma-bridge/workspace_control.js",
+      "title": "Codex 통신 로그 이벤트"
+    },
+    {
+      "id": "CODE-SKIN",
+      "type": "code",
+      "status": "observed",
+      "source": "../../skills/draftmaru-skin/studio.js",
+      "title": "배경과 스킨 ZIP"
+    },
+    {
+      "id": "AC-ROOM",
+      "type": "acceptance",
+      "status": "observed",
+      "source": "spec.md",
+      "title": "등록 홈과 설정 복원"
+    },
+    {
+      "id": "TEST-ROOM",
+      "type": "test",
+      "status": "observed",
+      "source": "../../tests/test_pet_room.cjs",
+      "title": "등록 화면 빌드 검증"
+    },
+    {
+      "id": "TEST-HOST",
+      "type": "test",
+      "status": "observed",
+      "source": "../../tests/test_workspace_host.cjs",
+      "title": "호스트 캔버스 요약과 로그 경계"
+    },
+    {
+      "id": "TEST-PET",
+      "type": "test",
+      "status": "observed",
+      "source": "../../tests/test_pet_pack.cjs",
+      "title": "동작과 잘못된 입력 검사"
+    },
+    {
+      "id": "REQ-PET-QA-SEPARATION",
+      "type": "requirement",
+      "status": "observed",
+      "title": "Desktop 400x300과 320px iframe 검사 분리 및 반응·원복 검증",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-PET-QA-SEPARATION",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "PetRoom 상태·말풍선·원복 계약 테스트 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-PET-ROOM-VIEW",
+      "type": "code",
+      "status": "verified",
+      "title": "PetRoom 패널 뷰",
+      "source": "../../panel-ui/src/PetRoom.jsx"
+    },
+    {
+      "id": "TEST-PET-ROOM-CONTRACT",
+      "type": "test",
+      "status": "verified",
+      "title": "PetRoom 계약 테스트",
+      "source": "../../tests/test_pet_room.cjs"
+    }
   ],
   "edges": [
-    {"from":"REQ-PET","to":"CODE-ROOM","type":"implemented by"},
-    {"from":"REQ-PET","to":"CODE-SNAPSHOT","type":"implemented by"},
-    {"from":"REQ-PET","to":"CODE-RELAY","type":"implemented by"},
-    {"from":"REQ-PET","to":"CODE-CONTROL","type":"implemented by"},
-    {"from":"REQ-PET","to":"CODE-SKIN","type":"implemented by"},
-    {"from":"REQ-PET","to":"AC-ROOM","type":"accepted by"},
-    {"from":"AC-ROOM","to":"TEST-ROOM","type":"verified by"},
-    {"from":"AC-ROOM","to":"TEST-HOST","type":"verified by"},
-    {"from":"AC-ROOM","to":"TEST-PET","type":"verified by"},
-    {"from":"REQ-PET","to":"CODE-PET","type":"implemented by"},
-    {"from":"REQ-PET","to":"CODE-PACK","type":"implemented by"},
-    {"from":"REQ-PET","to":"AC-PET","type":"accepted by"},
-    {"from":"AC-PET","to":"TEST-PET","type":"verified by"}
+    {
+      "from": "REQ-PET",
+      "to": "CODE-ROOM",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-PET",
+      "to": "CODE-SNAPSHOT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-PET",
+      "to": "CODE-RELAY",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-PET",
+      "to": "CODE-CONTROL",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-PET",
+      "to": "CODE-SKIN",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-PET",
+      "to": "AC-ROOM",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-ROOM",
+      "to": "TEST-ROOM",
+      "type": "verified by"
+    },
+    {
+      "from": "AC-ROOM",
+      "to": "TEST-HOST",
+      "type": "verified by"
+    },
+    {
+      "from": "AC-ROOM",
+      "to": "TEST-PET",
+      "type": "verified by"
+    },
+    {
+      "from": "REQ-PET",
+      "to": "CODE-PET",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-PET",
+      "to": "CODE-PACK",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-PET",
+      "to": "AC-PET",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-PET",
+      "to": "TEST-PET",
+      "type": "verified by"
+    },
+    {
+      "from": "REQ-PET-QA-SEPARATION",
+      "to": "AC-PET-QA-SEPARATION",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-PET-QA-SEPARATION",
+      "to": "CODE-PET-ROOM-VIEW",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-PET-QA-SEPARATION",
+      "to": "TEST-PET-ROOM-CONTRACT",
+      "type": "checked by"
+    }
   ]
 }

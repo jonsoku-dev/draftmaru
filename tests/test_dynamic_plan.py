@@ -118,6 +118,58 @@ class DynamicPlanTests(unittest.TestCase):
             self.assertEqual(len(kept), 3)
             self.assertEqual(set(kept), set(ids[-3:]))
 
+    def test_asset_export_removed_and_kind_payload_validation(self):
+        self.assertNotIn('asset-export', dynamic_plan.ALLOWED_KINDS)
+        with self.assertRaisesRegex(ValueError, r'asset_exchange'):
+            dynamic_plan.issue_plan(
+                self.workspace,
+                kind='asset-export',
+                file_key='filekey123',
+                page_id='12:1',
+                payload={'nodeIds': ['12:2']},
+            )
+        # delta-read requires non-empty unique list[str] nodeIds
+        for bad_payload in ({}, {'nodeIds': []}, {'nodeIds': ['12:2', '12:2']}, {'nodeIds': [123]}):
+            with self.assertRaises(ValueError):
+                dynamic_plan.validate_kind_payload('delta-read', bad_payload)
+        dynamic_plan.validate_kind_payload('delta-read', {'nodeIds': ['12:2', '12:3']})
+
+        # token-preview requires nodeId/targetFrameId unless allowActiveSelection=True
+        with self.assertRaises(ValueError):
+            dynamic_plan.validate_kind_payload('token-preview', {})
+        dynamic_plan.validate_kind_payload('token-preview', {'nodeId': '12:2'})
+        dynamic_plan.validate_kind_payload('token-preview', {'targetFrameId': '12:2'})
+        dynamic_plan.validate_kind_payload('token-preview', {'allowActiveSelection': True})
+
+        # device-overlay requires action
+        with self.assertRaises(ValueError):
+            dynamic_plan.validate_kind_payload('device-overlay', {})
+        dynamic_plan.validate_kind_payload('device-overlay', {'action': 'place', 'targetFrameId': '12:2'})
+
+        # fast-read and selection-inspect permit benign extra dict keys
+        dynamic_plan.validate_kind_payload('fast-read', {'mode': 'full', 'extra': 1})
+        dynamic_plan.validate_kind_payload('selection-inspect', {'seq': 0})
+
+        # verify_plan also rejects invalid payload even if properly signed externally
+        env = dynamic_plan.issue_plan(
+            self.workspace,
+            kind='delta-read',
+            file_key='filekey123',
+            page_id='12:1',
+            payload={'nodeIds': ['12:2']},
+        )
+        tampered_payload = {'nodeIds': ['12:2', '12:2']}
+        env2 = dict(env)
+        env2['payload'] = tampered_payload
+        import hashlib
+        pb = dynamic_plan._canonical_json(tampered_payload)
+        env2['payload_sha256'] = hashlib.sha256(pb).hexdigest()
+        token = figma_control.config(self.workspace)['token']
+        unsigned = {k: v for k, v in env2.items() if k != 'signature'}
+        env2['signature'] = dynamic_plan._sign(token, unsigned)
+        with self.assertRaises(ValueError):
+            dynamic_plan.verify_plan(self.workspace, env2)
+
 
 if __name__ == '__main__':
     unittest.main()

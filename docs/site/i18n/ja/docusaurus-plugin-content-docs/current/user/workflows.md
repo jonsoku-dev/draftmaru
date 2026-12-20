@@ -5,7 +5,7 @@ sidebar_position: 3
 description: Figma Design の読み取り、デザイン候補の選択、変更の監視と作業結果の確認方法です。
 ---
 
-## 対象と許可する操作を指定する
+## 対象と許可する操作を指定する {#scope-and-targets}
 
 Design タブで **Draftmaru** を開き、対象のレイヤーを選びます。Codex への依頼にはファイル、ページ、読み取りまたは変更の範囲を含めます。複数の Design ファイルを開いている場合、Codex はタブごとの接続を確認し、該当するファイルを選びます。同じファイル内の作業は順番に処理されます。
 
@@ -18,7 +18,7 @@ Design タブで **Draftmaru** を開き、対象のレイヤーを選びます�
 
 方向性が明確なら 1 案で進めます。比較を依頼すると、Codex は現在の候補を提示し、選択を待ちます。作業中に変更の範囲を広げる場合は、新しい対象を指定してください。Figma ファイルの権限は引き続き適用されます。[アセット交換の詳しい手順](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/asset-exchange.md)
 
-## 現在のページの変更を監視する
+## 現在のページの変更を監視する {#watch-live-changes}
 
 > 開いている Design ページの変更を監視してください。変更されたプロパティの現在値を読み取り、グラフのプレビューを見せてください。今の Codex の会話にも通知してください。ローカルファイルへの反映は別に依頼します。
 
@@ -26,7 +26,7 @@ Design タブで **Draftmaru** を開き、対象のレイヤーを選びます�
 
 接続が切れたりページが変わったりすると、イベントを受信できない区間が生じることがあります。現在値を読み直してプレビューを確認してください。監視を終えるときは Codex に停止を依頼し、状態が `stopped` になることを確認します。[変更監視の仕様](https://github.com/jonsoku-dev/draftmaru/blob/main/specs/live-change-sync/spec.md)
 
-## 作業結果と受領記録を確認する
+## 作業結果と受領記録を確認する {#check-results-and-receipts}
 
 Codex に**作業 ID、最終状態、実際の読み取りファイルの確認結果**を尋ねます。受付直後は実行結果がまだありません。アセットの作業では項目ごとの状態も確認します。デザインの承認と Web との一致は、該当する案と計測結果を見て別途判断します。
 
@@ -36,6 +36,6 @@ Web 画面を Figma に取り込んだ後は、適用時の受領記録 `layout_
 キャンバスへの書き込みが `uncertain` の場合は、再実行する前に現在のページを読み取り、反映された内容を確認します。該当する受領記録と作業 ID を残してください。
 :::
 
-## マルチデバイス実装比較とスタジオ (v2.0)
+## マルチデバイス実装比較とスタジオ (v2.0) {#multi-device-verify}
 
 iOS Simulator、Android Emulator、ループバック WebView CDP の実行結果を Figma Design フレームと直接照合するには、`figma_feature.py route "device farm"` または `"design device diff"` で手順を確認します。承認ハッシュでマトリックス実行を固定したうえで、3階層比較（トークン色差 CIEDE2000・フォント・タッチターゲット／キーボード遮蔽・OS クローム除外 SSIM）、非破壊キャンバスオーバーレイ（`[Draftmaru · Device Verify]`）、リリース署名レシートを生成できます。[マルチデバイス検証ガイド](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/guide.md#device-design-verify) · [仕様とグラフ](https://github.com/jonsoku-dev/draftmaru/blob/main/specs/device-design-verify/spec.md)

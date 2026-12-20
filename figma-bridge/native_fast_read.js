@@ -32,7 +32,7 @@ const COMPONENT_FIELDS = ["variantProperties", "componentPropertyDefinitions"];
 const COMPONENT_SET_FIELDS = ["componentPropertyDefinitions"];
 const PAGE_FIELDS = [
   "visible", "fills", "boundVariables", "annotations", "reactions",
-  "explicitVariableModes", "resolvedVariableModes",
+  "explicitVariableModes", "resolvedVariableModes", "flowStartingPoints",
 ];
 
 const SHAPE_AND_VECTOR_FIELDS = [...BASE_FIELDS, ...CHILD_LAYOUT_FIELDS, ...CORNER_FIELDS];
@@ -490,6 +490,67 @@ async function resolveDependencies(figma, page, state, options = {}) {
   };
 }
 
+async function collectLocalDocumentInventory(figma) {
+  const styles = [];
+  const styleGetters = [
+    ["getLocalPaintStylesAsync", "PAINT"],
+    ["getLocalTextStylesAsync", "TEXT"],
+    ["getLocalEffectStylesAsync", "EFFECT"],
+    ["getLocalGridStylesAsync", "GRID"],
+  ];
+  for (const [fnName, styleType] of styleGetters) {
+    if (typeof figma?.[fnName] !== "function") continue;
+    try {
+      const items = await figma[fnName]();
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        if (item && typeof item.id === "string") {
+          styles.push({id: item.id, type: item.type || styleType, name: item.name || ""});
+        }
+      }
+    } catch (_) {
+      // Optional local inventory API may be unavailable in restricted contexts.
+    }
+  }
+  const collections = [];
+  if (typeof figma?.variables?.getLocalVariableCollectionsAsync === "function") {
+    try {
+      const items = await figma.variables.getLocalVariableCollectionsAsync();
+      if (Array.isArray(items)) {
+        for (const col of items) {
+          if (col && typeof col.id === "string") {
+            collections.push({
+              id: col.id,
+              name: col.name || "",
+              modeCount: Array.isArray(col.modes) ? col.modes.length : 0,
+              variableIds: Array.isArray(col.variableIds) ? [...col.variableIds] : [],
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  const variables = [];
+  if (typeof figma?.variables?.getLocalVariablesAsync === "function") {
+    try {
+      const items = await figma.variables.getLocalVariablesAsync();
+      if (Array.isArray(items)) {
+        for (const v of items) {
+          if (v && typeof v.id === "string") {
+            variables.push({
+              id: v.id,
+              name: v.name || "",
+              resolvedType: v.resolvedType || null,
+              variableCollectionId: v.variableCollectionId || null,
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  return {styles, collections, variables};
+}
+
 async function readFastPage(figma, page, options = {}) {
   if (nativeFastReadSessionSnapshot() !== null) {
     throw new Error("Native fast read must not serve a stored snapshot");
@@ -538,16 +599,20 @@ async function readFastPage(figma, page, options = {}) {
 
   walk(page, page.parent?.id || null, EMPTY_ANCESTORS);
   const deps = await resolveDependencies(figma, page, state, options);
+  const includeInventory = options?.includeLocalInventory !== false;
+  const documentInventory = includeInventory ? await collectLocalDocumentInventory(figma) : undefined;
 
   return {
     schema: FAST_READ_SCHEMA,
     pageId: page.id,
     selectedPageIds: [page.id],
+    flowStartingPoints: Array.isArray(rows[0]?.flowStartingPoints) ? rows[0].flowStartingPoints : [],
     collectionIds: deps.collectionIds,
     collections: deps.collections,
     variables: deps.variables,
     nodes: rows,
     styles: deps.styles,
+    ...(documentInventory !== undefined ? {document_inventory: documentInventory} : {}),
     unavailableFields: state.unavailableFields,
     rasterImages: deps.rasterImages,
     stats: {

@@ -287,6 +287,69 @@
       "title": "프로젝트 CLI의 서명, 소스, 누락과 변경 판정",
       "status": "observed",
       "source": "../../tests/test_traceable_handoff.py"
+    },
+    {
+      "id": "REQ-trace-node-label",
+      "type": "requirement",
+      "title": "유효한 graph의 모든 노드 종류에 정확한 표시 이름을 제공한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-trace-node-label",
+      "type": "acceptance",
+      "title": "허용 종류 전체와 관측 reference 노드의 선택 상세 이름을 대조한다.",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-trace-node-label",
+      "type": "code",
+      "title": "오프라인 추적 뷰어의 관측 reference 노드 한국어 표시.",
+      "status": "observed",
+      "source": "../../skills/draftmaru/scripts/trace_report.py"
+    },
+    {
+      "id": "TEST-trace-node-label",
+      "type": "test",
+      "title": "graph 스키마 허용 노드 종류 전체의 선택 상세 이름 검증.",
+      "status": "observed",
+      "source": "../../tests/test_trace_report.py"
+    },
+    {
+      "id": "SCR-trace-node-detail",
+      "type": "screen",
+      "title": "오프라인 요구사항 추적 선택 상세",
+      "status": "observed",
+      "source": "../../skills/draftmaru/scripts/trace_report.py"
+    },
+    {
+      "id": "REQ-TRACE-QA-LABELS",
+      "type": "requirement",
+      "status": "observed",
+      "title": "추적 리포트 미정 유형 라벨 폴백 및 루프백 HTTP 서빙",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-TRACE-QA-LABELS",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "trace_report 라벨 및 --serve 단위 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-TRACE-REPORT",
+      "type": "code",
+      "status": "verified",
+      "title": "trace_report HTML 리포트 및 루프백 서버",
+      "source": "../../skills/draftmaru/scripts/trace_report.py"
+    },
+    {
+      "id": "TEST-TRACE-REPORT",
+      "type": "test",
+      "status": "verified",
+      "title": "trace_report 라벨·서빙 테스트",
+      "source": "../../tests/test_trace_report.py"
     }
   ],
   "edges": [
@@ -479,6 +542,51 @@
       "from": "AC-dev-handoff",
       "to": "TEST-dev-handoff",
       "type": "verified by"
+    },
+    {
+      "from": "REQ-trace-node-label",
+      "to": "AC-trace-node-label",
+      "type": "has acceptance criterion"
+    },
+    {
+      "from": "REQ-trace-node-label",
+      "to": "CODE-trace-node-label",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-trace-node-label",
+      "to": "TEST-trace-node-label",
+      "type": "verified by"
+    },
+    {
+      "from": "CODE-trace-node-label",
+      "to": "TEST-trace-node-label",
+      "type": "checked-by"
+    },
+    {
+      "from": "REQ-trace-node-label",
+      "to": "SCR-trace-node-detail",
+      "type": "covers"
+    },
+    {
+      "from": "SCR-trace-node-detail",
+      "to": "CODE-trace-node-label",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-TRACE-QA-LABELS",
+      "to": "AC-TRACE-QA-LABELS",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-TRACE-QA-LABELS",
+      "to": "CODE-TRACE-REPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-TRACE-QA-LABELS",
+      "to": "TEST-TRACE-REPORT",
+      "type": "checked by"
     }
   ]
 }

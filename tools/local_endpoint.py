@@ -34,6 +34,10 @@ ORIGIN_PATTERN = re.compile(r'http://' + re.escape(ORIGIN_HOST) + r':([0-9]{1,5}
 READINESS_ROUTE = '/control/readiness'
 WS_CONTROL_ROUTE = '/control/ws'
 DYNAMIC_PLAN_ROUTE = '/control/dynamic-plan'
+RELAY_ROUTE = '/control/relay'
+CHANGES_ROUTE = '/control/changes'
+POLL_ROUTE = '/control/poll'
+NATIVE_STARTED_ROUTE = '/control/native-started'
 DAEMON_SOCKET_NAME = 'daemon.sock'
 _TOKEN = re.compile(r'[a-f0-9]{64}')
 SHA256_RE = _TOKEN
@@ -239,15 +243,39 @@ def post_json(port: int, token: str, route: str, payload, *, limit: int, timeout
 
 def probe_readiness(port: int, token: str, *, timeout_kind: str = 'probe') -> dict | None:
     """Read-only readiness probe; returns the decoded object or ``None`` when unreachable/invalid."""
+    state, value = probe_port_listener(port, token, timeout_kind=timeout_kind)
+    return value if state == 'ok' else None
+
+
+_DEFAULT_PROBE_READINESS = probe_readiness
+
+
+def probe_port_listener(port: int, token: str, *, timeout_kind: str = 'probe') -> tuple[str, dict | None]:
+    """Distinguish no listener vs matching readiness reply vs foreign/unauthorized listener."""
+    if probe_readiness is not _DEFAULT_PROBE_READINESS:
+        mocked = probe_readiness(port, token, timeout_kind=timeout_kind)
+        return ('ok', mocked) if isinstance(mocked, dict) else ('none', None)
     import http.client
     try:
         reply = request(port, token, 'POST', READINESS_ROUTE, b'{}', limit=READINESS_LIMIT, timeout_kind=timeout_kind)
-        if reply.status != 200 or len(reply.body) > READINESS_LIMIT:
-            return None
+    except ConnectionRefusedError:
+        return 'none', None
+    except (OSError, http.client.HTTPException):
+        return 'none', None
+    if reply.status in (401, 403):
+        return 'foreign-or-unauthorized', None
+    if reply.status != 200 or len(reply.body) > READINESS_LIMIT:
+        return 'foreign-or-unauthorized', None
+    try:
         value = json.loads(reply.body)
-    except (OSError, ValueError, UnicodeError, RecursionError, http.client.HTTPException):
-        return None
-    return value if isinstance(value, dict) else None
+    except (ValueError, UnicodeError, RecursionError):
+        return 'foreign-or-unauthorized', None
+    if not isinstance(value, dict):
+        return 'foreign-or-unauthorized', None
+    return 'ok', value
+
+
+DISCONNECT_ROUTE = '/control/disconnect'
 
 
 def probe_workspace(root, *, timeout_kind: str = 'probe') -> dict | None:

@@ -382,6 +382,34 @@ function createRichFixture() {
   assert.ok(delta.variables.some(v => v.id === 'var-color'));
   assert.ok(deltaStats.totalGetters < fastStats.totalGetters);
 
+  // 6. D6 flowStartingPoints & D5 document_inventory collection on readFastPage.
+  fx.page.flowStartingPoints = [{nodeId: fx.cardFrame.id, name: 'Main Flow'}];
+  fx.figma.getLocalPaintStylesAsync = async () => [{id: 'S:p1', type: 'PAINT', name: 'Brand/Primary'}];
+  fx.figma.getLocalTextStylesAsync = async () => [{id: 'S:t1', type: 'TEXT', name: 'Heading/L'}];
+  fx.figma.getLocalEffectStylesAsync = async () => [{id: 'S:e1', type: 'EFFECT', name: 'Elevation/1'}];
+  fx.figma.getLocalGridStylesAsync = async () => [{id: 'S:g1', type: 'GRID', name: 'Grid/12col'}];
+  fx.figma.variables.getLocalVariableCollectionsAsync = async () => [
+    {id: 'col-local', name: 'LocalTokens', modes: [{modeId: 'm1', name: 'Light'}, {modeId: 'm2', name: 'Dark'}], variableIds: ['v-1']},
+  ];
+  fx.figma.variables.getLocalVariablesAsync = async () => [
+    {id: 'v-1', name: 'color/bg', resolvedType: 'COLOR', variableCollectionId: 'col-local'},
+  ];
+  const withInv = await fastModule.readFastPage(fx.figma, fx.page);
+  assert.deepEqual(withInv.flowStartingPoints, [{nodeId: fx.cardFrame.id, name: 'Main Flow'}]);
+  assert.deepEqual(withInv.nodes[0].flowStartingPoints, [{nodeId: fx.cardFrame.id, name: 'Main Flow'}]);
+  assert.deepEqual(withInv.document_inventory, {
+    styles: [
+      {id: 'S:p1', type: 'PAINT', name: 'Brand/Primary'},
+      {id: 'S:t1', type: 'TEXT', name: 'Heading/L'},
+      {id: 'S:e1', type: 'EFFECT', name: 'Elevation/1'},
+      {id: 'S:g1', type: 'GRID', name: 'Grid/12col'},
+    ],
+    collections: [{id: 'col-local', name: 'LocalTokens', modeCount: 2, variableIds: ['v-1']}],
+    variables: [{id: 'v-1', name: 'color/bg', resolvedType: 'COLOR', variableCollectionId: 'col-local'}],
+  });
+  const withoutInv = await fastModule.readFastPage(fx.figma, fx.page, {includeLocalInventory: false});
+  assert.equal(withoutInv.document_inventory, undefined);
+
   console.log(`PASS: native_fast_read verified (legacy getters=${legacyStats.totalGetters}, fastPage=${fastStats.totalGetters}, delta1Node=${deltaStats.totalGetters})`);
 })().catch(error => {
   console.error(error);

@@ -97,10 +97,24 @@ function makeFakeFigma() {
   const foreignNode = makeNode('FRAME', { id: '55:1', name: 'Other Page Frame' });
 
   const scrolled = [];
+  const viewportState = {
+    center: { x: 0, y: 0 },
+    bounds: { x: 0, y: 0, width: 1000, height: 800 },
+    zoom: 1,
+  };
   const figmaApi = {
     viewport: {
+      get center() { return viewportState.center; },
+      get bounds() { return viewportState.bounds; },
+      get zoom() { return viewportState.zoom; },
       scrollAndZoomIntoView(nodes) {
         scrolled.push(...nodes.map((n) => n.id));
+        const n = nodes[0];
+        if (n) {
+          viewportState.center = { x: n.x + n.width / 2, y: n.y + n.height / 2 };
+          viewportState.bounds = { x: n.x - 50, y: n.y - 50, width: n.width + 100, height: n.height + 100 };
+          viewportState.zoom = 1.5;
+        }
       }
     },
     createFrame() {
@@ -158,6 +172,9 @@ async function runTests() {
   assert.equal(placed1.pinsPlaced, 2);
   assert.equal(placed1.removedPrior, 0);
   assert.equal(placed1.bounds.x, 40 + 390 + 64);
+  assert.equal(placed1.source_frame_immutable, true);
+  assert.equal(typeof placed1.targetFrameDigest, 'string');
+  assert.ok(placed1.targetFrameDigest.length > 0);
   assert.equal(page.children.length, 2);
 
   // 3. Re-placing replaces prior overlay idempotently (no clutter).
@@ -167,6 +184,8 @@ async function runTests() {
     issues: [{ code: 'approved-item', verdict: 'approved', bounds: [20, 700, 370, 752] }]
   });
   assert.equal(placed2.removedPrior, 1);
+  assert.equal(placed2.source_frame_immutable, true);
+  assert.equal(placed2.targetFrameDigest, placed1.targetFrameDigest);
   assert.equal(page.children.length, 2);
 
   // 4. Toggle visibility affects ONLY overlay nodes.
@@ -177,6 +196,8 @@ async function runTests() {
   });
   assert.equal(toggled.updated, 1);
   assert.equal(toggled.visible, false);
+  assert.equal(toggled.source_frame_immutable, true);
+  assert.equal(toggled.targetFrameDigest, placed1.targetFrameDigest);
   assert.equal(page.children[1].visible, false);
   assert.equal(targetFrame.visible, true);
 
@@ -186,6 +207,8 @@ async function runTests() {
     targetFrameId: '10:20'
   });
   assert.equal(cleared.removed, 1);
+  assert.equal(cleared.source_frame_immutable, true);
+  assert.equal(cleared.targetFrameDigest, placed1.targetFrameDigest);
   assert.equal(page.children.length, 1);
   assert.equal(
     JSON.stringify({
@@ -203,6 +226,13 @@ async function runTests() {
   // 6. Jump to discrepancy verifies active page ownership and scrolls viewport.
   const jumped = await overlay.dispatchDeviceOverlayPlan(figmaApi, page, { action: 'jump', nodeId: ctaButton.id });
   assert.equal(jumped.nodeId, '10:21');
+  assert.equal(jumped.selectionChanged, true);
+  assert.equal(jumped.viewportChanged, true);
+  assert.deepEqual(jumped.before.selectionIds, []);
+  assert.deepEqual(jumped.after.selectionIds, ['10:21']);
+  assert.equal(jumped.before.viewport.zoom, 1);
+  assert.equal(jumped.after.viewport.zoom, 1.5);
+  assert.deepEqual(jumped.targetBounds, { x: 20, y: 700, width: 350, height: 52 });
   assert.deepEqual(scrolled, ['10:21']);
   assert.equal(page.selection[0].id, '10:21');
 

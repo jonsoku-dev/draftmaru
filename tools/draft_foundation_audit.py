@@ -44,12 +44,29 @@ def _equal(kind, left, right):
     return False
 
 
+def _line_height_px(node):
+    lh = node.get('lineHeight')
+    fs = node.get('fontSize') if _number(node.get('fontSize')) and node['fontSize'] > 0 else None
+    if _number(lh) and lh > 0:
+        return float(lh)
+    if isinstance(lh, dict):
+        unit, val = lh.get('unit'), lh.get('value')
+        if unit == 'PIXELS' and _number(val) and val > 0:
+            return float(val)
+        if unit == 'PERCENT' and _number(val) and val > 0 and fs is not None:
+            return fs * float(val) / 100.0
+    return fs * 1.2 if fs is not None else None
+
+
 def audit_draft_foundations(readback, candidate, *, production_packet=None):
     """Recompute actual visible use counts; never trust receipt counters or names alone."""
     failures, observations, uncovered, auxiliary = [], [], [], []
+    warnings, reflow_risks, unsupported_api_literals = [], [], []
     report = {'passed': False, 'ok': False, 'scope': 'exploratory-only', 'production_admitted': False,
               'evidence': 'supplied-native-readback-not-origin-authentication', 'failures': failures,
-              'errors': [], 'roles': observations, 'unobserved_roles': uncovered, 'uses': [],
+              'errors': [], 'warnings': warnings, 'reflow_risks': reflow_risks,
+              'unsupported_api_literals': unsupported_api_literals,
+              'roles': observations, 'unobserved_roles': uncovered, 'uses': [],
               'auxiliary_uses': auxiliary, 'role_projections': [], 'palette': {}, 'counts': {}, 'limits': [
                   'Only supplied visible native nodes and their native variable/style records are checked.',
                   'Every declared semantic role and intended native use is required; auxiliary uses do not satisfy them.',
@@ -305,9 +322,30 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                     if paint.get('type') == 'SOLID' and paint.get('visible', True) and paint.get('opacity', 1) > 0:
                         fields.append((field, i, paint.get('boundVariables', {}).get('color'), paint.get('color')))
             for field in NUMERIC_FIELDS:
+                if field == 'itemSpacing' and node.get('layoutMode') not in ('HORIZONTAL', 'VERTICAL'):
+                    continue
                 if field in ('gridRowGap', 'gridColumnGap') and node.get('layoutMode') != 'GRID':
                     continue
                 if field == 'counterAxisSpacing' and node.get('layoutWrap') != 'WRAP':
+                    continue
+                if node.get('type') == 'TEXT' and field in ('minWidth', 'maxWidth', 'minHeight', 'maxHeight'):
+                    if _number(node.get(field)) and node[field] > 0 and not _alias(node.get('boundVariables', {}).get(field)):
+                        node_label = key(node) or node['id']
+                        reason = f'Figma Plugin API rejects setBoundVariable for TEXT {field}'
+                        limitation = (
+                            f'{reason}; observed literal {node_label}.{field}={node[field]} '
+                            'preserved without variable binding.'
+                        )
+                        if limitation not in report['limits']:
+                            report['limits'].append(limitation)
+                        unsupported_api_literals.append({
+                            'node_id': node['id'],
+                            'node_key': key(node),
+                            'node_type': node['type'],
+                            'field': field,
+                            'value': node[field],
+                            'reason': reason,
+                        })
                     continue
                 if 'Radius' in field or field == 'cornerRadius':
                     if node.get('type') == 'COMPONENT_SET' and not any(paint.get('visible', True) and paint.get('opacity', 1) > 0 for paint in node.get('fills', []) + node.get('strokes', [])):
@@ -708,6 +746,48 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
             if node.get('parentId') == page_id and node.get('type') == 'FRAME' and (node.get('layoutGrids') or node.get('gridStyleId'))
         )
         grid_containers_count = sum(1 for node in page_nodes if node.get('layoutMode') == 'GRID')
+        # Flag visible screen TEXT nodes (textAutoResize=HEIGHT) tightly stacked above siblings in layoutMode=NONE parents.
+        for node in page_nodes:
+            if node.get('type') != 'TEXT' or node.get('textAutoResize') != 'HEIGHT':
+                continue
+            parent = nodes.get(node.get('parentId'))
+            if not parent or parent.get('layoutMode') != 'NONE':
+                continue
+            line_height = _line_height_px(node)
+            a = node.get('absoluteBoundingBox')
+            if (line_height is None or not isinstance(a, dict)
+                    or any(not _number(a.get(k)) for k in ('x', 'y', 'width', 'height'))
+                    or a['width'] <= 0 or a['height'] <= 0):
+                continue
+            for sibling in children.get(parent['id'], []):
+                if sibling.get('id') == node['id'] or not visible(sibling):
+                    continue
+                b = sibling.get('absoluteBoundingBox')
+                if (not isinstance(b, dict)
+                        or any(not _number(b.get(k)) for k in ('x', 'y', 'width', 'height'))
+                        or b['width'] <= 0 or b['height'] <= 0):
+                    continue
+                if not (a['x'] < b['x'] + b['width'] and b['x'] < a['x'] + a['width']):
+                    continue
+                gap = b['y'] - (a['y'] + a['height'])
+                if b['y'] >= a['y'] and gap < line_height and (gap >= 0 or b['y'] >= a['y'] + a['height'] * 0.5):
+                    overlap_px = round(line_height - gap, 1)
+                    reflow_risks.append({
+                        'code': 'text-reflow-overlap-risk',
+                        'node_id': node['id'],
+                        'node_key': key(node),
+                        'sibling_id': sibling['id'],
+                        'sibling_key': key(sibling),
+                        'parent_id': parent['id'],
+                        'gap_px': round(gap, 1),
+                        'line_height_px': round(line_height, 1),
+                        'simulated_overlap_px': overlap_px,
+                    })
+                    warnings.append(
+                        f"text-reflow-overlap-risk: TEXT {node['id']} (textAutoResize=HEIGHT) sits {round(gap, 1)}px "
+                        f"(< lineHeight {round(line_height, 1)}px) above {sibling['id']} in layoutMode=NONE parent {parent['id']}; "
+                        f"+1 line reflow risks {overlap_px}px overlap."
+                    )
         report['expert_architecture'] = {
             'semantic_binding_ratio': round(len(covered_bindings) / required_bindings, 3) if required_bindings else (1.0 if uses else 0.0),
             'scoped_variable_ratio': round(scoped_count / total_vars, 3) if total_vars else 0.0,

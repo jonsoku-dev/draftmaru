@@ -208,6 +208,34 @@
       "status": "unverified",
       "source": "../../tests/test_specification_rendering.py",
       "detail": "Test execution and scope are recorded in ../verification.md; this registration alone is not execution or native proof."
+    },
+    {
+      "id": "REQ-SPEC-QA-STAGING",
+      "type": "requirement",
+      "status": "observed",
+      "title": "웹 디자인 단계별 preflight, 검증 모듈 분리 및 전역 자원 감사",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-SPEC-QA-STAGING",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "명세 렌더링 및 web_design 검증 단위 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-WEB-VALIDATION",
+      "type": "code",
+      "status": "verified",
+      "title": "web_design 검증 분리 모듈",
+      "source": "../../tools/web_design_validation.py"
+    },
+    {
+      "id": "TEST-WEB-VALIDATION",
+      "type": "test",
+      "status": "verified",
+      "title": "web_design 검증 단위 테스트",
+      "source": "../../tests/test_web_design.py"
     }
   ],
   "edges": [
@@ -529,6 +557,21 @@
     {
       "from": "AC-SPEC-07",
       "to": "TEST-SPEC-04",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-SPEC-QA-STAGING",
+      "to": "AC-SPEC-QA-STAGING",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-SPEC-QA-STAGING",
+      "to": "CODE-WEB-VALIDATION",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-SPEC-QA-STAGING",
+      "to": "TEST-WEB-VALIDATION",
       "type": "checked by"
     }
   ]

@@ -190,6 +190,109 @@ class ReadableRenderingTests(unittest.TestCase):
         self.assertNotEqual(specs[1]['trace']['requirements'][0]['title'], 'mutated')
         self.assertNotEqual(graph['nodes'][2]['title'], 'mutated')
 
+    def test_single_canonical_web_graph_accepts_readable_specification_fields(self):
+        import web_design
+        import graph as canonical_graph_mod
+        canonical = {
+            'version': 1,
+            'id': 'web-readable-demo',
+            'title': 'Readable Web Demo',
+            'specification_locale': 'ko',
+            'annotation_authority': {'owner': 'product-spec'},
+            'nodes': [
+                {
+                    'id': 'WEB-home',
+                    'type': 'screen',
+                    'title': '홈 화면',
+                    'status': 'observed',
+                    'source': 'docs/home.md',
+                    'summary': '첫 방문자가 핵심 액션을 빠르게 찾는 홈 화면.',
+                    'purpose': '서비스 가치를 설명하고 시작 행동으로 안내한다.',
+                    'journey': '랜딩 진입 -> 기능 확인 -> 시작하기 클릭',
+                    'first_action': '시작하기 버튼 클릭',
+                    'behavior': '주요 콘텐츠와 CTA를 고정 레이아웃으로 표시한다.',
+                    'precondition': '공개 페이지 접근 가능 상태',
+                    'result': '가입 또는 탐색 화면으로 이동한다.',
+                    'failure_limits': '네트워크 오프라인 시 정적 문구만 표시한다.',
+                    'platform_scope': 'web-desktop',
+                    'annotation': {
+                        'purpose': '서비스 가치를 설명하고 시작 행동으로 안내한다.',
+                        'journey': '랜딩 진입 -> 기능 확인 -> 시작하기 클릭',
+                        'summary': '첫 방문자가 핵심 액션을 빠르게 찾는 홈 화면.',
+                    },
+                    'annotation_authority': 'canonical-graph',
+                    'layout': {'width': 1440, 'height': 900, 'background': '#ffffff'},
+                    'elements': [{
+                        'id': 'title',
+                        'kind': 'text',
+                        'box': {'x': 24, 'y': 24, 'width': 200, 'height': 32},
+                        'text': {'characters': 'Hello', 'fontFamily': 'Inter', 'fontWeight': 400, 'fontSize': 20},
+                    }],
+                },
+                {'id': 'REQ-1', 'type': 'requirement', 'title': '홈 요구사항', 'status': 'observed', 'source': 'docs/home.md'},
+                {'id': 'ACC-1', 'type': 'acceptance', 'title': '홈 인수 기준', 'status': 'verified', 'source': 'docs/home.md'},
+                {'id': 'CODE-1', 'type': 'code', 'title': '홈 코드', 'status': 'verified', 'source': 'src/home.jsx'},
+                {'id': 'TEST-1', 'type': 'test', 'title': '홈 테스트', 'status': 'verified', 'source': 'tests/home.test.js'},
+            ],
+            'edges': [
+                {'from': 'REQ-1', 'to': 'WEB-home', 'type': 'appears on'},
+                {'from': 'REQ-1', 'to': 'ACC-1', 'type': 'accepted by'},
+                {'from': 'WEB-home', 'to': 'CODE-1', 'type': 'implemented by'},
+                {'from': 'ACC-1', 'to': 'TEST-1', 'type': 'checked by'},
+                {'from': 'CODE-1', 'to': 'TEST-1', 'type': 'checked by'},
+            ],
+        }
+        screens = web_design.validate_graph(canonical)
+        self.assertEqual(len(screens), 1)
+        errors, _ = canonical_graph_mod.validate_graph(canonical, strict_local=True)
+        self.assertEqual(errors, [])
+        specs = specification_contract.derive_specifications(canonical)
+        self.assertEqual(specs[0]['locale'], 'ko')
+        self.assertEqual(specs[0]['trace']['source_authority']['graph_annotation_authority'], {'owner': 'product-spec'})
+
+    def test_web_design_preflight_stages_and_separate_acceptance_statuses(self):
+        import web_design
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            graph_path = root / 'graph.json'
+            receipt_path = root / 'receipt.json'
+            spec_path = root / 'spec.md'
+            graph_path.write_text(json.dumps({
+                'version': 1,
+                'id': 'web-preflight-demo',
+                'title': 'Preflight Demo',
+                'component_library_section': True,
+                'nodes': [{
+                    'id': 'WEB-1', 'type': 'screen', 'title': 'Screen 1', 'status': 'observed',
+                    'layout': {'width': 390, 'height': 844, 'background': '#ffffff'},
+                    'elements': [],
+                }],
+                'edges': [],
+            }), encoding='utf-8')
+            receipt_path.write_text(json.dumps({
+                'schema': 'draftmaru-web-design-receipt-v1',
+                'section_node_id': '99:1',
+                'screens': [{'screen_id': 'WEB-1', 'frame_id': '1:2'}],
+            }), encoding='utf-8')
+            spec_path.write_text('# Screen Spec\n', encoding='utf-8')
+            proc = subprocess.run([
+                sys.executable, '-B', str(Path(__file__).resolve().parents[1] / 'tools' / 'web_design.py'),
+                'preflight', '--stage', 'all',
+                '--graph', str(graph_path),
+                '--receipt', str(receipt_path),
+                '--screen-spec', str(spec_path),
+            ], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            report = json.loads(proc.stdout)
+            self.assertEqual(report['stage'], 'all')
+            self.assertEqual(report['section_node_status'], 'present')
+            self.assertEqual(report['prototype_reactions_wired'], 'not-requested')
+            self.assertEqual(report['prototype_playback_status'], 'unverified')
+            self.assertEqual(report['native_screen_spec_status'], 'ready')
+            # Separate check: missing graph fails preflight for graph stage
+            res_bad = web_design.preflight(stage='graph', graph_path=root / 'missing.json')
+            self.assertFalse(res_bad['ok'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -79,10 +79,87 @@ function _findOverlayNodes(page, targetFrameId) {
   return out;
 }
 
+function _frameDigest(frame) {
+  if (!frame || typeof frame !== 'object') {
+    return null;
+  }
+  var children = Array.isArray(frame.children) ? frame.children.map(function (c) {
+    return {
+      id: c && c.id,
+      name: c && c.name,
+      x: c && c.x,
+      y: c && c.y,
+      width: c && c.width,
+      height: c && c.height,
+      visible: c && c.visible
+    };
+  }) : [];
+  var raw = JSON.stringify({
+    id: frame.id,
+    name: frame.name,
+    x: frame.x,
+    y: frame.y,
+    width: frame.width,
+    height: frame.height,
+    visible: frame.visible,
+    fills: frame.fills || null,
+    strokes: frame.strokes || null,
+    children: children
+  });
+  var h = 2166136261;
+  for (var i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return ('00000000' + h.toString(16)).slice(-8);
+}
+
+function _viewportSnapshot(figmaApi, page) {
+  var sel = Array.isArray(page && page.selection) ? page.selection.map(function (n) { return n && n.id; }).filter(Boolean) : [];
+  var vp = figmaApi && figmaApi.viewport ? figmaApi.viewport : null;
+  var center = vp && vp.center && typeof vp.center === 'object' ? { x: vp.center.x, y: vp.center.y } : null;
+  var bounds = vp && vp.bounds && typeof vp.bounds === 'object' ? { x: vp.bounds.x, y: vp.bounds.y, width: vp.bounds.width, height: vp.bounds.height } : null;
+  var zoom = vp && typeof vp.zoom === 'number' && Number.isFinite(vp.zoom) ? vp.zoom : null;
+  return { selectionIds: sel, viewport: { center: center, bounds: bounds, zoom: zoom } };
+}
+
+function _targetBounds(node) {
+  if (!node || typeof node !== 'object') {
+    return null;
+  }
+  var ab = node.absoluteBoundingBox;
+  if (ab && typeof ab === 'object' && typeof ab.width === 'number' && typeof ab.height === 'number') {
+    return { x: ab.x, y: ab.y, width: ab.width, height: ab.height };
+  }
+  return {
+    x: typeof node.x === 'number' ? node.x : 0,
+    y: typeof node.y === 'number' ? node.y : 0,
+    width: typeof node.width === 'number' ? node.width : 0,
+    height: typeof node.height === 'number' ? node.height : 0
+  };
+}
+
+function _findTargetOnPage(page, targetFrameId) {
+  if (!page || !targetFrameId || !Array.isArray(page.children)) {
+    return null;
+  }
+  for (var i = 0; i < page.children.length; i++) {
+    if (page.children[i] && page.children[i].id === targetFrameId) {
+      return page.children[i];
+    }
+  }
+  return null;
+}
+
 async function clearDeviceOverlay(figmaApi, page, targetFrameId) {
   if (!page) {
-    return { schema: SCHEMA_DEVICE_OVERLAY, action: 'clear', removed: 0 };
+    return { schema: SCHEMA_DEVICE_OVERLAY, action: 'clear', removed: 0, targetFrameDigest: null, source_frame_immutable: true };
   }
+  var targetFrame = targetFrameId ? _findTargetOnPage(page, targetFrameId) : null;
+  if (!targetFrame && targetFrameId && figmaApi && typeof figmaApi.getNodeByIdAsync === 'function') {
+    targetFrame = await figmaApi.getNodeByIdAsync(targetFrameId);
+  }
+  var beforeDigest = _frameDigest(targetFrame);
   var matches = _findOverlayNodes(page, targetFrameId);
   var removed = 0;
   for (var i = 0; i < matches.length; i++) {
@@ -91,21 +168,34 @@ async function clearDeviceOverlay(figmaApi, page, targetFrameId) {
       removed++;
     }
   }
-  return { schema: SCHEMA_DEVICE_OVERLAY, action: 'clear', targetFrameId: targetFrameId || null, removed: removed };
+  var afterDigest = _frameDigest(targetFrame);
+  return {
+    schema: SCHEMA_DEVICE_OVERLAY,
+    action: 'clear',
+    targetFrameId: targetFrameId || null,
+    removed: removed,
+    targetFrameDigest: afterDigest,
+    source_frame_immutable: beforeDigest === afterDigest
+  };
 }
 
 function toggleDeviceOverlay(figmaApi, page, targetFrameId, visible) {
+  var targetFrame = targetFrameId ? _findTargetOnPage(page, targetFrameId) : null;
+  var beforeDigest = _frameDigest(targetFrame);
   var matches = _findOverlayNodes(page, targetFrameId);
   var nextVisible = Boolean(visible);
   for (var i = 0; i < matches.length; i++) {
     matches[i].visible = nextVisible;
   }
+  var afterDigest = _frameDigest(targetFrame);
   return {
     schema: SCHEMA_DEVICE_OVERLAY,
     action: 'toggle',
     targetFrameId: targetFrameId || null,
     visible: nextVisible,
-    updated: matches.length
+    updated: matches.length,
+    targetFrameDigest: afterDigest,
+    source_frame_immutable: beforeDigest === afterDigest
   };
 }
 
@@ -123,6 +213,7 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
   }
 
   // Always replace only Draftmaru owned overlay siblings; targetFrame is never modified.
+  var beforeDigest = _frameDigest(targetFrame);
   var prior = _findOverlayNodes(page, targetFrameId);
   var removed = 0;
   for (var i = 0; i < prior.length; i++) {
@@ -211,6 +302,7 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
   }
 
   page.appendChild(container);
+  var afterDigest = _frameDigest(targetFrame);
   return {
     schema: SCHEMA_DEVICE_OVERLAY,
     action: 'place',
@@ -218,7 +310,9 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
     targetFrameId: targetFrameId,
     removedPrior: removed,
     pinsPlaced: count,
-    bounds: { x: container.x, y: container.y, width: container.width, height: container.height }
+    bounds: { x: container.x, y: container.y, width: container.width, height: container.height },
+    targetFrameDigest: afterDigest,
+    source_frame_immutable: beforeDigest === afterDigest
   };
 }
 
@@ -230,15 +324,25 @@ async function jumpToDiscrepancy(figmaApi, page, nodeId) {
   if (!node || !_pageOwnsNode(page, node)) {
     throw new Error('Target node is missing or outside active Design page: ' + String(nodeId));
   }
+  var before = _viewportSnapshot(figmaApi, page);
+  var targetBounds = _targetBounds(node);
   page.selection = [node];
   if (figmaApi.viewport && typeof figmaApi.viewport.scrollAndZoomIntoView === 'function') {
     figmaApi.viewport.scrollAndZoomIntoView([node]);
   }
+  var after = _viewportSnapshot(figmaApi, page);
+  var selectionChanged = JSON.stringify(before.selectionIds) !== JSON.stringify(after.selectionIds);
+  var viewportChanged = JSON.stringify(before.viewport) !== JSON.stringify(after.viewport);
   return {
     schema: SCHEMA_DEVICE_OVERLAY,
     action: 'jump',
     nodeId: node.id,
-    name: node.name || ''
+    name: node.name || '',
+    before: before,
+    after: after,
+    targetBounds: targetBounds,
+    selectionChanged: selectionChanged,
+    viewportChanged: viewportChanged
   };
 }
 

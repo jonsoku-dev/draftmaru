@@ -1,4 +1,5 @@
 const pinReleaseLinks = require('./release-links.cjs');
+const {stripHeadingIds} = pinReleaseLinks;
 const {readFile} = require('node:fs/promises');
 const path = require('node:path');
 
@@ -10,7 +11,7 @@ module.exports = function localSearch({siteDir}) {
       const docs = loadedVersions.flatMap((version) => version.docs);
       const entries = await Promise.all(docs.map(async (doc) => {
         const source = path.join(siteDir, doc.source.replace(/^@site\//, ''));
-        const markdown = pinReleaseLinks(await readFile(source, 'utf8'));
+        const markdown = stripHeadingIds(pinReleaseLinks(await readFile(source, 'utf8')));
         return {
           title: doc.title,
           description: doc.description || '',

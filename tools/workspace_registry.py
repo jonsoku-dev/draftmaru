@@ -112,6 +112,7 @@ def inspect_workspace_dir(ws_path: Path) -> dict[str, Any]:
         'valid': True,
         'plugin_id': plugin_id,
         'control_port': port,
+        **({'alias': identity['alias']} if isinstance(identity.get('alias'), str) and identity['alias'] else {}),
     }
 
 
@@ -121,6 +122,7 @@ def register_workspace(
     plugin_id: str | None = None,
     control_port: int | None = None,
     set_default: bool = False,
+    alias: str | None = None,
 ) -> bool:
     """Explicitly remember a workspace, selecting it as default only on request."""
     try:
@@ -139,12 +141,15 @@ def register_workspace(
         with private_io.locked_update(path):
             reg = _read_registry(path)
             target = str(ws_path)
+            effective_alias = alias if alias is not None else info.get('alias')
             existing = next((row for row in reg['workspaces'] if row['path'] == target), None)
             change_default = set_default and reg.get('default_workspace') != target
-            if existing and existing['plugin_id'] == pid and existing.get('control_port') == port and not change_default:
+            if (existing and existing['plugin_id'] == pid and existing.get('control_port') == port
+                    and existing.get('alias') == effective_alias and not change_default):
                 return True
             now = _now_iso()
             entry = {**(existing or {}), 'path': target, 'plugin_id': pid, 'control_port': port,
+                     **({'alias': effective_alias} if effective_alias else {}),
                      'registered_at': (existing or {}).get('registered_at') or now, 'updated_at': now}
             rows = [entry, *(row for row in reg['workspaces'] if row['path'] != target)]
             if set_default:
@@ -195,6 +200,7 @@ def discover_workspaces() -> list[dict[str, Any]]:
             'path': info['path'],
             'plugin_id': info['plugin_id'],
             'control_port': info['control_port'],
+            **({'alias': info['alias']} if info.get('alias') else {}),
             'is_default': is_default,
             'registered_at': row.get('registered_at'),
             'updated_at': row.get('updated_at'),

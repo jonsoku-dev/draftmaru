@@ -748,10 +748,11 @@ function workspaceRelayDiagnostics() {
   const pluginId = typeof figma !== 'undefined' && typeof figma?.pluginId === 'string' && figma.pluginId ? figma.pluginId.slice(0, 64) : null;
   const generation = typeof WORKSPACE_RUNTIME !== 'undefined' && typeof WORKSPACE_RUNTIME?.generation === 'string' && WORKSPACE_RUNTIME.generation
     ? WORKSPACE_RUNTIME.generation.slice(0, 8) : null;
+  const alias = typeof WORKSPACE_ALIAS === 'string' && WORKSPACE_ALIAS ? WORKSPACE_ALIAS.slice(0, 32) : null;
   const reason = typeof workspaceRelayDiagReason === 'string' && workspaceRelayDiagReason ? workspaceRelayDiagReason : null;
   const runtimeStatus = typeof workspaceRelayRuntimeStatus === 'string' && workspaceRelayRuntimeStatus ? workspaceRelayRuntimeStatus : null;
   const code = typeof workspaceRelayDiagnosticCode === 'string' ? workspaceRelayDiagnosticCode : null;
-  return {reason, port, pluginId, generation, runtimeStatus, ...(code ? {code} : {})};
+  return {reason, port, pluginId, generation, ...(alias ? {alias} : {}), runtimeStatus, ...(code ? {code} : {})};
 }
 function workspaceRelaySolidHex(paints) {
   try {

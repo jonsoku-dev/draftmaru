@@ -27,3 +27,8 @@ Figma Design 원본과 멀티 디바이스(iOS Simulator, Android Emulator, WebV
 ## 근거 경계
 
 이 디렉터리의 단위·모의 통합 테스트는 로컬 루프백 서버, 모의 UI 트리, 합성 PNG 프레임에 대한 계약과 성능 지표를 검증합니다. 실제 Figma Desktop 세션과 물리/로컬 시뮬레이터·에뮬레이터 환경에서의 시각·동작 인수는 사용자가 직접 승인·실행해 확보한 리비전 및 사인오프 영수증으로 별도 확인합니다. [정본 그래프](graph.json)
+
+## 실환경 QA 회고 반영 계약 (사전 점검 · 관측 분리 · 루프백 스튜디오 · 이미지 모듈 분리)
+
+- `REQ-V2-QA-HARDENING` — `prototype_journey.py preflight` 및 `device_farm.py` `execution_state`, `capture_state`와 `dom_observation_state` 분리, `jump` 전후 선택·뷰포트·배율 델타 보고, 동적 `asset-export` 거부 및 정적 네이티브 export 경로 안내, `device_review_studio.py serve` 루프백 종료 안정화(`SIGTERM`) 및 이미지 코덱 모듈 분리를 제공한다.
+- `AC-V2-QA-HARDENING` — 단위 회귀 테스트(`test_device_review_studio`, `test_design_device_diff`, `test_prototype_journey`, `test_device_farm`)가 모두 통과한다.

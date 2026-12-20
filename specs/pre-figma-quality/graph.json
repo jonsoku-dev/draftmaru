@@ -160,6 +160,34 @@
       "status": "unverified",
       "source": "../../tests/test_explicit_mode_packets.py",
       "detail": "Synthetic source review, canonical specifications, portable packet preparation and stale graph rejection; no actual Figma or visual-quality proof."
+    },
+    {
+      "id": "REQ-QUALITY-REFLOW",
+      "type": "requirement",
+      "status": "observed",
+      "title": "긴 문구 +1줄 재배치 겹침 위험 사전 검사",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-QUALITY-REFLOW",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "text-reflow-overlap-risk 검출 단위 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-QUALITY-EXPERT",
+      "type": "code",
+      "status": "verified",
+      "title": "expert 아키텍처·재배치·미학 검사 모듈",
+      "source": "../../tools/design_quality_expert.py"
+    },
+    {
+      "id": "TEST-QUALITY-EXPERT",
+      "type": "test",
+      "status": "verified",
+      "title": "expert 아키텍처 및 재배치 회귀 테스트",
+      "source": "../../tests/test_expert_figma_architecture.py"
     }
   ],
   "edges": [
@@ -356,6 +384,21 @@
     {
       "from": "CODE-QUALITY-03",
       "to": "TEST-QUALITY-03",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-QUALITY-REFLOW",
+      "to": "AC-QUALITY-REFLOW",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-QUALITY-REFLOW",
+      "to": "CODE-QUALITY-EXPERT",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-QUALITY-REFLOW",
+      "to": "TEST-QUALITY-EXPERT",
       "type": "checked by"
     }
   ]

@@ -100,7 +100,9 @@ export default function RelayViewer({ locale, t, send, model }) {
               {state.lastResult === 'ok' && <p>{t('relay.result.ok')}</p>}
               {connectionDetail && <p>{connectionDetail}</p>}
               {resultDiagnostic && <details><summary>{t('relay.detail.technical')}</summary><p>{resultDiagnostic}</p></details>}
-              {hasDiagMeta && <p>{t('relay.diag.meta', { pluginId: text(diag.pluginId) || t('relay.unknown'), port: text(diag.port) || t('relay.unknown'), generation: text(diag.generation) || t('relay.unknown') })}</p>}
+              {hasDiagMeta && <p>{text(diag.alias)
+                ? t('relay.diag.metaAlias', { alias: text(diag.alias), pluginId: text(diag.pluginId) || t('relay.unknown'), port: text(diag.port) || t('relay.unknown'), generation: text(diag.generation) || t('relay.unknown') })
+                : t('relay.diag.meta', { pluginId: text(diag.pluginId) || t('relay.unknown'), port: text(diag.port) || t('relay.unknown'), generation: text(diag.generation) || t('relay.unknown') })}</p>}
               {!selected.length && !state.profile && !Number.isFinite(observedAt) && state.lastResult !== 'ok' &&
                 !connectionDetail && !resultDiagnostic && !hasDiagMeta && <p>{t('relay.noDetails')}</p>}
             </div>

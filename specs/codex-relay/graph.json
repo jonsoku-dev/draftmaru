@@ -435,6 +435,55 @@
       "title": "Cleared result line reserves no notice inset",
       "source": "../../tests/relay_empty_result_oracle.mjs",
       "status": "unverified"
+    },
+    {
+      "id": "REQ-RELAY-QA-HARDENING",
+      "type": "requirement",
+      "status": "observed",
+      "title": "후보 별칭, 포트 충돌 진단, 잔존 세션 분리 및 제어 모듈 평탄 분해",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-RELAY-QA-HARDENING",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "별칭·포트 충돌·잔존 세션·모듈 분리 단위 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-CONTROL-SESSIONS",
+      "type": "code",
+      "status": "verified",
+      "title": "네이티브 세션·릴레이·disconnect 모듈",
+      "source": "../../tools/control_sessions.py"
+    },
+    {
+      "id": "CODE-CONTROL-QUEUE",
+      "type": "code",
+      "status": "verified",
+      "title": "제어 큐·준비성·슬롯 복구 모듈",
+      "source": "../../tools/control_queue.py"
+    },
+    {
+      "id": "CODE-CONTROL-OPERATIONS",
+      "type": "code",
+      "status": "verified",
+      "title": "동적 계획·폴링·결과·이력 모듈",
+      "source": "../../tools/control_operations.py"
+    },
+    {
+      "id": "CODE-CONTROL-SETUP-CLI",
+      "type": "code",
+      "status": "verified",
+      "title": "setup-status·first-read·CLI 모듈",
+      "source": "../../tools/control_setup_cli.py"
+    },
+    {
+      "id": "TEST-CONTROL-HARDENING",
+      "type": "test",
+      "status": "verified",
+      "title": "제어 평면 단위 회귀 테스트",
+      "source": "../../tests/test_figma_control.py"
     }
   ],
   "edges": [
@@ -917,6 +966,36 @@
       "from": "AC-RELAY-RESULT-OUTCOME",
       "type": "checked by",
       "to": "TEST-RELAY-EMPTY-RESULT-ORACLE"
+    },
+    {
+      "from": "REQ-RELAY-QA-HARDENING",
+      "to": "AC-RELAY-QA-HARDENING",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-RELAY-QA-HARDENING",
+      "to": "CODE-CONTROL-SESSIONS",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-RELAY-QA-HARDENING",
+      "to": "CODE-CONTROL-QUEUE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-RELAY-QA-HARDENING",
+      "to": "CODE-CONTROL-OPERATIONS",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-RELAY-QA-HARDENING",
+      "to": "CODE-CONTROL-SETUP-CLI",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-RELAY-QA-HARDENING",
+      "to": "TEST-CONTROL-HARDENING",
+      "type": "checked by"
     }
   ]
 }

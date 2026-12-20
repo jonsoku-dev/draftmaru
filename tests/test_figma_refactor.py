@@ -40,6 +40,31 @@ def _sample_readback():
 
 
 class FigmaRefactorTests(unittest.TestCase):
+    def test_native_shadow_readback_metadata_does_not_block_refactor_plan(self):
+        rb = _sample_readback()
+        shadow = {
+            'type': 'DROP_SHADOW', 'visible': True, 'radius': 4,
+            'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.25},
+            'offset': {'x': 0, 'y': 4}, 'spread': 0,
+            'blendMode': 'NORMAL', 'showShadowBehindNode': False,
+        }
+        cards = [n for n in rb['nodes'] if n.get('name') == 'Card']
+        for n in cards:
+            n['effects'] = [{**shadow, 'boundVariables': {}}]
+        plan = figma_refactor.plan(rb, 'file123', '0:1')
+        promotions = plan['refactor']['effect_style_promotions']
+        self.assertEqual(len(promotions), 1)
+        self.assertEqual(promotions[0]['effects'], [shadow])
+        self.assertEqual(promotions[0]['node_ids'], [n['id'] for n in cards])
+        self.assertEqual(cards[0]['effects'][0]['boundVariables'], {})
+        self.assertIn('refactor', native_edit.validate_plan(plan))
+
+        for n in cards:
+            n['effects'][0]['boundVariables'] = {'color': {'type': 'VARIABLE_ALIAS', 'id': 'V:1'}}
+        bound_plan = figma_refactor.plan(rb, 'file123', '0:1')
+        self.assertEqual(bound_plan['refactor']['effect_style_promotions'], [])
+        self.assertTrue(bound_plan['refactor']['variable_promotions'])
+
     def test_diagnose_plan_prepare_and_verify_roundtrip(self):
         rb = _sample_readback()
         diag = figma_refactor.diagnose(rb, min_repeat=3)
@@ -177,6 +202,152 @@ class FigmaRefactorTests(unittest.TestCase):
             post_path.write_text(json.dumps(post), encoding='utf-8')
             app_path.write_text(json.dumps({'refactor': {}}), encoding='utf-8')
             code = figma_refactor.main(['verify', '--plan', str(plan_path), '--readback', str(post_path), '--apply-result', str(app_path)])
+            self.assertEqual(code, 0)
+
+    def test_rejects_outer_control_envelope_in_diagnose_plan_and_verify(self):
+        rb = _sample_readback()
+        pdoc = figma_refactor.plan(rb, 'file123', '0:1')
+        envelope = {'plan_id': 'a' * 32, 'state': 'ok', 'result': rb}
+        with self.assertRaisesRegex(ValueError, r'\.readback|\.result'):
+            figma_refactor.diagnose(envelope)
+        with self.assertRaisesRegex(ValueError, r'\.readback|\.result'):
+            figma_refactor.plan(envelope, 'file123', '0:1')
+        with self.assertRaisesRegex(ValueError, r'\.readback|\.result'):
+            figma_refactor.verify(pdoc, envelope)
+        op_env = {'operation_id': 'b' * 32, 'result': rb}
+        with self.assertRaisesRegex(ValueError, r'\.readback|\.result'):
+            figma_refactor.diagnose(op_env)
+
+    def test_effect_style_verify_checks_shared_id_definition_and_multi_effect_order(self):
+        s1 = {
+            'type': 'DROP_SHADOW', 'visible': True, 'radius': 4,
+            'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.25},
+            'offset': {'x': 0, 'y': 2}, 'spread': 0,
+            'blendMode': 'NORMAL', 'showShadowBehindNode': False,
+        }
+        s2 = {
+            'type': 'DROP_SHADOW', 'visible': True, 'radius': 12,
+            'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.12},
+            'offset': {'x': 0, 'y': 8}, 'spread': -2,
+            'blendMode': 'NORMAL', 'showShadowBehindNode': False,
+        }
+        rb = {
+            'schema': 'draftmaru-graph-native-discovery-v1',
+            'fileKey': 'file123',
+            'pageId': '0:1',
+            'nodes': [
+                {'id': '0:1', 'type': 'PAGE'},
+                {'id': '1:1', 'parentId': '0:1', 'type': 'RECTANGLE', 'effects': [s1, s2]},
+                {'id': '1:2', 'parentId': '0:1', 'type': 'RECTANGLE', 'effects': [s1, s2]},
+                {'id': '1:3', 'parentId': '0:1', 'type': 'RECTANGLE', 'effects': [s1, s2]},
+            ],
+            'variables': [],
+            'styles': [],
+        }
+        pdoc = figma_refactor.plan(rb, 'file123', '0:1')
+        ep = pdoc['refactor']['effect_style_promotions'][0]
+        sname = ep['style_name']
+
+        # Split effectStyleId across promoted nodes must fail
+        split_post = json.loads(json.dumps(rb))
+        split_post['nodes'][1]['effectStyleId'] = 'S:e1'
+        split_post['nodes'][2]['effectStyleId'] = 'S:e2'
+        split_post['nodes'][3]['effectStyleId'] = 'S:e1'
+        split_post['styles'] = [
+            {'id': 'S:e1', 'name': sname, 'type': 'EFFECT', 'effects': [s1, s2]},
+            {'id': 'S:e2', 'name': sname, 'type': 'EFFECT', 'effects': [s1, s2]},
+        ]
+        res_split = figma_refactor.verify(pdoc, split_post)
+        self.assertFalse(res_split['passed'])
+        self.assertTrue(any('effect-style' in e for e in res_split['errors']))
+
+        # Missing style definition when styles list is present must fail
+        miss_post = json.loads(json.dumps(rb))
+        for i in (1, 2, 3):
+            miss_post['nodes'][i]['effectStyleId'] = 'S:e1'
+        miss_post['styles'] = []
+        res_miss = figma_refactor.verify(pdoc, miss_post)
+        self.assertFalse(res_miss['passed'])
+
+        # Reversed multi-effect order must fail
+        rev_post = json.loads(json.dumps(rb))
+        for i in (1, 2, 3):
+            rev_post['nodes'][i]['effectStyleId'] = 'S:e1'
+            rev_post['nodes'][i]['effects'] = [s2, s1]
+        rev_post['styles'] = [{'id': 'S:e1', 'name': sname, 'type': 'EFFECT', 'effects': [s2, s1]}]
+        res_rev = figma_refactor.verify(pdoc, rev_post)
+        self.assertFalse(res_rev['passed'])
+
+        # Matching shared ID + apply_result + exact order passes and includes undo_guidance
+        good_post = json.loads(json.dumps(rb))
+        for i in (1, 2, 3):
+            good_post['nodes'][i]['effectStyleId'] = 'S:e1'
+        good_post['styles'] = [{'id': 'S:e1', 'name': sname, 'type': 'EFFECT', 'effects': [s1, s2]}]
+        apply_res = {'refactor': {'effect_styles': [{'style_name': sname, 'style_id': 'S:e1'}]}}
+        res_good = figma_refactor.verify(pdoc, good_post, apply_result=apply_res)
+        self.assertTrue(res_good['passed'], res_good['errors'])
+        self.assertIn('undo_guidance', res_good)
+        for key in ('target', 'user_undo_instruction', 'next_readback_command', 'next_verify_command'):
+            self.assertIn(key, res_good['undo_guidance'])
+
+        # Mismatched apply_result style_id must fail
+        bad_apply = {'refactor': {'effect_styles': [{'style_name': sname, 'style_id': 'S:other'}]}}
+        res_bad_apply = figma_refactor.verify(pdoc, good_post, apply_result=bad_apply)
+        self.assertFalse(res_bad_apply['passed'])
+
+    def test_verify_restore_reports_three_buckets_and_cli(self):
+        s1 = {
+            'type': 'DROP_SHADOW', 'visible': True, 'radius': 4,
+            'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.25},
+            'offset': {'x': 0, 'y': 2}, 'spread': 0,
+            'blendMode': 'NORMAL', 'showShadowBehindNode': False,
+        }
+        s2 = {
+            'type': 'DROP_SHADOW', 'visible': True, 'radius': 10,
+            'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.1},
+            'offset': {'x': 0, 'y': 6}, 'spread': 0,
+            'blendMode': 'NORMAL', 'showShadowBehindNode': False,
+        }
+        baseline = {
+            'schema': 'draftmaru-native-fast-read-v2',
+            'fileKey': 'file123',
+            'pageId': '0:1',
+            'nodes': [
+                {'id': '0:1', 'type': 'PAGE'},
+                {'id': '1:1', 'parentId': '0:1', 'type': 'RECTANGLE', 'x': 0, 'y': 0, 'width': 100, 'height': 40, 'effects': [s1, s2], 'effectStyleId': '', 'boundVariables': {}},
+            ],
+            'document_inventory': {'styles': [], 'collections': [], 'variables': []},
+        }
+        apply_res = {'refactor': {'effect_styles': [{'style_name': 'Refactored/Effect/DROP_SHADOW_1', 'style_id': 'S:orphan'}]}}
+
+        # Orphaned file-global resource detected
+        orphan_rb = json.loads(json.dumps(baseline))
+        orphan_rb['document_inventory'] = {
+            'styles': [{'id': 'S:orphan', 'type': 'EFFECT', 'name': 'Refactored/Effect/DROP_SHADOW_1'}],
+            'collections': [],
+            'variables': [],
+        }
+        res_orphan = figma_refactor.verify_restore(baseline, orphan_rb, apply_result=apply_res)
+        self.assertFalse(res_orphan['passed'])
+        self.assertEqual(res_orphan['file_global_resources']['status'], 'retained_orphan')
+        self.assertEqual(res_orphan['node_properties']['status'], 'restored')
+        self.assertEqual(res_orphan['references']['status'], 'restored')
+
+        # Missing inventory -> inventory_unobserved
+        no_inv_rb = json.loads(json.dumps(baseline))
+        no_inv_rb.pop('document_inventory')
+        res_unobs = figma_refactor.verify_restore(baseline, no_inv_rb, apply_result=apply_res)
+        self.assertEqual(res_unobs['file_global_resources']['status'], 'inventory_unobserved')
+
+        # Clean restore -> all 3 buckets clean
+        with tempfile.TemporaryDirectory() as td:
+            bpath = Path(td) / 'baseline.json'
+            rpath = Path(td) / 'readback.json'
+            apath = Path(td) / 'apply.json'
+            bpath.write_text(json.dumps(baseline), encoding='utf-8')
+            rpath.write_text(json.dumps(baseline), encoding='utf-8')
+            apath.write_text(json.dumps(apply_res), encoding='utf-8')
+            code = figma_refactor.main(['verify-restore', '--baseline', str(bpath), '--readback', str(rpath), '--apply-result', str(apath)])
             self.assertEqual(code, 0)
 
 

@@ -735,8 +735,26 @@ class WebViewCdpDriver(BaseDeviceDriver):
             return self._cdp_call('Runtime.evaluate', {'expression': 'document.readyState', 'returnByValue': True})
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
 
+    _DOM_SNAPSHOT_EXPR = (
+        "(function(){"
+        "if(typeof window.__draftmaruDomSnapshot==='function'){return window.__draftmaruDomSnapshot();}"
+        "var els=document.querySelectorAll('a,button,input,select,textarea,[role],[data-testid],h1,h2,h3,p,span,label,div');"
+        "var out=[];var limit=Math.min(els.length,500);"
+        "for(var i=0;i<limit;i++){"
+        "var el=els[i];var r=el.getBoundingClientRect();"
+        "if(!r||r.width<=0||r.height<=0)continue;"
+        "var cs=window.getComputedStyle(el);"
+        "if(cs.display==='none'||cs.visibility==='hidden'||Number(cs.opacity)===0)continue;"
+        "var txt=el.children.length===0?(el.textContent||'').trim().slice(0,160):'';"
+        "out.push({tag:el.tagName.toLowerCase(),id:el.id||'',testId:el.getAttribute('data-testid')||'',"
+        "ariaLabel:el.getAttribute('aria-label')||'',text:txt,visible:true,"
+        "rect:[Math.round(r.left),Math.round(r.top),Math.round(r.right),Math.round(r.bottom)],"
+        "computedStyle:{color:cs.color,backgroundColor:cs.backgroundColor,fontSize:cs.fontSize}});"
+        "}return out;})()"
+    )
+
     def observe(self) -> dict:
-        dom_res = self._cdp_call('Runtime.evaluate', {'expression': 'window.__draftmaruDomSnapshot()', 'returnByValue': True})
+        dom_res = self._cdp_call('Runtime.evaluate', {'expression': self._DOM_SNAPSHOT_EXPR, 'returnByValue': True})
         raw_val = ((dom_res.get('result') or {}).get('value')) if isinstance(dom_res, dict) else None
         shot_res = self._cdp_call('Page.captureScreenshot', {'format': 'png'})
         png = base64.b64decode(shot_res['data'].encode('ascii'))
@@ -827,6 +845,8 @@ def _execute_single_run(
                 'driver_mode': getattr(driver, 'driver_mode', 'unknown'),
                 'action_meta': action_meta,
                 'tree_status': evaluated['tree_status'],
+                'capture_status': 'observed' if png_bytes else 'missing',
+                'structure_status': 'observed' if evaluated['tree_status'] == 'observed' else 'unobserved',
                 'node_count': evaluated['node_count'],
                 'screen': evaluated['screen'],
                 'failures': evaluated['failures'],
@@ -877,6 +897,8 @@ async def run_matrix(
             'schema': schema_ids.ID['deviceFarmReport'],
             'status': 'approval-required',
             'execution': 'blocked',
+            'execution_state': 'blocked-approval-required',
+            'exit_code': 0,
             'approval_sha256': expected,
             'run_count': plan['run_count'],
             'planned_runs': [row['run_id'] for row in plan['runs']],
@@ -903,11 +925,14 @@ async def run_matrix(
     results = await asyncio.gather(*(_run_guarded(entry) for entry in plan['runs']))
     total_ms = round((time.monotonic() - started) * 1000.0, 2)
     failed_runs = sum(1 for row in results if row['status'] != 'passed')
+    passed = failed_runs == 0
     return {
         'schema': schema_ids.ID['deviceFarmReport'],
         'name': plan['name'],
-        'status': 'passed' if failed_runs == 0 else 'failed',
+        'status': 'passed' if passed else 'failed',
         'execution': 'completed',
+        'execution_state': 'executed-passed' if passed else 'executed-failed',
+        'exit_code': 0 if passed else 1,
         'approval_sha256': expected,
         'figma_frame': plan.get('figma_frame'),
         'concurrency': concurrency,
@@ -952,6 +977,7 @@ def main(argv=None) -> int:
     run_cmd.add_argument('--manifest', type=Path, required=True)
     run_cmd.add_argument('--approve', dest='approval_sha256')
     run_cmd.add_argument('--max-parallel', type=int)
+    run_cmd.add_argument('--require-executed', action='store_true')
     run_cmd.add_argument('--out', type=Path)
 
     args = parser.parse_args(argv)
@@ -966,10 +992,17 @@ def main(argv=None) -> int:
             approval_sha256=args.approval_sha256,
             max_parallel=args.max_parallel,
         )
+        if args.require_executed and report.get('status') == 'approval-required':
+            report['exit_code'] = 2
         if args.out is not None:
             private_io.atomic_write_json(args.out, report)
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 0 if report.get('status') in ('passed', 'approval-required') else 1
+        print(
+            f"device-farm: execution_state={report.get('execution_state')} "
+            f"exit_code={report.get('exit_code')} runs={report.get('run_count')}",
+            file=sys.stderr,
+        )
+        return int(report.get('exit_code', 0 if report.get('status') in ('passed', 'approval-required') else 1))
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         print(f'device-farm: {exc}', file=sys.stderr)
         return 2
