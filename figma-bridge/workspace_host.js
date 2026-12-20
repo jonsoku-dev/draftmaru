@@ -29,7 +29,7 @@ let workspaceRelayLastResult = null;
 let workspaceRelayRequestId = null;
 const WORKSPACE_RELAY_LOG_MAX = 24;
 const WORKSPACE_RELAY_LOG_PHASES = new Set(['connect', 'start', 'done', 'partial', 'error', 'retry']);
-const WORKSPACE_RELAY_LOG_CATEGORIES = new Set(['inspect', 'fast-read', 'edit', 'import', 'sync', 'overlay', 'navigate', 'profile', 'relay']);
+const WORKSPACE_RELAY_LOG_CATEGORIES = new Set(['inspect', 'fast-read', 'edit', 'refactor', 'tokens', 'review', 'import', 'sync', 'overlay', 'navigate', 'profile', 'relay']);
 let workspaceRelayLogs = [];
 let workspaceRelayLogSeq = 0;
 let workspaceRelayStats = {completed: 0, reads: 0, edits: 0, errors: 0};
@@ -758,6 +758,10 @@ function workspaceRelaySolidHex(paints) {
     if (!Array.isArray(paints)) return null;
     for (const paint of paints) {
       if (!paint || paint.type !== 'SOLID' || paint.visible === false || !paint.color) continue;
+      if (typeof nativeRgbToHex === 'function') {
+        const direct = nativeRgbToHex(paint.color);
+        if (direct) return direct;
+      }
       const hex = value => Math.max(0, Math.min(255, Math.round(Number(value) * 255))).toString(16).padStart(2, '0').toUpperCase();
       if (['r', 'g', 'b'].every(channel => Number.isFinite(paint.color[channel]))) {
         return '#' + hex(paint.color.r) + hex(paint.color.g) + hex(paint.color.b);
@@ -810,6 +814,12 @@ function workspaceRelayCanvas(page, rawSelection) {
       } catch (_) {}
       let fill = null, stroke = null, opacity = null, layoutMode = null, childCount = null;
       let fontFamily = null, fontStyle = null, fontSize = null, cornerRadius = null;
+      let layoutWrap = null, itemSpacing = null, counterAxisSpacing = null;
+      let gridColumnCount = null, gridRowCount = null, gridColumnGap = null, gridRowGap = null, strokeWeight = null;
+      let layoutSizingHorizontal = null, layoutSizingVertical = null;
+      let layoutGridCount = 0, hasGridStyle = false;
+      let effectCount = 0, hasEffectStyle = false, hasTextStyle = false, hasFillStyle = false, hasStrokeStyle = false;
+      let boundVariableCount = 0, explicitModeCount = 0, componentPropertyCount = 0, variantProperties = null;
       try {fill = workspaceRelaySolidHex(node.fills);} catch (_) {}
       try {stroke = workspaceRelaySolidHex(node.strokes);} catch (_) {}
       try {
@@ -839,7 +849,102 @@ function workspaceRelayCanvas(page, rawSelection) {
         const rawCornerRadius = node.cornerRadius;
         if (Number.isFinite(rawCornerRadius) && rawCornerRadius >= 0) cornerRadius = Math.round(rawCornerRadius * 10) / 10;
       } catch (_) {}
-      focus = {id, name, type, width, height, x, y, fill, stroke, opacity, layoutMode, childCount, fontFamily, fontStyle, fontSize, cornerRadius};
+      try {
+        if (node.layoutWrap === 'WRAP' || node.layoutWrap === 'NO_WRAP') layoutWrap = node.layoutWrap;
+        if (Number.isFinite(node.itemSpacing) && node.itemSpacing >= 0) itemSpacing = Math.round(node.itemSpacing * 10) / 10;
+        if (Number.isFinite(node.counterAxisSpacing) && node.counterAxisSpacing >= 0) counterAxisSpacing = Math.round(node.counterAxisSpacing * 10) / 10;
+        if (layoutMode === 'GRID') {
+          if (Number.isInteger(node.gridColumnCount) && node.gridColumnCount >= 0) gridColumnCount = node.gridColumnCount;
+          if (Number.isInteger(node.gridRowCount) && node.gridRowCount >= 0) gridRowCount = node.gridRowCount;
+          if (Number.isFinite(node.gridColumnGap) && node.gridColumnGap >= 0) gridColumnGap = Math.round(node.gridColumnGap * 10) / 10;
+          if (Number.isFinite(node.gridRowGap) && node.gridRowGap >= 0) gridRowGap = Math.round(node.gridRowGap * 10) / 10;
+        }
+        if (Number.isFinite(node.strokeWeight) && node.strokeWeight >= 0) strokeWeight = Math.round(node.strokeWeight * 10) / 10;
+        if (node.layoutSizingHorizontal === 'FIXED' || node.layoutSizingHorizontal === 'HUG' || node.layoutSizingHorizontal === 'FILL') layoutSizingHorizontal = node.layoutSizingHorizontal;
+        if (node.layoutSizingVertical === 'FIXED' || node.layoutSizingVertical === 'HUG' || node.layoutSizingVertical === 'FILL') layoutSizingVertical = node.layoutSizingVertical;
+      } catch (_) {}
+      try {
+        if (Array.isArray(node.layoutGrids)) layoutGridCount = node.layoutGrids.length;
+        hasGridStyle = Boolean(typeof node.gridStyleId === 'string' && node.gridStyleId);
+      } catch (_) {}
+      try {
+        if (Array.isArray(node.effects)) effectCount = node.effects.length;
+        hasEffectStyle = Boolean(typeof node.effectStyleId === 'string' && node.effectStyleId);
+        hasTextStyle = Boolean(typeof node.textStyleId === 'string' && node.textStyleId);
+        hasFillStyle = Boolean(typeof node.fillStyleId === 'string' && node.fillStyleId);
+        hasStrokeStyle = Boolean(typeof node.strokeStyleId === 'string' && node.strokeStyleId);
+      } catch (_) {}
+      try {
+        const bv = node.boundVariables && typeof node.boundVariables === 'object' ? node.boundVariables : null;
+        let nodeVars = 0;
+        if (bv) {
+          for (const bk of Object.keys(bv)) {
+            if (bk !== 'fills' && bk !== 'strokes' && bv[bk]) nodeVars += 1;
+          }
+        }
+        let nestedVars = 0;
+        for (const paints of [node.fills, node.strokes]) {
+          if (!Array.isArray(paints)) continue;
+          for (const paint of paints) {
+            if (paint && paint.boundVariables && paint.boundVariables.color) nestedVars += 1;
+          }
+        }
+        for (const arrField of [node.effects, node.layoutGrids]) {
+          if (!Array.isArray(arrField)) continue;
+          for (const item of arrField) {
+            if (item && item.boundVariables && typeof item.boundVariables === 'object') {
+              nestedVars += Object.keys(item.boundVariables).length;
+            }
+          }
+        }
+        if (bv && nestedVars === 0 && ((Array.isArray(bv.fills) && bv.fills.length) || (Array.isArray(bv.strokes) && bv.strokes.length))) {
+          nestedVars += (Array.isArray(bv.fills) ? bv.fills.length : 0) + (Array.isArray(bv.strokes) ? bv.strokes.length : 0);
+        }
+        boundVariableCount = nodeVars + nestedVars;
+      } catch (_) {}
+      try {
+        if (node.explicitVariableModes && typeof node.explicitVariableModes === 'object') {
+          explicitModeCount = Object.keys(node.explicitVariableModes).length;
+        }
+      } catch (_) {}
+      try {
+        const props = (type === 'COMPONENT' || type === 'COMPONENT_SET' || type === 'INSTANCE') ? (node.componentProperties || node.componentPropertyDefinitions) : null;
+        if (props && typeof props === 'object') {
+          const keys = Object.keys(props);
+          componentPropertyCount = keys.length;
+          if (componentPropertyCount > 0) {
+            const vp = {};
+            let vCount = 0;
+            for (const pk of keys) {
+              if (vCount >= 6) break;
+              const entry = props[pk];
+              if (!entry || typeof entry !== 'object' || entry.type !== 'VARIANT') continue;
+              const cleanKey = workspaceScrubSecrets(String(pk).split('#')[0]).trim().slice(0, 40);
+              const rawVal = typeof entry.value === 'string' ? entry.value : (typeof entry.defaultValue === 'string' ? entry.defaultValue : '');
+              const cleanVal = workspaceScrubSecrets(rawVal).trim().slice(0, 40);
+              if (cleanKey && cleanVal) {
+                vp[cleanKey] = cleanVal;
+                vCount++;
+              }
+            }
+            if (vCount > 0) variantProperties = vp;
+          }
+        }
+      } catch (_) {}
+      focus = {
+        id, name, type, width, height, x, y, fill, stroke,
+        ...(strokeWeight !== null ? { strokeWeight } : {}),
+        opacity, layoutMode, childCount,
+        fontFamily, fontStyle, fontSize, cornerRadius,
+        layoutWrap, itemSpacing, counterAxisSpacing,
+        ...(gridColumnCount !== null ? { gridColumnCount } : {}),
+        ...(gridRowCount !== null ? { gridRowCount } : {}),
+        ...(gridColumnGap !== null ? { gridColumnGap } : {}),
+        ...(gridRowGap !== null ? { gridRowGap } : {}),
+        layoutSizingHorizontal, layoutSizingVertical,
+        layoutGridCount, hasGridStyle, effectCount, hasEffectStyle, hasTextStyle, hasFillStyle, hasStrokeStyle,
+        boundVariableCount, explicitModeCount, componentPropertyCount, variantProperties,
+      };
       break;
     } catch (_) {}
   }
@@ -860,8 +965,8 @@ function workspaceRelayPushLog(raw) {
   if (phase === 'retry' && previous?.phase === 'retry' && previous.code === code) return;
   if (phase === 'done' && category !== 'relay') {
     workspaceRelayStats.completed += 1;
-    if (['inspect', 'fast-read', 'navigate'].includes(category)) workspaceRelayStats.reads += 1;
-    else if (['edit', 'import', 'sync', 'overlay'].includes(category)) workspaceRelayStats.edits += 1;
+    if (['inspect', 'fast-read', 'navigate', 'review'].includes(category) || (category === 'overlay' && raw.readOnly === true)) workspaceRelayStats.reads += 1;
+    else if (['edit', 'refactor', 'tokens', 'import', 'sync', 'overlay'].includes(category)) workspaceRelayStats.edits += 1;
   } else if (phase === 'partial') {
     workspaceRelayStats.completed += 1;
     workspaceRelayStats.edits += 1;

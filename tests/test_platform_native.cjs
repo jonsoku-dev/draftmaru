@@ -5,13 +5,15 @@ const fs = require('node:fs');
 const {execFileSync} = require('node:child_process');
 const {join} = require('node:path');
 
+const { loadBridgeContext } = require('./helpers/load_bridge.cjs');
 const root = join(__dirname, '..');
-const read = name => fs.readFileSync(join(root, 'figma-bridge', name + '.js'), 'utf8');
 const scope = {schema:'plan',file_key:'demo',page_id:'1:1'};
 const run = (figma, plan, operation='apply') => {
-  const context = vm.createContext({NATIVE_EDIT_PLAN_SCHEMA:'plan',NATIVE_EDIT_SHA256:'frozen',
-    requireFullNativeRead:x=>x,readNativeSemantics:async()=>({nodes:[], collections:[], variables:[]})});
-  vm.runInContext(['graph_token_sync','design_adoption','platform_design','native_edit'].map(read).join('\n'), context);
+  const context = loadBridgeContext(
+    ['graph_token_sync','design_adoption','platform_design','native_edit'],
+    {NATIVE_EDIT_PLAN_SCHEMA:'plan',NATIVE_EDIT_SHA256:'frozen',
+      requireFullNativeRead:x=>x,readNativeSemantics:async()=>({nodes:[], collections:[], variables:[]})},
+  );
   return context.runNativeEdit(figma,{...scope,...plan},operation);
 };
 function data() {

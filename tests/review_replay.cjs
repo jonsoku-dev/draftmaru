@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const plan=JSON.parse(fs.readFileSync(0,'utf8'));
 const runtime=vm.createContext({});
-vm.runInContext(fs.readFileSync(require.resolve('../figma-bridge/web_design.js'),'utf8'),runtime);
+const {combinedBridgeSource}=require('./helpers/load_bridge.cjs');
+vm.runInContext(combinedBridgeSource(['web_design.js']),runtime);
 const design=plan.web_design;
 let serial=0;
 function frame() {

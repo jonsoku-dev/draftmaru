@@ -12,9 +12,11 @@ import sys
 
 from plugin_panel import panel_messages
 from specification_contract import spec_label_prelude
+import color_values
 import local_endpoint
 import runtime_limits
 import schema_ids
+import secret_patterns
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 2_000_000
@@ -24,22 +26,13 @@ PX_PER_REM = 16
 FAMILY_CONTRACT = json.loads((ROOT / 'library/component-families.json').read_bytes())
 CANONICAL_COMPONENT_FAMILIES = FAMILY_CONTRACT['families']
 
-_SECRET_TEXT_PATTERNS = (
-    re.compile(r'\bfigd_[A-Za-z0-9_-]{12,}\b'),
-    re.compile(r'\bgh[pousr]_[A-Za-z0-9]{16,}\b'),
-    re.compile(r'\bsk-[A-Za-z0-9_-]{16,}\b'),
-    re.compile(r'\bAKIA[0-9A-Z]{16}\b'),
-    re.compile(r'\bBearer\s+[A-Za-z0-9._-]{16,}'),
-    re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'),
-    re.compile(r'(?:^|[\s"\'])/Users/[^/\s]+'),
-    re.compile(r'(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|client[_-]?secret)\s*[:=]\s*\S+'),
-)
+_SECRET_TEXT_PATTERNS = secret_patterns.SECRET_TEXT_PATTERNS
 
 
 _MAX_TEXT_LENGTH = runtime_limits.LIMITS['componentFields']['maxTextLength']
 _CTRL_CHAR_RE = re.compile(r'[\x00-\x08\x0b-\x1f]')
 _DIMENSION_RE = re.compile(r'(?:0|[0-9]+(?:\.[0-9]+)?)(?:px|rem)')
-_COLOR_HEX_RE = re.compile(r'#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?')
+_COLOR_HEX_RE = color_values.HEX_COLOR_RE
 _TOKEN_PATH_RE = re.compile(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*')
 _IDENT_RE = re.compile(r'[A-Za-z0-9_-]+')
 _TARGET_ID_RE = re.compile(r'[A-Za-z][A-Za-z0-9_-]*')
@@ -86,12 +79,7 @@ def dimension_source(px, unit):
 def variable_value(token):
     kind, value = token.get('type'), token.get('value')
     if kind == 'color' and isinstance(value, str) and _COLOR_HEX_RE.fullmatch(value) is not None:
-        return 'COLOR', {
-            'r': int(value[1:3], 16) / 255,
-            'g': int(value[3:5], 16) / 255,
-            'b': int(value[5:7], 16) / 255,
-            'a': int(value[7:9], 16) / 255 if len(value) == 9 else 1,
-        }
+        return 'COLOR', color_values.parse_hex_rgb(value, include_alpha=True)
     if kind == 'dimension' and isinstance(value, str) and _DIMENSION_RE.fullmatch(value) is not None:
         return 'FLOAT', float(value[:-3]) * PX_PER_REM if value.endswith('rem') else float(value[:-2])
     if kind == 'boolean' and isinstance(value, bool):
@@ -101,6 +89,73 @@ def variable_value(token):
     if kind in ('fontFamily', 'string') and isinstance(value, str) and value:
         return 'STRING', value
     raise ValueError(f'Unsupported token value/type: {kind!r}')
+
+
+def _native_mode_value(token_type, raw_val, tokens, owner_kind=None):
+    """Convert a per-mode value or alias into a validated Figma variable mode entry."""
+    expected_kind = owner_kind or variable_value({'type': token_type, 'value': raw_val if not isinstance(raw_val, dict) else tokens_fallback_sample(token_type)})[0]
+    if isinstance(raw_val, dict) and set(raw_val.keys()) == {'alias'} and isinstance(raw_val.get('alias'), str):
+        target_path = raw_val['alias']
+        if target_path not in tokens:
+            raise ValueError(f'Unknown alias target in values_by_mode: {target_path}')
+        target_kind, _ = variable_value(tokens[target_path])
+        if target_kind != expected_kind:
+            raise ValueError(f'Alias type mismatch in values_by_mode: {target_path}')
+        return expected_kind, {'alias': target_path}
+    if token_type == 'color' and isinstance(raw_val, dict) and {'r', 'g', 'b'} <= raw_val.keys() <= {'r', 'g', 'b', 'a'}:
+        if all(isinstance(raw_val[k], (int, float)) and not isinstance(raw_val[k], bool) and math.isfinite(raw_val[k]) and 0 <= raw_val[k] <= 1 for k in raw_val):
+            return 'COLOR', {'r': float(raw_val['r']), 'g': float(raw_val['g']), 'b': float(raw_val['b']), 'a': float(raw_val.get('a', 1))}
+    if token_type == 'dimension' and isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(raw_val) and raw_val >= 0:
+        return 'FLOAT', float(raw_val)
+    kind, converted = variable_value({'type': token_type, 'value': raw_val})
+    if kind != expected_kind:
+        raise ValueError(f'Mode value kind mismatch: expected {expected_kind}, got {kind}')
+    return kind, converted
+
+
+def tokens_fallback_sample(token_type):
+    if token_type == 'color':
+        return '#000000'
+    if token_type == 'dimension':
+        return '0px'
+    if token_type == 'boolean':
+        return False
+    if token_type == 'number':
+        return 0
+    return 'a'
+
+
+def _expected_mode_contract(path, mode_name, tokens):
+    curr_path = path
+    first_alias = None
+    seen = set()
+    while curr_path not in seen:
+        seen.add(curr_path)
+        tok = tokens.get(curr_path)
+        if not isinstance(tok, dict):
+            break
+        vbm = tok.get('values_by_mode')
+        has_mode = isinstance(vbm, dict) and isinstance(mode_name, str) and mode_name in vbm
+        raw_entry = vbm[mode_name] if has_mode else None
+        if has_mode and isinstance(raw_entry, dict) and isinstance(raw_entry.get('alias'), str):
+            next_alias = raw_entry['alias']
+            if curr_path == path:
+                first_alias = next_alias
+            curr_path = next_alias
+            continue
+        if has_mode:
+            owner_kind, _ = variable_value(tok)
+            _, mode_val = _native_mode_value(tok.get('type'), raw_entry, tokens, owner_kind=owner_kind)
+            return first_alias, mode_val
+        base_alias = tok.get('alias')
+        if base_alias:
+            if curr_path == path:
+                first_alias = base_alias
+            curr_path = base_alias
+            continue
+        _, base_val = variable_value(tok)
+        return first_alias, base_val
+    return first_alias, variable_value(tokens[path])[1]
 
 
 def validate_component_properties(components, screens):
@@ -147,7 +202,8 @@ def validate_component_properties(components, screens):
         text_targets = set()
         targets = set()
         axes = component.get('variant_axes', {'Variant': list(component['variants'])})
-        axis_names = set(axes) | {'Variant'}
+        cartesian_axes = (component.get('cartesian_axes') or {}).get('axes') or {}
+        axis_names = set(axes) | set(cartesian_axes) | {'Variant'}
         for prop_id, prop in properties.items():
             if not isinstance(prop_id, str) or not prop_id.strip() or '#' in prop_id or prop_id == '문구':
                 raise ValueError('Component property identifiers must be nonempty names without #')
@@ -266,6 +322,12 @@ def validate(data):
         raise ValueError('Expected 1..100 component definitions')
     if not isinstance(screens, list) or not 1 <= len(screens) <= 100:
         raise ValueError('Expected 1..100 screens')
+    token_modes = data.get('token_modes')
+    if 'token_modes' in data and token_modes is not None:
+        if (not isinstance(token_modes, list) or not (1 <= len(token_modes) <= 16)
+                or any(not isinstance(m, str) or not m.strip() for m in token_modes)
+                or len(set(token_modes)) != len(token_modes)):
+            raise ValueError('token_modes must be 1..16 unique non-empty strings')
     values = {}
     for name, token in tokens.items():
         if not isinstance(name, str) or _TOKEN_PATH_RE.fullmatch(name) is None or not isinstance(token, dict):
@@ -281,10 +343,35 @@ def validate(data):
                 raise ValueError(f'Alias value differs from resolved value for {name}')
             seen.add(alias)
             alias = tokens[alias].get('alias')
+        if 'values_by_mode' in token and token['values_by_mode'] is not None:
+            vbm = token['values_by_mode']
+            if not isinstance(vbm, dict) or not vbm:
+                raise ValueError(f'Token values_by_mode must be a non-empty object for {name}')
+            for mode_name, raw_mode_val in vbm.items():
+                if not isinstance(mode_name, str) or not mode_name.strip():
+                    raise ValueError(f'Invalid mode name in values_by_mode for {name}')
+                if token_modes is not None and mode_name not in token_modes:
+                    raise ValueError(f'Unknown mode {mode_name!r} in values_by_mode for {name}')
+                _, converted = _native_mode_value(token.get('type'), raw_mode_val, tokens, owner_kind=values[name][0])
+                if isinstance(converted, dict) and 'alias' in converted:
+                    curr = converted['alias']
+                    mode_seen = {name}
+                    while curr:
+                        if curr not in tokens or curr in mode_seen or values[curr][0] != values[name][0]:
+                            raise ValueError(f'Invalid or cyclic mode alias for {name}[{mode_name}]')
+                        mode_seen.add(curr)
+                        curr_vbm = tokens[curr].get('values_by_mode')
+                        if isinstance(curr_vbm, dict) and mode_name in curr_vbm and isinstance(curr_vbm[mode_name], dict) and 'alias' in curr_vbm[mode_name]:
+                            curr = curr_vbm[mode_name]['alias']
+                        else:
+                            curr = tokens[curr].get('alias')
     variants_count = 0
     for name, component in components.items():
         if not isinstance(name, str) or _IDENT_RE.fullmatch(name) is None or not isinstance(component, dict) or not isinstance(component.get('variants'), dict) or not component['variants']:
             raise ValueError('Components require named variants')
+        if 'effects' in component:
+            from design_system import _validate_effects
+            _validate_effects(component['effects'], name)
         for variant, props in component['variants'].items():
             variants_count += 1
             if not isinstance(variant, str) or _IDENT_RE.fullmatch(variant) is None or not isinstance(props, dict) or any(not isinstance(path, str) or path not in tokens for path in props.values()):
@@ -303,6 +390,18 @@ def validate(data):
             raise ValueError('Screens require title and elements')
         if 'annotation' in screen and not isinstance(screen['annotation'], str):
             raise ValueError('Annotations must be plain text')
+        if 'explicit_mode' in screen:
+            explicit_mode = screen['explicit_mode']
+            if not isinstance(explicit_mode, str) or not explicit_mode.strip():
+                raise ValueError(f"invalid explicit_mode: {screen['id']}")
+            if token_modes is not None and explicit_mode not in token_modes:
+                raise ValueError(f"unknown explicit_mode in {screen['id']}: {explicit_mode}")
+        if 'effects' in screen:
+            from design_system import _validate_effects
+            _validate_effects(screen['effects'], screen['id'])
+        if 'layout_grids' in screen:
+            from design_directions import normalize_layout_grids
+            normalize_layout_grids(screen['layout_grids'])
         for index, element in enumerate(screen['elements']):
             count += 1
             if not isinstance(element, dict) or element.get('kind') not in ('heading', 'text', 'component') or not isinstance(element.get('text'), str):
@@ -364,7 +463,11 @@ def expected_handoff(data):
                'cornerRadius': ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'],
                'border-radius': ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'],
                'padding': ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'],
-               'padding-inline': ['paddingLeft', 'paddingRight'], 'padding-block': ['paddingTop', 'paddingBottom'], 'gap': ['itemSpacing']}
+               'padding-inline': ['paddingLeft', 'paddingRight'], 'padding-block': ['paddingTop', 'paddingBottom'],
+               'gap': ['itemSpacing'], 'row-gap': ['gridRowGap'], 'column-gap': ['gridColumnGap'],
+               'counter-gap': ['counterAxisSpacing'],
+               'min-width': ['minWidth'], 'max-width': ['maxWidth'],
+               'min-height': ['minHeight'], 'max-height': ['maxHeight']}
     for screen in data['screens']:
         controls = []
         for index, element in enumerate(screen['elements']):
@@ -415,7 +518,12 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
     from annotation_contract import derive_notes
     from design_foundations import derive_foundations, validate_foundations
     notes = derive_notes(graph)
-    supported_props = {'background', 'color', 'borderColor', 'border-color', 'radius', 'cornerRadius', 'border-radius', 'padding', 'padding-inline', 'padding-block', 'gap', 'fontSize', 'font-size', 'font-family'}
+    supported_props = {
+        'background', 'color', 'borderColor', 'border-color', 'radius', 'cornerRadius', 'border-radius',
+        'padding', 'padding-inline', 'padding-block', 'gap', 'row-gap', 'column-gap', 'counter-gap',
+        'min-width', 'max-width', 'min-height', 'max-height',
+        'fontSize', 'font-size', 'font-family',
+    }
     for definition in data['components'].values():
         for props in definition['variants'].values():
             if set(props) - supported_props:
@@ -483,7 +591,7 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
                         return {'token': path.replace('.', '/'), 'native_value': scalar}
         raise ValueError('Actual used positive numeric source ' + purpose + ' token required for native documentation')
     auxiliary_type = base_type or auxiliary({'fontSize', 'font-size'}, 'font-size')
-    auxiliary_space = base_space or auxiliary({'padding', 'padding-inline', 'padding-block', 'gap'}, 'spacing')
+    auxiliary_space = base_space or auxiliary({'padding', 'padding-inline', 'padding-block', 'gap', 'row-gap', 'column-gap', 'counter-gap'}, 'spacing')
     base_ink = next((role for role in plan['roles'] if role['kind'] == 'color' and re.search(r'text|ink|foreground', role['name'] + role['token'], re.I)), next(role for role in plan['roles'] if role['kind'] == 'color'))
     for role in plan['roles']:
         consumers = []
@@ -519,9 +627,17 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
                         continue
                     field = {'background':'fills','color':'fills','borderColor':'strokes','border-color':'strokes',
                              'fontSize':'fontSize','font-size':'fontSize','font-family':'fontFamily','padding':'paddingTop','gap':'itemSpacing',
+                             'row-gap':'gridRowGap','column-gap':'gridColumnGap','counter-gap':'counterAxisSpacing',
+                             'min-width':'minWidth','max-width':'maxWidth','min-height':'minHeight','max-height':'maxHeight',
                              'radius':'cornerRadius','cornerRadius':'cornerRadius','border-radius':'cornerRadius'}.get(prop)
-                    supported = {'color': {'fills', 'strokes'}, 'typography': {'fontFamily'} if role['native_type'] == 'STRING' else {'fontSize'}, 'spacing': {'paddingTop', 'itemSpacing'}, 'radius': {'cornerRadius'}}
-                    if field in supported[role['kind']]:
+                    supported = {
+                        'color': {'fills', 'strokes'},
+                        'typography': {'fontFamily'} if role['native_type'] == 'STRING' else {'fontSize'},
+                        'spacing': {'paddingTop', 'itemSpacing', 'gridRowGap', 'gridColumnGap', 'counterAxisSpacing', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'},
+                        'sizing': {'minWidth', 'maxWidth', 'minHeight', 'maxHeight'},
+                        'radius': {'cornerRadius'},
+                    }
+                    if field in supported.get(role['kind'], set()):
                         add(label if prop in ('color','fontSize','font-size','font-family') else identity, field)
         if not consumers:
             raise ValueError('Selected foundation role has no actual production-screen consumer: ' + role['token'])
@@ -571,7 +687,7 @@ def compile_plugin(source, reviewed_sha256, out, plugin_id=None, *, local_sync=N
     from embedded_assets import embedded_asset_warnings
     selected, graph, admission = None, None, None
     if technical_existing:
-        if not local_sync or not plugin_id or not isinstance(local_sync.get('file_key'), str) or not local_sync['file_key'] or not re.fullmatch(r'[0-9]+:[0-9]+', str(local_sync.get('page_id', ''))):
+        if not local_sync or not plugin_id or not isinstance(local_sync.get('file_key'), str) or not local_sync['file_key'] or not local_endpoint.PAGE_ID_RE.fullmatch(str(local_sync.get('page_id', ''))):
             raise ValueError('Existing technical sync requires assigned plugin and exact native file/page pins')
     elif not draft_only:
         selected = require_selected(selection_path)
@@ -622,7 +738,18 @@ def compile_plugin(source, reviewed_sha256, out, plugin_id=None, *, local_sync=N
         expected['design_note_board']['entries'] = [
             {'key': key, 'target_key': key, 'specification': spec,
              'label': spec['title'] + '\n' + spec['display_text']} for key, spec in specifications.items()]
-    payload = dict(data, source_sha256=digest, variable_values=values, native_handoff=native,
+    payload_tokens = copy.deepcopy(data['tokens'])
+    for path, tok in payload_tokens.items():
+        vbm = tok.get('values_by_mode')
+        if isinstance(vbm, dict):
+            owner_kind = values[path][0]
+            converted_vbm = {}
+            for mode_name, raw_mode_val in vbm.items():
+                _, native_val = _native_mode_value(tok.get('type'), raw_mode_val, data['tokens'], owner_kind=owner_kind)
+                converted_vbm[mode_name] = native_val
+            tok['values_by_mode'] = converted_vbm
+    payload_source = dict(data, tokens=payload_tokens)
+    payload = dict(payload_source, source_sha256=digest, variable_values=values, native_handoff=native,
                    expected_native_handoff=expected, foundations=foundation,
                    technical_existing_only=technical_existing, selected_direction=selected, native_admission=admission)
     if specifications is not None:
@@ -648,7 +775,7 @@ def compile_plugin(source, reviewed_sha256, out, plugin_id=None, *, local_sync=N
     files = {'manifest.json': json.dumps(manifest, indent=2) + '\n',
              'reviewed-payload.json': json.dumps(payload, ensure_ascii=True, indent=2) + '\n',
              'expected-native-handoff.json': json.dumps(payload['expected_native_handoff'], ensure_ascii=True, indent=2) + '\n',
-             'code.js': prefix + runtime + '\n'.join((ROOT / 'figma-bridge' / name).read_text() for name in ('semantic_tokens.js', 'foundation_palette.js', 'native_semantic_read.js', 'native_annotations.js', 'design_note_board.js')) + '\nconst PAYLOAD = ' + payload_json + ';\n' + (ROOT / 'figma-bridge/code.js').read_text(),
+             'code.js': prefix + runtime + '\n'.join((ROOT / 'figma-bridge' / name).read_text() for name in ('native_style_token_helpers.js', 'semantic_tokens.js', 'foundation_palette.js', 'native_semantic_read.js', 'native_annotations.js', 'design_note_board.js')) + '\nconst PAYLOAD = ' + payload_json + ';\n' + (ROOT / 'figma-bridge/code.js').read_text(),
              'ui.html': render_panel((ROOT / 'figma-bridge/ui.html').read_text()),
              'README.md': (ROOT / 'figma-bridge/README.md').read_text()}
     out = Path(out)
@@ -870,7 +997,11 @@ def compare_import(page, expected, digest, variables, collections, required_anno
     bindings = []
     numeric = {'radius': ['cornerRadius'], 'cornerRadius': ['cornerRadius'], 'border-radius': ['cornerRadius'],
                'padding': ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'],
-               'padding-inline': ['paddingLeft', 'paddingRight'], 'padding-block': ['paddingTop', 'paddingBottom'], 'gap': ['itemSpacing']}
+               'padding-inline': ['paddingLeft', 'paddingRight'], 'padding-block': ['paddingTop', 'paddingBottom'],
+               'gap': ['itemSpacing'], 'row-gap': ['gridRowGap'], 'column-gap': ['gridColumnGap'],
+               'counter-gap': ['counterAxisSpacing'],
+               'min-width': ['minWidth'], 'max-width': ['maxWidth'],
+               'min-height': ['minHeight'], 'max-height': ['maxHeight']}
     def check_bindings(identity, props):
         targets = {}
         for prop, path in props.items():
@@ -948,15 +1079,27 @@ def compare_import(page, expected, digest, variables, collections, required_anno
             states.append('unsupported')
         if not mode_ids:
             states.append('missing')
-        alias = token.get('alias')
-        alias_targets = [candidate for candidate in owned_variables if candidate.get('semantic_id') == alias or
-                         candidate.get('declared_metadata', {}).get('semantic_id') == alias] if alias else []
+        mode_names_by_id = {
+            m.get('modeId'): m.get('name')
+            for m in (collection.get('modes') or [])
+            if isinstance(m, dict) and m.get('modeId') and isinstance(m.get('name'), str)
+        }
         for mode in sorted(mode_ids):
+            mode_name = mode_names_by_id.get(mode)
+            mode_alias, mode_expected_value = _expected_mode_contract(path, mode_name, expected['tokens'])
+            mode_alias_targets = (
+                [
+                    candidate for candidate in owned_variables
+                    if candidate.get('semantic_id') == mode_alias
+                    or candidate.get('declared_metadata', {}).get('semantic_id') == mode_alias
+                ]
+                if mode_alias else []
+            )
             raw = variable.get('valuesByMode', {}).get(mode)
             raw_alias = raw.get('id') if isinstance(raw, dict) and raw.get('type') == 'VARIABLE_ALIAS' else None
-            alias_state = ('missing' if len(alias_targets) != 1 else 'match' if raw_alias == alias_targets[0]['id'] else 'changed') if alias else ('changed' if raw_alias else 'match')
+            alias_state = ('missing' if len(mode_alias_targets) != 1 else 'match' if raw_alias == mode_alias_targets[0]['id'] else 'changed') if mode_alias else ('changed' if raw_alias else 'match')
             value_state, observed = observed_token(variable, mode, variables, collection_id)
-            if value_state == 'match' and not same_variable_value(kind, expected_value, observed):
+            if value_state == 'match' and not same_variable_value(kind, mode_expected_value, observed):
                 value_state = 'changed'
             state = comparison_status([alias_state, value_state])
             check['modes'][mode] = {'status': state, 'alias_status': alias_state, 'value_status': value_state,

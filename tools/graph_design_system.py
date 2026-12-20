@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """Resolve canonical graph tokens and export their exact values for native/web use."""
-import copy
 from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
-import math
 import os
 import re
 import struct
 import sys
 from pathlib import Path
-import tempfile
 
-from graph_document import decode_json
+from graph_document import clone_json, decode_json
 from conditional_publish import PublishConflict, publish, root_directory
+import color_values
+import private_io
 import runtime_limits
+import secret_patterns
 
 MAX_SELECTOR_LEN = 1024
 
@@ -31,15 +31,7 @@ def _encode(value):
     return (_GRAPH_JSON.encode(value) + '\n').encode('utf-8')
 
 
-def _clone_json(value):
-    t = type(value)
-    if t is str or t is int or t is float or t is bool or value is None:
-        return value
-    if t is dict or isinstance(value, dict):
-        return {k: _clone_json(v) for k, v in value.items()}
-    if t is list or isinstance(value, list):
-        return [_clone_json(item) for item in value]
-    return copy.deepcopy(value)
+_clone_json = clone_json
 
 
 def load_graph_bytes(raw, source_sha256=None):
@@ -66,23 +58,7 @@ def _copy_token_value(value):
     return dict(value) if isinstance(value, dict) else value
 
 
-def _number(value):
-    t = type(value)
-    if t is float:
-        return math.isfinite(value)
-    if t is int:
-        if value.bit_length() < _FLOAT_MAX_INT_BITS:
-            return True
-        try:
-            return math.isfinite(value)
-        except OverflowError:
-            return False
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return False
-    try:
-        return math.isfinite(value)
-    except OverflowError:
-        return False
+_number = color_values.is_finite_number
 
 
 def _utf16_len(text):
@@ -158,11 +134,10 @@ def _validate_value(kind, value, name):
 
 _FLOAT_PROPERTIES = {'fontSize', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom',
                      'gap', 'gridRowGap', 'gridColumnGap', 'counterAxisSpacing',
-                     'borderWidth', 'borderRadius', 'width', 'height', 'minWidth', 'minHeight'}
+                     'borderWidth', 'borderRadius', 'width', 'height',
+                     'minWidth', 'maxWidth', 'minHeight', 'maxHeight'}
 _COLOR_PROPERTIES = {'color', 'backgroundColor', 'borderColor'}
-_SECRET_VALUE_RE = re.compile(
-    r'(?i)(?:sk-[a-z0-9]{16,}|ghp_[a-z0-9]{16,}|figd_[a-z0-9_-]{16,}|bearer\s+[a-z0-9._-]{16,}|-----begin [a-z ]*private key-----)'
-)
+_SECRET_VALUE_RE = secret_patterns.CREDENTIAL_VALUE_RE
 SUPPORTED_PROPERTY_TYPES = {**dict.fromkeys(_FLOAT_PROPERTIES, 'FLOAT'),
                             **dict.fromkeys(_COLOR_PROPERTIES, 'COLOR'),
                             'fontFamily': 'STRING',
@@ -172,6 +147,9 @@ SUPPORTED_PROPERTY_TYPES = {**dict.fromkeys(_FLOAT_PROPERTIES, 'FLOAT'),
 _CSS_PROPERTY_NAMES = {
     **{prop: _CAMEL_RE.sub(lambda match: '-' + match[0].lower(), prop) for prop in SUPPORTED_PROPERTY_TYPES},
     'borderStyle': 'border-style',
+    'gridRowGap': 'row-gap',
+    'gridColumnGap': 'column-gap',
+    'counterAxisSpacing': 'row-gap',
 }
 
 
@@ -186,7 +164,7 @@ def _validate_property(prop, kind, value):
         valid = (valid and value == value.strip() and _utf16_len(value) <= 200
                  and not _FONT_FAMILY_BAD_RE.search(value))
     elif prop == 'characters':
-        valid = (valid and len(value) <= runtime_limits.LIMITS['componentFields']['maxTextLength']
+        valid = (valid and _utf16_len(value) <= runtime_limits.LIMITS['componentFields']['maxTextLength']
                  and not _SECRET_VALUE_RE.search(value))
     elif prop == 'instanceSwap':
         valid = (valid and value == value.strip() and len(value) <= 200 and
@@ -349,18 +327,8 @@ def resolve_design_system(graph):
 
 def _atomic_write(path, raw, *, mode=None):
     path = Path(path)
-    mode = (path.stat().st_mode & 0o777 if path.exists() else 0o644) if mode is None else mode
-    fd, temporary = tempfile.mkstemp(prefix='.' + path.name + '.', dir=path.parent)
-    try:
-        with os.fdopen(fd, 'wb') as stream:
-            stream.write(raw)
-            stream.flush()
-            os.fsync(stream.fileno())
-            os.fchmod(stream.fileno(), mode)
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    resolved_mode = (path.stat().st_mode & 0o777 if path.exists() else 0o644) if mode is None else mode
+    private_io.atomic_write(path, raw, mode=resolved_mode)
 
 
 @contextmanager

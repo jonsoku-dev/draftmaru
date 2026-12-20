@@ -15,7 +15,9 @@ import private_io
 import schema_ids
 from figma_api_inventory import MemberIndex, load as load_catalog
 import api_priority
+from graph_document import canonical_sha256
 import runtime_limits
+import secret_patterns
 
 AUDIT_PATH = ROOT / 'library' / 'figma-api' / 'audit' / 'members.json'
 AUDIT_CANDIDATE_RELEASE = '0.28.0'
@@ -311,7 +313,7 @@ def _candidates(index, node_types, audit_rows, node_type, include_observed):
 def _safe_semantic_id(value):
     return (isinstance(value, str) and 1 <= len(value) <= 160 and value.strip() == value
             and not any(ord(char) < 32 or ord(char) == 127 for char in value)
-            and not re.search(r'\bBearer\s+\S{16,}|\bsk-[A-Za-z0-9_-]{16,}', value))
+            and not secret_patterns.CREDENTIAL_VALUE_RE.search(value))
 
 
 def _readback_timestamp(value):
@@ -369,8 +371,7 @@ def prepare(selection, *, file_key, page_id, catalog=None, audit=None, previous_
         audit = pinned_audit = json.loads(raw_audit)
         audit_sha = hashlib.sha256(raw_audit).hexdigest()
     else:
-        audit_sha = hashlib.sha256(json.dumps(audit, ensure_ascii=False, sort_keys=True,
-                                             separators=(',', ':')).encode()).hexdigest()
+        audit_sha = canonical_sha256(audit)
     audit_rows = _audit_rows(catalog, audit)
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', str(file_key)) or not re.fullmatch(r'\d+:\d+', str(page_id)):
         raise ValueError('A file key and page ID are required to bind the probe request.')
@@ -476,8 +477,7 @@ def prepare(selection, *, file_key, page_id, catalog=None, audit=None, previous_
                          for name, values in SAFE_METHODS.items()})
     field_policy_sha = hashlib.sha256(json.dumps(field_policy, sort_keys=True,
         separators=(',', ':')).encode()).hexdigest()
-    selection_sha = hashlib.sha256(json.dumps(targets, ensure_ascii=False, sort_keys=True,
-                                               separators=(',', ':')).encode()).hexdigest()
+    selection_sha = canonical_sha256(targets)
     if previous is not None:
         old_probe = previous_readback.get('api_probe', {})
         if (old_probe.get('auditRelease') != AUDIT_CANDIDATE_RELEASE

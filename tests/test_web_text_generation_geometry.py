@@ -28,7 +28,7 @@ const { performance } = require('node:perf_hooks');
 const vm = require('node:vm');
 
 const bridge = vm.createContext({});
-vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), bridge);
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8') + '\n' + fs.readFileSync(process.argv[2], 'utf8'), bridge);
 
 const { screen, native } = JSON.parse(fs.readFileSync(0, 'utf8'));
 const original = structuredClone(screen);
@@ -189,7 +189,7 @@ def card_screen(elements, *, width=400, height=90, card_x=0, card_y=0):
 
 def generate_and_inspect(screen, native, *, timeout=30):
     proc = subprocess.run(
-        ['node', '-e', NODE_HARNESS, str(BRIDGE_PATH)],
+        ['node', '-e', NODE_HARNESS, str(ROOT / 'figma-bridge/native_style_token_helpers.js'), str(BRIDGE_PATH)],
         input=json.dumps({'screen': screen, 'native': native}),
         capture_output=True,
         text=True,

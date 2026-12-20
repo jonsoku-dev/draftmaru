@@ -9,47 +9,12 @@
 async function ensureSemanticTokens(figma, page, contract) {
   const marker = "bloomSemanticTokens";
   const fail = message => { throw new Error(`Semantic tokens: ${message}`); };
-  const clone = value => JSON.parse(JSON.stringify(value));
+  const clone = nativeCloneJson;
   const aliasIs = (value, id) => value && value.type === "VARIABLE_ALIAS" && value.id === id;
-  const close = (a, b) => typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 0.00001;
-  const colorIs = (a, b) => a && b && ["r", "g", "b"].every(key => close(a[key], b[key])) && close(a.a === undefined ? 1 : a.a, b.a === undefined ? 1 : b.a);
+  const close = (a, b) => nativeNumClose(a, b, 0.00001);
+  const colorIs = (a, b) => nativeColorClose(a, b, 0.00001, 0.00001);
   const numericFields = new Set(["cornerRadius", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "itemSpacing", "counterAxisSpacing", "gridRowGap", "gridColumnGap", "minWidth", "maxWidth", "minHeight", "maxHeight", "width", "height", "strokeWeight", "fontSize"]);
-  const inferScopes = (token, tokenJobs) => {
-    if (Array.isArray(token.scopes) && token.scopes.length) return [...new Set(token.scopes)];
-    const scopes = new Set();
-    if (token.type === "COLOR") {
-      for (const job of tokenJobs) {
-        if (job.field === "strokes") scopes.add("STROKE_COLOR");
-        else if (job.node.type === "TEXT") scopes.add("TEXT_FILL");
-        else { scopes.add("FRAME_FILL"); scopes.add("SHAPE_FILL"); }
-      }
-      if (!scopes.size) {
-        if (/stroke|border|line|divider/i.test(token.name)) scopes.add("STROKE_COLOR");
-        else if (/ink|text|foreground/i.test(token.name)) scopes.add("TEXT_FILL");
-        else if (/bg|background|surface|paper|canvas|panel/i.test(token.name)) { scopes.add("FRAME_FILL"); scopes.add("SHAPE_FILL"); }
-        else { scopes.add("FRAME_FILL"); scopes.add("SHAPE_FILL"); scopes.add("TEXT_FILL"); scopes.add("STROKE_COLOR"); }
-      }
-    } else if (token.type === "FLOAT") {
-      for (const job of tokenJobs) {
-        if (corners.includes(job.field) || job.field === "cornerRadius") scopes.add("CORNER_RADIUS");
-        else if (["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "itemSpacing", "counterAxisSpacing", "gridRowGap", "gridColumnGap"].includes(job.field)) scopes.add("GAP");
-        else if (["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight"].includes(job.field)) scopes.add("WIDTH_HEIGHT");
-        else if (job.field === "strokeWeight") scopes.add("STROKE_FLOAT");
-        else if (job.field === "fontSize") scopes.add("FONT_SIZE");
-      }
-      if (!scopes.size) {
-        if (/radius|corner/i.test(token.name)) scopes.add("CORNER_RADIUS");
-        else if (/space|spacing|gap|pad/i.test(token.name)) scopes.add("GAP");
-        else if (/width|height/i.test(token.name)) scopes.add("WIDTH_HEIGHT");
-        else if (/stroke.?weight|border.?width/i.test(token.name)) scopes.add("STROKE_FLOAT");
-        else if (/type|font|size/i.test(token.name)) scopes.add("FONT_SIZE");
-      }
-    } else if (token.type === "STRING") {
-      if (tokenJobs.some(job => job.field === "fontFamily") || /font|family/i.test(token.name)) scopes.add("FONT_FAMILY");
-      else scopes.add("TEXT_CONTENT");
-    }
-    return [...scopes];
-  };
+  const inferScopes = (token, tokenJobs) => (Array.isArray(token.scopes) && token.scopes.length ? [...new Set(token.scopes)] : nativeInferVariableScopes(token.name, token.type, tokenJobs));
   const familyOf = node => {
     const names = node.type === 'TEXT' && node.characters.length ? node.getRangeAllFontNames(0,node.characters.length) : [];
     const families = [...new Set(names.map(font => font.family))];
@@ -144,22 +109,11 @@ async function ensureSemanticTokens(figma, page, contract) {
       createdCollection = true;
       collection.setPluginData(marker, JSON.stringify({ pageId: page.id, sourceHash: contract.sourceHash, collectionId: collection.id }));
     }
-    const wantMultiMode = Array.isArray(contract.modes) && contract.modes.length > 1;
-    let modeFallback = null;
-    if (!wantMultiMode && collection.modes.length !== 1) fail("managed collection must have one mode");
-    if (wantMultiMode && !createdCollection && collection.modes.length === 1) {
-      modeFallback = "starter-single-mode";
-    }
-    if (wantMultiMode && createdCollection) {
-      if (typeof collection.renameMode === "function") collection.renameMode(collection.defaultModeId, contract.modes[0]);
-      for (const extraMode of contract.modes.slice(1)) {
-        try {
-          if (typeof collection.addMode === "function") collection.addMode(extraMode);
-        } catch (err) {
-          if (/Limited to \d+ modes/i.test(String(err))) { modeFallback = "starter-single-mode"; break; }
-          throw err;
-        }
-      }
+    const modeState = nativeSetupCollectionModes(collection, contract.modes, { created: createdCollection });
+    const wantMultiMode = modeState.wantMultiMode;
+    const modeFallback = modeState.modeFallback;
+    if (Array.isArray(contract.modes) && contract.modes.length === 1 && collection.modes.length !== 1) {
+      fail("managed collection must have one mode");
     }
     const mode = collection.defaultModeId;
     const variables = Object.create(null);
@@ -190,13 +144,7 @@ async function ensureSemanticTokens(figma, page, contract) {
       if (scopes.length && "scopes" in variable) {
         try { variable.scopes = scopes; } catch (_) {}
       }
-      if (typeof variable.setVariableCodeSyntax === "function") {
-        const slug = String(token.codeSyntax || token.name).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
-        if (slug) {
-          const expr = typeof token.codeSyntax === "string" && token.codeSyntax.startsWith("var(") ? token.codeSyntax : `var(--${slug})`;
-          try { variable.setVariableCodeSyntax("WEB", expr); } catch (_) {}
-        }
-      }
+      nativeApplyWebCodeSyntax(variable, token.codeSyntax || token.name);
       if ("hiddenFromPublishing" in variable && (token.hiddenFromPublishing === true || (aliasTargets.has(token.name) && !directConsumers.has(token.name)))) {
         try { variable.hiddenFromPublishing = true; } catch (_) {}
       }
@@ -209,7 +157,8 @@ async function ensureSemanticTokens(figma, page, contract) {
         if (wantMultiMode) {
           for (const m of collection.modes) {
             const perMode = token.valuesByMode && Object.prototype.hasOwnProperty.call(token.valuesByMode, m.name) ? token.valuesByMode[m.name] : null;
-            if (perMode && typeof perMode === "object" && typeof perMode.alias === "string" && variables[perMode.alias]) {
+            if (perMode && typeof perMode === "object" && typeof perMode.alias === "string") {
+              if (!variables[perMode.alias]) fail(`missing semantic mode alias ${perMode.alias} for ${token.name}:${m.name}`);
               variable.setValueForMode(m.modeId, figma.variables.createVariableAlias(variables[perMode.alias]));
             } else if (perMode !== null && perMode !== undefined) {
               variable.setValueForMode(m.modeId, perMode);
@@ -226,8 +175,8 @@ async function ensureSemanticTokens(figma, page, contract) {
         const mId = mObj.modeId;
         const actual = variable.valuesByMode[mId];
         const perMode = token.valuesByMode && mObj.name && Object.prototype.hasOwnProperty.call(token.valuesByMode, mObj.name) ? token.valuesByMode[mObj.name] : null;
-        if (perMode && typeof perMode === "object" && typeof perMode.alias === "string" && variables[perMode.alias]) {
-          if (!aliasIs(actual, variables[perMode.alias].id)) fail(`native mode alias mismatch for ${token.name}:${mObj.name}`);
+        if (perMode && typeof perMode === "object" && typeof perMode.alias === "string") {
+          if (!variables[perMode.alias] || !aliasIs(actual, variables[perMode.alias].id)) fail(`native mode alias mismatch for ${token.name}:${mObj.name}`);
         } else {
           const checkValue = perMode !== null && perMode !== undefined ? perMode : token.value;
           const validType = isAlias
@@ -264,8 +213,7 @@ async function ensureSemanticTokens(figma, page, contract) {
       const actual = job.textFamily ? familyOf(job.node) : job.paint ? { ...job.node[job.field][job.index].color, a: job.node[job.field][job.index].opacity === undefined ? 1 : job.node[job.field][job.index].opacity } : job.node[job.field];
       if (job.paint ? !colorIs(actual, resolved.value) : job.textFamily ? actual !== resolved.value : !close(actual, resolved.value)) fail(`binding would change appearance at ${job.key}.${job.field}`);
       if (job.node.type === "TEXT") {
-        const fonts = job.node.getRangeAllFontNames(0, job.node.characters.length);
-        for (const font of fonts) await figma.loadFontAsync(font);
+        await nativeLoadTextNodeFonts(figma, job.node);
       }
       if (job.textStyle) {
         const previous = job.textStyle.boundVariables?.[job.field];
@@ -279,7 +227,7 @@ async function ensureSemanticTokens(figma, page, contract) {
         const original = clone(job.node[job.field]);
         undo.push(() => { job.node[job.field] = original; });
         const paints = clone(original);
-        paints[job.index] = figma.variables.setBoundVariableForPaint(paints[job.index], "color", variable);
+        paints[job.index] = nativeBindSolidPaint(figma, paints[job.index], variable);
         job.node[job.field] = paints;
       } else if (job.textFamily) {
         undo.push(() => job.node.setRangeBoundVariable(0,job.node.characters.length,'fontFamily',null));

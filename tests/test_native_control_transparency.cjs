@@ -1,6 +1,8 @@
 // Synthetic Figma geometry models the observed HUG + SPACE_BETWEEN zero-gap failure.
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../figma-bridge/direction_review.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
+const {combinedBridgeSource,readBridgeSource}=require('./helpers/load_bridge.cjs');
+const rawSource=readBridgeSource('direction_review.js');
+const source=combinedBridgeSource(['direction_review.js']);
 function host(){const h=vm.createContext({DRAFT:{assets:{}},__html__:'',figma:{showUI(){},ui:{postMessage(){}}}});vm.runInContext(source,h);return h;}
 async function create(style){
  const h=host(),paints=[],bindings=[];
@@ -8,8 +10,8 @@ async function create(style){
  function layout(){if(main.primaryAxisSizingMode==='AUTO')main.width=main.paddingLeft+97+18+main.paddingRight;main.children[0].x=main.paddingLeft;main.children[1].x=main.width-main.paddingRight-18;}
  Object.assign(h,{style,c:{id:'map',action_notes:{submit:{visual_variant:'Submit',action:'submit'}},action_labels:{submit:'Pick a seat'}},viewport:'desktop',visual:'Submit',library:{appendChild(){}},tag(){},layoutBindings(){},paint(n,c,name,field='fills'){assert.equal(typeof name,'string');paints.push([name,field]);n[field]=[{type:'SOLID'}];},bind(...args){bindings.push(args);},intendedDraftRole:()=>null,text:async()=>{const n={type:'TEXT',width:97,height:20};main.children.push(n);return n;},image(){},addDraftControlIcon(){main.children.push({width:18,height:18});layout();}});
  h.figma.createComponent=()=>main;
- const start=source.indexOf("const key=c.id+'.'+viewport+'.component.'+visual,n=figma.createComponent()"),end=source.indexOf('mains.set(',start);
- await vm.runInContext('(async()=>{'+source.slice(start,end)+'})()',h);
+ const start=rawSource.indexOf("const key=c.id+'.'+viewport+'.component.'+visual,n=figma.createComponent()"),end=rawSource.indexOf('mains.set(',start);
+ await vm.runInContext('(async()=>{'+rawSource.slice(start,end)+'})()',h);
  return {h,main,paints,bindings};
 }
 const style={fill:null,ink:'ink',radius:0,fontSize:16,paddingX:16,paddingY:13,minHeight:46,maxWidth:292,justifyContent:'space-between',icon:{width:18,height:18,gap:12}};

@@ -2,17 +2,17 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
 import time
 
 import figma_workspace
+import local_endpoint
 import private_io
 import runtime_limits
 
-_SHA256_RE = re.compile(r'[a-f0-9]{64}')
+_SHA256_RE = local_endpoint.SHA256_RE
 _SHARD_RE = re.compile(r'[a-f0-9]{2}')
 _MEDIA_TYPE_RE = re.compile(
     r'[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+'

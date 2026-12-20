@@ -16,7 +16,9 @@ from pathlib import Path
 import re
 import sys
 
+import color_values
 from design_directions import normalize_layer_containers
+import local_endpoint
 import runtime_limits
 import schema_ids
 
@@ -71,16 +73,19 @@ FIX = {
 
 
 def _rgb(hex_value):
-    value = str(hex_value).lstrip('#')
-    if len(value) != 6:
-        raise ValueError('색상 HEX 형식 오류: ' + str(hex_value))
-    return tuple(int(value[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    raw = str(hex_value)
+    stripped = raw.lstrip('#')
+    if len(stripped) != 6:
+        raise ValueError('색상 HEX 형식 오류: ' + raw)
+    try:
+        parsed = color_values.parse_hex_rgb(f'#{stripped}')
+    except ValueError as exc:
+        raise ValueError('색상 HEX 형식 오류: ' + raw) from exc
+    return parsed['r'], parsed['g'], parsed['b']
 
 
 def _luminance(rgb):
-    def channel(c):
-        return c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
-    r, g, b = (channel(c) for c in rgb)
+    r, g, b = (color_values.srgb_channel_to_linear(c) for c in rgb)
     return .2126 * r + .7152 * g + .0722 * b
 
 
@@ -89,14 +94,24 @@ def contrast_ratio(a, b):
     return (la + .05) / (lb + .05)
 
 
+def _finite_float(value, name='numeric value'):
+    if not color_values.is_finite_number(value):
+        raise ValueError(f'유효하지 않은 {name}: {value!r}')
+    return float(value)
+
+
 def _box(layer):
-    return float(layer['x']), float(layer['y']), float(layer['w']), float(layer['h'])
+    return (
+        _finite_float(layer['x'], 'x'),
+        _finite_float(layer['y'], 'y'),
+        _finite_float(layer['w'], 'w'),
+        _finite_float(layer['h'], 'h'),
+    )
 
 
 def _intersection(a, b):
-    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
-    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
-    return max(w, 0) * max(h, 0)
+    w, h = color_values.rect_intersection(a, b)
+    return w * h
 
 
 def _covers(layer, px, py):
@@ -107,7 +122,7 @@ def _covers(layer, px, py):
     return x <= px <= x + w and y <= py <= y + h
 
 
-_SHA256_RE = re.compile(r'[0-9a-fA-F]{64}')
+_SHA256_RE = local_endpoint.SHA256_ANYCASE_RE
 _UNSUPPORTED_TRANSFORM_KEYS = ('transform', 'imageTransform', 'gradientTransform', 'crop', 'cropTransform', 'objectPosition', 'filters')
 
 
@@ -413,7 +428,8 @@ class _State:
         self.expert = bool(expert)
         self.aesthetic = bool(aesthetic)
         self.state, self.colors, self.fonts, self.entry = state, colors, fonts, entry
-        self.width, self.height = float(state['width']), float(state['height'])
+        self.width = _finite_float(state['width'], 'state width')
+        self.height = _finite_float(state['height'], 'state height')
         self.layers = [l for l in state.get('layers', []) if isinstance(l, dict)]
         self.texts = [l for l in self.layers if l.get('kind') == 'text']
         self.shapes = [l for l in self.layers if l.get('kind') != 'text']
@@ -474,7 +490,7 @@ class _State:
                 return None
             if layer.get('kind') not in ('rect', 'ellipse'):
                 continue
-            opacity = float(layer.get('opacity', 1))
+            opacity = _finite_float(layer.get('opacity', 1), 'layer opacity')
             stack.append((self.color(layer['fill']), opacity))
             if opacity >= 1:
                 break
@@ -509,7 +525,8 @@ class _State:
             if ratio is None:
                 continue
             worst = ratio if worst is None else min(worst, ratio)
-            need = 3.0 if float(layer.get('size', 0)) >= 24 else 4.5
+            size_val = _finite_float(layer.get('size', 0), 'text size')
+            need = 3.0 if size_val >= 24 else 4.5
             if ratio < need:
                 self.add('error', 'contrast', layer['id'], '텍스트와 배경의 대비가 %.2f:1로 기준 %.1f:1보다 낮습니다.' % (ratio, need))
         self.metrics['min_contrast'] = round(worst, 2) if worst is not None else None
@@ -575,7 +592,7 @@ class _State:
                     self.add('error', 'text-overlap', self.texts[j]['id'], '텍스트 "%s"와 "%s"의 박스가 겹칩니다.' % (a['id'], self.texts[j]['id']))
         measured = estimated = 0
         for layer in self.texts:
-            size = float(layer.get('size', 0))
+            size = _finite_float(layer.get('size', 0), 'text size')
             if size < MIN_TEXT:
                 self.add('error', 'tiny-text', layer['id'], '글자 크기 %g가 최소 %d보다 작습니다.' % (size, MIN_TEXT))
             value = str(layer.get('value', ''))
@@ -592,8 +609,9 @@ class _State:
                     return _estimate(text, size)
                 estimated += 1
             x, y, w, h = _box(layer)
-            leading = float(layer.get('leading') or size * 1.2)
-            tracking = float(layer.get('letter_spacing', 0))
+            raw_leading = layer.get('leading')
+            leading = _finite_float(raw_leading, 'text leading') if raw_leading is not None else size * 1.2
+            tracking = _finite_float(layer.get('letter_spacing', 0), 'text letter_spacing')
             def measure(text):
                 return glyph_width(text) + max(0, len(text) - 1) * tracking
             lines, longest = _wrap_lines(value, w + .5, measure)
@@ -611,7 +629,7 @@ class _State:
         for control_id, box, variant in controls:
             if not (isinstance(box, list) and len(box) == 4):
                 continue
-            bx = tuple(float(v) for v in box)
+            bx = tuple(_finite_float(v, f'control box {control_id}') for v in box)
             if bx[3] < min_h or bx[2] < CONTROL_MIN_W:
                 self.add('error', 'control-size', control_id, '버튼 영역 %gx%g가 최소 %dx%d보다 작습니다.' % (bx[2], bx[3], CONTROL_MIN_W, min_h))
             for layer, tbox in zip(self.texts, self._text_boxes):
@@ -635,9 +653,11 @@ class _State:
         labels, fills = [], []
         for style in rows:
             fill = self.color(style['fill']) if style['fill'] is not None else None
-            need = 3.0 if float(style.get('fontSize') or 0) >= 24 else 4.5
+            style_font_size = style.get('fontSize')
+            need = 3.0 if (_finite_float(style_font_size, 'control fontSize') if style_font_size is not None else 0.0) >= 24 else 4.5
             if fill is None:
-                px, py = style.get('paddingX', 0), style.get('paddingY', 0)
+                px = _finite_float(style.get('paddingX', 0), 'control paddingX')
+                py = _finite_float(style.get('paddingY', 0), 'control paddingY')
                 label = dict(x=bx[0]+px, y=bx[1]+py, w=bx[2]-2*px, h=bx[3]-2*py)
                 measured = self.pixel_contrast.measure(self.layers, label, self.color(style['ink']))
                 self.metrics.setdefault('contrast_measurements', {})[control_id+'.label'] = measured
@@ -654,7 +674,8 @@ class _State:
             if bg is not None:
                 # An outlined control can have the same surface as its container.
                 stroke = style.get('stroke')
-                if stroke in self.colors and style.get('stroke_width', 1) >= 1 and contrast_ratio(self.color(stroke), bg) >= 3:
+                stroke_w = _finite_float(style.get('stroke_width', 1), 'control stroke_width')
+                if stroke in self.colors and stroke_w >= 1 and contrast_ratio(self.color(stroke), bg) >= 3:
                     fills.append(contrast_ratio(self.color(stroke), bg))
                 elif fill is not None:
                     fills.append(contrast_ratio(fill, bg))
@@ -697,10 +718,10 @@ class _State:
             self.add('warning', 'no-visual-anchor', None, '진입 화면에 이미지·일러스트·타원·그라디언트 같은 시각적 중심이 없습니다.')
         texts = [l for l in self.texts if str(l.get('value', '')).strip()]
         if len(texts) >= 3 and all(l.get('align') == 'center' for l in texts):
-            centers = [float(l['x']) + float(l['w']) / 2 for l in texts]
+            centers = [_finite_float(l['x'], 'text x') + _finite_float(l['w'], 'text w') / 2 for l in texts]
             if max(centers) - min(centers) <= 2:
                 self.add('warning', 'all-centered', None, '텍스트 %d개가 모두 같은 축에 가운데 정렬되어 있습니다.' % len(texts))
-        sizes = sorted({float(l.get('size', 0)) for l in texts})
+        sizes = sorted({_finite_float(l.get('size', 0), 'text size') for l in texts})
         if texts and (len(sizes) <= 2 or len(sizes) > 6):
             self.add('warning', 'type-scale', None, '서로 다른 글자 크기가 %d개입니다(권장 3–5).' % len(sizes))
         frame_area = self.width * self.height
@@ -771,8 +792,17 @@ def _compute_expert_architecture(state, layers, boxes, warn=None):
                     first_off_grid = layer.get('id', 'layer')
 
     spacing_values = set()
+    bounds_count = 0
+    effect_styled_count = 0
+    auto_solve_count = 0
     for container in auto_containers:
         layout = container.get('layout') or {}
+        if container.get('origin') is not None or container.get('auto_solve') is not None:
+            auto_solve_count += 1
+        if any(container.get(k) is not None or layout.get(k) is not None for k in ('min_width', 'max_width', 'min_height', 'max_height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight')):
+            bounds_count += 1
+        if container.get('effectStyleId') or (isinstance(container.get('effects'), list) and container['effects']):
+            effect_styled_count += 1
         for key in ('gap', 'row_gap', 'column_gap', 'counter_gap'):
             val = layout.get(key)
             if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
@@ -817,6 +847,7 @@ def _compute_expert_architecture(state, layers, boxes, warn=None):
     repeated = [ids for ids in pattern_groups.values() if len(ids) >= 3]
     repeated_count = len(repeated)
 
+    effect_styled_count += sum(1 for layer in non_bg if layer.get('effectStyleId') or (isinstance(layer.get('effects'), list) and layer['effects']))
     result = {
         'has_layout_grid': has_grid,
         'layout_grid_count': len(raw_grids) if isinstance(raw_grids, list) else 0,
@@ -826,6 +857,10 @@ def _compute_expert_architecture(state, layers, boxes, warn=None):
         'grid_8px_alignment_ratio': align_ratio,
         'repeated_uncomponentized_groups': repeated_count,
         'distinct_spacing_sizes': len(spacing_values),
+        'responsive_bounds_count': bounds_count,
+        'effect_styled_count': effect_styled_count,
+        'auto_solve_container_count': auto_solve_count,
+        'has_explicit_mode': bool(state.get('explicit_mode')),
     }
     if warn is not None:
         if not has_grid:
@@ -969,7 +1004,12 @@ def _compute_aesthetic_quality(state, candidate, viewport, layers, boxes, colors
             _lx, _ly, lw, lh = boxes[id(layer)]
             sig = (int(round(lw / 8.0) * 8), int(round(lh / 8.0) * 8), layer.get('fill') or '', round(float(layer.get('radius') or 0), 1))
             card_groups.setdefault(sig, []).append(layer.get('id', 'layer'))
-        if isinstance(layer.get('shadows'), list) and layer['shadows']:
+        has_legacy_shadows = isinstance(layer.get('shadows'), list) and bool(layer['shadows'])
+        has_effect_shadows = any(
+            isinstance(eff, dict) and eff.get('type') in ('DROP_SHADOW', 'INNER_SHADOW') and eff.get('visible', True) is not False
+            for eff in (layer.get('effects') or ())
+        )
+        if has_legacy_shadows or has_effect_shadows:
             shadow_layers.append(layer.get('id', 'layer'))
         if layer.get('kind') == 'rect' and role in ('surface', 'frame'):
             surface_radii.append(float(layer.get('radius') or 0))
@@ -980,6 +1020,17 @@ def _compute_aesthetic_quality(state, candidate, viewport, layers, boxes, colors
                     break
         elif _is_violet_slop_rgb(_safe_rgb(colors, layer.get('fill'))):
             violet_slop_layers.append(layer.get('id', 'layer'))
+
+    for container in (state.get('containers') or ()):
+        if not isinstance(container, dict):
+            continue
+        has_c_legacy = isinstance(container.get('shadows'), list) and bool(container['shadows'])
+        has_c_effect = any(
+            isinstance(eff, dict) and eff.get('type') in ('DROP_SHADOW', 'INNER_SHADOW') and eff.get('visible', True) is not False
+            for eff in (container.get('effects') or ())
+        )
+        if has_c_legacy or has_c_effect:
+            shadow_layers.append(container.get('key', 'container'))
 
     uniform_cards = max((ids for ids in card_groups.values()), key=len, default=[])
     uniform_large_radius = (
@@ -1091,6 +1142,10 @@ def _summarize_expert_rows(expert_rows):
         'grid_container_count': sum(r['grid_container_count'] for r in expert_rows),
         'repeated_uncomponentized_groups': sum(r['repeated_uncomponentized_groups'] for r in expert_rows),
         'max_distinct_spacing_sizes': max((r['distinct_spacing_sizes'] for r in expert_rows), default=0),
+        'responsive_bounds_count': sum(r.get('responsive_bounds_count', 0) for r in expert_rows),
+        'effect_styled_count': sum(r.get('effect_styled_count', 0) for r in expert_rows),
+        'auto_solve_container_count': sum(r.get('auto_solve_container_count', 0) for r in expert_rows),
+        'multi_mode_enabled': any(r.get('has_explicit_mode') for r in expert_rows),
     }
 
 
@@ -1098,7 +1153,7 @@ def evaluate(layout, layout_dir=None, strict=False, expert=False, aesthetic=Fals
     if not isinstance(layout, dict) or layout.get('schema') not in (LAYOUT_SCHEMA, schema_ids.ID['authoredNativeProduction']):
         raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
     expert_mode = bool(expert or layout.get('expert_architecture') is True)
-    aesthetic_mode = bool(aesthetic or expert_mode or layout.get('aesthetic_gate') is True)
+    aesthetic_mode = bool(aesthetic or expert_mode or layout.get('aesthetic_gate') is True or layout.get('aesthetic_quality') is True)
     report = {'schema': SCHEMA, 'passed': False, 'strict': bool(strict), 'errors': [], 'warnings': [], 'metrics': {}}
     fonts = _Fonts(layout_dir)
     asset_cache = {}
@@ -1227,6 +1282,8 @@ def main(argv=None):
                 'strict': bool(args.strict),
                 'errors': int(report['summary']['errors']),
                 'warnings': int(report['summary']['warnings']),
+                'expert_warnings': int((report.get('expert_summary') or {}).get('expert_warnings', 0)),
+                'aesthetic_warnings': int((report.get('aesthetic_summary') or {}).get('aesthetic_warnings', 0)),
             })
         except Exception:
             pass

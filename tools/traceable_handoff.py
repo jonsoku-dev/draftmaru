@@ -41,8 +41,8 @@ def __getattr__(name):
     return _mod
 
 
-NODE_ID = re.compile(r'I?[0-9]+:[0-9]+(?:;[0-9]+:[0-9]+)*')
-OPERATION_ID = re.compile(r'[a-f0-9]{32}')
+NODE_ID = local_endpoint.NODE_ID_RE
+OPERATION_ID = local_endpoint.OP_ID_RE
 CODE_LIMIT = 4_000_000
 MAX_COORDINATE = runtime_limits.LIMITS['geometry']['maxAbsCoordinate']
 ACORN = Path(__file__).resolve().parents[1] / 'vendor/acorn/acorn.js'

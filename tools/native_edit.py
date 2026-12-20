@@ -8,16 +8,19 @@ import argparse
 import schema_ids
 import hashlib
 import json
-import math
 from pathlib import Path
 import re
 import secrets
+import shutil
+import tempfile
 
 from graph_design_system import SUPPORTED_PROPERTY_TYPES, _validate_property, _validate_value
 from graph_sync import graph_panel
 from specification_contract import spec_label_prelude
-from graph_document import decode_json
+from graph_document import clone_json, decode_json
 import design_adoption
+import local_endpoint
+import private_io
 import runtime_limits
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +30,7 @@ PLAN_SCHEMA = schema_ids.ID['nativeEditPlan']
 NODE_EDIT_POLICY = json.loads((ROOT/'figma-bridge/edit-contract.json').read_bytes())['nodeEdits']
 DESIGN_OPERATIONS = {'component_lab', 'platform_review', 'adoption', 'theme', 'prototype_flow'}
 NODE_FIELDS = frozenset(NODE_EDIT_POLICY['fields'])
-ID = re.compile(r'(?:I?\d+:\d+)(?:;\d+:\d+)*\Z')
+ID = local_endpoint.NODE_ID_RE
 
 
 MAX_SAFE_JS_INT = (1 << 53) - 1
@@ -63,7 +66,7 @@ def validate_plan(plan):
         'edits', 'variableedit', 'specifications', 'provision', 'graph_review', 'web_design', 'asset_exchange', 'refactor'
     }:
         raise ValueError('Plan requires exact file/page and one supported edit variant')
-    if not isinstance(plan['file_key'], str) or not re.fullmatch(r'[A-Za-z0-9_-]+', plan['file_key']) or not isinstance(plan['page_id'], str) or not ID.fullmatch(plan['page_id']):
+    if not isinstance(plan['file_key'], str) or not local_endpoint.FILE_KEY_SLUG_RE.fullmatch(plan['file_key']) or not isinstance(plan['page_id'], str) or not ID.fullmatch(plan['page_id']):
         raise ValueError('Exact safe native file/page identity required')
     if 'code_inputs' in plan:
         from component_lab import check_inputs
@@ -113,22 +116,23 @@ def validate_plan(plan):
         web = plan['web_design']
         required = {'schema', 'graph_id', 'graph_sha256', 'source_graph_path', 'screens'}
         if (not isinstance(web, dict) or not required <= web.keys()
-                or web.keys() - required - {'preview_width', 'readback_scope', 'carousel', 'tabs', 'disclosure'}
+                or web.keys() - required - {'preview_width', 'readback_scope', 'carousel', 'tabs', 'disclosure', 'web_tokens', 'web_token_modes', 'auto_layout_grids', 'component_library_section'}
                 or web['schema'] != schema_ids.ID['webDesign']
-                or not re.fullmatch(r'[a-f0-9]{64}', str(web['graph_sha256']))):
+                or not local_endpoint.SHA256_RE.fullmatch(str(web['graph_sha256']))):
             raise ValueError('Pinned web design graph required')
         if web.get('readback_scope', 'page') not in ('page', 'screens'):
             raise ValueError('Web design readback requires page or screens scope')
         if 'preview_width' in web and (type(web['preview_width']) is not int or not 360 <= web['preview_width'] <= 480):
             raise ValueError('Bounded web preview width required')
         source = Path(web['source_graph_path'])
-        if not source.is_absolute() or source.is_symlink() or not source.is_file():
+        if (not source.is_absolute() or source.is_symlink() or not source.is_file()
+                or source.stat().st_size > WEB_LIMITS['maxGraphBytes']):
             raise ValueError('Pinned web design source graph changed')
         source_bytes=source.read_bytes()
         if len(source_bytes)>WEB_LIMITS['maxGraphBytes'] or hashlib.sha256(source_bytes).hexdigest()!=web['graph_sha256']:
             raise ValueError('Pinned web design source graph changed')
-        try: canonical=json.loads(source_bytes)
-        except json.JSONDecodeError as error: raise ValueError('Pinned web design source graph is not valid JSON') from error
+        try: canonical=decode_json(source_bytes)
+        except ValueError as error: raise ValueError('Pinned web design source graph is not valid JSON') from error
         source_screens=validate_graph(canonical)
         validate_interaction_evidence(source, canonical)
         if canonical['id']!=web['graph_id']:
@@ -139,14 +143,20 @@ def validate_plan(plan):
         canonical_selection=[screen for screen in source_screens if screen['id'] in set(selected_ids)]
         if not 1 <= len(canonical_selection) <= 16 or canonical_selection!=web['screens']:
             raise ValueError('Web screen plan must exactly match selected pinned canonical screen content')
+        for field, err in (
+            ('carousel', 'Web carousel plan must exactly match the pinned canonical transition graph'),
+            ('tabs', 'Web tabs plan must exactly match the pinned canonical transition graph'),
+            ('web_tokens', 'Pinned web tokens do not match canonical graph'),
+            ('web_token_modes', 'Pinned web token modes do not match canonical graph'),
+            ('auto_layout_grids', 'Pinned auto-layout grids do not match canonical graph'),
+            ('component_library_section', 'Pinned component library section does not match canonical graph'),
+        ):
+            if web.get(field) != canonical.get(field) or (field in web) != (field in canonical):
+                raise ValueError(err)
         source_carousel=canonical.get('carousel')
-        if web.get('carousel') != source_carousel:
-            raise ValueError('Web carousel plan must exactly match the pinned canonical transition graph')
         if source_carousel and not {state['screenId'] for state in source_carousel['states']} <= set(selected_ids):
             raise ValueError('Web screen plan must include every pinned carousel state')
         source_tabs=canonical.get('tabs')
-        if web.get('tabs') != source_tabs:
-            raise ValueError('Web tabs plan must exactly match the pinned canonical transition graph')
         if source_tabs and not {state['screenId'] for state in source_tabs['states']} <= set(selected_ids):
             raise ValueError('Web screen plan must include every pinned tab state')
         source_disclosure=canonical.get('disclosure')
@@ -162,7 +172,7 @@ def validate_plan(plan):
         source = Path(review['source_graph_path'])
         if (not source.is_absolute() or source.is_symlink() or not source.is_file()
                 or not isinstance(review['source_graph_sha256'], str)
-                or not re.fullmatch(r'[a-f0-9]{64}', review['source_graph_sha256'])):
+                or not local_endpoint.SHA256_RE.fullmatch(review['source_graph_sha256'])):
             raise ValueError('Pinned graph review source is missing or changed')
         projection = review['projection']
         if not isinstance(projection, dict) or set(projection) != {'id', 'title', 'nodes', 'edges'}:
@@ -231,13 +241,17 @@ def validate_plan(plan):
 
 
 def prepare(plan_path, out, plugin_id=None):
-    raw = Path(plan_path).read_bytes()
+    plan_src = Path(plan_path)
+    if plan_src.is_symlink() or not plan_src.is_file() or plan_src.stat().st_size > WEB_LIMITS['maxGraphBytes']:
+        raise ValueError('Bounded native edit plan required')
+    raw = plan_src.read_bytes()
     if len(raw) > WEB_LIMITS['maxGraphBytes']:
         raise ValueError('Bounded native edit plan required')
     parsed = decode_json(raw)
+    if not isinstance(parsed, dict):
+        raise ValueError('Explicit native edit plan schema required')
     is_provision = (
-        isinstance(parsed, dict)
-        and isinstance(parsed.get('provision'), dict)
+        isinstance(parsed.get('provision'), dict)
         and parsed['provision'].get('schema') in PROVISION_SCHEMAS
     )
     plan_limit = MAX_PROVISION_PLAN_BYTES if is_provision else MAX_PLAN_BYTES
@@ -247,11 +261,15 @@ def prepare(plan_path, out, plugin_id=None):
     if plugin_id and not re.fullmatch(r'\d+', plugin_id):
         raise ValueError('Use the actual assigned numeric plugin ID')
     output = Path(out)
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f'Native edit bundle output already exists: {output}')
+    if output.parent.is_symlink() or private_io.has_user_symlink_ancestor(output):
+        raise ValueError('Native edit bundle output cannot traverse symlink directories')
     design = DESIGN_OPERATIONS.intersection(plan)
     private_plan = bool(design) or 'code_inputs' in plan or any(key in plan for key in ('specifications', 'provision', 'graph_review', 'web_design', 'asset_exchange', 'refactor'))
     session = secrets.token_hex(16)
     digest = hashlib.sha256(raw).hexdigest()
-    runtime_plan = json.loads(json.dumps(plan))
+    runtime_plan = clone_json(plan)
     if 'recovery' in plan.get('prototype_flow', {}):
         from design_evidence import recovery_reactions
         # Both workspace prepare and batch replay stage bundles two levels below the signed workspace.
@@ -279,7 +297,6 @@ def prepare(plan_path, out, plugin_id=None):
     if 'web_design' in runtime_plan:
         from web_design import embed_local_assets
         asset_pins = embed_local_assets(runtime_plan['web_design'])
-    output.mkdir(parents=True, exist_ok=False, mode=0o700 if private_plan else 0o777)
     if 'provision' in runtime_plan:
         for field in ('source_graph_path', 'design_source_path', 'token_source_path', 'readback_path', 'label_source_path'):
             runtime_plan['provision'].pop(field, None)
@@ -329,6 +346,29 @@ def prepare(plan_path, out, plugin_id=None):
         else:
             ui_plan['tokens'] = [dict(key=name, root_variable_name=name, before=content.get('before'),
                                      value=content.get('actions', content.get('after')))]
+    elif 'refactor' in plan:
+        ref = plan['refactor']
+        ui_plan['tokens'] = [
+            dict(key=promo['token_name'], root_variable_name=promo['token_name'],
+                 before=promo['bindings'][0].get('before'), value=promo['value'], create=True)
+            for promo in ref.get('variable_promotions', [])
+        ] + [
+            dict(key=promo['style_name'], root_variable_name=promo['style_name'],
+                 before=None, value=promo['style_name'], create=True)
+            for key in ('text_style_promotions', 'effect_style_promotions', 'grid_style_promotions')
+            for promo in ref.get(key, [])
+        ] + [
+            dict(key=conv['frame_id'], root_variable_name=f"layoutMode:{conv['frame_id']}",
+                 before=conv['before_layout_mode'], value=conv['direction'])
+            for conv in ref.get('auto_layout_conversions', [])
+        ]
+        ui_plan['components'] = [
+            dict(id=ext.get('component_name', ext['template_node_id']),
+                 main_keys=[ext['template_node_id']],
+                 instance_keys=[tgt['node_id'] for tgt in ext.get('instance_targets', [])],
+                 properties={'instances': str(len(ext.get('instance_targets', [])))})
+            for ext in ref.get('component_extractions', [])
+        ]
     # Standard graph panel carries the same read/apply consent protocol; all edits remain in the pinned plan.
     for index, row in enumerate(rows):
         if 'provision' in plan:
@@ -372,7 +412,7 @@ def prepare(plan_path, out, plugin_id=None):
         grouped.setdefault(main, {})[row['field']] = str(len(grouped))
     if not ui_plan['components']:
         ui_plan['components'] = [dict(id=main, main_keys=[main], instance_keys=[], properties=fields) for main, fields in grouped.items()]
-    source = spec_label_prelude() + 'var NATIVE_EDIT_PLAN_SCHEMA = ' + json.dumps(PLAN_SCHEMA) + ';\n' + (ROOT/'figma-bridge/native_semantic_read.js').read_text()
+    source = spec_label_prelude() + 'var NATIVE_EDIT_PLAN_SCHEMA = ' + json.dumps(PLAN_SCHEMA) + ';\n' + (ROOT/'figma-bridge/native_style_token_helpers.js').read_text() + '\n' + (ROOT/'figma-bridge/native_semantic_read.js').read_text()
     source += '\nconst NATIVE_EDIT_SESSION = ' + json.dumps(session) + ';\nconst NATIVE_EDIT_SHA256 = ' + json.dumps(digest) + ';\nconst NATIVE_EDIT_PLAN = ' + json.dumps(runtime_plan, ensure_ascii=True, allow_nan=False) + ';\n'
     if design:
         if 'adoption' in plan or 'component_lab' in plan:
@@ -403,51 +443,69 @@ def prepare(plan_path, out, plugin_id=None):
         source += (ROOT/'figma-bridge/asset_identity.js').read_text() + '\n'
         source += (ROOT/'figma-bridge'/module).read_text() + '\n'
     source += '\n' + (ROOT/'figma-bridge/native_edit.js').read_text()
-    (output/'code.js').write_text(source)
-    (output/'ui.html').write_text(graph_panel('sync', data, ui_plan, session=session))
-    (output/'native-edit-plan.json').write_bytes(raw)
-    if private_plan:
-        pins = [dict(path=str(Path(plan_path).resolve()), sha256=digest)]
-        if 'specifications' in plan:
-            pins.append(plan['specifications']['source_graph'])
-        elif 'provision' in plan:
-            provision = plan['provision']
-            if provision.get('schema') == schema_ids.ID['componentFamiliesProvision']:
-                pins.append({'path': provision['source_graph_path'], 'sha256': provision['graph_sha256']})
-                if 'design_source_path' in provision:
-                    pins.append({'path': provision['design_source_path'], 'sha256': provision['design_source_sha256']})
-                pins.append({'path': provision['readback_path'], 'sha256': provision['readback_sha256']})
-            else:
-                pins.extend({'path': provision[path_field], 'sha256': provision[digest_field]} for path_field, digest_field in (
-                    ('source_graph_path', 'graph_sha256'), ('token_source_path', 'token_source_sha256'), ('readback_path', 'readback_sha256')))
-                if 'label_source_path' in provision:
-                    pins.append({'path': provision['label_source_path'], 'sha256': provision['label_source_sha256']})
-        elif 'graph_review' in plan:
-            review = plan['graph_review']
-            pins.append({'path': review['source_graph_path'], 'sha256': review['source_graph_sha256']})
-        elif 'web_design' in plan:
-            web = plan['web_design']
-            pins.append({'path': web['source_graph_path'], 'sha256': web['graph_sha256']})
-        elif 'refactor' in plan and plan['refactor'].get('readback_path'):
-            pins.append({'path': plan['refactor']['readback_path'], 'sha256': plan['refactor']['readback_sha256']})
-        pins.extend(asset_pins)
-        unique_pins = {}
-        for pin in pins:
-            old = unique_pins.get(pin['path'])
-            if old is not None and old != pin['sha256']:
-                raise ValueError('One source path resolved to conflicting digests')
-            unique_pins[pin['path']] = pin['sha256']
-        pins = [{'path': path, 'sha256': sha256} for path, sha256 in unique_pins.items()]
-        (output/'source-inputs.json').write_text(json.dumps({'schema':schema_ids.ID['sourcePins'],'pins':pins}, indent=2)+'\n')
-        (output/'source-inputs.json').chmod(0o600)
-        (output/'native-edit-plan.json').chmod(0o600)
-    manifest = dict(name='Draftmaru · Scoped native edit', api='1.0.0', main='code.js', ui='ui.html', editorType=['figma'], documentAccess='dynamic-page', networkAccess={'allowedDomains':['none']}, enablePrivatePluginApi=True)
-    if plugin_id:
-        manifest['id'] = plugin_id
-    (output/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
-    if private_plan:
-        (output/'manifest.json').chmod(0o600)
-    return dict(manifest=str((output/'manifest.json').resolve()), plan=str((output/'native-edit-plan.json').resolve()), file_key=plan['file_key'], page_id=plan['page_id'], plan_sha256=digest, status='prepared-not-executed')
+    if output.parent.is_symlink() or private_io.has_user_symlink_ancestor(output):
+        raise ValueError('Native edit bundle output cannot traverse symlink directories')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f'Native edit bundle output already exists: {output}')
+    staging_parent = output.parent.resolve(strict=True)
+    staging = Path(tempfile.mkdtemp(prefix='.native-edit-stage-', dir=str(staging_parent)))
+    try:
+        (staging/'code.js').write_text(source)
+        (staging/'ui.html').write_text(graph_panel('sync', data, ui_plan, session=session))
+        (staging/'native-edit-plan.json').write_bytes(raw)
+        if private_plan:
+            pins = [dict(path=str(Path(plan_path).resolve()), sha256=digest)]
+            if 'specifications' in plan:
+                pins.append(plan['specifications']['source_graph'])
+            elif 'provision' in plan:
+                provision = plan['provision']
+                if provision.get('schema') == schema_ids.ID['componentFamiliesProvision']:
+                    pins.append({'path': provision['source_graph_path'], 'sha256': provision['graph_sha256']})
+                    if 'design_source_path' in provision:
+                        pins.append({'path': provision['design_source_path'], 'sha256': provision['design_source_sha256']})
+                    pins.append({'path': provision['readback_path'], 'sha256': provision['readback_sha256']})
+                else:
+                    pins.extend({'path': provision[path_field], 'sha256': provision[digest_field]} for path_field, digest_field in (
+                        ('source_graph_path', 'graph_sha256'), ('token_source_path', 'token_source_sha256'), ('readback_path', 'readback_sha256')))
+                    if 'label_source_path' in provision:
+                        pins.append({'path': provision['label_source_path'], 'sha256': provision['label_source_sha256']})
+            elif 'graph_review' in plan:
+                review = plan['graph_review']
+                pins.append({'path': review['source_graph_path'], 'sha256': review['source_graph_sha256']})
+            elif 'web_design' in plan:
+                web = plan['web_design']
+                pins.append({'path': web['source_graph_path'], 'sha256': web['graph_sha256']})
+            elif 'refactor' in plan and plan['refactor'].get('readback_path'):
+                pins.append({'path': plan['refactor']['readback_path'], 'sha256': plan['refactor']['readback_sha256']})
+            pins.extend(asset_pins)
+            unique_pins = {}
+            for pin in pins:
+                old = unique_pins.get(pin['path'])
+                if old is not None and old != pin['sha256']:
+                    raise ValueError('One source path resolved to conflicting digests')
+                unique_pins[pin['path']] = pin['sha256']
+            pins = [{'path': path, 'sha256': sha256} for path, sha256 in unique_pins.items()]
+            (staging/'source-inputs.json').write_text(json.dumps({'schema':schema_ids.ID['sourcePins'],'pins':pins}, indent=2)+'\n')
+            (staging/'source-inputs.json').chmod(0o600)
+            (staging/'native-edit-plan.json').chmod(0o600)
+            (staging/'code.js').chmod(0o600)
+            (staging/'ui.html').chmod(0o600)
+        manifest = dict(name='Draftmaru · Scoped native edit', api='1.0.0', main='code.js', ui='ui.html', editorType=['figma'], documentAccess='dynamic-page', networkAccess={'allowedDomains':['none']}, enablePrivatePluginApi=True)
+        if plugin_id:
+            manifest['id'] = plugin_id
+        (staging/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
+        if private_plan:
+            (staging/'manifest.json').chmod(0o600)
+        staging.chmod(0o700 if private_plan else 0o755)
+        resolved_out = staging_parent / output.name
+        if resolved_out.exists() or resolved_out.is_symlink():
+            raise FileExistsError(f'Native edit bundle output already exists: {output}')
+        staging.rename(resolved_out)
+        return dict(manifest=str((output/'manifest.json').resolve()), plan=str((output/'native-edit-plan.json').resolve()), file_key=plan['file_key'], page_id=plan['page_id'], plan_sha256=digest, status='prepared-not-executed')
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
 
 
 def build_graph_review_plan(graph_path, node_ids, file_key, page_id, out):
@@ -472,10 +530,10 @@ def build_graph_review_plan(graph_path, node_ids, file_key, page_id, out):
     output = Path(out).expanduser().absolute()
     if output.exists() or output.is_symlink():
         raise FileExistsError(f'Refusing to overwrite graph review plan: {output}')
-    if not output.parent.is_dir() or output.parent.is_symlink():
+    if not output.parent.is_dir() or output.parent.is_symlink() or private_io.has_user_symlink_ancestor(output):
         raise ValueError('Graph review plan parent must be an existing local directory')
-    output.write_text(json.dumps(plan, ensure_ascii=False, allow_nan=False, indent=2) + '\n', encoding='utf-8')
-    output.chmod(0o600)
+    resolved_output = output.parent.resolve(strict=True) / output.name
+    private_io.write_private_new(resolved_output, (json.dumps(plan, ensure_ascii=False, allow_nan=False, indent=2) + '\n').encode('utf-8'))
     return {'plan': str(output), 'graph_sha256': source_sha256, 'node_count': len(projection['nodes']), 'edge_count': len(projection['edges']), 'status': 'prepared-not-executed'}
 
 

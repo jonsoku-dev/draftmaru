@@ -8,9 +8,11 @@ import math
 from pathlib import Path
 import re
 
+import color_values
 import design_system
 from native_handoff import normalize
 from native_edit import ID, MAX_PROVISION_PLAN_BYTES, PLAN_SCHEMA, _check_js_safe_integers
+import local_endpoint
 import runtime_limits
 
 PROVISION_SCHEMA = schema_ids.ID['componentFamiliesProvision']
@@ -20,7 +22,7 @@ DEFAULT_WORKBENCH_NAME = 'NF-01 · Component families workbench'
 from figma_bridge import CANONICAL_COMPONENT_FAMILIES
 
 ALLOWED_FAMILIES = frozenset(CANONICAL_COMPONENT_FAMILIES)
-SHA256_RE = re.compile(r'[a-f0-9]{64}\Z')
+SHA256_RE = local_endpoint.SHA256_RE
 OWNER_KEY_RE = re.compile(r'[A-Za-z][A-Za-z0-9._:-]{0,119}\Z')
 GRAPH_ID_RE = re.compile(r'[A-Za-z0-9._:-]{1,120}\Z')
 FILE_KEY_RE = re.compile(r'[A-Za-z0-9_-]+\Z')
@@ -62,8 +64,7 @@ def _exact_json_equal(a, b):
     return a == b
 
 
-def _is_finite_number(value):
-    return type(value) in (int, float) and math.isfinite(value)
+_is_finite_number = color_values.is_finite_number
 
 
 def _regular_local_file(raw_path, *, limit, label):

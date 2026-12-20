@@ -81,49 +81,16 @@ async function designBindings(figma, plan, operation) {
     if (!list) { list = []; bindingsByToken.set(b.token, list); }
     list.push(b);
   }
-  const inferAdoptionScopes = token => {
-    const tokenBindings = bindingsByToken.get(token.name) || [];
-    const scopes = new Set();
-    if (token.type === 'COLOR') {
-      for (const b of tokenBindings) {
-        if (b.field === 'color') scopes.add('TEXT_FILL');
-        else if (b.field === 'borderColor') scopes.add('STROKE_COLOR');
-        else { scopes.add('FRAME_FILL'); scopes.add('SHAPE_FILL'); }
-      }
-      if (!scopes.size) { scopes.add('FRAME_FILL'); scopes.add('SHAPE_FILL'); scopes.add('TEXT_FILL'); }
-    } else if (token.type === 'FLOAT') {
-      for (const b of tokenBindings) {
-        if (b.field === 'borderRadius') scopes.add('CORNER_RADIUS');
-        else if (['gap', 'itemSpacing', 'gridRowGap', 'gridColumnGap', 'counterAxisSpacing'].includes(b.field) || b.field.startsWith('padding')) scopes.add('GAP');
-        else if (['width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'].includes(b.field)) scopes.add('WIDTH_HEIGHT');
-        else if (b.field === 'fontSize') scopes.add('FONT_SIZE');
-        else if (b.field === 'borderWidth' || b.field === 'strokeWeight') scopes.add('STROKE_FLOAT');
-      }
-    }
-    return [...scopes];
-  };
   try {
     if (created) {
       collection = api.createVariableCollection(data.collection);
       undo.push(() => collection.remove());
-      const primaryMode = data.modes[0] || 'Light';
-      if (typeof collection.renameMode === 'function') collection.renameMode(collection.defaultModeId, primaryMode);
-      for (const modeName of data.modes.slice(1)) {
-        try {
-          if (typeof collection.addMode === 'function') collection.addMode(modeName);
-        } catch (err) {
-          if (/Limited to \d+ modes/i.test(String(err))) { modeFallback = 'starter-single-mode'; break; }
-          throw err;
-        }
-      }
+      modeFallback = nativeSetupCollectionModes(collection, data.modes, { created: true, renameSingle: true }).modeFallback;
       for (const token of data.tokens) {
         const variable = api.createVariable(token.name, collection, token.type);
-        const scopes = inferAdoptionScopes(token);
+        const scopes = nativeInferVariableScopes(token.name, token.type, bindingsByToken.get(token.name) || []);
         if (scopes.length && 'scopes' in variable) { try { variable.scopes = scopes; } catch (_) {} }
-        if (typeof variable.setVariableCodeSyntax === 'function') {
-          const slug = token.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
-          if (slug) { try { variable.setVariableCodeSyntax('WEB', 'var(--' + slug + ')'); } catch (_) {} }
-        }
+        nativeApplyWebCodeSyntax(variable, token.name);
         variables.set(token.name, variable);
       }
       for (const token of data.tokens) for (const mode of collection.modes) {

@@ -9,12 +9,13 @@ import hashlib
 from datetime import datetime
 from html.parser import HTMLParser
 if __package__:
-    from .graph_document import decode_json
+    from .graph_document import canonical_sha256, clone_json, decode_json
 else:
-    from graph_document import decode_json
+    from graph_document import canonical_sha256, clone_json, decode_json
+import color_values
+import native_schema
 
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -42,7 +43,7 @@ def assert_workflow_sync():
 
 
 def digest(value):
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    return canonical_sha256(value, ensure_ascii=False)
 
 
 def pin(path):
@@ -1531,7 +1532,7 @@ def normalize_layer_containers(fixture):
     containers = fixture.get('containers')
     if not isinstance(layers, list) or not isinstance(containers, list):
         raise ValueError('layers and containers are required')
-    finite = lambda value: isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    finite = color_values.is_finite_number
     layer_ids = []
     for layer in layers:
         if not isinstance(layer, dict) or not isinstance(layer.get('id'), str) or not layer['id'] or layer['id'] in layer_ids:
@@ -1662,9 +1663,13 @@ def normalize_layer_containers(fixture):
                 layout = item['layout']
                 direction = layout['direction']
                 if direction == 'GRID':
-                    cols = layout['columns']
+                    cols = layout.get('columns')
+                    if type(cols) is not int or cols < 1:
+                        raise ValueError(f'invalid grid columns: {key}')
                     col_gap = layout.get('column_gap', layout.get('gap', 0))
                     row_gap = layout.get('row_gap', layout.get('gap', 0))
+                    if not finite(col_gap) or col_gap < 0 or not finite(row_gap) or row_gap < 0:
+                        raise ValueError(f'invalid grid gaps: {key}')
                     num_rows = (len(children) + cols - 1) // cols
                     col_widths = [max((children[r * cols + c][2] for r in range(num_rows) if r * cols + c < len(children)), default=0) for c in range(cols)]
                     row_heights = [max(children[r * cols + c][3] for c in range(cols) if r * cols + c < len(children)) for r in range(num_rows)]
@@ -1708,91 +1713,26 @@ def normalize_layer_containers(fixture):
 
         for item in ordered:
             bounds(item['key'])
-    result = json.loads(json.dumps(fixture))
-    result['containers'] = [json.loads(json.dumps(by_key[item['key']])) for item in ordered]
+    result = clone_json(fixture)
+    result['containers'] = [clone_json(by_key[item['key']]) for item in ordered]
     return result
 
 
-def _finite_number(value):
-    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+_finite_number = color_values.is_finite_number
 
 
-DESKTOP_GRID_MIN_WIDTH = 1024
-TABLET_GRID_MIN_WIDTH = 640
+DESKTOP_GRID_MIN_WIDTH = native_schema.DESKTOP_GRID_MIN_WIDTH
+TABLET_GRID_MIN_WIDTH = native_schema.TABLET_GRID_MIN_WIDTH
 
 
 def default_layout_grids(width):
     """Return canonical responsive column + 8px spatial grids for a screen width."""
-    if not _finite_number(width) or width <= 0:
-        return []
-    if width >= DESKTOP_GRID_MIN_WIDTH:
-        return [
-            {'pattern': 'COLUMNS', 'alignment': 'STRETCH', 'count': 12, 'gutterSize': 24, 'offset': 64, 'visible': True},
-            {'pattern': 'GRID', 'sectionSize': 8, 'visible': False},
-        ]
-    if width >= TABLET_GRID_MIN_WIDTH:
-        return [
-            {'pattern': 'COLUMNS', 'alignment': 'STRETCH', 'count': 8, 'gutterSize': 20, 'offset': 32, 'visible': True},
-            {'pattern': 'GRID', 'sectionSize': 8, 'visible': False},
-        ]
-    return [
-        {'pattern': 'COLUMNS', 'alignment': 'STRETCH', 'count': 4, 'gutterSize': 16, 'offset': 16, 'visible': True},
-        {'pattern': 'GRID', 'sectionSize': 8, 'visible': False},
-    ]
+    return native_schema.default_layout_grids(width)
 
 
 def normalize_layout_grids(raw_grids, width=None):
     """Normalize and validate screen layout_grids definitions."""
-    if raw_grids is None:
-        return default_layout_grids(width)
-    if not isinstance(raw_grids, list):
-        raise ValueError('layout_grids must be a list')
-    normalized = []
-    for entry in raw_grids:
-        if not isinstance(entry, dict):
-            raise ValueError('layout_grids entry must be an object')
-        pattern = entry.get('pattern')
-        if pattern is None:
-            pattern = 'GRID' if ('sectionSize' in entry or 'size' in entry) and 'count' not in entry and 'columns' not in entry else 'COLUMNS'
-        if not isinstance(pattern, str):
-            raise ValueError('layout_grids pattern must be string')
-        pattern = pattern.upper()
-        if pattern not in {'COLUMNS', 'ROWS', 'GRID'}:
-            raise ValueError(f'Unsupported layout_grids pattern: {pattern}')
-        visible = entry.get('visible', pattern != 'GRID')
-        if not isinstance(visible, bool):
-            raise ValueError('layout_grids visible must be boolean')
-        row = {'pattern': pattern, 'visible': visible}
-        if 'color' in entry:
-            color = entry['color']
-            if not isinstance(color, dict) or any(not _finite_number(color.get(ch)) or color[ch] < 0 or color[ch] > 1 for ch in ('r', 'g', 'b', 'a')):
-                raise ValueError('layout_grids color must contain normalized r/g/b/a floats in [0, 1]')
-            row['color'] = {ch: float(color[ch]) for ch in ('r', 'g', 'b', 'a')}
-        if pattern == 'GRID':
-            section_size = entry.get('sectionSize', entry.get('size', 8))
-            if not _finite_number(section_size) or section_size <= 0:
-                raise ValueError('layout_grids GRID sectionSize must be finite > 0')
-            row['sectionSize'] = section_size
-        else:
-            count = entry.get('count', entry.get('columns'))
-            if type(count) is not int or count < 1:
-                raise ValueError(f'layout_grids {pattern} requires positive integer count')
-            alignment = entry.get('alignment', 'STRETCH')
-            if not isinstance(alignment, str) or alignment.upper() not in {'MIN', 'MAX', 'CENTER', 'STRETCH'}:
-                raise ValueError(f'Unsupported layout_grids alignment: {alignment}')
-            alignment = alignment.upper()
-            gutter = entry.get('gutterSize', entry.get('gutter', 16))
-            offset = entry.get('offset', entry.get('margin', 0))
-            if not _finite_number(gutter) or gutter < 0 or not _finite_number(offset) or offset < 0:
-                raise ValueError(f'layout_grids {pattern} gutterSize and offset must be finite >= 0')
-            row.update({'alignment': alignment, 'count': count, 'gutterSize': gutter, 'offset': offset})
-            if alignment != 'STRETCH':
-                section_size = entry.get('sectionSize', entry.get('size'))
-                if not _finite_number(section_size) or section_size <= 0:
-                    raise ValueError(f'layout_grids {pattern} alignment {alignment} requires positive sectionSize')
-                row['sectionSize'] = section_size
-        normalized.append(row)
-    return normalized
+    return native_schema.normalize_layout_grids(raw_grids, width=width)
 
 
 def solve_container_geometry(fixture):

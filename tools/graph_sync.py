@@ -24,7 +24,10 @@ from graph_design_system import (
     _float32, _is_valid_color, _number, _utf16_len, _validate_value, _validate_property,
     same_value, SUPPORTED_PROPERTY_TYPES,
 )
+import local_endpoint
+import private_io
 import runtime_limits
+import secret_patterns
 
 SCHEMA = 'draftmaru-graph-token-sync-v1'
 RECEIPT = 'draftmaru-graph-pairing-v1'
@@ -133,9 +136,7 @@ _CTRL_CHAR_RE = re.compile(r'[\x00-\x1f]')
 _INSTANCE_SWAP_RE = re.compile(r'[A-Za-z0-9_.:/-]+')
 _NATIVE_NAMESPACE_RE = re.compile(r'ssot/[A-Za-z0-9][A-Za-z0-9_-]*')
 _NATIVE_TOKEN_NAME_RE = re.compile(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*')
-_SECRET_FIELD_RE = re.compile(
-    r'(?i)(?:sk-[a-z0-9]{16,}|ghp_[a-z0-9]{16,}|figd_[a-z0-9_-]{16,}|bearer\s+[a-z0-9._-]{16,}|-----begin [a-z ]*private key-----)'
-)
+_SECRET_FIELD_RE = secret_patterns.CREDENTIAL_VALUE_RE
 
 
 def _validate_component_field_value(field_type, value, field, allowed_swap_ids=None):
@@ -444,7 +445,8 @@ def native_property(node, field):
         paints = node.get(paint_field)
         if (not isinstance(paints, list) or len(paints) != 1 or not isinstance(paints[0], dict)
                 or paints[0].get('type') != 'SOLID' or paints[0].get('visible') is False
-                or paints[0].get('opacity', 1) != 1 or not isinstance(paints[0].get('color'), dict)):
+                or not _number(paints[0].get('opacity', 1)) or paints[0].get('opacity', 1) != 1
+                or not isinstance(paints[0].get('color'), dict)):
             raise ValueError(f'unsupported or mixed native paint: {node["id"]}.{field}')
         paint = paints[0]
         value = {**paint['color'], 'a': 1}
@@ -454,7 +456,7 @@ def native_property(node, field):
     elif field == 'borderRadius':
         corners = ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius']
         values = [node.get(corner, node.get('cornerRadius')) for corner in corners]
-        if any(value != values[0] for value in values):
+        if any(value is not None and not _number(value) for value in values) or any(value != values[0] for value in values):
             raise ValueError(f'mixed native corner radii: {node["id"]}')
         value = values[0]
         bindings = [bound.get(corner, bound.get('cornerRadius')) for corner in corners]
@@ -1239,7 +1241,8 @@ def web_probe(graph, component_ids=None):
     try { typedStyle = element.computedStyleMap?.(); } catch {}
     if (%s && !declaration.properties.includes('visible') && (!Array.from(element.getClientRects()).some(rect => rect.width > 0 && rect.height > 0) || ['hidden', 'collapse'].includes(style.visibility) || style.display === 'none')) throw Error('Web component is not rendered: ' + id + ' (' + declaration.selector + ')');
     for (const field of declaration.properties) {
-      const value = style[field];
+      const cssField = field === 'gridRowGap' || field === 'counterAxisSpacing' ? 'row-gap' : (field === 'gridColumnGap' ? 'column-gap' : null);
+      const value = cssField === 'row-gap' ? (style.rowGap ?? style[field]) : (cssField === 'column-gap' ? (style.columnGap ?? style[field]) : style[field]);
       if (['backgroundColor', 'color', 'borderColor'].includes(field)) {
         const channels = value.match(/^rgba?\(([^)]+)\)$/)?.[1].split(',').map(part => Number(part.trim()));
         if (!channels || ![3, 4].includes(channels.length) || channels.some(channel => !Number.isFinite(channel))) throw Error('Unsupported computed color: ' + value);
@@ -1252,7 +1255,7 @@ def web_probe(graph, component_ids=None):
       else {
         let typed;
         if (!['width', 'height'].includes(field)) {
-          try { typed = typedStyle?.get(field.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase())); } catch {}
+          try { typed = typedStyle?.get(cssField || field.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase())); } catch {}
         }
         if (typed?.unit === 'px' && Number.isFinite(typed.value)) properties[field] = typed.value;
         else if (/^-?(?:\d+\.?\d*|\.\d+)px$/.test(value)) properties[field] = Number(value.slice(0, -2));
@@ -1513,14 +1516,18 @@ def export_bundle(graph_path, out, web_module, baseline=None, pairing=None, plug
         for token in plan['tokens']:
             token.update(value=resolved['tokens'][token['key']], before=before[token['key']])
     output = Path(out)
+    if output.is_symlink() or private_io.has_user_symlink_ancestor(output):
+        raise ValueError('Sync output directory cannot use symbolic links')
     output.mkdir(parents=True, exist_ok=False)
     save(output / 'native-plan.json', plan)
     (output / 'web-probe.js').write_text(web_probe(graph), encoding='utf-8')
     session = secrets.token_urlsafe(24)
     panel, selection = _render_graph_panel('sync', plan, plan, session)
     (output / 'ui.html').write_text(panel, encoding='utf-8')
-    bridge = Path(__file__).resolve().parents[1] / 'figma-bridge' / 'graph_token_sync.js'
-    (output / 'code.js').write_text('const GRAPH_PANEL_SESSION = ' + json.dumps(session) + ';\nconst GRAPH_SYNC_PLAN = ' + json.dumps(plan) + ';\nconst GRAPH_SELECTION_MANIFEST = ' + json.dumps(selection) + ';\nvar GRAPH_SYNC_SCHEMA = ' + json.dumps(SCHEMA) + ';\n' + bridge.read_text(), encoding='utf-8')
+    bridge_dir = Path(__file__).resolve().parents[1] / 'figma-bridge'
+    helpers = bridge_dir / 'native_style_token_helpers.js'
+    bridge = bridge_dir / 'graph_token_sync.js'
+    (output / 'code.js').write_text('const GRAPH_PANEL_SESSION = ' + json.dumps(session) + ';\nconst GRAPH_SYNC_PLAN = ' + json.dumps(plan) + ';\nconst GRAPH_SELECTION_MANIFEST = ' + json.dumps(selection) + ';\nvar GRAPH_SYNC_SCHEMA = ' + json.dumps(SCHEMA) + ';\n' + helpers.read_text(encoding='utf-8') + '\n' + bridge.read_text(encoding='utf-8'), encoding='utf-8')
     manifest = {'name': 'Graph canonical token sync', 'api': '1.0.0', 'main': 'code.js', 'ui': 'ui.html', 'editorType': ['figma'], 'documentAccess': 'dynamic-page', 'networkAccess': {'allowedDomains': ['none']}, 'enablePrivatePluginApi': True}
     if plugin_id:
         manifest['id'] = plugin_id
@@ -1552,6 +1559,8 @@ def import_values(graph_path, pairing, readback, web_module, out, apply=False, n
         observed, repairs, unsupported = component_node_edits(graph, pairing, normalized, observed)
     updates = merge_roots(graph, pairing, observed)
     output = Path(out)
+    if output.is_symlink() or private_io.has_user_symlink_ancestor(output):
+        raise ValueError('Sync output directory cannot use symbolic links')
     output.mkdir(parents=True, exist_ok=False)
     from token_code_scope import build_css_diff_proposals
     readback_syntax = {}
@@ -1576,7 +1585,10 @@ def import_values(graph_path, pairing, readback, web_module, out, apply=False, n
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         staged_graph = Path(temporary) / 'graph.json'
         staged_web = Path(temporary) / 'tokens.mjs'
-        graph_before = Path(graph_path).read_bytes()
+        graph_source = Path(graph_path)
+        if graph_source.is_symlink() or not graph_source.is_file() or private_io.has_user_symlink_ancestor(graph_source):
+            raise ValueError('Source canonical graph must be a regular local file without symlink ancestors')
+        graph_before = graph_source.read_bytes()
         if hashlib.sha256(graph_before).hexdigest() != graph.source_sha256:
             raise ValueError('stale graph: preview no longer matches')
         staged_graph.write_bytes(graph_before)
@@ -1633,6 +1645,8 @@ def discovery_bundle(file_key, page_id, include_page_ids, out, plugin_id=None, a
     if read_measure is not None and (api_probe_path is not None or read_measure not in ('timing', 'getter-counts')):
         raise ValueError('--read-measure is timing or getter-counts on a full discovery task')
     output = Path(out)
+    if output.is_symlink() or private_io.has_user_symlink_ancestor(output):
+        raise ValueError('Sync output directory cannot use symbolic links')
     output.mkdir(parents=True, exist_ok=False)
     session = secrets.token_urlsafe(24)
     probe_config = None
@@ -1688,9 +1702,15 @@ async function discoverGraphNative(figma, scope) {
     if (!page || page.type !== 'PAGE') throw Error('Missing admitted discovery page: ' + pageId);
     const actual = requireFullNativeRead(await readNativeSemantics(figma, page));
     const nativeNodes = new Map([page, ...page.findAll(() => true)].map(node => [node.id, node]));
+    const cloneVal = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
     for (const row of actual.nodes) {
       const node = nativeNodes.get(row.id);
-      if (typeof node.strokeWeight === 'number') row.strokeWeight = node.strokeWeight;
+      if (!node) continue;
+      for (const field of ['strokeWeight', 'layoutGrids', 'gridStyleId', 'effectStyleId', 'layoutWrap', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap', 'gridRowCount', 'gridColumnCount', 'layoutSizingHorizontal', 'layoutSizingVertical', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight']) {
+        if (field in node && typeof node[field] !== 'symbol' && row[field] === undefined) {
+          try { row[field] = cloneVal(node[field]); } catch (_) {}
+        }
+      }
       if (node.type === 'TEXT' && node.characters.length) {
         const families = [...new Set(node.getRangeAllFontNames(0, node.characters.length).map(font => font.family))];
         if (families.length === 1) row.nativeFontFamily = families[0];
@@ -1701,6 +1721,19 @@ async function discoverGraphNative(figma, scope) {
     }
     result.nodes.push(...actual.nodes);
     mergeNativeRasterImages(result.rasterImages, actual.rasterImages);
+    if (typeof figma.variables?.getVariableByIdAsync === 'function') {
+      for (const variable of actual.variables) {
+        if (!variable || !variable.id) continue;
+        try {
+          const nativeVar = await figma.variables.getVariableByIdAsync(variable.id);
+          if (nativeVar) {
+            if (Array.isArray(nativeVar.scopes) && !Array.isArray(variable.scopes)) variable.scopes = cloneVal(nativeVar.scopes);
+            if (nativeVar.codeSyntax && typeof nativeVar.codeSyntax === 'object' && !variable.codeSyntax) variable.codeSyntax = cloneVal(nativeVar.codeSyntax);
+            if (typeof nativeVar.hiddenFromPublishing === 'boolean' && variable.hiddenFromPublishing === undefined) variable.hiddenFromPublishing = nativeVar.hiddenFromPublishing;
+          }
+        } catch (_) {}
+      }
+    }
     for (const variable of actual.variables) variables.set(variable.id, variable);
     for (const collection of actual.collections) {
       const native = await figma.variables.getVariableCollectionByIdAsync(collection.id);

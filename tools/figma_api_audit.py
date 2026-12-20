@@ -3,7 +3,6 @@
 import argparse
 import schema_ids
 import hashlib
-import importlib.util
 import io
 import json
 from pathlib import Path, PurePosixPath
@@ -13,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 
+from graph_document import canonical_sha256
 import runtime_limits
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -165,8 +165,7 @@ def mention_summary(row):
 
 def key_for(member):
     shape = {key: member.get(key) for key in ('owner', 'name', 'signature')}
-    digest = hashlib.sha256(json.dumps(shape, sort_keys=True, ensure_ascii=False,
-                                       separators=(',', ':')).encode()).hexdigest()
+    digest = canonical_sha256(shape)
     return 'member:' + digest
 
 

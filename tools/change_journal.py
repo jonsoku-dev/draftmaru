@@ -9,6 +9,10 @@ import time
 from pathlib import Path
 
 import figma_workspace as workspace
+import graph_document
+import private_io
+
+MAX_JOURNAL_BYTES = 16 * 1024 * 1024
 
 MAX_EVENTS = 500
 MAX_STREAMS = 32
@@ -54,14 +58,19 @@ def _source_key(scope):
 
 
 def _read(path):
+    if path.is_symlink():
+        raise ValueError('Refusing a symlink change journal')
     try:
-        value = json.loads(path.read_text())
-        if value.get('schema') != 'draftmaru-change-journal-v1' or not isinstance(value.get('streams'), dict):
-            raise ValueError('Invalid change journal')
-        return value
+        info = path.stat()
     except FileNotFoundError:
         _recency_by_path.pop(_recency_key(path), None)
         return {'schema': 'draftmaru-change-journal-v1', 'streams': {}}
+    if not os.path.isfile(path) or info.st_size > MAX_JOURNAL_BYTES:
+        raise ValueError('Invalid change journal')
+    value = graph_document.decode_json(path.read_bytes())
+    if not isinstance(value, dict) or value.get('schema') != 'draftmaru-change-journal-v1' or not isinstance(value.get('streams'), dict):
+        raise ValueError('Invalid change journal')
+    return value
 
 
 def _write(path, value):
@@ -158,94 +167,109 @@ def ingest(path, batch, verified_scope, *, reconnected=False, on_accepted=None):
     global _touch_tick
     path = Path(path)
     with _condition:
-        value = _read(path)
-        recency = _recency_for(path, create=True)
-        stream_key = _key(scope['file_key'], scope['page_id'])
-        stream = _stream(value, scope['file_key'], scope['page_id'], recency=recency)
-        sources = stream['sources']
-        key = _source_key(scope)
-        source = sources.get(key)
-        source_created = source is None
-        now = time.time()
-        prior_status = source.get('status') if source else None
-        rollover = False
-        first_new_row = len(stream['events'])
-        if source is None:
-            if sources:
-                prior = max(sources.values(), key=lambda item: item.get('last_seen', 0))
-                _append_gap(stream, 'session_rollover', prior['cursor']['seq'])
-                rollover = True
-            if len(sources) >= MAX_SOURCES:
-                mem_sources = recency['sources']
-                stale = [
-                    item_key for item_key, item in sources.items()
-                    if now - max(
-                        item.get('last_seen', 0),
-                        mem_sources[(stream_key, item_key)][0] if (stream_key, item_key) in mem_sources else 0,
-                    ) > SOURCE_TTL
-                ]
-                evict = stale[0] if stale else min(
-                    sources,
-                    key=lambda item_key: (
-                        (1, mem_sources[(stream_key, item_key)][1])
-                        if (stream_key, item_key) in mem_sources
-                        else (0, sources[item_key].get('last_seen', 0))
-                    ),
-                )
-                sources.pop(evict, None)
-                mem_sources.pop((stream_key, evict), None)
-            source = {'epoch': cursor['epoch'], 'cursor': {'epoch': cursor['epoch'], 'seq': 0},
-                      'session_id': scope['session_id'], 'generation': scope['generation'],
-                      'last_seen': now, 'status': status, 'reason': reason}
-            sources[key] = source
-        if reconnected and not source_created:
-            _append_gap(stream, 'connection_restarted', source['cursor']['seq'])
-        epoch_changed = source['epoch'] != cursor['epoch']
-        if epoch_changed:
-            _append_gap(stream, 'cursor_epoch_changed', source['cursor']['seq'])
-            source.update(epoch=cursor['epoch'], cursor={'epoch': cursor['epoch'], 'seq': 0})
-        if status == 'unavailable' and prior_status != 'unavailable':
-            _append_gap(stream, 'listener_unavailable', source['cursor']['seq'])
-        source['last_seen'] = now
-        source['status'], source['reason'] = status, reason
-        stream['status'], stream['reason'] = status, reason
-        stream['scope'] = scope
-        accepted = source['cursor']
-        if gap and gap['to'] > accepted['seq']:
-            stream['seq'] += 1
-            overflow = {**gap, 'reason': 'native_overflow'}
-            stream['events'].append({'at': time.time(), 'kind': 'gap', 'seq': stream['seq'], 'gap': overflow})
-            accepted['seq'] = gap['to']
-        for event in events:
-            if event['seq'] <= accepted['seq']:
-                continue
-            if event['seq'] != accepted['seq'] + 1:
-                raise ValueError('Native change batch has an unreported sequence gap')
-            stream['seq'] += 1
-            stream['events'].append({'at': time.time(), 'kind': 'change', 'seq': stream['seq'],
-                                     'source_epoch': cursor['epoch'], 'source_seq': event['seq'],
-                                     'scope': scope, 'event': event})
-            accepted['seq'] = event['seq']
-        if status == 'available' and cursor['seq'] > accepted['seq']:
-            if not gap or gap['to'] < cursor['seq']:
-                raise ValueError('Native change cursor exceeds received events')
-            accepted['seq'] = cursor['seq']
-        source['cursor'] = accepted
-        _touch_tick += 1
-        recency['streams'][stream_key] = (now, _touch_tick)
-        recency['sources'][(stream_key, key)] = (now, _touch_tick)
-        accepted_rows = stream['events'][first_new_row:]
-        changed = source_created or bool(accepted_rows) or prior_status != status
-        stream['events'] = stream['events'][-MAX_EVENTS:]
-        if changed:
-            for skey, srow in value['streams'].items():
-                if skey in recency['streams']:
-                    srow['touched_at'] = max(srow.get('touched_at', 0), recency['streams'][skey][0])
-            for src_key, src_row in sources.items():
-                mem_src = recency['sources'].get((stream_key, src_key))
-                if mem_src is not None:
-                    src_row['last_seen'] = max(src_row.get('last_seen', 0), mem_src[0])
-            _write(path, value)
+        with private_io.locked_update(path):
+            value = _read(path)
+            recency = _recency_for(path, create=True)
+            stream_key = _key(scope['file_key'], scope['page_id'])
+            stream = _stream(value, scope['file_key'], scope['page_id'], recency=recency)
+            sources = stream['sources']
+            key = _source_key(scope)
+            source = sources.get(key)
+            source_created = source is None
+            now = time.time()
+            prior_status = source.get('status') if source else None
+            rollover = False
+            first_new_row = len(stream['events'])
+            if source is None:
+                if sources:
+                    prior = max(sources.values(), key=lambda item: item.get('last_seen', 0))
+                    _append_gap(stream, 'session_rollover', prior['cursor']['seq'])
+                    rollover = True
+                if len(sources) >= MAX_SOURCES:
+                    mem_sources = recency['sources']
+                    stale = [
+                        item_key for item_key, item in sources.items()
+                        if now - max(
+                            item.get('last_seen', 0),
+                            mem_sources[(stream_key, item_key)][0] if (stream_key, item_key) in mem_sources else 0,
+                        ) > SOURCE_TTL
+                    ]
+                    evict = stale[0] if stale else min(
+                        sources,
+                        key=lambda item_key: (
+                            (1, mem_sources[(stream_key, item_key)][1])
+                            if (stream_key, item_key) in mem_sources
+                            else (0, sources[item_key].get('last_seen', 0))
+                        ),
+                    )
+                    sources.pop(evict, None)
+                    mem_sources.pop((stream_key, evict), None)
+                source = {'epoch': cursor['epoch'], 'cursor': {'epoch': cursor['epoch'], 'seq': 0},
+                          'session_id': scope['session_id'], 'generation': scope['generation'],
+                          'last_seen': now, 'status': status, 'reason': reason}
+                sources[key] = source
+            if reconnected and not source_created:
+                _append_gap(stream, 'connection_restarted', source['cursor']['seq'])
+            epoch_changed = source['epoch'] != cursor['epoch']
+            if epoch_changed:
+                _append_gap(stream, 'cursor_epoch_changed', source['cursor']['seq'])
+                source.update(epoch=cursor['epoch'], cursor={'epoch': cursor['epoch'], 'seq': 0})
+            if status == 'unavailable' and prior_status != 'unavailable':
+                _append_gap(stream, 'listener_unavailable', source['cursor']['seq'])
+            source['last_seen'] = now
+            source['status'], source['reason'] = status, reason
+            stream['status'], stream['reason'] = status, reason
+            stream['scope'] = scope
+            accepted = source['cursor']
+
+            def append_event(event):
+                if event['seq'] <= accepted['seq']:
+                    return
+                if event['seq'] != accepted['seq'] + 1:
+                    raise ValueError('Native change batch has an unreported sequence gap')
+                stream['seq'] += 1
+                stream['events'].append({'at': time.time(), 'kind': 'change', 'seq': stream['seq'],
+                                         'source_epoch': cursor['epoch'], 'source_seq': event['seq'],
+                                         'scope': scope, 'event': event})
+                accepted['seq'] = event['seq']
+
+            if gap:
+                for event in events:
+                    if event['seq'] >= gap['from']:
+                        break
+                    append_event(event)
+                if gap['to'] > accepted['seq']:
+                    if gap['from'] > accepted['seq'] + 1:
+                        raise ValueError('Native change batch has an unreported sequence gap')
+                    stream['seq'] += 1
+                    overflow = {**gap, 'reason': 'native_overflow'}
+                    stream['events'].append({'at': time.time(), 'kind': 'gap', 'seq': stream['seq'], 'gap': overflow})
+                    accepted['seq'] = gap['to']
+                for event in events:
+                    append_event(event)
+            else:
+                for event in events:
+                    append_event(event)
+            if status == 'available' and cursor['seq'] > accepted['seq']:
+                if not gap or gap['to'] < cursor['seq']:
+                    raise ValueError('Native change cursor exceeds received events')
+                accepted['seq'] = cursor['seq']
+            source['cursor'] = accepted
+            _touch_tick += 1
+            recency['streams'][stream_key] = (now, _touch_tick)
+            recency['sources'][(stream_key, key)] = (now, _touch_tick)
+            accepted_rows = stream['events'][first_new_row:]
+            changed = source_created or bool(accepted_rows) or prior_status != status
+            stream['events'] = stream['events'][-MAX_EVENTS:]
+            if changed:
+                for skey, srow in value['streams'].items():
+                    if skey in recency['streams']:
+                        srow['touched_at'] = max(srow.get('touched_at', 0), recency['streams'][skey][0])
+                for src_key, src_row in sources.items():
+                    mem_src = recency['sources'].get((stream_key, src_key))
+                    if mem_src is not None:
+                        src_row['last_seen'] = max(src_row.get('last_seen', 0), mem_src[0])
+                _write(path, value)
         if on_accepted:
             on_accepted(accepted_rows)
         if changed:
@@ -264,7 +288,11 @@ def query(path, file_key, page_id, cursor=None, timeout=0, *, active_scope=None,
     path = Path(path)
     with _condition:
         while True:
-            value = _read(path)
+            if path.exists() or path.is_symlink():
+                with private_io.locked_update(path):
+                    value = _read(path)
+            else:
+                value = _read(path)
             stream = value['streams'].get(_key(file_key, page_id))
             if status_provider:
                 resolved_scope, resolved_online = status_provider()

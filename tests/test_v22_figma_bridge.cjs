@@ -7,9 +7,10 @@ const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
 
 test('semantic_tokens applies frameModes on Pro and gracefully degrades on Starter single-mode fallback', async () => {
-  const src = read('figma-bridge/semantic_tokens.js');
+  const src = combinedBridgeSource(['semantic_tokens.js']);
   for (const starterLimit of [false, true]) {
     let seq = 0;
     const explicitCalls = [];
@@ -122,7 +123,9 @@ test('semantic_tokens applies frameModes on Pro and gracefully degrades on Start
 });
 
 test('code.js applyExposedNestedInstances sets isExposedInstance on declared swap slots and readNativeExpertReadback reads it', async () => {
-  const codeSrc = read('figma-bridge/code.js');
+  const src = combinedBridgeSource(['semantic_tokens.js']);
+  const codeSrc = combinedBridgeSource(['code.js']);
+  const seqRef = { n: 0 };
   const exposedMatch = codeSrc.match(/function applyExposedNestedInstances\([^)]*\) \{[\s\S]*?\n\}/);
   assert.ok(exposedMatch, 'applyExposedNestedInstances helper must exist in code.js');
   const sandbox = { Map, Set, Array, Object, JSON };
@@ -156,4 +159,52 @@ test('relay_view.js workspaceReadNodeField reads bounded layoutGrids', () => {
   );
   assert.equal(res.value.length, 1);
   assert.equal(res.value[0].count, 12);
+});
+
+test('native_fast_read resolves EFFECT/GRID styles, effects aliases, explicitVariableModes, and variable scopes/codeSyntax', async () => {
+  const fastSrc = read('figma-bridge/native_fast_read.js');
+  const styleEffect = { id: 'se:1', type: 'EFFECT', name: 'Elevation/Soft', effects: [{ type: 'DROP_SHADOW', radius: 8, visible: true }], boundVariables: {} };
+  const styleGrid = { id: 'sg:1', type: 'GRID', name: 'Grid/12Col', layoutGrids: [{ pattern: 'COLUMNS', count: 12, gutterSize: 24, offset: 80 }], boundVariables: {} };
+  const varColor = { id: 'v:c1', name: 'color/brand', variableCollectionId: 'vc:1', resolvedType: 'COLOR', scopes: ['FRAME_FILL'], codeSyntax: { WEB: 'var(--color-brand)' }, hiddenFromPublishing: false, valuesByMode: { 'm:1': { r: 0.1, g: 0.2, b: 0.3, a: 1 } } };
+  const col = { id: 'vc:1', name: 'Tokens', defaultModeId: 'm:1', modes: [{ modeId: 'm:1', name: 'light' }, { modeId: 'm:2', name: 'dark' }], variableIds: ['v:c1'], getPluginData: () => '' };
+  const childNode = {
+    id: '2:1', type: 'FRAME', name: 'Screen', visible: true, x: 0, y: 0, width: 390, height: 844,
+    effectStyleId: 'se:1', gridStyleId: 'sg:1', explicitVariableModes: { 'vc:1': 'm:2' },
+    effects: [{ type: 'DROP_SHADOW', radius: 8, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'v:c1' } } }],
+    children: [],
+  };
+  const pageNode = { id: '1:1', name: 'Page 1', type: 'PAGE', children: [childNode], loadAsync: async () => {} };
+  childNode.parent = pageNode;
+  const figma = {
+    fileKey: 'file-v22', currentPage: pageNode,
+    getStyleByIdAsync: async id => (id === 'se:1' ? styleEffect : id === 'sg:1' ? styleGrid : null),
+    variables: {
+      getLocalVariableCollectionsAsync: async () => [col],
+      getVariableByIdAsync: async id => (id === 'v:c1' ? varColor : null),
+      getVariableCollectionByIdAsync: async id => (id === 'vc:1' ? col : null),
+    },
+  };
+  const ctx = { Map, Set, Array, Object, Math, JSON, Number, String, Boolean, Promise, figma };
+  vm.runInNewContext(fastSrc + '\nthis.__fast = { readFastPage };', ctx);
+  const res = JSON.parse(JSON.stringify(await ctx.__fast.readFastPage(figma, pageNode, {})));
+  const stylesById = Object.fromEntries(res.styles.map(s => [s.id, s]));
+  const colsById = Object.fromEntries(res.collections.map(c => [c.id, c]));
+  const varsById = Object.fromEntries(res.variables.map(v => [v.id, v]));
+  assert.equal(stylesById['se:1'].type, 'EFFECT');
+  assert.equal(stylesById['se:1'].effects.length, 1);
+  assert.equal(stylesById['sg:1'].type, 'GRID');
+  assert.equal(stylesById['sg:1'].layoutGrids[0].count, 12);
+  assert.ok(colsById['vc:1']);
+  assert.deepEqual(varsById['v:c1'].scopes, ['FRAME_FILL']);
+  assert.deepEqual(varsById['v:c1'].codeSyntax, { WEB: 'var(--color-brand)' });
+  assert.equal(varsById['v:c1'].hiddenFromPublishing, false);
+});
+
+test('code.js authors wrap/minHeight/maxHeight, exports senior snapshot fields, and avoids cross-page TextStyle collision', () => {
+  const src = combinedBridgeSource(['semantic_tokens.js']);
+  const codeSrc = combinedBridgeSource(['code.js']);
+  const seqRef = { n: 0 };
+  assert.ok(codeSrc.includes('node.layoutWrap = "WRAP"'));
+  assert.ok(codeSrc.includes('expectedFontSizeVarId'));
+  assert.ok(codeSrc.includes('"effectStyleId", "textStyleId", "fillStyleId", "strokeStyleId", "explicitVariableModes", "isExposedInstance"'));
 });

@@ -3,30 +3,19 @@ const SELECTED_PRODUCTION=typeof DRAFT!=='undefined'&&typeof FLOW_PRODUCTION_SCH
 const OWNER=SELECTED_PRODUCTION?'draftmaru-selected-production-v1':'draftmaru-direction-review-v1';
 let busy=false, lastStatus={message:'',state:'ready'}, reviewPanelLocale='ko';
 const RESERVATION='draftmaruDraftReviewReservation';
-const copy=value=>JSON.parse(JSON.stringify(value));
+const copy=nativeCloneJson;
 const DRAFT_DESKTOP_MIN_WIDTH = 1024;
 const DRAFT_TABLET_MIN_WIDTH = 640;
 function resolveDraftLayoutGrids(width, declared) {
   if (Array.isArray(declared)) return copy(declared);
-  if (!Number.isFinite(width) || width <= 0) return [];
-  if (width >= DRAFT_DESKTOP_MIN_WIDTH) {
-    return [
-      { pattern: 'COLUMNS', alignment: 'STRETCH', count: 12, gutterSize: 24, offset: 64, visible: true },
-      { pattern: 'GRID', sectionSize: 8, visible: false },
-    ];
-  }
-  if (width >= DRAFT_TABLET_MIN_WIDTH) {
-    return [
-      { pattern: 'COLUMNS', alignment: 'STRETCH', count: 8, gutterSize: 20, offset: 32, visible: true },
-      { pattern: 'GRID', sectionSize: 8, visible: false },
-    ];
-  }
-  return [
-    { pattern: 'COLUMNS', alignment: 'STRETCH', count: 4, gutterSize: 16, offset: 16, visible: true },
-    { pattern: 'GRID', sectionSize: 8, visible: false },
-  ];
+  return nativeDefaultLayoutGrids(width, {
+    desktopMin: DRAFT_DESKTOP_MIN_WIDTH,
+    tabletMin: DRAFT_TABLET_MIN_WIDTH,
+    desktopOffset: 64,
+    includeVisibility: true,
+  });
 }
-async function applyDraftScreenGrid(frame, layout, styleCache) {
+async function applyDraftScreenGrid(frame, layout, styleCache, createdStyles = null) {
   if (!frame || typeof frame !== 'object') return;
   if (Array.isArray(layout?.layout_grids) && !layout.layout_grids.length) {
     frame.layoutGrids = [];
@@ -34,83 +23,19 @@ async function applyDraftScreenGrid(frame, layout, styleCache) {
   }
   const grids = resolveDraftLayoutGrids(frame.width, layout?.layout_grids);
   if (!grids.length) return;
-  const sig = JSON.stringify(grids);
   const styleName = frame.width >= DRAFT_DESKTOP_MIN_WIDTH ? 'Flow/Grid/Desktop-12col' : frame.width >= DRAFT_TABLET_MIN_WIDTH ? 'Flow/Grid/Tablet-8col' : 'Flow/Grid/Mobile-4col';
-  const cacheKey = styleName + '\0' + sig;
-  if (typeof figma.createGridStyle === 'function' && typeof frame.setGridStyleIdAsync === 'function') {
-    try {
-      let style = styleCache && (styleCache.get(cacheKey) || styleCache.get(sig));
-      if (!style) {
-        if (styleCache && !styleCache.get('__gridLoaded__')) {
-          const existing = typeof figma.getLocalGridStylesAsync === 'function'
-            ? await figma.getLocalGridStylesAsync()
-            : typeof figma.getLocalGridStyles === 'function' ? figma.getLocalGridStyles() : [];
-          for (const s of existing || []) {
-            if (s && s.name) styleCache.set(s.name + '\0' + JSON.stringify(s.layoutGrids), s);
-          }
-          styleCache.set('__gridLoaded__', true);
-          style = styleCache.get(cacheKey);
-        } else if (!styleCache) {
-          if (typeof figma.getLocalGridStylesAsync === 'function') {
-            const existing = await figma.getLocalGridStylesAsync();
-            style = existing.find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig);
-          } else if (typeof figma.getLocalGridStyles === 'function') {
-            style = figma.getLocalGridStyles().find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig);
-          }
-        }
-        if (!style) {
-          style = figma.createGridStyle();
-          style.name = styleName;
-          style.layoutGrids = grids;
-        }
-        if (styleCache) styleCache.set(cacheKey, style);
-      }
-      await frame.setGridStyleIdAsync(style.id);
-      return;
-    } catch (_) {
-      // Fallback cleanly to inline layoutGrids when GridStyles or permissions differ.
-    }
-  }
-  frame.layoutGrids = grids;
+  await nativeApplyLocalGridStyle(figma, frame, grids, styleName, styleCache, createdStyles);
 }
-async function applyDraftEffectStyle(node, shadows, styleCache, key, createdStyles) {
-  if (!node || typeof node !== 'object' || shadows === undefined) return;
-  const effects = draftShadows(shadows, key);
+async function applyDraftEffectStyle(node, shadowsOrEffects, styleCache, key, createdEffectStyles, useEffects = false) {
+  if (!node || typeof node !== 'object' || shadowsOrEffects === undefined) return;
+  const generalized = useEffects || (Array.isArray(shadowsOrEffects) && shadowsOrEffects.some(e => e && typeof e.type === 'string'));
+  const effects = generalized ? draftEffects(shadowsOrEffects, key) : draftShadows(shadowsOrEffects, key);
   if (!Array.isArray(effects) || !effects.length) {
     node.effects = effects;
     return;
   }
-  const sig = JSON.stringify(effects);
-  const styleName = `Flow/Effect/${effects.length}layer`;
-  const cacheKey = styleName + '\0' + sig;
-  if (typeof figma.createEffectStyle === 'function' && (typeof node.setEffectStyleIdAsync === 'function' || 'effectStyleId' in node)) {
-    try {
-      let style = styleCache && styleCache.get(cacheKey);
-      if (!style) {
-        if (styleCache && !styleCache.get('__effectLoaded__')) {
-          const existing = typeof figma.getLocalEffectStylesAsync === 'function'
-            ? await figma.getLocalEffectStylesAsync()
-            : typeof figma.getLocalEffectStyles === 'function' ? figma.getLocalEffectStyles() : [];
-          for (const s of existing || []) {
-            if (s && s.name) styleCache.set(s.name + '\0' + JSON.stringify(s.effects || []), s);
-          }
-          styleCache.set('__effectLoaded__', true);
-          style = styleCache.get(cacheKey);
-        }
-        if (!style) {
-          style = figma.createEffectStyle();
-          if (Array.isArray(createdStyles)) createdStyles.push(style);
-          style.name = styleName;
-          style.effects = effects;
-        }
-        if (styleCache) styleCache.set(cacheKey, style);
-      }
-      if (typeof node.setEffectStyleIdAsync === 'function') await node.setEffectStyleIdAsync(style.id);
-      else node.effectStyleId = style.id;
-      return;
-    } catch (_) {}
-  }
-  node.effects = effects;
+  const styleName = generalized ? `Flow/Effect/${effects[0].type}/${effects.length}layer` : `Flow/Effect/${effects.length}layer`;
+  await nativeApplyLocalEffectStyle(figma, node, effects, styleName, styleCache, createdEffectStyles);
 }
 const REVIEW_NATIVE = typeof FLOW_REVIEW_NATIVE_MESSAGES === 'object' ? FLOW_REVIEW_NATIVE_MESSAGES : null;
 const supportedReviewLocale = locale => ['ko','en','ja'].includes(locale);
@@ -140,7 +65,7 @@ function reviewStatus(state, key) {
   status(state,reviewNativeText(key,reviewPanelLocale),'review.native.' + key);
 }
 function tag(n,key){n.name=key;n.setPluginData('semanticKey',key);return n;}
-function rgb(hex){if(!/^#[0-9a-f]{6}$/i.test(hex))throw Error('Pinned six-digit color required');return {r:parseInt(hex.slice(1,3),16)/255,g:parseInt(hex.slice(3,5),16)/255,b:parseInt(hex.slice(5,7),16)/255};}
+function rgb(hex){if(!/^#[0-9a-f]{6}$/i.test(hex))throw Error('Pinned six-digit color required');const parsed=typeof nativeHexToRgba==='function'?nativeHexToRgba(hex):{r:parseInt(hex.slice(1,3),16)/255,g:parseInt(hex.slice(3,5),16)/255,b:parseInt(hex.slice(5,7),16)/255};return {r:parsed.r,g:parsed.g,b:parsed.b};}
 function noteLabel(note, locale) {
   const fields = ['purpose','journey','first_action','action','behavior','precondition','result','failure','design_choice','functional_states','visual_variant'];
   return fields.filter(field => note[field]).map(field => {
@@ -304,10 +229,52 @@ function declareDraftNumber(tokens, name, value) {
 }
 
 function sameDraftValue(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const keys=Object.keys(a).sort(),other=Object.keys(b).sort();return keys.length===other.length&&keys.every((key,index)=>key===other[index]&&sameDraftValue(a[key],b[key]));}
-function declareDraftToken(tokens,name,type,value,alias){const definition=alias?{name,type,alias}:{name,type,value};const existing=tokens.find(token=>token.name===name);if(existing){if(JSON.stringify(existing)!==JSON.stringify(definition))throw Error('Conflicting native token definition '+name);return;}tokens.push(definition);}
+function draftStripVbm(def){if(!def||typeof def!=='object')return def;const out={...def};delete out.valuesByMode;return out;}
+function declareDraftToken(tokens,name,type,value,alias,extra=null){
+ const vbm=extra&&extra.valuesByMode&&Object.keys(extra.valuesByMode).length?extra.valuesByMode:null;
+ const definition={...(alias?{name,type,alias}:{name,type,value}),...(vbm?{valuesByMode:vbm}:{})};
+ const existing=tokens.find(token=>token.name===name);
+ if(existing){
+  if(sameDraftValue(existing,definition))return;
+  if(!vbm&&existing.valuesByMode&&sameDraftValue(draftStripVbm(existing),definition))return;
+  if(vbm&&!existing.valuesByMode&&sameDraftValue(existing,draftStripVbm(definition))){existing.valuesByMode=copy(vbm);return;}
+  throw Error('Conflicting native token definition '+name);
+ }
+ tokens.push(definition);
+}
+function draftValuesByMode(candidate,rawVbm,type){
+ if(!rawVbm||typeof rawVbm!=='object'||Array.isArray(rawVbm))return null;
+ const out={};let hasAliasOverride=false;
+ for(const [modeName,rawVal]of Object.entries(rawVbm)){
+  if(typeof modeName!=='string'||!modeName.trim())throw Error('Invalid mode name in valuesByMode: '+modeName);
+  if(rawVal&&typeof rawVal==='object'&&!Array.isArray(rawVal)&&Object.keys(rawVal).length===1&&typeof rawVal.alias==='string'){
+   out[modeName]={alias:draftFoundationName(candidate,rawVal.alias)};hasAliasOverride=true;
+  }else if(type==='COLOR'){
+   out[modeName]=typeof rawVal==='string'?rgb(rawVal):copy(rawVal);
+  }else{
+   out[modeName]=copy(rawVal);
+  }
+ }
+ return Object.keys(out).length?{valuesByMode:out,hasAliasOverride}:null;
+}
+function declareDraftColorRole(candidate,role,add){
+ const name=role.token.split('/').pop(),hex=candidate.colors?.[name];
+ if(!hex)throw Error('Declared draft color role missing hex value: '+candidate.id+'/'+name);
+ const token=draftFoundationName(candidate,role.token),alias=role.alias?draftFoundationName(candidate,role.alias):null;
+ const value=rgb(hex);
+ const vbmInfo=draftValuesByMode(candidate,role.valuesByMode||role.values_by_mode||role.colors_by_mode,'COLOR');
+ if(alias){
+  if(vbmInfo&&!vbmInfo.hasAliasOverride){add(alias,'COLOR',value,null,{valuesByMode:vbmInfo.valuesByMode});add(token,'COLOR',null,alias);}
+  else if(vbmInfo&&vbmInfo.hasAliasOverride){add(alias,'COLOR',value);add(token,'COLOR',null,alias,{valuesByMode:vbmInfo.valuesByMode});}
+  else{add(alias,'COLOR',value);add(token,'COLOR',null,alias);}
+ }else{
+  add(token,'COLOR',value,null,vbmInfo?{valuesByMode:vbmInfo.valuesByMode}:null);
+ }
+ return {token,paint:{type:'SOLID',color:value}};
+}
 function intendedDraftRole(candidates,key,field){const matches=[];for(const candidate of candidates)for(const role of candidate.foundationBindings)if(role.bindings.some(target=>target.key===key&&target.field===field))matches.push({candidate,role});if(matches.length>1)throw Error('Ambiguous canonical target role '+key+'.'+field);return matches[0]||null;}
 function draftFoundationName(candidate, name) {
-  if (typeof name !== 'string' || !name) throw Error('Canonical foundation name required');
+  if (typeof name !== 'string' || !name.trim() || /[\u0000-\u001f\u0085]/.test(name)) throw Error('Canonical foundation name required');
   if (/[.{}]/.test(name) || /[.{}]/.test(candidate.id)) {
     throw Error('Invalid Figma variable name for canonical foundation: ' + candidate.id + '/' + name + ' (periods and braces are forbidden)');
   }
@@ -320,11 +287,16 @@ function declareDraftFoundations(candidate,add){
   if(!['STRING','FLOAT','COLOR'].includes(entry.type)||entry.type==='COLOR'&&!colorValue||entry.type==='STRING'&&(typeof entry.value!=='string'||!entry.value)||entry.type==='FLOAT'&&!Number.isFinite(entry.value)||!Array.isArray(entry.bindings)||!entry.bindings.length)throw Error('Explicit typed canonical foundation role required');
   const token=draftFoundationName(candidate,entry.token),alias=entry.alias?draftFoundationName(candidate,entry.alias):null;
   if(names.has(token))throw Error('Duplicate canonical foundation role '+token);names.add(token);if(alias===token)throw Error('Cyclic canonical foundation alias');
-  for(const target of entry.bindings){if(typeof target.key!=='string'||!target.key||entry.type==='COLOR'&&(target.field!=='fills'||(target.paintIndex??0)!==0)||entry.type==='STRING'&&target.field!=='fontFamily'||entry.type==='FLOAT'&&!['fontSize','paddingLeft','paddingRight','paddingTop','paddingBottom','itemSpacing','cornerRadius','topLeftRadius','topRightRadius','bottomLeftRadius','bottomRightRadius'].includes(target.field))throw Error('Supported explicit canonical target required');}
+  for(const target of entry.bindings){if(typeof target.key!=='string'||!target.key||entry.type==='COLOR'&&(!['fills','strokes'].includes(target.field)||(target.paintIndex??0)!==0)||entry.type==='STRING'&&target.field!=='fontFamily'||entry.type==='FLOAT'&&!['fontSize','paddingLeft','paddingRight','paddingTop','paddingBottom','itemSpacing','counterAxisSpacing','gridRowGap','gridColumnGap','minWidth','maxWidth','minHeight','maxHeight','cornerRadius','topLeftRadius','topRightRadius','bottomLeftRadius','bottomRightRadius'].includes(target.field))throw Error('Supported explicit canonical target required');}
   const colorRole=entry.type==='COLOR'?candidate.graph?.design_foundations?.roles?.find(role=>role.kind==='color'&&role.token===entry.token):null;
   if(entry.type==='COLOR'&&!colorRole)throw Error('Authoritative graph color role required '+entry.token);
   const value=entry.type==='COLOR'?rgb(colorRole.value):entry.value;
-  if(alias){add(alias,entry.type,value);add(token,entry.type,null,alias);}else add(token,entry.type,value);
+  const vbmInfo=draftValuesByMode(candidate,entry.valuesByMode||entry.values_by_mode||colorRole?.valuesByMode||colorRole?.values_by_mode||colorRole?.colors_by_mode,entry.type);
+  if(alias){
+   if(vbmInfo&&!vbmInfo.hasAliasOverride){add(alias,entry.type,value,null,{valuesByMode:vbmInfo.valuesByMode});add(token,entry.type,null,alias);}
+   else if(vbmInfo&&vbmInfo.hasAliasOverride){add(alias,entry.type,value);add(token,entry.type,null,alias,{valuesByMode:vbmInfo.valuesByMode});}
+   else{add(alias,entry.type,value);add(token,entry.type,null,alias);}
+  }else add(token,entry.type,value,null,vbmInfo?{valuesByMode:vbmInfo.valuesByMode}:null);
  }
 }
 function applyDraftFoundations(page,candidates,jobs){const nodes=[page,...page.findAll(()=>true)],byKey=new Map(),claims=new Map(),actual=[];for(const node of nodes){const key=resolveInstanceSemanticKey(node)||node.getPluginData('semanticKey');if(key){if(!byKey.has(key))byKey.set(key,[]);byKey.get(key).push(node);}}for(const candidate of candidates)for(const entry of candidate.foundationBindings)for(const target of entry.bindings){const matches=byKey.get(target.key)||[];if(matches.length!==1)throw Error('Canonical target missing or ambiguous: '+target.key);const node=matches[0],token=draftFoundationName(candidate,entry.token),slot=node.id+':'+target.field;if(entry.type==='COLOR'){
@@ -379,6 +351,52 @@ function draftShadows(shadows, where) {
     return {
       type: 'DROP_SHADOW', offset: {x: shadow.x, y: shadow.y}, radius: shadow.blur, spread: shadow.spread,
       color: {...rgb(shadow.color), a: shadow.opacity}, visible: true, blendMode: 'NORMAL', showShadowBehindNode: true
+    };
+  });
+}
+function draftEffects(effects, where) {
+  if (effects === undefined) return [];
+  if (!Array.isArray(effects)) throw Error('Ordered native effects array required: ' + where);
+  const allowedKeys = new Set(['type', 'radius', 'visible', 'spread', 'offset', 'color', 'opacity', 'blendMode', 'showShadowBehindNode']);
+  const types = new Set(['DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR', 'BACKGROUND_BLUR']);
+  return effects.map((effect, index) => {
+    if (!effect || typeof effect !== 'object' || Object.keys(effect).some(k => !allowedKeys.has(k)) || !types.has(effect.type) || !Number.isFinite(effect.radius) || effect.radius < 0) {
+      throw Error('Valid native effect type and non-negative radius required: ' + where + '[' + index + ']');
+    }
+    if ('visible' in effect && typeof effect.visible !== 'boolean') throw Error('Invalid effect visible flag: ' + where + '[' + index + ']');
+    const isShadow = effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW';
+    if (!isShadow) {
+      if (['offset', 'spread', 'color', 'opacity', 'showShadowBehindNode'].some(k => k in effect)) {
+        throw Error('Blur effect cannot declare shadow fields: ' + where + '[' + index + ']');
+      }
+      return { type: effect.type, radius: effect.radius, visible: effect.visible ?? true };
+    }
+    if (!effect.offset || typeof effect.offset !== 'object' || !Number.isFinite(effect.offset.x) || !Number.isFinite(effect.offset.y)) {
+      throw Error('Finite shadow offset required: ' + where + '[' + index + ']');
+    }
+    let color;
+    if (typeof effect.color === 'string') {
+      const opacity = effect.opacity ?? 1;
+      if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw Error('Invalid shadow opacity: ' + where + '[' + index + ']');
+      color = { ...rgb(effect.color), a: opacity };
+    } else if (effect.color && typeof effect.color === 'object' && ['r', 'g', 'b'].every(ch => Number.isFinite(effect.color[ch]) && effect.color[ch] >= 0 && effect.color[ch] <= 1)) {
+      const a = effect.color.a ?? 1;
+      if (!Number.isFinite(a) || a < 0 || a > 1) throw Error('Invalid shadow alpha: ' + where + '[' + index + ']');
+      color = { r: effect.color.r, g: effect.color.g, b: effect.color.b, a };
+    } else {
+      throw Error('Valid shadow color required: ' + where + '[' + index + ']');
+    }
+    const spread = effect.spread ?? 0;
+    if (!Number.isFinite(spread)) throw Error('Finite shadow spread required: ' + where + '[' + index + ']');
+    return {
+      type: effect.type,
+      offset: { x: effect.offset.x, y: effect.offset.y },
+      radius: effect.radius,
+      spread,
+      color,
+      visible: effect.visible ?? true,
+      blendMode: typeof effect.blendMode === 'string' && effect.blendMode ? effect.blendMode : 'NORMAL',
+      showShadowBehindNode: effect.showShadowBehindNode ?? true,
     };
   });
 }
@@ -937,6 +955,12 @@ function measureDraftText(page, candidates) {
 function preflightDraft(draft,available){
  const problems=[],seen=new Set(),push=m=>{if(!seen.has(m)){seen.add(m);problems.push(m);}};
  const fonts=Array.isArray(available)?available:[];
+ let declaredModes=null;
+ if(draft.modes!==undefined){
+  if(!Array.isArray(draft.modes)||!draft.modes.length||draft.modes.length>16||draft.modes.some(m=>typeof m!=='string'||!m.trim()||m!==m.trim())||new Set(draft.modes).size!==draft.modes.length){
+   push('Draft token modes must be 1..16 unique non-empty strings');
+  }else declaredModes=draft.modes;
+ }
  for(const c of draft.candidates||[]){
   for(const edge of c.prototype?.bindings||[])if(edge.source_state===edge.target_state)push('Native NAVIGATE requires a different target state: '+c.id+'.'+edge.viewport+'.'+edge.source_state);
   if (!c.fonts?.body) push('Required review annotation font role missing: '+c.id+'/body');
@@ -948,7 +972,9 @@ function preflightDraft(draft,available){
     for (const [variant, style] of Object.entries(c.control_styles?.[viewport] || {})) {
       try {
         draftTextGeometry({...style, id: variant});
+        if (style.shadows !== undefined && style.effects !== undefined) throw Error('Declare at most one of shadows or effects: ' + c.id + '/' + viewport + '/' + variant);
         draftShadows(style.shadows, c.id + '/' + viewport + '/' + variant);
+        draftEffects(style.effects, c.id + '/' + viewport + '/' + variant);
         draftControlIcon(style,draft.assets,c.id+'/'+viewport+'/'+variant);
       } catch (error) {
         push(String(error));
@@ -962,10 +988,26 @@ function preflightDraft(draft,available){
   for(const viewport of ['desktop','mobile'])for(const state of c.prototype?.states||[]){
    const key=c.id+'.'+viewport+'.'+state.id,l=c.state_layouts?.[viewport]?.[state.id];
    if(!l){push('Pinned state layout missing '+key);continue;}
-   try{validateDeclaredContainers(l);}catch(error){push(String(error)+' at '+key);}
+   if('explicit_mode'in l){
+    if(typeof l.explicit_mode!=='string'||!l.explicit_mode.trim())push('Invalid explicit_mode at '+key);
+    else if(declaredModes&&!declaredModes.includes(l.explicit_mode))push('Unknown explicit_mode '+l.explicit_mode+' at '+key);
+   }
+   try{
+    if(l.shadows!==undefined&&l.effects!==undefined)throw Error('Declare at most one of shadows or effects: '+key);
+    draftShadows(l.shadows,key);draftEffects(l.effects,key);
+   }catch(error){push(String(error));}
+   try{
+    validateDeclaredContainers(l);
+    for(const item of l.containers||[]){
+     if(item&&typeof item==='object'){
+      if(item.shadows!==undefined&&item.effects!==undefined)throw Error('Declare at most one of shadows or effects: '+key+'.'+item.key);
+      draftShadows(item.shadows,key+'.'+item.key);draftEffects(item.effects,key+'.'+item.key);
+     }
+    }
+   }catch(error){push(String(error)+' at '+key);}
    try{draftProductButtons(c,viewport,state);}catch(error){push(String(error)+' at '+key);}
    for(const layer of l.layers||[]){
-    if(layer.shadows!==undefined){try{if(!['rect','ellipse'].includes(layer.kind))throw Error('Native shadows require rect/ellipse '+layer.id);draftShadows(layer.shadows,key+'.'+layer.id);}catch(error){push(String(error));}}
+    if(layer.shadows!==undefined||layer.effects!==undefined){try{if(!['rect','ellipse'].includes(layer.kind))throw Error('Native shadows/effects require rect/ellipse '+layer.id);if(layer.shadows!==undefined&&layer.effects!==undefined)throw Error('Declare at most one of shadows or effects: '+key+'.'+layer.id);draftShadows(layer.shadows,key+'.'+layer.id);draftEffects(layer.effects,key+'.'+layer.id);}catch(error){push(String(error));}}
     if(layer.kind==='image'&&!Object.prototype.hasOwnProperty.call(draft.assets||{},layer.asset))push('Pinned raster reference missing '+layer.asset+' at '+key+'.'+layer.id);
     if(layer.kind==='text'){try{draftTextGeometry(layer);}catch(error){push(String(error));}}
     if(layer.kind==='text'&&!c.fonts?.[layer.font||'body'])push('Pinned font role missing '+(layer.font||'body')+' at '+key+'.'+layer.id);
@@ -1488,7 +1530,7 @@ async function readDeclaredContainerLinks(page, screen, containers, prefix = '',
   };
 }
 
-async function makeDraft(){if(DRAFT.fileKey&&figma.fileKey!==DRAFT.fileKey)throw Error(reviewNativeText('wrongFile',reviewPanelLocale,{},'이 검토 패킷에 지정된 Figma 파일에서만 실행할 수 있습니다.'));if(SELECTED_PRODUCTION){const source=DRAFT.sourceSelection,hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);if(DRAFT.scope!=='selected-production'||DRAFT.production_admitted!==true||DRAFT.candidates.length!==1||!source||!hash(source.sha256)||!hash(source.candidate_sha256)||!hash(source.review_layout_sha256)||!hash(DRAFT.change_request?.sha256)||!hash(DRAFT.production_graph?.sha256)||DRAFT.candidates[0].id!==source.candidate_id||DRAFT.candidate_pins[source.candidate_id]!==source.candidate_sha256)throw Error('Exact selected-production scope and selection/source pins required');}else if(DRAFT.schema!=='draftmaru-native-direction-review-v1'||DRAFT.scope!=='exploratory-only'||('production_admitted'in DRAFT&&DRAFT.production_admitted!==false))throw Error('Explicit exploratory review packet required; production admission is forbidden');admitDraftColorConsumers(DRAFT.candidates);const planned=[];for(const candidate of DRAFT.candidates){declareDraftFoundations(candidate,(...args)=>declareDraftToken(planned,...args));for(const role of candidate.foundations.roles.filter(role=>role.kind==='color')){const token=draftFoundationName(candidate,role.token),alias=role.alias?draftFoundationName(candidate,role.alias):null,value=rgb(candidate.colors[role.token.split('/').pop()]);if(alias){declareDraftToken(planned,alias,'COLOR',value);declareDraftToken(planned,token,'COLOR',null,alias);}else declareDraftToken(planned,token,'COLOR',value);}}const availableFonts=(await figma.listAvailableFontsAsync()).map(f=>f.fontName);const problems=preflightDraft(DRAFT,availableFonts);if(problems.length)throw Error(reviewNativeText('preflight',reviewPanelLocale,{},'검토 초안을 만들기 전에 확인이 필요합니다 (파일은 변경되지 않았습니다):')+'\n- '+problems.join('\n- '));const previous=figma.currentPage;let page= null,tokenResult,createdPage=false;const styles=[],rollbacks=[];try{page=await findInterruptedDraftReview();if(page){await validateDraftPaletteControls(page,DRAFT.candidates);validateDraftGeometry(page,DRAFT.candidates,false);await figma.setCurrentPageAsync(page);return page;}page=figma.createPage();createdPage=true;page.name=draftReviewPageName();page.setPluginData(RESERVATION,JSON.stringify({state:'preparing',identity:draftReviewIdentity()}));await figma.setCurrentPageAsync(page);
+async function makeDraft(){if(DRAFT.fileKey&&figma.fileKey!==DRAFT.fileKey)throw Error(reviewNativeText('wrongFile',reviewPanelLocale,{},'이 검토 패킷에 지정된 Figma 파일에서만 실행할 수 있습니다.'));if(SELECTED_PRODUCTION){const source=DRAFT.sourceSelection,hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);if(DRAFT.scope!=='selected-production'||DRAFT.production_admitted!==true||DRAFT.candidates.length!==1||!source||!hash(source.sha256)||!hash(source.candidate_sha256)||!hash(source.review_layout_sha256)||!hash(DRAFT.change_request?.sha256)||!hash(DRAFT.production_graph?.sha256)||DRAFT.candidates[0].id!==source.candidate_id||DRAFT.candidate_pins[source.candidate_id]!==source.candidate_sha256)throw Error('Exact selected-production scope and selection/source pins required');}else if(DRAFT.schema!=='draftmaru-native-direction-review-v1'||DRAFT.scope!=='exploratory-only'||('production_admitted'in DRAFT&&DRAFT.production_admitted!==false))throw Error('Explicit exploratory review packet required; production admission is forbidden');admitDraftColorConsumers(DRAFT.candidates);const planned=[];for(const candidate of DRAFT.candidates){declareDraftFoundations(candidate,(...args)=>declareDraftToken(planned,...args));for(const role of candidate.foundations.roles.filter(role=>role.kind==='color'))declareDraftColorRole(candidate,role,(...args)=>declareDraftToken(planned,...args));}const availableFonts=(await figma.listAvailableFontsAsync()).map(f=>f.fontName);const problems=preflightDraft(DRAFT,availableFonts);if(problems.length)throw Error(reviewNativeText('preflight',reviewPanelLocale,{},'검토 초안을 만들기 전에 확인이 필요합니다 (파일은 변경되지 않았습니다):')+'\n- '+problems.join('\n- '));const previous=figma.currentPage;let page= null,tokenResult,createdPage=false;const styles=[],effectStyles=[],gridStyles=[],rollbacks=[];try{page=await findInterruptedDraftReview();if(page){await validateDraftPaletteControls(page,DRAFT.candidates);validateDraftGeometry(page,DRAFT.candidates,false);await figma.setCurrentPageAsync(page);return page;}page=figma.createPage();createdPage=true;page.name=draftReviewPageName();page.setPluginData(RESERVATION,JSON.stringify({state:'preparing',identity:draftReviewIdentity()}));await figma.setCurrentPageAsync(page);
  const documentLocale = documentReviewLocale(DRAFT);
  const collectionName = reviewNativeText(SELECTED_PRODUCTION ? 'productionCollection' : 'reviewCollection',documentLocale,{},SELECTED_PRODUCTION ? 'Selected production' : 'Direction review') + ' ' + DRAFT.instance_sha256.slice(0,10);
  const tokens=[],bindings=[],notes=[],colors=new Map(),numbers=new Map(),assets=new Map(),styleMap=new Map(),mains=new Map(),labelKeys=new Map(),frames=new Map(),edges=[],palettes={},noteFrames={},gradientBindings=[],containerChecks=[];
@@ -1497,7 +1539,7 @@ async function makeDraft(){if(DRAFT.fileKey&&figma.fileKey!==DRAFT.fileKey)throw
  const ensureDraftTokens=(api,ownedPage,contract)=>ensureSemanticTokens(api,ownedPage,{...contract,strictValues:true,bindTextStyles:true,ownedTextStyleIds:styles.map(style=>style.id)});
  const num=(name,value)=>declareDraftNumber(tokens,name,value);
  const bind=(n,field,token)=>bindings.push({key:n.id,field,token});
- const color=(c,name)=>{const hex=c.colors[name],roles=c.foundations.roles.filter(role=>role.kind==='color'&&role.token.split('/').pop()===name);if(!hex||roles.length!==1)throw Error('Unambiguous declared source color role required: '+c.id+'/'+name);const role=roles[0],token=draftFoundationName(c,role.token),alias=role.alias?draftFoundationName(c,role.alias):null;if(alias){add(alias,'COLOR',rgb(hex));add(token,'COLOR',null,alias);}else add(token,'COLOR',rgb(hex));return {token,paint:{type:'SOLID',color:rgb(hex)}};};
+ const color=(c,name)=>{const hex=c.colors[name],roles=c.foundations.roles.filter(role=>role.kind==='color'&&role.token.split('/').pop()===name);if(!hex||roles.length!==1)throw Error('Unambiguous declared source color role required: '+c.id+'/'+name);return declareDraftColorRole(c,roles[0],add);};
  const paint=(n,c,name,field='fills')=>{const p=color(c,name);n[field]=[p.paint];bind(n,field,p.token);};
  const shape=(n,parent,key,x,y,w,h)=>{parent.appendChild(n);tag(n,key);n.resize(w,h);n.x=x;n.y=y;return n;};
  const fontNames=new Map();for(const c of DRAFT.candidates)for(const font of Object.values(c.fonts))fontNames.set(font.family+'/'+font.style,font);const available=availableFonts;for(const font of fontNames.values()){if(!available.some(f=>f.family===font.family&&f.style===font.style))throw Error(reviewNativeText('missingFont',reviewPanelLocale,{font:font.family+' '+font.style},'필수 실제 글꼴 없음: {font}'));await figma.loadFontAsync(font);}
@@ -1505,13 +1547,12 @@ async function makeDraft(){if(DRAFT.fileKey&&figma.fileKey!==DRAFT.fileKey)throw
  const gradient=(parent,key,l)=>{const n=shape(figma.createRectangle(),parent,key,l.x,l.y,l.w,l.h);const stops=l.stops.map((stop,i)=>{const name=key.replace(/[.:]/g,'/')+'/gradient/stop-'+i;add(name+'/primitive','COLOR',{...rgb(stop.color),a:stop.opacity});add(name,'COLOR',null,name+'/primitive');gradientBindings.push({node:n,index:i,token:name});return {position:stop.position,color:{...rgb(stop.color),a:stop.opacity}};});n.fills=[{type:'GRADIENT_LINEAR',gradientTransform:l.direction==='horizontal'?[[1,0,0],[0,1,0]]:[[0,1,0],[-1,0,1]],gradientStops:stops}];return n;};
  const image=(parent,key,l)=>{const n=shape(figma.createRectangle(),parent,key,l.x,l.y,l.w,l.h);if(!assets.has(l.asset))throw Error('Pinned raster reference missing '+l.asset);n.fills=[{type:'IMAGE',imageHash:assets.get(l.asset),scaleMode:l.fit||'FIT'}];n.setPluginData('rasterAsset',l.asset);return n;};
  const stylePrefix = (SELECTED_PRODUCTION ? 'PRODUCTION ' : 'DRAFT ') + DRAFT.instance_sha256.slice(0, 8) + '/';
- let localTextStylesLoaded = false;
  const localTextBySig = new Map();
- const text=async(parent,key,l,c)=>{const font=c.fonts[l.font||'body'];if(!font)throw Error('Pinned font role missing');const spacing=draftTextGeometry(l),leading=l.leading??Math.ceil(l.size*(l.font==='display'?1.07:1.55));const styleRoles=c.foundationBindings.filter(role=>role.bindings.some(target=>target.key===key&&['fontFamily','fontSize'].includes(target.field))).map(role=>draftFoundationName(c,role.token)).sort();const styleKey=JSON.stringify([c.id,l.font||'body',l.size,leading,spacing,font,styleRoles]);if(!localTextStylesLoaded){localTextStylesLoaded=true;try{const existing=typeof figma.getLocalTextStylesAsync==='function'?await figma.getLocalTextStylesAsync():typeof figma.getLocalTextStyles==='function'?figma.getLocalTextStyles():[];for(const ts of existing||[])if(ts&&ts.name&&ts.name.startsWith(stylePrefix))localTextBySig.set(`${ts.name}\0${ts.fontSize}`,ts);}catch(_){}}const styleName=stylePrefix+c.id+'/'+(l.font||'body')+'/'+l.size+' · '+leading;let style=styleMap.get(styleKey)||localTextBySig.get(`${styleName}\0${l.size}`);if(!style){style=figma.createTextStyle();styles.push(style);style.name=styleName;style.fontName=font;style.fontSize=l.size;style.lineHeight={unit:'PIXELS',value:leading};style.letterSpacing={unit:'PIXELS',value:spacing};}styleMap.set(styleKey,style);const n=figma.createText();parent.appendChild(n);tag(n,key);await n.setTextStyleIdAsync(style.id);n.characters=l.value;n.textAlignHorizontal=(l.align||'left').toUpperCase();n.resize(draftTextWidth(l),l.h);n.textAutoResize='HEIGHT';n.x=l.x;n.y=l.y;paint(n,c,l.ink);const intendedSize=intendedDraftRole([c],key,'fontSize');bind(n,'fontSize',intendedSize?draftFoundationName(c,intendedSize.role.token):num(c.id+'/type/'+(l.font||'body')+'/'+l.size,l.size));return n;};
+ const text=async(parent,key,l,c)=>{const font=c.fonts[l.font||'body'];if(!font)throw Error('Pinned font role missing');const spacing=draftTextGeometry(l),leading=l.leading??Math.ceil(l.size*(l.font==='display'?1.07:1.55));const styleRoles=c.foundationBindings.filter(role=>role.bindings.some(target=>target.key===key&&['fontFamily','fontSize'].includes(target.field))).map(role=>draftFoundationName(c,role.token)).sort();const styleKey=JSON.stringify([c.id,l.font||'body',l.size,leading,spacing,font,styleRoles]);const styleName=stylePrefix+c.id+'/'+(l.font||'body')+'/'+l.size+' · '+leading;let style=styleMap.get(styleKey);if(!style){const applied=await nativeApplyLocalTextStyle(figma,{name:styleName,namePrefix:stylePrefix,fontName:font,fontSize:l.size,lineHeight:{unit:'PIXELS',value:leading},letterSpacing:{unit:'PIXELS',value:spacing}},localTextBySig,styles);style=applied.style;}styleMap.set(styleKey,style);const n=figma.createText();parent.appendChild(n);tag(n,key);await n.setTextStyleIdAsync(style.id);n.characters=l.value;n.textAlignHorizontal=(l.align||'left').toUpperCase();n.resize(draftTextWidth(l),l.h);n.textAutoResize='HEIGHT';n.x=l.x;n.y=l.y;paint(n,c,l.ink);const intendedSize=intendedDraftRole([c],key,'fontSize');bind(n,'fontSize',intendedSize?draftFoundationName(c,intendedSize.role.token):num(c.id+'/type/'+(l.font||'body')+'/'+l.size,l.size));return n;};
  const effectStyleCache = new Map();
  const layoutBindings=n=>{const fields=n.layoutMode==='GRID'?['paddingTop','paddingRight','paddingBottom','paddingLeft','gridColumnGap','gridRowGap']:['paddingTop','paddingRight','paddingBottom','paddingLeft','itemSpacing'];if(n.layoutWrap==='WRAP')fields.push('counterAxisSpacing');for(const extra of ['minWidth','maxWidth','minHeight','maxHeight'])if(Number.isFinite(n[extra])&&n[extra]>0)fields.push(extra);for(const field of fields){const intended=intendedDraftRole(DRAFT.candidates,n.getPluginData('semanticKey'),field);if(intended)bind(n,field,draftFoundationName(intended.candidate,intended.role.token));else if(n[field]>0)bind(n,field,num('review/space/'+n[field],n[field]));}};
  const library=figma.createFrame();page.appendChild(library);tag(library,'review.component-library');library.fills=[];library.x=0;library.y=-1400;
- for(const c of DRAFT.candidates){const locale = candidateReviewLocale(c);for(const [name,hex]of Object.entries(c.colors))color(c,name);for(const viewport of ['desktop','mobile']){const variants=[];for(const [visual,style]of Object.entries(c.control_styles[viewport])){const key=c.id+'.'+viewport+'.component.'+visual,n=figma.createComponent();library.appendChild(n);tag(n,key);n.name='Visual='+visual;n.layoutMode='HORIZONTAL';n.primaryAxisSizingMode='AUTO';n.counterAxisSizingMode='AUTO';n.paddingTop=n.paddingBottom=style.paddingY;n.paddingLeft=n.paddingRight=style.paddingX;n.minHeight=style.minHeight;n.maxWidth=style.maxWidth;n.itemSpacing=style.icon?.gap??0;n.primaryAxisAlignItems=style.justifyContent==='space-between'?'SPACE_BETWEEN':'CENTER';n.counterAxisAlignItems='CENTER';layoutBindings(n);const fill=style.fill,ink=style.ink;if(fill===null)n.fills=[];else paint(n,c,fill);if(style.shadows!==undefined)await applyDraftEffectStyle(n,style.shadows,effectStyleCache,key,styles);if(style.stroke!==undefined){paint(n,c,style.stroke,'strokes');n.strokeWeight=style.stroke_width??1;n.strokeAlign='INSIDE';}n.cornerRadius=style.radius;const intendedRadius=intendedDraftRole([c],key,'cornerRadius');if(intendedRadius)bind(n,'cornerRadius',draftFoundationName(c,intendedRadius.role.token));else if(n.cornerRadius>0)bind(n,'cornerRadius',num(c.id+'/radius/observed/'+n.cornerRadius,n.cornerRadius));const label=await text(n,key+'.label',{x:0,y:0,w:240,h:28,size:style.fontSize,value:(note=>note?c.action_labels[note.action]:visual)(Object.values(c.action_notes).find(note=>note.visual_variant===visual)),ink,font:style.font||'body',letter_spacing:style.letter_spacing,leading:style.leading},c);configureDraftControlLabel(label,n,style);addDraftControlIcon(n,key,style,image);mains.set(c.id+'.'+viewport+'.'+visual,n);variants.push(n);}for(const main of variants){const style=c.control_styles[viewport][main.name.slice('Visual='.length)];validateDraftControlIcon(main,style,main.children.find(n=>n.type==='TEXT'),(message,icon,geometry)=>{throw Error(main.getPluginData('semanticKey')+': '+message+' '+JSON.stringify(geometry||{}));});}const set=figma.combineAsVariants(variants,library);tag(set,c.id+'.'+viewport+'.component-set');set.name=c.title+' · '+viewport+' · '+reviewNativeText('componentSet',locale);set.fills=[];set.strokes=[];const property=set.addComponentProperty(reviewNativeText('controlText',locale,{},'문구'),'TEXT',reviewNativeText('controlDefault',locale,{},'검토 행동'));labelKeys.set(set.id,property);for(const main of variants)linkDraftLabel(set,main,property,'create');}
+ for(const c of DRAFT.candidates){const locale = candidateReviewLocale(c);for(const [name,hex]of Object.entries(c.colors))color(c,name);for(const viewport of ['desktop','mobile']){const variants=[];for(const [visual,style]of Object.entries(c.control_styles[viewport])){const key=c.id+'.'+viewport+'.component.'+visual,n=figma.createComponent();library.appendChild(n);tag(n,key);n.name='Visual='+visual;n.layoutMode='HORIZONTAL';n.primaryAxisSizingMode='AUTO';n.counterAxisSizingMode='AUTO';n.paddingTop=n.paddingBottom=style.paddingY;n.paddingLeft=n.paddingRight=style.paddingX;n.minHeight=style.minHeight;n.maxWidth=style.maxWidth;n.itemSpacing=style.icon?.gap??0;n.primaryAxisAlignItems=style.justifyContent==='space-between'?'SPACE_BETWEEN':'CENTER';n.counterAxisAlignItems='CENTER';layoutBindings(n);const fill=style.fill,ink=style.ink;if(fill===null)n.fills=[];else paint(n,c,fill);if(style.effects!==undefined)await applyDraftEffectStyle(n,style.effects,effectStyleCache,key,effectStyles,true);else if(style.shadows!==undefined)await applyDraftEffectStyle(n,style.shadows,effectStyleCache,key,effectStyles,false);if(style.stroke!==undefined){paint(n,c,style.stroke,'strokes');n.strokeWeight=style.stroke_width??1;n.strokeAlign='INSIDE';}n.cornerRadius=style.radius;const intendedRadius=intendedDraftRole([c],key,'cornerRadius');if(intendedRadius)bind(n,'cornerRadius',draftFoundationName(c,intendedRadius.role.token));else if(n.cornerRadius>0)bind(n,'cornerRadius',num(c.id+'/radius/observed/'+n.cornerRadius,n.cornerRadius));const label=await text(n,key+'.label',{x:0,y:0,w:240,h:28,size:style.fontSize,value:(note=>note?c.action_labels[note.action]:visual)(Object.values(c.action_notes).find(note=>note.visual_variant===visual)),ink,font:style.font||'body',letter_spacing:style.letter_spacing,leading:style.leading},c);configureDraftControlLabel(label,n,style);addDraftControlIcon(n,key,style,image);mains.set(c.id+'.'+viewport+'.'+visual,n);variants.push(n);}for(const main of variants){const style=c.control_styles[viewport][main.name.slice('Visual='.length)];validateDraftControlIcon(main,style,main.children.find(n=>n.type==='TEXT'),(message,icon,geometry)=>{throw Error(main.getPluginData('semanticKey')+': '+message+' '+JSON.stringify(geometry||{}));});}const set=figma.combineAsVariants(variants,library);tag(set,c.id+'.'+viewport+'.component-set');set.name=c.title+' · '+viewport+' · '+reviewNativeText('componentSet',locale);set.fills=[];set.strokes=[];const property=set.addComponentProperty(reviewNativeText('controlText',locale,{},'문구'),'TEXT',reviewNativeText('controlDefault',locale,{},'검토 행동'));labelKeys.set(set.id,property);for(const main of variants)linkDraftLabel(set,main,property,'create');}
  }
  layoutFoundationSets(library,library.children.filter(n=>n.type==='COMPONENT_SET'));for(const n of [library,...library.findAll(n=>n.type==='COMPONENT_SET')])layoutBindings(n);library.y=-library.height-160;
  const libraryKeys = new Set(library.findAll(() => true).map(node => node.getPluginData('semanticKey')));
@@ -1523,7 +1564,8 @@ async function makeDraft(){if(DRAFT.fileKey&&figma.fileKey!==DRAFT.fileKey)throw
  }));
  applyDraftFoundations(page, libraryRoles, bindings);
  const foundation = await ensureDraftTokens(figma, page, {
-   sourceHash: DRAFT.instance_sha256, collectionName, tokens, bindings
+   sourceHash: DRAFT.instance_sha256, collectionName, tokens, bindings,
+   ...(Array.isArray(DRAFT.modes) && DRAFT.modes.length ? {modes: DRAFT.modes} : {}),
  });
  rollbacks.push(foundation.rollback);
  const control = (frame, key, main, label, box, locale) => {
@@ -1542,10 +1584,10 @@ async function makeDraft(){if(DRAFT.fileKey&&figma.fileKey!==DRAFT.fileKey)throw
  };
  const gridStyleCache = new Map();
  const frameModes = [];
- let cy=0;for(const c of DRAFT.candidates){const locale = candidateReviewLocale(c);const sourceNotes=new Map(c.notes.map(n=>[n.id,n]));let rowY=cy;for(const viewport of ['desktop','mobile']){const dimensions=c.state_layouts[viewport];let x=0;for(const state of c.prototype.states){const l=dimensions[state.id];if(!l)throw Error('Pinned state layout missing');const key=c.id+'.'+viewport+'.'+state.id,frame=shape(figma.createFrame(),page,key,x,rowY,l.width,l.height);frame.name=c.title+' · '+viewport+' · '+state.title+' · '+reviewNativeText(SELECTED_PRODUCTION?'pageProduction':'pageDraft',locale);frame.clipsContent=true;paint(frame,c,l.bg);frames.set(key,frame);frame.setPluginData('canonicalState',state.id);if(typeof l.explicit_mode==='string')frameModes.push({key,modeName:l.explicit_mode});await applyDraftScreenGrid(frame,l,gridStyleCache);notes.push(draftAnnotation(c,key,sourceNotes.get(state.screen)));for(const layer of l.layers){if(layer.kind==='image'||layer.kind==='gradient'){const n=(layer.kind==='image'?image:gradient)(frame,key+'.'+layer.id,layer);if(layer.opacity!==undefined)n.opacity=layer.opacity;}else if(layer.kind==='rect'||layer.kind==='ellipse'){const n=shape(layer.kind==='rect'?figma.createRectangle():figma.createEllipse(),frame,key+'.'+layer.id,layer.x,layer.y,layer.w,layer.h);paint(n,c,layer.fill);if(layer.shadows!==undefined)await applyDraftEffectStyle(n,layer.shadows,effectStyleCache,key+'.'+layer.id,styles);if(layer.stroke!==undefined){paint(n,c,layer.stroke,'strokes');n.strokeWeight=layer.stroke_width;n.strokeAlign='INSIDE';}if(layer.kind==='rect'&&layer.radius>0){n.cornerRadius=layer.radius;bind(n,'cornerRadius',num(c.id+'/radius/observed/'+layer.radius,layer.radius));}if(layer.opacity!==undefined)n.opacity=layer.opacity;}else if(layer.kind==='text')await text(frame,key+'.'+layer.id,layer,c);else throw Error('Only declared native draft layer kinds allowed');}
+ let cy=0;for(const c of DRAFT.candidates){const locale = candidateReviewLocale(c);const sourceNotes=new Map(c.notes.map(n=>[n.id,n]));let rowY=cy;for(const viewport of ['desktop','mobile']){const dimensions=c.state_layouts[viewport];let x=0;for(const state of c.prototype.states){const l=dimensions[state.id];if(!l)throw Error('Pinned state layout missing');const key=c.id+'.'+viewport+'.'+state.id,frame=shape(figma.createFrame(),page,key,x,rowY,l.width,l.height);frame.name=c.title+' · '+viewport+' · '+state.title+' · '+reviewNativeText(SELECTED_PRODUCTION?'pageProduction':'pageDraft',locale);frame.clipsContent=true;paint(frame,c,l.bg);frames.set(key,frame);frame.setPluginData('canonicalState',state.id);if(typeof l.explicit_mode==='string')frameModes.push({key,modeName:l.explicit_mode});await applyDraftScreenGrid(frame,l,gridStyleCache,gridStyles);if(l.effects!==undefined)await applyDraftEffectStyle(frame,l.effects,effectStyleCache,key,effectStyles,true);else if(l.shadows!==undefined)await applyDraftEffectStyle(frame,l.shadows,effectStyleCache,key,effectStyles,false);notes.push(draftAnnotation(c,key,sourceNotes.get(state.screen)));for(const layer of l.layers){if(layer.kind==='image'||layer.kind==='gradient'){const n=(layer.kind==='image'?image:gradient)(frame,key+'.'+layer.id,layer);if(layer.opacity!==undefined)n.opacity=layer.opacity;}else if(layer.kind==='rect'||layer.kind==='ellipse'){const n=shape(layer.kind==='rect'?figma.createRectangle():figma.createEllipse(),frame,key+'.'+layer.id,layer.x,layer.y,layer.w,layer.h);paint(n,c,layer.fill);if(layer.effects!==undefined)await applyDraftEffectStyle(n,layer.effects,effectStyleCache,key+'.'+layer.id,effectStyles,true);else if(layer.shadows!==undefined)await applyDraftEffectStyle(n,layer.shadows,effectStyleCache,key+'.'+layer.id,effectStyles,false);if(layer.stroke!==undefined){paint(n,c,layer.stroke,'strokes');n.strokeWeight=layer.stroke_width;n.strokeAlign='INSIDE';}if(layer.kind==='rect'&&layer.radius>0){n.cornerRadius=layer.radius;bind(n,'cornerRadius',num(c.id+'/radius/observed/'+layer.radius,layer.radius));}if(layer.opacity!==undefined)n.opacity=layer.opacity;}else if(layer.kind==='text')await text(frame,key+'.'+layer.id,layer,c);else throw Error('Only declared native draft layer kinds allowed');}
  for(const edge of c.prototype.bindings.filter(e=>e.viewport===viewport&&e.source_state===state.id)){const box=l.control_boxes[edge.control_id];if(!box)throw Error('Pinned canonical control position missing '+edge.control_id);const note=c.action_notes[edge.action+'|'+edge.control_id];const main=mains.get(c.id+'.'+viewport+'.'+note.visual_variant);const n=control(frame,key+'.'+edge.control_id,main,c.action_labels[edge.action],box,locale);notes.push(draftAnnotation(c,key+'.'+edge.control_id,note));edges.push({node:n,target:c.id+'.'+viewport+'.'+edge.target_state});}
  for(const button of draftProductButtons(c,viewport,state)){control(frame,key+'.'+button.id,mains.get(c.id+'.'+viewport+'.'+button.variant),button.label,button.box,candidateReviewLocale(c));if(button.specification)notes.push({key:c.id+'.'+viewport+'.'+state.id+'.'+button.id,label:button.specification.title+'\n'+button.specification.display_text,specification:button.specification});}
- if (Array.isArray(l.containers) && l.containers.length) { const containers = placeDeclaredLayerParents(frame, l.containers, id => page.findOne(node => node.getPluginData('semanticKey') === key + '.' + id), key + '.'); for (const item of l.containers) { const node = containers.get(item.key); if (item.fill) paint(node, c, item.fill); if (item.kind === 'auto-layout') layoutBindings(node); } containerChecks.push({frame, l, prefix: key + '.'}); }
+ if (Array.isArray(l.containers) && l.containers.length) { const containers = placeDeclaredLayerParents(frame, l.containers, id => page.findOne(node => node.getPluginData('semanticKey') === key + '.' + id), key + '.'); for (const item of l.containers) { const node = containers.get(item.key); if (item.fill) paint(node, c, item.fill); if (item.effects !== undefined) await applyDraftEffectStyle(node, item.effects, effectStyleCache, key + '.' + item.key, effectStyles, true); else if (item.shadows !== undefined) await applyDraftEffectStyle(node, item.shadows, effectStyleCache, key + '.' + item.key, effectStyles, false); if (item.kind === 'auto-layout') layoutBindings(node); } containerChecks.push({frame, l, prefix: key + '.'}); }
  x+=l.width+90;}
  const reference=c.references[viewport];if(reference){const dims=c.layouts[viewport];const ref=shape(figma.createFrame(),page,c.id+'.'+viewport+'.raster-reference',x,rowY,dims.width,dims.height);ref.name=c.title+' · '+reviewNativeText('browserReference',locale);ref.fills=[];image(ref,c.id+'.'+viewport+'.reference-image',{asset:reference,x:0,y:0,w:dims.width,h:dims.height,fit:'FIT'});}rowY+=Math.max(c.layouts[viewport].height,...Object.values(dimensions).map(layout=>layout.height))+170;}
  cy=rowY+650;
@@ -1559,10 +1601,14 @@ async function makeDraft(){if(DRAFT.fileKey&&figma.fileKey!==DRAFT.fileKey)throw
  const labelToken=num('review/type/palette',17),spaceToken=num('review/space/24',24);for(const c of DRAFT.candidates){const locale = candidateReviewLocale(c);const primary=c.control_styles.desktop[c.foundations.palette.samples[0].variant];const ink=color(c,primary.ink);const samples=c.foundations.palette.samples.map(sample=>({...sample,mainComponentId:mains.get(c.id+'.desktop.'+sample.variant).id}));const palette=await createFoundationPalette(figma,page,{sourceHash:DRAFT.instance_sha256,collectionName,tokens,type:{token:labelToken,value:17},space:{token:spaceToken,value:24},ink:{token:ink.token,value:ink.paint.color},font:c.fonts.body,samples,configureSample:(instance,main,sample)=>setDraftControlLabel(instance,main,c.action_labels[sample.action],labelKeys,locale),documentation:REVIEW_NATIVE ? sample=>reviewNativeText('paletteDocumentation',locale,{action:sample.action,state:sample.state,use:sample.useCases.join('; ')}) : undefined,name:c.title+' · '+reviewNativeText('paletteTitle',locale),x:0,y:cy},ensureDraftTokens);rollbacks.push(palette.rollback);palettes[c.id]={libraryId:palette.libraryId,samples:palette.samples};for(const sample of palette.samples){const instance=await figma.getNodeByIdAsync(sample.instanceId),main=await instance.getMainComponentAsync(),key='review.palette.'+c.id+'.'+sample.component;instance.setPluginData('semanticKey',key);instance.setPluginData('semanticComponent',JSON.stringify({key,sourceKey:main.getPluginData('semanticKey'),childKeys:draftControlChildKeys(main,key)}));if (main.id !== sample.mainComponentId) throw Error('Palette linked to '+main.id+' instead of '+sample.mainComponentId);
     const edge=c.prototype.bindings.find(e=>e.action===sample.action&&e.viewport==='desktop');if(edge){const target=frames.get(c.id+'.desktop.'+edge.target_state);await instance.setReactionsAsync([{trigger:{type:'ON_CLICK'},actions:[{type:'NODE',destinationId:target.id,navigation:'NAVIGATE',transition:null,preserveScrollPosition:false}]}]);}}const node=await figma.getNodeByIdAsync(palette.libraryId);if(primary.fill===null)node.fills=[];else paint(node,c,primary.fill);cy+=node.height+160;}
  for(const c of DRAFT.candidates){const locale = candidateReviewLocale(c);const entries=[];for(const viewport of ['desktop','mobile']){for(const state of c.prototype.states){const target=frames.get(c.id+'.'+viewport+'.'+state.id),note=c.notes.find(n=>n.id===state.screen);entries.push(draftBoardEntry(c,viewport+'|'+state.id+'|'+note.id,target.id,note,viewport+' · '+state.title+' · '+state.screen+'\n'+noteLabel(note,locale)));for(const button of draftProductButtons(c,viewport,state)){if(button.specification){const product=page.findOne(n=>n.getPluginData('semanticKey')===c.id+'.'+viewport+'.'+state.id+'.'+button.id);entries.push({key:viewport+'|'+state.id+'|'+button.id,targetId:product.id,specification:button.specification});}}}for(const edge of c.prototype.bindings.filter(e=>e.viewport===viewport)){const key=c.id+'.'+viewport+'.'+edge.source_state+'.'+edge.control_id,target=page.findOne(n=>n.getPluginData('semanticKey')===key),note=c.action_notes[edge.action+'|'+edge.control_id];entries.push(draftBoardEntry(c,viewport+'|'+edge.source_state+'|'+edge.control_id,target.id,note,viewport+' · '+edge.control_id+' · '+edge.action+'\n'+noteLabel(note,locale)));}}const board=await ensureDesignNoteBoard(figma,page,{...(c.specifications?{presentation:'readable-specs'}:{legacyCopy:REVIEW_NATIVE ? {headingHint:reviewNativeText('legacyHeading',locale),targetLink:reviewNativeText('legacyTarget',locale)} : undefined}),sourceHash:DRAFT.instance_sha256,font:c.fonts.body,fontSize:17,width:760,x:0,y:cy,title:reviewNativeText('noteTitle',locale)+' · '+c.title,boardKey:'review.notes.'+c.id,notes:entries});rollbacks.push(board.rollback);noteFrames[c.id]={...board,rollback:undefined};const node=await figma.getNodeByIdAsync(board.boardId),style=c.control_styles.desktop[c.foundations.palette.samples[0].variant];if(style.fill===null)node.fills=[];else paint(node,c,style.fill);for(const part of [node,...node.findAll(()=>true)]){if(part.type==='TEXT'){paint(part,c,style.ink);bind(part,'fontSize',num('review/type/note/'+part.fontSize,part.fontSize));}if(part.layoutMode&&part.layoutMode!=='NONE')layoutBindings(part);}cy+=node.height+160;}
- const canonicalBindings=applyDraftFoundations(page,DRAFT.candidates,bindings);tokenResult=await ensureDraftTokens(figma,page,{sourceHash:DRAFT.instance_sha256,collectionName,tokens,bindings,...(Array.isArray(DRAFT.modes)&&DRAFT.modes.length?{modes:DRAFT.modes}:{}),...(frameModes.length?{frameModes}:{})});for(const job of gradientBindings){const fills=copy(job.node.fills),stop=fills[0].gradientStops[job.index];stop.boundVariables={color:figma.variables.createVariableAlias(tokenResult.variables[job.token])};job.node.fills=fills;}measureDraftText(page,DRAFT.candidates);await validateDraftPaletteControls(page,DRAFT.candidates);validateDraftGeometry(page,DRAFT.candidates);const readable=notes.some(note=>note.specification);if(readable){for(const note of notes){if(!note.specification)throw Error('Mixed legacy/readable annotation package');const target=page.findOne(node=>node.getPluginData('semanticKey')===note.key),matches=Object.values(noteFrames).flatMap(board=>board.entries.filter(entry=>entry.targetId===target?.id).map(entry=>({board,entry})));if(matches.length!==1)throw Error('Exact readable board binding required: '+note.key);const {board,entry}=matches[0];note.board={boardId:board.boardId,textNodeId:entry.textNodeId,key:entry.key};}}const annotationResult=await ensureNativeAnnotations(figma,page,{...(readable?{presentation:'readable-specs',sourceHash:DRAFT.instance_sha256}:{}),annotations:notes});rollbacks.push(annotationResult.rollback);page.setPluginData('packet_sha256',DRAFT.packet_sha256);writeDraftJSON(page,'draftCanonicalBindings',canonicalBindings);writeDraftJSON(page,'draftNoteFrames',noteFrames);writeDraftJSON(page,'draftPalettes',palettes);writeDraftJSON(page,'draftTextStyles',styles.map(s=>s.id));page.setPluginData('scope',DRAFT.scope);page.setPluginData('productionAdmitted',String(SELECTED_PRODUCTION));if(SELECTED_PRODUCTION)writeDraftJSON(page,'selectedProductionSource',{sourceSelection:DRAFT.sourceSelection,production_graph:DRAFT.production_graph,change_request:DRAFT.change_request});const launch=draftFlowStarts(DRAFT.candidates,frames);page.flowStartingPoints=launch.map(({candidate,node})=>({nodeId:node.id,name:candidate.title+' · '+node.name+' · '+reviewNativeText(SELECTED_PRODUCTION?'productionStart':'reviewStart',candidateReviewLocale(candidate))}));figma.currentPage.selection=[launch[0].node];figma.viewport.scrollAndZoomIntoView(launch.map(item=>item.node));page.setPluginData(OWNER,DRAFT.instance_sha256);page.setPluginData(RESERVATION,JSON.stringify({state:'complete',identity:draftReviewIdentity()}));return page;
- }catch(error){const failures=[];if(createdPage){if(tokenResult)try{await tokenResult.rollback();}catch(e){failures.push(String(e));}for(const rollback of rollbacks.reverse())try{await rollback();}catch(e){failures.push(String(e));}for(const style of styles)try{style.remove();}catch(e){failures.push(String(e));}try{await figma.setCurrentPageAsync(previous);page.remove();}catch(e){failures.push(String(e));}}throw Error(String(error)+(failures.length?' · '+reviewNativeText('cleanupFailed',reviewPanelLocale,{detail:failures.join('; ')},'정리 오류: {detail}'):''));}}
-async function readDraft(page){const raw=requireFullNativeRead(await readNativeSemantics(figma,page)),objects=new Map([page,...page.findAll(()=>true)].map(n=>[n.id,n]));for(const row of raw.nodes){const n=objects.get(row.id);for(const field of ['x','y','width','height','characters','fontName','fontSize','lineHeight','letterSpacing','textAutoResize','textAlignHorizontal','textStyleId','visible','constraints','cornerRadius','strokeWeight','opacity','effects','layoutMode','layoutPositioning','primaryAxisAlignItems','primaryAxisSizingMode','counterAxisSizingMode','paddingTop','paddingRight','paddingBottom','paddingLeft','itemSpacing','componentPropertyReferences'])if(field in n&&typeof n[field]!=='symbol')row[field]=copy(n[field]);if(n.type==='INSTANCE'&&'overrides'in n)row.overrides=copy(n.overrides);if(n.type==='TEXT'&&n.characters.length){if(typeof n.getRangeBoundVariable==='function'){const family=n.getRangeBoundVariable(0,n.characters.length,'fontFamily');row.fontFamilyBinding=typeof family==='symbol'?null:copy(family);}row.fontSegments=copy(n.getStyledTextSegments(['fontName','fontSize','textStyleId','boundVariables']));const link=n.getRangeHyperlink(0,n.characters.length);row.hyperlink=typeof link==='symbol'?null:copy(link);}if(n.getPluginData('controlIconAsset')){const paints=n.fills;if(Array.isArray(paints)&&paints.length===1&&paints[0].type==='IMAGE'&&paints[0].imageHash){const observed=figma.getImageByHash(paints[0].imageHash);if(observed)row.iconImageBytes=figma.base64Encode(await observed.getBytesAsync());}row.controlIconAsset=n.getPluginData('controlIconAsset');}if(typeof n.getReactions==='function')row.reactions=copy(await n.getReactions());else if('reactions'in n&&Array.isArray(n.reactions))row.reactions=copy(n.reactions);}
- const textStyles=[];for(const id of readDraftJSON(page,'draftTextStyles',[])){const style=await figma.getStyleByIdAsync(id);if(style)textStyles.push({id:style.id,name:style.name,fontName:copy(style.fontName),fontSize:style.fontSize,lineHeight:copy(style.lineHeight),boundVariables:copy(style.boundVariables||{})});}return {...raw,coverage:{profile:'full',complete:true},fileKey:figma.fileKey,page_owner:page.getPluginData(OWNER),packet_sha256:DRAFT.packet_sha256,instance_sha256:DRAFT.instance_sha256,layout_sha256:DRAFT.layout_sha256,layout_pin:DRAFT.layout_pin,prepared_target:DRAFT.prepared_target,expected_file_key:DRAFT.fileKey,candidate_pins:DRAFT.candidate_pins,schema:SELECTED_PRODUCTION?FLOW_PRODUCTION_READBACK:'draftmaru-native-direction-readback-v1',scope:page.getPluginData('scope'),production_admitted:page.getPluginData('productionAdmitted')==='true',...(SELECTED_PRODUCTION?readDraftJSON(page,'selectedProductionSource',{}):{}),observed_at:new Date().toISOString(),canonicalFoundationBindings:readDraftJSON(page,'draftCanonicalBindings',[]),noteFrames:readDraftJSON(page,'draftNoteFrames',{}),palettes:readDraftJSON(page,'draftPalettes',{}),textStyles,raster_vs_editable:DRAFT.boundary,flowStartingPoints:copy(page.flowStartingPoints||[])};}
+ const canonicalBindings=applyDraftFoundations(page,DRAFT.candidates,bindings);tokenResult=await ensureDraftTokens(figma,page,{sourceHash:DRAFT.instance_sha256,collectionName,tokens,bindings,...(Array.isArray(DRAFT.modes)&&DRAFT.modes.length?{modes:DRAFT.modes}:{}),...(frameModes.length?{frameModes}:{})});for(const job of gradientBindings){const fills=copy(job.node.fills),stop=fills[0].gradientStops[job.index];stop.boundVariables={color:figma.variables.createVariableAlias(tokenResult.variables[job.token])};job.node.fills=fills;}measureDraftText(page,DRAFT.candidates);await validateDraftPaletteControls(page,DRAFT.candidates);validateDraftGeometry(page,DRAFT.candidates);const readable=notes.some(note=>note.specification);if(readable){for(const note of notes){if(!note.specification)throw Error('Mixed legacy/readable annotation package');const target=page.findOne(node=>node.getPluginData('semanticKey')===note.key),matches=Object.values(noteFrames).flatMap(board=>board.entries.filter(entry=>entry.targetId===target?.id).map(entry=>({board,entry})));if(matches.length!==1)throw Error('Exact readable board binding required: '+note.key);const {board,entry}=matches[0];note.board={boardId:board.boardId,textNodeId:entry.textNodeId,key:entry.key};}}const annotationResult=await ensureNativeAnnotations(figma,page,{...(readable?{presentation:'readable-specs',sourceHash:DRAFT.instance_sha256}:{}),annotations:notes});rollbacks.push(annotationResult.rollback);page.setPluginData('packet_sha256',DRAFT.packet_sha256);writeDraftJSON(page,'draftCanonicalBindings',canonicalBindings);writeDraftJSON(page,'draftNoteFrames',noteFrames);writeDraftJSON(page,'draftPalettes',palettes);writeDraftJSON(page,'draftTextStyles',styles.map(s=>s.id));writeDraftJSON(page,'draftEffectStyles',effectStyles.map(s=>s.id));writeDraftJSON(page,'draftGridStyles',gridStyles.map(s=>s.id));if(tokenResult?.modeFallback)page.setPluginData('draftModeFallback',tokenResult.modeFallback);page.setPluginData('scope',DRAFT.scope);page.setPluginData('productionAdmitted',String(SELECTED_PRODUCTION));if(SELECTED_PRODUCTION)writeDraftJSON(page,'selectedProductionSource',{sourceSelection:DRAFT.sourceSelection,production_graph:DRAFT.production_graph,change_request:DRAFT.change_request});const launch=draftFlowStarts(DRAFT.candidates,frames);page.flowStartingPoints=launch.map(({candidate,node})=>({nodeId:node.id,name:candidate.title+' · '+node.name+' · '+reviewNativeText(SELECTED_PRODUCTION?'productionStart':'reviewStart',candidateReviewLocale(candidate))}));figma.currentPage.selection=[launch[0].node];figma.viewport.scrollAndZoomIntoView(launch.map(item=>item.node));page.setPluginData(OWNER,DRAFT.instance_sha256);page.setPluginData(RESERVATION,JSON.stringify({state:'complete',identity:draftReviewIdentity()}));return page;
+ }catch(error){const failures=[];if(createdPage){if(tokenResult)try{await tokenResult.rollback();}catch(e){failures.push(String(e));}for(const rollback of rollbacks.reverse())try{await rollback();}catch(e){failures.push(String(e));}for(const style of [...styles,...effectStyles,...gridStyles])try{style.remove();}catch(e){failures.push(String(e));}try{await figma.setCurrentPageAsync(previous);page.remove();}catch(e){failures.push(String(e));}}throw Error(String(error)+(failures.length?' · '+reviewNativeText('cleanupFailed',reviewPanelLocale,{detail:failures.join('; ')},'정리 오류: {detail}'):''));}}
+async function readDraft(page){const raw=requireFullNativeRead(await readNativeSemantics(figma,page)),objects=new Map([page,...page.findAll(()=>true)].map(n=>[n.id,n]));if(typeof figma.variables?.getVariableByIdAsync==='function'){for(const v of raw.variables||[]){if(!v||!v.id)continue;try{const nv=await figma.variables.getVariableByIdAsync(v.id);if(!nv)continue;if(Array.isArray(nv.scopes)&&!Array.isArray(v.scopes))v.scopes=copy(nv.scopes);if(nv.codeSyntax&&typeof nv.codeSyntax==='object'&&!v.codeSyntax)v.codeSyntax=copy(nv.codeSyntax);if(typeof nv.hiddenFromPublishing==='boolean'&&v.hiddenFromPublishing===undefined)v.hiddenFromPublishing=nv.hiddenFromPublishing;}catch(_){}}}for(const row of raw.nodes){const n=objects.get(row.id);for(const field of ['x','y','width','height','characters','fontName','fontSize','lineHeight','letterSpacing','textAutoResize','textAlignHorizontal','textStyleId','visible','constraints','cornerRadius','strokeWeight','opacity','effects','layoutMode','layoutPositioning','layoutWrap','counterAxisSpacing','primaryAxisAlignItems','counterAxisAlignItems','primaryAxisSizingMode','counterAxisSizingMode','layoutSizingHorizontal','layoutSizingVertical','minWidth','maxWidth','minHeight','maxHeight','paddingTop','paddingRight','paddingBottom','paddingLeft','itemSpacing','gridRowCount','gridColumnCount','gridRowGap','gridColumnGap','layoutGrids','gridStyleId','effectStyleId','explicitVariableModes','componentPropertyReferences'])if(field in n&&typeof n[field]!=='symbol')row[field]=copy(n[field]);if(n.type==='INSTANCE'&&'overrides'in n)row.overrides=copy(n.overrides);if(n.type==='TEXT'&&n.characters.length){if(typeof n.getRangeBoundVariable==='function'){const family=n.getRangeBoundVariable(0,n.characters.length,'fontFamily');row.fontFamilyBinding=typeof family==='symbol'?null:copy(family);}row.fontSegments=copy(n.getStyledTextSegments(['fontName','fontSize','textStyleId','boundVariables']));const link=n.getRangeHyperlink(0,n.characters.length);row.hyperlink=typeof link==='symbol'?null:copy(link);}if(n.getPluginData('controlIconAsset')){const paints=n.fills;if(Array.isArray(paints)&&paints.length===1&&paints[0].type==='IMAGE'&&paints[0].imageHash){const observed=figma.getImageByHash(paints[0].imageHash);if(observed)row.iconImageBytes=figma.base64Encode(await observed.getBytesAsync());}row.controlIconAsset=n.getPluginData('controlIconAsset');}if(typeof n.getReactions==='function')row.reactions=copy(await n.getReactions());else if('reactions'in n&&Array.isArray(n.reactions))row.reactions=copy(n.reactions);}
+ const textStyles=[];for(const id of readDraftJSON(page,'draftTextStyles',[])){const style=await figma.getStyleByIdAsync(id);if(style)textStyles.push({id:style.id,name:style.name,fontName:copy(style.fontName),fontSize:style.fontSize,lineHeight:copy(style.lineHeight),boundVariables:copy(style.boundVariables||{})});}
+ const effectStyles=[];for(const id of readDraftJSON(page,'draftEffectStyles',[])){const style=await figma.getStyleByIdAsync(id);if(style)effectStyles.push({id:style.id,name:style.name,effects:copy(style.effects||[])});}
+ const gridStyles=[];for(const id of readDraftJSON(page,'draftGridStyles',[])){const style=await figma.getStyleByIdAsync(id);if(style)gridStyles.push({id:style.id,name:style.name,layoutGrids:copy(style.layoutGrids||[])});}
+ const modeFallback=page.getPluginData('draftModeFallback')||null;
+ return {...raw,coverage:{profile:'full',complete:true},fileKey:figma.fileKey,page_owner:page.getPluginData(OWNER),packet_sha256:DRAFT.packet_sha256,instance_sha256:DRAFT.instance_sha256,layout_sha256:DRAFT.layout_sha256,layout_pin:DRAFT.layout_pin,prepared_target:DRAFT.prepared_target,expected_file_key:DRAFT.fileKey,candidate_pins:DRAFT.candidate_pins,schema:SELECTED_PRODUCTION?FLOW_PRODUCTION_READBACK:'draftmaru-native-direction-readback-v1',scope:page.getPluginData('scope'),production_admitted:page.getPluginData('productionAdmitted')==='true',...(SELECTED_PRODUCTION?readDraftJSON(page,'selectedProductionSource',{}):{}),...(modeFallback?{modeFallback}:{}),observed_at:new Date().toISOString(),canonicalFoundationBindings:readDraftJSON(page,'draftCanonicalBindings',[]),noteFrames:readDraftJSON(page,'draftNoteFrames',{}),palettes:readDraftJSON(page,'draftPalettes',{}),textStyles,effectStyles,gridStyles,raster_vs_editable:DRAFT.boundary,flowStartingPoints:copy(page.flowStartingPoints||[])};}
 figma.showUI(__html__,/* flow-window review */ {width: 470, height: 650, themeColors: true});
 figma.ui.onmessage=async message=>{
   if (message.type==='receipt') {

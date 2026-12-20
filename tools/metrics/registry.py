@@ -9,6 +9,8 @@ import re
 import time
 from typing import TYPE_CHECKING, Any
 
+import graph_document
+
 if TYPE_CHECKING:
     from .ports import PullAdapter, PushSinkAdapter, SourceAdapter
 
@@ -17,13 +19,7 @@ _SAFE_KEY = re.compile(r'^[A-Za-z0-9_.:-]{1,64}$')
 _SCHEMA_CACHE: tuple[tuple[str, int, int, int, int], dict[str, Any]] | None = None
 
 
-def _clone_json(value: Any) -> Any:
-    value_type = type(value)
-    if value_type is dict:
-        return {k: _clone_json(v) for k, v in value.items()}
-    if value_type is list:
-        return [_clone_json(item) for item in value]
-    return value
+_clone_json = graph_document.clone_json
 
 
 def load_schema(path: Path | None = None) -> dict[str, Any]:

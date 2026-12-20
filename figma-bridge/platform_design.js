@@ -25,6 +25,7 @@ async function platformReview(figma, plan, operation) {
     const paint = node.fills;
     if (!Array.isArray(paint) || paint.length !== 1 || paint[0].type !== 'SOLID' || paint[0].boundVariables?.color ||
         paint[0].visible === false || (paint[0].opacity ?? 1) !== 1 || node.fillStyleId) return null;
+    if (typeof nativeFirstSolidHex === 'function') return nativeFirstSolidHex(paint);
     return '#' + ['r','g','b'].map(k => Math.round(paint[0].color[k] * 255).toString(16).padStart(2,'0')).join('').toUpperCase();
   };
   const write = (node, role, value) => {

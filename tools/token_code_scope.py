@@ -12,6 +12,9 @@ import re
 import sys
 
 from design_system import compile_design, components_css, render
+import graph_document
+import local_endpoint
+import private_io
 
 VAR = re.compile(r'var\(\s*(--[\w-]+)')
 RULE = re.compile(r'([^{}]+)\{([^{}]*)\}')
@@ -22,7 +25,7 @@ SIMPLE_CLASS = re.compile(r'\s*\.[\w-]+\s*')
 HTML_STYLE = re.compile(r'<style\b|\bstyle\s*=', re.I)
 JS_CLASS = re.compile(r'\.className\s*=\s*([\'\"])([^\'\"]*)\1|\.classList\.(?:add|toggle|remove)\(\s*([\'\"])([^\'\"]*)\3')
 JS_STYLE = re.compile(r'\.style\b|\.setProperty\s*\(|\.cssText\b|<style\b|style\s*=')
-SHA256_RE = re.compile(r'[0-9a-f]{64}')
+SHA256_RE = local_endpoint.SHA256_RE
 MAX_SOURCE_FILE_BYTES = 2_000_000
 
 
@@ -30,23 +33,11 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_json(path):
-    return json.loads(Path(path).read_text(encoding='utf-8'))
+read_json = graph_document.read_json
 
 
 def within(root, relative):
-    part = Path(relative)
-    if part.is_absolute() or '..' in part.parts:
-        raise ValueError(f'unsafe project path: {relative}')
-    path = root / part
-    current = root
-    for component in part.parts:
-        current = current / component
-        if current.is_symlink():
-            raise ValueError(f'symlink in project path: {relative}')
-    if not path.resolve().is_relative_to(root):
-        raise ValueError(f'unsafe project path: {relative}')
-    return path
+    return private_io.resolve_within(root, relative, message=f'unsafe project path: {relative}')
 
 
 def mask_comments_and_strings(source, strings=True):
@@ -442,9 +433,24 @@ def main():
     parser.add_argument('--before', required=True)
     parser.add_argument('--after', required=True)
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--css-proposals', action='store_true', help='Include non-destructive CSS custom property diff proposals for changed tokens.')
     args = parser.parse_args()
     try:
-        print(json.dumps(analyze(args.project, args.before, args.after, args.apply), ensure_ascii=False, indent=2))
+        res = analyze(args.project, args.before, args.after, args.apply)
+        if args.css_proposals:
+            after_compiled = compile_design(read_json(args.after))
+            changed_set = set(res['changed_tokens'])
+            updates = {
+                k: after_compiled['tokens'][k]['value']
+                for k in sorted(changed_set & after_compiled['tokens'].keys())
+            }
+            specs = {
+                k: {'codeSyntax': after_compiled['tokens'][k]['css_name']}
+                for k in updates
+                if 'css_name' in after_compiled['tokens'][k]
+            }
+            res['css_diff_proposals'] = build_css_diff_proposals(updates, token_specs=specs)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
     except (ValueError, OSError, KeyError, TypeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

@@ -72,8 +72,6 @@ _HOST_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]*')
 _USER_RE = re.compile(r'[A-Za-z0-9._-]+')
 _PKG_NAME_RE = re.compile(r'[a-z0-9][a-z0-9-]{0,127}')
 _PKG_VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
-_HEX64_RE = re.compile(r'[a-f0-9]{64}')
-_HEX32_RE = re.compile(r'[a-f0-9]{32}')
 _OPEN_NOFOLLOW_FLAGS = (
     os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
 )
@@ -1228,8 +1226,8 @@ def require(adapter, **options):
              native.get('status') == 'files-current' and native.get('loaded') == 'current-self-reported' and
              native.get('server_online') is True and isinstance(runtime, dict) and
              runtime.get('version') == result['codex']['version'] and
-             _HEX64_RE.fullmatch(str(runtime.get('implementation'))) and
-             _HEX32_RE.fullmatch(str(runtime.get('generation'))))
+             local_endpoint.SHA256_RE.fullmatch(str(runtime.get('implementation'))) and
+             local_endpoint.OP_ID_RE.fullmatch(str(runtime.get('generation'))))
     review = result['codex'].get('upstream', {}).get('provenanceMode') == 'canonical-review'
     admitted = 'review-ready' if review else 'ready'
     if result['codex'].get('status') == 'source-unverified':

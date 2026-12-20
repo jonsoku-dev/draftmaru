@@ -36,6 +36,9 @@ function _overlayMeta(node) {
 }
 
 function _pageOwnsNode(page, node) {
+  if (typeof nativeNodeBelongsToPage === 'function') {
+    return nativeNodeBelongsToPage(node, page);
+  }
   var cursor = node;
   while (cursor) {
     if (cursor === page || (page && cursor.id && cursor.id === page.id)) {
@@ -47,6 +50,9 @@ function _pageOwnsNode(page, node) {
 }
 
 function _solidFill(rgb, opacity) {
+  if (typeof nativeSolidPaint === 'function') {
+    return nativeSolidPaint(rgb, opacity);
+  }
   return [{
     type: 'SOLID',
     visible: true,
@@ -126,14 +132,14 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
     }
   }
 
-  var frameW = typeof targetFrame.width === 'number' && targetFrame.width > 0 ? targetFrame.width : 390;
-  var frameH = typeof targetFrame.height === 'number' && targetFrame.height > 0 ? targetFrame.height : 844;
+  var frameW = typeof targetFrame.width === 'number' && Number.isFinite(targetFrame.width) && targetFrame.width > 0 ? targetFrame.width : 390;
+  var frameH = typeof targetFrame.height === 'number' && Number.isFinite(targetFrame.height) && targetFrame.height > 0 ? targetFrame.height : 844;
   var label = String(plan.label || 'Device Verify');
 
   var container = figmaApi.createFrame();
   container.name = '[Draftmaru · Device Verify] ' + label;
-  container.x = (typeof targetFrame.x === 'number' ? targetFrame.x : 0) + frameW + OVERLAY_GAP;
-  container.y = typeof targetFrame.y === 'number' ? targetFrame.y : 0;
+  container.x = (typeof targetFrame.x === 'number' && Number.isFinite(targetFrame.x) ? targetFrame.x : 0) + frameW + OVERLAY_GAP;
+  container.y = typeof targetFrame.y === 'number' && Number.isFinite(targetFrame.y) ? targetFrame.y : 0;
   container.resize(frameW, frameH + HEADER_HEIGHT);
   container.clipsContent = true;
   container.fills = _solidFill({ r: 0.06, g: 0.09, b: 0.16 }, 1);
@@ -169,14 +175,15 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
 
   var rawIssues = Array.isArray(plan.issues) ? plan.issues : [];
   var count = Math.min(rawIssues.length, MAX_PINS);
-  var srcW = typeof plan.deviceWidth === 'number' && plan.deviceWidth > 0 ? plan.deviceWidth : frameW;
-  var srcH = typeof plan.deviceHeight === 'number' && plan.deviceHeight > 0 ? plan.deviceHeight : frameH;
+  var srcW = typeof plan.deviceWidth === 'number' && Number.isFinite(plan.deviceWidth) && plan.deviceWidth > 0 ? plan.deviceWidth : frameW;
+  var srcH = typeof plan.deviceHeight === 'number' && Number.isFinite(plan.deviceHeight) && plan.deviceHeight > 0 ? plan.deviceHeight : frameH;
   var scaleX = frameW / srcW;
   var scaleY = frameH / srcH;
 
   for (var j = 0; j < count; j++) {
     var issue = rawIssues[j] || {};
-    var bounds = Array.isArray(issue.bounds) && issue.bounds.length === 4 ? issue.bounds : [0, 0, frameW, 24];
+    var validBounds = Array.isArray(issue.bounds) && issue.bounds.length === 4 && issue.bounds.every(function (v) { return typeof v === 'number' && Number.isFinite(v); });
+    var bounds = validBounds ? issue.bounds : [0, 0, frameW, 24];
     var vx1 = Math.max(0, Number(bounds[0]) * scaleX);
     var vy1 = Math.max(0, Number(bounds[1]) * scaleY);
     var bw = Math.max(8, (Number(bounds[2]) - Number(bounds[0])) * scaleX);
@@ -236,6 +243,10 @@ async function jumpToDiscrepancy(figmaApi, page, nodeId) {
 }
 
 function _colorSummary(paints) {
+  if (typeof nativeFirstSolidColor === 'function') {
+    var c = nativeFirstSolidColor(paints);
+    return c ? { r: c.r, g: c.g, b: c.b, a: c.opacity } : null;
+  }
   if (!Array.isArray(paints)) {
     return null;
   }
@@ -261,6 +272,22 @@ function collectSelectionInspect(figmaApi, page) {
     if (typeof node.getPluginData === 'function') {
       semantic = node.getPluginData('semanticKey') || '';
     }
+    var bvCount = 0;
+    if (node.boundVariables && typeof node.boundVariables === 'object') {
+      var bvKeys = Object.keys(node.boundVariables);
+      for (var bi = 0; bi < bvKeys.length; bi++) {
+        var bKey = bvKeys[bi];
+        if (bKey !== 'fills' && bKey !== 'strokes' && node.boundVariables[bKey]) bvCount++;
+      }
+    }
+    var paintLists = [node.fills, node.strokes];
+    for (var pi = 0; pi < paintLists.length; pi++) {
+      var plist = paintLists[pi];
+      if (!Array.isArray(plist)) continue;
+      for (var pj = 0; pj < plist.length; pj++) {
+        if (plist[pj] && plist[pj].boundVariables && plist[pj].boundVariables.color) bvCount++;
+      }
+    }
     items.push({
       id: node.id || '',
       name: node.name || '',
@@ -275,6 +302,15 @@ function collectSelectionInspect(figmaApi, page) {
       characters: typeof node.characters === 'string' ? node.characters : undefined,
       fontSize: typeof node.fontSize === 'number' ? node.fontSize : undefined,
       cornerRadius: typeof node.cornerRadius === 'number' ? node.cornerRadius : undefined,
+      strokeWeight: typeof node.strokeWeight === 'number' ? node.strokeWeight : undefined,
+      layoutMode: typeof node.layoutMode === 'string' ? node.layoutMode : undefined,
+      layoutWrap: typeof node.layoutWrap === 'string' ? node.layoutWrap : undefined,
+      layoutSizingHorizontal: typeof node.layoutSizingHorizontal === 'string' ? node.layoutSizingHorizontal : undefined,
+      layoutSizingVertical: typeof node.layoutSizingVertical === 'string' ? node.layoutSizingVertical : undefined,
+      textStyleId: typeof node.textStyleId === 'string' ? node.textStyleId : undefined,
+      effectStyleId: typeof node.effectStyleId === 'string' ? node.effectStyleId : undefined,
+      gridStyleId: typeof node.gridStyleId === 'string' ? node.gridStyleId : undefined,
+      boundVariableCount: bvCount,
       fillColor: _colorSummary(node.fills),
       resolvedVariableModes: node.resolvedVariableModes || null,
       explicitVariableModes: node.explicitVariableModes || null

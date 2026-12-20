@@ -191,6 +191,9 @@
         "panel-ui/src/panelContracts.mjs"
       ]
     },
+    "pinnedMedia": {
+      "id": "draftmaru-pinned-media-v1"
+    },
     "pluginApiMemberAudit": {
       "id": "draftmaru-plugin-api-member-audit-v1"
     },

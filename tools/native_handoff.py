@@ -15,6 +15,7 @@ import json
 import math
 from pathlib import Path
 import re
+import local_endpoint
 
 
 OBSERVED_FIELDS = ('type', 'name', 'characters', 'visible', 'x', 'y', 'width', 'height',
@@ -121,7 +122,7 @@ def evaluate(readback, expected=None, page_id=None):
             raise ValueError('selected native page is absent from readback')
         report['page_id'] = page_id
         file_key = readback.get('fileKey') or readback.get('file_key') or expected.get('file_key') or expected.get('fileKey')
-        if not isinstance(file_key, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', file_key):
+        if not isinstance(file_key, str) or not local_endpoint.FILE_KEY_SLUG_RE.fullmatch(file_key):
             errors.append('native file key required for native screen links')
             file_key = None
 
@@ -1007,7 +1008,7 @@ def main():
         if observed_graph_hash is None and isinstance(graph_ssot, dict):
             observed_graph_hash = graph_ssot.get('graph_sha256')
         for graph_hash in (args.graph_sha256, observed_graph_hash):
-            if graph_hash is not None and (not isinstance(graph_hash, str) or not re.fullmatch(r'[a-fA-F0-9]{64}', graph_hash)):
+            if graph_hash is not None and (not isinstance(graph_hash, str) or not local_endpoint.SHA256_ANYCASE_RE.fullmatch(graph_hash)):
                 parser.error('Graph SHA values must be 64 hexadecimal characters')
         if graph_sync_proof and observed_graph_hash and graph_sync_proof['graph_sha256'] != observed_graph_hash:
             parser.error('Graph sync pairing differs from the graph SHA observed in native readback')

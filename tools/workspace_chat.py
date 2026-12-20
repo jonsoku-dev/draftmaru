@@ -12,12 +12,12 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import uuid
 
 import figma_workspace
 import local_endpoint
+import private_io
 
 MAX_BODY = 100_000
 MAX_STATE_FILE_BYTES = 4_000_000
@@ -120,7 +120,7 @@ class ChatServer(ThreadingHTTPServer):
     def __init__(self, workspace, *, cli=None, timeout=15, port=None):
         self.workspace = figma_workspace.private_dir(workspace)
         self.config = read_private(self.workspace / 'chat.json')
-        if set(self.config) != {'schema', 'port', 'token'} or self.config['schema'] != schema_ids.ID['workspaceChat'] or not local_endpoint.valid_port(self.config['port']) or not isinstance(self.config['token'], str) or not re.fullmatch(r'[0-9a-f]{64}', self.config['token']):
+        if set(self.config) != {'schema', 'port', 'token'} or self.config['schema'] != schema_ids.ID['workspaceChat'] or not local_endpoint.valid_port(self.config['port']) or not isinstance(self.config['token'], str) or not local_endpoint.SHA256_RE.fullmatch(self.config['token']):
             raise ValueError('Invalid workspace chat configuration.')
         self.cli = cli or shutil.which('codex')
         self.action_timeout = timeout
@@ -172,16 +172,7 @@ class ChatServer(ThreadingHTTPServer):
 
     @staticmethod
     def save_ledger(path, ledger):
-        fd, temporary_name = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-                json.dump(ledger, handle)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        private_io.atomic_write(path, json.dumps(ledger).encode('utf-8'))
 
 
 def main():

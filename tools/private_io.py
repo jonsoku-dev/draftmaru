@@ -7,14 +7,33 @@ import os
 from pathlib import Path
 import secrets
 import stat
+import sys
 import tempfile
+
+try:
+    from .graph_document import decode_json as _decode_json
+except ImportError:
+    from graph_document import decode_json as _decode_json
 
 PRIVATE_FILE_MODE = 0o600
 PRIVATE_DIR_MODE = 0o700
+_OS_ROOT_SYMLINKS = (
+    frozenset({Path('/var'), Path('/tmp'), Path('/etc')})
+    if sys.platform == 'darwin'
+    else frozenset()
+)
+
+
+def has_user_symlink_ancestor(path) -> bool:
+    """True when ``path`` or any non-system ancestor is a symlink."""
+    candidate = Path(path).expanduser().absolute()
+    return any(p not in _OS_ROOT_SYMLINKS and p.is_symlink() for p in (candidate, *candidate.parents))
 
 
 def ensure_private_parent(path) -> Path:
     """Create the parent directory owner-only and tighten it when it is group/world accessible."""
+    if has_user_symlink_ancestor(path):
+        raise ValueError('Output path must not traverse a symlinked directory')
     parent = Path(path).expanduser().absolute().parent
     if os.name == 'posix':
         parent.mkdir(mode=PRIVATE_DIR_MODE, parents=True, exist_ok=True)
@@ -29,6 +48,8 @@ def ensure_private_parent(path) -> Path:
 def locked_update(path: Path):
     """Serialize read/modify/replace on this path. Keep the lock inode across replacements."""
     path = Path(path)
+    if has_user_symlink_ancestor(path):
+        raise ValueError('Refusing a symlinked lock directory')
     path.parent.mkdir(mode=PRIVATE_DIR_MODE, parents=True, exist_ok=True)
     lock_path = path.with_name(path.name + '.lock')
     if lock_path.is_symlink():
@@ -52,10 +73,17 @@ def locked_update(path: Path):
         os.close(fd)
 
 
-def atomic_write(path, raw: bytes, *, create_parent: bool = False, mode: int = PRIVATE_FILE_MODE) -> None:
+def atomic_write(
+    path,
+    raw: bytes,
+    *,
+    create_parent: bool = False,
+    mode: int = PRIVATE_FILE_MODE,
+    fsync_dir: bool = False,
+) -> None:
     """Replace ``path`` with ``raw`` via fsync + rename; defaults to owner-only (0600)."""
     path = Path(path)
-    if path.is_symlink():
+    if has_user_symlink_ancestor(path):
         raise ValueError('Refusing a symlink output')
     if create_parent:
         ensure_private_parent(path)
@@ -68,6 +96,12 @@ def atomic_write(path, raw: bytes, *, create_parent: bool = False, mode: int = P
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
+        if fsync_dir and os.name == 'posix':
+            dir_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -127,14 +161,49 @@ def write_private_new(path, content: bytes | str) -> None:
 def read_private_json(path, *, limit: int, label: str = 'Private JSON', decoder=None) -> dict:
     """Read a bounded owner-only regular JSON object without following symlinks."""
     path = Path(path).expanduser().absolute()
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+    if has_user_symlink_ancestor(path):
         raise ValueError(f'{label} must be a bounded regular file without symlinks')
-    if os.name == 'posix':
-        info = path.stat()
-        if info.st_mode & 0o077 or info.st_uid != os.getuid():
-            raise ValueError(f'{label} requires owner-only permissions (0600)')
-    raw = path.read_bytes()
-    data = decoder(raw) if decoder is not None else json.loads(raw.decode('utf-8'))
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise ValueError(f'{label} must be a bounded regular file without symlinks') from exc
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError(f'{label} must be a bounded regular file without symlinks')
+        if os.name == 'posix':
+            if info.st_mode & 0o077 or info.st_uid != os.getuid():
+                raise ValueError(f'{label} requires owner-only permissions (0600)')
+        with os.fdopen(fd, 'rb') as stream:
+            fd = -1
+            raw = stream.read(limit + 1)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    if len(raw) > limit:
+        raise ValueError(f'{label} must be a bounded regular file without symlinks')
+    data = decoder(raw) if decoder is not None else _decode_json(raw)
     if not isinstance(data, dict):
         raise ValueError(f'{label} root must be a JSON object')
     return data
+
+
+def resolve_within(root, relative, *, reject_symlinks: bool = True, message: str = 'Unsafe relative path') -> Path:
+    """Resolve ``relative`` inside ``root``, rejecting traversal and symlinks."""
+    rel = Path(relative)
+    if not str(relative) or rel.is_absolute() or '..' in rel.parts or not rel.parts:
+        raise ValueError(message)
+    root_path = Path(root)
+    candidate = root_path / rel
+    if reject_symlinks:
+        current = root_path
+        for component in rel.parts:
+            current = current / component
+            if current.is_symlink():
+                raise ValueError(message)
+        if candidate.is_symlink():
+            raise ValueError(message)
+    if not candidate.resolve().is_relative_to(root_path.resolve()):
+        raise ValueError(message)
+    return candidate

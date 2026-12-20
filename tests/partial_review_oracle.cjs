@@ -50,7 +50,7 @@ const context = vm.createContext({
   }
 });
 vm.runInContext(prelude, context);
-for (const file of ['native_annotations.js', 'design_note_board.js', 'native_semantic_read.js', 'direction_review.js']) {
+for (const file of ['native_style_token_helpers.js', 'native_annotations.js', 'design_note_board.js', 'native_semantic_read.js', 'direction_review.js']) {
   vm.runInContext(fs.readFileSync(path.join(root, 'figma-bridge', file), 'utf8'), context);
 }
 context.admitDraftColorConsumers = () => [];

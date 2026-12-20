@@ -5,13 +5,31 @@ const emptyStats = { completed: 0, reads: 0, edits: 0, errors: 0 };
 const empty = { status: 'offline', selection: [], selectionTotal: 0, diagnostics: null, canvas: null, relayLog: [], relayStats: emptyStats };
 const states = new Set(['live', 'offline', 'busy', 'uncertain']);
 const logPhases = new Set(['connect', 'start', 'done', 'partial', 'error', 'retry']);
-const logCategories = new Set(['inspect', 'fast-read', 'edit', 'import', 'sync', 'overlay', 'navigate', 'profile', 'relay']);
+const logCategories = new Set(['inspect', 'fast-read', 'edit', 'refactor', 'tokens', 'review', 'import', 'sync', 'overlay', 'navigate', 'profile', 'relay']);
 const layoutModes = new Set(['HORIZONTAL', 'VERTICAL', 'GRID']);
+const layoutWraps = new Set(['WRAP', 'NO_WRAP']);
+const layoutSizingModes = new Set(['FIXED', 'HUG', 'FILL']);
 const hexColor = /^#[0-9A-Fa-f]{6}$/;
 const nonempty = value => typeof value === 'string' && value.trim() ? value : '';
 const wholeNumber = value => typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 const cleanHex = value => typeof value === 'string' && hexColor.test(value) ? value.toUpperCase() : null;
 const finiteNumber = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+function sanitizeVariantProperties(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= 6) break;
+    const key = nonempty(k).trim().slice(0, 40);
+    const val = nonempty(v).trim().slice(0, 40);
+    if (key && val && key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
+      out[key] = val;
+      count++;
+    }
+  }
+  return count > 0 ? out : null;
+}
 
 function sanitizeFocus(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -20,6 +38,16 @@ function sanitizeFocus(raw) {
   if (!id || !type) return null;
   const rawFontSize = finiteNumber(raw.fontSize);
   const rawRadius = finiteNumber(raw.cornerRadius);
+  const rawGap = finiteNumber(raw.itemSpacing);
+  const rawCounterGap = finiteNumber(raw.counterAxisSpacing);
+  const rawGridColGap = finiteNumber(raw.gridColumnGap);
+  const rawGridRowGap = finiteNumber(raw.gridRowGap);
+  const rawStrokeWeight = finiteNumber(raw.strokeWeight);
+  const gridColumnCount = wholeNumber(raw.gridColumnCount);
+  const gridRowCount = wholeNumber(raw.gridRowCount);
+  const gridColumnGap = rawGridColGap !== null && rawGridColGap >= 0 ? Math.round(rawGridColGap * 10) / 10 : null;
+  const gridRowGap = rawGridRowGap !== null && rawGridRowGap >= 0 ? Math.round(rawGridRowGap * 10) / 10 : null;
+  const strokeWeight = rawStrokeWeight !== null && rawStrokeWeight >= 0 ? Math.round(rawStrokeWeight * 10) / 10 : null;
   return {
     id,
     name: typeof raw.name === 'string' ? raw.name.slice(0, 200) : '',
@@ -30,6 +58,7 @@ function sanitizeFocus(raw) {
     y: typeof raw.y === 'number' && Number.isFinite(raw.y) ? Math.round(raw.y) : null,
     fill: cleanHex(raw.fill),
     stroke: cleanHex(raw.stroke),
+    ...(strokeWeight !== null ? { strokeWeight } : {}),
     opacity: wholeNumber(raw.opacity),
     layoutMode: typeof raw.layoutMode === 'string' && layoutModes.has(raw.layoutMode) ? raw.layoutMode : null,
     childCount: wholeNumber(raw.childCount),
@@ -37,6 +66,26 @@ function sanitizeFocus(raw) {
     fontStyle: nonempty(raw.fontStyle).slice(0, 80) || null,
     fontSize: rawFontSize !== null && rawFontSize > 0 ? Math.round(rawFontSize * 10) / 10 : null,
     cornerRadius: rawRadius !== null && rawRadius >= 0 ? Math.round(rawRadius * 10) / 10 : null,
+    layoutWrap: typeof raw.layoutWrap === 'string' && layoutWraps.has(raw.layoutWrap) ? raw.layoutWrap : null,
+    itemSpacing: rawGap !== null && rawGap >= 0 ? Math.round(rawGap * 10) / 10 : null,
+    counterAxisSpacing: rawCounterGap !== null && rawCounterGap >= 0 ? Math.round(rawCounterGap * 10) / 10 : null,
+    ...(gridColumnCount !== null ? { gridColumnCount } : {}),
+    ...(gridRowCount !== null ? { gridRowCount } : {}),
+    ...(gridColumnGap !== null ? { gridColumnGap } : {}),
+    ...(gridRowGap !== null ? { gridRowGap } : {}),
+    layoutSizingHorizontal: typeof raw.layoutSizingHorizontal === 'string' && layoutSizingModes.has(raw.layoutSizingHorizontal) ? raw.layoutSizingHorizontal : null,
+    layoutSizingVertical: typeof raw.layoutSizingVertical === 'string' && layoutSizingModes.has(raw.layoutSizingVertical) ? raw.layoutSizingVertical : null,
+    layoutGridCount: wholeNumber(raw.layoutGridCount) ?? 0,
+    hasGridStyle: Boolean(raw.hasGridStyle),
+    effectCount: wholeNumber(raw.effectCount) ?? 0,
+    hasEffectStyle: Boolean(raw.hasEffectStyle),
+    hasTextStyle: Boolean(raw.hasTextStyle),
+    hasFillStyle: Boolean(raw.hasFillStyle),
+    hasStrokeStyle: Boolean(raw.hasStrokeStyle),
+    boundVariableCount: wholeNumber(raw.boundVariableCount) ?? 0,
+    explicitModeCount: wholeNumber(raw.explicitModeCount) ?? 0,
+    componentPropertyCount: wholeNumber(raw.componentPropertyCount) ?? 0,
+    variantProperties: sanitizeVariantProperties(raw.variantProperties),
   };
 }
 

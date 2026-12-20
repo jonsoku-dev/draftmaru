@@ -16,8 +16,11 @@ import sys
 TOOLS=Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path: sys.path.insert(0,str(TOOLS))
 import schema_ids
-from graph_document import decode_json
+import color_values
+from graph_document import canonical_sha256, clone_json, decode_json
 import local_endpoint
+import native_schema
+import private_io
 
 
 def _lazy(name):
@@ -84,7 +87,7 @@ def __getattr__(name):
     return _mod
 
 PLUGIN=TOOLS.parent
-HELPERS=('semantic_tokens.js','native_annotations.js','native_semantic_read.js','foundation_palette.js','design_note_board.js')
+HELPERS=('native_style_token_helpers.js','semantic_tokens.js','native_annotations.js','native_semantic_read.js','foundation_palette.js','design_note_board.js')
 REVIEW_CATALOG='locales/review.json'
 PRIVATE=Path.home()/'Library/Application Support/Draftmaru/night-editions'
 
@@ -142,7 +145,7 @@ def review_plugin_code(packet_json, helpers, review_source, *, catalog=None):
         localization = 'var FLOW_REVIEW_NATIVE_MESSAGES = ' + json.dumps(native, ensure_ascii=True, separators=(',', ':')) + ';\n'
     return 'const DRAFT=' + packet_json + ';\n' + _lazy('spec_label_prelude')() + production + localization + helpers + '\n' + review_source
 
-def canonical_sha(value): return sha(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
+def canonical_sha(value): return canonical_sha256(value, ensure_ascii=False)
 def now(): return datetime.now(timezone.utc).isoformat()
 def write_json(path,value): path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(value,ensure_ascii=False,indent=2))
 
@@ -165,10 +168,12 @@ def checked_review(manifest):
 
 BASE_LAYER=('id','kind','x','y','w','h')
 LAYER_FIELDS={'text':BASE_LAYER+('value','size','leading','ink','font','align','letter_spacing','max_lines'),
-              'rect':BASE_LAYER+('fill','radius','stroke','stroke_width','opacity','role','shadows'),
-              'ellipse':BASE_LAYER+('fill','stroke','stroke_width','opacity','role','shadows'),
+              'rect':BASE_LAYER+('fill','radius','stroke','stroke_width','opacity','role','shadows','effects'),
+              'ellipse':BASE_LAYER+('fill','stroke','stroke_width','opacity','role','shadows','effects'),
               'gradient':BASE_LAYER+('direction','stops','opacity','role'),
               'image':BASE_LAYER+('asset','fit','opacity','role')}
+EFFECT_TYPES=native_schema.EFFECT_TYPES
+EFFECT_ALLOWED_KEYS=set(native_schema.EFFECT_ALLOWED_KEYS)
 LAYER_ROLES={'background','surface','illustration','image','divider','ornament','frame'}
 IMAGE_FITS={'FILL','FIT','CROP','TILE'}
 FIGMA_IMAGE_SIDE_LIMIT=4096
@@ -178,29 +183,17 @@ MAX_THUMBNAIL_BYTES=256_000
 MAX_DRAFT_BODY_BYTES=25_000_000
 
 
-def _finite(value):
-    return type(value) in (int,float) and math.isfinite(value)
+_finite = color_values.is_finite_number
 
 
 def check_shadows(shadows, where):
     """Keep authored CSS shadow geometry explicit before constructing native effects."""
-    if not isinstance(shadows, list):
-        raise ValueError("shadows must be an ordered array: " + where)
-    fields = {"x", "y", "blur", "spread", "color", "opacity"}
-    for index, shadow in enumerate(shadows):
-        valid = (
-            isinstance(shadow, dict)
-            and set(shadow) == fields
-            and all(_finite(shadow[field]) for field in ("x", "y", "blur", "spread", "opacity"))
-            and shadow["blur"] >= 0
-            and 0 <= shadow["opacity"] <= 1
-            and isinstance(shadow["color"], str)
-            and re.fullmatch(r"#[0-9a-fA-F]{6}", shadow["color"])
-        )
-        if not valid:
-            raise ValueError(
-                f"Invalid shadows[{index}] at {where}; require finite x/y/blur/spread, blur >= 0, #RRGGBB color and opacity in [0, 1]"
-            )
+    native_schema.validate_shadows(shadows, where)
+
+
+def check_effects(effects, where):
+    """Validate generalized native effects (DROP_SHADOW, INNER_SHADOW, LAYER_BLUR, BACKGROUND_BLUR)."""
+    native_schema.validate_effects(effects, where, allow_hex_color=True, require_shadow_fields=True)
 
 def check_layer(layer,colors,assets,key):
     """Reject an authored layer before any Figma write unless every property is declared and in range."""
@@ -221,8 +214,12 @@ def check_layer(layer,colors,assets,key):
         if layer.get("align", "left") not in ("left", "center", "right", "justified"):
             raise ValueError("Unsupported text alignment: " + where)
     if kind in('rect','ellipse'):
+        if 'shadows' in layer and 'effects' in layer:
+            raise ValueError('Declare at most one of shadows or effects at ' + where)
         if 'shadows' in layer:
             check_shadows(layer['shadows'], where)
+        if 'effects' in layer:
+            check_effects(layer['effects'], where)
         if layer.get('fill')not in colors:raise ValueError('Declared color role required for fill at '+where)
         thin=min(layer['w'],layer['h'])/2
         if ('stroke'in layer)!=('stroke_width'in layer):raise ValueError('stroke and stroke_width must be declared together: '+where)
@@ -309,6 +306,17 @@ def layout_errors(authored):
     rows=authored.get('candidates')
     rows=list(rows.values())if isinstance(rows,dict)else rows if isinstance(rows,list)else[]
     assets=authored.get('assets')if isinstance(authored.get('assets'),dict)else{}
+    declared_modes=None
+    if 'token_modes' in authored and 'modes' in authored:
+        problems.append('Declare at most one of token_modes or modes')
+    raw_modes=authored.get('token_modes') if 'token_modes' in authored else authored.get('modes')
+    if raw_modes is not None:
+        if (not isinstance(raw_modes,list) or not (1<=len(raw_modes)<=16)
+                or any(not isinstance(m,str) or not m.strip() or m!=m.strip() or len(m)>64 for m in raw_modes)
+                or len(set(raw_modes))!=len(raw_modes)):
+            problems.append('token_modes must be 1..16 unique non-empty strings (<=64 chars)')
+        else:
+            declared_modes=list(raw_modes)
     for c in rows:
         if not isinstance(c,dict):problems.append('candidate row must be an object');continue
         cid=str(c.get('id','?'));colors=c.get('colors')if isinstance(c.get('colors'),dict)else{};fonts=c.get('fonts')if isinstance(c.get('fonts'),dict)else{}
@@ -325,9 +333,16 @@ def layout_errors(authored):
                     check_control_icon(style, assets, key)
                 except (ValueError, TypeError) as error:
                     problems.append(str(error))
+                if "shadows" in style and "effects" in style:
+                    problems.append(key + ": declare at most one of shadows or effects")
                 if "shadows" in style:
                     try:
                         check_shadows(style["shadows"], key)
+                    except ValueError as error:
+                        problems.append(str(error))
+                if "effects" in style:
+                    try:
+                        check_effects(style["effects"], key)
                     except ValueError as error:
                         problems.append(str(error))
                 if style.get("font", "body") not in fonts:
@@ -353,6 +368,24 @@ def layout_errors(authored):
             for state_id,l in(states or{}).items():
                 key=f'{cid}.{viewport}.{state_id}'
                 if not isinstance(l,dict)or not all(_finite(l.get(k))and l[k]>0 for k in('width','height')):problems.append(key+': width/height must be finite and > 0');continue
+                if 'shadows' in l and 'effects' in l:
+                    problems.append(key + ': declare at most one of shadows or effects')
+                if 'shadows' in l:
+                    try:
+                        check_shadows(l['shadows'], key)
+                    except ValueError as error:
+                        problems.append(str(error))
+                if 'effects' in l:
+                    try:
+                        check_effects(l['effects'], key)
+                    except ValueError as error:
+                        problems.append(str(error))
+                if 'explicit_mode' in l:
+                    em = l['explicit_mode']
+                    if not isinstance(em, str) or not em.strip() or em != em.strip():
+                        problems.append(key + ': explicit_mode must be a non-empty string')
+                    elif declared_modes is not None and em not in declared_modes:
+                        problems.append(key + f': explicit_mode {em!r} not in declared token_modes')
                 if 'layout_grids' in l:
                     try:
                         _lazy('design_directions').normalize_layout_grids(l['layout_grids'], l.get('width'))
@@ -364,6 +397,15 @@ def layout_errors(authored):
                         targets = _container_targets(l)
                         solved_state = directions.solve_container_geometry({**l, 'layers': targets})
                         directions.normalize_layer_containers(solved_state)
+                        for item in l['containers']:
+                            if isinstance(item, dict):
+                                c_where = key + '.' + str(item.get('key', '?'))
+                                if 'shadows' in item and 'effects' in item:
+                                    raise ValueError('Declare at most one of shadows or effects: ' + c_where)
+                                if 'shadows' in item:
+                                    check_shadows(item['shadows'], c_where)
+                                if 'effects' in item:
+                                    check_effects(item['effects'], c_where)
                     except (ValueError, TypeError) as error:
                         problems.append(key + ': invalid containers: ' + str(error))
                 controls=set(l.get('control_boxes')or{});seen=set()
@@ -428,7 +470,7 @@ def _production_diff(before, after, path=()):
 
 
 def _production_layer_map(candidate, entry_state=None):
-    candidate = json.loads(json.dumps(candidate))
+    candidate = clone_json(candidate)
     candidate.pop('graph', None)
     if 'layouts' in candidate:
         if not entry_state or any(layout != candidate['state_layouts'][viewport][entry_state] for viewport,layout in candidate['layouts'].items()):
@@ -811,7 +853,7 @@ def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,pr
     if target['mode']=='exact-file':
         if file_key and file_key!=target.get('file_key'):raise ValueError('Explicit target differs from reviewed exact file')
         file_key=target.get('file_key')
-    if file_key and not re.fullmatch(r'[A-Za-z0-9_-]+',file_key):raise ValueError('Safe exact target file key required')
+    if file_key and not local_endpoint.FILE_KEY_SLUG_RE.fullmatch(file_key):raise ValueError('Safe exact target file key required')
     prepared_target={'mode':'exact-file','file_key':file_key}if file_key else{'mode':'current-design-file'}
     native_candidates={c['id']:c for c in authored['candidates']}
     if set(native_candidates)!={c['id']for c in data['candidates']}:raise ValueError('Layout candidate identities must match reviewed candidates')
@@ -898,6 +940,9 @@ def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,pr
     importer_hash = review_renderer_hash(read_review_renderer_sources())
     instance_hash=canonical_sha({'packet':packet_hash,'layout':layout_hash,'fileKey':file_key,'importer':importer_hash})
     packet = {'schema':schema_ids.ID['nativeDirectionReview'],'scope':'exploratory-only','production_admitted':False,'fileKey':file_key,'prepared_target':prepared_target,'instance_sha256':instance_hash,'importer_sha256':importer_hash,'layout_sha256':layout_hash,'layout_pin':{'path':str(layout_path),'sha256':layout_hash},'packet_sha256':packet_hash,'manifest':str(Path(manifest).resolve()),'candidate_pins':{c['id']:c['sha256']for c in candidates},'content':content,'candidates':candidates,'assets':assets,'input_pins':pins,'prepared_at':now(),'execution_status':'prepared-not-executed','boundary':'Reference images are raster; authored titles/body/controls/role palette are native editable nodes. No approval, final asset batch or reservation.'}
+    token_modes = authored.get('token_modes') if 'token_modes' in authored else authored.get('modes')
+    if token_modes:
+        packet['modes'] = list(token_modes)
     if app_review:
         packet['require_complete_flow'] = True
     if selected:
@@ -954,6 +999,57 @@ def _native_shadow_findings(node, authored, layer):
             for channel, expected in rgba.items()
         ):
             return [finding]
+    return []
+
+
+def _native_effect_findings(node, authored, layer):
+    """Verify either legacy shadows or generalized effects (shadow + blur) against native readback."""
+    if "shadows" in authored:
+        return _native_shadow_findings(node, authored, layer)
+    if "effects" not in authored:
+        return []
+    declared = authored["effects"]
+    actual = node.get("effects")
+    finding = {
+        "code": "effect-drift",
+        "layer": layer,
+        "message": "Read and restore declared native effects (DROP_SHADOW, INNER_SHADOW, LAYER_BLUR, BACKGROUND_BLUR) in authored order.",
+    }
+    if not isinstance(actual, list) or len(actual) != len(declared):
+        return [finding]
+    for observed, spec in zip(actual, declared):
+        if not isinstance(observed, dict):
+            return [finding]
+        if observed.get("type") != spec["type"] or observed.get("visible", True) is not spec.get("visible", True):
+            return [finding]
+        if not _finite(observed.get("radius")) or abs(observed["radius"] - spec["radius"]) > 0.001:
+            return [finding]
+        if spec["type"] in ("DROP_SHADOW", "INNER_SHADOW"):
+            if observed.get("blendMode", "NORMAL") != spec.get("blendMode", "NORMAL"):
+                return [finding]
+            if observed.get("showShadowBehindNode", True) is not spec.get("showShadowBehindNode", True):
+                return [finding]
+            offset = observed.get("offset")
+            spec_off = spec["offset"]
+            if (not isinstance(offset, dict) or not _finite(offset.get("x")) or not _finite(offset.get("y"))
+                    or abs(offset["x"] - spec_off["x"]) > 0.001 or abs(offset["y"] - spec_off["y"]) > 0.001):
+                return [finding]
+            if abs((observed.get("spread") or 0) - spec.get("spread", 0)) > 0.001:
+                return [finding]
+            obs_color = observed.get("color")
+            if not isinstance(obs_color, dict):
+                return [finding]
+            spec_color = spec["color"]
+            if isinstance(spec_color, str):
+                rgba = {
+                    channel: int(spec_color[start : start + 2], 16) / 255
+                    for channel, start in (("r", 1), ("g", 3), ("b", 5))
+                }
+                rgba["a"] = spec.get("opacity", 1)
+            else:
+                rgba = {**spec_color, "a": spec_color.get("a", 1)}
+            if any(not _finite(obs_color.get(ch)) or abs(obs_color[ch] - exp) > 0.0001 for ch, exp in rgba.items()):
+                return [finding]
     return []
 
 def _native_visibility_findings(node, layer):
@@ -1374,6 +1470,7 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
         expected_type = 'GROUP' if item['kind'] == 'group' else 'FRAME'
         if row.get('type') != expected_type or row.get('parentId') != authored_parent(item['key']):
             add('container-drift', name, 'Restore the declared native container type and parent.')
+        findings.extend(_native_effect_findings(row, item, name))
         if 'scroll' in item and (row.get('type') != 'FRAME' or row.get('clipsContent') is not True or
                                  row.get('overflowDirection') != item['scroll'].upper()):
             add('container-scroll-drift', name, 'Restore the declared native scroll overflow and clipping getters.')
@@ -1386,8 +1483,26 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
                 (row.get('gridColumnGap') != expected_col_gap if 'gridColumnGap' in row else False) or
                 (row.get('gridRowGap') != expected_row_gap if 'gridRowGap' in row else False)
             ) if direction == 'GRID' else (row.get('itemSpacing') != declaration['gap'])
-            wrap_mismatch = (declaration.get('wrap') is True and 'layoutWrap' in row and row.get('layoutWrap') != 'WRAP')
-            if row.get('layoutMode') != direction or gap_mismatch or wrap_mismatch or any(
+            grid_count_mismatch = direction == 'GRID' and (
+                ('columns' in declaration and 'gridColumnCount' in row and row.get('gridColumnCount') != declaration['columns']) or
+                ('rows' in declaration and 'gridRowCount' in row and row.get('gridRowCount') != declaration['rows'])
+            )
+            wrap_mismatch = (
+                declaration.get('wrap') is True and (
+                    ('layoutWrap' in row and row.get('layoutWrap') != 'WRAP') or
+                    ('counter_gap' in declaration and 'counterAxisSpacing' in row and row.get('counterAxisSpacing') != declaration['counter_gap'])
+                )
+            )
+            bounds_mismatch = any(
+                bound_key in declaration and figma_field in row and (
+                    not _finite(row[figma_field]) or abs(row[figma_field] - declaration[bound_key]) > 0.001
+                )
+                for bound_key, figma_field in (
+                    ('min_width', 'minWidth'), ('max_width', 'maxWidth'),
+                    ('min_height', 'minHeight'), ('max_height', 'maxHeight'),
+                )
+            )
+            if row.get('layoutMode') != direction or gap_mismatch or grid_count_mismatch or wrap_mismatch or bounds_mismatch or any(
                     row.get(field) != value for field, value in zip(('paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'), declaration['padding'])):
                 add('container-layout-drift', name, 'Restore the declared native Auto Layout direction, gap and padding.')
             for child in item['children']:
@@ -1395,6 +1510,22 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
                 if child_row.get('layoutPositioning') != 'AUTO':
                     add('container-flow-drift', key + '.' + child, 'Read an AUTO child participating in native Auto Layout.')
 
+    findings.extend(_native_effect_findings(frame, layout, key))
+    if 'layout_grids' in layout:
+        expected_grids = _lazy('design_directions').normalize_layout_grids(layout['layout_grids'], layout.get('width'))
+        if expected_grids:
+            actual_grids = frame.get('layoutGrids')
+            if not actual_grids and not frame.get('gridStyleId'):
+                add('grid-drift', key, 'Restore declared screen layoutGrids or gridStyleId.')
+            elif isinstance(actual_grids, list) and (
+                len(actual_grids) != len(expected_grids) or any(
+                    a.get('pattern') != b.get('pattern') or
+                    (b.get('pattern') != 'GRID' and a.get('count') != b.get('count')) or
+                    (b.get('pattern') == 'GRID' and a.get('sectionSize') != b.get('sectionSize'))
+                    for a, b in zip(actual_grids, expected_grids)
+                )
+            ):
+                add('grid-drift', key, 'Readback screen layoutGrids differ from declared layout_grids.')
     findings.extend(_native_visibility_findings(frame, key))
     if page_id is not None and frame.get("parentId") != page_id:
         add(
@@ -1420,7 +1551,7 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
         findings.extend(_native_visibility_findings(node, name))
         if layer['kind'] == 'image':
             findings.extend(_native_authored_image_findings(node, layer, assets, name, authored_parent(layer['id'])))
-        findings.extend(_native_shadow_findings(node, layer, name))
+        findings.extend(_native_effect_findings(node, layer, name))
         is_text = layer["kind"] == "text"
         allocation = tuple(layer[field] for field in ("x", "y", "w", "h"))
         actual = geometry(node, allocation, name, height_budget=is_text, parent=authored_parent(layer['id']))
@@ -1471,10 +1602,13 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
                 )
 
         style = candidate["control_styles"][viewport][variant]
-        findings.extend(_native_shadow_findings(node, style, name))
+        findings.extend(_native_effect_findings(node, style, name))
         findings.extend(_native_control_fill_findings(node, style, name))
         main = keyed.get(candidate["id"] + "." + viewport + ".component." + variant)
         main = main if isinstance(main, dict) else {}
+        for bound_field in ("minHeight", "maxWidth"):
+            if bound_field in main and bound_field in style and (not _finite(main[bound_field]) or abs(main[bound_field] - style[bound_field]) > 0.001):
+                add("control-layout-drift", name, f"Restore component main {bound_field}={style[bound_field]}.")
         if (
             node.get("type") != "INSTANCE"
             or main.get("type") != "COMPONENT"
@@ -1966,11 +2100,12 @@ def prepare(manifest,out,register=False,port=local_endpoint.DEFAULT_PORTS['draft
         import secrets
         import shutil
         pair=PRIVATE/'draft-pair';pair.mkdir(parents=True,exist_ok=True,mode=0o700);token_path=pair/'capability'
-        if not token_path.exists():token_path.write_text(secrets.token_hex(32));token_path.chmod(0o600)
+        if not token_path.exists():private_io.write_private_new(token_path, secrets.token_hex(32))
         private=PRIVATE/'plugin';private.mkdir(parents=True,exist_ok=True,mode=0o700)
-        for path in portable.iterdir():shutil.copyfile(path,private/path.name);(private/path.name).chmod(0o600)
+        for path in portable.iterdir():private_io.atomic_write(private/path.name, path.read_bytes())
         manifest_data['networkAccess']['devAllowedDomains']=[local_endpoint.origin(port)]
-        (private/'manifest.json').write_text(json.dumps(manifest_data,ensure_ascii=False,indent=2));(private/'ui.html').write_text(ui_html({'url':local_endpoint.origin(port)+'/draft-readback','capability':token_path.read_text().strip()},night_demo=True,review=packet));(private/'ui.html').chmod(0o600)
+        private_io.atomic_write(private/'manifest.json', json.dumps(manifest_data,ensure_ascii=False,indent=2).encode('utf-8'))
+        private_io.atomic_write(private/'ui.html', ui_html({'url':local_endpoint.origin(port)+'/draft-readback','capability':token_path.read_text().strip()},night_demo=True,review=packet).encode('utf-8'))
     instructions = out / review_text(catalog, 'review.native.guideFile', locale)
     guide_key = 'review.native.guideProduction' if selection_path else 'review.native.guideReview'
     instructions.write_text(review_text(catalog, guide_key, locale,

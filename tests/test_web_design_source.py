@@ -82,3 +82,32 @@ class WebSourceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'SHA-256'):
                 bind_screens([capture], 'app', 'App', root / 'stale.json', index)
             self.assertFalse((root / 'stale.json').exists())
+
+    def test_bind_screens_merges_web_tokens_and_emits_senior_flags(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            capture = root / 'capture.json'
+            capture.write_text(json.dumps({
+                'origin': 'https://app.example.test',
+                'pathname': '/',
+                'observedAt': '2026-12-19T00:00:00Z',
+                'extent': 'document',
+                'viewport': {'width': 1280, 'height': 800},
+                'limitations': [],
+                'images': [],
+                'web_tokens': {'--color-brand': {'type': 'color', 'value': '#112233'}},
+                'screen': {
+                    'id': 'WEB-HOME',
+                    'type': 'screen',
+                    'title': 'Home',
+                    'status': 'observed',
+                    'layout': {'width': 1280, 'height': 800},
+                    'elements': [{'id': 'hero', 'kind': 'frame', 'box': {'x': 0, 'y': 0, 'width': 400, 'height': 120}, 'paint': {}, 'path': []}],
+                },
+            }))
+            out = root / 'graph.json'
+            bind_screens([capture], 'web-senior', 'Senior', out, auto_layout_grids=True, component_library_section=True)
+            doc = json.loads(out.read_bytes())
+            self.assertEqual(doc['web_tokens']['--color-brand']['value'], '#112233')
+            self.assertTrue(doc['auto_layout_grids'])
+            self.assertTrue(doc['component_library_section'])

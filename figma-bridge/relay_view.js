@@ -18,9 +18,10 @@ function workspaceReadNodeField(node, field, textBudget) {
           return {value:{family:value.family.slice(0,120),style:value.style.slice(0,120)}};
         break;
       case 'paints':
-        if (Array.isArray(value) && value.length <= 8 && value.every(p => p.type === 'SOLID')) {
-          return {value:value.map(p => ({type:'SOLID', color:{r:p.color.r,g:p.color.g,b:p.color.b},
-            opacity:p.opacity ?? 1, visible:p.visible !== false}))};
+        if (Array.isArray(value) && value.length <= 8) {
+          return {value:value.map(p => (p && p.type === 'SOLID' && p.color && Number.isFinite(p.color.r) && Number.isFinite(p.color.g) && Number.isFinite(p.color.b))
+            ? {type:'SOLID', color:{r:p.color.r,g:p.color.g,b:p.color.b}, opacity:Number.isFinite(p.opacity) ? p.opacity : 1, visible:p.visible !== false}
+            : {type:String(p?.type || 'UNKNOWN').slice(0, 32), visible:p?.visible !== false, opacity:Number.isFinite(p?.opacity) ? p.opacity : 1})};
         }
         break;
       case 'grids':

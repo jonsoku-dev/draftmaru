@@ -1,11 +1,15 @@
 /* GRAPH_SYNC_PLAN is data only. New variables require explicit scoped pairing. */
-function graphSyncEqual(a, b) {
+const _graphSyncTokenHelpers = (typeof nativeInferVariableScopes === 'function' && typeof nativeApplyWebCodeSyntax === 'function')
+  ? { nativeInferVariableScopes, nativeApplyWebCodeSyntax }
+  : (typeof require === 'function' ? require('./native_style_token_helpers.js') : null);
+const graphSyncEqual = (a, b) => {
   // Figma keeps numbers at 32-bit precision, so 12.1 reads back as 12.100000381469727.
   if (typeof a === 'number' && typeof b === 'number') return a === b || (Number.isFinite(Math.fround(a)) && Math.fround(a) === Math.fround(b));
   if (a && b && ['r', 'g', 'b'].every(key => typeof a[key] === 'number' && typeof b[key] === 'number')) return ['r', 'g', 'b', 'a'].every(key => Math.abs((a[key] === undefined ? 1 : a[key]) - (b[key] === undefined ? 1 : b[key])) <= 0.000001);
   return JSON.stringify(a) === JSON.stringify(b);
 }
-const GRAPH_SYNC_FIELDS = new Set(['fontFamily', 'fontSize', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'backgroundColor', 'color', 'borderColor', 'borderWidth', 'borderRadius', 'gap', 'gridRowGap', 'gridColumnGap', 'counterAxisSpacing', 'minWidth', 'minHeight', 'width', 'height', 'visible', 'characters', 'instanceSwap']);
+const graphSyncClone = value => typeof nativeCloneJson === 'function' ? nativeCloneJson(value) : JSON.parse(JSON.stringify(value));
+const GRAPH_SYNC_FIELDS = new Set(['fontFamily', 'fontSize', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'backgroundColor', 'color', 'borderColor', 'borderWidth', 'borderRadius', 'gap', 'gridRowGap', 'gridColumnGap', 'counterAxisSpacing', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'width', 'height', 'visible', 'characters', 'instanceSwap']);
 const graphSyncNativeField = field => ({backgroundColor: 'fills', color: 'fills', borderColor: 'strokes', borderWidth: 'strokeWeight', borderRadius: 'cornerRadius', gap: 'itemSpacing'})[field] || field;
 const graphSyncPaintField = field => ['backgroundColor', 'color', 'borderColor'].includes(field);
 const graphSyncTextField = field => field.startsWith('font') || field === 'color' || field === 'characters';
@@ -75,6 +79,7 @@ function graphSyncWritable(node, field) {
   }
 }
 function graphSyncBindField(figma, node, field, variable) {
+  if (field === 'instanceSwap') throw Error(`Graph token sync: ${node.id}.instanceSwap binding requires component property swap`);
   graphSyncWritable(node, field);
   if (node.type === 'TEXT' && ['fontSize', 'fontFamily'].includes(field) && node.textStyleId) throw Error(`Graph token sync: linked typography requires scoped style migration: ${node.id}.${field}`);
   if (graphSyncPaintField(field)) node[graphSyncNativeField(field)] = [figma.variables.setBoundVariableForPaint(graphSyncPaint(node, field), 'color', variable)];
@@ -97,7 +102,7 @@ function graphSyncTextState(node) {
   const profile = {};
   for (const field of GRAPH_SYNC_STYLE_FIELDS) if (field in node) {
     if (typeof node[field] === 'symbol') throw Error(`Graph token sync: mixed text property: ${node.id}.${field}`);
-    profile[field] = JSON.parse(JSON.stringify(node[field]));
+    profile[field] = graphSyncClone(node[field]);
   }
   const bindings = {};
   for (const field of GRAPH_SYNC_TEXT_BINDINGS) {
@@ -109,7 +114,7 @@ function graphSyncTextState(node) {
 }
 async function graphSyncTextStyles(figma, entries, namespace) {
   const records = new Map(), written = [], styles = [], expectedStyles = new Map();
-  const clone = value => JSON.parse(JSON.stringify(value));
+  const clone = graphSyncClone;
   const same = graphSyncTextEqual;
   for (const entry of entries) {
     if (!['fontSize', 'fontFamily'].includes(entry.field) || entry.node.type !== 'TEXT') continue;
@@ -190,6 +195,7 @@ async function graphSyncTextStyles(figma, entries, namespace) {
 }
 
 function graphSyncRestoreLiteral(node, field, value) {
+  if (field === 'instanceSwap') throw Error(`Graph token sync: ${node.id}.instanceSwap literal restore requires component property swap`);
   if (graphSyncPaintField(field)) {
     const paint = graphSyncPaint(node, field); const {a = 1, ...color} = value;
     node[graphSyncNativeField(field)] = [{...paint, color, opacity: a}];
@@ -267,11 +273,31 @@ async function graphSyncConsumerGuard(figma, admittedPages, consumers, rootIds) 
     for (const node of nodes) for (const [field, value] of bindings(node)) for (const id of aliases(value)) if (rootFor(id) && !consumers.some(item => item.node.id === node.id && graphSyncNativeField(item.field) === field || item.node.id === node.id && item.field === 'borderRadius' && ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'].includes(field))) fail(`unplanned shared root consumer: ${node.id}.${field}`);
   };
 }
+function graphSyncResolveMode(collection, plan, fail) {
+  if (!collection || collection.id !== plan.collection_id || collection.remote || !Array.isArray(collection.modes) || !collection.modes.length) {
+    fail('exact local single-mode collection required');
+  }
+  if (plan.mode_id !== undefined && plan.mode_id !== null) {
+    const matched = collection.modes.find(m => m && m.modeId === plan.mode_id);
+    if (!matched) fail('unknown explicit mode_id in collection');
+    if (plan.mode_name !== undefined && plan.mode_name !== null && matched.name !== plan.mode_name) {
+      fail('mode_name does not match mode_id');
+    }
+    return matched;
+  }
+  if (plan.mode_name !== undefined && plan.mode_name !== null) {
+    const matched = collection.modes.filter(m => m && m.name === plan.mode_name);
+    if (matched.length !== 1) fail('unknown or ambiguous mode_name in collection');
+    return matched[0];
+  }
+  if (collection.modes.length !== 1) fail('exact local single-mode collection required');
+  return collection.modes.find(m => m && m.modeId === collection.defaultModeId) || collection.modes[0];
+}
 async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
   const plan = syncPlan;
   if (plan?.tokens?.some(token => token.create)) return graphTokenPairMigration(figma, plan, operation);
   const fail = message => { throw Error(`Graph token sync: ${message}`); };
-  const copy = value => JSON.parse(JSON.stringify(value));
+  const copy = graphSyncClone;
   const same = graphSyncEqual;
   const markerKey = 'graphSSOT';
   const fields = GRAPH_SYNC_FIELDS;
@@ -281,8 +307,10 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
   const page = figma.currentPage;
   await page.loadAsync();
   const collection = await figma.variables.getVariableCollectionByIdAsync(plan.collection_id);
-  if (!collection || collection.id !== plan.collection_id || collection.remote || collection.modes.length !== 1) fail('exact local single-mode collection required');
-  const mode = collection.defaultModeId;
+  const targetMode = graphSyncResolveMode(collection, plan, fail);
+  const mode = targetMode.modeId;
+  const modeNamesById = new Map((collection.modes || []).map(m => [m.modeId, m.name]));
+  const modeIdByName = new Map((collection.modes || []).map(m => [m.name, m.modeId]));
   let owner;
   try { owner = JSON.parse(collection.getPluginData('bloomSemanticTokens') || 'null'); }
   catch (_) { fail('invalid collection ownership'); }
@@ -308,6 +336,13 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
   const validValue = (type, value) => type === 'FLOAT' ? typeof value === 'number' && Number.isFinite(value) : type === 'STRING' ? typeof value === 'string' && value.length > 0 : type === 'BOOLEAN' ? typeof value === 'boolean' : type === 'COLOR' ? value && ['r', 'g', 'b'].every(key => Number.isFinite(value[key]) && value[key] >= 0 && value[key] <= 1) && (value.a === undefined || Number.isFinite(value.a) && value.a >= 0 && value.a <= 1) : false;
   for (const token of plan.tokens) {
     if (!token.key || tokens.has(token.key) || !validValue(token.type, token.value)) fail('invalid or duplicate token');
+    if (token.values_by_mode !== undefined && token.values_by_mode !== null) {
+      if (typeof token.values_by_mode !== 'object' || Array.isArray(token.values_by_mode)) fail(`invalid values_by_mode: ${token.key}`);
+      for (const [mKey, mVal] of Object.entries(token.values_by_mode)) {
+        if (!modeIdByName.has(mKey) && !modeNamesById.has(mKey)) fail(`unknown mode in values_by_mode: ${token.key}.${mKey}`);
+        if (!validValue(token.type, mVal)) fail(`invalid mode value in values_by_mode: ${token.key}.${mKey}`);
+      }
+    }
     const bound = await variable(token.variable_id);
     if (bound.name !== token.variable_name || bound.resolvedType !== token.type) fail(`variable identity/type mismatch: ${token.key}`);
     let root = bound;
@@ -326,7 +361,18 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
     if (token.root_variable_name && root.name !== token.root_variable_name) fail(`root variable name changed: ${token.key}`);
     const prior = roots.get(root.id);
     if (prior && !same(prior.value, token.value)) fail(`conflicting root values: ${root.id}`);
-    roots.set(root.id, {root, value: token.value, before: copy(root.valuesByMode[mode])});
+    const extraModeValues = {};
+    if (token.values_by_mode && typeof token.values_by_mode === 'object') {
+      for (const [mKey, mVal] of Object.entries(token.values_by_mode)) {
+        if (!Object.prototype.hasOwnProperty.call(token.values_by_mode, mKey) || mKey === '__proto__' || mKey === 'constructor' || mKey === 'prototype') continue;
+        const mid = modeIdByName.get(mKey) || (modeNamesById.has(mKey) ? mKey : null);
+        if (mid) {
+          if (!validValue(token.type, mVal)) fail(`invalid mode value: ${token.key}:${mKey}`);
+          if (mid !== mode) extraModeValues[mid] = copy(mVal);
+        }
+      }
+    }
+    roots.set(root.id, {root, value: token.value, before: copy(root.valuesByMode[mode]), extraModeValues, extraBefore: Object.fromEntries(Object.keys(extraModeValues).map(mid => [mid, copy(root.valuesByMode[mid])]))});
     tokens.set(token.key, {token, bound, root, chain});
   }
   const pages = await graphSyncPages(figma, plan);
@@ -347,6 +393,14 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
   const nodeInInstance = node => {
     for (let parent = node; parent; parent = parent.parent) if (parent.type === 'INSTANCE') return true;
     return groups.some(item => item.node.type === 'INSTANCE' && item.node.findAll?.(child => child.id === node.id).length);
+  };
+  const consumerModeOf = target => target.resolvedVariableModes?.[collection.id] || mode;
+  const expectedTokenForMode = (token, mid) => {
+    const vbm = token?.values_by_mode;
+    if (!vbm || typeof vbm !== 'object') return token.value;
+    if (Object.prototype.hasOwnProperty.call(vbm, mid)) return vbm[mid];
+    const mName = modeNamesById.get(mid);
+    return mName && Object.prototype.hasOwnProperty.call(vbm, mName) ? vbm[mName] : token.value;
   };
   const binding = graphSyncFieldBinding;
   const actual = graphSyncFieldValue;
@@ -375,7 +429,8 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
           const alias = binding(target, field);
           const repair = repairs.get(`${target.id}:${field}`);
           if (repair && (repair.token !== key || (alias?.id || null) !== repair.before_variable_id || !same(actual(target, field), repair.before_value))) fail(`stale repair binding: ${target.id}.${field}`);
-          const mismatch = !alias || alias.type !== 'VARIABLE_ALIAS' || alias.id !== entry.bound.id || !same(actual(target, field), entry.root.valuesByMode[mode]);
+          const consumerMode = consumerModeOf(target);
+          const mismatch = !alias || alias.type !== 'VARIABLE_ALIAS' || alias.id !== entry.bound.id || !same(actual(target, field), entry.root.valuesByMode[consumerMode]);
           if (operation === 'apply' && mismatch && !repair) {
             const error = Error(`Graph token sync: ${alias?.id !== entry.bound.id ? 'binding mismatch' : 'native getter mismatch'}: ${target.id}.${field}`);
             const aggregate = target.boundVariables?.[field];
@@ -428,14 +483,18 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
       width: node.width, height: node.height, layoutSizingHorizontal: node.layoutSizingHorizontal || null, layoutSizingVertical: node.layoutSizingVertical || null,
       consumers: consumers.filter(item => item.node === node || node.findAll?.(child => child.id === item.node.id).length)
         .map(({node: target, field, entry, source, source_node}) => {
+          const consumerMode = consumerModeOf(target);
           const bound = binding(target, field), value = actual(target, field);
           const changedBinding = bound?.id !== entry.bound.id;
-          const override = changedBinding || !same(value, entry.root.valuesByMode[mode]);
+          const expectedForConsumer = expectedTokenForMode(entry.token, consumerMode);
+          const rootVal = entry.root.valuesByMode[consumerMode];
+          const override = changedBinding || !same(value, rootVal);
           return {node_id: target.id, field, token: entry.token.key, source_main_component_id: source,
           source_node_id: source_node.id, value: copy(value), binding: bound ? copy(bound) : null,
-          expected_value: copy(entry.token.value), root_value: copy(entry.root.valuesByMode[mode]),
+          expected_value: copy(expectedForConsumer), root_value: copy(rootVal),
           expected_variable_id: entry.bound.id, root_variable_id: entry.root.id, changedBinding, override,
-          classification: changedBinding ? bound ? 'binding-changed' : 'detached-override' : override ? 'getter-override' : !same(value, entry.token.value) ? 'variable-drift' : 'canonical',
+          mode: consumerMode,
+          classification: changedBinding ? bound ? 'binding-changed' : 'detached-override' : override ? 'getter-override' : !same(value, expectedForConsumer) ? 'variable-drift' : 'canonical',
           width: target.width, height: target.height};})
     }))
   });
@@ -448,7 +507,7 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
     for (const {node} of groups) if (node.type === 'COMPONENT' && typeof node.getInstancesAsync === 'function' && (await node.getInstancesAsync()).some(instance => !groups.some(item => item.node.type === 'INSTANCE' && item.node.id === instance.id))) fail('undeclared component instance during preflight');
     for (const {node, field, entry, repair} of consumers) {
       graphSyncWritable(node, field);
-      if (repair ? (binding(node, field)?.id || null) !== repair.before_variable_id || !same(actual(node, field), repair.before_value) : binding(node, field)?.id !== entry.bound.id || !same(actual(node, field), entry.root.valuesByMode[mode])) fail('consumer changed during preflight');
+      if (repair ? (binding(node, field)?.id || null) !== repair.before_variable_id || !same(actual(node, field), repair.before_value) : binding(node, field)?.id !== entry.bound.id || !same(actual(node, field), entry.root.valuesByMode[consumerModeOf(node)])) fail('consumer changed during preflight');
     }
     // Font loading yields; check the full compare-and-set guard again before writes.
     if (figma.fileKey !== plan.file_key || figma.currentPage.id !== page.id || page.getPluginData(markerKey) !== markerBefore) fail('scope or baseline changed during preflight');
@@ -465,22 +524,36 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
       const ordered = [...consumers.filter(item => !nodeInInstance(item.node)), ...consumers.filter(item => nodeInInstance(item.node))];
       for (const {node, field, entry, repair} of ordered) if (repair) {
         const live = binding(node, field);
-        if (live?.id === entry.bound.id && same(actual(node, field), entry.root.valuesByMode[mode])) continue;
+        if (live?.id === entry.bound.id && same(actual(node, field), entry.root.valuesByMode[consumerModeOf(node)])) continue;
         if ((live?.id || null) !== repair.before_variable_id || !same(actual(node, field), repair.before_value)) fail('repair changed before mutation');
         bindingWrites.push({node, field, repair, written: entry.bound.id});
         bindRepair(node, field, entry.bound);
       }
-      for (const {root, value, before} of roots.values()) if (!same(value, before)) {
-        writes.push({root, before, written: copy(value)});
-        root.setValueForMode(mode, value);
+      for (const {root, value, before, extraModeValues, extraBefore} of roots.values()) {
+        if (!same(value, before)) {
+          writes.push({root, modeId: mode, before, written: copy(value)});
+          root.setValueForMode(mode, value);
+        }
+        for (const [mid, mVal] of Object.entries(extraModeValues || {})) {
+          const prevMVal = extraBefore?.[mid];
+          if (!same(mVal, prevMVal)) {
+            writes.push({root, modeId: mid, before: prevMVal, written: copy(mVal)});
+            root.setValueForMode(mid, mVal);
+          }
+        }
       }
       await flush();
       if (figma.fileKey !== plan.file_key || figma.currentPage.id !== page.id || page.getPluginData(markerKey) !== markerBefore) fail('scope or baseline changed during apply');
-      for (const {root, value} of roots.values()) if (!same(root.valuesByMode[mode], value)) fail(`canonical root getter differs: ${root.id}`);
+      for (const {root, value, extraModeValues} of roots.values()) {
+        if (!same(root.valuesByMode[mode], value)) fail(`canonical root getter differs: ${root.id}`);
+        for (const [mid, mVal] of Object.entries(extraModeValues || {})) {
+          if (!same(root.valuesByMode[mid], mVal)) fail(`canonical root getter differs: ${root.id}.${mid}`);
+        }
+      }
       for (const {chain} of tokens.values()) for (const item of chain.slice(0, -1)) if (!same(item.variable.valuesByMode[mode], item.value)) fail('alias topology changed during apply');
       for (const {node} of groups) if (node.type === 'INSTANCE' && (await node.getMainComponentAsync())?.id !== sources.get(node.id)) fail('instance source changed during apply');
       for (const {node} of groups) if (node.type === 'COMPONENT' && typeof node.getInstancesAsync === 'function' && (await node.getInstancesAsync()).some(instance => !groups.some(item => item.node.type === 'INSTANCE' && item.node.id === instance.id))) fail('undeclared component instance during apply');
-      for (const {node, field, entry} of consumers) if (!same(actual(node, field), entry.token.value) || binding(node, field)?.id !== entry.bound.id) fail(`canonical native getter differs: ${node.id}.${field}`);
+      for (const {node, field, entry} of consumers) if (!same(actual(node, field), expectedTokenForMode(entry.token, consumerModeOf(node))) || binding(node, field)?.id !== entry.bound.id) fail(`canonical native getter differs: ${node.id}.${field}`);
       guardScope();
       geometry();
       markerWritten = JSON.stringify({page_id: page.id, collection_id: collection.id, graph_sha256: plan.graph_sha256, system_id: plan.system_id, namespace: plan.namespace, owned_variable_ids: [...new Set([...tokens.values()].flatMap(item => item.chain.map(part => part.id)))], token_topology: [...tokens.values()].map(({token, chain}) => ({key: token.key, variable_ids: chain.map(item => item.id)})), consumers: consumers.map(({node, field, entry}) => ({node_id: node.id, page_id: nodePages.get(node.id), field, token: entry.token.key}))});
@@ -498,9 +571,9 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
           }
         } else if ((live?.id || null) !== repair.before_variable_id) conflicts.push({kind: 'binding-changed', node_id: node.id, field, actual: live || null});
       } catch (failure) {conflicts.push({kind: 'binding-restore-failed', node_id: node.id, field, error: String(failure)});}
-      for (const {root, before, written} of writes.reverse()) try {
-        const live = root.valuesByMode[mode];
-        if (same(live, written)) root.setValueForMode(mode, before);
+      for (const {root, modeId = mode, before, written} of writes.reverse()) try {
+        const live = root.valuesByMode[modeId];
+        if (same(live, written)) root.setValueForMode(modeId, before);
         else if (!same(live, before)) conflicts.push({kind: 'root-changed', variable_id: root.id, before, written, actual: copy(live)});
       } catch (failure) {conflicts.push({kind: 'root-restore-failed', variable_id: root.id, error: String(failure)});}
       try {
@@ -517,23 +590,23 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
 async function graphTokenPairMigration(figma, plan, operation) {
   const fail = message => {throw Error(`Graph token pairing: ${message}`);};
   const same = graphSyncEqual;
-  const clone = value => JSON.parse(JSON.stringify(value));
+  const clone = graphSyncClone;
   if (plan.schema !== GRAPH_SYNC_SCHEMA || !['inspect', 'apply'].includes(operation) || !/^[a-f0-9]{64}$/.test(plan.graph_sha256 || '')) fail('invalid plan');
   if (plan.pairing !== true) fail('create requires explicit all-new pairing or topology extension');
   if (!plan.file_key || figma.fileKey !== plan.file_key || figma.currentPage.id !== plan.page_id) fail('wrong file or selected page');
   const page = figma.currentPage;
   await page.loadAsync();
   const collection = await figma.variables.getVariableCollectionByIdAsync(plan.collection_id);
-  if (!collection || collection.remote || collection.modes.length !== 1) fail('exact local single-mode collection required');
+  const targetMode = graphSyncResolveMode(collection, plan, fail);
+  const mode = targetMode.modeId;
   const owner = JSON.parse(collection.getPluginData('bloomSemanticTokens') || 'null');
   if (owner?.pageId !== page.id || owner.collectionId !== collection.id) fail('collection page owner mismatch');
   const markerBefore = page.getPluginData('graphSSOT');
   const marker = JSON.parse(markerBefore || 'null');
   if (marker && (marker.page_id !== page.id || marker.collection_id !== collection.id || marker.graph_sha256 !== plan.previous_graph_sha256) || !marker && plan.previous_graph_sha256) fail('stale pairing baseline');
-  const mode = collection.defaultModeId;
   if (typeof plan.system_id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(plan.system_id) || plan.namespace !== `ssot/${plan.system_id}`) fail('generic system ID and namespace required');
   const definitions = new Map(), edges = new Map(), reused = new Map();
-  const valid = (type, value) => type === 'FLOAT' ? Number.isFinite(value) : type === 'STRING' ? typeof value === 'string' && !!value : type === 'BOOLEAN' ? typeof value === 'boolean' : type === 'COLOR' && value && ['r', 'g', 'b'].every(key => Number.isFinite(value[key]) && value[key] >= 0 && value[key] <= 1) && (value.a === undefined || Number.isFinite(value.a) && value.a >= 0 && value.a <= 1);
+  const valid = (type, value) => type === 'FLOAT' ? Number.isFinite(value) : type === 'STRING' ? typeof value === 'string' && value.trim().length > 0 && !/[\u0000-\u001f\u0085]/.test(value) : type === 'BOOLEAN' ? typeof value === 'boolean' : type === 'COLOR' && Boolean(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(k => ['r', 'g', 'b', 'a'].includes(k)) && ['r', 'g', 'b'].every(key => Number.isFinite(value[key]) && value[key] >= 0 && value[key] <= 1) && (value.a === undefined || (Number.isFinite(value.a) && value.a >= 0 && value.a <= 1)));
   const tokenByKey = new Map();
   for (const token of plan.tokens) {
     if (!token.key || tokenByKey.has(token.key) || !valid(token.type, token.value)) fail('invalid create token');
@@ -636,10 +709,37 @@ async function graphTokenPairMigration(figma, plan, operation) {
   const snapshot = item => ({name: item.name, type: item.resolvedType, valuesByMode: clone(item.valuesByMode), ownership: item.getPluginData('graphSSOT')});
   const bindVariable = (node, field, variable) => graphSyncBindField(figma, node, field, variable);
   let textStyles = null;
+  const aliasRoots = new Set([...edges.values()].filter(Boolean));
+  const consumerFieldsByTokenName = new Map();
+  for (const component of plan.components || []) {
+    for (const [field, key] of Object.entries(component.properties || {})) {
+      const tok = tokenByKey.get(key);
+      if (!tok) continue;
+      for (const vName of (tok.alias_chain_names || [tok.variable_name, tok.root_variable_name])) {
+        if (!vName) continue;
+        let set = consumerFieldsByTokenName.get(vName);
+        if (!set) { set = new Set(); consumerFieldsByTokenName.set(vName, set); }
+        set.add(field);
+      }
+    }
+  }
+  const inferScopes = _graphSyncTokenHelpers?.nativeInferVariableScopes;
+  const applyCodeSyntax = _graphSyncTokenHelpers?.nativeApplyWebCodeSyntax;
   try {
     for (const [name, definition] of definitions) {
       if (reused.has(name)) continue;
       const item = figma.variables.createVariable(name, collection, definition.type);
+      if (typeof inferScopes === 'function') {
+        const scopes = inferScopes(name, definition.type, consumerFieldsByTokenName.get(name) || null);
+        if (scopes.length && 'scopes' in item) { try { item.scopes = scopes; } catch (_) {} }
+      }
+      if (typeof applyCodeSyntax === 'function') {
+        const tokenEntry = [...tokenByKey.values()].find(token => token.variable_name === name);
+        applyCodeSyntax(item, tokenEntry?.key || name);
+      }
+      if (!definition.alias && aliasRoots.has(name)) {
+        try { item.hiddenFromPublishing = true; } catch (_) {}
+      }
       created.set(name, item); pairVariables.set(name, item);
       createdExpected.set(item.id, snapshot(item));
       item.setPluginData('graphSSOT', JSON.stringify({system_id: plan.system_id, key: [...tokenByKey.values()].find(token => token.variable_name === name)?.key || name}));
@@ -648,7 +748,23 @@ async function graphTokenPairMigration(figma, plan, operation) {
     for (const [name, definition] of definitions) {
       if (reused.has(name)) continue;
       const item = created.get(name);
-      item.setValueForMode(mode, definition.alias ? {type: 'VARIABLE_ALIAS', id: pairVariables.get(definition.alias).id} : definition.value);
+      if (definition.alias) {
+        for (const mEntry of collection.modes || [{ modeId: mode }]) {
+          item.setValueForMode(mEntry.modeId, {type: 'VARIABLE_ALIAS', id: pairVariables.get(definition.alias).id});
+        }
+      } else {
+        item.setValueForMode(mode, definition.value);
+        const rootTok = [...tokenByKey.values()].find(token => token.root_variable_name === name && token.values_by_mode);
+        if (rootTok && rootTok.values_by_mode && typeof rootTok.values_by_mode === 'object') {
+          for (const mEntry of collection.modes || []) {
+            if (mEntry.modeId === mode) continue;
+            const mVal = Object.prototype.hasOwnProperty.call(rootTok.values_by_mode, mEntry.name)
+              ? rootTok.values_by_mode[mEntry.name]
+              : rootTok.values_by_mode[mEntry.modeId];
+            if (mVal !== undefined) item.setValueForMode(mEntry.modeId, mVal);
+          }
+        }
+      }
       createdExpected.set(item.id, snapshot(item));
     }
     textStyles = await graphSyncTextStyles(figma, migrations.map(item => ({...item, variable: pairVariables.get(tokenByKey.get(item.token).variable_name)})), plan.namespace);
@@ -764,15 +880,15 @@ function validateComponentFieldValue(fieldType, value, field, allowedSwapIds = n
   let valid = false;
   if (fieldType === 'BOOLEAN') valid = typeof value === 'boolean';
   else if (fieldType === 'FLOAT') valid = typeof value === 'number' && Number.isFinite(value);
-  else if (fieldType === 'STRING') valid = typeof value === 'string' && value.trim().length > 0 && [...value].every(ch => ch.charCodeAt(0) >= 32);
-  else if (fieldType === 'TEXT') valid = typeof value === 'string' && value.trim().length > 0 && value.length <= 2000 && [...value].every(ch => ch.charCodeAt(0) >= 32) && !COMPONENT_SECRET_RE.test(value);
+  else if (fieldType === 'STRING') valid = typeof value === 'string' && value.trim().length > 0 && [...value].every(ch => { const c = ch.charCodeAt(0); return c >= 32 && c !== 0x7f && c !== 0x85; });
+  else if (fieldType === 'TEXT') valid = typeof value === 'string' && value.trim().length > 0 && value.length <= 2000 && [...value].every(ch => { const c = ch.charCodeAt(0); return c >= 32 && c !== 0x7f && c !== 0x85; }) && !COMPONENT_SECRET_RE.test(value);
   else if (fieldType === 'INSTANCE_SWAP') {
     valid = typeof value === 'string' && value === value.trim() && value.length > 0 && value.length <= 200 && /^[A-Za-z0-9_.:/-]+$/.test(value) && !/^https?:/i.test(value);
     if (!valid) throw Error('invalid component field value: ' + field);
     if (allowedSwapIds !== null && !allowedSwapIds.includes(value)) throw Error('disallowed swap target: ' + field);
     return;
   } else if (fieldType === 'COLOR') {
-    valid = Boolean(value && typeof value === 'object' && !Array.isArray(value) && ['r', 'g', 'b'].every(k => typeof value[k] === 'number' && Number.isFinite(value[k]) && value[k] >= 0 && value[k] <= 1) && (value.a === undefined || value.a === 1));
+    valid = Boolean(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(k => ['r', 'g', 'b', 'a'].includes(k)) && ['r', 'g', 'b'].every(k => typeof value[k] === 'number' && Number.isFinite(value[k]) && value[k] >= 0 && value[k] <= 1) && (value.a === undefined || value.a === 1));
   } else throw Error('unsupported component field type: ' + fieldType);
   if (!valid) throw Error('invalid component field value: ' + field);
 }
@@ -785,7 +901,7 @@ function commitComponentFields(spec, selection, observed) {
   if (!component || typeof component !== 'object' || ['id', 'node_id', 'main_component_id'].some(k => typeof component[k] !== 'string' || !component[k].trim()) || !Array.isArray(spec.fields) || !spec.fields.length) {
     throw Error('Invalid component field selection');
   }
-  const clone = value => JSON.parse(JSON.stringify(value));
+  const clone = graphSyncClone;
   const byField = new Map();
   const groups = new Map();
   const seenPropertyKeys = new Set();

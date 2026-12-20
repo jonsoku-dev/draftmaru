@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const bridge = vm.createContext({});
-vm.runInContext(fs.readFileSync(require.resolve('../figma-bridge/web_design.js'), 'utf8'), bridge);
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+vm.runInContext(combinedBridgeSource(['web_design.js']), bridge);
 
 // Independent positions and advances from a six-tick Desktop chart, in screen coordinates.
 const parent = { id: 'plot', kind: 'frame', box: { x: 38, y: 173, width: 614.73, height: 262 } };

@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(require.resolve('../figma-bridge/web_design.js'), 'utf8');
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+
+const source = combinedBridgeSource(['web_design.js']);
 
 class MockNode {
   constructor(type) {

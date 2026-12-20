@@ -36,11 +36,17 @@ WS_CONTROL_ROUTE = '/control/ws'
 DYNAMIC_PLAN_ROUTE = '/control/dynamic-plan'
 DAEMON_SOCKET_NAME = 'daemon.sock'
 _TOKEN = re.compile(r'[a-f0-9]{64}')
+SHA256_RE = _TOKEN
+SHA256_ANYCASE_RE = re.compile(r'[0-9a-fA-F]{64}')
 MAX_FILE_KEY_LENGTH = 128
 FILE_KEY = re.compile(rf'[A-Za-z0-9]{{1,{MAX_FILE_KEY_LENGTH}}}')
+FILE_KEY_SLUG_RE = re.compile(r'[A-Za-z0-9_-]+')
 _IDENTITY_RE = re.compile(r'[A-Za-z0-9_-]{1,128}')
 _PAGE_ID_RE = re.compile(r'[0-9]+:[0-9]+')
+PAGE_ID_RE = _PAGE_ID_RE
 _OP_ID_RE = re.compile(r'[a-f0-9]{32}')
+OP_ID_RE = _OP_ID_RE
+NODE_ID_RE = re.compile(r'(?:I?[0-9]+:[0-9]+)(?:;[0-9]+:[0-9]+)*')
 LIFECYCLE_FIELDS = ('lifecycle_version', 'operation_id', 'phase_events', 'recovery_of')
 PHASES = {'queued', 'claimed', 'native-started', 'result-received', 'reconciled', 'uncertain'}
 

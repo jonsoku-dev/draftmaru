@@ -396,8 +396,8 @@ const snapshots={ko:{make:'검토 시안 만들기',busy:'검토 시안 생성 �
     def test_ui_and_wrong_file_mock_do_not_author(self):
         with tempfile.TemporaryDirectory()as folder:
             script=Path(folder)/'ui.js';script.write_text(re.search(r'<script>([\s\S]*)</script>',draft.ui_html()).group(1));subprocess.run(['node','--check',str(script)],check=True,capture_output=True)
-            code="""const fs=require('fs'),vm=require('vm'),assert=require('assert');const messages=[];let creates=0;const figma={fileKey:'wrong',ui:{postMessage:m=>messages.push(m)},showUI:()=>{},createPage:()=>{creates++;throw Error('must not create')}};vm.runInNewContext(fs.readFileSync(process.argv[1],'utf8'),{DRAFT:{fileKey:'expected'},figma,__html__:''});(async()=>{await figma.ui.onmessage({type:'select-direction'});await figma.ui.onmessage({type:'draft-review'});assert.equal(creates,0);assert(messages.some(m=>m.message&&m.message.includes('Figma')));})();"""
-            subprocess.run(['node','-e',code,str(ROOT/'figma-bridge/direction_review.js')],check=True,capture_output=True)
+            code="""const fs=require('fs'),vm=require('vm'),assert=require('assert');const messages=[];let creates=0;const figma={fileKey:'wrong',ui:{postMessage:m=>messages.push(m)},showUI:()=>{},createPage:()=>{creates++;throw Error('must not create')}};vm.runInNewContext(fs.readFileSync(process.argv[1],'utf8')+'\\n'+fs.readFileSync(process.argv[2],'utf8'),{DRAFT:{fileKey:'expected'},figma,__html__:''});(async()=>{await figma.ui.onmessage({type:'select-direction'});await figma.ui.onmessage({type:'draft-review'});assert.equal(creates,0);assert(messages.some(m=>m.message&&m.message.includes('Figma')));})();"""
+            subprocess.run(['node','-e',code,str(ROOT/'figma-bridge/native_style_token_helpers.js'),str(ROOT/'figma-bridge/direction_review.js')],check=True,capture_output=True)
 
 
 class CopiedPackageTests(unittest.TestCase):

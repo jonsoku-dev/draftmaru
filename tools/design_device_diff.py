@@ -22,6 +22,8 @@ import sys
 import time
 import zlib
 
+import color_values
+
 try:
     from PIL import Image, ImageChops
 except ImportError:
@@ -301,8 +303,7 @@ def parse_color(value) -> tuple[int, int, int] | None:
 
 
 def _srgb_to_linear(channel_u8: int) -> float:
-    c = channel_u8 / 255.0
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return color_values.srgb_channel_to_linear(channel_u8 / 255.0)
 
 
 def rgb_to_lab(rgb: tuple[int, int, int]) -> tuple[float, float, float]:

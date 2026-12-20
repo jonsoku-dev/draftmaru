@@ -134,6 +134,23 @@ class TokenCodeScopeTest(unittest.TestCase):
         self.assertEqual(same_ref['possible_overrides'], [])
         self.assertEqual(same_ref['observed_consumers'], [])
 
+    def test_cli_css_proposals_flag_emits_diff_proposals(self):
+        import io
+        import token_code_scope
+        before_path = self.root / 'before.json'
+        after_path = self.root / 'after.json'
+        before_path.write_text(json.dumps(self.before), encoding='utf-8')
+        after_path.write_text(json.dumps(self.after), encoding='utf-8')
+        buf = io.StringIO()
+        with patch.object(sys, 'argv', ['token_code_scope.py', '--project', str(self.root), '--before', str(before_path), '--after', str(after_path), '--css-proposals']), \
+             patch('sys.stdout', buf):
+            code = token_code_scope.main()
+        self.assertEqual(code, 0)
+        out = json.loads(buf.getvalue())
+        self.assertIn('css_diff_proposals', out)
+        props = out['css_diff_proposals']
+        self.assertTrue(any(p['token'] == 'palette.blue' and p['proposed_value'] == '#112233' for p in props))
+
 
 if __name__ == '__main__':
     unittest.main()

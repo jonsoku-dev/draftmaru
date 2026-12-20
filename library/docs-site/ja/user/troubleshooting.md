@@ -19,10 +19,10 @@ Web 画面を取り込む際、Figma の実際のフォント幅・行高がブ�
 
 - 適用時の受領記録 `layout_drifts` で `reason` と `element_id` を確認します。
 - 実際の `read` 結果で `inspect-flow --require-text-geometry` と HTML レポートを実行し、失敗種別（`text_misaligned`、`text_overlap`、`text_overflow`）と要素番号を確認します。
-- 元の Web 画面で列幅・余白・フォント（インストール済みフォントの使用、Figma に移行されない `font-feature-settings: "palt"` や負の `word-spacing` の見直し）を直して再キャプチャ・生成するか、Figma 上で直接調整して再 `read` します。手動編集したフレームは再適用時に保護されます。[生成時のテキスト配置の確認手順](https://github.com/jonsoku-dev/draftmaru/blob/v2.2.0/docs/guide.md#generation-text-layout)
+- 元の Web 画面で列幅・余白・フォント（インストール済みフォントの使用、Figma に移行されない `font-feature-settings: "palt"` や負の `word-spacing` の見直し）を直して再キャプチャ・生成するか、Figma 上で直接調整して再 `read` します。手動編集したフレームは再適用時に保護されます。[生成時のテキスト配置の確認手順](https://github.com/jonsoku-dev/draftmaru/blob/v2.3.0/docs/guide.md#generation-text-layout)
 
 ## 更新後に読み取りを確認する
 
-更新前に、進行中の作業や結果を確認できていない作業がないか確認します。Codex に復元用の旧インストールと登録済みワークスペースを保管してもらい、対象環境で置き換えが済んだ項目だけを解除します。新しいインストール先の実行環境と Figma パネルのバージョン、実装、世代を照合し、同じ登録から実際にレイヤーを 1 つ読み取ります。[インストールの置き換えと復元手順](https://github.com/jonsoku-dev/draftmaru/blob/v2.2.0/docs/guide.md#install-replacement)
+更新前に、進行中の作業や結果を確認できていない作業がないか確認します。Codex に復元用の旧インストールと登録済みワークスペースを保管してもらい、対象環境で置き換えが済んだ項目だけを解除します。新しいインストール先の実行環境と Figma パネルのバージョン、実装、世代を照合し、同じ登録から実際にレイヤーを 1 つ読み取ります。[インストールの置き換えと復元手順](https://github.com/jonsoku-dev/draftmaru/blob/v2.3.0/docs/guide.md#install-replacement)
 
 公開イシューにはバージョン、問題が起きた手順、期待した動作、実際のエラーを記載します。実際のファイルキー、招待リンク、ワークスペースの認証情報、受領記録の原本は非公開で保管します。

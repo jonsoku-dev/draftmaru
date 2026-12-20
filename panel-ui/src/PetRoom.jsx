@@ -134,7 +134,7 @@ async function measureAnchors(pet){
   }));
 }
 
-const EaselSprite = memo(function EaselSprite({color, kind}) {
+const EaselSprite = memo(function EaselSprite({color, kind, hasTokens, isGrid, hasStyles}) {
   const fill = color || '#d8c3a5';
   return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
     <rect x="7" y="1" width="2" height="1" fill="#4b2e45" />
@@ -154,6 +154,9 @@ const EaselSprite = memo(function EaselSprite({color, kind}) {
       <rect x="5" y="5" width="2" height="2" fill="#fff9ec" />
       <rect x="8" y="6" width="3" height="2" fill="#ffdf92" />
     </>}
+    {hasTokens && <rect x="4" y="4" width="2" height="1" fill="#5165ce" />}
+    {isGrid && <rect x="10" y="4" width="2" height="1" fill="#205e52" />}
+    {hasStyles && <rect x="10" y="8" width="2" height="1" fill="#a55534" />}
     <rect x="2" y="11" width="12" height="1" fill="#8b5a3c" />
     <rect x="4" y="12" width="2" height="3" fill="#4b2e45" />
     <rect x="10" y="12" width="2" height="3" fill="#4b2e45" />
@@ -175,8 +178,10 @@ const LogbookSprite = memo(function LogbookSprite({active, hasError}) {
   </svg>;
 });
 
+const getTrophyTier = completed => (completed >= 6 ? 3 : completed >= 3 ? 2 : completed >= 1 ? 1 : 0);
+
 const TrophySprite = memo(function TrophySprite({completed}) {
-  const tier = completed >= 6 ? 3 : completed >= 3 ? 2 : completed >= 1 ? 1 : 0;
+  const tier = getTrophyTier(completed);
   const cup = tier === 3 ? '#ffdf92' : tier === 2 ? '#e2e6f0' : tier === 1 ? '#d4874b' : '#b68d69';
   return <svg className="pet-sprite" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
     <rect x="2" y="12" width="12" height="2" fill="#4b2e45" />
@@ -270,11 +275,38 @@ const PixelFx = memo(function PixelFx({kind, art}) {
   return null;
 });
 
+function focusCapabilities(focus) {
+  const autolayout = Boolean(focus?.layoutMode && focus.layoutMode !== 'NONE');
+  const component = focus?.type === 'COMPONENT' || focus?.type === 'COMPONENT_SET' || focus?.type === 'INSTANCE';
+  const tokens = (focus?.boundVariableCount ?? 0) > 0;
+  const styles = Boolean(focus?.hasTextStyle || focus?.hasFillStyle || focus?.hasStrokeStyle || focus?.hasEffectStyle || focus?.hasGridStyle);
+  const grid = focus?.layoutMode === 'GRID' || (focus?.layoutGridCount ?? 0) > 0;
+  const modes = (focus?.explicitModeCount ?? 0) > 0;
+  return {
+    autolayout,
+    component,
+    tokens,
+    styles,
+    grid,
+    easelGrid: grid || focus?.layoutWrap === 'WRAP',
+    modes,
+  };
+}
+
 function formatFocusSpeech(focus, t) {
   if (!focus) return t('relay.pet.say.easelEmpty');
   const name = focus.name || focus.type;
+  const notes = [];
+  if (focus.layoutMode === 'GRID' || (focus.layoutGridCount ?? 0) > 0) notes.push('GRID');
+  else if (focus.layoutMode && focus.layoutMode !== 'NONE') {
+    notes.push(focus.layoutWrap === 'WRAP' ? focus.layoutMode + ' WRAP' : focus.layoutMode);
+  }
+  if ((focus.boundVariableCount ?? 0) > 0) notes.push(t('relay.pet.inspector.varsCount', {count: focus.boundVariableCount}));
+  if ((focus.explicitModeCount ?? 0) > 0) notes.push(t('relay.pet.inspector.modesCount', {count: focus.explicitModeCount}));
   if (focus.width !== null && focus.height !== null) {
-    return t('relay.pet.say.selectSized', {name, type: focus.type, size: focus.width + '×' + focus.height});
+    const size = focus.width + '×' + focus.height;
+    if (notes.length) return t('relay.pet.say.selectSenior', {name, type: focus.type, size, notes: notes.join(' · ')});
+    return t('relay.pet.say.selectSized', {name, type: focus.type, size});
   }
   return t('relay.pet.say.selectFocus', {name, type: focus.type});
 }
@@ -288,7 +320,12 @@ function formatLogSpeech(entry, t, fallbackPage) {
     const startMap = {
       inspect: {text: entry.count > 1 ? t('relay.pet.say.startInspectMany', {target, count: entry.count}) : t('relay.pet.say.startInspect', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'lens'},
       'fast-read': {text: t('relay.pet.say.startFastRead', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'bolt'},
+      navigate: {text: t('relay.pet.say.startNavigate', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'lens'},
+      profile: {text: t('relay.pet.say.startProfile', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'lens'},
+      review: {text: t('relay.pet.say.startReview', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'lens'},
       edit: {text: t('relay.pet.say.startEdit', {target}), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'},
+      refactor: {text: t('relay.pet.say.startRefactor', {target}), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'},
+      tokens: {text: t('relay.pet.say.startTokens', {target}), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'},
       import: {text: t('relay.pet.say.startImport', {target}), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'},
       sync: {text: t('relay.pet.say.startSync', {target}), goal: 22, arrival: 'work', arrivalRow: 7, fx: 'bolt'},
       overlay: {text: t('relay.pet.say.startOverlay', {target}), goal: 29, arrival: 'work', arrivalRow: 7, fx: 'lens'},
@@ -301,6 +338,10 @@ function formatLogSpeech(entry, t, fallbackPage) {
       inspect: {text: entry.count > 1 ? t('relay.pet.say.doneInspectMany', {count: entry.count}) : t('relay.pet.say.doneInspect', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
       'fast-read': {text: entry.count > 1 ? t('relay.pet.say.doneInspectMany', {count: entry.count}) : t('relay.pet.say.doneInspect', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
       navigate: {text: t('relay.pet.say.doneNavigate', {target}), goal: 29, arrival: 'inspect', arrivalRow: 8, fx: 'bulb'},
+      profile: {text: t('relay.pet.say.doneProfile', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+      review: {text: t('relay.pet.say.doneReview', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+      refactor: {text: t('relay.pet.say.doneRefactor', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
+      tokens: {text: t('relay.pet.say.doneTokens', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
       import: {text: t('relay.pet.say.doneImport', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
       sync: {text: t('relay.pet.say.doneSync', {target}), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
       overlay: {text: t('relay.pet.say.doneOverlay'), goal: 49, arrival: 'celebrate', arrivalRow: 4, fx: 'check'},
@@ -320,15 +361,20 @@ function formatLogSpeech(entry, t, fallbackPage) {
   return {text: t('relay.pet.say.retry'), goal: 22, arrival: 'wait', arrivalRow: 6, fx: null};
 }
 
-function deriveMilestones({canvas, focus, relayLog, relayStats, t}) {
+function deriveMilestones({canvas, focus, relayLog, relayStats, seenMilestones, t}) {
   const safeStats = relayStats || {completed: 0, reads: 0, edits: 0, errors: 0};
   const safeLog = Array.isArray(relayLog) ? relayLog : [];
+  const caps = focusCapabilities(focus);
   const connected = safeStats.completed > 0 || safeLog.some(item => item.phase === 'connect' || item.phase === 'done');
   const reads = safeStats.reads > 0 || Boolean(canvas?.layerCount);
-  const autoLayout = Boolean(focus?.layoutMode && focus.layoutMode !== 'NONE');
-  const component = focus?.type === 'COMPONENT' || focus?.type === 'COMPONENT_SET' || focus?.type === 'INSTANCE';
-  const edits = safeStats.edits > 0 || safeLog.some(item => item.category === 'sync' || item.category === 'edit' || item.category === 'import');
+  const autoLayout = Boolean(seenMilestones?.autolayout) || caps.autolayout;
+  const component = Boolean(seenMilestones?.component) || caps.component;
+  const edits = safeStats.edits > 0 || safeLog.some(item => ['sync', 'edit', 'refactor', 'tokens', 'import'].includes(item.category));
   const streak = safeStats.completed >= 3 && safeStats.errors === 0;
+  const tokens = Boolean(seenMilestones?.tokens) || caps.tokens || safeLog.some(item => item.category === 'tokens' || item.category === 'sync');
+  const styles = Boolean(seenMilestones?.styles) || caps.styles;
+  const grid = Boolean(seenMilestones?.grid) || caps.grid;
+  const modes = Boolean(seenMilestones?.modes) || caps.modes;
   return [
     {id: 'connect', achieved: connected, label: t('relay.pet.milestone.connect')},
     {id: 'reads', achieved: reads, label: t('relay.pet.milestone.reads')},
@@ -336,6 +382,10 @@ function deriveMilestones({canvas, focus, relayLog, relayStats, t}) {
     {id: 'component', achieved: component, label: t('relay.pet.milestone.component')},
     {id: 'edits', achieved: edits, label: t('relay.pet.milestone.edits')},
     {id: 'streak', achieved: streak, label: t('relay.pet.milestone.streak', {count: 3})},
+    {id: 'tokens', achieved: tokens, label: t('relay.pet.milestone.tokens')},
+    {id: 'styles', achieved: styles, label: t('relay.pet.milestone.styles')},
+    {id: 'grid', achieved: grid, label: t('relay.pet.milestone.grid')},
+    {id: 'modes', achieved: modes, label: t('relay.pet.milestone.modes')},
   ];
 }
 
@@ -370,10 +420,11 @@ function travel(from,to,arrival,opts={}){
   };
 }
 function position(action,now){
-  if(!action.ms)return action.x;
+  const baseX=Number.isFinite(action?.x)?action.x:49;
+  if(!action?.ms||!Number.isFinite(action.goal)||!Number.isFinite(action.start))return baseX;
   const u=clamp((now-action.start)/action.ms,0,1);
   const v=u<.15?u*u/.255:u>.85?1-(1-u)*(1-u)/.255:(u-.075)/.85;
-  return action.x+(action.goal-action.x)*v;
+  return baseX+(action.goal-baseX)*v;
 }
 
 const Portrait = memo(function Portrait({pet,row=0,index=0,skin}) {
@@ -423,7 +474,12 @@ function useActor({mode, moving, paused, greet, latestLog, focus, pageName, t}) 
     const entered=mode!==previous.current;
     previous.current=mode;
     if(first&&greet&&(mode==='idle'||mode==='done'))return;
-    setAction(!first&&entered&&mode==='done'?standing(4,49,'done',duration(4),null,'spark'):rest());
+    setAction(prev=>{
+      const activeLog=(prev.until&&performance.now()<prev.until)||Boolean(prev.holdBusy&&mode==='busy')||Boolean(prev.ms&&prev.arrivalSpeech);
+      if(activeLog&&entered&&(mode==='busy'||mode==='done'||mode==='wait'||mode==='error'))return prev;
+      if(prev.speech&&!entered)return prev;
+      return !first&&entered&&mode==='done'?standing(4,49,'done',duration(4),null,'spark'):rest(prev.x);
+    });
   },[mode,moving]);
   useEffect(()=>{
     if(!latestLog || latestLog.seq===seenLogSeq.current)return;
@@ -439,15 +495,19 @@ function useActor({mode, moving, paused, greet, latestLog, focus, pageName, t}) 
       fx:cue.fx,
     }));
   },[latestLog?.seq,moving,pageName,t]);
+  const focusLogSeq=useRef(latestLog?.seq??null);
   useEffect(()=>{
     const nextId=focus?.id||null;
+    const nextLogSeq=latestLog?.seq??null;
+    const logAdvanced=nextLogSeq!==focusLogSeq.current;
+    focusLogSeq.current=nextLogSeq;
     if(seenFocusId.current===undefined){seenFocusId.current=nextId;return;}
-    if(!nextId || nextId===seenFocusId.current)return;
+    if(!nextId || nextId===seenFocusId.current || mode==='busy')return;
     seenFocusId.current=nextId;
-    if(mode==='busy')return;
+    if(logAdvanced)return;
     const text=formatFocusSpeech(focus,t);
     setAction(prev=>standing(8,prev.x,null,SELECTION_SPEECH_MS,text,'bulb'));
-  },[focus?.id,mode,t]);
+  },[focus?.id,latestLog?.seq,mode,t]);
   useEffect(()=>{
     if(paused||drag.current)return;
     let token,last=0,previousFrame=-1;
@@ -532,11 +592,13 @@ function useActor({mode, moving, paused, greet, latestLog, focus, pageName, t}) 
 
 function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet,canvas,latestLog,stats,pageName,selectionLabel,logCount,onOpen}) {
   const focus=canvas?.focus||null;
+  const focusCaps=focusCapabilities(focus);
   const {x,index,action,handlers,setAction,moveTo}=useActor({mode,moving,paused,greet,latestLog,focus,pageName,t});
   const [snacks,setSnacks]=useState(0);
   const fx=action.fx||(action.row===10?'heart':action.row===4?'spark':null);
   const defaultKey=action.line||(mode==='busy'?'working':mode==='done'?'done':'idle');
-  const line=attention||action.speech||t('relay.pet.'+defaultKey,{name});
+  const urgentLog=Boolean((latestLog?.phase==='retry'||latestLog?.phase==='error'||latestLog?.phase==='partial')&&action.speech);
+  const line=urgentLog?action.speech:(attention||action.speech||t('relay.pet.'+defaultKey,{name}));
   const anchor=clamp(x,30,70);
   const player=action.playUntil;
   const hasError=stats.errors>0||mode==='error';
@@ -564,7 +626,13 @@ function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet,ca
   return <>
     <button type="button" className="pet-artifact pet-easel" aria-label={t('relay.pet.easel')}
       data-active={Boolean(focus)||undefined} onClick={inspectEasel}>
-      <EaselSprite color={focus?.fill} kind={focus?.type}/>
+      <EaselSprite
+        color={focus?.fill}
+        kind={focus?.type}
+        hasTokens={focusCaps.tokens}
+        isGrid={focusCaps.easelGrid}
+        hasStyles={focusCaps.styles}
+      />
     </button>
     <button type="button" className="pet-artifact pet-trophy" aria-label={t('relay.pet.trophy')}
       data-completed={stats.completed} onClick={visitTrophy}>
@@ -585,7 +653,8 @@ function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet,ca
       onClick={()=>setAction(action.row===9?standing(3,x,'come',900):moveTo(x,80,'sleep'))}/>
     <button type="button" className="pet-floor" aria-label={t('relay.pet.call')} onClick={e=>{
       const b=e.currentTarget.parentElement.getBoundingClientRect();
-      setAction(moveTo(x,e.detail?(e.clientX-b.left)*100/b.width:49,'call'));
+      const targetX=e.detail&&b&&Number.isFinite(b.width)&&b.width>0&&Number.isFinite(e.clientX)?(e.clientX-b.left)*100/b.width:49;
+      setAction(moveTo(x,targetX,'call'));
     }}/>
     <button type="button" className="pet-actor" {...handlers}
       style={{left:x+'%',bottom:action.row===9?'8%':'14%'}}
@@ -674,10 +743,26 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
   const focus=canvas?.focus||null;
   const relayLog=Array.isArray(state.relayLog)?state.relayLog:[];
   const relayStats=state.relayStats||{completed:0,reads:0,edits:0,errors:0};
+  const [seenMilestones,setSeenMilestones]=useState({autolayout:false,component:false,tokens:false,styles:false,grid:false,modes:false});
+  const focusCaps=useMemo(()=>focusCapabilities(focus),[focus]);
+  useEffect(()=>{
+    if((focusCaps.autolayout&&!seenMilestones.autolayout)||(focusCaps.component&&!seenMilestones.component)
+      ||(focusCaps.tokens&&!seenMilestones.tokens)||(focusCaps.styles&&!seenMilestones.styles)
+      ||(focusCaps.grid&&!seenMilestones.grid)||(focusCaps.modes&&!seenMilestones.modes)){
+      setSeenMilestones(prev=>({
+        autolayout:prev.autolayout||focusCaps.autolayout,
+        component:prev.component||focusCaps.component,
+        tokens:prev.tokens||focusCaps.tokens,
+        styles:prev.styles||focusCaps.styles,
+        grid:prev.grid||focusCaps.grid,
+        modes:prev.modes||focusCaps.modes,
+      }));
+    }
+  },[focusCaps,seenMilestones]);
   const latestLog=relayLog.length?relayLog[relayLog.length-1]:null;
-  const milestones=useMemo(()=>deriveMilestones({canvas,focus,relayLog,relayStats,t}),[canvas,focus,relayLog,relayStats,t]);
+  const milestones=useMemo(()=>deriveMilestones({canvas,focus,relayLog,relayStats,seenMilestones,t}),[canvas,focus,relayLog,relayStats,seenMilestones,t]);
   const achievedMilestones=milestones.filter(item=>item.achieved).length;
-  const trophyTier=relayStats.completed>=6?3:relayStats.completed>=3?2:relayStats.completed>=1?1:0;
+  const trophyTier=getTrophyTier(relayStats.completed);
   const pageName=state.page?.name||t('relay.unknown');
   const first=useMemo(()=>shelf?.extra?[...catalog.first,{id:guest,...shelf.extra}]:catalog.first,[catalog,shelf?.extra]);
   const current=[...first,...catalog.second].find(p=>p.id===active);
@@ -735,7 +820,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
       </button>)}</div>;
   }
   const options=page==='pets'||page==='backgrounds';
-  const popupTitle=page==='logs'?words('logs'):words(page);
+  const popupTitle=words(page);
   return <main className="pet-home" lang={locale} aria-label={t('relay.title')}
     data-still={reduced||!prefs?.motion} data-default={active}>
     <div className="pet-world" style={{backgroundImage:'url('+scene+')'}}>
@@ -791,11 +876,18 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
             {focus.width!==null&&focus.height!==null&&<><dt>{words('inspector.size')}</dt><dd>{focus.width} × {focus.height}</dd></>}
             {focus.x!==null&&focus.y!==null&&<><dt>{words('inspector.position')}</dt><dd>{focus.x}, {focus.y}</dd></>}
             {focus.fill&&<><dt>{words('inspector.fill')}</dt><dd><span className="pet-swatch" style={{backgroundColor:focus.fill}} aria-hidden="true"/>{focus.fill}</dd></>}
-            {focus.stroke&&<><dt>{words('inspector.stroke')}</dt><dd><span className="pet-swatch" style={{backgroundColor:focus.stroke}} aria-hidden="true"/>{focus.stroke}</dd></>}
+            {focus.stroke&&<><dt>{words('inspector.stroke')}</dt><dd><span className="pet-swatch" style={{backgroundColor:focus.stroke}} aria-hidden="true"/>{focus.stroke}{focus.strokeWeight!=null&&focus.strokeWeight>0?' · '+focus.strokeWeight+'px':''}</dd></>}
             {focus.opacity!==null&&focus.opacity<100&&<><dt>{words('inspector.opacity')}</dt><dd>{focus.opacity}%</dd></>}
             {focus.cornerRadius!==null&&focus.cornerRadius>0&&<><dt>{words('inspector.radius')}</dt><dd>{focus.cornerRadius}</dd></>}
-            {focus.layoutMode&&<><dt>{words('inspector.layout')}</dt><dd>{focus.layoutMode}{focus.childCount!==null?' · '+t('relay.pet.inspector.children',{count:focus.childCount}):''}</dd></>}
+            {focus.layoutMode&&<><dt>{words('inspector.layout')}</dt><dd>{[focus.layoutMode,focus.layoutMode==='GRID'&&focus.gridColumnCount!=null&&focus.gridRowCount!=null?t('relay.pet.inspector.gridValue',{cols:focus.gridColumnCount,rows:focus.gridRowCount}):'',focus.childCount!==null?t('relay.pet.inspector.children',{count:focus.childCount}):''].filter(Boolean).join(' · ')}</dd></>}
+            {(focus.layoutWrap==='WRAP'||focus.itemSpacing!==null||focus.counterAxisSpacing!==null||focus.gridColumnGap!=null||focus.gridRowGap!=null)&&<><dt>{words('inspector.spacing')}</dt><dd>{[focus.layoutWrap==='WRAP'?'WRAP':'',focus.itemSpacing!==null?t('relay.pet.inspector.gapValue',{value:focus.itemSpacing}):'',focus.counterAxisSpacing!==null?t('relay.pet.inspector.rowGapValue',{value:focus.counterAxisSpacing}):'',focus.gridColumnGap!=null?t('relay.pet.inspector.colGapValue',{value:focus.gridColumnGap}):'',focus.gridRowGap!=null?t('relay.pet.inspector.rowGapValue',{value:focus.gridRowGap}):''].filter(Boolean).join(' · ')}</dd></>}
+            {(focus.layoutSizingHorizontal||focus.layoutSizingVertical)&&<><dt>{words('inspector.sizing')}</dt><dd>{[focus.layoutSizingHorizontal,focus.layoutSizingVertical].filter(Boolean).join(' / ')}</dd></>}
             {focus.fontFamily&&<><dt>{words('inspector.font')}</dt><dd>{[focus.fontFamily,focus.fontStyle,focus.fontSize].filter(Boolean).join(' · ')}</dd></>}
+            {((focus.layoutGridCount??0)>0||focus.hasGridStyle)&&<><dt>{words('inspector.grids')}</dt><dd>{[focus.layoutGridCount>0?String(focus.layoutGridCount):'',focus.hasGridStyle?words('inspector.gridStyle'):''].filter(Boolean).join(' · ')}</dd></>}
+            {((focus.effectCount??0)>0||focus.hasEffectStyle)&&<><dt>{words('inspector.effects')}</dt><dd>{[focus.effectCount>0?String(focus.effectCount):'',focus.hasEffectStyle?words('inspector.effectStyle'):''].filter(Boolean).join(' · ')}</dd></>}
+            {(focus.hasTextStyle||focus.hasFillStyle||focus.hasStrokeStyle)&&<><dt>{words('inspector.styles')}</dt><dd>{[focus.hasTextStyle?words('inspector.textStyle'):'',focus.hasFillStyle?words('inspector.fillStyle'):'',focus.hasStrokeStyle?words('inspector.strokeStyle'):''].filter(Boolean).join(' · ')}</dd></>}
+            {((focus.boundVariableCount??0)>0||(focus.explicitModeCount??0)>0)&&<><dt>{words('inspector.tokens')}</dt><dd>{[focus.boundVariableCount>0?t('relay.pet.inspector.varsCount',{count:focus.boundVariableCount}):'',focus.explicitModeCount>0?t('relay.pet.inspector.modesCount',{count:focus.explicitModeCount}):''].filter(Boolean).join(' · ')}</dd></>}
+            {((focus.componentPropertyCount??0)>0||focus.variantProperties)&&<><dt>{words('inspector.variants')}</dt><dd>{[focus.componentPropertyCount>0?t('relay.pet.inspector.propsCount',{count:focus.componentPropertyCount}):'',...(focus.variantProperties?Object.entries(focus.variantProperties).map(([k,v])=>k+'='+v):[])].filter(Boolean).join(' · ')}</dd></>}
           </dl>
         </section>}
         {state.selection.length>1&&<ul className="pet-layer-list">

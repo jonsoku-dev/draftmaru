@@ -9,14 +9,16 @@ component, typography, interaction, generated-asset or production evidence.
 import math
 import re
 
+import color_values
+
 NUMERIC_FIELDS = ('fontSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
                   'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap',
+                  'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
                   'cornerRadius', 'topLeftRadius', 'topRightRadius',
                   'bottomLeftRadius', 'bottomRightRadius')
 
 
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+_number = color_values.is_finite_number
 
 
 def _alias(value):
@@ -24,8 +26,11 @@ def _alias(value):
 
 
 def _color(value):
-    if isinstance(value, str) and re.fullmatch(r'#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?', value):
-        return {key: int(value[index:index + 2], 16) / 255 for key, index in zip('rgba', (1, 3, 5, 7)) if len(value) >= index + 2} | {'a': int(value[7:9], 16) / 255 if len(value) == 9 else 1}
+    if isinstance(value, str):
+        try:
+            return color_values.parse_hex_rgb(value, include_alpha=True)
+        except ValueError:
+            return value
     return value
 
 
@@ -35,10 +40,7 @@ def _equal(kind, left, right):
     if kind == 'FLOAT':
         return _number(left) and _number(right) and math.isclose(left, right, abs_tol=1e-5)
     if kind == 'COLOR':
-        left, right = _color(left), _color(right)
-        return isinstance(left, dict) and isinstance(right, dict) and all(
-            _number(left.get(key, 1 if key == 'a' else None)) and _number(right.get(key, 1 if key == 'a' else None)) and
-            math.isclose(left.get(key, 1), right.get(key, 1), abs_tol=1e-5) for key in 'rgba')
+        return color_values.rgba_close(_color(left), _color(right), tol=1e-5)
     return False
 
 
@@ -84,14 +86,20 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
         roles = plan.get('roles', [])
         if not isinstance(roles, list) or not roles:
             raise ValueError('per-candidate planned foundation roles required')
-        from draft_token_plan import native_name
+        from draft_token_plan import _normalize_values_by_mode, native_name
         declarations = []
         for planned in roles:
             native = planned.get('native')
             if native is not None:
                 if not isinstance(native, dict):
                     raise ValueError('role.native must be a typed object: ' + planned['token'])
-                declarations.append({'token': planned['token'], 'alias': planned.get('alias'), **native})
+                entry = {'token': planned['token'], 'alias': planned.get('alias'), **native}
+                raw_vbm = native.get('valuesByMode', native.get('values_by_mode'))
+                if raw_vbm is None:
+                    raw_vbm = planned.get('valuesByMode', planned.get('values_by_mode', planned.get('colors_by_mode') if planned.get('kind') == 'color' else None))
+                if raw_vbm is not None and 'valuesByMode' not in entry:
+                    entry['valuesByMode'] = _normalize_values_by_mode(raw_vbm, planned['token'], planned.get('kind', ''), native.get('type', ''))
+                declarations.append(entry)
         if len({native_name(identity, role.get('token')) for role in roles}) != len(roles):
             fail('duplicate-canonical-role-token', identity)
         legacy = any(role['kind'] != 'color' and role.get('native') is None for role in roles)
@@ -159,21 +167,39 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                     return current['id']
                 current = nodes.get(current.get('parentId'))
             return None
-        def resolve(variable_id, node=None, seen=None):
+        def node_mode_id(variable, node=None, mode_override=None):
+            collection = collections.get(variable.get('variableCollectionId'))
+            if not collection:
+                return None, None
+            if mode_override:
+                return collection, mode_override
+            col_id = collection['id']
+            current, seen_n = node, set()
+            while current and current['id'] not in seen_n:
+                seen_n.add(current['id'])
+                resolved = (current.get('resolvedVariableModes') or {}).get(col_id)
+                if resolved:
+                    return collection, resolved
+                explicit = (current.get('explicitVariableModes') or {}).get(col_id)
+                if explicit:
+                    return collection, explicit
+                current = nodes.get(current.get('parentId'))
+            return collection, collection.get('defaultModeId')
+
+        def resolve(variable_id, node=None, mode_override=None, seen=None):
             seen = set() if seen is None else seen
             if variable_id not in variables or variable_id in seen:
                 raise ValueError('missing/cyclic native variable ' + str(variable_id))
             variable = variables[variable_id]
-            collection = collections.get(variable.get('variableCollectionId'))
+            collection, mode = node_mode_id(variable, node, mode_override)
             if not collection:
                 raise ValueError('variable owning collection unavailable: ' + variable_id)
-            mode = (node or {}).get('resolvedVariableModes', {}).get(collection['id'], collection.get('defaultModeId'))
             if not mode or mode not in variable.get('valuesByMode', {}):
                 raise ValueError('actual variable mode unavailable: ' + variable_id)
             value = variable['valuesByMode'][mode]
             target = _alias(value)
             if target:
-                kind, value = resolve(target, node, seen | {variable_id})
+                kind, value = resolve(target, node, mode_override=mode_override, seen=seen | {variable_id})
                 if kind != variable.get('resolvedType'):
                     raise ValueError('native alias type mismatch: ' + variable_id)
                 return kind, value
@@ -456,17 +482,47 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
             if not same_type or actual_value(source, field, paint_index) != actual_value(node, field, paint_index):
                 return None
             return source
-        def canonical_alias(variable, node, expected_alias, expected_type, expected_value):
-            collection = collections[variable['variableCollectionId']]
-            mode = (node or {}).get('resolvedVariableModes', {}).get(collection['id'], collection.get('defaultModeId'))
+        def canonical_alias(variable, node, expected_alias, expected_type, expected_value, mode_override=None):
+            collection, mode = node_mode_id(variable, node, mode_override)
+            if not collection or not mode:
+                return False
             raw = variable.get('valuesByMode', {}).get(mode)
             target = variables.get(_alias(raw), {})
             if expected_alias:
                 if target.get('name') != native_name(identity, expected_alias) or target.get('resolvedType') != expected_type or target.get('variableCollectionId') != collection['id']:
                     return False
-                primitive_mode = (node or {}).get('resolvedVariableModes', {}).get(collection['id'], collection.get('defaultModeId'))
-                return not _alias(target.get('valuesByMode', {}).get(primitive_mode)) and _equal(expected_type, target.get('valuesByMode', {}).get(primitive_mode), expected_value)
+                _, primitive_mode = node_mode_id(target, node, mode_override)
+                prim_raw = target.get('valuesByMode', {}).get(primitive_mode)
+                return not _alias(prim_raw) and (expected_value is None or _equal(expected_type, prim_raw, expected_value))
             return not _alias(raw) and _equal(expected_type, raw, expected_value)
+
+        starter_single_mode = readback.get('modeFallback') == 'starter-single-mode' or any(
+            col.get('modeFallback') == 'starter-single-mode' for col in collections.values()
+        )
+        owned_collections = [
+            collections[cid] for cid in {
+                v.get('variableCollectionId') for v in variables.values() if v.get('variableCollectionId') in collections
+            }
+        ]
+        for viewport, layouts in candidate.get('state_layouts', {}).items():
+            for state_id, layout in layouts.items():
+                explicit_mode = layout.get('explicit_mode')
+                if not explicit_mode:
+                    continue
+                frame_key = f'{identity}.{viewport}.{state_id}'
+                frame_matches = [n for n in nodes.values() if key(n) == frame_key and n.get('type') == 'FRAME']
+                frame = frame_matches[0] if len(frame_matches) == 1 else None
+                col = owned_collections[0] if len(owned_collections) == 1 else (collections[next(iter(collections))] if len(collections) == 1 else None)
+                if not frame or not col:
+                    fail('screen-explicit-mode-mismatch', frame_key)
+                    continue
+                mode_obj = next((m for m in col.get('modes', []) if m.get('name') == explicit_mode), None)
+                if not mode_obj:
+                    if not starter_single_mode:
+                        fail('missing-screen-explicit-mode', f'{frame_key}:{explicit_mode}')
+                elif (frame.get('explicitVariableModes') or {}).get(col['id']) != mode_obj.get('modeId'):
+                    fail('screen-explicit-mode-mismatch', frame_key)
+
         for role in roles:
             token = native_name(identity, role['token'])
             start_failures, start_covered = len(failures), len(covered_bindings)
@@ -486,12 +542,30 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                 continue
             variable = matches[0]
             expected_type, expected_value = spec['type'], spec['value']
+            vbm = spec.get('valuesByMode') or role.get('valuesByMode') or role.get('values_by_mode') or role.get('colors_by_mode')
+            var_collection = collections.get(variable.get('variableCollectionId'), {})
+            mode_id_to_name = {m.get('modeId'): m.get('name') for m in var_collection.get('modes', []) if m.get('modeId')}
             try:
                 kind, value = resolve(variable['id'])
                 if kind != expected_type or not _equal(expected_type, expected_value, value):
                     fail('canonical-role-value-mismatch', token)
                 if not canonical_alias(variable, None, role.get('alias'), expected_type, expected_value):
                     fail('canonical-role-alias-mismatch', token)
+                if isinstance(vbm, dict) and vbm and not starter_single_mode:
+                    mode_by_name = {m.get('name'): m.get('modeId') for m in var_collection.get('modes', []) if m.get('name')}
+                    for mode_name, raw_m in vbm.items():
+                        mode_id = mode_by_name.get(mode_name)
+                        if not mode_id:
+                            fail('missing-variable-mode', f'{token}:{mode_name}')
+                            continue
+                        m_kind, m_val = resolve(variable['id'], mode_override=mode_id)
+                        if isinstance(raw_m, dict) and set(raw_m) == {'alias'}:
+                            if m_kind != expected_type or not canonical_alias(variable, None, raw_m['alias'], expected_type, None, mode_override=mode_id):
+                                fail('canonical-role-alias-mismatch', f'{token}:{mode_name}')
+                        else:
+                            exp_m = _color(raw_m) if expected_type == 'COLOR' else raw_m
+                            if m_kind != expected_type or not _equal(expected_type, exp_m, m_val) or not canonical_alias(variable, None, role.get('alias'), expected_type, exp_m, mode_override=mode_id):
+                                fail('canonical-role-value-mismatch', f'{token}:{mode_name}')
                 bindings = spec.get('bindings', [])
                 if not isinstance(bindings, list):
                     raise ValueError('native bindings must be a list: ' + token)
@@ -530,11 +604,22 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
                     if field in ('fontFamily', 'fontSize') and (node.get('type') != 'TEXT' or not node.get('characters')):
                         fail('missing-rendered-typography-target', node['id'])
                         continue
-                    if not _equal(expected_type, actual_value(node, field, index), expected_value):
+                    _, active_mode_id = node_mode_id(variable, node)
+                    active_mode_name = mode_id_to_name.get(active_mode_id)
+                    node_expected_value = expected_value
+                    node_expected_alias = role.get('alias')
+                    if isinstance(vbm, dict) and active_mode_name in vbm and not starter_single_mode:
+                        raw_m = vbm[active_mode_name]
+                        if isinstance(raw_m, dict) and set(raw_m) == {'alias'}:
+                            node_expected_alias = raw_m['alias']
+                            node_expected_value = resolve(variable['id'], node, mode_override=active_mode_id)[1]
+                        else:
+                            node_expected_value = _color(raw_m) if expected_type == 'COLOR' else raw_m
+                    if not _equal(expected_type, actual_value(node, field, index), node_expected_value):
                         fail('intended-field-value-mismatch', f"{node['id']}.{field}")
                         continue
-                    actual_type, actual_resolved = resolve(variable['id'], node)
-                    if actual_type != expected_type or not _equal(expected_type, actual_resolved, expected_value) or not canonical_alias(variable, node, role.get('alias'), expected_type, expected_value):
+                    actual_type, actual_resolved = resolve(variable['id'], node, mode_override=active_mode_id)
+                    if actual_type != expected_type or not _equal(expected_type, actual_resolved, node_expected_value) or not canonical_alias(variable, node, node_expected_alias, expected_type, node_expected_value, mode_override=active_mode_id):
                         fail('intended-mode-value-or-alias-mismatch', f"{node['id']}.{field}")
                         continue
                     aliases, proof = getter_aliases(node, field, index)
@@ -629,6 +714,7 @@ def audit_draft_foundations(readback, candidate, *, production_packet=None):
             'code_syntax_variables': syntax_count,
             'screens_with_layout_grids': grid_screens_count,
             'grid_autolayout_containers': grid_containers_count,
+            'multi_mode_variables': sum(1 for v in variables.values() if isinstance(v.get('valuesByMode'), dict) and len(v['valuesByMode']) > 1),
         }
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         fail('invalid-draft-foundation-evidence', str(exc))

@@ -4,16 +4,19 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
+import sys as _sys
 from typing import Any
 from urllib.parse import unquote
 
+_TOOLS = Path(__file__).resolve().parents[1]
+if str(_TOOLS) not in _sys.path:
+    _sys.path.insert(0, str(_TOOLS))
+import secret_patterns
+
 _ENV_PATTERN = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}')
-_SECRET_QUERY = re.compile(
-    r'([?&](?:access_token|refresh_token|id_token|sync_token|local_sync_token|chat_token|token|api_key|apikey|key|secret|password|capability|bearer|auth)=)[^&#\s"\'<>]*',
-    re.IGNORECASE,
-)
-_HOME_PATH = re.compile(r'(?:/Users/[^/\s"\'<>]+|/home/[^/\s"\'<>]+|[A-Za-z]:\\Users\\[^\\/\s"\'<>]+)')
-_BEARER = re.compile(r'Bearer\s+[A-Za-z0-9._~+/=-]{6,}')
+_SECRET_QUERY = secret_patterns.SECRET_QUERY_RE
+_HOME_PATH = secret_patterns.HOME_PATH_RE
+_BEARER = secret_patterns.BEARER_RE
 MAX_SECRET_FILE_BYTES = 16384
 
 

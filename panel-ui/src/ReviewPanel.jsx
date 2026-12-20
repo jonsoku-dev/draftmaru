@@ -1,6 +1,7 @@
 import React, { useEffect, useReducer, useRef } from 'react';
 import { Download, Layers } from 'lucide-react';
 import { postDraftReceipt } from './reviewTransport.mjs';
+import { downloadJson } from './browserUtils.mjs';
 import { workspaceAllows, Action, Disclosure, Notice, PreviewStrip, Section } from './components.jsx';
 
 const initialState = {
@@ -241,20 +242,13 @@ export default function ReviewPanel({ model, locale, t, send, Shell }) {
     if (!state.result || current.busy) return;
     current.busy = true;
     try {
-      const anchor = document.createElement('a');
-      current.url = URL.createObjectURL(
-        new Blob([JSON.stringify(state.result, null, 2)], { type: 'application/json' }),
-      );
-      anchor.href = current.url;
-      anchor.download =
+      const filename =
         state.resultKind === 'failure'
           ? 'figma-direction-review-failure.json'
           : 'figma-direction-review-readback.json';
-      anchor.click();
+      downloadJson(filename, state.result);
     } finally {
       current.timer = setTimeout(() => {
-        if (current.url) URL.revokeObjectURL(current.url);
-        current.url = null;
         current.busy = false;
       }, 250);
     }

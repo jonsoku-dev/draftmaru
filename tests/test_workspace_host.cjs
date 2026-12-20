@@ -1007,8 +1007,72 @@ test('relay viewer exposes bounded canvas metadata and log entries without leaki
       id:'2:4', name:'Primary CTA', type:'INSTANCE', width:184, height:44, x:16, y:96,
       fill:'#8E3E28', stroke:null, opacity:90, layoutMode:'HORIZONTAL', childCount:1,
       fontFamily:'Inter', fontStyle:'SemiBold', fontSize:14, cornerRadius:8,
+      layoutWrap:null, itemSpacing:null, counterAxisSpacing:null,
+      layoutSizingHorizontal:null, layoutSizingVertical:null,
+      layoutGridCount:0, hasGridStyle:false, effectCount:0, hasEffectStyle:false,
+      hasTextStyle:false, hasFillStyle:false, hasStrokeStyle:false,
+      boundVariableCount:0, explicitModeCount:0, componentPropertyCount:0, variantProperties:null,
     },
   });
   assert.equal(state.relayLog.length, 3);
   assert.deepEqual(JSON.parse(JSON.stringify(state.relayStats)), {completed:1, reads:1, edits:0, errors:0});
+});
+
+test('relay stats classify readOnly overlay and navigate/profile logs under reads without changing keys', async () => {
+  const h = harness(false, {
+    relayViewer:true,
+    fileName:'Design file',
+    page:{id:'1:1', name:'Booking', type:'PAGE', children:[], selection:[]},
+  });
+  await h.send({type:'workspace-home-ready', locale:'ko', requestId:'req-readonly-stats'});
+  vm.runInContext(`workspaceRelayPushLog({phase:'done', category:'overlay', operation:'device-overlay', target:'Screen A', readOnly:true});
+    workspaceRelayPushLog({phase:'done', category:'navigate', operation:'device-overlay', target:'Screen B'});
+    workspaceRelayPushLog({phase:'done', category:'overlay', operation:'device-overlay', target:'Screen C'});
+    workspaceRelayViewerState();`, h.context);
+  const state = h.probe.messages.filter(m => m.type === 'workspace-relay-viewer-state').at(-1);
+  assert.deepEqual(Object.keys(state.relayStats).sort(), ['completed', 'edits', 'errors', 'reads']);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.relayStats)), {completed:3, reads:2, edits:1, errors:0});
+});
+
+test('relay canvas exposes passive senior metadata without leaking TEXT property values and counts refactor/tokens/review telemetry', async () => {
+  const focusNode = {
+    id:'8:1', name:'Feature Card', type:'INSTANCE', width:320, height:200, x:40, y:80,
+    fills:[{type:'SOLID', visible:true, color:{r:0.1, g:0.2, b:0.3}, boundVariables:{color:{type:'VARIABLE_ALIAS', id:'v:1'}}}],
+    strokes:[], opacity:1, layoutMode:'HORIZONTAL', layoutWrap:'WRAP', itemSpacing:12, counterAxisSpacing:16,
+    layoutSizingHorizontal:'FILL', layoutSizingVertical:'HUG',
+    layoutGrids:[{pattern:'COLUMNS', count:4}], gridStyleId:'S:grid',
+    effects:[{type:'DROP_SHADOW', radius:8}], effectStyleId:'S:fx',
+    textStyleId:'S:text', fillStyleId:'S:fill', strokeStyleId:'',
+    boundVariables:{paddingLeft:{type:'VARIABLE_ALIAS', id:'v:2'}},
+    explicitVariableModes:{'vc:1':'m:dark'},
+    componentProperties:{
+      variant:{type:'VARIANT', value:'Primary'},
+      label:{type:'TEXT', value:'DO_NOT_LEAK_TEXT_PROP'},
+    },
+    children:[{id:'8:2'}],
+    characters:'DO_NOT_LEAK_CHARACTERS',
+  };
+  const h = harness(false, {
+    relayViewer:true,
+    fileName:'Design file',
+    page:{id:'1:1', name:'Home', type:'PAGE', children:[focusNode], selection:[focusNode]},
+  });
+  await h.send({type:'workspace-home-ready', locale:'ko', requestId:'req-senior-canvas'});
+  vm.runInContext(`workspaceRelayPushLog({phase:'done', category:'review', operation:'review', target:'Home'});
+    workspaceRelayPushLog({phase:'done', category:'refactor', operation:'apply', target:'Home'});
+    workspaceRelayPushLog({phase:'done', category:'tokens', operation:'adoption', target:'Home'});
+    workspaceRelayViewerState();`, h.context);
+  const state = h.probe.messages.filter(m => m.type === 'workspace-relay-viewer-state').at(-1);
+  const rawJson = JSON.stringify(state);
+  assert.equal(rawJson.includes('DO_NOT_LEAK_TEXT_PROP'), false);
+  assert.equal(rawJson.includes('DO_NOT_LEAK_CHARACTERS'), false);
+  assert.equal(state.canvas.focus.layoutWrap, 'WRAP');
+  assert.equal(state.canvas.focus.layoutGridCount, 1);
+  assert.equal(state.canvas.focus.hasGridStyle, true);
+  assert.equal(state.canvas.focus.hasEffectStyle, true);
+  assert.equal(state.canvas.focus.hasTextStyle, true);
+  assert.equal(state.canvas.focus.boundVariableCount, 2);
+  assert.equal(state.canvas.focus.explicitModeCount, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.canvas.focus.variantProperties)), {variant:'Primary'});
+  assert.deepEqual(JSON.parse(JSON.stringify(state.relayStats)), {completed:3, reads:1, edits:2, errors:0});
 });

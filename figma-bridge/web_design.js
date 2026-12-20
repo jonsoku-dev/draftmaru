@@ -19,29 +19,18 @@ const WEB_SCENE_VERSION = 'draftmaru-web-scene-version';
 const WEB_DESKTOP_MIN_WIDTH = 1024;
 const WEB_TABLET_MIN_WIDTH = 640;
 const WEB_AVAILABLE_FONT_CACHE = new WeakMap();
-const webClone = value => JSON.parse(JSON.stringify(value));
+const webClone = nativeCloneJson;
 
 function webDefaultLayoutGrids(width) {
-  if (!Number.isFinite(width) || width <= 0) return [];
-  if (width >= WEB_DESKTOP_MIN_WIDTH) {
-    return [
-      { pattern: 'COLUMNS', alignment: 'STRETCH', count: 12, gutterSize: 24, offset: 64, visible: true },
-      { pattern: 'GRID', sectionSize: 8, visible: false },
-    ];
-  }
-  if (width >= WEB_TABLET_MIN_WIDTH) {
-    return [
-      { pattern: 'COLUMNS', alignment: 'STRETCH', count: 8, gutterSize: 20, offset: 32, visible: true },
-      { pattern: 'GRID', sectionSize: 8, visible: false },
-    ];
-  }
-  return [
-    { pattern: 'COLUMNS', alignment: 'STRETCH', count: 4, gutterSize: 16, offset: 16, visible: true },
-    { pattern: 'GRID', sectionSize: 8, visible: false },
-  ];
+  return nativeDefaultLayoutGrids(width, {
+    desktopMin: WEB_DESKTOP_MIN_WIDTH,
+    tabletMin: WEB_TABLET_MIN_WIDTH,
+    desktopOffset: 64,
+    includeVisibility: true,
+  });
 }
 
-function webResolveLayoutGrids(figma, root, screen, graph, styleCache) {
+async function webResolveLayoutGrids(figma, root, screen, graph, styleCache, createdAssets = null) {
   const explicit = Array.isArray(screen?.layout?.layoutGrids);
   if (!explicit && graph?.auto_layout_grids !== true) return;
   const grids = explicit ? webClone(screen.layout.layoutGrids) : webDefaultLayoutGrids(screen.layout.width);
@@ -49,41 +38,8 @@ function webResolveLayoutGrids(figma, root, screen, graph, styleCache) {
     if (explicit) root.layoutGrids = [];
     return;
   }
-  if (typeof figma.createGridStyle === 'function' && 'gridStyleId' in root) {
-    try {
-      const styleName = `Web/Grid/${screen.layout.width >= WEB_DESKTOP_MIN_WIDTH ? 'Desktop-12col' : screen.layout.width >= WEB_TABLET_MIN_WIDTH ? 'Tablet-8col' : 'Mobile-4col'}`;
-      const sig = JSON.stringify(grids);
-      const cacheKey = styleName + '\0' + sig;
-      let style = styleCache ? styleCache.get(cacheKey) : null;
-      if (!style) {
-        if (styleCache && !styleCache.get('__gridLoaded__')) {
-          const allStyles = typeof figma.getLocalGridStyles === 'function' ? figma.getLocalGridStyles() : [];
-          for (const s of allStyles || []) {
-            if (s && s.name) styleCache.set(s.name + '\0' + JSON.stringify(s.layoutGrids), s);
-          }
-          styleCache.set('__gridLoaded__', true);
-          style = styleCache.get(cacheKey) || null;
-        } else if (!styleCache && typeof figma.getLocalGridStyles === 'function') {
-          style = figma.getLocalGridStyles().find(s => s && s.name === styleName && JSON.stringify(s.layoutGrids) === sig) || null;
-        }
-        if (!style) {
-          style = figma.createGridStyle();
-          style.name = styleName;
-          style.layoutGrids = grids;
-        }
-        if (styleCache) styleCache.set(cacheKey, style);
-      }
-      if (typeof root.setGridStyleIdAsync === 'function') {
-        root.setGridStyleIdAsync(style.id).catch(() => { root.layoutGrids = grids; });
-      } else {
-        root.layoutGrids = grids;
-      }
-      return;
-    } catch (_) {
-      // Fallback cleanly to direct layoutGrids assignment.
-    }
-  }
-  root.layoutGrids = grids;
+  const styleName = `Web/Grid/${screen.layout.width >= WEB_DESKTOP_MIN_WIDTH ? 'Desktop-12col' : screen.layout.width >= WEB_TABLET_MIN_WIDTH ? 'Tablet-8col' : 'Mobile-4col'}`;
+  await nativeApplyLocalGridStyle(figma, root, grids, styleName, styleCache, createdAssets);
 }
 
 function webBoxesOverlap(a, b, tol = 1.5) {
@@ -162,8 +118,26 @@ function webApplyAutoLayoutHints(root, screen, framesMap) {
     node.paddingLeft = pad[3];
     if (mode === 'GRID') {
       if (Number.isInteger(hints.gridColumns) && hints.gridColumns >= 1) node.gridColumnCount = hints.gridColumns;
+      if (Number.isInteger(hints.gridRowCount) && hints.gridRowCount >= 1 && 'gridRowCount' in node) node.gridRowCount = hints.gridRowCount;
       node.gridColumnGap = Number.isFinite(hints.columnGap) ? hints.columnGap : (hints.gap || 0);
       node.gridRowGap = Number.isFinite(hints.rowGap) ? hints.rowGap : (hints.gap || 0);
+      for (const [hintKey, propKey] of [['gridColumnSizes', 'gridColumnSizes'], ['gridRowSizes', 'gridRowSizes']]) {
+        const tracks = hints[hintKey];
+        if (!Array.isArray(tracks) || !tracks.length || !(propKey in node)) continue;
+        try {
+          if (Array.isArray(node[propKey]) && node[propKey].length === tracks.length) {
+            for (let ti = 0; ti < tracks.length; ti++) {
+              const targetTrack = node[propKey][ti];
+              const spec = tracks[ti];
+              if (!targetTrack || !spec) continue;
+              targetTrack.type = spec.type;
+              if (spec.type !== 'HUG' && Number.isFinite(spec.value)) targetTrack.value = spec.value;
+            }
+          } else {
+            node[propKey] = tracks.map(spec => ({ type: spec.type, ...(spec.type !== 'HUG' && Number.isFinite(spec.value) ? { value: spec.value } : {}) }));
+          }
+        } catch (_) {}
+      }
     } else {
       node.itemSpacing = Number.isFinite(hints.gap) ? hints.gap : 0;
       if (hints.wrap && mode === 'HORIZONTAL') {
@@ -171,47 +145,289 @@ function webApplyAutoLayoutHints(root, screen, framesMap) {
         if (Number.isFinite(hints.counterGap)) node.counterAxisSpacing = hints.counterGap;
       }
     }
+    if (typeof hints.primaryAxisAlignItems === 'string' && 'primaryAxisAlignItems' in node) node.primaryAxisAlignItems = hints.primaryAxisAlignItems;
+    if (typeof hints.counterAxisAlignItems === 'string' && 'counterAxisAlignItems' in node) node.counterAxisAlignItems = hints.counterAxisAlignItems;
     if (Number.isFinite(hints.minWidth)) node.minWidth = hints.minWidth;
     if (Number.isFinite(hints.maxWidth)) node.maxWidth = hints.maxWidth;
+    if (Number.isFinite(hints.minHeight) && 'minHeight' in node) node.minHeight = hints.minHeight;
+    if (Number.isFinite(hints.maxHeight) && 'maxHeight' in node) node.maxHeight = hints.maxHeight;
+    if (typeof hints.layoutSizingHorizontal === 'string' && 'layoutSizingHorizontal' in node) node.layoutSizingHorizontal = hints.layoutSizingHorizontal;
+    if (typeof hints.layoutSizingVertical === 'string' && 'layoutSizingVertical' in node) node.layoutSizingVertical = hints.layoutSizingVertical;
     for (let i = 0; i < items.length; i++) items[i].node.layoutPositioning = 'AUTO';
   }
 }
 
-function webBindDesignTokens(figma, tokens) {
+function webColorBucketKey(color, alpha = 1) {
+  if (!color || typeof color !== 'object') return null;
+  const hex = typeof nativeRgbToHex === 'function'
+    ? nativeRgbToHex(color)
+    : '#' + ['r', 'g', 'b'].map(k => Math.max(0, Math.min(255, Math.round(Number(color[k]) * 255))).toString(16).padStart(2, '0').toUpperCase()).join('');
+  if (!hex) return null;
+  const a = Number.isFinite(alpha) ? Math.round(Math.max(0, Math.min(1, alpha)) * 1000) / 1000 : 1;
+  return `${hex}@${a}`;
+}
+
+async function webBindDesignTokens(figma, tokens, modes = null, createdAssets = null) {
   if (!tokens || typeof tokens !== 'object' || !Object.keys(tokens).length) return null;
   if (!figma.variables || typeof figma.variables.createVariableCollection !== 'function' || typeof figma.variables.createVariable !== 'function') return null;
-  const existingCollections = typeof figma.variables.getLocalVariableCollections === 'function'
-    ? figma.variables.getLocalVariableCollections()
-    : [];
-  const collection = existingCollections.find(c => c && c.name === 'Web Tokens') || figma.variables.createVariableCollection('Web Tokens');
-  const modeId = collection.defaultModeId || collection.modes?.[0]?.modeId;
-  if (collection.modes?.length === 1 && typeof collection.renameMode === 'function') {
-    try { collection.renameMode(modeId, 'Default'); } catch (_) {}
+  const existingCollections = typeof figma.variables.getLocalVariableCollectionsAsync === 'function'
+    ? await figma.variables.getLocalVariableCollectionsAsync()
+    : typeof figma.variables.getLocalVariableCollections === 'function' ? figma.variables.getLocalVariableCollections() : [];
+  let collection = (existingCollections || []).find(c => c && c.name === 'Web Tokens') || null;
+  const isNewCollection = !collection;
+  if (!collection) {
+    collection = figma.variables.createVariableCollection('Web Tokens');
+    if (Array.isArray(createdAssets)) createdAssets.push(collection);
   }
+  const desiredModes = Array.isArray(modes) && modes.length ? modes : ['Default'];
+  const modeSetup = nativeSetupCollectionModes(collection, desiredModes, { created: isNewCollection, renameSingle: true });
+  const modeEntries = Array.isArray(collection.modes) && collection.modes.length ? collection.modes : (modeSetup.modes || []);
+  const allVars = typeof figma.variables.getLocalVariablesAsync === 'function'
+    ? await figma.variables.getLocalVariablesAsync()
+    : typeof figma.variables.getLocalVariables === 'function' ? figma.variables.getLocalVariables() : [];
   const existingVars = new Map(
-    (typeof figma.variables.getLocalVariables === 'function' ? figma.variables.getLocalVariables() : [])
+    (allVars || [])
       .filter(v => v && v.variableCollectionId === collection.id)
       .map(v => [v.name, v]),
   );
   let count = 0;
+  const colorVars = new Map();
+  const floatVars = new Map();
+  const stringVars = new Map();
+  const FORBIDDEN_TOKEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   for (const [cssName, spec] of Object.entries(tokens)) {
+    if (!Object.prototype.hasOwnProperty.call(tokens, cssName) || FORBIDDEN_TOKEN_KEYS.has(cssName) || !spec || typeof spec !== 'object' || Array.isArray(spec)) {
+      throw Error('Invalid web design token entry: ' + String(cssName));
+    }
     const cleanName = cssName.replace(/^--/, '').replace(/-/g, '/');
-    const resolvedType = spec.type === 'color' ? 'COLOR' : 'FLOAT';
-    const variable = existingVars.get(cleanName) || figma.variables.createVariable(cleanName, collection, resolvedType);
+    if (cleanName.split('/').some(seg => FORBIDDEN_TOKEN_KEYS.has(seg))) {
+      throw Error('Unsafe web design token path: ' + cleanName);
+    }
+    const resolvedType = spec.type === 'color' ? 'COLOR' : (spec.type === 'string' || spec.type === 'fontFamily') ? 'STRING' : 'FLOAT';
+    let variable = existingVars.get(cleanName);
+    if (variable && variable.resolvedType !== resolvedType) {
+      throw Error(`Existing web token variable type mismatch for ${cleanName}: ${variable.resolvedType} !== ${resolvedType}`);
+    }
+    if (!variable) {
+      variable = figma.variables.createVariable(cleanName, collection, resolvedType);
+      if (!isNewCollection && Array.isArray(createdAssets)) createdAssets.push(variable);
+    }
+    const scopes = Array.isArray(spec.scopes) && spec.scopes.length
+      ? [...spec.scopes]
+      : nativeInferVariableScopes(cssName, resolvedType);
+    if (scopes.length && 'scopes' in variable) { try { variable.scopes = scopes; } catch (_) {} }
+    const vbm = spec.valuesByMode || spec.values_by_mode || null;
+    for (const modeEntry of modeEntries) {
+      const rawModeVal = vbm && Object.prototype.hasOwnProperty.call(vbm, modeEntry.name) ? vbm[modeEntry.name] : spec.value;
+      if (resolvedType === 'COLOR') {
+        const parsed = webColor(rawModeVal);
+        variable.setValueForMode(modeEntry.modeId, { ...parsed.color, a: parsed.opacity });
+      } else if (resolvedType === 'STRING') {
+        if (typeof rawModeVal !== 'string' || !rawModeVal.trim()) {
+          throw Error(`Invalid STRING web token value for ${cleanName}:${modeEntry.name}`);
+        }
+        variable.setValueForMode(modeEntry.modeId, rawModeVal);
+      } else {
+        if (typeof rawModeVal !== 'number' || !Number.isFinite(rawModeVal)) {
+          throw Error(`Invalid FLOAT web token value for ${cleanName}:${modeEntry.name}`);
+        }
+        variable.setValueForMode(modeEntry.modeId, rawModeVal);
+      }
+    }
     if (resolvedType === 'COLOR') {
       const parsed = webColor(spec.value);
-      variable.setValueForMode(modeId, { ...parsed.color, a: parsed.opacity });
-      variable.scopes = /text|ink|fg|font/i.test(cssName) ? ['TEXT_FILL'] : /border|stroke|line/i.test(cssName) ? ['STROKE_COLOR'] : ['ALL_FILLS', 'STROKE_COLOR'];
-    } else {
-      variable.setValueForMode(modeId, spec.value);
-      variable.scopes = /radius|round/i.test(cssName) ? ['CORNER_RADIUS'] : /gap|space|pad|margin/i.test(cssName) ? ['GAP'] : /font.*size/i.test(cssName) ? ['FONT_SIZE'] : ['WIDTH_HEIGHT', 'GAP'];
+      const rgbaKey = webColorBucketKey(parsed.color, parsed.opacity);
+      if (rgbaKey) {
+        for (const s of scopes) {
+          const bk = `${rgbaKey}\0${s}`;
+          if (!colorVars.has(bk)) colorVars.set(bk, variable);
+        }
+      }
+    } else if (resolvedType === 'STRING') {
+      if (typeof spec.value === 'string' && spec.value) {
+        for (const s of scopes) {
+          const bk = `${spec.value}\0${s}`;
+          if (!stringVars.has(bk)) stringVars.set(bk, variable);
+        }
+      }
+    } else if (Number.isFinite(spec.value)) {
+      for (const s of scopes) {
+        const bk = `${spec.value}\0${s}`;
+        if (!floatVars.has(bk)) floatVars.set(bk, variable);
+      }
     }
-    if (typeof variable.setVariableCodeSyntax === 'function') {
-      variable.setVariableCodeSyntax('WEB', `var(${cssName})`);
-    }
+    nativeApplyWebCodeSyntax(variable, `var(${cssName})`);
     count += 1;
   }
-  return { collectionId: collection.id, count };
+  return {
+    collectionId: collection.id,
+    collection,
+    modeFallback: modeSetup.modeFallback || null,
+    count,
+    colorVars,
+    floatVars,
+    stringVars,
+  };
+}
+
+async function webBindScreenVariables(figma, rootFrame, bindings, explicitMode = null, boundTextStyles = null) {
+  if (!bindings || !rootFrame) return;
+  if (explicitMode && bindings.collection && typeof rootFrame.setExplicitVariableModeForCollection === 'function') {
+    const matchedMode = (bindings.collection.modes || []).find(m => m && (m.name === explicitMode || m.modeId === explicitMode));
+    if (matchedMode) {
+      try { rootFrame.setExplicitVariableModeForCollection(bindings.collection, matchedMode.modeId); } catch (_) {}
+    }
+  }
+  const colorVars = bindings.colorVars;
+  const floatVars = bindings.floatVars;
+  const stringVars = bindings.stringVars;
+  const hasPaintBinder = typeof figma?.variables?.setBoundVariableForPaint === 'function';
+  if ((!colorVars || !colorVars.size || !hasPaintBinder) && (!floatVars || !floatVars.size) && (!stringVars || !stringVars.size)) return;
+  const lookupColor = (rgbaKey, preferredScopes) => {
+    if (!rgbaKey || !colorVars || !colorVars.size) return null;
+    for (const s of [...preferredScopes, 'ALL_FILLS']) {
+      const hit = colorVars.get(`${rgbaKey}\0${s}`);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const lookupFloat = (val, scope) => floatVars ? floatVars.get(`${val}\0${scope}`) || null : null;
+  const lookupString = (val, scope) => stringVars ? stringVars.get(`${val}\0${scope}`) || null : null;
+  const nodes = [rootFrame, ...(typeof rootFrame.findAll === 'function' ? rootFrame.findAll(() => true) : [])];
+  for (const node of nodes) {
+    try {
+      if (colorVars && colorVars.size && hasPaintBinder) {
+        for (const field of ['fills', 'strokes']) {
+          const paints = node[field];
+          if (!Array.isArray(paints) || !paints.length) continue;
+          const scopes = field === 'strokes'
+            ? ['STROKE_COLOR']
+            : (node.type === 'TEXT' ? ['TEXT_FILL'] : ['FRAME_FILL', 'SHAPE_FILL']);
+          let changed = false;
+          const next = paints.map(paint => {
+            if (!paint || paint.type !== 'SOLID' || paint.visible === false || paint.boundVariables?.color || !paint.color) return paint;
+            const rgbaKey = webColorBucketKey(paint.color, paint.opacity ?? 1);
+            const variable = lookupColor(rgbaKey, scopes);
+            if (!variable) return paint;
+            changed = true;
+            return nativeBindSolidPaint(figma, paint, variable);
+          });
+          if (changed) node[field] = next;
+        }
+      }
+      if (floatVars && floatVars.size && typeof node.setBoundVariable === 'function') {
+        for (const [field, scope] of [
+          ['itemSpacing', 'GAP'],
+          ['counterAxisSpacing', 'GAP'],
+          ['paddingTop', 'GAP'],
+          ['paddingRight', 'GAP'],
+          ['paddingBottom', 'GAP'],
+          ['paddingLeft', 'GAP'],
+          ['gridRowGap', 'GAP'],
+          ['gridColumnGap', 'GAP'],
+          ['cornerRadius', 'CORNER_RADIUS'],
+          ['topLeftRadius', 'CORNER_RADIUS'],
+          ['topRightRadius', 'CORNER_RADIUS'],
+          ['bottomLeftRadius', 'CORNER_RADIUS'],
+          ['bottomRightRadius', 'CORNER_RADIUS'],
+          ['strokeWeight', 'STROKE_FLOAT'],
+          ['minWidth', 'WIDTH_HEIGHT'],
+          ['maxWidth', 'WIDTH_HEIGHT'],
+          ['minHeight', 'WIDTH_HEIGHT'],
+          ['maxHeight', 'WIDTH_HEIGHT'],
+        ]) {
+          if (field.endsWith('Radius') && field !== 'cornerRadius' && node.boundVariables?.cornerRadius) continue;
+          const val = node[field];
+          if (typeof val === 'number' && val > 0 && !node.boundVariables?.[field]) {
+            const variable = lookupFloat(val, scope);
+            if (variable) node.setBoundVariable(field, variable);
+          }
+        }
+      }
+      if (node.type === 'TEXT' && typeof node.characters === 'string' && node.characters.length > 0
+          && typeof node.setRangeBoundVariable === 'function') {
+        const len = node.characters.length;
+        const styleBindings = node.textStyleId && boundTextStyles instanceof Map ? boundTextStyles.get(node.textStyleId) : null;
+        if (floatVars && floatVars.size && typeof node.fontSize === 'number' && node.fontSize > 0
+            && !styleBindings?.fontSize && !node.boundVariables?.fontSize
+            && !(typeof node.getRangeBoundVariable === 'function' && node.getRangeBoundVariable(0, len, 'fontSize'))) {
+          const fsVar = lookupFloat(node.fontSize, 'FONT_SIZE');
+          if (fsVar) {
+            await nativeLoadTextNodeFonts(figma, node);
+            node.setRangeBoundVariable(0, len, 'fontSize', fsVar);
+          }
+        }
+        if (stringVars && stringVars.size && node.fontName && typeof node.fontName === 'object'
+            && !styleBindings?.fontFamily && !node.boundVariables?.fontFamily
+            && !(typeof node.getRangeBoundVariable === 'function' && node.getRangeBoundVariable(0, len, 'fontFamily'))) {
+          const ffVar = lookupString(node.fontName.family, 'FONT_FAMILY');
+          if (ffVar) {
+            const extraFonts = [];
+            if (typeof ffVar.resolveForConsumer === 'function') {
+              try {
+                const resolved = ffVar.resolveForConsumer(node)?.value;
+                if (typeof resolved === 'string' && resolved && resolved !== node.fontName.family) {
+                  extraFonts.push({ family: resolved, style: node.fontName.style || 'Regular' });
+                }
+              } catch (_) {}
+            }
+            try { await nativeLoadTextNodeFonts(figma, node, extraFonts); } catch (_) {}
+            node.setRangeBoundVariable(0, len, 'fontFamily', ffVar);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+}
+
+async function webApplyTextStyles(figma, rootFrame, textStyleCache, createdAssets = null, tokenBindings = null) {
+  const boundStyleMap = new Map();
+  if (!rootFrame || typeof figma.createTextStyle !== 'function') return boundStyleMap;
+  const textNodes = [
+    ...(rootFrame.type === 'TEXT' ? [rootFrame] : []),
+    ...(typeof rootFrame.findAll === 'function' ? rootFrame.findAll(n => n && n.type === 'TEXT') : []),
+  ];
+  const floatVars = tokenBindings?.floatVars || null;
+  const stringVars = tokenBindings?.stringVars || null;
+  for (const tNode of textNodes) {
+    try {
+      if (!tNode || typeof tNode.fontName !== 'object' || tNode.fontName === null || typeof tNode.fontName.family !== 'string') continue;
+      if (typeof tNode.fontSize !== 'number' || !Number.isFinite(tNode.fontSize) || tNode.fontSize <= 0) continue;
+      if (typeof tNode.setTextStyleIdAsync !== 'function' && !('textStyleId' in tNode)) continue;
+      const lh = tNode.lineHeight && typeof tNode.lineHeight === 'object' && tNode.lineHeight.unit === 'PIXELS' ? tNode.lineHeight : null;
+      const ls = tNode.letterSpacing && typeof tNode.letterSpacing === 'object' && tNode.letterSpacing.unit === 'PIXELS' ? tNode.letterSpacing : null;
+      const sizePart = Math.round(tNode.fontSize * 100) / 100;
+      const lhPart = lh ? `/lh${Math.round(lh.value * 100) / 100}` : '';
+      const lsPart = ls ? `/ls${Math.round(ls.value * 100) / 100}` : '';
+      const styleName = `Web/Typography/${tNode.fontName.family}/${tNode.fontName.style}/${sizePart}${lhPart}${lsPart}`;
+      const fontSizeVar = floatVars ? (floatVars.get(`${tNode.fontSize}\0FONT_SIZE`) || null) : null;
+      const fontFamilyVar = stringVars ? (stringVars.get(`${tNode.fontName.family}\0FONT_FAMILY`) || null) : null;
+      const res = await nativeApplyLocalTextStyle(figma, {
+        name: styleName,
+        namePrefix: 'Web/Typography/',
+        fontName: tNode.fontName,
+        fontSize: tNode.fontSize,
+        ...(lh ? { lineHeight: lh } : {}),
+        ...(ls ? { letterSpacing: ls } : {}),
+        ...(fontSizeVar ? { fontSizeVar } : {}),
+        ...(fontFamilyVar ? { fontFamilyVar } : {}),
+      }, textStyleCache, createdAssets);
+      if (res?.style) {
+        if (typeof res.style.setBoundVariable === 'function') {
+          if (fontSizeVar && !res.style.boundVariables?.fontSize) { try { res.style.setBoundVariable('fontSize', fontSizeVar); } catch (_) {} }
+          if (fontFamilyVar && !res.style.boundVariables?.fontFamily) { try { res.style.setBoundVariable('fontFamily', fontFamilyVar); } catch (_) {} }
+        }
+        const styleHasFs = Boolean(res.style.boundVariables?.fontSize || (fontSizeVar && typeof res.style.setBoundVariable === 'function'));
+        const styleHasFf = Boolean(res.style.boundVariables?.fontFamily || (fontFamilyVar && typeof res.style.setBoundVariable === 'function'));
+        if (styleHasFs || styleHasFf) {
+          boundStyleMap.set(res.style.id, { fontSize: styleHasFs, fontFamily: styleHasFf });
+        }
+        if (typeof tNode.setTextStyleIdAsync === 'function') await tNode.setTextStyleIdAsync(res.style.id);
+        else tNode.textStyleId = res.style.id;
+      }
+    } catch (_) {}
+  }
+  return boundStyleMap;
 }
 
 function webOrganizeComponentSection(figma, page, graph, created) {
@@ -333,8 +549,8 @@ function webValidate(plan) {
         || Object.entries(paint.borderSideColors).some(([side, value]) => (value === null) !== (paint.borderSides[side] === 0)
           || (value !== null && !/^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(value))))) throw Error('Invalid directional border colors');
       if (paint.effects !== undefined && (!Array.isArray(paint.effects) || paint.effects.length > 8 || paint.effects.some(effect =>
-        !effect || !['DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR'].includes(effect.type)
-        || (effect.type === 'LAYER_BLUR' ? Object.keys(effect).sort().join(',') !== 'radius,type' || !Number.isFinite(effect.radius) || effect.radius < 0 || effect.radius > 100
+        !effect || !['DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR', 'BACKGROUND_BLUR'].includes(effect.type)
+        || ((effect.type === 'LAYER_BLUR' || effect.type === 'BACKGROUND_BLUR') ? Object.keys(effect).sort().join(',') !== 'radius,type' || !Number.isFinite(effect.radius) || effect.radius < 0 || effect.radius > 100
           : Object.keys(effect).sort().join(',') !== 'blur,color,spread,type,x,y'
             || !['x', 'y', 'blur', 'spread'].every(key => Number.isFinite(effect[key]) && Math.abs(effect[key]) <= 1000)
             || effect.blur < 0 || !/^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(effect.color))))) throw Error('Invalid native effects');
@@ -931,8 +1147,8 @@ function webBorderEdges(figma, frame, element, created) {
 }
 
 function webNativeEffects(effects) {
-  return effects.map(effect => effect.type === 'LAYER_BLUR'
-    ? { type: 'LAYER_BLUR', blurType: 'NORMAL', radius: effect.radius, visible: true }
+  return effects.map(effect => (effect.type === 'LAYER_BLUR' || effect.type === 'BACKGROUND_BLUR')
+    ? { type: effect.type, blurType: 'NORMAL', radius: effect.radius, visible: true }
     : { type: effect.type, offset: { x: effect.x, y: effect.y }, radius: effect.blur, spread: effect.spread,
       color: { ...webColor(effect.color).color, a: webColor(effect.color).opacity }, blendMode: 'NORMAL', visible: true });
 }
@@ -2101,7 +2317,7 @@ function webFitLineWrapper(row, element, node, frames, screen) {
 
 function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, images, videos, imageMains,
                          controls = webPrepareControls(figma, [screen], new Map(), fonts, created),
-                         gridStyleCache = null) {
+                         _gridStyleCache = null) {
   const fallbackReport = [];
   const layoutDrifts = [];
   const layoutAdjustments = [];
@@ -2187,7 +2403,6 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
     }
     else parent.appendChild(node);
   }
-  webResolveLayoutGrids(figma, root, screen, graph, gridStyleCache);
   webApplyAutoLayoutHints(root, screen, frames);
   const sceneHash = webSceneHash(root);
   root.setPluginData(WEB_SCENE_HASH, sceneHash);
@@ -2455,6 +2670,7 @@ async function webApply(figma, plan) {
   const created = new Set();
   const baselines = new Map();
   const imageMains = new Map();
+  const createdAssets = [];
   let synchronousFailure = true;
   let totalPreviewBytes = 0;
   let interactionReadback = null;
@@ -2484,10 +2700,27 @@ async function webApply(figma, plan) {
         throw Error('Web screen changed before component preparation: ' + screen.id);
       }
     }
-    webBindDesignTokens(figma, plan.web_design.web_tokens);
+    const webTokenBindings = await webBindDesignTokens(
+      figma,
+      plan.web_design.web_tokens,
+      plan.web_design.web_token_modes,
+      createdAssets,
+    );
     const controls = webPrepareControls(figma, plan.web_design.screens, owned, fonts, created);
-    webOrganizeComponentSection(figma, page, plan.web_design, created);
     const gridStyleCache = new Map();
+    const effectStyleCache = new Map();
+    const textStyleCache = new Map();
+    for (const control of controls.values()) {
+      if (control?.node) {
+        const ctrlElementEffects = Array.isArray(control.node.effects) && control.node.effects.length ? control.node.effects : null;
+        if (ctrlElementEffects && !control.node.effectStyleId) {
+          await nativeApplyLocalEffectStyle(figma, control.node, ctrlElementEffects, `Web/Effect/${ctrlElementEffects[0]?.type || 'EFFECT'}/${ctrlElementEffects.length}layer`, effectStyleCache, createdAssets);
+        }
+        const boundControlTextStyles = await webApplyTextStyles(figma, control.node, textStyleCache, createdAssets, webTokenBindings);
+        await webBindScreenVariables(figma, control.node, webTokenBindings, null, boundControlTextStyles);
+      }
+    }
+    webOrganizeComponentSection(figma, page, plan.web_design, created);
     for (const screen of plan.web_design.screens) {
       const existing = owned.get(screen.id);
       if (existing) {
@@ -2507,7 +2740,34 @@ async function webApply(figma, plan) {
       const x = rightEdge > 0 ? rightEdge + 160 : 0;
       rightEdge = x + screen.layout.width;
       stage = "creating " + screen.id;
-      receipts.push(webCreateScreen(figma, screen, plan.web_design, created, baselines, fonts, x, images, videos, imageMains, controls, gridStyleCache));
+      const receiptItem = webCreateScreen(figma, screen, plan.web_design, created, baselines, fonts, x, images, videos, imageMains, controls, gridStyleCache);
+      const createdFrame = page.children.find(node => node.id === receiptItem.frame_id);
+      if (createdFrame) {
+        await webResolveLayoutGrids(figma, createdFrame, screen, plan.web_design, gridStyleCache, createdAssets);
+        const effectTargets = screen.elements.filter(el => Array.isArray(el?.paint?.effects) && el.paint.effects.length);
+        if (effectTargets.length) {
+          const elementsById = new Map();
+          const allNodes = typeof createdFrame.findAll === 'function' ? createdFrame.findAll(() => true) : [];
+          for (const n of [createdFrame, ...allNodes]) {
+            const eid = n && typeof n.getPluginData === 'function' ? n.getPluginData(WEB_ELEMENT_ID) : '';
+            if (eid && !elementsById.has(eid)) elementsById.set(eid, n);
+          }
+          for (const element of effectTargets) {
+            const target = elementsById.get(element.id);
+            if (target) {
+              const effects = webNativeEffects(element.paint.effects);
+              const effectType = effects[0]?.type || element.paint.effects[0]?.type || 'EFFECT';
+              await nativeApplyLocalEffectStyle(figma, target, effects, `Web/Effect/${effectType}/${effects.length}layer`, effectStyleCache, createdAssets);
+            }
+          }
+        }
+        const boundScreenTextStyles = await webApplyTextStyles(figma, createdFrame, textStyleCache, createdAssets, webTokenBindings);
+        await webBindScreenVariables(figma, createdFrame, webTokenBindings, screen.layout?.explicit_mode || null, boundScreenTextStyles);
+        const finalHash = webSceneHash(createdFrame);
+        createdFrame.setPluginData(WEB_SCENE_HASH, finalHash);
+        baselines.set(createdFrame, finalHash);
+      }
+      receipts.push(receiptItem);
     }
     synchronousFailure = false;
     const receipt = {schema:'draftmaru-web-design-receipt-v1',graph_id:plan.web_design.graph_id,
@@ -2562,6 +2822,9 @@ async function webApply(figma, plan) {
   } catch (error) {
     if (webInteraction(plan.web_design)) error = Error(stage + ": " + String(error.message || error));
     error.webDesignRollbackConflicts = webRollback(created, baselines, synchronousFailure);
+    for (const asset of createdAssets.reverse()) {
+      try { asset?.remove?.(); } catch (_) {}
+    }
     error.rollback_conflicts = error.webDesignRollbackConflicts.map(id => ({ node_id: id, reason: 'Changed after creation; preserved during rollback' }));
     throw error;
   }

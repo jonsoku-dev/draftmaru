@@ -146,7 +146,7 @@ function host(draft = packet(), corrupt = null) {
     }};
   const context = vm.createContext({figma, DRAFT: draft, __html__: '', console});
   vm.runInContext(compiled.prelude, context);
-  for (const file of ['semantic_tokens.js', 'native_annotations.js', 'native_semantic_read.js', 'foundation_palette.js', 'design_note_board.js', 'direction_review.js'])
+  for (const file of ['native_style_token_helpers.js', 'semantic_tokens.js', 'native_annotations.js', 'native_semantic_read.js', 'foundation_palette.js', 'design_note_board.js', 'direction_review.js'])
     vm.runInContext(fs.readFileSync(path.join(root, 'figma-bridge', file), 'utf8'), context, {filename: file});
   return {context, figma, nodes, counts, initialPage};
 }

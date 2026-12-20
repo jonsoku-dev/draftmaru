@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const fixture = require('./fixtures/rd02/native-group-coordinates.json');
-const source = fs.readFileSync(path.join(__dirname, '../figma-bridge/direction_review.js'), 'utf8');
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+const source = combinedBridgeSource(['direction_review.js']);
 const transparent = node => ['GROUP', 'BOOLEAN_OPERATION'].includes(node.type);
 
 function host() {

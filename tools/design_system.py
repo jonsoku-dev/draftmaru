@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Compile a bounded local design system into CSS and inspectable previews."""
 import argparse
-import copy
 from decimal import Decimal, ROUND_HALF_UP
 import html
 import itertools
@@ -15,6 +14,9 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
+import color_values
+import graph_document
+import native_schema
 import schema_ids
 from report_appearance import graphic, report_css
 from figma_bridge import (
@@ -28,7 +30,7 @@ from figma_bridge import (
 
 NAME = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]*$")
 ALIAS = re.compile(r"^\{([a-zA-Z0-9_.-]+)\}$")
-COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
+COLOR = color_values.HEX_COLOR_RE
 DIMENSION = re.compile(r"^(?:0|[0-9]+(?:\.[0-9]+)?)(?:px|rem)$")
 FONT = re.compile(r"^[a-zA-Z][a-zA-Z0-9 -]*$")
 PROPERTIES = {"background", "color", "border-color", "padding", "padding-inline", "padding-block", "gap", "row-gap", "column-gap", "counter-gap", "min-width", "max-width", "min-height", "max-height", "border-radius", "font-family", "font-size"}
@@ -44,16 +46,17 @@ DOM_SOURCE_BOOL_KEYS = {"required", "disabled", "checked", "readonly"}
 _DOM_SOURCE_ALL_KEYS = frozenset(DOM_SOURCE_STRING_KEYS) | frozenset(DOM_SOURCE_BOOL_KEYS)
 _HTTP_URL_RE = re.compile(r"https?://", re.IGNORECASE)
 _PROP_ID_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
-_HEX_FALLBACK_RE = re.compile(r"#[0-9a-fA-F]{6}")
+_HEX_FALLBACK_RE = color_values.HEX_COLOR_OPAQUE_RE
 _OWNER_KEY_RE = re.compile(r"[A-Za-z][A-Za-z0-9._:-]{0,119}")
 _ALLOWED_TOKEN_TYPES = frozenset({"color", "dimension", "number", "fontFamily"})
-_TOKEN_LEAF_KEYS = frozenset({"$type", "$value", "$description"})
+_TOKEN_LEAF_KEYS = frozenset({"$type", "$value", "$description", "$valuesByMode"})
 _COLOR_DICT_KEYS = frozenset({"colorSpace", "components", "alpha", "hex"})
 _DIM_DICT_KEYS = frozenset({"value", "unit"})
-_ALLOWED_COMPONENT_KEYS = frozenset({"usage", "properties", "family", "layout", "swap_targets", "slots", "variant_axes", "grid_columns", "min_width", "max_width", "cartesian_variants", "wrap", "exposed_instances"})
+_ALLOWED_COMPONENT_KEYS = frozenset({"usage", "properties", "family", "layout", "swap_targets", "slots", "variant_axes", "grid_columns", "min_width", "max_width", "min_height", "max_height", "cartesian_variants", "wrap", "exposed_instances", "effects"})
 _ALLOWED_COMPONENT_KEYS_WITH_VARIANTS = _ALLOWED_COMPONENT_KEYS | {"variants"}
 _SCREEN_REQUIRED_KEYS = frozenset({"id", "title", "trace", "elements"})
-_SCREEN_ALLOWED_KEYS = _SCREEN_REQUIRED_KEYS | {"annotation", "layout_grids"}
+_SCREEN_ALLOWED_KEYS = _SCREEN_REQUIRED_KEYS | {"annotation", "layout_grids", "effects", "explicit_mode"}
+_EFFECT_TYPES = frozenset({"DROP_SHADOW", "INNER_SHADOW", "LAYER_BLUR", "BACKGROUND_BLUR"})
 _ELEMENT_BASE_METADATA = frozenset({"id", "target_screen", "annotation", "action_id", "dom_source"})
 _NON_COMPONENT_ELEMENT_REQUIRED = frozenset({"kind", "text"})
 _NON_COMPONENT_ELEMENT_ALLOWED = _NON_COMPONENT_ELEMENT_REQUIRED | _ELEMENT_BASE_METADATA
@@ -63,15 +66,7 @@ _ALLOWED_FAMILY_KEYS = frozenset({"id", "version", "component", "layout", "axes"
 _ALLOWED_PROP_KEYS = frozenset({"id", "name", "type", "target", "targetKey", "default_value", "allowedFamilyIds", "preferred_values"})
 
 
-def _clone_json(value):
-    t = type(value)
-    if t is str or t is int or t is float or t is bool or value is None:
-        return value
-    if t is dict or isinstance(value, dict):
-        return {k: _clone_json(v) for k, v in value.items()}
-    if t is list or isinstance(value, list):
-        return [_clone_json(item) for item in value]
-    return copy.deepcopy(value)
+_clone_json = graph_document.clone_json
 
 
 def _validate_dom_source(dom_source, context):
@@ -106,7 +101,7 @@ def _compile_component_families(raw_families, components, screens):
             raise ValueError(f"unsupported component family: {fid!r}")
         if fid in seen_ids:
             raise ValueError(f"duplicate component family: {fid}")
-        if entry.get("version") != 1:
+        if type(entry.get("version")) is not int or entry["version"] != 1:
             raise ValueError(f"component family version must be 1: {fid}")
         spec = CANONICAL_COMPONENT_FAMILIES[fid]
         comp_name = entry.get("component", fid)
@@ -315,9 +310,47 @@ def _compile_component_families(raw_families, components, screens):
     return normalized_families, overall_status, preview
 
 
+def _normalize_token_value(kind, value, path):
+    if isinstance(value, dict) and kind == "color":
+        if not value.keys() <= _COLOR_DICT_KEYS or value.get("colorSpace") != "srgb" or not isinstance(value.get("components"), list) or len(value["components"]) != 3:
+            raise ValueError(f"unsupported color value: {path}")
+        if "hex" in value and (not isinstance(value["hex"], str) or _HEX_FALLBACK_RE.fullmatch(value["hex"]) is None):
+            raise ValueError(f"invalid color fallback: {path}")
+        channels = value["components"] + [value.get("alpha", 1)]
+        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0 <= x <= 1 for x in channels):
+            raise ValueError(f"invalid color components: {path}")
+        # The bridge stores 8-bit hex; round each channel to the nearest byte.
+        encoded = [int((Decimal(str(x)) * 255).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) for x in channels]
+        value = "#" + "".join(f"{x:02x}" for x in (encoded if encoded[3] != 255 else encoded[:3]))
+    elif isinstance(value, dict) and kind == "dimension":
+        number = value.get("value")
+        if value.keys() != _DIM_DICT_KEYS or value.get("unit") not in ("px", "rem") or not isinstance(number, (int, float)) or isinstance(number, bool) or not math.isfinite(number) or number < 0:
+            raise ValueError(f"invalid dimension value: {path}")
+        value = format(Decimal(str(number)), "f") + value["unit"]
+    valid = ((kind == "color" and isinstance(value, str) and COLOR.fullmatch(value)) or
+             (kind == "dimension" and isinstance(value, str) and DIMENSION.fullmatch(value)) or
+             (kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)) or
+             (kind == "fontFamily" and isinstance(value, str) and FONT.fullmatch(value)))
+    if not valid:
+        raise ValueError(f"invalid {kind} value: {path}")
+    return value
+
+
+def _validate_effects(effects, context):
+    native_schema.validate_effects(effects, context, allow_hex_color=False, require_shadow_fields=False)
+
+
 def compile_design(data):
-    if not isinstance(data, dict) or data.get("version") != 1:
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
         raise ValueError("design version must be 1")
+    token_modes = None
+    if "token_modes" in data and data["token_modes"] is not None:
+        modes = data["token_modes"]
+        if (not isinstance(modes, list) or not (1 <= len(modes) <= 16)
+                or any(not isinstance(m, str) or not m.strip() or m != m.strip() or any(ord(ch) < 32 or ord(ch) == 127 for ch in m) for m in modes)
+                or len(set(modes)) != len(modes)):
+            raise ValueError("invalid token_modes")
+        token_modes = list(modes)
     raw = {}
 
     def collect(group, prefix=(), inherited=None):
@@ -338,7 +371,13 @@ def compile_design(data):
                 kind = item.get("$type", group_type)
                 if not item.keys() <= _TOKEN_LEAF_KEYS or kind not in _ALLOWED_TOKEN_TYPES or ("$description" in item and not isinstance(item["$description"], str)):
                     raise ValueError(f"invalid token: {'.'.join(path)}")
-                raw[".".join(path)] = {"$type": kind, "$value": item["$value"]}
+                entry = {"$type": kind, "$value": item["$value"]}
+                if "$valuesByMode" in item:
+                    vbm = item["$valuesByMode"]
+                    if not isinstance(vbm, dict) or not vbm or any(not isinstance(mk, str) or not mk.strip() for mk in vbm):
+                        raise ValueError(f"invalid token $valuesByMode: {'.'.join(path)}")
+                    entry["$valuesByMode"] = vbm
+                raw[".".join(path)] = entry
             else:
                 collect(item, path, group_type)
     collect(data.get("tokens"))
@@ -371,30 +410,27 @@ def compile_design(data):
                 raise ValueError(f"alias type mismatch: {path} -> {alias}")
             value = target["value"]
         kind = token["$type"]
-        if isinstance(value, dict) and kind == "color":
-            if not value.keys() <= _COLOR_DICT_KEYS or value.get("colorSpace") != "srgb" or not isinstance(value.get("components"), list) or len(value["components"]) != 3:
-                raise ValueError(f"unsupported color value: {path}")
-            if "hex" in value and (not isinstance(value["hex"], str) or _HEX_FALLBACK_RE.fullmatch(value["hex"]) is None):
-                raise ValueError(f"invalid color fallback: {path}")
-            channels = value["components"] + [value.get("alpha", 1)]
-            if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0 <= x <= 1 for x in channels):
-                raise ValueError(f"invalid color components: {path}")
-            # The bridge stores 8-bit hex; round each channel to the nearest byte.
-            encoded = [int((Decimal(str(x)) * 255).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) for x in channels]
-            value = "#" + "".join(f"{x:02x}" for x in (encoded if encoded[3] != 255 else encoded[:3]))
-        elif isinstance(value, dict) and kind == "dimension":
-            number = value.get("value")
-            if value.keys() != _DIM_DICT_KEYS or value.get("unit") not in ("px", "rem") or not isinstance(number, (int, float)) or isinstance(number, bool) or not math.isfinite(number) or number < 0:
-                raise ValueError(f"invalid dimension value: {path}")
-            value = format(Decimal(str(number)), "f") + value["unit"]
-        valid = ((kind == "color" and isinstance(value, str) and COLOR.fullmatch(value)) or
-                 (kind == "dimension" and isinstance(value, str) and DIMENSION.fullmatch(value)) or
-                 (kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)) or
-                 (kind == "fontFamily" and isinstance(value, str) and FONT.fullmatch(value)))
-        if not valid:
-            raise ValueError(f"invalid {kind} value: {path}")
+        value = _normalize_token_value(kind, value, path)
+        values_by_mode = None
+        if "$valuesByMode" in token:
+            values_by_mode = {}
+            for mode_name, mode_raw in token["$valuesByMode"].items():
+                if token_modes is not None and mode_name not in token_modes:
+                    raise ValueError(f"unknown token mode in {path}: {mode_name}")
+                match_mode = ALIAS.fullmatch(mode_raw) if isinstance(mode_raw, str) else None
+                if match_mode:
+                    target_path = match_mode.group(1)
+                    target = resolve(target_path)
+                    if target["type"] != kind:
+                        raise ValueError(f"alias type mismatch: {path}[{mode_name}] -> {target_path}")
+                    values_by_mode[mode_name] = {"alias": target_path}
+                else:
+                    values_by_mode[mode_name] = _normalize_token_value(kind, mode_raw, f"{path}[{mode_name}]")
         visiting.remove(path)
-        resolved[path] = {"type": kind, "value": value, "css_name": "--" + path.replace(".", "-"), "alias": alias}
+        entry = {"type": kind, "value": value, "css_name": "--" + path.replace(".", "-"), "alias": alias}
+        if values_by_mode is not None:
+            entry["values_by_mode"] = values_by_mode
+        resolved[path] = entry
         return resolved[path]
     for path in sorted(raw):
         resolve(path)
@@ -415,11 +451,15 @@ def compile_design(data):
             raise ValueError(f"invalid component grid_columns: {name}")
         if "wrap" in component and not isinstance(component["wrap"], bool):
             raise ValueError(f"invalid component wrap: {name}")
-        for bound_key in ("min_width", "max_width"):
+        for bound_key in ("min_width", "max_width", "min_height", "max_height"):
             if bound_key in component and (isinstance(component[bound_key], bool) or not isinstance(component[bound_key], (int, float)) or not math.isfinite(component[bound_key]) or component[bound_key] < 0):
                 raise ValueError(f"invalid component {bound_key}: {name}")
         if "min_width" in component and "max_width" in component and component["min_width"] > component["max_width"]:
             raise ValueError(f"invalid component min_width/max_width: {name}")
+        if "min_height" in component and "max_height" in component and component["min_height"] > component["max_height"]:
+            raise ValueError(f"invalid component min_height/max_height: {name}")
+        if "effects" in component:
+            _validate_effects(component["effects"], name)
         if "cartesian_variants" in component:
             spec = component.pop("cartesian_variants")
             if not isinstance(spec, dict) or not isinstance(spec.get("axes"), dict) or not spec["axes"]:
@@ -494,6 +534,14 @@ def compile_design(data):
             if normalize_layout_grids is None:
                 from design_directions import normalize_layout_grids
             screen["layout_grids"] = normalize_layout_grids(screen["layout_grids"])
+        if "effects" in screen:
+            _validate_effects(screen["effects"], screen["id"])
+        if "explicit_mode" in screen:
+            explicit_mode = screen["explicit_mode"]
+            if not isinstance(explicit_mode, str) or not explicit_mode.strip() or explicit_mode != explicit_mode.strip() or any(ord(ch) < 32 or ord(ch) == 127 for ch in explicit_mode):
+                raise ValueError(f"invalid explicit_mode: {screen['id']}")
+            if token_modes is not None and explicit_mode not in token_modes:
+                raise ValueError(f"unknown explicit_mode in {screen['id']}: {explicit_mode}")
         for element in screen["elements"]:
             if not isinstance(element, dict) or element.get("kind") not in ("heading", "text", "component") or not isinstance(element.get("text"), str):
                 raise ValueError(f"invalid element in {screen['id']}")
@@ -520,6 +568,8 @@ def compile_design(data):
         families_out = _compile_component_families(data["componentFamilies"], components, screens)
     validate_component_properties(components, screens)
     result = {"version": 1, "tokens": resolved, "components": components, "screens": screens}
+    if token_modes is not None:
+        result["token_modes"] = token_modes
     if families_out is not None:
         norm_families, status, family_preview = families_out
         result["componentFamilies"] = norm_families
@@ -552,16 +602,94 @@ def attach_declared_axes(components, axes):
     return components
 
 
+def _effects_css_declarations(effects):
+    shadows = []
+    filters = []
+    backdrop_filters = []
+    for item in effects or ():
+        if item.get("visible", True) is False:
+            continue
+        etype = item.get("type")
+        if etype in ("DROP_SHADOW", "INNER_SHADOW"):
+            off = item.get("offset") or {}
+            x = float(off.get("x", 0))
+            y = float(off.get("y", 2))
+            radius = float(item.get("radius", 0))
+            spread = float(item.get("spread", 0))
+            c = item.get("color") or {}
+            r = max(0, min(255, round(float(c.get("r", 0)) * 255)))
+            g = max(0, min(255, round(float(c.get("g", 0)) * 255)))
+            b = max(0, min(255, round(float(c.get("b", 0)) * 255)))
+            a = max(0.0, min(1.0, float(c.get("a", 0.2))))
+            inset = "inset " if etype == "INNER_SHADOW" else ""
+            shadows.append(f"{inset}{x:g}px {y:g}px {radius:g}px {spread:g}px rgba({r}, {g}, {b}, {a:g})")
+        elif etype == "LAYER_BLUR":
+            filters.append(f"blur({float(item.get('radius', 0)):g}px)")
+        elif etype == "BACKGROUND_BLUR":
+            backdrop_filters.append(f"blur({float(item.get('radius', 0)):g}px)")
+    decls = []
+    if shadows:
+        decls.append(f"box-shadow: {', '.join(shadows)}")
+    if filters:
+        decls.append(f"filter: {' '.join(filters)}")
+    if backdrop_filters:
+        decls.append(f"backdrop-filter: {' '.join(backdrop_filters)}")
+    return decls
+
+
+def _resolve_token_value(design, token_path, explicit_mode=None):
+    tokens = design["tokens"]
+    if not explicit_mode:
+        return tokens[token_path]["value"]
+    curr = token_path
+    for _ in range(32):
+        tok = tokens[curr]
+        vbm = tok.get("values_by_mode")
+        if isinstance(vbm, dict) and explicit_mode in vbm:
+            val = vbm[explicit_mode]
+            if isinstance(val, dict) and "alias" in val:
+                curr = val["alias"]
+                continue
+            return val
+        if tok.get("alias"):
+            curr = tok["alias"]
+            continue
+        return tok["value"]
+    return tokens[token_path]["value"]
+
+
 def components_css(design):
     component_css = []
     for name, component in design["components"].items():
+        extra_decls = []
+        if component.get("layout") == "GRID" or "grid_columns" in component:
+            extra_decls.append("display: grid")
+            if "grid_columns" in component:
+                extra_decls.append(f"grid-template-columns: repeat({int(component['grid_columns'])}, minmax(0, 1fr))")
+        if component.get("wrap") is True:
+            if not extra_decls:
+                extra_decls.append("display: flex")
+            extra_decls.append("flex-wrap: wrap")
+        if "min_width" in component:
+            extra_decls.append(f"min-width: {float(component['min_width']):g}px")
+        if "max_width" in component:
+            extra_decls.append(f"max-width: {float(component['max_width']):g}px")
+        if "min_height" in component:
+            extra_decls.append(f"min-height: {float(component['min_height']):g}px")
+        if "max_height" in component:
+            extra_decls.append(f"max-height: {float(component['max_height']):g}px")
+        if component.get("effects"):
+            extra_decls.extend(_effects_css_declarations(component["effects"]))
         for variant, styles in component["variants"].items():
             ordered = sorted(styles)
             padding_fields = {"padding", "padding-inline", "padding-block"}
             if "padding" in styles and any(prop in styles for prop in padding_fields - {"padding"}):
                 padding_order = iter(prop for prop in styles if prop in padding_fields)
                 ordered = [next(padding_order) if prop in padding_fields else prop for prop in ordered]
-            declarations = "; ".join(f"{prop}: var({design['tokens'][styles[prop]]['css_name']})" for prop in ordered)
+            decl_list = [f"{prop}: var({design['tokens'][styles[prop]]['css_name']})" for prop in ordered]
+            if extra_decls:
+                decl_list.extend(extra_decls)
+            declarations = "; ".join(decl_list)
             component_css.append(f".{name}--{variant} {{ {declarations}; }}")
     return "\n".join(component_css) + "\n"
 
@@ -636,6 +764,25 @@ def _preview_html(node, root=False):
 def render(design, styled):
     esc = html.escape
     css = [":root {"] + [f"  {v['css_name']}: " + (f"var({design['tokens'][v['alias']]['css_name']})" if v['alias'] else str(v['value'])) + ";" for v in design["tokens"].values()] + ["}"]
+    mode_names = list(design.get("token_modes") or [])
+    discovered_modes = {
+        m
+        for v in design["tokens"].values()
+        for m in (v.get("values_by_mode") or {})
+        if m not in mode_names
+    }
+    for mode_name in [*mode_names, *sorted(discovered_modes)]:
+        mode_lines = []
+        for v in design["tokens"].values():
+            vbm = v.get("values_by_mode")
+            if not isinstance(vbm, dict) or mode_name not in vbm:
+                continue
+            mval = vbm[mode_name]
+            rhs = f"var({design['tokens'][mval['alias']]['css_name']})" if isinstance(mval, dict) and "alias" in mval else str(mval)
+            mode_lines.append(f"  {v['css_name']}: {rhs};")
+        if mode_lines:
+            safe_mode = str(mode_name).replace("\\", "\\\\").replace('"', '\\"')
+            css.extend([f'[data-mode="{safe_mode}"] {{', *mode_lines, "}"])
     pages = []
     for screen in design["screens"]:
         elements = []
@@ -664,7 +811,8 @@ def render(design, styled):
                     elements.append(f'<a href="#{target}" class="component {cls}">{content}</a>')
                 else:
                     elements.append(f'<div class="component {cls}">{content}</div>')
-        pages.append(f'<section id="{esc(screen["id"], quote=True)}" aria-label="{esc(screen["title"], quote=True)}"><small>{esc(screen["id"])}</small>{"".join(elements)}</section>')
+        mode_attr = f' data-mode="{esc(screen["explicit_mode"], quote=True)}"' if screen.get("explicit_mode") else ""
+        pages.append(f'<section id="{esc(screen["id"], quote=True)}" aria-label="{esc(screen["title"], quote=True)}"{mode_attr}><small>{esc(screen["id"])}</small>{"".join(elements)}</section>')
     base = report_css("previewBase")
     preview_css = report_css("previewProperties")
     has_property_previews = any(design["components"][item["component"]].get("properties")
@@ -678,6 +826,7 @@ def render_svg(design, screen, styled):
     defaults = graphic("componentPreview")
     esc = html.escape
     max_svg_bottom = 2390 if "componentFamilies" in design else 630
+    explicit_mode = screen.get("explicit_mode")
     body_parts = []
     y = 32
     budget = [0]
@@ -685,14 +834,14 @@ def render_svg(design, screen, styled):
         if item["kind"] == "component" and design["components"][item["component"]].get("properties"):
             tree = component_preview(design, item["component"], item["variant"], item["text"],
                                      item.get("property_values"), budget)
-            component_markup, y = _render_component_svg(design, tree, y, styled, max_svg_bottom=max_svg_bottom)
+            component_markup, y = _render_component_svg(design, tree, y, styled, max_svg_bottom=max_svg_bottom, explicit_mode=explicit_mode)
             body_parts.extend(component_markup)
             continue
         styles = {}
         if styled and item["kind"] == "component":
             styles = design["components"][item["component"]]["variants"][item["variant"]]
         def get(prop, fallback):
-            return design["tokens"][styles[prop]]["value"] if prop in styles else fallback
+            return _resolve_token_value(design, styles[prop], explicit_mode) if prop in styles else fallback
         def dimension(prop, fallback):
             return dimension_px(get(prop, fallback))
         padding = dimension("padding", "16px") if item["kind"] == "component" else 0
@@ -729,14 +878,14 @@ def render_svg(design, screen, styled):
     return "".join(parts) + "</svg>\n"
 
 
-def _render_component_svg(design, root, y, styled, *, max_svg_bottom=630):
+def _render_component_svg(design, root, y, styled, *, max_svg_bottom=630, explicit_mode=None):
     defaults = graphic("componentPreview")
     esc = html.escape
     parts = []
 
     def style_value(node, prop, fallback):
         token = node["styles"].get(prop) if styled else None
-        return design["tokens"][token]["value"] if token else fallback
+        return _resolve_token_value(design, token, explicit_mode) if token else fallback
 
     def dimensions(node):
         styles = node["styles"] if styled else {}

@@ -6,8 +6,7 @@ import { Circle, FileText, Layers3, Radio } from 'lucide-react';
 import './styles/relay.css';
 import { panelDesignMetrics } from './panelContracts.mjs';
 import PetRoom from './PetRoom.jsx';
-
-const text = (value) => typeof value === 'string' && value.trim() ? value : '';
+import { nonempty as text } from './browserUtils.mjs';
 const diagReasons = new Set(['missing-control-config', 'server-unreachable', 'stale-runtime', 'file-key-unavailable',
   'control-auth-rejected', 'control-request-rejected', 'context-mismatch']);
 const attentionResults = new Set(['partial', 'error', 'uncertain']);

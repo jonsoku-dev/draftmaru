@@ -199,7 +199,9 @@ def touched_roots(pairing, report, events):
              'gridColumnGap': {'gridColumnGap', 'gridAutoTracks'}, 'counterAxisSpacing': {'counterAxisSpacing'},
              'gridStyleId': {'gridStyleId', 'layoutGrids'}, 'layoutGrids': {'layoutGrids', 'gridStyleId'},
              'effectStyleId': {'effectStyleId', 'effects'}, 'textStyleId': {'textStyleId'},
-             'width': {'width', 'size'}, 'height': {'height', 'size'}}
+             'width': {'width', 'size'}, 'height': {'height', 'size'},
+             'minWidth': {'minWidth', 'size'}, 'maxWidth': {'maxWidth', 'size'},
+             'minHeight': {'minHeight', 'size'}, 'maxHeight': {'maxHeight', 'size'}}
     covered = set()
     for component in report['affected_components']:
         for field in component['fields']:

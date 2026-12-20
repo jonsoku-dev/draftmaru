@@ -49,18 +49,29 @@ class FigmaAlignmentTests(unittest.TestCase):
         self.assertEqual(result['results'][0]['target_id'], '1:3')
 
     def test_legacy_discovery_fixture_uses_absolute_bounding_boxes(self):
-        path = ROOT / '.draftmaru/booking-remediation/native/final-full.json'
-        if not path.exists():
-            self.skipTest('known local discovery fixture is unavailable')
-        receipt = figma_alignment.load_receipt(path)
-        result = figma_alignment.compare(receipt, 'QN4Ght8gjyfLTFd7IFjur3', '71:16342',
-                                         '231:21703', ['231:21705', '231:21707'],
-                                         'x', 'start', 'start', 0)
-        self.assertEqual([row['delta'] for row in result['results']], [0, 0])
-        self.assertEqual([row['status'] for row in result['results']], ['aligned_axis_aligned_bounds'] * 2)
-        self.assertIsNone(result['results'][0]['rotated'])
-        self.assertEqual(len(result['receipt_sha256']), 64)
-        self.assertNotIn('receipt_path', result)
+        import tempfile
+        legacy_receipt = {
+            'schema': 'draftmaru-graph-native-discovery-v1',
+            'fileKey': 'example-legacy-file',
+            'pageId': '71:16342',
+            'nodes': [
+                {'id': '231:21703', 'name': 'Anchor', 'type': 'FRAME', 'absoluteBoundingBox': {'x': 24, 'y': 40, 'width': 120, 'height': 48}},
+                {'id': '231:21705', 'name': 'First', 'type': 'FRAME', 'absoluteBoundingBox': {'x': 24, 'y': 104, 'width': 120, 'height': 48}},
+                {'id': '231:21707', 'name': 'Second', 'type': 'FRAME', 'absoluteBoundingBox': {'x': 24, 'y': 168, 'width': 120, 'height': 48}},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'legacy-discovery.json'
+            path.write_text(json.dumps(legacy_receipt), encoding='utf-8')
+            receipt = figma_alignment.load_receipt(path)
+            result = figma_alignment.compare(receipt, 'example-legacy-file', '71:16342',
+                                             '231:21703', ['231:21705', '231:21707'],
+                                             'x', 'start', 'start', 0)
+            self.assertEqual([row['delta'] for row in result['results']], [0, 0])
+            self.assertEqual([row['status'] for row in result['results']], ['aligned_axis_aligned_bounds'] * 2)
+            self.assertIsNone(result['results'][0]['rotated'])
+            self.assertEqual(len(result['receipt_sha256']), 64)
+            self.assertNotIn('receipt_path', result)
 
     def test_synthetic_receipt_without_rotation_uses_axis_aligned_bounds(self):
         import tempfile

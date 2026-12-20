@@ -32,7 +32,8 @@ description: Turn briefs into verified Figma Design screens, token-synced specs,
 | 공개 기능 라우팅 · 맞춤 SDK | `python3 -B tools/figma_feature.py route FEATURE` | [기능별 실행 경로](references/figma-feature-routes.md), [SDK 프로젝트](../../docs/figma-sdk-project.md) |
 | 작업공간 제어 · 선택 읽기 · 이력 | `figma_control.py context` / `select-node` / `selection-info` | [기능 대조표](../../specs/codex-relay/parity-inventory.json), [설치·작업 목록 가이드](../../docs/guide.md) |
 | UI · 리디자인 · 캠페인 착수 | `python3 -B tools/skill_dependencies.py --check` + `tools/route_design.py` | [동봉 의존성 계약](references/skill-dependencies.md), [자동 라우팅](references/design-routing.md), [방향·검토](references/direction-selection.md) |
-| 시각 제작 · 비평 · 품질 게이트 | `tools/prepare_design_review.py` + `tools/check_project.py` | [디자인 검토](references/design-review.md), [Unslop](references/unslop.md), [시각 품질 요구사항](references/visual-quality.md) |
+| 시각 제작 · 비평 · 품질 게이트 · 리팩토링 | `tools/prepare_design_review.py` + `tools/check_project.py` + `tools/design_quality.py --expert --aesthetic` + `tools/figma_refactor.py` | [디자인 검토](references/design-review.md), [Unslop](references/unslop.md), [시각 품질 요구사항](references/visual-quality.md) |
+| 실환경 데스크톱 인수 (`live-acceptance`) | `tools/figma_live_accept.py check-env` / `run` / `verify-evidence` | [설치·작업 목록 가이드](../../docs/guide.md#시니어-아키텍처--anti-slop-미학--기존-파일-리팩토링--실환경-검증-v22) |
 | 브라우저 · 오리진 등록 · 정렬 검사 | 허용 오리진 등록 도구 | [허용 호스트·오리진 등록](references/browser-access.md), [정렬 검사 사용법](../../docs/guide.md#alignment-audit) |
 | 모바일게임 캠페인 | `tools/campaign_forms.py` | [형태별 정의](../../library/campaign-forms.json), [캠페인 레퍼런스](references/campaign-library.md) |
 | Figma 전달 · 스펙 · 토큰 동기화 · 변경 감시 | `tools/design_bundle.py` / `specifications.py` / `figma_follow.py` | [필수 네이티브 전달 검사](references/local-design-audit.md#필수-네이티브-전달-검사-0130), [Figma 워크플로](references/figma-workflow.md), [토큰 동기화](references/token-sync.md), [변경 동기화](../../specs/live-change-sync/spec.md), [등록된 요구사항](../../specs/README.md) |
@@ -63,6 +64,10 @@ python3 -B tools/figma_control.py setup-status
 python3 -B skills/draftmaru/scripts/graph.py validate GRAPH --strict-local
 python3 -B skills/draftmaru/scripts/ssot.py snapshot --brief BRIEF --graph GRAPH --bindings BINDINGS --scope local-only --out ./run/manifest-001.json
 python3 -B skills/draftmaru/scripts/trace_report.py GRAPH --check ./run/check.json --out ./run/trace.html
+
+# 예시 4: 기존 Figma 파일 자동 리팩토링 및 실환경 데스크톱 인수
+python3 -B tools/figma_refactor.py plan --discovery DISCOVERY_JSON --out ./run/refactor-plan.json
+python3 -B tools/figma_live_accept.py run --workspace "$WORKSPACE" --with-fast-read --out ./run/live-accept.json
 ```
 
 ## 전달 및 종료 체크리스트
@@ -71,4 +76,4 @@ python3 -B skills/draftmaru/scripts/trace_report.py GRAPH --check ./run/check.js
 - [ ] Figma 포함 작업은 `native-handoff.json`, `screen-spec.json`, `screen-spec.md` 상태를 포함하며, 미통과 시 `pending_native_handoff` 또는 `blocked`로 명시한다.
 - [ ] 선언된 커버리지, 파일 최신성(`ssot check`), 실제 브라우저/Figma 런타임 검증 결과를 섞지 않는다.
 - [ ] 완료된 요청 범위, 가정, 남은 차단 요인, 실행 가능한 첫 다음 행동을 적고, 권한 없는 푸시·배포·범위 확대를 수행하지 않는다.
-- [ ] Design 산출물에는 화면 `layout_grids`(`GridStyle`), `VERTICAL`/`HORIZONTAL`/`GRID` Auto Layout(수동 좌표 오차 방지를 위한 `origin` 솔버 포함), 2계층 Scoped Variables(`Primitive -> Semantic`, 1..4 다중 모드 + Starter 1-mode 폴백 + `WEB` `codeSyntax`), 로컬 `TextStyle`/`EffectStyle` 재사용, `exposed_instances`를 포함한 다축 `ComponentSet`·`SectionNode` 라이브러리 정리를 기본값으로 포함하고 `design_quality.py --expert --aesthetic`로 검증한다. 기존 파일 정리에는 `tools/figma_refactor.py`(`auto-refactor`), 실제 데스크톱 인수 검증에는 `tools/figma_live_accept.py`(`live-acceptance`)를 사용한다.
+- [ ] Design 산출물에는 화면 `layout_grids`(`GridStyle`), `VERTICAL`/`HORIZONTAL`/`GRID` Auto Layout(수동 좌표 오차 방지를 위한 `origin` 솔버 포함), 2계층 Scoped Variables(`Primitive -> Semantic`, `1..16` 다중 모드 + Starter 1-mode 폴백 + `WEB` `codeSyntax`), 로컬 `TextStyle`/`EffectStyle`/`GridStyle` 캐시 재사용(`text_style_promotions`/`effect_style_promotions`/`grid_style_promotions`), `component_properties`(`TEXT`/`BOOLEAN`/`INSTANCE_SWAP`) 및 `exposed_instances`를 포함한 다축 `ComponentSet`·`SectionNode` 라이브러리 정리를 기본값으로 포함하고 `design_quality.py --expert --aesthetic`로 검증한다. 기존 파일 정리에는 `tools/figma_refactor.py`(`auto-refactor`), 실제 데스크톱 인수 검증에는 `tools/figma_live_accept.py`(`live-acceptance`)를 사용한다.

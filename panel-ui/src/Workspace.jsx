@@ -218,12 +218,12 @@ function DiffKindIcon({ kind }) {
   return <Icon size={panelDesignMetrics.iconSmall} strokeWidth={panelDesignMetrics.iconStrokeDense} aria-hidden="true" />;
 }
 
-function revisionBindingText(binding, currentRevision, tr) {
+function revisionBindingText(binding, _currentRevision, tr) {
   if (binding === 'current') return tr('journalRevisionCurrent');
   if (binding === 'pinned-historical') return tr('journalRevisionPast');
   if (binding === 'retired') return tr('journalRevisionRetired');
   if (binding === 'orphan') return tr('journalRevisionOrphan');
-  return currentRevision ? tr('journalRevisionUnknown') : tr('journalRevisionUnknown');
+  return tr('journalRevisionUnknown');
 }
 
 function relationBindingText(rel, tr) {

@@ -15,7 +15,7 @@ const EDIT_POLICY = {
 /* Data-only native mutation. The canonical graph is never read or changed here. */
 const nativeEditReceiptSchema = 'draftmaru-native-edit-receipt-v1';
 const nativeEditFields = new Set(EDIT_POLICY.fields);
-const nativeEditClone = value => JSON.parse(JSON.stringify(value));
+const nativeEditClone = value => typeof nativeCloneJson === 'function' ? nativeCloneJson(value) : JSON.parse(JSON.stringify(value));
 // Desktop stores FLOAT operands in binary32. An epsilon can merge adjacent values.
 function nativeEditFloatEqual(a, b) {
   if (typeof a !== 'number' || typeof b !== 'number') return false;
@@ -84,8 +84,8 @@ function nativeEditRaw(job) {
   return {value:nativeEditValue(node,field),bindings:Object.fromEntries(keys.map(key=>[key,nativeEditClone(node.boundVariables?.[key]||null)]))};
 }
 function nativeEditValid(value,field) {
-  if(field==='fontFamily')return typeof value==='string'&&value.trim()===value&&value.length>0&&value.length<=200&&!/[,;:{}\\"'<>/\u0000-\u001f]/.test(value);
-  if(field==='backgroundColor'||field==='color')return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(key=>['r','g','b','a'].includes(key))&&['r','g','b'].every(key=>typeof value[key]==='number'&&Number.isFinite(value[key])&&value[key]>=0&&value[key]<=1)&&(value.a??1)===1;
+  if(field==='fontFamily')return typeof value==='string'&&value.trim()===value&&value.length>0&&value.length<=200&&!/[,;:{}\\"'<>/\u0000-\u001f\u0085]/.test(value);
+  if(field==='backgroundColor'||field==='color')return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(key=>['r','g','b','a'].includes(key))&&['r','g','b'].every(key=>typeof value[key]==='number'&&Number.isFinite(value[key])&&value[key]>=0&&value[key]<=1)&&(value.a===undefined||value.a===1);
   return typeof value==='number'&&Number.isFinite(value)&&value>=0&&(field!=='fontSize'||value>0);
 }
 function nativeEditValidatePlan(plan) {
@@ -107,7 +107,7 @@ function nativeEditValidatePlan(plan) {
   const seen=new Set(),fontNodes=new Set();
   for(const edit of edits){
     const key=edit.node_id+'|'+edit.field,text=['fontSize','fontFamily','color'].includes(edit.field);
-    if(!edit.node_id||!nativeEditFields.has(edit.field)||seen.has(key)||text!==Boolean(edit.main_id)||!nativeEditValid(edit.before,edit.field)||!nativeEditValid(edit.after,edit.field))throw Error('Unsupported, duplicate or invalid native edit');
+    if(!edit.node_id||!nativeEditFields.has(edit.field)||seen.has(key)||text!==('main_id'in edit)||(text&&!edit.main_id)||!nativeEditValid(edit.before,edit.field)||!nativeEditValid(edit.after,edit.field))throw Error('Unsupported, duplicate or invalid native edit');
     seen.add(key);if(edit.field.startsWith('font')){if(fontNodes.has(edit.node_id))throw Error('Only one font edit per text node per transaction');fontNodes.add(edit.node_id);}
   }
 }
@@ -164,8 +164,27 @@ async function nativeEditDiscovery(figma,plan) {
   }
   const result=requireFullNativeRead(await readNativeSemantics(figma,page));
   const objects=new Map([page,...page.findAll(()=>true)].map(node=>[node.id,node]));
-  for(const row of result.nodes){const node=objects.get(row.id);if(typeof node.strokeWeight==='number')row.strokeWeight=node.strokeWeight;
-    if(node.type==='TEXT'&&node.characters.length){const families=[...new Set(node.getRangeAllFontNames(0,node.characters.length).map(font=>font.family))];if(families.length===1)row.nativeFontFamily=families[0];const bound=node.getRangeBoundVariable(0,node.characters.length,'fontFamily');if(typeof bound==='symbol')throw Error('Mixed native family binding');row.boundVariables={...row.boundVariables,fontFamily:bound||undefined};}}
+  const cloneVal=v=>typeof nativeCloneJson==='function'?nativeCloneJson(v):JSON.parse(JSON.stringify(v));
+  for(const row of result.nodes){
+    const node=objects.get(row.id);if(!node)continue;
+    for(const field of ['strokeWeight','layoutGrids','gridStyleId','effectStyleId','layoutWrap','counterAxisSpacing','gridRowGap','gridColumnGap','gridRowCount','gridColumnCount','layoutSizingHorizontal','layoutSizingVertical','minWidth','maxWidth','minHeight','maxHeight']){
+      if(field in node&&typeof node[field]!=='symbol'&&row[field]===undefined){
+        try{row[field]=cloneVal(node[field]);}catch(_){}
+      }
+    }
+    if(node.type==='TEXT'&&node.characters.length){const families=[...new Set(node.getRangeAllFontNames(0,node.characters.length).map(font=>font.family))];if(families.length===1)row.nativeFontFamily=families[0];const bound=node.getRangeBoundVariable(0,node.characters.length,'fontFamily');if(typeof bound==='symbol')throw Error('Mixed native family binding');row.boundVariables={...row.boundVariables,fontFamily:bound||undefined};}
+  }
+  if(typeof figma.variables?.getVariableByIdAsync==='function'){
+    for(const variable of result.variables||[]){
+      if(!variable||!variable.id)continue;
+      try{
+        const nativeVar=await figma.variables.getVariableByIdAsync(variable.id);if(!nativeVar)continue;
+        if(Array.isArray(nativeVar.scopes)&&!Array.isArray(variable.scopes))variable.scopes=cloneVal(nativeVar.scopes);
+        if(nativeVar.codeSyntax&&typeof nativeVar.codeSyntax==='object'&&!variable.codeSyntax)variable.codeSyntax=cloneVal(nativeVar.codeSyntax);
+        if(typeof nativeVar.hiddenFromPublishing==='boolean'&&variable.hiddenFromPublishing===undefined)variable.hiddenFromPublishing=nativeVar.hiddenFromPublishing;
+      }catch(_){}
+    }
+  }
   const collections=[];
   for(const collection of result.collections){const native=await figma.variables.getVariableCollectionByIdAsync(collection.id);collections.push({...collection,owner:JSON.parse(native.getPluginData('bloomSemanticTokens')||'null')});}
   nativeEditScope(figma,plan);
@@ -245,9 +264,11 @@ async function nativeEditStage(figma,plan) {
         }
         if(typeof node.fontName!=='object')throw Error('Uniform source font required');
         const available=(await figma.listAvailableFontsAsync()).map(font=>font.fontName);
-        const fonts=[node.fontName,...node.getRangeAllFontNames(0,node.characters.length)];
-        if(edit.field==='fontFamily'){job.afterFont={family:edit.after,style:node.fontName.style};fonts.push(job.afterFont);}
-        for(const font of fonts){if(!available.some(item=>item.family===font.family&&item.style===font.style))throw Error('Required existing native font unavailable: '+font.family+' '+font.style);await figma.loadFontAsync(font);}
+        const rawFonts=[node.fontName,...node.getRangeAllFontNames(0,node.characters.length)];
+        if(edit.field==='fontFamily'){job.afterFont={family:edit.after,style:node.fontName.style};rawFonts.push(job.afterFont);}
+        for(const font of rawFonts){if(!available.some(item=>item.family===font.family&&item.style===font.style))throw Error('Required existing native font unavailable: '+font.family+' '+font.style);}
+        if(typeof nativeLoadTextNodeFonts==='function'){await nativeLoadTextNodeFonts(figma,node,job.afterFont?[job.afterFont]:[]);}
+        else{for(const font of rawFonts)await figma.loadFontAsync(font);}
       }
       jobs.push(job);
     }
@@ -334,8 +355,12 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
     }
     if (operation !== 'apply') throw Error('Unsupported web design operation');
     const result = await webApply(figma, plan);
+    const expertReadback = plan.include_expert_readback && typeof readNativeExpertReadback === 'function'
+      ? await readNativeExpertReadback(figma, figma.currentPage)
+      : null;
     return {
       ...result.readback,
+      ...(expertReadback ? { expert_readback: expertReadback } : {}),
       web_design: result.receipt,
       native_edit: {
         plan_sha256: NATIVE_EDIT_SHA256,
@@ -360,7 +385,13 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
     }
     throw Error('Unsupported graph review operation');
   }
-  if(operation==='read'){const readback=await nativeEditDiscovery(figma,plan);return {...readback,native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:false,operation:'read'}};}
+  if(operation==='read'){
+    const readback=await nativeEditDiscovery(figma,plan);
+    const expertReadback = plan.include_expert_readback && typeof readNativeExpertReadback === 'function'
+      ? await readNativeExpertReadback(figma, figma.currentPage)
+      : null;
+    return {...readback,...(expertReadback ? {expert_readback: expertReadback} : {}),native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:false,operation:'read'}};
+  }
   if(operation!=='apply')throw Error('Unsupported native edit operation');
   if(plan.specifications){
     let result;
@@ -376,7 +407,10 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
     for(const job of jobs){nativeEditScope(figma,plan);job.checkBindingScope?.();if(job.node)nativeEditOwner(job.node,plan,job.edit.main_id);if(!nativeEditJobEqual(job,nativeEditRaw(job),job.before))throw Error('Native edit target drifted before mutation');written.push(job);try{nativeEditWrite(job);}finally{job.written=nativeEditRaw(job);}const actual=job.variable?job.variable.valuesByMode[job.edit.mode_id]:nativeEditValue(job.node,job.edit.field);if(!nativeEditJobEqual(job,actual,job.edit.after))throw Error('Native setter getter differs from requested value');}
     const readback=await nativeEditDiscovery(figma,plan);
     for(const job of written)if(!nativeEditJobEqual(job,nativeEditRaw(job),job.written))throw Error('Native target changed during actual discovery');
-    return {...readback,native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:true,operation:'apply',operations:jobs.map(job=>({...job.edit,before_observed:job.observedBefore,after_observed:job.variable?nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]):nativeEditValue(job.node,job.edit.field)}))}};
+    const expertReadback = plan.include_expert_readback && typeof readNativeExpertReadback === 'function'
+      ? await readNativeExpertReadback(figma, figma.currentPage)
+      : null;
+    return {...readback,...(expertReadback ? {expert_readback: expertReadback} : {}),native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:true,operation:'apply',operations:jobs.map(job=>({...job.edit,before_observed:job.observedBefore,after_observed:job.variable?nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]):nativeEditValue(job.node,job.edit.field)}))}};
   }catch(error){
     const conflicts=[];
     for(const job of written.reverse())try{if(job.node)nativeEditOwner(job.node,plan,job.edit.main_id);if(figma.fileKey!==plan.file_key||!nativeEditJobEqual(job,nativeEditRaw(job),job.written)){conflicts.push(nativeEditConflict(job,'Changed externally; not overwritten'));continue;}await nativeEditRestore(job,figma,plan);if(!nativeEditJobEqual(job,nativeEditRaw(job),job.before))throw Error('Restored getters differ');}catch(rollback){conflicts.push(nativeEditConflict(job,String(rollback.message||rollback)));}

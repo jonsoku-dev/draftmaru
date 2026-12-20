@@ -12,12 +12,13 @@ import stat
 from urllib.parse import parse_qs, urlsplit
 import xml.etree.ElementTree as ET
 
+import local_endpoint
 from runtime_limits import LIMITS
 from web_design import image_signature, valid_png, validate_svg
 
-NODE_ID = re.compile(r'I?\d+:\d+(?:;\d+:\d+)*\Z')
+NODE_ID = local_endpoint.NODE_ID_RE
 KEY = re.compile(r'[A-Za-z0-9_-]{1,128}\Z')
-SHA256 = re.compile(r'[a-f0-9]{64}\Z')
+SHA256 = local_endpoint.SHA256_RE
 FORMAT_SUFFIXES = {'svg': {'.svg'}, 'png': {'.png'}, 'jpeg': {'.jpg', '.jpeg'}}
 COMPONENT_KINDS = ('component', 'component_set')
 PLACE_LIMITS = LIMITS['assetExchange']['place']

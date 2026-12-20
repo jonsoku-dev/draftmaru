@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const runtime = fs.readFileSync(path.join(__dirname, '../figma-bridge/direction_review.js'), 'utf8');
+const {combinedBridgeSource} = require('./helpers/load_bridge.cjs');
+const runtime = combinedBridgeSource(['direction_review.js']);
 const {requireFullNativeRead} = require('../figma-bridge/native_semantic_read.js');
 function host() {
   const measurementFrames = [];
