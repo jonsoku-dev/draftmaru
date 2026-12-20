@@ -21,7 +21,8 @@ function absolute(node, screen) {
 }
 
 function load() {
-  const source = fs.readFileSync(sourcePath, 'utf8');
+  const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+  const source = combinedBridgeSource(['direction_review.js']);
   let seq = 0;
   function makeNode(type) {
     return {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import auditLog from '../../figma-bridge/audit_log.js';
 import { Action, Section } from './components.jsx';
+import { downloadJson } from './browserUtils.mjs';
 
 export default function DiagnosticExport({ model = {}, evidence, operation, t }) {
   const [open, setOpen] = useState(false);
@@ -24,14 +25,7 @@ export default function DiagnosticExport({ model = {}, evidence, operation, t })
     operation,
   }, t);
   function download() {
-    const url = URL.createObjectURL(new Blob([view.json], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'figma-flow-diagnostic.json';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJson('figma-flow-diagnostic.json', view.json);
   }
   return (
     <Section title={t('graph.auditTitle')}>

@@ -7,7 +7,8 @@ const vm = require('node:vm');
 const {execFileSync} = require('node:child_process');
 const root = path.join(__dirname, '..');
 const python = process.env.PYTHON || 'python3.13';
-const runtime = fs.readFileSync(path.join(root, 'figma-bridge/direction_review.js'), 'utf8');
+const {combinedBridgeSource} = require('./helpers/load_bridge.cjs');
+const runtime = combinedBridgeSource(['direction_review.js']);
 const prelude = execFileSync(python, ['-B', '-c', 'import sys; sys.path.insert(0,sys.argv[1]); from specification_contract import spec_label_prelude; print(spec_label_prelude())', path.join(root, 'tools')], {encoding: 'utf8'});
 const spec = JSON.parse(execFileSync(python, ['-B', '-c', 'import sys,json; sys.path[:0]=sys.argv[1:]; from test_specification_contract import fixture; from specification_contract import derive_specifications; g=fixture(); g["nodes"][1]["annotation"]["control_id"]="deliver"; print(json.dumps(derive_specifications(g)[1]))', path.join(root, 'tools'), path.join(root, 'tests')], {encoding: 'utf8'}));
 let sequence = 0;
@@ -33,7 +34,7 @@ function host() {
     variables: {getLocalVariableCollectionsAsync: async () => []}};
   const context = vm.createContext({figma, DRAFT: {candidates: []}, __html__: ''});
   vm.runInContext(prelude, context);
-  for (const file of ['native_annotations.js', 'design_note_board.js', 'native_semantic_read.js', 'direction_review.js']) {
+  for (const file of ['native_style_token_helpers.js', 'native_annotations.js', 'design_note_board.js', 'native_semantic_read.js', 'direction_review.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, 'figma-bridge', file), 'utf8'), context);
   }
   return context;

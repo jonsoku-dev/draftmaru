@@ -4,7 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../figma-bridge/direction_review.js'), 'utf8');
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+
+const source = combinedBridgeSource(['direction_review.js']);
 const packet = {
   schema: 'figma-flow-native-direction-review-v1', scope: 'exploratory-only', production_admitted: false,
   fileKey: 'fixture-file', packet_sha256: 'a'.repeat(64), instance_sha256: 'b'.repeat(64), layout_sha256: 'c'.repeat(64),

@@ -101,14 +101,15 @@ Figma 플러그인은 검토 페이지를 만들기 전에 글꼴(family와 styl
 
 ```sh
 python3 tools/design_quality.py --layout reviews/r1/native-layout.json --out reviews/r1/quality.json
-python3 tools/design_quality.py --layout reviews/r1/native-layout.json --strict
-python3 tools/design_actions.py quality --manifest reviews/r1/directions.json
+python3 tools/design_quality.py --layout reviews/r1/native-layout.json --strict --expert --aesthetic
+python3 tools/design_actions.py quality --manifest reviews/r1/directions.json --expert --aesthetic
+python3 tools/design_actions.py prepare-native-review --manifest reviews/r1/directions.json --out reviews/r1/prepared --strict --expert --aesthetic
 ```
 
 - 입력은 schema `figma-flow-authored-native-layout-v1`의 authored native layout이다. `quality --manifest`는 매니페스트에 선언된 native layout 경로를 찾아 같은 검사를 실행한다.
 - 보고서는 `{schema: "figma-flow-design-quality-v1", passed, errors, warnings, metrics}` 형식이다. 각 항목에 `code, severity, candidate, viewport, state, layer, message, fix`가 있고 `message`와 `fix`는 한국어다. `metrics`는 후보·뷰포트·상태별 수치다.
 - 종료 코드 `0`은 통과, `1`은 오류가 있다는 뜻이다. **오류는 막고 경고는 막지 않는다.** `--strict`를 주면 경고도 실패로 처리한다.
-- `design_actions.py prepare-native-review`는 패킷을 만들기 **전에** 이 관문을 실행한다. 오류가 있으면 패킷을 만들지 않고 실패하며, 보고서 경로와 한국어 요약을 출력한다. 경고는 출력에 요약된다.
+- `design_actions.py prepare-native-review`는 패킷을 만들기 **전에** `--layout`(또는 매니페스트 기본 layout)에 대해 이 관문을 실행한다(`--strict`, `--expert`, `--aesthetic` 지원). 오류가 있거나 `--strict`에서 경고가 있으면 패킷을 만들지 않고 실패하며, 보고서 경로와 요약을 출력한다. 결과 `quality` 객체에는 `warning_codes`와 함께 `expert_summary`·`aesthetic_summary`가 포함된다.
 
 ### 오류 코드 (검토 패키지 준비를 막음)
 
@@ -138,13 +139,15 @@ python3 tools/design_actions.py quality --manifest reviews/r1/directions.json
 | `contrast-unknown` | 이미지·그라디언트 위의 텍스트라서 대비를 자동으로 판정할 수 없음 | 렌더한 미리보기에서 대비를 직접 확인하고 결과를 검토 메모에 적는다. 확실하지 않으면 텍스트 뒤에 불투명 `surface`를 깐다. |
 | `text-overflow-estimated` | 글꼴 파일이 없어 넘침 여부를 추정치로 판단함 | 글꼴 파일과 Pillow가 있는 환경에서 다시 실행하거나, 박스에 여유를 둔다. |
 
+> `--expert` 활성화 시 5종 아키텍처 경고(예: `expert-off-grid`, `expert-variable-bypass` 등 R6 8px 격자·토큰·스타일·오토레이아웃·컴포넌트 축), `--aesthetic` 활성화 시 5종 미학 경고(`weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy`)와 `remediations`가 함께 보고되며, 일반 `effects` 그림자(`DROP_SHADOW`/`INNER_SHADOW`)도 탐색된다.
+
 ## 4. 자기 비평 루프 (검토 패키지 준비 전 필수)
 
 검토 패키지(`prepare-native-review`, `figma_draft.py prepare`)를 준비하기 전에 다음 순서를 반드시 거친다. 한 바퀴로 끝나지 않으면 반복한다.
 
 1. **렌더한다.** 시안마다 데스크톱·모바일, 모든 상태의 미리보기 이미지를 만들고 직접 연다. 코드만 읽고 넘어가지 않는다.
-2. **관문을 실행한다.** `python3 tools/design_quality.py --layout ... --out ...`를 실행하고 보고서를 읽는다.
-3. **체크리스트를 확인한다.** 1절의 R1–R13을 이미지와 보고서로 하나씩 확인한다. 특히 관문이 판정하지 않는 R6(8px 격자), R8(시안 간 차이)과 `contrast-unknown` 대상은 직접 본다.
+2. **관문을 실행한다.** `python3 tools/design_quality.py --layout ... --expert --aesthetic --out ...`를 실행하고 보고서를 읽는다.
+3. **체크리스트를 확인한다.** 1절의 R1–R13을 이미지와 보고서로 하나씩 확인한다. R6(8px 격자)은 `--expert`가 자동 점검하며, 관문이 판정하지 않는 R8(시안 간 차이)과 `contrast-unknown` 대상은 직접 본다.
 4. **고친다.** 오류는 모두 고친다. 경고는 고치는 것이 기본이다. `source.py`를 고치고 `native-layout.json`을 다시 생성한 뒤 1단계부터 다시 한다.
 5. **남은 경고에 사유를 적는다.** 경고가 0개가 될 때까지 고치거나, 남은 경고마다 코드·레이어·유지하는 이유를 해당 시안의 검토 메모(`agent-review.json`의 그 후보 항목)에 적는다. "의도함"처럼 이유가 없는 문장은 사유로 보지 않는다.
 6. 그다음에만 검토 패키지를 준비한다.
@@ -245,8 +248,8 @@ python3 -B tools/design_quality.py --layout reviews/r1/native-layout.json --expe
 
 | 코드 | 점검 기준 | 개선 방향 (`remediations`) |
 | --- | --- | --- |
-| `weak-type-hierarchy` | 최대/최소 글꼴 크기 비율 1.6 미만 또는 display–body 단계 부족 | display ≥ body × 1.75 이상 단계 분리 |
-| `text-overcrowding` | 단일 화면 텍스트 문자 수/단어 수 과밀 | 핵심 카피 축약 및 보조 텍스트 계층 분리 |
-| `ai-slop-pattern` | 과도한 보라색 톤 편향, 과밀 칩/배지 또는 상투적 AI 섹션 구성 반복 | 도메인 고유 팔레트·절제된 상태 배지 적용 |
-| `whitespace-imbalance` | 점유 격자 비율 과밀(>0.75)·과소(<0.14) 또는 상하/좌우 여백 불균형 | 호흡 여백 20–55% 유지 및 영역 간 균형 재배치 |
-| `weak-cta-hierarchy` | 주 CTA 면적/시각 대비가 보조 버튼·주변 요소 대비 약함 | 주 CTA 크기·명도 대비 강화 |
+| `weak-type-hierarchy` | 최대/최소 글꼴 크기 비율 1.5 미만 또는 본문(`<=20px`: 1.15–2.0)·제목(`>20px`: 0.95–1.7) 행간 이탈 | display/heading 대비 ≥ 1.5× 및 권장 행간 비율 적용 |
+| `text-overcrowding` | 단일 화면 텍스트 면적 비율(`text_density`) > 0.55 | 핵심 카피 축약 및 카드·여백으로 보조 텍스트 분리 |
+| `ai-slop-pattern` | 동일 크기 카드 반복(>=4), 보라·인디고 계열 그라디언트 편중, 그림자(>=6) 또는 균일 큰 반경 반복 | 도메인 고유 팔레트·명확한 카드 위계·절제된 그림자 |
+| `whitespace-imbalance` | 여백 비율(`whitespace_ratio`) < 0.20 또는 진입 화면 > 0.88 | 호흡 여백 20–88% 유지 및 밀도 균형 조정 |
+| `weak-cta-hierarchy` | 다수 강조 CTA 동일 색 분산, `<3.0:1` 배경 대비 또는 보조 버튼 대비 면적 `<0.85×` | 화면당 단일 강조 주 CTA 색·>=3.0:1 대비·크기 우위 확보 |

@@ -7,11 +7,12 @@ import struct
 import zlib
 
 import runtime_limits
+import schema_ids
 
 MEDIA_LIMITS = runtime_limits.LIMITS['media']
 WEB_LIMITS = runtime_limits.WEB_DESIGN
 FETCH_TIMEOUT_SEC = MEDIA_LIMITS['fetchTimeoutMs'] / 1000
-CAPTURE_INDEX_SCHEMA = 'figma-flow-pinned-media-v1'
+CAPTURE_INDEX_SCHEMA = schema_ids.ID['pinnedMedia']
 MAX_MEDIA_BYTES = 8_000_000
 MAX_VIDEO_BYTES = 100_000_000
 SVG_ATTRS = {

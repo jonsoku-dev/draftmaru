@@ -4,11 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const { loadBridgeContext } = require('./helpers/load_bridge.cjs');
+
 test('local families produce nested screen instances, state controls and a real overlay action, without claiming binding', async () => {
-  const context = vm.createContext({});
-  const source = ['graph_token_sync','native_edit','design_adoption','platform_design','component_lab']
-    .map(name=>fs.readFileSync(path.join(__dirname, '../figma-bridge', name+'.js'),'utf8')).join('\n');
-  vm.runInContext(source,context);
+  const context = loadBridgeContext(['graph_token_sync', 'native_edit', 'design_adoption', 'platform_design', 'component_lab']);
   let index=0;
   function make(type,parent) {
     const data = new Map();

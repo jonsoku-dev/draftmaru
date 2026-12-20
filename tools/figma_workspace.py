@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import subprocess
 import tempfile
 import time
@@ -27,8 +28,11 @@ import uuid
 
 from relay_limits import control_transport, read_limits
 import local_endpoint
+import stat
+import graph_document
 import private_io
 import runtime_limits
+import secret_patterns
 import workspace_registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,7 +75,7 @@ def regular(path, *, private=False, limit=MAX_BYTES):
 
 
 def read(path, **kwargs):
-    return json.loads(regular(path, **kwargs).read_bytes())
+    return graph_document.decode_json(regular(path, **kwargs).read_bytes())
 
 
 def atomic(path, raw):
@@ -93,9 +97,10 @@ def private_dir(path, *, create=False):
 def locked(workspace):
     workspace = private_dir(workspace)
     lock_path = workspace / '.workspace.lock'
-    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     with os.fdopen(fd, 'a+b') as lock:
-        if os.fstat(lock.fileno()).st_mode & 0o077:
+        st = os.fstat(lock.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or (st.st_mode & 0o077):
             raise ValueError('Workspace lock must be private')
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield workspace
@@ -104,7 +109,7 @@ def locked(workspace):
 def label(value, name, limit):
     if not isinstance(value, str) or not value.strip() or len(value) > limit or any(ord(character) < 32 for character in value):
         raise ValueError(f'Invalid {name}')
-    if re.search(r'\bBearer\s+\S{16,}|\bsk-[A-Za-z0-9_-]{16,}', value):
+    if secret_patterns.CREDENTIAL_VALUE_RE.search(value):
         raise ValueError('Credentials cannot be used as task labels')
     return value
 
@@ -342,10 +347,10 @@ def paired_compile(options, output, plugin_id):
     owner = connection.get('identity', {})
     if owner.get('plugin_id') != plugin_id or owner.get('resolved_sha256') != options.get('--reviewed-sha256') or owner.get('resolved_sha256') != digest(Path(options['--input']).read_bytes()):
         raise ValueError('Paired state identity or reviewed source differs from the workspace')
-    if not re.fullmatch(r'[A-Za-z0-9]+', str(owner.get('file_key', ''))) or not re.fullmatch(r'[0-9]+:[0-9]+', str(owner.get('page_id', ''))):
+    if not re.fullmatch(r'[A-Za-z0-9]+', str(owner.get('file_key', ''))) or not local_endpoint.PAGE_ID_RE.fullmatch(str(owner.get('page_id', ''))):
         raise ValueError('Paired state requires exact native file and page pins')
     token = connection.get('token')
-    if not isinstance(token, str) or not re.fullmatch(r'[0-9a-f]{64}', token):
+    if not isinstance(token, str) or not local_endpoint.SHA256_RE.fullmatch(token):
         raise ValueError('Invalid private paired capability')
     sync_port, preview_port = checked_port(connection['sync_port']), checked_port(connection['preview_port'])
     import http.client
@@ -476,7 +481,7 @@ def generate(kind, args, options, output, plugin_id):
         if not capability.exists():
             atomic(capability, secrets.token_hex(32).encode())
         token = regular(capability, private=True, limit=128).read_text().strip()
-        if not re.fullmatch(r'[0-9a-f]{64}', token):
+        if not local_endpoint.SHA256_RE.fullmatch(token):
             raise ValueError('Invalid private review capability')
         if not owner_path.exists():
             atomic(owner_path, encode(pair_identity))
@@ -954,8 +959,36 @@ def publish(workspace, catalogue, *, expected_implementation=None):
     if domains:
         manifest['networkAccess']['devAllowedDomains'] = sorted(domains)
     network(manifest)
-    atomic(workspace / 'catalogue.json', encode(result))
-    atomic(workspace / 'manifest.json', encode(manifest))
+    cat_path = workspace / 'catalogue.json'
+    before_cat = regular(cat_path, private=True).read_bytes() if cat_path.exists() else None
+    atomic(cat_path, encode(result))
+    try:
+        atomic(workspace / 'manifest.json', encode(manifest))
+    except Exception:
+        try:
+            if before_cat is not None:
+                atomic(cat_path, before_cat)
+            else:
+                cat_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
+    gens_root = workspace / '.generations'
+    if gens_root.is_dir() and not gens_root.is_symlink():
+        try:
+            old_gens = [
+                p for p in gens_root.iterdir()
+                if p.name != generation and p.is_dir() and not p.is_symlink() and re.fullmatch(r'[a-f0-9]{32}', p.name)
+            ]
+            if len(old_gens) > 5:
+                old_gens.sort(key=lambda p: p.stat().st_mtime_ns, reverse=True)
+                for stale_dir in old_gens[5:]:
+                    try:
+                        shutil.rmtree(stale_dir)
+                    except OSError:
+                        pass
+        except OSError:
+            pass
     return result
 
 
@@ -1078,6 +1111,7 @@ def prepare(workspace, key, title, kind, generator_args, project=None, thread_id
                 task_artifacts(workspace, previous)
                 if replace_expected is not None and previous.get('generator_sha256') != before:
                     require_idle_publication(workspace)
+                    repaired = {**previous, 'generator_sha256': before}
                     updated_tasks = [repaired if item['key'] == key else item for item in catalogue['tasks']]
                     result = publish(workspace, {**catalogue, 'tasks': updated_tasks})
                     _emit_workspace_prepare_metric(workspace, kind, 'metadata-updated', key, updated_tasks)
@@ -1316,7 +1350,7 @@ def activity(workspace, file_key, page_id):
     import figma_control
 
     root = private_dir(workspace)
-    if not re.fullmatch(r'[A-Za-z0-9]{1,128}', str(file_key)) or not re.fullmatch(r'[0-9]+:[0-9]+', str(page_id)):
+    if not re.fullmatch(r'[A-Za-z0-9]{1,128}', str(file_key)) or not local_endpoint.PAGE_ID_RE.fullmatch(str(page_id)):
         raise ValueError('Exact Figma file key and numeric page ID required')
     with locked(root):
         catalogue = current(root, repair=False)
@@ -1380,9 +1414,9 @@ def history_detail(workspace, file_key, page_id, operation_id, task_key, revisio
     import operation_detail
 
     root = private_dir(workspace)
-    if not re.fullmatch(r'[A-Za-z0-9]{1,128}', str(file_key)) or not re.fullmatch(r'[0-9]+:[0-9]+', str(page_id)):
+    if not re.fullmatch(r'[A-Za-z0-9]{1,128}', str(file_key)) or not local_endpoint.PAGE_ID_RE.fullmatch(str(page_id)):
         raise ValueError('Exact Figma file key and numeric page ID required')
-    if not re.fullmatch(r'[a-f0-9]{32}', str(operation_id)):
+    if not local_endpoint.OP_ID_RE.fullmatch(str(operation_id)):
         raise ValueError('Exact control operation ID required')
     with locked(root):
         catalogue = current(root, repair=False)
@@ -1420,7 +1454,7 @@ def retire(workspace, tasks):
         if not isinstance(row, dict) or set(row) != {'key', 'revision'}:
             raise ValueError('Invalid retirement task row')
         key, revision = row['key'], row['revision']
-        if not isinstance(key, str) or not re.fullmatch(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*', key) or len(key) > 64 or key in expected or not isinstance(revision, str) or not re.fullmatch(r'[a-f0-9]{64}', revision):
+        if not isinstance(key, str) or not re.fullmatch(r'[a-z][a-z0-9]*(?:-[a-z0-9]+)*', key) or len(key) > 64 or key in expected or not isinstance(revision, str) or not local_endpoint.SHA256_RE.fullmatch(revision):
             raise ValueError('Invalid or duplicate retirement key or revision')
         expected[key] = revision
     with locked(workspace) as root:
@@ -1450,17 +1484,17 @@ def retire(workspace, tasks):
             'catalogue_before': catalogue, 'retired_tasks': [rows[key] for key in expected]}
         records = private_dir(child(root, '.retired'), create=True)
         record_path = records / (uuid.uuid4().hex + '.json')
-        with record_path.open('xb') as stream:
-            os.fchmod(stream.fileno(), 0o600)
-            stream.write(encode(record))
-            stream.flush()
-            os.fsync(stream.fileno())
+        if private_io.has_user_symlink_ancestor(record_path):
+            raise ValueError('Refusing symlink ancestor for retirement record')
+        private_io.write_private_new(record_path.parent.resolve(strict=True) / record_path.name, encode(record))
         before = regular(root / 'catalogue.json', private=True).read_bytes()
+        manifest_before = regular(root / 'manifest.json', private=True).read_bytes()
         try:
             result = publish(root, {**catalogue, 'tasks': remaining})
         except Exception:
             # The manifest is the commit point; retain the intent record on failure.
-            atomic(root / 'catalogue.json', before)
+            if regular(root / 'manifest.json', private=True).read_bytes() == manifest_before:
+                atomic(root / 'catalogue.json', before)
             raise
         return {'retired': selected, 'record': str(record_path), 'generation': result['generation'],
             'manifest': str(root / 'manifest.json')}
@@ -1490,6 +1524,10 @@ def main(argv=None):
     replaying = commands.add_parser('replay', allow_abbrev=False)
     for option in ('workspace', 'key', 'expected-revision'):
         replaying.add_argument('--' + option, required=True)
+    replaying_batch = commands.add_parser('replay-batch', allow_abbrev=False)
+    replaying_batch.add_argument('--workspace', required=True)
+    replaying_batch.add_argument('--catalogue')
+    replaying_batch.add_argument('--expected-implementation')
     listing = commands.add_parser('list', allow_abbrev=False)
     listing.add_argument('--workspace', required=True)
     reporting = commands.add_parser('activity', allow_abbrev=False)
@@ -1527,6 +1565,17 @@ def main(argv=None):
             if separator != len(values):
                 raise ValueError('replay does not accept new generator arguments')
             result = replay(args.workspace, args.key, args.expected_revision)
+        elif args.command == 'replay-batch':
+            if separator != len(values):
+                raise ValueError('replay-batch does not accept new generator arguments')
+            ws_root = private_dir(args.workspace)
+            expected_impl = args.expected_implementation or trusted_sources()
+            if args.catalogue:
+                expected_catalogue = read(Path(args.catalogue), private=True, limit=1_000_000)
+            else:
+                with locked(ws_root) as root:
+                    expected_catalogue = current(root, repair=False)
+            result = replay_batch(args.workspace, expected_catalogue, expected_impl)
         elif args.command == 'retire':
             if separator != len(values):
                 raise ValueError('retire does not accept generator arguments')

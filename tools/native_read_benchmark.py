@@ -16,6 +16,8 @@ import subprocess
 import sys
 import time
 
+from graph_document import canonical_sha256 as _canonical_sha256
+
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_SCHEMA = 'figma-flow-native-read-benchmark-sample-v1'
 REPORT_SCHEMA = 'figma-flow-native-read-benchmark-report-v1'
@@ -31,7 +33,7 @@ PINNED_SOURCES = ('figma-bridge/native_semantic_read.js', 'figma-bridge/native_r
 
 
 def canonical_sha256(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')).hexdigest()
+    return _canonical_sha256(value)
 
 
 def valid_counts(pages, allowed_page_ids):

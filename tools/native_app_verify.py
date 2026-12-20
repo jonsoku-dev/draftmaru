@@ -12,7 +12,6 @@ import hashlib
 from html import escape
 import json
 import math
-import os
 from pathlib import Path
 import plistlib
 import re
@@ -22,6 +21,7 @@ import tempfile
 import time
 
 from graph_document import read_json
+import local_endpoint
 import native_app_tree
 import platform_setup
 import platform_target
@@ -53,7 +53,7 @@ SCHEME_RE = re.compile(r'[A-Za-z0-9_.-]{1,80}')
 ONLY_TESTING_RE = re.compile(r'[A-Za-z0-9_./-]{1,160}')
 SAFE_ASCII_RE = re.compile(r'[\x20-\x7e]{1,256}')
 REMOTE_APK_RE = re.compile(r'/(?:data|system|product|vendor)/[A-Za-z0-9_~./+=-]+\.apk')
-SHA256_HEX_RE = re.compile(r'[0-9a-f]{64}')
+SHA256_HEX_RE = local_endpoint.SHA256_RE
 IOS_XCRESULT_RE = re.compile(r'(?<![A-Za-z0-9_-])app-(\d+)-(screen|tree)(?![A-Za-z-])')
 
 _ENGINE_FILES = (

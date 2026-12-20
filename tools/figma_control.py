@@ -29,6 +29,7 @@ import operation_detail as detail_projection
 import relay_view
 import relay_limits
 import change_journal
+import graph_document
 import local_endpoint
 import private_io
 import runtime_limits
@@ -186,6 +187,7 @@ METRICS_HUBS_LOCK = threading.Lock()
 
 NATIVE_CLIENTS = {}
 NATIVE_SESSIONS = {}
+NATIVE_SESSIONS_LOCK = threading.RLock()
 CHANGE_CLIENTS = {}
 CHANGE_CLIENTS_LOCK = threading.Lock()
 RELAY_STATES = {}
@@ -212,55 +214,59 @@ def context_fingerprint(context):
 
 
 def _record_native_session(root_key, session_id, file_key, page_id, runtime, now):
-    for key in [k for k, entry in list(NATIVE_SESSIONS.items())
-                if k[0] == root_key and entry.get('file_key') == file_key and k[1] != session_id]:
-        NATIVE_SESSIONS.pop(key, None)
-    if len(NATIVE_SESSIONS) >= 256 and (root_key, session_id) not in NATIVE_SESSIONS:
-        oldest = min(NATIVE_SESSIONS, key=lambda k: NATIVE_SESSIONS[k].get('seen_at', 0))
-        NATIVE_SESSIONS.pop(oldest, None)
-    NATIVE_SESSIONS[(root_key, session_id)] = {
-        'runtime': runtime, 'session_id': session_id, 'file_key': file_key, 'page_id': page_id, 'seen_at': now,
-    }
-    if len(NATIVE_CLIENTS) >= 256 and root_key not in NATIVE_CLIENTS:
-        NATIVE_CLIENTS.pop(next(iter(NATIVE_CLIENTS)))
-    NATIVE_CLIENTS[root_key] = {'runtime': runtime, 'session_id': session_id, 'seen_at': now}
+    with NATIVE_SESSIONS_LOCK:
+        for key in [k for k, entry in list(NATIVE_SESSIONS.items())
+                    if k[0] == root_key and entry.get('file_key') == file_key and entry.get('page_id') == page_id and k[1] != session_id]:
+            NATIVE_SESSIONS.pop(key, None)
+        if len(NATIVE_SESSIONS) >= 256 and (root_key, session_id) not in NATIVE_SESSIONS:
+            oldest = min(NATIVE_SESSIONS, key=lambda k: NATIVE_SESSIONS[k].get('seen_at', 0))
+            NATIVE_SESSIONS.pop(oldest, None)
+        NATIVE_SESSIONS[(root_key, session_id)] = {
+            'runtime': runtime, 'session_id': session_id, 'file_key': file_key, 'page_id': page_id, 'seen_at': now,
+        }
+        if len(NATIVE_CLIENTS) >= 256 and root_key not in NATIVE_CLIENTS:
+            NATIVE_CLIENTS.pop(next(iter(NATIVE_CLIENTS)))
+        NATIVE_CLIENTS[root_key] = {'runtime': runtime, 'session_id': session_id, 'seen_at': now}
 
 
 def _native_client(root_key, *, session_id=None, file_key=None):
-    latest = NATIVE_CLIENTS.get(root_key)
-    if latest is None:
-        for key in [k for k in NATIVE_SESSIONS if k[0] == root_key]:
-            NATIVE_SESSIONS.pop(key, None)
-        return None
-    if session_id is not None:
+    with NATIVE_SESSIONS_LOCK:
+        latest = NATIVE_CLIENTS.get(root_key)
+        if latest is None:
+            for key in [k for k in NATIVE_SESSIONS if k[0] == root_key]:
+                NATIVE_SESSIONS.pop(key, None)
+            return None
+        if session_id is not None:
+            if 'session_id' not in latest:
+                return dict(latest)
+            entry = NATIVE_SESSIONS.get((root_key, session_id))
+            if entry is not None and file_key is not None and entry.get('file_key') != file_key:
+                return None
+            if latest.get('session_id') == session_id:
+                return dict(latest)
+            if entry is not None:
+                return dict(entry)
+            return None
+        if file_key is not None:
+            matches = [entry for (rk, _), entry in NATIVE_SESSIONS.items() if rk == root_key and entry.get('file_key') == file_key]
+            if matches:
+                freshest = max(matches, key=lambda item: item.get('seen_at', 0))
+                if latest.get('session_id') == freshest.get('session_id'):
+                    return dict(latest)
+                return dict(freshest)
+            has_any_sessions = any(rk == root_key for rk, _ in NATIVE_SESSIONS)
+            return None if has_any_sessions else dict(latest)
         if 'session_id' not in latest:
-            return latest
-        if latest.get('session_id') == session_id:
-            return latest
-        entry = NATIVE_SESSIONS.get((root_key, session_id))
-        if entry is not None and (file_key is None or entry.get('file_key') == file_key):
-            return entry
-        return None
-    if file_key is not None:
-        matches = [entry for (rk, _), entry in NATIVE_SESSIONS.items() if rk == root_key and entry.get('file_key') == file_key]
-        if matches:
-            freshest = max(matches, key=lambda item: item.get('seen_at', 0))
-            if latest.get('session_id') == freshest.get('session_id'):
-                return latest
-            return freshest
-        has_any_sessions = any(rk == root_key for rk, _ in NATIVE_SESSIONS)
-        return None if has_any_sessions else latest
-    if 'session_id' not in latest:
-        return latest
-    now = time.time()
-    if now - latest.get('seen_at', 0) <= RELAY_TTL:
-        return latest
-    workspace_sessions = [entry for (rk, _), entry in NATIVE_SESSIONS.items() if rk == root_key]
-    if workspace_sessions:
-        freshest = max(workspace_sessions, key=lambda item: item.get('seen_at', 0))
-        if now - freshest.get('seen_at', 0) <= RELAY_TTL:
-            return freshest
-    return latest
+            return dict(latest)
+        now = time.time()
+        if now - latest.get('seen_at', 0) <= RELAY_TTL:
+            return dict(latest)
+        workspace_sessions = [entry for (rk, _), entry in NATIVE_SESSIONS.items() if rk == root_key]
+        if workspace_sessions:
+            freshest = max(workspace_sessions, key=lambda item: item.get('seen_at', 0))
+            if now - freshest.get('seen_at', 0) <= RELAY_TTL:
+                return dict(freshest)
+        return dict(latest)
 
 
 def _cli_context(root, context):
@@ -702,7 +708,9 @@ def native_state(root, *, session_id=None, file_key=None, page_id=None):
     root_key = str(Path(root).resolve())
     client = _native_client(root_key, session_id=session_id, file_key=file_key)
     if file_key is not None:
-        entry = NATIVE_SESSIONS.get((root_key, client.get('session_id'))) if client else None
+        with NATIVE_SESSIONS_LOCK:
+            entry = NATIVE_SESSIONS.get((root_key, client.get('session_id'))) if client else None
+            entry = dict(entry) if isinstance(entry, dict) else None
         if not entry or entry['file_key'] != file_key or (page_id is not None and entry['page_id'] != page_id):
             client = None
     observed = client['runtime'] if client and time.time() - client['seen_at'] <= RELAY_TTL else None
@@ -1104,7 +1112,7 @@ def conflict_detail(readback):
         reason = conflict.get('reason')
         if not isinstance(field, str) or not field or not isinstance(reason, str) or not reason or conflict.get('plan_sha256') not in (None, plan):
             raise ValueError('Invalid conflict detail')
-        rows.append({'target': target, 'field': field, 'before': json.loads(json.dumps(before)), 'after': json.loads(json.dumps(after)), 'observed': json.loads(json.dumps(observed)), 'rollback': reason, 'plan_sha256': plan})
+        rows.append({'target': target, 'field': field, 'before': graph_document.clone_json(before), 'after': graph_document.clone_json(after), 'observed': graph_document.clone_json(observed), 'rollback': reason, 'plan_sha256': plan})
     return {'plan_sha256': plan, 'actions': ['save-evidence', 'read-scope'], 'conflicts': rows}
 
 
@@ -1653,41 +1661,85 @@ def _dynamic_plan_summary(record):
     }
 
 
-def _prune_dynamic_plans_unlocked(plans, now):
+def _record_dynamic_plan_uncertainties(root, expired_mutating):
+    if not expired_mutating:
+        return
+    with workspace.locked(root) as root:
+        directory = state_dir(root)
+        pending = uncertainties(directory)
+        changed = False
+        for rec in expired_mutating:
+            plan_id = rec['plan_id']
+            if plan_id not in pending['operations']:
+                pending['operations'][plan_id] = {
+                    'id': plan_id,
+                    'operation': 'dynamic-plan:' + str(rec['envelope'].get('kind', 'mutation')),
+                    'file_key': rec['file_key'],
+                    'page_id': rec['page_id'],
+                    'state': 'uncertain',
+                    'completed_at': rec.get('completed_at') or time.time(),
+                }
+                changed = True
+        if changed:
+            workspace.atomic(directory / 'uncertainty.json', workspace.encode(pending))
+
+
+def _expire_dynamic_plan_unlocked(rec, now, expired_mutating=None):
+    is_uncertain = rec['state'] == 'claimed' and _is_mutating_dynamic_plan(rec['envelope'])
+    rec.update(
+        state='uncertain' if is_uncertain else 'expired',
+        completed_at=now,
+        error=rec.get('error') or ('Dynamic plan timed out after claim' if is_uncertain else 'Dynamic plan expired'),
+    )
+    if is_uncertain and expired_mutating is not None:
+        expired_mutating.append(dict(rec))
+
+
+def _prune_dynamic_plans_unlocked(plans, now, expired_mutating=None):
     for pid, rec in list(plans.items()):
         if rec['state'] not in TERMINAL and now >= rec['deadline']:
-            rec.update(state='expired', completed_at=now, error=rec.get('error') or 'Dynamic plan expired')
+            _expire_dynamic_plan_unlocked(rec, now, expired_mutating)
     while len(plans) >= _MAX_DYNAMIC_PLANS:
         terminal = sorted((r for r in plans.values() if r['state'] in TERMINAL), key=lambda r: r['created_at'])
-        victim = terminal[0] if terminal else min(plans.values(), key=lambda r: r['created_at'])
-        plans.pop(victim['plan_id'], None)
+        if not terminal:
+            raise ControlDiagnostic('Dynamic plan queue full; retry after active plans finish')
+        plans.pop(terminal[0]['plan_id'], None)
 
 
 def _claim_dynamic_plan_unlocked(root, *, session_id, file_key, page_id, runtime, legacy, file_uncertainties):
     root_key = str(Path(root).resolve())
     impl = runtime.get('implementation') if isinstance(runtime, dict) else None
     now = time.time()
+    expired_mutating = []
+    claimed_payload = None
     with DYNAMIC_PLANS_LOCK:
         plans = DYNAMIC_PLANS.get(root_key)
         if not plans:
             return None
         for rec in plans.values():
+            envelope = rec['envelope']
+            if rec['state'] == 'claimed' and now >= rec['deadline']:
+                _expire_dynamic_plan_unlocked(rec, now, expired_mutating)
+                continue
             if rec['state'] != 'pending':
                 continue
-            envelope = rec['envelope']
             if now >= rec['deadline'] or now >= float(envelope['expires_at']):
-                rec.update(state='expired', completed_at=now, error=rec.get('error') or 'Dynamic plan expired')
+                _expire_dynamic_plan_unlocked(rec, now, expired_mutating)
                 continue
             if envelope['file_key'] != file_key or envelope['page_id'] != page_id:
                 continue
             if impl != envelope['target_kernel_sha256']:
                 continue
-            if _is_mutating_dynamic_plan(envelope) and (legacy in ('unchecked', 'held') or file_uncertainties):
+            newly_uncertain = any(item['file_key'] == file_key for item in expired_mutating)
+            if _is_mutating_dynamic_plan(envelope) and (legacy in ('unchecked', 'held') or file_uncertainties or newly_uncertain):
                 continue
             claim_id = secrets.token_hex(16)
             rec.update(state='claimed', claim_id=claim_id, session_id=session_id, claimed_at=now)
-            return {**envelope, 'claim_id': claim_id, 'session_id': session_id}
-    return None
+            claimed_payload = {**envelope, 'claim_id': claim_id, 'session_id': session_id}
+            break
+    if expired_mutating:
+        _record_dynamic_plan_uncertainties(root, expired_mutating)
+    return claimed_payload
 
 
 def submit_dynamic_plan(root, payload):
@@ -1699,13 +1751,18 @@ def submit_dynamic_plan(root, payload):
         if set(payload) != {'action', 'plan_id'} or not isinstance(payload['plan_id'], str) or not re.fullmatch(r'[a-f0-9]{32}', payload['plan_id']):
             raise ValueError('Valid dynamic plan_id required')
         root_key = str(workspace.private_dir(root).resolve())
+        expired_mutating = []
         with DYNAMIC_PLANS_LOCK:
             rec = DYNAMIC_PLANS.get(root_key, {}).get(payload['plan_id'])
             if rec is None:
                 return {'plan_id': payload['plan_id'], 'state': 'unknown', 'result': None, 'error': None}
-            if rec['state'] not in TERMINAL and time.time() >= rec['deadline']:
-                rec.update(state='expired', completed_at=time.time(), error=rec.get('error') or 'Dynamic plan expired')
-            return _dynamic_plan_summary(rec)
+            now = time.time()
+            if rec['state'] not in TERMINAL and now >= rec['deadline']:
+                _expire_dynamic_plan_unlocked(rec, now, expired_mutating)
+            summary = _dynamic_plan_summary(rec)
+        if expired_mutating:
+            _record_dynamic_plan_uncertainties(root, expired_mutating)
+        return summary
 
     if set(payload) - {'action', 'envelope', 'wait', 'timeout', 'require_session'} or 'envelope' not in payload:
         raise ValueError('Exact dynamic plan submit fields required')
@@ -1738,45 +1795,59 @@ def submit_dynamic_plan(root, payload):
     plan_id = verified['plan_id']
     done_key, done_event = _register_op_done(root_key, 'dplan:' + plan_id) if wait_result else (None, None)
     try:
-        with DYNAMIC_PLANS_LOCK:
-            plans = DYNAMIC_PLANS.setdefault(root_key, {})
-            if plan_id in plans:
-                raise ValueError('Dynamic plan ID already submitted')
-            now = time.time()
-            _prune_dynamic_plans_unlocked(plans, now)
-            deadline = min(float(verified['expires_at']), now + float(wait_timeout))
-            record = {
-                'plan_id': plan_id,
-                'envelope': verified,
-                'file_key': verified['file_key'],
-                'page_id': verified['page_id'],
-                'state': 'pending',
-                'created_at': now,
-                'claimed_at': None,
-                'completed_at': None,
-                'deadline': deadline,
-                'claim_id': None,
-                'session_id': None,
-                'result': None,
-                'error': None,
-            }
-            plans[plan_id] = record
-            DYNAMIC_PLAN_SEQ[root_key] = DYNAMIC_PLAN_SEQ.get(root_key, 0) + 1
+        expired_mutating = []
+        try:
+            with DYNAMIC_PLANS_LOCK:
+                plans = DYNAMIC_PLANS.setdefault(root_key, {})
+                if plan_id in plans:
+                    raise ValueError('Dynamic plan ID already submitted')
+                now = time.time()
+                _prune_dynamic_plans_unlocked(plans, now, expired_mutating)
+                if _is_mutating_dynamic_plan(verified) and any(
+                        item['file_key'] == verified['file_key'] for item in expired_mutating):
+                    raise ControlDiagnostic('Previous mutation remains uncertain for this file')
+                deadline = min(float(verified['expires_at']), now + float(wait_timeout))
+                record = {
+                    'plan_id': plan_id,
+                    'envelope': verified,
+                    'file_key': verified['file_key'],
+                    'page_id': verified['page_id'],
+                    'state': 'pending',
+                    'created_at': now,
+                    'claimed_at': None,
+                    'completed_at': None,
+                    'deadline': deadline,
+                    'claim_id': None,
+                    'session_id': None,
+                    'result': None,
+                    'error': None,
+                }
+                plans[plan_id] = record
+                DYNAMIC_PLAN_SEQ[root_key] = DYNAMIC_PLAN_SEQ.get(root_key, 0) + 1
+                initial_summary = _dynamic_plan_summary(record)
+        finally:
+            if expired_mutating:
+                _record_dynamic_plan_uncertainties(root, expired_mutating)
         _wake_poll_holds(verified['file_key'])
         if not wait_result:
-            return _dynamic_plan_summary(record)
+            return initial_summary
         while True:
+            wait_expired_mutating = []
+            terminal_summary = None
             with DYNAMIC_PLANS_LOCK:
                 current = DYNAMIC_PLANS.get(root_key, {}).get(plan_id)
                 if current is None:
                     raise ValueError('Dynamic plan state disappeared')
                 now = time.time()
                 if current['state'] not in TERMINAL and now >= current['deadline']:
-                    current.update(state='expired', completed_at=now,
-                                   error=current.get('error') or 'Dynamic plan timed out waiting for plugin execution')
+                    _expire_dynamic_plan_unlocked(current, now, wait_expired_mutating)
                 if current['state'] in TERMINAL:
-                    return _dynamic_plan_summary(current)
+                    terminal_summary = _dynamic_plan_summary(current)
                 remaining = max(0.01, current['deadline'] - now)
+            if wait_expired_mutating:
+                _record_dynamic_plan_uncertainties(root, wait_expired_mutating)
+            if terminal_summary is not None:
+                return terminal_summary
             done_event.wait(min(_OP_DONE_POLL_STEP, remaining))
             done_event.clear()
     finally:
@@ -1808,7 +1879,7 @@ def _dynamic_plan_result(root, payload, *, large_body_bytes=None):
         raw_bytes = len(raw.encode('utf-8'))
         if raw_bytes > (MAX_LARGE_READBACK if large_read else MAX_READBACK):
             raise ValueError('Dynamic plan readback exceeds byte limit')
-        decoded = json.loads(raw)
+        decoded = graph_document.decode_json(raw)
         if not isinstance(decoded, dict):
             raise ValueError('Dynamic plan readback must be a JSON object')
     elif payload['status'] == 'ok':
@@ -1818,7 +1889,7 @@ def _dynamic_plan_result(root, payload, *, large_body_bytes=None):
             or len(payload['error']) > runtime_limits.LIMITS['control']['maxErrorChars']):
         raise ValueError('Invalid dynamic plan error')
 
-    fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+    fingerprint = graph_document.canonical_sha256(payload, ensure_ascii=True)
     root_resolved = workspace.private_dir(root).resolve()
     root_key = str(root_resolved)
     with DYNAMIC_PLANS_LOCK:
@@ -1846,15 +1917,16 @@ def _dynamic_plan_result(root, payload, *, large_body_bytes=None):
 
     with workspace.locked(root_resolved) as locked_root:
         expected_runtime = workspace.current(locked_root, repair=False).get('runtime')
-        client = NATIVE_CLIENTS.get(root_key)
-        session_entry = NATIVE_SESSIONS.get((root_key, payload['session_id']))
         now_seen = time.time()
-        if client and 'session_id' in client and expected_runtime:
-            if (session_entry and session_entry.get('runtime') == expected_runtime
-                    and session_entry.get('file_key') == payload['file_key']):
-                session_entry['seen_at'] = now_seen
-            if client.get('session_id') == payload['session_id'] and client.get('runtime') == expected_runtime:
-                client['seen_at'] = now_seen
+        with NATIVE_SESSIONS_LOCK:
+            client = NATIVE_CLIENTS.get(root_key)
+            session_entry = NATIVE_SESSIONS.get((root_key, payload['session_id']))
+            if client and 'session_id' in client and expected_runtime:
+                if (session_entry and session_entry.get('runtime') == expected_runtime
+                        and session_entry.get('file_key') == payload['file_key']):
+                    session_entry['seen_at'] = now_seen
+                if client.get('session_id') == payload['session_id'] and client.get('runtime') == expected_runtime:
+                    client['seen_at'] = now_seen
     _signal_operation_done(root_key, 'dplan:' + plan_id)
     return {'accepted': True, 'dynamic_plan_id': plan_id, 'state': payload['status']}
 
@@ -2197,7 +2269,7 @@ def result(root, payload, *, large_body_bytes=None):
         raw_bytes = len(raw.encode('utf-8'))
         if raw_bytes > (MAX_LARGE_READBACK if large_read else MAX_READBACK):
             raise ValueError('Readback must be a bounded JSON object string')
-        decoded = json.loads(raw)
+        decoded = graph_document.decode_json(raw)
         if not isinstance(decoded, dict):
             raise ValueError('Readback must be a bounded JSON object string')
         if large_read and raw_bytes <= MAX_READBACK and large_body_bytes <= MAX_BODY:
@@ -2206,7 +2278,7 @@ def result(root, payload, *, large_body_bytes=None):
             not isinstance(payload['error'], str)
             or len(payload['error']) > runtime_limits.LIMITS['control']['maxErrorChars']):
         raise ValueError('Invalid plugin error')
-    fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+    fingerprint = graph_document.canonical_sha256(payload, ensure_ascii=True)
     with workspace.locked(root) as root:
         directory = state_dir(root)
         receipt_path = directory / 'receipts' / (payload['id'] + '.json')
@@ -2287,15 +2359,16 @@ def result(root, payload, *, large_body_bytes=None):
             workspace.atomic(directory / 'uncertainty.json', workspace.encode(pending))
         root_key = str(root.resolve())
         expected_runtime = workspace.current(root, repair=False).get('runtime')
-        client = NATIVE_CLIENTS.get(root_key)
-        session_entry = NATIVE_SESSIONS.get((root_key, payload['session_id']))
         now_seen = time.time()
-        if client and 'session_id' in client and expected_runtime:
-            if (session_entry and session_entry.get('runtime') == expected_runtime
-                    and session_entry.get('file_key') == payload['file_key']):
-                session_entry['seen_at'] = now_seen
-            if client.get('session_id') == payload['session_id'] and client.get('runtime') == expected_runtime:
-                client['seen_at'] = now_seen
+        with NATIVE_SESSIONS_LOCK:
+            client = NATIVE_CLIENTS.get(root_key)
+            session_entry = NATIVE_SESSIONS.get((root_key, payload['session_id']))
+            if client and 'session_id' in client and expected_runtime:
+                if (session_entry and session_entry.get('runtime') == expected_runtime
+                        and session_entry.get('file_key') == payload['file_key']):
+                    session_entry['seen_at'] = now_seen
+                if client.get('session_id') == payload['session_id'] and client.get('runtime') == expected_runtime:
+                    client['seen_at'] = now_seen
     _signal_operation_done(root_key, request['id'])
     _record_operation_terminal(
         root,
@@ -2551,7 +2624,8 @@ def restart_delivery_report(root, mutation_revision):
         started_code, started_body = post('/control/native-started', started)
         if started_code != 200 or started_body.get('state') != 'claimed':
             raise ValueError('HTTP native start was not recorded')
-        NATIVE_CLIENTS.pop(str(Path(root).resolve()), None)
+        with NATIVE_SESSIONS_LOCK:
+            NATIVE_CLIENTS.pop(str(Path(root).resolve()), None)
         time.time = lambda: request['deadline'] + 1
         current = status(root)
         time.time = original_time
@@ -2672,7 +2746,7 @@ class _HandlerMixin:
                 body = self.rfile.read(int(length))
                 if len(body) != int(length):
                     raise ValueError('Incomplete metrics ingest body')
-                payload = json.loads(body)
+                payload = graph_document.decode_json(body)
                 if not isinstance(payload, dict) or set(payload) != {'source', 'payload'} or not isinstance(payload['source'], str) or not isinstance(payload['payload'], dict):
                     raise ValueError('Metrics ingest requires source and payload object')
                 hub = get_metrics_hub(self.server.workspace, start_workers=True)
@@ -2694,7 +2768,7 @@ class _HandlerMixin:
                 body = self.rfile.read(int(length))
                 if len(body) != int(length):
                     raise ValueError('Incomplete metrics flush body')
-                payload = json.loads(body)
+                payload = graph_document.decode_json(body)
                 if not isinstance(payload, dict) or payload:
                     raise ValueError('Exact empty flush object required')
                 hub = get_metrics_hub(self.server.workspace, start_workers=True)
@@ -2725,7 +2799,7 @@ class _HandlerMixin:
             body = self.rfile.read(int(length))
             if len(body) != int(length):
                 raise ValueError('Incomplete control request body')
-            payload = json.loads(body)
+            payload = graph_document.decode_json(body)
             del body
             if not isinstance(payload, dict):
                 raise ValueError('Object required')
@@ -2788,6 +2862,9 @@ SETUP_STEPS = (
     {'action': 'refresh-workspace', 'blocked_by': 'manifest_synced',
      'command': 'python3 -B tools/figma_workspace.py refresh --workspace {workspace}',
      'guidance': 'Refresh the existing workspace once so manifest.json includes the control endpoint.'},
+    {'action': 'restart-serve', 'blocked_by': 'server_current',
+     'command': 'python3 -B tools/figma_control.py serve --workspace {workspace}',
+     'guidance': 'A running control server uses an older code implementation; restart `figma_control.py serve` without re-initializing.'},
     {'action': 'start-serve', 'blocked_by': 'server_running',
      'command': 'python3 -B tools/figma_control.py serve --workspace {workspace}',
      'guidance': 'Workspace is already configured; start the local control server without re-initializing.'},
@@ -2810,6 +2887,7 @@ def next_setup_step(result):
     """Pick the first incomplete setup step from observed facts (pure; no I/O)."""
     needs_choice = not result.get('workspace') and len(result.get('registered_workspaces', [])) > 1
     facts = {**result, 'no_uncertain_operations': not result.get('uncertain_operations'),
+             'server_current': not result.get('server_stale'),
              'workspace_available': result.get('workspace_initialized') or needs_choice,
              'workspace_choice_resolved': not needs_choice}
     values = {'workspace': shlex.quote(result['workspace']) if result.get('workspace') else '<WORKSPACE>',
@@ -2837,9 +2915,12 @@ def setup_status(root=None):
         'control_enabled': False,
         'manifest_synced': False,
         'server_running': False,
+        'server_stale': False,
         'plugin_connected': False,
         'connected_session_count': 0,
         'connected_sessions': [],
+        'stale_session_count': 0,
+        'stale_sessions': [],
         'profile_confirmed': False,
         'profile': None,
         'context_fingerprint': None,
@@ -2885,15 +2966,37 @@ def setup_status(root=None):
     if ctrl_val is not None:
         r_data = local_endpoint.probe_readiness(ctrl_val['port'], ctrl_val['token'])
         expected = readiness()
-        if r_data is not None and all(r_data.get(k) == expected[k] for k in ('schema', 'protocol', 'version', 'implementation')):
-            result['server_running'] = True
-            result['plugin_connected'] = r_data.get('native_status') == 'current-self-reported'
+        if r_data is not None:
+            if all(r_data.get(k) == expected[k] for k in ('schema', 'protocol', 'version', 'implementation')):
+                result['server_running'] = True
+                result['plugin_connected'] = r_data.get('native_status') == 'current-self-reported'
+            else:
+                result['server_stale'] = True
 
-    if result['server_running'] and result['plugin_connected']:
+    if result['server_running']:
         try:
             sess_reply = relay_request(target, 'sessions')
             sessions_list = sess_reply.get('sessions') if sess_reply.get('state') == 'ok' else []
-            if sessions_list:
+            stale_rows = [row for row in sessions_list if row.get('native_status') != 'current-self-reported']
+            if stale_rows:
+                expected_gen = None
+                try:
+                    expected_gen = (workspace.current(target, repair=False).get('runtime') or {}).get('generation')
+                except (OSError, ValueError):
+                    expected_gen = None
+                result['stale_session_count'] = len(stale_rows)
+                result['stale_sessions'] = [
+                    {
+                        'session_id': row.get('session_id'),
+                        'file_key': row.get('file_key'),
+                        'page_id': row.get('page_id'),
+                        'native_status': row.get('native_status'),
+                        'observed_generation': row.get('generation') or (row.get('runtime') or {}).get('generation'),
+                        'expected_generation': expected_gen,
+                    }
+                    for row in stale_rows
+                ]
+            if result['plugin_connected'] and sessions_list:
                 result['connected_session_count'] = len(sessions_list)
                 result['connected_sessions'] = [
                     {
@@ -3099,7 +3202,10 @@ def serve(root):
     with os.fdopen(fd, 'a+b') as lock:
         if os.fstat(lock.fileno()).st_mode & 0o077 or os.fstat(lock.fileno()).st_uid != os.getuid():
             raise ValueError('Control server lock must be owner-only')
-        workspace.fcntl.flock(lock, workspace.fcntl.LOCK_EX | workspace.fcntl.LOCK_NB)
+        try:
+            workspace.fcntl.flock(lock, workspace.fcntl.LOCK_EX | workspace.fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ControlDiagnostic('Another `figma_control.py serve` process already holds server.lock; stop it before restarting.') from error
         with local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, value['port']), __getattr__('Handler')) as server:
             server.workspace, server.token = root, value['token']
             hub = get_metrics_hub(root, start_workers=True)

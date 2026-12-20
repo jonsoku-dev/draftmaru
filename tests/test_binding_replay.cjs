@@ -4,11 +4,10 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const {join}=require('node:path');
 
+const {loadBridgeContext}=require('./helpers/load_bridge.cjs');
+
 test('number aliases, size, radii and spacing inherit per frame and preserve an explicit override',async()=>{
-  const context=vm.createContext({NATIVE_EDIT_SHA256:'fixture'});
-  for (const file of ['graph_token_sync','native_edit','design_adoption']) {
-    vm.runInContext(fs.readFileSync(join(__dirname,'../figma-bridge',file+'.js'),'utf8'),context);
-  }
+  const context=loadBridgeContext(['graph_token_sync','native_edit','design_adoption'],{NATIVE_EDIT_SHA256:'fixture'});
   const page={id:'1:1',type:'PAGE'}, main={id:'2:1',type:'COMPONENT',parent:page,layoutSizingVertical:'FIXED',layoutMode:'HORIZONTAL'};
   const one={id:'3:1',type:'FRAME',parent:page,explicitVariableModes:{},resolvedVariableModes:{c:'light'}};
   const two={...one,id:'4:1',explicitVariableModes:{},resolvedVariableModes:{c:'light'}};

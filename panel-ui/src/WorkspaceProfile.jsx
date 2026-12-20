@@ -1,8 +1,7 @@
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Action, Section } from './components.jsx';
-
-const shown = (value, fallback) => (typeof value === 'string' && value.trim() ? value : fallback);
+import { nonempty as shown } from './browserUtils.mjs';
 
 export function WorkspaceHandoffHelp({ capabilities, tr }) {
   if (!capabilities?.devHandoff) return null;

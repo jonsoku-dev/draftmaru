@@ -1,7 +1,9 @@
 """Compile a bounded DTCG subset and ID-pinned prototype changes for native-edit."""
 import re
 
+import color_values
 from graph_design_system import SUPPORTED_PROPERTY_TYPES, _validate_property, _validate_value
+import local_endpoint
 
 KEY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,79}')
 FIELDS = {'backgroundColor', 'color', 'borderRadius', 'gap', 'width', 'height',
@@ -28,8 +30,8 @@ def flatten(group, prefix='', inherited=None):
         if isinstance(value, str) and value.startswith('{') and value.endswith('}'):
             value = {'alias': value[1:-1].replace('.', '/')}
         else:
-            if kind == 'color' and isinstance(value, str) and re.fullmatch('#[0-9a-fA-F]{6}', value):
-                value = {key: int(value[i:i+2], 16) / 255 for key, i in zip('rgb', (1, 3, 5))}
+            if kind == 'color' and isinstance(value, str) and color_values.HEX_COLOR_OPAQUE_RE.fullmatch(value):
+                value = color_values.parse_hex_rgb(value)
             elif kind == 'color' and isinstance(value, dict) and 'colorSpace' in value:
                 require(set(value) <= {'colorSpace', 'components', 'alpha'} and value['colorSpace'] == 'srgb'
                         and isinstance(value.get('components'), list) and len(value['components']) == 3,
@@ -119,7 +121,7 @@ def validate_prototype(data, node_id):
     if recovery:
         exact(data['recovery'], 'before failed after')
         require(len(actions) == 1 and isinstance(actions[0], dict) and actions[0].get('before') == []
-                and all(isinstance(v, str) and re.fullmatch('[a-f0-9]{32}', v) for v in data['recovery'].values()),
+                and all(isinstance(v, str) and local_endpoint.OP_ID_RE.fullmatch(v) for v in data['recovery'].values()),
                 'Recovery requires one originally empty control and three operation IDs')
     seen = set()
     for action in actions:

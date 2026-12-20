@@ -549,4 +549,34 @@ test('workspaceControlTick executes signed dynamic_plan (fast-read and device-ov
   assert.match(receipts[0].body.error, /does not allow/);
   assert.equal(receipts[1].body.status, 'error');
   assert.match(receipts[1].body.error, /kernel implementation differs/);
+
+  // 3. Read-only device-overlay actions (inspect and jump) log under reads/navigate rather than edits
+  const relayLogs = [];
+  const roEnv = makeHarness(false);
+  roEnv.controlRelayLog = row => relayLogs.push(row);
+  roEnv.workspaceRelayViewerState = () => {};
+  roEnv.dispatchV2DynamicPlan = async (_figma, _page, dplan) => ({
+    action: dplan.payload.action,
+    overlays: [],
+  });
+  const roScript = `
+    (async () => {
+      workspaceRelayViewer = true;
+      planQueue = [];
+    })();
+  `;
+  void roScript;
+  planQueue = [
+    {plan_id: '5'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'inspect'}},
+    {plan_id: '6'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'jump', overlayNodeId: '10:1'}},
+  ];
+  vm.runInContext('workspaceRelayViewer = true;', roEnv);
+  await roEnv.workspaceControlTick();
+  await roEnv.workspaceControlTick();
+  assert.equal(receipts.length, 2);
+  assert.equal(receipts[0].body.status, 'ok');
+  assert.equal(receipts[1].body.status, 'ok');
+  assert.equal(relayLogs.some(r => r.phase === 'done' && r.category === 'inspect'), true);
+  assert.equal(relayLogs.some(r => r.phase === 'done' && r.category === 'navigate'), true);
+  assert.equal(relayLogs.some(r => r.category === 'overlay'), false);
 });

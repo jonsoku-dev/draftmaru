@@ -11,6 +11,7 @@ import json
 import math
 from pathlib import Path
 import re
+import local_endpoint
 from native_edit import PLAN_SCHEMA
 from native_handoff import normalize
 from specification_contract import NATIVE_SCHEMA, derive_specifications, render_screen_spec, validate_specification, connected_annotation_markdown
@@ -92,7 +93,7 @@ def snapshot(raw, board_key):
     pages = [n['id'] for n in nodes.values() if n.get('type') == 'PAGE']
     page = raw.get('pageId') or (pages[0] if len(pages) == 1 else None)
     file = raw.get('fileKey') or raw.get('file_key')
-    if not isinstance(file, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', file) or not isinstance(page, str) or not re.fullmatch(r'\d+:\d+', page):
+    if not isinstance(file, str) or not local_endpoint.FILE_KEY_SLUG_RE.fullmatch(file) or not isinstance(page, str) or not re.fullmatch(r'\d+:\d+', page):
         raise ValueError('actual snapshot file/page identity required')
     def within(identity):
         seen = set()
@@ -113,7 +114,7 @@ def snapshot(raw, board_key):
     owner = board.get('designNoteBoard')
     if owner is None and owner_hash:
         owner = {'pageId': page, 'sourceHash': owner_hash}
-    if not isinstance(owner, dict) or set(owner) != {'pageId', 'sourceHash'} or owner['pageId'] != page or not re.fullmatch(r'[a-fA-F0-9]{64}', owner.get('sourceHash', '')) or owner_hash and owner_hash != owner['sourceHash']:
+    if not isinstance(owner, dict) or set(owner) != {'pageId', 'sourceHash'} or owner['pageId'] != page or not local_endpoint.SHA256_ANYCASE_RE.fullmatch(owner.get('sourceHash', '')) or owner_hash and owner_hash != owner['sourceHash']:
         raise ValueError('known immutable page/board ownership required')
     children = [n for n in nodes.values() if parents[n['id']] == board['id']]
     entries = []
@@ -212,8 +213,8 @@ def validate_update(plan):
         raise ValueError('exact owned board snapshot required')
     if not isinstance(rows, list) or not 1 <= len(rows) <= 32:
         raise ValueError('1–32 specification targets required')
-    if (not isinstance(board['key'], str) or not board['key'] or not re.fullmatch(r'\d+:\d+', board['node_id'])
-            or set(board['owner']) != {'pageId', 'sourceHash'} or not re.fullmatch(r'[a-fA-F0-9]{64}', board['owner']['sourceHash'])
+    if (not isinstance(board['key'], str) or not board['key'] or not local_endpoint.PAGE_ID_RE.fullmatch(board['node_id'])
+            or set(board['owner']) != {'pageId', 'sourceHash'} or not local_endpoint.SHA256_ANYCASE_RE.fullmatch(board['owner']['sourceHash'])
             or not _valid_font(board['font'])
             or not isinstance(board['entries'], list) or not board['entries']):
         raise ValueError('valid board identity/owner/font/entries required')

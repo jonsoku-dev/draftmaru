@@ -4,10 +4,11 @@ import argparse
 import copy
 from dataclasses import dataclass
 from enum import Enum
-import hashlib
 import json
 from pathlib import Path
 import re
+
+from graph_document import canonical_sha256
 
 GRAPH_PATH = Path(__file__).resolve().parents[1] / 'library' / 'workflow.json'
 
@@ -100,7 +101,7 @@ Guard = Enum('Guard', {row['symbol']: row['id'] for row in _GRAPH['guards']}, ty
 
 def graph_hash():
     """Hash canonical JSON, independent of whitespace and object key ordering."""
-    return hashlib.sha256(json.dumps(_GRAPH, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+    return canonical_sha256(_GRAPH)
 
 
 def public_graph():

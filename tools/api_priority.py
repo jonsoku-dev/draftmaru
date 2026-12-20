@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from review_api_coverage import AUDIT, OBSERVATIONS, PUBLIC_OBSERVATION_OVERLAYS, observed_member_evidence
 from figma_api_inventory import MemberIndex, load as load_catalog
+from graph_document import canonical_sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_SCHEMA = 'figma-flow-api-priority-v1'
@@ -297,8 +298,7 @@ def build(audit=None, graph=None, overlays=None, catalog=None, *, include_public
             'owned_write_method_map': {owner + '.' + name: purpose for (owner, name), purpose in OWNED_WRITE_METHODS.items()},
             'runtime_claims': 'None. Status is copied from the audit or exact observed graph nodes.'},
         'rows': rows}
-    payload['sha256'] = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
-        separators=(',', ':')).encode()).hexdigest()
+    payload['sha256'] = canonical_sha256(payload)
     return payload
 
 

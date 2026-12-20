@@ -49,8 +49,8 @@ _WS_KEY_BYTES = 16
 _MS_PER_SECOND = 1000
 _MAX_PIXEL_PATH_BYTES = 4096
 _RUNTIME_VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
-_HEX32_RE = re.compile(r'[a-f0-9]{32}')
-_HEX64_RE = re.compile(r'[a-f0-9]{64}')
+_HEX32_RE = local_endpoint.OP_ID_RE
+_HEX64_RE = local_endpoint.SHA256_RE
 
 
 def _daemon_limits():

@@ -3,6 +3,8 @@ from bisect import insort
 from collections import defaultdict
 import math
 
+import color_values
+
 
 EDGE_TOLERANCE = .5
 ALIGNMENT_TOLERANCE = 4
@@ -114,8 +116,7 @@ def _check_label(label, container, anchors, node, parent):
 
 
 def _intersection(a, b):
-    width = min(a['x'] + a['width'], b['x'] + b['width']) - max(a['x'], b['x'])
-    height = min(a['y'] + a['height'], b['y'] + b['height']) - max(a['y'], b['y'])
+    width, height = color_values.rect_intersection(a, b)
     if width > EDGE_TOLERANCE and height > EDGE_TOLERANCE:
         return width, height
 

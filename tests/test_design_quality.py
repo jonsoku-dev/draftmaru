@@ -373,11 +373,25 @@ class RealLayoutCalibrationTests(unittest.TestCase):
                 report = quality.run(path)
                 self.assertEqual(report['schema'], 'figma-flow-design-quality-v1')
 
-    @unittest.skipUnless(REAL_LAYOUTS['shadow-troupe'].exists(), 'regression layout not present')
     def test_shadow_troupe_light_bars_are_placeholder_bars(self):
-        report = quality.run(REAL_LAYOUTS['shadow-troupe'])
-        flagged = {i['layer'] for i in items(report, 'placeholder-bar') if i['candidate'] == 'a'}
-        self.assertTrue({'upper-light', 'main-light', 'lower-light'} <= flagged, flagged)
+        source = REAL_LAYOUTS['shadow-troupe']
+        if source.exists():
+            report = quality.run(source)
+            flagged = {i['layer'] for i in items(report, 'placeholder-bar') if i['candidate'] == 'a'}
+            self.assertTrue({'upper-light', 'main-light', 'lower-light'} <= flagged, flagged)
+            return
+        with tempfile.TemporaryDirectory() as directory:
+            fixture_path = Path(directory) / 'calibration-light-bars.json'
+            fixture_layers = [
+                *good_layers(),
+                rect('upper-light', 24, 24, 240, 8, fill='accent', role='ornament'),
+                rect('main-light', 24, 270, 260, 10, fill='accent'),
+                rect('lower-light', 24, 700, 240, 8, fill='accent', role='ornament'),
+            ]
+            fixture_path.write_text(json.dumps(layout(fixture_layers, boxes={'cta': [24, 752, 342, 48]})), encoding='utf-8')
+            report = quality.run(fixture_path)
+            flagged = {i['layer'] for i in items(report, 'placeholder-bar') if i['candidate'] == 'a'}
+            self.assertTrue({'upper-light', 'main-light', 'lower-light'} <= flagged, flagged)
 
 
 def instantiate_demo(base, mutate=None):

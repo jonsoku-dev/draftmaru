@@ -51,7 +51,7 @@ const contract=bindings=>({sourceHash:'owned-source',collectionName:'Owned draft
 class NativeTokenAuthoringTests(unittest.TestCase):
     def run_js(self,body):
         script=PRELUDE+body+'\n})().catch(error=>{console.error(error);process.exit(1)});'
-        result=subprocess.run(['node','-e',script,str(BRIDGE/'semantic_tokens.js'),str(BRIDGE/'native_semantic_read.js'),str(BRIDGE/'direction_review.js')],text=True,capture_output=True)
+        result=subprocess.run(['node','-e',script,str(BRIDGE/'native_style_token_helpers.js'),str(BRIDGE/'semantic_tokens.js'),str(BRIDGE/'native_semantic_read.js'),str(BRIDGE/'direction_review.js')],text=True,capture_output=True)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
     def test_owned_style_keeps_family_size_and_inherited_instance_bindings(self):

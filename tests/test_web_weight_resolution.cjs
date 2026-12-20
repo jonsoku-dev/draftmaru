@@ -2,7 +2,8 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const bridge = vm.createContext({});
-vm.runInContext(fs.readFileSync(require.resolve('../figma-bridge/web_design.js'), 'utf8'), bridge);
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+vm.runInContext(combinedBridgeSource(['web_design.js']), bridge);
 function resolve(weight, styles, kind = 'text') {
   const element = { kind, text: { fontFamily: 'Sample', fontWeight: weight } };
   const available = styles.map(style => ({family: 'Sample', style}));

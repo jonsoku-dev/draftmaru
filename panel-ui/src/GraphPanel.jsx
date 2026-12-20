@@ -5,6 +5,7 @@ import DiagnosticExport from './DiagnosticExport.jsx';
 import { nativeSummaryView } from './nativeSummary.mjs';
 import { graphSelection } from './graphSelection.mjs';
 import { panelDesignMetrics } from './panelContracts.mjs';
+import { downloadJson } from './browserUtils.mjs';
 
 function parsed(value) {
   try {
@@ -64,16 +65,8 @@ function TokenValue({ name, side, raw, t }) {
 }
 function saveEvidence(evidence, discovery) {
   if (!evidence) return;
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(evidence, null, 2)], { type: 'application/json' }),
-  );
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = evidence.schema === 'figma-flow-native-read-summary-v1' ? 'graph-native-summary.json' : discovery ? 'graph-native-discovery.json' : 'graph-token-readback.json';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const filename = evidence.schema === 'figma-flow-native-read-summary-v1' ? 'graph-native-summary.json' : discovery ? 'graph-native-discovery.json' : 'graph-token-readback.json';
+  downloadJson(filename, evidence);
 }
 export default function GraphPanel({ model, t, send, Shell }) {
   const discovery = model.mode === 'discovery';

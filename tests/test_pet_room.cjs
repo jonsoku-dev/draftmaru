@@ -101,13 +101,64 @@ test('published room grants only viewer state, defaults to five pets, and keeps 
       await wait('document.querySelectorAll(".pet-log-row").length===3')
       assert.match(await probe('document.querySelector(".pet-log-stats").textContent'), /완료 1/)
       await click('.pet-actions button')
-      await wait('document.querySelectorAll(".pet-milestone-row").length===6')
+      await wait('document.querySelectorAll(".pet-milestone-row").length===10')
       assert.match(await probe('document.querySelector(".pet-log-stats").textContent'), /세션 달성 .* · 트로피 1등급/)
       assert.ok(await probe('document.querySelectorAll(".pet-milestone-row[data-achieved=\\"true\\"]").length >= 4'))
       assert.ok(await probe('document.querySelectorAll(".pet-milestone-row[data-achieved=\\"false\\"]").length >= 1'))
       assert.ok(await probe('document.documentElement.scrollWidth<=innerWidth'))
       await click('.pet-head button')
       await wait('!document.querySelector("dialog.pet-modal")')
+
+      // Milestones for Auto Layout & Component stay latched even after focus moves to a plain frame, and profile speech works.
+      await evaluate(`window.relayState={...window.relayState,status:'busy',canvas:{...window.relayState.canvas,focus:{id:'9:9',name:'Plain Box',type:'FRAME',layoutMode:'NONE',width:100,height:100,x:0,y:0,fill:null,stroke:null,opacity:100,childCount:0}},relayLog:[
+        ...window.relayState.relayLog,
+        {seq:4,at:'2026-12-19T01:31:05.000Z',phase:'start',category:'profile',operation:'profile',target:'Sheet',count:0,total:0,failed:0,code:''}
+      ]};true`)
+      await wait('document.querySelector(".pet-bubble")?.textContent.includes("Sheet") && document.querySelector(".pet-bubble")?.textContent.includes("프로필")')
+      await evaluate(`window.relayState={...window.relayState,status:'live',lastResult:'ok',relayLog:[
+        ...window.relayState.relayLog,
+        {seq:5,at:'2026-12-19T01:31:06.000Z',phase:'done',category:'profile',operation:'profile',target:'Sheet',count:0,total:0,failed:0,code:''}
+      ],relayStats:{completed:2,reads:1,edits:1,errors:0}};true`)
+      await wait('document.querySelector(".pet-bubble")?.textContent.includes("프로필 확인 완료")')
+      await click('.pet-logbook')
+      await wait('document.querySelector(".pet-actions button")!=null')
+      await click('.pet-actions button')
+      await wait('document.querySelectorAll(".pet-milestone-row").length===10')
+      assert.equal(await probe('document.querySelectorAll(".pet-milestone-row")[2]?.dataset.achieved'), 'true')
+      assert.equal(await probe('document.querySelectorAll(".pet-milestone-row")[3]?.dataset.achieved'), 'true')
+      await click('.pet-head button')
+      await wait('!document.querySelector("dialog.pet-modal")')
+
+      // Senior metadata (tokens, styles, grid, modes) latches 10 milestones, refactor/tokens/review telemetry speaks, and retry speech is not masked.
+      await evaluate(`window.relayState={...window.relayState,status:'busy',canvas:{...window.relayState.canvas,focus:{
+        id:'9:10',name:'Senior Grid',type:'FRAME',layoutMode:'GRID',layoutWrap:'WRAP',itemSpacing:16,counterAxisSpacing:12,
+        layoutSizingHorizontal:'FILL',layoutSizingVertical:'HUG',layoutGridCount:1,hasGridStyle:true,effectCount:1,hasEffectStyle:true,
+        hasTextStyle:true,hasFillStyle:true,hasStrokeStyle:false,boundVariableCount:2,explicitModeCount:1,componentPropertyCount:2,
+        variantProperties:{size:'md'},width:360,height:240,x:0,y:0,fill:'#112233',stroke:null,opacity:100,childCount:4
+      }},relayLog:[
+        ...window.relayState.relayLog,
+        {seq:6,at:'2026-12-19T01:31:07.000Z',phase:'done',category:'refactor',operation:'apply',target:'Senior Grid',count:1,total:0,failed:0,code:''}
+      ],relayStats:{completed:3,reads:1,edits:2,errors:0}};true`)
+      await wait('document.querySelector(".pet-bubble")?.textContent.includes("리팩토링 완료")')
+      await click('.pet-logbook')
+      await wait('document.querySelector(".pet-actions button")!=null')
+      await click('.pet-actions button')
+      await wait('document.querySelectorAll(".pet-milestone-row").length===10')
+      for (const idx of [6, 7, 8, 9]) {
+        assert.equal(await probe(`document.querySelectorAll(".pet-milestone-row")[${idx}]?.dataset.achieved`), 'true');
+      }
+      await click('.pet-head button')
+      await wait('!document.querySelector("dialog.pet-modal")')
+      await click('.pet-folder')
+      await wait('document.querySelector(".pet-inspector-card")!=null')
+      assert.match(await probe('document.querySelector(".pet-sheet").textContent'), /변수 2[\s\S]*모드 1[\s\S]*속성 2개[\s\S]*size=md/)
+      await click('.pet-head button')
+      await wait('!document.querySelector("dialog.pet-modal")')
+      await evaluate(`window.relayState={...window.relayState,status:'offline',relayLog:[
+        ...window.relayState.relayLog,
+        {seq:7,at:'2026-12-19T01:31:08.000Z',phase:'retry',category:'relay',operation:'server-unreachable',target:'',count:0,total:0,failed:0,code:'server-unreachable'}
+      ]};true`)
+      await wait('document.querySelector(".pet-bubble")?.textContent.includes("응답을 기다리고")')
 
       // Existing pet choice, scene switching, persistence across reload, and laptop diagnostics.
       await click('.pet-tools button')

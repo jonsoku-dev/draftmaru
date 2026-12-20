@@ -1,5 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../figma-bridge/direction_review.js'),'utf8');
+const {combinedBridgeSource}=require('./helpers/load_bridge.cjs');
+const source=combinedBridgeSource(['direction_review.js']);
 function host(){const context=vm.createContext({DRAFT:{assets:{arrow:'cGlubmVk'}},__html__:'',figma:{showUI(){},ui:{postMessage(){}},base64Decode:value=>value,createImage:()=>({hash:'pinned'})}});vm.runInContext(source,context);return context;}
 function fixture(placement='after'){
  const style={justifyContent:'space-between',paddingX:16,paddingY:13,icon:{asset:'arrow',placement,width:18,height:18,gap:12}};

@@ -11,6 +11,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
+const { combinedBridgeSource, loadBridgeContext } = require('./helpers/load_bridge.cjs');
 const DESKTOP_WIDTH = 1280;
 
 function makeVariablesApi({ singleModeLimit = false, pageRef = null } = {}) {
@@ -177,7 +178,7 @@ function makeBaseNode(type, seqRef, overrides = {}) {
 }
 
 test('semantic_tokens sets narrow scopes, WEB codeSyntax, primitive hiding, and Starter 1-mode fallback', async () => {
-  const src = fs.readFileSync(path.join(ROOT, 'figma-bridge/semantic_tokens.js'), 'utf8');
+  const src = combinedBridgeSource(['semantic_tokens.js']);
   const seqRef = { n: 0 };
   const vars = makeVariablesApi({ singleModeLimit: true });
   const textStyle = { id: 'ts-1', name: 'body', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 16, setBoundVariable() {} };
@@ -284,10 +285,7 @@ test('design_adoption supports GRID layoutMode, scoped variables, and Starter si
     getNodeByIdAsync: async id => page.findOne(n => n.id === id),
     loadAllPagesAsync: async () => {},
   };
-  const ctx = vm.createContext({ figma, NATIVE_EDIT_SHA256: 'fixture' });
-  for (const file of ['graph_token_sync', 'native_edit', 'design_adoption']) {
-    vm.runInContext(fs.readFileSync(path.join(ROOT, 'figma-bridge', `${file}.js`), 'utf8'), ctx);
-  }
+  const ctx = loadBridgeContext(['graph_token_sync', 'native_edit', 'design_adoption'], { figma, NATIVE_EDIT_SHA256: 'fixture' });
   const result = await ctx.designBindings(figma, {
     file_key: 'demo',
     page_id: page.id,
@@ -428,7 +426,7 @@ test('code.js builds multi-axis cartesian ComponentSet, GridStyle, and SectionNo
 });
 
 test('direction_review GRID/WRAP/GridStyle + native_semantic_read optional fields without getter pollution', async () => {
-  const reviewSrc = fs.readFileSync(path.join(ROOT, 'figma-bridge/direction_review.js'), 'utf8');
+  const reviewSrc = combinedBridgeSource(['direction_review.js']);
   const readSrc = fs.readFileSync(path.join(ROOT, 'figma-bridge/native_semantic_read.js'), 'utf8');
   const seqRef = { n: 0 };
   const page = makeBaseNode('PAGE', seqRef);
@@ -494,7 +492,7 @@ test('direction_review GRID/WRAP/GridStyle + native_semantic_read optional field
 });
 
 test('web_design_capture & web_design.js handle web_tokens, GRID layoutHints, and SectionNode without breaking legacy frames', async () => {
-  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'figma-bridge/web_design.js'), 'utf8');
+  const bridgeSrc = combinedBridgeSource(['web_design.js']);
   const seqRef = { n: 0 };
 
   const childStyle = { display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(241, 245, 249)', borderRadius: '8px', overflowX: 'visible', overflowY: 'visible', zIndex: 'auto', position: 'static', getPropertyValue: () => '' };
@@ -553,7 +551,7 @@ test('web_design_capture & web_design.js handle web_tokens, GRID layoutHints, an
   };
   const bctx = vm.createContext({ figma });
   vm.runInContext(bridgeSrc, bctx);
-  const tokenRes = bctx.webBindDesignTokens(figma, captured.web_tokens);
+  const tokenRes = await bctx.webBindDesignTokens(figma, captured.web_tokens);
   assert.equal(tokenRes.count, 2);
   assert.equal(vars.variables.find(v => v.name === 'brand/primary').codeSyntax.WEB, 'var(--brand-primary)');
 
@@ -565,7 +563,7 @@ test('web_design_capture & web_design.js handle web_tokens, GRID layoutHints, an
   hintedFrame.appendChild(k1);
   hintedFrame.appendChild(k2);
   root.appendChild(hintedFrame);
-  bctx.webResolveLayoutGrids(figma, root, captured.screen, { auto_layout_grids: true });
+  await bctx.webResolveLayoutGrids(figma, root, captured.screen, { auto_layout_grids: true });
   bctx.webApplyAutoLayoutHints(root, captured.screen);
   assert.equal(root.layoutGrids[0].count, 4);
   assert.equal(hintedFrame.layoutMode, 'GRID');
@@ -579,4 +577,132 @@ test('web_design_capture & web_design.js handle web_tokens, GRID layoutHints, an
   bctx.webOrganizeComponentSection(figma, page, { component_library_section: true }, created);
   assert.equal(sections.length, 1);
   assert.equal(comp.parent, sections[0]);
+});
+
+test('direction_review separates EffectStyle from draftTextStyles and webApply awaits GridStyle & EffectStyle', async () => {
+  const helperSrc = fs.readFileSync(path.join(ROOT, 'figma-bridge/native_style_token_helpers.js'), 'utf8');
+  const readSrc = fs.readFileSync(path.join(ROOT, 'figma-bridge/native_semantic_read.js'), 'utf8');
+  const reviewSrc = fs.readFileSync(path.join(ROOT, 'figma-bridge/direction_review.js'), 'utf8');
+  const webSrc = fs.readFileSync(path.join(ROOT, 'figma-bridge/web_design.js'), 'utf8');
+
+  // 1) direction_review EffectStyle separation + readDraft
+  const seqRef = { n: 0 };
+  const drPage = makeBaseNode('PAGE', seqRef);
+  drPage.loadAsync = async () => {};
+  const drBox = makeBaseNode('FRAME', seqRef, { x: 0, y: 0, width: 120, height: 48 });
+  drBox.setEffectStyleIdAsync = async sid => { drBox.effectStyleId = sid; };
+  drPage.appendChild(drBox);
+  const effectStyles = [];
+  const textStyle = { id: 'ts-1', type: 'TEXT', name: 'Display', fontName: { family: 'Inter', style: 'Bold' }, fontSize: 24, lineHeight: { unit: 'PIXELS', value: 28 }, boundVariables: {} };
+  const drFigma = {
+    fileKey: 'file-dr',
+    showUI() {},
+    ui: { postMessage() {} },
+    currentPage: drPage,
+    createEffectStyle() { const es = { id: `es-${++seqRef.n}`, type: 'EFFECT', name: '', effects: [] }; effectStyles.push(es); return es; },
+    getLocalEffectStylesAsync: async () => effectStyles,
+    getStyleByIdAsync: async id => (id === 'ts-1' ? textStyle : effectStyles.find(s => s.id === id) || null),
+  };
+  const drCtx = vm.createContext({ figma: drFigma, __html__: '', DRAFT: { packet_sha256: 'abc12345', instance_sha256: 'def67890', layout_sha256: '0'.repeat(64), layout_pin: 'pin', prepared_target: null, fileKey: 'file-dr', candidate_pins: {}, boundary: 'review', candidates: [] }, SELECTED_PRODUCTION: false });
+  vm.runInContext(helperSrc + '\n' + readSrc + '\n' + reviewSrc, drCtx);
+  const ownedEffectStyles = [];
+  await drCtx.applyDraftEffectStyle(drBox, [{ x: 0, y: 4, blur: 12, spread: 0, color: '#111827', opacity: 0.25 }], new Map(), 'c1.desktop.btn', ownedEffectStyles);
+  assert.equal(ownedEffectStyles.length, 1);
+  assert.equal(drBox.effectStyleId, ownedEffectStyles[0].id);
+  drCtx.writeDraftJSON(drPage, 'draftTextStyles', ['ts-1']);
+  drCtx.writeDraftJSON(drPage, 'draftCanonicalBindings', []);
+  drCtx.writeDraftJSON(drPage, 'draftNoteFrames', {});
+  drCtx.writeDraftJSON(drPage, 'draftPalettes', {});
+  drCtx.readNativeSemantics = async () => ({
+    schema: 'figma-flow-native-read-v1',
+    fileKey: 'file-dr',
+    pageId: drPage.id,
+    nodes: [{ id: drBox.id, type: 'FRAME', semantic_id: 'c1.desktop.btn', parentId: drPage.id, children: [] }],
+    variables: [],
+    collections: [],
+    styles: [],
+  });
+  const draftRead = await drCtx.readDraft(drPage);
+  assert.equal(draftRead.textStyles.length, 1);
+  assert.equal(draftRead.textStyles[0].id, 'ts-1');
+
+  // 2) webApply awaits GridStyle and EffectStyle creation/binding and updates scene hash afterwards
+  const wSeq = { n: 0 };
+  const wPage = makeBaseNode('PAGE', wSeq);
+  wPage.loadAsync = async () => {};
+  const wGridStyles = [];
+  const wEffectStyles = [];
+  const wFigma = {
+    currentPage: wPage,
+    fileKey: 'file-web',
+    mixed: Symbol('mixed'),
+    variables: makeVariablesApi(),
+    loadFontAsync: async () => {},
+    listAvailableFontsAsync: async () => [{ fontName: { family: 'Inter', style: 'Regular' } }],
+    createFrame() {
+      const f = makeBaseNode('FRAME', wSeq);
+      f.setEffectStyleIdAsync = async sid => { f.effectStyleId = sid; };
+      f.setGridStyleIdAsync = async sid => { f.gridStyleId = sid; };
+      return f;
+    },
+    createText() {
+      const t = makeBaseNode('TEXT', wSeq);
+      t.fontName = { family: 'Inter', style: 'Regular' };
+      t.fontSize = 16;
+      t.characters = '';
+      t.getRangeFontName = () => ({ family: 'Inter', style: 'Regular' });
+      return t;
+    },
+    createGridStyle() { const st = { id: `wgs-${++wSeq.n}`, type: 'GRID', name: '', layoutGrids: [] }; wGridStyles.push(st); return st; },
+    getLocalGridStylesAsync: async () => wGridStyles,
+    createEffectStyle() { const st = { id: `wes-${++wSeq.n}`, type: 'EFFECT', name: '', effects: [] }; wEffectStyles.push(st); return st; },
+    getLocalEffectStylesAsync: async () => wEffectStyles,
+  };
+  const wCtx = vm.createContext({
+    setTimeout,
+    clearTimeout,
+    figma: wFigma,
+    nativeEditScope() {},
+    nativeEditDiscovery: async () => ({ schema: 'figma-flow-graph-native-discovery-v1', fileKey: 'file-web', pageId: wPage.id, nodes: [], variables: [] }),
+  });
+  vm.runInContext(helperSrc + '\n' + webSrc, wCtx);
+  const plan = {
+    file_key: 'file-web',
+    page_id: wPage.id,
+    web_design: {
+      schema: 'figma-flow-web-design-v1',
+      graph_id: 'web-grid-effect',
+      graph_sha256: 'a'.repeat(64),
+      auto_layout_grids: true,
+      assets: {},
+      web_tokens: {},
+      screens: [{
+        id: 'WEB-home',
+        title: 'Home',
+        layout: { width: 1280, height: 800, background: '#ffffff' },
+        elements: [{
+          id: 'elevated-card',
+          kind: 'frame',
+          path: [],
+          box: { x: 24, y: 24, width: 320, height: 180 },
+          paint: {
+            backgroundColor: '#ffffff',
+            effects: [{ type: 'DROP_SHADOW', x: 0, y: 4, blur: 12, spread: 0, color: '#000000' }],
+          },
+        }],
+      }],
+    },
+  };
+  const applied = await wCtx.webApply(wFigma, plan);
+  assert.equal(applied.receipt.screens.length, 1);
+  assert.equal(wGridStyles.length, 1);
+  assert.equal(wEffectStyles.length, 1);
+  const createdFrame = wPage.children.find(n => n.id === applied.receipt.screens[0].frame_id);
+  assert.ok(createdFrame);
+  assert.equal(createdFrame.gridStyleId, wGridStyles[0].id);
+  const cardNode = createdFrame.findOne(n => n.getPluginData('figma-flow-web-element-id') === 'elevated-card');
+  assert.ok(cardNode);
+  assert.equal(cardNode.effectStyleId, wEffectStyles[0].id);
+  const sceneHashKey = vm.runInContext('WEB_SCENE_HASH', wCtx);
+  assert.equal(createdFrame.getPluginData(sceneHashKey), wCtx.webSceneHash(createdFrame));
 });

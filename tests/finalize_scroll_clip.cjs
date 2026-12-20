@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {readNativeSemantics, requireFullNativeRead} = require('../figma-bridge/native_semantic_read.js');
-const runtime = fs.readFileSync(path.join(__dirname, '../figma-bridge/direction_review.js'), 'utf8');
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+const runtime = combinedBridgeSource(['direction_review.js']);
 const plain = value => JSON.parse(JSON.stringify(value));
 const enumValues = {horizontal: 'HORIZONTAL', vertical: 'VERTICAL', both: 'BOTH', none: 'NONE'};
 

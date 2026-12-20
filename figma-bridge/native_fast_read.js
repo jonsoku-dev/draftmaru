@@ -56,6 +56,12 @@ const NODE_TYPE_FIELDS = {
   BOOLEAN_OPERATION: SHAPE_AND_VECTOR_FIELDS,
   LINE: [...BASE_FIELDS, ...CHILD_LAYOUT_FIELDS],
 };
+const OPTIONAL_SENIOR_FIELDS = [
+  "effectStyleId", "gridStyleId", "layoutGrids", "isExposedInstance",
+  "counterAxisSpacing", "gridRowGap", "gridColumnGap",
+  "gridRowCount", "gridColumnCount", "gridRowSizes", "gridColumnSizes",
+  "layoutPositioning", "strokeWeight",
+];
 const FALLBACK_FIELDS = SHAPE_AND_VECTOR_FIELDS;
 const EMPTY_ANCESTORS = [];
 
@@ -226,15 +232,33 @@ function readSingleNode(node, parentId, semanticKey, fields, state, options = {}
         continue;
       }
       row[field] = fastClone(value);
-      if (field === "boundVariables" || field === "fills" || field === "strokes") {
+      if (field === "boundVariables" || field === "fills" || field === "strokes" || field === "effects") {
         collectAliases(value, state.variableIds);
-      } else if ((field === "textStyleId" || field === "fillStyleId" || field === "strokeStyleId")
+      } else if (field === "explicitVariableModes" && value && typeof value === "object") {
+        for (const colId of Object.keys(value)) {
+          if (colId) state.collectionIds.add(colId);
+        }
+      } else if ((field === "textStyleId" || field === "fillStyleId" || field === "strokeStyleId" || field === "effectStyleId" || field === "gridStyleId")
           && typeof value === "string" && value) {
         state.styleIds.add(value);
       }
     } catch (error) {
       row.unavailable_fields[field] = error.message || String(error);
     }
+  }
+
+  for (let i = 0; i < OPTIONAL_SENIOR_FIELDS.length; i++) {
+    const field = OPTIONAL_SENIOR_FIELDS[i];
+    if (!(field in node)) continue;
+    try {
+      state.gettersCalled++;
+      const value = node[field];
+      if (value === undefined || typeof value === "symbol") continue;
+      row[field] = fastClone(value);
+      if ((field === "effectStyleId" || field === "gridStyleId") && typeof value === "string" && value) {
+        state.styleIds.add(value);
+      }
+    } catch (_) {}
   }
 
   if (includeRaster && typeof node.getPluginData === "function") {
@@ -340,7 +364,13 @@ async function resolveDependencies(figma, page, state, options = {}) {
         const row = {id: style.id, type: style.type, name: style.name, unavailable_fields: {}};
         const fields = style.type === "TEXT"
           ? ["fontName", "fontSize", "lineHeight", "letterSpacing", "paragraphSpacing", "paragraphIndent", "textCase", "textDecoration", "boundVariables"]
-          : style.type === "PAINT" ? ["paints", "boundVariables"] : [];
+          : style.type === "PAINT"
+            ? ["paints", "boundVariables"]
+            : style.type === "EFFECT"
+              ? ["effects", "boundVariables"]
+              : style.type === "GRID"
+                ? ["layoutGrids", "boundVariables"]
+                : [];
         for (let i = 0; i < fields.length; i++) {
           const field = fields[i];
           try {
@@ -430,6 +460,9 @@ async function resolveDependencies(figma, page, state, options = {}) {
           resolvedType: variable.resolvedType,
           variableCollectionId: variable.variableCollectionId,
           valuesByMode,
+          ...(Array.isArray(variable.scopes) ? {scopes: fastClone(variable.scopes)} : {}),
+          ...(variable.codeSyntax && typeof variable.codeSyntax === "object" ? {codeSyntax: fastClone(variable.codeSyntax)} : {}),
+          ...(typeof variable.hiddenFromPublishing === "boolean" ? {hiddenFromPublishing: variable.hiddenFromPublishing} : {}),
         });
         state.collectionIds.add(variable.variableCollectionId);
         collectAliases(valuesByMode, state.variableIds);

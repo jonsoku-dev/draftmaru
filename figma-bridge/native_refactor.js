@@ -6,18 +6,20 @@ function nativeRefactorValidate(plan) {
   if (!Array.isArray(ref.variable_promotions) || !Array.isArray(ref.component_extractions) || !Array.isArray(ref.auto_layout_conversions)) {
     throw Error('Refactor plan requires variable_promotions, component_extractions, and auto_layout_conversions lists');
   }
-  if (!ref.variable_promotions.length && !ref.component_extractions.length && !ref.auto_layout_conversions.length) {
+  const textStyles = ref.text_style_promotions ?? [];
+  const effectStyles = ref.effect_style_promotions ?? [];
+  const gridStyles = ref.grid_style_promotions ?? [];
+  if (!Array.isArray(textStyles) || !Array.isArray(effectStyles) || !Array.isArray(gridStyles)) {
+    throw Error('Refactor style promotion fields must be arrays');
+  }
+  if (!ref.variable_promotions.length && !ref.component_extractions.length && !ref.auto_layout_conversions.length && !textStyles.length && !effectStyles.length && !gridStyles.length) {
     throw Error('Refactor plan requires at least one operation');
   }
 }
 
-function nativeRefactorClose(a, b) {
-  return typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.01;
-}
+const nativeRefactorClose = (a, b) => nativeNumClose(a, b, 0.01);
 
-function nativeRefactorColorClose(a, b) {
-  return a && b && ['r', 'g', 'b'].every(k => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) <= 0.01) && Math.abs((a.a ?? 1) - (b.a ?? 1)) <= 0.02;
-}
+const nativeRefactorColorClose = (a, b) => nativeColorClose(a, b, 0.01, 0.02);
 
 async function nativeRefactorRun(figma, plan, operation = 'apply') {
   nativeRefactorValidate(plan);
@@ -26,11 +28,22 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
   const page = await figma.getNodeByIdAsync(plan.page_id);
   if (!page || page.type !== 'PAGE') throw Error('Target refactor page unavailable');
   const ref = plan.refactor;
+  const textStylePromos = Array.isArray(ref.text_style_promotions) ? ref.text_style_promotions : [];
+  const effectStylePromos = Array.isArray(ref.effect_style_promotions) ? ref.effect_style_promotions : [];
+  const gridStylePromos = Array.isArray(ref.grid_style_promotions) ? ref.grid_style_promotions : [];
 
   // Preflight drift checks on both read (dry-run) and apply.
+  const allowedRefactorFields = new Set([
+    'fills', 'strokes', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap',
+    'cornerRadius', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
+  ]);
   const resolvedBindings = [];
   for (const promo of ref.variable_promotions) {
     for (const b of promo.bindings) {
+      if (!b || typeof b.field !== 'string' || !allowedRefactorFields.has(b.field)) {
+        throw Error(`Unsupported refactor field: ${String(b?.field)}`);
+      }
       const node = await figma.getNodeByIdAsync(b.node_id);
       if (!node || node.removed) throw Error(`Missing refactor variable target node: ${b.node_id}`);
       if (b.field === 'fills' || b.field === 'strokes') {
@@ -45,6 +58,36 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       }
       resolvedBindings.push({ promo, b, node });
     }
+  }
+  const resolvedTextPromos = [];
+  for (const tp of textStylePromos) {
+    const targets = [];
+    for (const nid of tp.node_ids) {
+      const node = await figma.getNodeByIdAsync(nid);
+      if (!node || node.removed || node.type !== 'TEXT') throw Error(`Missing refactor text style target node: ${nid}`);
+      targets.push(node);
+    }
+    resolvedTextPromos.push({ promo: tp, nodes: targets });
+  }
+  const resolvedEffectPromos = [];
+  for (const ep of effectStylePromos) {
+    const targets = [];
+    for (const nid of ep.node_ids) {
+      const node = await figma.getNodeByIdAsync(nid);
+      if (!node || node.removed) throw Error(`Missing refactor effect style target node: ${nid}`);
+      targets.push(node);
+    }
+    resolvedEffectPromos.push({ promo: ep, nodes: targets });
+  }
+  const resolvedGridPromos = [];
+  for (const gp of gridStylePromos) {
+    const targets = [];
+    for (const nid of gp.node_ids) {
+      const node = await figma.getNodeByIdAsync(nid);
+      if (!node || node.removed || node.type !== 'FRAME') throw Error(`Missing refactor grid style target node: ${nid}`);
+      targets.push(node);
+    }
+    resolvedGridPromos.push({ promo: gp, nodes: targets });
   }
   const resolvedExtractions = [];
   for (const ext of ref.component_extractions) {
@@ -74,6 +117,9 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         schema: NATIVE_REFACTOR_SCHEMA,
         dry_run: true,
         variable_promotions: ref.variable_promotions.length,
+        text_style_promotions: textStylePromos.length,
+        effect_style_promotions: effectStylePromos.length,
+        grid_style_promotions: gridStylePromos.length,
         component_extractions: ref.component_extractions.length,
         auto_layout_conversions: ref.auto_layout_conversions.length,
       },
@@ -83,60 +129,147 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
 
   const undo = [];
   try {
-    // Stage 1: Scoped Variable collection + literal bindings
-    const api = figma.variables;
-    const collectionName = ref.collection_name || 'Refactored Tokens';
-    const existingCols = (await api.getLocalVariableCollectionsAsync()).filter(c => c.name === collectionName);
-    let collection = existingCols[0] || null;
-    if (!collection) {
-      collection = api.createVariableCollection(collectionName);
-      undo.push(() => { try { collection.remove(); } catch (_) {} });
-      collection.setPluginData('bloomSemanticTokens', JSON.stringify({ pageId: page.id, sourceHash: ref.readback_sha256, collectionId: collection.id }));
-    }
-    const existingVars = new Map((await api.getLocalVariablesAsync()).filter(v => v.variableCollectionId === collection.id).map(v => [v.name, v]));
-    const varMap = new Map();
-    for (const promo of ref.variable_promotions) {
-      let variable = existingVars.get(promo.token_name);
-      if (!variable) {
-        variable = api.createVariable(promo.token_name, collection, promo.type);
-        undo.push(() => { try { variable.remove(); } catch (_) {} });
-        if (Array.isArray(promo.scopes) && promo.scopes.length && 'scopes' in variable) {
-          try { variable.scopes = promo.scopes; } catch (_) {}
-        }
-        if (typeof variable.setVariableCodeSyntax === 'function' && typeof promo.code_syntax === 'string') {
-          try { variable.setVariableCodeSyntax('WEB', promo.code_syntax); } catch (_) {}
-        }
-        variable.setValueForMode(collection.defaultModeId, promo.value);
-        existingVars.set(promo.token_name, variable);
+    // Stage 1: Scoped Variable collection + literal bindings (only when promotions exist)
+    let collection = null;
+    if (ref.variable_promotions.length) {
+      const api = figma.variables;
+      const collectionName = ref.collection_name || 'Refactored Tokens';
+      const existingCols = (await api.getLocalVariableCollectionsAsync()).filter(c => c.name === collectionName);
+      collection = existingCols[0] || null;
+      if (!collection) {
+        collection = api.createVariableCollection(collectionName);
+        undo.push(() => { try { collection.remove(); } catch (_) {} });
+        collection.setPluginData('bloomSemanticTokens', JSON.stringify({ pageId: page.id, sourceHash: ref.readback_sha256, collectionId: collection.id }));
       }
-      varMap.set(promo.token_name, variable);
-    }
-    for (const { promo, b, node } of resolvedBindings) {
-      const variable = varMap.get(promo.token_name);
-      if (b.field === 'fills' || b.field === 'strokes') {
-        const beforePaints = JSON.parse(JSON.stringify(node[b.field]));
-        undo.push(() => { node[b.field] = beforePaints; });
-        const nextPaints = JSON.parse(JSON.stringify(beforePaints));
-        const idx = b.paint_index || 0;
-        nextPaints[idx] = api.setBoundVariableForPaint(nextPaints[idx], 'color', variable);
-        node[b.field] = nextPaints;
-      } else {
-        const prevVal = node[b.field];
-        const prevAlias = node.boundVariables?.[b.field] || null;
-        undo.push(() => { node.setBoundVariable(b.field, prevAlias); node[b.field] = prevVal; });
-        node.setBoundVariable(b.field, variable);
+      const existingVarsList = await api.getLocalVariablesAsync();
+      const existingVars = new Map(existingVarsList.filter(v => v.variableCollectionId === collection.id).map(v => [v.name, v]));
+      const varsById = new Map(existingVarsList.map(v => [v.id, v]));
+      const varMap = new Map();
+      for (const promo of ref.variable_promotions) {
+        let variable = existingVars.get(promo.token_name);
+        if (!variable) {
+          variable = api.createVariable(promo.token_name, collection, promo.type);
+          varsById.set(variable.id, variable);
+          undo.push(() => { try { variable.remove(); } catch (_) {} });
+          const resolvedScopes = Array.isArray(promo.scopes) && promo.scopes.length
+            ? promo.scopes
+            : nativeInferVariableScopes(promo.token_name, promo.type, promo.bindings);
+          if (resolvedScopes.length && 'scopes' in variable) {
+            try { variable.scopes = resolvedScopes; } catch (_) {}
+          }
+          const rawCodeSyntax = typeof promo.code_syntax === 'string' && promo.code_syntax.trim() ? promo.code_syntax : promo.token_name;
+          nativeApplyWebCodeSyntax(variable, rawCodeSyntax);
+          variable.setValueForMode(collection.defaultModeId, promo.value);
+          existingVars.set(promo.token_name, variable);
+        }
+        varMap.set(promo.token_name, variable);
+      }
+      for (const { promo, b, node } of resolvedBindings) {
+        const variable = varMap.get(promo.token_name);
+        if (b.field === 'fills' || b.field === 'strokes') {
+          const beforePaints = nativeCloneJson(node[b.field]);
+          undo.push(() => { node[b.field] = beforePaints; });
+          const nextPaints = nativeCloneJson(beforePaints);
+          const idx = b.paint_index || 0;
+          nextPaints[idx] = nativeBindSolidPaint(figma, nextPaints[idx], variable);
+          node[b.field] = nextPaints;
+        } else {
+          const prevVal = node[b.field];
+          const prevAlias = node.boundVariables?.[b.field] || null;
+          undo.push(async () => {
+            const prevVar = prevAlias?.id
+              ? (varsById.get(prevAlias.id) || (typeof api.getVariableByIdAsync === 'function' ? await api.getVariableByIdAsync(prevAlias.id) : null))
+              : null;
+            node.setBoundVariable(b.field, prevVar || null);
+            node[b.field] = prevVal;
+          });
+          node.setBoundVariable(b.field, variable);
+        }
       }
     }
 
-    // Stage 2: Extract repeated structures -> ComponentSet / Component + Instances
-    let compFrame = page.findOne(n => n.type === 'FRAME' && n.name === 'Refactored Components');
+    // Stage 2: Promote repeated unstyled typography, effects, and grids to Local Styles (before component cloning so templates inherit styles)
+    const createdTextStyles = [];
+    const createdEffectStyles = [];
+    const createdGridStyles = [];
+    const textStyleCache = new Map();
+    const effectStyleCache = new Map();
+    const gridStyleCache = new Map();
+    if (resolvedTextPromos.length || resolvedEffectPromos.length || resolvedGridPromos.length) {
+      undo.push(() => {
+        for (const s of [...createdTextStyles, ...createdEffectStyles, ...createdGridStyles].reverse()) {
+          try { s.remove(); } catch (_) {}
+        }
+      });
+    }
+    const promotedTextStyleIds = [];
+    for (const { promo, nodes: targets } of resolvedTextPromos) {
+      let appliedId = null;
+      for (const node of targets) {
+        const prevStyleId = node.textStyleId || '';
+        undo.push(async () => {
+          if (typeof node.setTextStyleIdAsync === 'function') await node.setTextStyleIdAsync(prevStyleId);
+          else if ('textStyleId' in node) node.textStyleId = prevStyleId;
+        });
+        await nativeLoadTextNodeFonts(figma, node, [promo.fontName]);
+        const spec = {
+          name: promo.style_name,
+          fontName: promo.fontName,
+          fontSize: promo.fontSize,
+          ...(promo.lineHeight ? { lineHeight: promo.lineHeight } : {}),
+          ...(promo.letterSpacing ? { letterSpacing: promo.letterSpacing } : {}),
+        };
+        const applied = await nativeApplyLocalTextStyle(figma, spec, textStyleCache, createdTextStyles);
+        if (applied.style) {
+          appliedId = applied.style.id;
+          if (typeof node.setTextStyleIdAsync === 'function') await node.setTextStyleIdAsync(applied.style.id);
+          else node.textStyleId = applied.style.id;
+        }
+      }
+      if (appliedId) promotedTextStyleIds.push({ style_name: promo.style_name, style_id: appliedId });
+    }
+    const promotedEffectStyleIds = [];
+    for (const { promo, nodes: targets } of resolvedEffectPromos) {
+      let appliedId = null;
+      for (const node of targets) {
+        const prevStyleId = node.effectStyleId || '';
+        const prevEffects = Array.isArray(node.effects) ? nativeCloneJson(node.effects) : [];
+        undo.push(async () => {
+          if (typeof node.setEffectStyleIdAsync === 'function') await node.setEffectStyleIdAsync(prevStyleId);
+          else if ('effectStyleId' in node) node.effectStyleId = prevStyleId;
+          if (!prevStyleId && 'effects' in node) node.effects = prevEffects;
+        });
+        const applied = await nativeApplyLocalEffectStyle(figma, node, nativeCloneJson(promo.effects), promo.style_name, effectStyleCache, createdEffectStyles);
+        if (applied.style) appliedId = applied.style.id;
+      }
+      if (appliedId) promotedEffectStyleIds.push({ style_name: promo.style_name, style_id: appliedId });
+    }
+    const promotedGridStyleIds = [];
+    for (const { promo, nodes: targets } of resolvedGridPromos) {
+      let appliedId = null;
+      for (const frame of targets) {
+        const prevStyleId = frame.gridStyleId || '';
+        const prevGrids = Array.isArray(frame.layoutGrids) ? nativeCloneJson(frame.layoutGrids) : [];
+        undo.push(async () => {
+          if (typeof frame.setGridStyleIdAsync === 'function') await frame.setGridStyleIdAsync(prevStyleId);
+          else if ('gridStyleId' in frame) frame.gridStyleId = prevStyleId;
+          if (!prevStyleId && 'layoutGrids' in frame) frame.layoutGrids = prevGrids;
+        });
+        const applied = await nativeApplyLocalGridStyle(figma, frame, nativeCloneJson(promo.layoutGrids), promo.style_name, gridStyleCache, createdGridStyles);
+        if (applied.style) appliedId = applied.style.id;
+      }
+      if (appliedId) promotedGridStyleIds.push({ style_name: promo.style_name, style_id: appliedId });
+    }
+
+    // Stage 3: Extract repeated structures -> Section / ComponentSet / Component + Instances + ComponentProperties
+    let compFrame = page.findOne(n => (n.type === 'SECTION' || n.type === 'FRAME') && n.name === 'Refactored Components');
     if (!compFrame && resolvedExtractions.length) {
-      compFrame = figma.createFrame();
+      compFrame = typeof figma.createSection === 'function' ? figma.createSection() : figma.createFrame();
       page.appendChild(compFrame);
       compFrame.name = 'Refactored Components';
       compFrame.x = -560;
       compFrame.y = 0;
-      compFrame.fills = [];
+      try { compFrame.fills = []; } catch (_) {}
       undo.push(() => { try { compFrame.remove(); } catch (_) {} });
     }
     const createdInstances = [];
@@ -145,7 +278,48 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       compFrame.appendChild(mainComp);
       mainComp.name = ext.component_name || 'RefactoredComponent';
       if (typeof mainComp.resize === 'function') mainComp.resize(ext.width, ext.height);
-      if (Array.isArray(template.fills)) mainComp.fills = JSON.parse(JSON.stringify(template.fills));
+      if (Array.isArray(template.fills)) mainComp.fills = nativeCloneJson(template.fills);
+      if (Array.isArray(template.strokes)) mainComp.strokes = nativeCloneJson(template.strokes);
+      for (const copyField of [
+        'strokeWeight', 'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius',
+        'clipsContent', 'layoutMode', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing',
+        'layoutWrap', 'counterAxisSpacing', 'primaryAxisAlignItems', 'counterAxisAlignItems',
+        'layoutSizingHorizontal', 'layoutSizingVertical', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
+        'gridColumnCount', 'gridRowCount', 'gridColumnGap', 'gridRowGap', 'layoutGrids',
+      ]) {
+        if (copyField in template && template[copyField] !== undefined && typeof template[copyField] !== 'symbol') {
+          try { mainComp[copyField] = nativeCloneJson(template[copyField]); } catch (_) {}
+        }
+      }
+      if (Array.isArray(template.effects) && template.effects.length) {
+        try { mainComp.effects = nativeCloneJson(template.effects); } catch (_) {}
+      }
+      for (const [styleProp, asyncSetter] of [
+        ['fillStyleId', 'setFillStyleIdAsync'],
+        ['strokeStyleId', 'setStrokeStyleIdAsync'],
+        ['effectStyleId', 'setEffectStyleIdAsync'],
+        ['gridStyleId', 'setGridStyleIdAsync'],
+      ]) {
+        const sid = template[styleProp];
+        if (typeof sid === 'string' && sid) {
+          try {
+            if (typeof mainComp[asyncSetter] === 'function') await mainComp[asyncSetter](sid);
+            else if (styleProp in mainComp) mainComp[styleProp] = sid;
+          } catch (_) {}
+        }
+      }
+      if (template.boundVariables && typeof template.boundVariables === 'object' && typeof mainComp.setBoundVariable === 'function') {
+        for (const [bvField, alias] of Object.entries(template.boundVariables)) {
+          if (bvField === 'fills' || bvField === 'strokes' || !alias) continue;
+          const aliasObj = Array.isArray(alias) ? alias[0] : alias;
+          if (aliasObj?.id) {
+            try {
+              const boundVar = await figma.variables?.getVariableByIdAsync?.(aliasObj.id);
+              if (boundVar) mainComp.setBoundVariable(bvField, boundVar);
+            } catch (_) {}
+          }
+        }
+      }
       for (const child of template.children || []) {
         if (typeof child.clone === 'function') mainComp.appendChild(child.clone());
       }
@@ -158,6 +332,30 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       } else {
         undo.push(() => { try { mainComp.remove(); } catch (_) {} });
       }
+      const propKeyByName = new Map();
+      const propOwner = compSet || mainComp;
+      if (Array.isArray(ext.component_properties) && ext.component_properties.length && typeof propOwner.addComponentProperty === 'function') {
+        const mainKids = mainComp.children || [];
+        for (const prop of ext.component_properties) {
+          const child = mainKids[prop.child_index];
+          if (!child) continue;
+          if (child.type === 'TEXT') await nativeLoadTextNodeFonts(figma, child);
+          const propType = prop.type === 'BOOLEAN' ? 'BOOLEAN' : prop.type === 'INSTANCE_SWAP' ? 'INSTANCE_SWAP' : 'TEXT';
+          const refField = propType === 'BOOLEAN' ? 'visible' : propType === 'INSTANCE_SWAP' ? 'mainComponent' : 'characters';
+          try {
+            const propOpts = propType === 'INSTANCE_SWAP' && Array.isArray(prop.preferred_values)
+              ? { preferredValues: nativeCloneJson(prop.preferred_values) }
+              : undefined;
+            const addedKey = propOpts
+              ? propOwner.addComponentProperty(prop.name, propType, prop.default_value, propOpts)
+              : propOwner.addComponentProperty(prop.name, propType, prop.default_value);
+            if (addedKey) {
+              propKeyByName.set(prop.name, addedKey);
+              child.componentPropertyReferences = { ...(child.componentPropertyReferences || {}), [refField]: addedKey };
+            }
+          } catch (_) {}
+        }
+      }
       for (const { tgt, node } of targets) {
         const parent = node.parent;
         if (!parent || !Array.isArray(parent.children)) continue;
@@ -169,11 +367,29 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
           inst.setPluginData('refactorTargetKey', tgt.node_id);
           inst.setPluginData('refactorSourceNodeId', ext.template_node_id);
         }
-        inst.refactorTargetKey = tgt.node_id;
-        if (Array.isArray(tgt.text_overrides) && tgt.text_overrides.length) {
+        let appliedViaProperties = false;
+        if (tgt.property_values && typeof tgt.property_values === 'object' && propKeyByName.size && typeof inst.setProperties === 'function') {
+          const updates = {};
+          for (const [pname, pval] of Object.entries(tgt.property_values)) {
+            const mappedKey = propKeyByName.get(pname);
+            if (mappedKey) updates[mappedKey] = pval;
+          }
+          if (Object.keys(updates).length) {
+            for (const tNode of (inst.children || []).filter(c => c.type === 'TEXT')) await nativeLoadTextNodeFonts(figma, tNode);
+            inst.setProperties(updates);
+            appliedViaProperties = true;
+          }
+        }
+        if (!appliedViaProperties && Array.isArray(tgt.text_overrides) && tgt.text_overrides.length) {
           const textKids = (inst.children || []).filter(c => c.type === 'TEXT');
-          for (let i = 0; i < Math.min(textKids.length, tgt.text_overrides.length); i++) {
-            textKids[i].characters = tgt.text_overrides[i];
+          for (let i = 0; i < tgt.text_overrides.length; i++) {
+            const entry = tgt.text_overrides[i];
+            const idx = entry && typeof entry === 'object' && Number.isInteger(entry.index) ? entry.index : i;
+            const nextText = entry && typeof entry === 'object' ? entry.characters : entry;
+            if (typeof nextText !== 'string' || idx < 0 || idx >= textKids.length) continue;
+            const tNode = textKids[idx];
+            await nativeLoadTextNodeFonts(figma, tNode);
+            tNode.characters = nextText;
           }
         }
         if (typeof parent.insertChild === 'function' && insertIndex >= 0) parent.insertChild(insertIndex, inst);
@@ -192,19 +408,42 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       }
     }
 
-    // Stage 3: Freeform frames -> Auto Layout / GRID
+    // Stage 4: Freeform frames -> Auto Layout / GRID
     for (const { conv, frame } of resolvedLayouts) {
       const prevMode = frame.layoutMode || 'NONE';
       const prevPad = [frame.paddingTop, frame.paddingRight, frame.paddingBottom, frame.paddingLeft];
       const prevGap = frame.itemSpacing;
-      const prevPos = (frame.children || []).map(c => ({ child: c, x: c.x, y: c.y }));
+      const prevScalar = {};
+      for (const f of ['layoutWrap', 'counterAxisSpacing', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'layoutSizingHorizontal', 'layoutSizingVertical', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'gridColumnCount', 'gridRowCount', 'gridColumnGap', 'gridRowGap']) {
+        if (f in frame && frame[f] !== undefined && typeof frame[f] !== 'symbol') prevScalar[f] = frame[f];
+      }
+      const prevGridColSizes = Array.isArray(frame.gridColumnSizes) ? frame.gridColumnSizes.map(t => ({ type: t.type, ...(t.type !== 'HUG' && Number.isFinite(t.value) ? { value: t.value } : {}) })) : null;
+      const prevGridRowSizes = Array.isArray(frame.gridRowSizes) ? frame.gridRowSizes.map(t => ({ type: t.type, ...(t.type !== 'HUG' && Number.isFinite(t.value) ? { value: t.value } : {}) })) : null;
+      const prevPos = (frame.children || []).map(c => ({ child: c, x: c.x, y: c.y, width: c.width, height: c.height }));
       undo.push(() => {
-        frame.layoutMode = prevMode;
-        frame.paddingTop = prevPad[0]; frame.paddingRight = prevPad[1];
-        frame.paddingBottom = prevPad[2]; frame.paddingLeft = prevPad[3];
-        if (prevGap !== undefined) frame.itemSpacing = prevGap;
+        if (prevMode === 'NONE') {
+          frame.layoutMode = 'NONE';
+          for (const [f, v] of Object.entries(prevScalar)) {
+            if (['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].includes(f)) {
+              try { frame[f] = v; } catch (_) {}
+            }
+          }
+        } else {
+          frame.layoutMode = prevMode;
+          frame.paddingTop = prevPad[0]; frame.paddingRight = prevPad[1];
+          frame.paddingBottom = prevPad[2]; frame.paddingLeft = prevPad[3];
+          if (prevGap !== undefined) frame.itemSpacing = prevGap;
+          for (const [f, v] of Object.entries(prevScalar)) {
+            try { frame[f] = v; } catch (_) {}
+          }
+          if (prevGridColSizes && 'gridColumnSizes' in frame) { try { frame.gridColumnSizes = prevGridColSizes; } catch (_) {} }
+          if (prevGridRowSizes && 'gridRowSizes' in frame) { try { frame.gridRowSizes = prevGridRowSizes; } catch (_) {} }
+        }
         for (const p of prevPos) {
           p.child.x = p.x; p.child.y = p.y;
+          if (typeof p.child.resize === 'function' && Number.isFinite(p.width) && Number.isFinite(p.height) && p.width > 0 && p.height > 0) {
+            try { p.child.resize(p.width, p.height); } catch (_) {}
+          }
           if (typeof frame.appendChild === 'function') frame.appendChild(p.child);
         }
       });
@@ -216,10 +455,40 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
       frame.layoutMode = conv.direction;
       if (conv.direction === 'GRID') {
         if ('gridColumnCount' in frame) frame.gridColumnCount = conv.grid_columns || 2;
+        if ('gridRowCount' in frame && Number.isInteger(conv.grid_rows) && conv.grid_rows >= 1) frame.gridRowCount = conv.grid_rows;
         if ('gridColumnGap' in frame) frame.gridColumnGap = conv.column_gap ?? conv.gap ?? 0;
         if ('gridRowGap' in frame) frame.gridRowGap = conv.row_gap ?? conv.gap ?? 0;
+        for (const [planKey, propKey] of [['grid_column_sizes', 'gridColumnSizes'], ['grid_row_sizes', 'gridRowSizes']]) {
+          const tracks = conv[planKey];
+          if (!Array.isArray(tracks) || !tracks.length || !(propKey in frame)) continue;
+          try {
+            if (Array.isArray(frame[propKey]) && frame[propKey].length === tracks.length) {
+              for (let ti = 0; ti < tracks.length; ti++) {
+                if (frame[propKey][ti] && tracks[ti]) {
+                  frame[propKey][ti].type = tracks[ti].type;
+                  if (tracks[ti].type !== 'HUG' && Number.isFinite(tracks[ti].value)) frame[propKey][ti].value = tracks[ti].value;
+                }
+              }
+            } else {
+              frame[propKey] = tracks.map(t => ({ type: t.type, ...(t.type !== 'HUG' && Number.isFinite(t.value) ? { value: t.value } : {}) }));
+            }
+          } catch (_) {}
+        }
       } else {
         frame.itemSpacing = conv.gap || 0;
+        if (conv.wrap === true && conv.direction === 'HORIZONTAL' && 'layoutWrap' in frame) {
+          frame.layoutWrap = 'WRAP';
+          if (Number.isFinite(conv.counter_axis_spacing) && 'counterAxisSpacing' in frame) {
+            frame.counterAxisSpacing = conv.counter_axis_spacing;
+          }
+        }
+      }
+      if (typeof conv.primary_axis_align === 'string' && 'primaryAxisAlignItems' in frame) frame.primaryAxisAlignItems = conv.primary_axis_align;
+      if (typeof conv.counter_axis_align === 'string' && 'counterAxisAlignItems' in frame) frame.counterAxisAlignItems = conv.counter_axis_align;
+      if (typeof conv.sizing_horizontal === 'string' && 'layoutSizingHorizontal' in frame) frame.layoutSizingHorizontal = conv.sizing_horizontal;
+      if (typeof conv.sizing_vertical === 'string' && 'layoutSizingVertical' in frame) frame.layoutSizingVertical = conv.sizing_vertical;
+      for (const [planKey, figmaKey] of [['min_width', 'minWidth'], ['max_width', 'maxWidth'], ['min_height', 'minHeight'], ['max_height', 'maxHeight']]) {
+        if (Number.isFinite(conv[planKey]) && figmaKey in frame) frame[figmaKey] = conv[planKey];
       }
       for (const cid of conv.ordered_children) {
         const child = (frame.children || []).find(c => c.id === cid);
@@ -228,11 +497,18 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     }
 
     const readback = await nativeEditDiscovery(figma, plan);
+    const expertReadback = typeof readNativeExpertReadback === 'function'
+      ? await readNativeExpertReadback(figma, page)
+      : null;
     return {
       ...readback,
+      ...(expertReadback ? { expert_readback: expertReadback } : {}),
       refactor: {
         schema: NATIVE_REFACTOR_SCHEMA,
-        collection_id: collection.id,
+        collection_id: collection ? collection.id : null,
+        text_styles: promotedTextStyleIds,
+        effect_styles: promotedEffectStyleIds,
+        grid_styles: promotedGridStyleIds,
         instances: createdInstances,
         auto_layout_frames: resolvedLayouts.map(({ conv }) => conv.frame_id),
       },
@@ -240,7 +516,7 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     };
   } catch (error) {
     for (const restore of undo.reverse()) {
-      try { restore(); } catch (_) {}
+      try { await restore(); } catch (_) {}
     }
     throw error;
   }

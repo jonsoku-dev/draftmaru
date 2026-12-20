@@ -4,14 +4,14 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import math
 from pathlib import Path
-import re
 import secrets
 import time
 
+import color_values
 import figma_control
 import figma_workspace
+import graph_document
 import local_endpoint
 import private_io
 import runtime_limits
@@ -26,8 +26,8 @@ ALLOWED_KINDS = frozenset({
     'token-preview',
 })
 
-_PLAN_ID_RE = re.compile(r'[a-f0-9]{32}')
-_HEX64_RE = re.compile(r'[a-f0-9]{64}')
+_PLAN_ID_RE = local_endpoint.OP_ID_RE
+_HEX64_RE = local_endpoint.SHA256_RE
 _ENVELOPE_OVERHEAD_BYTES = 8192
 _REQUIRED_KEYS = frozenset({
     'schema',
@@ -49,15 +49,14 @@ def _limits():
 
 
 def _canonical_json(value: dict) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('utf-8')
+    return graph_document.canonical_json_bytes(value, ensure_ascii=True)
 
 
 def _sign(token: str, unsigned: dict) -> str:
     return hmac.new(token.encode('utf-8'), _canonical_json(unsigned), hashlib.sha256).hexdigest()
 
 
-def _is_finite_number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+_is_finite_number = color_values.is_finite_number
 
 
 def plans_dir(root) -> Path:

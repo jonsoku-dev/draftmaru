@@ -371,6 +371,7 @@ function buildCodeVariablePropUsers(payload) {
 function inferCodeVariableScopes(path, token, kind, payload, propUsersByPath) {
   if (Array.isArray(token?.scopes) && token.scopes.length) return [...new Set(token.scopes)];
   const propUsers = propUsersByPath ? (propUsersByPath.get(path) || new Set()) : (buildCodeVariablePropUsers(payload).get(path) || new Set());
+  if (typeof nativeInferVariableScopes === "function") return nativeInferVariableScopes(path, kind, propUsers);
   if (kind === "COLOR") {
     const scopes = new Set();
     if (propUsers.has("color") || /ink|text|foreground/i.test(path)) scopes.add("TEXT_FILL");
@@ -390,6 +391,9 @@ function inferCodeVariableScopes(path, token, kind, payload, propUsersByPath) {
   return [];
 }
 function defaultScreenLayoutGrids(width) {
+  if (typeof nativeDefaultLayoutGrids === "function") {
+    return nativeDefaultLayoutGrids(width, { desktopMin: 900, tabletMin: 600, desktopOffset: 80 });
+  }
   if (width >= 900) return [{pattern: "COLUMNS", alignment: "STRETCH", count: 12, gutterSize: 24, offset: 80}, {pattern: "GRID", sectionSize: 8}];
   if (width >= 600) return [{pattern: "COLUMNS", alignment: "STRETCH", count: 8, gutterSize: 20, offset: 32}, {pattern: "GRID", sectionSize: 8}];
   return [{pattern: "COLUMNS", alignment: "STRETCH", count: 4, gutterSize: 16, offset: 16}, {pattern: "GRID", sectionSize: 8}];
@@ -1123,19 +1127,22 @@ async function importDesign(fresh) {
     await figma.setCurrentPageAsync(page);
     collection = figma.variables.createVariableCollection(`${page.name} · ${page.id}`);
     metadata(collection, "token-collection", { bridge: 1, source_sha256: PAYLOAD.source_sha256 });
-    const wantTokenModes = Array.isArray(PAYLOAD.token_modes) && PAYLOAD.token_modes.length > 1;
-    let tokenModeFallback = null;
-    if (wantTokenModes) {
-      if (typeof collection.renameMode === "function") collection.renameMode(collection.defaultModeId, PAYLOAD.token_modes[0]);
-      for (const extraMode of PAYLOAD.token_modes.slice(1)) {
-        try {
-          if (typeof collection.addMode === "function") collection.addMode(extraMode);
-        } catch (err) {
-          if (/Limited to \d+ modes/i.test(String(err))) { tokenModeFallback = "starter-single-mode"; break; }
-          throw err;
-        }
-      }
-    }
+    const modeState = typeof nativeSetupCollectionModes === "function"
+      ? nativeSetupCollectionModes(collection, PAYLOAD.token_modes, { created: true })
+      : (() => {
+          const want = Array.isArray(PAYLOAD.token_modes) && PAYLOAD.token_modes.length > 1;
+          let fallback = null;
+          if (want) {
+            if (typeof collection.renameMode === "function") collection.renameMode(collection.defaultModeId, PAYLOAD.token_modes[0]);
+            for (const extraMode of PAYLOAD.token_modes.slice(1)) {
+              try { if (typeof collection.addMode === "function") collection.addMode(extraMode); }
+              catch (err) { if (/Limited to \d+ modes/i.test(String(err))) { fallback = "starter-single-mode"; break; } throw err; }
+            }
+          }
+          return { wantMultiMode: want, modeFallback: fallback };
+        })();
+    const wantTokenModes = modeState.wantMultiMode;
+    const tokenModeFallback = modeState.modeFallback;
     const aliasTargets = new Set(Object.values(PAYLOAD.tokens).map(t => t.alias).filter(Boolean));
     const directConsumerTokens = new Set();
     for (const def of Object.values(PAYLOAD.components || {})) {
@@ -1156,7 +1163,9 @@ async function importDesign(fresh) {
       const token = PAYLOAD.tokens[path];
       const scopes = inferCodeVariableScopes(path, token, kind, PAYLOAD, propUsersByPath);
       if (scopes.length && "scopes" in variable) { try { variable.scopes = scopes; } catch (_) {} }
-      if (typeof variable.setVariableCodeSyntax === "function") {
+      if (typeof nativeApplyWebCodeSyntax === "function") {
+        nativeApplyWebCodeSyntax(variable, token.css_name || path);
+      } else if (typeof variable.setVariableCodeSyntax === "function") {
         const cssSlug = String(token.css_name || path).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
         if (cssSlug) { try { variable.setVariableCodeSyntax("WEB", `var(--${cssSlug})`); } catch (_) {} }
       }
@@ -1189,28 +1198,48 @@ async function importDesign(fresh) {
     const ink = roles.find(role => role.kind === "color" && /text|ink|foreground/i.test(role.name + role.token)) || roleOf("color");
     const variableOf = role => variables.get(role.token.replace(/\//g, "."));
     const styles = new Map();
+    const reusedStyles = new Set();
     if (typeof figma.createTextStyle !== "function") throw new Error("Native text style author API unavailable");
-    const existingTextStyles = typeof figma.getLocalTextStylesAsync === "function"
-      ? await figma.getLocalTextStylesAsync()
-      : typeof figma.getLocalTextStyles === "function" ? figma.getLocalTextStyles() : [];
     const existingTextByKey = new Map();
-    for (const ts of existingTextStyles || []) {
-      if (ts && ts.name) existingTextByKey.set(`${ts.name}\0${ts.fontSize}`, ts);
+    if (typeof nativeApplyLocalTextStyle !== "function") {
+      const existingTextStyles = typeof figma.getLocalTextStylesAsync === "function"
+        ? await figma.getLocalTextStylesAsync()
+        : typeof figma.getLocalTextStyles === "function" ? figma.getLocalTextStyles() : [];
+      for (const ts of existingTextStyles || []) {
+        if (ts && ts.name) existingTextByKey.set(`${ts.name}\0${ts.fontSize}`, ts);
+      }
     }
     const sizeRoles = roles.filter(role => role.kind === "typography" && role.native_type === "FLOAT");
     if (!sizeRoles.some(role=>role.token===type.token)) sizeRoles.push(type);
     for (const role of sizeRoles) {
-      let style = existingTextByKey.get(`${role.token}\0${role.native_value}`);
-      if (!style) {
-        style = figma.createTextStyle(); createdStyles.push(style);
-        style.name = role.token; style.fontName = authoredFont; style.fontSize = role.native_value;
+      const roleVar = variableOf(role);
+      let style;
+      let wasReused = false;
+      if (typeof nativeApplyLocalTextStyle === "function") {
+        const applied = await nativeApplyLocalTextStyle(figma, { name: role.token, fontName: authoredFont, fontSize: role.native_value, expectedFontSizeVarId: roleVar?.id }, existingTextByKey, createdStyles);
+        style = applied.style;
+        wasReused = applied.reused;
+      } else {
+        style = existingTextByKey.get(`${role.token}\0${role.native_value}`);
+        if (style && style.boundVariables?.fontSize?.id === roleVar?.id) {
+          wasReused = true;
+        } else {
+          style = figma.createTextStyle(); createdStyles.push(style);
+          style.name = role.token; style.fontName = authoredFont; style.fontSize = role.native_value;
+        }
       }
-      style.setBoundVariable("fontSize", variableOf(role)); styles.set(role.token, style);
+      if (wasReused) reusedStyles.add(style);
+      else style.setBoundVariable("fontSize", roleVar);
+      styles.set(role.token, style);
     }
     const effectStylesBySig = new Map();
     let effectStylesLoaded = false;
     async function applyLocalEffectStyle(targetNode, styleName, effects) {
       if (!Array.isArray(effects) || !effects.length) return;
+      if (typeof nativeApplyLocalEffectStyle === "function") {
+        await nativeApplyLocalEffectStyle(figma, targetNode, effects, styleName, effectStylesBySig, createdStyles);
+        return;
+      }
       if (typeof figma.createEffectStyle === "function" && (typeof targetNode.setEffectStyleIdAsync === "function" || "effectStyleId" in targetNode)) {
         try {
           const sig = `${styleName}\0${JSON.stringify(effects)}`;
@@ -1250,9 +1279,11 @@ async function importDesign(fresh) {
           if (!actualFont || typeof actualFont !== "object" || !actualFont.family || !actualFont.style) throw new Error(`Mixed native typography font: ${info(node).semantic_id}`);
           if (styledRoles.has(role.token) && (style.fontName.family !== actualFont.family || style.fontName.style !== actualFont.style)) throw new Error(`Conflicting native fonts for typography role: ${role.token}`);
           if (!styledRoles.has(role.token)) {
-            style.fontName = {...actualFont}; style.fontSize = role.native_value;
-            style.setBoundVariable("fontSize", variableOf(role));
-            if (family) style.setBoundVariable("fontFamily", variableOf(family));
+            if (!reusedStyles.has(style)) {
+              style.fontName = {...actualFont}; style.fontSize = role.native_value;
+              style.setBoundVariable("fontSize", variableOf(role));
+              if (family) style.setBoundVariable("fontFamily", variableOf(family));
+            }
             styledRoles.add(role.token);
           }
           if (typeof node.setTextStyleIdAsync !== "function") throw new Error("Native text style binding API unavailable");
@@ -1260,7 +1291,9 @@ async function importDesign(fresh) {
         }
       }
       if (node.layoutMode === "VERTICAL" || node.layoutMode === "HORIZONTAL") {
-        for (const field of ["paddingTop","paddingRight","paddingBottom","paddingLeft","itemSpacing"]) {
+        const autoFields = ["paddingTop","paddingRight","paddingBottom","paddingLeft","itemSpacing"];
+        if (node.layoutWrap === "WRAP") autoFields.push("counterAxisSpacing");
+        for (const field of autoFields) {
           if (typeof node[field] === "number" && node[field] > 0 && !node.boundVariables?.[field]) { node[field] = space.native_value; node.setBoundVariable(field, variableOf(space)); }
         }
       } else if (node.layoutMode === "GRID") {
@@ -1299,6 +1332,7 @@ async function importDesign(fresh) {
             node.layoutMode = "HORIZONTAL";
             node.primaryAxisSizingMode = "AUTO";
             node.counterAxisSizingMode = "AUTO";
+            if (definition.wrap === true && "layoutWrap" in node) node.layoutWrap = "WRAP";
           } else if (layoutMode === "GRID") {
             node.layoutMode = "GRID";
             const cols = Math.max(1, Number(definition.grid_columns) || 2);
@@ -1309,6 +1343,8 @@ async function importDesign(fresh) {
           }
           if (Number.isFinite(definition.min_width) && "minWidth" in node) node.minWidth = definition.min_width;
           if (Number.isFinite(definition.max_width) && "maxWidth" in node) node.maxWidth = definition.max_width;
+          if (Number.isFinite(definition.min_height) && "minHeight" in node) node.minHeight = definition.min_height;
+          if (Number.isFinite(definition.max_height) && "maxHeight" in node) node.maxHeight = definition.max_height;
           const label = text(name);
           node.appendChild(label);
           if (usage && "description" in node) node.description = usage;
@@ -1363,13 +1399,16 @@ async function importDesign(fresh) {
       frame.y = 0;
       frame.clipsContent = false;
       const grids = Array.isArray(screen.layout_grids) && screen.layout_grids.length ? screen.layout_grids : defaultScreenLayoutGrids(screenWidth);
-      if (typeof figma.createGridStyle === "function" && typeof frame.setGridStyleIdAsync === "function") {
+      const gridStyleName = `Layout / ${screenWidth >= 900 ? "Desktop 12-col" : screenWidth >= 600 ? "Tablet 8-col" : "Mobile 4-col"}`;
+      if (typeof nativeApplyLocalGridStyle === "function") {
+        await nativeApplyLocalGridStyle(figma, frame, grids, gridStyleName, gridStyles, createdStyles);
+      } else if (typeof figma.createGridStyle === "function" && typeof frame.setGridStyleIdAsync === "function") {
         const gKey = JSON.stringify(grids);
         let gridStyle = gridStyles.get(gKey);
         if (!gridStyle) {
           gridStyle = figma.createGridStyle();
           createdStyles.push(gridStyle);
-          gridStyle.name = `Layout / ${screenWidth >= 900 ? "Desktop 12-col" : screenWidth >= 600 ? "Tablet 8-col" : "Mobile 4-col"}`;
+          gridStyle.name = gridStyleName;
           gridStyle.layoutGrids = grids;
           gridStyles.set(gKey, gridStyle);
         }
@@ -1424,13 +1463,18 @@ async function importDesign(fresh) {
         navigation: "NAVIGATE", transition: null, resetScrollPosition: true }] }]);
     }
     for (const frame of screens.values()) await decorate(frame);
-    const tokenDefinitions = Object.entries(PAYLOAD.tokens).map(([path, token]) => ({name:path.replace(/\./g,"/"), type:PAYLOAD.variable_values[path][0], ...(token.alias ? {alias:token.alias.replace(/\./g,"/")} : {value:PAYLOAD.variable_values[path][1]})}));
+    const tokenDefinitions = Object.entries(PAYLOAD.tokens).map(([path, token]) => ({
+      name: path.replace(/\./g,"/"),
+      type: PAYLOAD.variable_values[path][0],
+      ...(token.alias ? {alias: token.alias.replace(/\./g,"/")} : {value: PAYLOAD.variable_values[path][1]}),
+      ...(token.values_by_mode ? {valuesByMode: Object.fromEntries(Object.entries(token.values_by_mode).map(([m, v]) => [m, v && typeof v === "object" && typeof v.alias === "string" ? {alias: v.alias.replace(/\./g,"/")} : v]))} : {}),
+    }));
     const palette = await createFoundationPalette(figma, page, {sourceHash:PAYLOAD.source_sha256,
       name:"Component palette · selected direction", font:authoredFont, x:library.x - library.width - 640, y:0,
       collectionName:collection.name, tokens:tokenDefinitions,
       type:{token:type.token,value:type.native_value}, space:{token:space.token,value:space.native_value},
       ink:{token:ink.token,value:ink.native_value},
-      samples:PAYLOAD.foundations.samples.map(sample => ({...sample, mainComponentId:components.get(JSON.stringify([sample.component,sample.variant])).id}))}, (api,target,contract)=>ensureSemanticTokens(api,target,{...contract,strictValues:true}));
+      samples:PAYLOAD.foundations.samples.map(sample => ({...sample, mainComponentId:components.get(JSON.stringify([sample.component,sample.variant])).id}))}, (api,target,contract)=>ensureSemanticTokens(api,target,{...contract,strictValues:true,...(Array.isArray(PAYLOAD.token_modes)&&PAYLOAD.token_modes.length?{modes:PAYLOAD.token_modes}:{})}));
     const paletteNode = await figma.getNodeByIdAsync(palette.libraryId);
     metadata(paletteNode,"foundation-palette");
     for (const sample of palette.samples) {
@@ -1535,7 +1579,7 @@ async function snapshot(node) {
       (data.unavailable_fields ||= {})[field] = error.message || String(error);
     }
   }
-  for (const optField of ["layoutGrids", "gridStyleId", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnGap", "gridRowGap"]) {
+  for (const optField of ["layoutGrids", "gridStyleId", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnGap", "gridRowGap", "effects", "effectStyleId", "textStyleId", "fillStyleId", "strokeStyleId", "explicitVariableModes", "isExposedInstance"]) {
     try {
       if (optField in node) {
         const value = node[optField];

@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from web_design import image_signature, validate_graph, validate_svg
 from web_design_media import apply_svg_silhouette, normalize_svg
+import private_io
 import runtime_limits
 
 
@@ -28,7 +29,7 @@ def video_signature(raw, mime):
     return False
 
 
-def bind_screens(captures, graph_id, title, output, asset_index=None, *, responsive=False):
+def bind_screens(captures, graph_id, title, output, asset_index=None, *, responsive=False, auto_layout_grids=False, component_library_section=False):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
         raise ValueError('Choose a new graph output; keep the original observation.')
@@ -52,10 +53,16 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                 if asset.get('fetchUrl') != asset['requestTarget'] or asset.get('fetchStatus') != 200:
                     raise ValueError('External media must pin the exact successful request URL without redirects')
             bindings[uri] = asset
-    nodes, edges = [], []
+    nodes, edges, merged_tokens = [], [], {}
     for path in captures:
         raw = Path(path).read_bytes()
         capture = json.loads(raw)
+        if isinstance(capture.get('web_tokens'), dict):
+            for tok_name, tok_spec in capture['web_tokens'].items():
+                if len(merged_tokens) >= 256 and tok_name not in merged_tokens:
+                    break
+                if isinstance(tok_name, str) and isinstance(tok_spec, dict) and tok_name not in merged_tokens:
+                    merged_tokens[tok_name] = tok_spec
         screen = capture['screen']
         screen_id = screen['id']
         canvases = capture.get('canvases', [])
@@ -96,13 +103,9 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     raise ValueError('Captured canvas PNG is invalid or exceeds 8 MB')
                 digest = sha(content)
                 rel = Path('assets') / f'canvas-{digest}.png'
-                asset_dir = output.parent / rel.parent
-                if asset_dir.is_symlink() or not asset_dir.resolve().is_relative_to(output.parent.resolve()):
-                    raise ValueError('Canvas asset directory must stay inside the graph directory')
+                asset_dir = private_io.resolve_within(output.parent, rel.parent, message='Canvas asset directory must stay inside the graph directory')
                 asset_dir.mkdir(parents=True, exist_ok=True)
-                file = output.parent / rel
-                if file.is_symlink() or not file.resolve().is_relative_to(output.parent.resolve()):
-                    raise ValueError('Canvas asset must stay inside the graph directory')
+                file = private_io.resolve_within(output.parent, rel, message='Canvas asset must stay inside the graph directory')
                 if file.exists():
                     if not file.is_file() or sha(file.read_bytes()) != digest:
                         raise ValueError('Canvas asset path already contains different bytes')
@@ -157,26 +160,12 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     raise ValueError('External media request does not match the captured URL')
             elif not target.path.startswith('/') or target.fragment:
                 raise ValueError('Expected a captured root-relative media request')
-            rel = Path(asset['path'])
-            if rel.is_absolute() or '..' in rel.parts or not rel.parts:
-                raise ValueError('Expected a graph-relative asset file')
-            file = output.parent / rel
-            if not file.resolve().is_relative_to(output.parent.resolve()) or any(
-                part.is_symlink() for part in (file, *file.parents) if part.is_relative_to(output.parent)
-            ):
-                raise ValueError('Image binding must stay inside the graph asset directory')
+            file = private_io.resolve_within(output.parent, asset['path'], message='Image binding must stay inside the graph asset directory')
             content = file.read_bytes()
             if sha(content) != asset['sha256']:
                 raise ValueError('Media content does not match declared SHA-256')
             if asset.get('sourcePath'):
-                source_rel = Path(asset['sourcePath'])
-                if source_rel.is_absolute() or '..' in source_rel.parts or not source_rel.parts:
-                    raise ValueError('Original media bytes must stay under the graph asset directory')
-                source_file = output.parent / source_rel
-                if not source_file.resolve().is_relative_to(output.parent.resolve()) or any(
-                    part.is_symlink() for part in (source_file, *source_file.parents) if part.is_relative_to(output.parent)
-                ):
-                    raise ValueError('Original media bytes must stay inside the graph asset directory')
+                source_file = private_io.resolve_within(output.parent, asset['sourcePath'], message='Original media bytes must stay inside the graph asset directory')
                 if not source_file.is_file() or sha(source_file.read_bytes()) != asset.get('sourceSha256'):
                     raise ValueError('Original media bytes do not match their source SHA-256')
             layer = {k: item[k] for k in ('id', 'box', 'paint', 'path')}
@@ -189,14 +178,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                 if not isinstance(derived, dict) or derived.get('status') != 'available':
                     omissions['video derivative unavailable'] += 1
                     continue
-                derived_path = Path(derived['path'])
-                if derived_path.is_absolute() or '..' in derived_path.parts or not derived_path.parts:
-                    raise ValueError('Video derivative must stay under the graph asset directory')
-                derived_file = output.parent / derived_path
-                if not derived_file.resolve().is_relative_to(output.parent.resolve()) or any(
-                    part.is_symlink() for part in (derived_file, *derived_file.parents) if part.is_relative_to(output.parent)
-                ):
-                    raise ValueError('Video derivative must stay inside the graph asset directory')
+                derived_file = private_io.resolve_within(output.parent, derived['path'], message='Video derivative must stay inside the graph asset directory')
                 derived_bytes = derived_file.read_bytes()
                 if derived['mimeType'] != 'video/mp4' or sha(derived_bytes) != derived['sha256'] or not video_signature(derived_bytes, derived['mimeType']):
                     raise ValueError('Video derivative does not match its pinned MP4 bytes')
@@ -213,14 +195,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                         omissions['unsupported video poster type; generated frame fallback used'] += 1
                     else:
                         fallback = {k: poster[k] for k in ('path', 'sha256', 'mimeType')}
-                fallback_path = Path(fallback['path'])
-                if fallback_path.is_absolute() or '..' in fallback_path.parts or not fallback_path.parts:
-                    raise ValueError('Video fallback must stay under the graph asset directory')
-                fallback_file = output.parent / fallback_path
-                if not fallback_file.resolve().is_relative_to(output.parent.resolve()) or any(
-                    part.is_symlink() for part in (fallback_file, *fallback_file.parents) if part.is_relative_to(output.parent)
-                ):
-                    raise ValueError('Video fallback must stay inside the graph asset directory')
+                fallback_file = private_io.resolve_within(output.parent, fallback['path'], message='Video fallback must stay inside the graph asset directory')
                 fallback_bytes = fallback_file.read_bytes()
                 if sha(fallback_bytes) != fallback['sha256'] or not image_signature(fallback_bytes, fallback['mimeType']):
                     raise ValueError('Video fallback does not match its pinned PNG bytes')
@@ -301,6 +276,12 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
         ]
         edges.append({'from': screen_id, 'to': evidence_id, 'type': 'sourced from'})
     graph = {'version': 1, 'id': graph_id, 'title': title, 'nodes': nodes, 'edges': edges}
+    if merged_tokens:
+        graph['web_tokens'] = merged_tokens
+    if auto_layout_grids:
+        graph['auto_layout_grids'] = True
+    if component_library_section:
+        graph['component_library_section'] = True
     if responsive:
         from web_route_graph import link_viewports
         link_viewports(graph)
@@ -320,11 +301,22 @@ def main():
     parser.add_argument('--title', required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--responsive', action='store_true', help='Link each route to its observed viewport screens.')
+    parser.add_argument('--auto-layout-grids', action='store_true', help='Enable Auto Layout GRID inference flags on the source graph.')
+    parser.add_argument('--component-library-section', action='store_true', help='Organize imported main components in a dedicated Figma section.')
     args = parser.parse_args()
     try:
         print(
             json.dumps(
-                bind_screens(args.capture, args.id, args.title, args.out, args.assets, responsive=args.responsive),
+                bind_screens(
+                    args.capture,
+                    args.id,
+                    args.title,
+                    args.out,
+                    args.assets,
+                    responsive=args.responsive,
+                    auto_layout_grids=args.auto_layout_grids,
+                    component_library_section=args.component_library_section,
+                ),
                 ensure_ascii=False,
             )
         )

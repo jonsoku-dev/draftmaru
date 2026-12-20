@@ -4,18 +4,23 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [2.2.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
-## 미발행
+## 2.3.0 · 2026-12-20
 
-유출 검사가 UTF-16·UTF-32로 저장한 텍스트와 푸시되는 주석 태그를 읽지 못하던 누락 두 가지를 고쳤습니다. 1.16.1에서 해결한 반례 G4(초반 NUL 바이트)와 G11(커밋 메시지)의 설명에 함께 적혀 있었지만 테스트가 없어 남아 있던 경우입니다. CLI 계약과 설정 형식은 그대로입니다.
+Figma Flow 2.3.0은 UTF-16·UTF-32 텍스트와 푸시되는 주석 태그까지 포함하는 유출 검사 확장 및 반례 보강(PR #8 포함), 시니어 Figma 리팩토링·스타일/그리드 API 확장(`TextStyle`/`EffectStyle`/`GridStyle` 승격 및 한도, `pinnedMedia` 스키마, Plugin API 정적 참조 +4), 공통 단일 원천(SSoT) 모듈 통합 및 중복 제거, 그리고 Round 3–5 숨은 불변조건 반례 수정(세션 잠금 변이·원자 스테이징·BOM 오프셋 우회)을 담은 마이너 릴리스입니다. `readNativeSemantics` SHA-256 해시 핀(`8d4f0e5f...`), 11개 고정 `productionFunctions`, `design_quality.py` 기본/아키텍처 스키마 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.
 
-- 영향 영역: 도구 · 문서 · 테스트
+- 영향 영역: 플러그인 본체 · 패널 · 도구 · 라이브러리 · 스킬 · 문서 · 테스트
 - 변경:
-  - 유출 검사(`tools/publish_guard.py`): UTF-16·UTF-32는 ASCII 문자 사이에 NUL 바이트를 넣기 때문에 파일 바이트에서 토큰·홈 경로 표식을 찾지 못해 `tree`와 `commits`가 `clean`을 출력했습니다. 표식의 UTF-16·UTF-32 철자(`_wide_marks`)를 기존 사전 검색 패턴에 함께 넣고, NUL이 있는 파일에서 그 철자가 보이면 `_wide_view`가 BOM 또는 바이트 순서별 읽기(UTF-16은 둘째 바이트부터도)로 해독한 UTF-8 사본을 같은 줄 검사에 넘깁니다. BOM 유무와 바이트 순서에 관계없이 UTF-8 파일과 같은 줄 번호로 한 번만 보고하며, 바이너리 파일 안에 UTF-16으로 저장된 문자열도 읽습니다. 비공개 용어 검사는 이전처럼 UTF-8 바이트에만 적용됩니다.
-  - 푸시 검사(`tools/publish_guard.py`의 `push`): `pushed_tags`가 푸시되는 주석 태그 객체(다른 태그를 가리키는 태그 포함)의 메시지와 태거 이름을 `git cat-file --batch` 한 번으로 읽어 `<tag-message>`·`<tag-tagger>`로 검사합니다. 이전에는 `rev-list`가 나열한 커밋만 읽어 태그 메시지의 토큰·홈 경로가 통과했습니다. 가벼운 태그는 커밋의 다른 이름이라 추가로 읽을 내용이 없습니다.
-  - 성능: 사전 검색 패턴이 커져 이 저장소 전체 트리(1,891개 파일, 62.9MB)의 인프로세스 `scan`이 같은 기기 7회 중앙값 기준 333.9ms에서 352.2ms로(+5.5%) 늘었습니다. NUL이 없는 파일에는 추가 패스가 없습니다.
-  - 검사: `tests/test_publish_guard.py`에 인코딩 8종(UTF-16·UTF-32 × LE·BE × BOM 유무)의 토큰·한글 홈 폴더·플레이스홀더, 바이너리 안 UTF-16 문자열(짝수·홀수 오프셋), 주석 태그 메시지·태거 이름·중첩 태그·한 번의 푸시에서 중복 없이 보고하는지를 추가했습니다. `tests/test_invariants_release_guard.py`의 G14는 G1과 같은 생성 파일 200개를 UTF-16·UTF-32로 저장해도 심은 줄에서 정확히 한 번씩 보고되는지 확인합니다.
-  - 문서(`CONTRIBUTING.md`, `.githooks/pre-push`): 푸시 검사 범위에 주석 태그를, 개인 경로·토큰 검사 범위에 UTF-16·UTF-32 텍스트를 적었습니다.
-- 직접 패치했다면 확인할 점: `tools/publish_guard.py`의 `_scan_with_plan`, `_mark_regex`, `_prepare_scan`을 고쳤다면 충돌을 확인하세요. `_mark_regex`는 패턴 두 개를 돌려주고 scan plan 튜플에 `wide_re`가 추가됐습니다. 이전에 통과하던 UTF-16·UTF-32 파일이나 주석 태그 메시지에 토큰·개인 경로가 있으면 이제 훅이 멈춥니다. CLI와 설정 형식 변경은 없습니다.
+  - 유출 검사 확장 및 반례 보강(`tools/publish_guard.py`, `.githooks/pre-push`, `CONTRIBUTING.md`, `tests/test_publish_guard.py`, `tests/test_invariants_release_guard.py`):
+    - UTF-16·UTF-32 텍스트의 표식 철자(`_wide_marks`)를 사전 검색 패턴에 포함하고 NUL이 있는 파일에서 `_wide_view`가 BOM 또는 바이트 순서별(UTF-16은 둘째 바이트부터도)로 해독한 UTF-8 사본을 같은 줄 검사에 넘기도록 보강했습니다. 비공개 용어 검사는 이전처럼 UTF-8 바이트에만 적용됩니다.
+    - `push` 시 `pushed_tags`가 푸시되는 주석 태그 객체(다른 태그를 가리키는 태그 포함)의 메시지와 태거 이름을 `git cat-file --batch` 한 번으로 읽어 `<tag-message>`·`<tag-tagger>`로 검사합니다.
+    - `_wide_candidates()`에서 UTF-16 BOM(`b'\xff\xfe'`/`b'\xfe\xff'`) 접두사가 있을 때 비정렬 오프셋 읽기를 건너뛰던 우회 반례를 수정했습니다.
+    - 성능: 사전 검색 패턴 확장으로 저장소 전체 트리(1,891개 파일, 62.9MB) 인프로세스 `scan`이 같은 기기 7회 중앙값 기준 333.9ms에서 352.2ms로(+5.5%) 늘었으며 NUL이 없는 파일에는 추가 패스가 없습니다.
+    - `tests/test_publish_guard.py`의 인코딩 8종·바이너리 UTF-16·주석 태그 테스트와 `tests/test_invariants_release_guard.py`의 G14를 추가하고 `CONTRIBUTING.md`·`.githooks/pre-push` 검사 범위를 문서화했습니다.
+  - 시니어 Figma 리팩토링·스타일/그리드 API 확장(`figma-bridge/native_style_token_helpers.js`, `figma-bridge/native_refactor.js`, `tools/figma_refactor.py`, `library/runtime-limits.json`, `library/schema-ids.json`, `library/figma-api/coverage-baseline.json`): `TextStyle`/`EffectStyle`/`GridStyle` 리팩토링 승격과 한도(`maxTextStylePromotions: 32`, `maxEffectStylePromotions: 16`, `maxGridStylePromotions: 16`), `pinnedMedia`(`figma-flow-pinned-media-v1`) 스키마, 그리고 4개 Figma Plugin API 정적 참조(`DropShadowEffect.showShadowBehindNode`, `GridLayoutMixin.gridRowSizes`, `GridLayoutMixin.gridColumnSizes`, `gridStyleId`: `no-static-reference` 571→567, `unresolved-receiver-name-reference` 727→731)를 추가했습니다.
+  - 단일 원천(SSoT) 모듈 통합 및 중복 제거(`tools/color_values.py`, `tools/native_schema.py`, `tools/secret_patterns.py`, `panel-ui/src/browserUtils.mjs`, `tests/helpers/load_bridge.cjs`, `tools/ssot-scan.json`, `tools/maintenance-contract.json`, `figma-bridge/*.js`, `panel-ui/src/*.{js,jsx}`, `tools/*.py`): 색상 변환, 네이티브 스키마 검증, 시크릿 패턴, 패널 브라우저 유틸(`objectUrlRevoke` 타이머 SSoT 이동 포함), 브리지 테스트 로더를 단일 모듈로 통합하고 시니어 설계·동기화·웹-투-피그마·패널 전반의 중복 로직을 정리했습니다.
+  - 숨은 불변조건 반례 수정 및 세션·내구성 하드닝(`tools/native_edit.py`, `tools/figma_control.py`, `tools/private_io.py`, `tools/figma_sync_session.py`, `tools/change_journal.py`, `tools/snapshot_provenance.py`, `tools/blob_store.py`, `tools/figma_daemon.py`, `figma-bridge/*.js`, `tests/test_round3_senior_parity.{py,cjs}`, `tests/test_round4_parity_and_dedup.{py,cjs}`, `tests/test_round5_invariant_counterexamples.{py,cjs}`): `native_edit` 원자 스테이징 들여쓰기 및 `output.parent.mkdir` 복구, `figma_control`의 `NATIVE_SESSIONS_LOCK` 복사본 변이 버그 및 대기 타임아웃 불확실 상태 전이 수정, 그리고 Round 3–5 패리티·반례 회귀 스위트를 추가했습니다.
+  - 문서·매니페스트·파생 번들(`plugin.json`, `.codex-plugin/plugin.json`, `library/figma-api/coverage-baseline.json`, `library/figma-recipes/bundle.json`, `library/docs-site/`, `figma-bridge/assets/panels.js`, `docs/guide.md`, `skills/figma-flow/**`): 버전을 `2.3.0`으로 올리고 패널 자산, pinned TypeScript `5.9.3` 베이스라인·레시피 번들 및 내장 문서 사이트(`v2.3.0` 링크 고정)를 갱신했습니다.
+- 직접 패치했다면 확인할 점: `tools/publish_guard.py`의 `_scan_with_plan`·`_mark_regex`·`_prepare_scan`·`_wide_candidates`가 변경되었으며 UTF-16·UTF-32 파일이나 주석 태그 메시지의 토큰·개인 경로를 이제 훅이 차단합니다. 신규 공통 모듈(`tools/color_values.py`, `tools/native_schema.py`, `tools/secret_patterns.py`, `figma-bridge/native_style_token_helpers.js`, `panel-ui/src/browserUtils.mjs`, `tests/helpers/load_bridge.cjs`)이 추가되었고 `library/runtime-limits.json`·`library/schema-ids.json`·`tools/ssot-scan.json`·`tools/maintenance-contract.json`·`library/figma-api/coverage-baseline.json`·`library/figma-recipes/bundle.json`·`library/docs-site/`·`figma-bridge/assets/panels.js`가 갱신되었습니다. `readNativeSemantics` SHA-256 핀(`8d4f0e5f...`), 11개 고정 `productionFunctions`, `design_quality.py` 기본/아키텍처 스키마 및 `editorType: ["figma"]` 경계는 유지됩니다.
 
 ## 2.2.0 · 2026-12-20
 

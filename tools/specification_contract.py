@@ -1,17 +1,16 @@
 """Compile graph meaning for display; supplied readback never authenticates origin."""
-import copy
 import hashlib
 import json
-import re
 
+import graph_document
+import local_endpoint
 from annotation_contract import SEMANTIC_FIELDS, derive_notes
 
 
 SCHEMA = 'figma-flow-readable-spec-v1'
 NATIVE_SCHEMA = 'figma-flow-native-spec-v1'
 HUMAN_SCHEMA = 'figma-flow-human-annotation-v1'
-_SHA256_RE = re.compile(r'[0-9a-fA-F]{64}')
-_JSON_SCALARS = (str, int, float, bool, type(None))
+_SHA256_RE = local_endpoint.SHA256_ANYCASE_RE
 SECTION_FIELDS = ('purpose', 'precondition', 'behavior', 'result', 'failure', 'journey', 'platform_scope')
 SECTION_TITLES = {
     'ko': {'summary': '요약', 'purpose': '목적', 'precondition': '사용 조건', 'behavior': '동작', 'result': '결과',
@@ -30,15 +29,7 @@ def spec_label_prelude():
     return 'var FLOW_SPEC = ' + _json(binding) + ';\nvar FLOW_SPEC_LABELS = FLOW_SPEC.labels;\n'
 
 
-def _clone_json(value):
-    t = type(value)
-    if t in _JSON_SCALARS:
-        return value
-    if t is list:
-        return [_clone_json(item) for item in value]
-    if t is dict:
-        return {k: _clone_json(v) for k, v in value.items()}
-    return copy.deepcopy(value)
+_clone_json = graph_document.clone_json
 
 
 def _json(value):

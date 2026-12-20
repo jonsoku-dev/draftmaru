@@ -12,6 +12,8 @@ from urllib import request
 import tempfile
 import zipfile
 
+import graph_document
+
 META = ".figma-flow-provenance"
 RELEASE_REQUEST_TIMEOUT_SECONDS = 60
 REPOSITORY = "jonsoku-dev/figma-flow"
@@ -33,7 +35,7 @@ class UnsupportedArchiveMemberError(ValueError):
 
 
 def encoded(value):
-    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+    return graph_document.canonical_json_bytes(value, ensure_ascii=True)
 
 
 def digest(data):

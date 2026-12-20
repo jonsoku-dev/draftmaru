@@ -75,6 +75,9 @@ def main(argv=None):
     prepare_native.add_argument('--file-key')
     prepare_native.add_argument('--plugin-id')
     prepare_native.add_argument('--port', type=int, default=local_endpoint.DEFAULT_PORTS['draftReview'])
+    prepare_native.add_argument('--strict', action='store_true')
+    prepare_native.add_argument('--expert', action='store_true')
+    prepare_native.add_argument('--aesthetic', action='store_true')
     status = actions.add_parser('status', help='Read-only: workflow state, input freshness and next events of a review')
     status.add_argument('--manifest', type=Path, required=True)
     status.add_argument('--selection', type=Path)
@@ -94,6 +97,8 @@ def main(argv=None):
     quality.add_argument('--manifest', type=Path, required=True)
     quality.add_argument('--out', type=Path)
     quality.add_argument('--strict', action='store_true')
+    quality.add_argument('--expert', action='store_true')
+    quality.add_argument('--aesthetic', action='store_true')
     native = actions.add_parser('verify-native-review')
     native.add_argument('--manifest', type=Path, required=True)
     native.add_argument('--readback', type=Path, required=True)
@@ -133,7 +138,12 @@ def main(argv=None):
             return int((args.strict or args.require_text_geometry) and flow_has_issues(result))
         elif args.action == 'quality':
             import design_quality
-            report = design_quality.run(design_quality.manifest_layout(args.manifest), strict=args.strict)
+            report = design_quality.run(
+                design_quality.manifest_layout(args.manifest),
+                strict=args.strict,
+                expert=args.expert,
+                aesthetic=args.aesthetic,
+            )
             if args.out:
                 args.out.parent.mkdir(parents=True, exist_ok=True)
                 args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
@@ -142,19 +152,30 @@ def main(argv=None):
         elif args.action == 'prepare-native-review':
             import design_quality
             import figma_draft
-            layout = design_quality.manifest_layout(args.manifest)
-            report = design_quality.run(layout)
+            layout = args.layout or design_quality.manifest_layout(args.manifest)
+            report = design_quality.run(layout, strict=args.strict, expert=args.expert, aesthetic=args.aesthetic)
             report_path = Path(args.manifest).resolve().parent / 'design-quality.json'
             report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-            if report['errors']:
-                raise QualityBlocked(design_quality.blocking_summary(report, report_path), report_path)
+            if not report['passed']:
+                msg = (
+                    design_quality.blocking_summary(report, report_path)
+                    if report['errors']
+                    else '엄격(--strict) 디자인 품질 관문 경고 %d건 — 고치기 전에는 검토 패키지를 만들지 않습니다. 보고서: %s' % (
+                        len(report['warnings']), report_path
+                    )
+                )
+                raise QualityBlocked(msg, report_path)
             admission = directions.admit_native_draft(args.manifest)
             prepared = figma_draft.prepare(args.manifest, args.out, register=args.register_night_demo, night_demo=args.register_night_demo, port=args.port, layout_path=args.layout, file_key=args.file_key, plugin_id=args.plugin_id)
             result = {'workflow_state': admission['state'], 'workflow_symbol': admission['workflow_symbol'],
                       'prepared': prepared, 'warnings': prepared['warnings'], 'production_admitted': False, 'executed': ['prepare-exploratory-native-review-package'],
                       'pending': 'Actual native import and supplied getter readback verification; preparation is not observation.',
                       'quality': {'report': str(report_path), 'errors': 0, 'warnings': len(report['warnings']),
-                                  'warning_codes': report['summary']['warning_codes']}}
+                                  'warning_codes': report['summary']['warning_codes'],
+                                  'expert_summary': report.get('expert_summary'),
+                                  'aesthetic_summary': report.get('aesthetic_summary'),
+                                  **({'expert_architecture': report['expert_architecture']} if 'expert_architecture' in report else {}),
+                                  **({'aesthetic_remediations': report['aesthetic_quality'].get('remediations', [])} if isinstance(report.get('aesthetic_quality'), dict) else {})}}
         elif args.action == 'verify-native-review':
             result = directions.verify_native_review(args.manifest, args.readback)
         elif args.action == 'reselect':

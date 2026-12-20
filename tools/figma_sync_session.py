@@ -8,6 +8,7 @@ import shutil
 import tempfile
 
 import apply_figma_change as change
+import private_io
 import sync_figma_tokens as tokens
 from design_system import compile_design, components_css, render
 
@@ -30,20 +31,8 @@ class SyncSession:
         return tokens.read_json(path)[0]
 
     def _write(self, path, value, *, text=None):
-        fd, name = tempfile.mkstemp(prefix='.state-', dir=path.parent)
-        try:
-            with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-                stream.write(change.encode(value) if text is None else text)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(name, path)
-            descriptor = os.open(path.parent, os.O_RDONLY)
-            try:
-                os.fsync(descriptor)
-            finally:
-                os.close(descriptor)
-        finally:
-            Path(name).unlink(missing_ok=True)
+        payload = (change.encode(value) if text is None else text).encode('utf-8')
+        private_io.atomic_write(path, payload, fsync_dir=True)
 
     def _identity_loaded(self):
         resolved_loaded = tokens.read_json(self.resolved)
@@ -164,6 +153,10 @@ class SyncSession:
         if not isinstance(value, str):
             raise ValueError('Interrupted sync slot must be an owned run directory.')
         slot = Path(value)
+        if not slot.exists() and slot.parent == self.directory and slot.name.startswith('run-') and not slot.is_symlink():
+            if not (state.get('prior') == str(slot / 'applied')) and self._hashes() == pending['before']:
+                journal.unlink(missing_ok=True)
+                return None
         if (slot.parent != self.directory or not slot.name.startswith('run-') or slot.is_symlink()
                 or not slot.is_dir() or slot.stat().st_uid != os.getuid() or slot.stat().st_mode & 0o077):
             raise ValueError('Interrupted sync slot must be an owned private run directory.')
@@ -257,9 +250,15 @@ class SyncSession:
                     return self._finish(state, pending)
         if current != pending['before']:
             raise ValueError('Interrupted sync has partial writes or local edits; inspect pending.json before continuing.')
+        journal.unlink(missing_ok=True)
+        if os.name == 'posix':
+            dir_fd = os.open(self.directory, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
         if Path(pending['slot']).exists():
             shutil.rmtree(pending['slot'])
-        journal.unlink()
         return None
 
     def last_comparison(self):
@@ -330,8 +329,7 @@ class SyncSession:
                     raise ValueError('Bootstrap prior after export digest differs.')
                 snapshot = self.directory / 'bootstrap.json'
                 # Preserve the exact byte pin used by check_prior, including whitespace.
-                snapshot.write_bytes(exported.read_bytes())
-                os.chmod(snapshot, 0o600)
+                private_io.atomic_write(snapshot, exported.read_bytes(), fsync_dir=True)
                 state.update(prior=str(wrapper), snapshot=str(snapshot), bootstrap_source=self.prior)
                 snapshot_data = self._validate(state, identity=current_identity, loaded_identity=loaded_identity)
                 self._write(state_path, state)
@@ -358,7 +356,14 @@ class SyncSession:
                            self.page_id, slot / 'applied', apply=True, prior_sync=state.get('prior'))
             except BaseException:
                 if self._hashes() == pending['before']:
-                    shutil.rmtree(slot)
-                    (self.directory / 'pending.json').unlink()
+                    (self.directory / 'pending.json').unlink(missing_ok=True)
+                    if os.name == 'posix':
+                        dir_fd = os.open(self.directory, os.O_RDONLY)
+                        try:
+                            os.fsync(dir_fd)
+                        finally:
+                            os.close(dir_fd)
+                    if slot.exists():
+                        shutil.rmtree(slot)
                 raise
             return self._finish(state, pending)

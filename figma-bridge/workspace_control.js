@@ -460,7 +460,9 @@ async function workspaceControlTick() {
       const mutatingOverlay = dplan.kind === 'device-overlay' && ['place', 'toggle', 'clear'].includes(dplanAction);
       const policyOp = mutatingOverlay ? 'apply' : 'read';
       const allowLargeRead = dplan.kind === 'fast-read' || dplan.kind === 'delta-read';
-      const dplanCategory = dplan.kind === 'device-overlay' ? 'overlay' : allowLargeRead ? 'fast-read' : 'inspect';
+      const dplanCategory = dplan.kind === 'device-overlay'
+        ? (mutatingOverlay ? 'overlay' : dplanAction === 'jump' ? 'navigate' : 'inspect')
+        : allowLargeRead ? 'fast-read' : 'inspect';
       const dplanTarget = controlPrimaryTarget();
       const dplanSelectionCount = typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0;
       const planReceipt = {
@@ -531,11 +533,16 @@ async function workspaceControlTick() {
     }
     const receipt = Object.fromEntries(['id','claim_id','session_id','revision','file_key','page_id'].map(k=>[k,cmd[k]]));
     const cmdTask = workspaceTasks.get(cmd.key);
-    const cmdCategory = cmd.operation === 'selection-info' || cmd.operation === 'read' ? 'inspect'
+    const taskKeyLow = String(cmd.key || cmdTask?.key || '').toLowerCase();
+    const opLow = String(cmd.operation || '').toLowerCase();
+    const cmdCategory = ['selection-info', 'read', 'native-summary'].includes(cmd.operation) ? 'inspect'
+      : cmdTask?.kind === 'review' || opLow === 'review' || opLow === 'draft-review' ? 'review'
       : ['select-node', 'carousel-select', 'carousel-present'].includes(cmd.operation) ? 'navigate'
       : ['viewer-history', 'viewer-language'].includes(cmd.operation) ? 'relay'
       : cmdTask?.kind === 'import' || cmd.operation === 'import' ? 'import'
       : cmdTask?.kind === 'sync' || cmd.operation === 'sync' ? 'sync'
+      : opLow.includes('refactor') || taskKeyLow.includes('refactor') ? 'refactor'
+      : opLow.includes('token') || opLow.includes('adoption') || opLow.includes('theme') || taskKeyLow.includes('token') || taskKeyLow.includes('adoption') ? 'tokens'
       : 'edit';
     const cmdTarget = controlPrimaryTarget();
     const requestedCount = Array.isArray(cmd.viewer_options?.inspect_node_ids) ? cmd.viewer_options.inspect_node_ids.length

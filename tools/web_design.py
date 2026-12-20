@@ -19,6 +19,10 @@ import xml.etree.ElementTree as ET
 SCRIPT_ROOT = Path(__file__).resolve().parents[1] / 'skills/figma-flow/scripts'
 sys.path.insert(0, str(SCRIPT_ROOT))
 from graph import validate_graph as validate_canonical_graph
+import color_values
+import local_endpoint
+import native_schema
+import private_io
 import runtime_limits
 from web_design_media import SVG_ATTRS, valid_png
 
@@ -26,11 +30,19 @@ WL = runtime_limits.WEB_DESIGN
 SCHEMA = schema_ids.ID['webDesign']
 CAROUSEL_TRIGGERS = {'next', 'previous', 'swipe_left', 'swipe_right', 'autoplay'}
 KINDS = {'frame', 'text', 'component', 'image', 'video', 'vector', 'annotation'}
-COLORS = re.compile(r'#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\Z')
-_WEB_GRID_PATTERNS = frozenset(('COLUMNS', 'ROWS', 'GRID'))
-_ALLOWED_LAYOUT_HINTS = frozenset(('mode', 'direction', 'wrap', 'gap', 'counterGap', 'columnGap', 'rowGap', 'gridColumns', 'padding', 'minWidth', 'maxWidth'))
+COLORS = color_values.HEX_COLOR_RE
+_ALLOWED_LAYOUT_HINTS = frozenset((
+    'mode', 'direction', 'wrap', 'gap', 'counterGap', 'columnGap', 'rowGap',
+    'gridColumns', 'gridRowCount', 'gridColumnSizes', 'gridRowSizes',
+    'primaryAxisAlignItems', 'counterAxisAlignItems', 'layoutSizingHorizontal', 'layoutSizingVertical',
+    'padding', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
+))
 _LAYOUT_HINT_MODES = frozenset(('FLEX', 'GRID'))
 _LAYOUT_HINT_DIRECTIONS = frozenset(('HORIZONTAL', 'VERTICAL', 'GRID'))
+_PRIMARY_AXIS_ALIGNS = frozenset(('MIN', 'CENTER', 'MAX', 'SPACE_BETWEEN'))
+_COUNTER_AXIS_ALIGNS = frozenset(('MIN', 'CENTER', 'MAX', 'BASELINE'))
+_LAYOUT_SIZINGS = frozenset(('FIXED', 'HUG', 'FILL'))
+_GRID_TRACK_TYPES = frozenset(('FLEX', 'FIXED', 'HUG'))
 _WEB_TOKEN_NAME_RE = re.compile(r'--[A-Za-z0-9_-]{1,80}')
 
 
@@ -199,7 +211,7 @@ def _validate_web_layout_grids(grids):
         if not isinstance(grid, dict):
             raise ValueError('Invalid WEB layoutGrids pattern')
         pat = str(grid.get('pattern', '')).upper()
-        if pat not in _WEB_GRID_PATTERNS:
+        if pat not in native_schema.GRID_PATTERNS:
             raise ValueError('Invalid WEB layoutGrids pattern')
         if pat == 'GRID':
             sec = grid.get('sectionSize', 8)
@@ -225,13 +237,305 @@ def _validate_layout_hints(element):
         raise ValueError('Invalid layoutHints wrap flag')
     if 'gridColumns' in hints and (type(hints['gridColumns']) is not int or not 1 <= hints['gridColumns'] <= 64):
         raise ValueError('Invalid layoutHints gridColumns')
+    if 'gridRowCount' in hints and (type(hints['gridRowCount']) is not int or not 1 <= hints['gridRowCount'] <= 64):
+        raise ValueError('Invalid layoutHints gridRowCount')
+    if 'primaryAxisAlignItems' in hints and hints['primaryAxisAlignItems'] not in _PRIMARY_AXIS_ALIGNS:
+        raise ValueError('Invalid layoutHints primaryAxisAlignItems')
+    if 'counterAxisAlignItems' in hints and hints['counterAxisAlignItems'] not in _COUNTER_AXIS_ALIGNS:
+        raise ValueError('Invalid layoutHints counterAxisAlignItems')
+    for sizing_key in ('layoutSizingHorizontal', 'layoutSizingVertical'):
+        if sizing_key in hints and hints[sizing_key] not in _LAYOUT_SIZINGS:
+            raise ValueError(f'Invalid layoutHints {sizing_key}')
+    for track_key in ('gridColumnSizes', 'gridRowSizes'):
+        if track_key in hints:
+            tracks = hints[track_key]
+            if not isinstance(tracks, list) or not 1 <= len(tracks) <= 64:
+                raise ValueError(f'Invalid layoutHints {track_key}')
+            for track in tracks:
+                if (not isinstance(track, dict) or not (set(track) <= {'type', 'value'})
+                        or track.get('type') not in _GRID_TRACK_TYPES):
+                    raise ValueError(f'Invalid layoutHints {track_key} entry')
+                if 'value' in track and (type(track['value']) not in (int, float) or not math.isfinite(track['value']) or track['value'] <= 0):
+                    raise ValueError(f'Invalid layoutHints {track_key} track value')
     if 'padding' in hints:
         pad = hints['padding']
         if not isinstance(pad, list) or len(pad) != 4 or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in pad):
             raise ValueError('Invalid layoutHints padding')
-    for key in ('gap', 'counterGap', 'columnGap', 'rowGap', 'minWidth', 'maxWidth'):
+    for key in ('gap', 'counterGap', 'columnGap', 'rowGap'):
         if key in hints and (type(hints[key]) not in (int, float) or not math.isfinite(hints[key]) or hints[key] < 0):
             raise ValueError(f'Invalid layoutHints {key}')
+    native_schema.validate_dimension_bounds(hints, label='layoutHints')
+
+
+def _validate_gradient_stops(stops, context):
+    if not isinstance(stops, list) or not 2 <= len(stops) <= 16:
+        raise ValueError(f'{context} requires two to sixteen stops')
+    previous = -1
+    for stop in stops:
+        if (not isinstance(stop, dict) or set(stop) != {'position', 'color'}
+                or type(stop['position']) not in (int, float) or not math.isfinite(stop['position'])
+                or not 0 <= stop['position'] <= 1 or stop['position'] < previous
+                or not isinstance(stop['color'], str) or not COLORS.fullmatch(stop['color'])):
+            raise ValueError(f'{context} stops must use sorted normalized literal colors')
+        previous = stop['position']
+
+
+def _validate_web_tokens(graph, web_token_modes):
+    if 'web_token_modes' in graph:
+        if (
+            not isinstance(web_token_modes, list)
+            or not 1 <= len(web_token_modes) <= 16
+            or any(not isinstance(m, str) or not m.strip() or len(m) > 64 for m in web_token_modes)
+            or len(set(web_token_modes)) != len(web_token_modes)
+        ):
+            raise ValueError('web_token_modes must be 1 to 16 unique non-empty mode names')
+    if 'web_tokens' not in graph:
+        return
+    tokens = graph['web_tokens']
+    if not isinstance(tokens, dict) or len(tokens) > 256:
+        raise ValueError('web_tokens must be a bounded object of at most 256 CSS tokens')
+
+    def _valid_web_tok_val(tok_type, raw_v):
+        if tok_type == 'color':
+            return isinstance(raw_v, str) and COLORS.fullmatch(raw_v) is not None
+        if tok_type in ('dimension', 'number'):
+            return type(raw_v) in (int, float) and math.isfinite(raw_v) and raw_v >= 0
+        if tok_type in ('string', 'fontFamily'):
+            return isinstance(raw_v, str) and bool(raw_v.strip()) and len(raw_v) <= 160
+        return False
+
+    for tname, tspec in tokens.items():
+        if not isinstance(tname, str) or not _WEB_TOKEN_NAME_RE.fullmatch(tname) or not isinstance(tspec, dict):
+            raise ValueError('web_tokens keys must be bounded CSS custom properties')
+        ttype, tval = tspec.get('type'), tspec.get('value')
+        if ttype not in ('color', 'dimension', 'number', 'string', 'fontFamily'):
+            raise ValueError(f'Unsupported web_tokens type: {tname}')
+        if not _valid_web_tok_val(ttype, tval):
+            msg_kind = 'color' if ttype == 'color' else 'numeric' if ttype in ('dimension', 'number') else 'string'
+            raise ValueError(f'Invalid web_tokens {msg_kind} value: {tname}')
+        if 'scopes' in tspec:
+            scopes = tspec['scopes']
+            if not isinstance(scopes, list) or not scopes or len(scopes) > 16 or any(not isinstance(s, str) or not s.strip() for s in scopes):
+                raise ValueError(f'Invalid web_tokens scopes: {tname}')
+        vbm = tspec.get('valuesByMode', tspec.get('values_by_mode'))
+        if vbm is not None:
+            if not isinstance(vbm, dict) or not vbm or len(vbm) > 16:
+                raise ValueError(f'Invalid web_tokens valuesByMode: {tname}')
+            for mname, mval in vbm.items():
+                if not isinstance(mname, str) or not mname.strip() or (web_token_modes is not None and mname not in web_token_modes):
+                    raise ValueError(f'Unknown web_tokens mode {mname!r} in {tname}')
+                if not _valid_web_tok_val(ttype, mval):
+                    raise ValueError(f'Invalid web_tokens mode value in {tname}[{mname}]')
+
+
+def _validate_element_text(e):
+    if e.get('kind') in ('text', 'component') and e.get('text') is not None:
+        text = e.get('text')
+        if not isinstance(text, dict) or set(text) - {
+            'characters',
+            'fontFamily',
+            'fontSize',
+            'fontWeight',
+            'lineHeight',
+            'letterSpacing',
+            'breakBefore',
+            'textAlign',
+            'textAlignHorizontal',
+            'color',
+            'linearGradient',
+            'paintApproximation',
+        }:
+            raise ValueError('Unsupported observed text fields')
+        if e.get('kind') == 'text' and not isinstance(text.get('characters'), str):
+            raise ValueError('Text characters required')
+        if 'breakBefore' in text and (e.get('kind') != 'text'
+                or text['breakBefore'] not in ('space', 'none', 'hard')):
+            raise ValueError('Invalid captured text break')
+        for key in ('fontSize', 'fontWeight', 'lineHeight', 'letterSpacing'):
+            if key in text and (
+                type(text[key]) not in (int, float)
+                and not (key == 'fontWeight' and isinstance(text[key], str) and text[key].isdigit())
+                or not math.isfinite(float(text[key]))
+            ):
+                raise ValueError(f'Finite text {key} required')
+        if 'color' in text and text['color'] is not None and not COLORS.fullmatch(text['color']):
+            raise ValueError('Text color must be a literal hex color')
+        if 'paintApproximation' in text and text['paintApproximation'] != 'first-gradient-stop':
+            raise ValueError('Unsupported text paint approximation')
+        gradient = text.get('linearGradient')
+        if gradient is not None and ('color' in text or 'paintApproximation' in text):
+            raise ValueError('Text gradient paint cannot mix with solid text paint')
+        if text.get('paintApproximation') and not isinstance(text.get('color'), str):
+            raise ValueError('Text paint approximation needs a visible representative color')
+        if gradient is not None:
+            if (not isinstance(gradient, dict) or set(gradient) != {'angle', 'stops'}
+                or type(gradient['angle']) not in (int, float) or not math.isfinite(gradient['angle'])
+                or not isinstance(gradient['stops'], list) or not 2 <= len(gradient['stops']) <= 16):
+                raise ValueError('Text linear gradient needs a finite angle and two to sixteen stops')
+            _validate_gradient_stops(gradient['stops'], 'Text linear gradient')
+
+
+def _validate_element_media(e, require_embedded):
+    if e['kind'] in ('image', 'video') and e.get('objectFit', 'cover') not in ('cover', 'contain'):
+        raise ValueError('Image objectFit must be cover or contain')
+    if e['kind'] == 'vector':
+        validate_svg(e.get('svg'))
+    if e['kind'] == 'image':
+        asset = e.get('asset')
+        if (
+            not isinstance(asset, dict)
+            or set(asset) != {'path', 'sha256', 'mimeType'}
+            or asset['mimeType'] not in ('image/png', 'image/jpeg', 'image/webp')
+            or not local_endpoint.SHA256_RE.fullmatch(str(asset['sha256']))
+            or not isinstance(asset['path'], str)
+            or any(char in asset['path'] for char in ':\\\0\n\r')
+            or Path(asset['path']).is_absolute()
+            or '..' in Path(asset['path']).parts
+            or not Path(asset['path']).parts
+        ):
+            raise ValueError('Image needs a hash-pinned local raster asset')
+        if require_embedded:
+            raise ValueError(
+                'Raster bytes are loaded from pinned local paths during native preparation'
+            )
+    if e['kind'] == 'video':
+        def media_ref(value, mime_types):
+            return (isinstance(value, dict) and set(value) == {'path', 'sha256', 'mimeType'}
+                and value['mimeType'] in mime_types and local_endpoint.SHA256_RE.fullmatch(str(value['sha256']))
+                and isinstance(value['path'], str) and not Path(value['path']).is_absolute()
+                and '..' not in Path(value['path']).parts and bool(Path(value['path']).parts)
+                and not any(char in value['path'] for char in ':\\\0\n\r'))
+        if not media_ref(e.get('asset'), {'video/mp4', 'video/webm'}) or not media_ref(e.get('fallbackAsset'), {'image/png', 'image/jpeg', 'image/webp'}):
+            raise ValueError('Video needs hash-pinned MP4/WebM bytes and a supported raster fallback')
+
+
+def _validate_element_paint(e):
+    paint = e.get('paint', {})
+    if not isinstance(paint, dict) or set(paint) - {
+        'background',
+        'color',
+        'borderColor',
+        'borderWidth',
+        'borderRadius',
+        'opacity',
+        'radialGradient',
+        'effects',
+        'alphaMask',
+        'alphaMasks',
+        'alphaMaskComposite',
+        'cssFilter',
+        'svgSilhouetteColor',
+        'borderSides',
+        'borderSideColors',
+    }:
+        raise ValueError('Unsupported paint fields')
+    # Present keys must hold values, matching the native bridge (null is not absent).
+    sides = paint.get('borderSides')
+    if 'borderSides' in paint and (
+        not isinstance(sides, dict) or set(sides) != {'top', 'right', 'bottom', 'left'}
+        or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 128 for v in sides.values())
+        or not any(sides.values()) or 'borderWidth' in paint or not paint.get('borderColor')
+    ):
+        raise ValueError('Directional borders need four bounded side widths and one border color')
+    side_colors = paint.get('borderSideColors')
+    if 'borderSideColors' in paint and (
+        sides is None or not isinstance(side_colors, dict) or set(side_colors) != set(sides)
+        or any((side_colors[k] is None) != (sides[k] == 0) for k in sides)
+        or any(v is not None and (not isinstance(v, str) or not COLORS.fullmatch(v)) for v in side_colors.values())
+    ):
+        raise ValueError('Directional border colors need one literal color per painted side')
+    for key in ('background', 'color', 'borderColor'):
+        if paint.get(key) is not None and not COLORS.fullmatch(paint[key]):
+            raise ValueError('Paint must use literal hex colors')
+    bounds = {'borderWidth': 128, 'borderRadius': 1_000_000_000, 'opacity': 1}
+    for key, maximum in bounds.items():
+        if key in paint and (
+            type(paint[key]) not in (int, float)
+            or not math.isfinite(paint[key])
+            or paint[key] < 0
+            or paint[key] > maximum
+        ):
+            raise ValueError(f'Finite bounded {key} required')
+    css_filter = paint.get('cssFilter')
+    if css_filter is not None:
+        names = {'brightness', 'contrast', 'saturate', 'grayscale', 'sepia', 'invert', 'opacity', 'hue-rotate'}
+        if e.get('kind') not in {'image', 'vector'} or not isinstance(css_filter, list) or not 1 <= len(css_filter) <= 16:
+            raise ValueError('Bounded CSS color filter chain required on media')
+        for operation in css_filter:
+            if not isinstance(operation, dict) or set(operation) != {'name', 'value'} or operation.get('name') not in names:
+                raise ValueError('CSS color filters need a known operation and numeric value')
+            value = operation.get('value')
+            if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > WL['maxNumericValue']:
+                raise ValueError('CSS color filter value must be finite and bounded')
+            if operation['name'] in {'grayscale', 'sepia', 'invert', 'opacity'} and not 0 <= value <= 1:
+                raise ValueError('CSS amount filter must be between zero and one')
+            if operation['name'] in {'brightness', 'contrast', 'saturate'} and value < 0:
+                raise ValueError('CSS color filter amount cannot be negative')
+    silhouette = paint.get('svgSilhouetteColor')
+    if silhouette is not None and (
+        e.get('kind') != 'vector' or css_filter is None or not color_values.HEX_COLOR_OPAQUE_RE.fullmatch(str(silhouette))
+        or not any(item['name'] == 'brightness' and item['value'] == 0 for item in css_filter)
+        or any(item['name'] == 'opacity' for item in css_filter)
+    ):
+        raise ValueError('SVG silhouette color requires a brightness-zero vector filter')
+    gradient = paint.get('radialGradient')
+    if gradient is not None:
+        if (
+            not isinstance(gradient, dict)
+            or set(gradient) != {'centerX', 'centerY', 'stops'}
+            or any(
+                type(gradient[key]) not in (int, float)
+                or not math.isfinite(gradient[key])
+                or not 0 <= gradient[key] <= 1
+                for key in ('centerX', 'centerY')
+            )
+            or not isinstance(gradient['stops'], list)
+            or not 2 <= len(gradient['stops']) <= 16
+        ):
+            raise ValueError('Radial gradient requires normalized center and two to sixteen stops')
+        _validate_gradient_stops(gradient['stops'], 'Radial gradient')
+    effects = paint.get('effects', [])
+    if not isinstance(effects, list) or len(effects) > 8:
+        raise ValueError('At most eight bounded native effects are supported')
+    for effect in effects:
+        if not isinstance(effect, dict) or effect.get('type') not in {'DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR', 'BACKGROUND_BLUR'}:
+            raise ValueError('Unsupported native effect')
+        if effect['type'] in {'LAYER_BLUR', 'BACKGROUND_BLUR'}:
+            if set(effect) != {'type', 'radius'} or type(effect['radius']) not in (int, float) or not math.isfinite(effect['radius']) or not 0 <= effect['radius'] <= 100:
+                raise ValueError('Blur effect radius must be between 0 and 100')
+        elif (
+            set(effect) != {'type', 'x', 'y', 'blur', 'spread', 'color'}
+            or any(type(effect[k]) not in (int, float) or not math.isfinite(effect[k]) or abs(effect[k]) > WL['maxEffectOffset'] for k in ('x', 'y', 'blur', 'spread'))
+            or effect['blur'] < 0 or not isinstance(effect['color'], str) or not COLORS.fullmatch(effect['color'])
+        ):
+            raise ValueError('Shadow needs bounded geometry and a literal color')
+    mask = paint.get('alphaMask')
+    if mask is not None:
+        if (not isinstance(mask, dict) or set(mask) != {'angle', 'stops'}
+            or mask['angle'] not in {90, 180}
+            or not isinstance(mask['stops'], list) or not 2 <= len(mask['stops']) <= 16):
+            raise ValueError('Linear alpha mask needs an angle of 90 or 180 and two to sixteen stops')
+        _validate_gradient_stops(mask['stops'], 'Linear alpha mask')
+    mask_layers = paint.get('alphaMasks')
+    if mask_layers is not None:
+        if paint.get('alphaMaskComposite') != 'intersect' or mask is not None or not isinstance(mask_layers, list) or not 1 <= len(mask_layers) <= 8:
+            raise ValueError('Intersecting CSS alpha masks require one to eight mask layers')
+        for layer in mask_layers:
+            if not isinstance(layer, dict) or layer.get('kind') not in {'linear', 'radial'}:
+                raise ValueError('CSS alpha mask needs a supported linear or radial layer')
+            keys = {'kind', 'stops', 'angle'} if layer['kind'] == 'linear' else {'kind', 'stops', 'centerX', 'centerY'}
+            if set(layer) != keys or not isinstance(layer['stops'], list) or not 2 <= len(layer['stops']) <= 16:
+                raise ValueError('CSS alpha mask needs bounded gradient stops and geometry')
+            if layer['kind'] == 'linear' and layer['angle'] not in {90, 180}:
+                raise ValueError('Linear alpha mask angle must be 90 or 180 degrees')
+            if layer['kind'] == 'radial' and any(
+                type(layer[key]) not in (int, float) or not math.isfinite(layer[key]) or not 0 <= layer[key] <= 1
+                for key in ('centerX', 'centerY')
+            ):
+                raise ValueError('Radial alpha mask center must be normalized')
+            _validate_gradient_stops(layer['stops'], 'CSS alpha mask')
+    elif 'alphaMaskComposite' in paint:
+        raise ValueError('CSS alpha mask composite requires mask layers')
 
 
 def validate_graph(graph, require_embedded=False):
@@ -240,7 +544,7 @@ def validate_graph(graph, require_embedded=False):
         raise ValueError('Invalid canonical graph: ' + '; '.join(errors[:3]))
     if (
         not isinstance(graph, dict)
-        or set(graph) - {'version', 'id', 'title', 'nodes', 'edges', 'carousel', 'tabs', 'disclosure', 'web_tokens', 'auto_layout_grids', 'component_library_section'}
+        or set(graph) - {'version', 'id', 'title', 'nodes', 'edges', 'carousel', 'tabs', 'disclosure', 'web_tokens', 'web_token_modes', 'auto_layout_grids', 'component_library_section'}
         or not {'version', 'id', 'title', 'nodes', 'edges'} <= graph.keys()
         or graph.get('version') != 1
         or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,79}', str(graph.get('id', '')))
@@ -289,22 +593,8 @@ def validate_graph(graph, require_embedded=False):
     for flag in ('auto_layout_grids', 'component_library_section'):
         if flag in graph and not isinstance(graph[flag], bool):
             raise ValueError(f'{flag} must be boolean')
-    if 'web_tokens' in graph:
-        tokens = graph['web_tokens']
-        if not isinstance(tokens, dict) or len(tokens) > 256:
-            raise ValueError('web_tokens must be a bounded object of at most 256 CSS tokens')
-        for tname, tspec in tokens.items():
-            if not isinstance(tname, str) or not _WEB_TOKEN_NAME_RE.fullmatch(tname) or not isinstance(tspec, dict):
-                raise ValueError('web_tokens keys must be bounded CSS custom properties')
-            ttype, tval = tspec.get('type'), tspec.get('value')
-            if ttype == 'color':
-                if not isinstance(tval, str) or not COLORS.fullmatch(tval):
-                    raise ValueError(f'Invalid web_tokens color value: {tname}')
-            elif ttype in ('dimension', 'number'):
-                if type(tval) not in (int, float) or not math.isfinite(tval) or tval < 0:
-                    raise ValueError(f'Invalid web_tokens numeric value: {tname}')
-            else:
-                raise ValueError(f'Unsupported web_tokens type: {tname}')
+    web_token_modes = graph.get('web_token_modes')
+    _validate_web_tokens(graph, web_token_modes)
     screens = [
         node for node in nodes if node.get('type') == 'screen' and node.get('id', '').startswith('WEB-')
     ]
@@ -321,7 +611,7 @@ def validate_graph(graph, require_embedded=False):
         elements = screen.get('elements')
         if (
             not isinstance(layout, dict)
-            or set(layout) - {'width', 'height', 'background', 'layoutGrids'}
+            or set(layout) - {'width', 'height', 'background', 'layoutGrids', 'explicit_mode'}
             or any(
                 type(layout.get(k)) not in (int, float)
                 or not math.isfinite(layout[k])
@@ -333,6 +623,10 @@ def validate_graph(graph, require_embedded=False):
             raise ValueError('Finite bounded actual viewport dimensions required')
         if 'layoutGrids' in layout:
             _validate_web_layout_grids(layout['layoutGrids'])
+        if 'explicit_mode' in layout:
+            exp_mode = layout['explicit_mode']
+            if not isinstance(exp_mode, str) or not exp_mode.strip() or (web_token_modes is not None and exp_mode not in web_token_modes):
+                raise ValueError('Invalid WEB screen layout explicit_mode')
         if layout.get('background') is not None and not COLORS.fullmatch(layout['background']):
             raise ValueError('Hex screen background required')
         if not isinstance(elements, list) or len(elements) > WL['maxElements']:
@@ -368,57 +662,7 @@ def validate_graph(graph, require_embedded=False):
                 or any(not isinstance(part, str) or not part or len(part) > 120 for part in e['path'])
             ):
                 raise ValueError('Bounded ancestor path required')
-            if e.get('kind') in ('text', 'component') and e.get('text') is not None:
-                text = e.get('text')
-                if not isinstance(text, dict) or set(text) - {
-                    'characters',
-                    'fontFamily',
-                    'fontSize',
-                    'fontWeight',
-                    'lineHeight',
-                    'letterSpacing',
-                    'breakBefore',
-                    'textAlign',
-                    'textAlignHorizontal',
-                    'color',
-                    'linearGradient',
-                    'paintApproximation',
-                }:
-                    raise ValueError('Unsupported observed text fields')
-                if e.get('kind') == 'text' and not isinstance(text.get('characters'), str):
-                    raise ValueError('Text characters required')
-                if 'breakBefore' in text and (e.get('kind') != 'text'
-                        or text['breakBefore'] not in ('space', 'none', 'hard')):
-                    raise ValueError('Invalid captured text break')
-                for key in ('fontSize', 'fontWeight', 'lineHeight', 'letterSpacing'):
-                    if key in text and (
-                        type(text[key]) not in (int, float)
-                        and not (key == 'fontWeight' and isinstance(text[key], str) and text[key].isdigit())
-                        or not math.isfinite(float(text[key]))
-                    ):
-                        raise ValueError(f'Finite text {key} required')
-                if 'color' in text and text['color'] is not None and not COLORS.fullmatch(text['color']):
-                    raise ValueError('Text color must be a literal hex color')
-                if 'paintApproximation' in text and text['paintApproximation'] != 'first-gradient-stop':
-                    raise ValueError('Unsupported text paint approximation')
-                gradient = text.get('linearGradient')
-                if gradient is not None and ('color' in text or 'paintApproximation' in text):
-                    raise ValueError('Text gradient paint cannot mix with solid text paint')
-                if text.get('paintApproximation') and not isinstance(text.get('color'), str):
-                    raise ValueError('Text paint approximation needs a visible representative color')
-                if gradient is not None:
-                    if (not isinstance(gradient, dict) or set(gradient) != {'angle', 'stops'}
-                        or type(gradient['angle']) not in (int, float) or not math.isfinite(gradient['angle'])
-                        or not isinstance(gradient['stops'], list) or not 2 <= len(gradient['stops']) <= 16):
-                        raise ValueError('Text linear gradient needs a finite angle and two to sixteen stops')
-                    previous = -1
-                    for stop in gradient['stops']:
-                        if (not isinstance(stop, dict) or set(stop) != {'position', 'color'}
-                            or type(stop['position']) not in (int, float) or not math.isfinite(stop['position'])
-                            or not 0 <= stop['position'] <= 1 or stop['position'] < previous
-                            or not isinstance(stop['color'], str) or not COLORS.fullmatch(stop['color'])):
-                            raise ValueError('Text linear gradient stops must be sorted normalized literal colors')
-                        previous = stop['position']
+            _validate_element_text(e)
             _box(e.get('box'))
             _validate_layout_hints(e)
             label_box = e.get('props', {}).get('labelBox') if isinstance(e.get('props', {}), dict) else None
@@ -438,192 +682,8 @@ def validate_graph(graph, require_embedded=False):
                 or len(e['text']['characters']) > WL['maxTextCharacters']
             ):
                 raise ValueError('Bounded text characters required')
-            if e['kind'] in ('image', 'video') and e.get('objectFit', 'cover') not in ('cover', 'contain'):
-                raise ValueError('Image objectFit must be cover or contain')
-            if e['kind'] == 'vector':
-                validate_svg(e.get('svg'))
-            if e['kind'] == 'image':
-                asset = e.get('asset')
-                if (
-                    not isinstance(asset, dict)
-                    or set(asset) != {'path', 'sha256', 'mimeType'}
-                    or asset['mimeType'] not in ('image/png', 'image/jpeg', 'image/webp')
-                    or not re.fullmatch(r'[a-f0-9]{64}', str(asset['sha256']))
-                    or not isinstance(asset['path'], str)
-                    or any(char in asset['path'] for char in ':\\\0\n\r')
-                    or Path(asset['path']).is_absolute()
-                    or '..' in Path(asset['path']).parts
-                    or not Path(asset['path']).parts
-                ):
-                    raise ValueError('Image needs a hash-pinned local raster asset')
-                if require_embedded:
-                    raise ValueError(
-                        'Raster bytes are loaded from pinned local paths during native preparation'
-                    )
-            if e['kind'] == 'video':
-                def media_ref(value, mime_types):
-                    return (isinstance(value, dict) and set(value) == {'path', 'sha256', 'mimeType'}
-                        and value['mimeType'] in mime_types and re.fullmatch(r'[a-f0-9]{64}', str(value['sha256']))
-                        and isinstance(value['path'], str) and not Path(value['path']).is_absolute()
-                        and '..' not in Path(value['path']).parts and bool(Path(value['path']).parts)
-                        and not any(char in value['path'] for char in ':\\\0\n\r'))
-                if not media_ref(e.get('asset'), {'video/mp4', 'video/webm'}) or not media_ref(e.get('fallbackAsset'), {'image/png', 'image/jpeg', 'image/webp'}):
-                    raise ValueError('Video needs hash-pinned MP4/WebM bytes and a supported raster fallback')
-            paint = e.get('paint', {})
-            if not isinstance(paint, dict) or set(paint) - {
-                'background',
-                'color',
-                'borderColor',
-                'borderWidth',
-                'borderRadius',
-                'opacity',
-                'radialGradient',
-                'effects',
-                'alphaMask',
-                'alphaMasks',
-                'alphaMaskComposite',
-                'cssFilter',
-                'svgSilhouetteColor',
-                'borderSides',
-                'borderSideColors',
-            }:
-                raise ValueError('Unsupported paint fields')
-            # Present keys must hold values, matching the native bridge (null is not absent).
-            sides = paint.get('borderSides')
-            if 'borderSides' in paint and (
-                not isinstance(sides, dict) or set(sides) != {'top', 'right', 'bottom', 'left'}
-                or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 128 for v in sides.values())
-                or not any(sides.values()) or 'borderWidth' in paint or not paint.get('borderColor')
-            ):
-                raise ValueError('Directional borders need four bounded side widths and one border color')
-            side_colors = paint.get('borderSideColors')
-            if 'borderSideColors' in paint and (
-                sides is None or not isinstance(side_colors, dict) or set(side_colors) != set(sides)
-                or any((side_colors[k] is None) != (sides[k] == 0) for k in sides)
-                or any(v is not None and (not isinstance(v, str) or not COLORS.fullmatch(v)) for v in side_colors.values())
-            ):
-                raise ValueError('Directional border colors need one literal color per painted side')
-            for key in ('background', 'color', 'borderColor'):
-                if paint.get(key) is not None and not COLORS.fullmatch(paint[key]):
-                    raise ValueError('Paint must use literal hex colors')
-            bounds = {'borderWidth': 128, 'borderRadius': 1_000_000_000, 'opacity': 1}
-            for key, maximum in bounds.items():
-                if key in paint and (
-                    type(paint[key]) not in (int, float)
-                    or not math.isfinite(paint[key])
-                    or paint[key] < 0
-                    or paint[key] > maximum
-                ):
-                    raise ValueError(f'Finite bounded {key} required')
-            css_filter = paint.get('cssFilter')
-            if css_filter is not None:
-                names = {'brightness', 'contrast', 'saturate', 'grayscale', 'sepia', 'invert', 'opacity', 'hue-rotate'}
-                if e.get('kind') not in {'image', 'vector'} or not isinstance(css_filter, list) or not 1 <= len(css_filter) <= 16:
-                    raise ValueError('Bounded CSS color filter chain required on media')
-                for operation in css_filter:
-                    if not isinstance(operation, dict) or set(operation) != {'name', 'value'} or operation.get('name') not in names:
-                        raise ValueError('CSS color filters need a known operation and numeric value')
-                    value = operation.get('value')
-                    if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > WL['maxNumericValue']:
-                        raise ValueError('CSS color filter value must be finite and bounded')
-                    if operation['name'] in {'grayscale', 'sepia', 'invert', 'opacity'} and not 0 <= value <= 1:
-                        raise ValueError('CSS amount filter must be between zero and one')
-                    if operation['name'] in {'brightness', 'contrast', 'saturate'} and value < 0:
-                        raise ValueError('CSS color filter amount cannot be negative')
-            silhouette = paint.get('svgSilhouetteColor')
-            if silhouette is not None and (
-                e.get('kind') != 'vector' or css_filter is None or not re.fullmatch(r'#[0-9a-fA-F]{6}', str(silhouette))
-                or not any(item['name'] == 'brightness' and item['value'] == 0 for item in css_filter)
-                or any(item['name'] == 'opacity' for item in css_filter)
-            ):
-                raise ValueError('SVG silhouette color requires a brightness-zero vector filter')
-            gradient = paint.get('radialGradient')
-            if gradient is not None:
-                if (
-                    not isinstance(gradient, dict)
-                    or set(gradient) != {'centerX', 'centerY', 'stops'}
-                    or any(
-                        type(gradient[key]) not in (int, float)
-                        or not math.isfinite(gradient[key])
-                        or not 0 <= gradient[key] <= 1
-                        for key in ('centerX', 'centerY')
-                    )
-                    or not isinstance(gradient['stops'], list)
-                    or not 2 <= len(gradient['stops']) <= 16
-                ):
-                    raise ValueError('Radial gradient requires normalized center and two to sixteen stops')
-                previous = -1
-                for stop in gradient['stops']:
-                    if (
-                        not isinstance(stop, dict)
-                        or set(stop) != {'position', 'color'}
-                        or type(stop['position']) not in (int, float)
-                        or not math.isfinite(stop['position'])
-                        or not 0 <= stop['position'] <= 1
-                        or stop['position'] < previous
-                        or not isinstance(stop['color'], str)
-                        or not COLORS.fullmatch(stop['color'])
-                    ):
-                        raise ValueError(
-                            'Radial gradient stops must use sorted normalized positions and literal colors'
-                        )
-                    previous = stop['position']
-            effects = paint.get('effects', [])
-            if not isinstance(effects, list) or len(effects) > 8:
-                raise ValueError('At most eight bounded native effects are supported')
-            for effect in effects:
-                if not isinstance(effect, dict) or effect.get('type') not in {'DROP_SHADOW', 'INNER_SHADOW', 'LAYER_BLUR'}:
-                    raise ValueError('Unsupported native effect')
-                if effect['type'] == 'LAYER_BLUR':
-                    if set(effect) != {'type', 'radius'} or type(effect['radius']) not in (int, float) or not 0 <= effect['radius'] <= 100:
-                        raise ValueError('Layer blur radius must be between 0 and 100')
-                elif (
-                    set(effect) != {'type', 'x', 'y', 'blur', 'spread', 'color'}
-                    or any(type(effect[k]) not in (int, float) or not math.isfinite(effect[k]) or abs(effect[k]) > WL['maxEffectOffset'] for k in ('x', 'y', 'blur', 'spread'))
-                    or effect['blur'] < 0 or not isinstance(effect['color'], str) or not COLORS.fullmatch(effect['color'])
-                ):
-                    raise ValueError('Shadow needs bounded geometry and a literal color')
-            mask = paint.get('alphaMask')
-            if mask is not None:
-                if (not isinstance(mask, dict) or set(mask) != {'angle', 'stops'}
-                    or type(mask['angle']) not in (int, float) or not math.isfinite(mask['angle'])
-                    or not isinstance(mask['stops'], list) or not 2 <= len(mask['stops']) <= 16):
-                    raise ValueError('Linear alpha mask needs an angle and two to sixteen stops')
-                previous = -1
-                for stop in mask['stops']:
-                    if (not isinstance(stop, dict) or set(stop) != {'position', 'color'}
-                        or type(stop['position']) not in (int, float) or not 0 <= stop['position'] <= 1
-                        or stop['position'] < previous or not isinstance(stop['color'], str)
-                        or not COLORS.fullmatch(stop['color'])):
-                        raise ValueError('Linear alpha mask stops must be sorted normalized literal colors')
-                    previous = stop['position']
-            mask_layers = paint.get('alphaMasks')
-            if mask_layers is not None:
-                if paint.get('alphaMaskComposite') != 'intersect' or mask is not None or not isinstance(mask_layers, list) or not 1 <= len(mask_layers) <= 8:
-                    raise ValueError('Intersecting CSS alpha masks require one to eight mask layers')
-                for layer in mask_layers:
-                    if not isinstance(layer, dict) or layer.get('kind') not in {'linear', 'radial'}:
-                        raise ValueError('CSS alpha mask needs a supported linear or radial layer')
-                    keys = {'kind', 'stops', 'angle'} if layer['kind'] == 'linear' else {'kind', 'stops', 'centerX', 'centerY'}
-                    if set(layer) != keys or not isinstance(layer['stops'], list) or not 2 <= len(layer['stops']) <= 16:
-                        raise ValueError('CSS alpha mask needs bounded gradient stops and geometry')
-                    if layer['kind'] == 'linear' and layer['angle'] not in {90, 180}:
-                        raise ValueError('Linear alpha mask angle must be 90 or 180 degrees')
-                    if layer['kind'] == 'radial' and any(
-                        type(layer[key]) not in (int, float) or not math.isfinite(layer[key]) or not 0 <= layer[key] <= 1
-                        for key in ('centerX', 'centerY')
-                    ):
-                        raise ValueError('Radial alpha mask center must be normalized')
-                    previous = -1
-                    for stop in layer['stops']:
-                        if (not isinstance(stop, dict) or set(stop) != {'position', 'color'}
-                            or type(stop['position']) not in (int, float) or not math.isfinite(stop['position'])
-                            or not 0 <= stop['position'] <= 1 or stop['position'] < previous
-                            or not isinstance(stop['color'], str) or not COLORS.fullmatch(stop['color'])):
-                            raise ValueError('CSS alpha mask stops must be sorted normalized literal colors')
-                        previous = stop['position']
-            elif 'alphaMaskComposite' in paint:
-                raise ValueError('CSS alpha mask composite requires mask layers')
+            _validate_element_media(e, require_embedded)
+            _validate_element_paint(e)
         if 'coverage' in screen:
             validate_coverage(screen['coverage'], layout, element_ids)
         frame_ids = {element['id'] for element in elements if element['kind'] == 'frame'}
@@ -749,7 +809,7 @@ def validate_capture_source(source, label):
 def _evidence_pin(value):
     return (isinstance(value, dict) and set(value) == {'path', 'sha256'}
             and isinstance(value['path'], str) and value['path'] and len(value['path']) <= 500
-            and re.fullmatch(r'[a-f0-9]{64}', str(value['sha256'])) is not None)
+            and local_endpoint.SHA256_RE.fullmatch(str(value['sha256'])) is not None)
 
 
 TAB_KEY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}')
@@ -993,7 +1053,7 @@ def validate_carousel(carousel, screens):
         evidence = transition.get('evidence')
         if transition['observed'] and (not isinstance(evidence, dict) or set(evidence) != {'path', 'sha256'}
                 or not isinstance(evidence['path'], str) or not evidence['path'] or len(evidence['path']) > 500
-                or not re.fullmatch(r'[a-f0-9]{64}', str(evidence['sha256']))):
+                or not local_endpoint.SHA256_RE.fullmatch(str(evidence['sha256']))):
             raise ValueError('Observed carousel transitions need a screenshot path and SHA-256 receipt')
         if evidence is not None and not transition['observed']:
             raise ValueError('Inferred carousel transitions cannot claim observed screenshot evidence')
@@ -1040,7 +1100,7 @@ def validate_carousel(carousel, screens):
             capture = state.get('capture')
             if (not isinstance(capture, dict) or set(capture) != {'path', 'sha256'}
                     or not isinstance(capture['path'], str) or not capture['path'] or len(capture['path']) > 500
-                    or not re.fullmatch(r'[a-f0-9]{64}', str(capture['sha256']))):
+                    or not local_endpoint.SHA256_RE.fullmatch(str(capture['sha256']))):
                 raise ValueError('Each carousel state needs a screenshot path and SHA-256 capture pin')
         if controls:
             if any(any(value not in {element['id'] for element in by_screen[key]['elements']} for key in screen_ids)
@@ -1101,12 +1161,18 @@ def _read_join_inputs(graph_path, observation_path, out_path):
     return graph, observations, output
 
 
+def _write_new_private_file(output: Path, payload: str, label: str) -> None:
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f'Refusing to overwrite {label}: {output}')
+    if output.parent.is_symlink() or private_io.has_user_symlink_ancestor(output):
+        raise ValueError(f'Refusing symlinked parent directory for {label}: {output.parent}')
+    private_io.write_private_new(output.parent.resolve(strict=True) / output.name, payload)
+
+
 def _write_joined_graph(output, graph):
     validate_interaction_evidence(output, graph)
-    if output.exists() or output.is_symlink():
-        raise FileExistsError(f'Refusing to overwrite canonical graph: {output}')
-    output.write_text(json.dumps(graph, ensure_ascii=False, allow_nan=False, indent=2) + '\n', encoding='utf-8')
-    output.chmod(0o600)
+    payload = json.dumps(graph, ensure_ascii=False, allow_nan=False, indent=2) + '\n'
+    _write_new_private_file(output, payload, 'canonical graph')
     return hashlib.sha256(output.read_bytes()).hexdigest()
 
 
@@ -1344,7 +1410,7 @@ def build_plan(graph_path, file_key, page_id, out, screen_ids=None, preview_widt
         if not {state['screenId'] for state in graph['disclosure']['states']} <= {screen['id'] for screen in screens}:
             raise ValueError('Selected screens must include every disclosure state')
         web['disclosure'] = copy.deepcopy(graph['disclosure'])
-    for opt_key in ('web_tokens', 'auto_layout_grids', 'component_library_section'):
+    for opt_key in ('web_tokens', 'web_token_modes', 'auto_layout_grids', 'component_library_section'):
         if opt_key in graph:
             web[opt_key] = copy.deepcopy(graph[opt_key])
     if readback_scope not in ('page', 'screens'):
@@ -1360,12 +1426,11 @@ def build_plan(graph_path, file_key, page_id, out, screen_ids=None, preview_widt
         'web_design': web,
     }
     output = Path(out).expanduser().absolute()
-    if output.exists() or output.is_symlink():
-        raise FileExistsError(f'Refusing to overwrite web design plan: {output}')
-    output.write_text(
-        json.dumps(plan, ensure_ascii=False, allow_nan=False, indent=2) + '\n', encoding='utf-8'
+    _write_new_private_file(
+        output,
+        json.dumps(plan, ensure_ascii=False, allow_nan=False, indent=2) + '\n',
+        'web design plan',
     )
-    output.chmod(0o600)
     return {
         'plan': str(output),
         'screen_count': len(screens),

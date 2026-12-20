@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Send, Copy, ExternalLink, Eye, MessageSquare, Layers } from 'lucide-react';
 import { Action, Notice, Section, Disclosure } from './components.jsx';
 import { chatErrorMessageKeys, chatInputPolicy, panelDesignMetrics } from './panelContracts.mjs';
+import { copySelectionCommand } from './browserUtils.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function requestId(t) {
@@ -137,12 +138,7 @@ export default function ChatPanel({ model = {}, locale, t, send, Shell }) {
   }
   function copy() {
     if (!prepared || busyRef.current) return;
-    previewRef.current?.focus();
-    previewRef.current?.select();
-    let copied = false;
-    try {
-      copied = document.execCommand('copy');
-    } catch {}
+    const copied = copySelectionCommand(previewRef.current, false);
     setNotice({ title: copied ? 'copied' : 'copyManual', body: copied ? 'copiedHelp' : 'copyHelp' });
   }
   const state = busy

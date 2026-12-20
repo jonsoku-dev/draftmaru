@@ -336,6 +336,12 @@ async function readNativeExpertReadback(figma, page, request) {
         if (EXPERT_STYLE_ID_FIELDS.has(optField) && typeof value === "string" && value) extraStyleIds.add(value);
       } catch (_) {}
     }
+    if (row.type === "INSTANCE" && typeof node.getPluginData === "function") {
+      try {
+        const rtk = node.getPluginData("refactorTargetKey");
+        if (rtk) row.refactorTargetKey = rtk;
+      } catch (_) {}
+    }
   }
   const seenStyleIds = new Set((base.styles || []).map(style => style.id));
   const pendingStyleIds = [...extraStyleIds].filter(id => !seenStyleIds.has(id));

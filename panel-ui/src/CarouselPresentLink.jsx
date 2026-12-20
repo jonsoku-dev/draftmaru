@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { copySelectionCommand } from './browserUtils.mjs';
 
 const urlStyle = {
   display: 'block', maxWidth: 'var(--percentage-100)', overflowWrap: 'anywhere', userSelect: 'all',
@@ -19,15 +20,7 @@ export function CarouselPresentLink({ link, event, tr }) {
   const [copy, setCopy] = useState({ url: '', status: '' });
   if (!link || link.taskKey !== event?.taskKey || link.executionId !== event?.executionId) return null;
   function copyLink() {
-    const selection = window.getSelection?.();
-    let status = 'manual';
-    if (urlText.current && selection && document.createRange) {
-      const range = document.createRange();
-      range.selectNodeContents(urlText.current);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      try { if (document.execCommand('copy')) status = 'copied'; } catch { /* the selected URL stays available for a manual copy */ }
-    }
+    const status = copySelectionCommand(urlText.current, true) ? 'copied' : 'manual';
     setCopy({ url: link.url, status });
   }
   const status = copy.url === link.url ? copy.status : '';

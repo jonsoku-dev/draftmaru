@@ -15,6 +15,8 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
 
+import graph_document
+
 MAX_REQUESTED_PATHS = 4096
 MAX_REQUESTED_PATH_LEN = 2048
 
@@ -41,12 +43,13 @@ RUNTIME_NAMES = {
 
 
 def canonical(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return graph_document.canonical_json_bytes(value, ensure_ascii=False).decode('utf-8')
 
 
 def digest(value):
-    raw = value if isinstance(value, (bytes, bytearray)) else canonical(value).encode()
-    return hashlib.sha256(raw).hexdigest()
+    if isinstance(value, (bytes, bytearray)):
+        return hashlib.sha256(value).hexdigest()
+    return graph_document.canonical_sha256(value, ensure_ascii=False)
 
 
 def _root(root):
@@ -77,8 +80,8 @@ def locate(root, relative, *, require_file=True):
 
 def _load_json(path):
     try:
-        value = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        value = graph_document.read_json(path)
+    except (OSError, UnicodeError, ValueError) as error:
         raise ValueError('Unreadable JSON input') from error
     if not isinstance(value, dict):
         raise ValueError('JSON input must be an object')

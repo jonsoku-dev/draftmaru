@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const bridge = vm.createContext({});
-vm.runInContext(fs.readFileSync(require.resolve('../figma-bridge/web_design.js'), 'utf8'), bridge);
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+vm.runInContext(combinedBridgeSource(['web_design.js']), bridge);
 
 function run(id, characters, x, width, y = 12) {
   return { kind: 'text', id, path: ['card'], box: { x, y, width, height: 16 },

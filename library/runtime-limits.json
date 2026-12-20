@@ -155,6 +155,9 @@
   "refactor": {
     "maxVariablePromotions": 64,
     "maxComponentExtractions": 16,
-    "maxAutoLayoutConversions": 32
+    "maxAutoLayoutConversions": 32,
+    "maxTextStylePromotions": 32,
+    "maxEffectStylePromotions": 16,
+    "maxGridStylePromotions": 16
   }
 }

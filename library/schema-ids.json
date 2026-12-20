@@ -191,6 +191,9 @@
         "panel-ui/src/panelContracts.mjs"
       ]
     },
+    "pinnedMedia": {
+      "id": "figma-flow-pinned-media-v1"
+    },
     "pluginApiMemberAudit": {
       "id": "figma-flow-plugin-api-member-audit-v1"
     },

@@ -3,6 +3,7 @@ import { Download, ExternalLink, FilePlus, Files, FolderOpen, RefreshCw, ScanTex
 import { workspaceAllows, Action, Notice, Section, Disclosure } from './components.jsx';
 import { nativeSummaryView } from './nativeSummary.mjs';
 import { panelDesignMetrics } from './panelContracts.mjs';
+import { downloadJson } from './browserUtils.mjs';
 
 const initialState = {
   connected: false,
@@ -259,14 +260,7 @@ export default function ImportPanel({ locale, t, send, Shell }) {
   };
   const download = () => {
     if (!readback || state.busy || busyRef.current) return;
-    const url = URL.createObjectURL(new Blob([readback], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'figma-flow-readback.json';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJson('figma-flow-readback.json', readback);
   };
 
   const names = Array.isArray(state.ready?.source_names) ? state.ready.source_names : [];

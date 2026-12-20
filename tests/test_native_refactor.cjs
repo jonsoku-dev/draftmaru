@@ -5,8 +5,9 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
 const root = path.join(__dirname, '..');
-const refactorSrc = fs.readFileSync(path.join(root, 'figma-bridge/native_refactor.js'), 'utf8');
+const refactorSrc = combinedBridgeSource(['native_refactor.js']);
 
 function buildHarness({ failOnAutoLayout = false } = {}) {
   let seq = 0;
@@ -45,7 +46,12 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
         child.parent = this;
       },
       clone() {
-        const cloned = makeNode({ ...JSON.parse(JSON.stringify({ id: `clone:${++seq}`, type: this.type, name: this.name, characters: this.characters, x: this.x, y: this.y, width: this.width, height: this.height })) });
+        const cloned = makeNode({
+          ...JSON.parse(JSON.stringify({ id: `clone:${++seq}`, type: this.type, name: this.name, characters: this.characters, x: this.x, y: this.y, width: this.width, height: this.height })),
+          ...(this.fontName !== undefined ? { fontName: this.fontName } : {}),
+          ...(typeof this.getRangeFontName === 'function' ? { getRangeFontName: this.getRangeFontName } : {}),
+          ...(typeof this.getRangeAllFontNames === 'function' ? { getRangeAllFontNames: this.getRangeAllFontNames } : {}),
+        });
         return cloned;
       },
       remove() {
@@ -151,7 +157,7 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
     nativeEditDiscovery: async () => ({ schema: 'figma-flow-graph-native-discovery-v1', fileKey: 'file123', page_id: '0:1', nodes: [], variables: [] }),
   };
   vm.runInNewContext(refactorSrc, ctx);
-  return { figma, ctx, page, toolbar, card1, card2, collections, variables };
+  return { figma, ctx, page, toolbar, card1, card2, collections, variables, makeNode };
 }
 
 function makePlan() {
@@ -218,4 +224,145 @@ test('native_refactor supports dry-run read, staged apply, and complete undo rol
   assert.equal(h2.variables.length, 0);
   assert.equal(h2.card2.visible, true);
   assert.equal(h2.toolbar.fills[0].boundVariables, undefined);
+});
+
+test('native_refactor loads mixed/object fonts, applies sparse {index, characters} overrides, and skips empty Refactored Tokens collection', async () => {
+  const h = buildHarness();
+  const loadedFonts = [];
+  const mixedSym = Symbol('mixed');
+  h.figma.mixed = mixedSym;
+  h.figma.loadFontAsync = async font => { loadedFonts.push(font); };
+
+  h.card1.children = [];
+  const tKeep = h.makeNode({
+    id: '3:20', type: 'TEXT', name: 'Keep', x: 56, y: 156, width: 120, height: 24,
+    characters: 'Keep Me', fontName: { family: 'Inter', style: 'Regular' },
+  });
+  const tBadge = h.makeNode({
+    id: '3:21', type: 'TEXT', name: 'Badge', x: 56, y: 184, width: 120, height: 24,
+    characters: 'Badge A', fontName: mixedSym,
+    getRangeFontName: () => ({ family: 'Inter', style: 'Bold' }),
+  });
+  h.card1.appendChild(tKeep);
+  h.card1.appendChild(tBadge);
+
+  const plan = {
+    schema: 'figma-flow-native-edit-plan-v1',
+    file_key: 'file123',
+    page_id: '0:1',
+    refactor: {
+      schema: 'figma-flow-native-refactor-v1',
+      readback_sha256: 'd'.repeat(64),
+      collection_name: 'Refactored Tokens',
+      variable_promotions: [],
+      component_extractions: [{
+        component_name: 'Refactored/Card_1',
+        template_node_id: '3:10',
+        width: 180,
+        height: 100,
+        instance_targets: [{
+          node_id: '3:11',
+          x: 240,
+          y: 140,
+          width: 180,
+          height: 100,
+          text_overrides: [{ index: 1, characters: 'Badge B' }],
+        }],
+      }],
+      auto_layout_conversions: [],
+    },
+  };
+
+  const applyRes = await h.ctx.nativeRefactorRun(h.figma, plan, 'apply');
+  assert.equal(applyRes.native_edit.applied, true);
+  assert.equal(h.collections.length, 0);
+  assert.equal(loadedFonts.length, 1);
+  assert.deepEqual({ ...loadedFonts[0] }, { family: 'Inter', style: 'Bold' });
+  assert.equal(applyRes.refactor.instances.length, 1);
+  const inst = h.page.findOne(n => n.type === 'INSTANCE');
+  assert.ok(inst);
+  assert.equal(inst.getPluginData('refactorTargetKey'), '3:11');
+  const instTexts = inst.children.filter(c => c.type === 'TEXT');
+  assert.equal(instTexts[0].characters, 'Keep Me');
+  assert.equal(instTexts[1].characters, 'Badge B');
+});
+
+test('native_refactor copies frame properties to mainComp, loads multi-font getRangeAllFontNames, supports wrap/sizing, and resolves VariableAlias on rollback', async () => {
+  const h = buildHarness();
+  const prevVar = { id: 'v:prev', name: 'color/prev' };
+  const boundHistory = [];
+  Object.assign(h.toolbar, { layoutWrap: 'NO_WRAP', counterAxisSpacing: 0, minWidth: null, layoutSizingHorizontal: 'HUG' });
+  h.toolbar.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'v:prev' } } }];
+  h.card1.strokes = [{ type: 'SOLID', color: { r: 0.2, g: 0.2, b: 0.2 } }];
+  h.card1.strokeWeight = 2;
+  h.card1.cornerRadius = 12;
+  h.card1.effects = [{ type: 'DROP_SHADOW', radius: 6 }];
+  h.card1.clipsContent = true;
+
+  const loadedFonts = [];
+  const mixedSym = Symbol('mixed');
+  h.figma.mixed = mixedSym;
+  h.figma.loadFontAsync = async font => { loadedFonts.push(font); };
+  h.card1.children = [];
+  h.card1.appendChild(h.makeNode({
+    id: '3:30', type: 'TEXT', name: 'Multi', x: 56, y: 156, width: 120, height: 24,
+    characters: 'Hello World', fontName: mixedSym,
+    getRangeAllFontNames: () => [{ family: 'Inter', style: 'Regular' }, { family: 'Inter', style: 'Bold' }, { family: 'Inter', style: 'Regular' }],
+  }));
+
+  h.figma.variables.getVariableByIdAsync = async id => (id === 'v:prev' ? prevVar : null);
+  h.figma.variables.setBoundVariableForPaint = (paint, field, variable) => {
+    boundHistory.push(variable);
+    return { ...paint, boundVariables: variable ? { [field]: { type: 'VARIABLE_ALIAS', id: variable.id } } : {} };
+  };
+
+  // Apply wrapped horizontal auto-layout + senior sizing props + inferred scopes/codeSyntax
+  const planOk = makePlan();
+  delete planOk.refactor.variable_promotions[0].scopes;
+  delete planOk.refactor.variable_promotions[0].code_syntax;
+  planOk.refactor.component_extractions[0].instance_targets[0].text_overrides = [{ index: 0, characters: 'Updated Multi' }];
+  planOk.refactor.auto_layout_conversions[0].wrap = true;
+  planOk.refactor.auto_layout_conversions[0].counter_axis_spacing = 12;
+  planOk.refactor.auto_layout_conversions[0].min_width = 200;
+  planOk.refactor.auto_layout_conversions[0].sizing_horizontal = 'FIXED';
+
+  const ctx = { Map, Set, Array, Object, Math, JSON, Error, NATIVE_EDIT_SHA256: 'e'.repeat(64), nativeEditScope() {}, nativeEditDiscovery: async () => ({ nodes: [], variables: [] }) };
+  vm.runInNewContext(refactorSrc, ctx);
+  const res = await ctx.nativeRefactorRun(h.figma, planOk, 'apply');
+  assert.equal(res.native_edit.applied, true);
+  assert.equal(loadedFonts.length, 2);
+  assert.equal(h.toolbar.layoutWrap, 'WRAP');
+  assert.equal(h.toolbar.counterAxisSpacing, 12);
+  assert.equal(h.toolbar.minWidth, 200);
+  const mainComp = h.page.findOne(n => n.type === 'COMPONENT');
+  assert.equal(mainComp.cornerRadius, 12);
+  assert.equal(mainComp.strokeWeight, 2);
+  assert.equal(mainComp.clipsContent, true);
+  assert.equal(h.variables[0].codeSyntax.WEB, 'var(--color-surface-1)');
+
+  // Failure on Stage 3 rolls back Stage 1 fills array and scalar cornerRadius alias via getVariableByIdAsync('v:prev')
+  const hFail = buildHarness({ failOnAutoLayout: true });
+  hFail.toolbar.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'v:prev' } } }];
+  hFail.toolbar.boundVariables = { cornerRadius: { type: 'VARIABLE_ALIAS', id: 'v:prev' } };
+  const resolvedIds = [];
+  hFail.figma.variables.getVariableByIdAsync = async id => {
+    resolvedIds.push(id);
+    return id === 'v:prev' ? prevVar : null;
+  };
+  hFail.figma.variables.setBoundVariableForPaint = (paint, field, variable) => ({
+    ...paint, boundVariables: variable ? { [field]: { type: 'VARIABLE_ALIAS', id: variable.id } } : {},
+  });
+  const failPlan = makePlan();
+  failPlan.refactor.variable_promotions.push({
+    token_name: 'space/radius-12',
+    type: 'FLOAT',
+    value: 12,
+    bindings: [{ node_id: '1:0', field: 'cornerRadius', before: 12 }],
+  });
+  const ctxFail = { Map, Set, Array, Object, Math, JSON, Error, NATIVE_EDIT_SHA256: 'f'.repeat(64), nativeEditScope() {}, nativeEditDiscovery: async () => ({ nodes: [], variables: [] }) };
+  vm.runInNewContext(refactorSrc, ctxFail);
+  await assert.rejects(() => ctxFail.nativeRefactorRun(hFail.figma, failPlan, 'apply'), /Simulated Auto Layout failure/);
+  assert.equal(hFail.toolbar.fills[0].boundVariables.color.id, 'v:prev');
+  assert.equal(hFail.toolbar.boundVariables.cornerRadius.id, 'v:prev');
+  assert.ok(resolvedIds.includes('v:prev'));
 });

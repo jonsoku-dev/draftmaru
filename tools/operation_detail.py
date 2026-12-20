@@ -12,6 +12,8 @@ from pathlib import Path
 import re
 
 import figma_workspace as workspace
+import local_endpoint
+import secret_patterns
 
 _PROFILE_POLICY = json.loads((Path(__file__).resolve().parents[1] / 'library' / 'figma-profile' / 'policy.json').read_text(encoding='utf-8'))
 _PANEL_CONTRACT_GRAPH = json.loads((Path(__file__).resolve().parents[1] / 'library' / 'panel-design' / 'contracts.json').read_text(encoding='utf-8'))
@@ -40,19 +42,16 @@ MAX_RELATIONS = _DETAIL_CONTRACT['limits']['pythonRelations']
 MAX_PHASES = _DETAIL_CONTRACT['limits']['pythonPhases']
 MAX_RESPONSE_BYTES = _DETAIL_CONTRACT['limits']['responseBytes']
 
-_HEX32 = re.compile(r'^[a-f0-9]{32}$')
-_HEX64 = re.compile(r'^[a-f0-9]{64}$')
+_HEX32 = local_endpoint.OP_ID_RE
+_HEX64 = local_endpoint.SHA256_RE
 _TASK_KEY = re.compile(r'^[A-Za-z0-9_-]{1,200}$')
 _SESSION_ID = re.compile(r'^[A-Za-z0-9_-]{1,128}$')
 _FILE_KEY = re.compile(r'^[A-Za-z0-9]{1,128}$')
-_PAGE_ID = re.compile(r'^[0-9]+:[0-9]+$')
+_PAGE_ID = local_endpoint.PAGE_ID_RE
 _SEMVER = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+$')
 _RAW_NODE_ID = re.compile(r'(?:^|\b)I?[0-9]+:[0-9]+(?:;[0-9]+:[0-9]+)*(?:\b|$)')
 _REASON_CODE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,63}$')
-_SENSITIVE_PATH_RE = re.compile(
-    r'(?:^|[\s"\'=:(])(?:/users/|/home/|/private/|/var/folders/|/tmp/|/etc/|[a-z]:[\\/]|file://|https?://|wss?://|data:)',
-    re.IGNORECASE,
-)
+_SENSITIVE_PATH_RE = secret_patterns.SENSITIVE_PATH_RE
 _SENSITIVE_SUBSTRINGS = (
     '.control/', '.tasks/', '.generations/',
     'bearer ', 'authorization:', 'access_token', 'refresh_token',
@@ -92,7 +91,7 @@ def _is_sensitive_string(value):
         return True
     if _RAW_NODE_ID.search(stripped):
         return True
-    if _HEX64.match(stripped):
+    if _HEX64.fullmatch(stripped):
         return True
     return False
 

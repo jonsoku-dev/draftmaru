@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """Tests for Figma Flow v2.2.0 Senior Figma System Python extensions."""
+import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import design_actions
 import design_adoption
+import design_quality
 import design_system
 import figma_bridge
 import figma_follow
@@ -174,6 +179,240 @@ class V22SeniorSystemTests(unittest.TestCase):
              {'type': 'PROPERTY_CHANGE', 'node_id': 'f1', 'properties': ['layoutGrids']}],
         )
         self.assertEqual(covered, {'root.gap', 'root.grid'})
+
+    def test_multimode_effects_explicit_mode_compile_validate_and_compare_import(self):
+        source = {
+            'version': 1,
+            'token_modes': ['light', 'dark'],
+            'tokens': {
+                'color': {
+                    'surface': {
+                        'light': {'$type': 'color', '$value': '#ffffff'},
+                        'dark': {'$type': 'color', '$value': '#0f172a'},
+                    },
+                    'bg': {
+                        '$type': 'color',
+                        '$value': '#ffffff',
+                        '$valuesByMode': {'light': '{color.surface.light}', 'dark': '{color.surface.dark}'},
+                    },
+                    'ink': {
+                        '$type': 'color',
+                        '$value': '#111827',
+                        '$valuesByMode': {'light': '#111827', 'dark': '#f8fafc'},
+                    },
+                },
+                'type': {
+                    'body': {'$type': 'fontFamily', '$value': 'Inter'},
+                    'md': {'$type': 'dimension', '$value': '16px'},
+                },
+                'space': {
+                    'pad': {'$type': 'dimension', '$value': '16px', '$valuesByMode': {'light': '16px', 'dark': '24px'}},
+                },
+            },
+            'components': {
+                'card': {
+                    'effects': [{'type': 'DROP_SHADOW', 'radius': 8, 'offset': {'x': 0, 'y': 2}, 'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.15}}],
+                    'variants': {'default': {'background': 'color.bg', 'color': 'color.ink', 'padding': 'space.pad', 'font-size': 'type.md', 'font-family': 'type.body'}},
+                },
+            },
+            'screens': [{
+                'id': 'home',
+                'title': 'Home',
+                'trace': ['REQ-1'],
+                'explicit_mode': 'dark',
+                'effects': [{'type': 'LAYER_BLUR', 'radius': 4}],
+                'elements': [{'id': 'card_1', 'kind': 'component', 'component': 'card', 'variant': 'default', 'text': 'Hello'}],
+            }],
+        }
+        compiled = design_system.compile_design(source)
+        self.assertEqual(compiled['token_modes'], ['light', 'dark'])
+        self.assertEqual(compiled['tokens']['color.bg']['values_by_mode'], {'light': {'alias': 'color.surface.light'}, 'dark': {'alias': 'color.surface.dark'}})
+        self.assertEqual(compiled['tokens']['color.ink']['values_by_mode'], {'light': '#111827', 'dark': '#f8fafc'})
+        self.assertEqual(compiled['tokens']['space.pad']['values_by_mode'], {'light': '16px', 'dark': '24px'})
+        self.assertEqual(compiled['screens'][0]['explicit_mode'], 'dark')
+
+        values = figma_bridge.validate(compiled)
+        self.assertIn('color.bg', values)
+
+        # Verify compile_plugin converts values_by_mode literals into native RGBA / floats in reviewed-payload.json
+        with tempfile.TemporaryDirectory() as td:
+            src_path = Path(td) / 'design.json'
+            raw_bytes = json.dumps(compiled).encode('utf-8')
+            src_path.write_bytes(raw_bytes)
+            out_dir = Path(td) / 'plugin'
+            figma_bridge.compile_plugin(
+                src_path, hashlib.sha256(raw_bytes).hexdigest(), out_dir, '12345',
+                technical_existing=True,
+                local_sync={'url': 'http://localhost:43123/sync', 'preview_url': 'http://localhost:43123/', 'file_key': 'file123', 'page_id': '1:1', 'token': 'tok'},
+            )
+            payload_doc = json.loads((out_dir / 'reviewed-payload.json').read_text(encoding='utf-8'))
+            dark_ink = payload_doc['tokens']['color.ink']['values_by_mode']['dark']
+            self.assertAlmostEqual(dark_ink['r'], 0xf8 / 255, places=4)
+            self.assertEqual(payload_doc['tokens']['space.pad']['values_by_mode']['dark'], 24.0)
+
+        # Multi-mode compare_import checks each mode independently
+        col_id = 'col:1'
+        collections = {col_id: {'id': col_id, 'defaultModeId': 'm:light', 'modes': [{'modeId': 'm:light', 'name': 'light'}, {'modeId': 'm:dark', 'name': 'dark'}]}}
+        def _rgba(hex_s):
+            return figma_bridge.variable_value({'type': 'color', 'value': hex_s})[1]
+        variables = {
+            'v:s_l': {'id': 'v:s_l', 'name': 'color/surface/light', 'semantic_id': 'color.surface.light', 'variableCollectionId': col_id, 'resolvedType': 'COLOR', 'valuesByMode': {'m:light': _rgba('#ffffff'), 'm:dark': _rgba('#ffffff')}},
+            'v:s_d': {'id': 'v:s_d', 'name': 'color/surface/dark', 'semantic_id': 'color.surface.dark', 'variableCollectionId': col_id, 'resolvedType': 'COLOR', 'valuesByMode': {'m:light': _rgba('#0f172a'), 'm:dark': _rgba('#0f172a')}},
+            'v:bg': {'id': 'v:bg', 'name': 'color/bg', 'semantic_id': 'color.bg', 'variableCollectionId': col_id, 'resolvedType': 'COLOR', 'valuesByMode': {'m:light': {'type': 'VARIABLE_ALIAS', 'id': 'v:s_l'}, 'm:dark': {'type': 'VARIABLE_ALIAS', 'id': 'v:s_d'}}},
+            'v:ink': {'id': 'v:ink', 'name': 'color/ink', 'semantic_id': 'color.ink', 'variableCollectionId': col_id, 'resolvedType': 'COLOR', 'valuesByMode': {'m:light': _rgba('#111827'), 'm:dark': _rgba('#f8fafc')}},
+            'v:body': {'id': 'v:body', 'name': 'type/body', 'semantic_id': 'type.body', 'variableCollectionId': col_id, 'resolvedType': 'STRING', 'valuesByMode': {'m:light': 'Inter', 'm:dark': 'Inter'}},
+            'v:md': {'id': 'v:md', 'name': 'type/md', 'semantic_id': 'type.md', 'variableCollectionId': col_id, 'resolvedType': 'FLOAT', 'valuesByMode': {'m:light': 16.0, 'm:dark': 16.0}},
+            'v:pad': {'id': 'v:pad', 'name': 'space/pad', 'semantic_id': 'space.pad', 'variableCollectionId': col_id, 'resolvedType': 'FLOAT', 'valuesByMode': {'m:light': 16.0, 'm:dark': 24.0}},
+        }
+        digest = 'a' * 64
+        page = {'id': '0:1', 'name': 'Page', 'source_sha256': digest, 'collection_id': col_id, 'annotations': [], 'children': []}
+        res_ok = figma_bridge.compare_import(page, compiled, digest, variables, collections)
+        tok_bg = next(t for t in res_ok['token_checks'] if t['token'] == 'color.bg')
+        tok_pad = next(t for t in res_ok['token_checks'] if t['token'] == 'space.pad')
+        self.assertEqual(tok_bg['status'], 'match')
+        self.assertEqual(tok_pad['status'], 'match')
+
+        # Drift dark mode pad triggers 'changed' on m:dark while m:light remains 'match'
+        variables['v:pad']['valuesByMode']['m:dark'] = 16.0
+        res_drift = figma_bridge.compare_import(page, compiled, digest, variables, collections)
+        tok_pad_drift = next(t for t in res_drift['token_checks'] if t['token'] == 'space.pad')
+        self.assertEqual(tok_pad_drift['status'], 'changed')
+        self.assertEqual(tok_pad_drift['modes']['m:light']['status'], 'match')
+        self.assertEqual(tok_pad_drift['modes']['m:dark']['status'], 'changed')
+
+        # Validation rejects unknown mode, negative effect radius, and unknown explicit_mode
+        bad_mode = json.loads(json.dumps(source))
+        bad_mode['tokens']['color']['ink']['$valuesByMode'] = {'sepia': '#111827'}
+        with self.assertRaises(ValueError):
+            design_system.compile_design(bad_mode)
+        bad_eff = json.loads(json.dumps(source))
+        bad_eff['components']['card']['effects'][0]['radius'] = -1
+        with self.assertRaises(ValueError):
+            design_system.compile_design(bad_eff)
+        bad_exp = json.loads(json.dumps(source))
+        bad_exp['screens'][0]['explicit_mode'] = 'sepia'
+        with self.assertRaises(ValueError):
+            design_system.compile_design(bad_exp)
+
+    def test_design_quality_aesthetic_quality_flag_and_design_actions_cli(self):
+        layout = {
+            'schema': 'figma-flow-authored-native-layout-v1',
+            'aesthetic_quality': True,
+            'candidates': [{
+                'id': 'c1',
+                'colors': {'bg': '#ffffff', 'ink': '#111827', 'accent': '#0f766e'},
+                'state_layouts': {
+                    'desktop': {
+                        'default': {
+                            'width': 1280, 'height': 800,
+                            'layers': [
+                                {'id': 'bg', 'kind': 'rect', 'role': 'background', 'x': 0, 'y': 0, 'w': 1280, 'h': 800, 'fill': 'bg'},
+                                {'id': 'title', 'kind': 'text', 'x': 64, 'y': 80, 'w': 400, 'h': 48, 'size': 32, 'ink': 'ink', 'value': 'Welcome'},
+                                {'id': 'body', 'kind': 'text', 'x': 64, 'y': 144, 'w': 420, 'h': 32, 'size': 16, 'ink': 'ink', 'value': 'Subcopy here'},
+                            ],
+                        },
+                    },
+                },
+            }],
+        }
+        report = design_quality.evaluate(layout)
+        self.assertIn('aesthetic_summary', report)
+        self.assertTrue(report['aesthetic_summary']['enabled'])
+
+        with tempfile.TemporaryDirectory() as td:
+            mpath = Path(td) / 'manifest.json'
+            mpath.write_text('{}', encoding='utf-8')
+            fake_report = {'passed': True, 'errors': [], 'warnings': [], 'summary': {'warning_codes': {}}}
+            with mock.patch.object(design_actions.directions, 'assert_workflow_sync'), \
+                 mock.patch.object(design_quality, 'manifest_layout', return_value=mpath), \
+                 mock.patch.object(design_quality, 'run', return_value=fake_report) as run_mock, \
+                 mock.patch('sys.stdout', new_callable=io.StringIO):
+                code = design_actions.main(['quality', '--manifest', str(mpath), '--expert', '--aesthetic'])
+            self.assertEqual(code, 0)
+            run_mock.assert_called_once_with(mpath, strict=False, expert=True, aesthetic=True)
+
+    def test_senior_layout_props_bridge_css_svg_web_probe_and_cartesian_axis_collision(self):
+        source = {
+            'version': 1,
+            'token_modes': ['light', 'dark'],
+            'tokens': {
+                'color': {'bg': {'$type': 'color', '$value': '#ffffff', '$valuesByMode': {'light': '#ffffff', 'dark': '#0f172a'}},
+                          'ink': {'$type': 'color', '$value': '#111827', '$valuesByMode': {'light': '#111827', 'dark': '#f8fafc'}}},
+                'space': {'rgap': {'$type': 'dimension', '$value': '12px'},
+                          'cgap': {'$type': 'dimension', '$value': '16px'},
+                          'wrap': {'$type': 'dimension', '$value': '10px'},
+                          'minw': {'$type': 'dimension', '$value': '120px'},
+                          'maxw': {'$type': 'dimension', '$value': '480px'},
+                          'minh': {'$type': 'dimension', '$value': '44px'},
+                          'maxh': {'$type': 'dimension', '$value': '320px'}},
+                'type': {'body': {'$type': 'fontFamily', '$value': 'Inter'},
+                         'md': {'$type': 'dimension', '$value': '16px'}},
+            },
+            'components': {
+                'tile': {
+                    'layout': 'GRID',
+                    'grid_columns': 2,
+                    'wrap': True,
+                    'min_width': 120,
+                    'max_width': 480,
+                    'effects': [{'type': 'DROP_SHADOW', 'radius': 8, 'offset': {'x': 0, 'y': 2}, 'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.2}}],
+                    'variants': {
+                        'default': {
+                            'background': 'color.bg', 'color': 'color.ink',
+                            'row-gap': 'space.rgap', 'column-gap': 'space.cgap', 'counter-gap': 'space.wrap',
+                            'min-width': 'space.minw', 'max-width': 'space.maxw',
+                            'min-height': 'space.minh', 'max-height': 'space.maxh',
+                            'font-size': 'type.md', 'font-family': 'type.body',
+                        },
+                    },
+                },
+            },
+            'screens': [{
+                'id': 'home',
+                'title': 'Home',
+                'trace': ['REQ-1'],
+                'explicit_mode': 'dark',
+                'elements': [{'id': 'tile_1', 'kind': 'component', 'component': 'tile', 'variant': 'default', 'text': 'Tile'}],
+            }],
+        }
+        compiled = design_system.compile_design(source)
+        css_comp = design_system.components_css(compiled)
+        self.assertIn('display: grid', css_comp)
+        self.assertIn('grid-template-columns: repeat(2, minmax(0, 1fr))', css_comp)
+        self.assertIn('flex-wrap: wrap', css_comp)
+        self.assertIn('box-shadow:', css_comp)
+        html_out, tokens_css = design_system.render(compiled, True)
+        self.assertIn('[data-mode="dark"]', tokens_css)
+        self.assertIn('data-mode="dark"', html_out)
+        svg_dark = design_system.render_svg(compiled, compiled['screens'][0], True)
+        self.assertIn('#0f172a', svg_dark)
+
+        # Standalone validate() catches bad effects and unknown explicit_mode
+        bad_standalone = json.loads(json.dumps(compiled))
+        bad_standalone['screens'][0]['explicit_mode'] = 'sepia'
+        with self.assertRaises(ValueError):
+            figma_bridge.validate(bad_standalone)
+
+        # cartesian_axes axis-name collision rejected by validate_component_properties
+        colliding = json.loads(json.dumps(compiled))
+        colliding['components']['tile']['cartesian_axes'] = {'axes': {'tone': ['default']}, 'map': {'default': {'tone': 'default'}}}
+        colliding['components']['tile']['properties'] = {'tone': {'type': 'TEXT', 'target': 'label', 'default_value': 'x'}}
+        with self.assertRaisesRegex(ValueError, 'collide with variant axes'):
+            figma_bridge.validate_component_properties(colliding['components'], colliding['screens'])
+
+        # expected_handoff + production_contract handle all 7 senior layout properties
+        handoff = figma_bridge.expected_handoff(compiled)
+        fields = {b['property'] for b in handoff['screens'][0]['controls'][0]['token_bindings']}
+        self.assertTrue({'gridRowGap', 'gridColumnGap', 'counterAxisSpacing', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'} <= fields)
+
+        # graph_design_system CSS mapping + web_probe support row-gap/column-gap & maxWidth/maxHeight
+        self.assertIn('maxWidth', graph_design_system._FLOAT_PROPERTIES)
+        self.assertIn('maxHeight', graph_design_system._FLOAT_PROPERTIES)
+        self.assertEqual(graph_design_system._CSS_PROPERTY_NAMES['gridRowGap'], 'row-gap')
+        self.assertEqual(graph_design_system._CSS_PROPERTY_NAMES['gridColumnGap'], 'column-gap')
+        self.assertEqual(graph_design_system._CSS_PROPERTY_NAMES['counterAxisSpacing'], 'row-gap')
+        probe_src = graph_sync.web_probe({'design_system': {'components': {'c1': {'web': {'selector': '#c1'}, 'properties': {'counterAxisSpacing': 'g1'}}}}})
+        self.assertIn("style.rowGap ?? style[field]", probe_src)
 
 
 if __name__ == '__main__':

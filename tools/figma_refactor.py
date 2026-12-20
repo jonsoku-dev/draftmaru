@@ -12,13 +12,21 @@ TOOLS = Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 
+import color_values
 import graph_document
+import local_endpoint
+import native_schema
 import private_io
 import runtime_limits
 import schema_ids
+import token_code_scope
 
-ID_RE = re.compile(r'^(?:I?[0-9]+:[0-9]+)(?:;[0-9]+:[0-9]+)*$')
-_NUMERIC_LAYOUT_FIELDS = ('paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'gridRowGap', 'gridColumnGap', 'cornerRadius')
+ID_RE = local_endpoint.NODE_ID_RE
+_NUMERIC_LAYOUT_FIELDS = (
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap',
+    'cornerRadius', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
+)
 _OVERLAP_TOLERANCE = 1.5
 
 
@@ -26,21 +34,10 @@ def _limits():
     return runtime_limits.LIMITS['refactor']
 
 
-def _finite(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+_finite = color_values.is_finite_number
 
 
-def _node_box(node):
-    box = node.get('absoluteBoundingBox') if isinstance(node.get('absoluteBoundingBox'), dict) else None
-    vals = []
-    for k in ('x', 'y', 'width', 'height'):
-        raw = node.get(k)
-        if not _finite(raw) and box is not None:
-            raw = box.get(k)
-        if not _finite(raw):
-            return None
-        vals.append(float(raw))
-    return tuple(vals)
+_node_box = color_values.extract_box
 
 
 def _inside_instance(node, by_id):
@@ -72,20 +69,18 @@ def _infer_color_role(nodes_for_color, field, idx):
 
 
 def _css_var(token_name):
-    slug = re.sub(r'[^A-Za-z0-9_-]+', '-', token_name).strip('-').lower()
-    return f'var(--{slug})'
+    return f'var({token_code_scope.css_custom_property_name(token_name)})'
 
 
 def _children_overlap(boxes):
     ordered = sorted(boxes, key=lambda b: b[0])
     for i in range(len(ordered)):
-        ax, ay, aw, ah = ordered[i]
-        ax2, ay2 = ax + aw - _OVERLAP_TOLERANCE, ay + ah - _OVERLAP_TOLERANCE
+        ax, _ay, aw, _ah = ordered[i]
+        ax2 = ax + aw - _OVERLAP_TOLERANCE
         for j in range(i + 1, len(ordered)):
-            bx, by, bw, bh = ordered[j]
-            if bx >= ax2:
+            if ordered[j][0] >= ax2:
                 break
-            if (ax + _OVERLAP_TOLERANCE < bx + bw and ay + _OVERLAP_TOLERANCE < by + bh and by + _OVERLAP_TOLERANCE < ay + ah):
+            if color_values.rects_overlap(ordered[i], ordered[j], eps=_OVERLAP_TOLERANCE):
                 return True
     return False
 
@@ -165,6 +160,37 @@ def _infer_auto_layout(frame, children):
             'ordered_children': [cid for cid, _ in srow],
         }
 
+    # Wrapped multi-row horizontal flow when at least one row holds >=2 non-overlapping items
+    if len(rows) >= 2 and any(len(r) >= 2 for r in rows):
+        row_gaps = []
+        col_gaps = []
+        ordered = []
+        valid_rows = True
+        for r_idx, row in enumerate(rows):
+            srow = sorted(row, key=lambda it: it[1][0])
+            ordered.extend(cid for cid, _ in srow)
+            for k in range(1, len(srow)):
+                col_gaps.append(max(0, round(srow[k][1][0] - (srow[k - 1][1][0] + srow[k - 1][1][2]))))
+            if r_idx > 0:
+                prev_bottom = max(b[1] + b[3] for _, b in rows[r_idx - 1])
+                cur_top = min(b[1] for _, b in srow)
+                if cur_top < prev_bottom - _OVERLAP_TOLERANCE:
+                    valid_rows = False
+                    break
+                row_gaps.append(max(0, round(cur_top - prev_bottom)))
+        if valid_rows:
+            return {
+                'frame_id': frame['id'],
+                'frame_name': str(frame.get('name') or 'Frame')[:80],
+                'before_layout_mode': 'NONE',
+                'direction': 'HORIZONTAL',
+                'wrap': True,
+                'padding': [pad_top, pad_right, pad_bottom, pad_left],
+                'gap': round(sum(col_gaps) / len(col_gaps)) if col_gaps else 0,
+                'counter_axis_spacing': round(sum(row_gaps) / len(row_gaps)) if row_gaps else 0,
+                'ordered_children': ordered,
+            }
+
     # Check single-column vertical flow
     max_x_spread = max(b[0] for _, b in items) - min(b[0] for _, b in items)
     min_width = min(b[2] for _, b in items)
@@ -182,27 +208,29 @@ def _infer_auto_layout(frame, children):
     return None
 
 
-def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, max_conversions=None):
-    """Analyze a Figma readback into bounded Scoped Variable, ComponentSet, and Auto Layout refactors."""
-    if not isinstance(readback, dict) or not isinstance(readback.get('nodes'), list):
-        raise ValueError('Refactor diagnosis requires a discovery readback with nodes')
-    if type(min_repeat) is not int or min_repeat < 2:
-        raise ValueError('min_repeat must be an integer >= 2')
+def _unique_prop_name(used, raw_name):
+    base = re.sub(r'[^A-Za-z0-9_ -]+', '', str(raw_name or 'prop')).strip() or 'prop'
+    base = base[:48]
+    candidate = base
+    suffix = 2
+    while candidate in used:
+        candidate = f'{base}_{suffix}'
+        suffix += 1
+    used.add(candidate)
+    return candidate
 
-    limits = _limits()
-    cap_vars = min(int(max_promotions) if max_promotions is not None else limits['maxVariablePromotions'], limits['maxVariablePromotions'])
-    cap_comps = min(int(max_extractions) if max_extractions is not None else limits['maxComponentExtractions'], limits['maxComponentExtractions'])
-    cap_layouts = min(int(max_conversions) if max_conversions is not None else limits['maxAutoLayoutConversions'], limits['maxAutoLayoutConversions'])
 
-    nodes = [n for n in readback['nodes'] if isinstance(n, dict) and isinstance(n.get('id'), str)]
-    by_id = {n['id']: n for n in nodes}
-    children_map = {}
-    for n in nodes:
-        pid = n.get('parentId')
-        if pid:
-            children_map.setdefault(pid, []).append(n)
+def _style_prop_key(props_dict, raw_name):
+    if raw_name in props_dict:
+        return raw_name
+    prefix = raw_name + '#'
+    for k in props_dict:
+        if isinstance(k, str) and k.startswith(prefix):
+            return k
+    return None
 
-    # 1) Hardcoded literals -> Scoped Variables
+
+def _diagnose_variables(nodes, by_id, min_repeat, cap_vars):
     color_clusters = {}
     float_clusters = {}
     for n in nodes:
@@ -234,6 +262,8 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
         for field in _NUMERIC_LAYOUT_FIELDS:
             if field in ('paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing') and n.get('layoutMode') not in ('HORIZONTAL', 'VERTICAL', 'GRID'):
                 continue
+            if field == 'counterAxisSpacing' and (n.get('layoutMode') not in ('HORIZONTAL', 'VERTICAL') or n.get('layoutWrap') != 'WRAP'):
+                continue
             if field in ('gridRowGap', 'gridColumnGap') and n.get('layoutMode') != 'GRID':
                 continue
             if bound.get(field):
@@ -241,13 +271,20 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
             val = n.get(field)
             if _finite(val) and val > 0:
                 rval = round(float(val), 2)
-                kind = 'radius' if field == 'cornerRadius' else 'space'
-                scope = 'CORNER_RADIUS' if field == 'cornerRadius' else 'GAP'
+                if field == 'cornerRadius':
+                    kind, scope = 'radius', 'CORNER_RADIUS'
+                elif field in ('minWidth', 'maxWidth', 'minHeight', 'maxHeight'):
+                    kind, scope = 'sizing', 'WIDTH_HEIGHT'
+                else:
+                    kind, scope = 'space', 'GAP'
                 entry = float_clusters.setdefault((kind, rval), {'value': rval, 'kind': kind, 'scope': scope, 'bindings': []})
                 entry['bindings'].append({'node_id': n['id'], 'field': field, 'before': rval})
 
     variable_promotions = []
-    sorted_colors = sorted(color_clusters.items(), key=lambda kv: (-len(kv[1]['bindings']), kv[0]))
+    sorted_colors = sorted(
+        ((k, v) for k, v in color_clusters.items() if len(v['bindings']) >= min_repeat),
+        key=lambda kv: (-len(kv[1]['bindings']), kv[0]),
+    )
     for idx, ((field, *_rest), data) in enumerate(sorted_colors, start=1):
         name, scopes = _infer_color_role(data['nodes'], field, idx)
         variable_promotions.append({
@@ -258,7 +295,10 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
             'code_syntax': _css_var(name),
             'bindings': data['bindings'],
         })
-    sorted_floats = sorted(float_clusters.items(), key=lambda kv: (-len(kv[1]['bindings']), kv[0]))
+    sorted_floats = sorted(
+        ((k, v) for k, v in float_clusters.items() if len(v['bindings']) >= min_repeat),
+        key=lambda kv: (-len(kv[1]['bindings']), kv[0]),
+    )
     for (kind, rval), data in sorted_floats:
         slug = str(int(rval)) if float(rval).is_integer() else str(rval).replace('.', '_')
         name = f'{kind}/{slug}'
@@ -270,9 +310,77 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
             'code_syntax': _css_var(name),
             'bindings': data['bindings'],
         })
-    variable_promotions = variable_promotions[:cap_vars]
+    return variable_promotions[:cap_vars]
 
-    # 2) Repeated uncomponentized frames/groups -> ComponentSet + Instances
+
+def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_styles, cap_grid_styles):
+    text_style_buckets = {}
+    effect_style_buckets = {}
+    grid_style_buckets = {}
+    for n in nodes:
+        if n.get('type') in ('DOCUMENT', 'PAGE', 'COMPONENT_SET') or n.get('visible') is False or _inside_instance(n, by_id):
+            continue
+        if n.get('type') == 'TEXT' and not n.get('textStyleId'):
+            fn = n.get('fontName')
+            fs = n.get('fontSize')
+            if isinstance(fn, dict) and isinstance(fn.get('family'), str) and fn['family'] and isinstance(fn.get('style'), str) and fn['style'] and _finite(fs) and fs > 0:
+                lh = n.get('lineHeight') if isinstance(n.get('lineHeight'), dict) else None
+                ls = n.get('letterSpacing') if isinstance(n.get('letterSpacing'), dict) else None
+                sig = (
+                    fn['family'], fn['style'], round(float(fs), 2),
+                    json.dumps(lh, sort_keys=True, separators=(',', ':')) if lh else '',
+                    json.dumps(ls, sort_keys=True, separators=(',', ':')) if ls else '',
+                )
+                text_style_buckets.setdefault(sig, {'fontName': {'family': fn['family'], 'style': fn['style']}, 'fontSize': round(float(fs), 2), 'lineHeight': lh, 'letterSpacing': ls, 'nodes': []})['nodes'].append(n)
+        if not n.get('effectStyleId') and isinstance(n.get('effects'), list) and n['effects'] and all(isinstance(e, dict) for e in n['effects']):
+            if any(e.get('visible', True) is not False for e in n['effects']):
+                esig = json.dumps(n['effects'], sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+                effect_style_buckets.setdefault(esig, {'effects': graph_document.clone_json(n['effects']), 'nodes': []})['nodes'].append(n)
+        if n.get('type') == 'FRAME' and not n.get('gridStyleId') and isinstance(n.get('layoutGrids'), list) and n['layoutGrids'] and all(isinstance(g, dict) for g in n['layoutGrids']):
+            gsig = json.dumps(n['layoutGrids'], sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+            grid_style_buckets.setdefault(gsig, {'layoutGrids': graph_document.clone_json(n['layoutGrids']), 'nodes': []})['nodes'].append(n)
+
+    text_style_promotions = []
+    for idx, (_sig, bucket) in enumerate(sorted(((k, v) for k, v in text_style_buckets.items() if len(v['nodes']) >= min_repeat), key=lambda kv: (-len(kv[1]['nodes']), kv[0])), start=1):
+        fam_slug = re.sub(r'[^A-Za-z0-9_-]+', '', bucket['fontName']['family']) or 'Type'
+        size_val = bucket['fontSize']
+        size_slug = str(int(size_val)) if float(size_val).is_integer() else str(size_val).replace('.', '_')
+        entry = {
+            'style_name': f'Refactored/Type/{fam_slug}_{size_slug}_{idx}',
+            'fontName': bucket['fontName'],
+            'fontSize': bucket['fontSize'],
+            'node_ids': [row['id'] for row in bucket['nodes']],
+        }
+        if bucket['lineHeight'] is not None:
+            entry['lineHeight'] = graph_document.clone_json(bucket['lineHeight'])
+        if bucket['letterSpacing'] is not None:
+            entry['letterSpacing'] = graph_document.clone_json(bucket['letterSpacing'])
+        text_style_promotions.append(entry)
+    text_style_promotions = text_style_promotions[:cap_text_styles]
+
+    effect_style_promotions = []
+    for idx, (_sig, bucket) in enumerate(sorted(((k, v) for k, v in effect_style_buckets.items() if len(v['nodes']) >= min_repeat), key=lambda kv: (-len(kv[1]['nodes']), kv[0])), start=1):
+        effect_type = str(bucket['effects'][0].get('type') or 'EFFECT')
+        effect_style_promotions.append({
+            'style_name': f'Refactored/Effect/{effect_type}_{idx}',
+            'effects': bucket['effects'],
+            'node_ids': [row['id'] for row in bucket['nodes']],
+        })
+    effect_style_promotions = effect_style_promotions[:cap_effect_styles]
+
+    grid_style_promotions = []
+    for idx, (_sig, bucket) in enumerate(sorted(((k, v) for k, v in grid_style_buckets.items() if len(v['nodes']) >= min_repeat), key=lambda kv: (-len(kv[1]['nodes']), kv[0])), start=1):
+        pattern = str(bucket['layoutGrids'][0].get('pattern') or 'GRID')
+        grid_style_promotions.append({
+            'style_name': f'Refactored/Grid/{pattern}_{idx}',
+            'layoutGrids': bucket['layoutGrids'],
+            'node_ids': [row['id'] for row in bucket['nodes']],
+        })
+    grid_style_promotions = grid_style_promotions[:cap_grid_styles]
+    return text_style_promotions, effect_style_promotions, grid_style_promotions
+
+
+def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_comps):
     pattern_buckets = {}
     for n in nodes:
         if n.get('type') not in ('FRAME', 'GROUP') or n.get('visible') is False or _inside_instance(n, by_id):
@@ -280,7 +388,7 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
         parent = by_id.get(n.get('parentId'))
         if parent and parent.get('type') in ('COMPONENT', 'COMPONENT_SET'):
             continue
-        if n.get('parentId') == readback.get('page_id') or not children_map.get(n['id']):
+        if n.get('parentId') == page_id or not children_map.get(n['id']):
             continue
         box = _node_box(n)
         if not box or box[2] <= 0 or box[3] <= 0:
@@ -297,13 +405,45 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
             continue
         rows.sort(key=lambda r: (r[0], r[1], r[2]['id']))
         template = rows[0][2]
-        template_texts = [c.get('characters', '') for c in children_map.get(template['id'], []) if c.get('type') == 'TEXT']
+        t_children = children_map.get(template['id'], [])
+        template_texts = [c.get('characters', '') for c in t_children if c.get('type') == 'TEXT']
+        candidate_members = [m for _y, _x, m in rows[1:] if m['id'] not in swapped_node_ids]
+        used_prop_names = set()
+        comp_props = []
+        text_prop_by_child_idx = {}
+        bool_prop_by_child_idx = {}
+        for c_idx, t_child in enumerate(t_children):
+            member_children = [children_map.get(m['id'], []) for m in candidate_members]
+            if t_child.get('type') == 'TEXT':
+                t_val = t_child.get('characters', '')
+                if any(c_idx < len(mc) and mc[c_idx].get('type') == 'TEXT' and mc[c_idx].get('characters', '') != t_val for mc in member_children):
+                    pname = _unique_prop_name(used_prop_names, t_child.get('name') or f'label_{c_idx + 1}')
+                    comp_props.append({'name': pname, 'type': 'TEXT', 'child_index': c_idx, 'default_value': t_val})
+                    text_prop_by_child_idx[c_idx] = pname
+            if 'visible' in t_child or any(c_idx < len(mc) and 'visible' in mc[c_idx] for mc in member_children):
+                t_vis = bool(t_child.get('visible', True))
+                if any(c_idx < len(mc) and bool(mc[c_idx].get('visible', True)) != t_vis for mc in member_children):
+                    pname = _unique_prop_name(used_prop_names, f"show_{t_child.get('name') or f'layer_{c_idx + 1}'}")
+                    comp_props.append({'name': pname, 'type': 'BOOLEAN', 'child_index': c_idx, 'default_value': t_vis})
+                    bool_prop_by_child_idx[c_idx] = pname
         targets = []
         for _y, _x, member in rows[1:]:
             if member['id'] in swapped_node_ids:
                 continue
             member_box = _node_box(member)
-            member_texts = [c.get('characters', '') for c in children_map.get(member['id'], []) if c.get('type') == 'TEXT']
+            m_children = children_map.get(member['id'], [])
+            member_texts = [c.get('characters', '') for c in m_children if c.get('type') == 'TEXT']
+            prop_values = {}
+            for c_idx, pname in text_prop_by_child_idx.items():
+                if c_idx < len(m_children) and m_children[c_idx].get('type') == 'TEXT':
+                    val = m_children[c_idx].get('characters', '')
+                    if val != t_children[c_idx].get('characters', ''):
+                        prop_values[pname] = val
+            for c_idx, pname in bool_prop_by_child_idx.items():
+                if c_idx < len(m_children):
+                    val = bool(m_children[c_idx].get('visible', True))
+                    if val != bool(t_children[c_idx].get('visible', True)):
+                        prop_values[pname] = val
             targets.append({
                 'node_id': member['id'],
                 'parent_id': member.get('parentId'),
@@ -311,7 +451,12 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
                 'y': member_box[1],
                 'width': member_box[2],
                 'height': member_box[3],
-                'text_overrides': [txt for t_idx, txt in enumerate(member_texts) if t_idx < len(template_texts) and txt != template_texts[t_idx]],
+                'text_overrides': [
+                    {'index': t_idx, 'characters': txt}
+                    for t_idx, txt in enumerate(member_texts)
+                    if t_idx < len(template_texts) and txt != template_texts[t_idx]
+                ],
+                **({'property_values': prop_values} if prop_values else {}),
             })
             swapped_node_ids.add(member['id'])
         if targets:
@@ -323,10 +468,13 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
                 'before_type': template['type'],
                 'width': tbox[2],
                 'height': tbox[3],
+                **({'component_properties': comp_props} if comp_props else {}),
                 'instance_targets': targets,
             })
+    return component_extractions, swapped_node_ids
 
-    # 3) Non-overlapping freeform FRAMEs -> Auto Layout / GRID
+
+def _diagnose_auto_layout(nodes, by_id, children_map, swapped_node_ids, cap_layouts):
     auto_layout_conversions = []
     skipped_reasons = []
     for n in nodes:
@@ -347,18 +495,61 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
             skipped_reasons.append({'frame_id': n['id'], 'reason': 'overlapping-or-irregular'})
         else:
             auto_layout_conversions.append(inferred)
+    return auto_layout_conversions, skipped_reasons
+
+
+def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, max_conversions=None, max_text_styles=None, max_effect_styles=None, max_grid_styles=None):
+    """Analyze a Figma readback into bounded Scoped Variable, Style, ComponentSet, and Auto Layout refactors."""
+    if not isinstance(readback, dict) or not isinstance(readback.get('nodes'), list):
+        raise ValueError('Refactor diagnosis requires a discovery readback with nodes')
+    if type(min_repeat) is not int or min_repeat < 2:
+        raise ValueError('min_repeat must be an integer >= 2')
+
+    limits = _limits()
+    cap_vars = min(int(max_promotions) if max_promotions is not None else limits['maxVariablePromotions'], limits['maxVariablePromotions'])
+    cap_comps = min(int(max_extractions) if max_extractions is not None else limits['maxComponentExtractions'], limits['maxComponentExtractions'])
+    cap_layouts = min(int(max_conversions) if max_conversions is not None else limits['maxAutoLayoutConversions'], limits['maxAutoLayoutConversions'])
+    cap_text_styles = min(int(max_text_styles) if max_text_styles is not None else limits['maxTextStylePromotions'], limits['maxTextStylePromotions'])
+    cap_effect_styles = min(int(max_effect_styles) if max_effect_styles is not None else limits['maxEffectStylePromotions'], limits['maxEffectStylePromotions'])
+    cap_grid_styles = min(int(max_grid_styles) if max_grid_styles is not None else limits['maxGridStylePromotions'], limits['maxGridStylePromotions'])
+
+    nodes = [n for n in readback['nodes'] if isinstance(n, dict) and isinstance(n.get('id'), str)]
+    by_id = {n['id']: n for n in nodes}
+    children_map = {}
+    for n in nodes:
+        pid = n.get('parentId')
+        if pid:
+            children_map.setdefault(pid, []).append(n)
+
+    variable_promotions = _diagnose_variables(nodes, by_id, min_repeat, cap_vars)
+    text_style_promotions, effect_style_promotions, grid_style_promotions = _diagnose_styles(
+        nodes, by_id, min_repeat, cap_text_styles, cap_effect_styles, cap_grid_styles
+    )
+    page_id = readback.get('pageId') or readback.get('page_id')
+    component_extractions, swapped_node_ids = _diagnose_components(
+        nodes, by_id, children_map, page_id, min_repeat, cap_comps
+    )
+    auto_layout_conversions, skipped_reasons = _diagnose_auto_layout(
+        nodes, by_id, children_map, swapped_node_ids, cap_layouts
+    )
 
     return {
         'schema': schema_ids.ID['nativeRefactorPlan'],
         'summary': {
             'variable_promotions': len(variable_promotions),
             'variable_bindings': sum(len(v['bindings']) for v in variable_promotions),
+            'text_style_promotions': len(text_style_promotions),
+            'effect_style_promotions': len(effect_style_promotions),
+            'grid_style_promotions': len(grid_style_promotions),
             'component_extractions': len(component_extractions),
             'instance_swaps': sum(len(c['instance_targets']) for c in component_extractions),
             'auto_layout_conversions': len(auto_layout_conversions),
             'skipped_frames': len(skipped_reasons),
         },
         'variable_promotions': variable_promotions,
+        'text_style_promotions': text_style_promotions,
+        'effect_style_promotions': effect_style_promotions,
+        'grid_style_promotions': grid_style_promotions,
         'component_extractions': component_extractions,
         'auto_layout_conversions': auto_layout_conversions,
         'skipped_reasons': skipped_reasons,
@@ -372,25 +563,86 @@ def validate_refactor_plan(refactor):
     promotions = refactor.get('variable_promotions')
     extractions = refactor.get('component_extractions')
     conversions = refactor.get('auto_layout_conversions')
+    text_promos = refactor.get('text_style_promotions', [])
+    effect_promos = refactor.get('effect_style_promotions', [])
+    grid_promos = refactor.get('grid_style_promotions', [])
     if not isinstance(promotions, list) or len(promotions) > limits['maxVariablePromotions']:
         raise ValueError('Bounded variable_promotions list required')
     if not isinstance(extractions, list) or len(extractions) > limits['maxComponentExtractions']:
         raise ValueError('Bounded component_extractions list required')
     if not isinstance(conversions, list) or len(conversions) > limits['maxAutoLayoutConversions']:
         raise ValueError('Bounded auto_layout_conversions list required')
-    if not promotions and not extractions and not conversions:
+    if not isinstance(text_promos, list) or len(text_promos) > limits['maxTextStylePromotions']:
+        raise ValueError('Bounded text_style_promotions list required')
+    if not isinstance(effect_promos, list) or len(effect_promos) > limits['maxEffectStylePromotions']:
+        raise ValueError('Bounded effect_style_promotions list required')
+    if not isinstance(grid_promos, list) or len(grid_promos) > limits['maxGridStylePromotions']:
+        raise ValueError('Bounded grid_style_promotions list required')
+    if not any((promotions, extractions, conversions, text_promos, effect_promos, grid_promos)):
         raise ValueError('Refactor plan must include at least one refactor operation')
-    if not re.fullmatch(r'[a-f0-9]{64}', str(refactor.get('readback_sha256', ''))):
+    if not local_endpoint.SHA256_RE.fullmatch(str(refactor.get('readback_sha256', ''))):
         raise ValueError('Refactor plan requires readback_sha256')
+    seen_bindings = set()
     for promo in promotions:
-        if not isinstance(promo, dict) or not isinstance(promo.get('token_name'), str) or promo.get('type') not in ('COLOR', 'FLOAT') or not isinstance(promo.get('bindings'), list) or not promo['bindings']:
+        if (not isinstance(promo, dict) or not isinstance(promo.get('token_name'), str)
+                or promo.get('type') not in ('COLOR', 'FLOAT')
+                or 'value' not in promo
+                or not isinstance(promo.get('bindings'), list) or not promo['bindings']):
             raise ValueError('Invalid variable_promotion entry')
+        if promo['type'] == 'FLOAT' and (not _finite(promo['value']) or promo['value'] < 0):
+            raise ValueError('Invalid variable_promotion FLOAT value')
+        if promo['type'] == 'COLOR' and (
+                not isinstance(promo['value'], dict)
+                or not set(promo['value']) <= {'r', 'g', 'b', 'a'}
+                or not all(_finite(promo['value'].get(k)) and 0 <= promo['value'][k] <= 1 for k in ('r', 'g', 'b'))
+                or ('a' in promo['value'] and (not _finite(promo['value']['a']) or not 0 <= promo['value']['a'] <= 1))):
+            raise ValueError('Invalid variable_promotion COLOR value')
         for b in promo['bindings']:
-            if not isinstance(b, dict) or not ID_RE.fullmatch(str(b.get('node_id', ''))) or not isinstance(b.get('field'), str):
+            if not isinstance(b, dict) or not ID_RE.fullmatch(str(b.get('node_id', ''))) or not isinstance(b.get('field'), str) or 'before' not in b:
                 raise ValueError('Invalid variable_promotion binding')
+            paint_index = b.get('paint_index', 0)
+            if type(paint_index) is not int or paint_index < 0:
+                raise ValueError('Invalid variable_promotion binding paint_index')
+            target_key = (b['node_id'], b['field'], paint_index)
+            if target_key in seen_bindings:
+                raise ValueError(f'Duplicate variable_promotion target binding: {b["node_id"]}.{b["field"]}')
+            seen_bindings.add(target_key)
+    for tp in text_promos:
+        fn = tp.get('fontName') if isinstance(tp, dict) else None
+        if (not isinstance(tp, dict) or not isinstance(tp.get('style_name'), str) or not tp['style_name'].strip()
+                or not isinstance(fn, dict) or not isinstance(fn.get('family'), str) or not fn['family']
+                or not isinstance(fn.get('style'), str) or not fn['style']
+                or not _finite(tp.get('fontSize')) or tp['fontSize'] <= 0
+                or not isinstance(tp.get('node_ids'), list) or not tp['node_ids']
+                or any(not ID_RE.fullmatch(str(nid)) for nid in tp['node_ids'])):
+            raise ValueError('Invalid text_style_promotion entry')
+    for ep in effect_promos:
+        if (not isinstance(ep, dict) or not isinstance(ep.get('style_name'), str) or not ep['style_name'].strip()
+                or not isinstance(ep.get('effects'), list) or not ep['effects']
+                or not isinstance(ep.get('node_ids'), list) or not ep['node_ids']
+                or any(not ID_RE.fullmatch(str(nid)) for nid in ep['node_ids'])):
+            raise ValueError('Invalid effect_style_promotion entry')
+        native_schema.validate_effects(ep['effects'], f"effect_style_promotions[{ep['style_name']}]", allow_hex_color=True, require_shadow_fields=False)
+    for gp in grid_promos:
+        if (not isinstance(gp, dict) or not isinstance(gp.get('style_name'), str) or not gp['style_name'].strip()
+                or not isinstance(gp.get('layoutGrids'), list) or not gp['layoutGrids']
+                or not isinstance(gp.get('node_ids'), list) or not gp['node_ids']
+                or any(not ID_RE.fullmatch(str(nid)) for nid in gp['node_ids'])):
+            raise ValueError('Invalid grid_style_promotion entry')
+        native_schema.normalize_layout_grids(gp['layoutGrids'])
     for ext in extractions:
         if not isinstance(ext, dict) or not ID_RE.fullmatch(str(ext.get('template_node_id', ''))) or not isinstance(ext.get('instance_targets'), list) or not ext['instance_targets']:
             raise ValueError('Invalid component_extraction entry')
+        for dim_key in ('width', 'height'):
+            if dim_key in ext and (not _finite(ext[dim_key]) or ext[dim_key] <= 0):
+                raise ValueError(f'Invalid component_extraction {dim_key}')
+        for prop in ext.get('component_properties') or []:
+            if (not isinstance(prop, dict) or not isinstance(prop.get('name'), str) or not prop['name'].strip()
+                    or prop.get('type') not in ('TEXT', 'BOOLEAN', 'INSTANCE_SWAP')
+                    or type(prop.get('child_index')) is not int or prop['child_index'] < 0
+                    or (prop['type'] in ('TEXT', 'INSTANCE_SWAP') and not isinstance(prop.get('default_value'), str))
+                    or (prop['type'] == 'BOOLEAN' and not isinstance(prop.get('default_value'), bool))):
+                raise ValueError('Invalid component_property definition')
         for tgt in ext['instance_targets']:
             if not isinstance(tgt, dict) or not ID_RE.fullmatch(str(tgt.get('node_id', ''))):
                 raise ValueError('Invalid component_extraction target')
@@ -399,16 +651,29 @@ def validate_refactor_plan(refactor):
             raise ValueError('Invalid auto_layout_conversion entry')
         if conv.get('before_layout_mode') != 'NONE' or not isinstance(conv.get('ordered_children'), list) or len(conv['ordered_children']) < 2:
             raise ValueError('Auto layout conversion requires freeform NONE frame and >= 2 ordered_children')
+        if 'padding' in conv:
+            pad = conv['padding']
+            if not isinstance(pad, list) or len(pad) != 4 or any(not _finite(v) or v < 0 for v in pad):
+                raise ValueError('Invalid auto_layout_conversion padding')
+        for g_key in ('grid_columns', 'grid_rows'):
+            if g_key in conv and (type(conv[g_key]) is not int or not 1 <= conv[g_key] <= 64):
+                raise ValueError(f'Invalid auto_layout_conversion {g_key}')
+        for num_key in ('gap', 'counter_axis_spacing', 'column_gap', 'row_gap', 'min_width', 'max_width', 'min_height', 'max_height'):
+            if num_key in conv and (not _finite(conv[num_key]) or conv[num_key] < 0):
+                raise ValueError(f'Invalid auto_layout_conversion {num_key}')
 
 
 def plan(readback, file_key, page_id, out=None, min_repeat=3, collection_name='Refactored Tokens', readback_path=None):
     """Build a rollback-safe native-edit refactor plan JSON from a discovery readback."""
-    if not isinstance(file_key, str) or not re.fullmatch(r'[A-Za-z0-9_-]+', file_key):
+    if not isinstance(file_key, str) or not local_endpoint.FILE_KEY_SLUG_RE.fullmatch(file_key):
         raise ValueError('Valid file_key required')
     if not isinstance(page_id, str) or not ID_RE.fullmatch(page_id):
         raise ValueError('Valid page_id required')
     if readback_path is not None:
-        raw_bytes = Path(readback_path).resolve().read_bytes()
+        rb_source = Path(readback_path)
+        if rb_source.is_symlink() or not rb_source.is_file() or private_io.has_user_symlink_ancestor(rb_source):
+            raise ValueError('Refactor readback_path must be a regular local file without symlink ancestors')
+        raw_bytes = rb_source.resolve().read_bytes()
         readback_sha = hashlib.sha256(raw_bytes).hexdigest()
     else:
         readback_sha = hashlib.sha256(json.dumps(readback, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
@@ -420,6 +685,9 @@ def plan(readback, file_key, page_id, out=None, min_repeat=3, collection_name='R
         **({'readback_path': str(Path(readback_path).resolve())} if readback_path is not None else {}),
         'collection_name': str(collection_name or 'Refactored Tokens')[:100],
         'variable_promotions': diag['variable_promotions'],
+        'text_style_promotions': diag['text_style_promotions'],
+        'effect_style_promotions': diag['effect_style_promotions'],
+        'grid_style_promotions': diag['grid_style_promotions'],
         'component_extractions': diag['component_extractions'],
         'auto_layout_conversions': diag['auto_layout_conversions'],
     }
@@ -435,13 +703,17 @@ def plan(readback, file_key, page_id, out=None, min_repeat=3, collection_name='R
     return full_plan
 
 
-def verify(plan_doc, post_readback):
+def verify(plan_doc, post_readback, apply_result=None):
     """Verify post-apply Figma readback matches every planned refactor target."""
     validate_refactor_plan(plan_doc.get('refactor', {}))
     ref = plan_doc['refactor']
     if not isinstance(post_readback, dict) or not isinstance(post_readback.get('nodes'), list):
         raise ValueError('Post-apply discovery readback with nodes required')
-    by_id = {n['id']: n for n in post_readback['nodes'] if isinstance(n, dict) and isinstance(n.get('id'), str)}
+    merged_nodes = list(post_readback['nodes'])
+    expert_nodes = (post_readback.get('expert_readback') or {}).get('nodes')
+    if isinstance(expert_nodes, list):
+        merged_nodes.extend(expert_nodes)
+    by_id = {n['id']: n for n in merged_nodes if isinstance(n, dict) and isinstance(n.get('id'), str)}
     vars_by_name = {v['name']: v for v in (post_readback.get('variables') or []) if isinstance(v, dict) and isinstance(v.get('name'), str)}
     errors = []
     checks = []
@@ -472,25 +744,117 @@ def verify(plan_doc, post_readback):
                 checks.append({'kind': 'variable-binding', 'node_id': b['node_id'], 'field': field, 'variable_id': vid, 'status': 'match'})
 
     instances_by_target = {}
-    for n in post_readback['nodes']:
+    for n in merged_nodes:
         if not isinstance(n, dict) or n.get('type') != 'INSTANCE':
             continue
-        tk = n.get('refactorTargetKey') or (n.get('declared_metadata') or {}).get('refactorTargetKey')
+        tk = (
+            n.get('refactorTargetKey')
+            or (n.get('declared_metadata') or {}).get('refactorTargetKey')
+            or (n.get('pluginData') or {}).get('refactorTargetKey')
+        )
         if tk:
             instances_by_target[tk] = n
+    for receipt_src in (apply_result, post_readback):
+        if not isinstance(receipt_src, dict):
+            continue
+        for item in (receipt_src.get('refactor') or {}).get('instances', []) or []:
+            if not isinstance(item, dict):
+                continue
+            src_tgt = item.get('source_target')
+            inst_id = item.get('instance_id')
+            if isinstance(src_tgt, str) and isinstance(inst_id, str) and inst_id in by_id and src_tgt not in instances_by_target:
+                instances_by_target[src_tgt] = by_id[inst_id]
     for ext in ref['component_extractions']:
+        comp_props = ext.get('component_properties') or []
         for tgt in ext['instance_targets']:
             inst = instances_by_target.get(tgt['node_id'])
             if not inst:
                 errors.append(f"missing-extracted-instance: {tgt['node_id']}")
-            else:
-                checks.append({'kind': 'component-instance', 'source_target': tgt['node_id'], 'instance_id': inst['id'], 'status': 'match'})
+                continue
+            checks.append({'kind': 'component-instance', 'source_target': tgt['node_id'], 'instance_id': inst['id'], 'status': 'match'})
+            inst_props = inst.get('componentProperties')
+            if comp_props and isinstance(inst_props, dict):
+                pvals = tgt.get('property_values') or {}
+                for prop in comp_props:
+                    pkey = _style_prop_key(inst_props, prop['name'])
+                    if not pkey:
+                        errors.append(f"missing-component-property: {inst['id']}.{prop['name']}")
+                        continue
+                    if prop['name'] in pvals:
+                        actual_val = inst_props[pkey].get('value') if isinstance(inst_props[pkey], dict) else inst_props[pkey]
+                        if actual_val != pvals[prop['name']]:
+                            errors.append(f"mismatched-component-property-value: {inst['id']}.{prop['name']}")
+                    checks.append({'kind': 'component-property', 'instance_id': inst['id'], 'property': prop['name'], 'status': 'match'})
+
+    styles_by_id = {}
+    for style_row in (post_readback.get('styles') or []) + ((post_readback.get('expert_readback') or {}).get('styles') or []):
+        if isinstance(style_row, dict) and isinstance(style_row.get('id'), str):
+            styles_by_id[style_row['id']] = style_row
+    for style_kind, list_key, field_key in (
+        ('text-style', 'text_style_promotions', 'textStyleId'),
+        ('effect-style', 'effect_style_promotions', 'effectStyleId'),
+        ('grid-style', 'grid_style_promotions', 'gridStyleId'),
+    ):
+        for promo in ref.get(list_key) or []:
+            for nid in promo['node_ids']:
+                node = by_id.get(nid)
+                sid = node.get(field_key) if node else None
+                if not node or not isinstance(sid, str) or not sid:
+                    errors.append(f"missing-promoted-{style_kind}: {nid}")
+                    continue
+                if sid in styles_by_id and styles_by_id[sid].get('name') != promo['style_name']:
+                    errors.append(f"mismatched-promoted-{style_kind}-name: {nid}")
+                    continue
+                checks.append({'kind': style_kind, 'node_id': nid, 'style_id': sid, 'status': 'match'})
 
     for conv in ref['auto_layout_conversions']:
         frame = by_id.get(conv['frame_id'])
         if not frame or frame.get('layoutMode') != conv['direction']:
             errors.append(f"unconverted-autolayout: {conv['frame_id']}")
-        else:
+            continue
+        layout_ok = True
+        if conv.get('wrap') is True and 'layoutWrap' in frame and frame.get('layoutWrap') != 'WRAP':
+            errors.append(f"autolayout-wrap-mismatch: {conv['frame_id']}")
+            layout_ok = False
+        if 'counter_axis_spacing' in conv and 'counterAxisSpacing' in frame:
+            if not _finite(frame['counterAxisSpacing']) or abs(frame['counterAxisSpacing'] - conv['counter_axis_spacing']) > 0.01:
+                errors.append(f"autolayout-counter-spacing-mismatch: {conv['frame_id']}")
+                layout_ok = False
+        if conv['direction'] == 'GRID':
+            if 'grid_columns' in conv and 'gridColumnCount' in frame and frame.get('gridColumnCount') != conv['grid_columns']:
+                errors.append(f"autolayout-grid-columns-mismatch: {conv['frame_id']}")
+                layout_ok = False
+            if 'grid_rows' in conv and 'gridRowCount' in frame and frame.get('gridRowCount') != conv['grid_rows']:
+                errors.append(f"autolayout-grid-rows-mismatch: {conv['frame_id']}")
+                layout_ok = False
+            exp_col_gap = conv.get('column_gap', conv.get('gap'))
+            exp_row_gap = conv.get('row_gap', conv.get('gap'))
+            if exp_col_gap is not None and 'gridColumnGap' in frame and (not _finite(frame['gridColumnGap']) or abs(frame['gridColumnGap'] - exp_col_gap) > 0.01):
+                errors.append(f"autolayout-grid-column-gap-mismatch: {conv['frame_id']}")
+                layout_ok = False
+            if exp_row_gap is not None and 'gridRowGap' in frame and (not _finite(frame['gridRowGap']) or abs(frame['gridRowGap'] - exp_row_gap) > 0.01):
+                errors.append(f"autolayout-grid-row-gap-mismatch: {conv['frame_id']}")
+                layout_ok = False
+        elif 'gap' in conv and 'itemSpacing' in frame:
+            if not _finite(frame['itemSpacing']) or abs(frame['itemSpacing'] - conv['gap']) > 0.01:
+                errors.append(f"autolayout-gap-mismatch: {conv['frame_id']}")
+                layout_ok = False
+        if isinstance(conv.get('padding'), list) and len(conv['padding']) == 4:
+            for pad_val, figma_key in zip(conv['padding'], ('paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft')):
+                if figma_key in frame and (not _finite(frame[figma_key]) or abs(frame[figma_key] - pad_val) > 0.01):
+                    errors.append(f"autolayout-{figma_key}-mismatch: {conv['frame_id']}")
+                    layout_ok = False
+        for plan_key, figma_key in (('primary_axis_align', 'primaryAxisAlignItems'), ('counter_axis_align', 'counterAxisAlignItems'),
+                                    ('sizing_horizontal', 'layoutSizingHorizontal'), ('sizing_vertical', 'layoutSizingVertical')):
+            if plan_key in conv and figma_key in frame and frame.get(figma_key) != conv[plan_key]:
+                errors.append(f"autolayout-{figma_key}-mismatch: {conv['frame_id']}")
+                layout_ok = False
+        for plan_key, figma_key in (('min_width', 'minWidth'), ('max_width', 'maxWidth'), ('min_height', 'minHeight'), ('max_height', 'maxHeight')):
+            if plan_key in conv and figma_key in frame:
+                if not _finite(frame[figma_key]) or abs(frame[figma_key] - conv[plan_key]) > 0.01:
+                    errors.append(f"autolayout-{figma_key}-mismatch: {conv['frame_id']}")
+                    layout_ok = False
+        if layout_ok:
             checks.append({'kind': 'auto-layout', 'frame_id': conv['frame_id'], 'layoutMode': frame.get('layoutMode'), 'status': 'match'})
 
     return {
@@ -520,6 +884,7 @@ def main(argv=None):
     p_ver = sub.add_parser('verify')
     p_ver.add_argument('--plan', type=Path, required=True)
     p_ver.add_argument('--readback', type=Path, required=True)
+    p_ver.add_argument('--apply-result', type=Path)
 
     args = parser.parse_args(argv)
     try:
@@ -532,7 +897,8 @@ def main(argv=None):
         else:
             p_doc = graph_document.read_json(args.plan)
             rb = graph_document.read_json(args.readback)
-            res = verify(p_doc, rb)
+            apply_res = graph_document.read_json(args.apply_result) if args.apply_result is not None else None
+            res = verify(p_doc, rb, apply_result=apply_res)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if (res.get('passed', True) if args.command == 'verify' else True) else 1
     except (OSError, ValueError, TypeError, KeyError) as exc:

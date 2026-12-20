@@ -68,7 +68,7 @@
     {"rule": "timer-literal", "key": "1000", "source": "library/runtime-limits.json#/timersMs/changeRebindRetry", "paths": ["figma-bridge/workspace_changes.js"]},
     {"rule": "timer-literal", "key": "80", "source": "library/runtime-limits.json#/timersMs/changeFlushDebounce", "paths": ["figma-bridge/workspace_changes.js"]},
     {"rule": "timer-literal", "key": "20000", "source": "library/runtime-limits.json#/timersMs/chatSubmitTimeout", "paths": ["figma-bridge/workspace_chat.js"]},
-    {"rule": "timer-literal", "key": "1000", "source": "library/runtime-limits.json#/timersMs/objectUrlRevoke", "paths": ["panel-ui/src/DiagnosticExport.jsx", "panel-ui/src/GraphPanel.jsx", "panel-ui/src/ImportPanel.jsx"]},
+    {"rule": "timer-literal", "key": "1000", "source": "library/runtime-limits.json#/timersMs/objectUrlRevoke", "paths": ["panel-ui/src/browserUtils.mjs"]},
     {"rule": "timer-literal", "key": "250", "source": "library/runtime-limits.json#/timersMs/reviewDownloadRelease", "paths": ["panel-ui/src/ReviewPanel.jsx"]},
     {"rule": "timer-literal", "key": "5000", "source": "library/runtime-limits.json#/timersMs/importConnectTimeout", "paths": ["panel-ui/src/ImportPanel.jsx"]},
     {"rule": "timer-literal", "key": "5000", "source": "library/runtime-limits.json#/timersMs/relaySnapshotTimeout", "paths": ["panel-ui/src/useRelaySnapshot.js"]},

@@ -11,11 +11,11 @@ else:
 
 import os
 from pathlib import Path
-import tempfile
 
 from PIL import Image, ImageDraw
 from annotation_contract import derive_notes
 from design_foundations import derive_foundations
+import private_io
 from workflow import State
 
 REVIEW_SURFACE_VERSION = 2
@@ -33,14 +33,7 @@ def _read(record):
 
 
 def _write(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        temp = Path(stream.name)
-        try:
-            stream.write(data)
-            stream.close()
-            temp.replace(path)
-        finally:
-            temp.unlink(missing_ok=True)
+    private_io.atomic_write(path, data, mode=0o644)
 
 
 _SHRUNK = {}

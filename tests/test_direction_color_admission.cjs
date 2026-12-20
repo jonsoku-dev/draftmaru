@@ -1,11 +1,11 @@
 /* Admission tests drive the ordinary importer handler. No live Figma evidence. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 
-const runtime = fs.readFileSync(path.join(__dirname, '../figma-bridge/direction_review.js'), 'utf8');
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
+
+const runtime = combinedBridgeSource(['direction_review.js']);
 const clone = value => JSON.parse(JSON.stringify(value));
 
 function candidate() {
@@ -45,23 +45,6 @@ function host(candidates, reuse=false, packet={}, fonts=[{family:'Inter',style:'
 
 function addUnused(c,name='unused') {
   c.colors[name]='#9988aa';const role={kind:'color',token:'color/'+name,value:c.colors[name]};c.foundations.roles.push(role);c.graph.design_foundations.roles.push(clone(role));
-}
-
-function fromSavedMoss() {
-  const root=path.resolve(__dirname,'../../moss-choir');
-  const filename=path.join(root,'native-layout.json');
-  if(!fs.existsSync(filename))return null;
-  const layout=JSON.parse(fs.readFileSync(filename,'utf8'));
-  return layout.candidates.map(source=>{
-    const graph=JSON.parse(fs.readFileSync(path.resolve(root,source.graph.path),'utf8'));
-    const notes={};
-    for(const node of graph.nodes.filter(n=>n.type==='action')) {
-      const controls=node.annotation.control_ids||[node.annotation.control_id];
-      for(const id of controls)notes[node.id+'|'+id]={action:node.id,visual_variant:node.annotation.visual_variant};
-    }
-    return {...source,graph,foundations:graph.design_foundations,prototype:graph.draft_prototype,foundationBindings:[],action_notes:notes,
-      action_labels:Object.fromEntries(graph.nodes.filter(n=>n.type==='action').map(n=>[n.id,n.title]))};
-  });
 }
 
 test('ordinary current-file import rejects injected unused color before any native write or owned-page reuse',async()=>{
@@ -108,9 +91,19 @@ test('valid arbitrary state/variant names and actual named control color reach o
   assert(accent.consumers.every(use=>use.key.endsWith('.inspect-seed')));
 });
 
-test('actual saved initial Moss tint packet is rejected without writes',async t=>{
-  const candidates=fromSavedMoss();if(!candidates)return t.skip('Saved project evidence not present in isolated plugin checkout');
-  assert(candidates[0].colors.tint,'This case pins the initial color/tint source, not the remediated revision');
+function initialTintPacket() {
+  const c = candidate();
+  c.id = 'a';
+  c.colors.tint = '#d8e3da';
+  c.foundations.roles.push({kind: 'color', token: 'color/tint', value: c.colors.tint});
+  c.graph.design_foundations.roles.push({kind: 'color', token: 'color/tint', value: c.colors.tint});
+  c.foundationBindings = [{token: 'type/body', type: 'FLOAT', value: 18, bindings: [{key: 'a.desktop.CANONICAL-OTHER.title', field: 'fontSize'}]}];
+  return [c];
+}
+
+test('initial tint packet with unused color/tint is rejected without writes',async()=>{
+  const candidates=initialTintPacket();
+  assert(candidates[0].colors.tint,'This case pins an unused color/tint role');
   const h=host(candidates);await h.import();
   assert.deepEqual(h.writes,{pages:0,variables:0,styles:0});
   assert(h.messages.some(m=>m.message?.includes('unused role a/tint')));

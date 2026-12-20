@@ -140,8 +140,8 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-rea
 ### 시니어 아키텍처 · Anti-Slop 미학 · 기존 파일 리팩토링 · 실환경 검증 (v2.2)
 
 - **Anti-Slop 정량 미학 관문 (`tools/design_quality.py --aesthetic`)**: 기본·아키텍처 관문과 별도로 `weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy` 경고와 구조화된 `remediations`, 조회 전용 `aesthetic_metrics()`를 제공합니다(기본 출력 스키마 및 `--expert` 5종 아키텍처 지표 불변).
-- **시니어 Figma 시스템 2.2**: `1..4`개 변수 모드(`setExplicitVariableModeForCollection` + Starter 1-mode 폴백), 중첩 인스턴스 노출(`exposed_instances` / `isExposedInstance`), 로컬 `TextStyle`/`EffectStyle` 캐시 재사용, `live-change-sync`의 `GridStyle`·2D `GRID` 간격·비파괴 `css_diff_proposals`를 지원합니다.
-- **기존 Figma 파일 자동 리팩토링 (`tools/figma_refactor.py`)**: 기존 페이지의 discovery readback을 진단(`diagnose`)·계획(`plan`)하고 `native_edit.py prepare`('`refactor`' 변형)와 undo 롤백 가드로 반복 리터럴 변수 승격·반복 블록 컴포넌트 추출·비중첩 프레임 Auto Layout 전환을 적용한 뒤 `verify`로 대조합니다.
+- **시니어 Figma 시스템 2.2**: `1..16`개 변수 모드(`setExplicitVariableModeForCollection` + Starter 1-mode 폴백), 중첩 인스턴스 노출(`exposed_instances` / `isExposedInstance`) 및 `component_properties`(`TEXT` · `BOOLEAN` · `INSTANCE_SWAP`), 로컬 `TextStyle` · `EffectStyle` · `GridStyle` 캐시 재사용 및 승격 리포트(`text_style_promotions` · `effect_style_promotions` · `grid_style_promotions`), `live-change-sync`의 `GridStyle` · 2D `GRID` 간격 · 비파괴 `css_diff_proposals`를 지원합니다.
+- **기존 Figma 파일 자동 리팩토링 (`tools/figma_refactor.py`)**: 기존 페이지의 discovery readback을 진단(`diagnose`)·계획(`plan`)하고 `figma_workspace.py prepare --kind native-edit -- --plan PLAN_JSON`('`refactor`' 변형)와 undo 롤백 가드로 반복 리터럴 변수 승격·반복 블록 컴포넌트 추출·비중첩 프레임 Auto Layout 전환을 적용한 뒤 `verify`로 대조합니다.
 - **실환경 데스크톱 인수 (`tools/figma_live_accept.py`)**: `check-env`·`template`·`run`·`verify-evidence`로 실제 Figma Desktop 세션, `native-started` 저널 단계, 디스크 readback SHA-256을 검증하며 미연결 시 `blocked`/`unverified`만 정직하게 보고합니다.
 - **`PetRoom` 세션 요약·아키텍처 마일스톤**: Figma 패널 트로피 선반 팝업에 현재 세션의 연결·구조 스캔·오토 레이아웃·컴포넌트·반영·무오류 완료 배지를 읽기 전용으로 표시합니다.
 

@@ -2,10 +2,16 @@
 import math
 import re
 
+import color_values
+
 FIELDS = {
     ('typography', 'STRING'): {'fontFamily'},
     ('typography', 'FLOAT'): {'fontSize'},
-    ('spacing', 'FLOAT'): {'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing'},
+    ('spacing', 'FLOAT'): {
+        'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing',
+        'counterAxisSpacing', 'gridRowGap', 'gridColumnGap',
+        'minWidth', 'maxWidth', 'minHeight', 'maxHeight',
+    },
     ('radius', 'FLOAT'): {'cornerRadius'},
 }
 
@@ -26,9 +32,14 @@ def authored_fields(source, graph):
     def control(key, style):
         icon = style.get('icon')
         item_spacing = icon.get('gap', 0) if isinstance(icon, dict) else 0
-        put(key, {'cornerRadius': style['radius'], 'paddingLeft': style['paddingX'],
-                  'paddingRight': style['paddingX'], 'paddingTop': style['paddingY'],
-                  'paddingBottom': style['paddingY'], 'itemSpacing': item_spacing})
+        props = {'cornerRadius': style['radius'], 'paddingLeft': style['paddingX'],
+                 'paddingRight': style['paddingX'], 'paddingTop': style['paddingY'],
+                 'paddingBottom': style['paddingY'], 'itemSpacing': item_spacing}
+        for field in ('minHeight', 'maxWidth'):
+            val = style.get(field)
+            if color_values.is_finite_number(val) and val >= 0:
+                props[field] = val
+        put(key, props)
         put(key + '.label', {'fontFamily': fonts[style.get('font', 'body')]['family'], 'fontSize': style['fontSize']})
 
     for viewport, states in source['state_layouts'].items():
@@ -51,6 +62,27 @@ def authored_fields(source, graph):
                 if button.get('variant') not in styles:
                     raise ValueError('No authored component style for product button ' + button_id)
                 control(prefix + button_id, styles[button['variant']])
+            for container in layout.get('containers', ()):
+                if isinstance(container, dict) and container.get('kind') == 'auto-layout' and isinstance(container.get('key'), str) and container['key']:
+                    cl = container.get('layout') or {}
+                    pad = cl.get('padding') or []
+                    if len(pad) == 4:
+                        c_props = {
+                            'paddingTop': pad[0], 'paddingRight': pad[1],
+                            'paddingBottom': pad[2], 'paddingLeft': pad[3],
+                        }
+                        if cl.get('direction') == 'GRID':
+                            c_props['gridColumnGap'] = cl.get('column_gap', cl.get('gap', 0))
+                            c_props['gridRowGap'] = cl.get('row_gap', cl.get('gap', 0))
+                        else:
+                            c_props['itemSpacing'] = cl.get('gap', 0)
+                            if cl.get('wrap') is True and 'counter_gap' in cl:
+                                c_props['counterAxisSpacing'] = cl['counter_gap']
+                        for src_k, dst_k in (('min_width', 'minWidth'), ('max_width', 'maxWidth'),
+                                             ('min_height', 'minHeight'), ('max_height', 'maxHeight')):
+                            if src_k in cl and color_values.is_finite_number(cl[src_k]) and cl[src_k] >= 0:
+                                c_props[dst_k] = cl[src_k]
+                        put(prefix + container['key'], c_props)
     return fields
 
 
@@ -123,9 +155,9 @@ def _legacy_native(role, source, fields, graph):
 
 
 def _rgb(value):
-    if not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
+    if not isinstance(value, str) or color_values.HEX_COLOR_OPAQUE_RE.fullmatch(value) is None:
         raise ValueError('Authored COLOR values must be opaque six-digit hex colors: ' + str(value))
-    return {channel: int(value[index:index + 2], 16) / 255 for channel, index in zip('rgb', (1, 3, 5))}
+    return color_values.parse_hex_rgb(value)
 
 
 def _color_consumers(source, graph):
@@ -252,6 +284,42 @@ def authored_color_consumers(source, graph):
     return _color_consumers(source, graph)[0]
 
 
+def _normalize_values_by_mode(raw_vbm, token, kind, variable_type):
+    """Validate and normalize optional per-mode values or mode alias references."""
+    if not isinstance(raw_vbm, dict) or not raw_vbm:
+        raise ValueError(f'{token}: valuesByMode must be a non-empty object')
+    normalized = {}
+    for mode_name, raw_val in raw_vbm.items():
+        if not isinstance(mode_name, str) or not mode_name.strip() or mode_name != mode_name.strip():
+            raise ValueError(f'{token}: invalid mode name in valuesByMode: {mode_name!r}')
+        if isinstance(raw_val, dict) and set(raw_val) == {'alias'}:
+            alias_target = raw_val['alias']
+            if not isinstance(alias_target, str) or not alias_target.strip():
+                raise ValueError(f'{token}: invalid mode alias target in {mode_name}')
+            name_path(alias_target)
+            normalized[mode_name] = {'alias': alias_target}
+        elif variable_type == 'COLOR':
+            if isinstance(raw_val, str):
+                normalized[mode_name] = _rgb(raw_val)
+            else:
+                if (not isinstance(raw_val, dict) or not set('rgb') <= set(raw_val) or set(raw_val) - set('rgba')
+                        or any(not color_values.is_finite_number(v) or not 0 <= v <= 1 for v in raw_val.values())
+                        or raw_val.get('a', 1) != 1):
+                    raise ValueError(f'{token}: invalid COLOR mode value in {mode_name}')
+                normalized[mode_name] = dict(raw_val)
+        elif variable_type == 'STRING':
+            if not isinstance(raw_val, str) or not raw_val.strip():
+                raise ValueError(f'{token}: invalid STRING mode value in {mode_name}')
+            normalized[mode_name] = raw_val
+        elif variable_type == 'FLOAT':
+            if not color_values.is_finite_number(raw_val) or not (raw_val > 0 if kind == 'typography' else raw_val >= 0):
+                raise ValueError(f'{token}: invalid FLOAT mode value in {mode_name}: {raw_val!r}')
+            normalized[mode_name] = raw_val
+        else:
+            raise ValueError(f'{token}: unsupported variable type for valuesByMode: {variable_type}')
+    return normalized
+
+
 def foundation_bindings(source, graph):
     if not graph.get('draft_prototype') or not isinstance(graph.get('design_foundations'), dict):
         raise ValueError('Native review requires a declared prototype and design foundation roles')
@@ -309,7 +377,13 @@ def foundation_bindings(source, graph):
                         raise ValueError(f'{token}: {key}.{field} already declared for {assignments[key, field]}')
                     assignments[key, field] = token
                     checked.append({'key': key, 'field': field, **({'paintIndex': 0} if 'paintIndex' in binding else {})})
-                result.append({'token': token, 'alias': alias, 'type': 'COLOR', 'value': rgba, 'bindings': checked})
+                entry = {'token': token, 'alias': alias, 'type': 'COLOR', 'value': rgba, 'bindings': checked}
+                raw_vbm = native.get('valuesByMode', native.get('values_by_mode'))
+                if raw_vbm is None:
+                    raw_vbm = role.get('valuesByMode', role.get('values_by_mode', role.get('colors_by_mode')))
+                if raw_vbm is not None:
+                    entry['valuesByMode'] = _normalize_values_by_mode(raw_vbm, token, kind, 'COLOR')
+                result.append(entry)
         else:
             native = role.get('native')
             if native is None:
@@ -344,7 +418,13 @@ def foundation_bindings(source, graph):
                     raise ValueError(f'{token}: {key}.{field} already declared for {assignments[key, field]}')
                 assignments[key, field] = token
                 checked.append({'key': key, 'field': field})
-            result.append({'token': token, 'alias': alias, 'type': variable_type, 'value': value, 'bindings': checked})
+            entry = {'token': token, 'alias': alias, 'type': variable_type, 'value': value, 'bindings': checked}
+            raw_vbm = native.get('valuesByMode', native.get('values_by_mode'))
+            if raw_vbm is None:
+                raw_vbm = role.get('valuesByMode', role.get('values_by_mode'))
+            if raw_vbm is not None:
+                entry['valuesByMode'] = _normalize_values_by_mode(raw_vbm, token, kind, variable_type)
+            result.append(entry)
         if alias is not None:
             definition = (variable_type, tuple(_rgb(role['value'])[c] for c in 'rgb')) if kind == 'color' else (variable_type, value)
             if primitive_name in primitives and primitives[primitive_name] != definition:

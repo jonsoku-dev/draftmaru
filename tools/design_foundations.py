@@ -14,19 +14,23 @@ import math
 import re
 from pathlib import Path
 
-KINDS = {'color', 'typography', 'spacing', 'radius'}
+import color_values
+
+KINDS = {'color', 'typography', 'spacing', 'sizing', 'radius'}
 FIELDS = {'color': {'fills', 'strokes'}, 'typography': {'fontSize', 'fontFamily'},
           'spacing': {'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing',
                       'counterAxisSpacing', 'gridRowGap', 'gridColumnGap'},
+          'sizing': {'minWidth', 'maxWidth', 'minHeight', 'maxHeight'},
           'radius': {'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'}}
 
 
 
+_finite = color_values.is_finite_number
+
+
 def _opaque_rgb(value):
     """Typed COLOR native value: finite r/g/b in [0, 1], alpha absent or exactly 1."""
-    return (isinstance(value, dict) and set(value) <= set('rgba') and set('rgb') <= set(value) and
-            all(isinstance(value[c], (int, float)) and not isinstance(value[c], bool) and math.isfinite(value[c]) and 0 <= value[c] <= 1 for c in 'rgb')
-            and value.get('a', 1) == 1)
+    return color_values.is_valid_rgba(value, require_opaque=True)
 
 def derive_foundations(graph):
     """Return canonical proposals, or a small editable plan from graph components.
@@ -204,10 +208,12 @@ def validate_foundations(native, contract=None, *, stage='native'):
                 if variables.get(target, {}).get('resolvedType') != variable.get('resolvedType') or not resolve(target, seen):
                     return False
             elif variable.get('resolvedType') == 'FLOAT':
-                if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
+                if not _finite(value):
                     return False
             elif variable.get('resolvedType') == 'COLOR':
-                if not isinstance(value, dict) or any(not isinstance(value.get(c), (int, float)) or not 0 <= value[c] <= 1 for c in ('r', 'g', 'b')):
+                if (not isinstance(value, dict)
+                        or any(not _finite(value.get(c)) or not 0 <= value[c] <= 1 for c in ('r', 'g', 'b'))
+                        or ('a' in value and (not _finite(value['a']) or not 0 <= value['a'] <= 1))):
                     return False
             elif variable.get('resolvedType') == 'STRING':
                 if not isinstance(value, str) or not value.strip():
@@ -245,7 +251,10 @@ def validate_foundations(native, contract=None, *, stage='native'):
         if not variable or variable.get('resolvedType') != expected_type or not resolve(variable['id']):
             fail('missing-or-invalid-native-token', token)
         elif role.get('alias'):
-            for value in variable['valuesByMode'].values():
+            mode_values = variable.get('valuesByMode') or {}
+            if not mode_values:
+                fail('missing-semantic-alias', token)
+            for value in mode_values.values():
                 target = variables.get(_alias(value), {})
                 if target.get('name') != role['alias']:
                     fail('missing-semantic-alias', token)
@@ -257,9 +266,10 @@ def validate_foundations(native, contract=None, *, stage='native'):
                     seen.add(_alias(value)); current = variables.get(_alias(value), {})
                     value = current.get('valuesByMode', {}).get(mode['modeId'])
                 expected = role['native']['value']
-                same = (_opaque_rgb(expected) and isinstance(value, dict) and value.get('a', 1) == 1 and
-                        all(isinstance(value.get(c), (int, float)) and abs(value[c] - expected[c]) <= 1e-6 for c in 'rgb')
-                        if role['native'].get('type') == 'COLOR' else value == expected)
+                same = (_opaque_rgb(expected) and _opaque_rgb(value) and
+                        all(abs(value[c] - expected[c]) <= 1e-6 for c in 'rgb')
+                        if role['native'].get('type') == 'COLOR'
+                        else (type(value) is bool) == (type(expected) is bool) and value == expected)
                 if not same:
                     fail('native-token-value-mismatch', token)
         bindings = role.get('bindings', [])
@@ -275,7 +285,8 @@ def validate_foundations(native, contract=None, *, stage='native'):
                 continue
             node = nodes.get(binding.get('nodeId'))
             field = binding.get('field')
-            if not node or not visible(node) or field not in FIELDS.get(kind, set()) or (field not in node and not (field == 'fontFamily' and isinstance(node.get('fontName'), dict))):
+            allowed_fields = (FIELDS['spacing'] | FIELDS['sizing']) if kind == 'spacing' else FIELDS.get(kind, set())
+            if not node or not visible(node) or field not in allowed_fields or (field not in node and not (field == 'fontFamily' and isinstance(node.get('fontName'), dict))):
                 fail('missing-rendered-property', binding)
                 continue
             if field == 'fontFamily' and expected_type != 'STRING' or field == 'fontSize' and expected_type != 'FLOAT':
@@ -312,11 +323,11 @@ def validate_foundations(native, contract=None, *, stage='native'):
                     if field == 'fontFamily':
                         uses = [0] if node.get('type') == 'TEXT' and (node.get('boundVariables', {}).get(field) or node.get('fontFamilyBinding') or has_string_role) else []
                     elif field in ('gridRowGap', 'gridColumnGap'):
-                        uses = [0] if isinstance(value, (int, float)) and value > 0 and node.get('layoutMode') == 'GRID' else []
+                        uses = [0] if _finite(value) and value > 0 and node.get('layoutMode') == 'GRID' else []
                     elif field == 'counterAxisSpacing':
-                        uses = [0] if isinstance(value, (int, float)) and value > 0 and node.get('layoutWrap') == 'WRAP' else []
+                        uses = [0] if _finite(value) and value > 0 and node.get('layoutWrap') == 'WRAP' else []
                     else:
-                        uses = [0] if isinstance(value, (int, float)) and value > 0 and (kind != 'spacing' or node.get('layoutMode') in ('VERTICAL', 'HORIZONTAL', 'GRID')) else []
+                        uses = [0] if _finite(value) and value > 0 and (kind != 'spacing' or node.get('layoutMode') in ('VERTICAL', 'HORIZONTAL', 'GRID')) else []
                 for index in uses:
                     ids = bound_ids(node, field, index)
                     if not ids or any(not identifier or not resolve(identifier) or variables.get(identifier, {}).get('resolvedType') != ('COLOR' if kind == 'color' else 'STRING' if field == 'fontFamily' else 'FLOAT') for identifier in ids):
@@ -345,19 +356,19 @@ def validate_foundations(native, contract=None, *, stage='native'):
         parent, seen = nodes.get(node.get('parentId')), set()
         while parent and parent.get('id') not in seen:
             seen.add(parent.get('id'))
-            x = x + parent.get('x', 0) if isinstance(x, (int, float)) else None
-            y = y + parent.get('y', 0) if isinstance(y, (int, float)) else None
+            x = x + parent.get('x', 0) if _finite(x) and _finite(parent.get('x', 0)) else None
+            y = y + parent.get('y', 0) if _finite(y) and _finite(parent.get('y', 0)) else None
             parent = nodes.get(parent.get('parentId'))
         return {'x': x, 'y': y, 'width': node.get('width'), 'height': node.get('height')}
     def overlaps(group):
         boxes = []
         for node in group:
             box = rect(node)
-            if any(not isinstance(box.get(k), (int, float)) or not math.isfinite(box[k]) for k in ('x', 'y', 'width', 'height')) or box['width'] <= 0 or box['height'] <= 0:
+            if any(not _finite(box.get(k)) for k in ('x', 'y', 'width', 'height')) or box['width'] <= 0 or box['height'] <= 0:
                 fail('missing-visible-palette-bounds', node['id'])
                 continue
             for other, b in boxes:
-                if box['x'] < b['x'] + b['width'] and b['x'] < box['x'] + box['width'] and box['y'] < b['y'] + b['height'] and b['y'] < box['y'] + box['height']:
+                if color_values.rects_overlap(box, b):
                     fail('overlapping-palette-items', f"{other['id']} / {node['id']}")
             boxes.append((node, box))
     rendered_samples = []

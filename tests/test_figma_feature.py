@@ -158,6 +158,16 @@ class FeatureRoutesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             feature.route('  ')
 
+    def test_v22_senior_quality_scope_and_daemon_routes(self):
+        for query, expected in [
+            ('design quality', 'design-quality'),
+            ('css diff proposal', 'token-code-scope'),
+            ('figma daemon', 'figma-daemon'),
+        ]:
+            routed = feature.route(query)
+            self.assertEqual(routed['status'], 'routed')
+            self.assertEqual(routed['routes'][0]['id'], expected)
+
 
 if __name__ == '__main__':
     unittest.main()

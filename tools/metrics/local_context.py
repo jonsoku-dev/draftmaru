@@ -8,8 +8,15 @@ from __future__ import annotations
 import json
 import math
 import os
+from pathlib import Path
 import re
+import sys as _sys
 from typing import Any
+
+_TOOLS = Path(__file__).resolve().parents[1]
+if str(_TOOLS) not in _sys.path:
+    _sys.path.insert(0, str(_TOOLS))
+import secret_patterns
 
 from .secrets import scrub_secrets
 
@@ -27,9 +34,7 @@ _SCREEN_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}')
 _NODE_TYPE = re.compile(r'[A-Z_]{1,32}')
 _SCREEN_STATUS = {'current', 'changed', 'missing'}
 _GEOMETRY = ('x', 'y', 'width', 'height')
-_CREDENTIAL_ENV = re.compile(
-    r'(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIAL|WEBHOOK)(?:$|_)',
-    re.IGNORECASE)
+_CREDENTIAL_ENV = secret_patterns.CREDENTIAL_ENV_RE
 
 
 class _Projection:

@@ -11,8 +11,9 @@ const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
 const FIXTURE = path.join(__dirname, 'fixtures/web_fidelity_feedback');
+const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
 const CAPTURE = fs.readFileSync(path.join(ROOT, 'tools/web_design_capture.js'), 'utf8');
-const BRIDGE = fs.readFileSync(path.join(ROOT, 'figma-bridge/web_design.js'), 'utf8');
+const BRIDGE = combinedBridgeSource(['web_design.js']);
 const PATTERN_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGElEQVR4nGN4amkql38TQjLAWUCSAacMADZKFcmx16q/AAAAAElFTkSuQmCC';
 const EVIDENCE = process.env.FIGMA_FLOW_WEB_EVIDENCE_DIR;
 const PYTHON = process.env.PYTHON || 'python3';

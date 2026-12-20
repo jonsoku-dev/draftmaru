@@ -24,8 +24,8 @@ CONSUMER_SCHEMA = 'figma-flow-asset-consumers-v1'
 MAX_CAPTURE_URL_CHARS = 8192
 MEDIA_TYPES = {'image/png': 'image', 'image/jpeg': 'image', 'image/webp': 'image', 'image/svg+xml': 'image',
                'video/mp4': 'video', 'video/webm': 'video', 'video/quicktime': 'video'}
-HEX_SHA = re.compile(r'[a-f0-9]{64}')
-OPERATION_ID = re.compile(r'[a-f0-9]{32}')
+HEX_SHA = local_endpoint.SHA256_RE
+OPERATION_ID = local_endpoint.OP_ID_RE
 CLAIM_FIELDS = ('id', 'claim_id', 'session_id', 'file_key', 'page_id', 'revision')
 METADATA_FIELDS = ('node_type', 'main_component', 'main_component_status', 'variant_properties',
                    'component_properties', 'overrides',
@@ -234,7 +234,7 @@ def capture_sources(root_fd, index_pin, graph, graph_pin):
         index = pinned_json(root_fd, index_pin, 'Capture index')
         if (not isinstance(index, dict) or index.get('schema') != CAPTURE_INDEX_SCHEMA
                 or not isinstance(index.get('assets'), list)):
-            raise ValueError('Expected a figma-flow-pinned-media-v1 index')
+            raise ValueError(f'Expected a {CAPTURE_INDEX_SCHEMA} index')
         seen = set()
         for row in index['assets']:
             if not isinstance(row, dict) or row.get('status') not in ('available', 'unavailable'):
