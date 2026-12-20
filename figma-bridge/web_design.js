@@ -433,12 +433,17 @@ async function webApplyTextStyles(figma, rootFrame, textStyleCache, createdAsset
 function webOrganizeComponentSection(figma, page, graph, created) {
   if (graph?.component_library_section !== true || typeof figma.createSection !== 'function') return null;
   const createdComponents = [...created].filter(node => node && node.type === 'COMPONENT' && node.parent === page);
-  if (!createdComponents.length) return null;
-  const section = figma.createSection();
-  created.add(section);
-  section.name = 'Web Components';
-  section.x = 0;
-  section.y = -240;
+  if (!createdComponents.length) {
+    return (page.children || []).find(node => node && node.type === 'SECTION' && node.name === 'Web Components') || null;
+  }
+  let section = (page.children || []).find(node => node && node.type === 'SECTION' && node.name === 'Web Components') || null;
+  if (!section) {
+    section = figma.createSection();
+    created.add(section);
+    section.name = 'Web Components';
+    section.x = 0;
+    section.y = -240;
+  }
   let cx = 24;
   for (const comp of createdComponents) {
     section.appendChild(comp);
@@ -450,6 +455,98 @@ function webOrganizeComponentSection(figma, page, graph, created) {
     section.resizeWithoutConstraints(Math.max(240, cx), 200);
   }
   return section;
+}
+
+function webStableStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(webStableStringify).join(',') + ']';
+  const keys = Object.keys(value).sort();
+  return '{' + keys.map(k => JSON.stringify(k) + ':' + webStableStringify(value[k])).join(',') + '}';
+}
+
+async function webSnapshotFileResources(figma, page, design) {
+  const entries = new Map();
+  const safeCall = async (asyncFn, syncFn) => {
+    try {
+      if (typeof asyncFn === 'function') return (await asyncFn()) || [];
+      if (typeof syncFn === 'function') return syncFn() || [];
+    } catch (_) {}
+    return [];
+  };
+  if (figma.variables) {
+    const collections = await safeCall(
+      figma.variables.getLocalVariableCollectionsAsync?.bind(figma.variables),
+      figma.variables.getLocalVariableCollections?.bind(figma.variables),
+    );
+    for (const c of collections) {
+      if (!c?.id) continue;
+      entries.set(`collection:${c.id}`, webStableStringify({
+        name: c.name || '',
+        modes: (Array.isArray(c.modes) ? c.modes : []).map(m => ({ modeId: m.modeId, name: m.name })),
+      }));
+    }
+    const variables = await safeCall(
+      figma.variables.getLocalVariablesAsync?.bind(figma.variables),
+      figma.variables.getLocalVariables?.bind(figma.variables),
+    );
+    for (const v of variables) {
+      if (!v?.id) continue;
+      entries.set(`variable:${v.id}`, webStableStringify({
+        name: v.name || '',
+        collectionId: v.variableCollectionId || '',
+        resolvedType: v.resolvedType || '',
+        scopes: Array.isArray(v.scopes) ? [...v.scopes] : [],
+        valuesByMode: v.valuesByMode || {},
+        codeSyntax: v.codeSyntax || {},
+      }));
+    }
+  }
+  const styleGetters = [
+    ['GRID', figma.getLocalGridStylesAsync, figma.getLocalGridStyles],
+    ['EFFECT', figma.getLocalEffectStylesAsync, figma.getLocalEffectStyles],
+    ['TEXT', figma.getLocalTextStylesAsync, figma.getLocalTextStyles],
+    ['PAINT', figma.getLocalPaintStylesAsync, figma.getLocalPaintStyles],
+  ];
+  for (const [kind, asyncGetter, syncGetter] of styleGetters) {
+    const styles = await safeCall(asyncGetter?.bind(figma), syncGetter?.bind(figma));
+    for (const s of styles) {
+      if (!s?.id) continue;
+      entries.set(`style:${kind}:${s.id}`, webStableStringify({
+        name: s.name || '',
+        type: s.type || kind,
+        layoutGrids: s.layoutGrids ?? null,
+        effects: s.effects ?? null,
+        paints: s.paints ?? null,
+        fontName: s.fontName ?? null,
+        fontSize: s.fontSize ?? null,
+        lineHeight: s.lineHeight ?? null,
+        letterSpacing: s.letterSpacing ?? null,
+      }));
+    }
+  }
+  const owned = webOwnedFrames(page, design);
+  return { entries, targetScreens: owned.size };
+}
+
+function webDiffResourceAudit(before, after) {
+  const created = [];
+  const reused_unchanged = [];
+  const mutated_existing = [];
+  for (const [key, afterSig] of after.entries) {
+    if (!before.entries.has(key)) created.push(key);
+    else if (before.entries.get(key) === afterSig) reused_unchanged.push(key);
+    else mutated_existing.push(key);
+  }
+  created.sort();
+  reused_unchanged.sort();
+  mutated_existing.sort();
+  return {
+    created,
+    reused_unchanged,
+    mutated_existing,
+    target_screens_before: before.targetScreens,
+    target_screens_after: after.targetScreens,
+  };
 }
 
 function webColor(value) {
@@ -2676,6 +2773,7 @@ async function webApply(figma, plan) {
   let interactionReadback = null;
   let stage = "preparing the screen";
   try {
+    const resourcesBefore = await webSnapshotFileResources(figma, page, plan.web_design);
     const existingByScreen = await webCheckOwners(figma, plan);
     const newScreens = plan.web_design.screens.filter(screen => !existingByScreen.has(screen.id));
     const [fonts, images, videos] = await Promise.all([
@@ -2720,7 +2818,7 @@ async function webApply(figma, plan) {
         await webBindScreenVariables(figma, control.node, webTokenBindings, null, boundControlTextStyles);
       }
     }
-    webOrganizeComponentSection(figma, page, plan.web_design, created);
+    const sectionNode = webOrganizeComponentSection(figma, page, plan.web_design, created);
     for (const screen of plan.web_design.screens) {
       const existing = owned.get(screen.id);
       if (existing) {
@@ -2818,7 +2916,10 @@ async function webApply(figma, plan) {
       const frame = page.children.find(node => node.id === screen.frame_id);
       if (!frame || !webSceneMatches(frame)) throw Error(`Frame changed during preview export: ${screen.screen_id}`);
     }
-    return { receipt: {...receipt, ...(interactionReadback ? webInteractionReceipt(figma, plan) : {})}, readback };
+    const resourcesAfter = await webSnapshotFileResources(figma, page, plan.web_design);
+    const resource_audit = webDiffResourceAudit(resourcesBefore, resourcesAfter);
+    const section_node_id = sectionNode?.id || null;
+    return { receipt: {...receipt, resource_audit, section_node_id, ...(interactionReadback ? webInteractionReceipt(figma, plan) : {})}, readback };
   } catch (error) {
     if (webInteraction(plan.web_design)) error = Error(stage + ": " + String(error.message || error));
     error.webDesignRollbackConflicts = webRollback(created, baselines, synchronousFailure);

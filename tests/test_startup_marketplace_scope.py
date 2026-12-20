@@ -290,6 +290,126 @@ class MarketplaceFactTests(MarketplaceScopeTests):
                                '[plugins."figma-flow@config-only"]\nenabled = true\n')
         self.assertEqual(self.inventory(installed), healthy)
 
+    def test_dev_checkout_with_unrelated_broken_marketplace_reports_development_checkout(self):
+        """A Git checkout outside plugins/cache must report development-checkout, not blame Codex auth."""
+        checkout = package(self.home / 'dev-checkout', 'figma-flow-local')
+        (checkout / '.git').mkdir()
+        def runner(args, **_kwargs):
+            return subprocess.CompletedProcess(
+                args, 1, b'',
+                b'Error: failed to load configured marketplace snapshot(s):\n'
+                b'- `other-local` at /private/secret/path: marketplace root does not contain a supported manifest\n')
+        host = startup.HostAdapter(runner=runner, installed_root=checkout)
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^development-checkout$') as raised:
+            host.inventory()
+        diagnostic = raised.exception.diagnostic
+        self.assertEqual(diagnostic['stage'], 'codex-plugin-list')
+        self.assertIn('installed Codex plugin root', diagnostic['action'])
+        self.assertIn('broken marketplace', diagnostic['action'])
+        self.assertNotIn('/private/secret/path', json.dumps(diagnostic))
+        self.assertNotIn('other-local', json.dumps(diagnostic))
+
+    def test_uncached_non_git_root_with_broken_marketplace_explains_marketplace_manifest(self):
+        """An uncached non-Git root stays fail-closed but explains broken marketplace manifests without leaking stderr."""
+        uncached = package(self.home / 'uncached-copy', 'figma-flow-local')
+        def runner(args, **_kwargs):
+            return subprocess.CompletedProcess(
+                args, 1, b'',
+                b'Error: failed to load configured marketplace snapshot(s):\n'
+                b'- `other-local` at /private/secret/path: marketplace root does not contain a supported manifest\n')
+        host = startup.HostAdapter(runner=runner, installed_root=uncached)
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^offline-auth-or-host-unavailable$') as raised:
+            host.inventory()
+        diagnostic = raised.exception.diagnostic
+        self.assertEqual(diagnostic['stage'], 'codex-plugin-list')
+        self.assertEqual(diagnostic['kind'], 'command-failed')
+        self.assertIn('missing supported manifest', diagnostic['action'])
+        self.assertNotIn('/private/secret/path', json.dumps(diagnostic))
+        self.assertNotIn('other-local', json.dumps(diagnostic))
+
+    def test_cached_plugin_falls_back_to_scoped_listing_on_whole_host_timeout(self):
+        installed = self.host.add('company-local')
+        healthy = self.inventory(installed)
+        self.break_unrelated()
+        original_call = self.host.__call__
+        def timeout_whole_host(args, **kwargs):
+            if args == ['codex', 'plugin', 'list', '--json']:
+                raise subprocess.TimeoutExpired(args, kwargs.get('timeout', 15))
+            return original_call(args, **kwargs)
+        adapter = startup.HostAdapter(runner=timeout_whole_host, installed_root=installed)
+        scoped = adapter.inventory()
+        self.assertEqual(scoped, healthy)
+
+    def test_dev_checkout_with_whole_host_timeout_reports_development_checkout_and_domain(self):
+        checkout = package(self.home / 'dev-checkout', 'figma-flow-local')
+        (checkout / '.git').mkdir()
+        def runner(args, **kwargs):
+            raise subprocess.TimeoutExpired(args, kwargs.get('timeout', 15))
+        host = startup.HostAdapter(runner=runner, installed_root=checkout)
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^development-checkout$') as raised:
+            host.inventory()
+        diagnostic = raised.exception.diagnostic
+        self.assertEqual(diagnostic['domain'], 'codex-host')
+        self.assertEqual(diagnostic['retry_scope'], 'installed-plugin-root')
+        self.assertIn('installed Codex plugin root', diagnostic['action'])
+
+    def test_startup_receipt_includes_lineage_summary_and_workspace_guidance(self):
+        installed = self.host.add('company-local')
+        adapter = startup.HostAdapter(runner=self.host, installed_root=installed)
+        adapter.inventory = lambda: {
+            'installedPath': str(installed),
+            'version': '2.3.0',
+            'marketplace': 'company-local',
+            'authority': 'https://github.com/example-org/figma-flow.git',
+            'source_type': 'git',
+            'shared': False,
+            'enabled': True,
+        }
+        adapter.candidate = lambda _src, _inv: {
+            'version': '2.3.0',
+            'bytes': startup.source_bytes(installed),
+            'authority': 'https://github.com/example-org/figma-flow.git',
+            'tag': 'v2.3.0',
+            'sha': 'a' * 40,
+        }
+        result = startup.ensure(adapter, apply=False, figma_access='allowed', workspace_path=None)
+        self.assertIn('lineage_summary', result)
+        summary = result['lineage_summary']
+        self.assertIn('release_target', summary)
+        self.assertIn('installed', summary)
+        self.assertIn('server', summary)
+        self.assertIn('figma_runtime', summary)
+        self.assertEqual(summary['installed']['version'], '2.3.0')
+        self.assertIn('--workspace', result.get('guidance', ''))
+
+    def test_stale_task_pin_surfaces_dedicated_reason_and_recovery_command(self):
+        import figma_workspace
+        installed = self.host.add('company-local')
+        ws_root = self.home / 'ws'
+        id_file = self.home / 'id.json'
+        id_file.write_text('{"id":"12345"}')
+        figma_workspace.init(ws_root, id_file)
+        plan = self.home / 'edit.json'
+        plan.write_text(json.dumps({
+            'schema': 'figma-flow-native-edit-plan-v1',
+            'file_key': 'FILE123', 'page_id': '1:2',
+            'edits': [{'node_id': '3:4', 'field': 'paddingLeft', 'before': 12, 'after': 20}],
+        }))
+        figma_workspace.prepare(ws_root, 'edit-task', 'Edit', 'native-edit', ['--plan', str(plan)])
+        plan.write_text(json.dumps({
+            'schema': 'figma-flow-native-edit-plan-v1',
+            'file_key': 'FILE123', 'page_id': '1:2',
+            'edits': [{'node_id': '3:4', 'field': 'paddingLeft', 'before': 12, 'after': 24}],
+        }))
+        host = startup.HostAdapter(runner=self.host, installed_root=startup.ROOT)
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^stale-prepared-task-inputs$') as raised:
+            host.native(ws_root, apply=False)
+        diag = raised.exception.diagnostic
+        self.assertEqual(diag['task_key'], 'edit-task')
+        self.assertIn('current_revision', diag)
+        self.assertTrue(diag['changed_pins'])
+        self.assertIn('--replace-expected', diag['action'])
+
 
 if __name__ == '__main__':
     unittest.main()

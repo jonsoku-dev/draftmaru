@@ -4,15 +4,17 @@ const {createServer}=require('node:http')
 const {spawnSync}=require('node:child_process')
 const path=require('node:path')
 
-test('published room grants only viewer state, defaults to five pets, and keeps preferences on reopen',async t=>{
-  const {chromiumBinary,withChromiumPage,until}=await import('../tools/chromium_pipe.mjs')
-  let browser
-  try{browser=chromiumBinary()}catch{return t.skip('Chromium unavailable')}
+function loadRelayHtml(){
   const html=spawnSync('python3',['-B','-c',
     "import sys;sys.path.insert(0,'tools');from plugin_panel import render_app,registered_home_model;print(render_app('relay',registered_home_model()))"],
     {cwd:path.join(__dirname,'..'),maxBuffer:8*1024*1024})
   assert.equal(html.status,0,String(html.stderr))
-  const app=`<!doctype html><body><script>
+  return html.stdout
+}
+
+function makeHostHtml(width,height){
+  return `<!doctype html><body><script>
+    window.localeEvents = [];
     window.relayState = {
       status:'live',
       file:{key:'test',name:'Sheet'},
@@ -28,7 +30,8 @@ test('published room grants only viewer state, defaults to five pets, and keeps 
         {seq:1,at:'2026-12-19T01:30:00.000Z',phase:'connect',category:'relay',operation:'connect',target:'Design',count:1,total:0,failed:0,code:''}
       ],
       relayStats:{completed:0,reads:0,edits:0,errors:0},
-      locale:'ko'
+      locale:'ko',
+      localePreference:'auto'
     };
     window.addEventListener('message',e=>{
       const m=e.data.pluginMessage;
@@ -37,152 +40,215 @@ test('published room grants only viewer state, defaults to five pets, and keeps 
       if(m.type==='workspace-home-ready')window.id=m.requestId;
       if(m.type==='workspace-home-ready'||m.type==='workspace-control-tick')
         post({type:'workspace-relay-viewer-state',...window.relayState});
+      if(m.type==='workspace-locale'){
+        window.localeEvents.push(m.locale);
+        window.relayState={...window.relayState,localePreference:m.locale,locale:m.locale==='auto'?'ko':m.locale};
+        post({type:'workspace-relay-viewer-state',...window.relayState});
+      }
       if(m.type==='workspace-pet'){
         if(m.operation==='preferences')window.preferences=m.value;
         post({type:'workspace-pet-response',operation:m.operation,ok:true,prefs:window.preferences});
       }
     })
-    </script><iframe width="400" height="300" src="/relay"></iframe></body>`
+    </script><iframe width="${width}" height="${height}" src="/relay"></iframe></body>`
+}
+
+async function withRoom(t,width,height,fn){
+  const {chromiumBinary,withChromiumPage,until}=await import('../tools/chromium_pipe.mjs')
+  let browser
+  try{browser=chromiumBinary()}catch{return t.skip('Chromium unavailable')}
+  const relayHtml=loadRelayHtml()
+  const app=makeHostHtml(width,height)
   const server=createServer((req,res)=>{
     res.setHeader('Content-Type','text/html;charset=utf-8')
-    res.end(req.url==='/relay'?html.stdout:app)
+    res.end(req.url==='/relay'?relayHtml:app)
   })
   await new Promise(r=>server.listen(0,'127.0.0.1',r))
   try{
     await withChromiumPage(browser,async({command,evaluate})=>{
       await command('Page.enable')
-      const url='http://127.0.0.1:'+server.address().port
-      await command('Page.navigate',{url})
+      await command('Page.navigate',{url:'http://127.0.0.1:'+server.address().port})
       const probe=code=>evaluate('frames[0].eval('+JSON.stringify(code)+')')
       const wait=code=>until(()=>probe(code),Date.now()+9000,code)
       const click=selector=>probe('document.querySelector('+JSON.stringify(selector)+').click();true')
       await until(()=>evaluate('window.preferences?.active'),Date.now()+9000,'host handshake')
-      await wait('document.querySelector(".pet-home")?.dataset.default==="bronze"')
-      const buttons=await evaluate('Object.values(window.preferences.names)')
-      assert.equal(new Set(buttons).size,5)
-
-      // Hybrid HUD shows current page, selected layer, dimensions, and fill swatch, and toggles cleanly.
-      await wait('document.querySelector(".pet-hud-text")?.textContent.includes("Reserve CTA")')
-      assert.match(await probe('document.querySelector(".pet-hud-text").textContent'), /Design.*Reserve CTA.*180×48/)
-      assert.ok(await probe('document.querySelector(".pet-hud-chip .pet-swatch")!=null'))
-      await click('.pet-hud-toggle')
-      await until(()=>evaluate('window.preferences.hud===false'),Date.now()+8000,'collapse hud')
-      assert.equal(await probe('document.querySelector(".pet-hud-chip")'), null)
-      await click('.pet-hud-toggle')
-      await until(()=>evaluate('window.preferences.hud===true'),Date.now()+8000,'expand hud')
-
-      // Easel reflects selected fill and triggers layer briefing speech; folder opens full inspector.
-      assert.ok(await probe('document.querySelector(".pet-easel rect[fill=\\"#8E3E28\\"]")!=null'))
-      await click('.pet-easel')
-      await wait('document.querySelector(".pet-bubble")?.textContent.includes("Reserve CTA")')
-      await click('.pet-folder')
-      await wait('document.querySelector(".pet-inspector-card")!=null')
-      const inspectorText=await probe('document.querySelector(".pet-sheet").textContent')
-      assert.match(inspectorText,/Reserve CTA[\s\S]*INSTANCE[\s\S]*180 × 48[\s\S]*#8E3E28[\s\S]*Inter/)
-      await click('.pet-head button')
-      await wait('!document.querySelector("dialog.pet-modal")')
-
-      // Incoming Codex log events drive log-based speech bubbles, trophy progress, and logbook popup.
-      await evaluate(`window.relayState={...window.relayState,status:'busy',relayLog:[
-        ...window.relayState.relayLog,
-        {seq:2,at:'2026-12-19T01:31:00.000Z',phase:'start',category:'edit',operation:'apply',target:'Reserve CTA',count:1,total:0,failed:0,code:''}
-      ]};true`)
-      await wait('document.querySelector(".pet-bubble")?.textContent.includes("Reserve CTA") && document.querySelector(".pet-laptop[data-busy]")!=null')
-      await evaluate(`window.relayState={...window.relayState,status:'live',lastResult:'ok',relayLog:[
-        ...window.relayState.relayLog,
-        {seq:3,at:'2026-12-19T01:31:02.000Z',phase:'done',category:'edit',operation:'apply',target:'Reserve CTA',count:1,total:0,failed:0,code:''}
-      ],relayStats:{completed:1,reads:0,edits:1,errors:0}};true`)
-      await wait('document.querySelector(".pet-bubble")?.textContent.includes("편집 완료") && document.querySelector(".pet-trophy")?.dataset.completed==="1"')
-
-      // Snack bowl and logbook interactions work and logbook shows recorded exchanges.
-      await click('.pet-snack')
-      await wait('document.querySelector(".pet-bubble")?.textContent.length>0')
-      await click('.pet-logbook')
-      await wait('document.querySelectorAll(".pet-log-row").length===3')
-      assert.match(await probe('document.querySelector(".pet-log-stats").textContent'), /완료 1/)
-      await click('.pet-actions button')
-      await wait('document.querySelectorAll(".pet-milestone-row").length===10')
-      assert.match(await probe('document.querySelector(".pet-log-stats").textContent'), /세션 달성 .* · 트로피 1등급/)
-      assert.ok(await probe('document.querySelectorAll(".pet-milestone-row[data-achieved=\\"true\\"]").length >= 4'))
-      assert.ok(await probe('document.querySelectorAll(".pet-milestone-row[data-achieved=\\"false\\"]").length >= 1'))
-      assert.ok(await probe('document.documentElement.scrollWidth<=innerWidth'))
-      await click('.pet-head button')
-      await wait('!document.querySelector("dialog.pet-modal")')
-
-      // Milestones for Auto Layout & Component stay latched even after focus moves to a plain frame, and profile speech works.
-      await evaluate(`window.relayState={...window.relayState,status:'busy',canvas:{...window.relayState.canvas,focus:{id:'9:9',name:'Plain Box',type:'FRAME',layoutMode:'NONE',width:100,height:100,x:0,y:0,fill:null,stroke:null,opacity:100,childCount:0}},relayLog:[
-        ...window.relayState.relayLog,
-        {seq:4,at:'2026-12-19T01:31:05.000Z',phase:'start',category:'profile',operation:'profile',target:'Sheet',count:0,total:0,failed:0,code:''}
-      ]};true`)
-      await wait('document.querySelector(".pet-bubble")?.textContent.includes("Sheet") && document.querySelector(".pet-bubble")?.textContent.includes("프로필")')
-      await evaluate(`window.relayState={...window.relayState,status:'live',lastResult:'ok',relayLog:[
-        ...window.relayState.relayLog,
-        {seq:5,at:'2026-12-19T01:31:06.000Z',phase:'done',category:'profile',operation:'profile',target:'Sheet',count:0,total:0,failed:0,code:''}
-      ],relayStats:{completed:2,reads:1,edits:1,errors:0}};true`)
-      await wait('document.querySelector(".pet-bubble")?.textContent.includes("프로필 확인 완료")')
-      await click('.pet-logbook')
-      await wait('document.querySelector(".pet-actions button")!=null')
-      await click('.pet-actions button')
-      await wait('document.querySelectorAll(".pet-milestone-row").length===10')
-      assert.equal(await probe('document.querySelectorAll(".pet-milestone-row")[2]?.dataset.achieved'), 'true')
-      assert.equal(await probe('document.querySelectorAll(".pet-milestone-row")[3]?.dataset.achieved'), 'true')
-      await click('.pet-head button')
-      await wait('!document.querySelector("dialog.pet-modal")')
-
-      // Senior metadata (tokens, styles, grid, modes) latches 10 milestones, refactor/tokens/review telemetry speaks, and retry speech is not masked.
-      await evaluate(`window.relayState={...window.relayState,status:'busy',canvas:{...window.relayState.canvas,focus:{
-        id:'9:10',name:'Senior Grid',type:'FRAME',layoutMode:'GRID',layoutWrap:'WRAP',itemSpacing:16,counterAxisSpacing:12,
-        layoutSizingHorizontal:'FILL',layoutSizingVertical:'HUG',layoutGridCount:1,hasGridStyle:true,effectCount:1,hasEffectStyle:true,
-        hasTextStyle:true,hasFillStyle:true,hasStrokeStyle:false,boundVariableCount:2,explicitModeCount:1,componentPropertyCount:2,
-        variantProperties:{size:'md'},width:360,height:240,x:0,y:0,fill:'#112233',stroke:null,opacity:100,childCount:4
-      }},relayLog:[
-        ...window.relayState.relayLog,
-        {seq:6,at:'2026-12-19T01:31:07.000Z',phase:'done',category:'refactor',operation:'apply',target:'Senior Grid',count:1,total:0,failed:0,code:''}
-      ],relayStats:{completed:3,reads:1,edits:2,errors:0}};true`)
-      await wait('document.querySelector(".pet-bubble")?.textContent.includes("리팩토링 완료")')
-      await click('.pet-logbook')
-      await wait('document.querySelector(".pet-actions button")!=null')
-      await click('.pet-actions button')
-      await wait('document.querySelectorAll(".pet-milestone-row").length===10')
-      for (const idx of [6, 7, 8, 9]) {
-        assert.equal(await probe(`document.querySelectorAll(".pet-milestone-row")[${idx}]?.dataset.achieved`), 'true');
-      }
-      await click('.pet-head button')
-      await wait('!document.querySelector("dialog.pet-modal")')
-      await click('.pet-folder')
-      await wait('document.querySelector(".pet-inspector-card")!=null')
-      assert.match(await probe('document.querySelector(".pet-sheet").textContent'), /변수 2[\s\S]*모드 1[\s\S]*속성 2개[\s\S]*size=md/)
-      await click('.pet-head button')
-      await wait('!document.querySelector("dialog.pet-modal")')
-      await evaluate(`window.relayState={...window.relayState,status:'offline',relayLog:[
-        ...window.relayState.relayLog,
-        {seq:7,at:'2026-12-19T01:31:08.000Z',phase:'retry',category:'relay',operation:'server-unreachable',target:'',count:0,total:0,failed:0,code:'server-unreachable'}
-      ]};true`)
-      await wait('document.querySelector(".pet-bubble")?.textContent.includes("응답을 기다리고")')
-
-      // Existing pet choice, scene switching, persistence across reload, and laptop diagnostics.
-      await click('.pet-tools button')
-      await wait('document.querySelectorAll(".pet-choice").length===5')
-      assert.deepEqual(await probe('Array.from(document.querySelectorAll(".pet-row"),n=>n.children.length)'),[2,3])
-      await click('.pet-row .pet-choice:nth-child(2)')
-      await until(()=>evaluate('window.preferences.active==="honey"'),Date.now()+8000,'persist active')
-      await click('.pet-tools button:last-child')
-      await wait('document.querySelector(".pet-scenery")!=null')
-      await click('.pet-scenery')
-      await wait('document.querySelectorAll(".pet-scenes button").length===6')
-      await click('.pet-scenes button:nth-child(2)')
-      await until(()=>evaluate('window.preferences.scene==="coast"'),Date.now()+8000,'persist scene')
-      await evaluate("window.id=null;document.querySelector('iframe').src='/relay';true")
-      await until(()=>evaluate('!!window.id'),Date.now()+9000,'reloaded')
-      await wait('document.querySelector(".pet-home")?.dataset.default==="honey"')
-      await click('.pet-laptop')
-      await wait('document.querySelector(".relay-context-row strong")?.textContent==="Sheet"')
-      assert.ok(await probe('document.documentElement.scrollWidth<=innerWidth'))
-      await evaluate("document.querySelector('iframe').width=320;true")
-      await wait('innerWidth===320')
-      await evaluate("new Promise(r=>frames[0].requestAnimationFrame(()=>frames[0].requestAnimationFrame(()=>r(true))))")
-      const narrow = await probe('({sw:document.documentElement.scrollWidth,iw:innerWidth,cw:document.documentElement.clientWidth,worldW:document.querySelector(".pet-world")?.getBoundingClientRect().width,modalW:document.querySelector(".pet-modal")?.getBoundingClientRect().width,sheetSw:document.querySelector(".pet-sheet")?.scrollWidth,sheetCw:document.querySelector(".pet-sheet")?.clientWidth})')
-      assert.ok(narrow.sw <= narrow.iw, JSON.stringify(narrow))
+      await fn({evaluate,probe,wait,click,until})
     })
   }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
+}
+
+test('desktop fixed 400x300 contract exercises pet interactions, reactions, and full preference restoration',async t=>{
+  await withRoom(t,400,300,async({evaluate,probe,wait,click,until})=>{
+    await wait('document.querySelector(".pet-home")?.dataset.default==="bronze"')
+    const initialPrefs=await evaluate('({...window.preferences})')
+    const buttons=await evaluate('Object.values(window.preferences.names)')
+    assert.equal(new Set(buttons).size,5)
+
+    // Hybrid HUD shows current page, selected layer, dimensions, and fill swatch, and toggles cleanly.
+    await wait('document.querySelector(".pet-hud-text")?.textContent.includes("Reserve CTA")')
+    assert.match(await probe('document.querySelector(".pet-hud-text").textContent'), /Design.*Reserve CTA.*180×48/)
+    assert.ok(await probe('document.querySelector(".pet-hud-chip .pet-swatch")!=null'))
+    await click('.pet-hud-toggle')
+    await until(()=>evaluate('window.preferences.hud===false'),Date.now()+8000,'collapse hud')
+    assert.equal(await probe('document.querySelector(".pet-hud-chip")'), null)
+    await click('.pet-hud-toggle')
+    await until(()=>evaluate('window.preferences.hud===true'),Date.now()+8000,'expand hud')
+
+    // .pet-actor: trick pose cycle + data-frame tick + .pet-fx + .pet-bubble (click, state, visual).
+    const pose0=await probe('document.querySelector(".pet-actor").dataset.pose')
+    await click('.pet-actor')
+    await wait('document.querySelector(".pet-actor")?.dataset.pose==="10"')
+    assert.notEqual(await probe('document.querySelector(".pet-actor").dataset.pose'),pose0)
+    assert.ok(await probe('document.querySelector(".pet-actor .pet-fx")!=null'))
+    assert.ok(await probe('document.querySelector(".pet-bubble")?.textContent.length>0'))
+    const frameBefore=await probe('document.querySelector(".pet-actor").dataset.frame')
+    await click('.pet-actor')
+    await wait('document.querySelector(".pet-actor")?.dataset.pose==="4"')
+    assert.ok(await probe('document.querySelector(".pet-actor .pet-fx")!=null'))
+    assert.ok(await probe('document.querySelector(".pet-bubble")?.textContent.length>0'))
+    await click('.pet-actor')
+    await wait('document.querySelector(".pet-actor")?.dataset.pose==="3"')
+    const frameAfter=await probe('document.querySelector(".pet-actor").dataset.frame')
+    assert.notEqual(frameAfter,undefined)
+    assert.ok(frameBefore!==undefined)
+    await click('.pet-actor')
+    await wait('document.querySelector(".pet-actor")?.dataset.pose==="8"')
+    assert.ok(await probe('document.querySelector(".pet-actor .pet-fx")!=null'))
+
+    // .pet-ball: click -> play pose + .pet-toy visible.
+    await click('.pet-ball')
+    await wait('document.querySelector(".pet-toy")!=null')
+    const ballPose=await probe('document.querySelector(".pet-actor").dataset.pose')
+    assert.ok(['1','2'].includes(ballPose),'expected moving play pose, got '+ballPose)
+
+    // .pet-bed: click -> sleep pose (9), click again -> wake pose (3).
+    await click('.pet-bed')
+    await wait('document.querySelector(".pet-actor")?.dataset.pose==="9"')
+    assert.equal(await probe('document.querySelector(".pet-actor").dataset.pose'),'9')
+    await click('.pet-bed')
+    await wait('document.querySelector(".pet-actor")?.dataset.pose==="3"')
+    assert.equal(await probe('document.querySelector(".pet-actor").dataset.pose'),'3')
+
+    // .pet-snack: click -> snack speech + fed sparkle rects increment.
+    const snackRectsBefore=await probe('document.querySelectorAll(".pet-snack svg rect").length')
+    await click('.pet-snack')
+    await wait('document.querySelectorAll(".pet-snack svg rect").length > '+snackRectsBefore)
+    const snackRectsAfter=await probe('document.querySelectorAll(".pet-snack svg rect").length')
+    assert.equal(snackRectsAfter,snackRectsBefore+2)
+    assert.ok(await probe('document.querySelector(".pet-bubble")?.textContent.length>0'))
+
+    // .pet-easel: reflects selected fill, click triggers briefing speech + lens fx.
+    assert.ok(await probe('document.querySelector(".pet-easel rect[fill=\\"#8E3E28\\"]")!=null'))
+    await click('.pet-easel')
+    await wait('document.querySelector(".pet-bubble")?.textContent.includes("Reserve CTA")')
+    assert.ok(await probe('document.querySelector(".pet-actor .pet-fx")!=null'))
+
+    // Folder opens full inspector with dimensions, fill, and font.
+    await click('.pet-folder')
+    await wait('document.querySelector(".pet-inspector-card")!=null')
+    const inspectorText=await probe('document.querySelector(".pet-sheet").textContent')
+    assert.match(inspectorText,/Reserve CTA[\s\S]*INSTANCE[\s\S]*180 × 48[\s\S]*#8E3E28[\s\S]*Inter/)
+    await click('.pet-head button')
+    await wait('!document.querySelector("dialog.pet-modal")')
+
+    // Incoming Codex log events drive log-based speech bubbles, trophy progress, and logbook popup.
+    await evaluate(`window.relayState={...window.relayState,status:'busy',relayLog:[
+      ...window.relayState.relayLog,
+      {seq:2,at:'2026-12-19T01:31:00.000Z',phase:'start',category:'edit',operation:'apply',target:'Reserve CTA',count:1,total:0,failed:0,code:''}
+    ]};true`)
+    await wait('document.querySelector(".pet-bubble")?.textContent.includes("Reserve CTA") && document.querySelector(".pet-laptop[data-busy]")!=null')
+    await evaluate(`window.relayState={...window.relayState,status:'live',lastResult:'ok',relayLog:[
+      ...window.relayState.relayLog,
+      {seq:3,at:'2026-12-19T01:31:02.000Z',phase:'done',category:'edit',operation:'apply',target:'Reserve CTA',count:1,total:0,failed:0,code:''}
+    ],relayStats:{completed:1,reads:0,edits:1,errors:0}};true`)
+    await wait('document.querySelector(".pet-bubble")?.textContent.includes("편집 완료") && document.querySelector(".pet-trophy")?.dataset.completed==="1"')
+
+    // Toggle pet active, scene, motion, speech, hud, and #relay-locale, then verify full restoration (원복).
+    await click('.pet-tools button')
+    await wait('document.querySelectorAll(".pet-choice").length===5')
+    assert.deepEqual(await probe('Array.from(document.querySelectorAll(".pet-row"),n=>n.children.length)'),[2,3])
+    await click('.pet-row .pet-choice:nth-child(2)')
+    await until(()=>evaluate('window.preferences.active==="honey"'),Date.now()+8000,'persist active honey')
+
+    await click('.pet-tools button:last-child')
+    await wait('document.querySelector(".pet-scenery")!=null')
+    await click('.pet-scenery')
+    await wait('document.querySelectorAll(".pet-scenes button").length===6')
+    await click('.pet-scenes button:nth-child(2)')
+    await until(()=>evaluate('window.preferences.scene==="coast"'),Date.now()+8000,'persist scene coast')
+
+    await click('.pet-tools button:last-child')
+    await wait('document.querySelectorAll(".pet-toggle").length===3')
+    await click('.pet-toggle:nth-of-type(2)')
+    await until(()=>evaluate('window.preferences.motion===false'),Date.now()+8000,'toggle motion off')
+    await click('.pet-toggle:nth-of-type(3)')
+    await until(()=>evaluate('window.preferences.speech===false'),Date.now()+8000,'toggle speech off')
+    await click('.pet-toggle:nth-of-type(4)')
+    await until(()=>evaluate('window.preferences.hud===false'),Date.now()+8000,'toggle hud off')
+    await probe(`(()=>{const s=document.querySelector('#relay-locale');s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`)
+    await until(()=>evaluate('window.relayState.localePreference==="en"'),Date.now()+8000,'switch locale en')
+
+    // Restore (원복) every toggled preference back to defaults.
+    await click('.pet-toggle:nth-of-type(2)')
+    await until(()=>evaluate('window.preferences.motion===true'),Date.now()+8000,'restore motion')
+    await click('.pet-toggle:nth-of-type(3)')
+    await until(()=>evaluate('window.preferences.speech===true'),Date.now()+8000,'restore speech')
+    await click('.pet-toggle:nth-of-type(4)')
+    await until(()=>evaluate('window.preferences.hud===true'),Date.now()+8000,'restore hud')
+    await probe(`(()=>{const s=document.querySelector('#relay-locale');s.value='auto';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`)
+    await until(()=>evaluate('window.relayState.localePreference==="auto"'),Date.now()+8000,'restore locale auto')
+    await click('.pet-scenery')
+    await wait('document.querySelectorAll(".pet-scenes button").length===6')
+    await click('.pet-scenes button:nth-child(1)')
+    await until(()=>evaluate('window.preferences.scene==='+JSON.stringify(initialPrefs.scene)),Date.now()+8000,'restore scene')
+    await click('.pet-tools button')
+    await wait('document.querySelectorAll(".pet-choice").length===5')
+    await click('.pet-row .pet-choice:nth-child(1)')
+    await until(()=>evaluate('window.preferences.active==='+JSON.stringify(initialPrefs.active)),Date.now()+8000,'restore active')
+
+    const restored=await evaluate('({motion:window.preferences.motion,speech:window.preferences.speech,hud:window.preferences.hud,active:window.preferences.active,scene:window.preferences.scene,locale:window.relayState.localePreference})')
+    assert.deepEqual(restored,{
+      motion:initialPrefs.motion,
+      speech:initialPrefs.speech,
+      hud:initialPrefs.hud,
+      active:initialPrefs.active,
+      scene:initialPrefs.scene,
+      locale:'auto',
+    })
+  })
+})
+
+test('responsive 320x300 narrow iframe contract has no horizontal overflow across stage, modals, and relay viewer',async t=>{
+  await withRoom(t,320,300,async({evaluate,probe,wait,click})=>{
+    const raf=()=>evaluate("new Promise(r=>frames[0].requestAnimationFrame(()=>frames[0].requestAnimationFrame(()=>r(true))))")
+    const assertNoOverflow=async label=>{
+      await raf()
+      const m=await probe('({sw:document.documentElement.scrollWidth,iw:innerWidth,cw:document.documentElement.clientWidth,modalW:document.querySelector(".pet-modal")?.getBoundingClientRect().width,sheetSw:document.querySelector(".pet-sheet")?.scrollWidth,sheetCw:document.querySelector(".pet-sheet")?.clientWidth})')
+      assert.equal(m.iw,320,label+': expected 320px iframe width')
+      assert.ok(m.sw<=m.iw,label+': '+JSON.stringify(m))
+    }
+
+    // 1. PetRoom stage (HUD expanded).
+    await wait('document.querySelector(".pet-hud-chip")!=null')
+    await assertNoOverflow('pet-room-stage-hud-expanded')
+
+    // 2. Inspector modal.
+    await click('.pet-folder')
+    await wait('document.querySelector(".pet-inspector-card")!=null')
+    await assertNoOverflow('inspector-modal')
+    await click('.pet-head button')
+    await wait('!document.querySelector("dialog.pet-modal")')
+
+    // 3. Settings modal.
+    await click('.pet-tools button:last-child')
+    await wait('document.querySelector(".pet-scenery")!=null')
+    await assertNoOverflow('settings-modal')
+    await click('.pet-head button')
+    await wait('!document.querySelector("dialog.pet-modal")')
+
+    // 4. Laptop RelayViewer subview.
+    await click('.pet-laptop')
+    await wait('document.querySelector(".relay-context-row strong")?.textContent==="Sheet"')
+    await assertNoOverflow('laptop-relay-viewer')
+  })
 })

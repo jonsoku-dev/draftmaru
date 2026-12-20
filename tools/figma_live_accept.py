@@ -21,6 +21,8 @@ import private_io
 import schema_ids
 
 REPORT_SCHEMA = schema_ids.ID['liveAcceptanceReport']
+SUMMARY_SCHEMA = schema_ids.ID['liveAcceptanceSummary']
+ROUND_RECEIPT_SCHEMA = schema_ids.ID['liveRoundReceipt']
 _OP_ID_RE = local_endpoint.OP_ID_RE
 _PAGE_ID_RE = local_endpoint.PAGE_ID_RE
 _VALID_STATUSES = frozenset({'pending', 'blocked', 'failed', 'not-run', 'observed'})
@@ -71,27 +73,57 @@ def _validate_scope(file_key, page_id):
         raise ValueError(f'Invalid non-placeholder Figma page_id: {page_id!r}')
 
 
-def check_env(root=None):
+def check_env(root=None, *, expect_alias=None, expect_port=None, expect_generation=None,
+              expect_disconnected=False, wait_disconnected=0.0):
     """Inspect real workspace registration, control server state, and live Figma Design sessions."""
+    import time as _time
     setup = figma_control.setup_status(root)
     raw_ws = setup.get('workspace')
     ws_path = Path(raw_ws) if raw_ws else None
     live_sessions = []
+    all_sessions = []
     blockers = []
     if not setup.get('already_configured') or ws_path is None:
-        blockers.append('workspace-not-configured')
+        if ws_path is None and len(setup.get('registered_workspaces', [])) > 1:
+            blockers.append('multiple-workspaces-registered: pass --workspace PATH')
+        else:
+            blockers.append('workspace-not-configured')
+    if expect_alias is not None and setup.get('alias') != expect_alias:
+        blockers.append(f'alias-mismatch: expected {expect_alias!r}, got {setup.get("alias")!r}')
+    if expect_port is not None and setup.get('control_port') != expect_port:
+        blockers.append(f'port-mismatch: expected {expect_port}, got {setup.get("control_port")}')
+    if expect_generation is not None and setup.get('expected_generation') != expect_generation:
+        blockers.append(f'generation-mismatch: expected {expect_generation!r}, got {setup.get("expected_generation")!r}')
     if not setup.get('server_running'):
         blockers.append('control-server-stopped')
     if ws_path is not None and setup.get('already_configured') and setup.get('server_running'):
-        try:
-            reply = figma_control.relay_request(ws_path, 'sessions')
-            rows = reply.get('sessions', []) if isinstance(reply, dict) else []
-            live_sessions = [row for row in rows if isinstance(row, dict) and row.get('native_status') == 'current-self-reported']
-            if not live_sessions:
-                blockers.append('no-live-figma-session')
-        except (figma_control.ControlDiagnostic, figma_control.ReadinessError, OSError, ValueError) as exc:
-            blockers.append(f'control-sessions-error: {exc}')
-    ready = bool(ws_path is not None and setup.get('already_configured') and setup.get('server_running') and live_sessions and not blockers)
+        deadline = _time.monotonic() + max(0.0, float(wait_disconnected))
+        while True:
+            try:
+                reply = figma_control.relay_request(ws_path, 'sessions')
+                rows = reply.get('sessions', []) if isinstance(reply, dict) else []
+                all_sessions = [row for row in rows if isinstance(row, dict)]
+                live_sessions = [row for row in all_sessions if row.get('native_status') == 'current-self-reported']
+            except (figma_control.ControlDiagnostic, figma_control.ReadinessError, OSError, ValueError) as exc:
+                blockers.append(f'control-sessions-error: {exc}')
+                break
+            if not (expect_disconnected or wait_disconnected > 0) or not live_sessions or _time.monotonic() >= deadline:
+                break
+            _time.sleep(0.25)
+        if expect_disconnected:
+            if live_sessions:
+                blockers.append('session-still-connected')
+        elif not live_sessions:
+            blockers.append('no-live-figma-session')
+    active_count = sum(1 for row in all_sessions if row.get('activity_state') == 'active')
+    lingering_count = sum(1 for row in all_sessions if row.get('activity_state') == 'lingering')
+    ready = bool(
+        ws_path is not None
+        and setup.get('already_configured')
+        and setup.get('server_running')
+        and (not live_sessions if expect_disconnected else bool(live_sessions))
+        and not blockers
+    )
     return {
         'schema': REPORT_SCHEMA,
         'command': 'check-env',
@@ -100,6 +132,8 @@ def check_env(root=None):
         'workspace': str(ws_path) if ws_path is not None else None,
         'setup': setup,
         'sessions': live_sessions,
+        'active_session_count': active_count,
+        'lingering_session_count': lingering_count,
         'blockers': blockers,
     }
 
@@ -378,11 +412,19 @@ def run(root=None, *, file_key=None, page_id=None, timeout=30, out=None, with_fa
                 vars_list = rb_payload.get('variables') if isinstance(rb_payload.get('variables'), list) else None
                 styles_list = rb_payload.get('styles') if isinstance(rb_payload.get('styles'), list) else None
                 cols_list = rb_payload.get('collections') if isinstance(rb_payload.get('collections'), list) else []
+                mode_counts = [
+                    len(c['modes'])
+                    for c in cols_list
+                    if isinstance(c, dict) and isinstance(c.get('modes'), list)
+                ]
+                multi_mode_collections = sum(1 for count in mode_counts if count > 1)
                 senior_readback = {
                     'node_count': len(rb_payload['nodes']),
                     'variable_count': len(vars_list) if vars_list is not None else 0,
                     'style_count': len(styles_list) if styles_list is not None else 0,
-                    'multi_mode_collections': sum(1 for c in cols_list if isinstance(c, dict) and isinstance(c.get('modes'), list) and len(c['modes']) > 1),
+                    'collection_mode_counts': mode_counts,
+                    'multi_mode_collections': multi_mode_collections,
+                    'multi_mode_observed': multi_mode_collections > 0,
                     'exposed_instance_count': sum(1 for n in rb_payload['nodes'] if isinstance(n, dict) and n.get('isExposedInstance') is True),
                     'has_variables_list': vars_list is not None,
                     'has_styles_list': styles_list is not None,
@@ -423,6 +465,81 @@ def run(root=None, *, file_key=None, page_id=None, timeout=30, out=None, with_fa
                     if not rb_nodes or rb_vars is None or rb_styles is None or (len(rb_vars) == 0 and len(rb_styles) == 0):
                         sc2_row['status'] = 'failed'
                         sc2_row['notes'] = 'Fast-read readback missing observed Variables or Styles on disk for multi-mode-and-styles scenario.'
+                rows_by_id[SCENARIOS[2]['id']] = sc2_row
+            elif (
+                isinstance(dp_res, dict)
+                and dp_res.get('state') == 'ok'
+                and isinstance(dp_res.get('plan_id'), str)
+                and _OP_ID_RE.fullmatch(dp_res['plan_id'])
+                and isinstance(dp_res.get('claim_id'), str)
+                and _OP_ID_RE.fullmatch(dp_res['claim_id'])
+                and isinstance(dp_res.get('result_fingerprint'), str)
+                and local_endpoint.SHA256_RE.fullmatch(dp_res['result_fingerprint'])
+                and isinstance(dp_res.get('readback'), str)
+                and dp_res['readback'].strip()
+            ):
+                rb_path = Path(dp_res['readback']).resolve()
+                rb_bytes = rb_path.read_bytes() if rb_path.is_file() else None
+                dp_phases = [
+                    p for p in (dp_res.get('phases') or [])
+                    if isinstance(p, str) and p in local_endpoint.PHASES
+                ]
+                dp_phases_valid = (
+                    'claimed' in dp_phases
+                    and any(p in _COMPLETION_PHASES for p in dp_phases)
+                    and 'uncertain' not in dp_phases
+                )
+                if rb_bytes is None:
+                    sc2_row = _empty_evidence_row(
+                        SCENARIOS[2],
+                        status='failed',
+                        file_key=live_file_key,
+                        page_id=live_page_id,
+                        notes='Signed fast-read dynamic plan succeeded without a readable readback file on disk.',
+                    )
+                    sc2_row['session_id'] = dp_res.get('session_id') or first.get('session_id')
+                    sc2_row['operation_id'] = dp_res['plan_id']
+                else:
+                    rb_sha = hashlib.sha256(rb_bytes).hexdigest()
+                    mode_note = (
+                        'Multi-mode variable collections observed.'
+                        if senior_readback and senior_readback.get('multi_mode_observed')
+                        else 'Starter/single-mode observed (no >1-mode collection on this page).'
+                    )
+                    sc2_row = {
+                        'id': SCENARIOS[2]['id'],
+                        'title': SCENARIOS[2]['title'],
+                        'status': 'observed' if dp_phases_valid else 'failed',
+                        'proof_channel': 'dynamic-plan',
+                        'plan_id': dp_res['plan_id'],
+                        'claim_id': dp_res['claim_id'],
+                        'result_fingerprint': dp_res['result_fingerprint'],
+                        'session_id': dp_res.get('session_id') or first.get('session_id'),
+                        'operation_id': dp_res['plan_id'],
+                        'file_key': live_file_key,
+                        'page_id': live_page_id,
+                        'journal_phases': dp_phases,
+                        'readback_path': str(rb_path),
+                        'readback_sha256': rb_sha,
+                        'notes': (
+                            f"Observed signed fast-read dynamic plan {dp_res['plan_id']}. {mode_note}"
+                            if dp_phases_valid
+                            else 'Signed fast-read dynamic plan missing claimed or completion lifecycle phase.'
+                        ),
+                    }
+                    if senior_readback is not None:
+                        sc2_row['senior_readback'] = senior_readback
+                    if sc2_row['status'] == 'observed':
+                        try:
+                            sc2_rb_doc = graph_document.read_json(rb_path)
+                        except (OSError, ValueError):
+                            sc2_rb_doc = None
+                        rb_vars = sc2_rb_doc.get('variables') if isinstance(sc2_rb_doc, dict) and isinstance(sc2_rb_doc.get('variables'), list) else None
+                        rb_styles = sc2_rb_doc.get('styles') if isinstance(sc2_rb_doc, dict) and isinstance(sc2_rb_doc.get('styles'), list) else None
+                        rb_nodes = sc2_rb_doc.get('nodes') if isinstance(sc2_rb_doc, dict) and isinstance(sc2_rb_doc.get('nodes'), list) else None
+                        if not rb_nodes or rb_vars is None or rb_styles is None or (len(rb_vars) == 0 and len(rb_styles) == 0):
+                            sc2_row['status'] = 'failed'
+                            sc2_row['notes'] = 'Fast-read readback missing observed Variables or Styles on disk for multi-mode-and-styles scenario.'
                 rows_by_id[SCENARIOS[2]['id']] = sc2_row
             elif scenario == SCENARIOS[2]['id'] and fast_read_doc.get('status') != 'ok':
                 rows_by_id[SCENARIOS[2]['id']] = _empty_evidence_row(
@@ -471,7 +588,7 @@ def run(root=None, *, file_key=None, page_id=None, timeout=30, out=None, with_fa
     return doc
 
 
-def _verify_observed_row(idx, item, errors):
+def _verify_observed_row(idx, item, errors, *, require_multi_mode=False):
     row_id = item.get('id') or f'row-{idx}'
     if item.get('mock') is True or item.get('synthetic') is True:
         errors.append(f'{row_id}: mock/synthetic flag forbidden on observed evidence')
@@ -493,12 +610,33 @@ def _verify_observed_row(idx, item, errors):
     if not isinstance(page_id, str) or not _PAGE_ID_RE.fullmatch(page_id) or page_id == '0:0':
         errors.append(f'{row_id}: invalid or placeholder page_id')
 
+    proof_channel = item.get('proof_channel')
+    is_dynamic_plan = proof_channel == 'dynamic-plan'
+    if is_dynamic_plan:
+        if row_id != SCENARIOS[2]['id']:
+            errors.append(f'{row_id}: dynamic-plan proof_channel is only permitted for {SCENARIOS[2]["id"]}')
+        plan_id = item.get('plan_id')
+        claim_id = item.get('claim_id')
+        result_fp = item.get('result_fingerprint')
+        if not isinstance(plan_id, str) or not _OP_ID_RE.fullmatch(plan_id) or plan_id != op_id:
+            errors.append(f'{row_id}: dynamic-plan proof requires matching 32-hex plan_id')
+        if not isinstance(claim_id, str) or not _OP_ID_RE.fullmatch(claim_id):
+            errors.append(f'{row_id}: dynamic-plan proof requires 32-hex claim_id')
+        if not isinstance(result_fp, str) or not local_endpoint.SHA256_RE.fullmatch(result_fp):
+            errors.append(f'{row_id}: dynamic-plan proof requires 64-hex result_fingerprint')
+    elif proof_channel is not None:
+        errors.append(f'{row_id}: unsupported proof_channel {proof_channel!r}')
+
     phases = item.get('journal_phases')
     if not isinstance(phases, list) or not phases or any(p not in local_endpoint.PHASES for p in phases):
         errors.append(f'{row_id}: invalid journal_phases')
     else:
-        if 'native-started' not in phases:
-            errors.append(f'{row_id}: missing native-started journal phase')
+        if is_dynamic_plan:
+            if 'claimed' not in phases:
+                errors.append(f'{row_id}: missing claimed phase for dynamic-plan proof')
+        else:
+            if 'native-started' not in phases:
+                errors.append(f'{row_id}: missing native-started journal phase')
         if not any(p in _COMPLETION_PHASES for p in phases):
             errors.append(f'{row_id}: missing completion journal phase (result-received/reconciled)')
         if 'uncertain' in phases:
@@ -544,9 +682,21 @@ def _verify_observed_row(idx, item, errors):
         rb_styles = rb_doc.get('styles')
         if not isinstance(rb_nodes, list) or not rb_nodes or not isinstance(rb_vars, list) or not isinstance(rb_styles, list) or (not rb_vars and not rb_styles):
             errors.append(f'{row_id}: multi-mode-and-styles readback requires non-empty nodes with observed variables or styles')
+        rb_cols = rb_doc.get('collections') if isinstance(rb_doc.get('collections'), list) else []
+        disk_mode_counts = [
+            len(col['modes']) for col in rb_cols
+            if isinstance(col, dict) and isinstance(col.get('modes'), list)
+        ]
+        disk_multi_mode = any(cnt > 1 for cnt in disk_mode_counts)
+        sr = item.get('senior_readback')
+        if isinstance(sr, dict):
+            if sr.get('multi_mode_observed') is True and not disk_multi_mode:
+                errors.append(f'{row_id}: multi_mode_observed claimed True but disk readback collections lack multi-mode (>1 modes)')
+        if require_multi_mode and not disk_multi_mode:
+            errors.append(f'{row_id}: --require-multi-mode failed (no collection with >1 modes in disk readback)')
 
 
-def verify_evidence(report, *, require_all=False):
+def verify_evidence(report, *, require_all=False, require_multi_mode=False):
     """Strictly verify live Figma Desktop acceptance evidence against anti-mock cryptographic checks."""
     errors = []
     if not isinstance(report, dict) or report.get('schema') != REPORT_SCHEMA:
@@ -571,7 +721,7 @@ def verify_evidence(report, *, require_all=False):
             continue
         counts[status] += 1
         if status == 'observed':
-            _verify_observed_row(idx, item, errors)
+            _verify_observed_row(idx, item, errors, require_multi_mode=require_multi_mode)
         elif item.get('mock') is True or item.get('synthetic') is True:
             errors.append(f"{item.get('id', f'row-{idx}')}: mock/synthetic flag forbidden")
 
@@ -594,12 +744,138 @@ def verify_evidence(report, *, require_all=False):
     }
 
 
+def summarize_report(report_path, *, exit_code=None, out=None):
+    """Create a shareable redacted summary without raw file keys, tokens, or home paths."""
+    raw = Path(report_path).read_bytes()
+    report_sha = hashlib.sha256(raw).hexdigest()
+    doc = json.loads(raw.decode('utf-8'))
+    ver = verify_evidence(doc)
+    rows_out = []
+    for item in doc.get('evidence') or []:
+        if not isinstance(item, dict):
+            continue
+        fk = item.get('file_key')
+        rows_out.append({
+            'id': item.get('id'),
+            'status': item.get('status'),
+            'proof_channel': item.get('proof_channel'),
+            'file_key_sha256': hashlib.sha256(fk.encode('utf-8')).hexdigest() if isinstance(fk, str) and fk else None,
+            'page_id': item.get('page_id'),
+            'journal_phases': item.get('journal_phases') or [],
+            'readback_sha256': item.get('readback_sha256'),
+            'senior_readback': item.get('senior_readback'),
+        })
+    summary = {
+        'schema': SUMMARY_SCHEMA,
+        'generated_at': _utc_now(),
+        'report_schema': doc.get('schema'),
+        'report_sha256': report_sha,
+        'overall_status': doc.get('overall_status'),
+        'exit_code': exit_code if exit_code is not None else (0 if ver['passed'] else 1),
+        'verification': ver,
+        'evidence': rows_out,
+    }
+    import publish_guard
+    findings = publish_guard.scan(
+        [('summary.json', json.dumps(summary, ensure_ascii=False).encode('utf-8'))],
+        publish_guard.private_terms(),
+        publish_guard.load_allow(),
+        True,
+    )
+    if findings:
+        raise ValueError('Shareable summary failed publish_guard redaction check: ' + '; '.join(findings))
+    if out is not None:
+        private_io.atomic_write_json(Path(out), summary)
+    return summary
+
+
+def seal_round(*, workspace_path, round_id, report_path, out, request_file=None,
+               candidate_checkout=None, public_summary_out=None,
+               ui_control_released=None, schedule_state='none',
+               failed_commands=None, recovered_reruns=None):
+    """Seal a single QA round linking request hash, code provenance, runtime state, and report SHA-256."""
+    import subprocess as _sp
+    report_p = Path(report_path)
+    raw_report = report_p.read_bytes()
+    report_sha = hashlib.sha256(raw_report).hexdigest()
+    report_doc = json.loads(raw_report.decode('utf-8'))
+    ver = verify_evidence(report_doc)
+    request_sha = None
+    if request_file is not None:
+        request_sha = hashlib.sha256(Path(request_file).read_bytes()).hexdigest()
+    commit_sha = None
+    if candidate_checkout is not None:
+        res = _sp.run(['git', 'rev-parse', 'HEAD'], cwd=str(candidate_checkout), capture_output=True, text=True, check=False)
+        if res.returncode == 0 and res.stdout.strip():
+            commit_sha = res.stdout.strip()
+    setup = figma_control.setup_status(workspace_path)
+    active_ops = []
+    if setup.get('workspace_initialized') and setup.get('workspace'):
+        try:
+            st = figma_control.status(Path(setup['workspace']))
+            active_ops = st.get('active_operations') or []
+        except (OSError, ValueError):
+            active_ops = []
+    installed_version = None
+    try:
+        installed_version = json.loads((TOOLS.parent / 'plugin.json').read_text(encoding='utf-8')).get('version')
+    except (OSError, ValueError):
+        pass
+    sessions = setup.get('connected_sessions') or []
+    receipt = {
+        'schema': ROUND_RECEIPT_SCHEMA,
+        'round': {
+            'id': round_id,
+            'request_sha256': request_sha,
+            'completed_at': _utc_now(),
+            'failed_commands': list(failed_commands or []),
+            'recovered_reruns': list(recovered_reruns or []),
+        },
+        'code_provenance': {
+            'installed_version': installed_version,
+            'candidate_commit': commit_sha,
+            'alias': setup.get('alias'),
+            'manifest_name': setup.get('manifest_name'),
+        },
+        'runtime_state': {
+            'server_running': bool(setup.get('server_running')),
+            'control_port': setup.get('control_port'),
+            'port_listener': setup.get('port_listener'),
+            'expected_generation': setup.get('expected_generation'),
+            'active_session_count': sum(1 for s in sessions if s.get('activity_state') == 'active'),
+            'lingering_session_count': sum(1 for s in sessions if s.get('activity_state') == 'lingering'),
+            'loaded_generations': sorted({s.get('native_generation') for s in sessions if s.get('native_generation')}),
+        },
+        'report': {
+            'schema': report_doc.get('schema'),
+            'overall_status': report_doc.get('overall_status'),
+            'verified': bool(ver.get('passed')),
+            'sha256': report_sha,
+        },
+        'completion_gates': {
+            'report_verified': bool(ver.get('passed')),
+            'active_operations_drained': len(active_ops) == 0,
+            'ui_control_released': ui_control_released,
+            'schedule_state': schedule_state,
+        },
+    }
+    private_io.atomic_write_json(Path(out), receipt)
+    if public_summary_out is not None:
+        summarize_report(report_p, out=public_summary_out)
+    return receipt
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
 
     p_env = sub.add_parser('check-env')
     p_env.add_argument('--workspace')
+    p_env.add_argument('--expect-alias')
+    p_env.add_argument('--expect-port', type=int)
+    p_env.add_argument('--expect-generation')
+    p_env.add_argument('--expect-disconnected', action='store_true')
+    p_env.add_argument('--wait-disconnected', type=float, default=0.0)
 
     p_tpl = sub.add_parser('template')
     p_tpl.add_argument('--out', type=Path, required=True)
@@ -621,12 +897,38 @@ def main(argv=None):
     p_ver = sub.add_parser('verify-evidence')
     p_ver.add_argument('--report', type=Path, required=True)
     p_ver.add_argument('--require-all', action='store_true')
+    p_ver.add_argument('--require-multi-mode', action='store_true')
+
+    p_sum = sub.add_parser('summarize')
+    p_sum.add_argument('--report', type=Path, required=True)
+    p_sum.add_argument('--out', type=Path)
+    p_sum.add_argument('--exit-code', type=int)
+
+    p_seal = sub.add_parser('seal-round')
+    p_seal.add_argument('--workspace', required=True)
+    p_seal.add_argument('--round-id', required=True)
+    p_seal.add_argument('--report', type=Path, required=True)
+    p_seal.add_argument('--out', type=Path, required=True)
+    p_seal.add_argument('--request-file', type=Path)
+    p_seal.add_argument('--candidate-checkout', type=Path)
+    p_seal.add_argument('--public-summary-out', type=Path)
+    p_seal.add_argument('--ui-control-released', choices=('true', 'false', 'unknown'), default='unknown')
+    p_seal.add_argument('--schedule-state', choices=('none', 'active', 'paused'), default='none')
+    p_seal.add_argument('--failed-command', action='append', default=[])
+    p_seal.add_argument('--recovered-rerun', action='append', default=[])
 
     args = parser.parse_args(argv)
     try:
         if args.command == 'check-env':
-            res = check_env(args.workspace)
-            code = 0
+            res = check_env(
+                args.workspace,
+                expect_alias=args.expect_alias,
+                expect_port=args.expect_port,
+                expect_generation=args.expect_generation,
+                expect_disconnected=args.expect_disconnected,
+                wait_disconnected=args.wait_disconnected,
+            )
+            code = 0 if (not args.expect_disconnected or res['ready']) else 1
         elif args.command == 'template':
             res = template(
                 args.out,
@@ -648,9 +950,28 @@ def main(argv=None):
                 plan=args.plan,
             )
             code = 0 if res.get('overall_status') in ('observed', 'partial-observed') else 1
+        elif args.command == 'summarize':
+            res = summarize_report(args.report, exit_code=args.exit_code, out=args.out)
+            code = 0
+        elif args.command == 'seal-round':
+            ui_rel = {'true': True, 'false': False, 'unknown': None}[args.ui_control_released]
+            res = seal_round(
+                workspace_path=args.workspace,
+                round_id=args.round_id,
+                report_path=args.report,
+                out=args.out,
+                request_file=args.request_file,
+                candidate_checkout=args.candidate_checkout,
+                public_summary_out=args.public_summary_out,
+                ui_control_released=ui_rel,
+                schedule_state=args.schedule_state,
+                failed_commands=args.failed_command,
+                recovered_reruns=args.recovered_rerun,
+            )
+            code = 0
         else:
             report = graph_document.read_json(args.report)
-            res = verify_evidence(report, require_all=args.require_all)
+            res = verify_evidence(report, require_all=args.require_all, require_multi_mode=args.require_multi_mode)
             code = 0 if res['passed'] else 1
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return code

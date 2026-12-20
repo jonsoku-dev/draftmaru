@@ -167,6 +167,7 @@ export function useRelaySnapshot(send) {
         port: typeof rawDiag.port === 'number' && Number.isInteger(rawDiag.port) ? String(rawDiag.port) : nonempty(rawDiag.port),
         pluginId: nonempty(rawDiag.pluginId),
         generation: nonempty(rawDiag.generation),
+        alias: nonempty(rawDiag.alias),
         runtimeStatus: nonempty(rawDiag.runtimeStatus),
       } : null;
       const rawDetail = msg.resultDetail && typeof msg.resultDetail === 'object' ? msg.resultDetail : null;

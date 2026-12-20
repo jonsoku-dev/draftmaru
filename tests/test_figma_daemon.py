@@ -400,6 +400,18 @@ class FigmaDaemonTests(unittest.TestCase):
         self.assertLess(len(os.fspath(resolved).encode('utf-8')), 100)
         self.assertEqual(resolved, ff_rpc.resolve_socket_path(deep_ws))
 
+        # Even when TMPDIR itself is long enough to exceed AF_UNIX limits, POSIX falls back to /tmp.
+        if os.name == 'posix' and Path('/tmp').is_dir():
+            long_tmp = self.base / ('t' * 85)
+            long_tmp.mkdir(exist_ok=True)
+            old_tempdir = tempfile.tempdir
+            try:
+                tempfile.tempdir = str(long_tmp)
+                resolved_long_tmp = ff_rpc.resolve_socket_path(deep_ws)
+                self.assertLess(len(os.fspath(resolved_long_tmp).encode('utf-8')), 100)
+            finally:
+                tempfile.tempdir = old_tempdir
+
         before_png = self.base / 'before.png'
         hidden_png = self.base / 'hidden.png'
         restored_png = self.base / 'restored.png'

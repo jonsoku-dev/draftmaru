@@ -1,97 +1,558 @@
 {
   "version": 1,
   "nodes": [
-    {"id":"REQ-LIVE-01","type":"requirement","title":"Record scoped current-page change metadata","status":"observed","source":"spec.md"},
-    {"id":"REQ-LIVE-02","type":"requirement","title":"Read changed nodes and preview the current paired state","status":"observed","source":"spec.md"},
-    {"id":"REQ-LIVE-03","type":"requirement","title":"Apply only witnessed clean graph updates","status":"observed","source":"spec.md"},
-    {"id":"REQ-LIVE-04","type":"requirement","title":"Queue optional metadata-only current-chat notices","status":"observed","source":"spec.md"},
-    {"id":"REQ-LIVE-05","type":"requirement","title":"Read cached node observations and manage one private watcher","status":"observed","source":"spec.md"},
-    {"id":"CODE-LIVE-FEED","type":"code","title":"Capture bounded active-page change metadata","status":"unverified","source":"../../figma-bridge/workspace_changes.js"},
-    {"id":"CODE-LIVE-JOURNAL","type":"code","title":"Persist scoped change streams and gaps","status":"unverified","source":"../../tools/change_journal.py"},
-    {"id":"CODE-LIVE-CONTROL","type":"code","title":"Expose authenticated current-page change queries","status":"unverified","source":"../../tools/figma_control.py"},
-    {"id":"CODE-LIVE-RELAY","type":"code","title":"Hold idle plugin polls and wake them for native edits","status":"unverified","source":"../../figma-bridge/workspace_control.js"},
-    {"id":"CODE-LIVE-FOLLOW","type":"code","title":"Inspect, preview, notify, and manage the watcher","status":"unverified","source":"../../tools/figma_follow.py"},
-    {"id":"CODE-LIVE-SYNC","type":"code","title":"Map native readback into graph and web values","status":"unverified","source":"../../tools/graph_sync.py"},
-    {"id":"AC-LIVE-01","type":"acceptance","title":"Require current scoped listener and preserve feed gaps","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-02","type":"acceptance","title":"Enforce signed task, node, and field limits","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-03","type":"acceptance","title":"Separate event metadata from current readback evidence","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-04","type":"acceptance","title":"Guard local graph and web apply against stale or unmapped changes","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-05","type":"acceptance","title":"Distinguish queued notices from consumed messages","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-06","type":"acceptance","title":"Keep notifications scoped and metadata-only","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-07","type":"acceptance","title":"Report watcher stop only after its lock is released","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-08","type":"acceptance","title":"Bound latest values and invalidate them on feed gaps","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-09","type":"acceptance","title":"Claim reads queued during a bounded idle poll without delaying edits","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-10","type":"acceptance","title":"Preserve a newer web file during recovery and retain bytes from a racing save","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-11","type":"acceptance","title":"Record reconnect gaps and require the authenticated read cursor before automatic publication","status":"unverified","source":"spec.md"},
-    {"id":"AC-LIVE-12","type":"acceptance","title":"Restore only the original accepted import report after verifying recovered graph and web files","status":"unverified","source":"spec.md"},
-    {"id":"TEST-LIVE-FEED","type":"test","title":"Change feed metadata and scope behavior","status":"unverified","source":"../../tests/test_workspace_changes.cjs"},
-    {"id":"TEST-LIVE-CONTROL","type":"test","title":"Authenticated control and change journal behavior","status":"unverified","source":"../../tests/test_figma_control.py"},
-    {"id":"TEST-LIVE-RELAY","type":"test","title":"Plugin poll hold opt-in, wake and capability reset","status":"unverified","source":"../../tests/test_workspace_control.cjs"},
-    {"id":"TEST-LIVE-PROJECTION","type":"test","title":"Current-state preview, guarded apply, queue, and recovery","status":"unverified","source":"../../tests/test_figma_live_projection.py"},
-    {"id":"TEST-LIVE-GRAPH","type":"test","title":"Graph import mapping and conflict behavior","status":"unverified","source":"../../tests/test_graph_sync.py"},
-    {"id":"TEST-LIVE-RECOVERY","type":"test","title":"Interrupted recovery rejects a changed or newly created projection","status":"unverified","source":"../../tests/test_graph_recovery.py"},
-    {"id":"TEST-LIVE-RECOVERY-RACE","type":"test","title":"Late editor save is recoverable after the final target stat","status":"unverified","source":"../../tests/test_graph_recovery_race.py"},
-    {"id":"TEST-LIVE-RECOVERY-INPUT","type":"test","title":"Reject deleted projections and graph drift before preparing or committing recovery","status":"unverified","source":"../../tests/test_graph_recovery_missing.py"},
-    {"id":"TEST-LIVE-RECONNECT-JOURNAL","type":"test","title":"Expose expiry and reconnect gaps even when no event rows remain","status":"unverified","source":"../../tests/test_journal_properties.py"},
-    {"id":"TEST-LIVE-FOLLOW-DETAILS","type":"test","title":"Invalidate earlier observations while retaining new event metadata and checking native session","status":"unverified","source":"../../tests/test_follow_details.py"},
-    {"id":"TEST-LIVE-REPAIR-RECEIPT","type":"test","title":"Use the restored report for repair export and reject changed report or readback","status":"unverified","source":"../../tests/test_graph_recovery_receipt.py"},
-    {"id":"TEST-LIVE-RECOVERY-MODEL","type":"test","title":"Check recovery, continuity, and report acceptance with negative controls","status":"unverified","source":"formal/verify.py"},
-    {"id":"TEST-LIVE-RESUME-PUBLICATION","type":"test","title":"Resume an interrupted publication and preserve the original read and report","status":"unverified","source":"../../tests/test_live_recovery_roundtrip.py"}
+    {
+      "id": "REQ-LIVE-01",
+      "type": "requirement",
+      "title": "Record scoped current-page change metadata",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-LIVE-02",
+      "type": "requirement",
+      "title": "Read changed nodes and preview the current paired state",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-LIVE-03",
+      "type": "requirement",
+      "title": "Apply only witnessed clean graph updates",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-LIVE-04",
+      "type": "requirement",
+      "title": "Queue optional metadata-only current-chat notices",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-LIVE-05",
+      "type": "requirement",
+      "title": "Read cached node observations and manage one private watcher",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-LIVE-FEED",
+      "type": "code",
+      "title": "Capture bounded active-page change metadata",
+      "status": "unverified",
+      "source": "../../figma-bridge/workspace_changes.js"
+    },
+    {
+      "id": "CODE-LIVE-JOURNAL",
+      "type": "code",
+      "title": "Persist scoped change streams and gaps",
+      "status": "unverified",
+      "source": "../../tools/change_journal.py"
+    },
+    {
+      "id": "CODE-LIVE-CONTROL",
+      "type": "code",
+      "title": "Expose authenticated current-page change queries",
+      "status": "unverified",
+      "source": "../../tools/figma_control.py"
+    },
+    {
+      "id": "CODE-LIVE-RELAY",
+      "type": "code",
+      "title": "Hold idle plugin polls and wake them for native edits",
+      "status": "unverified",
+      "source": "../../figma-bridge/workspace_control.js"
+    },
+    {
+      "id": "CODE-LIVE-FOLLOW",
+      "type": "code",
+      "title": "Inspect, preview, notify, and manage the watcher",
+      "status": "unverified",
+      "source": "../../tools/figma_follow.py"
+    },
+    {
+      "id": "CODE-LIVE-SYNC",
+      "type": "code",
+      "title": "Map native readback into graph and web values",
+      "status": "unverified",
+      "source": "../../tools/graph_sync.py"
+    },
+    {
+      "id": "AC-LIVE-01",
+      "type": "acceptance",
+      "title": "Require current scoped listener and preserve feed gaps",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-02",
+      "type": "acceptance",
+      "title": "Enforce signed task, node, and field limits",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-03",
+      "type": "acceptance",
+      "title": "Separate event metadata from current readback evidence",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-04",
+      "type": "acceptance",
+      "title": "Guard local graph and web apply against stale or unmapped changes",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-05",
+      "type": "acceptance",
+      "title": "Distinguish queued notices from consumed messages",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-06",
+      "type": "acceptance",
+      "title": "Keep notifications scoped and metadata-only",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-07",
+      "type": "acceptance",
+      "title": "Report watcher stop only after its lock is released",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-08",
+      "type": "acceptance",
+      "title": "Bound latest values and invalidate them on feed gaps",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-09",
+      "type": "acceptance",
+      "title": "Claim reads queued during a bounded idle poll without delaying edits",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-10",
+      "type": "acceptance",
+      "title": "Preserve a newer web file during recovery and retain bytes from a racing save",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-11",
+      "type": "acceptance",
+      "title": "Record reconnect gaps and require the authenticated read cursor before automatic publication",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-12",
+      "type": "acceptance",
+      "title": "Restore only the original accepted import report after verifying recovered graph and web files",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-LIVE-FEED",
+      "type": "test",
+      "title": "Change feed metadata and scope behavior",
+      "status": "unverified",
+      "source": "../../tests/test_workspace_changes.cjs"
+    },
+    {
+      "id": "TEST-LIVE-CONTROL",
+      "type": "test",
+      "title": "Authenticated control and change journal behavior",
+      "status": "unverified",
+      "source": "../../tests/test_figma_control.py"
+    },
+    {
+      "id": "TEST-LIVE-RELAY",
+      "type": "test",
+      "title": "Plugin poll hold opt-in, wake and capability reset",
+      "status": "unverified",
+      "source": "../../tests/test_workspace_control.cjs"
+    },
+    {
+      "id": "TEST-LIVE-PROJECTION",
+      "type": "test",
+      "title": "Current-state preview, guarded apply, queue, and recovery",
+      "status": "unverified",
+      "source": "../../tests/test_figma_live_projection.py"
+    },
+    {
+      "id": "TEST-LIVE-GRAPH",
+      "type": "test",
+      "title": "Graph import mapping and conflict behavior",
+      "status": "unverified",
+      "source": "../../tests/test_graph_sync.py"
+    },
+    {
+      "id": "TEST-LIVE-RECOVERY",
+      "type": "test",
+      "title": "Interrupted recovery rejects a changed or newly created projection",
+      "status": "unverified",
+      "source": "../../tests/test_graph_recovery.py"
+    },
+    {
+      "id": "TEST-LIVE-RECOVERY-RACE",
+      "type": "test",
+      "title": "Late editor save is recoverable after the final target stat",
+      "status": "unverified",
+      "source": "../../tests/test_graph_recovery_race.py"
+    },
+    {
+      "id": "TEST-LIVE-RECOVERY-INPUT",
+      "type": "test",
+      "title": "Reject deleted projections and graph drift before preparing or committing recovery",
+      "status": "unverified",
+      "source": "../../tests/test_graph_recovery_missing.py"
+    },
+    {
+      "id": "TEST-LIVE-RECONNECT-JOURNAL",
+      "type": "test",
+      "title": "Expose expiry and reconnect gaps even when no event rows remain",
+      "status": "unverified",
+      "source": "../../tests/test_journal_properties.py"
+    },
+    {
+      "id": "TEST-LIVE-FOLLOW-DETAILS",
+      "type": "test",
+      "title": "Invalidate earlier observations while retaining new event metadata and checking native session",
+      "status": "unverified",
+      "source": "../../tests/test_follow_details.py"
+    },
+    {
+      "id": "TEST-LIVE-REPAIR-RECEIPT",
+      "type": "test",
+      "title": "Use the restored report for repair export and reject changed report or readback",
+      "status": "unverified",
+      "source": "../../tests/test_graph_recovery_receipt.py"
+    },
+    {
+      "id": "TEST-LIVE-RECOVERY-MODEL",
+      "type": "test",
+      "title": "Check recovery, continuity, and report acceptance with negative controls",
+      "status": "unverified",
+      "source": "formal/verify.py"
+    },
+    {
+      "id": "TEST-LIVE-RESUME-PUBLICATION",
+      "type": "test",
+      "title": "Resume an interrupted publication and preserve the original read and report",
+      "status": "unverified",
+      "source": "../../tests/test_live_recovery_roundtrip.py"
+    },
+    {
+      "id": "REQ-LIVE-QA-PREFLIGHT",
+      "type": "requirement",
+      "status": "observed",
+      "title": "실시간 감시 preflight/doctor 및 상세 객체 경로·관측 필드 보고",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-LIVE-QA-PREFLIGHT",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "figma_follow 상세 보고 및 단계 구분 단위 회귀 통과",
+      "source": "spec.md"
+    }
   ],
   "edges": [
-    {"from":"REQ-LIVE-01","type":"implemented by","to":"CODE-LIVE-FEED"},
-    {"from":"REQ-LIVE-01","type":"implemented by","to":"CODE-LIVE-JOURNAL"},
-    {"from":"REQ-LIVE-01","type":"implemented by","to":"CODE-LIVE-CONTROL"},
-    {"from":"REQ-LIVE-02","type":"implemented by","to":"CODE-LIVE-FOLLOW"},
-    {"from":"REQ-LIVE-02","type":"implemented by","to":"CODE-LIVE-CONTROL"},
-    {"from":"REQ-LIVE-01","type":"implemented by","to":"CODE-LIVE-RELAY"},
-    {"from":"REQ-LIVE-02","type":"implemented by","to":"CODE-LIVE-RELAY"},
-    {"from":"REQ-LIVE-02","type":"implemented by","to":"CODE-LIVE-SYNC"},
-    {"from":"REQ-LIVE-03","type":"implemented by","to":"CODE-LIVE-FOLLOW"},
-    {"from":"REQ-LIVE-03","type":"implemented by","to":"CODE-LIVE-SYNC"},
-    {"from":"REQ-LIVE-04","type":"implemented by","to":"CODE-LIVE-FOLLOW"},
-    {"from":"REQ-LIVE-05","type":"implemented by","to":"CODE-LIVE-FOLLOW"},
-    {"from":"REQ-LIVE-01","type":"accepted by","to":"AC-LIVE-01"},
-    {"from":"REQ-LIVE-02","type":"accepted by","to":"AC-LIVE-02"},
-    {"from":"REQ-LIVE-02","type":"accepted by","to":"AC-LIVE-03"},
-    {"from":"REQ-LIVE-03","type":"accepted by","to":"AC-LIVE-04"},
-    {"from":"REQ-LIVE-04","type":"accepted by","to":"AC-LIVE-05"},
-    {"from":"REQ-LIVE-04","type":"accepted by","to":"AC-LIVE-06"},
-    {"from":"REQ-LIVE-05","type":"accepted by","to":"AC-LIVE-07"},
-    {"from":"REQ-LIVE-05","type":"accepted by","to":"AC-LIVE-08"},
-    {"from":"REQ-LIVE-02","type":"accepted by","to":"AC-LIVE-09"},
-    {"from":"REQ-LIVE-03","type":"accepted by","to":"AC-LIVE-10"},
-    {"from":"REQ-LIVE-03","type":"accepted by","to":"AC-LIVE-11"},
-    {"from":"REQ-LIVE-01","type":"accepted by","to":"AC-LIVE-11"},
-    {"from":"REQ-LIVE-03","type":"accepted by","to":"AC-LIVE-12"},
-    {"from":"CODE-LIVE-FEED","type":"verified by","to":"TEST-LIVE-FEED"},
-    {"from":"AC-LIVE-01","type":"checked by","to":"TEST-LIVE-FEED"},
-    {"from":"CODE-LIVE-JOURNAL","type":"verified by","to":"TEST-LIVE-CONTROL"},
-    {"from":"CODE-LIVE-CONTROL","type":"verified by","to":"TEST-LIVE-CONTROL"},
-    {"from":"CODE-LIVE-RELAY","type":"verified by","to":"TEST-LIVE-RELAY"},
-    {"from":"AC-LIVE-02","type":"checked by","to":"TEST-LIVE-PROJECTION"},
-    {"from":"AC-LIVE-03","type":"checked by","to":"TEST-LIVE-PROJECTION"},
-    {"from":"AC-LIVE-04","type":"checked by","to":"TEST-LIVE-PROJECTION"},
-    {"from":"AC-LIVE-05","type":"checked by","to":"TEST-LIVE-PROJECTION"},
-    {"from":"AC-LIVE-06","type":"checked by","to":"TEST-LIVE-PROJECTION"},
-    {"from":"AC-LIVE-07","type":"checked by","to":"TEST-LIVE-PROJECTION"},
-    {"from":"AC-LIVE-08","type":"checked by","to":"TEST-LIVE-PROJECTION"},
-    {"from":"AC-LIVE-08","type":"checked by","to":"TEST-LIVE-FOLLOW-DETAILS"},
-    {"from":"AC-LIVE-09","type":"checked by","to":"TEST-LIVE-CONTROL"},
-    {"from":"AC-LIVE-09","type":"checked by","to":"TEST-LIVE-RELAY"},
-    {"from":"CODE-LIVE-SYNC","type":"verified by","to":"TEST-LIVE-GRAPH"},
-    {"from":"AC-LIVE-04","type":"checked by","to":"TEST-LIVE-GRAPH"},
-    {"from":"AC-LIVE-10","type":"checked by","to":"TEST-LIVE-RECOVERY"},
-    {"from":"AC-LIVE-10","type":"checked by","to":"TEST-LIVE-RECOVERY-RACE"},
-    {"from":"AC-LIVE-10","type":"checked by","to":"TEST-LIVE-RECOVERY-INPUT"},
-    {"from":"AC-LIVE-10","type":"checked by","to":"TEST-LIVE-RECOVERY-MODEL"},
-    {"from":"AC-LIVE-11","type":"checked by","to":"TEST-LIVE-RECONNECT-JOURNAL"},
-    {"from":"AC-LIVE-11","type":"checked by","to":"TEST-LIVE-CONTROL"},
-    {"from":"AC-LIVE-11","type":"checked by","to":"TEST-LIVE-FEED"},
-    {"from":"AC-LIVE-11","type":"checked by","to":"TEST-LIVE-PROJECTION"},
-    {"from":"AC-LIVE-11","type":"checked by","to":"TEST-LIVE-RECOVERY-MODEL"},
-    {"from":"AC-LIVE-12","type":"checked by","to":"TEST-LIVE-REPAIR-RECEIPT"},
-    {"from":"AC-LIVE-12","type":"checked by","to":"TEST-LIVE-RESUME-PUBLICATION"},
-    {"from":"AC-LIVE-12","type":"checked by","to":"TEST-LIVE-RECOVERY-MODEL"}
+    {
+      "from": "REQ-LIVE-01",
+      "type": "implemented by",
+      "to": "CODE-LIVE-FEED"
+    },
+    {
+      "from": "REQ-LIVE-01",
+      "type": "implemented by",
+      "to": "CODE-LIVE-JOURNAL"
+    },
+    {
+      "from": "REQ-LIVE-01",
+      "type": "implemented by",
+      "to": "CODE-LIVE-CONTROL"
+    },
+    {
+      "from": "REQ-LIVE-02",
+      "type": "implemented by",
+      "to": "CODE-LIVE-FOLLOW"
+    },
+    {
+      "from": "REQ-LIVE-02",
+      "type": "implemented by",
+      "to": "CODE-LIVE-CONTROL"
+    },
+    {
+      "from": "REQ-LIVE-01",
+      "type": "implemented by",
+      "to": "CODE-LIVE-RELAY"
+    },
+    {
+      "from": "REQ-LIVE-02",
+      "type": "implemented by",
+      "to": "CODE-LIVE-RELAY"
+    },
+    {
+      "from": "REQ-LIVE-02",
+      "type": "implemented by",
+      "to": "CODE-LIVE-SYNC"
+    },
+    {
+      "from": "REQ-LIVE-03",
+      "type": "implemented by",
+      "to": "CODE-LIVE-FOLLOW"
+    },
+    {
+      "from": "REQ-LIVE-03",
+      "type": "implemented by",
+      "to": "CODE-LIVE-SYNC"
+    },
+    {
+      "from": "REQ-LIVE-04",
+      "type": "implemented by",
+      "to": "CODE-LIVE-FOLLOW"
+    },
+    {
+      "from": "REQ-LIVE-05",
+      "type": "implemented by",
+      "to": "CODE-LIVE-FOLLOW"
+    },
+    {
+      "from": "REQ-LIVE-01",
+      "type": "accepted by",
+      "to": "AC-LIVE-01"
+    },
+    {
+      "from": "REQ-LIVE-02",
+      "type": "accepted by",
+      "to": "AC-LIVE-02"
+    },
+    {
+      "from": "REQ-LIVE-02",
+      "type": "accepted by",
+      "to": "AC-LIVE-03"
+    },
+    {
+      "from": "REQ-LIVE-03",
+      "type": "accepted by",
+      "to": "AC-LIVE-04"
+    },
+    {
+      "from": "REQ-LIVE-04",
+      "type": "accepted by",
+      "to": "AC-LIVE-05"
+    },
+    {
+      "from": "REQ-LIVE-04",
+      "type": "accepted by",
+      "to": "AC-LIVE-06"
+    },
+    {
+      "from": "REQ-LIVE-05",
+      "type": "accepted by",
+      "to": "AC-LIVE-07"
+    },
+    {
+      "from": "REQ-LIVE-05",
+      "type": "accepted by",
+      "to": "AC-LIVE-08"
+    },
+    {
+      "from": "REQ-LIVE-02",
+      "type": "accepted by",
+      "to": "AC-LIVE-09"
+    },
+    {
+      "from": "REQ-LIVE-03",
+      "type": "accepted by",
+      "to": "AC-LIVE-10"
+    },
+    {
+      "from": "REQ-LIVE-03",
+      "type": "accepted by",
+      "to": "AC-LIVE-11"
+    },
+    {
+      "from": "REQ-LIVE-01",
+      "type": "accepted by",
+      "to": "AC-LIVE-11"
+    },
+    {
+      "from": "REQ-LIVE-03",
+      "type": "accepted by",
+      "to": "AC-LIVE-12"
+    },
+    {
+      "from": "CODE-LIVE-FEED",
+      "type": "verified by",
+      "to": "TEST-LIVE-FEED"
+    },
+    {
+      "from": "AC-LIVE-01",
+      "type": "checked by",
+      "to": "TEST-LIVE-FEED"
+    },
+    {
+      "from": "CODE-LIVE-JOURNAL",
+      "type": "verified by",
+      "to": "TEST-LIVE-CONTROL"
+    },
+    {
+      "from": "CODE-LIVE-CONTROL",
+      "type": "verified by",
+      "to": "TEST-LIVE-CONTROL"
+    },
+    {
+      "from": "CODE-LIVE-RELAY",
+      "type": "verified by",
+      "to": "TEST-LIVE-RELAY"
+    },
+    {
+      "from": "AC-LIVE-02",
+      "type": "checked by",
+      "to": "TEST-LIVE-PROJECTION"
+    },
+    {
+      "from": "AC-LIVE-03",
+      "type": "checked by",
+      "to": "TEST-LIVE-PROJECTION"
+    },
+    {
+      "from": "AC-LIVE-04",
+      "type": "checked by",
+      "to": "TEST-LIVE-PROJECTION"
+    },
+    {
+      "from": "AC-LIVE-05",
+      "type": "checked by",
+      "to": "TEST-LIVE-PROJECTION"
+    },
+    {
+      "from": "AC-LIVE-06",
+      "type": "checked by",
+      "to": "TEST-LIVE-PROJECTION"
+    },
+    {
+      "from": "AC-LIVE-07",
+      "type": "checked by",
+      "to": "TEST-LIVE-PROJECTION"
+    },
+    {
+      "from": "AC-LIVE-08",
+      "type": "checked by",
+      "to": "TEST-LIVE-PROJECTION"
+    },
+    {
+      "from": "AC-LIVE-08",
+      "type": "checked by",
+      "to": "TEST-LIVE-FOLLOW-DETAILS"
+    },
+    {
+      "from": "AC-LIVE-09",
+      "type": "checked by",
+      "to": "TEST-LIVE-CONTROL"
+    },
+    {
+      "from": "AC-LIVE-09",
+      "type": "checked by",
+      "to": "TEST-LIVE-RELAY"
+    },
+    {
+      "from": "CODE-LIVE-SYNC",
+      "type": "verified by",
+      "to": "TEST-LIVE-GRAPH"
+    },
+    {
+      "from": "AC-LIVE-04",
+      "type": "checked by",
+      "to": "TEST-LIVE-GRAPH"
+    },
+    {
+      "from": "AC-LIVE-10",
+      "type": "checked by",
+      "to": "TEST-LIVE-RECOVERY"
+    },
+    {
+      "from": "AC-LIVE-10",
+      "type": "checked by",
+      "to": "TEST-LIVE-RECOVERY-RACE"
+    },
+    {
+      "from": "AC-LIVE-10",
+      "type": "checked by",
+      "to": "TEST-LIVE-RECOVERY-INPUT"
+    },
+    {
+      "from": "AC-LIVE-10",
+      "type": "checked by",
+      "to": "TEST-LIVE-RECOVERY-MODEL"
+    },
+    {
+      "from": "AC-LIVE-11",
+      "type": "checked by",
+      "to": "TEST-LIVE-RECONNECT-JOURNAL"
+    },
+    {
+      "from": "AC-LIVE-11",
+      "type": "checked by",
+      "to": "TEST-LIVE-CONTROL"
+    },
+    {
+      "from": "AC-LIVE-11",
+      "type": "checked by",
+      "to": "TEST-LIVE-FEED"
+    },
+    {
+      "from": "AC-LIVE-11",
+      "type": "checked by",
+      "to": "TEST-LIVE-PROJECTION"
+    },
+    {
+      "from": "AC-LIVE-11",
+      "type": "checked by",
+      "to": "TEST-LIVE-RECOVERY-MODEL"
+    },
+    {
+      "from": "AC-LIVE-12",
+      "type": "checked by",
+      "to": "TEST-LIVE-REPAIR-RECEIPT"
+    },
+    {
+      "from": "AC-LIVE-12",
+      "type": "checked by",
+      "to": "TEST-LIVE-RESUME-PUBLICATION"
+    },
+    {
+      "from": "AC-LIVE-12",
+      "type": "checked by",
+      "to": "TEST-LIVE-RECOVERY-MODEL"
+    },
+    {
+      "from": "REQ-LIVE-QA-PREFLIGHT",
+      "to": "AC-LIVE-QA-PREFLIGHT",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-LIVE-QA-PREFLIGHT",
+      "to": "CODE-LIVE-FOLLOW",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-LIVE-QA-PREFLIGHT",
+      "to": "TEST-LIVE-FOLLOW-DETAILS",
+      "type": "checked by"
+    }
   ]
 }

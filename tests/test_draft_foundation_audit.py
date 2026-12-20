@@ -391,6 +391,87 @@ class DraftFoundationAuditTests(unittest.TestCase):
         native['production_admitted'] = True
         self.assertIn('invalid-draft-scope', self.codes(audit_draft_foundations(native, candidate)))
 
+    def test_grid_item_spacing_is_ignored_while_grid_gaps_and_size_constraints_are_enforced(self):
+        alias = lambda identifier: {'type': 'VARIABLE_ALIAS', 'id': identifier}
+        native, candidate = modeled_fixture()
+        native['variables'].extend([
+            {'id': 'prim16', 'name': 'review/primitive/16', 'resolvedType': 'FLOAT', 'variableCollectionId': 'collection', 'valuesByMode': {'mode': 16}},
+            {'id': 'space16', 'name': 'review/space/16', 'resolvedType': 'FLOAT', 'variableCollectionId': 'collection', 'valuesByMode': {'mode': alias('prim16')}},
+        ])
+        grid_frame = {
+            'id': 'kpi-grid', 'type': 'FRAME', 'parentId': 'scene',
+            'absoluteBoundingBox': {'x': 10, 'y': 60, 'width': 220, 'height': 120},
+            'visible': True, 'fills': [], 'strokes': [],
+            'layoutMode': 'GRID',
+            'itemSpacing': 10,  # Figma default getter on GRID frames; inactive for 2D GRID
+            'gridRowGap': 16, 'gridColumnGap': 16,
+            'boundVariables': {'gridRowGap': alias('space16'), 'gridColumnGap': alias('space16')},
+        }
+        native['nodes'].append(grid_frame)
+        res = audit_draft_foundations(native, candidate)
+        self.assertTrue(res['passed'], res)
+
+        # Unbound gridRowGap on GRID must still fail.
+        bad_grid = copy.deepcopy(native)
+        del bad_grid['nodes'][-1]['boundVariables']['gridRowGap']
+        self.assertIn('missing-actual-variable-binding', self.codes(audit_draft_foundations(bad_grid, candidate)))
+
+        # Unbound itemSpacing on HORIZONTAL must still fail.
+        bad_horiz = copy.deepcopy(native)
+        bad_horiz['nodes'][-1]['layoutMode'] = 'HORIZONTAL'
+        self.assertIn('missing-actual-variable-binding', self.codes(audit_draft_foundations(bad_horiz, candidate)))
+
+        # TEXT maxWidth (e.g. 119) is rejected by real Figma Plugin API setBoundVariable;
+        # literal value passes with an explicit API limitation recorded, while TEXT fontSize
+        # and FRAME/COMPONENT/INSTANCE minWidth/maxWidth/minHeight/maxHeight remain strictly enforced.
+        text_limit = copy.deepcopy(native)
+        text_limit['nodes'][6]['maxWidth'] = 119
+        text_res = audit_draft_foundations(text_limit, candidate)
+        self.assertTrue(text_res['passed'], text_res)
+        self.assertTrue(any('TEXT' in lim and 'maxWidth' in lim and '119' in lim for lim in text_res['limits']), text_res['limits'])
+        self.assertTrue(any(
+            entry['node_id'] == text_limit['nodes'][6]['id']
+            and entry['node_key'] == text_limit['nodes'][6].get('semanticKey')
+            and entry['node_type'] == 'TEXT'
+            and entry['field'] == 'maxWidth'
+            and entry['value'] == 119
+            for entry in text_res['unsupported_api_literals']
+        ), text_res.get('unsupported_api_literals'))
+
+        bad_text_size = copy.deepcopy(native)
+        bad_text_size['nodes'][6]['boundVariables'].pop('fontSize', None)
+        self.assertIn('missing-actual-variable-binding', self.codes(audit_draft_foundations(bad_text_size, candidate)))
+
+        bad_inst = copy.deepcopy(native)
+        bad_inst['nodes'][9]['minWidth'] = 160
+        bad_inst['nodes'][9]['maxHeight'] = 50
+        self.assertIn('missing-actual-variable-binding', self.codes(audit_draft_foundations(bad_inst, candidate)))
+
+        bad_frame_max = copy.deepcopy(native)
+        bad_frame_max['nodes'][1]['maxWidth'] = 250
+        self.assertIn('missing-actual-variable-binding', self.codes(audit_draft_foundations(bad_frame_max, candidate)))
+
+    def test_text_auto_resize_height_reflow_risk_in_none_parent(self):
+        native, candidate = modeled_fixture()
+        scene = next(n for n in native['nodes'] if n['id'] == 'scene')
+        scene['layoutMode'] = 'NONE'
+        headline = next(n for n in native['nodes'] if n['id'] == 'headline')
+        headline['textAutoResize'] = 'HEIGHT'
+        headline['lineHeight'] = {'unit': 'PIXELS', 'value': 24}
+        headline['absoluteBoundingBox'] = {'x': 10, 'y': 10, 'width': 120, 'height': 40}
+        # Sibling sits 7px below headline (< 24px lineHeight) inside layoutMode='NONE' parent
+        native['nodes'].append({
+            'id': 'subtitle', 'type': 'TEXT', 'parentId': 'scene', 'visible': True,
+            'characters': 'Sub line', 'fontSize': 14, 'fontName': candidate['fonts']['body'],
+            'textStyleId': 'style14', 'boundVariables': {'fontSize': [{'type': 'VARIABLE_ALIAS', 'id': 'type14'}]},
+            'fills': copy.deepcopy(headline['fills']), 'strokes': [],
+            'absoluteBoundingBox': {'x': 10, 'y': 57, 'width': 120, 'height': 24},
+        })
+        result = audit_draft_foundations(native, candidate)
+        self.assertTrue(result['passed'], result['errors'])
+        self.assertTrue(any(r['node_id'] == 'headline' and r['sibling_id'] == 'subtitle' for r in result['reflow_risks']), result.get('reflow_risks'))
+        self.assertTrue(any('headline' in w and 'subtitle' in w for w in result['warnings']), result.get('warnings'))
+
 
 if __name__ == '__main__':
     unittest.main()

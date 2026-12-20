@@ -66,7 +66,7 @@ python3 -B skills/figma-flow/scripts/ssot.py snapshot --brief BRIEF --graph GRAP
 python3 -B skills/figma-flow/scripts/trace_report.py GRAPH --check ./run/check.json --out ./run/trace.html
 
 # 예시 4: 기존 Figma 파일 자동 리팩토링 및 실환경 데스크톱 인수
-python3 -B tools/figma_refactor.py plan --discovery DISCOVERY_JSON --out ./run/refactor-plan.json
+python3 -B tools/figma_refactor.py plan --readback READBACK_JSON --file-key "$FILE_KEY" --page-id "$PAGE_ID" --out ./run/refactor-plan.json
 python3 -B tools/figma_live_accept.py run --workspace "$WORKSPACE" --with-fast-read --out ./run/live-accept.json
 ```
 

@@ -706,3 +706,98 @@ test('direction_review separates EffectStyle from draftTextStyles and webApply a
   const sceneHashKey = vm.runInContext('WEB_SCENE_HASH', wCtx);
   assert.equal(createdFrame.getPluginData(sceneHashKey), wCtx.webSceneHash(createdFrame));
 });
+
+test('webApply emits resource_audit and section_node_id and re-apply is idempotent', async () => {
+  const bridgeSrc = combinedBridgeSource(['web_design.js']);
+  const seqRef = { n: 0 };
+  const page = makeBaseNode('PAGE', seqRef);
+  page.loadAsync = async () => {};
+  const vars = makeVariablesApi();
+  const gridStyles = [];
+  const effectStyles = [];
+  const textStyles = [];
+  const sections = [];
+  const figma = {
+    fileKey: 'audit-file',
+    currentPage: page,
+    variables: vars,
+    mixed: Symbol('mixed'),
+    createSection() { const s = makeBaseNode('SECTION', seqRef); sections.push(s); page.appendChild(s); return s; },
+    createComponent: () => { const c = makeBaseNode('COMPONENT', seqRef); page.appendChild(c); return c; },
+    createFrame: () => makeBaseNode('FRAME', seqRef),
+    createRectangle: () => makeBaseNode('RECTANGLE', seqRef),
+    createText: () => {
+      const t = makeBaseNode('TEXT', seqRef, { characters: '', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 16 });
+      t.setTextStyleIdAsync = async id => { t.textStyleId = id; };
+      return t;
+    },
+    createGridStyle: () => { const s = { id: 'gs:' + (++seqRef.n), type: 'GRID', name: '', layoutGrids: [], remove() {} }; gridStyles.push(s); return s; },
+    createEffectStyle: () => { const s = { id: 'es:' + (++seqRef.n), type: 'EFFECT', name: '', effects: [], remove() {} }; effectStyles.push(s); return s; },
+    createTextStyle: () => {
+      const s = { id: 'ts:' + (++seqRef.n), type: 'TEXT', name: '', fontName: { family: 'Inter', style: 'Regular' }, fontSize: 16, boundVariables: {}, setBoundVariable(k, v) { this.boundVariables[k] = v; }, remove() {} };
+      textStyles.push(s);
+      return s;
+    },
+    getLocalGridStylesAsync: async () => gridStyles,
+    getLocalEffectStylesAsync: async () => effectStyles,
+    getLocalTextStylesAsync: async () => textStyles,
+    getLocalPaintStylesAsync: async () => [],
+    listAvailableFontsAsync: async () => [{ fontName: { family: 'Inter', style: 'Regular' } }],
+    loadFontAsync: async () => {},
+    getNodeByIdAsync: async id => page.findOne(n => n.id === id) || null,
+  };
+  const ctx = vm.createContext({
+    setTimeout,
+    clearTimeout,
+    figma,
+    nativeEditScope() {},
+    nativeEditDiscovery: async () => ({ schema: 'figma-flow-graph-native-discovery-v1', fileKey: 'audit-file', pageId: page.id, nodes: [], variables: [] }),
+  });
+  vm.runInContext(bridgeSrc, ctx);
+  const plan = {
+    schema: 'figma-flow-native-edit-plan-v1',
+    file_key: 'audit-file',
+    page_id: page.id,
+    web_design: {
+      schema: 'figma-flow-web-design-v1',
+      graph_id: 'audit-graph',
+      graph_sha256: 'b'.repeat(64),
+      auto_layout_grids: true,
+      component_library_section: true,
+      assets: {},
+      web_tokens: { '--brand-bg': { type: 'color', value: '#112233' } },
+      screens: [{
+        id: 'WEB-audit',
+        title: 'Audit',
+        layout: { width: 390, height: 844, background: '#ffffff' },
+        elements: [{
+          id: 'btn',
+          kind: 'component',
+          componentKey: 'audit-btn',
+          name: 'Button',
+          path: [],
+          box: { x: 20, y: 20, width: 120, height: 40 },
+          props: { label: 'Go' },
+          paint: { backgroundColor: '#112233' },
+        }],
+      }],
+    },
+  };
+  const first = await ctx.webApply(figma, plan);
+  assert.ok(first.receipt.resource_audit, 'missing resource_audit');
+  assert.ok(first.receipt.resource_audit.created.length > 0);
+  assert.deepEqual([...first.receipt.resource_audit.mutated_existing], []);
+  assert.equal(first.receipt.resource_audit.target_screens_before, 0);
+  assert.equal(first.receipt.resource_audit.target_screens_after, 1);
+  assert.equal(first.receipt.section_node_id, sections[0].id);
+
+  const second = await ctx.webApply(figma, plan);
+  assert.equal(second.receipt.screens[0].reused, true);
+  assert.deepEqual([...second.receipt.resource_audit.created], []);
+  assert.deepEqual([...second.receipt.resource_audit.mutated_existing], []);
+  assert.ok(second.receipt.resource_audit.reused_unchanged.length > 0);
+  assert.equal(second.receipt.resource_audit.target_screens_before, 1);
+  assert.equal(second.receipt.resource_audit.target_screens_after, 1);
+  assert.equal(second.receipt.section_node_id, sections[0].id);
+  assert.equal(sections.length, 1);
+});

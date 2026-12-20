@@ -51,3 +51,8 @@ Installation/deployment and recovery results must retain their own evidence; a s
 ## Original repository acceptance
 
 - FR-001 A first-party installation can prove its source against the canonical Git repository and its latest stable release directly. No additional organization catalog or separate snapshot is required for that route. An explicitly pinned candidate requires the public main and stable tag as ancestors, identical source and installed bytes, and an isolated development workspace. Private review approval binds the exact checkout, revision, workspace, and a single test file. Only this scope may report review-ready. These checks preserve the actual runtime, scoped read, operation and permission requirements.
+
+## 실환경 QA 회고 반영 계약 (범위 지정 조회 · 계보 · 세대 미리보기 · 핀 불일치)
+
+- `REQ-STARTUP-QA-HARDENING` — 다른 마켓플레이스 손상 시 대상 패키지 범위 조회 폴백·`domain`/`retry_scope` 진단, `lineage_summary` 시작 영수증, `prepare --preview` 세대 보존 계획, 영수증 갱신으로 인한 입력 핀 불일치(`StaleTaskInputsError`) 안내를 제공한다.
+- `AC-STARTUP-QA-HARDENING` — 단위 회귀에서 손상 마켓플레이스 범위 조회 폴백, 계보 요약, 세대 보존 미리보기, 핀 변경 복구 안내가 모두 검증된다.

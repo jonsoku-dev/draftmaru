@@ -418,6 +418,56 @@ class DeviceFarmTest(unittest.TestCase):
                                              driver_factory=lambda _t: FakeDriver(_t))
             self.assertEqual(rep['status'], 'failed')
             self.assertEqual(rep['runs'][0]['steps'][0]['failures'], ['keyboard-occlusion', 'small-touch-target'])
+            self.assertEqual(rep['execution_state'], 'executed-failed')
+            self.assertEqual(rep['exit_code'], 1)
+            self.assertEqual(rep['runs'][0]['steps'][0]['capture_status'], 'observed')
+            self.assertEqual(rep['runs'][0]['steps'][0]['structure_status'], 'observed')
+
+    def test_cdp_fallback_iife_separate_statuses_and_require_executed_cli(self):
+        png = _make_png(390, 844)
+        driver = device_farm.WebViewCdpDriver({'id': 'web-1', 'platform': 'web', 'device': 'chromium', 'cdp_port': 9222, 'density': 1.0})
+        seen_exprs: list[str] = []
+
+        def fake_cdp(method, params=None):
+            if method == 'Runtime.evaluate':
+                expr = (params or {}).get('expression', '')
+                seen_exprs.append(expr)
+                return {
+                    'result': {
+                        'value': [
+                            {'tag': 'button', 'id': 'btn-ok', 'text': 'OK', 'rect': [10, 20, 120, 64], 'clickable': True, 'visible': True}
+                        ]
+                    }
+                }
+            if method == 'Page.captureScreenshot':
+                import base64
+                return {'data': base64.b64encode(png).decode('ascii')}
+            return {}
+
+        driver._cdp_call = fake_cdp
+        obs = driver.observe()
+        self.assertTrue(len(seen_exprs) == 1)
+        self.assertIn('__figmaFlowDomSnapshot', seen_exprs[0])
+        self.assertIn('querySelectorAll', seen_exprs[0])
+        self.assertEqual(len(obs['nodes']), 1)
+
+        manifest = {
+            'schema': schema_ids.ID['deviceMatrix'],
+            'targets': [{'id': 'ios-1', 'platform': 'ios', 'device': 'SIM-1'}],
+            'steps': [{'action': 'capture', 'checks': {}}],
+        }
+        import json
+        with tempfile.TemporaryDirectory() as td:
+            mpath = Path(td) / 'matrix.json'
+            ws = Path(td) / 'ws'
+            ws.mkdir()
+            mpath.write_text(json.dumps(manifest), encoding='utf-8')
+            rep = device_farm.run_matrix_sync(ws, manifest, approval_sha256=None)
+            self.assertEqual(rep['execution_state'], 'blocked-approval-required')
+            self.assertIn('exit_code', rep)
+            # Without --require-executed, approval-required exits 0; with it, non-zero
+            self.assertEqual(device_farm.main(['run', '--workspace', str(ws), '--manifest', str(mpath)]), 0)
+            self.assertNotEqual(device_farm.main(['run', '--workspace', str(ws), '--manifest', str(mpath), '--require-executed']), 0)
 
 
 if __name__ == '__main__':

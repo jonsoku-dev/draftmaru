@@ -14,6 +14,12 @@ python3 tools/native_edit.py graph-review --graph specs/graph-review/graph.json 
 
 기획자는 인수 조건에 누락된 근거를 확인한다. 디자이너는 같은 입력의 재실행에서 프레임과 main·instance를 대조한다. 개발자는 선언된 API와 실제 getter 영수증을 대조한다. 각 항목의 소스와 검증 근거는 [인수 그래프](graph.json)에서 추적한다.
 
+## 오프라인 추적 뷰어
+
+**REQ-trace-node-label** — 유효한 graph의 모든 노드 종류를 선택 상세에 한국어 이름과 원래 `type`으로 표시한다. 특히 관측 근거인 `reference` 노드에 존재하지 않는 속성이나 `undefined`를 표시하지 않고 관측 상태와 SSOT 신선도는 그대로 유지한다.
+
+**AC-trace-node-label** — [회귀 테스트](../../tests/test_trace_report.py)는 graph 스키마의 모든 허용 종류를 선택하고 상세 이름을 대조한다. 실제 관측 그래프로 생성한 오프라인 HTML에서도 `reference` 노드 선택 시 `참조 · reference`가 보여야 하며, 로컬 검증은 Figma 네이티브 적용 증거가 아니다.
+
 <a id="traceable-project-handoff"></a>
 
 ## 단일 프로젝트의 개발 인계
@@ -60,3 +66,8 @@ Figma에서 두 문구가 각각 부모 경계와 정렬 기준을 지켜도 서
 2. 부모 경계(원본 돌출량 포함)와 비텍스트 벽을 추가로 넘지 않는다.
 3. 2번 범위 안에 자리가 있으면 정렬 허용 오차를 넘겨서라도 새 겹침을 없앤다. 검토는 `text_misaligned`로 계속 실패하며 움직인 요소의 `layout_drifts`에 `reason`을 남긴다.
 4. 2번 범위 안에 자리가 없을 때만 겹침이 남는다. 이때도 겹침 폭이 가장 작은 배치를 고르고 검토 실패와 `layout_drifts`의 `reason`을 남긴다.
+
+## 실환경 QA 회고 반영 계약 (추적 리포트 루프백 서빙 및 미정 유형 라벨)
+
+- `REQ-TRACE-QA-LABELS` — `trace_report.py`는 미정 유형을 `'미정 유형'`으로 안전하게 표시하고 `--serve` 루프백 HTTP 서빙 모드를 제공한다.
+- `AC-TRACE-QA-LABELS` — `tests/test_trace_report.py`가 모든 유형 라벨 폴백과 `--serve` 루프백 동작을 검증한다.

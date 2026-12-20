@@ -281,6 +281,57 @@ class ExpertDesignSystemAndQualityTests(unittest.TestCase):
             cli_report = design_quality.run(path, expert=True)
             self.assertEqual(cli_report['expert_summary']['expert_warnings'], 5)
 
+    def test_text_reflow_overlap_simulation_only_under_expert(self):
+        layers = [
+            {'id': 'heading', 'kind': 'text', 'value': 'Northline Route Overview Title', 'x': 24, 'y': 100, 'w': 320, 'h': 40, 'size': 32, 'leading': 38, 'ink': 'ink', 'font': 'body', 'align': 'left'},
+            {'id': 'subtitle', 'kind': 'text', 'value': 'Live route tracking summary', 'x': 24, 'y': 147, 'w': 320, 'h': 48, 'size': 16, 'leading': 24, 'ink': 'ink', 'font': 'body', 'align': 'left'},
+        ]
+        layout = {
+            'schema': design_quality.LAYOUT_SCHEMA,
+            'assets': {},
+            'candidates': [{
+                'id': 'c1',
+                'fonts': {'body': {'family': 'Inter', 'style': 'Regular'}},
+                'colors': {'paper': '#FFFFFF', 'ink': '#111111', 'accent': '#1D4ED8'},
+                'control_styles': {},
+                'state_layouts': {'desktop': {'entry': {
+                    'width': 390, 'height': 400, 'bg': 'paper', 'layers': layers, 'control_boxes': {},
+                }}},
+            }],
+        }
+        # Default evaluate() must remain unchanged (no reflow warning)
+        default_report = design_quality.evaluate(layout)
+        self.assertFalse(any(w['code'] == 'text-reflow-overlap-risk' for w in default_report['warnings']))
+
+        # Expert mode flags heading -> subtitle 31px simulated overlap
+        expert_report = design_quality.evaluate(layout, expert=True)
+        reflow_warnings = [w for w in expert_report['warnings'] if w['code'] == 'text-reflow-overlap-risk']
+        self.assertEqual(len(reflow_warnings), 1, expert_report['warnings'])
+        self.assertIn('heading', reflow_warnings[0]['message'])
+        self.assertIn('subtitle', reflow_warnings[0]['message'])
+        self.assertIn('31', reflow_warnings[0]['message'])
+        risks = expert_report['metrics']['c1/desktop/entry']['expert_architecture']['reflow_overlap_risks']
+        self.assertEqual(risks[0]['source'], 'heading')
+        self.assertEqual(risks[0]['target'], 'subtitle')
+        self.assertEqual(risks[0]['simulated_overlap_px'], 31.0)
+
+        # Wrapping both in a VERTICAL hug Auto Layout container shifts subtitle cleanly -> no warning
+        hug_layout = json.loads(json.dumps(layout))
+        hug_layout['candidates'][0]['state_layouts']['desktop']['entry']['containers'] = [{
+            'key': 'stack', 'kind': 'auto-layout', 'children': ['heading', 'subtitle'],
+            'layout': {'direction': 'VERTICAL', 'padding': [0, 0, 0, 0], 'gap': 7, 'width': 'fixed', 'height': 'hug'},
+        }]
+        hug_report = design_quality.evaluate(hug_layout, expert=True)
+        self.assertFalse(any(w['code'] == 'text-reflow-overlap-risk' for w in hug_report['warnings']), hug_report['warnings'])
+
+        # Fixed-y lower control outside the VERTICAL hug container still gets flagged on shifted overflow
+        hug_layout['candidates'][0]['state_layouts']['desktop']['entry']['control_boxes'] = {
+            'cta': [24, 200, 160, 44],
+        }
+        shifted_report = design_quality.evaluate(hug_layout, expert=True)
+        shifted_risks = shifted_report['metrics']['c1/desktop/entry']['expert_architecture']['reflow_overlap_risks']
+        self.assertTrue(any(r['target'] == 'cta' and r['simulated_overlap_px'] == 33.0 for r in shifted_risks), shifted_risks)
+
     def test_foundation_audit_reports_expert_metrics_and_supports_grid(self):
         from test_draft_foundation_audit import modeled_fixture
         sys.path.insert(0, str(ROOT / 'tools'))

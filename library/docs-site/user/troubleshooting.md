@@ -14,15 +14,13 @@ Figma 패널의 **연결 정보**를 열어 플러그인 ID, 포트, 세대와 �
 | 마지막 작업 일부 실패 또는 미확인 | 작업 ID로 최종 상태와 영수증을 확인합니다. 쓰기 결과가 미확인이면 현재 페이지를 다시 읽어 반영된 내용부터 확인하세요. |
 
 ## 문구가 겹치거나 정렬이 어긋날 때
-
 웹 화면을 가져올 때 Figma의 실제 글꼴 폭·줄 높이가 브라우저 측정과 다르면 생성 단계가 위치만 보정합니다. 4px 안에서 풀 수 없으면 부모·비텍스트 경계 안에서 겹침을 먼저 없애고(`text_misaligned`), 자리가 없을 때만 경계 안에서 겹침 폭을 최소화하며(`text_overlap`) `layout_drifts`에 `reason`을 남깁니다.
 
 - 적용 영수증의 `layout_drifts`에서 `reason` 원문과 `element_id`를 확인합니다.
 - 실제 `read` 결과로 `inspect-flow --require-text-geometry`와 HTML 보고서를 실행해 실패 종류(`text_misaligned`, `text_overlap`, `text_overflow`)와 요소 번호를 확인합니다.
-- 원본 웹의 칸 폭·간격·글꼴(설치된 글꼴 사용, Figma로 옮겨지지 않는 `font-feature-settings: "palt"`·음수 `word-spacing` 제거)을 고쳐 다시 캡처·생성하거나, Figma에서 직접 조정한 뒤 다시 `read`합니다. 수동 편집한 프레임은 재적용 시 보존됩니다. [생성 단계의 문구 배치 확인하기](https://github.com/jonsoku-dev/figma-flow/blob/v2.3.0/docs/guide.md#generation-text-layout)
+- 원본 웹의 칸 폭·간격·글꼴(설치된 글꼴 사용, Figma로 옮겨지지 않는 `font-feature-settings: "palt"`·음수 `word-spacing` 제거)을 고쳐 다시 캡처·생성하거나, Figma에서 직접 조정한 뒤 다시 `read`합니다. 수동 편집한 프레임은 재적용 시 보존됩니다. [생성 단계의 문구 배치 확인하기](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#generation-text-layout)
 
 ## 업데이트 뒤 처음 읽기 확인하기
-
-업데이트 전에 진행 중이거나 결과가 미확인인 작업을 확인하세요. Codex가 이전 설치의 복구 사본과 등록 작업공간을 보존한 뒤, 대상 환경에서 대체된 항목만 정리하도록 요청합니다. 새 설치 경로의 런타임과 Figma 패널의 버전·구현·세대를 대조하고, 같은 등록에서 실제 레이어 읽기를 한 번 수행합니다. [설치 교체와 되돌리기 절차](https://github.com/jonsoku-dev/figma-flow/blob/v2.3.0/docs/guide.md#install-replacement)
+업데이트 전에 진행 중이거나 결과가 미확인인 작업을 확인하세요. Codex가 이전 설치의 복구 사본과 등록 작업공간을 보존한 뒤, 대상 환경에서 대체된 항목만 정리하도록 요청합니다. 새 설치 경로의 런타임과 Figma 패널의 버전·구현·세대를 대조하고, 같은 등록에서 실제 레이어 읽기를 한 번 수행합니다. [설치 교체와 되돌리기 절차](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#install-replacement)
 
 공개 이슈에는 버전, 실패한 단계, 기대값, 관찰한 오류를 적으세요. 실제 파일 키, 초대 링크, 작업공간 인증값과 원본 영수증은 비공개로 보관합니다.

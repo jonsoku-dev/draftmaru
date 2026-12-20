@@ -330,6 +330,77 @@ class DesignDeviceDiffTest(unittest.TestCase):
             self.assertEqual(pure_res['diff_boxes'][0]['bounds'], [40, 120, 224, 168])
             self.assertEqual(pure_res['diff_boxes'][1]['bounds'], [40, 720, 560, 784])
 
+    def test_envelope_rejection_frame_sizing_preflight_aspect_mismatch_attribution_and_verdicts(self):
+        # M4 outer CLI control envelope and missing nodes/elements rejected
+        with self.assertRaisesRegex(ValueError, r'\.readback|\.result'):
+            design_device_diff.compare_design_and_device(
+                None,
+                figma_frame={'plan_id': 'a' * 32, 'result': {'nodes': []}},
+                device_observation={'platform': 'web', 'screen': [390, 844], 'nodes': []},
+            )
+        with self.assertRaisesRegex(ValueError, r'nodes|elements'):
+            design_device_diff.compare_design_and_device(
+                None,
+                figma_frame={'id': '1:1', 'name': 'Empty'},
+                device_observation={'platform': 'web', 'screen': [390, 844], 'nodes': []},
+            )
+
+        # Cross-aspect mismatch (mobile 390x844 vs desktop 1280x720) downgraded to observation_limit
+        f_png = _draw_canvas(100, 200, (255, 255, 255, 255), [])
+        d_png = _draw_canvas(200, 100, (20, 20, 20, 255), [])
+        with tempfile.TemporaryDirectory() as ws:
+            res = design_device_diff.compare_design_and_device(
+                ws,
+                figma_frame={
+                    'id': '1:1',
+                    'name': 'MobileHome',
+                    'absoluteBoundingBox': {'x': 0, 'y': 0, 'width': 412, 'height': 915},
+                    'nodes': [{'id': '1:2', 'semanticKey': 'cta', 'bounds': [20, 20, 180, 64]}],
+                },
+                device_observation={
+                    'run_id': 'desktop-1',
+                    'platform': 'web',
+                    'screen': [1280, 720],
+                    'density': 1.0,
+                    'tree_status': 'unobserved',
+                    'nodes': None,
+                    'issues': [],
+                },
+                figma_png=f_png,
+                device_png=d_png,
+            )
+            pf = res['preflight']
+            self.assertEqual(pf['capture_status'], 'observed')
+            self.assertEqual(pf['structure_status'], 'unobserved')
+            self.assertFalse(pf['viewport_match'])
+            self.assertGreater(pf['aspect_ratio_delta'], 0.15)
+            for key in ('dpr_consistent', 'match_coverage_ratio', 'nesting_policy'):
+                self.assertIn(key, pf)
+            self.assertTrue(all(i['attribution'] in ('action_required', 'platform_difference', 'observation_limit', 'product_defect', 'unattributed') for i in res['issues']))
+            self.assertTrue(any(i['attribution'] == 'observation_limit' for i in res['issues']))
+            self.assertTrue(res['visual'] is None or res['visual'].get('skipped_reason') == 'viewport-aspect-mismatch')
+
+            verdicts_in = {
+                'overlay_placed': True,
+                'overlay_toggled': True,
+                'overlay_cleared': True,
+                'source_frame_immutable': True,
+                'jump_verified': True,
+                'signoff_verified': True,
+            }
+            receipt = design_device_diff.create_signoff(
+                ws,
+                figma_file_key='FILE1',
+                figma_page_id='0:1',
+                figma_revision='a' * 64,
+                graph_sha256='b' * 64,
+                target_diffs=[res],
+                verification_verdicts=verdicts_in,
+            )
+            verified = design_device_diff.verify_signoff(ws, receipt)
+            for key in ('overlay_placed', 'overlay_toggled', 'overlay_cleared', 'source_frame_immutable', 'jump_verified', 'signoff_verified'):
+                self.assertTrue(verified['verdicts'][key])
+
 
 if __name__ == '__main__':
     unittest.main()

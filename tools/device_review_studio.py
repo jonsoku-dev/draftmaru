@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import signal
 import sys
 import threading
 
@@ -460,12 +461,40 @@ def main(argv=None) -> int:
     ren = sub.add_parser('render', help='Render standalone Verification Companion Studio HTML')
     ren.add_argument('--report', type=Path, required=True)
     ren.add_argument('--out', type=Path, required=True)
+    srv = sub.add_parser('serve', help='Serve Verification Companion Studio on loopback HTTP')
+    srv.add_argument('--workspace', type=Path, required=True)
+    srv.add_argument('--report', type=Path, required=True)
+    srv.add_argument('--port', type=int, default=0)
+    srv.add_argument('--daemon-socket', type=Path)
     args = parser.parse_args(argv)
     try:
         report = json.loads(args.report.read_bytes())
-        html_out = render_studio_html(report)
-        private_io.atomic_write(args.out, html_out.encode('utf-8'), create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
-        print(json.dumps({'status': 'rendered', 'out': str(args.out)}, ensure_ascii=False))
+        if args.command == 'render':
+            html_out = render_studio_html(report)
+            private_io.atomic_write(args.out, html_out.encode('utf-8'), create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
+            print(json.dumps({'status': 'rendered', 'out': str(args.out)}, ensure_ascii=False))
+            return 0
+        server = DeviceReviewStudioServer(
+            args.workspace,
+            report,
+            port=args.port,
+            daemon_socket=args.daemon_socket,
+        )
+        info = server.start()
+        print(json.dumps(info, ensure_ascii=False), flush=True)
+        stop_event = threading.Event()
+        if threading.current_thread() is threading.main_thread():
+            prev_sigterm = signal.signal(signal.SIGTERM, lambda _signum, _frame: stop_event.set())
+        else:
+            prev_sigterm = None
+        try:
+            stop_event.wait()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            if prev_sigterm is not None:
+                signal.signal(signal.SIGTERM, prev_sigterm)
+            server.stop()
         return 0
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f'device-review-studio: {exc}', file=sys.stderr)

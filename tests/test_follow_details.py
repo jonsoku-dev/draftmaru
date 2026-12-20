@@ -100,3 +100,128 @@ const run=opts=>env.workspaceViewerExecute(task,{revision:'r',file_key:'demo',pa
                 nodes = observe(2, '1:2', read_session, gap)
                 self.assertEqual(set(nodes), expected_nodes)
                 self.assertEqual('fields' in nodes.get('1:2', {}), expected_value)
+
+    def test_preflight_and_doctor_alias_report_readiness_without_blocking(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ws = root / 'ws'
+            ws.mkdir(mode=0o700)
+            graph = root / 'graph.json'
+            web_mod = root / 'web.mjs'
+            pairing = root / 'pairing.json'
+            graph.write_text('{"version":1}', encoding='utf-8')
+            web_mod.write_text('export const tokens = {};\n', encoding='utf-8')
+            import hashlib
+            graph_sha = hashlib.sha256(graph.read_bytes()).hexdigest()
+            web_sha = hashlib.sha256(web_mod.read_bytes()).hexdigest()
+            pairing.write_text(json.dumps({
+                'graph_sha256': graph_sha,
+                'web_module_sha256': web_sha,
+                'plan': {'file_key': 'demo', 'page_id': '1:0'},
+            }), encoding='utf-8')
+            rev = 'a' * 64
+            catalog = {'tasks': [
+                {'key': 'disc', 'revision': rev, 'fileKey': 'demo', 'pageId': '1:0', 'kind': 'discover'},
+                {'key': 'sync', 'revision': rev, 'fileKey': 'demo', 'pageId': '1:0', 'kind': 'sync'},
+            ]}
+            ws_mod = follow._lazy('workspace')
+            ctrl_mod = follow._lazy('control')
+            with patch.object(ws_mod, 'private_dir', return_value=ws), \
+                 patch.object(ws_mod, 'current', return_value=catalog), \
+                 patch.object(ctrl_mod, 'require_watch_current', return_value=None):
+                for cmd in ('preflight', 'doctor'):
+                    out = follow.run_preflight(cmd, [
+                        '--workspace', str(ws), '--file-key', 'demo', '--page-id', '1:0',
+                        '--inspect-task', 'disc', '--inspect-revision', rev,
+                        '--read-task', 'sync', '--revision', rev,
+                        '--graph', str(graph), '--pairing', str(pairing), '--web-module', str(web_mod),
+                    ])
+                    self.assertTrue(out['ok'], out)
+                    self.assertTrue(out['checks']['watch']['ok'])
+                    self.assertTrue(out['checks']['inspect_task']['ok'])
+                    self.assertTrue(out['checks']['read_task']['ok'])
+                    self.assertTrue(out['checks']['pairing']['ok'])
+                # Tamper web module SHA-256 -> preflight fails without blocking
+                web_mod.write_text('export const tokens = {a:1};\n', encoding='utf-8')
+                bad = follow.run_preflight('preflight', [
+                    '--workspace', str(ws), '--file-key', 'demo', '--page-id', '1:0',
+                    '--graph', str(graph), '--pairing', str(pairing), '--web-module', str(web_mod),
+                ])
+                self.assertFalse(bad['ok'])
+                self.assertFalse(bad['checks']['pairing']['ok'])
+
+    def test_inspect_and_batch_summarize_observed_fields_and_stage_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            scope = {'file_key': 'demo', 'page_id': '1:0', 'session_id': 'native-a'}
+            readback = folder / 'detail-readback.json'
+            readback.write_text(json.dumps({
+                'fileKey': 'demo',
+                'pageId': '1:0',
+                'details': {'nodes': [{
+                    'id': '1:1',
+                    'fields': {
+                        'name': {'value': 'Hero'},
+                        'opacity': {'value': 0.75},
+                        'fills': {'value': [{'type': 'SOLID', 'color': {'r': 1, 'g': 0, 'b': 0.5}, 'opacity': 1, 'visible': True}]},
+                        'characters': {'value': 'SECRET TEXT'},
+                    },
+                }]},
+            }), encoding='utf-8')
+            args = SimpleNamespace(
+                workspace=folder, file_key='demo', page_id='1:0',
+                inspect_task='disc', inspect_revision='a' * 64, include_text=False,
+                read_task=None, revision=None, pairing=None, graph=None, web_module=None,
+                component_edits=False, apply_clean=False, resume_chat=False, read_timeout=10,
+            )
+            events = [{'scope': scope, 'node_id': '1:1', 'type': 'PROPERTY_CHANGE',
+                       'origin': 'unknown', 'properties': ['fills', 'opacity', 'characters']}]
+            fake_read = {'state': 'read', 'operation_id': 'op1', 'readback': str(readback), 'native_session': 'native-a'}
+            with patch.object(follow, 'read_operation', return_value=fake_read):
+                inspected = follow.inspect_events(args, events)
+            self.assertEqual(inspected['detail_readback_path'], str(readback))
+            self.assertEqual(inspected['observed_fields']['1:1']['fills'], ['#ff0080'])
+            self.assertEqual(inspected['observed_fields']['1:1']['opacity'], 0.75)
+            self.assertNotIn('characters', inspected['observed_fields']['1:1'])
+
+            batch = {'scope': scope, 'cursor': {'epoch': 'e', 'seq': 1}, 'events': events, 'gap': None}
+            with patch.object(follow, 'read_operation', return_value=fake_read), patch('builtins.print'):
+                event_path = follow.handle_batch(args, folder, None, batch)
+            record = json.loads(event_path.read_text(encoding='utf-8'))
+            self.assertEqual(record['detail_readback_path'], str(readback))
+            self.assertEqual(record['observed_fields']['1:1']['fills'], ['#ff0080'])
+            self.assertNotIn('characters', record['observed_fields']['1:1'])
+            self.assertTrue(record['change_detected'])
+            self.assertEqual(record['values_compared'], 'not-configured')
+            self.assertEqual(record['css_proposals_status'], 'not-configured')
+            self.assertEqual(record['css_diff_proposals_count'], 0)
+
+            # Now with read_task + pairing returning compared + css_diff_proposals
+            args_pair = SimpleNamespace(
+                **{**vars(args), 'read_task': 'sync', 'revision': 'b' * 64,
+                   'pairing': folder / 'pairing.json', 'graph': folder / 'g.json', 'web_module': folder / 'w.mjs'}
+            )
+            args_pair.pairing.write_text('{}', encoding='utf-8')
+            args_pair.graph.write_text('{}', encoding='utf-8')
+            args_pair.web_module.write_text('', encoding='utf-8')
+            batch2 = {'scope': scope, 'cursor': {'epoch': 'e', 'seq': 2}, 'events': events, 'gap': None}
+            fake_pair_read = {'state': 'preview', 'proposed_updates': 1, 'unsupported_changes': 0,
+                              'applied': False, 'css_diff_proposals': [{'token': '--c', 'before': '#000', 'after': '#111'}]}
+            with patch.object(follow, 'read_operation', return_value=fake_read), \
+                 patch.object(follow, 'fresh_read', return_value=fake_pair_read), \
+                 patch('builtins.print'):
+                event_path2 = follow.handle_batch(args_pair, folder, None, batch2)
+            record2 = json.loads(event_path2.read_text(encoding='utf-8'))
+            self.assertEqual(record2['values_compared'], 'compared')
+            self.assertEqual(record2['css_proposals_status'], 'proposed')
+            self.assertEqual(record2['css_diff_proposals_count'], 1)
+
+            batch3 = {'scope': scope, 'cursor': {'epoch': 'e', 'seq': 3}, 'events': events, 'gap': None}
+            with patch.object(follow, 'read_operation', return_value=fake_read), \
+                 patch.object(follow, 'fresh_read', side_effect=OSError('boom')), \
+                 patch('builtins.print'):
+                event_path3 = follow.handle_batch(args_pair, folder, None, batch3)
+            record3 = json.loads(event_path3.read_text(encoding='utf-8'))
+            self.assertEqual(record3['values_compared'], 'read-failed')
+            self.assertEqual(record3['css_proposals_status'], 'not-configured')
+            self.assertEqual(record3['css_diff_proposals_count'], 0)

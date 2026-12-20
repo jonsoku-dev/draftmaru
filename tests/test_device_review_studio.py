@@ -632,6 +632,63 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
                 httpd.shutdown()
                 httpd.server_close()
 
+    def test_ff_rpc_rejects_oversized_socket_path_and_studio_serve_cli_and_feature_export(self):
+        long_sock = Path('/tmp') / ('a' * 105) / 'daemon.sock'
+        with self.assertRaisesRegex(ValueError, r'100'):
+            ff_rpc.resolve_socket_path('/tmp/ws', socket_path=long_sock)
+
+        diff_route = figma_feature.route('design device diff')
+        cmds = '\n'.join(diff_route['routes'][0]['next_steps'])
+        self.assertIn('asset_exchange', cmds)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            ws = base / 'ws'
+            assigned = base / 'assigned.json'
+            assigned.write_text('{"id": "12345"}', encoding='utf-8')
+            figma_workspace.init(ws, assigned)
+            report_path = base / 'report.json'
+            report_path.write_text(json.dumps({
+                'name': 'Serve Smoke',
+                'figma_file_key': 'FILE123',
+                'figma_page_id': '0:1',
+                'figma_frame_id': '10:20',
+                'figma_revision': 'a' * 64,
+                'graph_sha256': 'b' * 64,
+                'diffs': [],
+            }), encoding='utf-8')
+            proc = subprocess.Popen(
+                [
+                    sys.executable, '-B', str(ROOT / 'tools' / 'device_review_studio.py'),
+                    'serve', '--workspace', str(ws), '--report', str(report_path), '--port', '0',
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                line = proc.stdout.readline()
+                if not line.strip():
+                    proc.terminate()
+                    proc.wait(timeout=5)
+                    self.fail(proc.stderr.read())
+                info = json.loads(line)
+                self.assertTrue(info['url'].startswith('http://'))
+                conn = local_endpoint.connect(info['port'])
+                conn.request('GET', '/', None, {'Host': local_endpoint.host_header(info['port'])})
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                resp.read()
+                conn.close()
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+                if proc.stdout is not None:
+                    proc.stdout.close()
+                if proc.stderr is not None:
+                    proc.stderr.close()
+
 
 if __name__ == '__main__':
     unittest.main()

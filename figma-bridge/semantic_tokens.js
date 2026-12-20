@@ -14,6 +14,7 @@ async function ensureSemanticTokens(figma, page, contract) {
   const close = (a, b) => nativeNumClose(a, b, 0.00001);
   const colorIs = (a, b) => nativeColorClose(a, b, 0.00001, 0.00001);
   const numericFields = new Set(["cornerRadius", "topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "itemSpacing", "counterAxisSpacing", "gridRowGap", "gridColumnGap", "minWidth", "maxWidth", "minHeight", "maxHeight", "width", "height", "strokeWeight", "fontSize"]);
+  const instanceSizeFields = new Set(["minWidth", "maxWidth", "minHeight", "maxHeight"]);
   const inferScopes = (token, tokenJobs) => (Array.isArray(token.scopes) && token.scopes.length ? [...new Set(token.scopes)] : nativeInferVariableScopes(token.name, token.type, tokenJobs));
   const familyOf = node => {
     const names = node.type === 'TEXT' && node.characters.length ? node.getRangeAllFontNames(0,node.characters.length) : [];
@@ -61,6 +62,7 @@ async function ensureSemanticTokens(figma, page, contract) {
     const textFamily = binding.field === 'fontFamily';
     const index = binding.paintIndex === undefined ? 0 : binding.paintIndex;
     if (!paint && !textFamily && !numericFields.has(binding.field)) fail(`unsupported field ${binding.field}`);
+    if (node.type === "TEXT" && instanceSizeFields.has(binding.field)) fail(`unsupported text node size constraint binding at ${binding.key}.${binding.field}`);
     if (definitions.get(binding.token).type !== (paint ? "COLOR" : textFamily ? 'STRING' : "FLOAT")) fail(`type mismatch for ${binding.key}.${binding.field}`);
     if (textFamily ? node.type !== "TEXT" || !node.characters.length || !familyOf(node) || typeof node.setRangeBoundVariable !== "function" || typeof node.getRangeBoundVariable !== "function" : !(binding.field in node) || (paint ? !Array.isArray(node[binding.field]) || !Number.isInteger(index) || index < 0 || !node[binding.field][index] || node[binding.field][index].type !== "SOLID" : typeof node[binding.field] !== "number" || !Number.isFinite(node[binding.field]) || typeof node.setBoundVariable !== "function")) fail(`unsupported or mixed value at ${binding.key}.${binding.field}`);
     const slot = `${node.id}:${binding.field}:${paint ? index : ""}`;
@@ -204,10 +206,11 @@ async function ensureSemanticTokens(figma, page, contract) {
         }
         continue;
       }
-      if (job.instance) fail(`bind main component before instance ${job.key}.${job.field}`);
+      const instanceSizeOverride = job.instance && job.allowInstanceOverride === true && instanceSizeFields.has(job.field);
+      if (job.instance && !instanceSizeOverride) fail(`bind main component before instance ${job.key}.${job.field}`);
       const fields = job.field === "cornerRadius" && corners.every(field => field in job.node) ? corners : [job.field];
       const previousBindings = job.textFamily ? [familyAlias(job.node)] : job.paint ? job.node[job.field][job.index].boundVariables?.color : fields.map(field => job.node.boundVariables?.[field]);
-      if (job.paint ? previousBindings : previousBindings.some(Boolean)) fail(`existing different binding at ${job.key}.${job.field}`);
+      if (!instanceSizeOverride && (job.paint ? previousBindings : previousBindings.some(Boolean))) fail(`existing different binding at ${job.key}.${job.field}`);
       const resolved = variable.resolveForConsumer(job.node);
       if (resolved.resolvedType !== definitions.get(job.token).type) fail(`unresolved token ${job.token}`);
       const actual = job.textFamily ? familyOf(job.node) : job.paint ? { ...job.node[job.field][job.index].color, a: job.node[job.field][job.index].opacity === undefined ? 1 : job.node[job.field][job.index].opacity } : job.node[job.field];

@@ -88,6 +88,89 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             workspace.init(self.root / 'linked-workspace', linked)
 
+    def test_workspace_alias_manifest_name_and_passive_constant(self):
+        ws = self.root / 'aliased-ws'
+        init_res = workspace.init(ws, self.identity, alias='qa-r2')
+        self.assertEqual(init_res['alias'], 'qa-r2')
+        self.assertEqual(init_res['manifest_name'], 'Figma Flow (qa-r2)')
+        manifest = json.loads((ws / 'manifest.json').read_text())
+        self.assertEqual(manifest['name'], 'Figma Flow (qa-r2)')
+        code = (ws / manifest['main']).read_text()
+        self.assertIn('const WORKSPACE_ALIAS = "qa-r2";', code)
+        # WORKSPACE_RUNTIME must stay strictly 3 keys.
+        rt_line = next(line for line in code.splitlines() if line.startswith('const WORKSPACE_RUNTIME = '))
+        rt_json = json.loads(rt_line.split('=', 1)[1].strip().rstrip(';'))
+        self.assertEqual(set(rt_json), {'version', 'implementation', 'generation'})
+        # Invalid/reserved aliases rejected.
+        for bad in ('Figma Flow', 'bad alias!', '../x', ''):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                workspace.validate_alias(bad)
+        # Refresh preserves alias; updating alias rewrites manifest name.
+        refreshed = workspace.refresh(ws)
+        self.assertEqual(refreshed['alias'], 'qa-r2')
+        self.assertEqual(json.loads((ws / 'manifest.json').read_text())['name'], 'Figma Flow (qa-r2)')
+
+    def test_prepare_preview_and_generation_retention_fields(self):
+        plan = self.root / 'edit-preview.json'
+        plan.write_text(json.dumps({
+            'schema': 'figma-flow-native-edit-plan-v1',
+            'file_key': 'FILE123', 'page_id': '1:2',
+            'edits': [{'node_id': '3:4', 'field': 'paddingLeft', 'before': 12, 'after': 20}],
+        }))
+        manifest_before = (self.path / 'manifest.json').read_bytes()
+        gens_before = sorted(p.name for p in (self.path / '.generations').iterdir())
+        preview = workspace.prepare(self.path, 'preview-task', 'Preview', 'native-edit', ['--plan', str(plan)], preview=True)
+        self.assertTrue(preview['preview'])
+        self.assertTrue(preview['would_add_generation'])
+        self.assertTrue(preview['reopen_required'])
+        self.assertEqual(preview['preserved_generations'], gens_before)
+        self.assertEqual(preview['would_prune_generations'], [])
+        self.assertEqual((self.path / 'manifest.json').read_bytes(), manifest_before)
+        self.assertEqual(sorted(p.name for p in (self.path / '.generations').iterdir()), gens_before)
+        # Create enough generations to trigger retention pruning (keep 1 new + 5 old = 6).
+        for _ in range(6):
+            r = workspace.refresh(self.path)
+            self.assertTrue(r['reopen_required'])
+            self.assertIn('added_generation', r)
+            self.assertIn('preserved_generations', r)
+            self.assertIn('pruned_generations', r)
+        self.assertEqual(len(r['preserved_generations']), 6)
+        self.assertEqual(len(r['pruned_generations']), 1)
+
+    def test_stale_task_inputs_error_reports_pin_diff_and_recovery_commands(self):
+        plan = self.root / 'pin-edit.json'
+        plan.write_text(json.dumps({
+            'schema': 'figma-flow-native-edit-plan-v1',
+            'file_key': 'FILE123', 'page_id': '1:2',
+            'edits': [{'node_id': '3:4', 'field': 'paddingLeft', 'before': 12, 'after': 20}],
+        }))
+        res = workspace.prepare(self.path, 'pin-task', 'Pin', 'native-edit', ['--plan', str(plan)])
+        plan.write_text(json.dumps({
+            'schema': 'figma-flow-native-edit-plan-v1',
+            'file_key': 'FILE123', 'page_id': '1:2',
+            'edits': [{'node_id': '3:4', 'field': 'paddingLeft', 'before': 12, 'after': 32}],
+        }))
+        cat = workspace.current(self.path)
+        task = next(row for row in cat['tasks'] if row['key'] == 'pin-task')
+        with self.assertRaises(workspace.StaleTaskInputsError) as raised:
+            workspace.task_artifacts(self.path, task)
+        diag = raised.exception.diagnostic
+        self.assertEqual(diag['task_key'], 'pin-task')
+        self.assertEqual(diag['current_revision'], res['revision'])
+        self.assertEqual(len(diag['changed_pins']), 1)
+        self.assertEqual(diag['changed_pins'][0]['flag'], '--plan')
+        self.assertEqual(diag['changed_pins'][0]['basename'], 'pin-edit.json')
+        self.assertNotIn(str(self.root), json.dumps(diag))
+        self.assertIn('--replace-expected ' + res['revision'], diag['action'])
+
+    def test_private_dir_reports_octal_mode_and_chmod_hint(self):
+        open_dir = self.root / 'open-ws'
+        open_dir.mkdir(mode=0o755)
+        open_dir.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, r'0o755') as raised:
+            workspace.private_dir(open_dir)
+        self.assertIn('chmod 700', str(raised.exception))
+
     def test_network_admission_accepts_only_bounded_exact_unprivileged_localhost_origins(self):
         for origin in ('https://example.com', 'http://127.0.0.1:49187', 'http://localhost:80', 'http://localhost:65536', 'http://localhost:49187/path', 'http://user:secret@localhost:49187'):
             with self.subTest(origin=origin), self.assertRaises(ValueError):

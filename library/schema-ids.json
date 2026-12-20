@@ -92,6 +92,12 @@
     "liveAcceptanceReport": {
       "id": "figma-flow-live-acceptance-report-v1"
     },
+    "liveAcceptanceSummary": {
+      "id": "figma-flow-live-acceptance-summary-v1"
+    },
+    "liveRoundReceipt": {
+      "id": "figma-flow-live-round-receipt-v1"
+    },
     "liveTokenPreview": {
       "id": "figma-flow-live-token-preview-v2"
     },

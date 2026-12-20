@@ -464,6 +464,19 @@ class PublishGuardTest(unittest.TestCase):
         (self.bin / 'git').unlink()
         self.assertFalse(reminder(self.repo))
 
+    def test_files_subcommand_scans_untracked_files_and_warns_on_images(self):
+        note = self.tmp / 'transcript.md'
+        note.write_text('clean transcript\n', encoding='utf-8')
+        img = self.tmp / 'capture.png'
+        img.write_bytes(b'\x89PNG\r\n\x1a\n')
+        code, output = self.guard_cli('files', str(note), str(img), cwd=self.repo)
+        self.assertEqual(code, 0, output)
+        self.assertIn('visually redact', output)
+        note.write_text(HOME + '/private.json\n', encoding='utf-8')
+        code, output = self.guard_cli('files', str(note), cwd=self.repo)
+        self.assertEqual(code, 1, output)
+        self.assertIn('personal home path', output)
+
     def stage_bytes(self, path, data):
         target = self.repo / path
         target.parent.mkdir(parents=True, exist_ok=True)

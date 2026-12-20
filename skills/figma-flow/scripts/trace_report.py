@@ -24,7 +24,8 @@ const nodes = new Map(data.graph.nodes.map(node => [node.id, node]));
 const outgoing = new Map(), incoming = new Map();
 for (const id of nodes.keys()) { outgoing.set(id, []); incoming.set(id, []); }
 for (const edge of data.graph.edges) { outgoing.get(edge.from).push(edge); incoming.get(edge.to).push(edge); }
-const types = {requirement:'요구사항',screen:'화면',state:'상태',action:'동작',figma:'Figma',code:'코드',test:'테스트',acceptance:'인수 기준','design-token':'디자인 토큰',component:'컴포넌트'};
+const types = {reference:'참조',requirement:'요구사항',screen:'화면',state:'상태',action:'동작',figma:'Figma',code:'코드',test:'테스트',acceptance:'인수 기준','design-token':'디자인 토큰',component:'컴포넌트'};
+function typeLabel(kind) { return Object.prototype.hasOwnProperty.call(types, kind) ? types[kind] : '미정 유형'; }
 const explanation = data.change_explanation;
 const changeKinds = {added:'추가됨',removed:'삭제됨','node-or-incident-graph-changed':'노드 또는 연결 정보 변경','evidence-changed':'증거 변경','prior-stale-unresolved':'이전 오래됨 상태가 미해결','direct-change':'직접 변경','authority-or-bindings-changed':'권위 또는 바인딩 변경','brief-changed':'요구사항 원문 변경','historic-only-unknown':'과거 기록만 남음 · 원인 알 수 없음'};
 const edgePresence = {both:'이전·현재 연결','current-only':'현재에만 있는 연결','previous-only':'이전에만 있던 연결 · 현재 삭제됨'};
@@ -88,7 +89,7 @@ function renderList() {
 function showNode(id, focus = false) {
   selected = id; const node = nodes.get(id), evidence = data.check.nodes[id], box = document.getElementById('node-detail'); box.replaceChildren();
   const title = el('h2', node.id + ' · ' + node.title); title.id = 'detail-title'; title.tabIndex = -1; box.append(title);
-  box.append(el('p', types[node.type] + ' · ' + node.type), badge(node.status), badge(evidence.freshness));
+  box.append(el('p', typeLabel(node.type) + ' · ' + node.type), badge(node.status), badge(evidence.freshness));
   if (node.detail) box.append(el('p', node.detail, 'detail-text'));
   box.append(el('h3', '출처와 최신성 근거'));
   box.append(el('p', node.source ? '그래프 출처: ' + node.source : '그래프 출처가 없습니다.', 'detail-text'));
@@ -232,15 +233,68 @@ def render(payload, *, has_graph_diff=False):
 <script id="trace-data" type="application/json">""" + encoded + """</script><script>""" + SCRIPT + """</script></body></html>\n"""
 
 
+def serve_report(html, out_path, payload, port=0):
+    """Serve only the rendered offline HTML on loopback with strict CSP headers."""
+    from http.server import BaseHTTPRequestHandler
+    tools_dir = str(Path(__file__).resolve().parents[3] / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import local_endpoint
+
+    if port != 0 and not local_endpoint.valid_port(port):
+        raise ValueError(f"Invalid loopback port: {port}")
+    script_hash = base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
+    csp = f"default-src 'none'; script-src 'sha256-{script_hash}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    body = html.encode("utf-8")
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/":
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", csp)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            return
+
+    server = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, port), Handler)
+    url = local_endpoint.bind_origin(server.server_port) + "/"
+    print(json.dumps({"report": str(out_path), "graph_sha256": payload["graph_sha256"],
+                      "nodes": len(payload["graph"]["nodes"]), "edges": len(payload["graph"]["edges"]),
+                      "url": url}), flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("graph")
     parser.add_argument("--check", required=True, help="JSON output from ssot.py check")
     parser.add_argument("--out", required=True, help="New HTML file; existing files are never replaced")
+    parser.add_argument("--serve", action="store_true", help="Serve the rendered HTML over loopback")
+    parser.add_argument("--port", type=int, default=0, help="Loopback port for --serve (default: 0 ephemeral)")
     args = parser.parse_args(argv)
     try:
         payload = prepare(Path(args.graph), Path(args.check))
-        graph._write_exclusive(Path(args.out), render(payload))
+        html = render(payload)
+        graph._write_exclusive(Path(args.out), html)
+        if args.serve:
+            serve_report(html, args.out, payload, port=args.port)
+            return 0
     except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

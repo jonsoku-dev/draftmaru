@@ -218,6 +218,7 @@
   "relay.diag.stale-runtime": {"ko":"작업공간이 갱신되었습니다. 이 창을 닫고 같은 등록 플러그인을 한 번 다시 여세요.","en":"The workspace bundle was refreshed. Close this window and reopen the same registered plugin.","ja":"ワークスペースが更新されました。このウィンドウを閉じて同じ登録プラグインを開き直してください。"},
   "relay.diag.file-key-unavailable": {"ko":"현재 파일 키를 읽을 수 없습니다. Figma에 파일이 저장되었는지 확인한 뒤 플러그인을 다시 여세요.","en":"The Figma file key is unavailable. Save or reopen this Design file, then launch the plugin again.","ja":"Figma ファイルキーを取得できません。ファイルを保存または開き直してからプラグインを再起動してください。"},
   "relay.diag.meta": {"ko":"플러그인 ID {pluginId} · 제어 포트 {port} · 세대 {generation}","en":"Plugin ID {pluginId} · Control port {port} · Generation {generation}","ja":"プラグイン ID {pluginId} · 制御ポート {port} · 世代 {generation}"},
+  "relay.diag.metaAlias": {"ko":"별칭 {alias} · 플러그인 ID {pluginId} · 제어 포트 {port} · 세대 {generation}","en":"Alias {alias} · Plugin ID {pluginId} · Control port {port} · Generation {generation}","ja":"別名 {alias} · プラグイン ID {pluginId} · 制御ポート {port} · 世代 {generation}"},
   "relay.codexNote": {"ko":"대화는 Codex에서 계속됩니다","en":"Continue the conversation in Codex","ja":"会話は Codex で続けます"},
   "relay.status.stale": {"ko":"응답 없음","en":"No response","ja":"応答なし"},
   "relay.headline.stale": {"ko":"Figma 응답을 기다리는 중","en":"Waiting for Figma to respond","ja":"Figma の応答を待っています"},

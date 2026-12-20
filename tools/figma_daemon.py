@@ -1023,10 +1023,31 @@ class FigmaFlowDaemon:
         finally:
             self.pending_plans.pop(plan_id, None)
         extra = {k: v for k, v in reply.items() if k not in {'type', 'plan_id'}}
+        status = reply.get('status', 'ok')
+        readback_path = None
+        claim_id = reply.get('claim_id')
+        result_fp = reply.get('result_fingerprint')
+        payload_data = reply.get('readback') if 'readback' in reply else reply.get('result')
+        if status == 'ok' and isinstance(payload_data, dict):
+            import hashlib as _hashlib
+            disk_doc = dict(payload_data)
+            disk_doc.setdefault('fileKey', envelope['file_key'])
+            disk_doc.setdefault('pageId', envelope['page_id'])
+            rb_target = self.workspace_root / '.control' / 'readbacks' / f'dplan-{plan_id}.json'
+            with figma_workspace.locked(self.workspace_root):
+                figma_workspace.atomic(rb_target, figma_workspace.encode(disk_doc))
+            readback_path = str(rb_target)
+            if not claim_id:
+                claim_id = _hashlib.sha256(f'{plan_id}:{session.session_id}'.encode('utf-8')).hexdigest()[:32]
+            if not result_fp:
+                result_fp = _hashlib.sha256(figma_workspace.encode(disk_doc)).hexdigest()
         return {
             'plan_id': plan_id,
             'session_id': session.session_id,
-            'status': reply.get('status', 'ok'),
+            'status': status,
+            **({'claim_id': claim_id} if claim_id else {}),
+            **({'result_fingerprint': result_fp} if result_fp else {}),
+            **({'readback_path': readback_path} if readback_path else {}),
             **extra,
         }
 

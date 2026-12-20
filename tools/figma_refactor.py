@@ -332,10 +332,11 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
                     json.dumps(ls, sort_keys=True, separators=(',', ':')) if ls else '',
                 )
                 text_style_buckets.setdefault(sig, {'fontName': {'family': fn['family'], 'style': fn['style']}, 'fontSize': round(float(fs), 2), 'lineHeight': lh, 'letterSpacing': ls, 'nodes': []})['nodes'].append(n)
-        if not n.get('effectStyleId') and isinstance(n.get('effects'), list) and n['effects'] and all(isinstance(e, dict) for e in n['effects']):
-            if any(e.get('visible', True) is not False for e in n['effects']):
-                esig = json.dumps(n['effects'], sort_keys=True, separators=(',', ':'), ensure_ascii=False)
-                effect_style_buckets.setdefault(esig, {'effects': graph_document.clone_json(n['effects']), 'nodes': []})['nodes'].append(n)
+        if not n.get('effectStyleId'):
+            effects = native_schema.literal_effects_for_style(n.get('effects'))
+            if effects and any(e.get('visible', True) is not False for e in effects):
+                esig = json.dumps(effects, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+                effect_style_buckets.setdefault(esig, {'effects': graph_document.clone_json(effects), 'nodes': []})['nodes'].append(n)
         if n.get('type') == 'FRAME' and not n.get('gridStyleId') and isinstance(n.get('layoutGrids'), list) and n['layoutGrids'] and all(isinstance(g, dict) for g in n['layoutGrids']):
             gsig = json.dumps(n['layoutGrids'], sort_keys=True, separators=(',', ':'), ensure_ascii=False)
             grid_style_buckets.setdefault(gsig, {'layoutGrids': graph_document.clone_json(n['layoutGrids']), 'nodes': []})['nodes'].append(n)
@@ -498,8 +499,82 @@ def _diagnose_auto_layout(nodes, by_id, children_map, swapped_node_ids, cap_layo
     return auto_layout_conversions, skipped_reasons
 
 
+def _check_not_control_envelope(doc, label='readback'):
+    if isinstance(doc, dict) and 'result' in doc and ('plan_id' in doc or 'operation_id' in doc) and 'nodes' not in doc:
+        raise ValueError(
+            f'Refactor {label} appears to be an outer CLI control envelope '
+            '(contains result with plan_id/operation_id and no top-level nodes); '
+            'unwrap and pass its inner .readback or .result object instead'
+        )
+
+
+def _normalize_effect_for_compare(effect):
+    color = effect.get('color')
+    norm_color = None
+    if isinstance(color, dict):
+        norm_color = {
+            'r': round(float(color.get('r', 0.0)), 4),
+            'g': round(float(color.get('g', 0.0)), 4),
+            'b': round(float(color.get('b', 0.0)), 4),
+            'a': round(float(color.get('a', 1.0)), 4),
+        }
+    elif isinstance(color, str):
+        hx = color.lstrip('#')
+        norm_color = {
+            'r': round(int(hx[0:2], 16) / 255.0, 4),
+            'g': round(int(hx[2:4], 16) / 255.0, 4),
+            'b': round(int(hx[4:6], 16) / 255.0, 4),
+            'a': 1.0,
+        }
+    offset = effect.get('offset') if isinstance(effect.get('offset'), dict) else None
+    norm_offset = (
+        {'x': round(float(offset.get('x', 0.0)), 4), 'y': round(float(offset.get('y', 0.0)), 4)}
+        if offset is not None else None
+    )
+    return {
+        'type': effect.get('type'),
+        'visible': bool(effect.get('visible', True)),
+        'radius': round(float(effect.get('radius', 0.0)), 4),
+        'spread': round(float(effect.get('spread', 0.0)), 4) if 'spread' in effect else None,
+        'offset': norm_offset,
+        'color': norm_color,
+        'opacity': round(float(effect['opacity']), 4) if 'opacity' in effect and _finite(effect['opacity']) else None,
+        'blendMode': effect.get('blendMode'),
+        'showShadowBehindNode': bool(effect['showShadowBehindNode']) if 'showShadowBehindNode' in effect else None,
+    }
+
+
+def _normalized_effects_list(effects):
+    literals = native_schema.literal_effects_for_style(effects)
+    if literals is None:
+        return None
+    return [_normalize_effect_for_compare(e) for e in literals]
+
+
+def _undo_guidance(plan_doc):
+    file_key = (plan_doc or {}).get('file_key') or 'FILE_KEY'
+    page_id = (plan_doc or {}).get('page_id') or 'PAGE_ID'
+    return {
+        'target': f'{file_key}/{page_id}',
+        'user_undo_instruction': (
+            f'To revert this refactor, press Undo (Cmd+Z / Ctrl+Z) in Figma Design on page {page_id} '
+            'and confirm any promoted styles/variables created at file scope are removed.'
+        ),
+        'next_readback_command': (
+            f'python3 -B tools/figma_control.py plan-run --workspace WORKSPACE '
+            f'--kind fast-read --file-key {file_key} --page-id {page_id} --payload-json \'{{}}\''
+        ),
+        'next_verify_command': (
+            'python3 -B tools/figma_refactor.py verify-restore '
+            '--baseline BASELINE_READBACK.json --readback POST_UNDO_READBACK.json '
+            '--plan REFACTOR_PLAN.json --apply-result APPLY_RESULT.json'
+        ),
+    }
+
+
 def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, max_conversions=None, max_text_styles=None, max_effect_styles=None, max_grid_styles=None):
     """Analyze a Figma readback into bounded Scoped Variable, Style, ComponentSet, and Auto Layout refactors."""
+    _check_not_control_envelope(readback, 'readback')
     if not isinstance(readback, dict) or not isinstance(readback.get('nodes'), list):
         raise ValueError('Refactor diagnosis requires a discovery readback with nodes')
     if type(min_repeat) is not int or min_repeat < 2:
@@ -665,6 +740,7 @@ def validate_refactor_plan(refactor):
 
 def plan(readback, file_key, page_id, out=None, min_repeat=3, collection_name='Refactored Tokens', readback_path=None):
     """Build a rollback-safe native-edit refactor plan JSON from a discovery readback."""
+    _check_not_control_envelope(readback, 'readback')
     if not isinstance(file_key, str) or not local_endpoint.FILE_KEY_SLUG_RE.fullmatch(file_key):
         raise ValueError('Valid file_key required')
     if not isinstance(page_id, str) or not ID_RE.fullmatch(page_id):
@@ -705,6 +781,7 @@ def plan(readback, file_key, page_id, out=None, min_repeat=3, collection_name='R
 
 def verify(plan_doc, post_readback, apply_result=None):
     """Verify post-apply Figma readback matches every planned refactor target."""
+    _check_not_control_envelope(post_readback, 'post_readback')
     validate_refactor_plan(plan_doc.get('refactor', {}))
     ref = plan_doc['refactor']
     if not isinstance(post_readback, dict) or not isinstance(post_readback.get('nodes'), list):
@@ -790,12 +867,69 @@ def verify(plan_doc, post_readback, apply_result=None):
     for style_row in (post_readback.get('styles') or []) + ((post_readback.get('expert_readback') or {}).get('styles') or []):
         if isinstance(style_row, dict) and isinstance(style_row.get('id'), str):
             styles_by_id[style_row['id']] = style_row
+    styles_present = 'styles' in post_readback and isinstance(post_readback.get('styles'), list)
+    applied_effect_style_ids = {}
+    for receipt_src in (apply_result, post_readback):
+        if not isinstance(receipt_src, dict):
+            continue
+        for item in (receipt_src.get('refactor') or {}).get('effect_styles', []) or []:
+            if isinstance(item, dict) and isinstance(item.get('style_name'), str):
+                sid_val = item.get('style_id') or item.get('id')
+                if isinstance(sid_val, str) and sid_val and item['style_name'] not in applied_effect_style_ids:
+                    applied_effect_style_ids[item['style_name']] = sid_val
     for style_kind, list_key, field_key in (
         ('text-style', 'text_style_promotions', 'textStyleId'),
         ('effect-style', 'effect_style_promotions', 'effectStyleId'),
         ('grid-style', 'grid_style_promotions', 'gridStyleId'),
     ):
         for promo in ref.get(list_key) or []:
+            if style_kind == 'effect-style':
+                expected_effects_norm = _normalized_effects_list(promo.get('effects'))
+                promo_sids = {}
+                for nid in promo['node_ids']:
+                    node = by_id.get(nid)
+                    sid = node.get(field_key) if node else None
+                    if not node or not isinstance(sid, str) or not sid:
+                        errors.append(f"missing-promoted-{style_kind}: {nid}")
+                        continue
+                    promo_sids[nid] = sid
+                if not promo_sids:
+                    continue
+                unique_sids = sorted(set(promo_sids.values()))
+                if len(unique_sids) != 1:
+                    errors.append(f"split-effect-style-ids: {promo['style_name']} ({', '.join(unique_sids)})")
+                    continue
+                shared_sid = unique_sids[0]
+                expected_sid = applied_effect_style_ids.get(promo['style_name'])
+                if expected_sid and shared_sid != expected_sid:
+                    errors.append(f"mismatched-applied-effect-style-id: {promo['style_name']} (got {shared_sid}, expected {expected_sid})")
+                    continue
+                if styles_present and shared_sid not in styles_by_id:
+                    errors.append(f"missing-effect-style-definition: {promo['style_name']} ({shared_sid})")
+                    continue
+                style_row = styles_by_id.get(shared_sid)
+                if style_row is not None:
+                    if style_row.get('name') != promo['style_name']:
+                        errors.append(f"mismatched-promoted-{style_kind}-name: {promo['style_name']}")
+                        continue
+                    if 'effects' in style_row:
+                        actual_style_effects = _normalized_effects_list(style_row.get('effects'))
+                        if actual_style_effects != expected_effects_norm:
+                            errors.append(f"mismatched-effect-style-definition: {promo['style_name']} ({shared_sid})")
+                            continue
+                order_mismatch = False
+                for nid in promo['node_ids']:
+                    node = by_id.get(nid)
+                    if node and isinstance(node.get('effects'), list) and node['effects']:
+                        actual_node_effects = _normalized_effects_list(node['effects'])
+                        if actual_node_effects != expected_effects_norm:
+                            errors.append(f"mismatched-effect-style-node-effects: {nid}")
+                            order_mismatch = True
+                if order_mismatch:
+                    continue
+                for nid in promo['node_ids']:
+                    checks.append({'kind': style_kind, 'node_id': nid, 'style_id': shared_sid, 'status': 'match'})
+                continue
             for nid in promo['node_ids']:
                 node = by_id.get(nid)
                 sid = node.get(field_key) if node else None
@@ -863,6 +997,126 @@ def verify(plan_doc, post_readback, apply_result=None):
         'summary': {'checks': len(checks), 'errors': len(errors)},
         'checks': checks,
         'errors': errors,
+        'undo_guidance': _undo_guidance(plan_doc),
+    }
+
+
+_RESTORE_PROP_FIELDS = (
+    'x', 'y', 'width', 'height', 'visible', 'opacity', 'cornerRadius',
+    'fills', 'strokes', 'characters', 'fontName', 'fontSize', 'lineHeight',
+    'letterSpacing', 'layoutMode', 'layoutWrap', 'itemSpacing',
+    'counterAxisSpacing', 'paddingTop', 'paddingRight', 'paddingBottom',
+    'paddingLeft', 'layoutGrids',
+)
+_RESTORE_REF_FIELDS = (
+    'fillStyleId', 'strokeStyleId', 'textStyleId', 'effectStyleId',
+    'gridStyleId', 'boundVariables',
+)
+
+
+def _inventory_resource_ids(doc):
+    inv = doc.get('document_inventory') if isinstance(doc, dict) else None
+    if not isinstance(inv, dict):
+        return None
+    out = set()
+    for bucket in ('styles', 'collections', 'variables'):
+        for item in inv.get(bucket) or []:
+            if isinstance(item, dict) and isinstance(item.get('id'), str):
+                out.add((bucket, item['id']))
+    return out
+
+
+def verify_restore(baseline, readback, plan_doc=None, apply_result=None):
+    """Compare a post-undo readback against baseline across node_properties, references, and file_global_resources."""
+    _check_not_control_envelope(baseline, 'baseline')
+    _check_not_control_envelope(readback, 'readback')
+    if not isinstance(baseline, dict) or not isinstance(baseline.get('nodes'), list):
+        raise ValueError('verify_restore requires baseline readback with nodes')
+    if not isinstance(readback, dict) or not isinstance(readback.get('nodes'), list):
+        raise ValueError('verify_restore requires post-undo readback with nodes')
+
+    base_by_id = {n['id']: n for n in baseline['nodes'] if isinstance(n, dict) and isinstance(n.get('id'), str)}
+    cur_by_id = {n['id']: n for n in readback['nodes'] if isinstance(n, dict) and isinstance(n.get('id'), str)}
+    errors = []
+    prop_diffs = []
+    ref_diffs = []
+
+    for nid, bnode in base_by_id.items():
+        cnode = cur_by_id.get(nid)
+        if cnode is None:
+            prop_diffs.append({'node_id': nid, 'issue': 'missing-baseline-node'})
+            errors.append(f'missing-baseline-node: {nid}')
+            continue
+        for field in _RESTORE_PROP_FIELDS:
+            if field in bnode or field in cnode:
+                if bnode.get(field) != cnode.get(field):
+                    prop_diffs.append({'node_id': nid, 'field': field, 'issue': 'property-mismatch'})
+                    errors.append(f'restore-property-mismatch: {nid}.{field}')
+        if 'effects' in bnode or 'effects' in cnode:
+            b_eff = _normalized_effects_list(bnode.get('effects')) if bnode.get('effects') else []
+            c_eff = _normalized_effects_list(cnode.get('effects')) if cnode.get('effects') else []
+            if b_eff is None or c_eff is None:
+                if bnode.get('effects') != cnode.get('effects'):
+                    prop_diffs.append({'node_id': nid, 'field': 'effects', 'issue': 'effects-mismatch'})
+                    errors.append(f'restore-effects-mismatch: {nid}')
+            elif b_eff != c_eff:
+                prop_diffs.append({'node_id': nid, 'field': 'effects', 'issue': 'effects-order-or-field-mismatch'})
+                errors.append(f'restore-effects-mismatch: {nid}')
+        for rfield in _RESTORE_REF_FIELDS:
+            if rfield in bnode or rfield in cnode:
+                if (bnode.get(rfield) or ('' if rfield != 'boundVariables' else {})) != (cnode.get(rfield) or ('' if rfield != 'boundVariables' else {})):
+                    ref_diffs.append({'node_id': nid, 'field': rfield, 'issue': 'reference-mismatch'})
+                    errors.append(f'restore-reference-mismatch: {nid}.{rfield}')
+
+    extra_node_ids = sorted(set(cur_by_id) - set(base_by_id))
+    for nid in extra_node_ids:
+        prop_diffs.append({'node_id': nid, 'issue': 'extra-node-retained'})
+        errors.append(f'restore-extra-node: {nid}')
+
+    base_inv = _inventory_resource_ids(baseline)
+    cur_inv = _inventory_resource_ids(readback)
+    tracked_created = set()
+    if isinstance(apply_result, dict):
+        ref_res = apply_result.get('refactor') or {}
+        if isinstance(ref_res.get('collection_id'), str) and ref_res['collection_id']:
+            tracked_created.add(('collections', ref_res['collection_id']))
+        for key in ('text_styles', 'effect_styles', 'grid_styles'):
+            for item in ref_res.get(key) or []:
+                if isinstance(item, dict):
+                    sid = item.get('style_id') or item.get('id')
+                    if isinstance(sid, str) and sid:
+                        tracked_created.add(('styles', sid))
+
+    if base_inv is None or cur_inv is None:
+        global_status = 'inventory_unobserved'
+        removed_ids = []
+        retained_orphans = []
+    else:
+        candidates = tracked_created | (cur_inv - base_inv)
+        retained_orphans = sorted(f'{b}:{rid}' for (b, rid) in (candidates & cur_inv))
+        removed_ids = sorted(f'{b}:{rid}' for (b, rid) in (tracked_created - cur_inv))
+        if retained_orphans:
+            global_status = 'retained_orphan'
+            for item in retained_orphans:
+                errors.append(f'retained-orphan-resource: {item}')
+        else:
+            global_status = 'removed'
+
+    node_status = 'restored' if not prop_diffs else 'mismatch'
+    ref_status = 'restored' if not ref_diffs else 'mismatch'
+    passed = not prop_diffs and not ref_diffs and global_status != 'retained_orphan'
+    return {
+        'ok': passed,
+        'passed': passed,
+        'status': 'restored' if (passed and global_status == 'removed') else ('partial' if passed else 'failed'),
+        'node_properties': {'status': node_status, 'diffs': prop_diffs},
+        'references': {'status': ref_status, 'diffs': ref_diffs},
+        'file_global_resources': {
+            'status': global_status,
+            'removed': removed_ids,
+            'retained_orphans': retained_orphans,
+        },
+        'errors': errors,
     }
 
 
@@ -886,6 +1140,12 @@ def main(argv=None):
     p_ver.add_argument('--readback', type=Path, required=True)
     p_ver.add_argument('--apply-result', type=Path)
 
+    p_rst = sub.add_parser('verify-restore')
+    p_rst.add_argument('--baseline', type=Path, required=True)
+    p_rst.add_argument('--readback', type=Path, required=True)
+    p_rst.add_argument('--plan', type=Path)
+    p_rst.add_argument('--apply-result', type=Path)
+
     args = parser.parse_args(argv)
     try:
         if args.command == 'diagnose':
@@ -894,13 +1154,19 @@ def main(argv=None):
         elif args.command == 'plan':
             rb = graph_document.read_json(args.readback)
             res = plan(rb, args.file_key, args.page_id, out=args.out, min_repeat=args.min_repeat, collection_name=args.collection_name, readback_path=args.readback)
+        elif args.command == 'verify-restore':
+            base_doc = graph_document.read_json(args.baseline)
+            rb = graph_document.read_json(args.readback)
+            p_doc = graph_document.read_json(args.plan) if args.plan is not None else None
+            apply_res = graph_document.read_json(args.apply_result) if args.apply_result is not None else None
+            res = verify_restore(base_doc, rb, plan_doc=p_doc, apply_result=apply_res)
         else:
             p_doc = graph_document.read_json(args.plan)
             rb = graph_document.read_json(args.readback)
             apply_res = graph_document.read_json(args.apply_result) if args.apply_result is not None else None
             res = verify(p_doc, rb, apply_result=apply_res)
         print(json.dumps(res, ensure_ascii=False, indent=2))
-        return 0 if (res.get('passed', True) if args.command == 'verify' else True) else 1
+        return 0 if (res.get('passed', True) if args.command in ('verify', 'verify-restore') else True) else 1
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({'passed': False, 'error': str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 1

@@ -71,6 +71,52 @@ test('normal makeDraft binds declared positive gap and padding to actual FLOAT v
   }
 });
 
+test('normal makeDraft skips unsupported TextNode maxWidth binding while binding instance size constraints', async () => {
+  const h = host(declaredPacket());
+  // Model real Figma Desktop runtime error: TextNode.setBoundVariable rejects minWidth/maxWidth/minHeight/maxHeight.
+  const origCreateText = h.figma.createText.bind(h.figma);
+  h.figma.createText = (...args) => {
+    const node = origCreateText(...args);
+    const origSet = node.setBoundVariable.bind(node);
+    node.setBoundVariable = (field, variable) => {
+      if (['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].includes(field)) {
+        throw new Error(`in setBoundVariable: invalid field for text node: '${field}'`);
+      }
+      return origSet(field, variable);
+    };
+    return node;
+  };
+  const page = await h.context.makeDraft();
+  const raw = await h.context.readDraft(page);
+  const components = page.findAll(node => node.type === 'COMPONENT');
+  assert.ok(components.length > 0, 'expected main components');
+  for (const main of components) {
+    const label = main.children.find(child => child.type === 'TEXT');
+    if (label && Number.isFinite(label.maxWidth) && label.maxWidth > 0) {
+      const obs = raw.nodes.find(row => row.id === label.id);
+      assert.equal(obs?.maxWidth, label.maxWidth, 'literal TextNode maxWidth must still be read back');
+      assert.equal(obs?.boundVariables?.maxWidth, undefined, 'TextNode maxWidth must not bind a variable');
+    }
+  }
+  const controls = page.findAll(node => node.type === 'INSTANCE' && !node.getPluginData('semanticKey').startsWith('review.palette.'));
+  assert.ok(controls.length > 0, 'expected control instances');
+  for (const inst of controls) {
+    for (const field of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight']) {
+      if (Number.isFinite(inst[field]) && inst[field] > 0) {
+        await assertFloat(h, inst, field, inst[field]);
+        const obs = raw.nodes.find(row => row.id === inst.id);
+        assert.ok(obs?.boundVariables?.[field]?.id, `control instance ${inst.id} missing boundVariables.${field}`);
+      }
+    }
+    const label = inst.children.find(child => child.type === 'TEXT');
+    if (label && Number.isFinite(label.maxWidth) && label.maxWidth > 0) {
+      const obs = raw.nodes.find(row => row.id === label.id);
+      assert.equal(obs?.maxWidth, label.maxWidth);
+      assert.equal(obs?.boundVariables?.maxWidth, undefined);
+    }
+  }
+});
+
 test('normal fresh read preserves declared frame/leaf geometry, paint and existing control bindings', async () => {
   const h = host(declaredPacket());
   const keep = await unrelated(h);

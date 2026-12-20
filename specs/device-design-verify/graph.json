@@ -267,60 +267,308 @@
       "title": "검수 컴패니언 스튜디오·데몬 v2 RPC·v2 라우팅 통합 테스트",
       "status": "unverified",
       "source": "../../tests/test_device_review_studio.py"
+    },
+    {
+      "id": "REQ-V2-QA-HARDENING",
+      "type": "requirement",
+      "status": "observed",
+      "title": "여정 사전점검, 관측 분리, 루프백 스튜디오 SIGTERM 정리 및 이미지 모듈 분리",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-V2-QA-HARDENING",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "스튜디오·디바이스 비교·여정·디바이스 팜 단위 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-DEVICE-DIFF-IMAGING",
+      "type": "code",
+      "status": "verified",
+      "title": "SWAR PNG 코덱 및 CIEDE2000 시각 비교 모듈",
+      "source": "../../tools/device_diff_imaging.py"
+    },
+    {
+      "id": "CODE-DEVICE-STUDIO",
+      "type": "code",
+      "status": "verified",
+      "title": "루프백 검수 스튜디오 및 SIGTERM 안전 종료 모듈",
+      "source": "../../tools/device_review_studio.py"
+    },
+    {
+      "id": "TEST-DEVICE-STUDIO",
+      "type": "test",
+      "status": "verified",
+      "title": "검수 스튜디오 루프백 스모크 및 렌더링 회귀 테스트",
+      "source": "../../tests/test_device_review_studio.py"
     }
   ],
   "edges": [
-    { "from": "REQ-V2-01", "to": "AC-V2-01", "type": "accepted by" },
-    { "from": "REQ-V2-02", "to": "AC-V2-02", "type": "accepted by" },
-    { "from": "REQ-V2-03", "to": "AC-V2-03", "type": "accepted by" },
-    { "from": "REQ-V2-04", "to": "AC-V2-04", "type": "accepted by" },
-    { "from": "REQ-V2-05", "to": "AC-V2-05", "type": "accepted by" },
-    { "from": "REQ-V2-06", "to": "AC-V2-06", "type": "accepted by" },
-
-    { "from": "REQ-V2-01", "to": "CODE-V2-DAEMON", "type": "implemented by" },
-    { "from": "REQ-V2-01", "to": "CODE-V2-BLOB", "type": "implemented by" },
-    { "from": "REQ-V2-01", "to": "CODE-V2-PLAN", "type": "implemented by" },
-    { "from": "REQ-V2-01", "to": "CODE-V2-RPC", "type": "implemented by" },
-    { "from": "REQ-V2-01", "to": "CODE-V2-FASTREAD", "type": "implemented by" },
-    { "from": "REQ-V2-02", "to": "CODE-V2-ADAPTERS", "type": "implemented by" },
-    { "from": "REQ-V2-02", "to": "CODE-V2-TREE", "type": "implemented by" },
-    { "from": "REQ-V2-02", "to": "CODE-V2-FARM", "type": "implemented by" },
-    { "from": "REQ-V2-03", "to": "CODE-V2-DIFF", "type": "implemented by" },
-    { "from": "REQ-V2-04", "to": "CODE-V2-DIFF", "type": "implemented by" },
-    { "from": "REQ-V2-05", "to": "CODE-V2-JOURNEY", "type": "implemented by" },
-    { "from": "REQ-V2-06", "to": "CODE-V2-OVERLAY", "type": "implemented by" },
-    { "from": "REQ-V2-06", "to": "CODE-V2-TOKENS", "type": "implemented by" },
-    { "from": "REQ-V2-06", "to": "CODE-V2-STUDIO", "type": "implemented by" },
-    { "from": "REQ-V2-06", "to": "CODE-V2-ROUTES", "type": "implemented by" },
-
-    { "from": "CODE-V2-DAEMON", "to": "TEST-V2-DAEMON", "type": "checked by" },
-    { "from": "CODE-V2-DAEMON", "to": "TEST-V2-STUDIO", "type": "checked by" },
-    { "from": "CODE-V2-BLOB", "to": "TEST-V2-BLOB", "type": "checked by" },
-    { "from": "CODE-V2-PLAN", "to": "TEST-V2-PLAN", "type": "checked by" },
-    { "from": "CODE-V2-RPC", "to": "TEST-V2-DAEMON", "type": "checked by" },
-    { "from": "CODE-V2-FASTREAD", "to": "TEST-V2-FASTREAD", "type": "checked by" },
-    { "from": "CODE-V2-ADAPTERS", "to": "TEST-V2-ADAPTERS", "type": "checked by" },
-    { "from": "CODE-V2-TREE", "to": "TEST-V2-ADAPTERS", "type": "checked by" },
-    { "from": "CODE-V2-FARM", "to": "TEST-V2-FARM", "type": "checked by" },
-    { "from": "CODE-V2-DIFF", "to": "TEST-V2-DIFF", "type": "checked by" },
-    { "from": "CODE-V2-JOURNEY", "to": "TEST-V2-JOURNEY", "type": "checked by" },
-    { "from": "CODE-V2-OVERLAY", "to": "TEST-V2-OVERLAY", "type": "checked by" },
-    { "from": "CODE-V2-OVERLAY", "to": "TEST-V2-STUDIO", "type": "checked by" },
-    { "from": "CODE-V2-TOKENS", "to": "TEST-V2-TOKENS", "type": "checked by" },
-    { "from": "CODE-V2-STUDIO", "to": "TEST-V2-STUDIO", "type": "checked by" },
-    { "from": "CODE-V2-ROUTES", "to": "TEST-V2-STUDIO", "type": "checked by" },
-
-    { "from": "AC-V2-01", "to": "TEST-V2-DAEMON", "type": "checked by" },
-    { "from": "AC-V2-01", "to": "TEST-V2-BLOB", "type": "checked by" },
-    { "from": "AC-V2-01", "to": "TEST-V2-PLAN", "type": "checked by" },
-    { "from": "AC-V2-01", "to": "TEST-V2-FASTREAD", "type": "checked by" },
-    { "from": "AC-V2-02", "to": "TEST-V2-ADAPTERS", "type": "checked by" },
-    { "from": "AC-V2-02", "to": "TEST-V2-FARM", "type": "checked by" },
-    { "from": "AC-V2-03", "to": "TEST-V2-DIFF", "type": "checked by" },
-    { "from": "AC-V2-04", "to": "TEST-V2-DIFF", "type": "checked by" },
-    { "from": "AC-V2-05", "to": "TEST-V2-JOURNEY", "type": "checked by" },
-    { "from": "AC-V2-06", "to": "TEST-V2-OVERLAY", "type": "checked by" },
-    { "from": "AC-V2-06", "to": "TEST-V2-TOKENS", "type": "checked by" },
-    { "from": "AC-V2-06", "to": "TEST-V2-STUDIO", "type": "checked by" }
+    {
+      "from": "REQ-V2-01",
+      "to": "AC-V2-01",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-V2-02",
+      "to": "AC-V2-02",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-V2-03",
+      "to": "AC-V2-03",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-V2-04",
+      "to": "AC-V2-04",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-V2-05",
+      "to": "AC-V2-05",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-V2-06",
+      "to": "AC-V2-06",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-V2-01",
+      "to": "CODE-V2-DAEMON",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-01",
+      "to": "CODE-V2-BLOB",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-01",
+      "to": "CODE-V2-PLAN",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-01",
+      "to": "CODE-V2-RPC",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-01",
+      "to": "CODE-V2-FASTREAD",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-02",
+      "to": "CODE-V2-ADAPTERS",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-02",
+      "to": "CODE-V2-TREE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-02",
+      "to": "CODE-V2-FARM",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-03",
+      "to": "CODE-V2-DIFF",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-04",
+      "to": "CODE-V2-DIFF",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-05",
+      "to": "CODE-V2-JOURNEY",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-06",
+      "to": "CODE-V2-OVERLAY",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-06",
+      "to": "CODE-V2-TOKENS",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-06",
+      "to": "CODE-V2-STUDIO",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-06",
+      "to": "CODE-V2-ROUTES",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-V2-DAEMON",
+      "to": "TEST-V2-DAEMON",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-DAEMON",
+      "to": "TEST-V2-STUDIO",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-BLOB",
+      "to": "TEST-V2-BLOB",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-PLAN",
+      "to": "TEST-V2-PLAN",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-RPC",
+      "to": "TEST-V2-DAEMON",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-FASTREAD",
+      "to": "TEST-V2-FASTREAD",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-ADAPTERS",
+      "to": "TEST-V2-ADAPTERS",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-TREE",
+      "to": "TEST-V2-ADAPTERS",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-FARM",
+      "to": "TEST-V2-FARM",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-DIFF",
+      "to": "TEST-V2-DIFF",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-JOURNEY",
+      "to": "TEST-V2-JOURNEY",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-OVERLAY",
+      "to": "TEST-V2-OVERLAY",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-OVERLAY",
+      "to": "TEST-V2-STUDIO",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-TOKENS",
+      "to": "TEST-V2-TOKENS",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-STUDIO",
+      "to": "TEST-V2-STUDIO",
+      "type": "checked by"
+    },
+    {
+      "from": "CODE-V2-ROUTES",
+      "to": "TEST-V2-STUDIO",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-01",
+      "to": "TEST-V2-DAEMON",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-01",
+      "to": "TEST-V2-BLOB",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-01",
+      "to": "TEST-V2-PLAN",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-01",
+      "to": "TEST-V2-FASTREAD",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-02",
+      "to": "TEST-V2-ADAPTERS",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-02",
+      "to": "TEST-V2-FARM",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-03",
+      "to": "TEST-V2-DIFF",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-04",
+      "to": "TEST-V2-DIFF",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-05",
+      "to": "TEST-V2-JOURNEY",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-06",
+      "to": "TEST-V2-OVERLAY",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-06",
+      "to": "TEST-V2-TOKENS",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-V2-06",
+      "to": "TEST-V2-STUDIO",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-V2-QA-HARDENING",
+      "to": "AC-V2-QA-HARDENING",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-V2-QA-HARDENING",
+      "to": "CODE-DEVICE-DIFF-IMAGING",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-V2-QA-HARDENING",
+      "to": "CODE-DEVICE-STUDIO",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-V2-QA-HARDENING",
+      "to": "TEST-DEVICE-STUDIO",
+      "type": "checked by"
+    }
   ]
 }

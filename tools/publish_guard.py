@@ -902,6 +902,19 @@ def main(argv, stdin=sys.stdin):
             elif guarded:
                 notes.append('author emails skipped: set PUBLISH_GUARD_EMAILS or figmaflow.allowedEmail')
             return report(findings, notes)
+        if command == 'files' and len(argv) >= 2:
+            guarded = checkout_is_guarded()
+            notes = maintainer_notes(guarded, terms)
+            files_to_scan = []
+            image_exts = {'.png', '.jpg', '.jpeg', '.webp', '.gif'}
+            for raw_arg in argv[1:]:
+                p = Path(raw_arg)
+                if not p.is_file() or p.is_symlink():
+                    raise Blocked(f'{raw_arg}: expected an existing regular file.')
+                if p.suffix.lower() in image_exts:
+                    notes.append(f'{raw_arg}: image file bytes are scanned for text markers only; visually redact URL bars, file keys, and home paths before sharing.')
+                files_to_scan.append((raw_arg, p.read_bytes()))
+            return report(scan(files_to_scan, terms, allow, guarded), notes)
         if command == 'accounts' and len(argv) == 4 and argv[1] in ('add', 'remove'):
             return edit_accounts(argv[1], argv[2], argv[3])
     except Blocked as error:

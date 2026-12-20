@@ -50,6 +50,202 @@
       "status": "verified",
       "title": "실제 진입점의 범위 검사",
       "source": "../../tests/test_design_specialization.py"
+    },
+    {
+      "id": "REQ-DESIGN-REFACTOR-EFFECT",
+      "type": "requirement",
+      "status": "observed",
+      "title": "실제 Design 효과 게터의 안전한 리터럴 승격",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-REFACTOR-EFFECT",
+      "type": "code",
+      "status": "verified",
+      "title": "효과 메타데이터와 작성용 스키마의 분리",
+      "source": "../../tools/native_schema.py"
+    },
+    {
+      "id": "AC-REFACTOR-EFFECT-PLAN",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "실제 게터 형태를 안전한 승격 계획으로 검증",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-REFACTOR-EFFECT-PLAN",
+      "type": "test",
+      "status": "verified",
+      "title": "빈 메타데이터와 실제 변수 바인딩의 회귀 검사",
+      "source": "../../tests/test_figma_refactor.py"
+    },
+    {
+      "id": "AC-REFACTOR-EFFECT-LIVE",
+      "type": "acceptance",
+      "status": "planned",
+      "title": "실제 Design에서 적용 및 바인딩 재읽기와 되돌리기",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-REFACTOR-EFFECT-LIVE",
+      "type": "test",
+      "status": "planned",
+      "title": "실제 Desktop 효과 속성 대조와 Undo 후 재읽기 수동 검수",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-DESIGN-LIVE-FASTREAD-PROOF",
+      "type": "requirement",
+      "status": "observed",
+      "title": "실환경 인수 하니스 fast-read 동적 계획 증명 계약 및 Starter 단일 모드 구분",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-LIVE-FASTREAD-PROOF",
+      "type": "code",
+      "status": "observed",
+      "title": "동적 계획 디스크 readback 영속화 및 live_accept 검증 계약",
+      "source": "../../tools/figma_live_accept.py"
+    },
+    {
+      "id": "AC-LIVE-FASTREAD-PROOF-UNIT",
+      "type": "acceptance",
+      "status": "observed",
+      "title": "서명 fast-read 증명·위조 차단·Starter 단일 모드 구분 단위 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-LIVE-FASTREAD-PROOF-UNIT",
+      "type": "test",
+      "status": "observed",
+      "title": "figma_live_accept 동적 계획 증명 및 위조 차단 단위 테스트",
+      "source": "../../tests/test_figma_live_accept.py"
+    },
+    {
+      "id": "REQ-DESIGN-REVIEW-BINDING-PARITY",
+      "type": "requirement",
+      "status": "observed",
+      "title": "검토 런타임 크기 제약 실제 변수 바인딩 및 GRID itemSpacing API 제약 정합",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-REVIEW-BINDING-RUNTIME",
+      "type": "code",
+      "status": "observed",
+      "title": "컨트롤 컴포넌트·인스턴스·레이블 minWidth/maxWidth/minHeight/maxHeight 변수 바인딩",
+      "source": "../../figma-bridge/direction_review.js"
+    },
+    {
+      "id": "CODE-REVIEW-BINDING-AUDIT",
+      "type": "code",
+      "status": "observed",
+      "title": "GRID 비활성 itemSpacing 제외 및 gridRowGap/gridColumnGap·제약 필드 엄격 감사",
+      "source": "../../tools/draft_foundation_audit.py"
+    },
+    {
+      "id": "AC-REVIEW-BINDING-UNIT",
+      "type": "acceptance",
+      "status": "observed",
+      "title": "검토 바인딩 런타임 및 GRID itemSpacing 제약 단위 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-REVIEW-BINDING-LIVE",
+      "type": "acceptance",
+      "status": "planned",
+      "title": "실제 Desktop Northline verify-native-review missing-actual-variable-binding 0건 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "TEST-REVIEW-BINDING-UNIT",
+      "type": "test",
+      "status": "observed",
+      "title": "draft_foundation_audit GRID itemSpacing 제약 및 크기 제약 엄격 검증 테스트",
+      "source": "../../tests/test_draft_foundation_audit.py"
+    },
+    {
+      "id": "TEST-REVIEW-BINDING-BRIDGE",
+      "type": "test",
+      "status": "observed",
+      "title": "direction_review makeDraft 컨트롤·레이블 크기 제약 실제 FLOAT 바인딩 테스트",
+      "source": "../../tests/finalize_declared_layout_bindings.cjs"
+    },
+    {
+      "id": "TEST-REVIEW-BINDING-LIVE",
+      "type": "test",
+      "status": "planned",
+      "title": "실제 Desktop Northline 네이티브 검토 생성 및 verify-native-review 재검증",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-REVIEW-BINDING-TOKENS",
+      "type": "code",
+      "status": "verified",
+      "title": "TEXT maxWidth 등 비지원 바인딩 선검증 거부",
+      "source": "../../figma-bridge/semantic_tokens.js"
+    },
+    {
+      "id": "REQ-DESIGN-QA-HYGIENE",
+      "type": "requirement",
+      "status": "observed",
+      "title": "직접 승인 사전점검, 3버킷 복구, 회차 마감 및 CLI-문서-스키마 정합",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-DESIGN-QA-HYGIENE",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "CLI·문서·동적 계획·JS 브리지 정합 및 승인·복구 회귀 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-DESIGN-ACTIONS",
+      "type": "code",
+      "status": "verified",
+      "title": "precheck-direct 및 승인 액션 라우터",
+      "source": "../../tools/design_actions.py"
+    },
+    {
+      "id": "CODE-DIRECTIONS-TRANSCRIPT",
+      "type": "code",
+      "status": "verified",
+      "title": "트랜스크립트 및 구조화 응답 상관 검증 모듈",
+      "source": "../../tools/directions_transcript.py"
+    },
+    {
+      "id": "TEST-CLI-DOCS-PARITY",
+      "type": "test",
+      "status": "verified",
+      "title": "문서 CLI 플래그·동적 계획·JS 브리지 응답 스키마 정합 테스트",
+      "source": "../../tests/test_cli_docs_schema_parity.py"
+    },
+    {
+      "id": "REQ-PYTHON-MODULAR-ARCH",
+      "type": "requirement",
+      "status": "observed",
+      "title": "평탄한 Python 모듈 분해(<=1200줄) 및 내장 아키텍처 스킬",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-PYTHON-MODULAR-ARCH",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "전체 tools/skills AST 라인·순환·와일드카드·graphDecoding 감사 통과",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-PYTHON-ARCH-AUDITOR",
+      "type": "code",
+      "status": "verified",
+      "title": "내장 python-modular-architecture AST 감사기",
+      "source": "../../skills/python-modular-architecture/scripts/audit_python_architecture.py"
+    },
+    {
+      "id": "TEST-PYTHON-ARCH",
+      "type": "test",
+      "status": "verified",
+      "title": "python-modular-architecture 스킬 및 감사기 회귀 테스트",
+      "source": "../../tests/test_python_modular_architecture.py"
     }
   ],
   "edges": [
@@ -82,6 +278,156 @@
       "type": "verified by",
       "from": "CODE-SCOPE",
       "to": "TEST-SCOPE"
+    },
+    {
+      "type": "requires",
+      "from": "REQ-DESIGN-REFACTOR-EFFECT",
+      "to": "SCR-DESIGN"
+    },
+    {
+      "type": "implemented by",
+      "from": "SCR-DESIGN",
+      "to": "CODE-REFACTOR-EFFECT"
+    },
+    {
+      "type": "accepted by",
+      "from": "REQ-DESIGN-REFACTOR-EFFECT",
+      "to": "AC-REFACTOR-EFFECT-PLAN"
+    },
+    {
+      "type": "accepted by",
+      "from": "REQ-DESIGN-REFACTOR-EFFECT",
+      "to": "AC-REFACTOR-EFFECT-LIVE"
+    },
+    {
+      "type": "verified by",
+      "from": "AC-REFACTOR-EFFECT-PLAN",
+      "to": "TEST-REFACTOR-EFFECT-PLAN"
+    },
+    {
+      "type": "verified by",
+      "from": "AC-REFACTOR-EFFECT-LIVE",
+      "to": "TEST-REFACTOR-EFFECT-LIVE"
+    },
+    {
+      "type": "verified by",
+      "from": "CODE-REFACTOR-EFFECT",
+      "to": "TEST-REFACTOR-EFFECT-PLAN"
+    },
+    {
+      "type": "requires",
+      "from": "REQ-DESIGN-LIVE-FASTREAD-PROOF",
+      "to": "SCR-DESIGN"
+    },
+    {
+      "type": "implemented by",
+      "from": "SCR-DESIGN",
+      "to": "CODE-LIVE-FASTREAD-PROOF"
+    },
+    {
+      "type": "accepted by",
+      "from": "REQ-DESIGN-LIVE-FASTREAD-PROOF",
+      "to": "AC-LIVE-FASTREAD-PROOF-UNIT"
+    },
+    {
+      "type": "verified by",
+      "from": "AC-LIVE-FASTREAD-PROOF-UNIT",
+      "to": "TEST-LIVE-FASTREAD-PROOF-UNIT"
+    },
+    {
+      "type": "verified by",
+      "from": "CODE-LIVE-FASTREAD-PROOF",
+      "to": "TEST-LIVE-FASTREAD-PROOF-UNIT"
+    },
+    {
+      "type": "requires",
+      "from": "REQ-DESIGN-REVIEW-BINDING-PARITY",
+      "to": "SCR-DESIGN"
+    },
+    {
+      "type": "implemented by",
+      "from": "SCR-DESIGN",
+      "to": "CODE-REVIEW-BINDING-RUNTIME"
+    },
+    {
+      "type": "implemented by",
+      "from": "SCR-DESIGN",
+      "to": "CODE-REVIEW-BINDING-AUDIT"
+    },
+    {
+      "type": "accepted by",
+      "from": "REQ-DESIGN-REVIEW-BINDING-PARITY",
+      "to": "AC-REVIEW-BINDING-UNIT"
+    },
+    {
+      "type": "accepted by",
+      "from": "REQ-DESIGN-REVIEW-BINDING-PARITY",
+      "to": "AC-REVIEW-BINDING-LIVE"
+    },
+    {
+      "type": "verified by",
+      "from": "AC-REVIEW-BINDING-UNIT",
+      "to": "TEST-REVIEW-BINDING-UNIT"
+    },
+    {
+      "type": "verified by",
+      "from": "AC-REVIEW-BINDING-UNIT",
+      "to": "TEST-REVIEW-BINDING-BRIDGE"
+    },
+    {
+      "type": "verified by",
+      "from": "AC-REVIEW-BINDING-LIVE",
+      "to": "TEST-REVIEW-BINDING-LIVE"
+    },
+    {
+      "type": "verified by",
+      "from": "CODE-REVIEW-BINDING-RUNTIME",
+      "to": "TEST-REVIEW-BINDING-BRIDGE"
+    },
+    {
+      "type": "verified by",
+      "from": "CODE-REVIEW-BINDING-AUDIT",
+      "to": "TEST-REVIEW-BINDING-UNIT"
+    },
+    {
+      "from": "REQ-DESIGN-REVIEW-BINDING-PARITY",
+      "to": "CODE-REVIEW-BINDING-TOKENS",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-DESIGN-QA-HYGIENE",
+      "to": "AC-DESIGN-QA-HYGIENE",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-DESIGN-QA-HYGIENE",
+      "to": "CODE-DESIGN-ACTIONS",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-DESIGN-QA-HYGIENE",
+      "to": "CODE-DIRECTIONS-TRANSCRIPT",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-DESIGN-QA-HYGIENE",
+      "to": "TEST-CLI-DOCS-PARITY",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-PYTHON-MODULAR-ARCH",
+      "to": "AC-PYTHON-MODULAR-ARCH",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-PYTHON-MODULAR-ARCH",
+      "to": "CODE-PYTHON-ARCH-AUDITOR",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-PYTHON-MODULAR-ARCH",
+      "type": "checked by",
+      "to": "TEST-PYTHON-ARCH"
     }
   ]
 }

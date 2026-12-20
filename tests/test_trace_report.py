@@ -200,6 +200,22 @@ assert.ok(texts(elements.get('node-list')).includes('U ·'));
         )
 
     @unittest.skipUnless(shutil.which('node'), 'Node is needed for the isolated DOM self-check')
+    def test_renderer_labels_every_supported_graph_node_type(self):
+        labels = {'reference': '참조', 'requirement': '요구사항', 'screen': '화면',
+                  'state': '상태', 'action': '동작', 'figma': 'Figma', 'code': '코드',
+                  'test': '테스트', 'acceptance': '인수 기준', 'design-token': '디자인 토큰',
+                  'component': '컴포넌트'}
+        self.assertEqual(set(labels), trace_report.graph.NODE_TYPES)
+        self.data['nodes'].extend({'id': 'type-' + kind, 'type': kind, 'title': kind,
+                                   'status': 'planned'} for kind in labels)
+        self.pin()
+        payload = trace_report.prepare(self.graph, self.check)
+        for kind, label in labels.items():
+            with self.subTest(kind=kind):
+                self.run_dom(payload, 'assert.ok(texts(elements.get("node-detail")).includes(' +
+                             json.dumps(label + ' · ' + kind) + '));', fragment='#node=type-' + kind)
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for the isolated DOM self-check')
     def test_fragment_selects_encoded_node_without_stealing_focus(self):
         payload = trace_report.prepare(self.graph, self.check)
         self.run_dom(payload, r"""
@@ -323,6 +339,76 @@ assert.ok(texts(elements.get('node-detail')).includes('이유를 추정하지 �
         payload = trace_report.prepare(self.graph, self.check)
         self.assertTrue(payload['warnings'])
         self.assertEqual(payload['check']['nodes'], {})
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for the isolated DOM self-check')
+    def test_unmapped_node_type_uses_safe_fallback_label_without_undefined(self):
+        payload = trace_report.prepare(self.graph, self.check)
+        payload['graph']['nodes'].append({'id': 'X', 'type': 'custom-kind', 'title': '미래 유형', 'status': 'planned'})
+        payload['check']['nodes']['X'] = {'type': 'custom-kind', 'content_sha256': '0' * 64,
+                                          'freshness': 'unverified', 'reasons': [], 'evidence': []}
+        self.run_dom(payload, r"""
+const detail = texts(elements.get('node-detail'));
+assert.ok(detail.includes('미정 유형 · custom-kind'), detail);
+assert.ok(!detail.includes('undefined'), detail);
+""", fragment='#node=X')
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed for the isolated DOM self-check')
+    def test_reference_and_acceptance_preserve_status_and_freshness_badges(self):
+        self.data['nodes'].extend([
+            {'id': 'REF1', 'type': 'reference', 'title': '참조 문서', 'status': 'observed', 'source': 'brief.md'},
+            {'id': 'ACC1', 'type': 'acceptance', 'title': '인수 기준', 'status': 'unverified'},
+        ])
+        self.pin()
+        payload = trace_report.prepare(self.graph, self.check)
+        self.run_dom(payload, r"""
+const detail = texts(elements.get('node-detail'));
+assert.ok(detail.includes('참조 · reference'), detail);
+assert.ok(detail.includes('관찰됨 · observed'), detail);
+const refBadges = all(elements.get('node-detail')).filter(el => (el.className || '').split(/\s+/).includes('badge')).map(el => el.textContent);
+assert.equal(refBadges.length, 2, JSON.stringify(refBadges));
+assert.ok(refBadges[0] === '관찰됨 · observed', JSON.stringify(refBadges));
+""", fragment='#node=REF1')
+        self.run_dom(payload, r"""
+const detail = texts(elements.get('node-detail'));
+assert.ok(detail.includes('인수 기준 · acceptance'), detail);
+assert.ok(detail.includes('미검증 · unverified'), detail);
+const accBadges = all(elements.get('node-detail')).filter(el => (el.className || '').split(/\s+/).includes('badge')).map(el => el.textContent);
+assert.equal(accBadges.length, 2, JSON.stringify(accBadges));
+assert.ok(accBadges[0] === '미검증 · unverified', JSON.stringify(accBadges));
+""", fragment='#node=ACC1')
+
+    def test_serve_mode_uses_loopback_helper_and_strict_csp(self):
+        import urllib.request
+        source = (SCRIPTS / 'trace_report.py').read_text(encoding='utf-8')
+        self.assertNotIn('127.0.0.1', source)
+        self.assertNotIn('localhost', source)
+        proc = subprocess.Popen(
+            [sys.executable, str(SCRIPTS / 'trace_report.py'), str(self.graph),
+             '--check', str(self.check), '--out', str(self.out), '--serve', '--port', '0'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            line = proc.stdout.readline().strip()
+            if not line:
+                self.fail(proc.stderr.read())
+            info = json.loads(line)
+            self.assertEqual(info['report'], str(self.out))
+            self.assertTrue(info['url'].startswith('http://'))
+            with urllib.request.urlopen(info['url'], timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                csp = resp.headers.get('Content-Security-Policy', '')
+                self.assertIn("default-src 'none'", csp)
+                body = resp.read().decode('utf-8')
+                self.assertEqual(body, self.out.read_text(encoding='utf-8'))
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                urllib.request.urlopen(info['url'].rstrip('/') + '/other', timeout=5)
+            self.assertEqual(err.exception.code, 404)
+            err.exception.close()
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+            proc.stdout.close()
+            proc.stderr.close()
 
 
 if __name__ == '__main__':

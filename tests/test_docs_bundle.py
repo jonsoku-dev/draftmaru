@@ -17,8 +17,20 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / 'library' / 'docs-site'
 SITE = ROOT / 'docs' / 'site'
 AUDIENCES = ('user', 'dev')
-LOCALES = {'ko': '', 'ja': 'ja/'}
+def load_locales():
+    config = (SITE / 'docusaurus.config.js').read_text(encoding='utf-8')
+    default_match = re.search(r"defaultLocale:\s*'([^']+)'", config)
+    locales_match = re.search(r'locales:\s*\[([^\]]+)\]', config)
+    if not default_match or not locales_match:
+        raise AssertionError('Could not read i18n locales from docs/site/docusaurus.config.js')
+    default_locale = default_match.group(1)
+    locale_list = re.findall(r"'([^']+)'", locales_match.group(1))
+    return {locale: ('' if locale == default_locale else f'{locale}/') for locale in locale_list}
+
+
+LOCALES = load_locales()
 INDEX_LINK = re.compile(r'^- \[(?:\\.|[^\]])+\]\(([^)\s]+)\)', re.MULTILINE)
+HEADING_ID = re.compile(r'<h[2-6][^>]*\bid="([^"]+)"')
 
 
 class DocsBundleTests(unittest.TestCase):
@@ -159,6 +171,43 @@ class DocsBundleTests(unittest.TestCase):
                     self.assertIn(blob + 'v' + version + '/', text)
             quickstart = (BUNDLE / prefix / 'user/quickstart.md').read_text(encoding='utf-8')
             self.assertIn('https://github.com/jonsoku-dev/figma-flow/releases)', quickstart)
+            self.assertIn(f'`v{version}`', quickstart)
+            self.assertNotIn('{{PLUGIN_VERSION}}', quickstart)
+            quickstart_html = (BUNDLE / prefix / 'user/quickstart/index.html').read_text(encoding='utf-8')
+            self.assertIn(f'<code>v{version}</code>', quickstart_html)
+            self.assertNotIn('{{PLUGIN_VERSION}}', quickstart_html)
+
+    def test_heading_anchor_parity_and_no_raw_id_syntax(self):
+        self.assertIn('ko', LOCALES)
+        self.assertIn('ja', LOCALES)
+        source_files = sorted(
+            path.relative_to(SITE / 'docs') for path in (SITE / 'docs').rglob('*.md*')
+        )
+        slugs = []
+        for source in source_files:
+            text = (SITE / 'docs' / source).read_text(encoding='utf-8')
+            slug = re.search(r'^slug: (/[^\s]+)$', text, re.MULTILINE)
+            self.assertIsNotNone(slug, source)
+            slugs.append(slug[1].lstrip('/'))
+
+        for slug in slugs:
+            heading_ids = {}
+            for locale, prefix in LOCALES.items():
+                html_path = BUNDLE / prefix / slug / 'index.html'
+                md_path = BUNDLE / prefix / f'{slug}.md'
+                html_text = html_path.read_text(encoding='utf-8')
+                md_text = md_path.read_text(encoding='utf-8')
+                self.assertNotIn('{#', html_text, f'Raw heading id leaked into {html_path}')
+                self.assertNotIn('{#', md_text, f'Raw heading id leaked into {md_path}')
+                heading_ids[locale] = HEADING_ID.findall(html_text)
+            with self.subTest(slug=slug):
+                expected = heading_ids['ko']
+                for locale, actual in heading_ids.items():
+                    self.assertEqual(expected, actual, f'{slug}: {locale} heading ids differ from ko')
+
+        for locale, prefix in LOCALES.items():
+            full_text = (BUNDLE / prefix / 'llms-full.txt').read_text(encoding='utf-8')
+            self.assertNotIn('{#', full_text, f'Raw heading id leaked into {locale} llms-full.txt')
 
     def test_bundle_contains_regular_files_and_original_fonts(self):
         self.assertFalse(BUNDLE.is_symlink())

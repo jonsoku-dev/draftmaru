@@ -38,3 +38,8 @@ Acceptance criteria below are derived from the supplied request. This packet con
 Graph relationships are registered in [graph.json](graph.json). Screen/action prose is keyed by those graph IDs in [screen-spec.md](screen-spec.md). A graph registration or prose excerpt is not evidence that the requested capability has been implemented.
 
 Local checks do not certify visual quality.
+
+## 실환경 QA 회고 반영 계약 (긴 문구 재배치 겹침 위험)
+
+- `REQ-QUALITY-REFLOW` — `--expert` 품질 검사에서 `+1 line` 텍스트 높이 증가를 모사해 `text-reflow-overlap-risk`를 보고한다.
+- `AC-QUALITY-REFLOW` — `tools/design_quality_expert.py` 분리 모듈과 단위 회귀 테스트가 재배치 겹침 위험을 검출한다.

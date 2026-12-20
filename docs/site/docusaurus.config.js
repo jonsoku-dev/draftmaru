@@ -38,6 +38,7 @@ module.exports = {
     }],
     './search-plugin.cjs',
   ],
+  clientModules: ['./src/anchor-fallback.js'],
   themeConfig: {
     colorMode: {respectPrefersColorScheme: true},
     navbar: {

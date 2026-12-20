@@ -20,11 +20,46 @@ import schema_ids
 ALLOWED_KINDS = frozenset({
     'fast-read',
     'delta-read',
-    'asset-export',
     'selection-inspect',
     'device-overlay',
     'token-preview',
 })
+
+_REMOVED_ASSET_EXPORT_MSG = (
+    "Dynamic plan kind 'asset-export' is disabled; use a signed native-edit "
+    "asset_exchange export read followed by 'tools/asset_exchange.py save'."
+)
+
+
+def validate_kind_payload(kind: str, payload: dict) -> None:
+    """Validate required payload fields for a dynamic plan kind."""
+    if kind == 'asset-export':
+        raise ValueError(_REMOVED_ASSET_EXPORT_MSG)
+    if not isinstance(kind, str) or kind not in ALLOWED_KINDS:
+        raise ValueError(f'Unsupported dynamic plan kind: {kind!r}')
+    if not isinstance(payload, dict):
+        raise ValueError('Dynamic plan payload must be a JSON object')
+    if kind == 'delta-read':
+        node_ids = payload.get('nodeIds')
+        if (not isinstance(node_ids, list) or not node_ids
+                or any(not isinstance(nid, str) or not nid.strip() for nid in node_ids)):
+            raise ValueError("delta-read payload requires non-empty nodeIds: list[str]")
+        if len(set(node_ids)) != len(node_ids):
+            raise ValueError('delta-read payload nodeIds must be unique')
+    elif kind == 'token-preview':
+        if payload.get('allowActiveSelection') is True:
+            return
+        has_node = isinstance(payload.get('nodeId'), str) and bool(payload['nodeId'].strip())
+        has_frame = isinstance(payload.get('targetFrameId'), str) and bool(payload['targetFrameId'].strip())
+        if not (has_node or has_frame):
+            raise ValueError(
+                'token-preview payload requires nodeId or targetFrameId '
+                '(or allowActiveSelection: true)'
+            )
+    elif kind == 'device-overlay':
+        action = payload.get('action')
+        if not isinstance(action, str) or not action.strip():
+            raise ValueError('device-overlay payload requires non-empty action')
 
 _PLAN_ID_RE = local_endpoint.OP_ID_RE
 _HEX64_RE = local_endpoint.SHA256_RE
@@ -110,11 +145,8 @@ def issue_plan(
 ) -> dict:
     """Sign and persist a dynamic plan for immediate dispatch without plugin reopen."""
     limits = _limits()
-    if not isinstance(kind, str) or kind not in ALLOWED_KINDS:
-        raise ValueError(f'Unsupported dynamic plan kind: {kind!r}')
+    validate_kind_payload(kind, payload)
     local_endpoint.scope(file_key, page_id, '0' * 64)
-    if not isinstance(payload, dict):
-        raise ValueError('Dynamic plan payload must be a JSON object')
     payload_bytes = _canonical_json(payload)
     if len(payload_bytes) > limits['maxPayloadBytes']:
         raise ValueError('Dynamic plan payload exceeds byte limit')
@@ -174,12 +206,9 @@ def verify_plan(
         raise ValueError('Dynamic plan schema mismatch')
     if not isinstance(envelope['plan_id'], str) or not _PLAN_ID_RE.fullmatch(envelope['plan_id']):
         raise ValueError('Invalid dynamic plan ID')
-    if not isinstance(envelope['kind'], str) or envelope['kind'] not in ALLOWED_KINDS:
-        raise ValueError('Unsupported dynamic plan kind')
+    validate_kind_payload(envelope['kind'], envelope['payload'])
 
     local_endpoint.scope(envelope['file_key'], envelope['page_id'], '0' * 64)
-    if not isinstance(envelope['payload'], dict):
-        raise ValueError('Dynamic plan payload must be a JSON object')
     payload_bytes = _canonical_json(envelope['payload'])
     if len(payload_bytes) > limits['maxPayloadBytes']:
         raise ValueError('Dynamic plan payload exceeds byte limit')

@@ -327,6 +327,179 @@ class DirectDesignTests(unittest.TestCase):
                     'reason': 'The reading utility prioritizes note text and requires no decorative hero image.'}]
                 self.assertEqual(design_critique.validate(data, good, d.current, d.digest)['visual_quality'], 'unverified')
 
+    def test_precheck_direct_authority_and_cli(self):
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            brief = Path(tmp) / 'brief.md'
+            brief.write_text('Brief context.\n' + REQUEST)
+            blocked = d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')
+            self.assertFalse(blocked['passed'])
+            self.assertIsNone(blocked['prefix_length'])
+            self.assertIsNone(blocked['prefix_sha256'])
+            self.assertTrue(blocked['blocked_reason'])
+
+            # CLI returns exit 1 when blocked and outputs JSON with required keys
+            cli_cmd = [sys.executable, '-B', str(ROOT / 'tools' / 'design_actions.py'),
+                       'precheck-direct', '--brief', str(brief), '--user-event', str(f.user_event),
+                       '--request-text', REQUEST, '--review-destination', 'local']
+            env = dict(os.environ)
+            env.pop('CODEX_THREAD_ID', None)
+            proc = subprocess.run(cli_cmd, capture_output=True, text=True, env=env)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            payload = json.loads(proc.stdout)
+            for key in ('passed', 'authority_kind', 'direction_mode', 'prefix_length', 'prefix_sha256', 'blocked_reason'):
+                self.assertIn(key, payload)
+            self.assertFalse(payload['passed'])
+
+            # Outside user_record_root() blocked
+            outside = write(Path(tmp) / 'outside.jsonl', {'type': 'event_msg', 'payload': {'type': 'user_message', 'message': REQUEST}})
+            outside_res = d.precheck_direct_authority(brief, outside, request_text=REQUEST, review_destination='local')
+            self.assertFalse(outside_res['passed'])
+
+            # Valid direct turn passes with exit 0
+            f.user_event.write_text(
+                json.dumps({'type': 'session_meta', 'payload': {'id': 'thread-ok'}}) + '\n' +
+                json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': REQUEST}}) + '\n'
+            )
+            with patch.dict(os.environ, {'CODEX_THREAD_ID': 'thread-ok'}):
+                ok = d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')
+                self.assertTrue(ok['passed'], ok)
+                self.assertEqual(ok['direction_mode'], 'direct')
+                self.assertIsNotNone(ok['prefix_length'])
+                self.assertIsNotNone(ok['prefix_sha256'])
+                self.assertIsNone(ok['blocked_reason'])
+            with patch.dict(os.environ, {'CODEX_THREAD_ID': 'thread-mismatch'}):
+                bad_thread = d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')
+                self.assertFalse(bad_thread['passed'])
+
+            # CLI exit 0 when passed (default --review-destination is figma)
+            import io
+            from contextlib import redirect_stdout
+            import design_actions
+            figma_req = REQUEST.replace('Local HTML only.', 'Figma native draft review.')
+            figma_brief = Path(tmp) / 'figma-brief.md'
+            figma_brief.write_text(figma_req)
+            f.user_event.write_text(
+                json.dumps({'type': 'session_meta', 'payload': {'id': 'thread-ok'}}) + '\n' +
+                json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': figma_req}}) + '\n'
+            )
+            buf = io.StringIO()
+            with patch.dict(os.environ, {'CODEX_THREAD_ID': 'thread-ok'}), redirect_stdout(buf):
+                rc = design_actions.main(['precheck-direct', '--brief', str(figma_brief), '--user-event', str(f.user_event)])
+            self.assertEqual(rc, 0, buf.getvalue())
+            self.assertTrue(json.loads(buf.getvalue())['passed'])
+
+            # Revoked turn blocks
+            with f.user_event.open('a') as stream:
+                stream.write(json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': '잠깐 기다려'}}) + '\n')
+            with patch.dict(os.environ, {'CODEX_THREAD_ID': 'thread-ok'}):
+                revoked = d.precheck_direct_authority(figma_brief, f.user_event, request_text=figma_req)
+                self.assertFalse(revoked['passed'])
+
+    def test_request_user_input_correlation_admits_and_rejects_ungrounded(self):
+        import os
+        for call_name in ('request_user_input', 'request_user_input_async'):
+            with self.subTest(call_name=call_name), tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+                manifest, _ = make_direct(f)
+                brief = Path(json.loads(manifest.read_text())['brief']['path'])
+                call = {'type': 'response_item', 'payload': {
+                    'type': 'function_call', 'name': call_name, 'call_id': 'call-dir-1',
+                    'arguments': json.dumps({'questions': [{
+                        'id': 'direction_choice',
+                        'question': 'How should we proceed?',
+                        'options': [
+                            {'label': 'One direct design', 'description': REQUEST},
+                            {'label': 'Compare options', 'description': 'Compare two directions'},
+                        ],
+                    }]}),
+                }}
+                reply_ok = {'type': 'response_item', 'payload': {
+                    'type': 'function_call_output', 'call_id': 'call-dir-1',
+                    'output': json.dumps({'answers': {'direction_choice': {'answers': ['One direct design']}}}),
+                }}
+                f.user_event.write_text(
+                    json.dumps({'type': 'session_meta', 'payload': {'id': 'thread-rui'}}) + '\n' +
+                    json.dumps(call) + '\n' + json.dumps(reply_ok) + '\n'
+                )
+                with patch.dict(os.environ, {'CODEX_THREAD_ID': 'thread-rui'}):
+                    pre = d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')
+                    self.assertTrue(pre['passed'], pre)
+                    self.assertEqual(pre['authority_kind'], 'request-user-input-reply')
+                    out = manifest.parent / 'selection.json'
+                    admitted = d.record_direct_admission(manifest, f.user_event, out)
+                    self.assertEqual(admitted['authority'], 'direct-user-instruction')
+
+                # Mismatched call_id blocked
+                bad_call_id = {'type': 'response_item', 'payload': {
+                    'type': 'function_call_output', 'call_id': 'call-other',
+                    'output': json.dumps({'answers': {'direction_choice': {'answers': ['One direct design']}}}),
+                }}
+                f.user_event.write_text(json.dumps(call) + '\n' + json.dumps(bad_call_id) + '\n')
+                self.assertFalse(d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')['passed'])
+
+                # Ungrounded function_call_output blocked
+                f.user_event.write_text(json.dumps(reply_ok) + '\n')
+                self.assertFalse(d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')['passed'])
+
+                # Unselected / different option blocked
+                other_opt = {'type': 'response_item', 'payload': {
+                    'type': 'function_call_output', 'call_id': 'call-dir-1',
+                    'output': json.dumps({'answers': {'direction_choice': {'answers': ['Compare options']}}}),
+                }}
+                f.user_event.write_text(json.dumps(call) + '\n' + json.dumps(other_opt) + '\n')
+                self.assertFalse(d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')['passed'])
+
+                # Fabricated option not in declared options blocked
+                fake_opt = {'type': 'response_item', 'payload': {
+                    'type': 'function_call_output', 'call_id': 'call-dir-1',
+                    'output': json.dumps({'answers': {'direction_choice': {'answers': [REQUEST + ' extra']}}}),
+                }}
+                f.user_event.write_text(json.dumps(call) + '\n' + json.dumps(fake_opt) + '\n')
+                self.assertFalse(d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')['passed'])
+
+                # <send_user_message_question_reply> correlated with function_call questions admitted
+                wrapped = {'type': 'event_msg', 'payload': {'type': 'user_message',
+                    'message': '<send_user_message_question_reply>' + json.dumps([{
+                        'questionItemId': 'direction_choice',
+                        'question': 'How should we proceed?',
+                        'answer': 'One direct design',
+                    }]) + '</send_user_message_question_reply>'}}
+                f.user_event.write_text(json.dumps(call) + '\n' + json.dumps(wrapped) + '\n')
+                pre_wrap = d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')
+                self.assertTrue(pre_wrap['passed'], pre_wrap)
+                self.assertEqual(pre_wrap['authority_kind'], 'request-user-input-reply')
+
+                # Revocation after function_call_output blocks
+                f.user_event.write_text(
+                    json.dumps(call) + '\n' + json.dumps(reply_ok) + '\n' +
+                    json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': 'Do not proceed'}}) + '\n'
+                )
+                self.assertFalse(d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')['passed'])
+
+    def test_verify_native_review_reports_manifest_pin_update(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            data = json.loads(f.manifest.read_text())
+            data['workflow_state'] = State.NATIVE_REVIEW_PENDING.value
+            data['workflow_symbol'] = State.NATIVE_REVIEW_PENDING.name
+            data['review_destination'] = 'figma'
+            data.pop('native_review', None)
+            f.manifest.write_text(json.dumps(data))
+            prev_sha = d.pin(f.manifest)['sha256']
+            readback = write(Path(tmp) / 'readback.json', {'passed': True})
+            with patch.object(d, '_figma_scope', return_value=True), \
+                 patch.object(d, '_native_review', return_value={'passed': True, 'screens': [], 'file_key': 'synthetic'}), \
+                 patch.object(d, 'validate_draft', return_value={'data': data, 'draft': {'path': str(f.manifest), 'sha256': prev_sha}}), \
+                 patch.object(d, '_write_surface', return_value={'review_page': Path(tmp) / 'review.html', 'comparison_image': Path(tmp) / 'cmp.png'}), \
+                 patch.object(d, 'pin', side_effect=lambda p: {'path': str(p), 'sha256': 'after-sha' if str(p) == str(f.manifest) else 'other-sha'}), \
+                 patch.object(d, 'review_draft', return_value={'manifest': str(f.manifest), 'draft_sha256': 'after-sha', 'workflow_state': State.WAIT_SELECTION.value, 'workflow_symbol': State.WAIT_SELECTION.name}), \
+                 patch.object(d.workflow, 'transition', return_value=State.WAIT_SELECTION):
+                reviewed = d.verify_native_review(f.manifest, readback)
+            self.assertTrue(reviewed['manifest_pin_updated'])
+            self.assertEqual(reviewed['previous_draft_sha256'], prev_sha)
+            self.assertEqual(reviewed['draft_sha256'], 'after-sha')
+            self.assertIn('--replace-expected', reviewed['workspace_note'])
+
 
 if __name__ == '__main__':
     unittest.main()
