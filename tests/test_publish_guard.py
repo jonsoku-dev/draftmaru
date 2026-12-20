@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,17 @@ ZERO = '0' * 40
 GH_HELP_TEXT = 'gh auth login 후 다시 푸시'
 # Built at run time so this file itself passes the guard.
 USERS, HOME = '/Users/' + 'realname', '/home/' + 'realname'
+# Text encodings that put NUL bytes between ASCII characters. Windows PowerShell redirection writes the first one.
+WIDE_TEXT = {
+    'UTF-16 LE with BOM': lambda text: b'\xff\xfe' + text.encode('utf-16-le'),
+    'UTF-16 BE with BOM': lambda text: b'\xfe\xff' + text.encode('utf-16-be'),
+    'UTF-16 LE': lambda text: text.encode('utf-16-le'),
+    'UTF-16 BE': lambda text: text.encode('utf-16-be'),
+    'UTF-32 LE with BOM': lambda text: b'\xff\xfe\0\0' + text.encode('utf-32-le'),
+    'UTF-32 BE with BOM': lambda text: b'\0\0\xfe\xff' + text.encode('utf-32-be'),
+    'UTF-32 LE': lambda text: text.encode('utf-32-le'),
+    'UTF-32 BE': lambda text: text.encode('utf-32-be'),
+}
 FAKE_GH = '''#!/bin/sh
 set -eu
 [ -n "${FAKE_GH_LOGIN:-}" ] || exit 1
@@ -451,6 +463,82 @@ class PublishGuardTest(unittest.TestCase):
         self.assertFalse(reminder(copy))
         (self.bin / 'git').unlink()
         self.assertFalse(reminder(self.repo))
+
+    def stage_bytes(self, path, data):
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        self.git('add', '-f', path)
+
+    def test_tokens_and_home_paths_in_utf16_and_utf32_text_fail(self):
+        token = 'ghp_' + 'A1' * 18
+        folder = '/Users/' + chr(0xD64D) + chr(0xAE38)  # a home folder named in Hangul
+        leaky = f'first line\r\nkey = "{token}"\r\nopened {folder}/design.fig\r\n'
+        clean = 'first line\r\nsee /Users/example-designer/file\r\nthird line\r\n'
+        for label, encode in WIDE_TEXT.items():
+            with self.subTest(encoding=label):
+                self.stage_bytes('wide.txt', encode(clean))
+                self.assertClean(self.guard('tree'))
+                self.stage_bytes('wide.txt', encode(leaky))
+                code, output = self.guard('tree')
+                self.assertEqual(code, 1, output)
+                self.assertIn('wide.txt:2: GitHub token', output)
+                self.assertIn('wide.txt:3: personal home path', output)
+                self.assertIn('blocked by 2 finding(s)', output)
+
+    def test_a_token_stored_as_utf16_inside_a_binary_file_fails(self):
+        token = 'ghp_' + 'A1' * 18
+        noise = random.Random(7).randbytes(60_000) + b'\0' * 4_000
+        self.stage_bytes('plain.bin', noise)
+        self.assertClean(self.guard('tree'))
+        for codec in ('utf-16-le', 'utf-16-be'):
+            strings = ''.join(text + '\0' for text in ('Title', token, 'Comment')).encode(codec)  # NUL-terminated
+            for offset in (0, 1):  # a string table may start at an even or an odd byte
+                with self.subTest(codec=codec, offset=offset):
+                    self.stage_bytes('strings.bin', noise[:1000 + offset] + strings + noise)
+                    code, output = self.guard('tree')
+                    self.assertEqual(code, 1, output)
+                    self.assertRegex(output, r'strings\.bin:\d+: GitHub token')
+
+    def tag(self, name, message, target='HEAD', tagger='a'):
+        subprocess.run(['git', 'tag', '-a', name, '-m', message, target], cwd=self.repo, capture_output=True, text=True,
+                       check=True, env={**self.env, 'GIT_AUTHOR_NAME': 'a', 'GIT_COMMITTER_NAME': tagger})
+        return self.git('rev-parse', f'refs/tags/{name}')
+
+    def push_tag(self, name, **env):
+        ref = f'refs/tags/{name}'
+        return self.guard('push', 'origin', 'git@github.com:origin-owner/figma-flow.git',
+                          stdin=f'{ref} {self.git("rev-parse", ref)} {ref} {ZERO}\n', **env)
+
+    def test_a_pushed_annotated_tag_is_scanned_like_a_commit_message(self):
+        token = 'ghp_' + 'A1' * 18
+        self.tag('v1.0.0', 'First release\n\nNotes for everyone.')
+        self.assertClean(self.push_tag('v1.0.0'))
+        self.git('tag', 'light')  # a lightweight tag is a second name for a commit and carries no text of its own
+        self.assertClean(self.push_tag('light'))
+        leaky = self.tag('v1.0.1', f'Second release\n\nretry with {token}')
+        self.assertBlocked(self.push_tag('v1.0.1'), f'{leaky[:12]} <tag-message>:3: GitHub token')
+        pathy = self.tag('v1.0.2', f'built in {USERS}/work')
+        self.assertBlocked(self.push_tag('v1.0.2'), f'{pathy[:12]} <tag-message>:1: personal home path')
+        named = self.tag('v1.0.3', 'clean notes', tagger=token)
+        self.assertBlocked(self.push_tag('v1.0.3'), f'{named[:12]} <tag-tagger>:1: GitHub token')
+
+    def test_a_tag_that_points_at_another_tag_publishes_both(self):
+        inner = self.tag('inner', 'retry with ' + 'ghp_' + 'A1' * 18)
+        self.tag('outer', 'clean notes', target='refs/tags/inner')
+        self.assertBlocked(self.push_tag('outer'), f'{inner[:12]} <tag-message>:1: GitHub token')
+
+    def test_one_push_reports_a_tag_once_and_keeps_scanning_its_commits(self):
+        self.commit('leak.txt', USERS + '/project\n')
+        leaky = self.tag('v2.0.0', 'retry with ' + 'ghp_' + 'A1' * 18)
+        head, ref = self.git('rev-parse', 'HEAD'), 'refs/tags/v2.0.0'
+        code, output = self.guard('push', 'origin', 'git@github.com:origin-owner/figma-flow.git',
+                                  stdin=f'refs/heads/main {head} refs/heads/main {ZERO}\n{ref} {leaky} {ref} {ZERO}\n'
+                                        f'refs/tags/again {leaky} refs/tags/again {ZERO}\n')
+        self.assertEqual(code, 1, output)
+        self.assertEqual(output.count('<tag-message>:1: GitHub token'), 1, output)
+        self.assertEqual(output.count('leak.txt:1: personal home path'), 1, output)
+        self.assertIn('blocked by 2 finding(s)', output)
 
 class RepositoryGuardTest(unittest.TestCase):
     def test_hooks_run_the_guard(self):

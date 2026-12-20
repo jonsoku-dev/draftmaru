@@ -568,6 +568,15 @@ def planted_file(seed, plants=None):
     return f'{folder}file-{seed}{rng.choice(EXTENSIONS)}', text.encode(), expected
 
 
+WIDE_ENCODINGS = (('utf-16-le', b'\xff\xfe'), ('utf-16-be', b'\xfe\xff'), ('utf-32-le', b'\xff\xfe\0\0'), ('utf-32-be', b'\0\0\xfe\xff'))
+
+
+def wide_bytes(data, seed):
+    """UTF-8 text stored as UTF-16 or UTF-32 instead, in either byte order, with or without a byte order mark."""
+    codec, mark = WIDE_ENCODINGS[seed % 4]
+    return (mark if seed // 4 % 2 else b'') + data.decode().encode(codec)
+
+
 class GuardRepo:
     """A throwaway repository with its own copy of the guard, so the guard's root is that repository."""
 
@@ -669,6 +678,29 @@ class LeakGuardInvariants(Isolated):
                          {'GitHub token', 'AWS access key', 'private key', 'Slack token', 'API secret key',
                           'Figma token', 'Google API key', 'personal home path'})
         self.assertGreater(len(expected), CASES)
+
+    def test_every_planted_secret_or_home_path_in_utf16_or_utf32_text_is_reported_on_its_line(self):
+        """G14: G1 holds for the same generated files stored as UTF-16 or UTF-32, in either byte order, with or
+        without a byte order mark (Windows PowerShell redirection writes UTF-16 with one): `tree` reports every
+        plant at exactly its file and line, once, and reports no file without a plant. These encodings put NUL
+        bytes between the characters, so a search of the file's bytes alone finds none of them."""
+        repo = GuardRepo(self)
+        expected, forms = set(), Counter()
+        for seed in range(CASES):
+            path, data, plants = planted_file(seed)
+            repo.write(path, wide_bytes(data, seed))
+            expected |= {(None, path, line, label) for line, label in plants}
+            forms[seed % 8] += bool(plants)
+        for seed in range(CASES, CASES + 40):  # negative control: the same generator without a plant
+            path, data, _ = planted_file(seed, plants=0)
+            repo.write(path, wide_bytes(data, seed))
+        repo.git('add', '-A')
+        code, findings, output = repo.guard_cli('tree')
+        self.assertEqual(code, 1, output[-2000:])
+        self.assertEqual(findings ^ expected, set())
+        self.assertEqual(output.count(': personal home path') + output.count('. Delete it and rotate it'), len(expected))
+        self.assertEqual(len(forms), 8)
+        self.assertGreater(min(forms.values()), 10)
 
     def test_commit_range_reports_what_each_commit_adds_or_modifies(self):
         """G2: `commits RANGE` reports a planted secret for every commit that adds or modifies its file (also a
