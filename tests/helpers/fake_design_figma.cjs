@@ -1176,6 +1176,7 @@ function createFakeFigma(options = {}) {
         const next = value.name ? `${value.name}#${key.split('#').pop()}` : key, {name: _, ...rest} = value;
         rec.defs = Object.fromEntries(Object.entries(rec.defs).map(([old, row]) => old === key ? [next, {...row, ...clone(rest)}] : [old, row]));
         if (next !== key) rename(key, next);
+        if (item.type === 'TEXT' && rest.defaultValue !== undefined) under(rec, child => { if ((child.f.componentPropertyReferences || {}).characters === next) setters.characters(child, rest.defaultValue); });
         return next;
       },
       /* Figma commits this change and a new slot by itself. */

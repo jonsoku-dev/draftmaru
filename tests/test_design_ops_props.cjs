@@ -258,3 +258,20 @@ test('a limit of lines, a scaled layer and an ungrouped layer read back as they 
   assert.deepEqual([result.status, result.failed, result.mismatches], ['applied', null, []]);
   assert.equal((await fake.figma.getNodeByIdAsync(result.refs.note.id)).maxLines, 2);
 });
+
+test('a renamed property is not reported on the layers that follow it', async () => {
+  const fake = createFakeFigma(), result = await runOps(fake, [
+    {op: 'create', type: 'COMPONENT', as: 'button'}, {op: 'create', type: 'TEXT', as: 'label', parent: 'button', props: {characters: 'Save'}},
+    {op: 'prop-add', target: 'button', name: 'Label', type: 'TEXT', default: 'Save', apply: [{target: 'label', field: 'characters'}]},
+    {op: 'prop-edit', target: 'button', name: 'Label', value: {name: 'Text', defaultValue: 'Go'}},
+  ]);
+  assert.deepEqual([result.status, result.mismatches, (await fake.figma.getNodeByIdAsync(result.refs.label.id)).characters], ['applied', [], 'Go']);
+});
+
+test('an instance that the batch made and detached leaves no trace of its old id', async () => {
+  const fake = createFakeFigma(), ops = [{op: 'create', type: 'COMPONENT', as: 'part'}, {op: 'create', type: 'INSTANCE', component: 'part', as: 'use'}, {op: 'instance-detach', target: 'use', as: 'free'}];
+  const failed = await runOps(fake, [...ops, {op: 'create', type: 'TEXT', as: 'note'}, {op: 'text-edit', target: 'note', edits: [{replace: 'never', with: ''}]}]);
+  assert.deepEqual([failed.status, failed.rollback.conflicts, fake.page.children.length], ['rolled-back', [], 0]);
+  const done = await runOps(fake, ops);
+  assert.deepEqual([done.status, done.warnings, done.deleted], ['applied', [], []]);
+});
