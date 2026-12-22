@@ -128,6 +128,14 @@ class PreviewTest(unittest.TestCase):
         data = Path(image['path']).read_bytes()
         self.assertEqual((image['width'], image['height'], struct.unpack('>II', data[16:24])), (9, 7, (18, 14)))
 
+    @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
+    def test_a_picture_has_the_size_that_chrome_gives_it_at_any_scale(self):
+        for scale, expected in (('1.1', [(451, 33), (33, 451), (10, 8)]), ('1.5', [(615, 45), (45, 615), (14, 11)]), ('0.1', [(205, 15), (15, 205), (5, 4)])):
+            result, out, errors = self.run_main({'ops': [{'type': 'RECTANGLE', 'name': f'{w}x{h}', 'size': [w, h], 'fill': INK} for w, h in ((410, 30), (30, 410), (9, 7))]}, '--scale', scale)
+            self.assertEqual(result, 0, out + errors)
+            with self.subTest(scale=scale):
+                self.assertEqual([struct.unpack('>II', Path(image['path']).read_bytes()[16:24]) for image in json.loads(out)['images']], expected)
+
     def test_a_cut_picture_keeps_its_top_left_pixels(self):
         chunk = lambda kind, body: struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
         for colour, size in ((2, 3), (6, 4)):
@@ -143,6 +151,10 @@ class PreviewTest(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), head[:16] + struct.pack('>II', 2, 3) + bytes((8, colour, 0, 0, 0))
                                  + struct.pack('>I', zlib.crc32(b'IHDR' + struct.pack('>IIBBBBB', 2, 3, 8, colour, 0, 0, 0)))
                                  + chunk(b'IDAT', body) + chunk(b'IEND', b''))
+                for width, height, kept in ((None, 3, (5, 3)), (2, None, (2, 6))):
+                    path.write_bytes(head + chunk(b'IDAT', packed) + chunk(b'IEND', b''))
+                    preview._cut(path, width, height)
+                    self.assertEqual(struct.unpack('>II', path.read_bytes()[16:24]), kept)
         path.write_bytes(head[:25] + b'\x03' + head[26:])
         with self.assertRaisesRegex(OSError, 'unknown kind'):
             preview._cut(path, 2, 3)

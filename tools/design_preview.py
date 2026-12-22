@@ -84,11 +84,12 @@ def _chrome(binary, url, *extra, image=None):
 
 
 def _cut(path, width, height):
-    """Keep the top left of a PNG by Chrome. Its row filters only look up and left, so shortened rows stay valid."""
+    """Keep the top left of a PNG by Chrome, or a whole side where the size is None. Its row filters only look up and left, so shortened rows stay valid."""
     data = path.read_bytes()
-    full, _, depth, colour, _, _, interlaced = struct.unpack('>IIBBBBB', data[16:29])
+    full, tall, depth, colour, _, _, interlaced = struct.unpack('>IIBBBBB', data[16:29])
     if depth != 8 or colour not in (2, 6) or interlaced:
         raise OSError('Chrome wrote a PNG of an unknown kind')
+    width, height = width or full, height or tall
     pixel, packed, at = {2: 3, 6: 4}[colour], b'', 8
     while at < len(data):
         size, kind = struct.unpack('>I4s', data[at:at + 8])
@@ -267,7 +268,8 @@ def render(document, out, base='.', *, mode=None, node=None, png=True, scale=1, 
         window = max(width, SMALLEST_WINDOW), max(height, SMALLEST_WINDOW)
         _chrome(binary, f'{target.as_uri()}#node={index}', f'--window-size={window[0]},{window[1]}', f'--force-device-scale-factor={scale}', f'--screenshot={path}', image=path)
         if window != (width, height):
-            _cut(path, math.ceil(width * scale), math.ceil(height * scale))
+            # Chrome rounds, and takes no scale below 0.5.
+            _cut(path, *(None if side >= SMALLEST_WINDOW else math.floor(side * max(scale, .5) + .5) for side in (width, height)))
         _label(path)
         return {'name': row['name'], 'path': str(path), 'width': width, 'height': height}
 
