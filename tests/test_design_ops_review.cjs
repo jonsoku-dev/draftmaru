@@ -224,7 +224,8 @@ test('new screens without a position stand beside the work that is there', async
 
 test('OpenType features, which cannot be written back, are restored by the undo of Figma', async () => {
   const f = await file();
-  f.fake.record(f.title.id).cs.forEach(style => { style.openTypeFeatures = {SS01: true}; });
+  // Only one letter has them: a text that has them throughout keeps them while its words change.
+  f.fake.record(f.title.id).cs[0].openTypeFeatures = {SS01: true};
   f.fake.clearUndo();
   const before = f.fake.serialize(), result = await runOps(f.fake, [{op: 'set', target: f.title.id, props: {characters: 'Other'}}, BROKEN(f.title.id)]);
   assert.deepEqual([result.status, result.rollback.strategy], ['rolled-back', 'undo']);

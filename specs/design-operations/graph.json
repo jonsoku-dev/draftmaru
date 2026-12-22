@@ -237,9 +237,16 @@
     {
       "id": "CODE-OPS-BRIDGE",
       "type": "code",
-      "title": "쓰기 실행, 값 확인, 되돌리기",
+      "title": "쓰기 실행과 값 확인",
       "status": "unverified",
       "source": "../../figma-bridge/design_ops.js"
+    },
+    {
+      "id": "CODE-OPS-ROLLBACK",
+      "type": "code",
+      "title": "이전 값 복원, 다른 변경 확인, 실행 취소 판단",
+      "status": "unverified",
+      "source": "../../figma-bridge/design_ops_rollback.js"
     },
     {
       "id": "CODE-OPS-LOOK",
@@ -533,6 +540,11 @@
     {
       "from": "REQ-OPS-03",
       "to": "CODE-OPS-BRIDGE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-03",
+      "to": "CODE-OPS-ROLLBACK",
       "type": "implemented by"
     },
     {

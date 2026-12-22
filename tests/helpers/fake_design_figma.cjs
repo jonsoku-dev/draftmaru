@@ -71,14 +71,14 @@ function createFakeFigma(options = {}) {
   const fonts = options.fonts || ['Regular', 'Medium', 'Semi Bold', 'Bold', 'Italic'].map(style => ({family: 'Inter', style})).concat([{family: 'Roboto Mono', style: 'Regular'}]);
   const loadedFonts = new Set(), loadedPages = new Set(), images = new Set(), videos = new Set(), brushes = new Set(), shaders = new Set();
   const shipped = [{styleId: 'figma:fade-in', name: 'Fade in', props: {direction: 'string'}}, {styleId: 'figma:bounce', name: 'Bounce'}];
-  const calls = {writes: 0, commitUndo: 0, triggerUndo: 0, loads: 0, versions: [], finds: 0, zoomed: [], exports: 0, imports: []};
-  const fake = {calls, mixed, contract: CONTRACT, limits: LIMITS, failAtWrite: null, failFrom: Infinity, modeLimit: 40, breakUndo: false, undoKeepsPluginData: false, breakPages: false, beforeWrite: null, renewInSlots: false, library: {}};
+  const calls = {writes: 0, commitUndo: 0, triggerUndo: 0, loads: 0, versions: [], finds: 0, zoomed: [], exports: 0, states: 0, imports: []};
+  const fake = {calls, mixed, contract: CONTRACT, limits: LIMITS, failAtWrite: null, failFrom: Infinity, modeLimit: 40, breakUndo: false, undoKeepsPluginData: false, breakPages: false, breakState: false, beforeWrite: null, renewInSlots: false, library: {}};
   let doc = {
     nodes: new Map(), styles: new Map(), order: {PAINT: [], TEXT: [], EFFECT: [], GRID: [], ANIMATION: []}, collections: new Map(), variables: new Map(),
     categories: new Map([['cat:dev', {id: 'cat:dev', label: 'Development', color: 'blue', isPreset: true}]]), thumbnail: null,
   };
   let nextId = 1, undoStack = [];
-  const session = {page: null, selection: new Map(), range: null};
+  const listeners = new Set(), session = {page: null, selection: new Map(), range: null};
 
   /* Every change passes here, so that a test can break any single write. */
   const write = where => {
@@ -1206,7 +1206,16 @@ function createFakeFigma(options = {}) {
     };
   }
 
+  /* The REST shape of a layer: every field that a person can set, and where the layer is drawn. */
+  function restOf(rec) {
+    const {parent: _, children: __, w: ___, h: ____, m, turn, data, shared, f, bound, modes, values, base: _____, ...rest} = rec, at = absolute(rec), {w, h} = box(rec), corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => apply(at, x, y));
+    const xs = corners.map(item => item[0]), ys = corners.map(item => item[1]), left = Math.min(...xs), top = Math.min(...ys);
+    return {...clone(rest), ...clone(f), boundVariables: clone(bound), explicitVariableModes: clone(modes), componentProperties: clone(values), type: rec.type === 'PAGE' ? 'CANVAS' : rec.type, rotation: angle(at), children: kids(rec).map(restOf),
+      ...(rec.type === 'PAGE' ? {} : {absoluteBoundingBox: {x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top}, layoutSizingHorizontal: sizing(rec, 'H'), layoutSizingVertical: sizing(rec, 'V')})};
+  }
+
   function bytesOf(rec, settings = {}) {
+    if (settings.format === 'JSON_REST_V1') { calls.states += 1; if (fake.breakState) fail('exportAsync', 'Failed to export node'); return {document: restOf(rec)}; }
     calls.exports += 1;
     if (rec.f.exportBroken || fake.breakExport) fail('exportAsync', 'Failed to export node. This node may not have any visible layers.');
     if (settings.format === 'SVG') return new TextEncoder().encode(`<svg width="${box(rec).w}" height="${box(rec).h}"/>`);
@@ -1350,6 +1359,9 @@ function createFakeFigma(options = {}) {
     get root() { return handle(root.id); },
     get currentPage() { return handle(session.page.id); },
     set currentPage(_) { fail('set_currentPage', 'Use figma.setCurrentPageAsync'); },
+    async setCurrentPageAsync(page) { session.page = get(page.id); loadedPages.add(page.id); [...listeners].forEach(run => run()); },
+    on(name, run) { if (name === 'currentpagechange') listeners.add(run); },
+    off(name, run) { if (name === 'currentpagechange') listeners.delete(run); },
     viewport: {scrollAndZoomIntoView(nodes) { calls.zoomed.push(nodes.map(node => node.id)); }},
     async getNodeByIdAsync(id) { return doc.nodes.has(id) ? handle(id) : null; },
     getNodeById() { fail('getNodeById', 'Cannot call with documentAccess: dynamic-page. Use figma.getNodeByIdAsync instead.'); },
@@ -1499,7 +1511,7 @@ function createFakeFigma(options = {}) {
 }
 
 const {loadBridgeContext} = require('./load_bridge.cjs');
-const FILES = ['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops'];
+const FILES = ['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops_rollback', 'design_ops'];
 // The Figma sandbox has timers and Date but no Buffer, TextEncoder, performance or process.
 const runtime = loadBridgeContext(FILES, {DESIGN_OPS_CONTRACT: CONTRACT, DESIGN_OPS_LIMITS: LIMITS, setTimeout, clearTimeout}, {includeHelpers: false});
 let plans = 0;
