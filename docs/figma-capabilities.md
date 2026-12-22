@@ -28,9 +28,10 @@
 
 ## 목록을 새로 만들기
 
-연산이나 속성을 바꾸면 전체 목록을 다시 만들고 위 표도 함께 고칩니다.
+연산이나 속성을 바꾸면 전체 목록을 다시 만들고 위 표도 함께 고칩니다. `observe`는 테스트를 실행하면서 모의 Figma가 받은 호출을 기록하고, 끝까지 적용된 묶음에서 한 번도 쓰이지 않은 연산·필드·속성이 있으면 실패합니다.
 
 ```sh
 python3 -B tools/design_ops_coverage.py check
+python3 -B tools/design_ops_coverage.py observe
 python3 -B tools/design_ops_coverage.py markdown > docs/figma-capabilities.generated.md
 ```
