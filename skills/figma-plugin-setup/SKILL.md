@@ -61,5 +61,5 @@ python3 -B "$PLUGIN_ROOT/tools/skill_dependencies.py" --check
 ```
 
 ## 결과 보고 체크리스트
-- [ ] 설치 가이드 8절 형식으로 원본·버전·설치 경로, 환경, 고정 manifest/작업 키, 명령·종료 코드, readback 검증 상태, 남은 사용자 조치를 보고한다.
+- [ ] 원본·버전·설치 경로, 환경, 고정 manifest/작업 키, 명령·종료 코드, readback 검증 상태, 남은 사용자 조치를 보고한다.
 - [ ] 테스트·빌드만 수행한 경우 실제 Figma 실행은 미검증으로 구분하며, 인증값·pairing 상태 파일은 보고서에 포함하지 않는다.
