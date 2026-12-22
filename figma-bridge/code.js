@@ -642,7 +642,13 @@ function verifyDeclaredComponentReadback(payload, page, {preserveInstanceOverrid
   function visit(node, parent) {nodes.push(node); parents.set(node.id,parent); for (const child of node.children || []) visit(child,node);}
   visit(page,null);
   const find = identity => {
-    const matches = nodes.filter(node => node.semantic_id === identity);
+    // A layer that a swap puts inside an instance still carries the identity of its main component.
+    const inherited = node => {
+      if (!identity.startsWith("component:")) return false;
+      for (let parent = parents.get(node.id); parent; parent = parents.get(parent.id)) if (parent.type === "INSTANCE") return true;
+      return false;
+    };
+    const matches = nodes.filter(node => node.semantic_id === identity && !inherited(node));
     if (matches.length !== 1) throw new Error("Declared property node missing or ambiguous: " + identity);
     return matches[0];
   };
