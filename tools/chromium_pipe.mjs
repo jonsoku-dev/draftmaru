@@ -122,6 +122,8 @@ async function launchPage(binary, { darkMode, startupTimeoutMs, commandTimeoutMs
     const { sessionId } = await startupSend('Target.attachToTarget', { targetId, flatten: true });
     const { product } = await startupSend('Browser.getVersion');
     await startupSend('Page.getFrameTree', {}, sessionId);
+    // A page under test can start a download; Chrome would put it in the user's own Downloads folder.
+    await startupSend('Browser.setDownloadBehavior', { behavior: 'deny' });
     const command = (method, params) => send(method, params, sessionId);
     const evaluate = async expression => {
       const result = await command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
