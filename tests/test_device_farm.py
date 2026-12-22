@@ -578,6 +578,9 @@ class CommandDriverTests(unittest.TestCase):
         driver.perform('open_url', {'url': 'shop://a'}, None)
         self.assertEqual(calls, [[*view, 'shop://a']])
         self.assertIsNone(driver.observe()['nodes'])
+        driver, calls = self.android(app={'package': 'com.example.shop'})
+        driver.perform('launch', {}, None)
+        self.assertEqual(calls[1], ['shell', 'monkey', '-p', 'com.example.shop', '-c', 'android.intent.category.LAUNCHER', '1'])
 
     def test_device_settings_return_to_what_the_user_had(self):
         for build, replies, axis, last in (
@@ -600,7 +603,7 @@ class CommandDriverTests(unittest.TestCase):
     def test_an_action_the_target_cannot_do_is_not_reported_as_done(self):
         web = device_farm.WebViewCdpDriver({'cdp_port': 9222})
         for driver, actions in ((self.android()[0], ('set_locale', 'trigger_keyboard')), (self.ios()[0], ('tap', 'back', 'set_locale')),
-                                (web, ('back', 'set_locale', 'set_font_scale', 'trigger_keyboard'))):
+                                (web, ('set_locale', 'set_font_scale', 'trigger_keyboard'))):
             for action in actions:
                 with self.subTest(driver=driver.driver_mode, action=action), self.assertRaisesRegex(ValueError, action):
                     driver.perform(action, {'locale': 'ko'}, None)
@@ -734,18 +737,19 @@ class AgentTests(unittest.TestCase):
                 self.web(*reply)._cdp_call('Page.enable')
 
     def test_browser_actions(self):
-        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222})
+        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'app': {'url': 'http://127.0.0.1/start'}})
         sent = []
         driver._cdp_call = lambda method, params=None: sent.append((method, params)) or {}
         nodes = [{'id': 'pay', 'text': 'Pay', 'bounds': [0, 0, 100, 60]}]
         for action, step in (('open_url', {'url': 'http://127.0.0.1/a'}), ('tap', {'target': {'id': 'pay'}}), ('tap', {'coords': [7, 8]}),
-                             ('input_text', {'text': 'hi'}), ('scroll', {'delta_y': 90}), ('wait_idle', {})):
+                             ('input_text', {'text': 'hi'}), ('scroll', {'delta_y': 90}), ('wait_idle', {}), ('back', {}), ('launch', {})):
             driver.perform(action, step, nodes)
         self.assertEqual(sent[0], ('Page.navigate', {'url': 'http://127.0.0.1/a'}))
         self.assertEqual([(row['type'], row['x'], row['y']) for _, row in sent[1:5]],
                          [('mousePressed', 50, 30), ('mouseReleased', 50, 30), ('mousePressed', 7, 8), ('mouseReleased', 7, 8)])
         self.assertEqual(sent[5], ('Input.insertText', {'text': 'hi'}))
-        self.assertEqual([row['expression'] for _, row in sent[6:]], ['window.scrollBy(0, 90); true', 'document.readyState'])
+        self.assertEqual([row['expression'] for _, row in sent[6:9]], ['window.scrollBy(0, 90); true', 'document.readyState', 'history.back(); true'])
+        self.assertEqual(sent[9], ('Page.navigate', {'url': 'http://127.0.0.1/start'}))
         self.assertEqual(driver.perform('capture', {}, None)['status'], 'ok')
 
 
