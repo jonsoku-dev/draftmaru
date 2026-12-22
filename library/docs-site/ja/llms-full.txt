@@ -74,7 +74,7 @@ python3 -B tools/maintenance.py check
 パネルのソースを変更した場合は生成物を作り直し、ソースと合わせて差分を確認します。
 
 ```sh
-npm --prefix panel-ui install --ignore-scripts --no-package-lock
+npm --prefix panel-ui ci --ignore-scripts
 npm --prefix panel-ui run build
 git diff -- figma-bridge/assets
 ```

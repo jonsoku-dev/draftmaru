@@ -1,5 +1,5 @@
-networkx>=3.5,<4
+networkx>=3.7,<4
 Pillow>=13.0,<14
-fonttools[woff]>=4.66.1,<5
+fonttools[woff]>=4.69.1,<5
 Brotli>=1.2.1,<2; implementation_name == "cpython"
 tinycss2>=1.5.1,<2

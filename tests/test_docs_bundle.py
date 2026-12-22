@@ -47,7 +47,7 @@ class DocsBundleTests(unittest.TestCase):
             for path in ('docs/site/docs', 'docs/site/i18n', 'docs/site/static/fonts',
                          'library/docs-site'):
                 shutil.copytree(ROOT / path, fixture / path)
-            for path in ('docs/site/build.mjs', 'plugin.json', 'library/figma-profile/policy.json',
+            for path in ('docs/site/build.mjs', 'CHANGELOG.md', 'library/figma-profile/policy.json',
                          *(p.relative_to(ROOT) for p in SITE.glob('*.cjs'))):
                 target = fixture / path
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -158,8 +158,9 @@ class DocsBundleTests(unittest.TestCase):
                     self.assertIn(title, index)
                     self.assertIn(title, full_text)
 
-    def test_packaged_repository_links_match_plugin_version(self):
-        version = json.loads((ROOT / 'plugin.json').read_bytes())['version']
+    def test_packaged_repository_links_match_newest_release(self):
+        # The bundle links to release tags; a fork may give its own package any other version.
+        version = re.search(r'^## (\S+) ·', (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'), re.MULTILINE).group(1)
         blob = 'https://github.com/jonsoku-dev/figma-flow/blob/'
         for prefix in LOCALES.values():
             for path in (BUNDLE / prefix / 'dev/architecture/index.html',

@@ -1,13 +1,13 @@
 {
   "schema": "figma-flow-api-source-v1",
   "repository": "https://github.com/figma/plugin-typings",
-  "ref": "dff4874ca083e18cd74835fd5afc5079d46866b7",
-  "version": "1.142.0",
+  "ref": "6ae17129b72a124c5be23eec052b9d655dd7f05a",
+  "version": "1.143.0",
   "license": "MIT",
   "files": {
-    "plugin-api.d.ts": "46685808f4994664397367ff855ff87619f8177370da572f7d3acfd2553dc95a",
+    "plugin-api.d.ts": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
     "LICENSE": "47d92f1103b396b08991cb1237b99dfd96729d62952a64b5895c7ddf8af5a682",
-    "upstream-package.json": "541f3a0c6e57173ae6c7e864f7a814745ffab940d3796aa1c86b42e076eaad05"
+    "upstream-package.json": "ff55510400004d1af4c3e019809b3e94a060920ecca77c5ee3dec00d86636b12"
   },
   "documentation": "https://developers.figma.com/docs/plugins/api/"
 }

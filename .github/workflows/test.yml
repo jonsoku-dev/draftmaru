@@ -11,7 +11,7 @@ permissions:
 jobs:
   test:
     name: test (${{ matrix.label }})
-    runs-on: macos-15
+    runs-on: macos-26
     strategy:
       fail-fast: false
       matrix:
@@ -52,7 +52,7 @@ jobs:
         if: steps.pull_request.outputs.passed != 'true'
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         if: steps.pull_request.outputs.passed != 'true'
         with:
           node-version-file: .nvmrc
@@ -75,11 +75,11 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           case "$(uname -m)" in
-            arm64) target=aarch64-apple-darwin; digest=78ea9c178d2dc8fde71d6494df3b9eab902fd6d6de0a84e65234220d93bb6144 ;;
-            x86_64) target=x86_64-apple-darwin; digest=f46451741936ebdf5201b8becd0820a41be2a01d271b98703e0d9a1670c99993 ;;
+            arm64) target=aarch64-apple-darwin; digest=284f2bc9c57035c21502ccbec64ffee0f3b10f869f84c639b2cfaf636c9bfb60 ;;
+            x86_64) target=x86_64-apple-darwin; digest=f5fc19594f8154963cb3f38eb9fd1f98c2f5288a6c7f2b3a6ae5b76aab0011ff ;;
             *) exit 1 ;;
           esac
-          curl --fail --location --retry 3 --output codex.tar.gz "https://github.com/openai/codex/releases/download/rust-v0.165.0/codex-${target}.tar.gz"
+          curl --fail --location --retry 3 --output codex.tar.gz "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-${target}.tar.gz"
           echo "${digest}  codex.tar.gz" > codex.sha256
           shasum -a 256 -c codex.sha256
           mkdir figma-flow-cli
@@ -94,15 +94,14 @@ jobs:
       - name: Install pinned TypeScript and REST test dependencies
         if: steps.pull_request.outputs.passed != 'true'
         run: |
-          npm install --prefix "$RUNNER_TEMP/figma-api-tools" --ignore-scripts --no-package-lock --no-audit --no-fund typescript@5.9.3
+          npm install --prefix "$RUNNER_TEMP/figma-api-tools" --ignore-scripts --no-package-lock --no-audit --no-fund typescript@7.1.2
           python -m pip install -r library/figma-rest/requirements.txt
-          parser="$RUNNER_TEMP/figma-api-tools/node_modules/typescript/lib/typescript.js"
           compiler="$RUNNER_TEMP/figma-api-tools/node_modules/typescript/lib/tsc.js"
-          echo "FIGMA_API_TYPESCRIPT=$parser" >> "$GITHUB_ENV"
+          echo "FIGMA_API_TYPESCRIPT=$compiler" >> "$GITHUB_ENV"
           echo "FIGMA_SDK_TEST_TYPESCRIPT=$compiler" >> "$GITHUB_ENV"
       - name: Install the offline panel dependencies for product tests
         if: steps.pull_request.outputs.passed != 'true'
-        run: (npm --prefix panel-ui install --ignore-scripts --no-package-lock --no-audit --no-fund && cd panel-ui && (node --input-type=module -e "import 'knip'" || { echo 'Knip failed to load. Reinstall panel-ui dependencies with optional packages using the Node version from .nvmrc.' >&2; exit 1; }))
+        run: (npm --prefix panel-ui ci --ignore-scripts --no-audit --no-fund && cd panel-ui && (node --input-type=module -e "import 'knip'" || { echo 'Knip failed to load. Reinstall panel-ui dependencies with optional packages using the Node version from .nvmrc.' >&2; exit 1; }))
       - name: Prepare native text shaping for measured font fixtures
         if: steps.pull_request.outputs.passed != 'true'
         run: |

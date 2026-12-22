@@ -86,7 +86,7 @@ class WidgetProjectTests(unittest.TestCase):
                                     capture_output=True, text=True, check=True)
             self.assertIsInstance(json.loads(result.stdout), dict)
 
-    @unittest.skipUnless(os.environ.get('FIGMA_SDK_TEST_TYPESCRIPT'), 'Set FIGMA_SDK_TEST_TYPESCRIPT to trusted 5.9.3 lib/tsc.js')
+    @unittest.skipUnless(os.environ.get('FIGMA_SDK_TEST_TYPESCRIPT'), 'Set FIGMA_SDK_TEST_TYPESCRIPT to trusted 7.1.2 lib/tsc.js')
     def test_real_compiler_counter_and_invalid_widget_api(self):
         compiler = os.environ['FIGMA_SDK_TEST_TYPESCRIPT']
         widget.initialize(self.project)
@@ -109,9 +109,10 @@ first.props.onClick();first.props.onClick();assert.equal(count,2);
 const second=registered();assert.equal(second.children[1].children[0],2);
 '''.replace('SOURCE', json.dumps(code))
         subprocess.run(['node'], input=script, text=True, check=True)
-        (self.project / 'src/code.tsx').write_text('figma.widget.noSuchWidgetMember();\n')
-        with self.assertRaisesRegex(ValueError, 'compilation failed'):
-            widget.compile_project(self.project, typescript=compiler)
+        for source in ('figma.widget.noSuchWidgetMember();\n', 'export const value = 1;\n'):
+            (self.project / 'src/code.tsx').write_text(source)
+            with self.assertRaisesRegex(ValueError, 'compilation failed'):
+                widget.compile_project(self.project, typescript=compiler)
 
 
 if __name__ == '__main__':

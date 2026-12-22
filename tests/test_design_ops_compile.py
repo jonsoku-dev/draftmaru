@@ -205,6 +205,16 @@ class CompileTest(unittest.TestCase):
         self.assertEqual(track['track']['keyframes'][1], {'timelinePosition': .4, 'value': {'type': 'FLOAT', 'value': 1}, 'easing': {'type': 'EASE_OUT'}})
         self.refuses('ops[0].track.keyframes', 'must increase', {'op': 'motion-track', 'target': '1:2', 'field': 'OPACITY', 'track': [[1, 0], [0, 1]]})
 
+    def test_keyframes_of_a_3d_transform(self):
+        turned = {'type': 'FRAME', 'as': 'card', 'props': {'transform3d': {'type': 'FIXED_ORDER', 'translateZ': 0, 'rotateX': 0, 'rotateY': 20, 'rotateZ': 0}}}
+        spin = {'op': 'motion-track', 'target': 'card', 'field': 'TRANSFORM_3D_ROTATION_Y', 'track': [[0, 0], [1, 180]]}
+        self.assertEqual(build(turned, spin)['ops'][1]['field'], {'type': 'PROPERTY', 'name': 'TRANSFORM_3D_ROTATION_Y'})
+        self.refuses('ops[1].field', 'FIXED_ORDER', {'type': 'FRAME', 'as': 'card'}, spin)
+        self.refuses('ops[1].track.keyframes[1].value', 'needs a number', turned, {**spin, 'track': [[0, 0], [1, True]]})
+        self.refuses('ops[0].track.keyframes[0].value', 'at least 0',
+                     {'op': 'motion-track', 'target': '1:2', 'field': 'SCENE_3D_PERSPECTIVE', 'track': [[0, -1], [1, 800]]})
+        self.refuses('ops[0].props.transform3d.type', 'FREEFORM', {'type': 'FRAME', 'props': {'transform3d': {'type': 'FREEFORM', 'backfaceVisible': True}}})
+
     def test_receivers(self):
         self.refuses('ops[0].props.layoutMode', 'does not exist on TEXT', {'text': 'x', 'layout': 'row'})
         self.refuses('ops[1].target', "'a' is FRAME", {'type': 'FRAME', 'as': 'a'}, {'op': 'instance-detach', 'target': 'a', 'as': 'b'})
@@ -492,8 +502,7 @@ class CompileTest(unittest.TestCase):
 class ExecutorTest(unittest.TestCase):
     def test_what_the_check_accepts_the_bridge_accepts(self):
         """Random documents without grids, which the next test covers."""
-        chance, table = random.Random(5), {name: spec for name, spec in contract()['props'].items() if not name.startswith('grid') and spec['value'] in ('number', 'boolean', 'enum')
-                                           and not spec.get('since')}
+        chance, table = random.Random(5), {name: spec for name, spec in contract()['props'].items() if not name.startswith('grid') and spec['value'] in ('number', 'boolean', 'enum')}
 
         def props(kind):
             result = {}

@@ -92,12 +92,11 @@ class DeliveryReviewTests(unittest.TestCase):
                      'library/figma-api/LICENSE','library/figma-widget/LICENSE','library/figma-rest/LICENSE'):
             self.assertTrue(run(self.tmp,'git','check-attr','text','--',name,check=True).stdout.rstrip().endswith('unset'),name)
 
-    def test_git_and_npm_keep_local_state_and_lock_files_out_of_distribution(self):
-        for name in ('.gitignore','.npmrc'):
-            shutil.copyfile(ROOT/name,self.tmp/name)
+    def test_git_keeps_local_state_and_other_lock_file_formats_out_of_distribution(self):
+        shutil.copyfile(ROOT/'.gitignore',self.tmp/'.gitignore')
         run(self.tmp,'git','init','-q',check=True)
         for path in ('.figma-flow/workspace/control.json','.codex/config.toml','app/.env.production',
-                     'nested/package-lock.json','node_modules/p/index.js','.references/input.zip',
+                     'node_modules/p/index.js','.references/input.zip',
                      'evidence/raw.json','figma-flow-plugin-1.0.0.zip','magicuidesign-source.zip','tmp/scratch',
                      'pkg/__pycache__/cache','pkg/a.pyc','.DS_Store','env/.venv/bin/tool',
                      'pkg/npm-shrinkwrap.json','pkg/pnpm-lock.yaml','pkg/yarn.lock','pkg/bun.lock','pkg/bun.lockb',
@@ -105,14 +104,19 @@ class DeliveryReviewTests(unittest.TestCase):
                      'local-reference/a','scratch/a','.tmp/a','captures/a','receipts/a','a.tmp','a.bak','a.orig',
                      'a.sha256','release.tar','magicuidesign-sample/a'):
             self.assertEqual(run(self.tmp,'git','check-ignore','-q','--no-index',path).returncode,0,path)
-        for path in ('app/.env.example','tools/plugin_startup.py','specs/codex-relay/graph.json'):
+        for path in ('app/.env.example','tools/plugin_startup.py','specs/codex-relay/graph.json',
+                     'panel-ui/package-lock.json','docs/site/package-lock.json'):
             self.assertEqual(run(self.tmp,'git','check-ignore','-q','--no-index',path).returncode,1,path)
-        (self.tmp/'package.json').write_text('{"name":"delivery-probe","version":"0.0.1","private":true}')
-        env={k:v for k,v in os.environ.items() if not k.lower().startswith('npm_config_')}
-        env.update(npm_config_userconfig=os.devnull,npm_config_cache=str(self.tmp/'cache'))
-        self.assertEqual(run(self.tmp,'npm','config','get','package-lock',env=env,check=True).stdout.strip(),'false')
-        run(self.tmp,'npm','install','--offline','--no-audit','--no-fund','--ignore-scripts',env=env,check=True)
-        self.assertFalse((self.tmp/'package-lock.json').exists())
+
+    def test_npm_lock_files_match_their_manifest_and_name_only_the_public_registry(self):
+        for project in ('panel-ui','docs/site'):
+            manifest=json.loads((ROOT/project/'package.json').read_bytes())
+            root,*installed=json.loads((ROOT/project/'package-lock.json').read_bytes())['packages'].values()
+            for section in ('dependencies','devDependencies'):
+                self.assertEqual(root.get(section),manifest.get(section),project)
+            for row in installed:
+                self.assertRegex(row['resolved'],r'^https://registry\.npmjs\.org/')
+                self.assertRegex(row['integrity'],r'^sha512-')
 
     def test_optional_requirements_resolve_compatible_packages_without_network(self):
         requirements = ROOT/'requirements-optional.txt'

@@ -93,7 +93,7 @@ def build(typescript=None):
         command.append(str(Path(typescript).resolve()))
     parsed = json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
     catalog = {'schema': 'figma-flow-plugin-api-inventory-v1', 'source': source,
-               'generator': {'parser': 'typescript', 'version': '5.9.3'},
+               'generator': {'parser': 'typescript', 'version': '7.1.2'},
                'evidence': 'Official declaration presence only; implementation and runtime acceptance unverified.', **parsed}
     index = MemberIndex(catalog)
     declarations = {name: rows[-1] for name, rows in index.declarations.items()}
@@ -198,7 +198,7 @@ def coverage(catalog, typescript=None, sources=None):
                      'implementation': 'unverified', 'runtime_acceptance': 'unverified'})
     return {'schema': 'figma-flow-api-static-coverage-v1',
             'evidence': 'AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.',
-            'parser': {'name': 'typescript', 'version': '5.9.3'},
+            'parser': {'name': 'typescript', 'version': '7.1.2'},
             'declaration_sha256': catalog['source']['files']['plugin-api.d.ts'],
             'scope': 'Top-level figma-bridge JavaScript, shipped compiled recipe entries, and generated recipe dispatcher. Excludes tests, generated panel assets, unshipped TS recipes, dynamic access and alias resolution.',
             'sources': [{'path': row['path'], 'sha256': hashlib.sha256(row['text'].encode()).hexdigest()} for row in sources],
@@ -209,7 +209,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest='command', required=True)
     for name in ('generate', 'verify'):
         command = commands.add_parser(name)
-        command.add_argument('--typescript', help='Path to TypeScript 5.9.3 compiler module; otherwise use local dependency')
+        command.add_argument('--typescript', help='Path to TypeScript 7.1.2 compiler module; otherwise use local dependency')
     command = commands.add_parser('search')
     command.add_argument('query', nargs='?', default='')
     command.add_argument('--owner', help='Include this interface and inherited mixin members')

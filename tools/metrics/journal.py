@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import re
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -12,6 +11,8 @@ from typing import Any
 
 if os.name == 'posix':
     import fcntl
+
+import local_endpoint
 
 from . import local_context
 from .adapters.sink_jsonl import JsonlFileSinkAdapter
@@ -23,7 +24,6 @@ MAX_BACKUPS = 3
 _MAX_UTC_TIMESTAMP = 253402300799
 _DIRECTORY = 'metrics-local'
 _FILENAME = 'events.jsonl'
-_VERSION = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}')
 _POLICY_PATH = Path(__file__).resolve().parents[2] / 'library' / 'figma-profile' / 'policy.json'
 _TASK_OPERATIONS = json.loads(_POLICY_PATH.read_bytes())['taskOperations']
 _TASK_KINDS = {*_TASK_OPERATIONS, 'unknown'}
@@ -87,7 +87,7 @@ def _retained_row(row: Any, schema: dict[str, Any]) -> dict[str, Any] | None:
     if (type(value) not in (int, float) or not 0 <= value <= 10 ** 9
             or (spec['type'] == 'counter' and (value < 1 or value != int(value)))
             or type(timestamp) not in (int, float) or not 0 < timestamp < _MAX_UTC_TIMESTAMP
-            or not isinstance(version, str) or not _VERSION.fullmatch(version)):
+            or not isinstance(version, str) or not local_endpoint.PACKAGE_VERSION_RE.fullmatch(version)):
         return None
     retained = {
         'name': name, 'source': spec['source'], 'kind': spec['type'], 'value': value,
