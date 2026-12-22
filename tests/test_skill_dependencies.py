@@ -1,6 +1,7 @@
 """The skill preflight is local, read-only, and bound to the packaged bytes."""
+import contextlib
 import hashlib
-import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
@@ -23,9 +24,9 @@ class SkillDependencyTests(unittest.TestCase):
         (self.root / 'tools').mkdir(parents=True)
         shutil.copy2(ROOT / 'tools/skill_dependencies.py', self.root / 'tools/skill_dependencies.py')
         shutil.copytree(ROOT / 'vendor/skills', self.root / 'vendor/skills')
-        spec = importlib.util.spec_from_file_location('isolated_skill_dependencies', self.root / 'tools/skill_dependencies.py')
-        self.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.module)
+        self.module = skill_dependencies
+        self.enterContext(patch.multiple(skill_dependencies, PLUGIN_ROOT=self.root,
+                                         MANIFEST=self.root / 'vendor/skills/manifest.json'))
 
     def manifest(self):
         return json.loads((self.root / 'vendor/skills/manifest.json').read_text())
@@ -85,7 +86,8 @@ class SkillDependencyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.module.resolve_skill('impeccable')
             with self.assertRaisesRegex(ValueError, 'unknown managed skill'):
-                skill_dependencies.resolve_skill('taste')
+                with patch.multiple(skill_dependencies, PLUGIN_ROOT=ROOT, MANIFEST=ROOT / 'vendor/skills/manifest.json'):
+                    skill_dependencies.resolve_skill('taste')
 
     def test_manifest_parent_symlink_is_rejected(self):
         vendor = self.root / 'vendor'
@@ -104,6 +106,63 @@ class SkillDependencyTests(unittest.TestCase):
         (self.root / 'vendor/skills/impeccable/untracked.md').write_text('not part of the reviewed source')
         with self.assertRaisesRegex(ValueError, 'complete manifest'):
             self.module.verify_bundle()
+
+
+    def test_every_manifest_field_is_checked(self):
+        def unslop(change):
+            return lambda manifest: change(manifest['skills']['unslop'])
+        cases = {
+            'unsupported managed skill manifest': [lambda m: m.update(schema='other'), lambda m: m.update(skills=[])],
+            'does not match the pinned plugin bundle': [lambda m: m['skills'].pop('unslop')],
+            'invalid managed skill record': [lambda m: m['skills'].update(unslop=[])],
+            'safe relative POSIX path': [unslop(lambda s: s.update(directory='vendor\\skills')), unslop(lambda s: s.update(entrypoint=None)),
+                                         unslop(lambda s: s.update(entrypoint='/SKILL.md')), unslop(lambda s: s['source'].update(path=''))],
+            'skill directory missing': [unslop(lambda s: s.update(directory='vendor/skills/absent'))],
+            'complete file hashes and license coverage': [unslop(lambda s: s.update(files={})), unslop(lambda s: s.update(license_files=[]))],
+            'source provenance is invalid': [unslop(lambda s: s['source'].update(repository='http://example.test/a')),
+                                             unslop(lambda s: s['source'].update(commit='main')), unslop(lambda s: s.update(source=None))],
+            'source extras are invalid': [unslop(lambda s: s['source'].update(extra_files=None))],
+            'invalid SHA256': [unslop(lambda s: s['files'].update({'SKILL.md': 'A' * 64}))],
+            'entrypoint is not pinned': [unslop(lambda s: s.update(entrypoint='OTHER.md'))],
+            'license file is not pinned': [unslop(lambda s: s.update(license_files=['COPYING']))],
+            'license identifier missing': [unslop(lambda s: s.update(license=' '))],
+        }
+        for message, changes in cases.items():
+            for index, change in enumerate(changes):
+                with self.subTest(message=message, index=index):
+                    manifest = json.loads((ROOT / 'vendor/skills/manifest.json').read_text())
+                    change(manifest)
+                    self.save_manifest(manifest)
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.module.verify_bundle()
+
+    def test_entrypoint_must_carry_its_own_name(self):
+        entry = self.root / 'vendor/skills/unslop/SKILL.md'
+        entry.write_text(entry.read_text().replace('name: unslop', 'name: other', 1))
+        manifest = self.manifest()
+        manifest['skills']['unslop']['files']['SKILL.md'] = hashlib.sha256(entry.read_bytes()).hexdigest()
+        self.save_manifest(manifest)
+        with self.assertRaisesRegex(ValueError, 'frontmatter identity mismatch: unslop'):
+            self.module.verify_bundle()
+
+    def test_unlisted_symlink_in_a_package_is_rejected(self):
+        (self.root / 'vendor/skills/unslop/link').symlink_to(self.root)
+        with self.assertRaisesRegex(ValueError, 'contains symlink: unslop'):
+            self.module.verify_bundle()
+
+    def test_command_reports_ready_or_the_blocking_reason(self):
+        def run(*argv):
+            out = io.StringIO()
+            with patch.object(sys, 'argv', ['skill_dependencies.py', *argv]), contextlib.redirect_stdout(out):
+                return self.module.main(), json.loads(out.getvalue())
+        self.assertEqual((0, {'status': 'ready', 'skills': ['design-taste-frontend', 'impeccable', 'unslop']}), run('--check'))
+        (self.root / 'vendor/skills/manifest.json').unlink()
+        code, report = run('--check')
+        self.assertEqual((1, 'blocked'), (code, report['status']))
+        self.assertIn('manifest missing', report['error'])
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            run()
+        self.assertIn('use --check', err.getvalue())
 
 
 if __name__ == '__main__':
