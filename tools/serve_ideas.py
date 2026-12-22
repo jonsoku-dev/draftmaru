@@ -14,7 +14,7 @@ import secrets
 import subprocess
 import sys
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -131,7 +131,7 @@ def start_preview(out, expected=None):
     files = snapshot_app(out)
     if expected is not None and (any(digest(data) not in expected.get(name, set()) for name, data in files.items()) or '/index.html' not in expected):
         raise ValueError('Reviewed app files are not fully pinned or have changed')
-    server = ThreadingHTTPServer((local_endpoint.BIND_HOST, 0), PreviewHandler)
+    server = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, 0), PreviewHandler)
     server.daemon_threads = True
     server.files = files
     server.host = local_endpoint.bind_header(server.server_port)
@@ -236,7 +236,7 @@ def verify_reviewed(out, manifest_path, idea, catalog_hash, graph_hash, brief_ha
     return app_pins
 
 
-class IdeaServer(ThreadingHTTPServer):
+class IdeaServer(local_endpoint.LoopbackHTTPServer):
     daemon_threads = True
 
     def __init__(self, catalog, idea, graph, brief, out, open_reviewed=None, *, selection_path=None):

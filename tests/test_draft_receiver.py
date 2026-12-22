@@ -11,7 +11,6 @@ import sys
 import tempfile
 import threading
 import unittest
-from http.server import HTTPServer
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +54,7 @@ class DraftReceiverTests(unittest.TestCase):
     def test_the_server_keeps_only_the_paired_readback_of_this_packet(self):
         started, servers = threading.Event(), []
 
-        class Server(HTTPServer):
+        class Server(local_endpoint.LoopbackHTTPServer):
             def serve_forever(self, *args):
                 servers.append(self)
                 started.set()
@@ -63,7 +62,7 @@ class DraftReceiverTests(unittest.TestCase):
         saved = self.root / 'received'
         argv = ['figma_draft.py', 'serve', '--packet', str(self.out / 'packet.json'), '--out', str(saved), '--port', '0', '--pair-dir', str(self.root / 'private/draft-pair')]
         capability = (self.root / 'private/draft-pair/capability').read_text()
-        with mock.patch.object(draft, 'HTTPServer', Server, create=True), mock.patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        with mock.patch.object(local_endpoint, 'LoopbackHTTPServer', Server), mock.patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             thread = threading.Thread(target=draft.main, daemon=True)
             thread.start()
             self.assertTrue(started.wait(30))

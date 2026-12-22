@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Serve a read-only, offline design-routing planner on IPv4 loopback."""
 import argparse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
 
@@ -103,7 +103,7 @@ def create_server(port=0):
     registry = route_design.load_registry()
     campaign_data = campaign_library.load_library(campaign_library.DEFAULT_DATA)
     html = HTML.read_bytes()
-    server = ThreadingHTTPServer((local_endpoint.BIND_HOST, port), Handler)
+    server = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, port), Handler)
     server.daemon_threads = True
     server.registry, server.campaign_data, server.html = registry, campaign_data, html
     return server

@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'examples' / 'owned-production-workspace'
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import local_endpoint  # noqa: E402
 import owned_production_workspace as workspace  # noqa: E402
 
 
@@ -178,7 +179,7 @@ class CommandTest(unittest.TestCase):
             seen.append(server)
             raise KeyboardInterrupt
 
-        with patch.object(workspace.ThreadingHTTPServer, 'serve_forever', autospec=True, side_effect=stop):
+        with patch.object(local_endpoint.LoopbackHTTPServer, 'serve_forever', autospec=True, side_effect=stop):
             code, output, _ = self.run_main('serve', '--port', '0')
         self.assertEqual(code, 0)
         self.assertRegex(output, r'^Serving \d+ approved files at http://127\.0\.0\.1:\d+/\n$')

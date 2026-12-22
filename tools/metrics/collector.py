@@ -4,7 +4,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta, timezone
 import hashlib
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import math
 import os
@@ -293,7 +293,7 @@ def create_server(path, grants, *, port=0, adapters=None, retention_days=30):
     registry = {builtin: validate_report, **(adapters or {})}
     db_path = prepare_db(path)
 
-    class Server(ThreadingHTTPServer):
+    class Server(local_endpoint.LoopbackHTTPServer):
         next_purge = 0
 
         def service_actions(self):

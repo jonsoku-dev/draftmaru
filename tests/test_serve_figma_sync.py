@@ -180,7 +180,7 @@ class PairedRunTest(unittest.TestCase):
 
     def start(self, page='2:77', key='cards', plugin='123', state=None, **options):
         stdout = io.StringIO()
-        with patch('serve_figma_sync.ThreadingHTTPServer.serve_forever', side_effect=KeyboardInterrupt), redirect_stdout(stdout):
+        with patch('http.server.ThreadingHTTPServer.serve_forever', side_effect=KeyboardInterrupt), redirect_stdout(stdout):
             try:
                 run(self.project, self.resolved, page, key, plugin, state or self.state, **options)
             except KeyboardInterrupt:

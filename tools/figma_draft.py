@@ -63,8 +63,6 @@ def __getattr__(name):
         from draft_foundation_audit import audit_draft_foundations as _mod
     elif name == 'foundation_bindings':
         from draft_token_plan import foundation_bindings as _mod
-    elif name == 'HTTPServer':
-        from http.server import HTTPServer as _mod
     elif name == 'DraftReceiver':
         _mod = _build_draft_receiver()
     else:
@@ -1053,7 +1051,7 @@ def _run(parser,args):
         capability=(args.pair_dir/'capability').read_text().strip()
         if not re.fullmatch(r'[0-9a-f]{64}', capability):parser.error('Valid local pairing is required')
         args.out.mkdir(parents=True,exist_ok=True)
-        with _lazy('HTTPServer')((local_endpoint.BIND_HOST,args.port),_lazy('DraftReceiver'))as server:
+        with local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST,args.port),_lazy('DraftReceiver'))as server:
             server.packet=args.packet.resolve();server.output=args.out.resolve();server.capability=capability;print('Figma draft-only receiver '+str(args.port),flush=True);server.serve_forever()
 
 

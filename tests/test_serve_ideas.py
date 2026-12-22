@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import local_endpoint
 import serve_ideas
 from serve_ideas import IdeaServer
 
@@ -365,7 +366,7 @@ class ServerTest(unittest.TestCase):
         (out / 'link').unlink()
         with self.assertRaisesRegex(ValueError, 'not fully pinned'):
             serve_ideas.start_preview(out, {})
-        with patch.object(serve_ideas, 'start_preview', side_effect=ValueError('unpinned')), patch.object(serve_ideas.ThreadingHTTPServer, 'server_close', autospec=True, side_effect=serve_ideas.ThreadingHTTPServer.server_close) as close:
+        with patch.object(serve_ideas, 'start_preview', side_effect=ValueError('unpinned')), patch.object(local_endpoint.LoopbackHTTPServer, 'server_close', autospec=True, side_effect=local_endpoint.LoopbackHTTPServer.server_close) as close:
             with self.assertRaisesRegex(ValueError, 'unpinned'):
                 IdeaServer(fixture.catalog, 'Counter', fixture.draft, fixture.brief, out, out / first)
             close.assert_called_once()

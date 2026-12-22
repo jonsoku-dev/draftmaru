@@ -4,7 +4,7 @@ Only regular, manifest-listed files whose bytes match the declared digest are re
 """
 import argparse
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -476,7 +476,7 @@ def make_server(root=DEFAULT_ROOT, host=local_endpoint.BIND_HOST, port=local_end
     if access_log is not None and not _outside(root, access_log):
         raise WorkspaceError(['the access log must be written outside the public fixture'])
     receipt, entries = _verified_snapshot(root)
-    return ThreadingHTTPServer((host, port), make_handler(Path(root), entries, access_log)), receipt
+    return local_endpoint.LoopbackHTTPServer((host, port), make_handler(Path(root), entries, access_log)), receipt
 
 
 def main(argv=None):

@@ -5,7 +5,7 @@ import mimetypes
 import secrets
 from pathlib import Path
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote, urlsplit
 
 from design_system import compile_design
@@ -229,7 +229,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
 def start_preview(project, port=0):
     project = Path(project).absolute()
     files = snapshot_app(project)
-    server = ThreadingHTTPServer((local_endpoint.BIND_HOST, port), PreviewHandler)
+    server = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, port), PreviewHandler)
     server.daemon_threads = True
     server.project = project
     server.host = local_endpoint.bind_header(server.server_port)
