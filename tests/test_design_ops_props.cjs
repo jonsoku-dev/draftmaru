@@ -289,3 +289,10 @@ test('a part keeps its colour when it is set to the component it already shows',
   const [part] = (await fake.figma.getNodeByIdAsync(result.refs.use.id)).children;
   assert.deepEqual([part.name, part.children[0].fills[0].color], ['Icon', red]);
 });
+
+test('a noise effect goes to Figma without the blend mode that it refuses', async () => {
+  const fake = createFakeFigma(), noise = {type: 'NOISE', noiseType: 'MONOTONE', noiseSize: 1, density: 0.5, color: {r: 0, g: 0, b: 0, a: 0.25}, visible: true};
+  const result = await runOps(fake, [{op: 'create', type: 'RECTANGLE', as: 'paper', props: {effects: [{...noise, blendMode: 'NORMAL'}]}}]);
+  assert.deepEqual([result.status, result.mismatches], ['applied', []]);
+  assert.deepEqual((await fake.figma.getNodeByIdAsync(result.refs.paper.id)).effects, [noise]);
+});

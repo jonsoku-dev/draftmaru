@@ -370,12 +370,12 @@ def booking_week(s):
     inner = s.room - 40
     column, high = (inner - lead) / 7, top + (last - first) * hour
     axis = col('Hours', *(s.text(f'{at}:00', 'body/sm', 'text/secondary', h=hour, w='fill') for at in range(first, last + 1)), gap=0, w=lead, padding=[s.d(32), 0, 0, 0])
-    lines = col('Hour lines', *(s.line('Line') for _ in range(first, last + 1)), gap=hour - 1, x=lead, y=top, w=round(inner - lead), layoutPositioning='ABSOLUTE', constraints={'horizontal': 'STRETCH', 'vertical': 'MIN'})
+    lines = col('Hour lines', *(s.line('Hour line') for _ in range(first, last + 1)), gap=hour - 1, x=lead, y=top, w=round(inner - lead), layoutPositioning='ABSOLUTE', constraints={'horizontal': 'STRETCH', 'vertical': 'MIN'})
     days = []
     for at, name in enumerate(t['days.short']):
         parts = [s.kit.use('event', {'Name': label, 'Time': _clock(start), 'Seats': seats}, name_as=label, x=4, y=round((start - first) * hour) + 2, size=[round(column) - 8, round(length * hour) - 4], constraints={'horizontal': 'STRETCH', 'vertical': 'MIN'}, State='Full' if seats == s.t['full'] else 'Default') for day, start, length, label, seats in t['blocks'] if day == at]
         if at == today:
-            parts.append(row('Now', frame('Dot', size=[8, 8], radius=s.d('radius/full'), fill=s.c('danger/fill')), frame('Line', w='fill', h=2, fill=s.c('danger/fill')), gap=0, x=-4, y=round((t['now'] - first) * hour) - 4, size=[round(column) + 4, 8], constraints={'horizontal': 'STRETCH', 'vertical': 'MIN'}))
+            parts.append(row('Now', frame('Dot', size=[8, 8], radius=s.d('radius/full'), fill=s.c('danger/fill')), frame('Now line', w='fill', h=2, fill=s.c('danger/fill')), gap=0, x=-4, y=round((t['now'] - first) * hour) - 4, size=[round(column) + 4, 8], constraints={'horizontal': 'STRETCH', 'vertical': 'MIN'}))
         if at == 6 and not parts:
             parts.append(s.text(t['closed'], 'body/sm', 'text/secondary', x=12, y=12))
         label = row('Label', s.text(name, 'label/md', 'selected/on-solid' if at == today else 'text/primary'), gap=0, padding=[s.d(2), s.d(8)], **({'radius': s.d('radius/full'), 'fill': s.c('selected/solid')} if at == today else {}))

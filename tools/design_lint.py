@@ -497,6 +497,8 @@ class Lint:
         if not texts or node['id'] == self.snap.screen[node['id']] or not self.snap.surface(node):
             return
         limit, (x, y, w, h) = self.value('text-padding'), self.snap.box[node['id']]
+        if w == h and all(len(t['text']['characters']) <= 3 for t in texts):
+            return  # initials or a number in a disc
         size = max(main_size(t) for t in texts)
         need_v = max(limit['vMin'], limit['vRatio'] * size) if h > 24 else 0
         need_h = max(limit['hMin'], limit['hRatio'] * size) if h > 24 else limit['vMin']

@@ -218,11 +218,11 @@ def upload(kit):
             note = {'Uploading': w['upload.busy'], 'Done': w['upload.done'], 'Error': w['upload.error']}[state]
             bar = row('Track', frame('Bar', w=round(248 * share), h=4, radius=kit.d('radius/full'), fill=kit.c('accent/mark')), gap=0, w='fill', h=4, radius=kit.d('radius/full'), fill=kit.c('fill/neutral-hover'), clipsContent=True) if state == 'Uploading' else None
             return row('', kit.icon('alert' if wrong else 'check-circle' if state == 'Done' else 'file', 24, 'Danger' if wrong else 'Success' if state == 'Done' else 'Muted'), col('File', kit.text('kiln-2-log.csv', 'body/md-strong', name='Name', link='File name', w='fill', maxLines=1), bar, kit.text(note, 'body/sm', 'danger/text' if wrong else 'text/secondary', name='Note', w='fill'), gap=kit.d(4), w='fill'),
-                       kit.icon('refresh' if wrong else 'close', 20, name='Retry' if wrong else 'Remove'), gap=kit.d(12), padding=kit.d(16), w=336, radius=min(kit.px('radius/card'), 16), fill=kit.c('danger/subtle' if wrong else 'bg/surface'), stroke={'color': kit.c('danger/fill' if wrong else 'border/default'), 'width': 1, 'align': 'inside'})
+                       kit.icon('refresh' if wrong else 'close', 20, name='Retry' if wrong else 'Remove'), gap=kit.d(12), padding=kit.d(16), w=336, radius=kit.curve('radius/card', 16), fill=kit.c('danger/subtle' if wrong else 'bg/surface'), stroke={'color': kit.c('danger/fill' if wrong else 'border/default'), 'width': 1, 'align': 'inside'})
         ink = 'text/disabled' if off else 'text/primary'
         edge = {'color': kit.c('border/focus' if over or state == 'Focus' else 'border/default' if off else 'border/control'), 'width': 2 if over or state == 'Focus' else 1, 'align': 'inside'}
         return col('', kit.icon('upload', 24, 'Disabled' if off else 'Selected' if over else 'Muted'), col('Words', kit.text(w['upload'], 'body/md-strong', ink, name='Title', link='Title', w='fill', textAlignHorizontal='CENTER'), kit.text(w['upload.note'], 'body/sm', 'text/disabled' if off else 'text/secondary', name='Limits', link='Limits', w='fill', textAlignHorizontal='CENTER'), gap=kit.d(2), w='fill'),
-                   gap=kit.d(8), align='center', justify='center', padding=[kit.d(24), kit.d(16)], w=336, radius=min(kit.px('radius/card'), 16), fill=kit.c('fill/disabled' if off else 'selected/fill' if over else 'bg/surface'), stroke=edge, **({} if state == 'Focus' else {'dashPattern': [4, 4]}))
+                   gap=kit.d(8), align='center', justify='center', padding=[kit.d(24), kit.d(16)], w=336, radius=kit.curve('radius/card', 16), fill=kit.c('fill/disabled' if off else 'selected/fill' if over else 'bg/surface'), stroke=edge, **({} if state == 'Focus' else {'dashPattern': [4, 4]}))
     kit.variants('upload', {'State': ('Default', 'Focus', 'Drag over', 'Uploading', 'Done', 'Error', 'Disabled')}, [('Title', 'TEXT', w['upload']), ('Limits', 'TEXT', w['upload.note']), ('File name', 'TEXT', 'kiln-2-log.csv')], make, columns=2)
 
 
@@ -247,10 +247,10 @@ def _pressed(kit, state, radius='radius/card', chosen=False):
     """Look of a whole card or tile that people press: border, fill and ring per state. One that is full is empty of colour, not grey: it cannot be pressed, but it is no hole either."""
     if chosen and state != 'Disabled':
         look = {'fill': kit.c('selected/fill'), **(kit.focus() if state == 'Focus' else {'stroke': {'color': kit.c('selected/edge'), 'width': 2, 'align': 'inside'}})}
-        return {'radius': min(kit.px(radius), 20), **look, **({'effectStyle': 'craft.e/sm'} if state == 'Hover' else {})}
+        return {'radius': kit.curve(radius, 20), **look, **({'effectStyle': 'craft.e/sm'} if state == 'Hover' else {})}
     fill = {'Selected': 'selected/fill', 'Disabled': 'fill/disabled', 'Hover': 'fill/hover'}.get(state, 'bg/surface')
     edge = kit.focus() if state == 'Focus' else {'stroke': {'color': kit.c({'Selected': 'selected/edge', 'Hover': 'border/control', 'Disabled': 'border/subtle', 'Full': 'border/subtle'}.get(state, 'border/default')), 'width': 2 if state == 'Selected' else 1, 'align': 'inside'}}
-    return {'radius': min(kit.px(radius), 20), 'fill': kit.c(fill), **edge}
+    return {'radius': kit.curve(radius, 20), 'fill': kit.c(fill), **edge}
 
 
 def _inks(state):
@@ -333,7 +333,7 @@ def product_card(kit):
         ink, quiet = _inks(state)
         narrow = size == 'Small'
         busy = lambda width, line: row('Text line', frame('Bar', w=width, h=12, radius=kit.d('radius/4'), fill=kit.c('fill/neutral')), gap=0, h=line)
-        curve = min(kit.px('radius/card'), 12)
+        curve = kit.curve('radius/card', 12)
         if state == 'Loading':
             return col('', frame('Picture', w='fill', h=high[size], radius=curve, fill=kit.c('fill/neutral')), col('Words', busy(120, kit.line('body/md')), busy(80, kit.line('body/sm')), *([busy(64, kit.line('body/md'))] if narrow else []), gap=kit.d(2), w='fill'), gap=kit.d(12), w=240)
         # The disc is small, the target around it is not.
@@ -417,7 +417,7 @@ def composer(kit):
     def make(state):
         size, off, wrong = 'Large' if kit.size == 'Large' else 'Small', state == 'Disabled', state == 'Error'
         edge = {'color': kit.c({'Typing': 'border/focus', 'Disabled': 'border/subtle', 'Error': 'danger/fill'}.get(state, 'border/control')), 'width': 2 if state in ('Typing', 'Error') else 1, 'align': 'inside'}
-        look = {'w': 400, 'radius': min(kit.px('radius/card'), 16), 'fill': kit.c('fill/disabled' if off else 'bg/surface'), 'stroke': edge}
+        look = {'w': 400, 'radius': kit.curve('radius/card', 16), 'fill': kit.c('fill/disabled' if off else 'bg/surface'), 'stroke': edge}
         picture = {**kit.use('icon-button', {'Icon': 'icon/image'}, name_as='Add a picture', Size=size, State='Disabled' if off or state == 'Sending' else 'Default'), 'isExposedInstance': True}
         if state == 'Empty':
             # At rest it is one line high and leaves the room to the conversation.

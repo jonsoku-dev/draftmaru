@@ -367,6 +367,7 @@ function createFakeFigma(options = {}) {
     return value.map(effect => {
       const need = {DROP_SHADOW: ['color', 'offset', 'radius', 'visible', 'blendMode'], INNER_SHADOW: ['color', 'offset', 'radius', 'visible', 'blendMode'], LAYER_BLUR: ['radius', 'visible', 'blurType'], BACKGROUND_BLUR: ['radius', 'visible', 'blurType']}[effect.type] || ['visible'];
       for (const key of need) if (effect[key] === undefined) fail(where, `Required value missing at ${key}`);
+      if (effect.type === 'NOISE' && 'blendMode' in effect) fail(where, 'Unrecognized key: "blendMode"');
       if (effect.type.endsWith('SHADOW')) checkColor(effect.color, true, where);
       return clone(effect);
     });
