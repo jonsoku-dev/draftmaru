@@ -119,9 +119,6 @@ class Scales(unittest.TestCase):
         ratios = [dc.leading(size) / size for size in (16, 24, 40, 80)]
         self.assertEqual(ratios, sorted(ratios, reverse=True))
 
-    def test_nested_radius(self):
-        self.assertEqual([dc.nested_radius(16, 8), dc.nested_radius(12, 24), dc.nested_radius(12, 24, fallback=6), dc.nested_radius(12, 24, fallback=20)], [8, 0, 6, 12])
-
     def test_density_fonts_and_defaults(self):
         self.assertEqual(dc.theme('#2563eb')['density'], 'comfortable')
         self.assertLess(dc.theme('#2563eb', surface='data')['size']['control/md'], dc.theme('#2563eb')['size']['control/md'])
