@@ -194,6 +194,14 @@ test('a new picture for an SVG is scaled like the first one', async () => {
   }
 });
 
+test('a text that reads as a colour is stored as the variable wants it', async () => {
+  const f = await file(), red = {r: 1, g: 0, b: 0, a: 1}, values = {'*': {$text: '#FF0000', $color: red}};
+  applied(await runOps(f.fake, [{op: 'collection-create', name: 'Brand', modes: ['a', 'b']}, {op: 'variable-create', collection: 'Brand', name: 'hex', type: 'STRING'}, {op: 'variable-create', collection: 'Brand', name: 'ink', type: 'COLOR'}]));
+  applied(await runOps(f.fake, [{op: 'variable-set', variable: 'Brand/hex', values}, {op: 'variable-set', variable: 'Brand/ink', values}]));
+  const [hex, ink] = await f.figma.variables.getLocalVariablesAsync();
+  assert.deepEqual([Object.values(hex.valuesByMode), Object.values(ink.valuesByMode)], [['#FF0000', '#FF0000'], [red, red]]);
+});
+
 test('the list of deleted items is complete', async () => {
   const f = await file(), [frame, [a, b]] = row(f, 'ab');
   assert.deepEqual(applied(await runOps(f.fake, [{op: 'delete', target: frame.id}])).deleted, [frame.id, a.id, b.id]);
