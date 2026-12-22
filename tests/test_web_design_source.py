@@ -1,9 +1,11 @@
 """Exercise capture-to-graph admission with self-contained local input bytes."""
 
+import base64
 import hashlib
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -111,3 +113,155 @@ class WebSourceTests(unittest.TestCase):
             self.assertEqual(doc['web_tokens']['--color-brand']['value'], '#112233')
             self.assertTrue(doc['auto_layout_grids'])
             self.assertTrue(doc['component_library_section'])
+
+
+def png(gray=0):
+    def chunk(tag, data):
+        return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data))
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(bytes([0, gray, gray, gray]))) + chunk(b'IEND', b'')
+
+
+ORIGIN = 'http://localhost:8000'
+CDN = 'https://cdn.example/a.png'
+MP4 = b'\0\0\0\x18ftypmp42' + bytes(8)
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><path fill="#ff0000" d="M0 0"/></svg>'
+BOX = {'x': 0, 'y': 0, 'width': 20, 'height': 20}
+
+
+class BindTest(unittest.TestCase):
+    """One picture of a captured page and what the media index knows about it."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+
+    def file(self, name, data, mime='image/png'):
+        (self.root / name).write_bytes(data)
+        return {'path': name, 'sha256': hashlib.sha256(data).hexdigest(), 'mimeType': mime, 'status': 'available'}
+
+    def capture(self, *images, **fields):
+        return {'screen': {'id': 'WEB-page', 'type': 'screen', 'title': 'Page', 'status': 'observed', 'layout': {'width': 300, 'height': 200}, 'elements': []}, 'origin': ORIGIN, 'pathname': '/', 'observedAt': 'now',
+                'extent': 'viewport', 'viewport': {'width': 300, 'height': 200}, 'limitations': [], 'images': [{'id': f'm{index}', 'path': [], 'box': BOX, 'paint': {}, 'position': 0, **image} for index, image in enumerate(images)], **fields}
+
+    def bind(self, *captures, index=(), **options):
+        """``(screen, observation)`` of the first capture in the written graph."""
+        paths = []
+        for number, value in enumerate(captures):
+            paths.append(self.root / f'capture-{number}.json')
+            paths[-1].write_text(json.dumps(value))
+        (self.root / 'index.json').write_text(json.dumps({'assets': [{'origin': ORIGIN, **row} for row in index]} if isinstance(index, (list, tuple)) else index))
+        out = self.root / 'graph.json'
+        out.unlink(missing_ok=True)
+        bind_screens(paths, 'app', 'App', out, self.root / 'index.json', **options)
+        return json.loads(out.read_bytes())['nodes'][:2]
+
+    def refused(self, words, *captures, **options):
+        with self.subTest(words), self.assertRaisesRegex(ValueError, words):
+            self.bind(*captures, **options)
+        self.assertFalse((self.root / 'graph.json').exists())
+
+    def test_a_picture_that_is_not_there_is_counted_with_its_reason(self):
+        page = self.file('page.html', b'<html>', 'text/html')
+        broken = self.file('bad.svg', b'<svg', 'image/svg+xml')
+        images = [{'requestTarget': ''}, {'requestTarget': '', 'mediaKind': 'video-poster'}, {'requestTarget': CDN}, {'requestTarget': '/gone.png'}, {'requestTarget': '/late.png'}, {'requestTarget': '/page'}, {'requestTarget': '/bad.svg'}]
+        screen, seen = self.bind(self.capture(*images), index=[{'requestTarget': '/late.png', 'status': 'unavailable', 'reason': 'timed out'}, {'requestTarget': '/page', **page}, {'requestTarget': '/bad.svg', **broken}])
+        self.assertEqual(screen['elements'], [])
+        self.assertEqual(seen['omitted_images'], {'media request unavailable': 1, 'video poster absent; generated frame fallback is used': 1, 'unbound external media': 1, 'unbound local image': 1,
+                                                  'unavailable media: timed out': 1, 'unsupported media type or signature': 1, 'unsupported SVG media': 1})
+
+    def test_an_absolute_address_of_the_page_finds_its_relative_entry(self):
+        asset = self.file('a.png', png())
+        screen, seen = self.bind(self.capture({'requestTarget': ORIGIN + '/a.png?v=2'}, {'requestTarget': CDN}), index=[{'requestTarget': '/a.png?v=2', **asset}, {
+            'requestTarget': CDN, 'fetchUrl': CDN, 'fetchStatus': 200, **asset, 'sourcePath': 'a.png', 'sourceSha256': asset['sha256']}])
+        self.assertEqual([item['asset']['path'] for item in screen['elements']], ['a.png', 'a.png'])
+        self.assertEqual([row.get('sourcePath') for row in seen['bound_media'] if row['requestTarget'] == CDN], ['a.png'])
+
+    def test_a_filter_that_cannot_be_drawn_is_a_limitation(self):
+        dark = {'cssFilter': [{'name': 'brightness', 'value': 0}]}
+        index = [{'requestTarget': '/a.png', **self.file('a.png', png())}, {'requestTarget': '/a.svg', **self.file('a.svg', SVG, 'image/svg+xml')},
+                 {'requestTarget': '/b.svg', **self.file('b.svg', SVG.replace(b'#ff0000', b'currentColor'), 'image/svg+xml')}]
+        for target, paint, words, element in (('/a.png', dark, ['unsupported CSS filter on raster media'], 'image'), ('/a.svg', dark, ['unsupported CSS filter chain'], '#ff0000'),
+                                              ('/a.svg', {**dark, 'svgSilhouetteColor': '#112233'}, [], '#112233'), ('/b.svg', {**dark, 'svgSilhouetteColor': '#112233'}, ['unsupported CSS filter on SVG paint'], 'currentColor')):
+            with self.subTest(target=target, paint=paint):
+                screen, seen = self.bind(self.capture({'requestTarget': target, 'paint': paint}), index=index)
+                self.assertEqual(seen['limitations'], words)
+                self.assertIn(element, json.dumps(screen['elements'][0]))
+
+    def clip(self, **fields):
+        still = self.file('still.png', png())
+        return {'requestTarget': '/clip.mp4', 'mediaKind': 'video', **self.file('clip.mp4', MP4, 'video/mp4'), 'derivedAsset': {**self.file('small.mp4', MP4 + b'0', 'video/mp4'), 'encoding': {'crf': 29}}, 'fallbackAsset': still, **fields}
+
+    def test_a_clip_is_bound_with_its_still(self):
+        poster = self.file('poster.png', png(9))
+        image = {'requestTarget': '/clip.mp4', 'fallbackRequestTarget': '/poster.png'}
+        for entry, still, notes in (({'requestTarget': '/poster.png', **poster}, 'poster.png', {}), ({'requestTarget': '/other.png', **poster}, 'still.png', {'video poster unavailable; generated frame fallback used': 1}),
+                                    ({'requestTarget': '/poster.png', **poster, 'mimeType': 'image/svg+xml'}, 'still.png', {'unsupported video poster type; generated frame fallback used': 1})):
+            screen, seen = self.bind(self.capture(image), index=[self.clip(), entry])
+            self.assertEqual((screen['elements'][0]['kind'], screen['elements'][0]['asset']['path'], screen['elements'][0]['fallbackAsset']['path'], seen['omitted_images']), ('video', 'small.mp4', still, notes))
+        url = 'https://cdn.example/clip.mp4'
+        pin = self.bind(self.capture({'requestTarget': url}), index=[self.clip(requestTarget=url, fetchUrl=url, fetchStatus=200)])[1]['bound_media'][0]
+        self.assertEqual((pin['sourceAsset']['path'], pin['asset']['path'], pin['fallbackAsset']['path'], pin['encoding']), ('clip.mp4', 'small.mp4', 'still.png', {'crf': 29}))
+
+    def test_a_clip_without_all_its_files_is_left_out_or_refused(self):
+        page = self.capture({'requestTarget': '/clip.mp4'})
+        for fields, words in (({'mimeType': 'video/ogg'}, 'unsupported video signature'), ({'derivedAsset': {'status': 'unavailable'}}, 'video derivative unavailable'), ({'fallbackAsset': None}, 'video fallback unavailable')):
+            screen, seen = self.bind(page, index=[self.clip(**fields)])
+            self.assertEqual((screen['elements'], seen['omitted_images']), ([], {words: 1}))
+        clip = self.clip()
+        self.refused('derivative does not match', page, index=[{**clip, 'derivedAsset': {**clip['derivedAsset'], 'sha256': '0' * 64}}])
+        self.refused('fallback does not match', page, index=[{**clip, 'fallbackAsset': {**clip['fallbackAsset'], 'sha256': '0' * 64}}])
+
+    def test_an_entry_that_proves_nothing_is_refused(self):
+        asset = self.file('a.png', png())
+        entry = {'requestTarget': '/a.png', **asset}
+        page = self.capture({'requestTarget': '/a.png'})
+        self.refused('assets list', page, index={'assets': {}})
+        self.refused('Ambiguous image binding', page, index=[entry, entry])
+        self.refused('without credentials', page, index=[{**entry, 'requestTarget': 'https://me:pw@cdn.example/a.png'}])
+        self.refused('without a fragment', self.capture({'requestTarget': '/a.png#x'}), index=[{**entry, 'requestTarget': '/a.png#x'}])
+        self.refused('without a fragment', self.capture({'requestTarget': 'a.png'}), index=[{**entry, 'requestTarget': 'a.png'}])
+        self.refused('stay inside the graph', page, index=[{**entry, 'path': '../a.png'}])
+        self.refused('Original media bytes', page, index=[{**entry, 'sourcePath': 'a.png', 'sourceSha256': '0' * 64}])
+
+    def canvas(self, **fields):
+        data = 'data:image/png;base64,' + base64.b64encode(png()).decode()
+        return {'id': 'c', 'path': [], 'box': BOX, 'paint': {}, 'position': 0, 'canvas': {'status': 'captured', 'dataUrl': data, 'width': 1, 'height': 1, **fields}}
+
+    def test_a_canvas_must_be_a_whole_png(self):
+        prefix = 'data:image/png;base64,'
+        for url, words in ((None, 'must contain a PNG'), ('data:image/gif;base64,AA', 'must contain a PNG'), (prefix + 'A' * 10_700_000, '8 MB limit'), (prefix + '***', 'base64 is invalid'), (prefix + 'AAAA', 'invalid or exceeds')):
+            self.refused(words, self.capture(canvases=[self.canvas(dataUrl=url)]))
+        self.refused('must be a list', self.capture(canvases={}))
+        page = self.capture(canvases=[self.canvas(originalDimensions={'width': 2, 'height': 2}), {**self.canvas(), 'id': 'd', 'canvas': None}])
+        screen, seen = self.bind(page)
+        self.assertEqual(screen['elements'][0]['originalCanvasDimensions'], {'width': 2, 'height': 2})
+        self.assertEqual(seen['omitted_images'], {'canvas pixels unavailable: canvas pixels unavailable': 1})
+        self.bind(page)
+        (self.root / screen['elements'][0]['asset']['path']).write_bytes(b'other')
+        with self.assertRaisesRegex(ValueError, 'different bytes'):
+            self.bind(page)
+
+    def test_captures_that_cannot_be_joined_are_refused(self):
+        page = self.capture()
+        self.refused('Duplicate captured screen', page, page)
+        self.refused('retain ancestor paths', self.capture({'requestTarget': '/a.png', 'path': None}))
+        other = self.capture(web_tokens={'--late': {'type': 'number', 'value': 1}, '--t0': {'type': 'number', 'value': 9}})
+        other['screen'] = {**other['screen'], 'id': 'WEB-other'}
+        coverage = {'requestedExtent': 'viewport', 'extent': 'viewport', 'width': 300, 'height': 200, 'documentHeight': 200, 'complete': True, 'reasons': [], 'lastText': None}
+        screen, seen = self.bind(self.capture(coverage=coverage, web_tokens={f'--t{index}': {'type': 'number', 'value': 1} for index in range(256)}), other)
+        self.assertEqual((screen['coverage'], seen['coverage']), (coverage, coverage))
+        tokens = json.loads((self.root / 'graph.json').read_bytes())['web_tokens']
+        self.assertEqual((len(tokens), tokens['--t0']['value'], '--late' in tokens), (256, 1, False))
+
+    def test_command(self):
+        (self.root / 'capture.json').write_text(json.dumps(self.capture()))
+        command = [sys.executable, '-B', str(ROOT / 'tools/web_design_source.py'), '--capture', self.root / 'capture.json', '--id', 'app', '--title', 'App', '--out', self.root / 'graph.json']
+        done = subprocess.run(command, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(done.stdout), {'graph': str(self.root / 'graph.json'), 'sha256': hashlib.sha256((self.root / 'graph.json').read_bytes()).hexdigest(), 'screens': 1})
+        done = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stderr), (2, 'web-design-source: Choose a new graph output; keep the original observation.\n'))
+
+
+if __name__ == '__main__':
+    unittest.main()
