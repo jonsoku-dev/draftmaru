@@ -1346,6 +1346,21 @@
    ],
    "value": "string"
   },
+  "vectorNetwork": {
+   "on": [
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "VectorNetwork",
+   "setter": "setVectorNetworkAsync"
+  },
+  "vectorPaths": {
+   "on": [
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "VectorPaths"
+  },
   "layoutMode": {
    "on": [
     "COMPONENT",
@@ -3215,21 +3230,6 @@
    "value": "json",
    "shape": "VariableWidthStrokeProperties",
    "nullable": true
-  },
-  "vectorNetwork": {
-   "on": [
-    "VECTOR"
-   ],
-   "value": "json",
-   "shape": "VectorNetwork",
-   "setter": "setVectorNetworkAsync"
-  },
-  "vectorPaths": {
-   "on": [
-    "VECTOR"
-   ],
-   "value": "json",
-   "shape": "VectorPaths"
   },
   "bind": {
    "on": [

@@ -412,7 +412,7 @@ function createFakeFigma(options = {}) {
       if (refs) {
         if (refs.visible && all[refs.visible]) child.f.visible = all[refs.visible].value;
         if (refs.characters && all[refs.characters] && isText(child)) { const text = all[refs.characters].value, style = clone(styleRow(child, 0)); child.chars = text; child.cs = [...text].map(() => clone(style)); }
-        if (refs.mainComponent && all[refs.mainComponent] && child.type === 'INSTANCE' && child.main !== all[refs.mainComponent].value) fill(child, get(all[refs.mainComponent].value));
+        if (refs.mainComponent && all[refs.mainComponent] && child.type === 'INSTANCE' && child.main !== all[refs.mainComponent].value) { const next = get(all[refs.mainComponent].value); Object.assign(child.f, Object.fromEntries(['layoutMode', 'layoutSizingHorizontal', 'layoutSizingVertical', 'minWidth', 'minHeight'].filter(name => Object.hasOwn(next.f, name)).map(name => [name, clone(next.f[name])]))); fill(child, next); settle(child); }
       }
       if (child.type !== 'INSTANCE') kids(child).forEach(visit);
     };
@@ -619,6 +619,8 @@ function createFakeFigma(options = {}) {
     const xs = value.vertices.map(at => at.x), ys = value.vertices.map(at => at.y);
     rec.w = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
     rec.h = ys.length ? Math.max(...ys) - Math.min(...ys) : 0;
+    // Caps, joins and radii live on the vertices, so new paths start without them.
+    Object.assign(rec.f, {strokeCap: 'NONE', strokeJoin: 'MITER', cornerRadius: 0, handleMirroring: 'NONE'});
   }
 
   function writeField(rec, name, value) {
@@ -1358,7 +1360,7 @@ function createFakeFigma(options = {}) {
     },
     createVariableAlias: aliasOf,
     setBoundVariableForPaint(paint, field, variable) { if (paint.type !== 'SOLID' || field !== 'color') fail('setBoundVariableForPaint', 'Only solid colours'); if (variable && variable.resolvedType !== 'COLOR') fail('setBoundVariableForPaint', 'type'); const {boundVariables: _, ...rest} = clone(paint); return freeze({...rest, boundVariables: variable ? {color: aliasOf(variable)} : {}}); },
-    setBoundVariableForEffect(effect, field, variable) { const next = clone(effect), value = clone(resolve(variable.id)); if (field === 'offsetX') next.offset.x = value; else if (field === 'offsetY') next.offset.y = value; else next[field] = value; next.boundVariables = {...next.boundVariables, [field]: aliasOf(variable)}; return freeze(next); },
+    setBoundVariableForEffect(effect, field, variable) { const next = clone(effect), value = clone(resolve(variable.id)); if (field === 'offsetX') next.offset.x = value; else if (field === 'offsetY') next.offset.y = value; else next[field] = value; next.boundVariables = {...next.boundVariables, [field]: aliasOf(variable)}; if (field !== 'spread' && Object.hasOwn(next, 'spread')) next.spread = 0; return freeze({...next, showShadowBehindNode: undefined}); },
     setBoundVariableForLayoutGrid(grid, field, variable) { return freeze({...clone(grid), [field]: resolve(variable.id), boundVariables: {...clone(grid.boundVariables), [field]: aliasOf(variable)}}); },
     async importVariableByKeyAsync(key) { calls.imports.push(key); const found = [...doc.variables.values()].find(item => item.key === key); return found ? variableHandle(found.id) : fail('importVariableByKeyAsync', 'could not find'); },
   };
