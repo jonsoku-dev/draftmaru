@@ -959,6 +959,31 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(calls, 2)
         self.assertEqual(self.workspace_snapshot(root), before)
 
+    def test_native_batch_publication_failure_puts_the_tasks_back(self):
+        root = self.batch_workspace('batch-replay-publication')
+        before = self.workspace_snapshot(root)
+
+        def refuse(folder, catalogue, **kwargs):
+            workspace.atomic(folder / 'catalogue.json', b'half written')
+            raise OSError('disk full')
+        with patch.object(workspace, 'trusted_sources', return_value='f' * 64), patch.object(workspace, 'publish', side_effect=refuse):
+            with self.assertRaisesRegex(OSError, 'disk full'):
+                workspace.replay_batch(root, workspace.current(root), 'f' * 64)
+        self.assertEqual(self.workspace_snapshot(root), before)
+
+    def test_native_batch_that_failed_after_its_publication_is_read_back(self):
+        root = self.batch_workspace('batch-replay-late-failure')
+        publish = workspace.publish
+
+        def fail_late(*args, **kwargs):
+            publish(*args, **kwargs)
+            raise OSError('directory sync failed')
+        with patch.object(workspace, 'trusted_sources', return_value='f' * 64), patch.object(workspace, 'publish', side_effect=fail_late):
+            result = workspace.replay_batch(root, workspace.current(root), 'f' * 64)
+            committed = workspace.current(root)
+        self.assertEqual((result['generation'], result['tasks']), (committed['generation'], len(committed['tasks'])))
+        self.assertEqual({row['generator_sha256'] for row in committed['tasks']}, {'f' * 64})
+
     def test_native_batch_rejects_stale_signed_snapshot_before_generation(self):
         root = self.batch_workspace('batch-replay-cas')
         stale = workspace.current(root)

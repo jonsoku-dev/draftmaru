@@ -190,6 +190,34 @@ const fs = require('fs');
         self.assertIn('before', row)
         self.assertIn('after', row)
 
+    def test_each_change_kind_lists_its_target_before_and_after(self):
+        bundle = self.root.resolve() / 'bundle'
+        bundle.mkdir(mode=0o700)
+        action = {'source': '1:2', 'action': 'NAVIGATE', 'target': '1:9', 'before': []}
+
+        def changes(plan, kind='native-edit', sha='a' * 64):
+            source = f'const NATIVE_EDIT_PLAN = {json.dumps(plan)};\nconst NATIVE_EDIT_SHA256 = {json.dumps(sha)};\n'
+            workspace.atomic(bundle / 'code.js', source.encode())
+            return report._change_manifest({'kind': kind}, bundle)
+        for plan, expected in (
+                ({'edits': [{'node_id': '1:2', 'field': 'opacity', 'before': 1, 'after': .5}, 'damaged']}, [('1:2.opacity', 1, .5)]),
+                ({'adoption': {'tokens': [{'name': 'space/card', 'values': {'Light': 8}}], 'bindings': [{'node': '1:2', 'field': 'itemSpacing', 'before': 8, 'token': 'space/card'}]}},
+                 [('edit#1', None, {'Light': 8}), ('1:2.itemSpacing', 8, 'space/card')]),
+                ({'theme': {'frame': '1:3', 'before': 'Light', 'after': 'Dark'}}, [('1:3.mode', 'Light', 'Dark')]),
+                ({'prototype_flow': {'actions': [action]}}, [('1:2.ON_CLICK', [], {'action': 'NAVIGATE', 'target': '1:9'})]),
+                ({'prototype_flow': {'actions': [action], 'recovery': {'observed': ['old']}}}, [('1:2.ON_CLICK', ['old'], [])]),
+                ({'variableedit': {'variable_id': 'V:1', 'mode_id': '1:0', 'before': 8, 'after': 12}}, [('V:1.1:0', 8, 12)]),
+                ({'specifications': {'targets': [{'node_id': '1:2', 'before': {}, 'after': {'id': 'x'}}]}}, [('1:2.value', {}, {'id': 'x'})]),
+                ({'other': 1}, [])):
+            with self.subTest(plan=list(plan)):
+                result = changes(plan)
+                self.assertEqual([(row['identity'], row['before'], row['after']) for row in result['changes']], expected)
+                self.assertEqual((result['available'], result['partialApplyAvailable'], result['plan_sha256']), (True, False, 'a' * 64))
+        self.assertEqual(changes([])['available'], False)
+        self.assertEqual(changes({'edits': []}, sha='short')['reason'], 'No pinned native-edit plan is embedded in this task bundle')
+        self.assertIn('No pinned protocol-2', changes({}, kind='sync')['reason'])
+        self.assertIn('only for sync and native-edit', changes({}, kind='review')['reason'])
+
     def test_asset_filter_matches_panel_search_and_keeps_global_problem_count(self):
         task = {'key':'x', 'revision':'a' * 64, 'fileKey':'file', 'kind':'discover'}
         rows = [

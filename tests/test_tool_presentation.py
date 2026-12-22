@@ -1,4 +1,6 @@
 """Mutate authored report styles and observe the offline documents and starter output."""
+from contextlib import redirect_stderr
+import io
 import json
 from pathlib import Path
 import shutil
@@ -6,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,6 +53,39 @@ assert 'spacing={23}' in sample and 'stroke="#263748"' in sample
             for color in surface['palette'].values():
                 self.assertIn(color,css,name)
         self.assertEqual(report_appearance.check(ROOT),[])
+
+
+    def test_a_damaged_presentation_graph_is_named_and_a_stale_page_is_rebuilt_only_on_request(self):
+        sys.path.insert(0,str(ROOT/'tools'))
+        import report_appearance
+        with tempfile.TemporaryDirectory() as directory:
+            tools=Path(directory)/'tools'
+            tools.mkdir()
+            def write(surface,schema='figma-flow-report-presentation-v1'):
+                surface={'palette':{'ink':'#123'},'rules':['a{color:$color(ink)}'],**surface}
+                (tools/report_appearance.SOURCE).write_text(json.dumps({'schema':schema,'surfaces':{'page':surface},'graphics':{}}))
+            page=tools/'page.html'
+            page.write_text('<p>no style</p>')
+            for surface,reason in (({'palette':{}},'Missing or unused report palette role in page'),({'palette':{'ink':'red'}},'Invalid report palette color in page'),
+                                   ({'stylesheet':'../a.css'},'standalone report stylesheet'),({'html':'page.txt'},'static report filename'),
+                                   ({'html':'page.html'},'one inline style block in page.html')):
+                write(surface)
+                with self.subTest(reason),self.assertRaisesRegex(ValueError,reason):
+                    report_appearance.check(tools.parent)
+            write({},schema='other')
+            with self.assertRaisesRegex(ValueError,'Unknown report appearance schema'):
+                report_appearance.report_css('page',tools)
+            write({'html':'page.html'})
+            page.write_text('<style>old</style><p>kept</p>')
+            self.assertEqual([row['path'] for row in report_appearance.check(tools.parent)],['tools/page.html'])
+            with patch.object(report_appearance,'TOOLS',tools):
+                with patch.object(sys,'argv',['report']),redirect_stderr(io.StringIO()) as shown,self.assertRaises(SystemExit) as stopped:
+                    report_appearance.main()
+                self.assertEqual((stopped.exception.code,shown.getvalue(),page.read_text()),(1,'Stale local report: page.html\n','<style>old</style><p>kept</p>'))
+                with patch.object(sys,'argv',['report','--write']):
+                    self.assertEqual(report_appearance.main(),0)
+            self.assertEqual(page.read_text(),'<style>a{color:#123}</style><p>kept</p>')
+            self.assertEqual(report_appearance.check(tools.parent),[])
 
 
 if __name__=='__main__':
