@@ -39,17 +39,28 @@ def _studio_max_body_bytes() -> int:
 
 def _embed_json_for_script(data) -> str:
     raw = json.dumps(data, ensure_ascii=False)
-    return raw.replace('</', '<\\/')
+    return raw.replace('<', '\\u003c')
 
 
 def _data_uri_or_route(blob_map: dict[str, bytes] | None, sha: str | None) -> str:
     if not sha:
         return ''
-    if blob_map and sha in blob_map:
-        return 'data:image/png;base64,' + base64.b64encode(blob_map[sha]).decode('ascii')
-    if _SHA256_HEX_RE.fullmatch(sha):
-        return f'/api/blob/{sha}'
-    return ''
+    if blob_map is not None:
+        return 'data:image/png;base64,' + base64.b64encode(blob_map[sha]).decode('ascii') if sha in blob_map else ''
+    return f'/api/blob/{sha}' if _SHA256_HEX_RE.fullmatch(sha) else ''
+
+
+def _report_pictures(workspace: Path, report: dict) -> dict[str, bytes]:
+    """Stored pictures that a standalone page needs, because it has no server to ask."""
+    pictures = {}
+    for row in (report, *(report.get('diffs') or [])):
+        for sha in (row.get('figma_screenshot_sha256'), row.get('device_screenshot_sha256'), (row.get('visual') or {}).get('heatmap_sha256')):
+            if sha:
+                try:
+                    pictures[sha] = blob_store.get_blob(workspace, sha)
+                except FileNotFoundError:
+                    pass
+    return pictures
 
 
 def render_studio_html(
@@ -365,13 +376,16 @@ class DeviceReviewStudioServer:
                 if not self._valid_auth():
                     self._send_json(401, {'error': 'unauthorized'})
                     return
-                length = int(self.headers.get('Content-Length') or '0')
+                raw_length = self.headers.get('Content-Length') or '0'
+                length = int(raw_length) if raw_length.isdecimal() else 0
                 if length > max_bytes:
                     self._send_json(413, {'error': 'payload-too-large'})
                     return
                 try:
                     body = json.loads(self.rfile.read(length).decode('utf-8')) if length else {}
-                except json.JSONDecodeError:
+                except ValueError:
+                    body = None
+                if not isinstance(body, dict):
                     self._send_json(400, {'error': 'invalid-json'})
                     return
 
@@ -460,6 +474,7 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest='command', required=True)
     ren = sub.add_parser('render', help='Render standalone Verification Companion Studio HTML')
     ren.add_argument('--report', type=Path, required=True)
+    ren.add_argument('--workspace', type=Path, help='Put the stored screenshots of this workspace into the page')
     ren.add_argument('--out', type=Path, required=True)
     srv = sub.add_parser('serve', help='Serve Verification Companion Studio on loopback HTTP')
     srv.add_argument('--workspace', type=Path, required=True)
@@ -470,7 +485,8 @@ def main(argv=None) -> int:
     try:
         report = json.loads(args.report.read_bytes())
         if args.command == 'render':
-            html_out = render_studio_html(report)
+            pictures = _report_pictures(args.workspace, report) if args.workspace and isinstance(report, dict) else {}
+            html_out = render_studio_html(report, blobs=pictures)
             private_io.atomic_write(args.out, html_out.encode('utf-8'), create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
             print(json.dumps({'status': 'rendered', 'out': str(args.out)}, ensure_ascii=False))
             return 0
@@ -483,17 +499,13 @@ def main(argv=None) -> int:
         info = server.start()
         print(json.dumps(info, ensure_ascii=False), flush=True)
         stop_event = threading.Event()
-        if threading.current_thread() is threading.main_thread():
-            prev_sigterm = signal.signal(signal.SIGTERM, lambda _signum, _frame: stop_event.set())
-        else:
-            prev_sigterm = None
+        prev_sigterm = signal.signal(signal.SIGTERM, lambda _signum, _frame: stop_event.set())
         try:
             stop_event.wait()
         except KeyboardInterrupt:
             pass
         finally:
-            if prev_sigterm is not None:
-                signal.signal(signal.SIGTERM, prev_sigterm)
+            signal.signal(signal.SIGTERM, prev_sigterm)
             server.stop()
         return 0
     except (OSError, ValueError, json.JSONDecodeError) as exc:

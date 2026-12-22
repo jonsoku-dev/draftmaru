@@ -124,7 +124,7 @@ python3 -B tools/prototype_journey.py export-spec --journey JOURNEY.json --platf
 python3 -B tools/design_device_diff.py compare --workspace WORKSPACE --figma-json FIGMA_FRAME.json --device-json DEVICE_OBS.json --out DIFF.json
 python3 -B tools/design_device_diff.py waive --workspace WORKSPACE --fingerprint FINGERPRINT --status platform-variance --reason REASON
 python3 -B tools/design_device_diff.py verify-signoff --workspace WORKSPACE --receipt SIGNOFF.json
-python3 -B tools/device_review_studio.py render --report DIFF.json --out REVIEW_STUDIO.html
+python3 -B tools/device_review_studio.py render --workspace WORKSPACE --report DIFF.json --out REVIEW_STUDIO.html
 
 # 5. 라이브 디자인 토큰 프리뷰 (CSS · React Native · SwiftUI · Compose · Flutter)
 python3 -B tools/live_token_bridge.py diff --before BEFORE_TOKENS.json --after AFTER_TOKENS.json
@@ -1820,7 +1820,7 @@ python3 -B tools/prototype_journey.py export-spec --journey JOURNEY.json --platf
 python3 -B tools/design_device_diff.py compare --workspace WORKSPACE --figma-json FIGMA_FRAME.json --device-json DEVICE_OBS.json --out DIFF.json
 python3 -B tools/design_device_diff.py waive --workspace WORKSPACE --fingerprint FINGERPRINT --status platform-variance --reason REASON
 python3 -B tools/design_device_diff.py verify-signoff --workspace WORKSPACE --receipt SIGNOFF.json
-python3 -B tools/device_review_studio.py render --report DIFF.json --out REVIEW_STUDIO.html
+python3 -B tools/device_review_studio.py render --workspace WORKSPACE --report DIFF.json --out REVIEW_STUDIO.html
 
 # 5. Live token hot preview (CSS, React Native, SwiftUI, Compose, Flutter) & live zero-reopen dynamic plans via control polling
 python3 -B tools/live_token_bridge.py diff --before BEFORE_TOKENS.json --after AFTER_TOKENS.json
@@ -2138,7 +2138,7 @@ python3 -B tools/prototype_journey.py export-spec --journey JOURNEY.json --platf
 python3 -B tools/design_device_diff.py compare --workspace WORKSPACE --figma-json FIGMA_FRAME.json --device-json DEVICE_OBS.json --out DIFF.json
 python3 -B tools/design_device_diff.py waive --workspace WORKSPACE --fingerprint FINGERPRINT --status platform-variance --reason REASON
 python3 -B tools/design_device_diff.py verify-signoff --workspace WORKSPACE --receipt SIGNOFF.json
-python3 -B tools/device_review_studio.py render --report DIFF.json --out REVIEW_STUDIO.html
+python3 -B tools/device_review_studio.py render --workspace WORKSPACE --report DIFF.json --out REVIEW_STUDIO.html
 
 # 5. ライブトークン変換プレビューと制御ポーリング経由の再起動不要プラン実行
 python3 -B tools/live_token_bridge.py diff --before BEFORE_TOKENS.json --after AFTER_TOKENS.json
