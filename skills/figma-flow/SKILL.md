@@ -47,12 +47,12 @@ description: Turn briefs into verified Figma Design screens, token-synced specs,
 - **캔버스 작업 순서**: 보기(`look --outline`) → 정하기 → 테마·키트·패턴 → `check` → `run` → PNG를 직접 열어 보기 → 고치기(최대 3회, 더 나은 쪽을 남김) → 보고. 파일에 있는 변수·스타일·컴포넌트를 먼저 쓴다. 결과가 `uncertain`이면 결과의 `next` 명령으로 영수증을 읽기 전까지 다시 실행하지 않는다. 형식과 복구는 [design-ops](references/design-ops.md)를 따른다.
 - **`prepare` 경로가 맞는 경우**: 정본 graph 동기화와 가져오기, revision과 이전 값에 고정한 `native-edit`, `auto-refactor`, 웹 화면 변환, 영수증이 필요한 에셋 교환. 새 방향을 고르는 요청은 캔버스 작업보다 [방향·검토](references/direction-selection.md)가 먼저다. 개발 전달에는 캔버스 작업 뒤에도 네이티브 전달 검사가 필요하다.
 - **첨부 분석 & 디자인 시스템**: 브리프·보고서·HTML·캡처(`research.md`)의 원본 경로·뷰포트·해시를 기록하고, 관찰·해석·미확인을 구분한다. 디자인·개발 동시 요청 시 [Figma 검토와 확정](references/direction-selection.md#디자인과-개발을-함께-요청한-경우) 순서를 거쳐 `admit-implementation` 통과 후에만 앱 구현으로 이동한다.
-- **시안 제작 (`--mode direct|compare`)**: `direct`는 구체적 사용자 지시를 `admit-direct`로 연결하고 비교를 꾸며내지 않는다. `compare`는 2~3개 안 제시 후 사용자 선택을 기다린다. 실제 로고·아이콘 이미지 생성 의무는 라이브러리 아이콘 권고보다 우선한다. 구조·대비 통과는 시각 품질을 증명하지 않으며, 실제 원본·미리보기에서 위계·타이포·반응형을 비평하고 긴 문구/모바일 resize probe를 저장한다. 상태 전이 정본은 `library/workflow.json`·`tools/workflow.py`·`tools/app_states.py`를 사용한다.
+- **시안 제작 (`--mode direct|compare`)**: `direct`는 구체적 사용자 지시를 `admit-direct`로 연결하고 비교를 꾸며내지 않는다. `compare`는 2~3개 안 제시 후 사용자 선택을 기다린다. 로고는 실제 이미지 생성 원본에서, 아이콘은 편집 가능한 벡터로 만든다. 구조·대비 통과는 시각 품질을 증명하지 않으며, 실제 원본·미리보기에서 위계·타이포·반응형을 비평하고 긴 문구/모바일 resize probe를 저장한다. 상태 전이 정본은 `library/workflow.json`·`tools/workflow.py`·`tools/app_states.py`를 사용한다.
 - **로컬 실행 및 엄격 그래프 게이트**:
   1. **계약 추출**: 요구사항·화면·상태·액션·인수 기준 ID를 부여하고 명시·추정·미상을 구분한다.
   2. **정본 그래프 & 화면 명세 작성**: 동일 ID로 연결하고 생성된 투영으로 사람 검토를 대체하지 않는다.
   3. **허용 범위 구현**: `localStorage` 등 다중 쓰기 경합에는 트랜잭션 검증을 적용하고 diff를 확인한다.
-  4. **엄격 검증 게이트 실행**: `graph.py validate GRAPH --strict-local` 및 `graph.py render GRAPH --strict-local --out-dir NEW_DIRECTORY` 오류를 해소한다. 신규 기준선은 `check_project.py --init`, 기존 프로젝트는 `ssot.py snapshot ... --scope local-only` → `ssot.py check` 후 `trace_report.py GRAPH --check CHECK_JSON --out NEW_FILE.html`로 보고서를 생성한다. Figma가 포함된 모든 작업(맞춤 SDK·번들 포함)은 `bindings.native_handoff`와 `check_project.py` 네이티브 게이트를 통과하고 `screen-spec.json`·`screen-spec.md`를 생성해야 완료로 보고할 수 있다(순수 로컬 작업만 `not_requested`).
+  4. **엄격 검증 게이트 실행**: `graph.py validate GRAPH --strict-local` 및 `graph.py render GRAPH --strict-local --out-dir NEW_DIRECTORY` 오류를 해소한다. 신규 기준선은 `check_project.py --init`, 기존 프로젝트는 `ssot.py snapshot ... --scope local-only` → `ssot.py check` 후 `trace_report.py GRAPH --check CHECK_JSON --out NEW_FILE.html`로 보고서를 생성한다. Figma의 화면이나 컴포넌트를 만들거나 바꾸는 작업(맞춤 SDK·번들 포함)은 `bindings.native_handoff`와 `check_project.py` 네이티브 게이트를 통과하고 `screen-spec.json`·`screen-spec.md`를 생성해야 완료로 보고할 수 있다(순수 로컬 작업만 `not_requested`). `run`의 결과가 `completion.scope: edit`인 [작은 수정](references/design-ops.md#완료-기준)은 이 묶음을 만들지 않는다.
   5. **이력·변경 관리**: 검토 재개 시 `review.blockers`·`review.next_action`을 확인하고, 기존 매니페스트(`check_project.py MANIFEST --previous-graph OLD_GRAPH`)의 stale 이력을 임의로 지우지 않는다. 불확실한 쓰기는 `status`와 실제 읽기로 대조한다.
 
 ## 핵심 CLI 예시 (Few-shot)
@@ -82,7 +82,8 @@ python3 -B tools/figma_live_accept.py run --workspace "$WORKSPACE" --with-fast-r
 ## 전달 및 종료 체크리스트
 
 - [ ] 실제 산출물 경로·해시, 그래프 및 연결 화면 명세, 실행한 명령과 종료 코드를 함께 보고한다.
-- [ ] Figma 포함 작업은 `native-handoff.json`, `screen-spec.json`, `screen-spec.md` 상태를 포함하며, 미통과 시 `pending_native_handoff` 또는 `blocked`로 명시한다.
+- [ ] [작은 수정](references/design-ops.md#완료-기준)은 바꾼 레이어, 이전 값과 새 값, 직접 연 PNG만 보고한다. 아래의 전달 산출물은 화면·컴포넌트 작업에 적용한다.
+- [ ] 화면·컴포넌트 전달은 `native-handoff.json`, `screen-spec.json`, `screen-spec.md` 상태를 포함하며, 미통과 시 `pending_native_handoff` 또는 `blocked`로 명시한다.
 - [ ] 캔버스 작업은 바꾼 레이어의 이름과 ID, 직접 열어 본 마지막 PNG 경로, 고친 횟수와 남은 문제를 적는다. `applied`를 디자인 검토 통과로 보고하지 않는다.
 - [ ] 선언된 커버리지, 파일 최신성(`ssot check`), 실제 브라우저/Figma 런타임 검증 결과를 섞지 않는다.
 - [ ] 완료된 요청 범위, 가정, 남은 차단 요인, 실행 가능한 첫 다음 행동을 적고, 권한 없는 푸시·배포·범위 확대를 수행하지 않는다.

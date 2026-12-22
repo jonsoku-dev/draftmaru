@@ -250,7 +250,7 @@ test('mistakes are found before the first write, all at once, and named', async 
 });
 
 test('a font that never answers is given up after the limit', async () => {
-  const f = await file(), quick = loadBridgeContext(['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops'], {
+  const f = await file(), quick = loadBridgeContext(['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops_rollback', 'design_ops'], {
     DESIGN_OPS_CONTRACT: CONTRACT, DESIGN_OPS_LIMITS: LIMITS, setTimeout: work => setImmediate(work), clearTimeout: clearImmediate}, {includeHelpers: false});
   f.figma.loadFontAsync = () => new Promise(() => {});
   const result = await quick.runDesignOps(f.figma, f.page, {plan_id: 'font', payload: {ops: [{op: 'set', target: f.title.id, props: {characters: 'x'}}]}});
@@ -278,19 +278,27 @@ test('every text range property is applied to its range only and rolled back', a
     textStyle: {$style: 'Body'}, fillStyle: {$style: 'Brand'}, textDecoration: 'STRIKETHROUGH', textDecorationStyle: 'WAVY', textDecorationOffset: {unit: 'PIXELS', value: 3}, textDecorationThickness: {unit: 'PIXELS', value: 2}, textDecorationColor: {value: RED}, textDecorationSkipInk: false,
     listOptions: {type: 'ORDERED'}, listSpacing: 4, indentation: 1, paragraphIndent: 6, paragraphSpacing: 7, textWrapStyle: 'PRETTY', bind: {fontSize: {$var: 'Theme/gap'}}};
   assert.deepEqual(Object.keys(values).sort(), Object.keys(CONTRACT.textRangeProps).sort());
-  for (const [name, value] of Object.entries(values)) {
+  const lacks = name => ['listOptions', 'indentation'].includes(name) || (CONTRACT.props[name] && !CONTRACT.props[name].on.includes('TEXT_PATH'));
+  for (const type of ['TEXT', 'TEXT_PATH']) for (const [name, value] of Object.entries(values).filter(([name]) => type === 'TEXT' || !lacks(name))) {
     const f = await file();
     f.figma.createTextStyle().name = 'Body';
+    if (type === 'TEXT_PATH') {
+      const path = f.figma.createVector();
+      await f.figma.loadFontAsync({family: 'Inter', style: 'Regular'});
+      path.vectorPaths = [{windingRule: 'NONZERO', data: 'M 0 0 L 80 40'}];
+      f.title = f.figma.createTextPath(path, 0, 0);
+      f.title.characters = 'Along the curve';
+    }
     f.fake.clearUndo();
     const before = f.fake.serialize(), props = /^textDecoration./.test(name) ? {textDecoration: 'UNDERLINE', [name]: value} : {[name]: value}, op = {op: 'text-range', target: f.title.id, ranges: [{start: 4, end: 10, props}]};
-    const read = {textStyle: 'textStyleId', fillStyle: 'fillStyleId', bind: 'boundVariables'}[name] || name, prior = JSON.stringify(f.title.getStyledTextSegments([read], 0, 4));
+    const read = {textStyle: 'textStyleId', fillStyle: 'fillStyleId', bind: 'boundVariables'}[name] || name, prior = f.title.getStyledTextSegments([read], 0, 4);
     f.fake.breakUndo = true;
     const failed = await runOps(f.fake, [op, stop(f)]);
     assert.deepEqual([failed.status, failed.rollback], ['rolled-back', {strategy: 'journal', conflicts: []}], name);
     assert.deepEqual(differences(f.fake.serialize(), before), [], name);
     const done = await runOps(f.fake, [op]);
     assert.equal(done.status, 'applied', `${name}: ${JSON.stringify(done.failed)}`);
-    assert.equal(JSON.stringify(f.title.getStyledTextSegments([read], 0, 4)), prior, name);
+    assert.deepEqual(f.title.getStyledTextSegments([read], 0, 4), prior, name);
     const [now] = f.title.getStyledTextSegments([read], 4, 10);
     if (typeof value !== 'object') assert.equal(now[read], value, name);
     else assert.ok(JSON.stringify(now[read]).length > 2, name);
@@ -341,11 +349,60 @@ test('the reply shows the changed layers, pictures of them, and what the file of
   assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
 });
 
+test('variables of enabled team libraries are listed and used by their key', async () => {
+  const f = await file(), named = async list => (await look(f.fake, {list: [list]}));
+  const none = await named('library-variables');
+  assert.deepEqual([none.status, none.lists['library-variables'], none.warnings.map(row => row.code)], ['looked', [], ['no-library-variables']]);
+  const brand = f.figma.variables.createVariable('space/16', (await f.figma.variables.getLocalVariableCollectionsAsync())[0], 'FLOAT');
+  brand.setValueForMode((await f.figma.variables.getLocalVariableCollectionsAsync())[0].modes[0].modeId, 16);
+  f.fake.libraryCollections = [{key: 'c1', name: 'Tokens', libraryName: 'Brand', variables: [{name: 'space/16', key: brand.key, resolvedType: 'FLOAT'}]}, {key: 'c2', name: 'Secret', libraryName: 'Other team'}];
+  const seen = await named('library-variables');
+  assert.deepEqual(seen.lists['library-variables'], [{library: 'Brand', name: 'Tokens', key: 'c1', variables: [{name: 'space/16', type: 'FLOAT', key: brand.key}]}]);
+  assert.deepEqual(seen.warnings.map(row => [row.code, row.target]), [['library-unreadable', 'c2']]);
+  const {key} = seen.lists['library-variables'][0].variables[0];
+  assert.equal((await runOps(f.fake, [{op: 'set', target: f.box.id, props: {bind: {width: {$var: `key:${key}`}}}}])).status, 'applied');
+  assert.ok(f.fake.calls.imports.includes(key));
+  // A plugin that was published before the permission was added.
+  Object.defineProperty(f.figma, 'teamLibrary', {value: undefined});
+  const old = await named('library-variables');
+  assert.deepEqual([old.status, old.failed.code], ['rejected', 'unsupported-in-this-figma']);
+  assert.match(old.failed.message, /permission "teamlibrary"/);
+});
+
 test('a failed picture is a warning and the drawing stays', async () => {
   const f = await file();
   f.fake.breakExport = true;
   const result = await runOps(f.fake, [{op: 'create', type: 'FRAME', as: 'x'}], {render: [{target: 'x'}]});
   assert.deepEqual([result.status, result.renders, result.warnings[0].code], ['applied', [], 'render-failed']);
+});
+
+test('a label or a color is a small edit; new, shared, linked or many layers are the work of a screen', async () => {
+  const f = await file(), {figma} = f.fake, title = {op: 'text-edit', target: f.title.id, edits: [{replace: f.title.characters, with: 'Open'}]};
+  const scope = async rows => { const result = await runOps(f.fake, rows); assert.equal(result.status, 'applied', JSON.stringify(result.failed)); return result.scope; };
+  const inner = f.button.children[0], six = Array.from({length: 6}, () => figma.createRectangle().id);
+  assert.equal(await scope([title]), 'edit');
+  assert.equal(await scope([{op: 'set', targets: six.slice(1), props: {opacity: 0.5}}]), 'edit');
+  assert.equal(await scope([{op: 'set', targets: six, props: {opacity: 0.4}}]), 'screen');
+  assert.equal(await scope([{op: 'set', target: inner.id, props: {opacity: 0.5}}]), 'screen');
+  assert.equal(await scope([{op: 'set', target: six[0], props: {reactions: []}}]), 'screen');
+  assert.equal(await scope([{op: 'create', type: 'RECTANGLE', as: 'new'}]), 'screen');
+});
+
+test('an animated frame is exported as a film, and anything else is refused with the reason of Figma', async () => {
+  const f = await file(), frame = {op: 'create', type: 'FRAME', as: 'scene', props: {width: 200, height: 100}}, dot = {op: 'create', type: 'RECTANGLE', as: 'dot', parent: 'scene'};
+  const track = {op: 'motion-track', target: 'dot', field: 'OPACITY', track: {baseValue: {type: 'FLOAT', value: 0}, keyframes: [{timelinePosition: 0, value: {type: 'FLOAT', value: 0}}, {timelinePosition: 1, value: {type: 'FLOAT', value: 1}}]}};
+  const films = [{target: 'scene', format: 'MP4', fps: 24, quality: 'LOW', scale: 2}, {target: 'scene', format: 'GIF', loopCount: 3, width: 100}, {target: 'scene', format: 'WEBM'}];
+  const result = await runOps(f.fake, [frame, dot, track], {render: films});
+  assert.equal(result.status, 'applied', JSON.stringify(result.failed));
+  assert.deepEqual(result.renders.map(row => [row.format, row.width, row.height]), [['MP4', 400, 200], ['GIF', 100, 50], ['WEBM', 200, 100]]);
+  assert.deepEqual(f.fake.calls.films, [{format: 'MP4', constraint: {type: 'SCALE', value: 2}, fps: 24, quality: 'LOW'}, {format: 'GIF', constraint: {type: 'WIDTH', value: 100}, loopCount: 3}, {format: 'WEBM'}]);
+  const still = await look(f.fake, {render: [{target: result.refs.dot.id, format: 'MP4'}]});
+  assert.deepEqual([still.status, still.renders, still.warnings[0].code], ['looked', [], 'render-failed']);
+  assert.match(still.warnings[0].message, /top-level frame with animated content/);
+  f.fake.filmBytes = LIMITS.maxRenderBytes + 1;
+  const large = await look(f.fake, {render: [{target: result.refs.scene.id, format: 'MP4'}]});
+  assert.deepEqual([large.renders, large.warnings[0].code], [[], 'render-too-large']);
+  assert.match(large.warnings[0].message, /fewer frames per second or a lower quality, or export it in Figma/);
 });
 
 test('images are checked and added to the file before the first write', async () => {
@@ -390,7 +447,7 @@ test('the files share one scope with the rest of the plugin', () => {
   const shared = execFileSync('python3', ['-B', '-c', python], {cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
   const publisher = fs.readFileSync(path.join(root, 'tools/figma_workspace.py'), 'utf8');
   const names = [...publisher.match(/for source in \(('profile_policy\.js'[\s\S]*?)\):/)[1].matchAll(/'([\w.]+)'/g)].map(match => match[1]);
-  assert.deepEqual(names.slice(names.indexOf('native_fast_read.js') + 1), ['design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops.js', 'device_overlay.js']);
+  assert.deepEqual(names.slice(names.indexOf('native_fast_read.js') + 1), ['design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops_rollback.js', 'design_ops.js', 'device_overlay.js']);
   const declared = [...publisher.matchAll(/'const ([A-Za-z_]+) = /g)].map(match => match[1]).filter(name => name !== 'FLOW_CHAT_COPY');
   const parts = names.map(name => [name, readBridgeSource(name)]).concat([['shared runtime', shared]]);
   // A second "const" is a syntax error; a second "function" silently replaces the first, so names are compared too.

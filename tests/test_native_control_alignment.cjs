@@ -1,12 +1,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {combinedBridgeSource}=require('./helpers/load_bridge.cjs');
+const {vectorIcon,SVG}=require('./helpers/vector_icon.cjs');
 const source=combinedBridgeSource(['direction_review.js']);
-function host(){const context=vm.createContext({DRAFT:{assets:{arrow:'cGlubmVk'}},__html__:'',figma:{showUI(){},ui:{postMessage(){}},base64Decode:value=>value,createImage:()=>({hash:'pinned'})}});vm.runInContext(source,context);return context;}
+function host(){const context=vm.createContext({DRAFT:{assets:{arrow:SVG}},__html__:'',figma:{showUI(){},ui:{postMessage(){}},base64Decode:value=>Buffer.from(value,'base64')}});vm.runInContext(source,context);return context;}
 function fixture(placement='after'){
  const style={justifyContent:'space-between',paddingX:16,paddingY:13,icon:{asset:'arrow',placement,width:18,height:18,gap:12}};
  const parent={width:292,height:46,paddingLeft:16,paddingRight:16,paddingTop:13,paddingBottom:13,itemSpacing:12,primaryAxisAlignItems:'SPACE_BETWEEN',children:[]};
  const label={parent,type:'TEXT',textAutoResize:'WIDTH_AND_HEIGHT',layoutSizingHorizontal:'HUG',x:placement==='after'?16:178,y:13,width:98,height:20};
- const icon={parent,type:'RECTANGLE',x:placement==='after'?258:16,y:14,width:18,height:18,opacity:1,getPluginData:()=> 'arrow',fills:[{type:'IMAGE',imageHash:'pinned',scaleMode:'FIT'}]};
+ const icon={parent,...vectorIcon(),x:placement==='after'?258:16,y:14,width:18,height:18,opacity:1};
  parent.children=placement==='after'?[label,icon]:[icon,label];return {parent,label,icon,style};
 }
 test('actual Quiet Seat CTA geometry distributes surplus width beyond the CSS minimum gap',()=>{

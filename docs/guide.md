@@ -234,8 +234,11 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 - **덮어쓴 값**: 이미 있던 변수나 스타일의 값을 바꾸면 결과의 `updated-existing`에 예전 값이 나옵니다. 직접 적은 값이 스타일이나 변수 연결을 대신하면 `style-detached`, `binding-removed`로 알립니다.
 - **결과 파일**: `--out-dir`에 이미지와 함께 `inspect.json`(값), `refs.json`(만든 레이어의 이름과 ID), `lists.json`(변수·스타일 목록)이 저장됩니다. 화면에는 개수와 요약만 나옵니다.
 - **미리 확인**: `run --dry-run`은 이름과 글꼴이 파일에 있는지 Figma에서 확인하고 아무것도 바꾸지 않습니다.
+- **팀 라이브러리**: `look --list library-variables`는 파일에 켜 둔 팀 라이브러리의 변수와 키를 보여 줍니다. 라이브러리는 Figma의 Assets 패널에서 직접 켭니다. 켜 둔 라이브러리에 변수가 없으면 `no-library-variables`로 알립니다.
+- **영상**: 움직이는 내용이 있고 페이지 바로 아래에 있는 프레임은 `look --render NODE_ID --format MP4`(`WEBM`, `GIF`)로 저장합니다. 응답은 8 MB까지입니다. 더 큰 영상은 Figma에서 내보냅니다.
+- **작은 수정**: 문구나 색처럼 이미 있는 레이어 몇 개의 값만 바꿨으면 결과가 `completion.scope: edit`입니다. 다시 읽은 값과 이미지를 확인하면 끝나며, 개발 전달용 검사와 문서는 만들지 않습니다. 화면과 컴포넌트를 전달할 때는 기존 검사를 모두 통과해야 합니다.
 - **종료 코드**: `0`은 완료, `1`은 문서 오류, `2`는 Figma가 적용하지 않았거나 결과를 모르는 상태입니다. `1`이면 Figma에 보내지 않았습니다.
-- **실패**: 중간에 실패하면 그 문서의 변경을 모두 되돌리고 원인이 된 위치를 `failed.at`에 적습니다. `rollback-conflict`이면 되돌리기가 끝나지 않은 것이므로 해당 레이어를 직접 확인합니다. `undo-used` 경고가 있으면 Figma의 실행 취소로 되돌린 것입니다. 실행 중에 손으로 고친 것도 함께 취소됐는지 확인합니다.
+- **실패**: 중간에 실패하면 그 문서의 변경을 모두 되돌리고 원인이 된 위치를 `failed.at`에 적습니다. `rollback-conflict`이면 되돌리기가 끝나지 않은 것이므로 해당 레이어를 직접 확인합니다. 실행 중에 손으로 고친 것은 그대로 둡니다. 삭제나 합치기처럼 하나씩 되돌릴 수 없는 연산은 다른 변경이 없을 때만 Figma의 실행 취소로 되돌리고(`undo-used`), 아니면 남은 연산을 알립니다.
 
 ### 결과를 알 수 없을 때
 
@@ -1683,8 +1686,11 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 - **Result files**: `--out-dir` gets the images, `inspect.json` (values), `refs.json` (names and IDs of the layers) and `lists.json` (variables and styles). The terminal shows counts and a summary.
 - **Overwritten values**: when a document changes a variable or style that was already there, `updated-existing` lists the old value. `style-detached` and `binding-removed` say that a raw value replaced a style or a variable.
 - **Run a document again**: put a `key` on every layer, children included, and use `ifExists` for styles, variables and properties. The document then updates the same items. A child without a `key` is added again. Layers that are missing from the document stay and are listed. Copies made by hand are left alone.
+- **Team libraries**: `look --list library-variables` shows the variables and keys of the team libraries that are enabled in the file. You enable a library yourself in the Assets panel of Figma. `no-library-variables` says that no enabled library has variables.
+- **Film**: `look --render NODE_ID --format MP4` (or `WEBM`, `GIF`) saves a frame that lies directly on a page and has animated content. A reply holds at most 8 MB; export a larger film in Figma.
+- **Small edits**: when only values of a few existing layers changed, such as a label or a color, the result says `completion.scope: edit`. It is done when the values that were read back and the image are right, without the checks and files of a developer handoff. Screens and components still need all of those checks before delivery.
 - **Exit codes**: `0` done, `1` the document has errors and nothing was sent, `2` Figma did not apply it or the outcome is unknown.
-- **Failure**: a batch that fails part way is rolled back, and `failed.at` names the operation. `rollback-conflict` means that the rollback did not finish, so inspect those layers. The warning `undo-used` means that the undo of Figma took the batch back; edits made by hand during the batch may be gone too.
+- **Failure**: a batch that fails part way is rolled back, and `failed.at` names the operation. `rollback-conflict` means that the rollback did not finish, so inspect those layers. Edits made by hand during the batch stay. Operations that cannot be reversed one by one, such as a delete or a flatten, are taken back with the undo of Figma (`undo-used`) only when nothing else changed; otherwise the result names the operations that stay.
 - **`uncertain`**: Figma got the batch but the answer did not arrive. Do not run the document again. Run the command in `next`; it reads the receipt. The receipt is on the page where the batch ran, so open the page that `next` names. If that page was deleted, run the command in `if_that_page_was_deleted`. Until then the file accepts no other write. `running` means that the batch was cut off and may be partly applied, so inspect the layers first. `absent` counts only after the plan has expired. `sessions` shows `busy` and `running_plan`.
 - **Stopped command**: `run` prints `plan PLAN_ID` before it sends the batch. If you stop the command, a batch that Figma has not taken is withdrawn. A batch that was applied is listed under `unreported_plans` in `figma_control.py status`, and the same document is refused until you read the outcome. Two windows of one file run one write at a time.
 
@@ -1998,8 +2004,11 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 - **結果のファイル**: `--out-dir` に画像と `inspect.json`（値）、`refs.json`（レイヤーの名前と ID）、`lists.json`（変数とスタイル）を保存します。端末には件数と要約だけを表示します。
 - **上書きした値**: 既存の変数やスタイルを変えると、`updated-existing` に以前の値が出ます。直接書いた値がスタイルや変数の接続を置き換えたときは `style-detached`、`binding-removed` で知らせます。
 - **同じ文書をもう一度実行する**: 子を含むすべてのレイヤーに `key` を付け、スタイル・変数・プロパティには `ifExists` を使います。`key` のない子はもう一つ追加されます。文書にないレイヤーは消さずに知らせ、手でコピーしたレイヤーには触れません。
+- **チームライブラリ**: `look --list library-variables` は、ファイルで有効にしたチームライブラリの変数とキーを表示します。ライブラリは Figma の Assets パネルで自分で有効にします。変数がないときは `no-library-variables` で知らせます。
+- **動画**: ページ直下にあり、動く内容を持つフレームは `look --render NODE_ID --format MP4`（`WEBM`、`GIF`）で保存します。応答は 8 MB までです。大きい動画は Figma で書き出します。
+- **小さな修正**: 文言や色のように既存レイヤーの値を少し変えただけなら、結果は `completion.scope: edit` です。読み直した値と画像を確認すれば完了で、開発引き渡し用の検査や文書は作りません。画面とコンポーネントを引き渡すときは、従来の検査がすべて必要です。
 - **終了コード**: `0` は完了、`1` は文書の誤りで未送信、`2` は Figma が適用しなかったか、結果が不明です。
-- **失敗**: 途中で失敗した変更はすべて元に戻し、原因の位置を `failed.at` に示します。`rollback-conflict` は復元が終わっていない状態です。該当レイヤーを確認してください。`undo-used` は Figma の取り消しで元に戻したという警告です。実行中に手で直した内容も取り消された可能性があります。
+- **失敗**: 途中で失敗した変更はすべて元に戻し、原因の位置を `failed.at` に示します。`rollback-conflict` は復元が終わっていない状態です。該当レイヤーを確認してください。実行中に手で直した内容はそのまま残します。削除や統合のように一つずつ戻せない操作は、ほかの変更がないときだけ Figma の取り消しで元に戻し（`undo-used`）、そうでなければ残った操作を知らせます。
 - **`uncertain`**: Figma に渡したものの、返事が届いていません。同じ文書を再実行せず、`next` のコマンドで記録を読みます。記録は変更を実行したページにあるので、`next` が示すページを開いておきます。そのページを削除した場合は `if_that_page_was_deleted` のコマンドを使います。それまでそのファイルへの次の書き込みは止まります。`running` は途中で切れた状態で、一部だけ適用された可能性があります。`absent` は計画の期限が過ぎてから有効です。`sessions` の `busy` と `running_plan` で実行中の作業が分かります。
 - **途中で止めたコマンド**: `run` は送る前に `plan PLAN_ID` を表示します。コマンドを止めると、Figma がまだ受け取っていない変更は取り下げます。適用済みの変更は `figma_control.py status` の `unreported_plans` に残り、結果を読むまで同じ文書は受け付けません。同じファイルを二つのウィンドウで開いても、書き込みは一つずつ実行します。
 

@@ -17,6 +17,12 @@ from design_ops_sugar import Skip, expand, is_ref, keyframe_field, keyframe_trac
 from design_ops_types import catalog, contract, listing, nearest, show
 from design_ops_values import FLOW, DesignOpsError
 
+# Fields of a moving render and their values, as the ExportSettings of the typings give them; None is a whole number from 0 to GIF_LOOPS.
+VIDEO_FIELDS = {'fps': (12, 24, 30, 60), 'quality': ('LOW', 'MEDIUM', 'HIGH')}
+GIF_LOOPS = 1000  # the limit of Figma for ExportSettingsGIF.loopCount
+MOVING = {'MP4': VIDEO_FIELDS, 'WEBM': VIDEO_FIELDS, 'GIF': {'fps': (8, 12, 15, 24, 30), 'loopCount': None}}
+MOVING_SCALES = (.5, .75, 1, 1.5, 2, 3, 4)
+STILL = ('PNG', 'JPG', 'SVG', 'PDF')
 DOCUMENT_KEYS = ('ops', 'images', 'assets', 'render', 'inspect', 'theme', 'dryRun')
 
 
@@ -304,10 +310,12 @@ class Compiler(Rules):
         bound = _bound(props)
         for side, axis, key, count in (('width', 'layoutSizingHorizontal', 'gridColumnSizes', 'gridColumnCount'),
                                        ('height', 'layoutSizingVertical', 'gridRowSizes', 'gridRowCount')):
+            tracks = props.get(key)
+            if isinstance(tracks, list) and tracks and not (count == 'gridRowCount' and props.get('gridAutoTracks') == 'ROWS'):
+                props.setdefault(count, len(tracks))
             if side in props or side in bound or axis in props:
                 continue
-            tracks = props.get(key)
-            if isinstance(tracks, list) and tracks and props.get(count) in (None, len(tracks)) and all(isinstance(track, dict) and track.get('type') in ('FIXED', 'HUG') for track in tracks):
+            if isinstance(tracks, list) and tracks and props.get(count, len(tracks)) == len(tracks) and all(isinstance(track, dict) and track.get('type') in ('FIXED', 'HUG') for track in tracks):
                 props[axis] = 'HUG'
             else:
                 self.error(f'{path}.props.{side}', f'a grid with flexible tracks needs "{side[0]}": a number or "fill"; or give every track in {key} the type FIXED or HUG')
@@ -431,7 +439,7 @@ class Compiler(Rules):
         for index, row in enumerate(rows):
             path = f'render[{index}]'
             row = {'target': row} if isinstance(row, str) else row
-            allowed = ('target', 'format', 'scale', 'width', 'height', 'name')
+            allowed = ('target', 'format', 'scale', 'width', 'height', 'name', 'fps', 'quality', 'loopCount')
             if not isinstance(row, dict) or 'target' not in row:
                 self.error(path, 'needs a layer or {"target", "format", "scale"|"width"|"height", "name"}')
                 continue
@@ -439,8 +447,9 @@ class Compiler(Rules):
                 self.error(f'{path}.{key}', f'unknown key; allowed: {listing(allowed)}{nearest(key, allowed)}')
             node = self.node(row['target'], f'{path}.target')
             row = {**row, 'format': row.get('format', 'PNG')}
-            if row['format'] not in ('PNG', 'JPG', 'SVG', 'PDF'):
-                self.error(f'{path}.format', f"{show(row['format'])} is not allowed; use PNG, JPG, SVG or PDF")
+            if row['format'] not in STILL and row['format'] not in MOVING:
+                self.error(f'{path}.format', f"{show(row['format'])} is not allowed; use {listing((*STILL, *MOVING))}")
+            self._moving(row, node, path)
             sizes = [key for key in ('scale', 'width', 'height') if key in row]
             if len(sizes) > 1:
                 self.error(path, f"takes only one of {' and '.join(sizes)}")
@@ -455,6 +464,22 @@ class Compiler(Rules):
                     self.error(path, f"is {round(size[0] * scale)} x {round(size[1] * scale)} px; the limit is {LIMITS['maxRenderPixels']} pixels. Lower the scale")
             result.append(row)
         return result
+
+    def _moving(self, row, node, path):
+        fields = MOVING.get(row['format'], {}) if isinstance(row['format'], str) else {}
+        for name in ('fps', 'quality', 'loopCount'):
+            if name in row and name not in fields:
+                self.error(f'{path}.{name}', f"does not apply to {row['format']}")
+            elif name in row and fields[name] is None and not (type(row[name]) is int and 0 <= row[name] <= GIF_LOOPS):
+                self.error(f'{path}.{name}', f'needs a whole number from 0 (forever) to {GIF_LOOPS}')
+            elif name in row and fields[name] is not None and row[name] not in fields[name]:
+                self.error(f'{path}.{name}', f'needs {listing(fields[name])}')
+        if not fields:
+            return
+        if 'scale' in row and row['scale'] not in MOVING_SCALES:
+            self.error(f'{path}.scale', f"{row['format']} takes {listing(MOVING_SCALES)}; or give a width or a height")
+        if node and (node.kind not in (None, 'FRAME') or node.parent and node.parent.kind not in (None, 'PAGE')):
+            self.error(f'{path}.target', f"{row['format']} needs an animated frame that lies directly on a page")
 
     def inspection(self, value):
         if value is True or not value:
@@ -496,7 +521,7 @@ def compile_look(*, render=(), inspect=None, reconcile=None, lists=()):
         if not re.fullmatch(r'[0-9a-f]{32}', reconcile):
             compiler.error('reconcile', 'needs the 32-digit plan id that the run printed')
         result['reconcile'] = reconcile
-    names = ('styles', 'variables', 'components', 'all-components', 'pages', 'animations', 'shaders', 'annotation-categories', 'fonts')
+    names = ('styles', 'variables', 'library-variables', 'components', 'all-components', 'pages', 'animations', 'shaders', 'annotation-categories', 'fonts')
     for name in lists:
         if name not in names and not re.fullmatch(r'fonts:.+', name):
             compiler.error('list', f'unknown list {show(name)}; use {listing(names)} or fonts:Family{nearest(name, names)}')

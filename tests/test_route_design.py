@@ -161,8 +161,10 @@ class RouteDesignTests(unittest.TestCase):
                 self.assertTrue({'impeccable', 'design-taste-frontend'} <= set(self.lanes(plan)[lane]['skill_ids']))
         game = self.plan('게임 캠페인 웹을 처음부터 만들어줘')
         self.assertEqual(game['design_review_declaration']['target_kind'], 'game-campaign')
-        for lane in ('logo', 'icons'):
-            self.assertIn('imagegen', self.lanes(game)[lane]['skill_ids'])
+        self.assertIn('imagegen', self.lanes(game)['logo']['skill_ids'])
+        self.assertEqual(self.lanes(game)['icons']['skill_ids'], ['figma-flow'])
+        self.assertIn('editable vectors', self.lanes(game)['icons']['actions'][0])
+        self.assertEqual(game['constraints']['icon_origin'], 'editable_vector')
         for prompt in ('Read-only inspect a frontend website', 'Inspect a frontend website', 'Review the existing UI design', 'Technical only: inspect a backend API', 'Figma 디자인 조사만'):
             self.assertIsNone(self.plan(prompt)['design_review_declaration'])
 

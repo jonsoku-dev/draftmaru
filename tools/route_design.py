@@ -224,7 +224,8 @@ def route(prompt, registry=None, campaign_data=None, context=None):
                    'native_handoff': 'required_before_acceptance' if figma_backed else 'not_applicable_local_only',
                    'dev_mode_required': False, 'review_destination': scope,
                    'image_generation': 'excluded' if no_images else 'only_for_selected_asset_scopes',
-                   'logo_icon_origin': 'genuine_image_generation_required' if ui_creation else 'task_scope',
+                   'logo_origin': 'genuine_image_generation_required' if ui_creation else 'task_scope',
+                   'icon_origin': 'editable_vector',
                    'font_policy': 'preserve' if preserve_font else 'inspect_repository_and_requested_locales',
                    'locales': locales, 'network': 'not_performed', 'install': 'never_automatic',
                    'authority': 'plan_does_not_grant_permissions',
@@ -283,9 +284,11 @@ def route(prompt, registry=None, campaign_data=None, context=None):
         if ui_creation and lane in ('direction', 'typography', 'verification'):
             skill_ids = list(dict.fromkeys(['impeccable', 'design-taste-frontend', *skill_ids]))
             actions.insert(0, 'Run tools/skill_dependencies.py --check and read the verified bundled Impeccable and design-taste-frontend sources before authoring. Inspect actual purpose, content hierarchy, design-system typography, layout and assets; use desktop/mobile typography specimens. Follow the resolved direction protocol, critique actual artifacts, fix issues and confirm current hashes. Respect tasteskill scope exclusions for dense product UI.')
-        if ui_creation and lane in ('logo', 'icons'):
+        if ui_creation and lane == 'icons':
+            actions.insert(0, 'Icons are editable vectors in one grid and stroke. Reuse the icon components of the file or the design kit, or draw vector paths; raster images, emoji and font glyphs cannot substitute. An image-generated sketch is a reference, never the delivered icon.')
+        if ui_creation and lane == 'logo':
             skill_ids = list(dict.fromkeys(['imagegen', *skill_ids]))
-            actions.insert(0, 'Logo/icon original must be genuine image generation; preserve real raster/tool-result identity, raster-only derivative transforms and actual visible usage. Library icons, hand-coded/traced SVG paths, emoji and font-built marks cannot substitute. If generation is excluded, keep this required phase blocked.')
+            actions.insert(0, 'The logo original must be genuine image generation; preserve real raster/tool-result identity, raster-only derivative transforms and actual visible usage. Hand-coded/traced SVG paths, emoji and font-built marks cannot substitute. If generation is excluded, keep this required phase blocked.')
         if game_campaign and ui_creation and lane == 'direction':
             actions.insert(0, 'After validating the exact admitted direction and its user authority, freeze its visual references plus the shared concept/reference sheets and purpose-specific full game role inventory with tools/asset_batch.py; then invoke the actual image_gen.imagegen host tool for every ready-to-run generation-requests.json request. Preserve real managed originals/tool results. Pending packets are not generation; scoped retries keep the same batch. Generated title/button skins must content-hug live labels using nine-slice/repeat-center, titleFor/wrapping/downstream flow, and actual narrow-mobile short/long probes before completion.')
         conditional_skills = []
@@ -307,7 +310,7 @@ def route(prompt, registry=None, campaign_data=None, context=None):
     ]
     if ui_creation:
         gates.insert(1, {'id': 'creative_design_review', 'status': 'blocked_until_observed',
-                        'requirement': 'Frontend UI creation/redesign requires source-resolved Impeccable and applicable tasteskill, target-script font-first desktop/mobile specimens, concrete post-authoring visual critique and fixes, and final captures pinned to current artifacts. Logos and icons must originate in genuine image generation with raster original/tool-result evidence, verified derivative crops and visible usage. Every game asset shares one frozen concept/version/reference-sheet batch and complete role inventory before production. Missing or generic evidence blocks design completion.',
+                        'requirement': 'Frontend UI creation/redesign requires source-resolved Impeccable and applicable tasteskill, target-script font-first desktop/mobile specimens, concrete post-authoring visual critique and fixes, and final captures pinned to current artifacts. Logos must originate in genuine image generation with raster original/tool-result evidence, verified derivative crops and visible usage. Icons must be editable vectors. Every game asset shares one frozen concept/version/reference-sheet batch and complete role inventory before production. Missing or generic evidence blocks design completion.',
                         'receipt': 'bindings.design_review -> evidence/design-review.json', 'cli': 'python3 tools/check_project.py --init --brief BRIEF --graph GRAPH --bindings BINDINGS --out NEW_DIRECTORY'})
     if figma_backed:
         gates.insert(1, {'id': 'native_semantic_handoff', 'status': 'blocked_until_observed',

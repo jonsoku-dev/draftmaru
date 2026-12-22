@@ -294,14 +294,12 @@ def evaluate(base, declaration, *, request_text='', required=False, expected_pat
         required_kinds = set()
         if re.search(r'\b(?:logo|wordmark)\b|로고|워드마크', corpus, re.I):
             required_kinds.add('logo')
-        if re.search(r'\bicons?(?:ography)?\b|아이콘', corpus, re.I):
-            required_kinds.add('icon')
         game = declaration['target_kind'] == 'game-campaign'
         if game:
-            required_kinds.update(('logo', 'icon', 'character', 'key_art', 'section_title', 'button_frame'))
+            required_kinds.update(('logo', 'character', 'key_art', 'section_title', 'button_frame'))
             if re.search(r'state.stamp|상태.?인장|별도.?장식|추가.?장식|ornament', request_text, re.I):
                 required_kinds.add('state_stamp' if re.search(r'state.stamp|상태.?인장', request_text, re.I) else 'ornament')
-        need(not re.search(r'<svg\b[^>]*(?:logo|icon|aria-hidden)|lucide|fontawesome|@phosphor|@tabler/icons|iconify|<(?:span|i)\b[^>]*(?:class|id)=[^>]*(?:logo|wordmark|icon)[^>]*>[^<\s][^<]*</', corpus, re.I), 'hand-coded/library/font icon or logo substitute detected in current visual source')
+        need(not re.search(r'<svg\b[^>]*(?:logo|wordmark)|fontawesome|<(?:span|i)\b[^>]*(?:class|id)=[^>]*(?:logo|wordmark|icon)[^>]*>[^<\s][^<]*</', corpus, re.I), 'hand-coded logo or font/emoji icon substitute detected in current visual source; icons are editable vectors')
         assets = receipt.get('assets', [])
         need(isinstance(assets, list), 'asset inventory required')
         if required_kinds or assets:
@@ -325,7 +323,7 @@ def evaluate(base, declaration, *, request_text='', required=False, expected_pat
             roles = batch.get('roles')
             need(isinstance(roles, list) and roles and len({r.get('id') for r in roles}) == len(roles), 'complete unique planned asset role inventory required')
             by_role = {r['id']: r for r in roles}
-            need(required_kinds <= {r.get('kind') for r in roles}, 'required logo/icon/game roles absent from frozen batch')
+            need(required_kinds <= {r.get('kind') for r in roles}, 'required logo/game roles absent from frozen batch')
             need({a.get('role_id') for a in assets} == set(by_role), 'every planned asset role must be generated and visibly used')
             capture_paths = {c['path'] for c in finals if c.get('state') != 'responsive-probe'}
             screenshot_hashes = {c['sha256'] for c in [*specimens, *finals]}

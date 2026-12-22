@@ -130,19 +130,23 @@ function designOpsJournal(ctx, entry) {
 const designOpsReadEntry = async entry => { try { return entry.read && await entry.read(); } catch (_) { return undefined; } };
 
 async function designOpsStamp(ctx) {
+  for (const node of ctx.fresh.splice(0)) designOpsInside(node, ctx.older).forEach(id => ctx.parts.add(id));
   for (let at = ctx.journal.length - 1; at >= 0 && ctx.journal[at].step === ctx.step; at -= 1) {
     const entry = ctx.journal[at];
-    if (entry.inside) designOpsInside(entry.inside).forEach(id => ctx.parts.add(id));
-    else if (entry.read) {
+    if (entry.read) {
       entry.after = await designOpsReadEntry(entry);
       entry.placed = (entry.states || []).map(([node]) => node.removed || designOpsPlaced(ctx, node));
     }
   }
 }
 
+/* From here on only the undo of Figma can take the current operation back; the report names it when that is not possible. */
 function designOpsNeedUndo(ctx, why) {
   ctx.undoStep = ctx.step;
-  ctx.undoOnly = ctx.undoOnly || why;
+  if (ctx.permanent.some(row => row.step === ctx.step)) return;
+  const {op, index} = ctx.now, refs = [...(op.targets || []), op.target, op.style, op.variable, op.collection, op.category].map(designOpsRefText).filter(Boolean);
+  const label = ref => { const node = ref === 'page' ? ctx.page : ctx.nodes.get(ref); try { return node ? `"${node.name}" (${node.id})` : `"${ref}"`; } catch (_) { return `"${ref}"`; } };
+  ctx.permanent.push({step: ctx.step, index, op: op.op, why, name: designOpsFew(refs, label)});
 }
 
 /* Fields that are one thing to the user: a raw value, its style and its variable. */
@@ -184,15 +188,13 @@ function designOpsWords(value, scaled) {
   })};
 }
 
-/* A layer inside `node` that the batch did not put there. `moved` counts layers that the batch moved in as its own. */
-function designOpsForeign(ctx, node, moved) {
-  return !!node.children && node.children.some(child => {
-    if (ctx.parts.has(child.id) || ctx.created.has(child.id) || ctx.renewed.has(child.id)) return child.type !== 'INSTANCE' && designOpsForeign(ctx, child, moved);
-    return !(moved && ctx.touched.has(child.id));
-  });
+/* A layer inside `node` that the batch did not make. */
+function designOpsForeign(ctx, node) {
+  return !!node.children && node.children.some(child => !(ctx.parts.has(child.id) || ctx.created.has(child.id) || ctx.renewed.has(child.id)) || (child.type !== 'INSTANCE' && designOpsForeign(ctx, child)));
 }
 
-const designOpsInside = node => node.removed ? [] : (node.children || []).flatMap(child => [child.id, ...(child.type === 'INSTANCE' ? [] : designOpsInside(child))]);
+/* The ids of the layers inside, without those that `except` holds and what is in them. */
+const designOpsInside = (node, except = new Set()) => node.removed ? [] : (node.children || []).filter(child => !except.has(child.id)).flatMap(child => [child.id, ...(child.type === 'INSTANCE' ? [] : designOpsInside(child, except))]);
 
 /* Finds what someone else changed since the batch wrote it, before anything is taken back. From the newest entry to the oldest, each
    field has to hold what the entry left: for the newest entry that is the current value, for an older one the value that the next
@@ -239,7 +241,9 @@ function designOpsKeepUser(ctx, entry, at) {
   const mine = (id, field) => { const row = ctx.kept.get(designOpsFieldKey(id, field)); return !row || row.at < at; };
   for (const [, id, state] of entry.states || []) for (const field of Object.keys(state)) if (!mine(id, field)) delete state[field];
   if (!entry.inside) return designOpsHas(entry, 'prior') && !mine(entry.target, entry.what);
-  if (entry.inside.removed || !designOpsForeign(ctx, entry.inside, false)) return false;
+  if (entry.inside.removed || !designOpsForeign(ctx, entry.inside)) return false;
+  // The batch put these layers here, and their old place is gone; removing this one would remove them.
+  if (!designOpsForeign({...ctx, created: new Set([...ctx.created.keys(), ...ctx.older])}, entry.inside)) return true;
   ctx.kept.set(designOpsFieldKey(entry.target, 'create'), {at, target: entry.target, what: 'create', message: 'a layer that the batch did not make is inside it, so it was kept'});
   return true;
 }
@@ -728,12 +732,13 @@ function designOpsPlaceAt(node, absolute) {
 function designOpsSavePlace(ctx, node) {
   // A new layer goes back too: the layers next to it are counted from it, and older layers inside it must not be in its new parent
   // when that is scaled back.
-  const plain = node.type === 'PAGE' || (ctx.created.has(node.id) && !designOpsForeign(ctx, node, false));
+  const plain = node.type === 'PAGE' || (ctx.created.has(node.id) && !designOpsForeign(ctx, node));
   const parent = node.parent, index = parent.children.findIndex(child => child.id === node.id);
   const state = plain ? {} : designOpsSaveFields(node, DESIGN_OPS_SIZE_STATE);
   if (parent.layoutMode === 'GRID' && !plain) Object.assign(state, designOpsSaveFields(node, ['gridCell', 'gridRowSpan', 'gridColumnSpan']));
   // A group disappears with its last child and cannot be written back.
   if ([...DESIGN_OPS_GROUPS, 'COMPONENT_SET'].includes(parent.type) && parent.children.length === 1) designOpsNeedUndo(ctx, 'a group lost its last child');
+  if (!ctx.created.has(node.id)) ctx.older.add(node.id);
   const states = [[node, node.id, state]];
   designOpsJournal(ctx, {
     target: node.id, what: 'parent', prior: parent.id, states, read: () => designOpsReadStates(states, node.parent.id),
@@ -745,8 +750,19 @@ function designOpsSavePlace(ctx, node) {
   });
 }
 
+/* Layers that one operation puts into a new one. Each goes back to its own index: the lowest first, and with the new layer behind them all. */
+function designOpsSavePlaces(ctx, nodes) {
+  const at = node => node.parent.children.findIndex(child => child.id === node.id);
+  for (const node of [...nodes].sort((a, b) => at(b) - at(a))) designOpsSavePlace(ctx, node);
+}
+
+function designOpsStepAside(ctx, node) {
+  const last = () => node.removed || node.parent.children[node.parent.children.length - 1].id === node.id;
+  designOpsJournal(ctx, {target: node.id, what: 'place', undo: async () => node.parent.appendChild(node), check: last});
+}
+
 function designOpsGone(ctx, id) {
-  if (!ctx.created.delete(id) && !ctx.parts.has(id) && !ctx.deleted.includes(id)) ctx.deleted.push(id);
+  if (!ctx.created.delete(id) && !ctx.parts.has(id) && !ctx.deleted.includes(id)) { ctx.deleted.push(id); designOpsNeedUndo(ctx, 'a layer that was there before is gone'); }
   ctx.touched.delete(id);
 }
 
@@ -754,6 +770,7 @@ function designOpsMade(ctx, op, node, journal) {
   ctx.created.set(node.id, node);
   ctx.touched.set(node.id, node);
   ctx.nodes.set(node.id, node);
+  ctx.fresh.push(node);
   if (journal !== false) {
     designOpsJournal(ctx, {
       target: node.id, what: 'create', inside: node,
@@ -832,6 +849,8 @@ async function designOpsReuse(ctx, op, node, parent) {
     if (!['width', 'height', 'layoutSizingHorizontal', 'layoutSizingVertical'].some(name => props[name] !== undefined || (props.bind || {})[name])) designOpsSetSize(node, next.width, next.height);
     mine.forEach((child, index) => node.insertChild(index, child));
     next.remove();
+    ctx.fresh.push(...mine);
+    mine.forEach(child => ctx.parts.add(child.id));
     node.setPluginData(DESIGN_OPS_SVG_KEY, [designOpsTextHash(op.svg), ...mine.map(child => child.id)].join(' '));
     if (kept.length) designOpsWarn(ctx, 'layers-kept', node.id, `${kept.length} layers that did not come with the old picture of "${op.key}" stay on top of the new one: ${kept.slice(0, 10).map(child => `${child.id} "${child.name}"`).join(', ')}`);
   }
@@ -1089,8 +1108,25 @@ const DESIGN_OPS_NODE_HANDLERS = {
   async 'reorder-tracks'(ctx, op) {
     const node = designOpsNode(ctx, op.target), method = op.axis === 'ROWS' ? 'reorderRows' : 'reorderColumns';
     designOpsRequire(node, method, node.id);
+    const sizes = op.axis === 'ROWS' ? 'gridRowSizes' : 'gridColumnSizes', read = () => [designOpsPlain(node[sizes]), node.children.map(child => [child.id, child.gridRowAnchorIndex, child.gridColumnAnchorIndex])];
+    const prior = read();
+    let moves = [];
+    if (!ctx.created.has(node.id)) {
+      // Links the sizes to those that an earlier operation of the batch wrote; the step below puts them back.
+      designOpsSaveNode(ctx, node, [sizes]);
+      designOpsJournal(ctx, {
+        target: node.id, what: 'track order', prior, read: () => ({value: read()}), check: () => !node.removed && designOpsSame(prior, read()),
+        undo: async () => {
+          const order = prior[0].map((_, index) => index);
+          for (const {from, to} of moves) order[to] = from;
+          order.forEach((_, index) => { const at = order.indexOf(index); if (at !== index) { node[method]({fromIndices: [at], insertionIndex: index}); order.splice(index, 0, ...order.splice(at, 1)); } });
+        },
+      });
+    }
     // "to" counts the tracks as they are before the move, like the API.
-    node[method]({fromIndices: Array.isArray(op.from) ? op.from : [op.from], insertionIndex: op.to});
+    moves = node[method]({fromIndices: Array.isArray(op.from) ? op.from : [op.from], insertionIndex: op.to});
+    // The sizes and cells that this batch asked for have moved with their tracks.
+    for (const [id, name] of [[node.id, sizes], ...node.children.map(child => [child.id, 'gridCell'])]) if (ctx.wanted.has(id)) ctx.wanted.get(id).props.delete(name);
     ctx.touched.set(node.id, node);
   },
   async 'text-range'(ctx, op) {
@@ -1129,13 +1165,17 @@ async function designOpsCombine(ctx, op, combine) {
   // Without an index the result takes the place of the topmost source, as in the editor: just under the layer above it.
   const top = Math.max(...nodes.map(node => parent.children.findIndex(child => child.id === node.id)));
   const above = op.index === undefined && top >= 0 ? parent.children[top + 1] : undefined;
-  const node = designOpsMade(ctx, op, combine(nodes, parent, op.index), false);
-  if (above) designOpsInsert(ctx, parent, node, parent.children.filter(child => child.id !== node.id).findIndex(child => child.id === above.id));
-  if (loose) ctx.loose.add(node.id);
+  // Flattening ends the layers; the other operations only move them.
+  const flat = op.op === 'flatten';
+  if (!flat) designOpsSavePlaces(ctx, nodes);
+  const node = designOpsMade(ctx, op, combine(nodes, parent, op.index), !flat);
+  if (!flat) designOpsStepAside(ctx, node);
   designOpsNoteLost(ctx, groups);
   for (const [source, id, inside] of sources) {
     if (source.removed) [id, ...inside].forEach(gone => designOpsGone(ctx, gone));
     else { designOpsForgetGeometry(ctx, source); ctx.touched.set(id, source); }
   }
+  if (above) designOpsInsert(ctx, parent, node, parent.children.filter(child => child.id !== node.id).findIndex(child => child.id === above.id));
+  if (loose) ctx.loose.add(node.id);
   await designOpsApplyProps(ctx, node, op.props);
 }

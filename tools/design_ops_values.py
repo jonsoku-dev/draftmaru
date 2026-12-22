@@ -49,7 +49,8 @@ class Node:
     def __init__(self, kind=None, parent=None, fresh=False, props=None):
         self.kind, self.parent, self.fresh, self.props = kind, parent, fresh, props or {}
         self.gone = None
-        self.cells = {}
+        self.cells = {}  # child of a grid -> (row, column, whether Figma chose it), or None when it is not known
+        self.whole = fresh  # the batch knows every child
         self.keyed = False  # an earlier run can have made it, so the file can hold more than this document says
         self.source = None  # the component of an instance
         self.properties = {}  # component properties by name, or None when the batch renames or removes some
@@ -313,6 +314,11 @@ class Values:
         elif name == 'reactions' and isinstance(value, list):
             for index, item in enumerate(value):
                 self._reaction(item, f'{path}[{index}]')
+        elif name == 'layoutGrids' and isinstance(value, list):
+            for index, item in enumerate(value):
+                for alignment, field in (('STRETCH', 'sectionSize'), ('CENTER', 'offset')):
+                    if isinstance(item, dict) and item.get('alignment') == alignment and field in item:
+                        self.warn('layout-grid-conflict', f'{path}[{index}].{field}', f'has no effect with "alignment": "{alignment}"')
         elif name in ('gridRowSizes', 'gridColumnSizes') and isinstance(value, list):
             for index, item in enumerate(value):
                 if isinstance(item, dict) and item.get('type') == 'FIXED' and 'value' not in item:
@@ -465,6 +471,12 @@ class Values:
                     self.error(f'{path}.{name}', 'needs "layoutWrap": "WRAP"')
         if known.get('gridAutoTracks') == 'ROWS' and 'gridRowCount' in given:
             self.error(f'{path}.gridRowCount', 'cannot be set while gridAutoTracks is ROWS')
+        if mode == 'GRID':
+            self._grid_tracks(node, given, path)
+        elif 'layoutMode' in props:
+            self._forget_cells(node)
+        if 'layoutGrids' in props:
+            self._guides(node, props, path)
         for axis, side in (('Horizontal', 'width'), ('Vertical', 'height')):
             name = f'layoutSizing{axis}'
             sizing = known.get(name)
@@ -480,9 +492,9 @@ class Values:
             if side in given and name in given and sizing != 'FIXED' and not many:
                 self.error(f'{path}.{side}', f'conflicts with {name} {sizing}')
             if mode == 'GRID' and sizing == 'HUG':
-                tracks = known.get('gridColumnSizes' if side == 'width' else 'gridRowSizes') or []
-                if any(isinstance(track, dict) and track.get('type') == 'FLEX' for track in tracks):
-                    self.error(f'{path}.{name}', 'a grid with FLEX tracks cannot HUG that axis')
+                tracks = known.get('gridColumnSizes' if side == 'width' else 'gridRowSizes')
+                if tracks is None and node.fresh or any(isinstance(track, dict) and track.get('type') == 'FLEX' for track in tracks or ()):
+                    self.error(f'{path}.{name if name in props else min(given)}', f'a grid with FLEX tracks cannot HUG its {side}')
             low, high = known.get(f'min{side.title()}'), known.get(f'max{side.title()}')
             if number(low) and number(high) and low > high:
                 self.error(f'{path}.min{side.title()}', f'is larger than max{side.title()} ({high})')
@@ -509,28 +521,117 @@ class Values:
         if 'devStatus' in props and parent and parent.kind not in (None, 'PAGE', 'SECTION'):
             self.error(f'{path}.devStatus', 'can only be set directly under a page or section')
 
-    def _grid_cell(self, node, parent, path, props):
-        cell = props.get('gridCell')
-        columns, span = parent.props.get('gridColumnCount'), node.props.get('gridColumnSpan')
-        if cell is None and 'gridColumnSpan' in props and type(columns) is int and type(span) is int and span > columns:
-            self.error(f'{path}.gridColumnSpan', f'is wider than the grid (gridColumnCount {columns})')
-        if not (isinstance(cell, list) and len(cell) == 2 and all(type(item) is int for item in cell)):
+    # Grids -----------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _forget_cells(grid):
+        """Figma places or numbers the children itself from here on."""
+        grid.cells.clear()
+        grid.whole = False
+
+    @staticmethod
+    def _taken(grid):
+        """Return the cells in use as ``{(row, column): (layer, whether Figma chose the place)}``."""
+        found = {}
+        for node, place in grid.cells.items():
+            spans = [node.props.get(name, 1) for name in ('gridRowSpan', 'gridColumnSpan')]
+            if place and node.gone is None and node.parent is grid and node.props.get('layoutPositioning') != 'ABSOLUTE' and all(type(span) is int and span < 200 for span in spans):
+                for row in range(place[0], place[0] + spans[0]):
+                    for column in range(place[1], place[1] + spans[1]):
+                        found.setdefault((row, column), (node, place[2]))
+        return found
+
+    def _enter_grid(self, node, known=True):
+        """Figma puts a new child into the first free cell, row by row; its own cell and spans come after that."""
+        grid = node.parent
+        if grid is None or grid.layout() != 'GRID':
             return
-        if parent.props.get('gridItemsPositioning') == 'ROW_AUTO_FLOW':
-            self.error(f'{path}.gridCell', 'cannot be set while the grid uses ROW_AUTO_FLOW')
+        rows, columns = grid.props.get('gridRowCount'), grid.props.get('gridColumnCount')
+        cell = None
+        if known and grid.whole and type(columns) is int and grid.props.get('gridItemsPositioning') != 'ROW_AUTO_FLOW':
+            taken = self._taken(grid)
+            cell = next(place for place in (divmod(index, columns) for index in range(len(taken) + 1)) if place not in taken)
+            if cell[0] and grid.props.get('gridAutoTracks') != 'ROWS' and not (type(rows) is int and cell[0] < rows):
+                cell = None  # the grid is full, and the typings do not say where the layer goes
+        grid.whole = grid.whole and cell is not None
+        grid.cells[node] = cell and (*cell, True)
+
+    def _grid_cell(self, node, grid, path, props):
+        given = [name for name in ('gridCell', 'gridRowSpan', 'gridColumnSpan') if name in props]
+        if not given:
             return
-        spans = [node.props.get(name, 1) for name in ('gridRowSpan', 'gridColumnSpan')]
-        for axis, name in enumerate(('gridRowCount', 'gridColumnCount')):
-            count = parent.props.get(name)
-            if name == 'gridRowCount' and parent.props.get('gridAutoTracks') == 'ROWS':
+        if node.props.get('layoutPositioning') == 'ABSOLUTE':
+            self.error(f'{path}.{given[0]}', 'an ABSOLUTE layer takes no cell of the grid')
+            return
+        cell, spans = props.get('gridCell'), [node.props.get(name, 1) for name in ('gridRowSpan', 'gridColumnSpan')]
+        if grid.props.get('gridItemsPositioning') == 'ROW_AUTO_FLOW':
+            if cell is not None:
+                self.error(f'{path}.gridCell', 'cannot be set while the grid uses ROW_AUTO_FLOW')
+        elif isinstance(cell, list) and len(cell) == 2 and all(type(item) is int for item in cell):
+            grid.cells[node] = (*cell, False)
+        place = grid.cells.get(node)
+        if any(type(span) is not int for span in spans):
+            return
+        for axis, (name, count_name, word) in enumerate((('gridRowSpan', 'gridRowCount', 'taller'), ('gridColumnSpan', 'gridColumnCount', 'wider'))):
+            count = grid.props.get(count_name)
+            if type(count) is not int or axis == 0 and grid.props.get('gridAutoTracks') == 'ROWS':
                 continue
-            if type(count) is int and type(spans[axis]) is int and cell[axis] + spans[axis] > count:
-                self.error(f'{path}.gridCell', f'cell {cell} with span {spans} is outside the grid ({name} {count})')
+            if spans[axis] > count and name in props:
+                self.error(f'{path}.{name}', f'is {word} than the grid ({count_name} {count})')
                 return
-        if all(type(span) is int and span < 200 for span in spans):
-            for row in range(cell[0], cell[0] + spans[0]):
-                for column in range(cell[1], cell[1] + spans[1]):
-                    owner = parent.cells.setdefault((row, column), node)
-                    if owner is not node and owner.gone is None and owner.parent is parent:
-                        self.error(f'{path}.gridCell', f'cell [{row}, {column}] is already taken')
-                        return
+            if place and place[axis] + spans[axis] > count:
+                self._cell_problem(grid, place[2], f"{path}.{'gridCell' if cell is not None else name if name in props else given[0]}",
+                                   f'cell {list(place[:2])} with span {spans} is outside the grid ({count_name} {count})')
+                return
+        if place and all(span < 200 for span in spans):
+            held = grid.cells.pop(node)
+            taken = self._taken(grid)
+            grid.cells[node] = held
+            for spot in ((row, column) for row in range(place[0], place[0] + spans[0]) for column in range(place[1], place[1] + spans[1])):
+                if spot in taken:
+                    self._cell_problem(grid, place[2] or taken[spot][1], f'{path}.{given[0]}', f'cell {list(spot)} is already taken')
+                    return
+
+    def _cell_problem(self, grid, chosen, path, message):
+        if chosen:
+            message += '; a layer without a gridCell takes the first free cell, so give every layer of this grid one'
+        # A keyed grid can be in the file already, with its layers in other cells than Figma would choose now.
+        if chosen and grid.keyed:
+            self.warn('grid-cell-conflict', path, message)
+        else:
+            self.error(path, message)
+
+    def _grid_tracks(self, node, given, path):
+        known = node.props
+        for axis, (count_name, sizes_name) in enumerate((('gridRowCount', 'gridRowSizes'), ('gridColumnCount', 'gridColumnSizes'))):
+            count, sizes = known.get(count_name), known.get(sizes_name)
+            if type(count) is not int or axis == 0 and known.get('gridAutoTracks') == 'ROWS':
+                continue
+            if isinstance(sizes, list) and len(sizes) != count:
+                if sizes_name in given:
+                    self.error(f'{path}.{sizes_name}', f'has {len(sizes)} tracks, and {count_name} is {count}')
+                else:
+                    known[sizes_name] = [*sizes, *[{'type': 'FLEX'}] * count][:count]  # Figma adds flexible tracks at the end
+            if count_name in given and (lost := next((spot for spot in self._taken(node) if spot[axis] >= count), None)):
+                self.error(f'{path}.{count_name}', f'leaves out cell {list(lost)}, which holds a layer')
+        if known.get('gridItemsPositioning') == 'ROW_AUTO_FLOW':
+            self._forget_cells(node)
+
+    def _guides(self, node, props, path):
+        """Layout guides that Figma ignores or cannot show at the size of the layer."""
+        if props.get('gridStyle') and props['layoutGrids']:
+            self.warn('layout-grid-conflict', f'{path}.layoutGrids', 'replaces the grids of gridStyle and detaches the style; give one of them')
+        for index, grid in enumerate(props['layoutGrids'] if isinstance(props['layoutGrids'], list) else ()):
+            if not isinstance(grid, dict) or grid.get('pattern') not in ('ROWS', 'COLUMNS'):
+                continue
+            side = 'width' if grid['pattern'] == 'COLUMNS' else 'height'
+            size, count, gutter = node.props.get(side), grid.get('count'), grid.get('gutterSize')
+            offset, section = grid.get('offset', 0), grid.get('sectionSize')
+            stretch = grid.get('alignment') == 'STRETCH'
+            if not all(map(number, (size, count, gutter))) or not number(offset) or node.props.get(f"layoutSizing{'Horizontal' if side == 'width' else 'Vertical'}", 'FIXED') != 'FIXED':
+                continue
+            used = gutter * (count - 1) + (2 * offset if stretch else 0 if grid.get('alignment') == 'CENTER' else offset)
+            if stretch and used >= size:
+                self.warn('layout-grid-conflict', f'{path}.layoutGrids[{index}]', f'leaves no room for the {side} of its {count} sections: gutters and offsets take {used:g} of {size:g}')
+            elif not stretch and number(section) and used + section * count > size:
+                self.warn('layout-grid-conflict', f'{path}.layoutGrids[{index}]', f'needs {used + section * count:g} and the layer has a {side} of {size:g}')

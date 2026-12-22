@@ -194,7 +194,7 @@
     "props"
    ],
    "makes": "node",
-   "inverse": "undo",
+   "inverse": "journal",
    "on": [
     "BOOLEAN_OPERATION",
     "COMPONENT",
@@ -287,7 +287,7 @@
     "props"
    ],
    "makes": "node",
-   "inverse": "undo",
+   "inverse": "journal",
    "enum": {
     "operation": [
      "UNION",
@@ -365,7 +365,7 @@
     "props"
    ],
    "makes": "node",
-   "inverse": "undo",
+   "inverse": "journal",
    "on": [
     "BOOLEAN_OPERATION",
     "COMPONENT",
@@ -463,7 +463,7 @@
      "COLUMNS"
     ]
    },
-   "inverse": "undo",
+   "inverse": "journal",
    "opt": [],
    "on": [
     "COMPONENT",
@@ -551,7 +551,7 @@
     "key"
    ],
    "makes": "node",
-   "inverse": "undo",
+   "inverse": "journal",
    "on": [
     "COMPONENT"
    ],
@@ -604,7 +604,7 @@
    "opt": [
     "value"
    ],
-   "inverse": "undo",
+   "inverse": "journal",
    "on": [
     "COMPONENT",
     "COMPONENT_SET"
@@ -780,7 +780,7 @@
    "opt": [
     "after"
    ],
-   "inverse": "undo",
+   "inverse": "journal",
    "enum": {
     "kind": [
      "PAINT",
@@ -1029,7 +1029,7 @@
     "target|targets",
     "field"
    ],
-   "inverse": "undo",
+   "inverse": "journal",
    "opt": [],
    "on": [
     "BOOLEAN_OPERATION",
@@ -1163,7 +1163,7 @@
     "config",
     "as"
    ],
-   "inverse": "undo",
+   "inverse": "journal",
    "api": [
     "CustomAnimationStyle.addAnimationEntryAsync"
    ]
@@ -3302,8 +3302,6 @@
   "componentPropertyReferences": {
    "on": [
     "BOOLEAN_OPERATION",
-    "COMPONENT",
-    "COMPONENT_SET",
     "ELLIPSE",
     "FRAME",
     "GROUP",
@@ -3311,7 +3309,6 @@
     "LINE",
     "POLYGON",
     "RECTANGLE",
-    "SECTION",
     "SLICE",
     "SLOT",
     "STAR",
@@ -3642,10 +3639,17 @@
   "parent": "use move"
  },
  "refusedProps": {
+  "COMPONENT": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a component there"
+  },
+  "COMPONENT_SET": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a component set there"
+  },
   "LINE": {
    "height": "a line is always 0 high; strokeWeight and rotation shape it"
   },
   "SECTION": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a section there",
    "minWidth": "a section has no auto layout, neither inside nor around it",
    "maxWidth": "a section has no auto layout, neither inside nor around it",
    "minHeight": "a section has no auto layout, neither inside nor around it",

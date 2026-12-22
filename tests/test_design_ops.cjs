@@ -61,7 +61,7 @@ async function world() {
   const fade = style('CustomAnimation', 'Enter');
   w.entry = (await fade.addAnimationEntryAsync('figma:fade-in', {direction: 'UP'})).id;
   const theme = figma.variables.createVariableCollection('Theme');
-  theme.renameMode(theme.modes[0].modeId, 'Light'); w.dark = theme.addMode('Dark'); w.light = theme.modes[0].modeId; w.theme = theme.id;
+  theme.renameMode(theme.modes[0].modeId, 'Light'); w.dark = theme.addMode('Dark'); w.light = theme.modes[0].modeId; w.theme = theme.id; w.themeKey = theme.key;
   const ink = figma.variables.createVariable('color/ink', theme, 'COLOR'); w.ink = ink.id;
   ink.setValueForMode(w.dark, {r: 1, g: 1, b: 1, a: 1});
   w.gap = figma.variables.createVariable('space/m', theme, 'FLOAT').id;
@@ -220,13 +220,72 @@ const CASES = {
   thumbnail: [w => [{op: 'thumbnail', target: w.wall}], async w => assert.equal((await w.figma.getFileThumbnailNodeAsync()).id, w.wall)],
   'version-save': [() => [{op: 'version-save', title: 'Before', description: 'Safe point'}], async w => assert.deepEqual(w.fake.calls.versions, [{title: 'Before', description: 'Safe point'}])],
   select: [w => [{op: 'select', targets: [w.text], zoom: true, textRange: {start: 0, end: 3}}], async w => { assert.deepEqual(w.page.selection.map(node => node.id), [w.text]); assert.deepEqual(w.fake.calls.zoomed, [[w.text]]); assert.equal(w.page.selectedTextRange.end, 3); }],
+
+  // The fields and values that the cases above do not use: "operation: what is different".
+  'create: a component set of a team library': [w => { w.fake.library['d'.repeat(40)] = w.toggle; return [{op: 'create', as: 'i', type: 'INSTANCE', component: 'key:' + 'd'.repeat(40)}]; }, async (w, r) => assert.equal((await (await made(w, r, 'i')).getMainComponentAsync()).id, w.off)],
+  'set: a collection mode, then none': [w => [{op: 'set', target: w.wall, props: {modes: {Theme: 'Dark'}}}, {op: 'set', target: w.wall, props: {modes: {Theme: null}}}], async w => assert.deepEqual((await w.node('wall')).explicitVariableModes, {})],
+  'clone: at an index': [w => [{op: 'clone', target: w.a, index: 0, as: 'twin'}], async (w, r) => assert.equal((await w.node('wall')).children[0].id, r.refs.twin.id)],
+  'group: at an index': [w => [{op: 'group', targets: [w.b, w.c], index: 0, as: 'g'}], async (w, r) => assert.equal((await w.node('wall')).children[0].id, r.refs.g.id)],
+  'flatten: into another parent': [w => [{op: 'flatten', targets: [w.a, w.b], parent: w.nest, as: 'n', index: 0, props: {name: 'Flat'}}], async w => assert.deepEqual(names((await w.node('nest')).children), ['Flat'])],
+  'transform-group: into another parent': [w => [{op: 'transform-group', targets: [w.a], modifiers: REPEAT, parent: w.nest, as: 'n', index: 0, props: {name: 'Row'}}], async w => assert.deepEqual(names((await w.node('nest')).children), ['Row'])],
+  ...Object.fromEntries(['UNION', 'INTERSECT', 'EXCLUDE'].map(operation => [`boolean: ${operation}`, [w => [{op: 'boolean', targets: [w.a, w.b], operation, parent: w.nest, as: 'n', index: 0, props: {name: 'Shape'}}], async w => {
+    const [shape] = (await w.node('nest')).children;
+    assert.deepEqual([shape.name, shape.booleanOperation, names(shape.children)], ['Shape', operation, ['a', 'b']]);
+  }]])),
+  'rescale: several layers': [w => [{op: 'rescale', targets: [w.a, w.ring], scale: 2}], async w => assert.deepEqual([(await w.node('a')).width, (await w.node('ring')).width], [200, 200])],
+  'aspect-lock: open again': [w => [{op: 'aspect-lock', target: w.a, locked: true}, {op: 'aspect-lock', target: w.a, locked: false}], async w => assert.equal((await w.node('a')).targetAspectRatio, null)],
+  'reorder-tracks: rows': [w => [{op: 'set', target: w.cell, props: {gridCell: [0, 1]}}, {op: 'set', target: w.grid, props: {gridRowCount: 2, gridRowSizes: [{type: 'FIXED', value: 10}, {type: 'FIXED', value: 20}]}}, {op: 'reorder-tracks', target: w.grid, axis: 'ROWS', from: [0], to: 2}], async w => {
+    assert.deepEqual((await w.node('grid')).gridRowSizes.map(track => track.value), [20, 10]);
+    assert.equal((await w.node('cell')).gridRowAnchorIndex, 1);
+  }],
+  'variants: at an index': [w => [{op: 'set', target: w.one, props: {name: 'Size=S'}}, {op: 'set', target: w.two, props: {name: 'Size=L'}}, {op: 'variants', targets: [w.one, w.two], index: 0, as: 'v'}], async (w, r) => assert.equal(w.page.children[0].id, r.refs.v.id)],
+  'prop-add: a slot property with its options': [w => [{op: 'prop-add', target: w.badge, name: 'Body', type: 'SLOT', options: {description: 'Any content'}, ifExists: 'error', as: 'body'}], async (w, r) => {
+    const property = (await w.node('badge')).componentPropertyDefinitions[r.refs.body.value];
+    assert.deepEqual([property.type, property.description], ['SLOT', 'Any content']);
+  }],
+  'prop-add: the property that is there': [w => [{op: 'prop-add', target: w.button, name: 'Label', type: 'TEXT', ifExists: 'reuse', as: 'label'}, {op: 'set', target: w.label, props: {name: 'Caption'}}], async (w, r) => {
+    assert.equal(r.refs.label.value, w.labelKey);
+    assert.equal(Object.keys((await w.node('button')).componentPropertyDefinitions).length, 2);
+  }],
+  'prop-add: a variant property': [w => [{op: 'prop-add', target: w.toggle, name: 'Size', type: 'VARIANT', default: 'M'}], async w => assert.deepEqual(names((await w.node('toggle')).children), ['State=Off, Size=M', 'State=On, Size=M'])],
+  'instance-swap: several instances': [w => [{op: 'instance-swap', targets: [w.use, w.inner], component: w.badge}], async w => { for (const name of ['use', 'inner']) assert.equal((await (await w.node(name)).getMainComponentAsync()).id, w.badge); }],
+  'instance-props: several instances': [w => [{op: 'instance-props', targets: [w.use, w.inner], values: {Label: 'Pay'}}], async w => { for (const name of ['use', 'inner']) assert.equal((await w.node(name)).children[0].characters, 'Pay'); }],
+  'instance-reset: several instances': [w => [{op: 'set', targets: [w.use, w.inner], props: {opacity: 0.2}}, {op: 'instance-reset', targets: [w.use, w.inner]}], async w => { for (const name of ['use', 'inner']) assert.equal((await w.node(name)).opacity, 1); }],
+  'page-move: before a page': [w => [{op: 'create', type: 'PAGE', as: 'cover'}, {op: 'page-move', target: 'cover', before: 'page'}], async (w, {refs}) => assert.deepEqual(w.figma.root.children.map(page => page.id), [refs.cover.id, w.page.id])],
+  ...Object.fromEntries([['TEXT', 'Text'], ['EFFECT', 'Effect'], ['GRID', 'Grid'], ['ANIMATION', 'CustomAnimation']].map(([kind, word]) => [`style-move: ${kind}`, [
+    () => [{op: 'style-create', kind, name: 'Kit/One', ifExists: 'error'}, {op: 'style-create', kind, name: 'Two'}, {op: 'style-move', kind, style: 'Two', after: null}, {op: 'style-move', kind, folder: 'Kit', after: null}],
+    async w => assert.deepEqual(names(await w.figma[`getLocal${word}StylesAsync`]()).slice(0, 2), ['Kit/One', 'Two']),
+  ]])),
+  'collection-create: a new one, then the one that is there': [() => [{op: 'collection-create', name: 'Density', ifExists: 'error'}, {op: 'collection-create', name: 'Theme', ifExists: 'reuse', as: 'theme'}], async (w, r) => assert.equal(r.refs.theme.id, w.theme)],
+  'collection-extend: a new one, then the one that is there': [w => [
+    {op: 'collection-extend', collection: 'Theme', name: 'Brand C', ifExists: 'error', as: 'c'}, {op: 'collection-extend', collection: 'Theme', name: 'Brand B', ifExists: 'reuse', as: 'b'}, {op: 'collection-extend', collection: 'Theme', name: 'Brand B', ifExists: 'update', as: 'again'},
+  ], async (w, r) => { assert.deepEqual([r.refs.b.id, r.refs.again.id], [w.child, w.child]); assert.notEqual(r.refs.c.id, w.child); }],
+  'collection-extend: a collection of a team library': [w => [{op: 'collection-extend', collection: 'key:' + w.themeKey, name: 'Brand K', as: 'k'}], async (w, r) => assert.equal((await w.figma.variables.getVariableCollectionByIdAsync(r.refs.k.id)).parentVariableCollectionId, w.theme)],
+  'mode-add: a new one, then the one that is there': [() => [{op: 'mode-add', collection: 'Theme', name: 'Dim', ifExists: 'error'}, {op: 'mode-add', collection: 'Theme', name: 'Dim', ifExists: 'update'}], async w => assert.deepEqual(names((await w.figma.variables.getVariableCollectionByIdAsync(w.theme)).modes), ['Light', 'Dark', 'Dim'])],
+  'mode-remove: from a collection and its extension': [() => [{op: 'mode-remove', collection: 'Theme', mode: 'Dark'}, {op: 'mode-remove', collection: 'Brand B', mode: 'Dark'}], async w => assert.deepEqual(names((await w.figma.variables.getVariableCollectionByIdAsync(w.child)).modes), ['Light'])],
+  'variable-create: every other type': [() => [
+    {op: 'variable-create', collection: 'Theme', name: 'copy/title', type: 'STRING', values: {'*': 'Title'}, ifExists: 'error'}, {op: 'variable-create', collection: 'Theme', name: 'show/icon', type: 'BOOLEAN', values: {'*': true}},
+    {op: 'variable-create', collection: 'Theme', name: 'motion/ease', type: 'EASING', values: {'*': {type: 'EASE_OUT'}}}, {op: 'variable-create', collection: 'Theme', name: 'motion/time', type: 'TIMING', values: {'*': 0.3}},
+    {op: 'variable-create', collection: 'Theme', name: 'space/m', type: 'FLOAT', ifExists: 'reuse', as: 'gap'},
+  ], async (w, r) => {
+    const all = await w.figma.variables.getLocalVariablesAsync(), value = name => all.find(item => item.name === name).valuesByMode[w.dark];
+    assert.deepEqual(['copy/title', 'show/icon', 'motion/ease', 'motion/time'].map(value), ['Title', true, {type: 'EASE_OUT'}, 0.3]);
+    assert.equal(r.refs.gap.id, w.gap);
+  }],
+  'variable-set: what the variable tells other people': [() => [
+    {op: 'variable-set', variable: 'Theme/color/ink', scopes: ['TEXT_FILL'], description: 'Body text', hidden: true, codeSyntax: {WEB: '--ink'}}, {op: 'variable-set', variable: 'Theme/color/ink', codeSyntax: {WEB: null}},
+  ], async w => { const ink = await w.figma.variables.getVariableByIdAsync(w.ink); assert.deepEqual([ink.scopes, ink.description, ink.hiddenFromPublishing, ink.codeSyntax], [['TEXT_FILL'], 'Body text', true, {}]); }],
+  'motion-track-remove: several layers': [w => [{op: 'motion-track', target: w.a, field: 'OPACITY', track: {keyframes: [{timelinePosition: 0, value: {type: 'FLOAT', value: 0}}]}}, {op: 'motion-track-remove', targets: [w.a, w.b], field: 'OPACITY'}], async w => { for (const name of ['a', 'b']) assert.equal((await w.node(name)).timelines.length, 0); }],
+  'motion-apply: several layers': [w => [{op: 'motion-apply', targets: [w.a, w.b], style: 'figma:bounce'}], async w => { for (const name of ['a', 'b']) assert.equal((await w.node(name)).animationStyles.length, 1); }],
+  'motion-entry-add: with settings': [() => [{op: 'motion-entry-add', style: 'Enter', animation: 'figma:fade-in', config: {props: {direction: 'UP'}}}], async w => assert.deepEqual((await w.figma.getLocalCustomAnimationStylesAsync())[0].animationEntries[1].props, {direction: 'UP'})],
 };
 
 const BROKEN = w => ({op: 'text-edit', target: w.text, edits: [{replace: 'never in the text', with: ''}]});
 
-test('there is a case for every operation of the contract', () => assert.deepEqual(Object.keys(CASES).sort(), Object.keys(CONTRACT.ops).sort()));
+test('there is a case for every operation of the contract', () => assert.deepEqual([...new Set(Object.keys(CASES).map(name => name.split(':')[0]))].sort(), Object.keys(CONTRACT.ops).sort()));
 
 for (const [name, [ops, verify]] of Object.entries(CASES)) {
+  const spec = CONTRACT.ops[name.split(':')[0]];
   test(`${name}: does its work, and a later failure takes it back`, async () => {
     const w = await world(), before = w.fake.serialize();
     // Operations marked "last" run at the end, so the failure is the last one of its kind too: a broken write after all others.
@@ -249,11 +308,11 @@ for (const [name, [ops, verify]] of Object.entries(CASES)) {
       assert.equal(failed.status, 'rolled-back', `write ${at} of ${used}: ${JSON.stringify([failed.failed, failed.rollback])}`);
       assert.deepEqual(differences(fresh.fake.serialize(), before), [], `write ${at} of ${used} (${failed.rollback.strategy})`);
     }
-    if (CONTRACT.ops[name].last || CONTRACT.ops[name].inverse === 'none') return;
+    if (spec.last || spec.inverse === 'none') return;
     const late = await world(), back = await runOps(late.fake, [...ops(late), BROKEN(late)]);
     assert.equal(back.status, 'rolled-back', JSON.stringify([back.failed, back.rollback]));
     assert.equal(back.failed.code, 'text-not-found');
     assert.deepEqual(differences(late.fake.serialize(), before), [], back.rollback.strategy);
-    if (CONTRACT.ops[name].inverse === 'journal' && !['instance-props', 'instance-swap'].includes(name)) assert.equal(back.rollback.strategy, 'journal');
+    if (spec.inverse === 'journal' && !['instance-props', 'instance-swap'].includes(name.split(':')[0])) assert.equal(back.rollback.strategy, 'journal');
   });
 }

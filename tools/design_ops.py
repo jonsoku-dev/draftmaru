@@ -31,7 +31,7 @@ from design_ops_values import PROP_RANGES
 import private_io
 
 GOOD = frozenset({'applied', 'checked', 'looked'})
-SUFFIX = {'PNG': 'png', 'JPG': 'jpg', 'SVG': 'svg', 'PDF': 'pdf'}
+SUFFIX = {'PNG': 'png', 'JPG': 'jpg', 'SVG': 'svg', 'PDF': 'pdf', 'MP4': 'mp4', 'WEBM': 'webm', 'GIF': 'gif'}
 MAX_FINDINGS = 25
 MAX_ROWS = 200
 # Names that the kit and the theme give to their own parts.
@@ -107,6 +107,8 @@ def _table(name, rows):
             if not group['variables']:
                 lines.append(f"{group['name']}: no variables")
         return lines
+    if name == 'library-variables':
+        return [f"{group['library']} / {group['name']}/{item['name']}: {item['type']} key:{item['key']}" for group in rows for item in group['variables']]
     if name == 'styles':
         def value(row):
             if row['kind'] == 'TEXT':
@@ -151,6 +153,16 @@ def _lint(result, profile, theme, fix_out=None):
     return result
 
 
+def _completion(result):
+    """What is still open before the author may call the work done."""
+    steps = [f"open {'the PNG' if result.get('renders') else 'a PNG of the changed layer (look --render)'} and look at the change"]
+    if result.get('mismatches'):
+        steps.insert(0, 'correct the values under mismatches')
+    if result['scope'] == 'screen':
+        steps.append('before you call it delivered: the native handoff check in references/local-design-audit.md')
+    return {'scope': result['scope'], 'before_done': steps}
+
+
 def _command(args, *extra, page=None):
     return shlex.join(['python3', '-B', str(Path(__file__).resolve()), 'look', '--workspace', str(args.workspace.resolve()),
                        '--file-key', args.file_key, '--page-id', page or args.page_id, *extra])
@@ -181,6 +193,8 @@ def _report(reply, args, *, paths=(), theme=None, lint=True, profile='product', 
     for key in ('mismatches', 'warnings', 'rollback', 'deleted', 'receipt'):
         if result.get(key):
             out[key] = result[key]
+    if status == 'applied' and result.get('scope'):
+        out['completion'] = _completion(result)
     refs, reused = result.get('refs') or {}, result.get('reused') or []
     if named := _own_names(refs):
         out['refs'] = {name: refs[name] for name in named}
@@ -300,7 +314,7 @@ def look(args):
         raise ValueError('--outline finds layers; read or render them with --node or --render in a second call')
     targets = args.node if args.outline is None else args.outline or ['page']
     inspect = {'targets': targets, **({'depth': args.depth} if args.depth is not None else {}), **({'outline': True} if args.outline is not None else {})} if targets else None
-    render = [{'target': target, **({'scale': args.scale} if args.scale else {})} for target in args.render or args.node or []]
+    render = [{'target': target, **({'scale': args.scale} if args.scale else {}), **({'format': args.format} if args.format else {})} for target in args.render or args.node or []]
     names = [name.strip() for name in (args.list or '').split(',') if name.strip()]
     # The lint names a variable for a raw value only when it knows the variables of the file.
     quiet = ['variables'] if args.node and not args.no_lint and 'variables' not in names else []
@@ -456,7 +470,8 @@ def parser():
     command.add_argument('--depth', type=int, help='levels below each --node (default: all) or --outline (default: 3)')
     command.add_argument('--render', nargs='+', metavar='ID', help='render these layers instead')
     command.add_argument('--scale', type=float, help='render scale (default 1)')
-    command.add_argument('--list', metavar='NAMES', help='comma separated: styles, variables, components, all-components (every page), pages, animations, shaders, '
+    command.add_argument('--format', help='PNG (default), JPG, SVG, PDF; or MP4, WEBM and GIF of an animated frame that lies directly on a page')
+    command.add_argument('--list', metavar='NAMES', help='comma separated: styles, variables, library-variables (of the enabled team libraries), components, all-components (every page), pages, animations, shaders, '
                                                          'annotation-categories, fonts, fonts:Family')
     command.add_argument('--reconcile', metavar='PLAN_ID', help='read the outcome of a run whose answer was lost')
     command.set_defaults(run=look)

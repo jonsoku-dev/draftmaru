@@ -14,23 +14,24 @@
 
 - Impeccable의 원문을 실제로 읽되, 후크나 GUI를 실행하는 상위 스킬 단계/기본 선택 폴백을 사용하지 않는다. `…/scripts/impeccable <명령>` 단계(시작 단계의 `context` 포함)는 [동봉하지 않으므로](skill-dependencies.md#원문과-적용-범위) 건너뛰고 `npx impeccable`로 대신하지 않는다. 원문의 "Launcher unavailable" 순서대로 기존 문서를 직접 읽는다. 해당 제작/리디자인 playbook과 편집 직전 craft-floor, 제작 후 critique와 critique-rubric 지침을 읽는다. 허가된 범위에서 실제 디자인 평가와 기계/브라우저 검사를 수행하고 독립성·제약을 그대로 보고한다.
 - `design-taste-frontend`는 웹 랜딩·포트폴리오·해당 리디자인의 기본 창작 지침이다. 제품·정보·대상·기존 시각 원본에서 Design Read를 정한다. 대시보드/고밀도 제품 UI 등 원문 제외 범위에는 그 사실을 기록하고 Impeccable의 Operate 지침과 기존 제품 규칙을 따른다. 랜딩 취향을 앱 전체에 억지로 적용하지 않는다.
-- **현재 사용자의 이미지 생성 의무가 스킬의 라이브러리 아이콘/SVG 권장보다 우선한다.** 로고·아이콘은 진짜 이미지 생성 원본이어야 한다. 직접 SVG 경로를 쓰거나 따라 그리기, 폰트로 만든 마크, 이모지, 기존 아이콘 라이브러리는 대체물이 아니다.
+- **아이콘은 편집 가능한 벡터다.** 파일이나 키트의 아이콘 컴포넌트를 먼저 쓰고, 없으면 같은 격자와 선 굵기로 벡터를 그린다. 래스터 이미지, 아이콘 폰트, 이모지는 쓰지 않는다. 생성한 이미지는 참고 스케치로만 쓴다.
+- **로고와 키아트는 진짜 이미지 생성 원본이어야 한다.** 직접 SVG 경로를 쓰거나 따라 그리기, 폰트로 만든 마크, 이모지는 로고의 대체물이 아니다.
 
 레이아웃 제작 전에 실제 대상 언어로 적어도 두 폰트 후보를 렌더링하고 제목·본문·조작 역할을 선택한다. 한국어 대상은 한국어 표본, 일본어 대상은 해당 실제 문자 표본을 사용한다. 데스크톱과 모바일에서 실제 폰트 로딩·줄바꿈·획 밀도·역할 대비를 관찰하고 결정 파일을 남긴다. 기존 폰트를 유지하는 요청이면 실제 사용 폰트를 기준으로 적합성·폴백을 검사한다. 숫자/라틴만 그럴듯한 표본으로 한국어 검토를 대체하지 않는다.
 
 ## 2. 게임 콘셉트와 전체 자산을 생성 전에 고정하기
 
-게임별 콘셉트 ID/버전, 정확한 컨텍스트 파일, 잠근 참조 시트와 필요한 역할 목록을 먼저 정한다. 캐릭터·키아트·로고·아이콘·섹션 제목 장식·버튼 프레임과 필요한 상태 인장/장식을 처음부터 포함한다. `primary-confirm`, `destination-choice`, `rhythm-pad`, `navigation`처럼 실제 행동/섹션 목적을 구분한다. 같은 의미의 행동을 데스크톱/모바일에서 재사용하는 것은 정상이며 화면 폭마다 새 자산을 만들 필요는 없다. 다른 목적의 조작을 한 가지 범용 버튼 그림으로 일괄 덮지 않는다.
+게임별 콘셉트 ID/버전, 정확한 컨텍스트 파일, 잠근 참조 시트와 필요한 역할 목록을 먼저 정한다. 캐릭터·키아트·로고·섹션 제목 장식·버튼 프레임과 필요한 상태 인장/장식을 처음부터 포함한다. `primary-confirm`, `destination-choice`, `rhythm-pad`, `navigation`처럼 실제 행동/섹션 목적을 구분한다. 같은 의미의 행동을 데스크톱/모바일에서 재사용하는 것은 정상이며 화면 폭마다 새 자산을 만들 필요는 없다. 다른 목적의 조작을 한 가지 범용 버튼 그림으로 일괄 덮지 않는다.
 
 ```sh
-python3 tools/asset_batch.py --concept /프로젝트/concept-v2.json --reference /프로젝트/reference.png --selection /프로젝트/proposals/review-001/selection.json --batch-id game-v2-b01 --game-id game --concept-id game/concept --version 2 --role hero:key_art --role lead:character --role brand:logo --role navigate:icon --role chapter-title:section_title --role primary-confirm:button_frame --out /프로젝트/production/v2
+python3 tools/asset_batch.py --concept /프로젝트/concept-v2.json --reference /프로젝트/reference.png --selection /프로젝트/proposals/review-001/selection.json --batch-id game-v2-b01 --game-id game --concept-id game/concept --version 2 --role hero:key_art --role lead:character --role brand:logo --role chapter-title:section_title --role primary-confirm:button_frame --out /프로젝트/production/v2
 ```
 
 출력은 원본 바이트를 보존한 `concept.*`·참조 이미지, `batch.json`, 실제 전체 문맥이 담긴 `shared-prompt.txt`, 실행 가능한 역할별 `generation-requests.json`이다. **호스트 에이전트는 각 요청의 `args`로 실제 `image_gen.imagegen` 도구를 호출한다.** 패킷 파일을 만들었다고 이미지를 생성했다고 보고하지 않는다. 모든 계획 역할을 같은 배치/컨텍스트/참조로 생성하고 원래 도구 결과와 `~/.codex/generated_images/.../exec-....png` 원본을 보존한 뒤 시각 UI를 제작한다. 역할 호출은 독립적으로 겹쳐 실행하거나 하나의 한정된 제작 배치로 진행할 수 있다. 동시각 실행을 가장하지 않는다. 같은 배치의 실패 역할만 같은 컨텍스트로 재시도한다. 콘셉트·참조·역할 범위가 늘면 새 버전의 전체 배치를 고정하고 이전 시안은 참조로만 남긴다.
 
-일반 웹의 로고/아이콘 제작은 `--profile website`로 필요한 역할만 정할 수 있다. 게임용 모든 장식을 일반 웹에 요구하지 않는다. 참조가 없는 일반 웹은 해당 옵션을 생략한다. 실제 로고/아이콘이 요청과 최종 화면 모두에 없을 때만 그 역할을 생략한다.
+일반 웹의 로고 제작은 `--profile website`로 필요한 역할만 정할 수 있다. 게임용 모든 장식을 일반 웹에 요구하지 않는다. 참조가 없는 일반 웹은 해당 옵션을 생략한다. 실제 로고가 요청과 최종 화면 모두에 없을 때만 그 역할을 생략한다.
 
-생성 결과는 실제 도구 실행 ID, 원본 파일·해시, 원래 입력 프롬프트/컨텍스트/참조와 연결한다. 원본과 같거나 실제 자르기·크기 변경·색 모드/파일 형식 변환만 한 래스터를 사용한다. 로고/아이콘을 벡터 경로로 재제작하지 않는다. `crop`은 `[left,top,right,bottom]`, `resize`는 `LANCZOS`이며 선택적 Pillow가 원본에서 연산을 재현해 정확한 RGBA 픽셀과 크기를 대조한다. 진짜 생성 원본과 도구 반환 기록이 없는 그림/스크린샷/직접 쓴 매니페스트는 통과하지 않는다.
+생성 결과는 실제 도구 실행 ID, 원본 파일·해시, 원래 입력 프롬프트/컨텍스트/참조와 연결한다. 원본과 같거나 실제 자르기·크기 변경·색 모드/파일 형식 변환만 한 래스터를 사용한다. 로고를 벡터 경로로 재제작하지 않는다. 아이콘은 배치의 역할이 아니다. `asset_batch.py`는 `icon` 역할을 거절한다. `crop`은 `[left,top,right,bottom]`, `resize`는 `LANCZOS`이며 선택적 Pillow가 원본에서 연산을 재현해 정확한 RGBA 픽셀과 크기를 대조한다. 진짜 생성 원본과 도구 반환 기록이 없는 그림/스크린샷/직접 쓴 매니페스트는 통과하지 않는다.
 
 ## 3. 생성된 장식은 실제 텍스트를 감싸기
 

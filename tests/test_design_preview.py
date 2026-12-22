@@ -48,6 +48,15 @@ class PreviewTest(unittest.TestCase):
         self.assertIn('CHROME_BIN', result['notes'][0])
         self.assertIn('approximate preview', Path(result['html']).read_text(encoding='utf-8').lower())
 
+    def test_a_browser_that_hangs_is_started_again_with_a_new_profile(self):
+        hung, crashed, good = subprocess.TimeoutExpired('chrome', 1), subprocess.CompletedProcess([], 5, '', 'watchdog'), subprocess.CompletedProcess([], 0, 'dom', '')
+        with mock.patch.object(preview.subprocess, 'run', side_effect=[hung, crashed, good]) as run:
+            self.assertEqual(preview._chrome('chrome', 'about:blank'), 'dom')
+        profiles = {part for call in run.call_args_list for part in call.args[0] if part.startswith('--user-data-dir=')}
+        self.assertEqual(len(profiles), 3)
+        with mock.patch.object(preview.subprocess, 'run', side_effect=hung), self.assertRaisesRegex(OSError, 'gave no answer'):
+            preview._chrome('chrome', 'about:blank')
+
     @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
     def test_measures_auto_layout_as_figma_does(self):
         code, out, errors = self.run_main(CARD, '--node', 'card', '--lint')

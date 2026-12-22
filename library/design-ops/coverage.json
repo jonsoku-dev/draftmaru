@@ -4,8 +4,8 @@
  "counts": {
   "op": 168,
   "prop": 158,
-  "read": 62,
-  "not-exposed": 29,
+  "read": 64,
+  "not-exposed": 27,
   "excluded": 82,
   "missing": 0
  },
@@ -496,12 +496,10 @@
    "by": "annotation-category"
   },
   "TeamLibraryAPI.getAvailableLibraryVariableCollectionsAsync": {
-   "class": "not-exposed",
-   "why": "needs the \"teamlibrary\" permission in the plugin manifest; a published variable is reached by its \"key:\""
+   "class": "read"
   },
   "TeamLibraryAPI.getVariablesInLibraryCollectionAsync": {
-   "class": "not-exposed",
-   "why": "needs the \"teamlibrary\" permission in the plugin manifest; a published variable is reached by its \"key:\""
+   "class": "read"
   },
   "MotionAPI.figmaAnimationStyles": {
    "class": "read"
@@ -1987,10 +1985,17 @@
   }
  },
  "refused": {
+  "COMPONENT": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a component there"
+  },
+  "COMPONENT_SET": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a component set there"
+  },
   "LINE": {
    "height": "a line is always 0 high; strokeWeight and rotation shape it"
   },
   "SECTION": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a section there",
    "minWidth": "a section has no auto layout, neither inside nor around it",
    "maxWidth": "a section has no auto layout, neither inside nor around it",
    "minHeight": "a section has no auto layout, neither inside nor around it",
