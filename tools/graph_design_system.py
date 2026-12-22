@@ -4,10 +4,8 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
-import os
 import re
 import struct
-import sys
 from pathlib import Path
 
 from graph_document import clone_json, decode_json
@@ -46,7 +44,6 @@ def load_graph(path):
 
 
 _FLOAT32_STRUCT = struct.Struct('<f')
-_FLOAT_MAX_INT_BITS = sys.float_info.max_exp
 _CTRL_CHAR_RE = re.compile(r'[\x00-\x1f]')
 _FONT_FAMILY_BAD_RE = re.compile(r'[,;:{}\\\"\'<>/]')
 _INSTANCE_SWAP_RE = re.compile(r'[A-Za-z0-9_.:/-]+')

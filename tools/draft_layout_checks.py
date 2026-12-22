@@ -28,12 +28,9 @@ LAYER_FIELDS={'text':BASE_LAYER+('value','size','leading','ink','font','align','
               'ellipse':BASE_LAYER+('fill','stroke','stroke_width','opacity','role','shadows','effects'),
               'gradient':BASE_LAYER+('direction','stops','opacity','role'),
               'image':BASE_LAYER+('asset','fit','opacity','role')}
-EFFECT_TYPES=native_schema.EFFECT_TYPES
-EFFECT_ALLOWED_KEYS=set(native_schema.EFFECT_ALLOWED_KEYS)
 LAYER_ROLES={'background','surface','illustration','image','divider','ornament','frame'}
 IMAGE_FITS={'FILL','FIT','CROP','TILE'}
 FIGMA_IMAGE_SIDE_LIMIT=4096
-MAX_REFERENCE_BASE64=16_000_000
 
 _finite = color_values.is_finite_number
 
@@ -316,7 +313,6 @@ def layout_errors(authored):
                         if(layer.get('font')or'body')not in fonts:problems.append(f"{key}.{lid}: unknown font role {layer.get('font')or'body'!r}")
                         if layer.get('ink')not in colors:problems.append(f"{key}.{lid}: undeclared ink {layer.get('ink')!r}")
     return problems
-
 
 
 def _native_shadow_findings(node, authored, layer):
@@ -1096,7 +1092,6 @@ def native_screen_findings(candidate, viewport, state_id, frame, keyed, page_id=
     return findings
 
 
-
 def _verify_draft_flow_starts(packet,readback,keyed):
     expected={keyed.get(f"{candidate['id']}.{viewport}.{state}",{}).get('id')
         for candidate in packet['candidates']
@@ -1137,7 +1132,6 @@ def _verify_complete_review(packet, raw, keyed):
                     raise ValueError('Shared component master differs from the declared variant: ' + prefix + variant)
 
 
-
 def _verify_static_product_button(target,specification,owner_hash,readback,nodes):
     if target.get('type')!='INSTANCE' or nodes.get(target.get('mainComponentId'),{}).get('type')!='COMPONENT' or not isinstance(target.get('reactions'),list):
         raise ValueError('Actual annotated product INSTANCE and reaction readback required: '+target.get('semanticKey',''))
@@ -1168,4 +1162,3 @@ def check_note(node,note,specification=None,owner_hash=None,readback=None):
         if note.get(field)and note[field]not in text:raise ValueError('Canonical native annotation field missing: '+field)
     for state in note.get('functional_states',[]):
         if state not in text:raise ValueError('Canonical native functional state missing')
-

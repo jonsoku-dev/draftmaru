@@ -65,10 +65,6 @@ const OPTIONAL_SENIOR_FIELDS = [
 const FALLBACK_FIELDS = SHAPE_AND_VECTOR_FIELDS;
 const EMPTY_ANCESTORS = [];
 
-function nativeFastReadSessionSnapshot() {
-  return null;
-}
-
 function fastClone(value) {
   if (value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
@@ -552,9 +548,6 @@ async function collectLocalDocumentInventory(figma) {
 }
 
 async function readFastPage(figma, page, options = {}) {
-  if (nativeFastReadSessionSnapshot() !== null) {
-    throw new Error("Native fast read must not serve a stored snapshot");
-  }
   if (!page?.id || typeof page.loadAsync !== "function") {
     throw new Error("Native fast read: selected page required");
   }
@@ -632,9 +625,6 @@ function belongsToPage(node, page) {
 }
 
 async function readFastDelta(figma, page, request) {
-  if (nativeFastReadSessionSnapshot() !== null) {
-    throw new Error("Native fast read must not serve a stored snapshot");
-  }
   const fail = message => { throw new Error(`Native fast read: ${message}`); };
   if (!page?.id || typeof page.loadAsync !== "function") fail("selected page required");
   if (!request || typeof request !== "object") fail("delta request required");
@@ -729,13 +719,6 @@ async function readFastDelta(figma, page, request) {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    FAST_READ_SCHEMA,
-    FAST_DELTA_SCHEMA,
-    NODE_TYPE_FIELDS,
-    fastClone,
-    runBatched,
-    fieldsForNodeType,
-    nativeFastReadSessionSnapshot,
     readFastPage,
     readFastDelta,
   };

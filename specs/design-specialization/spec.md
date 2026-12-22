@@ -33,7 +33,7 @@
 
 `python3 -B -m unittest tests.test_design_specialization`은 계약 그래프, 등록된 레시피와 기능 라우트, SDK의 편집기 선택, 생성된 SDK·위젯 manifest를 대조한다. 원격 CI의 기본 테스트 검색에 포함된다. 소스 검사를 통과한 후 해당 기능을 실제 Design 파일에서 재실행해 그래프에 근거를 연결한다.
 
-## 실환경 QA 회고 · CLI 정합성 · Python 모듈 아키텍처 계약
+## 직접 제작·검수 점검과 Python 모듈 계약
 
 - `REQ-DESIGN-QA-HYGIENE` — 직접 제작 승인 사전 점검(`precheck-direct`) 및 구조화 질문 응답 상관 확인, Undo 후 3버킷 복구 대조(`verify-restore`), 회차 마감(`seal-round`/`summarize`) 및 파일별 유출 검사(`publish_guard.py files`), 문서-CLI-스키마 정합 검사를 제공한다.
 - `AC-DESIGN-QA-HYGIENE` — `tests/test_cli_docs_schema_parity.py`, `tests/test_direct_design.py`, `tests/test_figma_refactor.py`, `tests/test_publish_guard.py`가 모두 통과한다.

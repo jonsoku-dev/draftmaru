@@ -5,7 +5,9 @@
 첫 연결에서는 연습용 Design 파일에서 레이어 하나의 위치와 크기를 읽습니다. 같은 컴퓨터에서 Codex와 Figma Desktop을 실행하고 편집할 수 있는 Figma Design 파일을 준비하세요. 아래 등록 작업공간 CLI는 macOS와 Linux의 POSIX 파일 보호를 사용합니다. Windows에서는 [설치 환경 안내](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#environment)에서 지원되는 경로를 확인하세요.
 
 ## Codex에 설치 맡기기
-원본이나 조직·커뮤니티가 운영하는 마켓플레이스 중 아무 곳에서나 설치할 수 있습니다. 배포처마다 버전이 다를 수 있고, 시작 검사는 그 차이를 알리기만 하고 작업을 막지 않습니다. 직접 고친 Figma Flow를 자기 마켓플레이스에 올리는 방법은 [포크와 재배포 안내](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONTRIBUTING.md#forks)에 있습니다. 이 문서의 버전은 `v2.4.0`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/figma-flow/releases) Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
+원본이나 조직·커뮤니티가 운영하는 마켓플레이스 중 아무 곳에서나 설치할 수 있습니다. 배포처마다 버전이 다를 수 있고, 시작 검사는 그 차이를 알리기만 하고 작업을 막지 않습니다. 직접 고친 Figma Flow를 자기 마켓플레이스에 올리는 방법은 [포크와 재배포 안내](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONTRIBUTING.md#forks)에 있습니다. 이 문서의 버전은 `v2.4.0`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/figma-flow/releases)
+
+Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
 
 > 이 호스트에 등록된 Figma Flow 마켓플레이스를 확인하고 그곳의 최신 버전을 설치해 줘. 실제 설치 경로와 기존 작업공간을 확인하고, Figma에서 내가 할 등록·실행 단계를 알려 줘.
 

@@ -4,7 +4,7 @@
 
 公開権限を持つメンテナーが、候補バージョンの Git コミット、アーカイブ、インストール後の実行環境を順に確認します。正式な手順は[開発とリリース](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONTRIBUTING.md)を参照してください。
 
-1. ルートの `plugin.json` にバージョンを設定し、`python3 -B tools/plugin_manifest.py --write` で Codex 用のマニフェストを生成します。README のインストールタグと CHANGELOG の項目を照合します。
+1. ルートの `plugin.json` にバージョンを設定し、`python3 -B tools/plugin_manifest.py --write` で Codex 用のマニフェストを生成します。CHANGELOG にそのバージョンの項目があるか確認します。
 2. 候補ツリーで影響を受けるチェックと新規インストールを検証します。
 3. チェックを通過した `main` のコミットに注釈付きタグを付けます。`tools/release_archive.py` で対応するリリース ZIP と SHA-256 チェックサムをリポジトリの外に生成します。[コントリビューションガイド](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONTRIBUTING.md#버전과-github-release)
 4. 前の安定版タグとの変更ファイル一覧（`.files`）と統合 diff（`.diff`）を作成します。Git の履歴なしで ZIP を受け取った派生版も、変更内容を読んで選んで反映できます。

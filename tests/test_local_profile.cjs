@@ -54,7 +54,7 @@ test('declared plan and seat can restrict or suggest, only the observed Inspect 
       assert.equal(capabilities.devInspect,false);
       assert.equal(capabilities.designEdit,seat==='full'||seat==='unknown');
       assert.equal(capabilities.devHandoff,!['unknown','starter'].includes(plan)&&['dev','full'].includes(seat));
-      for (const operation of ['draft-review','workspace-recipe-run','create','apply','sync','import'])
+      for (const operation of ['draft-review','create','apply','sync','import'])
         assert.equal(profile.allowsOperation(operation),capabilities.designEdit);
     }
   }

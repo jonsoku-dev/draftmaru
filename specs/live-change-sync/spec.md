@@ -48,7 +48,7 @@ Plugin listener는 `nodechange`에서 변경 종류와 속성 이름을 기록�
 
 `--state-dir`의 event receipt, `details`, `readback`, `graph-preview`는 각각 관측 메타데이터, 세부 읽기, 읽은 시점의 현재 상태, 로컬 비교 제안이다. 서로를 Figma 원본의 완전한 diff나 사람의 승인으로 해석하지 않는다. 완료·적용 결과는 Codex가 각 receipt를 확인한 뒤 별도로 보고한다.
 
-## 실환경 QA 회고 반영 계약 (감시 사전 점검 및 상세 객체 경로)
+## 감시 사전 점검 및 상세 객체 경로 계약
 
 - `REQ-LIVE-QA-PREFLIGHT` — `figma_follow.py`는 `preflight`/`doctor` 사전 점검과 상세 읽기 경로(`detail_readback_path`) 및 관측 필드(`observed_fields`)를 출력한다.
 - `AC-LIVE-QA-PREFLIGHT` — `tests/test_follow_details.py`가 상세 객체 경로와 관측 필드 출력을 검증한다(실환경 Desktop에서의 FLOAT 12.1 · GRID · CSS 페어링 인수는 별도 실환경 경계로 유지한다).

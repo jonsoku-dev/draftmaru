@@ -1,5 +1,4 @@
 """Observe the private XDG from real verification children, including unsuccessful runs."""
-import hashlib
 import json
 import os
 from pathlib import Path

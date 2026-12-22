@@ -86,13 +86,7 @@ async function projectNativeSummary(figma, page, request) {
   };
 }
 
-function nativeReadSessionSnapshot() {
-  return null;
-}
-
 async function readNativeSemantics(figma, page) {
-  // native read keeps no session snapshot
-  if (nativeReadSessionSnapshot() !== null) throw new Error("native read must not serve a stored snapshot");
   // Callers that omit the third argument stay on the full snapshot. The declared parameters stay (figma, page).
   const request = arguments[2];
   if (summaryProjectable(request) === true) return projectNativeSummary(figma, page, request);
@@ -252,31 +246,6 @@ async function readNativeSemantics(figma, page) {
   }
   return { pageId: page.id, selectedPageIds: [page.id], collectionIds: [...collections.keys()], collections: [...collections.values()], variables: [...variables.values()], nodes: rows, styles, unavailableFields, rasterImages };
 }
-async function nativeReadGetterLedger(figma, page, request) {
-  const names = [];
-  const seen = new Set();
-  const proxies = new WeakMap();
-  const wrap = node => {
-    if (!node || typeof node !== "object") return node;
-    if (proxies.has(node)) return proxies.get(node);
-    const proxy = new Proxy(node, {
-      get(target, key, receiver) {
-        if (typeof key === "string" && key !== "then") {
-          const token = target.id + "." + key;
-          if (!seen.has(token)) { seen.add(token); names.push(token); }
-        }
-        if (key === "findAll") return predicate => (target.findAll(predicate) || []).map(wrap);
-        if (key === "children") return (target.children || []).map(wrap);
-        if (key === "parent") return wrap(target.parent);
-        const value = Reflect.get(target, key, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-    });
-    proxies.set(node, proxy);
-    return proxy;
-  };
-  return {schema: "figma-flow-native-read-ledger-v1", full: await readNativeSemantics(figma, wrap(page), request), getters: names};
-}
 function requireFullNativeRead(read) {
   if (!read || read.schema === "figma-flow-native-read-summary-v1" || (read.coverage && read.coverage.complete === false)) throw new Error("partial native read cannot be stored as full evidence");
   return read;
@@ -293,24 +262,6 @@ function utf8JsonBytes(value) {
     else bytes += 3;
   }
   return bytes;
-}
-async function compareNativeReadProfiles(figma, page, request) {
-  const full = await readNativeSemantics(figma, page);
-  const summary = await readNativeSemantics(figma, page, request);
-  const fullLedger = await nativeReadGetterLedger(figma, page);
-  const summaryLedger = await nativeReadGetterLedger(figma, page, request);
-  const requestedFieldsEqual = request.nodeIds.every(id => request.fields.every(field => {
-    const left = full.nodes.find(item => item.id === id);
-    const right = summary.nodes.find(item => item.id === id);
-    return JSON.stringify(left?.[field]) === JSON.stringify(right?.[field]);
-  }));
-  return {
-    schema: "figma-flow-native-read-comparison-v1",
-    requestedFieldsEqual,
-    getters: {full: fullLedger.getters, summary: summaryLedger.getters},
-    bytes: {full: utf8JsonBytes(full), summary: utf8JsonBytes(summary)},
-    invalidation: "unmeasured"
-  };
 }
 const EXPERT_OPT_FIELDS = ["layoutGrids", "gridStyleId", "effectStyleId", "gridRowGap", "gridColumnGap", "counterAxisSpacing", "gridColumnCount", "gridRowCount", "gridColumnSizes", "gridRowSizes", "description", "isExposedInstance"];
 const EXPERT_STYLE_ID_FIELDS = new Set(["gridStyleId", "effectStyleId"]);
@@ -386,7 +337,7 @@ async function readNativeExpertReadback(figma, page, request) {
   }
   return base;
 }
-if (typeof module !== "undefined") module.exports = { resolveInstanceSemanticKey, readNativeSemantics, readNativeExpertReadback, mergeNativeRasterImages, nativeReadGetterLedger, requireFullNativeRead, nativeReadSessionSnapshot, compareNativeReadProfiles };
+if (typeof module !== "undefined") module.exports = { resolveInstanceSemanticKey, readNativeSemantics, readNativeExpertReadback, mergeNativeRasterImages, requireFullNativeRead };
 
 function equalNativeValue(a,b){return JSON.stringify(a,(_,value)=>value&&typeof value==="object"&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value)===JSON.stringify(b,(_,value)=>value&&typeof value==="object"&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value);}
 function nativeHumanMarkdownMatches(annotation,spec,url){const label=FLOW_SPEC_LABELS[spec.locale];return Boolean(label&&typeof spec.annotation_text==="string"&&annotation?.labelMarkdown===`${spec.title}\n${spec.annotation_text.trim()}\n\n[${label}](${url})`);}

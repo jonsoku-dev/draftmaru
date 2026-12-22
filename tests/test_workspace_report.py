@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'tests'))
 import figma_workspace as workspace
 import workspace_report as report
-from test_graph_sync import fixture as graph_fixture
 
 
 @unittest.skipUnless(os.name == 'posix', 'Private workspace permissions currently require POSIX')

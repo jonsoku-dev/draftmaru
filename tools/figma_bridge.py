@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Compile a pinned, reviewed design-system payload into a local Figma plugin."""
 import argparse
-import copy
 from decimal import Decimal
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -11,9 +9,7 @@ import re
 import sys
 
 import color_values
-import local_endpoint
 import runtime_limits
-import schema_ids
 import secret_patterns
 
 ROOT = Path(__file__).resolve().parents[1]

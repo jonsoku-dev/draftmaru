@@ -110,12 +110,6 @@ def _remote_repo_with_scheme(url):
     return match['scheme'], host, match['owner'], match['repo']
 
 
-def remote_repo(url):
-    """Return (host, owner, repo) for https, ssh and scp-style URLs; host is an ssh alias for scp-style URLs."""
-    _scheme, host, owner, repo = _remote_repo_with_scheme(url)
-    return host, owner, repo
-
-
 def resolves_to_github(host, *, allow_ssh_config=True):
     clean = host.rstrip('.').lower()
     if clean in ('github.com', 'www.github.com', 'ssh.github.com'):

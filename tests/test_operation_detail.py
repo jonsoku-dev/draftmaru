@@ -419,7 +419,7 @@ class OperationDetailTests(unittest.TestCase):
             'token-sync', 'Sync Tokens', 'sync',
             ['--graph', str(graph_path), '--native-readback', str(baseline_path)],
         )
-        op_sync_1 = self.execute_run(
+        self.execute_run(
             'token-sync', 'apply', 'fixturefile', '12:1', sync_v1['revision'],
             {'schema': 'figma-flow-graph-token-readback-v1', 'status': 'success', 'file_key': 'fixturefile', 'page_id': '12:1', 'tokens': [], 'components': []},
         )
@@ -888,7 +888,7 @@ class OperationDetailTests(unittest.TestCase):
             'paired-import', 'Paired Import', 'import',
             ['--input', str(src_path), '--reviewed-sha256', sha_v1, '--paired-state', str(state_dir)],
         )
-        op_imp_1 = self.execute_run(
+        self.execute_run(
             'paired-import', 'import', 'fixturefile', '12:1', imp_v1['revision'],
             {'schema': 'figma-flow-graph-native-discovery-v1', 'fileKey': 'fixturefile', 'pageId': '12:1', 'nodes': []},
         )

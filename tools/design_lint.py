@@ -21,7 +21,7 @@ import design_craft as dc
 from design_lint_sample import sample_texts
 from design_lint_snapshot import (
     BOXES, FRAMES, GLYPHS, PAINTED, Snapshot, layout_of, line_px, main_size, num, over, paint_colors, paints, plain, radii, rgb,
-    script_of, segments, shadows, solid, solid_paint, text_em, track_em, utf16,
+    script_of, segments, shadows, solid, solid_paint, text_em, track_em,
 )
 
 SEVERITIES = ('error', 'warn', 'advice')

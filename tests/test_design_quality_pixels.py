@@ -1,7 +1,5 @@
 """Pinned source pixels, not screenshots or declared success counters, determine contrast."""
-import copy
 import hashlib
-import json
 from pathlib import Path
 import sys
 import tempfile

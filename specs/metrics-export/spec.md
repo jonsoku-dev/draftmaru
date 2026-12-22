@@ -4,7 +4,7 @@ Figma Flow의 PC 로컬 메트릭, 재작업 진단, 선택형 외부 연계 계
 
 ## 범위와 설계 원칙
 
-- **로컬 저장 기본값.** 작업 실행과 품질 이벤트를 작업공간의 크기 제한 저널에 저장한다. Pull과 외부 전송은 각각 명시적으로 설정한다. 기존 `enabled: false`는 존중하며, 비활성 상태에서는 `NullRecorder`가 동작한다.
+- **로컬 저장 기본값.** 작업 실행과 품질 이벤트를 작업공간의 크기 제한 저널에 저장한다. Pull과 외부 전송은 각각 명시적으로 설정한다. 기존 `enabled: false`는 존중하며, 비활성 상태에서는 기록하지 않는다.
 - **양방향 어댑터(Ports & Adapters):** 수집 소스(`operations`, `live_changes`, `workspace`, `quality`, `benchmark`), Pull 포맷(`prometheus`, `json`), Push 싱크(`http-json`, `otlp-http`, `jsonl-file`, `statsd-udp`)가 각각 독립 포트(`SourceAdapter`, `PullAdapter`, `PushSinkAdapter`)를 구현한다.
 - **Computer Use 없는 Headless 운영:** `figma_control.py metrics` CLI로 설정·테스트·스냅샷·즉시 플러시(`flush`)·진단(`doctor`)·준비 대기(`watch --until-ready`)를 비대화형 JSON/NDJSON으로 수행하고, `figma_flow_plugin_online`·`figma_flow_plugin_last_seen_age_seconds`·`figma_flow_plugin_runtime_current`·`figma_flow_uncertain_operations`·`figma_flow_active_operation_age_seconds`·`figma_flow_profile_needs_setup` 실시간 게이지로 플러그인 상태를 원격·헤드리스 환경에서도 판별한다.
 

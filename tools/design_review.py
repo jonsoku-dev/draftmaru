@@ -79,10 +79,6 @@ def generated_artifact_root():
     return Path.home() / '.codex/generated_images'
 
 
-def resolve_skill(identity):
-    return skill_dependencies.resolve_skill(identity)
-
-
 def evaluate(base, declaration, *, request_text='', expected_paths=(), native_required=False, selection_path=None, inspection=False):
     bindings_base = Path(base).resolve()
     base = bindings_base

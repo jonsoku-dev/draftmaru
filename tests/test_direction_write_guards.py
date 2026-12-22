@@ -1,9 +1,14 @@
+import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / 'tools'
@@ -12,9 +17,10 @@ for directory in (TOOLS, ROOT / 'tests'):
         sys.path.insert(0, str(directory))
 import asset_batch
 import design_bundle
+import design_review
 from workflow import Event, State
 from direction_fixture import selected_direction
-from design_directions import guard_production
+from design_directions import guard_production, verify_asset_pack
 
 
 class WriteGuardTests(unittest.TestCase):
@@ -71,6 +77,49 @@ class WriteGuardTests(unittest.TestCase):
                 (out/batch['references'][0]['path']).write_bytes(b'changed while waiting')
                 with self.assertRaises(ValueError):
                     guard_production(selected.selection_path,event=Event.GENERATE,batch_path=out/'batch.json')
+
+    def test_returned_assets_of_the_frozen_batch_are_verified_against_the_tool_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp).resolve()
+            concept = base/'concept.md'
+            concept.write_text('Use a shared game world and the exact chosen printable composition.')
+            with selected_direction(base) as selected:
+                pack = base/'pack'
+                roles = ['label:logo','key:key_art','cast:character','plate:section_title','frame:button_frame']
+                batch = dict(selection_path=selected.selection_path, batch_id='batch-id', game_id='example', concept_id='game', version='1')
+                with self.assertRaisesRegex(ValueError, 'Icons are editable vectors'):
+                    asset_batch.freeze(concept, [], [*roles, 'icon:icon'], pack, **batch)
+                self.assertFalse(pack.exists())
+                asset_batch.freeze(concept, [], roles, pack, **batch)
+                managed = base/'managed'
+                managed.mkdir()
+                raster = BytesIO()
+                Image.new('RGB', (4, 4), (20, 40, 60)).save(raster, 'PNG')
+                raster = raster.getvalue()
+
+                def pinned(path, raw):
+                    path.write_bytes(raw)
+                    return {'path': path.name, 'sha256': hashlib.sha256(raw).hexdigest()}
+
+                assets = []
+                for request in json.loads((pack/'generation-requests.json').read_text())['requests']:
+                    role = request['role_ids'][0]
+                    call_id = 'call-' + role
+                    (managed/(call_id + '.png')).write_bytes(raster)
+                    source = pinned(pack/(role + '.png'), raster)
+                    event = {'tool': 'image_gen.imagegen', 'tool_call_id': call_id, 'input': request['evidence_input'],
+                             'output': {'image_path': str(managed/(call_id + '.png')), 'sha256': source['sha256']}}
+                    assets.append({'role_id': role, 'batch_id': 'batch-id', 'source': source, 'derivative': source,
+                                   'generation': {'tool': event['tool'], 'tool_call_id': call_id,
+                                                  'evidence': pinned(pack/(role + '.json'), json.dumps(event).encode())}})
+                receipts = pack/'receipts.json'
+                receipts.write_text(json.dumps({'assets': assets}))
+                with patch.object(design_review, 'generated_artifact_root', return_value=managed):
+                    result = verify_asset_pack(selected.selection_path, pack/'batch.json', receipts)
+                    self.assertEqual([item['role_id'] for item in result['sources']], ['label','key','cast','plate','frame'])
+                    (managed/'call-key.png').write_bytes(raster + b'redrawn')
+                    with self.assertRaisesRegex(ValueError, 'original bytes/hash differ'):
+                        verify_asset_pack(selected.selection_path, pack/'batch.json', receipts)
 
     def test_selected_game_does_not_compile_before_asset_results_exist(self):
         with tempfile.TemporaryDirectory() as tmp:

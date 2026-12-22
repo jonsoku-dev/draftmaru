@@ -96,16 +96,10 @@ class RuntimeAuthorityTests(unittest.TestCase):
             detail.write_text(detail.read_text(encoding='utf-8').replace(
                 "ALLOWED_TASK_KINDS = set(_PROFILE_POLICY['taskOperations'])",
                 "ALLOWED_TASK_KINDS = {'discover', 'import'}"), encoding='utf-8')
-            workspace = root / 'tools/figma_workspace.py'
-            workspace.write_text(workspace.read_text(encoding='utf-8').replace(
-                "return tuple(sorted(policy['taskOperations']))",
-                "return ('discover', 'import')"), encoding='utf-8')
-
             codes = {finding['code'] for finding in runtime_authority.check(root)}
             self.assertTrue({
                 'HOST_KIND_POLICY_NOT_USED', 'HOST_KIND_MATRIX_DUPLICATED',
                 'DETAIL_KIND_POLICY_NOT_USED', 'DETAIL_KIND_MATRIX_DUPLICATED',
-                'BUNDLE_KIND_POLICY_NOT_USED', 'BUNDLE_KIND_MATRIX_DUPLICATED',
             }.issubset(codes), sorted(codes))
 
     def test_dispatch_without_policy_denies_registered_task(self):

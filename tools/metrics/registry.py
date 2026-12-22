@@ -168,9 +168,6 @@ class AdapterRegistry:
     def has_source(self, source_id: str) -> bool:
         return source_id in self._sources
 
-    def has_pull(self, format_id: str) -> bool:
-        return format_id in self._pulls
-
     def has_sink(self, sink_type: str) -> bool:
         return sink_type in self._sinks
 

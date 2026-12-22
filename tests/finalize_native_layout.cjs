@@ -1,8 +1,6 @@
 /* Frozen RD02 API-shaped regressions. Actual native resize remains a live acceptance check. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
 const source = combinedBridgeSource(['direction_review.js']);

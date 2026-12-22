@@ -10,7 +10,7 @@ description: Use graph.design_system.tokens as the single source of truth across
 1. **Startup Gate First**: Before graph, Figma, or web-export work (when Figma access and registered workspace are permitted), pass `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"`. Pass package-relative scripts after `--` so they run only after admission ([Startup gate](../../docs/guide.md#automatic-startup)).
 2. **Canonical Ownership**: Tokens live in `graph.design_system.tokens`; component properties hold token references; emitted web modules/stylesheets carry `graphSha256`.
 3. **Preserve Authorities**: Never overwrite user files or foreign-ID plugin data, claim pairing from generated files alone, or report unverified checks as passed.
-4. **External Verification**: See [the command, panel and schema guide](../../examples/graph-ssot/README.md) for CLI contracts; before creating/critiquing UI, run `tools/skill_dependencies.py --check` ([skill dependencies](../figma-flow/references/skill-dependencies.md)) and register origins ([browser access](../figma-flow/references/browser-access.md)).
+4. **External Verification**: See [the command and schema guide](../../examples/graph-ssot/README.md) for CLI contracts; before creating/critiquing UI, run `tools/skill_dependencies.py --check` ([skill dependencies](../figma-flow/references/skill-dependencies.md)) and register origins ([browser access](../figma-flow/references/browser-access.md)).
 
 ## Establish the Source
 
@@ -18,7 +18,7 @@ description: Use graph.design_system.tokens as the single source of truth across
 2. Run `discover` (`figma_workspace.py prepare --kind discover` → control `enable`/`refresh`/`serve` + manual plugin launch → `read`) to pin file, source/instance pages, and current revision.
 3. Run `prepare --kind sync -- --adopt` to migrate target components into graph-owned tokens without touching shared outside variables; keep each normal/disabled variant scoped.
 4. Emit the web module (`graphStylesheet` / `muiComponents`, CSS px for MUI lengths, `data-graph-sha=graphSha256`) and capture real browser proof via `web-probe.js`.
-5. Run `sync` (`read`/`apply`) with exact scope and current revision, confirm in the conversation, and pair native readback + plan + web module + browser proof (**작업 목록**, home history, and **JSON 다시 저장** are operational aids, not acceptance).
+5. Run `sync` (`read`/`apply`) with exact scope and current revision, confirm in the conversation, and pair native readback + plan + web module + browser proof.
 
 ## Change & Reconcile Branch Table
 

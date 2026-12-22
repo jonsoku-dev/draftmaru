@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-from collections import Counter, defaultdict, deque
+from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
 import fnmatch
 import json
@@ -40,13 +40,11 @@ _PORT_NAME_RE = re.compile(r'(?:^|_)port$', re.I)
 _NET_CALLS = frozenset({'HTTPConnection', 'HTTPSConnection', 'urlopen', 'create_connection'})
 if __package__:
     from .ssot_js_lexer import (
-        _JS_IDENT_RE, _JS_MASTER_RE, _JS_NON_SLASH_OPS, _JS_PUNCT_RE,
         _JS_REGEX_PREV_WORDS, _js_number, _js_timer_last_arg,
         _last_js_code_token, js_tokens,
     )
 else:
     from ssot_js_lexer import (
-        _JS_IDENT_RE, _JS_MASTER_RE, _JS_NON_SLASH_OPS, _JS_PUNCT_RE,
         _JS_REGEX_PREV_WORDS, _js_number, _js_timer_last_arg,
         _last_js_code_token, js_tokens,
     )
@@ -210,42 +208,6 @@ def scoped_files(root: Path, config: dict) -> dict[str, list[str]]:
 
 
 # --------------------------------------------------------------------------- python
-
-def _survey(tree: ast.AST) -> tuple[list, set[int], dict[int, set]]:
-    """One pass in ``ast.walk`` order: every node, the docstring constants, and what each function contains."""
-    nodes, docstrings, contents = [], set(), {}
-    todo = deque([(tree, ())])
-    while todo:
-        node, owners = todo.popleft()
-        nodes.append(node)
-        if isinstance(node, ast.Constant):
-            if owners and type(node.value) in (int, float) and node.value == 0o600:
-                for owner in owners:
-                    owner.add('private-mode')
-            continue
-        body = getattr(node, 'body', None)
-        if isinstance(body, list):
-            for statement in body:
-                if (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
-                        and isinstance(statement.value.value, str)):
-                    docstrings.add(id(statement.value))
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                owners += (contents.setdefault(id(node), set()),)
-        elif owners and isinstance(node, ast.Call):
-            found = {'net'} if _is_net_call(node) else set()
-            if (_call_name(node) in ('replace', 'rename') and isinstance(node.func, ast.Attribute)
-                    and isinstance(node.func.value, ast.Name) and node.func.value.id == 'os'):
-                found.add('os-replace')
-            for owner in owners if found else ():
-                owner.update(found)
-        for field in node._fields:
-            value = getattr(node, field, None)
-            if isinstance(value, ast.AST):
-                todo.append((value, owners))
-            elif isinstance(value, list):
-                todo.extend((item, owners) for item in value if isinstance(item, ast.AST))
-    return nodes, docstrings, contents
-
 
 def _number(node) -> int | float | None:
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):

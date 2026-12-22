@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -163,7 +162,7 @@ const figma = {
 (async () => {
   const full = await fastRead.readFastPage(figma, page);
   const delta = await fastRead.readFastDelta(figma, page, { nodeIds: ['1:2'] });
-  const inspect = overlay.collectSelectionInspect(figma, page);
+  const inspect = overlay.collectSelectionInspect(page);
   const modes = await overlay.readVariableModes(figma, page, '1:2');
   console.log(JSON.stringify({
     fullKeys: Object.keys(full).sort(),

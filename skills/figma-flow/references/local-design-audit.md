@@ -1,10 +1,8 @@
 # 로컬 디자인과 소스·기획 감사
 
-일반 사용자는 Figma **Design 모드**의 로컬 플러그인만 사용한다. Figma Dev Mode·Computer Use·후크·원격 MCP는 필수가 아니다. Figma가 요청된 탐색 단계는 실제 네이티브 화면/주석과 Design 캔버스의 읽을 수 있는 대상 링크 주석 보드·팔레트·토큰·프로토타입 왕복 연결을 검증해야 사용자 선택 대기로 진행한다. 로컬 HTML만 읽고 네이티브 검증 완료라고 하지 않는다. 승인 전 본제작과 승인 전 명시적 탐색용 Figma 리뷰를 구분한다. 개발 검수의 CU는 별도 사용자 허용 시에만 가능하며 일반 실행 경로에는 의존하지 않는다.
+실행 환경과 탐색 단계의 검증 범위는 [디자인 검토](design-review.md)의 첫 문단을 따른다. 새 방향이 필요한 제작은 [방향 선택 계약](direction-selection.md)의 실제 시안과 사용자 선택이 먼저다. 선택 전에는 탐색 시안과 읽기·감사만 수행하며, 과거의 네이티브 검사 통과를 새 제작 승인으로 사용하지 않는다.
 
-0.15에서는 [정상 방향 선택 계약](direction-selection.md)의 실제 시안·사용자 선택이 모든 새 제작보다 먼저다. 후크·Computer Use·Stagehand·브라우저 드라이버·GUI 자동화 없이 동작한다. 선택 전에는 탐색 시안과 읽기/감사만 수행하며, 과거의 네이티브 검사 통과를 새 제작 승인으로 사용하지 않는다.
-
-0.5의 기획·그래프·앱·선택 테스트 흐름에 로컬 디자인 원본과 감사 결과를 더한다. Figma가 요청되어도 기본은 이 문서의 로컬 출력과 개발 플러그인 경로다. 기능별 경로는 `python3 tools/figma_feature.py route FEATURE`와 [기능별 실행 경로](figma-feature-routes.md)에서 찾는다. 기존 등록 Flow의 지원 작업을 우선 사용하고, 추가 기능은 별도 로컬 개발 플러그인 SDK로 작성·검토한다. [네이티브 작업·증거 절차](figma-workflow.md)를 적용하며 Figma MCP를 초기 확인이나 대체 경로로 호출하지 않는다.
+기획·그래프·앱·선택 테스트 흐름에 로컬 디자인 원본과 감사 결과를 더한다. Figma가 요청되어도 기본은 이 문서의 로컬 출력과 개발 플러그인 경로다. 기능별 경로는 `python3 tools/figma_feature.py route FEATURE`와 [기능별 실행 경로](figma-feature-routes.md)에서 찾는다. 기존 등록 Flow의 지원 작업을 우선 사용하고, 추가 기능은 별도 로컬 개발 플러그인 SDK로 작성·검토한다. [네이티브 작업·증거 절차](figma-workflow.md)를 적용하며 Figma MCP를 초기 확인이나 대체 경로로 호출하지 않는다.
 
 ## 기준 원본과 증거
 
@@ -52,7 +50,7 @@ python3 tools/figma_bridge.py --inspect-readback /프로젝트/evidence/figma-re
 
 이 검사는 현재 네이티브 주석·실제 인스턴스 연결·변수 바인딩과 원본의 지원 필드를 대조하고, 검토된 원본에서 생성한 계약으로 공통 네이티브 전달 검사도 자동 실행한다. 생성된 `figma-plugin/expected-native-handoff.json`은 같은 검증기와 호환되며 직접 작성한 계약/네이티브 ID가 필요하지 않다. 보고서의 `generated_expected_contract`와 페이지별 `native_handoff`에는 관측한 화면 명세가 담긴다. 아래 선언을 프로젝트 bindings에 추가하고 `check_project.py`까지 통과시킨다. 파일이 Figma에서 왔다는 진위를 인증하거나 모든 시각·동작 속성을 대조하지 않는다. 재읽기 내보내기와 실제 파일 관찰을 함께 기록한다. 로컬 키트 생성과 시뮬레이션 Plugin API 테스트는 실제 가져오기·재읽기 성공으로 보고하지 않는다. 앱이 열리지 않거나 권한이 없으면 해당 단계를 미검증으로 남기고 로컬 산출물을 전달한다.
 
-## 필수 네이티브 전달 검사 (0.13.0)
+## 필수 네이티브 전달 검사
 
 Figma 포함 여부는 그래프의 Figma 노드·URL, 시각 원본 또는 `native_handoff` 선언으로 판정한다. 등록 Flow·맞춤 로컬 SDK 모두 같은 조건을 적용한다. 화면이나 컴포넌트를 전달할 때의 검사다. 이미 있는 레이어 몇 개의 값만 바꾼 [작은 수정](design-ops.md#완료-기준)에는 실행하지 않는다. `strict-local`과 `ssot.py --scope local-only` 통과는 이 검사를 면제하지 않는다. 순수 로컬 출력은 Figma 원본을 선언하지 않고 기존 흐름을 유지한다.
 
@@ -154,4 +152,4 @@ Figma Desktop에서 이 용도로 새 개발 플러그인을 만든 경우 번�
 
 ## 실제 Figma Desktop 재검증
 
-`--check-readback EXPORT.json --input RESOLVED.json --require-match`는 검사 가능한 필드가 원본과 다르면 종료 1을 반환한다. 0.6.1은 기본 SVG 글꼴로 Inter를 사용하고, 네이티브 화면 크기·UI 메시지 전달과 Figma가 개별 모서리로 내보낸 변수 연결을 처리한다. CSS 감사의 무조건부 로컬 `@import`는 증거로, 조건부·해석 불가능한 가져오기는 미확정으로 다룬다.
+`--check-readback EXPORT.json --input RESOLVED.json --require-match`는 검사 가능한 필드가 원본과 다르면 종료 1을 반환한다. 기본 SVG 글꼴은 Inter다. Figma가 개별 모서리로 내보낸 변수 연결도 대조한다. CSS 감사의 무조건부 로컬 `@import`는 증거로, 조건부·해석 불가능한 가져오기는 미확정으로 다룬다.

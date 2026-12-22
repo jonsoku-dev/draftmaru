@@ -1,12 +1,9 @@
 #!/usr/bin/env node
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
 const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');
-const root = path.join(__dirname, '..');
 const refactorSrc = combinedBridgeSource(['native_refactor.js']);
 
 function buildHarness({ failOnAutoLayout = false } = {}) {
@@ -154,7 +151,7 @@ function buildHarness({ failOnAutoLayout = false } = {}) {
     Map, Set, Array, Object, Math, JSON, Error,
     NATIVE_EDIT_SHA256: 'b'.repeat(64),
     nativeEditScope() {},
-    nativeEditDiscovery: async () => ({ schema: 'figma-flow-graph-native-discovery-v1', fileKey: 'file123', page_id: '0:1', nodes: [], variables: [] }),
+    readNativeExpertReadback: async () => ({}), nativeEditDiscovery: async () => ({ schema: 'figma-flow-graph-native-discovery-v1', fileKey: 'file123', page_id: '0:1', nodes: [], variables: [] }),
   };
   vm.runInNewContext(refactorSrc, ctx);
   return { figma, ctx, page, toolbar, card1, card2, collections, variables, makeNode };
@@ -326,7 +323,7 @@ test('native_refactor copies frame properties to mainComp, loads multi-font getR
   planOk.refactor.auto_layout_conversions[0].min_width = 200;
   planOk.refactor.auto_layout_conversions[0].sizing_horizontal = 'FIXED';
 
-  const ctx = { Map, Set, Array, Object, Math, JSON, Error, NATIVE_EDIT_SHA256: 'e'.repeat(64), nativeEditScope() {}, nativeEditDiscovery: async () => ({ nodes: [], variables: [] }) };
+  const ctx = { Map, Set, Array, Object, Math, JSON, Error, NATIVE_EDIT_SHA256: 'e'.repeat(64), nativeEditScope() {}, readNativeExpertReadback: async () => ({}), nativeEditDiscovery: async () => ({ nodes: [], variables: [] }) };
   vm.runInNewContext(refactorSrc, ctx);
   const res = await ctx.nativeRefactorRun(h.figma, planOk, 'apply');
   assert.equal(res.native_edit.applied, true);
@@ -359,7 +356,7 @@ test('native_refactor copies frame properties to mainComp, loads multi-font getR
     value: 12,
     bindings: [{ node_id: '1:0', field: 'cornerRadius', before: 12 }],
   });
-  const ctxFail = { Map, Set, Array, Object, Math, JSON, Error, NATIVE_EDIT_SHA256: 'f'.repeat(64), nativeEditScope() {}, nativeEditDiscovery: async () => ({ nodes: [], variables: [] }) };
+  const ctxFail = { Map, Set, Array, Object, Math, JSON, Error, NATIVE_EDIT_SHA256: 'f'.repeat(64), nativeEditScope() {}, readNativeExpertReadback: async () => ({}), nativeEditDiscovery: async () => ({ nodes: [], variables: [] }) };
   vm.runInNewContext(refactorSrc, ctxFail);
   await assert.rejects(() => ctxFail.nativeRefactorRun(hFail.figma, failPlan, 'apply'), /Simulated Auto Layout failure/);
   assert.equal(hFail.toolbar.fills[0].boundVariables.color.id, 'v:prev');

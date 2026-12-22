@@ -5,7 +5,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { rmSync } = require('node:fs');
 const { spawnSync } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
 const fromRoot = (...parts) => path.join(root, ...parts);

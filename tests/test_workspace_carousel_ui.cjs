@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const vm = require('node:vm');
 const { createRequire } = require('node:module');
 const { spawnSync } = require('node:child_process');
 
@@ -17,7 +16,6 @@ const profilePolicy = JSON.parse(fs.readFileSync(path.join(__dirname, '../librar
 const panelContracts = JSON.parse(fs.readFileSync(path.join(__dirname, '../library/panel-design/contracts.json'), 'utf8'));
 const activityContract = JSON.parse(fs.readFileSync(path.join(__dirname, '../specs/workspace-activity/graph.json'), 'utf8'))
   .nodes.find(node => node.id === 'CONTRACT-ACTIVITY-01');
-const hostSource = fs.readFileSync(path.join(__dirname, '../figma-bridge/workspace_host.js'), 'utf8');
 const activitySource = fs.readFileSync(path.join(panelRoot, 'src/WorkspaceActivity.jsx'), 'utf8');
 
 function runPanelTest(entryCode) {

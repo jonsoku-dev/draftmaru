@@ -1,8 +1,5 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const vm=require('node:vm');
-const fs=require('node:fs');
-const {join}=require('node:path');
 
 const {loadBridgeContext}=require('./helpers/load_bridge.cjs');
 
