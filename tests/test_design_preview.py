@@ -51,34 +51,39 @@ class PreviewTest(unittest.TestCase):
         self.assertIn('CHROME_BIN', result['notes'][0])
         self.assertIn('approximate preview', Path(result['html']).read_text(encoding='utf-8').lower())
 
-    def fake_chrome(self, *starts):
-        """An executable that plays one shell line per start and keeps its arguments."""
+    def fake_chrome(self, *lines, play=subprocess.Popen):
+        """Play one shell line per start. The starts are counted here, so a slow computer cannot change their order."""
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        binary = folder / 'chrome'
-        lines = '\n'.join(f'{at}) {line};;' for at, line in enumerate(starts, 1))
-        binary.write_text(f'#!/bin/sh\necho "$@" >> "{folder}/starts"\ncase $(wc -l < "{folder}/starts" | tr -d " ") in\n{lines}\nesac\n')
-        binary.chmod(0o755)
-        return str(binary), folder
+        starts = []
+
+        def start(command, **options):
+            starts.append(command)
+            return play(['/bin/sh', '-c', lines[len(starts) - 1], str(folder / 'chrome')], **options)
+
+        self.enterContext(mock.patch.object(preview.subprocess, 'Popen', start))
+        return starts, folder
 
     def test_a_browser_that_hangs_is_started_again_with_a_new_profile(self):
-        binary, folder = self.fake_chrome('exec sleep 60', 'echo watchdog >&2; exit 5', 'echo "<html>half"', 'echo "<html></html>"')
-        # Long enough for a busy computer: a start that is ended before it writes its line is not counted.
+        starts, _ = self.fake_chrome('exec sleep 60', 'echo watchdog >&2; exit 5', 'echo "<html>half"', 'echo "<html></html>"')
         with mock.patch.object(preview, 'CHROME_SECONDS', 4):
-            self.assertEqual(preview._chrome(binary, 'about:blank', '--dump-dom'), '<html></html>\n')
-        starts = (folder / 'starts').read_text().splitlines()
-        self.assertEqual(len({part for line in starts for part in line.split() if part.startswith('--user-data-dir=')}), 4)
-        for line, reason in (('exec sleep 60', 'gave no answer in 0.1 seconds'), ('echo watchdog >&2; exit 5', 'stopped with code 5: watchdog')):
-            with self.subTest(reason), mock.patch.object(preview, 'CHROME_SECONDS', .1 if 'sleep' in line else 9), self.assertRaisesRegex(OSError, reason):
-                preview._chrome(self.fake_chrome(*[line] * 4)[0], 'about:blank', '--dump-dom')
+            self.assertEqual(preview._chrome('chrome', 'about:blank', '--dump-dom'), '<html></html>\n')
+        self.assertEqual(len({part for command in starts for part in command if part.startswith('--user-data-dir=')}), 4)
+
+    def test_a_browser_that_never_delivers_is_an_error_with_its_reason(self):
+        for line, seconds, reason in (('exec sleep 60', .1, 'gave no answer in 0.1 seconds'), ('echo watchdog >&2; exit 5', 60, 'stopped with code 5: watchdog')):
+            with self.subTest(reason), mock.patch.object(preview, 'CHROME_SECONDS', seconds):
+                self.fake_chrome(*[line] * 4)
+                with self.assertRaisesRegex(OSError, reason):
+                    preview._chrome('chrome', 'about:blank', '--dump-dom')
 
     def test_a_browser_that_delivers_and_then_hangs_is_not_waited_for(self):
         started = time.monotonic()
-        binary, _ = self.fake_chrome('echo "<html></html>"; exec sleep 60')
-        self.assertEqual(preview._chrome(binary, 'about:blank', '--dump-dom'), '<html></html>\n')
-        binary, folder = self.fake_chrome('printf "IEND\\256B\\140\\202" > "$(dirname "$0")/shot.png"; exec sleep 60')
+        self.fake_chrome('echo "<html></html>"; exec sleep 60')
+        self.assertEqual(preview._chrome('chrome', 'about:blank', '--dump-dom'), '<html></html>\n')
+        _, folder = self.fake_chrome('printf "IEND\\256B\\140\\202" > "$(dirname "$0")/shot.png"; exec sleep 60')
         shot = folder / 'shot.png'
         shot.write_bytes(b'old picture IEND\xaeB`\x82')
-        preview._chrome(binary, 'about:blank', image=shot)
+        preview._chrome('chrome', 'about:blank', image=shot)
         self.assertEqual(shot.read_bytes(), b'IEND\xaeB`\x82')
         self.assertLess(time.monotonic() - started, 20)
 
