@@ -4,8 +4,8 @@
  "counts": {
   "op": 168,
   "prop": 158,
-  "read": 64,
-  "not-exposed": 27,
+  "read": 66,
+  "not-exposed": 25,
   "excluded": 82,
   "missing": 0
  },
@@ -674,8 +674,7 @@
    "why": "the bridge finds layers by id, key and name path"
   },
   "ChildrenMixin.findAll": {
-   "class": "not-exposed",
-   "why": "the bridge finds layers by id, key and name path"
+   "class": "read"
   },
   "ChildrenMixin.findOne": {
    "class": "not-exposed",
@@ -1479,8 +1478,7 @@
    "why": "the bridge finds layers by id, key and name path"
   },
   "DocumentNode.findAll": {
-   "class": "not-exposed",
-   "why": "the bridge finds layers by id, key and name path"
+   "class": "read"
   },
   "DocumentNode.findOne": {
    "class": "not-exposed",
