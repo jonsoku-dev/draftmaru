@@ -122,6 +122,142 @@ class SelectedProductionTests(unittest.TestCase):
         self.request['changes']=[];write(self.request_path,self.request)
         with self.assertRaisesRegex(ValueError,'deltas differ'):self.check()
 
+    def refused(self, *cases):
+        """Each case starts from the valid fixture: change the sources, save them, then change the request."""
+        for message, change, request in cases:
+            case = type(self)('check')
+            case.setUp()
+            try:
+                if change:
+                    change(case)
+                    case.save()
+                if request:
+                    request(case)
+                    write(case.request_path, case.request)
+                with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                    case.check()
+            finally:
+                case.doCleanups()
+
+    @property
+    def screen(self):
+        return self.candidate['state_layouts']['desktop']['idle']
+
+    def test_a_request_must_name_its_exact_sources_author_and_every_change(self):
+        def user(**fields):
+            return lambda case: case.request.update(user={**case.user, **fields})
+
+        def first(**fields):
+            return lambda case: case.request['changes'][0].update(fields)
+        self.refused(
+            ('Exact selected-production change-request source pins', None, lambda case: case.request.update(candidate_id='other')), ('explicitly authorized contrast/sync categories', None, lambda case: case.request.update(categories=['art'])),
+            ('Actual managed user turn required', None, user(path='missing.jsonl')), ('selected user conversation', None, lambda case: case.selected['human'].update(prefix_length=10 ** 6)),
+            ('must explicitly authorize each production change category', None, user(directive='Preserve the chosen design, synchronize it')), ('Unique complete production delta', None, lambda case: case.request.update(changes=case.request['changes'] * 2)),
+            ('Exact authorized before/after/category', None, first(category='art')), ('Exact authorized before/after/category', None, first(after=None)), ('Sync authority does not permit visual', None, first(category='sync')), ('must name existing text targets', None, first(text_ids=[])),
+            ('Distinct single-candidate', lambda case: case.authored.update(scope='exploratory-only'), None), ('must pin its actual production graph', None, lambda case: case.candidate.update(graph={})),
+            ('Only explicitly authorized addition of selected-component design_system', lambda case: case.graph.update(design_system={}), lambda case: case.request.update(categories=['contrast'])),
+            ('Reference authority cannot replace campaign art', None, lambda case: case.request.update(reference_assets={'art': {}})))
+
+    def test_a_contrast_surface_stays_behind_its_text_inside_the_screen(self):
+        def move_behind(case):
+            case.screen['layers'].reverse()
+
+        def old_surface(role):
+            def change(case):
+                case.old['state_layouts']['desktop']['idle']['layers'].insert(0, {**case.rect, 'id': 'first', 'role': role})
+                case.old['layouts']['desktop'] = copy.deepcopy(case.old['state_layouts']['desktop']['idle'])
+                write(case.old_layout, {'candidates': [case.old], 'assets': case.assets})
+                case.reviewed['native_layout'] = directions.pin(case.old_layout)
+                case.provenance['review_layout_sha256'] = draft.sha(case.old_layout.read_bytes())
+            return change
+        self.refused(
+            ('Only a declared contrast surface may be added', lambda case: case.rect.update(role='art'), None), ('exceeds its selected screen', lambda case: case.rect.update(w=200), None), ('must render behind its text', move_behind, None),
+            ('Only obsolete contrast surface rectangles', old_surface('art'), None), ('Gradient needs at least two stops', lambda case: (case.rect.clear(), case.rect.update(id='backing', kind='gradient', role='background', stops=[], x=9, y=9, w=42, h=22)), None))
+        with self.assertRaisesRegex(ValueError, 'Unique selected-production layer IDs'):
+            draft._production_layer_map({'state_layouts': {'desktop': {'idle': {'layers': [self.rect, self.rect]}}}})
+        old_surface('surface')(self)
+        self.save()
+        self.assertEqual(self.check()[0]['review_layout_sha256'], draft.sha(self.old_layout.read_bytes()))
+        self.assertEqual({(row['path'][-1], row['after'] is None) for row in self.request['changes']}, {('first', True), ('backing', False)})
+
+    def test_a_subpixel_correction_needs_its_own_measurement(self):
+        boxes = {'open': [10, 60, 40, 20]}
+        for layout in (self.old['state_layouts']['desktop']['idle'], self.screen):
+            layout['control_boxes'] = copy.deepcopy(boxes)
+        self.old['layouts'] = {'desktop': copy.deepcopy(self.old['state_layouts']['desktop']['idle'])}
+        write(self.old_layout, {'candidates': [self.old], 'assets': self.assets})
+        self.reviewed['native_layout'] = directions.pin(self.old_layout)
+        self.provenance['review_layout_sha256'] = draft.sha(self.old_layout.read_bytes())
+        self.screen.update(height=100.5, control_boxes={'open': [10.4, 60, 40, 20]})
+        self.screen['layers'][1].update(x=10.25, w=30)
+        self.rect.update(x=9, w=43)
+        self.save()
+        observed = {'viewport': 'desktop', 'state': 'idle', 'height': 100.5, 'control_boxes': {'open': [10.4, 60, 40, 20]}, 'layers': [{'id': 'dom-label', 'x': 10.25}]}
+        for message, change in (('contrast fields', {'layers': []}), ('cannot change art, text, fonts, geometry', {'viewport': 'mobile'}), ('cannot change art, text, fonts, geometry', {'height': 101}), ('cannot change art, text, fonts, geometry', {'control_boxes': {'open': [0, 0, 1, 1]}}), (None, {})):
+            pin = write(self.root / 'measured.json', {**observed, **change})
+            self.request['measurements'] = {'desktop|idle': {'source': pin, 'layer_ids': {'label': 'dom-label'}}}
+            write(self.request_path, self.request)
+            with self.subTest(message):
+                if message:
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.check()
+                else:
+                    self.assertEqual(self.check()[2], directions.pin(self.request_path))
+        self.screen['control_boxes']['second'] = [1, 1, 5, 5]
+        self.save()
+        self.request['measurements'] = {'desktop|idle': {'source': pin, 'layer_ids': {'label': 'dom-label'}}}
+        write(self.request_path, self.request)
+        with self.assertRaisesRegex(ValueError, 'cannot change art, text, fonts, geometry or behavior'):
+            self.check()
+
+    def test_foundations_grow_only_by_the_new_surface(self):
+        def bind(field):
+            return lambda case: case.graph['design_foundations']['roles'][0]['native']['bindings'].append({'key': 'chosen.desktop.idle.backing', 'field': field})
+        self.refused(('Only new actual color consumers', lambda case: case.graph['design_foundations'].update(palette={}), None), ('must be authorized backing RECT fills', bind('strokes'), None),
+                     ('cannot change art, text, fonts, geometry', lambda case: case.candidate['control_styles']['desktop']['Primary'].update(font='body'), None))
+        bind('fills')(self)
+        self.save()
+        self.assertEqual(self.check()[1], directions.pin(self.graph_path))
+
+    def test_a_new_screenshot_replaces_only_its_own_reference(self):
+        def reference(case):
+            case.assets['shot'] = {'path': 'shot.png', 'sha256': draft.sha(b'before'), 'reference': True}
+            (case.root / 'shot.png').write_bytes(b'before')
+            (case.root / 'production/shot.png').write_bytes(b'after')
+            write(case.old_layout, {'candidates': [case.old], 'assets': case.assets})
+            case.reviewed['native_layout'] = directions.pin(case.old_layout)
+            case.provenance['review_layout_sha256'] = draft.sha(case.old_layout.read_bytes())
+            case.authored['assets']['shot'] = {**case.assets['shot'], 'sha256': draft.sha(b'after')}
+
+        def unpinned(**fields):
+            def change(case):
+                reference(case)
+                case.authored['assets']['shot'].update(fields)
+            return change
+        self.refused(('Exact original/new screenshot reference pins', reference, None), ('may only change screenshot file/hash', unpinned(label='Other'), None), ('reuse the exact previously reviewed art', unpinned(reference=False), None),
+                     ('reuse the exact previously reviewed art', lambda case: case.authored['assets'].update(extra={'path': 'art.bin', 'sha256': 'x'}), None), ('Only pinned viewport reference', lambda case: case.candidate['references'].update(desktop='art'), None))
+        reference(self)
+        self.candidate['references'] = {'desktop': 'shot'}
+        self.save()
+        self.request['reference_assets'] = {'shot': {'before': directions.pin(self.root / 'shot.png'), 'after': directions.pin(self.root / 'production/shot.png')}}
+        write(self.request_path, self.request)
+        self.assertEqual(self.check()[0], self.provenance)
+
+    def test_a_synchronized_component_must_belong_to_the_chosen_candidate(self):
+        self.graph['draft_prototype']['bindings'] = [{'viewport': 'desktop', 'source_state': 'idle', 'control_id': 'open', 'action': 'open'}]
+        before = json.loads(self.old_graph.read_text())
+        before['draft_prototype'] = self.graph['draft_prototype']
+        self.selected['product_graph'] = write(self.old_graph, before)
+        token = {'type': 'COLOR', 'value': {'r': 1, 'g': 1, 'b': 1}}
+        for main, message in (('other.desktop.component.Primary', 'only selected candidate native component/instance keys'), ('chosen.desktop.component.Primary', None)):
+            self.graph['design_system'] = {'version': 1, 'tokens': {'color.paper': token}, 'components': {'button': {'properties': {'backgroundColor': 'color.paper'}, 'native': {'mainKeys': [main], 'instanceKeys': ['chosen.desktop.idle.open']}}}}
+            self.save()
+            if message:
+                with self.assertRaisesRegex(ValueError, message):
+                    self.check()
+            else:
+                self.assertEqual(self.check()[1], directions.pin(self.graph_path))
+
     def test_review_flags_cannot_be_flipped_into_production(self):
         packet=self.root/'packet.json';write(packet,{'schema':'figma-flow-native-direction-review-v1','scope':'selected-production','production_admitted':True})
         report=draft.verify_native_production(packet,self.root/'unused-readback.json')

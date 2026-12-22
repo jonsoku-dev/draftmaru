@@ -197,7 +197,7 @@ def public_summary(report):
     return {'schema': PUBLIC_SCHEMA, 'verdict': report['verdict'], 'reasons': report['reasons'],
             'native_proof': report['native_proof'], 'executions': report['executions'],
             'pins': {key: value for key, value in (report['pins'] or {}).items() if key not in ('workspace', 'tasks')},
-            'task_artifacts': {name: row.get('code_sha256') for name, row in ((report['pins'] or {}).get('tasks') or {}).items()},
+            'task_artifacts': {name: (row or {}).get('code_sha256') for name, row in ((report['pins'] or {}).get('tasks') or {}).items()},
             'scope': {'file': secret(scope.get('file_key')), 'page': secret(scope.get('page_id')),
                       'pages': len(scope.get('allowed_page_ids') or []), 'nodes': scope.get('nodes'), 'profile': scope.get('profile')},
             'coverage': report['coverage'], 'content_hashes': len(report['content_sha256']),

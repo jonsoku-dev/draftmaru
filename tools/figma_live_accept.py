@@ -440,33 +440,7 @@ def run(root=None, *, file_key=None, page_id=None, timeout=30, out=None, with_fa
                     'status': str(dp_res.get('state') if isinstance(dp_res, dict) else 'unavailable'),
                     'error': dp_res.get('error') if isinstance(dp_res, dict) else 'Missing nodes in fast-read result',
                 }
-            if isinstance(dp_res, dict) and dp_res.get('state') == 'ok' and isinstance(dp_res.get('operation_id'), str) and isinstance(dp_res.get('readback'), str):
-                sc2_row, sc2_has_rb, _ = _evaluate_operation_row(
-                    ws,
-                    SCENARIOS[2],
-                    session_id=dp_res.get('session_id') or first.get('session_id'),
-                    operation_id=dp_res['operation_id'],
-                    file_key=live_file_key,
-                    page_id=live_page_id,
-                    readback_raw=dp_res.get('readback'),
-                    note_on_ok=f"Observed fast-read operation {dp_res['operation_id']}.",
-                    missing_rb_note='Fast-read succeeded without a readable readback file on disk.',
-                )
-                if senior_readback is not None:
-                    sc2_row['senior_readback'] = senior_readback
-                if sc2_has_rb and sc2_row['status'] == 'observed' and sc2_row.get('readback_path'):
-                    try:
-                        sc2_rb_doc = graph_document.read_json(Path(sc2_row['readback_path']))
-                    except (OSError, ValueError):
-                        sc2_rb_doc = None
-                    rb_vars = sc2_rb_doc.get('variables') if isinstance(sc2_rb_doc, dict) and isinstance(sc2_rb_doc.get('variables'), list) else None
-                    rb_styles = sc2_rb_doc.get('styles') if isinstance(sc2_rb_doc, dict) and isinstance(sc2_rb_doc.get('styles'), list) else None
-                    rb_nodes = sc2_rb_doc.get('nodes') if isinstance(sc2_rb_doc, dict) and isinstance(sc2_rb_doc.get('nodes'), list) else None
-                    if not rb_nodes or rb_vars is None or rb_styles is None or (len(rb_vars) == 0 and len(rb_styles) == 0):
-                        sc2_row['status'] = 'failed'
-                        sc2_row['notes'] = 'Fast-read readback missing observed Variables or Styles on disk for multi-mode-and-styles scenario.'
-                rows_by_id[SCENARIOS[2]['id']] = sc2_row
-            elif (
+            if (
                 isinstance(dp_res, dict)
                 and dp_res.get('state') == 'ok'
                 and isinstance(dp_res.get('plan_id'), str)
@@ -815,7 +789,7 @@ def seal_round(*, workspace_path, round_id, report_path, out, request_file=None,
             st = figma_control.status(Path(setup['workspace']))
             active_ops = st.get('active_operations') or []
         except (OSError, ValueError):
-            active_ops = []
+            active_ops = None
     installed_version = None
     try:
         installed_version = json.loads((TOOLS.parent / 'plugin.json').read_text(encoding='utf-8')).get('version')
@@ -854,7 +828,7 @@ def seal_round(*, workspace_path, round_id, report_path, out, request_file=None,
         },
         'completion_gates': {
             'report_verified': bool(ver.get('passed')),
-            'active_operations_drained': len(active_ops) == 0,
+            'active_operations_drained': active_ops == [],
             'ui_control_released': ui_control_released,
             'schedule_state': schedule_state,
         },

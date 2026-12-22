@@ -98,6 +98,49 @@ class TokenPlanTests(unittest.TestCase):
         role = self.role('radius/control','cornerRadius',0,key)
         self.assertEqual(self.plan(role)[0]['value'],0)
 
+    def test_each_mode_value_is_normalised_or_refused(self):
+        key = f"{self.candidate['id']}.desktop.component.Primary"
+        size = self.role('space/control', 'paddingLeft', 24, key)
+        family = self.role('type/body', 'fontFamily', 'Inter', f"{self.candidate['id']}.desktop.{self.graph['draft_prototype']['entry_state']}.summary")
+        size['native']['valuesByMode'] = {'Compact': 16, 'Shared': {'alias': 'space/base'}}
+        family['valuesByMode'] = {'Compact': 'Inter'}
+        self.assertEqual([row['valuesByMode'] for row in self.plan(size, family)], [{'Compact': 16, 'Shared': {'alias': 'space/base'}}, {'Compact': 'Inter'}])
+        for role, message, values in (
+                (size, 'non-empty object', {}), (size, 'invalid mode name', {' Dark': 1}), (size, 'invalid mode alias target', {'Dark': {'alias': ''}}), (size, 'valid Figma variable name', {'Dark': {'alias': 'a//b'}}),
+                (size, 'invalid FLOAT mode value', {'Dark': -1}), (family, 'invalid STRING mode value', {'Dark': ' '})):
+            changed = copy.deepcopy(role)
+            changed['native']['valuesByMode'] = values
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                self.plan(changed)
+
+    def test_a_native_declaration_that_cannot_reach_figma_is_refused(self):
+        key = f"{self.candidate['id']}.desktop.component.Primary"
+        good = self.role('space/control', 'paddingLeft', 24, key)
+        for message, native in (('invalid native role declaration', 'x'), ('unsupported native type BOOLEAN for spacing', {'type': 'BOOLEAN'}), ('invalid native value -1', {**good['native'], 'value': -1}),
+                                ('no declared consumer', {**good['native'], 'bindings': []}), ('invalid binding', {**good['native'], 'bindings': ['x']})):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                self.plan({**good, 'native': native})
+        with self.assertRaisesRegex(ValueError, 'Define the semantic roles'):
+            self.plan()
+
+    def test_an_auto_layout_container_offers_its_spacing_and_size_limits(self):
+        from draft_token_plan import authored_fields
+        state = self.graph['draft_prototype']['entry_state']
+        layout = self.candidate['state_layouts']['desktop'][state]
+        padding = [1, 2, 3, 4]
+        layout['containers'] = [
+            {'key': 'row', 'kind': 'auto-layout', 'layout': {'direction': 'HORIZONTAL', 'padding': padding, 'gap': 8, 'wrap': True, 'counter_gap': 6, 'min_width': 120, 'max_width': -1}},
+            {'key': 'grid', 'kind': 'auto-layout', 'layout': {'direction': 'GRID', 'padding': padding, 'gap': 8, 'row_gap': 12}}, {'key': 'bare', 'kind': 'auto-layout'}, {'key': 'group', 'kind': 'group'}]
+        fields = authored_fields(self.candidate, self.graph)
+        prefix = f"{self.candidate['id']}.desktop.{state}."
+        sides = {'paddingTop': 1, 'paddingRight': 2, 'paddingBottom': 3, 'paddingLeft': 4}
+        self.assertEqual(fields[prefix + 'row'], {**sides, 'itemSpacing': 8, 'counterAxisSpacing': 6, 'minWidth': 120})
+        self.assertEqual(fields[prefix + 'grid'], {**sides, 'gridColumnGap': 8, 'gridRowGap': 12})
+        self.assertFalse({prefix + 'bare', prefix + 'group'} & set(fields))
+        layout['containers'].append(layout['containers'][0])
+        with self.assertRaisesRegex(ValueError, 'Ambiguous native target'):
+            authored_fields(self.candidate, self.graph)
+
 
 class ProductButtonTokenTests(unittest.TestCase):
     setUp = TokenPlanTests.setUp

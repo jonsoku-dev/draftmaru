@@ -91,6 +91,37 @@ class NativeFlowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.create()
 
+    def test_each_gap_between_graph_and_layout_is_named(self):
+        source = json.loads((self.root / 'native-layout.json').read_text())['candidates'][0]
+        figma_draft.require_complete_flow(self.graph, source)
+        with self.assertRaisesRegex(ValueError, 'requires a pinned, authored native layout'):
+            figma_draft.require_complete_flow(self.graph, None)
+        first, second = [state['id'] for state in self.prototype['states']]
+        variant = next(iter(source['control_styles']['desktop']))
+
+        def node(kind):
+            return lambda graph: next(row for row in graph['nodes'] if row['type'] == kind)
+
+        def button(identity, box=(48, 700, 120, 44)):
+            return lambda graph, layout: layout['state_layouts']['desktop'][first].update(product_buttons={'extra': {'box': list(box), 'variant': variant, 'label': 'Extra', 'specification_id': identity}})
+
+        def untyped(graph, layout):
+            for role in graph['design_foundations']['roles']:
+                if role['kind'] == 'typography':
+                    role['native']['bindings'] = [item for item in role['native']['bindings'] if not item['key'].startswith('bulletin.desktop.' + first)]
+        for expected, change in (
+                ('Readable specifications need current graph requirement', lambda g, l: g['edges'].pop()), ('must cover every screen', lambda g, l: g['draft_prototype']['states'][1].update(screen=g['draft_prototype']['states'][0]['screen'])),
+                ('omits canonical states', lambda g, l: g['nodes'].append({**node('state')(g), 'id': 'state-extra'})), ('distinct examples', lambda g, l: g['design_foundations']['palette']['samples'].pop()),
+                ('must reference canonical actions, variants', lambda g, l: g['design_foundations']['palette']['samples'][0].update(state='state-gone')), ('needs palette, spacing and typography roles', lambda g, l: l['control_styles']['desktop'].update(Quiet=dict(l['control_styles']['desktop'][variant]))),
+                ('Exact canonical states required', lambda g, l: l['state_layouts']['mobile'].update({'state-extra': l['state_layouts']['mobile'][second]})), ('must follow its canonical source and destination', lambda g, l: node('action')(g).update(source_state=second)),
+                ('needs editable text using shared typography', untyped),
+                ('needs a linked current-screen specification: extra', button('action-gone')), ('Incomplete canonical design-to-app graph', lambda g, l: l.pop('control_styles')),
+                ('every flow needs a click path', lambda g, l: g['draft_prototype'].update(entry_states=[first, second], bindings=[row for row in g['draft_prototype']['bindings'] if row['viewport'] == 'desktop']))):
+            graph, layout = json.loads(json.dumps(self.graph)), json.loads(json.dumps(source))
+            change(graph, layout)
+            with self.subTest(expected), self.assertRaisesRegex(ValueError, expected):
+                figma_draft.require_complete_flow(graph, layout)
+
     def test_standalone_draft_retains_existing_scope(self):
         self.prototype['states'][1]['screen'] = self.prototype['states'][0]['screen']
         self.assertTrue(Path(self.create('Design a Figma direction for this workshop.')['manifest']).is_file())

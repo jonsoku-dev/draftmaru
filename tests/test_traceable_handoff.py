@@ -6,14 +6,17 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'tests'))
+sys.path.insert(0, str(ROOT / 'skills/figma-flow/scripts'))
 import figma_control as control
 import figma_workspace as workspace
 from metrics_hub_cleanup import register_metrics_hub_cleanup
 import schema_ids
+import traceable_handoff
 
 
 class TraceableHandoffTests(unittest.TestCase):
@@ -64,7 +67,7 @@ class TraceableHandoffTests(unittest.TestCase):
         self.assertEqual(summary['traceable_handoff_status'], report['status'])
         return report, (out / 'traceable-handoff.md').read_text()
 
-    def read_selection(self, *, pin=None, node='13:4', native_started=True, readback_page='12:1'):
+    def read_selection(self, *, pin=None, node='13:4', native_started=True, readback_page='12:1', rows=None):
         request = control.enqueue(self.workspace, 'design', 'selection-info', 'fixturefile', '12:1',
                                   self.prepared['revision'], 20, handoff_manifest_sha256=pin)
         runtime = workspace.current(self.workspace)['runtime']
@@ -80,6 +83,8 @@ class TraceableHandoffTests(unittest.TestCase):
                 {'id': node, 'type': 'FRAME', 'name': 'Private Design label', 'x': 0, 'y': 0, 'width': 12, 'height': 34}
             ] if node else []},
         }
+        if rows is not None:
+            selection['selection']['nodes'] = rows
         control.result(self.workspace, {**payload, 'status': 'ok', 'readback_json': json.dumps(selection)})
         return request['id']
 
@@ -153,6 +158,51 @@ class TraceableHandoffTests(unittest.TestCase):
         self.assertEqual(self.status(self.check_project('task-replaced', [operation])[0]), 'stale')
         with self.assertRaisesRegex(ValueError, 'requires the verified native start'):
             self.read_selection(pin=self.pin, native_started=False)
+
+    def test_a_malformed_or_misplaced_native_row_is_not_accepted_as_proof(self):
+        good = {'id': '13:4', 'type': 'FRAME', 'x': 0, 'y': 0, 'width': 12, 'height': 34}
+        operations = [self.read_selection(pin=self.pin, rows=rows) for rows in ({}, [good, good], [{**good, 'width': -1}], [{**good, 'type': 'PAGE'}])]
+        report, _markdown = self.check_project('malformed', ['x', *operations])
+        self.assertEqual(self.status(report), 'missing-getter')
+        self.assertEqual([error.split(': ', 1)[1] for error in report['errors']],
+                         ['Exact control operation ID required', 'Native selection rows are malformed', *['Native selection has a malformed or duplicate node'] * 3])
+        self.workspace = self.directory / 'nowhere'
+        report, _markdown = self.check_project('no-workspace', [operations[0]])
+        self.assertIn('Could not open signed Figma workspace', report['errors'][0])
+
+    def test_each_unusable_binding_names_what_to_bind(self):
+        graph_path = self.source / 'graph.json'
+        data = json.loads(graph_path.read_text())
+        manifest = json.loads(self.manifest.read_text())
+        good = json.loads((self.source / 'bindings.json').read_text())['traceable_handoff']['targets']['SCR-001']
+        figma = good['figma']
+
+        def reason(binding, change=None, target='SCR-001'):
+            graph = json.loads(json.dumps(data))
+            if change:
+                change(next(row for row in graph['nodes'] if row['id'] == good['code_node']))
+            report = traceable_handoff.evaluate(graph, {'targets': {target: binding}}, graph_path, manifest, self.manifest.parent, {'inputs': manifest['inputs']}, None, ())
+            return report['targets'][0]['status'], report['targets'][0]['reason']
+        for expected, args in (
+                ('graph code node', ({'figma': figma},)), ('file key, page ID, and node ID', ({**good, 'figma': {}},)), ('exact Figma scene node ID', ({**good, 'figma': {**figma, 'node_id': 'home'}},)),
+                ('implemented by edge', ({**good, 'code_node': 'SCR-001'},)), ('implemented by edge', (good, None, 'SCR-404')), ('must end with an exact #symbol', (good, lambda node: node.update(source='app/app.js'))),
+                ('unavailable within the project', (good, lambda node: node.update(source='app/none.js#render')))):
+            with self.subTest(expected):
+                status, text = reason(*args)
+                self.assertEqual((status, expected in text), ('missing-binding', True), text)
+        (self.source / 'app/app.js').unlink()
+        self.assertEqual(reason(good), ('stale', 'Pinned source file is unavailable'))
+        for declaration in ({}, {'targets': {'': good}}):
+            self.assertIn('at least one graph target', traceable_handoff.evaluate(data, declaration, graph_path, manifest, self.manifest.parent, {'inputs': manifest['inputs']}, None, ())['errors'][0])
+
+    def test_a_symbol_is_found_only_as_one_top_level_declaration(self):
+        for name, source, symbol, line in (('a.py', b'import os\n\nclass Card:\n    def render(self): pass\n', 'Card', 3), ('a.py', b'async def load(): pass\n', 'load', 1), ('a.mjs', b'\nexport function render() {}\n', 'render', 2)):
+            self.assertEqual(traceable_handoff.source_line(Path(name), source, symbol), line)
+        for name, source, message in (('a.py', b'class Card:\n    def render(self): pass\n', 'one top-level declaration'), ('a.js', b'function (', 'could not be parsed'), ('a.css', b'.render {}', 'requires JavaScript or Python')):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, message):
+                traceable_handoff.source_line(Path(name), source, 'render')
+        with mock.patch('subprocess.run', side_effect=subprocess.TimeoutExpired('node', 10)), self.assertRaises(TimeoutError):
+            traceable_handoff.source_line(Path('a.js'), b'', 'render')
 
     def test_changed_queued_manifest_never_dispatches(self):
         request = control.enqueue(self.workspace, 'design', 'selection-info', 'fixturefile', '12:1',

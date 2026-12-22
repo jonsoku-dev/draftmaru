@@ -348,7 +348,7 @@ def _app_human(draft, path, expected, *, request=None):
             decision = message
         presented = None
     if not decision:
-        raise _facade().SelectionRequired('Present the _facade().current verified Figma review again, then wait for ' +
+        raise _facade().SelectionRequired('Present the current verified Figma review again, then wait for ' +
                                 ('시안 확정' if request else 'one exact candidate selection'))
     answer = instruction or decision
     result = {'path': str(path), 'prefix_length': answer['prefix_length'], 'prefix_sha256': answer['prefix_sha256'],
@@ -438,7 +438,7 @@ def _human(draft, source, *, expected=None):
             if expected and message['prefix_length'] == expected.get('prefix_length'):
                 recorded = answer
     if answer is None:
-        raise ValueError('No actual exact user selection after _facade().current presentation, or choice was revoked')
+        raise ValueError('No actual exact user selection after current presentation, or choice was revoked')
     if expected is not None:
         if recorded is None or recorded['prefix_length'] <= revoked_at or answer['candidate']['id'] != recorded['candidate']['id']:
             raise ValueError('Selection was revoked or superseded by a newer actual choice')
@@ -495,7 +495,7 @@ def precheck_direct_authority(brief_path, user_event, *, request_text=None, revi
         if review_destination == 'figma' and native_excluded(request):
             raise ValueError('Current user instruction excludes native Figma work')
         if request not in brief_text:
-            raise ValueError('Literal direct request must occur in the _facade().current brief')
+            raise ValueError('Literal direct request must occur in the current brief')
         answer = None
         for message in user_messages:
             texts = message.get('question_reply_matches') or [message['text']]
@@ -507,7 +507,7 @@ def precheck_direct_authority(brief_path, user_event, *, request_text=None, revi
                      or re.search(r'\b(?:instead|actually|change)\b|대신|바꿔|수정해', t, re.I) for t in texts):
                 answer = None
         if answer is None:
-            raise ValueError('No actual _facade().current managed user instruction matches the literal product request')
+            raise ValueError('No actual current managed user instruction matches the literal product request')
         return {
             'passed': True,
             'authority_kind': answer.get('authority_kind', 'direct-user-message'),
@@ -542,12 +542,12 @@ def _direct_human(draft, source, *, expected=None):
     if _facade()._figma_scope(data) and native_excluded(request):
         raise ValueError('Current user instruction excludes native Figma work')
     if request not in _facade().current(data['brief']).read_text():
-        raise ValueError('Literal direct request must occur in the _facade().current brief')
+        raise ValueError('Literal direct request must occur in the current brief')
     candidate = data['candidates'][0]
     anchors = instruction.get('anchors', [])
     roles = {a.get('artifact') for a in anchors}
     if 'brief' not in roles or not roles <= {'brief', 'source', 'reference'}:
-        raise ValueError('Direct request needs _facade().current brief lineage; source/reference anchors are optional')
+        raise ValueError('Direct request needs current brief lineage; source/reference anchors are optional')
     for anchor in anchors:
         role, excerpt = anchor['artifact'], anchor.get('excerpt')
         record = data['brief'] if role == 'brief' else candidate['source'] if role == 'source' else anchor.get('record')
@@ -557,7 +557,7 @@ def _direct_human(draft, source, *, expected=None):
         if role == 'reference' and excerpt is None:
             continue
         if not isinstance(excerpt, str) or not excerpt.strip() or excerpt not in artifact.read_text():
-            raise ValueError('Direct instruction anchor missing from _facade().current artifact')
+            raise ValueError('Direct instruction anchor missing from current artifact')
         if role == 'brief' and request not in excerpt:
             raise ValueError('Brief anchor must include the literal actual design request')
     path = Path(source).absolute()
@@ -580,7 +580,7 @@ def _direct_human(draft, source, *, expected=None):
                  or re.search(r'\b(?:instead|actually|change)\b|대신|바꿔|수정해', t, re.I) for t in texts):
             answer, recorded = None, None
     if answer is None or (expected is not None and recorded is None):
-        raise ValueError('No actual _facade().current managed user instruction matches the literal product request')
+        raise ValueError('No actual current managed user instruction matches the literal product request')
     answer = recorded if expected is not None else answer
     result = {'path': str(path), 'prefix_length': answer['prefix_length'], 'prefix_sha256': answer['prefix_sha256'],
               'text_sha256': hashlib.sha256(answer['text'].encode()).hexdigest(), 'candidate_id': candidate['id']}
@@ -606,7 +606,7 @@ def record_direct_admission(manifest, user_event, out):
     stage = _direct_transition(draft, human, candidate)
     out = Path(out).absolute()
     if out != Path(manifest).absolute().parent / 'selection.json':
-        raise ValueError('Admission must use _facade().current review-owned selection.json endpoint')
+        raise ValueError('Admission must use current review-owned selection.json endpoint')
     if out.is_symlink():
         raise ValueError('Admission endpoint must not be a symlink')
     previous_bytes = out.read_bytes() if out.exists() else None

@@ -1,6 +1,8 @@
 """Tests for fixed native value paths and privacy-safe evidence normalization."""
+import contextlib
 from copy import deepcopy
 from datetime import datetime, timezone
+import io
 import json
 from pathlib import Path
 import sys
@@ -154,6 +156,116 @@ class NativeValuePathTests(unittest.TestCase):
             self.assertEqual(destination.stat().st_mode & 0o777, 0o700)
             self.assertEqual((destination / 'code.js').stat().st_mode & 0o777, 0o600)
             self.assertEqual(json.loads((destination / 'manifest.json').read_bytes())['networkAccess']['allowedDomains'], ['none'])
+
+
+class ValuePathRefusalTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog, cls.policy = values.load_api_catalog(), json.loads(values.POLICY.read_bytes())
+        cls.graph, cls.report = values.build_graph()
+
+    def setUp(self):
+        private_root = ROOT / '.figma-flow'
+        private_root.mkdir(mode=0o700, exist_ok=True)
+        folder = tempfile.TemporaryDirectory(dir=private_root)
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        member = next(row for row in self.report['candidates'] if row['name'] == 'density')
+        self.plan = {'graph_sha256': self.report['graph_sha256'], 'policy_sha256': self.report['policy_sha256'], 'api_source_ref': self.report['declaration_ref'], 'candidate_members': self.report['candidates']}
+        self.receipt = NativeValuePathTests._synthetic_receipt(self, self.plan, self.policy, member)
+        self.member = member
+
+    def save(self, name, value):
+        path = self.root / name
+        path.write_text(value if isinstance(value, str) else json.dumps(value))
+        return path
+
+    def cli(self, *args):
+        output, errors = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            try:
+                values.main([str(arg) for arg in args])
+            except SystemExit as stop:
+                return stop.code, errors.getvalue()
+        return 0, json.loads(output.getvalue())
+
+    def test_a_catalogue_with_an_unpinned_route_is_refused(self):
+        def route(**fields):
+            return lambda policy: policy['routes'][0].update(fields)
+
+        def source(**fields):
+            return lambda policy: policy['routes'][0]['source'].update(fields)
+
+        def branch(**fields):
+            return lambda policy: policy['routes'][0]['unions']['Transition']['branches'][0].update(fields)
+        for message, change in (
+                ('Unsupported native value path', lambda policy: policy.update(schema='x')), ('Unexpected native value path', lambda policy: policy.update(extra=1)), ('one to sixteen fixed routes', lambda policy: policy.update(routes=[])),
+                ('Invalid or duplicate fixed value path route', route(id='Bad ID')), ('one exact typed getter source', source(many='yes')), ('does not return', source(target='Effect')),
+                ('Invalid owned fixture label', route(fixture='X')), ('Expected typed owner fields', route(owners=[])), ('unique fixed field list', lambda policy: policy['routes'][0]['owners'].update(Reaction=[])),
+                ('Expected one pinned declaration for Nothing, found 0', lambda policy: policy['routes'][0]['owners'].update(Nothing=['a'])), ('explicit discriminated unions', route(unions=[])),
+                ('discriminator and fixed branches', lambda policy: policy['routes'][0]['unions'].update(Transition={})), ('must be a pinned type alias', lambda policy: policy['routes'][0]['unions'].update(FrameNode={'discriminator': 'type', 'branches': []})),
+                ('one to 32 fixed branches', lambda policy: policy['routes'][0]['unions']['Transition'].update(branches=[])), ('Invalid or duplicate branch', branch(tag='')), ('need one exact audit member', branch(previouslyObserved=True, evidenceMember=None)),
+                ('Invalid fixed fields', branch(fields=['type', 'type'])), ('absent from the pinned declaration', branch(fields=['speed']))):
+            with self.subTest(message):
+                policy = deepcopy(self.policy)
+                change(policy)
+                with self.assertRaisesRegex(ValueError, message):
+                    values._validate_catalog(self.catalog, policy)
+
+    def test_a_receipt_that_does_not_match_its_plan_is_refused(self):
+        scenario = self.receipt['scenarios'][0]
+        union = next(iter(self.receipt['union_coverage']))
+        for message, change in (
+                ('graph hash does not match', {'graph_sha256': 'x'}), ('policy or API declaration', {'policy_sha256': 'x'}), ('timezone-aware', {'observed_at': '2026-11-14T00:00:00'}), ('300-field bound', {'observations': {}}),
+                ('unapproved member observation', {'observations': [{}]}), ('not a unique pinned candidate', {'observations': self.receipt['observations'] * 2}), ('drifted from the plan', {'observations': [{**self.receipt['observations'][0], 'owner': 'Else'}]}),
+                ('fixed route labels', {'scenarios': [scenario, scenario]}), ('counts do not reconcile', {'scenarios': [{**scenario, 'assignments_failed': 3}]}), ('match the fixed discriminant catalog', {'union_coverage': {}}),
+                (f'Invalid observed branches for {union}', {'union_coverage': {**self.receipt['union_coverage'], union: {'observed': ['NEW']}}}), ('getter counts do not match', {'getter_counts': {'success': 2, 'unavailable': 0, 'runtime_error': 0, 'unsupported': 0}})):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                values._safe_receipt({**self.receipt, **change}, self.plan, self.policy)
+        deep = []
+        for _ in range(9):
+            deep = [deep]
+        for message, value in (('nesting bound', deep), ('finite and bounded', float('nan')), ('item bound', [0] * 17), ('shape bound', {'a b': 1}), ('unsupported projected value', {1})):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                values._validate_projected_value(value)
+        values._validate_projected_value({'visible': True, 'blend': 'NORMAL', 'stops': [0, 1.5, None]})
+        self.receipt['observations'][0]['status'] = 'unavailable'
+        self.receipt['getter_counts'] = {'success': 0, 'unavailable': 1, 'runtime_error': 0, 'unsupported': 0}
+        with self.assertRaisesRegex(ValueError, 'At least one audited native getter'):
+            values.build_observation_graph(self.save('receipt.json', self.receipt), self.save('plan.json', self.plan))
+
+    def test_only_known_receipts_remove_a_member_from_the_open_list(self):
+        probe = self.save('probe.json', {'schema': 'figma-flow-graph-native-discovery-v1', 'api_probe': {'observations': [{'status': 'success', 'api_member_id': self.member['member_id']}, {'status': 'success', 'api_member_id': 'unknown'}]}})
+        _graph, report = values.build_graph(receipts=[probe])
+        self.assertEqual(report['candidate_members'], self.report['candidate_members'] - 1)
+        for message, value in (('no bounded observations', {'schema': 'figma-flow-service-inspection-receipt-v1'}), ('no bounded property observations', {'schema': 'figma-flow-graph-native-discovery-v1'}), ('Use a validated API observation graph', {'schema': 'x'}), ('one MB bound', ' ' * 1_000_001)):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                values.build_graph(receipts=[self.save('bad.json', value)])
+
+    def test_the_commands_build_prepare_and_normalize_inside_the_private_folder(self):
+        code, summary = self.cli('build', '--out', self.root / 'new/graph.json')
+        self.assertEqual((code, summary['graph_sha256'], json.loads((self.root / 'new/graph.json').read_text())), (0, self.report['graph_sha256'], self.graph))
+        self.assertNotIn('candidates', summary)
+        with tempfile.TemporaryDirectory() as outside:
+            for target in (self.root / 'new/graph.json', Path(outside) / 'graph.json'):
+                code, error = self.cli('build', '--out', target)
+                self.assertEqual((code, 'non-symlink file under .figma-flow/' in error), (2, True))
+        code, summary = self.cli('normalize', '--receipt', self.save('receipt.json', self.receipt), '--plan', self.save('plan.json', self.plan), '--out', self.root / 'observed.json')
+        self.assertEqual((code, summary['successful_fields'], json.loads((self.root / 'observed.json').read_text())['nodes'][0]['status']), (0, 1, 'observed'))
+
+        service = self.save('service.json', {'schema': 'figma-flow-service-inspection-receipt-v1', 'graph_sha256': 'c' * 64, 'observations': []})
+        scope = ('--file-key', 'private-file', '--page-id', '88:1', '--plugin-id', '123456')
+        code, summary = self.cli('prepare', *scope, '--service-receipt', service, '--out', self.root / 'bundle')
+        self.assertEqual((code, json.loads((self.root / 'bundle/manifest.json').read_text())['id'], summary['output']), (0, '123456', str((self.root / 'bundle').resolve())))
+        self.assertNotIn('private-file', json.dumps(summary))
+        plan = self.root / 'bundle/plan.json'
+        for message, args in (
+                ('valid Design file key', ('--service-receipt', service)), ('either --scope-plan or explicit', (*scope, '--scope-plan', plan, '--service-receipt', service)), ('previously generated private value-path plan', ('--scope-plan', service, '--service-receipt', service)),
+                ('Scope plan exceeds the one MB', ('--scope-plan', self.save('big.json', ' ' * 1_000_001), '--service-receipt', service)), ('Service receipt exceeds the one MB', (*scope, '--service-receipt', self.root / 'big.json')),
+                ('validated service inspection receipt', (*scope, '--service-receipt', plan)), ('new, non-symlink output directory', ('--scope-plan', plan, '--service-receipt', service))):
+            with self.subTest(message):
+                code, error = self.cli('prepare', *args, '--out', self.root / 'bundle')
+                self.assertEqual((code, message in error), (2, True), error)
 
 
 if __name__ == '__main__':

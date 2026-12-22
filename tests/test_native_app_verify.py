@@ -153,6 +153,48 @@ class NativeAppTreeTests(unittest.TestCase):
         clean = native_app_tree.evaluate_step(clean_nodes, screen, {'checks': {'expect_text': ['카드 제목']}})
         self.assertEqual(clean['failures'], [])
 
+    def test_damaged_device_answers_are_refused(self):
+        header = b'\x89PNG\r\n\x1a\n'
+        ihdr = _png_chunk(b'IHDR', struct.pack('>IIBBBBB', 0, 10, 8, 2, 0, 0, 0))
+        for message, raw in (('Missing PNG header', header + _png_chunk(b'IDAT', b'x' * 13)), ('Invalid PNG screen dimensions', header + ihdr), ('Truncated PNG chunk', make_png(10, 10)[:33] + b'\xff' * 12)):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                native_app_tree.validate_png(raw)
+        for message, raw, package in (('must be bytes', '<hierarchy/>', 'a'), ('exceeds size limit', b' ' * (native_app_tree.MAX_XML_BYTES + 1), 'a'), ('package name required', b'<hierarchy></hierarchy>', ''),
+                                      ('hierarchy unavailable', b'ERROR: could not get idle state.', 'a'), ('Invalid Android hierarchy XML', b'<hierarchy><node></hierarchy>', 'a')):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                native_app_tree.parse_android_hierarchy(raw, package)
+        no_place = native_app_tree.parse_android_hierarchy(b'<hierarchy><node package="a" text="x" /><node package="a" text="y" bounds="[1,2]" /></hierarchy>', 'a')
+        self.assertFalse(any(node.get('bounds') and node['bounds'][2:] > [0, 0] for node in no_place))
+        for message, rows in (('list of nodes', {}), ('exceeds node limit', [{}] * (native_app_tree.MAX_TREE_NODES + 1)), ('must be an object', ['x']), ('requires numeric bounds', [{'frame': {'x': 1}}]), ('requires numeric bounds', [{'bounds': [1, 2]}])):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                native_app_tree.normalize_ios_tree(rows)
+
+    def test_a_target_is_chosen_by_its_label_or_part_of_its_text(self):
+        nodes = native_app_tree.normalize_ios_tree([{'id': 'pay', 'text': 'Pay now', 'label': 'Confirm payment', 'role': 'button', 'bounds': [0, 0, 100, 50]}, {'id': 'later', 'text': 'Later', 'label': 'Skip', 'bounds': [0, 60, 100, 110]}])
+        self.assertEqual(nodes[0]['role'], 'button')
+        for selector, found in (({'label': 'Skip'}, 'later'), ({'text_contains': 'payment'}, 'pay'), ({'id': 'pay', 'text': 'Pay now'}, 'pay')):
+            self.assertEqual(native_app_tree.find_target_node(nodes, selector)['id'], found)
+        for message, selector in (('at least one matching key', {'color': 'red'}), ('non-negative integer', {'id': 'pay', 'occurrence': -1}), ('not found', {'id': 'pay', 'occurrence': 4}), ('not found', {'id': 'pay', 'text': 'Later'})):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                native_app_tree.find_target_node(nodes, selector)
+
+    def test_named_exceptions_and_the_keyboard_height_decide_the_layout_findings(self):
+        nodes = native_app_tree.normalize_ios_tree([
+            {'id': 'tiny', 'text': 'x', 'clickable': True, 'bounds': [10, 60, 30, 80]}, {'id': 'off', 'text': 'Off', 'clickable': True, 'enabled': False, 'bounds': [10, 90, 30, 110]},
+            {'id': 'send', 'text': 'Send', 'clickable': True, 'bounds': [10, 700, 200, 760]}, {'id': '', 'text': '', 'bounds': [0, 0, 400, 20]}, {'id': 'banner', 'text': 'Banner', 'bounds': [0, 0, 400, 30]}])
+
+        def failures(checks, **step):
+            return native_app_tree.evaluate_step(nodes, (400, 800), {**step, 'checks': checks})['failures']
+        self.assertEqual(failures({'check_touch_targets': True}), ['small-touch-target'])
+        self.assertEqual(failures({'check_touch_targets': True, 'allow_small_targets': ['tiny']}), [])
+        self.assertEqual(failures({'check_keyboard_occlusion': True, 'keyboard_height_px': 300}), ['keyboard-occlusion'])
+        self.assertEqual(failures({'check_keyboard_occlusion': True, 'keyboard_height_px': 0}), [])
+        self.assertEqual(failures({'check_safe_area': True}, safe_area_insets={'top': 44}), ['safe-area-violation'])
+        self.assertEqual(failures({'check_safe_area': True, 'allow_unsafe_area': ['banner']}, safe_area_insets={'top': 44}), [])
+        for message, size, step in (('Screen dimensions', (0, 800), {}), ('Device density', (400, 800), {'density': 0, 'checks': {'check_touch_targets': True}}), ('Tolerance', (400, 800), {'checks': {'check_touch_targets': True, 'min_touch_target_pt': -1}})):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                native_app_tree.evaluate_step(nodes, size, step)
+
     def test_evaluate_step_treats_unobserved_tree_honestly(self):
         with_assert = native_app_tree.evaluate_step(None, (390, 844), {'checks': {'expect_text': ['홈']}})
         self.assertEqual(with_assert['tree_status'], 'unobserved')
