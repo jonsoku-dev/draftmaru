@@ -1413,7 +1413,7 @@ function createFakeFigma(options = {}) {
       if (!/<svg[\s>]/.test(svg)) fail('createNodeFromSvg', 'Failed to import the SVG');
       const rec = make('FRAME', 'svg'); link(rec, session.page); rec.f.fills = [];
       rec.w = Number((svg.match(/\bwidth="([\d.]+)"/) || [0, 24])[1]); rec.h = Number((svg.match(/\bheight="([\d.]+)"/) || [0, 24])[1]);
-      for (const tag of svg.match(/<(path|rect|circle|ellipse|polygon|line)\b/g) || []) { const shape = make('VECTOR', tag.slice(1)); shape.w = rec.w; shape.h = rec.h; shape.f.fills = clone(BLACK); link(shape, rec); }
+      for (const tag of svg.match(/<(path|rect|circle|ellipse|polygon|line)\b/g) || []) { const shape = make('VECTOR', tag.slice(1)); shape.w = rec.w; shape.h = rec.h; shape.f.fills = clone(BLACK); shape.f.constraints = {horizontal: 'SCALE', vertical: 'SCALE'}; link(shape, rec); }
       return handle(rec.id);
     },
     createComponentFromNode(node) {
