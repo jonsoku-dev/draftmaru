@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import threading
@@ -27,8 +28,14 @@ from graph_design_system import load_graph
 from graph_sync import build_plan, normalize, receipt
 import input_effect
 import operation_detail as detail_mod
+import specifications
+import starter_cta
+import web_design
 from test_figma_bridge import design as bridge_design
 from test_graph_sync import fixture as graph_fixture
+from test_specification_contract import fixture as specification_graph
+from test_specification_update import readback as specification_page
+from test_web_design import graph as web_graph
 
 THREAD = '12345678-abcd-4abc-9abc-123456789abc'
 
@@ -869,6 +876,11 @@ class OperationDetailTests(unittest.TestCase):
 
         src_v1 = bridge_design()
         src_v1['screens'][0]['title'] = 'Private Headline Alpha'
+        src_v1['components']['button'].update(slots=['icon'], properties={
+            'Label': {'type': 'TEXT', 'target': 'label', 'default_value': 'Private label'},
+            'Show icon': {'type': 'BOOLEAN', 'target': 'icon', 'default_value': True},
+            'Icon': {'type': 'INSTANCE_SWAP', 'target': 'icon', 'default_value': {'component': 'card', 'variant': 'default'}}})
+        src_v1['components']['badge'] = copy.deepcopy(src_v1['components']['card'])
         src_path = self.directory / 'resolved.json'
         src_path.write_text(json.dumps(src_v1), encoding='utf-8')
         sha_v1 = hashlib.sha256(src_path.read_bytes()).hexdigest()
@@ -893,8 +905,10 @@ class OperationDetailTests(unittest.TestCase):
             {'schema': 'figma-flow-graph-native-discovery-v1', 'fileKey': 'fixturefile', 'pageId': '12:1', 'nodes': []},
         )
 
-        src_v2 = bridge_design()
+        src_v2 = copy.deepcopy(src_v1)
         src_v2['screens'][0]['title'] = 'Confidential Updated Headline Beta!'
+        for name, value in (('Label', 'Private new label'), ('Show icon', False), ('Icon', {'component': 'badge', 'variant': 'default'})):
+            src_v2['components']['button']['properties'][name]['default_value'] = value
         src_v2['tokens']['palette.blue']['value'] = '#654321ff'
         src_v2['tokens']['color.brand']['value'] = '#654321ff'
         src_path.write_text(json.dumps(src_v2), encoding='utf-8')
@@ -933,6 +947,10 @@ class OperationDetailTests(unittest.TestCase):
             'after': {'valueType': 'text', 'changed': True, 'length': len('Confidential Updated Headline Beta!')},
         })
         self.assertEqual(imp_fields[('palette.blue', 'value')]['kind'], 'changed')
+        self.assertEqual({name: (row['before'], row['after']) for (key, name), row in imp_fields.items() if key in ('button.label', 'button.icon')}, {
+            'characters': ({'valueType': 'text', 'changed': True, 'length': 13}, {'valueType': 'text', 'changed': True, 'length': 17}),
+            'boolean': (True, False), 'instanceSwap': ('card/default', 'badge/default')})
+        self.assertNotIn(b'Private new label', raw_imp)
         self.assertNotIn(b'Private Headline Alpha', raw_imp)
         self.assertNotIn(b'Confidential Updated Headline Beta!', raw_imp)
         self.assertNotIn(pair_token.encode('utf-8'), raw_imp)
@@ -1003,6 +1021,128 @@ class OperationDetailTests(unittest.TestCase):
         _, consumer_detail, _ = self.post('/control/history-detail', self.detail_payload(op_consumer, 'post-import-edit', consumer['revision']))
         dep_retired = next(r for r in consumer_detail['relations'] if r['type'] == 'declared-dependency')
         self.assertEqual(dep_retired['revisionBinding'], 'retired')
+
+    def two_runs(self, key, first, second, kind='native-edit', first_status='ok', **scope):
+        """Prepare and run one task twice through its own plan files; return the detail of the second run."""
+        scope = {'file_key': 'fixturefile', 'page_id': '12:1', **scope}
+        revision = None
+        for args, status in ((first, first_status), (second, 'ok')):
+            task = self.prepare_task(key, key, kind, args, **({'replace_expected': revision} if revision else {}))
+            previous, revision = revision, task['revision']
+            operation = self.execute_run(key, 'apply', scope['file_key'], scope['page_id'], revision,
+                {'schema': 'figma-flow-graph-native-discovery-v1', 'fileKey': scope['file_key'], 'pageId': scope['page_id'], 'nodes': []},
+                status=status, error='Figma closed' if status == 'error' else None)
+        code, detail, raw = self.post('/control/history-detail', self.detail_payload(operation, key, revision, **scope))
+        self.assertEqual((code, detail['diff']['beforeRevision']), (200, previous), detail)
+        return {(row['key'], row['field']): (row['before'], row['after']) for row in detail['diff']['fields']}, raw
+
+    def plan_file(self, name, value):
+        path = self.directory / name
+        path.write_text(json.dumps(value), encoding='utf-8')
+        return ['--plan', str(path)]
+
+    def test_every_edit_kind_shows_what_changed_since_the_previous_run(self):
+        scope = {'schema': 'figma-flow-native-edit-plan-v1', 'file_key': 'fixturefile', 'page_id': '12:1'}
+
+        def variable(after):
+            return {**scope, 'variableedit': {'variable_id': 'VariableID:9:9', 'mode_id': '9:0', 'before': 8, 'after': after}}
+        fields, raw = self.two_runs('variable', self.plan_file('v1.json', variable(12)), self.plan_file('v2.json', variable(16)))
+        self.assertEqual(fields, {('target:variable#1', 'value'): (12, 16)})
+        self.assertNotIn(b'9:9', raw)
+
+        web_plans = []
+        for number in (1, 2):
+            graph = web_graph()
+            if number == 2:
+                graph['nodes'][0].update(title='Private start', layout={'width': 390, 'height': 900, 'background': '#eeeeee'})
+                graph['nodes'][0]['elements'][0]['text']['characters'] = 'Private welcome'
+            (self.directory / f'web{number}.json').write_text(json.dumps(graph))
+            web_design.build_plan(self.directory / f'web{number}.json', 'fixturefile', '12:1', self.directory / f'web-plan{number}.json')
+            web_plans.append(['--plan', str(self.directory / f'web-plan{number}.json')])
+        fields, raw = self.two_runs('web', *web_plans)
+        text = {'valueType': 'text', 'changed': True}
+        self.assertEqual(fields, {('WEB-home', 'characters'): ({**text, 'length': 4}, {**text, 'length': 13}),
+                                  ('WEB-home', 'height'): (844, 900), ('WEB-home', 'backgroundColor'): ('#ffffff', '#eeeeee'),
+                                  ('WEB-home/heading', 'characters'): ({**text, 'length': 5}, {**text, 'length': 15})})
+        self.assertNotIn(b'Private', raw)
+
+        base = self.directory.resolve()
+        for name in ('graph.json', 'tokens.json'):
+            shutil.copyfile(ROOT / 'apps/little-hands/design' / name, base / name)
+        cta_plans = []
+        for number, x in ((1, 20), (2, 60)):
+            box = {'x': x, 'y': 10, 'width': 70, 'height': 35}
+            page = {'schema': 'figma-flow-graph-native-discovery-v1', 'fileKey': 'fixturefile', 'pageId': '12:1', 'allowed_page_ids': ['12:1'], 'collections': [], 'variables': [],
+                    'nodes': [{'id': '12:1', 'type': 'PAGE', 'name': 'QA'}, {'id': '12:2', 'parentId': '12:1', 'type': 'FRAME', 'name': 'Existing', 'semanticKey': None, **box, 'absoluteBoundingBox': box}]}
+            (base / f'page{number}.json').write_text(json.dumps(page))
+            starter_cta.prepare(base / 'graph.json', base / f'page{number}.json', 'fixturefile', '12:1', base / f'cta{number}.json')
+            cta_plans.append(['--plan', str(base / f'cta{number}.json')])
+        fields, _ = self.two_runs('starter', *cta_plans)
+        (key, field), (before, after) = next(iter(fields.items()))
+        self.assertEqual((len(fields), key, field, after - before), (1, starter_cta.ROOT_KEY, 'x', 40))
+
+    def test_a_specification_update_shows_its_changed_text_without_the_words(self):
+        plans = []
+        for number in (1, 2):
+            graph = specification_graph()
+            if number == 2:
+                next(node for node in graph['nodes'] if node['id'] == 'deliver')['annotation']['result'] = 'Private second wording'
+            source = self.directory / f'spec{number}.json'
+            source.write_text(json.dumps(graph))
+            note = specifications.compile_graph(source)[2][1]['id']
+            plans.append(specifications.plan(source, specification_page(), [note + '=full.deliver']))
+        fields, raw = self.two_runs('notes', self.plan_file('s1.json', plans[0]), self.plan_file('s2.json', plans[1]), file_key='file', page_id='1:1')
+        self.assertEqual(list(fields), [('full.deliver', 'characters')])
+        self.assertNotIn(b'Private second wording', raw)
+
+    def test_a_retried_sync_is_compared_with_the_graph_it_replaces(self):
+        graph, native = graph_fixture()
+        native.update(fileKey='fixturefile', pageId='12:1')
+        for node in native['nodes']:
+            if node.get('parentId') == 'page':
+                node['parentId'] = '12:1'
+        paths = [self.directory / name for name in ('g1.json', 'g2.json', 'native.json')]
+        changed = copy.deepcopy(graph)
+        changed['design_system']['tokens']['b/size/button']['value'] = 24
+        for path, value in zip(paths, (graph, changed, native)):
+            path.write_text(json.dumps(value), encoding='utf-8')
+        pairing = self.make_pairing(paths[0], native)
+        # The first run ended in an error, so only the pinned previous graph can name what the second one replaces.
+        fields, _ = self.two_runs('tokens', ['--graph', str(paths[0]), '--native-readback', str(paths[2])],
+                                  ['--graph', str(paths[1]), '--pairing', str(pairing)], kind='sync', first_status='error')
+        self.assertEqual(fields[('b/size/button', 'value')], (18, 24))
+
+    def test_failures_and_unsafe_names_are_reduced_to_public_codes(self):
+        for state, error, code in (('ok', '', None), ('expired', '', 'claim-expired'), ('uncertain', '', 'operation-uncertain'),
+                                   ('error', 'Prepared task changed', 'result-rejected'), ('error', 'Font missing', 'execution-failed')):
+            summary = detail_mod._failure_summary(state, {'error': error}, False)
+            self.assertEqual(summary and summary['code'], code)
+        plan = {'tokens': [{'key': key, 'value': value} for key, value in (
+            ('/private/var/x', 1), ('C:\\work', 2), ('Bearer abc', 3), ('node 12:34', 4), ('a' * 64, 5), (None, 6), ('  ', 7), ('space/card#12:3', 8), ('size', True), ('path', '/etc/x'))]}
+        rows = detail_mod._extract_sync_map(plan)
+        self.assertEqual([key for key, _ in rows], [f'token#{number}' for number in range(1, 9)] + ['size', 'path'])
+        self.assertEqual((rows[('size', 'value')], detail_mod._public_value(rows[('path', 'value')])), (True, {'valueType': 'text', 'changed': True, 'length': 6}))
+        self.assertEqual(detail_mod._diff_maps({('size', 'value'): True}, {('size', 'value'): 1})[0]['kind'], 'type-changed')
+
+    def test_an_envelope_with_an_unclear_scope_is_refused(self):
+        payload = self.detail_payload('f' * 32, 'task', 'a' * 64)
+        for reason, change in (('invalid-task-revision-binding', {'task_key': 'a/b'}), ('invalid-task-revision-binding', {'revision': 'abc'}),
+                               ('invalid-envelope', {'session_id': 'a b'}), ('invalid-envelope', {'file_key': 'a-b'}), ('invalid-envelope', {'page_id': 'page'}),
+                               ('invalid-envelope', {'runtime': {**payload['runtime'], 'version': 'x'}})):
+            code, body, _ = self.post('/control/history-detail', {**payload, **change})
+            self.assertEqual((code, body['reason']), (409, reason), change)
+        code, body, _ = self.post('/control/history-detail', payload)
+        self.assertEqual((code, body['reason']), (404, 'not-found-in-scope'))
+
+    def test_the_size_cap_drops_details_before_it_refuses(self):
+        def answer(conflicts=0, phases=1, key='task'):
+            return {'task': {'key': key}, 'diff': {'fields': [], 'conflicts': [{'key': 'x' * 6000}] * conflicts}, 'relations': [], 'phases': [{'phase': 'queued', 'note': 'x' * 6000}] * phases}
+        capped = detail_mod._enforce_size_cap(answer(conflicts=50))
+        self.assertTrue(capped['diff']['truncated'] and 0 < len(capped['diff']['conflicts']) < 50)
+        self.assertEqual(len(detail_mod._enforce_size_cap(answer(phases=80))['phases']), 40)
+        with self.assertRaises(detail_mod.OperationRejectedError) as refused:
+            detail_mod._enforce_size_cap(answer(key='x' * 300_000))
+        self.assertEqual(refused.exception.reason, detail_mod.ERROR_REASONS['payloadLimitExceeded'])
 
 
 if __name__ == '__main__':
