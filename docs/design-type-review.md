@@ -15,7 +15,7 @@ npm --prefix .draftmaru/type-review-sdk install --ignore-scripts --no-audit --no
 python3 tools/figma_sdk_project.py build .draftmaru/type-review-sdk
 ```
 
-Use the Figma-issued development plugin ID in the generated manifest. Open the selected Design file and page, then run the built plugin. The SDK enables file-key readback for this recipe so it can verify the destination before writing. The regular Draftmaru menu and this graph-scoped SDK recipe have separate entry points. For the historical priority ranking, pass `--baseline-only` to the graph generator.
+Use the Figma-issued development plugin ID in the generated manifest. Open the selected Design file and page, then run the built plugin. The SDK enables file-key readback for this recipe so it can verify the destination before writing. The regular Draftmaru menu and this graph-scoped SDK recipe have separate entry points. For the ranking of the pinned audit alone, pass `--baseline-only` to the graph generator.
 
 ## Actual editor result
 

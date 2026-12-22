@@ -23,7 +23,7 @@ The separate `design-component-properties` Design recipe was also run against Fi
 
 ## Candidate static coverage is not API support
 
-The candidate's checked [`coverage-baseline.json`](../../coverage-baseline.json) reports:
+At the candidate commit, the checked coverage baseline reported the following. The [current baseline](../../coverage-baseline.json) has other counts.
 
 - 52 `qualified-static-reference` members
 - 553 `unresolved-receiver-name-reference` members
