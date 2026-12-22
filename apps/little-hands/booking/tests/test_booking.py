@@ -26,7 +26,7 @@ from booking.models import AuditEvent, Booking, ClassSession, Course, Notificati
 class BookingTests(TransactionTestCase):
     def setUp(self):
         self.assertEqual(connection.vendor, 'mysql')
-        self.assertEqual(connection.mysql_version[:2], (8, 4))
+        self.assertEqual(connection.mysql_version[:2], (9, 7))
         User = get_user_model()
         self.users = [User.objects.create_user(username=f'member-{i}') for i in range(6)]
         self.operator = User.objects.create_user(username='operator', is_staff=True)

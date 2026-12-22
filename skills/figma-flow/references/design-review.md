@@ -12,7 +12,7 @@
 
 [동봉 의존성 계약](skill-dependencies.md)에 따라 `tools/skill_dependencies.py --check`를 실행하고, 그 플러그인의 `vendor/skills/impeccable/SKILL.md`와 `vendor/skills/design-taste-frontend/SKILL.md`를 읽는다. 전역 스킬을 탐색하거나 설치하지 않는다. 검증된 원문을 읽지 못하면 필요한 창작 단계를 차단하고 정상 패키지를 복구한다. 해시를 기록한 것만으로 원문을 읽거나 따랐다고 주장하지 않는다.
 
-- Impeccable의 원문을 실제로 읽되, 후크나 GUI를 실행하는 상위 스킬 단계/기본 선택 폴백을 사용하지 않는다. `node …/scripts/*.mjs` 단계(시작 단계의 `context.mjs` 포함)는 [동봉하지 않으므로](skill-dependencies.md#원문과-적용-범위) 건너뛰고 `npx impeccable`로 대신하지 않는다. 해당 제작/리디자인 playbook과 편집 직전 craft-floor, 제작 후 critique 지침을 읽는다. 허가된 범위에서 실제 디자인 평가와 기계/브라우저 검사를 수행하고 독립성·제약을 그대로 보고한다.
+- Impeccable의 원문을 실제로 읽되, 후크나 GUI를 실행하는 상위 스킬 단계/기본 선택 폴백을 사용하지 않는다. `…/scripts/impeccable <명령>` 단계(시작 단계의 `context` 포함)는 [동봉하지 않으므로](skill-dependencies.md#원문과-적용-범위) 건너뛰고 `npx impeccable`로 대신하지 않는다. 원문의 "Launcher unavailable" 순서대로 기존 문서를 직접 읽는다. 해당 제작/리디자인 playbook과 편집 직전 craft-floor, 제작 후 critique와 critique-rubric 지침을 읽는다. 허가된 범위에서 실제 디자인 평가와 기계/브라우저 검사를 수행하고 독립성·제약을 그대로 보고한다.
 - `design-taste-frontend`는 웹 랜딩·포트폴리오·해당 리디자인의 기본 창작 지침이다. 제품·정보·대상·기존 시각 원본에서 Design Read를 정한다. 대시보드/고밀도 제품 UI 등 원문 제외 범위에는 그 사실을 기록하고 Impeccable의 Operate 지침과 기존 제품 규칙을 따른다. 랜딩 취향을 앱 전체에 억지로 적용하지 않는다.
 - **현재 사용자의 이미지 생성 의무가 스킬의 라이브러리 아이콘/SVG 권장보다 우선한다.** 로고·아이콘은 진짜 이미지 생성 원본이어야 한다. 직접 SVG 경로를 쓰거나 따라 그리기, 폰트로 만든 마크, 이모지, 기존 아이콘 라이브러리는 대체물이 아니다.
 

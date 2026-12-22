@@ -149,7 +149,7 @@ class SkillCommandContractTests(unittest.TestCase):
         package = manifest["skills"]["unslop"]
         source = package["source"]
         self.assertEqual(source["repository"], "https://github.com/heydamir/unslop")
-        self.assertEqual(source["commit"], "97daa3eb365670ea3f87ed85356cbfcee18105a5")
+        self.assertEqual(source["commit"], "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd")
         self.assertEqual(source["path"], "skills/unslop")
         self.assertEqual(package["license"], "CC-BY-4.0")
         self.assertIn(source["repository"] + "/tree/" + source["commit"] + "/" + source["path"], guide)
