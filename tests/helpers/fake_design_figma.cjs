@@ -1213,6 +1213,8 @@ function createFakeFigma(options = {}) {
         }
         for (const [key, value] of Object.entries(values)) {
           if (all[key].type === 'VARIANT') continue;
+          /* Figma builds the part again when it is set to the component it already shows: its colours and its name go. */
+          if (all[key].type === 'INSTANCE_SWAP' && value === all[key].value) under(rec, child => { if ((child.f.componentPropertyReferences || {}).mainComponent === key) { fill(child, get(value)); child.name = get(value).name; } });
           if (value === definitions(defsOwner(get(rec.main)))[key].defaultValue) delete rec.values[key]; else rec.values[key] = clone(value);
         }
         applyValues(rec);

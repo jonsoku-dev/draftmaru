@@ -55,7 +55,7 @@ def card(kit):
     def make(state):
         if state == 'Loading':
             # Bars stand in the line boxes of the text they replace, so the card keeps its height.
-            bar = lambda width, style: row('Line', frame('Bar', w=width, h=12, radius=kit.d('radius/4'), fill=kit.c('fill/neutral')), gap=0, h=kit.line(style))
+            bar = lambda width, style: row('Text line', frame('Bar', w=width, h=12, radius=kit.d('radius/4'), fill=kit.c('fill/neutral')), gap=0, h=kit.line(style))
             body = [frame('Media', w='fill', h=180, fill=kit.c('fill/neutral')), col('Text', bar(168, 'heading/sm'), col('Lines', bar(232, 'body/md'), bar(200, 'body/md'), gap=0), bar(96, 'label/md'), gap=kit.d(8), padding=kit.d(16), w='fill')]
         else:
             off = state == 'Disabled'
@@ -135,7 +135,7 @@ def table_cell(kit):
         if type == 'Title':
             body.append(link(kit.text(w['td.sub'], 'body/sm', 'text/secondary', name='Detail', link='Detail', w='fill', maxLines=1), 'visible', 'Show detail'))
         if state == 'Editing':
-            body[0]['w'] = 'hug'
+            body[0] = {**{key: value for key, value in body[0].items() if key != 'maxLines'}, 'w': 'hug'}
             body[0] = row('Value', body[0], frame('Caret', size=[1, kit.line('body/md')], fill=kit.c('text/primary')), gap=kit.d(2), justify='end' if right else 'start', w='fill')
         return col('', *body, gap=0, justify='center', padding=[0, kit.d(12)], size=[160, high], **_cell_look(kit, state))
     kit.need('status')

@@ -327,24 +327,27 @@ class Kit:
         for title, kind, default in props:
             if title not in links:
                 raise ValueError(f'{name}: no layer uses the property {title!r}')
+            default = self._shared(self._driven(name, {row['target'] for row in links[title]}), kind, default)
             if kind == 'TEXT':
-                default = self.broken[name][title] = self._shared_text(name, default, {row['target'] for row in links[title]})
+                self.broken[name][title] = default
             self.library.append({'op': 'prop-add', 'target': f'kit/{name}', 'name': title, 'type': kind, 'default': default, 'ifExists': 'update', 'apply': links.pop(title)})
         if links:
             raise ValueError(f'{name}: undeclared properties {sorted(links)}')
 
-    def _shared_text(self, name, default, targets):
-        """A text property shows its default in every layer it drives, so its line breaks are the ones of the first layer that needs them."""
-        layers, queue = [], [item for item in self.library if str(item.get('as', '')).startswith(f'kit/{name}')]
-        while queue:
-            layer = queue.pop(0)
+    def _driven(self, name, targets):
+        """The layers of a component that a property drives."""
+        queue = [item for item in self.library if str(item.get('as', '')).startswith(f'kit/{name}')]
+        for layer in queue:
             queue += layer.get('children', [])
-            if layer.get('as') in targets:
-                layers.append(layer)
-        text = next((layer['text'] for layer in layers if '\n' in layer['text']), default)
-        for layer in layers:
-            layer['text'] = text
-        return text
+        return [layer for layer in queue if layer.get('as') in targets]
+
+    def _shared(self, layers, kind, default):
+        """The default that a property gives to every layer it drives: a text keeps the line breaks of the first layer that needs them."""
+        if kind == 'TEXT':
+            default = next((layer['text'] for layer in layers if '\n' in layer['text']), default)
+        for layer in layers if kind in ('TEXT', 'BOOLEAN') else ():
+            layer['text' if kind == 'TEXT' else 'visible'] = default
+        return default
 
     # Output ------------------------------------------------------------------------------------------
 

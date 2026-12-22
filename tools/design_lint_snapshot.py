@@ -1,5 +1,6 @@
 """Indexed read-only view of a design-look snapshot: paint order, backdrops, controls, cards and text metrics."""
 from collections import defaultdict
+import json
 import math
 import re
 
@@ -109,6 +110,14 @@ class Snapshot:
         self.painted = [n for n in self.nodes if n['type'] in PAINTED and self.shown[n['id']] and not n.get('mask') and paints(n)]
         self.texts = [n for n in self.nodes if n['type'] == 'TEXT' and self.shown[n['id']] and n.get('text', {}).get('characters', '').strip()]
         self.text_ids = {n['id'] for n in self.texts}
+        self.drawing, self.art, ink = {}, set(), {}  # layers made of shapes only; the shapes of a picture, which is larger than an icon or has more colours
+        for n in reversed(self.nodes):
+            kids = self.kids(n)
+            ink[n['id']] = {json.dumps(p.get('color') or p.get('gradientStops')) for side in ('fills', 'strokes') for p in paints(n, side)}.union(*(ink[k['id']] for k in kids))
+            self.drawing[n['id']] = n['type'] in GLYPHS or n['type'] in (FRAMES | {'GROUP'}) and bool(kids) and not paints(n) and all(self.drawing.get(k['id']) for k in kids)
+        for n in self.nodes:
+            if n.get('parent') in self.art and n['type'] != 'INSTANCE' or self.drawing[n['id']] and n['type'] in ('FRAME', 'GROUP') and not layout_of(n) and (max(n.get('w', 0), n.get('h', 0)) > 48 or len(ink[n['id']]) > 2):
+                self.art.add(n['id'])
         self._sig = {}
         self._kind = {}
 

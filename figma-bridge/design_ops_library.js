@@ -551,8 +551,10 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
         const key = entry && entry.kind === 'property' ? entry.value : designOpsPropertyKey(current, name), type = current[key] && current[key].type;
         if (type === 'SLOT') throw designOpsError('slot-property', `"${name}" is a slot; put layers into the slot instead`, node.id);
         text = text || type === 'TEXT';
-        if (type === 'INSTANCE_SWAP') swaps.push(key);
         values[key] = type === 'INSTANCE_SWAP' ? designOpsSwapValue(ctx, op.values[name]) : designOpsResolve(ctx, op.values[name]);
+        // Figma resets the colours and the name of a part when the component it already shows is set again.
+        if (type === 'INSTANCE_SWAP' && values[key] === current[key].value && !(current[key].boundVariables || {}).value) delete values[key];
+        else if (type === 'INSTANCE_SWAP') swaps.push(key);
       }
       if (text) await designOpsNeedFonts(ctx, designOpsSubtreeFonts(node), node.id);
       if (!ctx.created.has(node.id)) {
@@ -563,7 +565,7 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
           check: () => designOpsSame(prior, designOpsInstanceValues(node)) && designOpsSame(overrides, designOpsOverrides(node)),
         });
       }
-      node.setProperties(values);
+      if (Object.keys(values).length) node.setProperties(values);
       await designOpsWarnSwaps(ctx, node, swaps);
       ctx.touched.set(node.id, node);
     }
