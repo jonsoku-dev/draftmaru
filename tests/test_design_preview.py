@@ -60,7 +60,8 @@ class PreviewTest(unittest.TestCase):
 
     def test_a_browser_that_hangs_is_started_again_with_a_new_profile(self):
         binary, folder = self.fake_chrome('exec sleep 60', 'echo watchdog >&2; exit 5', 'echo "<html>half"', 'echo "<html></html>"')
-        with mock.patch.object(preview, 'CHROME_SECONDS', .5):
+        # Long enough for a busy computer: a start that is ended before it writes its line is not counted.
+        with mock.patch.object(preview, 'CHROME_SECONDS', 4):
             self.assertEqual(preview._chrome(binary, 'about:blank', '--dump-dom'), '<html></html>\n')
         starts = (folder / 'starts').read_text().splitlines()
         self.assertEqual(len({part for line in starts for part in line.split() if part.startswith('--user-data-dir=')}), 4)
