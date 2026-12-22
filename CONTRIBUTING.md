@@ -186,7 +186,7 @@ for name, file in sorted(data['files'].items(), key=lambda item: item[1]['summar
 EOF
 ```
 
-커버리지를 켜면 모듈이 더 로드되므로 `tests/test_command_startup.py`의 지연 로딩 검사 두 개가 실패합니다. 커버리지 없이 돌리면 통과합니다. 숫자를 채우려고 호출만 하는 테스트를 쓰지 않습니다. 결과나 거부를 확인하고, 도달할 수 없는 코드는 지웁니다.
+커버리지를 켜면 모듈이 더 로드되므로 `tests/test_command_startup.py`의 지연 로딩 검사가 한두 개 실패할 수 있습니다. 커버리지 없이 돌리면 통과합니다. 숫자를 채우려고 호출만 하는 테스트를 쓰지 않습니다. 결과나 거부를 확인하고, 도달할 수 없는 코드는 지웁니다.
 
 <a id="publish-guard"></a>
 

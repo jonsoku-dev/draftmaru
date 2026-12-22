@@ -29,6 +29,46 @@ class WorkspaceRecipeTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'changed'):
                     recipes.bundled_actions()
 
+    def test_each_bundle_row_that_leaves_its_pin_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary).resolve() / 'recipes'
+            shutil.copytree(recipes.LIBRARY, folder)
+            good = json.loads((folder / 'bundle.json').read_text())
+
+            def row(bundle, key='design-grid'):
+                return next(row for row in bundle['recipes'] if row['id'] == key)
+            for change, reason in (
+                    (lambda b: b.update(typescriptVersion='6.0.0'), 'pinned TypeScript'),
+                    (lambda b: b.update(designGraph=None), 'no canonical visual values graph'),
+                    (lambda b: b['designGraph'].update(sourceSha256='0' * 64), 'does not match the canonical'),
+                    (lambda b: b['recipes'].pop(), 'differs from the static Design allowlist'),
+                    (lambda b: row(b).update(visualProjectionSha256='0' * 64), 'visual values differ'),
+                    (lambda b: row(b).update(entry='../design-grid.js'), 'entry differs from the static path'),
+                    (lambda b: row(b).update(helpers='x.js'), 'Unexpected helpers'),
+                    (lambda b: row(b, 'design-component-properties').update(helpers='x.js'), 'reviewed production helpers'),
+                    (lambda b: b.update(sdkGraphRecipes=[]), 'SDK recipe set differs'),
+                    (lambda b: b['sdkGraphRecipes'][0].update(visualProjectionSha256='0' * 64), 'SDK recipe visual values differ')):
+                bundle = json.loads(json.dumps(good))
+                change(bundle)
+                (folder / 'bundle.json').write_text(json.dumps(bundle))
+                with self.subTest(reason), patch.object(recipes, 'LIBRARY', folder), self.assertRaisesRegex(ValueError, reason):
+                    recipes.bundled_actions()
+            (folder / 'bundle.json').write_text(json.dumps(good))
+            (folder / 'design-grid.ts').rename(folder / 'real.ts')
+            (folder / 'design-grid.ts').symlink_to(folder / 'real.ts')
+            with patch.object(recipes, 'LIBRARY', folder), self.assertRaisesRegex(ValueError, 'cannot contain symlinks'):
+                recipes.bundled_actions()
+
+    def test_an_example_needs_a_known_recipe_and_a_real_page(self):
+        good = {'--recipe': 'design-grid', '--file-key': 'FILE123', '--page-id': '1:2'}
+        with tempfile.TemporaryDirectory() as temporary:
+            for change, reason in (({'--extra': '1'}, 'requires exactly'), ({'--page-id': 'page'}, 'real Design file key'),
+                                   ({'--file-key': 'a/b'}, 'real Design file key'), ({'--recipe': 'absent'}, 'Unknown bundled example')):
+                output = Path(temporary) / 'out'
+                with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+                    recipes.prepare_relay_example({**good, **change}, output, '123')
+                self.assertFalse(output.exists())
+
     def test_runtime_publication_uses_pins_while_explicit_ci_checks_only_helper_dependencies(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

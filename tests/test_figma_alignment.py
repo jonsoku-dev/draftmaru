@@ -21,6 +21,23 @@ class FigmaAlignmentTests(unittest.TestCase):
             with self.subTest(ids=ids), self.assertRaisesRegex(ValueError, 'unique exact'):
                 relay_view.validate_options('selection-info', {'geometry_node_ids': ids})
 
+    def test_viewer_options_must_match_their_operation(self):
+        for operation, options in (('select-node', {'node_id': 'I1:2;3:4'}), ('viewer-history', {}),
+                                   ('viewer-language', {'language': 'auto'}), ('viewer-language', {'language': 'ko'})):
+            self.assertEqual(relay_view.validate_options(operation, options), options)
+        self.assertEqual(relay_view.validate_options('selection-info', {}), {'include_text': False})
+        for operation, options, reason in (
+                ('delete-node', {}, 'Invalid viewer operation'), ('select-node', None, 'Invalid viewer operation'),
+                ('select-node', {}, 'differ from the operation'), ('viewer-history', {'node_id': '1:2'}, 'differ from the operation'),
+                ('selection-info', {'node_id': '1:2'}, 'differ from the operation'),
+                ('selection-info', {'include_text': 'yes'}, 'explicit opt-in'),
+                ('selection-info', {'fields': ['name']}, 'Fields require explicit'),
+                ('selection-info', {'inspect_node_ids': ['1:2'], 'geometry_node_ids': ['1:2']}, 'geometry or a property read'),
+                ('select-node', {'node_id': '1:2 '}, 'exact Design scene node ID'), ('select-node', {'node_id': 12}, 'exact Design scene node ID'),
+                ('viewer-language', {'language': 'xx'}, 'Unsupported viewer language')):
+            with self.subTest(operation=operation, options=options), self.assertRaisesRegex(ValueError, reason):
+                relay_view.validate_options(operation, options)
+
     def test_explicit_absolute_edges_and_missing_statuses(self):
         receipt = {'schema': 'draftmaru-viewer-result-v1', 'operation': 'selection-info',
                    'fileKey': 'file', 'pageId': '1:1',
