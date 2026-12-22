@@ -1,0 +1,22 @@
+{
+ "brand": "Fern Street Bakery",
+ "landing": {
+  "nav": ["Bread", "Classes", "Cakes", "Visit"],
+  "title": "Learn to bake the loaf you buy from us",
+  "lead": "Small classes at our oven in Portland. Six people, one baker, and you go home with two loaves.",
+  "class.title": "Next at the oven",
+  "class.lead": "Flour, tins and an apron are in the price.",
+  "how.title": "From flour to your table",
+  "how": [["Mix", "You learn to feel when dough has had enough water."], ["Shape", "Two folds, one turn, and a rest under a cloth."], ["Bake", "The oven does its work while we eat together."]],
+  "quote": "I came for one Saturday. Now I bake for the whole street.",
+  "end": "One seat is free on Saturday",
+  "end.lead": "Four hours, no experience needed. $58 with everything.",
+  "foot": ["9 Fern Street, Portland", "Tuesday to Sunday", "hello@fernstreet.example"]
+ },
+ "classes": [
+  ["First sourdough", "Ada Brandt", "Sat 21 Mar", "08:00", "1 seat left", "$58"],
+  ["Rye and seeds", "Luis Ortega", "Sun 22 Mar", "09:00", "4 seats left", "$62"],
+  ["Croissants in one day", "Ada Brandt", "Sat 28 Mar", "08:00", "2 seats left", "$95"],
+  ["Flatbread supper", "Luis Ortega", "Sat 28 Mar", "18:00", "Full", "$49"]
+ ]
+}

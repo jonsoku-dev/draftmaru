@@ -144,7 +144,7 @@ class SplitMarketplaceTests(unittest.TestCase):
         self.write_entry()
         self.commit(self.catalog)
 
-    def run_require(self):
+    def run_require(self, *options):
         def runner(args, **kwargs):
             if args[0] != 'codex':
                 return subprocess.run(args, **kwargs)
@@ -164,7 +164,7 @@ class SplitMarketplaceTests(unittest.TestCase):
                   'runtime': {'version': '1.0.0', 'implementation': 'a' * 64, 'generation': 'b' * 32}}
         with patch.object(host, 'native', return_value=native), patch.object(startup, 'HostAdapter', return_value=host):
             with contextlib.redirect_stdout(io.StringIO()) as stream:
-                code = startup.main(['require', '--read-only', '--workspace', str(self.work), '--figma-access', 'allowed'])
+                code = startup.main(['require', '--read-only', '--workspace', str(self.work), '--figma-access', 'allowed', *options])
         return code, json.loads(stream.getvalue())
 
     def assert_blocked(self, reason):
@@ -221,12 +221,32 @@ class SplitMarketplaceTests(unittest.TestCase):
                 self.assert_blocked('catalog-release-pin-mismatch')
                 entry[field] = expected
 
-    def test_public_release_cannot_become_the_catalog_install_source(self):
-        self.entry['source'].update(url=startup.fork_release_policy.CANONICAL_AUTHORITY, sha=self.public_sha)
+    def test_any_catalog_may_list_the_original_at_its_latest_or_an_older_release(self):
+        url = startup.fork_release_policy.CANONICAL_AUTHORITY
+        self.enterContext(patch.dict(os.environ, {'GIT_CONFIG_COUNT': '4', 'GIT_CONFIG_VALUE_3': url.removesuffix('.git'),
+                                                  'GIT_CONFIG_KEY_3': 'url.' + self.public.as_uri() + '.insteadOf'}))
+        self.entry['source'].update(url=url, sha=self.public_sha)
         self.publish_entry()
         shutil.rmtree(self.installed)
         shutil.copytree(self.public, self.installed, ignore=shutil.ignore_patterns('.git'))
-        self.assert_blocked('catalog-plugin-source-is-canonical')
+        code, result = self.run_require()
+        self.assertEqual((code, result['status']), (0, 'ready'), result)
+        package(self.public, '1.1.0')
+        self.commit(self.public)
+        self.git(self.public, 'tag', 'v1.1.0')
+        for pin in ('sha', 'tag'):
+            with self.subTest(pin=pin):
+                if pin == 'tag':
+                    del self.entry['source']['sha']
+                    self.publish_entry()
+                code, result = self.run_require()
+                self.assertEqual((code, result['status']), (0, 'ready-unverified-source'), result)
+                self.assertEqual((result['codex']['version'], result['codex']['diagnostic']['latest_tag']), ('1.0.0', 'v1.1.0'))
+                original = (self.installed / 'runtime.py').read_bytes()
+                (self.installed / 'runtime.py').write_text('not the pinned release')
+                self.assert_blocked('installed-bytes-unverified')
+                (self.installed / 'runtime.py').write_bytes(original)
+        self.assertNotEqual(self.run_require('--strict-source')[0], 0)
 
     def test_git_subdir_admits_only_the_pinned_package_directory(self):
         self.git(self.plugin, 'checkout', '-qb', 'monorepo', self.release_sha)

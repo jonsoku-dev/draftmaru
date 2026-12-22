@@ -3,7 +3,7 @@ from collections import namedtuple
 import base64
 import hashlib
 from html import escape
-from panel_artifacts import read_panel_artifact
+from panel_artifacts import display_name, read_panel_artifact
 from relay_limits import read_limits
 import json
 import os
@@ -23,7 +23,6 @@ _VIEW_ATTR_RE = re.compile(r'<html\b[^>]*\bdata-flow-view=["\']([^"\']+)["\']', 
 _PET_ASSET_NAME_RE = re.compile(r'[a-z0-9-]+[.]png')
 _SCRIPT_CLOSE_RE = re.compile(r'</script', re.I)
 _LOCALES_CACHE = None
-_DISPLAY_NAME_CACHE = None
 _PANEL_I18N_CACHE = None
 _PET_IMAGE_CACHE = {}
 _ESCAPED_SCRIPT_CACHE = None
@@ -231,33 +230,6 @@ def _read_cached_text(path, current_cache):
     if cacheable:
         return text, (sig, text)
     return text, current_cache
-
-
-def display_name():
-    """Codex interface name. plugin.json is the manifest the runtime already reads for version."""
-    global _DISPLAY_NAME_CACHE
-    manifest_path = BRIDGE.parent / 'plugin.json'
-    safe_cutoff = time.time_ns() - 2_000_000_000
-    try:
-        st = os.stat(manifest_path)
-    except OSError:
-        st = None
-    if st is not None:
-        sig = (os.fspath(manifest_path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-        cacheable = st.st_mtime_ns < safe_cutoff and st.st_ctime_ns < safe_cutoff
-        cached = _DISPLAY_NAME_CACHE
-        if cacheable and cached is not None and cached[0] == sig:
-            return cached[1]
-    else:
-        sig = None
-        cacheable = False
-    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-    name = manifest['extensions']['com.openai']['interface']['displayName']
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError('plugin.json interface.displayName required')
-    if cacheable:
-        _DISPLAY_NAME_CACHE = (sig, name)
-    return name
 
 
 def standalone_view_css(view, bridge):

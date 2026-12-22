@@ -12,10 +12,10 @@
     {
       "id": "REQ-UPDATE-02",
       "type": "requirement",
-      "title": "Verify the original release and the provenance of the selected installation",
+      "title": "Hold the original to its release, report other distributors’ release differences, block damage everywhere",
       "status": "observed",
       "source": "spec.md",
-      "detail": "Check the first-party stable tag and installed bytes or restrict a pinned descendant to an isolated candidate. Require additional lineage for other distributors."
+      "detail": "Check the first-party stable tag and installed bytes or restrict a pinned descendant to an isolated candidate. For any other distributor compare the install with its own copy or pinned commit and only report release differences, unless --strict-source or a snapshot marker asks for lineage."
     },
     {
       "id": "REQ-UPDATE-03",
@@ -39,7 +39,7 @@
       "title": "Replay startup inputs and block uncertain writes",
       "status": "observed",
       "source": "spec.md",
-      "detail": "Preserve private replay inputs. Pin, development, offline, auth, claimed or uncertain work, unknown source and forbidden access can block admission. Authorized diagnostics, updating, repair and documentation remain available."
+      "detail": "Preserve private replay inputs. Claimed or uncertain work, a missing or duplicate installation, failed runtime authentication and forbidden access block admission. A pin, a fork, a ZIP copy or offline operation is reported. Authorized diagnostics, updating, repair and documentation remain available."
     },
     {
       "id": "SCR-UPDATE-01",
@@ -116,7 +116,7 @@
     {
       "id": "AC-UPDATE-03",
       "type": "acceptance",
-      "title": "Require the original stable release and matching installed bytes. Limit explicit candidates to an isolated workspace. Block older, newer, and unverifiable releases without changing the install source.",
+      "title": "Require the latest original release and matching bytes for installs from the original. Limit explicit candidates to an isolated workspace. Admit other distributors’ versions with a notice, block damaged installs, and never change the install source.",
       "status": "unverified",
       "source": "spec.md",
       "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
@@ -215,9 +215,16 @@
     {
       "id": "TEST-UPDATE-07",
       "type": "test",
-      "title": "Require approves a split Git catalog only when its plugin release pins, approval and installed package agree",
+      "title": "Require admits a split Git catalog at any release, reports a stale or missing pin, and blocks an install that differs from its pinned commit",
       "status": "unverified",
       "source": "../../tests/test_split_marketplace.py"
+    },
+    {
+      "id": "TEST-UPDATE-08",
+      "type": "test",
+      "title": "A fork runs with its own patches, name, version and tags, a damaged install of it blocks, and --strict-source or a snapshot marker restores the release checks",
+      "status": "unverified",
+      "source": "../../tests/test_startup_other_distributors.py"
     },
     {
       "id": "REQ-STARTUP-QA-HARDENING",
@@ -479,6 +486,11 @@
     {
       "from": "AC-UPDATE-03",
       "to": "TEST-UPDATE-07",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-03",
+      "to": "TEST-UPDATE-08",
       "type": "checked by"
     },
     {

@@ -86,7 +86,8 @@ def atomic_write(
     if has_user_symlink_ancestor(path):
         raise ValueError('Refusing a symlink output')
     if create_parent:
-        ensure_private_parent(path)
+        # A folder that already exists can be the user's own, so it keeps its permissions; the file is owner-only.
+        path.parent.mkdir(mode=PRIVATE_DIR_MODE, parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
     try:
         with os.fdopen(fd, 'wb') as stream:

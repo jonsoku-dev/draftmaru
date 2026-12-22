@@ -566,8 +566,7 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
                     dd_dir = Path(xc['derived_data'])
                     _reject_symlinks(dd_dir, 'Symlink derived_data path is not allowed')
                     if not xc.get('test_without_building'):
-                        private_io.ensure_private_parent(dd_dir)
-                        dd_dir.mkdir(mode=private_io.PRIVATE_DIR_MODE, exist_ok=True)
+                        dd_dir.mkdir(mode=private_io.PRIVATE_DIR_MODE, parents=True, exist_ok=True)
                     derived_path = str(dd_dir)
                 else:
                     derived_path = str(root / 'Build')
@@ -792,8 +791,7 @@ def run_spec(
     raw_out = Path(out).expanduser().absolute()
     _reject_symlinks(raw_out, 'Output path must not contain symlinks')
     out_dir = raw_out.parent.resolve() / raw_out.name
-    private_io.ensure_private_parent(out_dir)
-    out_dir.mkdir(mode=private_io.PRIVATE_DIR_MODE, exist_ok=False)
+    out_dir.mkdir(mode=private_io.PRIVATE_DIR_MODE, parents=True, exist_ok=False)
     _remember_target(spec['platform'], readiness)
 
     report: dict = {

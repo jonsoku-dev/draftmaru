@@ -28,6 +28,8 @@ def post_json_sink(
     import urllib.error
     import urllib.request
 
+    from .. import feedback
+
     started = time.monotonic()
     try:
         headers = sink.secret_resolver.resolve_headers(sink.sink_config.get('headers'))
@@ -44,7 +46,9 @@ def post_json_sink(
     request = urllib.request.Request(sink.sink_config['url'], data=body, headers=headers, method=method)
     timeout = float(sink.sink_config.get('timeout_sec', default_timeout))
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        # A redirect would hand the configured API key to another host.
+        opener = feedback._opener(vars(feedback), feedback._no_redirect())
+        with opener.open(request, timeout=timeout) as response:
             status = int(getattr(response, 'status', 200))
             response.read(runtime_limits.NETWORK['maxErrorResponseBytes'])
             return SendResult(

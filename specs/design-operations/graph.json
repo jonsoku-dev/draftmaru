@@ -1,0 +1,819 @@
+{
+  "version": 1,
+  "id": "design-operations",
+  "title": "Figma Design 캔버스 만들기와 고치기",
+  "nodes": [
+    {
+      "id": "REQ-OPS-01",
+      "type": "requirement",
+      "title": "문서 하나로 캔버스 만들기와 고치기",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-02",
+      "type": "requirement",
+      "title": "기능 범위를 정직하게 표시",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-03",
+      "type": "requirement",
+      "title": "실패하면 되돌리고 원인을 알림",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-04",
+      "type": "requirement",
+      "title": "같은 문서를 다시 실행",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-05",
+      "type": "requirement",
+      "title": "보고 나서 고치기",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-06",
+      "type": "requirement",
+      "title": "플러그인을 다시 열지 않는 안전한 전송",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-07",
+      "type": "requirement",
+      "title": "좋은 재료와 검사",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-08",
+      "type": "requirement",
+      "title": "화면 종류에 맞는 품질 관문",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-09",
+      "type": "requirement",
+      "title": "스킬의 기본 경로",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "REQ-OPS-10",
+      "type": "requirement",
+      "title": "설치 폴더를 바꾸지 않는 실행",
+      "status": "observed",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-01",
+      "type": "acceptance",
+      "title": "계약에 있는 모든 연산과 속성이 실행되고 다시 읽은 값이 요청과 같다. 다르면 mismatches로 알린다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-02",
+      "type": "acceptance",
+      "title": "check는 Figma 없이 문서의 오류를 문서 순서와 위치로 모두 알리고, 오류가 있는 문서는 보내지 않는다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-03",
+      "type": "acceptance",
+      "title": "분류되지 않은 멤버가 0개이고, 사람이 읽는 기능 목록이 생성 결과와 같다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-04",
+      "type": "acceptance",
+      "title": "어느 연산에서 실패해도 문서가 이전 상태로 돌아오고, failed.at이 원본 문서의 위치를 가리킨다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-05",
+      "type": "acceptance",
+      "title": "expect 값이 다르면 쓰기 전에 멈추고, 실행 중 다른 사람이 바꾼 값은 유지하고 알린다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-06",
+      "type": "acceptance",
+      "title": "테마, 키트, 화면 문서를 두 번 실행해도 복사본과 값 차이가 생기지 않는다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-07",
+      "type": "acceptance",
+      "title": "look --outline·--node·--list가 결과를 돌려주고, run은 바뀐 레이어의 이미지를 --out-dir에 저장한다. 출력에 이미지 원문을 넣지 않는다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-08",
+      "type": "acceptance",
+      "title": "같은 계획은 한 번만 실행되고, 변조·만료·다른 파일·다른 소스의 계획은 거부된다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-09",
+      "type": "acceptance",
+      "title": "시간 초과한 쓰기는 다음 쓰기를 막고, 계획을 실행한 페이지에서 읽은 look --reconcile이 그 계획만 푼다. absent와 running은 같은 세션이거나 계획이 만료된 뒤에만 인정한다. 페이지가 지워졌으면 페이지 목록으로 푼다. 명령이 끊긴 뒤 적용된 쓰기는 상태에 남고 같은 문서를 다시 받지 않는다. 한 파일에서 쓰기는 한 번에 하나만 실행된다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-10",
+      "type": "acceptance",
+      "title": "--payload-file은 심볼릭 링크, 파이프, 누구나 쓸 수 있는 파일, 한도를 넘는 파일을 거부한다. 보관한 계획과 결과는 개수와 크기 한도를 지킨다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-11",
+      "type": "acceptance",
+      "title": "여러 밝기의 브랜드 색에서 글자 대비가 WCAG 기준을 넘고, 모든 컴포넌트와 화면 문서가 오류 없이 변환된다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-12",
+      "type": "acceptance",
+      "title": "좋은 예제가 나쁜 예제보다 항상 높은 점수를 받고, 수정 문서를 적용하면 해당 지적이 사라진다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-13",
+      "type": "acceptance",
+      "title": "미리보기는 Figma의 오토 레이아웃 규칙대로 치수를 재고, 브라우저가 없으면 HTML만 만들고 그렇다고 알린다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-14",
+      "type": "acceptance",
+      "title": "제품·폼·표 화면에 캠페인용 지적이 나오지 않고, 버린 시안이 채택한 시안보다 낮게 평가되며, v2 비평의 해시가 그대로 맞는다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-15",
+      "type": "acceptance",
+      "title": "캔버스 편집과 디자인 시스템 요청이 이 경로로 연결되고, 스킬 문서의 예제 문서가 오류 없이 변환된다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-16",
+      "type": "acceptance",
+      "title": "-B 없이 실행한 명령도 .pyc 파일을 남기지 않고, 임시 폴더에서 바이트코드를 찾지 않는다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-LIVE-01",
+      "type": "acceptance",
+      "title": "실제 Figma Design 파일에서 각 묶음의 대표 연산을 실행하고, 다시 읽은 값과 렌더를 확인한다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-LIVE-02",
+      "type": "acceptance",
+      "title": "실제 Figma에서 중간 실패 뒤 문서가 이전 상태로 돌아오고 사용자의 실행 취소 기록이 어긋나지 않는다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-LIVE-03",
+      "type": "acceptance",
+      "title": "실제 플러그인 연결에서 연결이 끊긴 쓰기의 영수증을 읽어 결과를 확인하고, 문서 사이에 플러그인을 다시 열지 않는다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-OPS-LIVE-04",
+      "type": "acceptance",
+      "title": "실제 Figma가 그린 화면을 디자이너가 이미지로 보고 품질을 판단한다.",
+      "status": "unverified",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-OPS-COMPILER",
+      "type": "code",
+      "title": "문서 검사와 변환",
+      "status": "unverified",
+      "source": "../../tools/design_ops_compile.py"
+    },
+    {
+      "id": "CODE-OPS-CONTRACT",
+      "type": "code",
+      "title": "연산·속성·값의 닫힌 계약",
+      "status": "unverified",
+      "source": "../../library/design-ops/contract.json"
+    },
+    {
+      "id": "CODE-OPS-COVERAGE",
+      "type": "code",
+      "title": "Plugin API 선언과 연산의 대조",
+      "status": "unverified",
+      "source": "../../tools/design_ops_coverage.py"
+    },
+    {
+      "id": "CODE-OPS-BRIDGE",
+      "type": "code",
+      "title": "쓰기 실행, 값 확인, 되돌리기",
+      "status": "unverified",
+      "source": "../../figma-bridge/design_ops.js"
+    },
+    {
+      "id": "CODE-OPS-LOOK",
+      "type": "code",
+      "title": "읽기, 이미지, 목록, 영수증 조회",
+      "status": "unverified",
+      "source": "../../figma-bridge/design_ops_look.js"
+    },
+    {
+      "id": "CODE-OPS-CLI",
+      "type": "code",
+      "title": "check·run·look·catalog 명령",
+      "status": "unverified",
+      "source": "../../tools/design_ops.py"
+    },
+    {
+      "id": "CODE-OPS-QUEUE",
+      "type": "code",
+      "title": "서명된 계획의 대기열과 결과 불명 처리",
+      "status": "unverified",
+      "source": "../../tools/control_queue.py"
+    },
+    {
+      "id": "CODE-OPS-CONTROL",
+      "type": "code",
+      "title": "plan-run과 payload 파일 입력",
+      "status": "unverified",
+      "source": "../../tools/control_setup_cli.py"
+    },
+    {
+      "id": "CODE-OPS-STORE",
+      "type": "code",
+      "title": "계획과 읽기 결과의 보관 한도",
+      "status": "unverified",
+      "source": "../../tools/control_plan_store.py"
+    },
+    {
+      "id": "CODE-OPS-BYTECODE",
+      "type": "code",
+      "title": "명령의 바이트코드 저장 끄기",
+      "status": "unverified",
+      "source": "../../tools/design_ops.py"
+    },
+    {
+      "id": "CODE-OPS-CRAFT",
+      "type": "code",
+      "title": "색·글자·간격 체계 생성",
+      "status": "unverified",
+      "source": "../../tools/design_craft.py"
+    },
+    {
+      "id": "CODE-OPS-KIT",
+      "type": "code",
+      "title": "컴포넌트 문서 생성",
+      "status": "unverified",
+      "source": "../../tools/design_kit.py"
+    },
+    {
+      "id": "CODE-OPS-PATTERNS",
+      "type": "code",
+      "title": "화면 문서 생성",
+      "status": "unverified",
+      "source": "../../tools/design_patterns.py"
+    },
+    {
+      "id": "CODE-OPS-PREVIEW",
+      "type": "code",
+      "title": "근사 미리보기",
+      "status": "unverified",
+      "source": "../../tools/design_preview.py"
+    },
+    {
+      "id": "CODE-OPS-LINT",
+      "type": "code",
+      "title": "읽은 화면의 검사와 수정 문서",
+      "status": "unverified",
+      "source": "../../tools/design_lint.py"
+    },
+    {
+      "id": "CODE-OPS-QUALITY",
+      "type": "code",
+      "title": "화면 종류별 품질 관문",
+      "status": "unverified",
+      "source": "../../tools/design_quality.py"
+    },
+    {
+      "id": "CODE-OPS-CRITIQUE",
+      "type": "code",
+      "title": "비평 기록 v3 검증",
+      "status": "unverified",
+      "source": "../../tools/design_critique.py"
+    },
+    {
+      "id": "CODE-OPS-ROUTE",
+      "type": "code",
+      "title": "요청을 작업 경로로 연결",
+      "status": "unverified",
+      "source": "../../tools/figma_feature.py"
+    },
+    {
+      "id": "CODE-OPS-SKILL",
+      "type": "code",
+      "title": "스킬의 캔버스 작업 순서",
+      "status": "unverified",
+      "source": "../../skills/draftmaru/references/design-ops.md"
+    },
+    {
+      "id": "TEST-OPS-COMPILE",
+      "type": "test",
+      "title": "문서 검사와 명령",
+      "status": "unverified",
+      "source": "../../tests/test_design_ops_compile.py"
+    },
+    {
+      "id": "TEST-OPS-COVERAGE",
+      "type": "test",
+      "title": "지원 범위 대조",
+      "status": "unverified",
+      "source": "../../tests/test_design_ops_coverage.py"
+    },
+    {
+      "id": "TEST-OPS-BRIDGE",
+      "type": "test",
+      "title": "모든 연산의 실행",
+      "status": "unverified",
+      "source": "../../tests/test_design_ops.cjs"
+    },
+    {
+      "id": "TEST-OPS-PROPS",
+      "type": "test",
+      "title": "속성별 쓰기와 복원",
+      "status": "unverified",
+      "source": "../../tests/test_design_ops_props.cjs"
+    },
+    {
+      "id": "TEST-OPS-BATCH",
+      "type": "test",
+      "title": "실패 지점별 되돌리기",
+      "status": "unverified",
+      "source": "../../tests/test_design_ops_batch.cjs"
+    },
+    {
+      "id": "TEST-OPS-RERUN",
+      "type": "test",
+      "title": "다시 실행",
+      "status": "unverified",
+      "source": "../../tests/test_design_ops_rerun.cjs"
+    },
+    {
+      "id": "TEST-OPS-CONTROL",
+      "type": "test",
+      "title": "전송·만료·영수증·한도",
+      "status": "unverified",
+      "source": "../../tests/test_design_ops_control.py"
+    },
+    {
+      "id": "TEST-OPS-BYTECODE",
+      "type": "test",
+      "title": "설치 폴더와 임시 폴더에 남는 파일",
+      "status": "unverified",
+      "source": "../../tests/test_package_bytes.py"
+    },
+    {
+      "id": "TEST-OPS-CRAFT",
+      "type": "test",
+      "title": "색·글자 체계",
+      "status": "unverified",
+      "source": "../../tests/test_design_craft.py"
+    },
+    {
+      "id": "TEST-OPS-KIT",
+      "type": "test",
+      "title": "컴포넌트 문서",
+      "status": "unverified",
+      "source": "../../tests/test_design_kit.py"
+    },
+    {
+      "id": "TEST-OPS-PATTERNS",
+      "type": "test",
+      "title": "화면 문서",
+      "status": "unverified",
+      "source": "../../tests/test_design_patterns.py"
+    },
+    {
+      "id": "TEST-OPS-PREVIEW",
+      "type": "test",
+      "title": "미리보기 배치 측정",
+      "status": "unverified",
+      "source": "../../tests/test_design_preview.py"
+    },
+    {
+      "id": "TEST-OPS-LINT",
+      "type": "test",
+      "title": "검사 규칙과 수정",
+      "status": "unverified",
+      "source": "../../tests/test_design_lint.py"
+    },
+    {
+      "id": "TEST-OPS-SURFACE",
+      "type": "test",
+      "title": "화면 종류와 비평 v3",
+      "status": "unverified",
+      "source": "../../tests/test_design_quality_surface.py"
+    },
+    {
+      "id": "TEST-OPS-ROUTE",
+      "type": "test",
+      "title": "요청 라우팅",
+      "status": "unverified",
+      "source": "../../tests/test_figma_feature.py"
+    },
+    {
+      "id": "TEST-OPS-DOCS",
+      "type": "test",
+      "title": "기능 목록과 문서 예제",
+      "status": "unverified",
+      "source": "../../tests/test_design_ops_docs.py"
+    }
+  ],
+  "edges": [
+    {
+      "from": "REQ-OPS-01",
+      "to": "AC-OPS-01",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-01",
+      "to": "AC-OPS-02",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-01",
+      "to": "CODE-OPS-COMPILER",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-01",
+      "to": "CODE-OPS-CONTRACT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-01",
+      "to": "CODE-OPS-BRIDGE",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-01",
+      "to": "TEST-OPS-BRIDGE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-01",
+      "to": "TEST-OPS-PROPS",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-02",
+      "to": "TEST-OPS-COMPILE",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-02",
+      "to": "AC-OPS-03",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-02",
+      "to": "CODE-OPS-COVERAGE",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-03",
+      "to": "TEST-OPS-COVERAGE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-03",
+      "to": "TEST-OPS-DOCS",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-03",
+      "to": "AC-OPS-04",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-03",
+      "to": "AC-OPS-05",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-03",
+      "to": "CODE-OPS-BRIDGE",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-04",
+      "to": "TEST-OPS-BATCH",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-04",
+      "to": "TEST-OPS-COMPILE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-05",
+      "to": "TEST-OPS-BATCH",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-05",
+      "to": "TEST-OPS-RERUN",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-04",
+      "to": "AC-OPS-06",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-04",
+      "to": "CODE-OPS-BRIDGE",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-06",
+      "to": "TEST-OPS-RERUN",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-06",
+      "to": "TEST-OPS-KIT",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-06",
+      "to": "TEST-OPS-PATTERNS",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-05",
+      "to": "AC-OPS-07",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-05",
+      "to": "CODE-OPS-LOOK",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-05",
+      "to": "CODE-OPS-CLI",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-07",
+      "to": "TEST-OPS-BRIDGE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-07",
+      "to": "TEST-OPS-COMPILE",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-06",
+      "to": "AC-OPS-08",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-06",
+      "to": "AC-OPS-09",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-06",
+      "to": "AC-OPS-10",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-06",
+      "to": "CODE-OPS-QUEUE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-06",
+      "to": "CODE-OPS-CONTROL",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-06",
+      "to": "CODE-OPS-STORE",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-08",
+      "to": "TEST-OPS-CONTROL",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-09",
+      "to": "TEST-OPS-CONTROL",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-10",
+      "to": "TEST-OPS-CONTROL",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "AC-OPS-11",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "AC-OPS-12",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "AC-OPS-13",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "CODE-OPS-CRAFT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "CODE-OPS-KIT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "CODE-OPS-PATTERNS",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "CODE-OPS-PREVIEW",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "CODE-OPS-LINT",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-11",
+      "to": "TEST-OPS-CRAFT",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-11",
+      "to": "TEST-OPS-KIT",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-11",
+      "to": "TEST-OPS-PATTERNS",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-12",
+      "to": "TEST-OPS-LINT",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-13",
+      "to": "TEST-OPS-PREVIEW",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-08",
+      "to": "AC-OPS-14",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-08",
+      "to": "CODE-OPS-QUALITY",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-08",
+      "to": "CODE-OPS-CRITIQUE",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-14",
+      "to": "TEST-OPS-SURFACE",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-09",
+      "to": "AC-OPS-15",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-09",
+      "to": "CODE-OPS-ROUTE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-OPS-09",
+      "to": "CODE-OPS-SKILL",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-15",
+      "to": "TEST-OPS-ROUTE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-OPS-15",
+      "to": "TEST-OPS-DOCS",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-10",
+      "to": "AC-OPS-16",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-OPS-10",
+      "to": "CODE-OPS-BYTECODE",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-OPS-16",
+      "to": "TEST-OPS-BYTECODE",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-01",
+      "to": "AC-OPS-LIVE-01",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-OPS-LIVE-01",
+      "to": "TEST-OPS-BRIDGE",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-03",
+      "to": "AC-OPS-LIVE-02",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-OPS-LIVE-02",
+      "to": "TEST-OPS-BATCH",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-06",
+      "to": "AC-OPS-LIVE-03",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-OPS-LIVE-03",
+      "to": "TEST-OPS-CONTROL",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-OPS-07",
+      "to": "AC-OPS-LIVE-04",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-OPS-LIVE-04",
+      "to": "TEST-OPS-PATTERNS",
+      "type": "checked by"
+    }
+  ]
+}

@@ -42,7 +42,7 @@ class SamplePage(BaseHTTPRequestHandler):
 def browser(directory):
     config = read_json(CONFIG)
     if (config.get('browser') != {'isolated':True, 'contextOptions':{'serviceWorkers':'block'}} or
-            config.get('network') != {'allowedOrigins':[], 'blockedOrigins':[]} or
+            config.get('network', {}).get('allowedOrigins') != [] or
             config.get('server', {}).get('host') != local_endpoint.BIND_HOST or
             set(config) != {'browser','network','server','capabilities'} or config['capabilities'] != ['config']):
         raise ValueError('Use the project browser_access.py --auto-allow configuration')

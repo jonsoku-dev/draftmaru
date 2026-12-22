@@ -49,7 +49,7 @@ class Host:
         # Codex 0.177.4 reports the plugin folder of a local plugin source in each row.
         path = entry.get('path', entry['root'])
         return [{'pluginId': NAME + '@' + market, 'name': NAME, 'marketplaceName': market, 'version': '1.0.0',
-                 'installed': True, 'enabled': True, 'marketplaceSource': entry['source'],
+                 'installed': True, 'enabled': entry.get('enabled', True), 'marketplaceSource': entry['source'],
                  **({'source': {'source': 'local', 'path': path}} if path else {})}]
 
     def __call__(self, args, **_kwargs):
@@ -126,6 +126,27 @@ class MarketplaceScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):
             self.inventory(installed)
 
+    def test_only_a_second_loaded_copy_blocks(self):
+        installed = self.host.add('company-local')
+        self.host.add('second-local')
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$') as raised:
+            self.inventory(installed)
+        self.assertEqual(raised.exception.diagnostic['copies'], [NAME + '@company-local', NAME + '@second-local'])
+        self.host.markets['second-local']['enabled'] = False
+        (self.home / 'config.toml').write_text('[plugins."draftmaru@second-local"]\nenabled = false\n')
+        self.assertEqual(self.inventory(installed)['marketplace'], 'company-local')
+
+    def test_catalog_locations_that_codex_accepts_are_read(self):
+        for folder in ('.claude-plugin', '.cursor-plugin'):
+            with self.subTest(folder=folder):
+                market = 'company-' + folder.strip('.')
+                installed = self.host.add(market, 'git')
+                root = Path(self.host.markets[market]['root'])
+                (root / folder).mkdir()
+                (root / '.agents/plugins/marketplace.json').rename(root / folder / 'marketplace.json')
+                self.assertEqual(self.inventory(installed)['marketplace'], market)
+                del self.host.markets[market]
+
     def test_copy_recorded_only_in_host_config_is_still_ambiguous(self):
         installed = self.host.add('company-local')
         self.host.markets['remote-catalog'] = {'root': '', 'source': {'sourceType': 'git', 'source': 'https://company.example/remote'},
@@ -133,6 +154,13 @@ class MarketplaceScopeTests(unittest.TestCase):
         (self.home / 'config.toml').write_text('[plugins."draftmaru@remote-catalog"]\nenabled = true\n')
         self.host.broken = {'unrelated-local'}
         with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):
+            self.inventory(installed)
+
+    def test_a_malformed_host_config_is_reported_and_not_a_crash(self):
+        installed = self.host.add('company-local')
+        (self.home / 'config.toml').write_text('broken = [')
+        self.host.broken = {'unrelated-local'}
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^unsupported-host-response$'):
             self.inventory(installed)
 
     def test_copy_in_a_broken_marketplace_blocks(self):

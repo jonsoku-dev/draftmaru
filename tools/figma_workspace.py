@@ -105,7 +105,7 @@ def validate_alias(value):
 
 
 def workspace_manifest_name(alias=None):
-    from plugin_panel import display_name
+    from panel_artifacts import display_name  # plugin_panel validates every panel view on import
     base = display_name()
     return f'{base} ({alias})' if alias else base
 
@@ -557,6 +557,23 @@ def assemble_shared_runtime(bridge):
 
 
 
+# Documentation and compiler hints in library/design-ops/contract.json. The plugin never reads them.
+_DESIGN_CONTRACT_DOCS = frozenset({'schema', 'description', 'excludedProps', 'newerTypes'})
+_DESIGN_CONTRACT_ROW_DOCS = frozenset({'api', 'makes', 'note', 'since', 'via', 'beta'})
+
+
+def _plugin_design_contract():
+    contract = read(ROOT / 'library' / 'design-ops' / 'contract.json')
+    if contract.get('schema') != schema_ids.ID['designOpsContract']:
+        raise ValueError('Unknown design-ops contract')
+    tables = {
+        table: {name: {key: value for key, value in row.items() if key not in _DESIGN_CONTRACT_ROW_DOCS}
+                for name, row in contract[table].items()}
+        for table in ('ops', 'props', 'styleProps')
+    }
+    return {**{key: value for key, value in contract.items() if key not in _DESIGN_CONTRACT_DOCS}, **tables}
+
+
 def publish(workspace, catalogue, *, expected_implementation=None):
     if expected_implementation is not None and not re.fullmatch(r'[a-f0-9]{64}', expected_implementation):
         raise ValueError('Expected trusted implementation digest required for pinned publication')
@@ -626,8 +643,14 @@ def publish(workspace, catalogue, *, expected_implementation=None):
         )
         policy = read(ROOT / 'library' / 'figma-profile' / 'policy.json')
         control_transport(policy)
-        footer_parts = ['const WORKSPACE_PROFILE_POLICY = ' + json.dumps(policy, ensure_ascii=True) + ';\n']
-        for source in ('profile_policy.js', 'workspace_profile.js', 'relay_view.js', 'workspace_changes.js', 'native_fast_read.js', 'device_overlay.js'):
+        footer_parts = [
+            'const WORKSPACE_PROFILE_POLICY = ' + json.dumps(policy, ensure_ascii=True) + ';\n',
+            'const DESIGN_OPS_CONTRACT = ' + json.dumps(_plugin_design_contract(), ensure_ascii=True, separators=(',', ':')) + ';\n',
+            'const DESIGN_OPS_LIMITS = ' + json.dumps(dict(runtime_limits.LIMITS['designOps'])) + ';\n',
+        ]
+        for source in ('profile_policy.js', 'workspace_profile.js', 'relay_view.js', 'workspace_changes.js', 'native_fast_read.js',
+                       'design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops.js',
+                       'device_overlay.js'):
             footer_parts.append((bridge / source).read_text(encoding='utf-8') + '\n')
         footer_parts.append(assemble_shared_runtime(bridge))
         runtime_footer_js = ''.join(footer_parts)

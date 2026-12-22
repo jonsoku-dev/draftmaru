@@ -117,10 +117,24 @@
     "maxMediaTypeChars": 128
   },
   "dynamicPlan": {
-    "maxPayloadBytes": 4194304,
+    "maxPayloadBytes": 12582912,
     "defaultTtlSeconds": 300,
     "maxTtlSeconds": 3600,
-    "maxPlansRetained": 256
+    "maxPlansRetained": 256,
+    "maxRetainedPlanBytes": 134217728,
+    "maxReadbacksRetained": 128,
+    "maxRetainedReadbackBytes": 268435456
+  },
+  "designOps": {
+    "maxOps": 2000,
+    "maxTargetsPerOp": 500,
+    "maxRenders": 16,
+    "maxRenderPixels": 16777216,
+    "maxRenderBytes": 8388608,
+    "maxInspectNodes": 3000,
+    "maxAssetBytes": 3145728,
+    "defaultTimeoutSeconds": 90,
+    "maxReceipts": 16
   },
   "daemon": {
     "maxWsFrameBytes": 67108864,

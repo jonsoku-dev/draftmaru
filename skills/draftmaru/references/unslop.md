@@ -2,7 +2,7 @@
 
 이 문서는 Damir Sokolovsky의 [unslop](https://github.com/heydamir/unslop/tree/97daa3eb365670ea3f87ed85356cbfcee18105a5/skills/unslop)을 Draftmaru의 시안 선택·검토에 맞게 각색했다. 원문의 방향 다섯 항목, 결함 정도에 따른 수정 범위, 아홉 단계 비평을 사용한다. 격자·서체·색·아이콘·모션과 승인 절차는 아래 프로젝트 기준으로 변경했다. 이 문서는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공하며, 복사·각색할 때 Damir Sokolovsky와 원본 링크, 변경 사실을 유지한다.
 
-[동봉한 원문 전체](../../../vendor/skills/unslop/SKILL.md)와 이 각색 문서는 별개다. 원문의 참조 이미지·스크립트·라이선스도 고정된 커밋으로 보존하며 [의존성 검사](skill-dependencies.md)로 확인한다. 원본 패키지 보존이 원본 도구의 실행이나 현재 작업에 대한 적용 승인을 뜻하지 않는다.
+[동봉한 원문 지침](../../../vendor/skills/unslop/SKILL.md)와 이 각색 문서는 별개다. 원문의 참조 문서·이미지·라이선스도 고정된 커밋으로 보존하며 [의존성 검사](skill-dependencies.md)로 확인한다. 원본 패키지 보존이 원본 도구의 실행이나 현재 작업에 대한 적용 승인을 뜻하지 않는다.
 
 ## 적용 범위와 우선순위
 

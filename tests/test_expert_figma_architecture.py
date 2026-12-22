@@ -249,6 +249,7 @@ class ExpertDesignSystemAndQualityTests(unittest.TestCase):
                             'width': 1280,
                             'height': 1400,
                             'bg': 'paper',
+                            'layout_grids': [],  # an absent key gets the plugin's default grid; only [] turns it off
                             'layers': weak_layers,
                             'control_boxes': {},
                         }

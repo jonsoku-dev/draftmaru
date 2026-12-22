@@ -1,8 +1,11 @@
 import hashlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
+import socket
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
 from unittest.mock import patch
@@ -10,7 +13,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 from web_design import validate_svg
-from web_design_media import _detected_raster_mime, _no_redirect, _request_policy, normalize_svg
+from web_design_media import _detected_raster_mime, _fetch, _no_redirect, _request_policy, normalize_svg
 from web_design_source import bind_screens
 
 
@@ -34,6 +37,28 @@ class WebDesignMediaTests(unittest.TestCase):
         with patch('web_design_media._public_addresses', return_value=[__import__('ipaddress').ip_address('10.0.0.4')]):
             with self.assertRaisesRegex(ValueError, 'Private'):
                 _request_policy('https://internal.example.test/image.svg', 'https://example.com', reviewed)
+
+    def test_a_second_dns_answer_cannot_reach_a_private_address(self):
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                self.send_error(404)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        answers = iter(('93.184.216.34', '127.0.0.1'))
+        with patch('socket.getaddrinfo', lambda host, port, *args, **kwargs: [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (next(answers), port))]):
+            result = _fetch(f'http://rebind.example:{server.server_port}/a.png', page_origin='https://example.com')
+        self.assertIn('private address', result['reason'])
+        self.assertEqual(requests, [])
 
     def test_svg_normalizes_metadata_comments_and_short_hex(self):
         raw = b'''<?xml version="1.0"?>\n<!--export note--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2" preserveAspectRatio="xMidYMid"><title>mark</title><g id="shape" fill="#0D0"><path d="M0 0h2v2z"/></g></svg>'''

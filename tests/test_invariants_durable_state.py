@@ -427,11 +427,11 @@ class PrivateIoInvariants(unittest.TestCase):
             thread.join()
         self.assertNotEqual(json.loads(counter.read_bytes()), {'n': 2})
 
-    def test_a_private_file_never_sits_in_a_parent_that_others_can_enter(self):
+    def test_a_new_parent_is_owner_only_and_an_existing_one_keeps_its_bits(self):
         """D6: after `atomic_write_json` (or `atomic_write(create_parent=True)`) the file's immediate parent has
-        no group or world bits, whether the call created it, created three levels at once, or found it at
-        0755/0777/0750 (it is tightened); `locked_update` creates a missing parent owner-only and its lock file
-        is exactly 0600; no call ever loosens a directory. Checked under umask 0, 002, 022 and 077.
+        no group or world bits when the call created it, also three levels at once; a directory that already
+        existed can be the user's own and keeps its bits, unless `ensure_private_parent` is asked to tighten it;
+        `locked_update` creates a missing parent owner-only and its lock file is exactly 0600; no call ever loosens a directory. Checked under umask 0, 002, 022 and 077.
 
         Not asserted because it is false: ancestors created above the immediate parent get the plain umask
         default (0777 under umask 0), and `locked_update` leaves a loose pre-existing parent as it found it.
@@ -446,10 +446,13 @@ class PrivateIoInvariants(unittest.TestCase):
                 if existing is not None:
                     parent.mkdir(parents=True)
                     os.chmod(parent, existing)
-                writer = rng.choice(['json', 'bytes', 'lock', 'lock+json'])
+                writer = rng.choice(['json', 'bytes', 'lock', 'lock+json', 'private'])
                 target = parent / 'state.json'
                 with umask(rng.choice([0, 0o002, 0o022, 0o077])):
                     if writer == 'json':
+                        private_io.atomic_write_json(target, {'seed': seed})
+                    elif writer == 'private':
+                        private_io.ensure_private_parent(target)
                         private_io.atomic_write_json(target, {'seed': seed})
                     elif writer == 'bytes':
                         private_io.atomic_write(target, b'x', create_parent=True)
@@ -457,10 +460,7 @@ class PrivateIoInvariants(unittest.TestCase):
                         with private_io.locked_update(target):
                             if writer == 'lock+json':
                                 private_io.atomic_write_json(target, {'seed': seed})
-                if existing is not None:
-                    self.assertEqual(bits(parent) & ~existing, 0, 'an existing directory was loosened')
-                if writer != 'lock' or existing is None:
-                    self.assertEqual(bits(parent) & 0o077, 0)
+                self.assertEqual(bits(parent), 0o700 if existing is None or writer == 'private' else existing)
                 if 'lock' in writer:
                     self.assertEqual(bits(parent / 'state.json.lock'), 0o600)
                 if writer != 'lock':

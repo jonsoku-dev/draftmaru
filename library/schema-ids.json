@@ -39,6 +39,15 @@
     "designDeviceDiff": {
       "id": "draftmaru-design-device-diff-v2"
     },
+    "designOpsContract": {
+      "id": "draftmaru-design-ops-contract-v1"
+    },
+    "designOpsResult": {
+      "id": "draftmaru-design-ops-result-v1",
+      "mirrors": [
+        "figma-bridge/design_ops_values.js"
+      ]
+    },
     "designReview": {
       "id": "draftmaru-design-review-v1"
     },

@@ -24,7 +24,7 @@ def dump(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
 
 
-def check_mode(mode):
+def check_mode(mode, schema=design_critique.SCHEMA, gate={'expert': True, 'aesthetic': True}, surface_kind=None):
  with tempfile.TemporaryDirectory() as tmp:
   root=Path(tmp)/'project';demo.build_files(root)
   candidate_spec=json.loads((root/'candidate-spec.json').read_text());layout=json.loads((root/'native-layout.json').read_text())
@@ -40,10 +40,16 @@ def check_mode(mode):
    graph['edges'] += [{'from':'req-demo','to':'ac-demo','type':'accepted by'},{'from':'ac-demo','to':'test-demo','type':'checked by'}]
    dump(gp,graph)
    next(c for c in layout['candidates'] if c['id']==candidate['id'])['graph']['sha256']=hashlib.sha256(gp.read_bytes()).hexdigest()
+  if surface_kind:
+   layout['surface_kind']=surface_kind
+   for c in layout['candidates']:
+    c['surface_kind']=surface_kind
+    for states in c['state_layouts'].values():
+     for state in states.values():state['surface_kind']=surface_kind
   dump(root/'native-layout.json',layout)
   created=directions.create_draft(root,'brief.md','research.md',candidate_spec,root/'review',mode=mode,review_destination='figma')
   manifest=Path(created['manifest']);data=json.loads(manifest.read_text())
-  quality=design_quality.run(root/'native-layout.json')
+  quality=design_quality.run(root/'native-layout.json',**gate)
   assert not quality['errors'],quality['errors']
   aspects={'purpose':'The supplied workshop title and session action state the information reading purpose.',
    'content_hierarchy':'The workshop heading precedes the summary, session information, and opening action.',
@@ -52,7 +58,7 @@ def check_mode(mode):
    'assets':'The source test fixture uses text and session content; its preview is synthetic test material.',
    'responsive':'Both pinned preview dimensions exist in this fixture, without asserting real browser layout quality.',
    'interaction':'The source binds its open and back actions to toggle overview and detail visibility.'}
-  review={'schema':design_critique.SCHEMA,'role':'agent','brief':data['brief'],'native_layout':data['native_layout'],
+  review={'schema':schema,'role':'agent','brief':data['brief'],'native_layout':data['native_layout'],
    'draft_content_sha256':directions.digest(data['candidates']),'warning_dispositions':[{'warning_sha256':directions.digest(w),'warning':w,'disposition':'accepted','reason':'This warning is retained as a synthetic fixture limitation and does not certify visual quality.'} for w in quality['warnings']],
    'candidates':[]}
   for c in data['candidates']:
@@ -60,6 +66,11 @@ def check_mode(mode):
    row.update(candidate_sha256=c['sha256'],truth_and_notes='Source-pinned synthetic workshop semantics; no native or visual observation.',artifacts={k:c[k] for k in ('source','review','product_graph','previews')},observations=[{'aspect':a,'artifact':'source','locator':'Community workshop','excerpt':'Explore sessions','observation':o,'reason':'This located source fragment supports the structural observation without asserting executed visual quality.','resolution':'clean'} for a,o in aspects.items()])
    review['candidates'].append(row)
   dump(root/'critique.json',review)
+  if schema==design_critique.LEGACY_SCHEMA:
+   try:directions.review_draft(manifest,root/'critique.json')
+   except ValueError as error:assert 'needs artifact-linked critique v3' in str(error),error
+   else:raise AssertionError('A new review in the old format was accepted')
+   dump(manifest,{**data,'agent_review':directions.pin(root/'critique.json')})
   directions.review_draft(manifest,root/'critique.json')
   packet=figma_draft.make_packet(manifest)
   assert len(packet['candidates'])==(1 if mode=='direct' else 2)
@@ -82,6 +93,12 @@ class ExplicitModePacketTests(unittest.TestCase):
 
     def test_compare_source_review_specification_and_packet_chain(self):
         check_mode('compare')
+
+    def test_recorded_v2_review_still_verifies_and_packages(self):
+        check_mode('direct', design_critique.LEGACY_SCHEMA, {'legacy_rules': True})
+
+    def test_surface_kind_is_accepted_at_every_level(self):
+        check_mode('direct', surface_kind='product')
 
 
 if __name__ == '__main__':

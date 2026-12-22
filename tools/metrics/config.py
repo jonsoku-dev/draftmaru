@@ -287,6 +287,7 @@ def save_config(
     """Validate and atomically write a 0600 private metrics config file."""
     validated = validate_config(config, schema=schema, registry=registry)
     stored = _explicit_layer(config, validated) if preserve_layer else validated
+    private_io.ensure_private_parent(path)
     private_io.atomic_write_json(Path(path), stored)
     return stored
 

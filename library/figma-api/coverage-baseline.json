@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 564,
-    "qualified-static-reference": 86,
-    "unresolved-receiver-name-reference": 732
+    "no-static-reference": 464,
+    "qualified-static-reference": 97,
+    "unresolved-receiver-name-reference": 821
   },
   "declaration_sha256": "46685808f4994664397367ff855ff87619f8177370da572f7d3acfd2553dc95a",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -53,7 +53,7 @@
       "id": "PluginAPI.skipInvisibleInstanceChildren#7",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.timer#8",
@@ -125,19 +125,19 @@
       "id": "PluginAPI.commitUndo#19",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginAPI.triggerUndo#20",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginAPI.saveVersionHistoryAsync#21",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginAPI.openExternal#22",
@@ -227,7 +227,7 @@
       "id": "PluginAPI.annotations#36",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "unresolved-receiver-name-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.buzz#37",
@@ -707,31 +707,31 @@
       "id": "PluginAPI.importComponentByKeyAsync#116",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.importComponentSetByKeyAsync#117",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.importStyleByKeyAsync#118",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.listAvailableShaders#119",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginAPI.importShaderById#120",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.listAvailableFontsAsync#121",
@@ -755,7 +755,7 @@
       "id": "PluginAPI.hasMissingFont#124",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginAPI.createNodeFromSvg#125",
@@ -815,13 +815,13 @@
       "id": "PluginAPI.transformGroup#134",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginAPI.flatten#135",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginAPI.union#136",
@@ -851,7 +851,7 @@
       "id": "PluginAPI.ungroup#140",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginAPI.base64Encode#141",
@@ -869,7 +869,7 @@
       "id": "PluginAPI.getFileThumbnailNodeAsync#143",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.getFileThumbnailNode#144",
@@ -881,7 +881,7 @@
       "id": "PluginAPI.setFileThumbnailNodeAsync#145",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.loadAllPagesAsync#146",
@@ -929,7 +929,7 @@
       "id": "PluginAPI.loadBrushesAsync#153",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "VersionHistoryResult.id#0",
@@ -1007,7 +1007,7 @@
       "id": "VariablesAPI.extendLibraryCollectionByKeyAsync#11",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariablesAPI.createVariableAlias#12",
@@ -1031,19 +1031,19 @@
       "id": "VariablesAPI.setBoundVariableForEffect#15",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariablesAPI.setBoundVariableForLayoutGrid#16",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariablesAPI.importVariableByKeyAsync#17",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "LibraryVariableCollection.name#0",
@@ -1085,19 +1085,19 @@
       "id": "AnnotationsAPI.getAnnotationCategoriesAsync#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "AnnotationsAPI.getAnnotationCategoryByIdAsync#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "AnnotationsAPI.addAnnotationCategoryAsync#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BuzzAPI.createFrame#0",
@@ -1313,7 +1313,7 @@
       "id": "MotionAPI.figmaAnimationStyles#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MotionAPI.physicalSpringToNormalized#2",
@@ -2627,7 +2627,7 @@
       "id": "GlassEffect.depth#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GlassEffect.dispersion#6",
@@ -2693,13 +2693,13 @@
       "id": "Constraints.horizontal#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "Constraints.vertical#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ColorStop.position#0",
@@ -3527,13 +3527,13 @@
       "id": "VectorNetwork.segments#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VectorNetwork.regions#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VectorPath.windingRule#0",
@@ -3707,7 +3707,7 @@
       "id": "StyledTextSegment.listOptions#19",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "StyledTextSegment.listSpacing#20",
@@ -3749,7 +3749,7 @@
       "id": "StyledTextSegment.openTypeFeatures#26",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "StyledTextSegment.boundVariables#27",
@@ -3767,7 +3767,7 @@
       "id": "TextPathStartData.segment#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TextPathStartData.position#1",
@@ -4355,13 +4355,13 @@
       "id": "PluginDataMixin.getSharedPluginData#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginDataMixin.setSharedPluginData#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PluginDataMixin.getSharedPluginDataKeys#5",
@@ -4373,25 +4373,25 @@
       "id": "DevResourcesMixin.getDevResourcesAsync#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "DevResourcesMixin.addDevResourceAsync#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "DevResourcesMixin.editDevResourceAsync#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "DevResourcesMixin.deleteDevResourceAsync#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "DevResourcesMixin.setDevResourcePreviewAsync#4",
@@ -4475,7 +4475,7 @@
       "id": "MotionNodeMixin.animationStyles#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MotionNodeMixin.animations#1",
@@ -4487,43 +4487,43 @@
       "id": "MotionNodeMixin.manualKeyframeTracks#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MotionNodeMixin.timelines#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MotionNodeMixin.applyAnimationStyle#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MotionNodeMixin.removeAnimationStyle#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MotionNodeMixin.applyManualKeyframeTrack#6",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MotionNodeMixin.removeManualKeyframeTrack#7",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MotionNodeMixin.setTimelineDuration#8",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "StickableMixin.stuckTo#0",
@@ -4589,7 +4589,7 @@
       "id": "ConstraintMixin.constraints#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "DimensionAndPositionMixin.x#0",
@@ -4649,7 +4649,7 @@
       "id": "DimensionAndPositionMixin.absoluteTransform#9",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "DimensionAndPositionMixin.absoluteBoundingBox#10",
@@ -4661,7 +4661,7 @@
       "id": "LayoutMixin.absoluteRenderBounds#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "LayoutMixin.constrainProportions#1",
@@ -4709,19 +4709,19 @@
       "id": "AspectRatioLockMixin.targetAspectRatio#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "AspectRatioLockMixin.lockAspectRatio#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "AspectRatioLockMixin.unlockAspectRatio#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BlendMixin.isMask#0",
@@ -4961,7 +4961,7 @@
       "id": "GridLayoutMixin.gridItemsPositioning#8",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GridLayoutMixin.reorderRows#9",
@@ -4997,31 +4997,31 @@
       "id": "GridChildrenMixin.setGridChildPosition#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GridChildrenMixin.gridRowAnchorIndex#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GridChildrenMixin.gridColumnAnchorIndex#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GridChildrenMixin.gridRowSpan#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GridChildrenMixin.gridColumnSpan#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GridChildrenMixin.gridChildHorizontalAlign#5",
@@ -5087,7 +5087,7 @@
       "id": "MinimalStrokesMixin.setStrokesAsync#8",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "IndividualStrokesMixin.strokeTopWeight#0",
@@ -5135,7 +5135,7 @@
       "id": "MinimalFillsMixin.setFillsAsync#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariableWidthPoint.position#0",
@@ -5177,13 +5177,13 @@
       "id": "ScatterBrushProperties.brushType#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ScatterBrushProperties.brushName#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ScatterBrushProperties.gap#3",
@@ -5225,13 +5225,13 @@
       "id": "StretchBrushProperties.brushType#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "StretchBrushProperties.brushName#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "StretchBrushProperties.direction#3",
@@ -5279,7 +5279,7 @@
       "id": "GeometryMixin.outlineStroke#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "GeometryMixin.fillGeometry#3",
@@ -5309,7 +5309,7 @@
       "id": "CornerMixin.cornerSmoothing#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "RectangleCornerMixin.topLeftRadius#0",
@@ -5405,7 +5405,7 @@
       "id": "VectorLikeMixin.setVectorNetworkAsync#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VectorLikeMixin.vectorPaths#2",
@@ -5447,7 +5447,7 @@
       "id": "PublishableMixin.descriptionMarkdown#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PublishableMixin.documentationLinks#2",
@@ -5675,13 +5675,13 @@
       "id": "ComponentPropertiesMixin.deleteComponentProperty#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseNonResizableTextMixin.hasMissingFont#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseNonResizableTextMixin.fontSize#1",
@@ -5711,7 +5711,7 @@
       "id": "BaseNonResizableTextMixin.openTypeFeatures#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseNonResizableTextMixin.letterSpacing#6",
@@ -5735,13 +5735,13 @@
       "id": "BaseNonResizableTextMixin.insertCharacters#9",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseNonResizableTextMixin.deleteCharacters#10",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseNonResizableTextMixin.getRangeFontSize#11",
@@ -5843,7 +5843,7 @@
       "id": "BaseNonResizableTextMixin.setRangeTextStyleIdAsync#27",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseNonResizableTextMixin.setRangeTextStyleId#28",
@@ -5861,7 +5861,7 @@
       "id": "BaseNonResizableTextMixin.setRangeFillStyleIdAsync#30",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "BaseNonResizableTextMixin.setRangeFillStyleId#31",
@@ -6257,7 +6257,7 @@
       "id": "PageNode.selectedTextRange#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PageNode.flowStartingPoints#5",
@@ -6287,7 +6287,7 @@
       "id": "PageNode.isPageDivider#9",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PageNode.loadAsync#10",
@@ -6521,7 +6521,7 @@
       "id": "TextNode.autoRename#7",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TextNode.textStyleId#8",
@@ -6563,7 +6563,7 @@
       "id": "TextPathNode.autoRename#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TextPathNode.textStyleId#5",
@@ -6725,7 +6725,7 @@
       "id": "ComponentSetNode.defaultVariant#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ComponentSetNode.variantGroupProperties#3",
@@ -6857,7 +6857,7 @@
       "id": "InstanceNode.detachInstance#7",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "InstanceNode.scaleFactor#8",
@@ -6887,13 +6887,13 @@
       "id": "InstanceNode.resetOverrides#12",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "InstanceNode.removeOverrides#13",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "SlotNode.type#0",
@@ -6911,7 +6911,7 @@
       "id": "SlotNode.resetSlot#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "SlotNode.limitViolations#3",
@@ -7415,7 +7415,7 @@
       "id": "Variable.removeVariableCodeSyntax#16",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "Variable.valuesByModeForCollectionAsync#17",
@@ -7427,7 +7427,7 @@
       "id": "Variable.removeOverrideForMode#18",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariableCollection.id#0",
@@ -7463,7 +7463,7 @@
       "id": "VariableCollection.isExtension#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariableCollection.modes#6",
@@ -7493,7 +7493,7 @@
       "id": "VariableCollection.extend#10",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariableCollection.remove#11",
@@ -7505,7 +7505,7 @@
       "id": "VariableCollection.removeMode#12",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "VariableCollection.addMode#13",
@@ -7523,13 +7523,13 @@
       "id": "ExtendedVariableCollection.isExtension#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ExtendedVariableCollection.parentVariableCollectionId#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ExtendedVariableCollection.rootVariableCollectionId#2",
@@ -7547,7 +7547,7 @@
       "id": "ExtendedVariableCollection.variableOverrides#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ExtendedVariableCollection.variableOverrides.[IndexSignature]#0",
@@ -7577,7 +7577,7 @@
       "id": "ExtendedVariableCollection.removeMode#7",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "AnnotationCategory.id#0",
@@ -7601,7 +7601,7 @@
       "id": "AnnotationCategory.isPreset#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "AnnotationCategory.remove#4",
@@ -7613,13 +7613,13 @@
       "id": "AnnotationCategory.setColor#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "AnnotationCategory.setLabel#6",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "WidgetNode.type#0",
@@ -7913,7 +7913,7 @@
       "id": "SlideTransition.timing#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "SlideTransition.timing.type#0",
@@ -8135,19 +8135,19 @@
       "id": "CustomAnimationStyle.animationEntries#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "CustomAnimationStyle.addAnimationEntryAsync#2",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "CustomAnimationStyle.removeAnimationEntry#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "Image.hash#0",
@@ -8340,8 +8340,28 @@
       "sha256": "ac7f718c41204191d1a40ed8b27171d6882a597ec5250d13cb5697a05c88627d"
     },
     {
+      "path": "figma-bridge/design_ops.js",
+      "sha256": "7689cd3c0281e7715fd836426c7f2d2674493bed59ccf427533eecc1cb33d846"
+    },
+    {
+      "path": "figma-bridge/design_ops_library.js",
+      "sha256": "15f82b358f415cd28a8af4ec46669600492d5e696de59e2a72e123b1471a7bb9"
+    },
+    {
+      "path": "figma-bridge/design_ops_look.js",
+      "sha256": "ea1d5b0eea66c4ab88128d4f59158440805f28e2c3c69cbd00307f38f9fd64e9"
+    },
+    {
+      "path": "figma-bridge/design_ops_nodes.js",
+      "sha256": "a06f2efd66921c8d5edecb73600b9d32f6b74810ae95f4ada6a090a498778fec"
+    },
+    {
+      "path": "figma-bridge/design_ops_values.js",
+      "sha256": "155f0883fce398f45c1dedc5378227afcef41a0cdec804f7ec5332f00ef2200d"
+    },
+    {
       "path": "figma-bridge/device_overlay.js",
-      "sha256": "d75b97814919f0b3c73d2f9f6b14bf65e6893d2ccd1658c32a0cfe2573c74beb"
+      "sha256": "2381d016a8e77294a5e9d71911c534c80fbd897b3d09453e1f12ca9b7da6aca1"
     },
     {
       "path": "figma-bridge/direction_review.js",
@@ -8449,7 +8469,7 @@
     },
     {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "bacf4e9e0931198851ae1f16249e85ba2f891f8decbd0be1b9fe71bf4bc34a1f"
+      "sha256": "6ce7c7b2533a2bb7ea1082b2772684aa634ec13ac3ab28323d6e66193036783a"
     },
     {
       "path": "figma-bridge/workspace_host.js",

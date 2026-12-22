@@ -1,0 +1,728 @@
+{
+ "schema": "draftmaru-design-craft-v1",
+ "description": "Craft numbers for tools/design_craft.py and tools/design_lint.py. basis: S = stated by the source, M = measured from it, I = inferred default that has not been tuned on real files. Source conflicts live under profiles, not as one constant.",
+ "omitted": {
+  "APCA": {
+   "why": "The apca-w3 licence limits the algorithm and its name to web content and requires audit access. Figma documents are not web content, so only WCAG 2.2 is computed.",
+   "source": "apca-licence"
+  }
+ },
+ "sources": {
+  "wcag-contrast": {"url": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html", "accessed": "2026-12-22"},
+  "wcag-nontext": {"url": "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html", "accessed": "2026-12-22"},
+  "wcag-visual": {"url": "https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html", "accessed": "2026-12-22"},
+  "wcag-target": {"url": "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html", "accessed": "2026-12-22"},
+  "nng-hierarchy": {"url": "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/", "accessed": "2026-12-22"},
+  "nng-proximity": {"url": "https://www.nngroup.com/articles/gestalt-proximity/", "accessed": "2026-12-22"},
+  "nng-tables": {"url": "https://www.nngroup.com/articles/data-tables/", "accessed": "2026-12-22"},
+  "nng-duration": {"url": "https://www.nngroup.com/articles/animation-duration/", "accessed": "2026-12-22"},
+  "utopia": {"url": "https://utopia.fyi/blog/designing-with-fluid-type-scales/", "accessed": "2026-12-22"},
+  "figma-type": {"url": "https://www.figma.com/best-practices/typography-systems-in-figma/", "accessed": "2026-12-22"},
+  "m3-type": {
+   "url": "https://raw.githubusercontent.com/material-components/material-web/main/tokens/versions/v0_192/_md-sys-typescale.scss",
+   "accessed": "2026-12-22"
+  },
+  "m3-color": {
+   "url": "https://raw.githubusercontent.com/material-components/material-web/main/tokens/versions/v0_192/_md-sys-color.scss",
+   "accessed": "2026-12-22"
+  },
+  "m3-motion": {
+   "url": "https://raw.githubusercontent.com/material-components/material-web/main/tokens/versions/v0_192/_md-sys-motion.scss",
+   "accessed": "2026-12-22"
+  },
+  "hig-type": {"url": "https://developer.apple.com/design/human-interface-guidelines/typography", "accessed": "2026-12-22"},
+  "hig-access": {"url": "https://developer.apple.com/design/human-interface-guidelines/accessibility", "accessed": "2026-12-22"},
+  "hig-dark": {"url": "https://developer.apple.com/design/human-interface-guidelines/dark-mode", "accessed": "2026-12-22"},
+  "android-access": {"url": "https://developer.android.com/develop/ui/compose/accessibility/api-defaults", "accessed": "2026-12-22"},
+  "android-window": {"url": "https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes", "accessed": "2026-12-22"},
+  "sap-android": {"url": "https://www.sap.com/design-system/fiori-design-android/foundations/layout", "accessed": "2026-12-22"},
+  "fluent-type": {"url": "https://raw.githubusercontent.com/microsoft/fluentui/master/packages/tokens/src/global/fonts.ts", "accessed": "2026-12-22"},
+  "fluent-shadow": {"url": "https://raw.githubusercontent.com/microsoft/fluentui/master/packages/tokens/src/utils/shadows.ts", "accessed": "2026-12-22"},
+  "atlassian-type": {"url": "https://atlassian.design/foundations/typography", "accessed": "2026-12-22"},
+  "atlassian-space": {"url": "https://atlassian.design/foundations/spacing", "accessed": "2026-12-22"},
+  "atlassian-radius": {"url": "https://atlassian.design/foundations/radius", "accessed": "2026-12-22"},
+  "primer-type": {"url": "https://raw.githubusercontent.com/primer/primitives/main/src/tokens/base/typography/typography.json5", "accessed": "2026-12-22"},
+  "toss-type": {"url": "https://tossmini-docs.toss.im/tds-mobile/foundation/typography/", "accessed": "2026-12-22"},
+  "seed-type": {"url": "https://seed-design.io/foundations/typography", "accessed": "2026-12-22"},
+  "krds-type": {"url": "https://www.krds.go.kr/html/site/style/style_03.html", "accessed": "2026-12-22"},
+  "krds-color": {"url": "https://www.krds.go.kr/html/site/style/style_02.html", "accessed": "2026-12-22"},
+  "krds-shape": {"url": "https://www.krds.go.kr/html/site/style/style_04.html", "accessed": "2026-12-22"},
+  "krds-layout": {"url": "https://www.krds.go.kr/html/site/style/style_05.html", "accessed": "2026-12-22"},
+  "dads-type": {"url": "https://design.digital.go.jp/dads/foundations/typography/", "accessed": "2026-12-22"},
+  "spectrum-type": {"url": "https://raw.githubusercontent.com/adobe/spectrum-design-data/main/packages/tokens/src/typography.json", "accessed": "2026-12-22"},
+  "jlreq": {"url": "https://www.w3.org/TR/jlreq/", "accessed": "2026-12-22"},
+  "carbon-type": {"url": "https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/type/src/styles.ts", "accessed": "2026-12-22"},
+  "carbon-space": {
+   "url": "https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/elements/spacing/overview.mdx",
+   "accessed": "2026-12-22"
+  },
+  "carbon-button": {
+   "url": "https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/button/usage.mdx",
+   "accessed": "2026-12-22"
+  },
+  "carbon-table": {
+   "url": "https://raw.githubusercontent.com/carbon-design-system/carbon-website/main/src/pages/components/data-table/style.mdx",
+   "accessed": "2026-12-22"
+  },
+  "inter-dynmetrics": {"url": "https://d.rsms.me/inter-website/v3/dynmetrics/", "accessed": "2026-12-22"},
+  "apple-kr": {"url": "https://www.apple.com/kr/app-store/styles/main.built.css", "accessed": "2026-12-22"},
+  "impeccable": {"url": "https://impeccable.style/slop/", "accessed": "2026-12-22"},
+  "baymard-measure": {"url": "https://baymard.com/research-articles/line-length-readability", "accessed": "2026-12-22"},
+  "govuk-layout": {"url": "https://design-system.service.gov.uk/styles/layout/", "accessed": "2026-12-22"},
+  "tailwind-theme": {"url": "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/main/packages/tailwindcss/theme.css", "accessed": "2026-12-22"},
+  "oklab": {"url": "https://bottosson.github.io/posts/oklab/", "accessed": "2026-12-22"},
+  "css-color-4": {"url": "https://www.w3.org/TR/css-color-4/", "accessed": "2026-12-22"},
+  "radix-scale": {"url": "https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale", "accessed": "2026-12-22"},
+  "comeau-shadow": {"url": "https://www.joshwcomeau.com/css/designing-shadows/", "accessed": "2026-12-22"},
+  "vercel-guidelines": {"url": "https://github.com/vercel-labs/web-interface-guidelines", "accessed": "2026-12-22"},
+  "nested-radius": {"url": "https://cloudfour.com/thinks/the-math-behind-nesting-rounded-corners/", "accessed": "2026-12-22"},
+  "apple-concentric": {"url": "https://developer.apple.com/videos/play/wwdc2025/356/", "accessed": "2026-12-22"},
+  "figma-variables": {"url": "https://help.figma.com/hc/en-us/articles/14506821864087", "accessed": "2026-12-22"},
+  "figma-structure": {"url": "https://developers.figma.com/docs/figma-mcp-server/structure-figma-file/", "accessed": "2026-12-22"},
+  "figma-variants": {"url": "https://help.figma.com/hc/en-us/articles/360056440594", "accessed": "2026-12-22"},
+  "frontend-skill": {"url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md", "accessed": "2026-12-22"},
+  "lucide": {"url": "https://lucide.dev/contribute/icons/design-principles", "accessed": "2026-12-22"},
+  "apca-licence": {"url": "https://github.com/Myndex/apca-w3/blob/master/LICENSE.md", "accessed": "2026-12-22"}
+ },
+ "color": {
+  "basis": "M (chromatic curve: median of 17 Tailwind v4 families; 1000 and the neutral curve are I)",
+  "sources": ["tailwind-theme", "oklab", "css-color-4", "radix-scale"],
+  "steps": [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950, 1000],
+  "lightness": [0.977, 0.951, 0.902, 0.833, 0.746, 0.685, 0.592, 0.514, 0.448, 0.38, 0.279, 0.215],
+  "chroma": [0.07, 0.15, 0.34, 0.58, 0.82, 0.96, 0.99, 0.86, 0.72, 0.55, 0.37, 0.3],
+  "hueDrift": {"basis": "M", "degrees": {"25": 0, "48": -37, "75": -50, "95": -48, "130": 0, "180": 0, "210": 29, "255": 0, "310": 0, "355": 21}},
+  "neutralLightness": [0.985, 0.965, 0.925, 0.87, 0.74, 0.63, 0.52, 0.42, 0.32, 0.25, 0.2, 0.155],
+  "neutralChroma": [0.2, 0.3, 0.45, 0.6, 0.8, 1, 1, 1, 0.9, 0.8, 0.7, 0.7],
+  "neutralTint": 0.014,
+  "achromatic": 0.03,
+  "status": {"success": {"L": 0.592, "h": 150}, "warning": {"L": 0.79, "h": 75}, "danger": {"L": 0.58, "h": 26}, "info": {"L": 0.592, "h": 250}},
+  "statusChroma": 0.88,
+  "peakChroma": 0.2
+ },
+ "roles": {
+  "bg/canvas": {"family": "neutral", "light": 50, "dark": 1000, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "bg/surface": {"family": "neutral", "light": 0, "dark": 950, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "bg/raised": {"family": "neutral", "light": 0, "dark": 900, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "bg/overlay": {"family": "neutral", "light": 0, "dark": 800, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "bg/sunken": {"family": "neutral", "light": 100, "dark": 1000, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "bg/inverse": {"family": "neutral", "light": 950, "dark": 50, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "fill/neutral": {"family": "neutral", "light": 100, "dark": 800, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "fill/neutral-hover": {"family": "neutral", "light": 200, "dark": 700, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "fill/disabled": {"family": "neutral", "light": 100, "dark": 900, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "text/primary": {
+   "family": "neutral",
+   "light": 950,
+   "dark": 50,
+   "scopes": ["TEXT_FILL"],
+   "on": {"bg/canvas": 7, "bg/surface": 7, "bg/raised": 7, "bg/overlay": 7, "bg/sunken": 7, "fill/neutral": 4.5, "fill/neutral-hover": 4.5}
+  },
+  "text/secondary": {
+   "family": "neutral",
+   "light": 700,
+   "dark": 300,
+   "scopes": ["TEXT_FILL"],
+   "on": {"bg/canvas": 4.5, "bg/surface": 4.5, "bg/raised": 4.5, "bg/overlay": 4.5, "bg/sunken": 4.5}
+  },
+  "text/tertiary": {"family": "neutral", "light": 600, "dark": 400, "scopes": ["TEXT_FILL"], "on": {"bg/canvas": 4.5, "bg/surface": 4.5, "bg/raised": 4.5}},
+  "text/disabled": {"family": "neutral", "light": 400, "dark": 600, "scopes": ["TEXT_FILL"]},
+  "text/inverse": {"family": "neutral", "light": 0, "dark": 1000, "scopes": ["TEXT_FILL"], "on": {"bg/inverse": 7}},
+  "icon/default": {
+   "family": "neutral",
+   "light": 700,
+   "dark": 300,
+   "scopes": ["SHAPE_FILL", "STROKE_COLOR"],
+   "on": {"bg/canvas": 3, "bg/surface": 3, "bg/raised": 3, "bg/overlay": 3, "bg/sunken": 3}
+  },
+  "icon/muted": {"family": "neutral", "light": 500, "dark": 500, "scopes": ["SHAPE_FILL", "STROKE_COLOR"], "on": {"bg/canvas": 3, "bg/surface": 3, "bg/raised": 3}},
+  "border/subtle": {"family": "neutral", "light": 200, "dark": 800, "scopes": ["STROKE_COLOR"]},
+  "border/default": {"family": "neutral", "light": 300, "dark": 700, "scopes": ["STROKE_COLOR"]},
+  "border/control": {"family": "neutral", "light": 500, "dark": 500, "scopes": ["STROKE_COLOR"], "on": {"bg/canvas": 3, "bg/surface": 3, "bg/raised": 3}},
+  "border/focus": {
+   "family": "brand",
+   "light": 600,
+   "dark": 400,
+   "scopes": ["STROKE_COLOR"],
+   "on": {"bg/canvas": 3, "bg/surface": 3, "bg/raised": 3, "bg/overlay": 3, "bg/sunken": 3}
+  },
+  "accent/subtle": {"family": "brand", "light": 100, "dark": 950, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "accent/text": {
+   "family": "brand",
+   "light": 700,
+   "dark": 300,
+   "scopes": ["TEXT_FILL"],
+   "on": {"bg/canvas": 4.5, "bg/surface": 4.5, "bg/raised": 4.5, "bg/overlay": 4.5, "accent/subtle": 4.5}
+  },
+  "accent/border": {"family": "brand", "light": 300, "dark": 700, "scopes": ["STROKE_COLOR"]},
+  "accent/fill": {"family": "brand", "solid": {"label": 4.5, "darkSurface": 3}, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "success/subtle": {"family": "success", "light": 100, "dark": 950, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "success/text": {
+   "family": "success",
+   "light": 700,
+   "dark": 300,
+   "scopes": ["TEXT_FILL"],
+   "on": {"bg/canvas": 4.5, "bg/surface": 4.5, "bg/raised": 4.5, "bg/overlay": 4.5, "success/subtle": 4.5}
+  },
+  "success/border": {"family": "success", "light": 300, "dark": 700, "scopes": ["STROKE_COLOR"]},
+  "success/fill": {"family": "success", "solid": {"label": 4.5, "darkSurface": 3}, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "warning/subtle": {"family": "warning", "light": 100, "dark": 950, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "warning/text": {
+   "family": "warning",
+   "light": 700,
+   "dark": 300,
+   "scopes": ["TEXT_FILL"],
+   "on": {"bg/canvas": 4.5, "bg/surface": 4.5, "bg/raised": 4.5, "bg/overlay": 4.5, "warning/subtle": 4.5}
+  },
+  "warning/border": {"family": "warning", "light": 300, "dark": 700, "scopes": ["STROKE_COLOR"]},
+  "warning/fill": {"family": "warning", "solid": {"label": 4.5, "darkSurface": 3}, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "danger/subtle": {"family": "danger", "light": 100, "dark": 950, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "danger/text": {
+   "family": "danger",
+   "light": 700,
+   "dark": 300,
+   "scopes": ["TEXT_FILL"],
+   "on": {"bg/canvas": 4.5, "bg/surface": 4.5, "bg/raised": 4.5, "bg/overlay": 4.5, "danger/subtle": 4.5}
+  },
+  "danger/border": {"family": "danger", "light": 300, "dark": 700, "scopes": ["STROKE_COLOR"]},
+  "danger/fill": {"family": "danger", "solid": {"label": 4.5, "darkSurface": 3}, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "info/subtle": {"family": "info", "light": 100, "dark": 950, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  "info/text": {
+   "family": "info",
+   "light": 700,
+   "dark": 300,
+   "scopes": ["TEXT_FILL"],
+   "on": {"bg/canvas": 4.5, "bg/surface": 4.5, "bg/raised": 4.5, "bg/overlay": 4.5, "info/subtle": 4.5}
+  },
+  "info/border": {"family": "info", "light": 300, "dark": 700, "scopes": ["STROKE_COLOR"]},
+  "info/fill": {"family": "info", "solid": {"label": 4.5, "darkSurface": 3}, "scopes": ["FRAME_FILL", "SHAPE_FILL"]}
+ },
+ "type": {
+  "basis": "S sizes from the published scales; I line-height targets fitted to them; S tracking formula from Inter",
+  "sources": ["m3-type", "hig-type", "fluent-type", "atlassian-type", "toss-type", "seed-type", "krds-type", "dads-type", "inter-dynmetrics"],
+  "surface": {
+   "product": {
+    "heading/xl": 32,
+    "heading/lg": 24,
+    "heading/md": 20,
+    "heading/sm": 16,
+    "body/lg": 16,
+    "body/md": 14,
+    "body/sm": 12,
+    "label/lg": 16,
+    "label/md": 14,
+    "label/sm": 12,
+    "caption": 12
+   },
+   "marketing": {
+    "display/xl": 80,
+    "display/lg": 64,
+    "display/md": 48,
+    "heading/xl": 40,
+    "heading/lg": 32,
+    "heading/md": 24,
+    "heading/sm": 20,
+    "body/lg": 20,
+    "body/md": 16,
+    "body/sm": 14,
+    "label/lg": 16,
+    "label/md": 14,
+    "caption": 12
+   },
+   "data": {
+    "metric/lg": 32,
+    "metric/md": 24,
+    "heading/lg": 20,
+    "heading/md": 16,
+    "heading/sm": 14,
+    "body/md": 14,
+    "body/sm": 12,
+    "label/md": 14,
+    "label/sm": 12,
+    "caption": 12
+   },
+   "mobile": {
+    "heading/xl": 28,
+    "heading/lg": 24,
+    "heading/md": 20,
+    "heading/sm": 17,
+    "body/lg": 17,
+    "body/md": 16,
+    "body/sm": 14,
+    "label/lg": 16,
+    "label/md": 14,
+    "label/sm": 12,
+    "caption": 12
+   }
+  },
+  "platform": {
+   "ios": {
+    "heading/xl": [34, 41],
+    "heading/lg": [28, 34],
+    "heading/md": [22, 28],
+    "heading/sm": [20, 25],
+    "body/lg": [17, 22],
+    "body/md": [16, 21],
+    "body/sm": [15, 20],
+    "label/lg": [17, 22],
+    "label/md": [15, 20],
+    "label/sm": [13, 18],
+    "caption": [12, 16]
+   },
+   "android": {
+    "display/lg": [57, 64, -0.25],
+    "display/md": [45, 52, 0],
+    "heading/xl": [32, 40, 0],
+    "heading/lg": [28, 36, 0],
+    "heading/md": [24, 32, 0],
+    "heading/sm": [16, 24, 0.15],
+    "body/lg": [16, 24, 0.5],
+    "body/md": [14, 20, 0.25],
+    "body/sm": [12, 16, 0.4],
+    "label/lg": [14, 20, 0.1],
+    "label/md": [12, 16, 0.5],
+    "label/sm": [11, 16, 0.5]
+   }
+  },
+  "leading": {
+   "latin": {
+    "snap": 4,
+    "bands": [
+     {"to": 14, "paragraph": 1.43, "ui": 1.4, "lint": [1.25, 1.75]},
+     {"to": 18, "paragraph": 1.5, "ui": 1.4, "lint": [1.25, 1.75]},
+     {"to": 28, "paragraph": 1.4, "ui": 1.33, "lint": [1.15, 1.6]},
+     {"to": 48, "paragraph": 1.2, "ui": 1.2, "lint": [1.0, 1.4]},
+     {"to": 999, "paragraph": 1.06, "ui": 1.06, "lint": [0.9, 1.25]}
+    ]
+   },
+   "cjk": {
+    "snap": 2,
+    "bands": [
+     {"to": 14, "paragraph": 1.55, "ui": 1.45, "lint": [1.35, 1.9]},
+     {"to": 18, "paragraph": 1.6, "ui": 1.45, "lint": [1.4, 1.9]},
+     {"to": 28, "paragraph": 1.42, "ui": 1.4, "lint": [1.25, 1.75]},
+     {"to": 48, "paragraph": 1.35, "ui": 1.35, "lint": [1.15, 1.6]},
+     {"to": 999, "paragraph": 1.25, "ui": 1.25, "lint": [1.05, 1.5]}
+    ]
+   }
+  },
+  "tracking": {
+   "latin": {"formula": {"a": -0.0223, "b": 0.185, "c": -0.1745}, "basis": "S"},
+   "ko": {"bands": [[999, 0]], "lint": [-0.03, 0.03], "basis": "S (Apple KR and KRDS use 0; no source for the common -0.02em habit)"},
+   "ja": {"bands": [[26, 0.02], [36, 0.01], [999, 0]], "lint": [-0.03, 0.06], "basis": "S (DADS)"}
+  },
+  "weights": {
+   "latin": {"display": 600, "heading": 600, "metric": 600, "label": 500, "body": 400, "caption": 400},
+   "cjk": {"display": 700, "heading": 700, "metric": 700, "label": 500, "body": 400, "caption": 400}
+  },
+  "fonts": {"latin": "Inter", "ko": "Noto Sans KR", "ja": "Noto Sans JP"},
+  "styleNames": {"default": {"400": "Regular", "500": "Medium", "600": "SemiBold", "700": "Bold"}, "Inter": {"600": "Semi Bold"}}
+ },
+ "space": {
+  "basis": "S",
+  "sources": ["atlassian-space", "carbon-space"],
+  "scale": [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96],
+  "lintExtra": [1, 3, 10, 14, 28, 56, 72, 120, 128, 160],
+  "density": {
+   "basis": "I",
+   "compact": {
+    "gap/inline": 4,
+    "gap/stack": 8,
+    "gap/group": 12,
+    "gap/block": 16,
+    "gap/section": 24,
+    "inset/control-x": 12,
+    "inset/control-y": 6,
+    "inset/card": 12,
+    "inset/page": 16,
+    "control/sm": 24,
+    "control/md": 32,
+    "control/lg": 40,
+    "row": 32
+   },
+   "comfortable": {
+    "gap/inline": 8,
+    "gap/stack": 12,
+    "gap/group": 16,
+    "gap/block": 24,
+    "gap/section": 40,
+    "inset/control-x": 16,
+    "inset/control-y": 8,
+    "inset/card": 24,
+    "inset/page": 32,
+    "control/sm": 32,
+    "control/md": 40,
+    "control/lg": 48,
+    "row": 48
+   },
+   "spacious": {
+    "gap/inline": 8,
+    "gap/stack": 16,
+    "gap/group": 24,
+    "gap/block": 40,
+    "gap/section": 96,
+    "inset/control-x": 20,
+    "inset/control-y": 12,
+    "inset/card": 32,
+    "inset/page": 64,
+    "control/sm": 40,
+    "control/md": 48,
+    "control/lg": 56,
+    "row": 64
+   }
+  }
+ },
+ "radius": {
+  "basis": "S",
+  "sources": ["atlassian-radius", "nested-radius"],
+  "scale": [0, 2, 4, 6, 8, 12, 16, 24],
+  "full": 999,
+  "roles": {"badge": 2, "tag": 4, "control": 6, "card": 8, "dialog": 12},
+  "platformRoles": {"ios": {"control": 12, "card": 16, "dialog": 24}, "android": {"badge": 4, "tag": 8, "control": 8, "card": 12, "dialog": 28}},
+  "smoothing": {"ios": 0.6}
+ },
+ "shadow": {
+  "basis": "S (Fluent 2 two-layer recipe; tint is I)",
+  "sources": ["fluent-shadow", "comeau-shadow", "vercel-guidelines"],
+  "levels": {
+   "xs": [[0, 0, 2], [0, 1, 2]],
+   "sm": [[0, 0, 2], [0, 2, 4]],
+   "md": [[0, 0, 2], [0, 4, 8]],
+   "lg": [[0, 0, 8], [0, 14, 28]],
+   "xl": [[0, 0, 8], [0, 32, 64]]
+  },
+  "alpha": {"light": {"ambient": 0.12, "key": 0.14}, "dark": {"ambient": 0.24, "key": 0.28}}
+ },
+ "motion": {
+  "basis": "S",
+  "sources": ["m3-motion", "nng-duration"],
+  "duration": {"press": 100, "small": 150, "enter": 250, "exit": 200, "screen": 300, "large": 450},
+  "easing": {"standard": [0.2, 0, 0, 1], "decelerate": [0.05, 0.7, 0.1, 1], "accelerate": [0.3, 0, 0.8, 0.15]},
+  "use": {"press": "standard", "small": "standard", "enter": "decelerate", "exit": "accelerate", "screen": "standard", "large": "decelerate"}
+ },
+ "grid": {
+  "basis": "S",
+  "sources": ["krds-layout", "sap-android", "android-window"],
+  "web": {
+   "mobile": {"min": 360, "frame": 390, "columns": 4, "margin": 16, "gutter": 16},
+   "tablet": {"min": 768, "frame": 768, "columns": 8, "margin": 24, "gutter": 16},
+   "desktop": {"min": 1024, "frame": 1440, "columns": 12, "margin": 24, "gutter": 24, "max": 1200}
+  },
+  "ios": {
+   "compact": {"min": 320, "frame": 393, "columns": 4, "margin": 16, "gutter": 16},
+   "regular": {"min": 744, "frame": 834, "columns": 8, "margin": 24, "gutter": 16}
+  },
+  "android": {
+   "compact": {"min": 360, "frame": 412, "columns": 4, "margin": 16, "gutter": 16},
+   "medium": {"min": 600, "frame": 700, "columns": 8, "margin": 24, "gutter": 24},
+   "expanded": {"min": 840, "frame": 1280, "columns": 12, "margin": 24, "gutter": 24}
+  }
+ },
+ "profiles": {
+  "surface": {
+   "product": {"density": "comfortable", "bodyMin": 14, "captionMin": 12, "maxSizes": 5, "hierarchy": 1.25},
+   "marketing": {"density": "spacious", "bodyMin": 16, "captionMin": 12, "maxSizes": 6, "hierarchy": 2},
+   "data": {"density": "compact", "bodyMin": 12, "captionMin": 11, "maxSizes": 5, "hierarchy": 1.15},
+   "mobile": {"density": "comfortable", "bodyMin": 14, "captionMin": 11, "maxSizes": 5, "hierarchy": 1.25, "target": [24, 44]},
+   "graphic": {
+    "lintOnly": true,
+    "about": "Posters, covers and social images. Only legibility, cut layers and alignment are checked; size, style and colour are the designer's.",
+    "bodyMin": 11,
+    "captionMin": 11,
+    "maxSizes": 9,
+    "hierarchy": 1,
+    "only": ["contrast-text", "contrast-image", "missing-font", "text-min-size", "text-clipped", "text-truncated", "number-truncated", "text-overlap", "art-cut", "align-near-miss",
+             "placeholder-text", "sample-content"]
+   }
+  },
+  "platform": {"web": {"target": [24, 24]}, "ios": {"target": [28, 44], "captionMin": 11}, "android": {"target": [24, 48], "captionMin": 11}},
+  "script": {"latin": {"leading": "latin", "charWidth": 0.5}, "ko": {"leading": "cjk", "charWidth": 0.92}, "ja": {"leading": "cjk", "charWidth": 1.0}},
+  "conflicts": [
+   "Korean UI leading: Toss and SEED 1.35-1.5, KRDS at least 1.5. Settled as ui and paragraph targets.",
+   "Large Korean headings: KRDS +1px, Apple KR 0. Default 0.",
+   "Target size: WCAG 24, iOS 44, Android 48. Chosen by platform.",
+   "Border plus shadow: Vercel recommends it, Impeccable flags it. Only a hairline with a blur of 32 or more is flagged.",
+   "Inter: Impeccable discourages it, Pretendard is built from it. Used as default, never flagged.",
+   "Shadow opacity: Comeau lowers it with height, Fluent keeps it constant. Fluent is used so two mode-aware variables drive all levels."
+  ]
+ },
+ "states": {
+  "basis": "I",
+  "sources": ["figma-variants"],
+  "button": ["default", "hover", "focus", "pressed", "disabled", "loading"],
+  "input": ["default", "focus", "error", "disabled"],
+  "checkbox": ["default", "focus", "disabled"],
+  "tab": ["default", "hover", "selected", "disabled"],
+  "synonyms": {
+   "default": ["default", "rest", "enabled", "normal", "idle", "empty", "기본"],
+   "hover": ["hover", "hovered", "호버"],
+   "focus": ["focus", "focused", "focus-visible", "active", "포커스"],
+   "pressed": ["pressed", "press", "active", "down", "눌림"],
+   "disabled": ["disabled", "inactive", "비활성"],
+   "loading": ["loading", "busy", "pending", "로딩"],
+   "error": ["error", "invalid", "danger", "오류", "에러"],
+   "selected": ["selected", "active", "current", "on", "선택"]
+  }
+ },
+ "rules": {
+  "contrast-text": {
+   "title": "Text contrast against what is really behind it",
+   "severity": "error",
+   "basis": "S",
+   "values": {"normal": 4.5, "large": 3, "largeSize": 24, "largeBoldSize": 18.5, "largeBoldWeight": 700},
+   "sources": ["wcag-contrast"]
+  },
+  "contrast-image": {"title": "Text over an image needs a scrim that passes at the worst pixel", "severity": "warn", "basis": "I", "sources": ["wcag-contrast"]},
+  "contrast-ui": {
+   "title": "Icon and field boundary contrast",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"min": 3, "iconMaxSize": 48},
+   "sources": ["wcag-nontext"]
+  },
+  "text-overlap": {"title": "Two text boxes collide", "severity": "error", "basis": "I", "values": {"share": 0.08}, "sources": ["nng-hierarchy"]},
+  "missing-font": {"title": "Text uses a font that is not available", "severity": "error", "basis": "I", "sources": ["figma-type"]},
+  "text-min-size": {
+   "title": "Text below the minimum size",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"floor": 11, "paragraphChars": 60, "graphicShare": 0.015},
+   "sources": ["hig-type", "krds-type", "dads-type"]
+  },
+  "type-scale": {
+   "title": "Font size outside any published scale",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"published": [10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 45, 48, 52, 56, 57, 60, 64, 68, 72, 80, 88, 92, 96], "displaySize": 40},
+   "sources": ["m3-type", "hig-type", "fluent-type", "atlassian-type", "primer-type", "toss-type", "seed-type"]
+  },
+  "type-step": {
+   "title": "Two sizes too close to read as different levels",
+   "severity": "warn",
+   "basis": "I",
+   "values": {"minRatio": 1.125},
+   "sources": ["utopia", "figma-type"]
+  },
+  "type-count": {"title": "Too many text sizes on one screen", "severity": "warn", "basis": "I", "sources": ["nng-hierarchy"]},
+  "type-hierarchy": {
+   "title": "No clear step between heading and body",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"minTexts": 4},
+   "sources": ["krds-type", "utopia", "impeccable"]
+  },
+  "type-weights": {"title": "Too many font weights", "severity": "advice", "basis": "I", "values": {"max": 3}, "sources": ["krds-type"]},
+  "type-families": {"title": "Too many font families", "severity": "advice", "basis": "I", "values": {"max": 2}, "sources": ["figma-type"]},
+  "line-height": {
+   "title": "Line height out of range for size and script",
+   "severity": "warn",
+   "basis": "I",
+   "sources": ["krds-type", "dads-type", "spectrum-type", "jlreq", "tailwind-theme", "carbon-type"]
+  },
+  "line-height-auto": {"title": "Line height left on AUTO", "severity": "advice", "basis": "I", "sources": ["figma-type"]},
+  "tracking": {
+   "title": "Letter spacing out of range for size and script",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"tolerance": 0.016, "floor": -0.04, "bodyMax": 0.05, "capsMax": 0.12, "bodySize": 20},
+   "sources": ["inter-dynmetrics", "m3-type", "apple-kr", "dads-type", "impeccable"]
+  },
+  "measure": {
+   "title": "Lines too long to read",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"latin": 80, "cjk": 40, "slack": 1.1},
+   "sources": ["baymard-measure", "wcag-visual", "govuk-layout"]
+  },
+  "text-clipped": {
+   "title": "Text is cut by its box or a clipping parent",
+   "severity": "error",
+   "basis": "I",
+   "values": {"slack": 1.12},
+   "sources": ["vercel-guidelines"]
+  },
+  "text-truncated": {"title": "Text ends in an ellipsis", "severity": "advice", "basis": "I", "values": {"slack": 1.05}, "sources": ["vercel-guidelines"]},
+  "number-truncated": {"title": "A number is cut off, so it reads as another number", "severity": "error", "basis": "I", "sources": ["vercel-guidelines", "nng-tables"]},
+  "figure-wrapped": {"title": "Key figure breaks over two lines", "severity": "warn", "basis": "I", "values": {"minSize": 20}, "sources": ["vercel-guidelines"]},
+  "art-cut": {"title": "Icon or drawing loses an edge to its frame", "severity": "warn", "basis": "I", "values": {"minPx": 1.5, "maxShare": 0.35}, "sources": ["vercel-guidelines"]},
+  "spacing-scale": {"title": "Gap or padding off the spacing scale", "severity": {"default": "warn"}, "basis": "S", "sources": ["atlassian-space", "carbon-space"]},
+  "proximity": {"title": "Container padding smaller than its inner gap", "severity": "warn", "basis": "I", "sources": ["nng-proximity"]},
+  "heading-proximity": {
+   "title": "Heading sits closer to the block above than to its own content",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"slack": 1},
+   "sources": ["impeccable", "nng-proximity"]
+  },
+  "group-gap": {"title": "Gap inside a group is not smaller than the gap between groups", "severity": "advice", "basis": "I", "sources": ["nng-proximity"]},
+  "spacing-monotony": {
+   "title": "Every gap is the same",
+   "severity": {"default": "advice", "data": null},
+   "basis": "S",
+   "values": {"minValues": 10, "share": 0.6, "maxDistinct": 3},
+   "sources": ["impeccable"]
+  },
+  "text-padding": {
+   "title": "Filled box hugs its text too tightly",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"vMin": 4, "vRatio": 0.3, "hMin": 8, "hRatio": 0.5},
+   "sources": ["impeccable"]
+  },
+  "align-near-miss": {"title": "Edges that nearly line up", "severity": "warn", "basis": "I", "values": {"maxOffset": 4}, "sources": ["krds-layout", "atlassian-space"]},
+  "subpixel": {"title": "Fractional position or size", "severity": "advice", "basis": "I", "sources": ["atlassian-space"]},
+  "nested-radius": {
+   "title": "Inner radius does not follow outer radius minus padding",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"tolerance": 1, "cornerReach": 2},
+   "sources": ["nested-radius", "apple-concentric", "atlassian-radius"]
+  },
+  "stroke-consistency": {
+   "title": "Same-role strokes with different weights",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"maxWeights": 3},
+   "sources": ["lucide", "krds-shape"]
+  },
+  "shadow-quality": {
+   "title": "Heavy, flat or inverted shadow",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"maxAlpha": 0.25, "minLayers": 2, "singleBlur": 8, "maxRecipes": 5},
+   "sources": ["comeau-shadow", "fluent-shadow", "vercel-guidelines"]
+  },
+  "target-size": {"title": "Tap or click target too small", "severity": "warn", "basis": "S", "sources": ["wcag-target", "hig-access", "android-access"]},
+  "target-overlap": {"title": "Two controls overlap", "severity": "error", "basis": "I", "values": {"slack": 2}, "sources": ["wcag-target"]},
+  "one-primary": {
+   "title": "More than one primary action on a screen",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"max": 1},
+   "sources": ["carbon-button", "krds-color"]
+  },
+  "default-name": {"title": "Layer still has its default name", "severity": "advice", "basis": "S", "sources": ["figma-structure"]},
+  "unbound-token": {"title": "Raw value equals an existing token", "severity": "advice", "basis": "S", "sources": ["figma-variables"]},
+  "missing-auto-layout": {
+   "title": "Stacked children positioned by hand",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"minChildren": 3, "tolerance": 1},
+   "sources": ["figma-structure"]
+  },
+  "tabular-align": {
+   "title": "Numeric column is not right aligned",
+   "severity": "warn",
+   "basis": "I",
+   "values": {"minRows": 3, "share": 0.8},
+   "sources": ["nng-tables", "carbon-table"]
+  },
+  "placeholder-text": {"title": "Lorem ipsum or test strings", "severity": "error", "basis": "I", "sources": ["vercel-guidelines"]},
+  "sample-content": {"title": "Text of the sample business is still on the screen", "severity": "warn", "basis": "I", "values": {"min": 3}, "sources": ["vercel-guidelines"]},
+  "duplicate-rows": {"title": "Repeated records with identical content", "severity": "warn", "basis": "I", "values": {"min": 3}, "sources": ["vercel-guidelines"]},
+  "dark-elevation": {
+   "title": "Raised surface darker than the one under it",
+   "severity": "advice",
+   "basis": "S",
+   "values": {"darkL": 0.35, "drop": 0.02},
+   "sources": ["hig-dark", "m3-color"]
+  },
+  "state-completeness": {"title": "Component set lacks required states", "severity": "warn", "basis": "I", "sources": ["figma-variants"]},
+  "motion": {"title": "Slow or linear movement", "severity": "advice", "basis": "S", "values": {"maxMs": 500}, "sources": ["nng-duration", "m3-motion"]},
+  "ai-gradient-text": {"title": "Gradient text", "severity": {"default": "advice", "marketing": "warn"}, "basis": "S", "sources": ["impeccable", "frontend-skill"]},
+  "ai-violet-gradient": {
+   "title": "Violet or purple gradient",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "values": {"hue": [270, 330], "minChroma": 0.1},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-side-stripe": {
+   "title": "Coloured stripe on one side of a rounded card",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "values": {"maxWidth": 6, "minRadius": 4},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-eyebrow": {
+   "title": "Eyebrow label above every heading",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "values": {"maxChars": 40, "min": 3},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-icon-tile": {
+   "title": "Icon tile above every card heading",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "values": {"min": 3},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-identical-cards": {
+   "title": "Grid of identical cards",
+   "severity": {"default": null, "marketing": "warn"},
+   "basis": "S",
+   "values": {"min": 3},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-nested-cards": {
+   "title": "Card inside a card",
+   "severity": {"default": "advice", "data": null, "marketing": "warn"},
+   "basis": "S",
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-glow": {
+   "title": "Coloured glow",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "values": {"minBlur": 16, "minChroma": 0.08},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-hairline-shadow": {
+   "title": "Hairline border plus wide shadow, repeated",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "values": {"minBlur": 32, "min": 3},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-numbered": {
+   "title": "01 / 02 / 03 labels",
+   "severity": {"default": "advice", "marketing": "warn", "data": null},
+   "basis": "S",
+   "values": {"min": 3},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-oversized": {
+   "title": "Display text above the cap",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "values": {"max": 96},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-all-centered": {
+   "title": "Everything is centred",
+   "severity": {"default": "advice", "marketing": "warn", "data": null},
+   "basis": "S",
+   "values": {"min": 5, "share": 0.8},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-cream-terracotta": {
+   "title": "Cream page with terracotta accent",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "ai-acid-accent": {
+   "title": "Near-black page with one acid accent",
+   "severity": {"default": "advice", "marketing": "warn"},
+   "basis": "S",
+   "values": {"maxL": 0.2, "minChroma": 0.2},
+   "sources": ["impeccable", "frontend-skill"]
+  },
+  "colour-overload": {
+   "title": "Too many saturated hues competing",
+   "severity": "warn",
+   "basis": "S",
+   "values": {"minChroma": 0.18, "maxHues": 2, "hueGap": 50, "neonChroma": 0.25, "minArea": 0.0005},
+   "sources": ["krds-color"]
+  }
+ }
+}

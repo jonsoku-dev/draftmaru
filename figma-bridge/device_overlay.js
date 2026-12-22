@@ -494,6 +494,19 @@ async function dispatchV2DynamicPlan(figmaApi, page, plan) {
   if (kind === 'token-preview') {
     return readVariableModes(figmaApi, page, payload.targetFrameId || payload.nodeId);
   }
+  // The batch executor checks plan_id and expires_at itself, so it gets the whole envelope.
+  if (kind === 'design-ops') {
+    if (typeof runDesignOps !== 'function') {
+      throw new Error('runDesignOps is not loaded in this runtime');
+    }
+    return runDesignOps(figmaApi, page, plan);
+  }
+  if (kind === 'design-look') {
+    if (typeof runDesignLook !== 'function') {
+      throw new Error('runDesignLook is not loaded in this runtime');
+    }
+    return runDesignLook(figmaApi, page, plan);
+  }
   throw new Error('Unsupported v2 dynamic plan kind: ' + kind);
 }
 

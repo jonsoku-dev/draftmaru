@@ -1,0 +1,347 @@
+{
+ "brand": "Tallybook",
+ "user": {"name": "Nadia Rahman", "initials": "NR", "role": "Finance lead"},
+ "admin": [
+  ["Overview", "chart"],
+  ["Invoices", "file"],
+  ["Messages", "message"],
+  ["Close plan", "check-circle"],
+  ["Calls", "phone"],
+  ["Clients", "users"],
+  ["Settings", "settings"]
+ ],
+ "bar": ["Today", "Invoices", "Inbox", "Calls", "More"],
+ "pages": ["Previous", "Next"],
+ "waiting": "6",
+ "nav": ["Templates", "Sessions", "Guides", "Pricing"],
+ "basket": ["user", "Account"],
+ "tabbar": ["Home", "Sessions", "Templates", "Saved", "Profile"],
+ "full": "Full",
+ "art": {"scene": "report", "mark": {"path": "M 0 0 L 6 0 L 6 14 L 0 14 Z M 8 5 L 14 5 L 14 14 L 8 14 Z M 16 9 L 20 9 L 20 14 L 16 14 Z"}},
+ "products": [
+  {"name": "Cash report", "maker": "Finance", "price": "$24", "scene": "report", "note": "Weekly, 3 pages"},
+  {"name": "Invoice run", "maker": "Billing", "price": "$18", "scene": "ledger", "note": "Monthly, 1 page"},
+  {"name": "Site visits", "maker": "Field work", "price": "$14", "scene": "map", "note": "Daily, 1 page"},
+  {"name": "Client thread", "maker": "Support", "price": "$8", "scene": "chat", "note": "Daily, 1 page"},
+  {"name": "Project board", "maker": "Studio ops", "price": "$16", "scene": "board", "note": "Weekly, 1 page"},
+  {"name": "Sales funnel", "maker": "Growth", "price": "$21", "scene": "funnel", "note": "Weekly, 2 pages"},
+  {"name": "Close calendar", "maker": "Finance", "price": "$12", "scene": "calendar", "note": "Quarterly, 2 pages"},
+  {"name": "Client intake", "maker": "Studio ops", "price": "$9", "scene": "form", "note": "Once, 1 page"}
+ ],
+ "status": {
+  "viewed": ["Viewed", "Neutral"],
+  "sent": ["Sent", "Neutral"],
+  "paid": ["Paid", "Success"],
+  "draft": ["Draft", "Neutral"],
+  "overdue": ["Overdue", "Danger"]
+ },
+ "orders": [
+  ["TB-1183", "Brand site, phase 2", "Northlight Studio", "14 Mar", "viewed", "$8,400.00"],
+  ["TB-1182", "March retainer", "Okafor & Daughters", "14 Mar", "sent", "$3,200.00"],
+  ["TB-1181", "Packaging photos", "Fennel Foods", "13 Mar", "paid", "$2,750.00"],
+  ["TB-1180", "Annual report", "Harbour Trust", "13 Mar", "overdue", "$12,600.00"],
+  ["TB-1179", "Signage, two floors", "Weber Architects", "12 Mar", "paid", "$6,180.00"],
+  ["TB-1178", "Onboarding workshop", "Nook Restaurant", "12 Mar", "draft", "$1,450.00"],
+  ["TB-1177", "Email templates", "Lund Bicycles", "11 Mar", "paid", "$1,900.00"],
+  ["TB-1176", "Shop illustrations", "Haddad Books", "11 Mar", "sent", "$2,300.00"],
+  ["TB-1175", "February retainer", "Okafor & Daughters", "10 Mar", "paid", "$3,200.00"]
+ ],
+ "columns": ["Invoice", "Client", "Date", "Status", "Amount"],
+ "dashboard": {
+  "title": "Saturday, 14 March",
+  "lead": "One invoice is overdue. Everything else is on time.",
+  "action": "New invoice",
+  "kpis": [
+   ["Paid this month", "$42,180", "8% more than 1–14 February", "Up", "Good"],
+   ["Open invoices", "14", "3 fewer than February", "Down", "Good"],
+   ["Days to payment", "19", "2 days faster", "Down", "Good"],
+   ["Cash in 30 days", "$61,300", "After salaries and rent", "None", "Neutral"]
+  ],
+  "chart": "Money in by week",
+  "chart.note": "Paid invoices, in thousands of dollars",
+  "chart.now": "22.1",
+  "values": [19.6, 19.4, 17.2, 21.5, 20.1, 22.1],
+  "side": "Month-end close",
+  "kilns": [
+   ["Bank matching", "214 of 260", 82, "46 lines have no match yet"],
+   ["Expenses", "31 of 34", 91, "Three receipts are missing"],
+   ["Payroll", "Not started", 0, "Opens on Monday"]
+  ],
+  "table": "Latest invoices",
+  "all": "All invoices",
+  "plan": "Close plan",
+  "plan.action": "Add a task",
+  "plan.lead": "9 to 14 March. Payroll has room from Friday.",
+  "loads": [
+   [0, 0, 2, "Match card payments"],
+   [0, 4, 2, "Match last 46 lines"],
+   [1, 1, 3, "Collect receipts"],
+   [1, 4, 2, "Review travel"],
+   [2, 0, 1, "Hours in"],
+   [2, 2, 2, "Check overtime"]
+  ],
+  "tasks": "Before the weekend",
+  "todo": [["Send the March retainers", true], ["Approve the travel receipts", true], ["Call Harbour Trust about TB-1180", false], ["Lock February", false]]
+ },
+ "table": {
+  "title": "Invoices",
+  "search": "Number, project or client",
+  "filters": ["All", "Drafts", "Sent", "Paid"],
+  "action": "New invoice",
+  "bulk": ["Send reminder", "Download"],
+  "detail": "Invoice TB-1180",
+  "customer": "Client",
+  "address": "4 Quay Road, Bristol BS1 4QA",
+  "events": [["Second reminder sent", "13 Mar, 09:12"], ["Opened by the client", "2 Mar, 16:40"], ["Sent by Nadia", "11 Feb, 17:03"]],
+  "alert": ["Two weeks late", "They opened it on 2 March and did not reply."],
+  "primary": "Send reminder",
+  "secondary": "Mark as paid",
+  "range": "{0}–{1} of {2}",
+  "count": 312
+ },
+ "settings": {
+  "tabs": ["Company", "Invoices", "Team", "Bank", "Notifications"],
+  "sections": [
+   ["Company", "Printed at the top of every invoice you send."],
+   ["Payment terms", "Used for new invoices. Changes apply at once."],
+   ["Messages", "Sent to you, not to clients. Changes apply at once."]
+  ],
+  "fields": [
+   ["Company name", "Rahman & Cole"],
+   ["Email for clients", "billing@rahmancole.example"],
+   ["Note on invoices", "Thank you for working with us. Please add the invoice number to your transfer."]
+  ],
+  "place": ["Currency", "US dollar"],
+  "hours": [["Due after", "30 days"], ["First reminder", "3 days late"], ["Late fee", "None"]],
+  "toggles": [
+   ["Invoice paid", "As soon as the money arrives", true],
+   ["Invoice opened", "The first time a client looks at it", true],
+   ["Weekly numbers", "Mondays at 09:00", false]
+  ]
+ },
+ "detail": {
+  "crumbs": ["Templates", "Finance"],
+  "lead": "One page for the money you have, one for the money you expect, one for the bills. It fills itself from your bank every Monday.",
+  "buy": "Use this template",
+  "size": "Covers",
+  "sizes": ["30 days", "60 days", "90 days"],
+  "facts": [["Pages", "Cash, expected, bills"], ["Updates", "Every Monday at 07:00"], ["Sources", "Bank, invoices, payroll"], ["Export", "PDF and CSV"]],
+  "delivery": "Yours to keep. Refund within 30 days.",
+  "maker": "Made by the finance team",
+  "maker.text": "We run our own books on this page. It has changed eleven times since 2021.",
+  "more": "Works well with it",
+  "rating": "4.8 from 212 teams",
+  "count": "Workspaces",
+  "stock": "Works with your plan",
+  "icon": "copy"
+ },
+ "checkout": {
+  "steps": ["Company", "Payment", "Review"],
+  "contact": "Who is the receipt for?",
+  "fields": [
+   ["Company", "Rahman & Cole"],
+   ["Email", "billing@rahmancole.example"],
+   ["Phone", "503 555 0168"],
+   ["Postcode", "97209"],
+   ["Street and number", "88 Alder Street, Floor 3"],
+   ["City", "Portland"]
+  ],
+  "ship": "Pay",
+  "options": [["Once", "Two templates, yours to keep", "$32"], ["With the Team plan", "All templates included", "$48 a month"]],
+  "lines": [["Subtotal", "$32"], ["Tax", "$0"]],
+  "total": ["Total", "$32"],
+  "back": "Back to templates",
+  "quantity": "1 workspace"
+ },
+ "signin": {
+  "title": "Sign in to Tallybook",
+  "lead": "Your books are where you left them.",
+  "email": ["Work email", "nadia@rahmancole.example"],
+  "new": "New here? Start with one client",
+  "quote": "We close the month in two days now.",
+  "by": "Nadia Rahman, finance lead"
+ },
+ "onboarding": {
+  "title": "What should we set up first?",
+  "lead": "Choose up to three. You can add the rest later.",
+  "choices": [
+   ["Cash report", "What you have and expect", 0],
+   ["Client intake", "One form for new clients", 7],
+   ["Project board", "Who does what this week", 4],
+   ["Invoice run", "All retainers in one go", 1],
+   ["Close calendar", "The month end, day by day", 6],
+   ["Site visits", "For work outside the office", 2]
+  ],
+  "welcome": "Three things before your first invoice",
+  "welcome.lead": "It takes about five minutes.",
+  "tasks": [
+   ["Add your company", "Name and address for the invoice.", true],
+   ["Connect your bank", "We can read payments, never make them.", false],
+   ["Invite your accountant", "They see everything and pay nothing.", false]
+  ],
+  "start": "Connect a bank"
+ },
+ "search": {
+  "query": "cash",
+  "title": "24 templates for “cash”",
+  "groups": [
+   ["Plan", [["Included", "24", true], ["Paid extra", "6", false]]],
+   ["Price", [["Under $25", "24", true], ["$25 and more", "3", false]]],
+   ["Type", [["Reports", "9", false], ["Boards", "4", false], ["Forms", "6", false], ["Calendars", "5", false]]],
+   ["Team", [["Finance", "11", false], ["Studio ops", "8", false], ["Growth", "5", false]]]
+  ],
+  "chips": ["Included", "Under $25"],
+  "found": "Often used with it"
+ },
+ "states": {
+  "title": "Invoices",
+  "empty": ["Your first invoice will show up here", "Write one from scratch, or import the ones you have as a CSV file.", "New invoice"],
+  "error": [
+   "Invoices did not load",
+   "The connection dropped at 09:38. Nothing was lost: three changes are saved on this device and are sent as soon as you are back.",
+   "Try again",
+   "Work offline"
+  ],
+  "loading": "Loading 312 invoices"
+ },
+ "landing": {
+  "nav": ["Templates", "Sessions", "Guides", "Pricing"],
+  "title": "Know on Monday if Friday’s salaries are covered",
+  "lead": "Tallybook reads your bank and your invoices, and shows a small studio what it can spend for the next 90 days.",
+  "go": "Start with one client",
+  "second": "See a sample report",
+  "facts": [["90", "days ahead"], ["11", "banks connected"], ["2 days", "to close a month"]],
+  "class.title": "Learn it with us",
+  "class.lead": "Free sessions with our finance team. Bring your own numbers.",
+  "how.title": "From the bank to a plan",
+  "how": [
+   ["Connect", "We read payments from your bank. We can never make one."],
+   ["Match", "Each payment finds its invoice. You check only the ones that do not fit."],
+   ["Plan", "On Monday at 07:00 the report is ready, with bills and salaries already in it."]
+  ],
+  "quote": "We used to close the month in two weeks. Now it takes two days.",
+  "by": "Nadia Rahman, finance lead at Rahman & Cole",
+  "end": "Send your first invoice today",
+  "end.lead": "Free for one client, for as long as you like.",
+  "foot": ["88 Alder Street, Portland", "Monday to Friday", "hello@tallybook.example"],
+  "how.picture": 1,
+  "quote.picture": 4
+ },
+ "classes": [
+  ["Your first cash report", "Imani Cole", "Tue 17 Mar", "11:00", "8 seats left", "Free"],
+  ["Month end in two days", "Nadia Rahman", "Thu 19 Mar", "15:00", "2 seats left", "Free"],
+  ["Reminders that get paid", "Leo Brandt", "Tue 24 Mar", "11:00", "12 seats left", "Free"],
+  ["Ask us anything", "Imani Cole", "Thu 26 Mar", "15:00", "Full", "Free"]
+ ],
+ "article": {
+  "title": "The invoice nobody opened",
+  "lead": "One in nine invoices is late because no one saw it. We looked at 40,000 of them to find out what the paid ones have in common.",
+  "by": "Words by Leo Brandt",
+  "body": [
+   [
+    "",
+    "The best day to send an invoice is Tuesday. The best hour is ten in the morning. That was the easy part, and it moved the average payment by less than a day."
+   ],
+   ["", "The subject line did more. Invoices that name the project are opened within four hours. Invoices that name only a number wait for two days."],
+   [
+    "A person, not a mailbox",
+    "Three quarters of late invoices went to a shared address. Nobody felt they were meant. When the same clients got the next one by name, half of them paid on time."
+   ],
+   ["", "None of this needs software. Write to a person, name the work, and say the date on which you expect the money."]
+  ],
+  "pull": "Name the work, not the number.",
+  "caption": "Paid invoices by week, after the change of subject line.",
+  "others": [["A cash report on one page", "6 min"], ["How to ask for a deposit", "4 min"], ["Closing March with three people", "9 min"]],
+  "data": [["Invoices", "40,212"], ["Late", "11%"], ["Opened", "In 4 hours"], ["Paid", "In 19 days"]],
+  "pull.by": "Leo Brandt"
+ },
+ "pricing": {
+  "title": "Pay for the clients you bill",
+  "lead": "Every plan connects your bank and invites your accountant for free.",
+  "plans": [
+   ["Solo", "$0", "a month", "For one client and one pair of hands.", "Start free"],
+   ["Team", "$48", "a month", "For studios that bill every week and plan ahead.", "Try for 30 days"],
+   ["Firm", "$160", "a month", "For several companies with one finance team.", "Talk to us"]
+  ],
+  "rows": [
+   ["Clients", "1", "25", "No limit"],
+   ["People", "1", "10", "50"],
+   ["Look ahead", "30 days", "90 days", "12 months"],
+   ["Reminders", "—", "Included", "Included"],
+   ["Several companies", "—", "—", "Included"]
+  ],
+  "questions": [
+   ["Can you move my money?", "No. We can read your payments and nothing else."],
+   ["What if I leave?", "You take every invoice with you as PDF and CSV."],
+   ["Does my accountant pay?", "No. Accountants join every plan for free."]
+  ],
+  "best": "Most studios choose this"
+ },
+ "feed": {
+  "title": "Community",
+  "tabs": ["Following", "Popular", "Sessions"],
+  "posts": [
+   ["Imani Cole", "IC", "2 h", "New cash report: bills now stand next to the day they leave the account. Two people asked, so it is live.", 42, 8, 0],
+   ["Leo Brandt", "LB", "5 h", "Moved our own close to a board. Three columns, no meeting. Copy it if it helps.", 118, 23, 4]
+  ],
+  "title2": "New templates",
+  "lead2": "Added this week"
+ },
+ "profile": {
+  "name": "Imani Cole",
+  "initials": "IC",
+  "bio": "Builds reports for small studios. Runs the Tuesday session and answers every question in it.",
+  "stats": [["18", "templates"], ["1,240", "followers"], ["12", "sessions"]],
+  "tabs": ["Templates", "Sessions", "Notes"],
+  "user": "Nadia Rahman",
+  "member": "Team plan since 2024",
+  "next": "Your next session",
+  "shelf": "In your workspace",
+  "pieces": [
+   ["Cash report, March", "Updated on Monday", "viewed"],
+   ["Client intake", "Four answers this week", "sent"],
+   ["Invoice run", "Two invoices left to check", "draft"]
+  ],
+  "links": [["Receipts", "file"], ["Plan and payment", "card"], ["Notifications", "bell"], ["Help", "help"]]
+ },
+ "inbox": {
+  "threads": [
+   ["Harbour Trust", "HT", "Invoice TB-1180", "Could you split it into two payments? April would be easier.", "09:41", true],
+   ["Fennel Foods", "FF", "Photos for the autumn box", "We need twelve more. Same price as last time?", "09:02", true],
+   ["Weber Architects", "WA", "Paid, thank you", "The signs went up this morning.", "Tue", false],
+   ["Northlight Studio", "NS", "Phase 2", "Please add the domain to the invoice.", "Mon", false],
+   ["Lund Bicycles", "LB", "New address", "We moved. The new one is in the footer.", "Mon", false]
+  ],
+  "talk": [
+   ["in", "Hi Nadia, we got your second reminder for TB-1180.", "09:12"],
+   ["out", "Hi Sam, thank you for writing. It is two weeks late now. Is something wrong with the invoice?", "09:30"],
+   ["in", "No, the work is great. Could you split it into two payments? April would be easier.", "09:41"]
+  ],
+  "draft": "Yes. Half this week and half on 10 April. I will send both today.",
+  "about": "Invoice TB-1180"
+ },
+ "booking": {
+  "title": "Book a set-up call",
+  "slots": [
+   ["10:00", "Imani Cole", "30 minutes", "Set-up, free"],
+   ["14:00", "Leo Brandt", "Full", "Close review, free"],
+   ["16:30", "Nadia Rahman", "30 minutes", "Set-up, free"]
+  ],
+  "sum": "Set-up call with Nadia",
+  "sum.lead": "30 minutes. We connect your bank and send the first invoice together.",
+  "price": "Free",
+  "go": "Book this call",
+  "calendar": "Calls",
+  "add": "Add a call",
+  "blocks": [
+   [1, 11, 2, "First cash report", "24 of 32"],
+   [2, 14, 2, "Set-up: Fennel", "Full"],
+   [3, 15, 2, "Month end", "30 of 32"],
+   [4, 10, 2, "Set-up: Lund", "Full"],
+   [5, 10, 3, "Office hours", "5 of 6"],
+   [5, 14, 2, "Set-up: Haddad", "Full"]
+  ],
+  "free": "Free times only",
+  "rest": "Also this week"
+ }
+}

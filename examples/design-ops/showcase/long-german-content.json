@@ -1,0 +1,445 @@
+{
+ "brand": "Keramikwerkstatt Unterföhring & Söhne",
+ "user": {"name": "Maximiliane Schwarzenberger-Oberhausen", "initials": "MS", "role": "Werkstattleiterin und Geschäftsführung"},
+ "admin": [
+  ["Übersicht", "chart"],
+  ["Bestellungen", "bag"],
+  ["Nachrichten", "message"],
+  ["Brennvorgänge und Öfen", "flame"],
+  ["Kursveranstaltungen", "calendar"],
+  ["Kundinnen und Kunden", "users"],
+  ["Einstellungen", "settings"]
+ ],
+ "bar": ["Heute", "Aufträge", "Post", "Kurse", "Mehr"],
+ "pages": ["Zurück", "Weiter"],
+ "waiting": "1.204",
+ "clock": "9:41",
+ "nav": ["Onlinegeschäft", "Kursveranstaltungen", "Werkstattberichte", "Öffnungszeiten"],
+ "basket": ["bag", "Warenkorb"],
+ "tabbar": ["Startseite", "Kurse", "Bestellungen", "Merkliste", "Mein Konto"],
+ "full": "Ausgebucht",
+ "products": [
+  {"name": "Seladonglasierte Teeschale", "maker": "Haneul Seo", "price": "128,00 €", "glaze": "celadon", "shape": "bowl", "note": "Steinzeug, 12 cm"},
+  {"name": "Mondgefäß aus Porzellan", "maker": "Dohyun Bae", "price": "1.240,00 €", "glaze": "porcelain", "shape": "jar", "note": "Porzellan, 18 cm"},
+  {
+   "name": "Eisenglasierte Flasche",
+   "maker": "Maximiliane Schwarzenberger",
+   "price": "165,00 €",
+   "glaze": "tenmoku",
+   "shape": "bottle",
+   "note": "Steinzeug, 24 cm"
+  },
+  {"name": "Kobaltbecher", "maker": "Yuri Tanabe", "price": "48,00 €", "glaze": "cobalt", "shape": "cup", "note": "Porzellan, 320 ml"},
+  {"name": "Aschglasur-Vase", "maker": "Haneul Seo", "price": "190,00 €", "glaze": "ash", "shape": "vase", "note": "Holzbrand, 28 cm"},
+  {"name": "Wasserkanne in Oribe", "maker": "Yuri Tanabe", "price": "210,00 €", "glaze": "oribe", "shape": "pot", "note": "Steinzeug, 1,2 l"},
+  {"name": "Schieferfarbene Reisschale", "maker": "Dohyun Bae", "price": "56,00 €", "glaze": "slate", "shape": "rice", "note": "Steinzeug, 11 cm"},
+  {
+   "name": "Kakirote Trinkschale",
+   "maker": "Maximiliane Schwarzenberger",
+   "price": "44,00 €",
+   "glaze": "persimmon",
+   "shape": "tumbler",
+   "note": "Steinzeug, 180 ml"
+  }
+ ],
+ "status": {
+  "paid": ["Zahlung bestätigt", "Neutral"],
+  "glazing": ["Wird gerade glasiert", "Neutral"],
+  "ready": ["Abholbereit", "Success"],
+  "sent": ["Versendet", "Neutral"],
+  "problem": ["Beim Brand gerissen", "Danger"]
+ },
+ "orders": [
+  [
+   "WK-2026-000482-DE",
+   "Seladonglasierte Teeschale mit handgedrehtem Fuß, Sonderanfertigung",
+   "Maximiliane Schwarzenberger-Oberhausen",
+   "14. September",
+   "glazing",
+   "12.480,00 €"
+  ],
+  ["WK-2047", "Vase", "Li", "1. Mai", "paid", "9,00 €"],
+  ["WK-2046", "Kobaltbecher, Viererset", "Studio Aalto Helsinki Oy, Einkaufsabteilung", "13. März", "ready", "1.192,00 €"],
+  ["WK-2045", "Aschglasur-Vase", "Priya Raman", "13. März", "problem", "190,00 €"],
+  ["WK-2044", "Oribe", "Jonas Weber", "12. März", "sent", "210,00 €"]
+ ],
+ "columns": ["Bestellung", "Kundin oder Kunde", "Bestelldatum", "Bearbeitungsstand", "Gesamtbetrag"],
+ "dashboard": {
+  "title": "Guten Morgen, Maximiliane Schwarzenberger-Oberhausen",
+  "lead": "Der zweite Ofen lässt sich um 16:30 Uhr öffnen. Elf Bestellungen warten noch auf ihre Glasur.",
+  "action": "Neue Bestellung anlegen",
+  "ranges": ["6 Wochen", "6 Monate", "Geschäftsjahr"],
+  "kpis": [
+   ["Umsatz im laufenden Monat", "118.420,00 €", "12 % mehr als vom 1. bis 14. Februar", "Up", "Good"],
+   ["Bestellungen", "1.148", "9 mehr als im Februar", "Up", "Good"],
+   ["Kursauslastung", "86 %", "31 von 36 Plätzen", "None", "Neutral"],
+   ["Verluste beim Brennen", "2,4 %", "0,6 Prozentpunkte besser", "Down", "Good"]
+  ],
+  "chart": "Umsatz nach Kalenderwochen",
+  "chart.note": "Onlinegeschäft und Kurse, in Tausend Euro",
+  "chart.now": "62",
+  "weeks": ["2.2.", "9.2.", "16.2.", "23.2.", "2.3.", "9.3."],
+  "values": [53, 53, 49, 58, 56, 62],
+  "side": "In den Brennöfen",
+  "kilns": [
+   ["Ofen 1", "Schrühbrand, 1.000 °C", 72, "Fertig um 18:40 Uhr"],
+   ["Ofen 2", "Kühlt ab, 340 °C", 91, "Lässt sich um 16:30 Uhr öffnen"],
+   ["Ofen 3", "Frei", 0, "Nächster Brand am Montag"]
+  ],
+  "table": "Neueste Bestellungen",
+  "all": "Alle Bestellungen",
+  "plan": "Brennplan",
+  "plan.action": "Brand einplanen",
+  "plan.lead": "Drei Öfen, 9. bis 14. März. Ofen 3 ist ab Freitag frei.",
+  "days": ["Mo. 9.", "Di. 10.", "Mi. 11.", "Do. 12.", "Fr. 13.", "Sa. 14."],
+  "loads": [
+   [0, 0, 2, "Seladon, 42 Stücke"],
+   [0, 4, 2, "Schrühbrand, 64 Stücke"],
+   [1, 1, 3, "Asche und Tenmoku, 38 Stücke"],
+   [1, 4, 2, "Kursarbeiten, 56"],
+   [2, 0, 1, "Glasurproben"],
+   [2, 2, 2, "Schiefer, 30 Stücke"]
+  ],
+  "tasks": "Vor dem Feierabend",
+  "todo": [
+   ["Brennkegel in Ofen 2 prüfen", true],
+   ["5 kg Winterseladon anmischen", true],
+   ["Priya wegen des Risses schreiben", false],
+   ["Kursarbeiten beschriften", false]
+  ],
+  "today": 5
+ },
+ "table": {
+  "title": "Bestellungen",
+  "search": "Bestellnummer, Stück oder Kundschaft",
+  "filters": ["Alle", "Wird glasiert", "Abholbereit", "Versendet"],
+  "action": "Neue Bestellung anlegen",
+  "export": "Als Datei herunterladen",
+  "selected": "2 Bestellungen ausgewählt",
+  "bulk": ["Als abholbereit markieren", "Versandetiketten drucken"],
+  "primary": "Neues Stück anbieten",
+  "secondary": "Betrag erstatten",
+  "detail": "Bestellung WK-2045",
+  "customer": "Kundin",
+  "address": "Quittenstraße 31, 85774 Unterföhring",
+  "history": "Verlauf",
+  "events": [["Riss am Fuß entdeckt", "13. März, 09:12"], ["Glasurbrand, Ofen 2", "12. März, 21:40"], ["Mit Karte bezahlt", "10. März, 17:03"]],
+  "alert": ["Diese Bestellung braucht eine neue Vase", "Haneul kann sie bis zum 28. März drehen."],
+  "range": "{0}–{1} von 1.204",
+  "count": 1204,
+  "more": "Weitere anzeigen"
+ },
+ "settings": {
+  "tabs": ["Werkstatt", "Onlinegeschäft", "Mitarbeitende", "Zahlungsarten", "Benachrichtigungen"],
+  "save": "Änderungen speichern",
+  "discard": "Änderungen verwerfen",
+  "hours": [["Dienstag bis Freitag", "10:00 – 20:00 Uhr"], ["Samstag", "09:00 – 17:00 Uhr"], ["Sonntag und Montag", "Geschlossen"]],
+  "title": "Einstellungen",
+  "sections": [
+   ["Werkstatt", "Das sehen Kundinnen und Kunden im Geschäft, auf Belegen und auf Kurstickets."],
+   ["Öffnungszeiten", "Kurse lassen sich nur in diesen Zeiten buchen. Änderungen gelten sofort."],
+   ["Benachrichtigungen", "Gehen an Sie, nicht an die Kundschaft. Änderungen gelten sofort."]
+  ],
+  "fields": [
+   ["Name der Werkstatt", "Keramikwerkstatt Unterföhring & Söhne"],
+   ["E-Mail für Kundschaft", "kontakt@keramikwerkstatt.example"],
+   ["Über die Werkstatt", "Vier Töpferinnen und Töpfer und drei Öfen in einer ehemaligen Druckerei. Wir drehen, glasieren und brennen alles hier."]
+  ],
+  "place": ["Ort", "Unterföhring"],
+  "toggles": [
+   ["Neue Bestellung", "Jedes Mal, wenn jemand bezahlt", true],
+   ["Ofen fertig", "Wenn ein Ofen unter 200 °C fällt", true],
+   ["Wochenzahlen", "Montags um 09:00 Uhr", false]
+  ]
+ },
+ "detail": {
+  "crumbs": ["Onlinegeschäft", "Geschirr"],
+  "lead": "Auf einer langsamen Scheibe gedreht und einmal in Winterseladon getaucht. Am Fuß sammelt sich die Glasur und wird meereisfarben.",
+  "buy": "In den Warenkorb legen",
+  "icon": "bag",
+  "save": "Merken",
+  "size": "Durchmesser",
+  "sizes": ["10 cm", "12 cm", "14 cm"],
+  "facts": [
+   ["Ton", "Steinzeug aus Icheon"],
+   ["Glasur", "Winterseladon, lebensmittelecht"],
+   ["Gebrannt", "1.280 °C, reduzierend"],
+   ["Pflege", "Spülmaschine, oberer Korb"]
+  ],
+  "delivery": "Verlässt die Werkstatt in 2 Tagen. Kostenlose Rückgabe innerhalb von 30 Tagen.",
+  "maker": "Von Haneul Seo",
+  "maker.text": "Haneul dreht seit 2009 Schalen und mischt ihre Glasuren aus Asche und Feldspat aus der Umgebung.",
+  "more": "Aus demselben Brand",
+  "rating": "4,9 aus 86 Bewertungen",
+  "count": "Anzahl",
+  "stock": "Noch 3 Stück, diesen Monat gedreht"
+ },
+ "checkout": {
+  "steps": ["Lieferanschrift", "Zahlungsweise", "Zusammenfassung"],
+  "pay": "Weiter zur Zahlungsweise",
+  "find": "Anschrift suchen",
+  "back": "Zurück zum Warenkorb",
+  "title": "Kasse",
+  "contact": "Wohin dürfen wir liefern?",
+  "fields": [
+   ["Vor- und Nachname", "Maximiliane Schwarzenberger-Oberhausen"],
+   ["E-Mail", "maximiliane@schwarzenberger.example"],
+   ["Telefon", "089 5550 0142"],
+   ["Postleitzahl", "85774"],
+   ["Straße und Hausnummer", "Münchner Straße 114"],
+   ["Ort", "Unterföhring"]
+  ],
+  "ship": "Lieferung",
+  "options": [["Standardversand", "3 bis 5 Werktage", "8,00 €"], ["Abholung in der Werkstatt", "Bereit am 18. März", "Kostenlos"]],
+  "summary": "Ihre Bestellung",
+  "lines": [["Zwischensumme", "176,00 €"], ["Versandkosten", "8,00 €"]],
+  "total": ["Gesamtbetrag", "184,00 €"],
+  "safe": "Vor dem Bezahlen können Sie alles noch einmal prüfen.",
+  "error": "Diese Postleitzahl hat 4 Ziffern. Nötig sind 5.",
+  "quantity": "1 Stück"
+ },
+ "signin": {
+  "title": "Willkommen zurück in der Werkstatt",
+  "other": "Anmeldelink per E-Mail zusenden",
+  "forgot": "Haben Sie Ihr Passwort vergessen?",
+  "new": "Noch kein Konto? Jetzt registrieren",
+  "lead": "Melden Sie sich an, um Bestellungen und Kurse zu sehen.",
+  "email": ["E-Mail", "maximiliane@keramikwerkstatt.example"],
+  "password": ["Passwort", "••••••••••••"],
+  "keep": "Auf diesem Gerät angemeldet bleiben",
+  "go": "Anmelden",
+  "quote": "Der Ofen entscheidet zuletzt.",
+  "by": "Haneul Seo, Töpferin"
+ },
+ "onboarding": {
+  "step": "Schritt 2 von 4",
+  "title": "Was möchten Sie zuerst machen?",
+  "lead": "Wählen Sie bis zu drei. Wir schlagen passende Kurse vor.",
+  "choices": [
+   ["Schalen und Teller", "Der beste Anfang", 0],
+   ["Henkelbecher", "Henkel brauchen Übung", 3],
+   ["Vasen", "Für den zweiten Monat", 4],
+   ["Aufbaukeramik", "Von Hand, ohne Scheibe", 1],
+   ["Glasuren", "Mischen, tauchen, prüfen", 2],
+   ["Noch unentschlossen", "Wir zeigen Ihnen alles", 6]
+  ],
+  "next": "Weiter",
+  "back": "Zurück",
+  "skip": "Überspringen",
+  "welcome": "Drei Dinge vor Ihrem ersten Kurs",
+  "welcome.lead": "Das dauert etwa fünf Minuten.",
+  "tasks": [
+   ["Schürzengröße angeben", "Dann hängt sie bereit, wenn Sie kommen.", true],
+   ["Den ersten Kurs aussuchen", "Anfängerkurse gibt es dienstags und samstags.", false],
+   ["Die Ofenregeln lesen", "Zwei Seiten, die alle Arbeiten heil halten.", false]
+  ],
+  "start": "Kurs aussuchen",
+  "progress": "1 von 3 erledigt",
+  "chosen": "2 von 3 gewählt"
+ },
+ "search": {
+  "query": "Geschenk",
+  "title": "24 Stücke für „Geschenk“",
+  "sort": "Neueste zuerst",
+  "filters": "Filter",
+  "groups": [
+   ["Verfügbarkeit", [["Vorrätig", "24", true], ["Auf Bestellung", "6", false]]],
+   ["Preis", [["Unter 250 €", "24", true], ["Ab 250 €", "3", false]]],
+   ["Form", [["Schalen", "9", false], ["Flaschen", "4", false], ["Vasen", "6", false], ["Becher", "5", false]]],
+   ["Von", [["Haneul Seo", "11", false], ["Yuri Tanabe", "8", false], ["Dohyun Bae", "5", false]]]
+  ],
+  "chips": ["Vorrätig", "Unter 250 €"],
+  "clear": "Alle zurücksetzen",
+  "found": "Wird oft verschenkt",
+  "more": "Weitere anzeigen",
+  "shown": "{} von 24 angezeigt"
+ },
+ "states": {
+  "title": "Bestellungen",
+  "empty": [
+   "Hier erscheint Ihre erste Bestellung",
+   "Teilen Sie den Link zum Onlinegeschäft oder tragen Sie eine Bestellung aus dem Laden ein.",
+   "Bestellung eintragen"
+  ],
+  "error": [
+   "Die Bestellungen wurden nicht geladen",
+   "Die Verbindung brach um 09:38 Uhr ab. Nichts ging verloren: Drei Änderungen liegen auf diesem Gerät und werden gesendet, sobald Sie wieder online sind.",
+   "Erneut versuchen",
+   "Ohne Verbindung arbeiten"
+  ],
+  "loading": "1.204 Bestellungen werden geladen"
+ },
+ "landing": {
+  "title": "Töpfern lernen: die Schale, aus der Sie jeden Tag frühstücken",
+  "go": "Kursveranstaltung finden",
+  "second": "Werkstattrundgang ansehen",
+  "foot": ["Münchner Straße 114, Unterföhring", "Dienstag bis Samstag", "kontakt@keramikwerkstatt.example"],
+  "nav": ["Kurse", "Onlinegeschäft", "Brennservice", "Anfahrt"],
+  "lead": "Kleine Kurse an der Drehscheibe in Unterföhring. Sechs Personen, eine Lehrerin, und alles geht durch unsere Öfen.",
+  "facts": [["6", "Personen im Kurs"], ["3", "Öfen, jede Woche in Betrieb"], ["1.280 °C", "für jedes Stück"]],
+  "class.title": "Demnächst an der Drehscheibe",
+  "class.lead": "Ton, Werkzeug, Glasur und zwei Brände sind im Preis enthalten.",
+  "how.title": "Vom Tonklumpen bis in Ihre Küche",
+  "how": [
+   ["Zentrieren", "Am ersten Abend geht es um Ihre Hände. Sie lernen, den Ton ruhig zu halten, während er sich dreht."],
+   ["Hochziehen", "Ab der dritten Woche ziehen Sie Wände hoch und drehen einen Satz Schalen, die mehr oder weniger zueinander passen."],
+   ["Glasieren und brennen", "Sie tauchen, wir brennen bei 1.280 °C. Drei Wochen später nehmen Sie alles mit nach Hause."]
+  ],
+  "quote": "Ich kam für einen Abend. Zwei Jahre später frühstücke ich aus meinen eigenen Schalen.",
+  "by": "Tomás Rivera, Mitglied seit 2024",
+  "end": "Am Dienstag ist eine Drehscheibe frei",
+  "end.lead": "Ein Abend, keine Vorkenntnisse nötig. 64,00 € mit Ton und Brand.",
+  "how.picture": 4,
+  "quote.picture": 6
+ },
+ "classes": [
+  ["Die erste Schale", "Haneul Seo", "Di. 17. März", "18:30", "Noch 3 Plätze", "64,00 €"],
+  ["Henkel und Ausgüsse", "Yuri Tanabe", "Do. 19. März", "18:30", "Noch 1 Platz", "72,00 €"],
+  ["Glasurlabor", "Maximiliane Schwarzenberger", "Sa. 21. März", "10:00", "Noch 5 Plätze", "58,00 €"],
+  ["Freies Drehen", "Dohyun Bae", "Sa. 21. März", "14:00", "Ausgebucht", "28,00 €"]
+ ],
+ "article": {
+  "title": "Was der Ofen behält",
+  "lead": "Eines von vierzig Stücken übersteht das Feuer nicht. Wir haben vier Töpferinnen und Töpfer gefragt, was sie mit den gerissenen machen.",
+  "by": "Text von Clara Nguyen",
+  "date": "8. März 2026",
+  "body": [
+   [
+    "",
+    "Um sechs Uhr morgens ist Ofen 2 noch zu heiß zum Anfassen. Haneul Seo hält die Handfläche eine Handbreit vor die Tür und wartet. Sie könne die Temperatur auf zwanzig Grad genau schätzen, sagt sie, und niemand hat zweimal dagegen gewettet."
+   ],
+   [
+    "",
+    "Darin stehen zweiundvierzig Schalen. Nach ihrer Zählung ist eine davon gerissen. Sie hat es am Dienstagabend gehört: ein Geräusch wie ein zu hart abgestelltes Glas."
+   ],
+   [
+    "Ein Riss ist ein Brief",
+    "Ton erinnert sich daran, wie er behandelt wurde. Ein Riss am Rand heißt, dass die Wand zu schnell getrocknet ist. Ein Riss am Fuß heißt, dass jemand es eilig hatte. Haneul bewahrt die zerbrochenen Stücke am Fenster auf und liest sie, bevor sie weiterdreht."
+   ],
+   [
+    "",
+    "Das Regal hat Regeln. Ein Stück bleibt eine Saison. Dann wird es gemahlen und kommt zurück in den Ton, und ein wenig von jedem Fehler steckt in der nächsten Schale."
+   ]
+  ],
+  "pull": "Die zerbrochenen lehren mich mehr als die verkauften.",
+  "caption": "Winterseladon, zweiter Brand. Die Glasur sammelt sich, wo die Wand sich neigt.",
+  "next": "Weiterlesen",
+  "others": [["Ascheglasur aus der eigenen Küche", "6 Min."], ["Warum unsere Becher 340 Gramm wiegen", "4 Min."], ["Eine Woche mit drei Öfen", "9 Min."]],
+  "data": [["Gebrannt", "42 Schalen"], ["Verloren", "1"], ["Höchstwert", "1.280 °C"], ["Abkühlen", "19 Stunden"]],
+  "pull.by": "Haneul Seo"
+ },
+ "pricing": {
+  "plans": [
+   ["Abendkurs", "64,00 €", "pro Veranstaltung", "Zum Ausprobieren oder für zwischendurch.", "Abendkurs buchen"],
+   ["Mitgliedschaft", "1.180,00 €", "pro Halbjahr", "Für alle, die jede Woche kommen und besser werden wollen.", "Mitglied werden"],
+   ["Werkstattplatz", "4.420,00 €", "pro Halbjahr", "Eine eigene Drehscheibe, Tag und Nacht, und ein Platz im Brennplan.", "Verfügbarkeit anfragen"]
+  ],
+  "title": "Bezahlen Sie die Stunden an der Drehscheibe",
+  "lead": "Jeder Tarif enthält Ton für den ersten Monat und ein Regalfach mit Ihrem Namen.",
+  "period": ["Monatlich", "Jährlich, zwei Monate gratis"],
+  "rows": [
+   ["Zeit an der Drehscheibe", "2,5 Stunden", "16 Stunden", "Unbegrenzt"],
+   ["Ton", "2 kg", "10 kg", "25 kg"],
+   ["Brände", "2 Stücke", "20 Stücke", "Ein Fach pro Woche"],
+   ["Glasurlabor", "—", "Enthalten", "Enthalten"],
+   ["Verkauf im Geschäft", "—", "—", "Enthalten"]
+  ],
+  "faq": "Bevor Sie sich entscheiden",
+  "questions": [
+   ["Kann ich pausieren?", "Ja, bis zu zwei Monate im Jahr. Ihr Fach bleibt Ihres."],
+   ["Was, wenn mein Stück reißt?", "Wir zeigen Ihnen, warum, und Sie drehen es neu. Der Ton geht auf uns."],
+   ["Darf ich jemanden mitbringen?", "Mitglieder bringen einmal im Monat einen Gast zum freien Drehen am Samstag mit."]
+  ],
+  "best": "Am häufigsten gewählt"
+ },
+ "feed": {
+  "title": "Werkstatt",
+  "tabs": ["Abonniert", "In der Nähe", "Kurse"],
+  "posts": [
+   ["Haneul Seo", "HS", "2 Std.", "Heute früh Ofen 2 geöffnet. Das Seladon ist kühler geworden als erhofft, und mir gefällt es so besser.", 42, 8, 0],
+   ["Yuri Tanabe", "YT", "5 Std.", "Vierzig Henkel gezogen, vier davon gut. Ein ganz normaler Dienstag.", 118, 23, 3]
+  ],
+  "title2": "Frisch aus dem Ofen",
+  "lead2": "Diese Woche geöffnet"
+ },
+ "profile": {
+  "name": "Haneul Seo",
+  "initials": "HS",
+  "bio": "Dreht Schalen, mischt Ascheglasuren, steht für den Ofen auf. Unterrichtet dienstagabends.",
+  "stats": [["86", "Stücke"], ["1.240", "Abonnenten"], ["12", "Kurse"]],
+  "follow": "Abonnieren",
+  "message": "Nachricht schreiben",
+  "tabs": ["Stücke", "Kurse", "Notizen"],
+  "user": "Tomás Rivera",
+  "member": "Mitglied seit 2024",
+  "next": "Ihr nächster Kurs",
+  "shelf": "In Ihrem Fach",
+  "pieces": [
+   ["Teeschale, erster Versuch", "Winterseladon", "glazing"],
+   ["Becher mit schiefem Henkel", "Im Regal neben der Tür", "ready"],
+   ["Kleines Deckelgefäß", "Weißes Porzellan", "glazing"]
+  ],
+  "links": [["Bestellungen und Belege", "bag"], ["Mitgliedschaft", "card"], ["Benachrichtigungen", "bell"], ["Hilfe", "help"]]
+ },
+ "inbox": {
+  "title": "Nachrichten",
+  "search": "Nachrichten durchsuchen",
+  "threads": [
+   ["Priya Raman", "PR", "Die gerissene Vase", "Oh nein. Könnte Haneul bis zum 28. noch eine machen?", "09:41", true],
+   ["Restaurant Nook", "RN", "Sechs weitere Reisschalen", "Wir eröffnen am 2. April. Ist die Schieferglasur bis dahin fertig?", "09:02", true],
+   ["Jonas Weber", "JW", "Wasserkanne angekommen", "Sie gießt, ohne zu tropfen. Vielen Dank!", "Di.", false],
+   ["Ellen Okafor", "EO", "Neue Lieferanschrift", "Bitte schicken Sie es ins Büro.", "Mo.", false],
+   ["Sofie Lund", "SL", "Kurs am Samstag", "Gibt es auch einen Platz für meine Schwester?", "Mo.", false]
+  ],
+  "talk": [
+   ["in", "Guten Tag, laut Bestellung ist die Vase im Ofen gerissen?", "09:12"],
+   [
+    "out",
+    "Guten Tag Priya, ja, am Fuß, am Donnerstagabend. Das tut mir leid. Haneul kann diese Woche eine neue drehen, oder ich erstatte Ihnen den Betrag noch heute.",
+    "09:30"
+   ],
+   ["in", "Oh nein. Könnte Haneul bis zum 28. noch eine machen? Sie ist für meine Mutter.", "09:41"]
+  ],
+  "draft": "Ja. Sie dreht morgen, und am 26. können wir versenden.",
+  "write": "Antwort schreiben",
+  "send": "Senden",
+  "about": "Bestellung WK-2045",
+  "today": "Heute"
+ },
+ "booking": {
+  "title": "Kurs buchen",
+  "month": "März 2026",
+  "week": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+  "start": 6,
+  "days": 31,
+  "today": 14,
+  "chosen": 17,
+  "open": [17, 19, 21, 24, 26, 28, 31],
+  "times": "Dienstag, 17. März",
+  "slots": [
+   ["10:00", "Freies Drehen", "Noch 5 Plätze", "Dohyun Bae, 28,00 €"],
+   ["14:00", "Henkel und Ausgüsse", "Ausgebucht", "Yuri Tanabe, 72,00 €"],
+   ["18:30", "Die erste Schale", "Noch 3 Plätze", "Haneul Seo, 64,00 €"]
+  ],
+  "sum": "Die erste Schale mit Haneul",
+  "sum.lead": "2,5 Stunden, alle Niveaus. Ton und zwei Brände sind im Preis enthalten.",
+  "price": "64,00 €",
+  "go": "Diesen Platz buchen",
+  "calendar": "Kurskalender",
+  "add": "Kurs anlegen",
+  "blocks": [
+   [1, 18.5, 2.5, "Die erste Schale", "Ausgebucht"],
+   [2, 14, 2, "Einzelstunde", "Ausgebucht"],
+   [3, 18.5, 2.5, "Henkel und Ausgüsse", "5 von 6"],
+   [4, 10, 2, "Freies Drehen", "4 von 6"],
+   [5, 10, 3, "Glasurlabor", "5 von 6"],
+   [5, 14, 3, "Freies Drehen", "Ausgebucht"]
+  ],
+  "days.short": ["Mo 9", "Di 10", "Mi 11", "Do 12", "Fr 13", "Sa 14", "So 15"],
+  "free": "Nur freie Plätze",
+  "week.title": "9. bis 15. März 2026",
+  "closed": "Geschlossen",
+  "now": 9.7,
+  "rest": "Weitere Kurse diese Woche"
+ }
+}

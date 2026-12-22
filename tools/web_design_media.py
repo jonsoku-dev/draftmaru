@@ -227,6 +227,33 @@ def _no_redirect(self, req, fp, code, msg, headers, newurl):
     raise urllib.error.HTTPError(req.full_url, code, 'redirect refused', headers, fp)
 
 
+def _pinned_handlers():
+    """Connect only where ``_request_policy`` allows: a second DNS answer can name another address than the checked one."""
+    import http.client
+    import ipaddress
+    import urllib.request
+
+    def checked(base):
+        class Connection(base):
+            def connect(self):
+                super().connect()
+                address = ipaddress.ip_address(self.sock.getpeername()[0])
+                if not address.is_global and not (address.is_loopback and _is_local_host(self.host)):
+                    self.close()
+                    raise ValueError('Media host resolved to a private address after the check')
+        return Connection
+
+    class Http(urllib.request.HTTPHandler):
+        def http_open(self, request):
+            return self.do_open(checked(http.client.HTTPConnection), request)
+
+    class Https(urllib.request.HTTPSHandler):
+        def https_open(self, request):
+            return self.do_open(checked(http.client.HTTPSConnection), request)
+
+    return Http, Https
+
+
 def _origin_tuple(value):
     from urllib.parse import urlsplit
     parts = urlsplit(value)
@@ -400,7 +427,7 @@ def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
             raise ValueError('Capture page origin is required for media fetch policy')
         _request_policy(url, page_origin, reviewed_origins)
         no_redirect = type('NoRedirect', (urllib.request.HTTPRedirectHandler,), {'redirect_request': _no_redirect})()
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), no_redirect)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), no_redirect, *_pinned_handlers())
         request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; draftmaru-reviewed-media/1.0)'})
         with opener.open(request, timeout=FETCH_TIMEOUT_SEC) as response:
             final_url = response.geturl()

@@ -1,0 +1,1484 @@
+{
+ "description": "Words for people and agents: designer tasks, one line and one example per operation, and what only the Figma editor can do. contract.json owns the vocabulary.",
+ "groups": [
+  {
+   "id": "structure",
+   "title": "Layers and structure",
+   "titleKo": "레이어와 구조",
+   "ops": {
+    "create": {
+     "summary": "Make a layer. Nest layers with \"children\"; \"key\" makes a rerun update the same layer instead of adding a copy.",
+     "example": {
+      "type": "FRAME",
+      "as": "card",
+      "name": "Card",
+      "layout": "column",
+      "gap": 8,
+      "padding": 16,
+      "fill": "#FFFFFF",
+      "radius": 12,
+      "children": [
+       {
+        "type": "TEXT",
+        "text": "Title",
+        "font": "Inter/Semi Bold"
+       }
+      ]
+     }
+    },
+    "set": {
+     "summary": "Change properties of existing layers. \"expect\" stops the batch when a value is no longer what you read.",
+     "example": {
+      "op": "set",
+      "target": "12:3",
+      "props": {
+       "opacity": 0.5
+      },
+      "expect": {
+       "opacity": 1
+      }
+     }
+    },
+    "move": {
+     "summary": "Reparent or reorder layers with index, before or after.",
+     "example": {
+      "op": "move",
+      "target": "12:4",
+      "parent": "12:3",
+      "index": 0
+     }
+    },
+    "page-move": {
+     "summary": "Reorder a page with index, before or after.",
+     "example": {
+      "op": "page-move",
+      "target": "0:2",
+      "index": 0
+     }
+    },
+    "clone": {
+     "summary": "Duplicate a layer. With \"key\" a rerun updates the copy instead of adding another.",
+     "example": {
+      "op": "clone",
+      "target": "12:3",
+      "as": "copy",
+      "key": "copy",
+      "props": {
+       "name": "Copy"
+      }
+     }
+    },
+    "delete": {
+     "summary": "Remove layers. Runs last.",
+     "example": {
+      "op": "delete",
+      "targets": [
+       "12:3",
+       "12:4"
+      ]
+     }
+    },
+    "group": {
+     "summary": "Group layers.",
+     "example": {
+      "op": "group",
+      "targets": [
+       "12:3",
+       "12:4"
+      ],
+      "as": "pair"
+     }
+    },
+    "ungroup": {
+     "summary": "Dissolve a group or frame.",
+     "example": {
+      "op": "ungroup",
+      "target": "12:3"
+     }
+    },
+    "aspect-lock": {
+     "summary": "Lock or unlock the aspect ratio at the current size.",
+     "example": {
+      "op": "aspect-lock",
+      "target": "12:3",
+      "locked": true
+     }
+    },
+    "rescale": {
+     "summary": "Scale a layer with its text, strokes and effects (the Scale tool).",
+     "example": {
+      "op": "rescale",
+      "target": "12:3",
+      "scale": 2
+     }
+    }
+   },
+   "props": [
+    "name",
+    "visible",
+    "locked",
+    "x",
+    "y",
+    "width",
+    "height",
+    "rotation",
+    "relativeTransform",
+    "constraints",
+    "expanded",
+    "sectionContentsHidden"
+   ]
+  },
+  {
+   "id": "layout",
+   "title": "Auto layout and grid",
+   "titleKo": "오토 레이아웃과 그리드",
+   "ops": {
+    "reorder-tracks": {
+     "summary": "Move grid rows or columns. \"to\" counts in the original order.",
+     "example": {
+      "op": "reorder-tracks",
+      "target": "12:3",
+      "axis": "COLUMNS",
+      "from": 0,
+      "to": 2
+     }
+    }
+   },
+   "props": [
+    "layoutMode",
+    "layoutWrap",
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+    "paddingLeft",
+    "itemSpacing",
+    "counterAxisSpacing",
+    "primaryAxisAlignItems",
+    "counterAxisAlignItems",
+    "counterAxisAlignContent",
+    "itemReverseZIndex",
+    "strokesIncludedInLayout",
+    "layoutSizingHorizontal",
+    "layoutSizingVertical",
+    "layoutPositioning",
+    "layoutGrow",
+    "layoutAlign",
+    "minWidth",
+    "maxWidth",
+    "minHeight",
+    "maxHeight",
+    "gridRowCount",
+    "gridColumnCount",
+    "gridRowGap",
+    "gridColumnGap",
+    "gridRowSizes",
+    "gridColumnSizes",
+    "gridAutoTracks",
+    "gridItemsPositioning",
+    "gridCell",
+    "gridRowSpan",
+    "gridColumnSpan",
+    "gridChildHorizontalAlign",
+    "gridChildVerticalAlign",
+    "layoutGrids",
+    "gridStyle",
+    "guides"
+   ]
+  },
+  {
+   "id": "appearance",
+   "title": "Fill, stroke, effects and shape",
+   "titleKo": "채우기, 선, 효과, 모양",
+   "ops": {},
+   "props": [
+    "fills",
+    "fillStyle",
+    "strokes",
+    "strokeStyle",
+    "strokeWeight",
+    "strokeTopWeight",
+    "strokeRightWeight",
+    "strokeBottomWeight",
+    "strokeLeftWeight",
+    "strokeAlign",
+    "strokeJoin",
+    "strokeCap",
+    "strokeMiterLimit",
+    "dashPattern",
+    "complexStrokeProperties",
+    "variableWidthStrokeProperties",
+    "effects",
+    "effectStyle",
+    "opacity",
+    "blendMode",
+    "isMask",
+    "maskType",
+    "cornerRadius",
+    "topLeftRadius",
+    "topRightRadius",
+    "bottomLeftRadius",
+    "bottomRightRadius",
+    "cornerSmoothing",
+    "clipsContent",
+    "backgrounds",
+    "arcData",
+    "pointCount",
+    "innerRadius",
+    "transform3d",
+    "transformOrigin",
+    "scene3d"
+   ]
+  },
+  {
+   "id": "type",
+   "title": "Typography",
+   "titleKo": "타이포그래피",
+   "ops": {
+    "text-range": {
+     "summary": "Style part of a text layer, by position or by matching text.",
+     "example": {
+      "op": "text-range",
+      "target": "12:5",
+      "ranges": [
+       {
+        "match": "terms",
+        "props": {
+         "textDecoration": "UNDERLINE",
+         "fill": "#2563EB"
+        }
+       }
+      ]
+     }
+    },
+    "text-edit": {
+     "summary": "Insert, delete or replace text and keep the styles around it.",
+     "example": {
+      "op": "text-edit",
+      "target": "12:5",
+      "edits": [
+       {
+        "replace": "Save",
+        "with": "Save changes"
+       }
+      ]
+     }
+    }
+   },
+   "props": [
+    "characters",
+    "fontName",
+    "fontSize",
+    "lineHeight",
+    "letterSpacing",
+    "textStyle",
+    "textAlignHorizontal",
+    "textAlignVertical",
+    "textAutoResize",
+    "textTruncation",
+    "maxLines",
+    "textCase",
+    "textDecoration",
+    "textDecorationStyle",
+    "textDecorationOffset",
+    "textDecorationThickness",
+    "textDecorationColor",
+    "textDecorationSkipInk",
+    "textWrapStyle",
+    "paragraphSpacing",
+    "paragraphIndent",
+    "listSpacing",
+    "hangingPunctuation",
+    "hangingList",
+    "leadingTrim",
+    "hyperlink",
+    "autoRename",
+    "textPathStartData"
+   ]
+  },
+  {
+   "id": "vector",
+   "title": "Vector and boolean",
+   "titleKo": "벡터와 불리언",
+   "ops": {
+    "boolean": {
+     "summary": "Combine shapes and keep them editable.",
+     "example": {
+      "op": "boolean",
+      "targets": [
+       "12:3",
+       "12:4"
+      ],
+      "operation": "SUBTRACT",
+      "as": "ring"
+     }
+    },
+    "flatten": {
+     "summary": "Merge layers into one vector.",
+     "example": {
+      "op": "flatten",
+      "targets": [
+       "12:3",
+       "12:4"
+      ],
+      "as": "mark"
+     }
+    },
+    "outline-stroke": {
+     "summary": "Make a vector from the stroke. The source stays.",
+     "example": {
+      "op": "outline-stroke",
+      "target": "12:3",
+      "as": "outline"
+     }
+    },
+    "transform-group": {
+     "summary": "Repeat layers along a line or a circle, live.",
+     "example": {
+      "op": "transform-group",
+      "targets": [
+       "12:3"
+      ],
+      "as": "dial",
+      "modifiers": [
+       {
+        "type": "REPEAT",
+        "repeatType": "RADIAL",
+        "count": 12,
+        "unitType": "RELATIVE",
+        "offset": 1
+       }
+      ]
+     }
+    }
+   },
+   "props": [
+    "vectorNetwork",
+    "vectorPaths",
+    "handleMirroring",
+    "booleanOperation",
+    "transformModifiers"
+   ]
+  },
+  {
+   "id": "components",
+   "title": "Components, variants and slots",
+   "titleKo": "컴포넌트, 베리언트, 슬롯",
+   "ops": {
+    "component-from": {
+     "summary": "Turn a frame into a component in place. With \"key\", or on a frame made with \"key\", a rerun keeps the component.",
+     "example": {
+      "op": "component-from",
+      "target": "12:3",
+      "as": "button"
+     }
+    },
+    "variants": {
+     "summary": "Combine components named \"Prop=Value, Prop=Value\" into a set, laid out as a grid. \"key\" makes a rerun update the same set.",
+     "example": {
+      "op": "variants",
+      "targets": [
+       "12:3",
+       "12:4"
+      ],
+      "as": "buttons",
+      "props": {
+       "name": "Button"
+      },
+      "grid": {
+       "columns": 2,
+       "gap": 16,
+       "padding": 16
+      }
+     }
+    },
+    "prop-add": {
+     "summary": "Add a component property and connect it to layers. \"ifExists\" as in style-create.",
+     "example": {
+      "op": "prop-add",
+      "target": "12:3",
+      "name": "Label",
+      "type": "TEXT",
+      "default": "Save",
+      "as": "label",
+      "apply": [
+       {
+        "target": "12:5",
+        "field": "characters"
+       }
+      ]
+     }
+    },
+    "prop-edit": {
+     "summary": "Rename a component property or change its default.",
+     "example": {
+      "op": "prop-edit",
+      "target": "12:3",
+      "name": "Label",
+      "value": {
+       "name": "Text",
+       "defaultValue": "Done"
+      }
+     }
+    },
+    "prop-delete": {
+     "summary": "Remove a component property.",
+     "example": {
+      "op": "prop-delete",
+      "target": "12:3",
+      "name": "Label"
+     }
+    },
+    "instance-props": {
+     "summary": "Set property and variant values of an instance.",
+     "example": {
+      "op": "instance-props",
+      "target": "12:6",
+      "values": {
+       "Label": "Cancel",
+       "State": "Hover"
+      }
+     }
+    },
+    "instance-swap": {
+     "summary": "Swap the component of an instance and keep its overrides.",
+     "example": {
+      "op": "instance-swap",
+      "target": "12:6",
+      "component": "key:0123456789abcdef0123456789abcdef01234567"
+     }
+    },
+    "instance-reset": {
+     "summary": "Reset all overrides of an instance.",
+     "example": {
+      "op": "instance-reset",
+      "target": "12:6"
+     }
+    },
+    "instance-detach": {
+     "summary": "Turn an instance into a frame.",
+     "example": {
+      "op": "instance-detach",
+      "target": "12:6",
+      "as": "free"
+     }
+    },
+    "slot-create": {
+     "summary": "Add a slot to a component. \"key\" makes a rerun update the same slot.",
+     "example": {
+      "op": "slot-create",
+      "target": "12:3",
+      "as": "body",
+      "props": {
+       "name": "Body"
+      }
+     }
+    },
+    "slot-reset": {
+     "summary": "Reset a slot to its default content.",
+     "example": {
+      "op": "slot-reset",
+      "target": "12:7"
+     }
+    }
+   },
+   "props": [
+    "componentPropertyReferences",
+    "isExposedInstance",
+    "scaleFactor",
+    "description",
+    "descriptionMarkdown",
+    "documentationLinks"
+   ]
+  },
+  {
+   "id": "styles",
+   "title": "Styles",
+   "titleKo": "스타일",
+   "ops": {
+    "style-create": {
+     "summary": "Create a colour, text, effect, grid or animation style. \"ifExists\": \"update\" brings a style of the same name and kind to these values, \"reuse\" keeps it, \"error\" (default) stops.",
+     "example": {
+      "op": "style-create",
+      "kind": "TEXT",
+      "name": "Heading/L",
+      "as": "h1",
+      "props": {
+       "font": "Inter/Semi Bold",
+       "fontSize": 32,
+       "lineHeight": 40
+      }
+     }
+    },
+    "style-set": {
+     "summary": "Change a style everywhere it is used.",
+     "example": {
+      "op": "style-set",
+      "style": "Brand/Primary",
+      "props": {
+       "paints": "#2563EB"
+      }
+     }
+    },
+    "style-delete": {
+     "summary": "Delete a style. Runs last.",
+     "example": {
+      "op": "style-delete",
+      "style": "Old/Grey"
+     }
+    },
+    "style-move": {
+     "summary": "Reorder a style or a style folder. \"after\": null moves it to the top.",
+     "example": {
+      "op": "style-move",
+      "kind": "PAINT",
+      "style": "Brand/Primary",
+      "after": null
+     }
+    }
+   },
+   "props": []
+  },
+  {
+   "id": "variables",
+   "title": "Variables, modes and tokens",
+   "titleKo": "변수, 모드, 토큰",
+   "ops": {
+    "collection-create": {
+     "summary": "Create a collection with its modes. \"ifExists\": \"update\" adds missing modes to a collection of that name and never removes one.",
+     "example": {
+      "op": "collection-create",
+      "name": "Color",
+      "modes": [
+       "Light",
+       "Dark"
+      ],
+      "as": "color"
+     }
+    },
+    "collection-extend": {
+     "summary": "Extend a collection, for example for a brand. \"ifExists\" as in collection-create.",
+     "example": {
+      "op": "collection-extend",
+      "collection": "Color",
+      "name": "Brand B"
+     }
+    },
+    "collection-set": {
+     "summary": "Rename or hide a collection.",
+     "example": {
+      "op": "collection-set",
+      "collection": "Color",
+      "hidden": true
+     }
+    },
+    "collection-delete": {
+     "summary": "Delete a collection with its variables. Runs last.",
+     "example": {
+      "op": "collection-delete",
+      "collection": "Old"
+     }
+    },
+    "mode-add": {
+     "summary": "Add a mode. \"ifExists\": \"reuse\" accepts one of that name.",
+     "example": {
+      "op": "mode-add",
+      "collection": "Color",
+      "name": "High contrast"
+     }
+    },
+    "mode-rename": {
+     "summary": "Rename a mode.",
+     "example": {
+      "op": "mode-rename",
+      "collection": "Color",
+      "mode": "Mode 1",
+      "name": "Light"
+     }
+    },
+    "mode-remove": {
+     "summary": "Remove a mode. Runs last.",
+     "example": {
+      "op": "mode-remove",
+      "collection": "Color",
+      "mode": "Dark"
+     }
+    },
+    "variable-create": {
+     "summary": "Create a variable with a value per mode. \"*\" sets every mode. \"ifExists\" as in style-create.",
+     "example": {
+      "op": "variable-create",
+      "collection": "Color",
+      "name": "bg/surface",
+      "type": "COLOR",
+      "values": {
+       "Light": "#FFFFFF",
+       "Dark": "#111827"
+      },
+      "scopes": [
+       "FRAME_FILL"
+      ]
+     }
+    },
+    "variable-set": {
+     "summary": "Change values, aliases, scopes, code syntax or the name.",
+     "example": {
+      "op": "variable-set",
+      "variable": "Color/bg/surface",
+      "values": {
+       "Dark": {
+        "$var": "Color/grey/900"
+       }
+      },
+      "codeSyntax": {
+       "WEB": "var(--bg-surface)"
+      }
+     }
+    },
+    "variable-delete": {
+     "summary": "Delete a variable. Runs last.",
+     "example": {
+      "op": "variable-delete",
+      "variable": "Color/unused"
+     }
+    }
+   },
+   "props": [
+    "bind",
+    "modes"
+   ]
+  },
+  {
+   "id": "prototype",
+   "title": "Prototype",
+   "titleKo": "프로토타입",
+   "ops": {},
+   "props": [
+    "reactions",
+    "flowStartingPoints",
+    "overflowDirection",
+    "numberOfFixedChildren",
+    "prototypeBackgrounds"
+   ]
+  },
+  {
+   "id": "motion",
+   "title": "Motion",
+   "titleKo": "모션",
+   "ops": {
+    "motion-track": {
+     "summary": "Animate one field with keyframes [[seconds, value, easing]].",
+     "example": {
+      "op": "motion-track",
+      "target": "12:3",
+      "field": "OPACITY",
+      "track": [
+       [
+        0,
+        0
+       ],
+       [
+        0.4,
+        1,
+        "ease-out"
+       ]
+      ]
+     }
+    },
+    "motion-track-remove": {
+     "summary": "Remove a keyframe track.",
+     "example": {
+      "op": "motion-track-remove",
+      "target": "12:3",
+      "field": "OPACITY"
+     }
+    },
+    "motion-apply": {
+     "summary": "Apply an animation style of the file or of Figma (\"look --list animations\").",
+     "example": {
+      "op": "motion-apply",
+      "target": "12:3",
+      "style": "Fade in",
+      "as": "fade"
+     }
+    },
+    "motion-unapply": {
+     "summary": "Remove an applied animation style.",
+     "example": {
+      "op": "motion-unapply",
+      "target": "12:3",
+      "id": "animation-id"
+     }
+    },
+    "motion-duration": {
+     "summary": "Set the length of a timeline in seconds.",
+     "example": {
+      "op": "motion-duration",
+      "target": "12:3",
+      "timeline": 0,
+      "duration": 2
+     }
+    },
+    "motion-entry-add": {
+     "summary": "Add a Figma animation to a custom animation style.",
+     "example": {
+      "op": "motion-entry-add",
+      "style": "Enter",
+      "animation": "Fade in"
+     }
+    },
+    "motion-entry-remove": {
+     "summary": "Remove an animation from a custom animation style.",
+     "example": {
+      "op": "motion-entry-remove",
+      "style": "Enter",
+      "id": "entry-id"
+     }
+    }
+   },
+   "props": []
+  },
+  {
+   "id": "handoff",
+   "title": "Handoff and file",
+   "titleKo": "전달과 파일",
+   "ops": {
+    "annotation-category": {
+     "summary": "Create an annotation category, or edit one given in \"category\".",
+     "example": {
+      "op": "annotation-category",
+      "label": "Accessibility",
+      "color": "violet",
+      "as": "a11y"
+     }
+    },
+    "annotation-category-delete": {
+     "summary": "Delete an annotation category.",
+     "example": {
+      "op": "annotation-category-delete",
+      "category": "Accessibility"
+     }
+    },
+    "dev-resource-add": {
+     "summary": "Link a URL to a layer for developers.",
+     "example": {
+      "op": "dev-resource-add",
+      "target": "12:3",
+      "url": "https://example.com/button",
+      "name": "Button docs"
+     }
+    },
+    "dev-resource-edit": {
+     "summary": "Change a developer link.",
+     "example": {
+      "op": "dev-resource-edit",
+      "target": "12:3",
+      "url": "https://example.com/button",
+      "newUrl": "https://example.com/button-v2"
+     }
+    },
+    "dev-resource-delete": {
+     "summary": "Remove a developer link.",
+     "example": {
+      "op": "dev-resource-delete",
+      "target": "12:3",
+      "url": "https://example.com/button"
+     }
+    },
+    "data-set": {
+     "summary": "Store shared data on a layer, a style, a variable or the page.",
+     "example": {
+      "op": "data-set",
+      "target": "12:3",
+      "namespace": "handoff",
+      "key": "owner",
+      "value": "checkout"
+     }
+    },
+    "thumbnail": {
+     "summary": "Set the file thumbnail. null resets it.",
+     "example": {
+      "op": "thumbnail",
+      "target": "12:3"
+     }
+    },
+    "version-save": {
+     "summary": "Save a named version of the file.",
+     "example": {
+      "op": "version-save",
+      "title": "Settings screen v2",
+      "description": "After review"
+     }
+    },
+    "select": {
+     "summary": "Select layers for the user and zoom to them.",
+     "example": {
+      "op": "select",
+      "targets": [
+       "12:3"
+      ],
+      "zoom": true
+     }
+    }
+   },
+   "props": [
+    "annotations",
+    "devStatus",
+    "exportSettings"
+   ]
+  }
+ ],
+ "uiOnly": [
+  {
+   "id": "library-publish",
+   "feature": "Publish, unpublish, enable or update a library; one-step library swap",
+   "reason": "No Plugin API member. Use the Assets panel.",
+   "group": "components",
+   "match": [
+    "publish",
+    "library-update"
+   ]
+  },
+  {
+   "id": "mode-order",
+   "feature": "Reorder modes or collections, set the default mode",
+   "reason": "Not in the Plugin API. Create modes in the order you need.",
+   "group": "variables",
+   "match": [
+    "mode-order",
+    "mode-move",
+    "collection-move",
+    "mode-default"
+   ]
+  },
+  {
+   "id": "variable-reorder",
+   "feature": "Reorder or group variables by hand",
+   "reason": "Not in the Plugin API. Variables keep creation order; \"/\" in the name makes groups.",
+   "group": "variables",
+   "match": [
+    "variable-move"
+   ]
+  },
+  {
+   "id": "layout-version",
+   "feature": "Switch the auto layout version",
+   "reason": "Not in the Plugin API.",
+   "group": "layout",
+   "match": [
+    "layout-version"
+   ]
+  },
+  {
+   "id": "opentype",
+   "feature": "OpenType feature toggles",
+   "reason": "openTypeFeatures is readonly in the Plugin API.",
+   "group": "type",
+   "match": [
+    "opentype",
+    "ligature"
+   ]
+  },
+  {
+   "id": "rtl",
+   "feature": "Right-to-left text direction",
+   "reason": "Not in the Plugin API.",
+   "group": "type",
+   "match": [
+    "rtl",
+    "text-direction"
+   ]
+  },
+  {
+   "id": "font-upload",
+   "feature": "Font upload",
+   "reason": "Not in the Plugin API.",
+   "group": "type",
+   "match": [
+    "font-upload",
+    "upload-font"
+   ]
+  },
+  {
+   "id": "overlay-settings",
+   "feature": "Overlay position, backdrop and close on outside click",
+   "reason": "Readonly in the Plugin API. A reaction can give a relative \"offset\".",
+   "group": "prototype",
+   "match": [
+    "overlay-position",
+    "overlay-background",
+    "overlay-close"
+   ]
+  },
+  {
+   "id": "sticky-scroll",
+   "feature": "Sticky scroll position",
+   "reason": "No Plugin API member. numberOfFixedChildren fixes layers instead.",
+   "group": "prototype",
+   "match": [
+    "sticky"
+   ]
+  },
+  {
+   "id": "prototype-device",
+   "feature": "Prototype device, playback and screen-reader mode",
+   "reason": "No Plugin API member.",
+   "group": "prototype",
+   "match": [
+    "device",
+    "present",
+    "play"
+   ]
+  },
+  {
+   "id": "interaction-variables",
+   "feature": "Easing or timing variables on interactions, video autoplay and loop",
+   "reason": "No Plugin API member.",
+   "group": "prototype",
+   "match": [
+    "autoplay",
+    "video-loop"
+   ]
+  },
+  {
+   "id": "draw-tools",
+   "feature": "Shape builder, cut, eraser, lasso, offset path, simplify, custom brushes",
+   "reason": "No Plugin API member. Compute the geometry and write vectorNetwork.",
+   "group": "vector",
+   "match": [
+    "shape-builder",
+    "cut",
+    "eraser",
+    "lasso",
+    "offset-path",
+    "simplify",
+    "brush-create"
+   ]
+  },
+  {
+   "id": "colour-profile",
+   "feature": "File colour profile and eyedropper",
+   "reason": "documentColorProfile is readonly.",
+   "group": "appearance",
+   "match": [
+    "color-profile",
+    "colour-profile",
+    "eyedropper"
+   ]
+  },
+  {
+   "id": "image-ai",
+   "feature": "Make, edit, expand or vectorise images; remove a background",
+   "reason": "Figma AI only. Bring finished images through \"images\".",
+   "group": "appearance",
+   "match": [
+    "image-generate",
+    "generate-image",
+    "remove-background",
+    "vectorize",
+    "make-image"
+   ]
+  },
+  {
+   "id": "motion-extras",
+   "feature": "Loop mode, audio, curved paths, motion origin, Lottie and animated SVG export",
+   "reason": "No Plugin API member.",
+   "group": "motion",
+   "match": [
+    "motion-loop",
+    "audio",
+    "lottie",
+    "motion-path"
+   ]
+  },
+  {
+   "id": "measurements",
+   "feature": "Measurements",
+   "reason": "Can only be written in Dev Mode; this plugin runs in Design mode.",
+   "group": "handoff",
+   "match": [
+    "measure"
+   ]
+  },
+  {
+   "id": "comments",
+   "feature": "Comments",
+   "reason": "REST API or Figma only; not in the Plugin API.",
+   "group": "handoff",
+   "match": [
+    "comment"
+   ]
+  },
+  {
+   "id": "branches",
+   "feature": "Create, review or merge a branch",
+   "reason": "Not in the Plugin API.",
+   "group": "handoff",
+   "match": [
+    "branch",
+    "merge"
+   ]
+  },
+  {
+   "id": "sharing",
+   "feature": "Share settings and permissions",
+   "reason": "Not in the Plugin API.",
+   "group": "handoff",
+   "match": [
+    "share",
+    "invite",
+    "permission"
+   ]
+  },
+  {
+   "id": "version-restore",
+   "feature": "Restore a version",
+   "reason": "Not in the Plugin API. version-save makes a restore point.",
+   "group": "handoff",
+   "match": [
+    "version-restore",
+    "restore"
+   ]
+  },
+  {
+   "id": "design-stickies",
+   "feature": "Sticky notes, code layers and specs in a Design file",
+   "reason": "createSticky works in FigJam only; code layers and specs have no node type.",
+   "group": "structure",
+   "match": [
+    "note",
+    "code-layer",
+    "spec"
+   ]
+  },
+  {
+   "id": "panels",
+   "feature": "Check designs, compare changes, rulers, snapping and nudge settings",
+   "reason": "Figma panels and preferences, not document content.",
+   "group": "structure",
+   "match": [
+    "compare",
+    "ruler",
+    "nudge"
+   ]
+  }
+ ],
+ "topics": {
+  "FRAME": {
+   "text": "A container. With \"layout\" it is an auto-layout frame that hugs its content where \"w\" or \"h\" is missing; without \"layout\" its children keep x and y.",
+   "example": {
+    "type": "FRAME",
+    "as": "card",
+    "key": "card",
+    "name": "Card",
+    "layout": "column",
+    "w": 320,
+    "gap": 8,
+    "padding": 16,
+    "children": [
+     {
+      "type": "TEXT",
+      "text": "Title"
+     }
+    ]
+   }
+  },
+  "SVG": {
+   "text": "Draws an SVG file as a frame of vector layers. With a \"key\" a rerun replaces the picture and keeps layers that others added.",
+   "example": {
+    "type": "SVG",
+    "as": "icon",
+    "key": "icon/check",
+    "name": "Check",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><path d=\"M5 12l5 5 9-10\" fill=\"none\" stroke=\"#111827\" stroke-width=\"2\"/></svg>"
+   }
+  },
+  "INSTANCE": {
+   "text": "An instance of a component or a component set: an \"as\" name, a node id or \"key:<library key>\". Change its text and variants with instance-props. \"button/Icon\" addresses the layer \"Icon\" inside the instance \"button\"; the name must fit exactly one layer.",
+   "example": {
+    "type": "INSTANCE",
+    "as": "button",
+    "component": "12:90"
+   }
+  },
+  "PAGE": {
+   "text": "A new page. Give it a \"key\", so that a rerun finds it again. As a target, \"page\" is the page of the plan.",
+   "example": {
+    "type": "PAGE",
+    "as": "archive",
+    "key": "page/archive",
+    "name": "Archive"
+   }
+  },
+  "TEXT": {
+   "text": "A text layer. Without \"w\" it grows with its words; with \"w\" it wraps and grows in height.",
+   "example": {
+    "type": "TEXT",
+    "as": "title",
+    "text": "Order summary",
+    "font": "Inter/Semi Bold",
+    "fontSize": 20,
+    "lineHeight": 28
+   }
+  },
+  "TEXT_PATH": {
+   "text": "Text along a vector, which it consumes. It starts at \"segment\" and \"offset\" (0 to 1).",
+   "example": {
+    "type": "TEXT_PATH",
+    "vector": "12:30",
+    "segment": 0,
+    "offset": 0,
+    "text": "Along the curve"
+   }
+  },
+  "key": {
+   "text": "A name that stays on the layer. A document that runs again updates the layer with this key instead of adding a copy. Give one to every layer, children too, and use each key once.",
+   "example": {
+    "type": "FRAME",
+    "key": "checkout",
+    "name": "Checkout",
+    "children": [
+     {
+      "type": "TEXT",
+      "key": "checkout/title",
+      "text": "Checkout"
+     }
+    ]
+   }
+  },
+  "as": {
+   "text": "A name for later operations of this document. It does not stay in the file; \"key\" does.",
+   "example": {
+    "type": "FRAME",
+    "as": "card",
+    "name": "Card"
+   }
+  },
+  "children": {
+   "text": "New layers inside this one, from back to front, or in reading order inside auto layout.",
+   "example": {
+    "type": "FRAME",
+    "layout": "row",
+    "children": [
+     {
+      "type": "TEXT",
+      "text": "One"
+     },
+     {
+      "type": "TEXT",
+      "text": "Two"
+     }
+    ]
+   }
+  },
+  "grid": {
+   "text": "A value of \"layout\", not a key. Give the frame \"w\" and \"h\" unless every track on that axis is FIXED or HUG. \"gap\" is n or [row, column]; children take \"gridCell\": [row, column], counted from 0.",
+   "example": {
+    "type": "FRAME",
+    "layout": "grid",
+    "w": 640,
+    "h": 320,
+    "gridRowCount": 2,
+    "gridColumnCount": 3,
+    "gap": [
+     16,
+     24
+    ],
+    "children": [
+     {
+      "type": "RECTANGLE",
+      "gridCell": [
+       0,
+       0
+      ],
+      "gridColumnSpan": 2,
+      "w": "fill",
+      "h": "fill"
+     }
+    ]
+   }
+  },
+  "animate": {
+   "text": "Part of a reaction: smart, dissolve, or push-, slide-in-, slide-out-, move-in- or move-out- with left, right, top or bottom. The last word is the direction in which the layer moves: a sheet that rises from the bottom edge is \"move-in-top\". Check the direction in the prototype view.",
+   "example": {
+    "op": "set",
+    "target": "12:3",
+    "props": {
+     "reactions": {
+      "on": "click",
+      "to": "12:40",
+      "navigation": "overlay",
+      "animate": "move-in-top",
+      "duration": 250,
+      "easing": "ease-out"
+     }
+    }
+   }
+  },
+  "expect": {
+   "text": "On \"set\": the values that you read before. The batch stops without a change when one of them is different now.",
+   "example": {
+    "op": "set",
+    "target": "12:3",
+    "props": {
+     "opacity": 0.5
+    },
+    "expect": {
+     "opacity": 1
+    }
+   }
+  },
+  "ifExists": {
+   "text": "For styles, collections, modes, variables and component properties: error (default), reuse or update. \"update\" changes the item of that name whoever made it, and the result lists the old values.",
+   "example": {
+    "op": "collection-create",
+    "name": "Color",
+    "modes": [
+     "Light",
+     "Dark"
+    ],
+    "ifExists": "update"
+   }
+  }
+ },
+ "propExamples": {
+  "gridRowSizes": [
+   {
+    "type": "FIXED",
+    "value": 48
+   },
+   {
+    "type": "HUG"
+   }
+  ],
+  "gridColumnSizes": [
+   {
+    "type": "FLEX",
+    "value": 2
+   },
+   {
+    "type": "FLEX",
+    "value": 1
+   }
+  ],
+  "fontName": {
+   "family": "Inter",
+   "style": "Semi Bold"
+  },
+  "lineHeight": {
+   "unit": "PIXELS",
+   "value": 24
+  },
+  "letterSpacing": {
+   "unit": "PERCENT",
+   "value": -2
+  },
+  "gridCell": [
+   0,
+   1
+  ],
+  "constraints": {
+   "horizontal": "STRETCH",
+   "vertical": "MIN"
+  },
+  "relativeTransform": [
+   [
+    1,
+    0,
+    40
+   ],
+   [
+    0,
+    1,
+    24
+   ]
+  ],
+  "fills": [
+   {
+    "type": "SOLID",
+    "color": {
+     "$var": "Color/bg"
+    }
+   }
+  ],
+  "strokes": [
+   "#E5E7EB"
+  ],
+  "effects": [
+   {
+    "type": "LAYER_BLUR",
+    "blurType": "NORMAL",
+    "radius": 8,
+    "visible": true
+   }
+  ],
+  "annotations": [
+   {
+    "label": "Opens the date picker"
+   }
+  ],
+  "arcData": {
+   "startingAngle": 0,
+   "endingAngle": 3.14159,
+   "innerRadius": 0.6
+  },
+  "backgrounds": [
+   "#F6F7F9"
+  ],
+  "complexStrokeProperties": {
+   "type": "BASIC"
+  },
+  "dashPattern": [
+   4,
+   4
+  ],
+  "devStatus": {
+   "type": "READY_FOR_DEV"
+  },
+  "documentationLinks": [
+   {
+    "uri": "https://example.com/button"
+   }
+  ],
+  "exportSettings": [
+   {
+    "format": "PNG",
+    "suffix": "@2x",
+    "constraint": {
+     "type": "SCALE",
+     "value": 2
+    }
+   }
+  ],
+  "flowStartingPoints": [
+   {
+    "to": "12:3",
+    "name": "Checkout"
+   }
+  ],
+  "guides": [
+   {
+    "axis": "X",
+    "offset": 24
+   }
+  ],
+  "handleMirroring": "ANGLE",
+  "hyperlink": {
+   "type": "URL",
+   "value": "https://example.com"
+  },
+  "layoutGrids": [
+   {
+    "pattern": "COLUMNS",
+    "alignment": "STRETCH",
+    "gutterSize": 24,
+    "count": 12,
+    "offset": 24
+   }
+  ],
+  "prototypeBackgrounds": "#111827",
+  "strokeCap": "ROUND",
+  "strokeJoin": "ROUND",
+  "textDecorationColor": {
+   "value": "AUTO"
+  },
+  "textDecorationOffset": {
+   "unit": "PIXELS",
+   "value": 2
+  },
+  "textDecorationThickness": {
+   "unit": "PIXELS",
+   "value": 1
+  },
+  "bind": {
+   "itemSpacing": {
+    "$var": "Space/8"
+   }
+  },
+  "modes": {
+   "Color": "Dark"
+  },
+  "reactions": {
+   "on": "click",
+   "to": "12:40",
+   "animate": "smart",
+   "duration": 300
+  },
+  "componentPropertyReferences": {
+   "characters": "Label#1:0"
+  },
+  "vectorPaths": [
+   {
+    "windingRule": "NONZERO",
+    "data": "M 0 0 L 24 0 L 12 24 Z"
+   }
+  ],
+  "vectorNetwork": {
+   "vertices": [
+    {
+     "x": 0,
+     "y": 0
+    },
+    {
+     "x": 24,
+     "y": 0
+    }
+   ],
+   "segments": [
+    {
+     "start": 0,
+     "end": 1
+    }
+   ],
+   "regions": []
+  },
+  "paints": [
+   "#2563EB"
+  ],
+  "listOptions": {
+   "type": "UNORDERED"
+  },
+  "indentation": 1,
+  "isMask": true,
+  "overflowDirection": "VERTICAL",
+  "characters": "Save",
+  "scene3d": {
+   "perspective": 800,
+   "preserve3d": true
+  },
+  "textPathStartData": {
+   "segment": 0,
+   "position": 0.25
+  },
+  "transform3d": {
+   "type": "FIXED_ORDER",
+   "translateZ": 0,
+   "rotateX": 0,
+   "rotateY": 20,
+   "rotateZ": 0
+  },
+  "transformModifiers": [
+   {
+    "type": "REPEAT",
+    "count": 6,
+    "unitType": "PIXELS",
+    "offset": 16,
+    "repeatType": "LINEAR",
+    "axis": "HORIZONTAL"
+   }
+  ],
+  "transformOrigin": {
+   "x": {
+    "unit": "PERCENT",
+    "value": 0
+   },
+   "y": {
+    "unit": "PERCENT",
+    "value": 100
+   }
+  },
+  "variableWidthStrokeProperties": {
+   "widthProfile": "TAPER"
+  },
+  "layoutGrow": 1
+ }
+}

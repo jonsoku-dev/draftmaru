@@ -37,6 +37,7 @@ module.exports = {
       generateMarkdownFiles: true,
     }],
     './search-plugin.cjs',
+    './licenses-plugin.cjs',
   ],
   clientModules: ['./src/anchor-fallback.js'],
   themeConfig: {

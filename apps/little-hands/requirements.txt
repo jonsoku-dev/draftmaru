@@ -1,4 +1,4 @@
-Django==5.2.19
+Django==5.2.20
 mysqlclient==2.3.2
 argon2-cffi==25.1.0
 django-axes==9.0.0

@@ -105,7 +105,8 @@ export function chromiumBinary(explicit) {
 
 async function launchPage(binary, { darkMode, startupTimeoutMs, commandTimeoutMs }) {
   const profile = await mkdtemp(path.join(os.tmpdir(), 'draftmaru-chromium-'));
-  const proc = spawn(binary, ['--headless=new', '--remote-debugging-pipe', '--no-first-run',
+  // MacAppCodeSignClone hard-links the installed Chrome into a temp folder; its cleanup can kill another start.
+  const proc = spawn(binary, ['--headless=new', '--disable-features=MacAppCodeSignClone', '--remote-debugging-pipe', '--no-first-run',
     '--no-default-browser-check', ...(darkMode ? ['--force-dark-mode'] : []), '--user-data-dir=' + profile, 'about:blank'],
     { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   let stderrTail = '';

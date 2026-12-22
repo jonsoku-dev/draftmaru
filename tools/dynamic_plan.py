@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import secrets
 import time
+from types import MappingProxyType
 
 import color_values
 import figma_control
@@ -17,18 +18,94 @@ import private_io
 import runtime_limits
 import schema_ids
 
-ALLOWED_KINDS = frozenset({
-    'fast-read',
-    'delta-read',
-    'selection-inspect',
-    'device-overlay',
-    'token-preview',
+# The single owner of dynamic-plan kinds and of who may write. figma-bridge/workspace_control.js mirrors it as
+# CONTROL_PLAN_ACCESS and tests/test_design_ops_control.py pins the two together.
+KIND_ACCESS = MappingProxyType({
+    'fast-read': 'read',
+    'delta-read': 'read',
+    'selection-inspect': 'read',
+    'device-overlay': 'mutating',
+    'token-preview': 'read',
+    'design-ops': 'mutating',
+    'design-look': 'read',
 })
+ALLOWED_KINDS = frozenset(KIND_ACCESS)
+OVERLAY_READ_ACTIONS = frozenset({'jump', 'selection-inspect', 'read-modes'})
+DESIGN_KINDS = frozenset({'design-ops', 'design-look'})
+# Batch outcomes: transport reports every handled batch as ok, so only these two mean the design is as asked.
+DESIGN_OPS_SUCCESS = frozenset({'applied', 'checked'})
+# Outcomes the plugin can prove for an earlier plan. 'absent' has its own rule in control_plan_store.
+DESIGN_OPS_RECEIPTS = DESIGN_OPS_SUCCESS | {'rolled-back', 'rollback-conflict', 'rejected'}
 
 _REMOVED_ASSET_EXPORT_MSG = (
     "Dynamic plan kind 'asset-export' is disabled; use a signed native-edit "
     "asset_exchange export read followed by 'tools/asset_exchange.py save'."
 )
+
+
+def is_mutating(kind, payload) -> bool:
+    """Whether a plan may write. Anything not listed as a read counts as a write."""
+    if kind == 'device-overlay':
+        return not isinstance(payload, dict) or payload.get('action') not in OVERLAY_READ_ACTIONS
+    if kind == 'design-ops' and isinstance(payload, dict) and payload.get('dryRun') is True:
+        return False  # the plugin stops before the first write
+    return KIND_ACCESS.get(kind) != 'read'
+
+
+def default_timeout_seconds(kind) -> float:
+    if kind in DESIGN_KINDS:
+        return runtime_limits.LIMITS['designOps']['defaultTimeoutSeconds']
+    return local_endpoint.timeout_seconds('serverRead')
+
+
+def _validate_design_views(kind, payload, limits) -> None:
+    render = payload.get('render', [])
+    if (not isinstance(render, list) or len(render) > limits['maxRenders']
+            or any(not isinstance(row, dict) or not isinstance(row.get('target'), str) for row in render)):
+        raise ValueError(f"{kind} payload render must list at most {limits['maxRenders']} objects with a target")
+    inspect = payload.get('inspect', False)
+    if not isinstance(inspect, bool) and not (isinstance(inspect, dict) and isinstance(inspect.get('targets'), list)):
+        raise ValueError(f'{kind} payload inspect must be true or an object with targets')
+
+
+def _validate_design_ops(payload) -> None:
+    """Envelope shape and limits only; tools/design_ops_compile.py owns the vocabulary."""
+    limits = runtime_limits.LIMITS['designOps']
+    if not {'ops'} <= set(payload) <= {'ops', 'assets', 'render', 'inspect', 'dryRun'}:
+        raise ValueError('design-ops payload accepts ops, assets, render, inspect and dryRun; ops is required')
+    ops = payload['ops']
+    if not isinstance(ops, list) or not 1 <= len(ops) <= limits['maxOps']:
+        raise ValueError(f"design-ops payload requires 1 to {limits['maxOps']} ops")
+    for index, op in enumerate(ops):
+        if not isinstance(op, dict) or not isinstance(op.get('op'), str) or not op['op']:
+            raise ValueError(f'design-ops payload op {index} must be an object with an op name')
+        targets = op.get('targets', [])
+        if not isinstance(targets, list) or len(targets) > limits['maxTargetsPerOp']:
+            raise ValueError(f"design-ops payload op {index} allows at most {limits['maxTargetsPerOp']} targets")
+    assets = payload.get('assets', {})
+    if not isinstance(assets, dict):
+        raise ValueError('design-ops payload assets must be an object')
+    for asset in assets.values():
+        if (not isinstance(asset, dict) or asset.get('kind') not in ('image', 'video')
+                or not isinstance(asset.get('base64'), str) or not asset['base64']):
+            raise ValueError('design-ops payload assets require kind image or video and base64 data')
+        if len(asset['base64']) * 3 // 4 - asset['base64'][-2:].count('=') > limits['maxAssetBytes']:
+            raise ValueError(f"design-ops payload assets allow at most {limits['maxAssetBytes']} bytes each")
+    if not isinstance(payload.get('dryRun', False), bool):
+        raise ValueError('design-ops payload dryRun must be a boolean')
+    _validate_design_views('design-ops', payload, limits)
+
+
+def _validate_design_look(payload) -> None:
+    if not payload or not set(payload) <= {'render', 'inspect', 'reconcile', 'list'}:
+        raise ValueError('design-look payload requires at least one of render, inspect, reconcile and list')
+    if 'reconcile' in payload and not (isinstance(payload['reconcile'], str)
+                                       and _PLAN_ID_RE.fullmatch(payload['reconcile'])):
+        raise ValueError('design-look payload reconcile must be a dynamic plan ID')
+    names = payload.get('list', [])
+    if not isinstance(names, list) or any(not isinstance(name, str) or not name for name in names):
+        raise ValueError('design-look payload list must contain names')
+    _validate_design_views('design-look', payload, runtime_limits.LIMITS['designOps'])
 
 
 def validate_kind_payload(kind: str, payload: dict) -> None:
@@ -60,6 +137,11 @@ def validate_kind_payload(kind: str, payload: dict) -> None:
         action = payload.get('action')
         if not isinstance(action, str) or not action.strip():
             raise ValueError('device-overlay payload requires non-empty action')
+    elif kind == 'design-ops':
+        _validate_design_ops(payload)
+    elif kind == 'design-look':
+        _validate_design_look(payload)
+
 
 _PLAN_ID_RE = local_endpoint.OP_ID_RE
 _HEX64_RE = local_endpoint.SHA256_RE
@@ -117,20 +199,6 @@ def _existing_plans_dir(root) -> Path | None:
     return figma_workspace.private_dir(target)
 
 
-def _prune_old_plans(directory: Path, max_retained: int) -> None:
-    files = []
-    for entry in directory.iterdir():
-        if entry.is_symlink():
-            raise ValueError('Refusing symlink in dynamic plan store')
-        if entry.is_file() and entry.name.endswith('.json') and _PLAN_ID_RE.fullmatch(entry.stem):
-            files.append(entry)
-    if len(files) <= max_retained:
-        return
-    files.sort(key=lambda item: (item.stat().st_mtime_ns, item.name))
-    for stale in files[:len(files) - max_retained]:
-        stale.unlink(missing_ok=True)
-
-
 def issue_plan(
     root,
     *,
@@ -182,8 +250,12 @@ def issue_plan(
 
     if persist:
         directory = plans_dir(root)
-        _prune_old_plans(directory, max(0, limits['maxPlansRetained'] - 1))
+        if any(entry.is_symlink() for entry in directory.iterdir()):
+            raise ValueError('Refusing symlink in dynamic plan store')
         private_io.atomic_write_json(directory / f"{envelope['plan_id']}.json", envelope, create_parent=False)
+        open_ids = figma_control._open_plan_ids(figma_control.state_dir(figma_workspace.private_dir(root)))
+        figma_control._prune_plan_files(directory, '', open_ids, max_files=limits['maxPlansRetained'],
+                                        max_bytes=limits['maxRetainedPlanBytes'])
     return envelope
 
 

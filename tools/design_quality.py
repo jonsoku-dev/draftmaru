@@ -3,7 +3,8 @@
 
 Objective defects (contrast, off-canvas, text overlap/overflow, tiny text, control size/overlap, invisible or unreadable controls)
 are errors and block review packaging. Heuristics (placeholder bars, missing roles, ornament
-weight, no visual anchor, monotone centering, type scale, density) are warnings only.
+weight, no visual anchor, monotone centering, type scale, density, placeholder copy) are warnings only.
+Composition rules depend on the surface kind (SURFACE_RULES): a form or dashboard needs no hero.
 Reads JSON and optional local font files; never writes to Figma or the layout.
 """
 import argparse
@@ -23,10 +24,10 @@ import runtime_limits
 import schema_ids
 
 from design_quality_expert import (
-    EXPERT_FIX, _AESTHETIC_WARNING_CODES, _EXPERT_WARNING_CODES, _collect_state_controls,
+    EXPERT_FIX, SURFACE_RULES, _AESTHETIC_WARNING_CODES, _EXPERT_WARNING_CODES, _collect_state_controls,
     _compute_aesthetic_quality, _compute_expert_architecture, _is_violet_slop_rgb,
     _occupied_ratio_grid, _safe_rgb, _summarize_aesthetic_rows, _summarize_expert_rows,
-    aesthetic_metrics, expert_metrics,
+    aesthetic_metrics, expert_metrics, is_placeholder_copy, muddy_type_step, surface_kind, union_area,
 )
 SCHEMA = 'draftmaru-design-quality-v1'
 LAYOUT_SCHEMA = 'draftmaru-authored-native-layout-v1'
@@ -44,6 +45,8 @@ BAR_RATIO = 6
 ORNAMENT_COUNT = 8
 ORNAMENT_SHARE = .25
 DENSITY_MIN = .12
+ANCHOR_SHARE = .3  # of the frame's short side, as the side of an equal-area square
+HAIRLINE = 4  # rules and underlines this thin never decide a text background
 CJK = re.compile('[ᄀ-ᇿ　-ヿ㄰-㆏㐀-鿿가-힯＀-￯]')
 
 FIX = {
@@ -65,6 +68,7 @@ FIX = {
     'type-scale': '글자 크기를 3–5단계로 정리하세요.',
     'low-density': '시각적 중심을 키우거나 내용을 보강하세요.',
     'contrast-unknown': '고정된 실제 이미지 자산과 원래 레이어 합성 결과로 대비를 측정하세요. 측정이 불가능하면 실제 렌더를 확인하고 한계를 기록하세요.',
+    'placeholder-copy': '실제 화면에 들어갈 문구와 값으로 바꾸세요. 아직 정해지지 않았다면 길이와 어조가 같은 초안을 쓰세요.',
     **EXPERT_FIX,
 }
 
@@ -419,7 +423,7 @@ def _estimate(text, size):
 
 
 class _State:
-    def __init__(self, report, candidate, viewport, state_id, state, colors, fonts, entry, strict_fonts, variants=None, pixel_contrast=None, expert=False, aesthetic=False):
+    def __init__(self, report, candidate, viewport, state_id, state, colors, fonts, entry, strict_fonts, variants=None, pixel_contrast=None, expert=False, aesthetic=False, kind=('marketing', 'default'), legacy=False):
         self.report, self.candidate, self.viewport, self.state_id = report, candidate, viewport, state_id
         self.variants = variants or {}
         self.expert = bool(expert)
@@ -433,7 +437,12 @@ class _State:
         self._rgb_cache = {}
         self._boxes = {id(l): _box(l) for l in self.layers if all(k in l for k in ('x', 'y', 'w', 'h'))}
         self._text_boxes = [self._boxes[id(t)] for t in self.texts]
+        self.legacy = legacy
+        self.rules = SURFACE_RULES[kind[0]]
+        self.kind = kind[0]
         self.metrics = {'text_measurement': 'none'}
+        if not legacy:
+            self.metrics.update(surface_kind=kind[0], surface_kind_source=kind[1])
         self.strict_fonts = strict_fonts
         self.pixel_contrast = pixel_contrast or _PixelContrast(None, {}, colors, state, layer_boxes=self._boxes)
         if self.pixel_contrast._layer_boxes is not self._boxes:
@@ -461,6 +470,8 @@ class _State:
         self.controls()
         self.bars_and_roles()
         self.composition()
+        if not self.legacy:
+            self.copy()
         if self.expert:
             self.expert_checks()
         if self.aesthetic:
@@ -468,19 +479,22 @@ class _State:
         return self.metrics
 
     def expert_checks(self):
-        self.metrics['expert_architecture'] = _compute_expert_architecture(self.state, self.layers, self._boxes, warn=self.add)
+        self.metrics['expert_architecture'] = _compute_expert_architecture(self.state, self.layers, self._boxes, warn=self.add, legacy=self.legacy)
 
     def aesthetic_checks(self):
         self.metrics['aesthetic_quality'] = _compute_aesthetic_quality(
             self.state, self.candidate, self.viewport, self.layers, self._boxes, self.colors,
-            self.entry, variants=self.variants, warn=self.add,
+            self.entry, variants=self.variants, warn=self.add, kind=self.kind, legacy=self.legacy,
         )
 
     # -- objective checks -------------------------------------------------
     def background_under(self, index, px, py):
         """Composite every shape below layer `index` covering (px, py); None if an image/gradient decides it."""
+        return self.background_at(self.layers[:index], px, py)
+
+    def background_at(self, below, px, py):
         stack = []
-        for layer in reversed(self.layers[:index]):
+        for layer in reversed(below):
             if layer.get('kind') == 'text' or not _covers(layer, px, py):
                 continue
             if layer.get('kind') in ('image', 'gradient'):
@@ -498,6 +512,26 @@ class _State:
             base = tuple(o * opacity + b * (1 - opacity) for o, b in zip(rgb, base))
         return base
 
+    def box_backgrounds(self, index, box):
+        """Every solid background under more than OVERLAP_SHARE of the box; empty when one background holds it all."""
+        x, y, w, h = box
+        below, split = [], False
+        for layer in self.layers[:index]:
+            if layer.get('kind') == 'text' or layer.get('role') == 'divider' or _intersection(_box(layer), box) <= 0:
+                continue
+            if min(_box(layer)[2:]) <= HAIRLINE:
+                continue
+            below.append(layer)
+            split = split or not all(_covers(layer, px, py) for px in (x, x + w) for py in (y, y + h))
+        if not split:
+            return []
+        cols, rows, seen = 32, 8, {}
+        for col in range(cols):
+            for row in range(rows):
+                bg = self.background_at(below, x + (col + .5) * w / cols, y + (row + .5) * h / rows)
+                seen[bg] = seen.get(bg, 0) + 1
+        return [bg for bg, count in seen.items() if bg is not None and count > OVERLAP_SHARE * cols * rows]
+
     def contrast(self):
         worst = None
         measurements = {}
@@ -507,6 +541,9 @@ class _State:
             x, y, w, h = _box(layer)
             bg = self.background_under(index, x + w / 2, y + h / 2)
             ratio = contrast_ratio(self.color(layer['ink']), bg) if bg is not None else None
+            spread = [] if self.legacy else self.box_backgrounds(index, (x, y, w, h))
+            if spread:
+                ratio = min([contrast_ratio(self.color(layer['ink']), other) for other in spread] + ([ratio] if ratio is not None else []))
             raster = any(previous.get('kind') in ('image','gradient') and _intersection(_box(previous),(x,y,w,h))>0 for previous in self.layers[:index])
             if raster:
                 measured = self.pixel_contrast.measure(self.layers[:index], layer, self.color(layer['ink']))
@@ -518,7 +555,7 @@ class _State:
             elif bg is None:
                 self.add('warning','contrast-unknown',layer['id'],'배경을 확정할 수 없습니다.')
             else:
-                measurements[layer['id']] = {'method':'authored-solid-center','min_ratio':round(ratio,5)}
+                measurements[layer['id']] = {'method':'authored-solid-box' if spread else 'authored-solid-center','min_ratio':round(ratio,5)}
             if ratio is None:
                 continue
             worst = ratio if worst is None else min(worst, ratio)
@@ -711,22 +748,40 @@ class _State:
 
     def composition(self):
         visual = [l for l in self.shapes if l.get('kind') in ('image', 'gradient', 'ellipse') or l.get('role') in VISUAL_ROLES]
-        if self.entry and not visual:
+        shown = [_box(l) for l in visual if l.get('opacity', 1) != 0]
+        short = min(self.width, self.height)
+        anchor = math.sqrt(union_area(shown, self.width, self.height)) / short if short > 0 else 0
+        if self.entry and self.rules['anchor'] and not visual:
             self.add('warning', 'no-visual-anchor', None, '진입 화면에 이미지·일러스트·타원·그라디언트 같은 시각적 중심이 없습니다.')
+        elif self.entry and self.rules['anchor'] and not self.legacy and anchor < ANCHOR_SHARE:
+            self.add('warning', 'no-visual-anchor', None, '시각 요소가 프레임 짧은 변의 %d%% 크기에 그쳐 시각적 중심이 되지 못합니다(기준 %d%%).' % (round(100 * anchor), round(100 * ANCHOR_SHARE)))
         texts = [l for l in self.texts if str(l.get('value', '')).strip()]
         if len(texts) >= 3 and all(l.get('align') == 'center' for l in texts):
             centers = [_finite_float(l['x'], 'text x') + _finite_float(l['w'], 'text w') / 2 for l in texts]
             if max(centers) - min(centers) <= 2:
                 self.add('warning', 'all-centered', None, '텍스트 %d개가 모두 같은 축에 가운데 정렬되어 있습니다.' % len(texts))
         sizes = sorted({_finite_float(l.get('size', 0), 'text size') for l in texts})
-        if texts and (len(sizes) <= 2 or len(sizes) > 6):
-            self.add('warning', 'type-scale', None, '서로 다른 글자 크기가 %d개입니다(권장 3–5).' % len(sizes))
+        least, most = self.rules['sizes']
+        muddy = None if self.legacy else muddy_type_step(sizes, self.rules)
+        if texts and (least > 2 or len(texts) > 1) and not least <= len(sizes) <= most:
+            self.add('warning', 'type-scale', None, '서로 다른 글자 크기가 %d개입니다(권장 %d–5).' % (len(sizes), least))
+        elif muddy:
+            self.add('warning', 'type-scale', None, '글자 크기 %g·%g의 비율이 %.2f라서 서로 다른 단계로 읽히지 않습니다.' % (*muddy, muddy[1] / muddy[0]))
         frame_area = self.width * self.height
         area = sum(_box(l)[2] * _box(l)[3] for l in texts + visual)
         density = min(area / frame_area, 1) if frame_area else 0
-        if density < DENSITY_MIN:
+        if density < DENSITY_MIN and self.rules['density']:
             self.add('warning', 'low-density', None, '텍스트와 시각 요소가 프레임의 %d%%만 차지합니다.' % round(100 * density))
         self.metrics.update(type_sizes=[round(s, 2) for s in sizes], density=round(density, 3), visual_layers=len(visual))
+        if not self.legacy:
+            self.metrics['anchor_share'] = round(anchor, 3)
+
+    def copy(self):
+        labels = [(l['id'], l.get('value', '')) for l in self.texts]
+        labels += [(key, spec.get('label', '')) for key, spec in (self.state.get('product_buttons') or {}).items() if isinstance(spec, dict)]
+        for layer, value in labels:
+            if is_placeholder_copy(value):
+                self.add('warning', 'placeholder-copy', layer, '"%s"는 자리 채움 문구입니다.' % str(value).strip()[:40])
 
 
 def _candidates(layout):
@@ -756,7 +811,8 @@ def _variants(candidate, layout_dir):
     return result
 
 
-def evaluate(layout, layout_dir=None, strict=False, expert=False, aesthetic=False):
+def evaluate(layout, layout_dir=None, strict=False, expert=False, aesthetic=False, legacy_rules=False):
+    """Run the gate. `legacy_rules` reproduces the pre-surface-kind findings that critique-v2 reviews pinned by digest."""
     if not isinstance(layout, dict) or layout.get('schema') not in (LAYOUT_SCHEMA, schema_ids.ID['authoredNativeProduction']):
         raise ValueError('schema %s의 authored native layout이 필요합니다.' % LAYOUT_SCHEMA)
     expert_mode = bool(expert or layout.get('expert_architecture') is True)
@@ -775,12 +831,15 @@ def evaluate(layout, layout_dir=None, strict=False, expert=False, aesthetic=Fals
         colors = candidate.get('colors') or {}
         variants = _variants(candidate, layout_dir)
         for viewport, states in (candidate.get('state_layouts') or {}).items():
+            entry_state = next(iter(states.values()), None)
             for index, (state_id, state) in enumerate(states.items()):
                 checker = _State(
                     report, candidate, viewport, state_id, state, colors, fonts, index == 0, strict, variants,
                     _PixelContrast(layout_dir, layout.get('assets', {}), colors, state, asset_cache=asset_cache, pillow=pillow),
                     expert=expert_mode,
                     aesthetic=aesthetic_mode,
+                    kind=('marketing', 'default') if legacy_rules else surface_kind(layout, candidate, viewport, state, entry_state),
+                    legacy=legacy_rules,
                 )
                 report['metrics']['%s/%s/%s' % (candidate['id'], viewport, state_id)] = checker.run()
     if expert_mode:
@@ -812,12 +871,13 @@ def summarize(report):
             'error_codes': count(report['errors']), 'warning_codes': count(report['warnings'])}
 
 
-def run(path, strict=False, project_root=None, expert=False, aesthetic=False):
+def run(path, strict=False, project_root=None, expert=False, aesthetic=False, legacy_rules=False):
     path = Path(path)
     root = Path(project_root).resolve() if project_root else path.parent
     if project_root and not path.resolve().is_relative_to(root):
         raise ValueError('Layout must belong to its declared project root')
-    return evaluate(json.loads(path.read_text()), layout_dir=root, strict=strict, expert=expert, aesthetic=aesthetic)
+    return evaluate(json.loads(path.read_text()), layout_dir=root, strict=strict, expert=expert, aesthetic=aesthetic,
+                    legacy_rules=legacy_rules)
 
 
 def manifest_layout(manifest):

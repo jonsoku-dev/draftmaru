@@ -1,0 +1,404 @@
+/* Whole batches: rollback from every operation, re-runs, limits, refusals, reading back, speed and the shared plugin scope. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {execFileSync} = require('node:child_process');
+const {loadBridgeContext, readBridgeSource} = require('./helpers/load_bridge.cjs');
+const {createFakeFigma, differences, runOps, look, CONTRACT, LIMITS} = require('./helpers/fake_design_figma.cjs');
+
+const RED = {type: 'SOLID', color: {r: 1, g: 0, b: 0}}, INTER = {family: 'Inter', style: 'Regular'};
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]).toString('base64');
+
+async function file() {
+  const fake = createFakeFigma(), {figma, page} = fake;
+  await figma.loadFontAsync(INTER);
+  const list = figma.createFrame(), title = figma.createText(), box = figma.createRectangle(), button = figma.createComponent(), label = figma.createText();
+  list.layoutMode = 'VERTICAL'; list.itemSpacing = 8; list.appendChild(title); list.appendChild(box);
+  title.characters = 'Settings and more'; title.setRangeFills(0, 8, [RED]);
+  box.layoutSizingHorizontal = 'FILL';
+  button.appendChild(label); label.characters = 'Go';
+  label.componentPropertyReferences = {characters: button.addComponentProperty('Label', 'TEXT', 'Go')};
+  const use = button.createInstance();
+  use.x = 300;
+  const theme = figma.variables.createVariableCollection('Theme');
+  figma.variables.createVariable('gap', theme, 'FLOAT').setValueForMode(theme.modes[0].modeId, 12);
+  const brand = figma.createPaintStyle();
+  brand.name = 'Brand';
+  fake.unloadFonts();
+  fake.clearUndo();
+  return {fake, figma, page, list, title, box, button, use, theme, brand};
+}
+
+/* Operations that build on each other; every one of them has an inverse of its own. */
+const JOURNAL = f => [
+  {op: 'collection-create', name: 'Size', as: 'size', modes: ['Small', 'Large']},
+  {op: 'variable-create', collection: 'size', name: 'pad', type: 'FLOAT', as: 'pad', values: {Small: 8, Large: 20}},
+  {op: 'set', target: f.list.id, props: {layoutMode: 'HORIZONTAL', itemSpacing: 20, bind: {paddingLeft: {$var: 'pad'}}}},
+  {op: 'set', target: f.box.id, props: {width: 40, opacity: 0.5}},
+  {op: 'create', as: 'card', type: 'FRAME', props: {name: 'Card', layoutMode: 'VERTICAL', width: 240}},
+  {op: 'move', targets: [f.box.id, f.title.id], parent: 'card'},
+  {op: 'set', target: f.title.id, props: {layoutSizingHorizontal: 'FILL', fontSize: 24}},
+  {op: 'text-edit', target: f.title.id, edits: [{replace: 'and', with: 'plus'}]},
+  {op: 'text-range', target: f.title.id, ranges: [{match: 'plus', props: {fontName: {family: 'Inter', style: 'Bold'}}}]},
+  {op: 'style-create', kind: 'TEXT', name: 'Title', as: 'titleStyle', props: {fontSize: 30}},
+  {op: 'set', target: f.title.id, props: {textStyle: {$style: 'titleStyle'}}},
+  {op: 'style-set', style: 'Brand', props: {paints: [RED], name: 'Brand/Main'}},
+  {op: 'set', targets: [f.box.id, 'card'], props: {fillStyle: {$style: 'Brand/Main'}}},
+  {op: 'clone', target: 'card', as: 'copy'},
+  {op: 'set', target: f.box.id, props: {width: 90, x: 0, rotation: 0}},
+  {op: 'data-set', target: f.box.id, namespace: 'acme', key: 'role', value: 'hero'},
+  {op: 'set', target: f.list.id, props: {layoutMode: 'NONE', width: 300, height: 200}},
+  {op: 'mode-add', collection: 'Theme', name: 'Dense'},
+  {op: 'variable-set', variable: 'Theme/gap', values: {Dense: 4}},
+];
+const MIXED = f => [
+  ...JOURNAL(f).slice(0, 14),
+  {op: 'instance-props', target: f.use.id, values: {Label: 'Save'}},
+  {op: 'group', targets: [f.box.id, f.title.id], as: 'pack'},
+  {op: 'set', target: 'pack', props: {name: 'Pack'}},
+  {op: 'component-from', target: 'card', as: 'comp'},
+  {op: 'create', type: 'INSTANCE', component: 'comp', as: 'inst'},
+  {op: 'prop-add', target: 'comp', name: 'Shown', type: 'BOOLEAN', default: true, apply: [{target: f.box.id, field: 'visible'}]},
+  {op: 'instance-detach', target: f.use.id, as: 'loose'},
+  {op: 'delete', targets: ['copy', f.list.id]},
+];
+const stop = f => ({op: 'text-edit', target: f.title.id, edits: [{replace: 'never in the text', with: ''}]});
+
+test('a failure at any operation of a journal batch restores the document without Figma undo', async () => {
+  const before = (await file()).fake.serialize(), all = JOURNAL(await file());
+  for (let at = 0; at <= all.length; at += 1) {
+    const f = await file(), ops = JOURNAL(f);
+    f.fake.breakUndo = true;
+    ops.splice(at, 0, stop(f));
+    const result = await runOps(f.fake, ops);
+    assert.deepEqual([result.status, result.failed.index, result.rollback], ['rolled-back', at, {strategy: 'journal', conflicts: []}]);
+    assert.deepEqual([result.applied, result.safe_to_retry, f.fake.calls.triggerUndo], [0, true, 0]);
+    assert.deepEqual(differences(f.fake.serialize(), before), [], `failure at ${at}`);
+    assert.deepEqual(f.fake.serialize(), before);
+  }
+});
+
+test('a failure at any operation of a mixed batch restores the document', async () => {
+  const before = (await file()).fake.serialize(), done = await file(), all = MIXED(done);
+  assert.equal((await runOps(done.fake, all)).status, 'applied');
+  const used = new Set();
+  for (let at = 0; at < all.length; at += 1) {
+    const f = await file(), ops = MIXED(f);
+    // The last operation deletes, and deletions run at the end; the failing one must stay before them.
+    ops.splice(at, 0, stop(f));
+    const result = await runOps(f.fake, ops);
+    assert.deepEqual([result.status, result.failed.index], ['rolled-back', at], JSON.stringify(result.rollback));
+    used.add(result.rollback.strategy);
+    assert.deepEqual(f.fake.serialize(), before, `failure at ${at}`);
+  }
+  assert.deepEqual([...used].sort(), ['journal', 'undo']);
+});
+
+test('a failure at any single write of a mixed batch restores the document', async () => {
+  const f = await file(), before = f.fake.serialize(), start = f.fake.calls.writes;
+  await runOps(f.fake, MIXED(f));
+  const writes = f.fake.calls.writes - start;
+  for (let at = 2; at < writes; at += 1) {
+    const next = await file();
+    next.fake.failAtWrite = start + at;
+    const result = await runOps(next.fake, MIXED(next));
+    assert.equal(result.status, 'rolled-back', `write ${at}: ${JSON.stringify([result.failed, result.rollback])}`);
+    assert.deepEqual(differences(next.fake.serialize(), before), [], `write ${at}`);
+  }
+  assert.ok(writes > 40, `${writes} writes`);
+});
+
+test('what cannot be restored is reported, never hidden', async () => {
+  const f = await file(), ops = MIXED(f);
+  f.fake.breakUndo = true;
+  ops.splice(ops.length - 1, 0, stop(f));
+  const result = await runOps(f.fake, ops);
+  assert.equal(result.status, 'rollback-conflict');
+  assert.equal(result.safe_to_retry, false);
+  assert.equal(result.rollback.strategy, 'undo');
+  assert.equal(result.rollback.conflicts[0].what, 'undo');
+  assert.ok(result.rollback.conflicts.length > 1);
+});
+
+test('random batches: whatever the order of the changes, a failure restores the document', async () => {
+  let seed = 7, journal = 0;
+  const next = count => { seed = (seed * 48271) % 2147483647; return seed % count; }, pick = list => list[next(list.length)];
+  for (let round = 0; round < Number(process.env.DESIGN_OPS_FUZZ || 250); round += 1) {
+    const f = await file(), before = f.fake.serialize(), ids = [f.list.id, f.title.id, f.box.id, f.use.id], homes = [f.list.id, 'page'], ops = [];
+    const props = () => pick([{layoutMode: pick(['NONE', 'HORIZONTAL', 'VERTICAL'])}, {width: 20 + next(200)}, {height: 20 + next(200)}, {width: 60, height: 40}, {opacity: next(10) / 10}, {itemSpacing: next(30)}, {paddingTop: next(20)},
+      {layoutSizingHorizontal: pick(['FILL', 'FIXED', 'HUG'])}, {layoutSizingVertical: pick(['FILL', 'FIXED', 'HUG'])}, {layoutPositioning: pick(['AUTO', 'ABSOLUTE'])}, {x: next(90), y: next(90)}, {rotation: 45}, {fontSize: 8 + next(30)}, {characters: `Text ${next(99)}`},
+      {textAutoResize: pick(['NONE', 'HEIGHT', 'WIDTH_AND_HEIGHT'])}, {minWidth: 30}, {maxWidth: 80}, {fills: [RED]}, {fillStyle: {$style: 'Brand'}}, {bind: {width: {$var: 'Theme/gap'}}}, {visible: false}, {constraints: {horizontal: 'STRETCH', vertical: 'SCALE'}}]);
+    for (let at = 0; at < 12; at += 1) {
+      const kind = next(14), name = `n${at}`;
+      const op = kind > 9 ? pick([{op: 'style-set', style: 'Brand', props: {paints: [{...RED, opacity: next(10) / 10}]}}, {op: 'variable-set', variable: 'Theme/gap', values: {'*': next(60)}}, {op: 'instance-props', target: f.use.id, values: {Label: `Use ${next(9)}`}},
+        {op: 'text-range', target: f.title.id, ranges: [{start: 0, end: 3, props: pick([{fontSize: 8 + next(20)}, {fillStyle: {$style: 'Brand'}}, {bind: {fontSize: {$var: 'Theme/gap'}}}])}]}, {op: 'style-create', kind: 'PAINT', name: 'Brand', ifExists: 'update', props: {paints: [RED]}},
+        {op: 'set', target: f.use.children[0].id, props: {characters: `Own ${next(9)}`}}, {op: 'move', target: pick(ids), parent: pick(homes), index: 0}]) : kind < 5 ? {op: 'set', target: pick(ids), props: props()} : kind < 7 ? {op: 'move', target: pick(ids), parent: pick(homes), ...(next(2) ? {keepPosition: true} : {})}
+        : kind === 7 ? {op: 'create', type: 'FRAME', as: name, parent: pick(homes), props: {layoutMode: pick(['NONE', 'VERTICAL'])}} : kind === 8 ? {op: 'clone', target: pick(ids), as: name} : {op: 'rescale', target: pick(ids), scale: 2};
+      // Only operations that pass the checks take part; the others would end the batch before it starts.
+      if ((await runOps(f.fake, [...ops, op], {dryRun: true})).status !== 'checked') continue;
+      ops.push(op);
+      if (kind === 7) homes.push(name);
+      if (kind === 7 || kind === 8) ids.push(name);
+    }
+    const result = await runOps(f.fake, [...ops, stop(f)]), story = `round ${round}: ${JSON.stringify([ops, result.failed, result.rollback])}`;
+    assert.equal(result.status, 'rolled-back', story);
+    assert.deepEqual(differences(f.fake.serialize(), before), [], story);
+    journal += result.rollback.strategy === 'journal' ? 1 : 0;
+  }
+  assert.ok(journal > 0);
+  console.log(`${journal} random batches restored by the journal alone`);
+});
+
+test('undo takes over when the journal cannot restore a value, and work of the user before the batch survives', async () => {
+  const f = await file();
+  // The user changed this after the last undo step; it must survive the rollback.
+  f.box.name = 'Edited by hand';
+  const before = f.fake.serialize(), ops = [{op: 'set', target: f.box.id, props: {opacity: 0.1}}, stop(f)], {commitUndo, triggerUndo} = f.figma;
+  f.figma.commitUndo = () => { commitUndo(); f.fake.failFrom = f.fake.calls.writes + 3; };
+  f.figma.triggerUndo = () => { f.fake.failFrom = Infinity; triggerUndo(); };
+  const result = await runOps(f.fake, ops);
+  assert.deepEqual([result.status, result.rollback.strategy], ['rolled-back', 'undo']);
+  assert.deepEqual(differences(f.fake.serialize(), before), []);
+});
+
+test('the same batch with keys updates its layers instead of drawing them again', async () => {
+  const f = await file(), ops = () => [
+    {op: 'create', key: 'home', as: 'home', type: 'FRAME', props: {name: 'Home', layoutMode: 'VERTICAL', width: 320}},
+    {op: 'create', key: 'home/title', as: 'head', type: 'TEXT', parent: 'home', props: {characters: 'Home', layoutSizingHorizontal: 'FILL'}},
+    {op: 'create', key: 'home/icon', as: 'icon', type: 'SVG', svg: '<svg width="8" height="8"><rect/></svg>', parent: 'home'},
+    {op: 'create', key: 'home/use', as: 'use', type: 'INSTANCE', component: f.button.id, parent: 'home'},
+  ];
+  const first = await runOps(f.fake, ops()), drawn = f.fake.serialize();
+  assert.equal(first.status, 'applied', JSON.stringify(first.failed));
+  const second = await runOps(f.fake, ops());
+  assert.equal(second.status, 'applied', JSON.stringify(second.failed));
+  assert.deepEqual(second.reused, ['home', 'head', 'icon', 'use']);
+  assert.deepEqual(second.refs, first.refs);
+  const now = f.fake.serialize();
+  // An SVG is drawn again inside the same frame, so only the ids of its shapes may differ.
+  const shapes = doc => doc.nodes.filter(node => node.type !== 'VECTOR').map(node => ({...node, children: node.name === 'svg' ? node.children.length : node.children}));
+  assert.deepEqual(shapes(now), shapes(drawn));
+  const changed = ops();
+  changed[1].props.characters = 'Start';
+  const before = f.fake.serialize();
+  assert.equal((await runOps(f.fake, [...changed.slice(0, 2), stop(f)])).status, 'rolled-back');
+  assert.deepEqual(f.fake.serialize(), before);
+  await runOps(f.fake, changed);
+  assert.equal((await f.figma.getNodeByIdAsync(first.refs.head.id)).characters, 'Start');
+});
+
+test('a plan runs once, is remembered, and can be looked up', async () => {
+  const f = await file(), plan = {plan_id: 'a'.repeat(32)}, ops = [{op: 'create', type: 'FRAME', as: 'x'}];
+  const first = await runOps(f.fake, ops, {plan}), after = f.fake.serialize();
+  assert.equal(first.status, 'applied');
+  const again = await runOps(f.fake, ops, {plan});
+  assert.deepEqual([again.status, again.failed.code, again.safe_to_retry], ['rejected', 'already-applied', false]);
+  assert.deepEqual(f.fake.serialize(), after);
+  assert.equal((await look(f.fake, {reconcile: plan.plan_id})).receipt.status, 'applied');
+  assert.equal((await look(f.fake, {reconcile: 'b'.repeat(32)})).receipt.status, 'absent');
+  const failed = {plan_id: 'c'.repeat(32)};
+  await runOps(f.fake, [...ops, stop(f)], {plan: failed});
+  assert.equal((await look(f.fake, {reconcile: failed.plan_id})).receipt.status, 'rolled-back');
+  assert.equal((await runOps(f.fake, ops, {plan: failed})).status, 'applied');
+  for (let at = 0; at < LIMITS.maxReceipts + 3; at += 1) await runOps(f.fake, ops);
+  assert.equal(JSON.parse(f.page.getPluginData('draftmaru-design-ops-receipts')).length, LIMITS.maxReceipts);
+});
+
+test('a dry run, an expired plan and a stale expectation change nothing', async () => {
+  const f = await file(), before = f.fake.serialize(), ops = JOURNAL(f);
+  assert.equal((await runOps(f.fake, ops, {dryRun: true})).status, 'checked');
+  const late = await runOps(f.fake, ops, {plan: {expires_at: 1}});
+  assert.deepEqual([late.status, late.failed.code, late.safe_to_retry], ['rejected', 'deadline-exceeded', true]);
+  const stale = await runOps(f.fake, [{op: 'set', target: f.box.id, props: {opacity: 0}, expect: {name: 'Other'}}]);
+  assert.deepEqual([stale.status, stale.failed.code], ['rejected', 'expect-mismatch']);
+  assert.deepEqual(f.fake.serialize(), before);
+  assert.equal(f.fake.calls.commitUndo, 0);
+});
+
+test('a plan that expires while it runs is rolled back', async () => {
+  const f = await file(), before = f.fake.serialize(), {commitUndo} = f.figma, now = Date.now;
+  const ops = [{op: 'set', target: f.box.id, props: {opacity: 0.2}}, {op: 'set', target: f.list.id, props: {name: 'Late'}}];
+  const clock = {expires_at: now() / 1000 + 0.15};
+  f.figma.commitUndo = () => { commitUndo(); const until = now() + 200; while (now() < until); };
+  const result = await runOps(f.fake, ops, {plan: clock});
+  assert.deepEqual([result.status, result.failed.code], ['rolled-back', 'deadline-exceeded']);
+  assert.deepEqual(f.fake.serialize(), before);
+});
+
+test('mistakes are found before the first write, all at once, and named', async () => {
+  const f = await file(), before = f.fake.serialize();
+  const inner = f.use.children[0].id;
+  const cases = {
+    'unknown-op': [{op: 'paint'}], 'invalid-shape': [{op: 'create'}], 'unknown-prop': [{op: 'set', target: f.box.id, props: {colour: 1}}], 'wrong-receiver': [{op: 'set', target: f.box.id, props: {characters: 'x'}}],
+    'unknown-ref': [{op: 'set', target: '9:999', props: {name: 'x'}}], 'fill-needs-auto-layout': [{op: 'set', target: f.list.id, props: {layoutSizingHorizontal: 'FILL'}}],
+    'hug-needs-auto-layout': [{op: 'set', target: f.box.id, props: {layoutSizingHorizontal: 'HUG'}}], 'absolute-needs-auto-layout': [{op: 'set', target: f.list.id, props: {layoutPositioning: 'ABSOLUTE'}}],
+    'instance-sublayer': [{op: 'delete', target: inner}], 'not-a-container': [{op: 'create', type: 'FRAME', parent: f.box.id}], 'font-unavailable': [{op: 'set', target: f.title.id, props: {fontName: {family: 'Nope', style: 'Regular'}}}],
+    'duplicate-name': [{op: 'create', type: 'FRAME', as: 'q'}, {op: 'create', type: 'FRAME', as: 'q'}], 'duplicate-key': [{op: 'create', type: 'FRAME', key: 'q'}, {op: 'create', type: 'FRAME', key: 'q'}],
+    'import-failed': [{op: 'create', type: 'INSTANCE', component: 'key:' + '0'.repeat(40)}], 'invalid-value': [{op: 'set', target: f.box.id, props: {opacity: 'half'}}],
+  };
+  for (const [code, ops] of Object.entries(cases)) {
+    const result = await runOps(f.fake, ops);
+    assert.deepEqual([result.status, result.failed.code, result.rollback], ['rejected', code, null], JSON.stringify(result.failed));
+  }
+  const many = await runOps(f.fake, [{op: 'set', target: '9:1', props: {}}, {op: 'set', target: '9:2', props: {}}, {op: 'set', target: '9:3', props: {}}]);
+  assert.deepEqual([many.failed.index, many.warnings.length], [0, 2]);
+  assert.equal((await runOps(f.fake, [])).failed.code, 'invalid-shape');
+  assert.equal((await runOps(f.fake, Array.from({length: LIMITS.maxOps + 1}, () => ({op: 'create', type: 'FRAME'})))).failed.code, 'invalid-shape');
+  assert.deepEqual(f.fake.serialize(), before);
+});
+
+test('a font that never answers is given up after the limit', async () => {
+  const f = await file(), quick = loadBridgeContext(['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops'], {
+    DESIGN_OPS_CONTRACT: CONTRACT, DESIGN_OPS_LIMITS: LIMITS, setTimeout: work => setImmediate(work), clearTimeout: clearImmediate}, {includeHelpers: false});
+  f.figma.loadFontAsync = () => new Promise(() => {});
+  const result = await quick.runDesignOps(f.figma, f.page, {plan_id: 'font', payload: {ops: [{op: 'set', target: f.title.id, props: {characters: 'x'}}]}});
+  assert.deepEqual([result.status, result.failed.code], ['rejected', 'font-unavailable']);
+  assert.match(result.failed.message, /no answer/);
+});
+
+test('library items are imported by key once and used by reference', async () => {
+  const f = await file(), key = 'a'.repeat(40), styleKey = 'b'.repeat(40), {fake} = f;
+  fake.library[key] = f.button.id;
+  fake.newLibraryStyle('PAINT', {name: 'Remote', key: styleKey});
+  const before = fake.serialize(), ops = [{op: 'create', type: 'INSTANCE', component: 'key:' + key, as: 'i'}, {op: 'create', type: 'INSTANCE', component: 'key:' + key}, {op: 'set', target: f.box.id, props: {fillStyle: {$style: 'key:' + styleKey}}}];
+  assert.equal((await runOps(fake, [...ops, stop(f)])).status, 'rolled-back');
+  assert.deepEqual(fake.serialize(), before);
+  fake.calls.imports.length = 0;
+  const result = await runOps(fake, ops);
+  assert.equal(result.status, 'applied', JSON.stringify(result.failed));
+  assert.deepEqual(fake.calls.imports.sort(), [key, styleKey]);
+  const refused = await runOps(fake, [{op: 'style-set', style: 'key:' + styleKey, props: {name: 'Mine'}}]);
+  assert.equal(refused.failed.code, 'remote-item');
+});
+
+test('every text range property is applied to its range only and rolled back', async () => {
+  const values = {fontSize: 20, fontName: {family: 'Inter', style: 'Bold'}, textCase: 'UPPER', letterSpacing: {unit: 'PERCENT', value: 5}, lineHeight: {unit: 'PIXELS', value: 30}, hyperlink: {type: 'URL', value: 'https://example.com'}, fills: [{type: 'SOLID', color: {r: 0, g: 1, b: 0}}],
+    textStyle: {$style: 'Body'}, fillStyle: {$style: 'Brand'}, textDecoration: 'STRIKETHROUGH', textDecorationStyle: 'WAVY', textDecorationOffset: {unit: 'PIXELS', value: 3}, textDecorationThickness: {unit: 'PIXELS', value: 2}, textDecorationColor: {value: RED}, textDecorationSkipInk: false,
+    listOptions: {type: 'ORDERED'}, listSpacing: 4, indentation: 1, paragraphIndent: 6, paragraphSpacing: 7, textWrapStyle: 'PRETTY', bind: {fontSize: {$var: 'Theme/gap'}}};
+  assert.deepEqual(Object.keys(values).sort(), Object.keys(CONTRACT.textRangeProps).sort());
+  for (const [name, value] of Object.entries(values)) {
+    const f = await file();
+    f.figma.createTextStyle().name = 'Body';
+    f.fake.clearUndo();
+    const before = f.fake.serialize(), props = /^textDecoration./.test(name) ? {textDecoration: 'UNDERLINE', [name]: value} : {[name]: value}, op = {op: 'text-range', target: f.title.id, ranges: [{start: 4, end: 10, props}]};
+    const read = {textStyle: 'textStyleId', fillStyle: 'fillStyleId', bind: 'boundVariables'}[name] || name, prior = JSON.stringify(f.title.getStyledTextSegments([read], 0, 4));
+    f.fake.breakUndo = true;
+    const failed = await runOps(f.fake, [op, stop(f)]);
+    assert.deepEqual([failed.status, failed.rollback], ['rolled-back', {strategy: 'journal', conflicts: []}], name);
+    assert.deepEqual(differences(f.fake.serialize(), before), [], name);
+    const done = await runOps(f.fake, [op]);
+    assert.equal(done.status, 'applied', `${name}: ${JSON.stringify(done.failed)}`);
+    assert.equal(JSON.stringify(f.title.getStyledTextSegments([read], 0, 4)), prior, name);
+    const [now] = f.title.getStyledTextSegments([read], 4, 10);
+    if (typeof value !== 'object') assert.equal(now[read], value, name);
+    else assert.ok(JSON.stringify(now[read]).length > 2, name);
+  }
+});
+
+test('every style property is applied and rolled back on each kind that has it', async () => {
+  const special = {paints: [RED], effects: [{type: 'LAYER_BLUR', radius: 2}], layoutGrids: [{pattern: 'GRID', sectionSize: 8}], fontName: {family: 'Inter', style: 'Bold'}, letterSpacing: {unit: 'PIXELS', value: 1}, lineHeight: {unit: 'PIXELS', value: 22}, documentationLinks: [{uri: 'https://example.com'}]};
+  const words = {PAINT: 'Paint', TEXT: 'Text', EFFECT: 'Effect', GRID: 'Grid', ANIMATION: 'CustomAnimation'};
+  const run = async (kind, props, where) => {
+    const f = await file(), style = f.figma[`create${words[kind]}Style`]();
+    style.name = 'Under test';
+    f.fake.clearUndo();
+    const before = f.fake.serialize(), op = {op: 'style-set', style: 'Under test', props};
+    f.fake.breakUndo = true;
+    const failed = await runOps(f.fake, [op, stop(f)]);
+    assert.deepEqual([failed.status, failed.rollback], ['rolled-back', {strategy: 'journal', conflicts: []}], `${where} ${JSON.stringify(failed.failed)}`);
+    assert.deepEqual(differences(f.fake.serialize(), before), [], where);
+    const done = await runOps(f.fake, [op]);
+    assert.equal(done.status, 'applied', `${where} ${JSON.stringify(done.failed)}`);
+    return style;
+  };
+  for (const [name, spec] of Object.entries(CONTRACT.styleProps)) for (const kind of spec.on) for (const value of spec.enum || [Object.hasOwn(special, name) ? special[name] : spec.value === 'number' ? 9 : spec.value === 'boolean' ? true : 'Words']) {
+    const style = await run(kind, {[name]: value}, `${kind}.${name}`);
+    if (typeof value !== 'object') assert.equal(style[name], value);
+  }
+  for (const field of CONTRACT.bindable.text) {
+    if (field === 'fontFamily' || field === 'fontStyle') continue;
+    const style = await run('TEXT', {bind: {[field]: {$var: 'Theme/gap'}}}, `bind ${field}`);
+    assert.ok(style.boundVariables[field], field);
+  }
+});
+
+test('the reply shows the changed layers, pictures of them, and what the file offers', async () => {
+  const f = await file(), result = await runOps(f.fake, [{op: 'create', as: 'card', type: 'FRAME', props: {name: 'Card', width: 200, height: 100, layoutMode: 'VERTICAL', paddingLeft: 4, fills: [RED]}}, {op: 'create', type: 'TEXT', parent: 'card', props: {characters: 'Hi'}}], {inspect: true, render: [{target: 'card', scale: 2, name: 'card'}, {target: f.box.id, width: 50, format: 'JPG'}]});
+  assert.equal(result.status, 'applied', JSON.stringify(result.failed));
+  const [card, text] = result.inspect.nodes;
+  assert.deepEqual([card.name, card.w, card.layout.mode, card.layout.pad, text.parent, text.text.characters], ['Card', 200, 'VERTICAL', [0, 0, 0, 4], card.id, 'Hi']);
+  assert.deepEqual(result.renders.map(row => [row.name, row.format, row.width, row.height]), [['card', 'PNG', 400, 200], ['Rectangle', 'JPG', 50, 50]]);
+  assert.equal(Buffer.from(result.renders[0].base64, 'base64').length, result.renders[0].bytes);
+  const seen = await look(f.fake, {inspect: {targets: ['page'], depth: 1}, render: [{target: f.list.id}], list: ['styles', 'variables', 'components', 'pages', 'animations', 'shaders', 'annotation-categories', 'fonts', 'fonts:Inter']});
+  assert.equal(seen.status, 'looked', JSON.stringify(seen.failed));
+  assert.equal(seen.inspect.nodes.length, 1 + f.page.children.length);
+  assert.deepEqual([seen.lists.styles[0].name, seen.lists.variables[0].variables[0].name, seen.lists.components[0].name, seen.lists.fonts], ['Brand', 'gap', 'Component', ['Inter', 'Roboto Mono']]);
+  assert.ok(seen.lists['fonts:Inter'].includes('Bold'));
+  assert.equal((await look(f.fake, {inspect: {targets: ['9:9']}})).status, 'rejected');
+  // No mixed symbol, function or undefined value may reach the reply.
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
+});
+
+test('a failed picture is a warning and the drawing stays', async () => {
+  const f = await file();
+  f.fake.breakExport = true;
+  const result = await runOps(f.fake, [{op: 'create', type: 'FRAME', as: 'x'}], {render: [{target: 'x'}]});
+  assert.deepEqual([result.status, result.renders, result.warnings[0].code], ['applied', [], 'render-failed']);
+});
+
+test('images are checked and added to the file before the first write', async () => {
+  const f = await file(), bad = await runOps(f.fake, [{op: 'set', target: f.box.id, props: {fills: [{type: 'IMAGE', imageHash: {$image: 'p'}, scaleMode: 'FILL'}]}}], {assets: {p: {kind: 'image', base64: 'AAAA'}}});
+  assert.deepEqual([bad.status, bad.failed.code], ['rejected', 'bad-asset']);
+  const good = await runOps(f.fake, [{op: 'set', target: f.box.id, props: {fills: [{type: 'IMAGE', imageHash: {$image: 'p'}, scaleMode: 'FILL'}]}}], {assets: {p: {kind: 'image', base64: PNG}}});
+  assert.equal(good.status, 'applied');
+});
+
+test('a thousand operations: indexes are read once, pages are not walked', async t => {
+  const f = await file(), ops = [];
+  for (let at = 0; at < 200; at += 1) {
+    ops.push({op: 'create', as: `r${at}`, type: 'FRAME', props: {name: `Row ${at}`, layoutMode: 'HORIZONTAL', itemSpacing: 8, width: 320, layoutSizingVertical: 'HUG', y: at * 60}},
+      {op: 'create', as: `t${at}`, type: 'TEXT', parent: `r${at}`, props: {characters: `Label ${at}`, fontSize: 16, layoutSizingHorizontal: 'FILL'}},
+      {op: 'create', as: `b${at}`, type: 'RECTANGLE', parent: `r${at}`, props: {width: 24, height: 24, fillStyle: {$style: 'Brand'}}},
+      {op: 'set', target: `r${at}`, props: {bind: {paddingLeft: {$var: 'Theme/gap'}}}}, {op: 'set', target: f.box.id, props: {opacity: (at % 10) / 10}});
+  }
+  const loads = f.fake.calls.loads, started = performance.now(), result = await runOps(f.fake, ops), took = performance.now() - started;
+  assert.equal(result.status, 'applied', JSON.stringify(result.failed));
+  assert.deepEqual([result.applied, result.mismatches.length, f.fake.calls.finds], [1000, 0, 0]);
+  // Five kinds of style, the variables and one font: nothing is loaded per operation.
+  assert.ok(f.fake.calls.loads - loads <= 8, `${f.fake.calls.loads - loads} loads`);
+  t.diagnostic(`1000 operations in ${Math.round(took)} ms on the fake: ${JSON.stringify(result.timing)}`);
+  const undo = await file(), begin = performance.now(), back = await runOps(undo.fake, [...ops.map(op => op.target === f.box.id ? {...op, target: undo.box.id} : op), stop(undo)]);
+  assert.deepEqual([back.status, back.rollback.strategy], ['rolled-back', 'journal']);
+  t.diagnostic(`the same batch with a rollback: ${Math.round(performance.now() - begin)} ms`);
+});
+
+test('documents compiled by the command line tool run as they are', async () => {
+  const root = path.resolve(__dirname, '..');
+  for (const name of ['settings-screen', 'prototype-flow']) {
+    const text = execFileSync('python3', ['-B', 'tools/design_ops.py', 'compile', `examples/design-ops/${name}.json`], {cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024});
+    const raw = JSON.parse(text), {ops, ...rest} = raw.payload || raw, fake = createFakeFigma(), result = await runOps(fake, ops, rest);
+    assert.equal(result.status, 'applied', `${name}: ${JSON.stringify(result.failed)}`);
+    assert.deepEqual([result.applied, result.mismatches, result.warnings], [ops.length, [], []], name);
+    assert.ok(result.inspect.nodes.length > 5 && result.renders.length, name);
+  }
+});
+
+test('the files share one scope with the rest of the plugin', () => {
+  const root = path.resolve(__dirname, '..'), python = 'import sys; sys.path.insert(0, "tools"); import figma_workspace as w; print(w.assemble_shared_runtime(w.ROOT / "figma-bridge"))';
+  const shared = execFileSync('python3', ['-B', '-c', python], {cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+  const publisher = fs.readFileSync(path.join(root, 'tools/figma_workspace.py'), 'utf8');
+  const names = [...publisher.match(/for source in \(('profile_policy\.js'[\s\S]*?)\):/)[1].matchAll(/'([\w.]+)'/g)].map(match => match[1]);
+  assert.deepEqual(names.slice(names.indexOf('native_fast_read.js') + 1), ['design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops.js', 'device_overlay.js']);
+  const declared = [...publisher.matchAll(/'const ([A-Za-z_]+) = /g)].map(match => match[1]).filter(name => name !== 'FLOW_CHAT_COPY');
+  const parts = names.map(name => [name, readBridgeSource(name)]).concat([['shared runtime', shared]]);
+  // A second "const" is a syntax error; a second "function" silently replaces the first, so names are compared too.
+  new vm.Script([...new Set(declared)].map(name => `const ${name} = {};`).join('\n') + '\n' + parts.map(part => part[1]).join('\n'));
+  const owner = new Map(declared.map(name => [name, 'publisher']));
+  for (const [file_, source] of parts) for (const [, name] of source.matchAll(/^(?:async )?(?:function\*?|const|let|var|class) ([A-Za-z_$][\w$]*)/gm)) {
+    if (/^design_ops/.test(file_)) assert.match(name, /^(designOps|DESIGN_OPS|runDesign)/);
+    if (/^(designOps|DESIGN_OPS|runDesign)/.test(name)) assert.ok(!owner.has(name), `${name} is declared in ${owner.get(name)} and ${file_}`);
+    owner.set(name, file_);
+  }
+});

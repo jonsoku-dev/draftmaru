@@ -1,0 +1,35 @@
+{
+ "ops": [
+  {"type": "FRAME", "as": "list", "key": "flow/list", "name": "1 Tasks", "x": 0, "y": 0, "layout": "column", "size": [390, 844], "padding": [64, 20, 24, 20], "gap": 24, "fill": "#F7F6F3", "overflowDirection": "VERTICAL",
+   "children": [
+    {"type": "TEXT", "name": "Title", "key": "flow/list/title", "text": "Today", "font": "Inter/Semi Bold", "fontSize": 28, "lineHeight": 34, "letterSpacing": "-2%", "fill": "#1C1B19"},
+    {"type": "FRAME", "as": "task", "name": "Task", "key": "flow/list/task", "layout": "row", "gap": 12, "padding": 16, "align": "center", "w": "fill", "radius": 14, "fill": "#FFFFFF", "stroke": {"color": "#E4E1DA", "width": 1, "align": "inside"},
+     "reactions": {"on": "click", "to": "detail", "animate": "push-left", "duration": 300, "easing": "ease-out"},
+     "children": [
+      {"type": "ELLIPSE", "as": "task.check", "name": "Check", "key": "flow/list/task/check", "size": [22, 22], "stroke": {"color": "#8A8578", "width": 2, "align": "inside"}, "fills": []},
+      {"type": "TEXT", "name": "Task name", "key": "flow/list/task/task-name", "text": "Call the framer about the hallway prints", "w": "fill", "font": "Inter/Medium", "fontSize": 16, "lineHeight": 24, "fill": "#1C1B19"}]},
+    {"type": "FRAME", "as": "add", "name": "Add task", "key": "flow/list/add-task", "layout": "row", "justify": "center", "align": "center", "w": "fill", "h": 48, "radius": 14, "fill": "#2F5D50",
+     "reactions": {"on": "click", "to": "sheet", "navigation": "overlay", "animate": "move-in-top", "duration": 250, "easing": "gentle"},
+     "children": [{"type": "TEXT", "name": "Label", "key": "flow/list/add-task/label", "text": "Add task", "font": "Inter/Semi Bold", "fontSize": 16, "lineHeight": 24, "fill": "#FFFFFF"}]}]},
+
+  {"type": "FRAME", "as": "detail", "key": "flow/detail", "name": "2 Task detail", "x": 470, "y": 0, "layout": "column", "size": [390, 844], "padding": [64, 20, 24, 20], "gap": 16, "fill": "#FFFFFF",
+   "children": [
+    {"type": "FRAME", "as": "back", "name": "Back", "key": "flow/detail/back", "layout": "row", "align": "center", "minHeight": 44, "reactions": {"on": "click", "action": "back"},
+     "children": [{"type": "TEXT", "name": "Label", "key": "flow/detail/back/label", "text": "Tasks", "font": "Inter/Medium", "fontSize": 16, "lineHeight": 24, "fill": "#2F5D50"}]},
+    {"type": "TEXT", "name": "Task name", "key": "flow/detail/task-name", "text": "Call the framer about the hallway prints", "w": "fill", "font": "Inter/Semi Bold", "fontSize": 24, "lineHeight": 32, "letterSpacing": "-1.5%", "fill": "#1C1B19"},
+    {"type": "TEXT", "name": "Notes", "key": "flow/detail/notes", "text": "Ask for the oak frame, 50 x 70, and the price without glass.", "w": "fill", "font": "Inter/Regular", "fontSize": 16, "lineHeight": "150%", "fill": "#57534A"}]},
+
+  {"type": "FRAME", "as": "sheet", "key": "flow/sheet", "name": "3 New task sheet", "x": 940, "y": 0, "layout": "column", "w": 390, "padding": [24, 20, 32, 20], "gap": 16, "radius": [20, 20, 0, 0], "fill": "#FFFFFF",
+   "shadow": [{"y": -8, "blur": 24, "color": "#1C1B1926"}],
+   "children": [
+    {"type": "TEXT", "name": "Title", "key": "flow/sheet/title", "text": "New task", "w": "fill", "font": "Inter/Semi Bold", "fontSize": 20, "lineHeight": 28, "fill": "#1C1B19"},
+    {"type": "FRAME", "name": "Field", "key": "flow/sheet/field", "layout": "row", "align": "center", "padding": [0, 14], "w": "fill", "h": 48, "radius": 12, "fill": "#F7F6F3", "stroke": {"color": "#8A8578", "width": 1, "align": "inside"},
+     "children": [{"type": "TEXT", "name": "Placeholder", "key": "flow/sheet/field/placeholder", "text": "What needs doing?", "font": "Inter/Regular", "fontSize": 16, "lineHeight": 24, "fill": "#6B665B"}]},
+    {"type": "FRAME", "as": "close", "name": "Cancel", "key": "flow/sheet/cancel", "layout": "row", "justify": "center", "align": "center", "w": "fill", "h": 48, "reactions": {"on": "click", "action": "close"},
+     "children": [{"type": "TEXT", "name": "Label", "key": "flow/sheet/cancel/label", "text": "Cancel", "font": "Inter/Medium", "fontSize": 16, "lineHeight": 24, "fill": "#2F5D50"}]}]},
+
+  {"op": "set", "target": "page", "props": {"flowStartingPoints": [{"to": "list", "name": "Add and read a task"}], "prototypeBackgrounds": "#1C1B19"}},
+  {"op": "motion-track", "target": "task.check", "field": "OPACITY", "track": [[0, 0], [0.3, 1, "ease-out"]]},
+  {"op": "select", "targets": ["list", "detail", "sheet"], "zoom": true}
+ ]
+}

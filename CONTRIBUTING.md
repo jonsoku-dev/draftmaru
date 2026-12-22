@@ -1,5 +1,70 @@
 # 개발과 릴리스
 
+<a id="forks"></a>
+
+## 포크, ZIP, 다른 마켓플레이스에서 쓰기
+
+누구나 이 저장소를 포크하거나 복사하거나 ZIP으로 받아 자기 것으로 쓸 수 있습니다. 이름과 버전을 바꾸고, 고치고, 다른 제품에 묶고, 팔고, 공개·비공개 마켓플레이스에 올려도 됩니다. 허락, 원본과 같은 버전, 최신 릴리스, 계보 증명, 승인 태그가 필요 없습니다.
+
+**지킬 조건은 라이선스 하나입니다.** 다음 파일을 지우지 말고 함께 배포합니다.
+
+- 이 프로젝트의 [MIT `LICENSE`](LICENSE)
+- 동봉한 제3자 고지: `vendor/`와 `library/` 아래의 `LICENSE`·`LICENSES.txt`·`NOTICE` 파일, [패널 라이브러리 고지](figma-bridge/assets/LICENSES.txt), 글꼴의 `OFL.txt`
+- [unslop](skills/draftmaru/references/unslop.md)의 출처·라이선스(CC BY 4.0)·변경 설명. 이 문서를 더 고쳤다면 고쳤다는 사실도 적습니다.
+
+무엇이 어떤 라이선스로 들어 있는지는 [OSS 조사표](docs/oss-inventory.md)에 있습니다.
+
+### 자기 마켓플레이스에 올리기
+
+1. 루트 `plugin.json`에서 `name`과 `version`을 정합니다. 둘 다 그대로 두어도 됩니다. 버전은 `2.4.0`이나 `2.4.0-acme.1`처럼 세 숫자로 시작하고, 원본 버전과 무관하게 매겨도 됩니다.
+2. 파생 파일을 다시 만듭니다. 두 번째 명령은 `.agents/plugins/marketplace.json` 안의 플러그인 이름을 맞춥니다.
+
+   ```sh
+   python3 -B tools/plugin_manifest.py --write
+   python3 -B tools/delivery_config.py --write
+   ```
+
+3. `.agents/plugins/marketplace.json`의 최상위 `name`을 자기 마켓플레이스 이름으로 바꾸고 커밋해 자기 저장소에 올립니다. 이름을 그대로 두어도 동작합니다. 원본 마켓플레이스와 함께 등록하려면 원본의 `draftmaru-local`과 다른 이름을 씁니다.
+4. 사용자는 `codex plugin marketplace add OWNER/REPO`와 `codex plugin add 플러그인이름@마켓플레이스이름`으로 설치합니다. 저장소에 올리지 않았으면 `OWNER/REPO` 대신 폴더 경로를 씁니다.
+
+<a id="separate-git-catalog"></a>
+
+### 이미 있는 카탈로그에 한 항목으로 넣기
+
+여러 플러그인을 모은 카탈로그에는 `plugins` 배열에 항목만 추가합니다. 주소는 자기 포크여도 되고 원본이어도 됩니다.
+
+```json
+{
+  "name": "draftmaru",
+  "source": {
+    "source": "url",
+    "url": "https://git.example.org/design/draftmaru.git",
+    "ref": "v<릴리스 버전>",
+    "sha": "<그 태그가 가리키는 커밋의 전체 SHA>"
+  },
+  "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+  "category": "Productivity"
+}
+```
+
+- `sha`는 선택입니다. 넣으면 정확히 그 커밋이 설치되고, 시작 검사도 설치 파일을 그 커밋과 대조합니다. 값은 플러그인 저장소에서 `git rev-parse 'v<릴리스 버전>^{commit}'`으로 얻습니다. 빼면 `ref`의 태그나 브랜치를 따릅니다.
+- 원본의 예전 릴리스([2.4.0 다음부터](#startup-from-other-sources))에 머물고 싶으면 원본 주소에 그 태그와 `sha`를 적습니다. 새 릴리스가 나와도 막거나 바꾸지 않고 알리기만 합니다.
+- 플러그인이 하위 폴더에 있으면 `source.source`를 `git-subdir`로 바꾸고 `"path": "./plugins/draftmaru"`를 추가합니다.
+
+<a id="startup-from-other-sources"></a>
+
+### 시작 검사와 원본 테스트
+
+원본이 아닌 곳에서 설치하면 시작 검사는 버전·태그·릴리스 차이를 `ready-unverified-source`로 알리고 진행합니다. 깨진 설치, 켜진 설치본 두 개, 다른 Figma 실행본은 어디서 설치했든 막습니다. [검사별 동작](CONSTITUTION.md#canonical-release-lineage)
+
+시작 검사는 설치한 패키지 안의 코드가 실행하므로 이 동작은 2.4.0 다음 릴리스부터 적용됩니다. 2.4.0까지의 릴리스를 그대로 가져가면 이전 검사가 들어 있어, 원본을 가리키는 다른 카탈로그나 이름을 바꾼 포크에서 시작이 막힐 수 있습니다. 이 문서가 들어 있는 커밋이나 그 뒤의 릴리스를 쓰세요.
+
+원본의 테스트 일부는 제품 이름 `draftmaru`와 원본 버전을 그대로 기대합니다. 이름을 바꾼 포크에서 테스트를 계속 쓰려면 기대값을 함께 고칩니다. 버전을 바꾸면 내장 문서의 버전 표시는 [문서 재빌드](docs/site/README.md#수정과-재빌드) 뒤에 바뀝니다. 둘 다 설치와 실행에는 영향이 없습니다.
+
+아래 내용은 원본에 기여하거나 같은 개발 절차를 쓰고 싶을 때만 필요합니다.
+
+## 시작하기 전에
+
 푸시 전 유출 검사 훅을 먼저 켭니다: `git config core.hooksPath .githooks` ([공개 전 유출 검사](#publish-guard))
 
 ## Figma 작업을 변경할 때
@@ -19,6 +84,8 @@ Figma Desktop의 진입점은 비공개 작업공간의 고정 `manifest.json`�
 React 패널을 수정할 때는 [프런트엔드 빌드와 상태 소유권](panel-ui/README.md)을 따릅니다. 전체 통합 UI는 공통 React 셸과 Lucide React 아이콘을 사용합니다.
 
 ## 변경 검증
+
+라이브러리를 더하거나 버전을 바꾸면 [OSS 조사표](docs/oss-inventory.md#update)를 함께 갱신합니다.
 
 Node는 `.nvmrc`에 고정된 LTS를 사용합니다. 회사 npm 레지스트리는 사용자가 제공한 실제 URL·적용 범위를 확인해 프로젝트 `.npmrc`에 설정합니다. 인증값은 저장소에 넣지 않습니다. npm·pnpm·Yarn·Bun lockfile은 GitHub에 올리지 않으며, `.gitignore`와 실제 추적 파일을 모두 확인합니다. 루트에는 `package.json`이 없으므로 `npm install`/`npm ci` 대신 아래 기존 검사 명령을 사용합니다. [환경 설정과 추적 해제 절차](docs/guide.md#environment)
 
@@ -68,24 +135,6 @@ python3 -B tools/publish_guard.py commits origin/main..HEAD   # 아직 올리지
 
 검증기의 임시 로그·캡처·아카이브·백업은 판정 직후 정리합니다. [검증 산출물 정리](docs/maintenance-verification.md#검증-산출물-정리)
 
-<a id="organization-release-lineage"></a>
-
-## 조직 배포를 정본 안정 릴리스에 맞추기
-
-정본 `https://github.com/jonsoku-dev/draftmaru.git`의 최신 공개 안정 릴리스가 기준 버전입니다. 원본에서 직접 설치할 때는 [원본 검증](docs/guide.md#canonical-checkout)을 적용합니다. 이 절의 나머지 절차는 별도 배포처를 운영하는 경우에만 사용합니다. 두 역할과 예외는 [제품 헌법](CONSTITUTION.md#canonical-release-lineage)에 따릅니다.
-
-이 절과 아래 키 없는 스냅샷 절차는 정본과 맞춘 배포를 원하는 조직이 고르는 선택 사항입니다. 원본의 도구·CI·훅은 포크, 사설 미러, 사내 Git 서버, 오프라인 배포에 계보 검사를 강제하지 않습니다. `tools/release_archive.py`는 `--verify-lineage`를 줄 때나 스냅샷 승인 표시가 있는 커밋에서만 정본 릴리스를 조회합니다. 시작 점검도 포크·조직 저장소에서 설치한 경우에는 그 저장소의 태그와만 대조하고, `--strict-source`를 주거나 스냅샷 표시가 있을 때만 정본 계보를 확인합니다. 원본 전용 규칙의 전체 범위는 [원본 저장소 운영 헌법](GOVERNANCE.md)에 있습니다.
-
-Git 이력을 보존한 포크에는 다음 절차를 사용합니다. 독립된 조직 저장소로 파일을 가져온 경우에는 [키 없는 스냅샷 절차](#keyless-snapshot-distribution)를 사용합니다.
-
-1. 정본의 최신 공개 안정 릴리스에서 정확한 태그와 정본 태그 커밋을 확인합니다. 관리자용 전용 클론에서 조직 작업 브랜치에 그 커밋을 통합합니다. 조직의 추가 변경을 보존하되, 히스토리 없는 ZIP 복제, squash, cherry-pick만으로는 정본 커밋을 포함했다는 증거가 생기지 않습니다.
-2. `CANONICAL_COMMIT`을 정본 태그에서 해석한 커밋 SHA로 지정합니다. 릴리스 후보에서는 `git merge-base --is-ancestor "$CANONICAL_COMMIT" HEAD`가 종료 코드 0이어야 합니다. 태그를 마련한 뒤에는 `git merge-base --is-ancestor "$CANONICAL_COMMIT" "$ORG_TAG^{commit}"`으로 실제 배포할 커밋을 대조합니다. 두 plugin manifest와 배포 패키지 버전은 정본의 안정 버전과 일치해야 합니다.
-3. 전체 이력을 받는 조직 CI에서 `python3 -B tools/fork_release_policy.py --checkout . --ref HEAD`를 실행합니다. 제품이 저장소 하위에 있으면 `--package-path RELATIVE_DIR`을 추가합니다. `status: aligned`와 종료 코드 0을 확인한 뒤 같은 커밋에 조직 태그를 연결하고, 그 태그에서 매니페스트, 실행 코드, 동봉 문서 및 ZIP을 다시 빌드합니다. ZIP을 `tools/release_archive.py --verify-lineage --ref "$ORG_TAG" --archive "$OUT_ZIP"`로 만들면 같은 계보 검사를 다시 거칩니다. 기존 릴리스 검사도 실행합니다. 정본이 그 사이 새 안정판을 공개했으면 최신 태그부터 다시 확인합니다. 조직 배포는 검증된 태그와 바이트를 등록된 조직 마켓플레이스로 제공해야 합니다.
-4. 조직 소스에서 설치한 실제 `installedPath`로 시작 검사를 실행합니다. Figma의 연결 및 실행 조회가 허용된 시험 작업공간에서 `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` 통과를 확인합니다. 실제 디자인 읽기와 기존 작업공간 교체 검증은 [이전 설치 정리와 실제 실행본 확인](docs/guide.md#install-replacement)에 따릅니다.
-5. 구버전에서 이 검사를 실행할 수 없는 조직은 관리되는 초기 교체로 새 스킬과 실행 파일을 배포합니다. 기존 ID·작업공간·복구 사본을 보존하고 이전 복제본의 활성 상태를 정리합니다.
-
-정본 저장소 자체의 미공개 버전 후보는 정본 태그가 아직 발행되지 않았으므로 후보 커밋과 버전을 고정해 격리된 검증 절차를 적용합니다. 발행 뒤에는 같은 일반 시작 계약을 적용합니다. 조직 배포에는 이 미공개 후보 예외를 적용하지 않습니다.
-
 <a id="manifests-and-ci"></a>
 
 ## 매니페스트와 CI 워크플로
@@ -99,7 +148,7 @@ GitHub 작업의 실행 순서는 `library/delivery/*.yml.in`에, 공통 액션 
 | 워크플로 | 잡 | 실행 조건과 검사 |
 |---|---|---|
 | `test.yml` | `test`(4개 `tests/` 묶음과 `other suites`) | PR과 `main` 푸시. macOS에서 제품 테스트를 실행합니다. `other suites`는 유출 검사, `Panel Graph Governance`, 생성 워크플로·매니페스트·유지보수 계약·동봉 스킬 검사, 그래프 변이 검사와 릴리스 ZIP 패키징을 포함합니다. |
-| `fork-release-lineage.yml` | `verify` | 조직이 호출하는 재사용 워크플로입니다. |
+| `fork-release-lineage.yml` | `verify` | [선택 검증](docs/release-lineage.md)을 고른 조직이 호출하는 재사용 워크플로입니다. |
 | `little-hands.yml` | `app` | `apps/little-hands` 변경이 있는 PR과 `main` 푸시. |
 
 `main`에 강제 푸시가 아닌 방식으로 올라온 커밋이 `main` 대상 PR의 head이고 그 커밋의 `test.yml` PR 실행이 모두 성공했다면, 푸시 실행의 `test` 잡은 첫 단계에서 이를 확인하고 나머지 단계를 건너뜁니다. PR 없이 직접 푸시한 커밋, PR 실행이 실패했거나 끝나지 않은 커밋은 전체 테스트를 실행합니다.
@@ -153,83 +202,21 @@ git diff --binary "$PREV" "$TAG" > "../$CHANGES.diff"
 
 다운스트림이 이미 설정이나 자기 파일로 바꿀 수 있는 곳입니다. 이 지점만 바꾸면 원본 업데이트를 반영할 때 충돌이 줄어듭니다.
 
-- 플러그인 이름·설명: `plugin.json`을 고친 뒤 `python3 -B tools/plugin_manifest.py --write`로 Codex 매니페스트를 다시 만듭니다. 시작 점검은 설치된 매니페스트의 이름을 사용합니다.
-- 마켓플레이스·카탈로그 이름과 배포 주소: 자기 카탈로그의 `.agents/plugins/marketplace.json` 항목에 저장소 URL·태그·커밋을 적습니다. [카탈로그와 플러그인을 별도 Git 저장소에서 배포하기](#separate-git-catalog)
+- 플러그인 이름·버전·설명과 마켓플레이스 이름: [자기 마켓플레이스에 올리기](#forks). 시작 점검은 설치된 매니페스트의 이름을 사용합니다.
 - CI 실행 환경과 대상 브랜치: `library/delivery/graph.json`을 고치고 `python3 -B tools/delivery_config.py --write`로 워크플로를 다시 만듭니다. GitHub Actions가 아닌 CI에서는 `AGENTS.md`의 테스트 명령을 그대로 실행하면 됩니다.
 - 패널 색·간격: `library/panel-design/tokens.json`의 토큰을 바꾸고 `node panel-ui/build.mjs`로 패널 자산을 다시 만듭니다.
-- 정본 계보 검사: 선택 사항입니다. 사용하려면 [조직 배포](#organization-release-lineage) 또는 [키 없는 스냅샷](#keyless-snapshot-distribution) 절차를 따릅니다.
 - 유출 검사: 자기 저장소에서도 쓰려면 `.github/push-accounts.json`에 `"OWNER/REPO": [...]` 항목을 추가하고 훅을 켭니다. 항목이 없는 저장소에서는 개인 경로·토큰 검사만 동작합니다.
 
 ## 이슈·PR
 
 실패한 단계, 사용한 버전, 실행 명령, 종료 코드, 기대값과 관찰값을 함께 적어 주세요. Figma 화면은 등록, 가져오기, 읽기, 검증 중 어느 단계인지 표시해 주세요. 계정 정보, 실제 파일 키, 초대 링크, 원본 대화·선택 기록을 공개 이슈에 첨부하지 마세요.
 
-조직 관리자는 원본의 검증 커밋에 고정한 재사용 워크플로 `jonsoku-dev/draftmaru/.github/workflows/fork-release-lineage.yml@<검토한 원본 커밋 SHA>`를 조직의 필수 검사로 등록합니다. 검사는 읽기 전용 권한으로 후보의 전체 Git 이력을 가져오고 원본 저장소에서 읽은 검사기를 실행합니다. 포크가 관리하는 워크플로만으로는 포크 관리자의 검사 삭제를 막을 수 없습니다. 조직의 릴리스 브랜치와 태그에는 직접 이동·삭제와 검사 우회를 제한하는 보호 규칙을 함께 적용합니다.
+원본에 PR을 보낼 때는 위 [변경 검증](#변경-검증)을 실행합니다. 포크나 자기 배포본을 유지하기 위해 원본에 이슈·PR을 보내거나 원본의 검사를 통과할 의무는 없습니다.
 
+<a id="organization-release-lineage"></a>
 <a id="signed-snapshot-distribution"></a>
-
 <a id="keyless-snapshot-distribution"></a>
 
-## 독립된 조직 저장소에서 키 없는 스냅샷 배포하기
+## 선택: 원본 릴리스와 맞춰 배포했음을 검증하기
 
-검사기는 정본의 최신 공개 안정 태그와 커밋을 조회하고, 공식 릴리스 API에 게시된 ZIP의 SHA-256을 내려받은 바이트와 대조합니다. ZIP 주석의 커밋과 파일별 경로·실행 여부·SHA-256을 확인합니다. 조직의 승인 근거는 등록된 저장소의 보호된 승인 태그입니다. 조직은 기존 CI 게시 권한을 사용하며 별도 서명 키와 설치 호스트 신뢰 파일을 발급할 필요가 없습니다. 조직 패치는 조직 저장소 안에 보관합니다.
-
-### 승인 계획과 배포
-
-1. 최신 공개 안정 릴리스의 공식 ZIP을 `ZIP`에 내려받습니다. ZIP의 `draftmaru-plugin/` 아래 파일을 깨끗한 디렉터리 `PACKAGE`에 추출하고 조직 변경을 적용합니다. 배포할 파일과 실행 비트만 유지하세요. `VERSION`은 접두사 없는 버전이고 `COMMIT`은 정본 태그가 가리키는 전체 커밋 SHA입니다. `VERIFIER`는 조직이 검토한 정본 검사기 체크아웃입니다.
-2. 아래 계획의 추가·변경·삭제 파일과 최종 트리 SHA-256을 검토합니다. 검토한 최종 다이제스트를 승인 기록에 보존하고, 승인 단계에서 그 값을 `APPROVED_TREE_SHA256`으로 사용합니다.
-
-```sh
-python3 -B "$VERIFIER/tools/snapshot_provenance.py" plan \
-  --root "$PACKAGE" --version "$VERSION" --canonical-commit "$COMMIT" --zip "$ZIP"
-```
-
-3. 보호된 조직 CI에서 아래 명령을 실행합니다. `ORG_URI`는 조직 플러그인 릴리스와 승인 태그를 게시하는 저장소의 정규화된 URL입니다. GitHub.com 조직 예시는 `https://github.com/acme/draftmaru`입니다.
-
-```sh
-python3 -B "$VERIFIER/tools/snapshot_provenance.py" prepare \
-  --root "$PACKAGE" --version "$VERSION" --canonical-commit "$COMMIT" --zip "$ZIP" \
-  --organization "$ORG_URI" --approved-tree-sha256 "$APPROVED_TREE_SHA256"
-```
-
-4. 생성된 `.draftmaru-provenance/snapshot.json`을 조직 릴리스 커밋에 포함합니다. 조직 CI는 동일한 파일 바이트를 루트의 일반 파일 `snapshot.json`으로 담은 커밋을 만들고, 등록된 조직 저장소의 `refs/tags/draftmaru-approvals/v<VERSION>` 태그가 그 커밋을 가리키게 합니다. 승인 태그의 생성은 승인 CI로 제한하고 태그 수정·삭제를 금지하세요. 승인 워크플로를 관리하는 브랜치에도 필수 검토와 직접 변경 제한을 적용합니다.
-
-   조직 CI의 기존 Git 게시 계정으로 승인 태그를 처음 만들 때는 아래와 같이 영수증 한 파일만 담은 커밋을 게시할 수 있습니다. `ORG_REMOTE`는 등록된 조직 원격입니다.
-
-   ```sh
-   blob=$(git hash-object -w -- "$PACKAGE/.draftmaru-provenance/snapshot.json")
-   tree=$(printf '100644 blob %s\tsnapshot.json\n' "$blob" | git mktree)
-   approval=$(git commit-tree "$tree" -m "Approve Draftmaru $VERSION")
-   git push "$ORG_REMOTE" "$approval:refs/tags/draftmaru-approvals/v$VERSION"
-   ```
-
-5. 승인 태그가 원격에 올라온 뒤 `python3 -B "$VERIFIER/tools/fork_release_policy.py" --checkout . --ref HEAD`로 조직 커밋을 검사합니다. 하위 패키지는 `--package-path`를 지정합니다. 루트 플러그인 ZIP은 `tools/release_archive.py --ref "$ORG_TAG" --archive "$OUT_ZIP"`로 생성합니다. 승인된 조직 태그에서 배포하고 실제 설치본의 시작 검사를 실행합니다.
-
-시작 검사·조직 CI·ZIP 패키징은 정본 릴리스와 조직 승인 태그를 조회합니다. 승인 기록이 누락되거나 맞지 않는 경우, 승인 후 파일을 추가·삭제하거나 내용·실행 비트를 바꾼 경우에는 차단됩니다. Git 포크는 기존 계보 검사를 사용합니다.
-
-<a id="separate-git-catalog"></a>
-
-### 카탈로그와 플러그인을 별도 Git 저장소에서 배포하기
-
-예를 들어 Codex에는 조직 카탈로그 `example-catalog`를 등록하고, 릴리스 태그와 승인 태그는 조직 플러그인 저장소에 게시합니다. 카탈로그의 `.agents/plugins/marketplace.json`에서 `plugins` 배열의 항목을 다음과 같이 작성합니다.
-
-```json
-{
-  "name": "draftmaru",
-  "version": "1.13.0",
-  "source": {
-    "source": "url",
-    "url": "https://git.example.org/design/draftmaru.git",
-    "ref": "v1.13.0",
-    "sha": "<조직 플러그인 릴리스 커밋의 전체 SHA>"
-  },
-  "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
-  "category": "Productivity"
-}
-```
-
-`sha`에는 플러그인 저장소에서 `git rev-parse 'v1.13.0^{commit}'`으로 확인한 값을 넣습니다. 버전과 태그는 배포할 안정 릴리스에 맞게 바꾸세요. 키 없는 스냅샷의 `--organization`과 승인 태그 `refs/tags/draftmaru-approvals/v1.13.0`은 모두 이 플러그인 저장소에 속합니다. 카탈로그 자체에는 제품 릴리스 태그가 필요 없습니다.
-
-저장소 루트가 패키지이면 위 예시처럼 `url`을 씁니다. 하위 디렉터리가 패키지이면 `source.source`를 `git-subdir`로 바꾸고 `"path": "./plugins/draftmaru"`를 추가하세요. 두 형식 모두 전체 커밋 SHA가 필수입니다. `version`과 안정 태그 `ref` 중 하나로 버전을 지정할 수 있으며 둘 다 제공하면 같은 릴리스를 가리켜야 합니다.
-
-사용자는 등록된 조직 카탈로그에서 `codex plugin add draftmaru@example-catalog`로 설치합니다. 시작 검사는 등록된 카탈로그 항목, 플러그인 태그가 가리키는 커밋, 설치 파일을 대조합니다. 카탈로그 갱신이 늦었거나 승인이 누락되면 조직 배포를 바로잡은 뒤 같은 설치 출처에서 다시 검사하세요. 공개 릴리스는 버전과 출처 검증에만 사용합니다.
+받는 쪽이 “원본의 이 릴리스에서 나온 배포본”임을 기계로 확인해야 하는 조직만 사용합니다. Git 이력을 보존한 포크는 계보 검사를, 파일만 가져온 저장소는 키 없는 스냅샷을 고를 수 있습니다. 쓰지 않아도 설치·실행·재배포에 제한이 없습니다. [절차 전체](docs/release-lineage.md)

@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import signal
 import socket
+import stat
 import struct
 import sys
 import time
@@ -48,7 +49,7 @@ _WS_EXT_64 = 127
 _WS_KEY_BYTES = 16
 _MS_PER_SECOND = 1000
 _MAX_PIXEL_PATH_BYTES = 4096
-_RUNTIME_VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
+_RUNTIME_VERSION_RE = local_endpoint.PACKAGE_VERSION_RE
 _HEX32_RE = local_endpoint.OP_ID_RE
 _HEX64_RE = local_endpoint.SHA256_RE
 
@@ -199,11 +200,13 @@ def _prepare_socket_path(sock_path: Path) -> None:
         raise ValueError('Refusing symlink daemon socket')
     if not sock_path.exists():
         return
+    if not stat.S_ISSOCK(sock_path.stat().st_mode):
+        raise ValueError(f'Refusing to replace a file that is not a socket: {sock_path}')
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
         probe.settimeout(local_endpoint.timeout_seconds('probe'))
         try:
             probe.connect(os.fspath(sock_path))
-        except OSError:
+        except (ConnectionRefusedError, FileNotFoundError):
             sock_path.unlink(missing_ok=True)
             return
     raise RuntimeError(f'Daemon already listening on {sock_path}')
@@ -233,6 +236,8 @@ class DraftmaruDaemon:
         if self._running:
             raise RuntimeError('Daemon is already running')
         config = figma_control.config(self.workspace_root)
+        with figma_workspace.locked(self.workspace_root):
+            figma_control._adopt_dynamic_plans_unlocked(self.workspace_root)
         self._token = config['token']
         self._kernel_sha = figma_workspace.trusted_sources()
         bind_port = config['port'] if self._requested_port is None else self._requested_port
@@ -240,8 +245,8 @@ class DraftmaruDaemon:
             figma_workspace.checked_port(bind_port)
 
         sock_path = ff_rpc.resolve_socket_path(self.workspace_root, self._requested_socket_path)
-        ff_rpc.ensure_socket_parent(sock_path)
         _prepare_socket_path(sock_path)
+        ff_rpc.ensure_socket_parent(sock_path)
 
         max_ws = _daemon_limits()['maxWsFrameBytes']
         self._ws_server = await asyncio.start_server(
@@ -596,11 +601,18 @@ class DraftmaruDaemon:
 
         if msg_type == 'plan:result':
             plan_id = msg.get('plan_id')
-            entry = self.pending_plans.get(plan_id) if isinstance(plan_id, str) else None
-            if entry is not None:
-                expected_sid, fut = entry
-                if client.session_id == expected_sid and not fut.done():
+            if not isinstance(plan_id, str) or client.session_id is None:
+                return
+            expected_sid, fut = self.pending_plans.get(plan_id, (None, None))
+            if fut is not None and not fut.done():
+                if client.session_id == expected_sid:
                     fut.set_result(msg)
+                return
+            try:
+                await asyncio.to_thread(figma_control._settle_direct_plan, self.workspace_root, plan_id, client.session_id,
+                                        self._plan_readback(msg) if msg.get('status', 'ok') == 'ok' else None)
+            except (OSError, ValueError) as exc:
+                await self._send_ws_json(client, {'type': 'error', 'error': str(exc)})
             return
 
         if msg_type == 'operation:result':
@@ -965,6 +977,10 @@ class DraftmaruDaemon:
 
         raise ValueError(f'Unknown daemon RPC method: {method}')
 
+    @staticmethod
+    def _plan_readback(reply: dict):
+        return reply.get('readback') if 'readback' in reply else reply.get('result')
+
     async def _dispatch_dynamic_plan(self, params: dict) -> dict:
         if 'envelope' in params or 'plan' in params:
             candidate = params.get('envelope', params.get('plan'))
@@ -986,8 +1002,11 @@ class DraftmaruDaemon:
             )
 
         timeout = params.get('timeout')
-        wait_seconds = local_endpoint.timeout_seconds('serverRead') if timeout is None else float(timeout)
+        wait_seconds = dynamic_plan.default_timeout_seconds(envelope['kind']) if timeout is None else float(timeout)
         try:
+            if envelope['kind'] in dynamic_plan.DESIGN_KINDS:
+                # Only the control server records claims, uncertain writes and their reconciliation.
+                raise RuntimeError('Design plans run through control polling; omit session_id')
             session = self._select_session(envelope['file_key'], envelope['page_id'], params.get('session_id'))
         except (ValueError, RuntimeError):
             if params.get('session_id') is not None:
@@ -999,11 +1018,13 @@ class DraftmaruDaemon:
                 timeout=wait_seconds,
             )
             if via_control.get('state') != 'ok':
-                raise RuntimeError(via_control.get('error') or f"Dynamic plan {via_control.get('state')}")
+                raise RuntimeError(f"{via_control.get('error') or 'No answer'} (plan {envelope['plan_id']}, {via_control.get('state')})")
+            batch = (via_control.get('result') or {}).get('status')
+            changed = envelope['kind'] != 'design-ops' or batch in dynamic_plan.DESIGN_OPS_SUCCESS
             return {
                 'plan_id': envelope['plan_id'],
                 'session_id': via_control.get('session_id'),
-                'status': 'ok',
+                'status': 'ok' if changed else batch or 'error',
                 'transport': 'control-poll',
                 'readback': via_control.get('result'),
             }
@@ -1014,33 +1035,41 @@ class DraftmaruDaemon:
         if plan_id in self.pending_plans:
             raise RuntimeError(f'Dynamic plan {plan_id} is already in flight')
 
+        mutating = dynamic_plan.is_mutating(envelope['kind'], envelope['payload'])
         loop = asyncio.get_running_loop()
         fut = loop.create_future()
         self.pending_plans[plan_id] = (session.session_id, fut)
+        claimed = False
         try:
+            if mutating:
+                # Written before the plugin sees the plan, so a daemon that dies now still knows about the write.
+                await asyncio.to_thread(figma_control._claim_direct_plan, self.workspace_root, envelope, session.session_id)
+                claimed = True
             await self._send_ws_json(session.client, {'type': 'plan:dispatch', 'plan': envelope})
             reply = await asyncio.wait_for(fut, timeout=wait_seconds)
+            if claimed:
+                await asyncio.to_thread(figma_control._settle_direct_plan, self.workspace_root, plan_id, session.session_id)
+                claimed = False
+        except asyncio.TimeoutError:
+            raise TimeoutError('The plugin did not answer in time.' + (
+                ' The write is recorded as uncertain; read the file before writing again.' if claimed else '')) from None
         finally:
             self.pending_plans.pop(plan_id, None)
+            if claimed:
+                await asyncio.to_thread(figma_control._abandon_direct_plan, self.workspace_root, plan_id)
         extra = {k: v for k, v in reply.items() if k not in {'type', 'plan_id'}}
         status = reply.get('status', 'ok')
         readback_path = None
         claim_id = reply.get('claim_id')
         result_fp = reply.get('result_fingerprint')
-        payload_data = reply.get('readback') if 'readback' in reply else reply.get('result')
+        payload_data = self._plan_readback(reply)
         if status == 'ok' and isinstance(payload_data, dict):
-            import hashlib as _hashlib
-            disk_doc = dict(payload_data)
-            disk_doc.setdefault('fileKey', envelope['file_key'])
-            disk_doc.setdefault('pageId', envelope['page_id'])
-            rb_target = self.workspace_root / '.control' / 'readbacks' / f'dplan-{plan_id}.json'
             with figma_workspace.locked(self.workspace_root):
-                figma_workspace.atomic(rb_target, figma_workspace.encode(disk_doc))
-            readback_path = str(rb_target)
-            if not claim_id:
-                claim_id = _hashlib.sha256(f'{plan_id}:{session.session_id}'.encode('utf-8')).hexdigest()[:32]
-            if not result_fp:
-                result_fp = _hashlib.sha256(figma_workspace.encode(disk_doc)).hexdigest()
+                readback_path = figma_control._save_plan_readback(
+                    figma_control.state_dir(self.workspace_root), plan_id, envelope['file_key'], envelope['page_id'],
+                    payload_data, delivered=True)
+            claim_id = claim_id or figma_control._direct_claim_id(plan_id, session.session_id)
+            result_fp = result_fp or hashlib.sha256(figma_workspace.encode(payload_data)).hexdigest()
         return {
             'plan_id': plan_id,
             'session_id': session.session_id,

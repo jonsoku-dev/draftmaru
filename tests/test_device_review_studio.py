@@ -140,7 +140,8 @@ class DeviceReviewStudioTest(unittest.TestCase):
             gen = figma_workspace.current(ws)['runtime']['generation']
             code_path = ws / '.generations' / gen / 'code.js'
             code_text = code_path.read_text(encoding='utf-8')
-            for symbol in ('readFastPage', 'readFastDelta', 'placeDeviceOverlay', 'dispatchV2DynamicPlan'):
+            for symbol in ('readFastPage', 'readFastDelta', 'placeDeviceOverlay', 'dispatchV2DynamicPlan',
+                           'runDesignOps', 'runDesignLook', 'DESIGN_OPS_CONTRACT', 'DESIGN_OPS_LIMITS'):
                 self.assertIn(symbol, code_text)
             check = subprocess.run(
                 ['node', '-e', 'const fs=require("fs"),vm=require("vm");new vm.Script(fs.readFileSync(process.argv[1],"utf8"));', str(code_path)],

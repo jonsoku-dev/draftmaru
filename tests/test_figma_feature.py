@@ -168,6 +168,38 @@ class FeatureRoutesTests(unittest.TestCase):
             self.assertEqual(routed['status'], 'routed')
             self.assertEqual(routed['routes'][0]['id'], expected)
 
+    def test_canvas_and_design_system_requests_route_to_design_ops(self):
+        for query, expected in [
+            ('design ops', 'design-ops'), ('draw a login screen', 'design-ops'), ('캔버스 편집', 'design-ops'),
+            ('로그인 화면 만들어줘', 'design-ops'), ('카드 하나 그려줘', 'design-ops'),
+            ('design system', 'design-system'), ('디자인 시스템 만들어줘', 'design-system'),
+        ]:
+            with self.subTest(query=query):
+                result = feature.route(query)
+                self.assertEqual([row['id'] for row in result['routes']], [expected])
+                steps = ' '.join(result['routes'][0]['next_steps'])
+                self.assertIn('design_ops.py look', steps)
+                self.assertIn('design_ops.py check', steps)
+                self.assertIn('design_ops.py run', steps)
+                self.assertNotIn('figma_sdk_project.py', steps)
+        # The words a designer uses, without the name of a feature.
+        plain = ('create a settings screen', 'Make the title bigger', 'change the button color', 'add a card to this page', 'fix the spacing',
+                 'create a button component', 'design a landing page', 'switch it to dark mode and update the text', '버튼 색 바꿔줘', '설정 화면 디자인해줘',
+                 '제목 더 크게 해줘', '간격 정리해줘', '이미지 교체해 줘', '컴포넌트 만들어줘', '다크 모드 추가', '카드 그리드로 배치해줘',
+                 '設定画面を作って', 'ボタンの色を変えて', '余白を直して', 'カードを追加して')
+        for query in plain:
+            with self.subTest(query=query):
+                self.assertEqual([row['id'] for row in feature.route(query)['routes']], ['design-ops'])
+        for query in ('디자인 시스템 컴포넌트', 'design system components and variables'):
+            self.assertEqual([row['id'] for row in feature.route(query)['routes']], ['design-system'])
+        # A feature that has its own route keeps it, also inside a sentence.
+        for query, expected in (('export the image', 'media'), ('컴포넌트 속성', 'components'), ('이 화면 정렬 검사해 줘', 'alignment-audit'),
+                                ('웹 화면 변환으로 만들어줘', 'web-design'), ('디자인 품질 개선 화면', 'design-quality'), ('publish library components', 'library-publish')):
+            with self.subTest(query=query):
+                self.assertIn(expected, [row['id'] for row in feature.route(query)['routes']])
+        for query, group in [('layout', 'layout'), ('timeline', 'motion')]:
+            self.assertIn(f'design_ops.py catalog --group {group}', feature.route(query)['routes'][0]['next_steps'][0])
+
 
 if __name__ == '__main__':
     unittest.main()

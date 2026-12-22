@@ -7,7 +7,7 @@ Requirements from the original request are registered as observed source facts; 
 ## Requirements
 
 - **REQ-UPDATE-01** — Check both plugin installations at workflow start
-- **REQ-UPDATE-02** — Verify the original release or pinned local candidate, with lineage for other distributors
+- **REQ-UPDATE-02** — Hold installs from the original to its latest release or a pinned local candidate, report release differences of any other distributor without blocking, and block damage everywhere
 - **REQ-UPDATE-03** — Preserve installation identity and private state
 - **REQ-UPDATE-04** — Verify the actual loaded Figma runtime
 - **REQ-UPDATE-05** — Replay startup inputs and block uncertain writes
@@ -15,13 +15,22 @@ Requirements from the original request are registered as observed source facts; 
 
 ## Startup contract
 
-Run `python3 -B tools/plugin_startup.py require --figma-access allowed --workspace PATH` from the actual installation before each supported product workflow, including local-only work. Start preparation and execution only after exit code 0. Resolve the latest published stable release and tagged commit of `https://github.com/jonsoku-dev/draftmaru.git`. Use the canonical repository and its registered exported files directly. A Git fork must contain the canonical tagged commit in its ancestry. A keyless snapshot checks the canonical release API asset SHA-256, ZIP commit comment and file inventory. Verify the exact package receipt against the protected approval tag in the registered organization repository. Match actual installed bytes to the verified release and check the current authenticated Figma runtime. Keep the selected source. Pin, development, offline, authentication failure, active or uncertain work, unknown source and forbidden access are explicit blocked states whenever they prevent proof. Authorized diagnostics, update and repair, and documentation remain available. An installed version that resembles a known release does not prove repository identity.
+Run `python3 -B tools/plugin_startup.py require --figma-access allowed --workspace PATH` from the actual installation before each supported product workflow, including local-only work. Start preparation and execution only after exit code 0. Every installation must be complete, be the only enabled copy and match the current authenticated Figma runtime.
 
-For a separate Git catalog, verify its registered Draftmaru entry against the catalog remote. Resolve the pinned stable version and full commit SHA against the plugin repository’s release tag, peeling annotated tags to the commit. Read snapshot approval from that plugin repository. A missing pin, stale catalog entry, missing approval or different installed package blocks admission.
+What else the check requires depends on where the package came from:
 
-Block older, newer and unverifiable builds, including offline operation. Require a current canonical tag lookup. Alternative snapshot distributions require fresh canonical release and organization approval evidence. A release with a snapshot marker must pass snapshot verification. Failed snapshot verification blocks admission. Keep authorized recovery available. Do not change an alternative distribution source implicitly.
+- **Original repository** (`https://github.com/jonsoku-dev/draftmaru.git`): resolve its latest published stable release and tagged commit by a live lookup and match the installed bytes. Update a clean older install; keep local changes and report them.
+- **Any other distributor** (fork, private repository, other marketplace, catalog entry that pins any release of the original): compare the installed files with the distributor’s own copy or the pinned commit, and block only when they differ. Different versions, names or tags, an unreadable release, and a newer release are reported as `ready-unverified-source`. Nothing is updated.
+- **Unknown source** (ZIP copy, no Git, offline, private network): report `ready-unverified-source`. Damage is still judged against the copy in the registered marketplace folder, unless the user edited that folder after installing.
+- **Snapshot marker or `--strict-source`**: the reported differences block. A Git fork must contain the canonical tagged commit in its ancestry. A keyless snapshot checks the canonical release API asset SHA-256, ZIP commit comment, file inventory and the protected approval tag of the organization repository. Failed snapshot verification never falls back to Git ancestry.
 
-Organization CI runs `python3 -B tools/fork_release_policy.py --checkout . --ref HEAD` before publishing its tag. A Git fork uses a full-history checkout. A keyless snapshot uses the same checkout gate with [the official ZIP and protected organization approval](../../CONTRIBUTING.md#keyless-snapshot-distribution). Organization ZIP packaging checks the same proof. Only the canonical repository itself may validate an isolated unpublished candidate using its own pinned commit and candidate version before the canonical tag exists; that path does not admit installed workflows or organization releases.
+Keep the selected source. Authorized diagnostics, update and repair, and documentation remain available in every blocked state. An installed version that resembles a known release does not prove repository identity.
+
+For a separate Git catalog, read its registered Draftmaru entry. The entry may name any plugin repository, including the original at an older release. With a full commit SHA, or a tag of the original repository, compare the installed package with that commit. A stale catalog entry, a newer release or a missing pin is reported in the notice. Strict source checks require the entry’s stable version and full commit SHA to match the plugin repository’s latest release tag.
+
+The default never updates or replaces an alternative distribution. The user updates it from its own marketplace, or runs the check with `--strict-source`, which updates to that distributor’s latest verified release when it is safe. Keep authorized recovery available.
+
+An organization that wants to prove alignment with the original may run the [optional lineage recipe](../../docs/release-lineage.md) in its own CI and packaging. Nothing requires it for forking, installing or republishing. Only the canonical repository itself may validate an isolated unpublished candidate using its own pinned commit and candidate version before the canonical tag exists; that path does not admit installed workflows or releases.
 
 The recovery CLI accepts `check` and `ensure` with source, authority, workspace, `--figma-access forbidden|allowed`, and optional pin inputs. Persisted arguments and input pins, including nested source inputs, remain private and replayable. A stale, unknown or versionless loaded runtime blocks product work. The actual loaded version must come from authenticated runtime information and include an authenticated generation/digest no older than 15 seconds; filesystem, package, or server version is insufficient. If Desktop did not reload after an update, reopen the same plugin. This does not authorize updating another app, workspace, or plugin.
 
@@ -34,8 +43,8 @@ Changed inputs keep an old prepared task non-executable. When that obsolete task
 ## Acceptance criteria
 
 - **AC-UPDATE-01** — Every supported product workflow, including local-only work, begins only after the required startup command succeeds.
-- **AC-UPDATE-02** — Keep pin, development, offline, authentication, claimed/uncertain, unknown-source, and forbidden-Figma-access blocked states explicit. Preserve unsafe-to-update installations and workspaces.
-- **AC-UPDATE-03** — Prove the latest published canonical stable version and tagged commit. Verify the canonical version and bytes directly. Other distributors must also supply valid Git lineage or snapshot evidence. Block missing or mismatched proof without switching the install source.
+- **AC-UPDATE-02** — Report the source as `ready-unverified-source` when a pinned catalog entry, a fork, a ZIP copy or offline operation leaves it unproven. Keep an explicit `--pin` input, authentication failure of the running plugin, claimed/uncertain work, a missing or duplicate installation and forbidden Figma access as explicit blocked states. Preserve unsafe-to-update installations and workspaces.
+- **AC-UPDATE-03** — An install from the original matches its latest published stable version, tagged commit and bytes. For any other distributor, versions, names, tags and pins only inform; the installed files must match that distributor’s own copy or the pinned commit. `--strict-source` or a snapshot marker turns missing or mismatched release proof into a block. The install source is never switched.
 - **AC-UPDATE-04** — Preserve stable manifest/plugin identity, secrets, workspace and pairing state, and unrelated workspaces.
 - **AC-UPDATE-05** — Determine the loaded Figma version from authenticated runtime information, with a runtime generation/digest no older than 15 seconds; package/server/filesystem versions alone cannot authorize workflow entry.
 - **AC-UPDATE-06** — Provide local `check` and safe `ensure` commands with source, authority, workspace, Figma-access, and pin inputs; `ensure` updates only when identity, provenance, and runtime conditions are verified safe.

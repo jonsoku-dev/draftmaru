@@ -9,9 +9,9 @@ description: Draftmaru를 설치하고 등록된 Design 파일에서 선택한 �
 
 ## Codex에 설치 맡기기 {#install-with-codex}
 
-조직에서 지정한 마켓플레이스를 사용합니다. 조직 릴리스는 정본 Draftmaru의 최신 공개 안정 버전과 같아야 합니다. Git 계보 또는 [키 없는 스냅샷](https://github.com/jonsoku-dev/draftmaru/blob/main/CONTRIBUTING.md#keyless-snapshot-distribution)으로 배포를 검증합니다. 배포가 뒤처졌거나 검증이 실패하면 조직 관리자에게 갱신을 요청하세요. 공식 마켓플레이스를 쓰는 경우 이 문서의 버전은 `v{{PLUGIN_VERSION}}`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/draftmaru/releases) Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
+원본이나 조직·커뮤니티가 운영하는 마켓플레이스 중 아무 곳에서나 설치할 수 있습니다. 배포처마다 버전이 다를 수 있고, 시작 검사는 그 차이를 알리기만 하고 작업을 막지 않습니다. 직접 고친 Draftmaru를 자기 마켓플레이스에 올리는 방법은 [포크와 재배포 안내](https://github.com/jonsoku-dev/draftmaru/blob/main/CONTRIBUTING.md#forks)에 있습니다. 이 문서의 버전은 `v{{PLUGIN_VERSION}}`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/draftmaru/releases) Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
 
-> 이 호스트에 등록된 조직 지정 Draftmaru 마켓플레이스를 확인하고 최신 안정 릴리스를 설치해 줘. 실제 설치 경로와 기존 작업공간을 확인하고, Figma에서 내가 할 등록·실행 단계를 알려 줘.
+> 이 호스트에 등록된 Draftmaru 마켓플레이스를 확인하고 그곳의 최신 버전을 설치해 줘. 실제 설치 경로와 기존 작업공간을 확인하고, Figma에서 내가 할 등록·실행 단계를 알려 줘.
 
 설치 후 Codex 새 대화에서 **$figma-plugin-setup**으로 이어갈 수 있습니다. 등록된 작업공간은 같은 ID와 등록 경로를 사용합니다. 각 작업에 앞서 Codex는 승인된 Figma 연결과 실제 실행 정보로 필수 시작 검사(`plugin_startup.py require`)를 통과해야 합니다. 로컬 결과만 만드는 작업에도 적용되며, 차단 시 문서와 허용된 진단·업데이트·복구 안내를 사용할 수 있습니다.
 

@@ -91,7 +91,7 @@ python3 skills/draftmaru/scripts/ssot.py check /tmp/draftmaru-study-001/manifest
 
 ## 새 아이디어에 적용하기
 
-runner는 번들 재현용입니다. 실제 임의 기획서는 에이전트가 [스킬의 로컬 단계](../SKILL.md#execute-a-local-run-from-any-brief)에 따라 해석하고 graph/spec/구현/증거를 작성합니다. 위 gate와 local-only snapshot/check를 실제 파일에 적용하세요. 화면 명세는 같은 의미 ID를 사용하고 bindings에는 실제 기준 원본과 증거를 등록합니다.
+runner는 번들 재현용입니다. 실제 임의 기획서는 에이전트가 [스킬의 로컬 단계](../SKILL.md#요청별-라우팅-표)에 따라 해석하고 graph/spec/구현/증거를 작성합니다. 위 gate와 local-only snapshot/check를 실제 파일에 적용하세요. 화면 명세는 같은 의미 ID를 사용하고 bindings에는 실제 기준 원본과 증거를 등록합니다.
 
 Figma가 요청되면 [Figma 워크플로](figma-workflow.md)를 추가하고 실제 노드·반응·재읽기 증거를 수집합니다. 로컬 실습 완료는 Figma 실사용이나 전체 제품 수용을 완료한 것이 아닙니다.
 

@@ -4,9 +4,11 @@ import json
 import os
 from pathlib import Path
 import shlex
+import stat
 import sys
 import time
 import re
+import graph_document
 import local_endpoint
 import relay_view
 import runtime_limits
@@ -31,6 +33,7 @@ def next_setup_step(result):
     needs_choice = not result.get('workspace') and len(result.get('registered_workspaces', [])) > 1
     facts = {**result, 'no_uncertain_operations': not result.get('uncertain_operations'),
              'server_current': not result.get('server_stale'),
+             'manifest_synced': result.get('manifest_synced') and result.get('runtime_current', True),
              'port_available': result.get('port_listener') != 'foreign-or-unauthorized',
              'workspace_available': result.get('workspace_initialized') or needs_choice,
              'workspace_choice_resolved': not needs_choice}
@@ -63,6 +66,7 @@ def setup_status(root=None):
         'workspace_initialized': False,
         'control_enabled': False,
         'manifest_synced': False,
+        'runtime_current': False,
         'server_running': False,
         'server_stale': False,
         'plugin_connected': False,
@@ -101,7 +105,10 @@ def setup_status(root=None):
         except (OSError, ValueError):
             result['manifest_name'] = None
         try:
-            result['expected_generation'] = (_fc().workspace.current(Path(info['path']), repair=False).get('runtime') or {}).get('generation')
+            published = _fc().workspace.current(Path(info['path']), repair=False).get('runtime') or {}
+            result['expected_generation'] = published.get('generation')
+            # Plans and prepared tasks are pinned to the plugin code, so an update of Draftmaru needs one refresh.
+            result['runtime_current'] = published.get('implementation') == _fc()._loaded_native_implementation()
         except (OSError, ValueError):
             result['expected_generation'] = None
 
@@ -193,6 +200,7 @@ def setup_status(root=None):
     already_configured = result['workspace_initialized'] and result['control_enabled'] and result['manifest_synced']
     ready_for_work = (
         already_configured
+        and result['runtime_current']
         and result['server_running']
         and result['plugin_connected']
         and result['profile_confirmed']
@@ -360,6 +368,45 @@ def first_read(root=None, *, file_key=None, page_id=None, timeout=30):
             'node_id': node_id, 'absolute_bounding_box': box, 'readback': operation['readback']}
 
 
+def _read_payload_file(path, limit):
+    """The bytes are signed and then change the design, so nobody else may be able to swap them."""
+    if Path(path).is_symlink():
+        raise _fc().ControlDiagnostic('Dynamic plan payload file must not be a symlink; pass the real path')
+    # Non-blocking, because opening a pipe would wait for a writer before its type can be checked.
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise _fc().ControlDiagnostic('Dynamic plan payload file must be a regular file; use - for stdin')
+        if info.st_mode & stat.S_IWOTH:
+            raise _fc().ControlDiagnostic('Dynamic plan payload file is writable by every user; run chmod o-w on it')
+        return stream.read(limit + 1)
+
+
+def _plan_payload(kind, inline, path):
+    limit = runtime_limits.LIMITS['dynamicPlan']['maxPayloadBytes']
+    try:
+        if path is None:
+            raw = inline.encode()
+        elif path == '-':
+            raw = sys.stdin.buffer.read(limit + 1)
+        else:
+            raw = _read_payload_file(path, limit)
+    except OSError as error:
+        raise _fc().ControlDiagnostic(f'Dynamic plan payload file cannot be read: {error.strerror}') from None
+    if len(raw) > limit:
+        raise _fc().ControlDiagnostic(f'Dynamic plan payload exceeds {limit} bytes')
+    try:
+        payload = graph_document.decode_json(raw)
+    except (ValueError, RecursionError):
+        raise _fc().ControlDiagnostic('Dynamic plan payload is not valid JSON') from None
+    try:
+        _fc()._lazy_module('dynamic_plan').validate_kind_payload(kind, payload)
+    except ValueError as error:
+        raise _fc().ControlDiagnostic(str(error)) from None
+    return payload
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -387,7 +434,9 @@ def main(argv=None):
             command.add_argument('--kind', choices=_fc()._DYNAMIC_PLAN_KINDS, required=True)
             command.add_argument('--file-key', help='Exact Figma file key (auto-selected when one live session is open)')
             command.add_argument('--page-id', help='Exact Figma page ID (auto-selected when one live session is open)')
-            command.add_argument('--payload-json', default='{}')
+            source = command.add_mutually_exclusive_group()
+            source.add_argument('--payload-json', default='{}')
+            source.add_argument('--payload-file', metavar='PATH', help='Read the JSON payload from a file, or from stdin with -')
             command.add_argument('--timeout', type=float, default=None)
             command.add_argument('--persist', action='store_true')
         elif name == 'status':
@@ -452,9 +501,7 @@ def main(argv=None):
             _fc().serve(args.workspace)
             return 0
         elif args.command == 'plan-run':
-            plan_payload = json.loads(args.payload_json)
-            if not isinstance(plan_payload, dict):
-                raise ValueError('Dynamic plan payload JSON must decode to an object')
+            plan_payload = _plan_payload(args.kind, args.payload_json, args.payload_file)
             target_file = args.file_key
             target_page = args.page_id
             if not target_file or not target_page:
@@ -508,7 +555,10 @@ def main(argv=None):
                 'expected_generation': (_fc().workspace.current(args.workspace, repair=False).get('runtime') or {}).get('generation'),
             })
             print(json.dumps(value, ensure_ascii=True, allow_nan=False))
-            return 0 if value.get('state') == 'ok' else 2
+            # The transport is ok for every handled batch, also when the batch itself was rejected or rolled back.
+            batch_ok = args.kind != 'design-ops' or (
+                (value.get('result') or {}).get('status') in _fc()._lazy_module('dynamic_plan').DESIGN_OPS_SUCCESS)
+            return 0 if value.get('state') == 'ok' and batch_ok else 2
         elif args.command == 'status':
             value = _fc().status(args.workspace, args.id, file_key=args.file_key)
         elif args.command == 'sessions':

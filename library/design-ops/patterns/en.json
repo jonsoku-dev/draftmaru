@@ -1,0 +1,415 @@
+{
+ "brand": "Wheel & Kiln",
+ "user": {"name": "Mina Jeong", "initials": "MJ", "role": "Studio lead"},
+ "admin": [
+  ["Overview", "chart"],
+  ["Orders", "bag"],
+  ["Messages", "message"],
+  ["Firings", "flame"],
+  ["Classes", "calendar"],
+  ["Customers", "users"],
+  ["Settings", "settings"]
+ ],
+ "bar": ["Today", "Orders", "Inbox", "Classes", "More"],
+ "pages": ["Previous", "Next"],
+ "waiting": "11",
+ "clock": "9:41",
+ "nav": ["Shop", "Classes", "Journal", "Visit"],
+ "basket": ["bag", "Bag"],
+ "tabbar": ["Home", "Classes", "Orders", "Saved", "Profile"],
+ "full": "Full",
+ "images": {},
+ "art": {},
+ "sections": {},
+ "products": [
+  {"name": "Celadon tea bowl", "maker": "Haneul Seo", "price": "$128", "glaze": "celadon", "shape": "bowl", "note": "Stoneware, 12 cm"},
+  {"name": "Moon jar, small", "maker": "Dohyun Bae", "price": "$240", "glaze": "porcelain", "shape": "jar", "note": "Porcelain, 18 cm"},
+  {"name": "Iron-glaze bottle", "maker": "Mina Jeong", "price": "$165", "glaze": "tenmoku", "shape": "bottle", "note": "Stoneware, 24 cm"},
+  {"name": "Cobalt mug", "maker": "Yuri Tanabe", "price": "$48", "glaze": "cobalt", "shape": "cup", "note": "Porcelain, 320 ml"},
+  {"name": "Ash-glaze vase", "maker": "Haneul Seo", "price": "$190", "glaze": "ash", "shape": "vase", "note": "Wood-fired, 28 cm"},
+  {"name": "Oribe water pot", "maker": "Yuri Tanabe", "price": "$210", "glaze": "oribe", "shape": "pot", "note": "Stoneware, 1.2 l"},
+  {"name": "Slate rice bowl", "maker": "Dohyun Bae", "price": "$56", "glaze": "slate", "shape": "rice", "note": "Stoneware, 11 cm"},
+  {"name": "Persimmon cup", "maker": "Mina Jeong", "price": "$44", "glaze": "persimmon", "shape": "tumbler", "note": "Stoneware, 240 ml"}
+ ],
+ "status": {
+  "paid": ["Paid", "Neutral"],
+  "glazing": ["Glazing", "Neutral"],
+  "ready": ["Ready", "Success"],
+  "sent": ["Sent", "Neutral"],
+  "problem": ["Cracked", "Danger"]
+ },
+ "orders": [
+  ["WK-2048", "Celadon tea bowl", "Ellen Okafor", "14 Mar", "glazing", "$128.00"],
+  ["WK-2047", "Moon jar, small", "Tomás Rivera", "14 Mar", "paid", "$240.00"],
+  ["WK-2046", "Cobalt mug, set of 4", "Studio Aalto", "13 Mar", "ready", "$192.00"],
+  ["WK-2045", "Ash-glaze vase", "Priya Raman", "13 Mar", "problem", "$190.00"],
+  ["WK-2044", "Oribe water pot", "Jonas Weber", "12 Mar", "sent", "$210.00"],
+  ["WK-2043", "Slate rice bowl, set of 6", "Nook Restaurant", "12 Mar", "glazing", "$336.00"],
+  ["WK-2042", "Iron-glaze bottle", "Clara Nguyen", "11 Mar", "sent", "$165.00"],
+  ["WK-2041", "Persimmon cup, pair", "Amir Haddad", "11 Mar", "ready", "$88.00"],
+  ["WK-2040", "Celadon tea bowl", "Sofie Lund", "10 Mar", "sent", "$128.00"]
+ ],
+ "columns": ["Order", "Customer", "Date", "Status", "Total"],
+ "dashboard": {
+  "title": "Good morning, Mina",
+  "lead": "Kiln 2 opens at 16:30. Eleven orders wait for glaze.",
+  "action": "New order",
+  "ranges": ["6 weeks", "6 months", "Year"],
+  "kpis": [
+   ["Sales this month", "$18,420", "12% more than 1–14 February", "Up", "Good"],
+   ["Orders", "148", "9 more than February", "Up", "Good"],
+   ["Seats booked", "86%", "31 of 36 this week", "None", "Neutral"],
+   ["Lost in firing", "2.4%", "0.6 points better", "Down", "Good"]
+  ],
+  "chart": "Sales by week",
+  "chart.note": "Shop and classes, in thousands of dollars",
+  "chart.now": "9.8",
+  "weeks": ["2 Feb", "9 Feb", "16 Feb", "23 Feb", "2 Mar", "9 Mar"],
+  "values": [8.1, 8.3, 7.6, 8.9, 8.6, 9.8],
+  "side": "In the kilns",
+  "kilns": [
+   ["Kiln 1", "Bisque, 1,000 °C", 72, "Done at 18:40"],
+   ["Kiln 2", "Cooling, 340 °C", 91, "Opens at 16:30"],
+   ["Kiln 3", "Free", 0, "Next load on Monday"]
+  ],
+  "table": "Latest orders",
+  "all": "All orders",
+  "plan": "Firing plan",
+  "plan.action": "Plan a firing",
+  "plan.lead": "Three kilns, 9 to 14 March. Kiln 3 is free from Friday.",
+  "days": ["Mon 9", "Tue 10", "Wed 11", "Thu 12", "Fri 13", "Sat 14"],
+  "loads": [
+   [0, 0, 2, "Celadon, 42 pieces"],
+   [0, 4, 2, "Bisque, 64 pieces"],
+   [1, 1, 3, "Ash and tenmoku, 38 pieces"],
+   [1, 4, 2, "Class pieces, 56"],
+   [2, 0, 1, "Test tiles"],
+   [2, 2, 2, "Slate, 30 pieces"]
+  ],
+  "tasks": "Before you leave",
+  "todo": [
+   ["Check the cones in kiln 2", true],
+   ["Mix 5 kg of winter celadon", true],
+   ["Write to Priya about the crack", false],
+   ["Label the class pieces", false]
+  ],
+  "today": 5
+ },
+ "table": {
+  "title": "Orders",
+  "search": "Order, piece or customer",
+  "filters": ["All", "Glazing", "Ready", "Sent"],
+  "action": "New order",
+  "export": "Export",
+  "selected": "2 selected",
+  "bulk": ["Mark as ready", "Print labels"],
+  "detail": "Order WK-2045",
+  "customer": "Customer",
+  "address": "31 Quince Street, Portland, OR 97212",
+  "history": "History",
+  "events": [["Crack found at the foot", "13 Mar, 09:12"], ["Glaze firing, kiln 2", "12 Mar, 21:40"], ["Paid by card", "10 Mar, 17:03"]],
+  "alert": ["This one needs a new vase", "Haneul can throw it by 28 March."],
+  "primary": "Offer a new piece",
+  "secondary": "Refund",
+  "range": "{0}–{1} of {2}",
+  "more": "Show more",
+  "count": 248
+ },
+ "settings": {
+  "title": "Settings",
+  "tabs": ["Studio", "Shop", "Team", "Payments", "Notifications"],
+  "save": "Save changes",
+  "discard": "Discard",
+  "sections": [
+   ["Studio", "What customers see on the shop, on receipts and on class tickets."],
+   ["Opening hours", "Classes can only be booked in these hours. Changes apply at once."],
+   ["Messages", "Sent to you, not to customers. Changes apply at once."]
+  ],
+  "fields": [
+   ["Studio name", "Wheel & Kiln"],
+   ["Email for customers", "hello@wheelandkiln.example"],
+   ["About the studio", "Four potters and three kilns in a former print shop. We throw, glaze and fire everything here."]
+  ],
+  "place": ["City", "Portland"],
+  "hours": [["Tuesday to Friday", "10:00 – 20:00"], ["Saturday", "09:00 – 17:00"], ["Sunday and Monday", "Closed"]],
+  "toggles": [
+   ["New order", "Each time a customer pays", true],
+   ["Kiln finished", "When a kiln falls below 200 °C", true],
+   ["Weekly numbers", "Mondays at 09:00", false]
+  ]
+ },
+ "detail": {
+  "crumbs": ["Shop", "Tableware"],
+  "lead": "Thrown on a slow wheel and dipped once in winter celadon. The glaze pools at the foot, where it turns the colour of sea ice.",
+  "buy": "Add to bag",
+  "save": "Save",
+  "size": "Size",
+  "sizes": ["10 cm", "12 cm", "14 cm"],
+  "facts": [["Clay", "Stoneware from Icheon"], ["Glaze", "Winter celadon, food-safe"], ["Fired", "1,280 °C, reduction"], ["Care", "Dishwasher, top rack"]],
+  "delivery": "Leaves the studio in 2 days. Free returns for 30 days.",
+  "maker": "Made by Haneul Seo",
+  "maker.text": "Haneul has thrown bowls since 2009 and mixes her own glazes from ash and local feldspar.",
+  "more": "From the same firing",
+  "rating": "4.9 from 86 owners",
+  "count": "Quantity",
+  "stock": "3 left, thrown this month",
+  "icon": "bag"
+ },
+ "checkout": {
+  "title": "Checkout",
+  "steps": ["Delivery", "Payment", "Review"],
+  "contact": "Where should it go?",
+  "fields": [
+   ["Full name", "Ellen Okafor"],
+   ["Email", "ellen@okafor.example"],
+   ["Phone", "503 555 0142"],
+   ["Postcode", "97214"],
+   ["Street and number", "220 Maple Street, Apt 4"],
+   ["City", "Portland"]
+  ],
+  "ship": "Delivery",
+  "options": [["Standard", "3 to 5 days", "$8"], ["Pick up at the studio", "Ready on 18 March", "Free"]],
+  "summary": "Your order",
+  "lines": [["Subtotal", "$176"], ["Delivery", "$8"]],
+  "total": ["Total", "$184"],
+  "pay": "Continue to payment",
+  "safe": "You can check everything before you pay.",
+  "error": "This postcode has 4 digits. It needs 5.",
+  "find": "Find address",
+  "back": "Back to bag",
+  "quantity": "1 piece"
+ },
+ "signin": {
+  "title": "Welcome back to the studio",
+  "lead": "Sign in to see your orders and classes.",
+  "email": ["Email", "mina@wheelandkiln.example"],
+  "password": ["Password", "••••••••••••"],
+  "keep": "Stay signed in on this device",
+  "forgot": "Forgot your password?",
+  "go": "Sign in",
+  "other": "Send me a sign-in link",
+  "new": "New here? Create an account",
+  "quote": "The kiln decides last.",
+  "by": "Haneul Seo, potter"
+ },
+ "onboarding": {
+  "step": "Step 2 of 4",
+  "title": "What do you want to make first?",
+  "lead": "Choose up to three. We suggest classes that fit.",
+  "choices": [
+   ["Bowls and plates", "The best place to start", 0],
+   ["Mugs", "Handles take practice", 3],
+   ["Vases", "For your second month", 4],
+   ["Sculpture", "Built by hand, no wheel", 1],
+   ["Glazes", "Mix, dip and test", 2],
+   ["Not sure yet", "We show you around", 6]
+  ],
+  "next": "Continue",
+  "back": "Back",
+  "skip": "Skip",
+  "welcome": "Three things before your first class",
+  "welcome.lead": "It takes about five minutes.",
+  "tasks": [
+   ["Tell us your apron size", "So it hangs ready when you arrive.", true],
+   ["Choose your first class", "Beginner classes run on Tuesday and Saturday.", false],
+   ["Read the kiln rules", "Two pages. They keep everyone’s work whole.", false]
+  ],
+  "start": "Choose a class",
+  "progress": "1 of 3 done",
+  "chosen": "2 of 3 chosen"
+ },
+ "search": {
+  "query": "gift",
+  "title": "24 pieces for “gift”",
+  "sort": "Newest first",
+  "filters": "Filters",
+  "groups": [
+   ["Availability", [["In stock", "24", true], ["Made to order", "6", false]]],
+   ["Price", [["Under $250", "24", true], ["$250 and more", "3", false]]],
+   ["Shape", [["Bowls", "9", false], ["Bottles", "4", false], ["Vases", "6", false], ["Cups", "5", false]]],
+   ["Maker", [["Haneul Seo", "11", false], ["Yuri Tanabe", "8", false], ["Dohyun Bae", "5", false]]]
+  ],
+  "chips": ["In stock", "Under $250"],
+  "clear": "Clear all",
+  "found": "Often bought as a gift",
+  "more": "Show more",
+  "shown": "{} of 24 shown"
+ },
+ "states": {
+  "title": "Orders",
+  "empty": ["Your first order will show up here", "Share the shop link or add an order you took at the counter.", "Add an order"],
+  "error": [
+   "Orders did not load",
+   "The connection dropped at 09:38. Nothing was lost: three changes are saved on this device and are sent as soon as you are back.",
+   "Try again",
+   "Work offline"
+  ],
+  "loading": "Loading 248 orders"
+ },
+ "landing": {
+  "nav": ["Classes", "Shop", "Firing", "Visit"],
+  "title": "Learn to throw a bowl you will use every day",
+  "lead": "Small classes at the wheel in Portland. Six people, one teacher, and everything you make goes through our kilns.",
+  "go": "Find a class",
+  "second": "See the studio",
+  "facts": [["6", "people in a class"], ["3", "kilns, fired every week"], ["1,280 °C", "for every piece"]],
+  "class.title": "Next at the wheel",
+  "class.lead": "Clay, tools, glaze and two firings are in the price.",
+  "how.title": "From a lump of clay to your kitchen",
+  "how": [
+   ["Centre", "The first evening is about your hands. You learn to hold the clay still while it turns."],
+   ["Throw", "By the third week you pull walls and make a set of bowls that match, more or less."],
+   ["Glaze and fire", "You dip, we fire at 1,280 °C. Three weeks later you take them home."]
+  ],
+  "quote": "I came for one evening. Two years later I eat breakfast from my own bowls.",
+  "by": "Tomás Rivera, member since 2024",
+  "end": "The wheel is free on Tuesday",
+  "end.lead": "One evening, no experience needed. $64 with clay and firing.",
+  "foot": ["14 Alder Lane, Portland", "Tuesday to Saturday", "hello@wheelandkiln.example"],
+  "how.picture": 4,
+  "quote.picture": 6
+ },
+ "classes": [
+  ["First bowl", "Haneul Seo", "Tue 17 Mar", "18:30", "3 seats left", "$64"],
+  ["Handles and spouts", "Yuri Tanabe", "Thu 19 Mar", "18:30", "1 seat left", "$72"],
+  ["Glaze lab", "Mina Jeong", "Sat 21 Mar", "10:00", "5 seats left", "$58"],
+  ["Open wheel", "Dohyun Bae", "Sat 21 Mar", "14:00", "Full", "$28"]
+ ],
+ "article": {
+  "title": "What the kiln keeps",
+  "lead": "One piece in forty does not survive the fire. We asked four potters what they do with the ones that crack.",
+  "by": "Words by Clara Nguyen",
+  "date": "8 March 2026",
+  "body": [
+   [
+    "",
+    "At six in the morning kiln 2 is still too hot to touch. Haneul Seo puts her palm a hand’s width from the door and waits. She can tell the temperature to within twenty degrees, she says, and nobody in the studio has bet against her twice."
+   ],
+   ["", "Inside are forty-two bowls. By her own count one of them has cracked. She heard it on Tuesday night: a sound like a glass set down too hard."],
+   [
+    "A crack is a letter",
+    "Clay remembers how it was handled. A crack at the rim means the wall dried too fast. A crack at the foot means the potter hurried. Haneul keeps the broken ones on a shelf by the window and reads them before she throws the next batch."
+   ],
+   [
+    "",
+    "The shelf has rules. A piece stays for one season. Then it is ground up and goes back into the clay, and a little of every failure ends up in the next bowl."
+   ]
+  ],
+  "pull": "The ones that break teach me more than the ones we sell.",
+  "caption": "Winter celadon, second firing. The glaze pools where the wall turns.",
+  "next": "Read next",
+  "others": [["Mixing ash glaze in a kitchen", "6 min"], ["Why our mugs weigh 340 grams", "4 min"], ["A week with three kilns", "9 min"]],
+  "data": [["Fired", "42 bowls"], ["Lost", "1"], ["Peak", "1,280 °C"], ["Cooling", "19 hours"]],
+  "pull.by": "Haneul Seo"
+ },
+ "pricing": {
+  "title": "Pay for the hours you spend at the wheel",
+  "lead": "Every plan includes clay for your first month and a shelf with your name on it.",
+  "period": ["Monthly", "Yearly, two months free"],
+  "plans": [
+   ["Evening", "$64", "per class", "Try the wheel once, or drop in now and then.", "Book an evening"],
+   ["Member", "$180", "a month", "For people who come every week and want to get better.", "Become a member"],
+   ["Studio", "$420", "a month", "Your own wheel, day and night, and a share in the kiln plan.", "Ask for a place"]
+  ],
+  "rows": [
+   ["Time at the wheel", "2.5 hours", "16 hours", "No limit"],
+   ["Clay", "2 kg", "10 kg", "25 kg"],
+   ["Firings", "2 pieces", "20 pieces", "One shelf a week"],
+   ["Glaze lab", "—", "Included", "Included"],
+   ["Sell in our shop", "—", "—", "Included"]
+  ],
+  "faq": "Before you decide",
+  "questions": [
+   ["Can I pause?", "Yes, for up to two months a year. Your shelf stays yours."],
+   ["What if my piece cracks?", "We show you why, and you throw it again. The clay is on us."],
+   ["Can I bring a friend?", "Members bring one guest a month to the open wheel on Saturday."]
+  ],
+  "best": "Most people choose this"
+ },
+ "feed": {
+  "title": "Studio",
+  "tabs": ["Following", "Nearby", "Classes"],
+  "posts": [
+   ["Haneul Seo", "HS", "2 h", "Opened kiln 2 this morning. The celadon went colder than I hoped, and I like it more.", 42, 8, 0],
+   ["Yuri Tanabe", "YT", "5 h", "Forty handles pulled, four good ones. That is a normal Tuesday.", 118, 23, 3]
+  ],
+  "title2": "Fresh from the kiln",
+  "lead2": "Opened this week"
+ },
+ "profile": {
+  "name": "Haneul Seo",
+  "initials": "HS",
+  "bio": "Throws bowls, mixes ash glazes, wakes up for the kiln. Teaching on Tuesday evenings.",
+  "stats": [["86", "pieces"], ["1,240", "followers"], ["12", "classes"]],
+  "follow": "Follow",
+  "message": "Message",
+  "tabs": ["Pieces", "Classes", "Notes"],
+  "user": "Tomás Rivera",
+  "member": "Member since 2024",
+  "next": "Your next class",
+  "shelf": "On your shelf",
+  "pieces": [
+   ["Tea bowl, first try", "Winter celadon", "glazing"],
+   ["Mug with a crooked handle", "On the shelf by the door", "ready"],
+   ["Small jar", "White porcelain", "glazing"]
+  ],
+  "links": [["Orders and receipts", "bag"], ["Membership", "card"], ["Notifications", "bell"], ["Help", "help"]]
+ },
+ "inbox": {
+  "title": "Messages",
+  "search": "Search messages",
+  "threads": [
+   ["Priya Raman", "PR", "The vase that cracked", "Oh no. Could Haneul make another one before the 28th?", "09:41", true],
+   ["Nook Restaurant", "NR", "Six more rice bowls", "We open on 2 April. Would the slate glaze be ready by then?", "09:02", true],
+   ["Jonas Weber", "JW", "Water pot arrived", "It pours without a drop. Thank you!", "Tue", false],
+   ["Ellen Okafor", "EO", "Changing my address", "Please send it to my office instead.", "Mon", false],
+   ["Sofie Lund", "SL", "Class on Saturday", "Is there a seat for my sister as well?", "Mon", false]
+  ],
+  "talk": [
+   ["in", "Hi Mina, my order says the vase cracked in the kiln?", "09:12"],
+   ["out", "Hi Priya, yes, at the foot, on Thursday night. I am sorry. Haneul can throw a new one this week, or I can refund you today.", "09:30"],
+   ["in", "Oh no. Could Haneul make another one before the 28th? It is for my mother.", "09:41"]
+  ],
+  "draft": "Yes. She throws it tomorrow, and it can leave us on the 26th.",
+  "write": "Write a reply",
+  "send": "Send",
+  "about": "Order WK-2045",
+  "today": "Today"
+ },
+ "booking": {
+  "title": "Book a class",
+  "month": "March 2026",
+  "week": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  "start": 6,
+  "days": 31,
+  "today": 14,
+  "chosen": 17,
+  "open": [17, 19, 21, 24, 26, 28, 31],
+  "times": "Tuesday, 17 March",
+  "slots": [
+   ["10:00", "Open wheel", "5 seats left", "Dohyun Bae, $28"],
+   ["14:00", "Handles and spouts", "Full", "Yuri Tanabe, $72"],
+   ["18:30", "First bowl", "3 seats left", "Haneul Seo, $64"]
+  ],
+  "sum": "First bowl with Haneul",
+  "sum.lead": "2.5 hours, all levels. Clay and two firings are in the price.",
+  "price": "$64",
+  "go": "Book this seat",
+  "calendar": "Class calendar",
+  "add": "Add a class",
+  "blocks": [
+   [1, 18.5, 2.5, "First bowl", "Full"],
+   [2, 14, 2, "Private lesson", "Full"],
+   [3, 18.5, 2.5, "Handles and spouts", "5 of 6"],
+   [4, 10, 2, "Open wheel", "4 of 6"],
+   [5, 10, 3, "Glaze lab", "5 of 6"],
+   [5, 14, 3, "Open wheel", "Full"]
+  ],
+  "days.short": ["Mon 9", "Tue 10", "Wed 11", "Thu 12", "Fri 13", "Sat 14", "Sun 15"],
+  "free": "Free seats only",
+  "week.title": "9 to 15 March 2026",
+  "closed": "Closed",
+  "now": 9.7,
+  "rest": "Also this week"
+ }
+}

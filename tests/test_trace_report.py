@@ -404,6 +404,10 @@ assert.ok(accBadges[0] === '미검증 · unverified', JSON.stringify(accBadges))
                 urllib.request.urlopen(info['url'].rstrip('/') + '/other', timeout=5)
             self.assertEqual(err.exception.code, 404)
             err.exception.close()
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                urllib.request.urlopen(urllib.request.Request(info['url'], headers={'Host': 'attacker.example'}), timeout=5)
+            self.assertEqual(err.exception.code, 403)
+            err.exception.close()
         finally:
             proc.terminate()
             proc.wait(timeout=5)

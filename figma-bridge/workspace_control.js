@@ -318,6 +318,28 @@ function workspaceControlWake() {
   return true;
 }
 
+// Mirrors KIND_ACCESS and OVERLAY_READ_ACTIONS in tools/dynamic_plan.py; tests/test_design_ops_control.py pins them together.
+const CONTROL_PLAN_ACCESS = {
+  'fast-read':'read', 'delta-read':'read', 'selection-inspect':'read', 'device-overlay':'mutating',
+  'token-preview':'read', 'design-ops':'mutating', 'design-look':'read',
+};
+const CONTROL_OVERLAY_READ_ACTIONS = ['jump', 'selection-inspect', 'read-modes'];
+
+// Anything not listed as a read needs edit rights.
+function controlPlanMutates(plan) {
+  if (plan.kind === 'device-overlay') return !CONTROL_OVERLAY_READ_ACTIONS.includes(plan.payload?.action);
+  if (plan.kind === 'design-ops' && plan.payload?.dryRun === true) return false;
+  return CONTROL_PLAN_ACCESS[plan.kind] !== 'read';
+}
+
+// The transport receipt is ok for every handled batch, so the batch outcome decides what the viewer reports.
+function controlPlanFailure(plan, receipt, data) {
+  if (receipt.status !== 'ok') return receipt.error || 'Dynamic plan failed';
+  if (plan.kind !== 'design-ops' || ['applied', 'checked'].includes(data?.status)) return null;
+  const failed = data?.failed;
+  return ('Design batch ' + (data?.status || 'failed') + (failed ? ': ' + failed.code + ' ' + failed.message : '')).slice(0, 1900);
+}
+
 async function workspaceControlTick() {
   // Stay silent while a poll or native run is unanswered so the viewer marks its last snapshot stale.
   if (controlPolling || workspaceActive) return;
@@ -457,12 +479,12 @@ async function workspaceControlTick() {
       const dplan = reply && typeof reply === 'object' ? reply.dynamic_plan : null;
       if (!dplan || typeof dplan !== 'object') return;
       const dplanAction = String((dplan.payload && dplan.payload.action) || 'place');
-      const mutatingOverlay = dplan.kind === 'device-overlay' && ['place', 'toggle', 'clear'].includes(dplanAction);
-      const policyOp = mutatingOverlay ? 'apply' : 'read';
+      const dplanMutates = controlPlanMutates(dplan);
+      const policyOp = dplanMutates ? 'apply' : 'read';
       const allowLargeRead = dplan.kind === 'fast-read' || dplan.kind === 'delta-read';
       const dplanCategory = dplan.kind === 'device-overlay'
-        ? (mutatingOverlay ? 'overlay' : dplanAction === 'jump' ? 'navigate' : 'inspect')
-        : allowLargeRead ? 'fast-read' : 'inspect';
+        ? (dplanMutates ? 'overlay' : dplanAction === 'jump' ? 'navigate' : 'inspect')
+        : allowLargeRead ? 'fast-read' : dplanMutates ? 'edit' : 'inspect';
       const dplanTarget = controlPrimaryTarget();
       const dplanSelectionCount = typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0;
       const planReceipt = {
@@ -507,28 +529,31 @@ async function workspaceControlTick() {
         planReceipt.status = 'error';
         planReceipt.error = String(error.message || error).slice(0, 1900);
       } finally {
-        if ((mutatingOverlay || (dplan.kind === 'device-overlay' && dplanAction === 'jump')) &&
+        if ((dplanMutates || (dplan.kind === 'device-overlay' && dplanAction === 'jump')) &&
             typeof workspaceSampleSelectionChanges === 'function') {
           workspaceSampleSelectionChanges(true);
         }
       }
       cmd = planReceipt;
       await controlRequest('result', planReceipt, allowLargeRead);
+      const dplanFailure = controlPlanFailure(dplan, planReceipt, dplanData);
       if (relayMode) {
-        const dplanCount = Array.isArray(dplanData?.nodes) ? dplanData.nodes.length
+        const dplanCount = Array.isArray(dplanData?.touched) ? dplanData.touched.length
+          : Array.isArray(dplanData?.inspect?.nodes) ? dplanData.inspect.nodes.length
+          : Array.isArray(dplanData?.nodes) ? dplanData.nodes.length
           : Number.isInteger(dplanData?.node_count) ? dplanData.node_count
           : Array.isArray(dplanData?.overlays) ? dplanData.overlays.length : dplanSelectionCount;
         workspaceRelayStatus = 'live';
-        workspaceRelayLastResult = planReceipt.status === 'ok' ? 'ok' : 'error';
-        workspaceRelayResultDetail = planReceipt.status === 'ok' ? null : {code: 'native-task-failed', message: planReceipt.error};
-        workspaceRelayError = planReceipt.status === 'ok' ? null : (planReceipt.error || 'Dynamic plan failed');
-        if (planReceipt.status === 'ok') workspaceRelayLastOkAt = new Date().toISOString();
-        controlRelayLog({phase:planReceipt.status === 'ok' ? 'done' : 'error', category:dplanCategory,
+        workspaceRelayLastResult = dplanFailure ? 'error' : 'ok';
+        workspaceRelayResultDetail = dplanFailure ? {code: 'native-task-failed', message: dplanFailure} : null;
+        workspaceRelayError = dplanFailure;
+        if (!dplanFailure) workspaceRelayLastOkAt = new Date().toISOString();
+        controlRelayLog({phase:dplanFailure ? 'error' : 'done', category:dplanCategory,
           operation:String(dplan.kind || 'plan'), target:controlPrimaryTarget() || dplanTarget, count:dplanCount});
         workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
       }
       if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
-      if (!relayMode && home === workspaceHomeSession) controlState(planReceipt.status === 'ok' ? 'finished' : 'failed', false);
+      if (!relayMode && home === workspaceHomeSession) controlState(dplanFailure ? 'failed' : 'finished', false);
       return;
     }
     const receipt = Object.fromEntries(['id','claim_id','session_id','revision','file_key','page_id'].map(k=>[k,cmd[k]]));

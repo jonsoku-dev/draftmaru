@@ -69,8 +69,33 @@ DESIGN_REVIEW = feature('design-review',
     ], ['Follow the resolved scope and draft protocol. Use an authorized Design file and the current review manifest.',
         'Check actual native values and prototype playback. A Smart Animate example cannot verify this flow.'])
 
+OPS_MEMO = 'skills/draftmaru/references/design-ops.md'
+OPS_RUN = ['python3 -B tools/design_ops.py check DOCUMENT_JSON',
+           'python3 -B tools/design_ops.py run DOCUMENT_JSON --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID --out-dir OUT_DIR']
+
+
+def ops_steps(group):
+    """The canvas path for one kind of layer work: read the operations, then check and run a document."""
+    return [f'python3 -B tools/design_ops.py catalog --group {group}', *OPS_RUN]
+
+
 ROUTES = [
     DESIGN_REVIEW,
+    feature('design-ops', 'design ops|design-ops|canvas|canvas edit|canvas editing|draw|edit layers|create screen|create a screen|캔버스|그려|그리기|화면 만들|화면 수정|화면 추가|레이어 수정|레이어 편집|화면 작성|キャンバス', 'flow',
+            ['python3 -B tools/design_ops.py look --outline --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID',
+             'python3 -B tools/design_patterns.py list',
+             *OPS_RUN],
+            ['Read ' + OPS_MEMO + ' first: look, decide, theme/kit/pattern, check, run, look at the PNG, revise.',
+             'The registered plugin is open on the target page and the control service runs. The plugin does not reopen between documents.',
+             'Open each PNG that the run saved. A status of applied proves the values, not the design.']),
+    feature('design-system', 'design system|design systems|ui kit|component kit|디자인 시스템|디자인시스템|ui 키트|デザインシステム', 'flow',
+            ['python3 -B tools/design_ops.py look --list styles,variables,components --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID',
+             'python3 -B tools/design_kit.py list',
+             'python3 -B tools/design_kit.py build FAMILY --brand HEX > DOCUMENT_JSON',
+             *OPS_RUN],
+            ['Reuse the variables, styles and components that the file already has. Build only the families that the product needs.',
+             'Colors, type and spacing without components come from design_craft.py theme and ops. See ' + OPS_MEMO + '.',
+             'Publishing the library stays in the Figma editor.']),
     *(sdk(row['id'], '|'.join(a for a in row['aliases'] if a not in DESIGN_REVIEW['aliases']), row['editorType'], row['description'], row.get('reviewGraph', False),
           row.get('workspaceMenu'), row.get('requiresFileKey', False))
       for row in design_recipes()),
@@ -141,26 +166,29 @@ ROUTES = [
             ['python3 tools/native_edit.py graph-review --graph GRAPH_JSON --node NODE_ID --file-key FILE_KEY --page-id PAGE_ID --out NEW_PLAN_JSON',
              'Prepare the reviewed plan as a native-edit task in the registered workspace and inspect a fresh native read.'],
             ['Select authorized graph records and an existing Design page.']),
-    feature('motion-timeline', 'motion|timeline|keyframe|모션|타임라인|키프레임', 'official-api',
-            ['python3 tools/figma_api_inventory.py search figma.motion',
-             'python3 tools/figma_sdk_project.py init NEW_SDK_DIR --editor figma'],
-            ['Scaffold is read-only; author and review timeline code before execution or use the native Motion UI.',
+    feature('motion-timeline', 'motion|timeline|keyframe|모션|타임라인|키프레임', 'flow',
+            [*ops_steps('motion'),
+             'python3 tools/figma_api_inventory.py search figma.motion'],
+            ['Use the native Motion UI for playback and for what the catalog lists as editor-only.',
              'Motion is beta; verify editor/node support and actual playback/export.']),
     feature('variables', 'variables|variable|tokens|변수|토큰|dtcg|변수 바인딩', 'flow',
             ['Read local main and instance IDs in the registered workspace and preview a scoped adoption plan.',
              'python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --kind native-edit --key TOKENS --title Tokens -- --plan PLAN_JSON',
              'Review the pinned plan in Codex. Apply, read and compare effective values at the exact revision.'],
-            ['Use adoption for first binding, theme for one frame and variableedit for an existing value.',
+            ['To create or edit collections, modes, variables and bindings on the canvas, use design_ops.py catalog --group variables and the design-ops route. The steps here are for a plan pinned to a revision.',
+             'Use adoption for first binding, theme for one frame and variableedit for an existing value.',
              'Stop on an unsupported field or scope. Never create a new plugin for this operation.']),
-    feature('layout', 'auto layout|layout guides|layout guide grid|오토 레이아웃|레이아웃 가이드', 'official-api',
-            ['python3 tools/figma_api_inventory.py search layoutMode',
+    feature('layout', 'auto layout|layout guides|layout guide grid|오토 레이아웃|레이아웃 가이드', 'flow',
+            [*ops_steps('layout'),
+             'python3 tools/figma_api_inventory.py search layoutMode',
              'python3 tools/figma_api_inventory.py search layoutGrids'],
             ['Auto layout GRID and layout guide grids differ; inspect existing node geometry and constraints before editing.']),
     feature('media', 'image|svg|video|export|이미지|비디오|내보내기', 'flow',
             ['python3 tools/figma_workspace.py prepare --workspace WORKSPACE --kind native-edit --key ASSETS --title Assets -- --plan PLAN_JSON',
              'python3 tools/figma_control.py run --workspace WORKSPACE --operation read --key ASSETS --file-key FILE --page-id PAGE --expected-revision REVISION',
              'python3 tools/asset_exchange.py save --workspace WORKSPACE --operation-id RECEIPT --task ASSETS --file-key FILE --page-id PAGE --expected-revision REVISION --out OUTPUT_DIR'],
-            ['Pin exact nodes and filenames. SVG, PNG, JPG and PDF export use the running plugin; GIF/video export is unavailable in this route.',
+            ['To place an image, SVG or video while drawing, use the design-ops route (image, svg and video operations). The steps here are for file exchange with a receipt.',
+             'Pin exact nodes and filenames. SVG, PNG, JPG and PDF export use the running plugin; GIF/video export is unavailable in this route.',
              'For a local SVG, PNG or JPEG, prepare a scoped place read before insertion or replacement. See docs/asset-exchange.md.']),
     feature('discover', 'discover|discovery|readback|inspect document|문서 읽기|전체 읽기|디스커버리', 'flow',
             ['python3 tools/graph_sync.py discover --file-key FILE_KEY --page-id PAGE_ID --out NEW_TASK_DIR',
@@ -174,7 +202,8 @@ ROUTES = [
     feature('components', 'component properties|component|components|variant|variants|컴포넌트|배리언트|컴포넌트 소스|컴포넌트 속성 만들기', 'flow',
             ['python3 tools/design_system.py --input SOURCE_JSON --out NEW_PREVIEW_DIR',
              'python3 tools/figma_bridge.py --input SOURCE_JSON --reviewed-sha256 REVIEWED_SHA256 --out NEW_PLUGIN_DIR'],
-            ['Source authoring: use your own declared component/property payload under docs/component-property-authoring.md; the design-component-properties route is a bundled demonstration.',
+            ['To create or edit components on the canvas, use design_kit.py or design_ops.py catalog --group components and the design-ops route. The steps here are for a graph-owned component source.',
+             'Source authoring: use your own declared component/property payload under docs/component-property-authoring.md; the design-component-properties route is a bundled demonstration.',
              'Review the source and preview, provide its real SHA-256, then run the plugin in authorized Design context.',
              'Compilation does not prove native property values; read definitions/references and instance values afterward.']),
     feature('design-context', 'design context|design to code|디자인 문맥|디자인 투 코드|구현 문맥', 'flow',
@@ -257,6 +286,38 @@ ROUTES = [
 ]
 
 
+# A request in plain words names a thing on the canvas and an action, not a feature.
+CANVAS_THING = re.compile(
+    r'\b(?:screens?|pages?|frames?|layers?|buttons?|cards?|icons?|texts?|titles?|headings?|headlines?|labels?|copy|fonts?|colou?rs?|spacing|padding|gaps?|'
+    r'margins?|corners?|radius|shadows?|backgrounds?|modals?|dialogs?|menus?|navs?|navigation|navbar|tab ?bars?|tabs?|headers?|footers?|sidebars?|sections?|'
+    r'heroe?s?|banners?|forms?|inputs?|fields?|lists?|tables?|images?|pictures?|photos?|illustrations?|logos?|components?|variants?|variables?|styles?|'
+    r'dashboards?|landing|posters?|charts?|dark mode|themes?|wireframes?|mockups?|layouts?|grids?)\b|'
+    r'화면|페이지|프레임|레이어|버튼|카드|아이콘|텍스트|문구|글자|글씨|글꼴|폰트|제목|라벨|색|간격|여백|모서리|그림자|배경|모달|팝업|다이얼로그|메뉴|내비|네비|탭|'
+    r'헤더|푸터|사이드바|섹션|히어로|배너|폼|입력|목록|리스트|표|이미지|사진|그림|일러스트|로고|컴포넌트|배리언트|베리언트|변수|스타일|대시보드|랜딩|'
+    r'포스터|차트|그래프|다크 ?모드|테마|시안|목업|와이어프레임|레이아웃|그리드|'
+    r'画面|ページ|フレーム|レイヤー|ボタン|カード|アイコン|テキスト|文言|文字|フォント|タイトル|見出し|色|余白|間隔|角丸|影|背景|モーダル|ダイアログ|メニュー|'
+    r'タブ|ヘッダー|フッター|セクション|バナー|フォーム|リスト|一覧|表|画像|写真|イラスト|ロゴ|コンポーネント|バリアント|変数|スタイル|ダッシュボード|'
+    r'ポスター|グラフ|ダークモード|テーマ|レイアウト')
+CANVAS_ACTION = re.compile(
+    r'\b(?:create|make|build|draw|design|redesign|add|insert|put|place|change|edit|update|modify|move|resize|rename|recolou?r|replace|swap|fix|improve|align|'
+    r'tidy|clean up|remove|delete|duplicate|copy|connect|link)\b|'
+    r'만들|만드|그려|그리|디자인|추가|넣어|넣고|바꿔|바꾸|변경|수정|고쳐|고치|개선|교체|옮겨|옮기|이동|맞춰|맞추|정렬|정리|키워|키우|줄여|줄이|크게|작게|굵게|배치|'
+    r'지워|지우|삭제|없애|빼 ?줘|복제|복사|연결|적용|꾸며|'
+    r'作|描|デザイン|追加|入れて|変え|変更|直して|直す|修正|編集|改善|入れ替え|置き換え|移動|揃え|整え|大きく|小さく|太く|配置|消して|削除|複製|つなげ|適用')
+# Features that such a request can mention in passing; the canvas operations cover all of them.
+CANVAS_PARTS = {'design-ops', 'design-system', 'components', 'design-component-properties', 'variables', 'layout', 'design-grid', 'design-shapes',
+                'media', 'motion-timeline', 'design-motion'}
+
+
+def canvas_request(query, found):
+    """The route of a plain create or edit request, or None when the query names a feature of its own."""
+    if not found <= CANVAS_PARTS:
+        return None
+    if 'design-system' in found:
+        return 'design-system'
+    return 'design-ops' if CANVAS_THING.search(query) and CANVAS_ACTION.search(query) else None
+
+
 def matches(query, alias):
     if re.search(r'[가-힣]', alias):
         return alias in query
@@ -283,6 +344,8 @@ def route(query, catalog=None):
                                    'Review the local verification request and current build.')}
     exact = [DESIGN_REVIEW] if requires_figma_first(query) else [row for row in ROUTES if query == row['id'] or query in row['aliases']]
     candidates = exact or [row for row in ROUTES if any(matches(query, alias) for alias in row['aliases'])]
+    if not exact and (plain := canvas_request(query, {row['id'] for row in candidates})):
+        candidates = [row for row in ROUTES if row['id'] == plain]
     if candidates:
         return {**base, 'status': 'routed' if len(candidates) == 1 else 'ambiguous',
                 'routes': candidates, 'next_action': 'Review prerequisites and substitute real values in next_steps.' if len(candidates) == 1

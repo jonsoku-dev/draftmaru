@@ -40,7 +40,7 @@ class CliDocsAndSchemaParityTests(unittest.TestCase):
     def test_documented_flags_exist_in_real_parsers(self):
         checks = {
             ('tools/figma_control.py', 'setup-status'): ('--workspace',),
-            ('tools/figma_control.py', 'plan-run'): ('--workspace', '--kind', '--file-key', '--page-id', '--payload-json', '--persist'),
+            ('tools/figma_control.py', 'plan-run'): ('--workspace', '--kind', '--file-key', '--page-id', '--payload-json', '--payload-file', '--timeout', '--persist'),
             ('tools/figma_workspace.py', 'init'): ('--workspace', '--id-from', '--alias'),
             ('tools/figma_workspace.py', 'refresh'): ('--workspace', '--alias'),
             ('tools/figma_workspace.py', 'prepare'): ('--preview', '--replace-expected', '--input-record'),
@@ -52,6 +52,18 @@ class CliDocsAndSchemaParityTests(unittest.TestCase):
             ('tools/figma_live_accept.py', 'verify-evidence'): ('--report', '--require-all'),
             ('tools/figma_live_accept.py', 'seal-round'): (),
             ('tools/figma_live_accept.py', 'summarize'): (),
+            ('tools/design_ops.py', 'check'): ('FILE',),
+            ('tools/design_ops.py', 'compile'): ('FILE', '--out'),
+            ('tools/design_ops.py', 'run'): ('--workspace', '--file-key', '--page-id', '--out-dir', '--timeout', '--profile', '--dry-run'),
+            ('tools/design_ops.py', 'look'): ('--node', '--outline', '--render', '--list', '--reconcile'),
+            ('tools/design_ops.py', 'catalog'): ('--group',),
+            ('tools/design_craft.py', 'theme'): ('--brand', '--script'),
+            ('tools/design_craft.py', 'ops'): ('--brand', '--script', '--prefix'),
+            ('tools/design_craft.py', 'check-contrast'): (),
+            ('tools/design_kit.py', 'build'): ('--brand', '--script', '--prefix'),
+            ('tools/design_patterns.py', 'build'): ('--brand', '--script', '--width', '--mode', '--content', '--prefix'),
+            ('tools/design_preview.py',): ('--out', '--node', '--lint', '--profile', '--html-only'),
+            ('tools/design_lint.py', 'lint'): ('--profile', '--theme', '--fix-out', '--ignore'),
             ('tools/plugin_startup.py',): ('--workspace', '--figma-access'),
             ('tools/device_review_studio.py', 'serve'): ('--workspace', '--report', '--port'),
             ('skills/draftmaru/scripts/trace_report.py',): ('--serve',),
@@ -88,7 +100,7 @@ class CliDocsAndSchemaParityTests(unittest.TestCase):
     def test_dynamic_plan_payload_schema_contracts(self):
         self.assertEqual(
             dynamic_plan.ALLOWED_KINDS,
-            frozenset({'fast-read', 'delta-read', 'selection-inspect', 'device-overlay', 'token-preview'}),
+            frozenset({'fast-read', 'delta-read', 'selection-inspect', 'device-overlay', 'token-preview', 'design-ops', 'design-look'}),
         )
         dynamic_plan.validate_kind_payload('fast-read', {})
         dynamic_plan.validate_kind_payload('delta-read', {'nodeIds': ['1:2']})

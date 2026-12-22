@@ -1,0 +1,3676 @@
+{
+ "schema": "draftmaru-design-ops-contract-v1",
+ "description": "Shared vocabulary of the design-ops dynamic plan. Python validates against it before signing and the Figma bridge interprets the same table.",
+ "nodeTypes": {
+  "creatable": [
+   "FRAME",
+   "SECTION",
+   "COMPONENT",
+   "INSTANCE",
+   "TEXT",
+   "TEXT_PATH",
+   "RECTANGLE",
+   "ELLIPSE",
+   "LINE",
+   "POLYGON",
+   "STAR",
+   "VECTOR",
+   "SLICE",
+   "SVG",
+   "PAGE",
+   "PAGE_DIVIDER"
+  ],
+  "containers": [
+   "BOOLEAN_OPERATION",
+   "COMPONENT",
+   "COMPONENT_SET",
+   "FRAME",
+   "GROUP",
+   "PAGE",
+   "SECTION",
+   "SLOT",
+   "TRANSFORM_GROUP"
+  ]
+ },
+ "ops": {
+  "create": {
+   "req": [
+    "type"
+   ],
+   "opt": [
+    "as",
+    "parent",
+    "index",
+    "props",
+    "children",
+    "svg",
+    "component",
+    "vector",
+    "segment",
+    "offset",
+    "key"
+   ],
+   "makes": "node",
+   "inverse": "journal",
+   "api": [
+    "PluginAPI.createRectangle",
+    "PluginAPI.createLine",
+    "PluginAPI.createEllipse",
+    "PluginAPI.createPolygon",
+    "PluginAPI.createStar",
+    "PluginAPI.createVector",
+    "PluginAPI.createText",
+    "PluginAPI.createFrame",
+    "PluginAPI.createComponent",
+    "PluginAPI.createPage",
+    "PluginAPI.createPageDivider",
+    "PluginAPI.createSlice",
+    "PluginAPI.createSection",
+    "PluginAPI.createTextPath",
+    "PluginAPI.createNodeFromSvg",
+    "PluginAPI.createImage",
+    "PluginAPI.createVideoAsync",
+    "PluginAPI.importComponentByKeyAsync",
+    "PluginAPI.importComponentSetByKeyAsync",
+    "PluginAPI.loadFontAsync",
+    "ComponentNode.createInstance",
+    "PluginDataMixin.setPluginData"
+   ]
+  },
+  "set": {
+   "req": [
+    "target|targets",
+    "props"
+   ],
+   "opt": [
+    "expect"
+   ],
+   "inverse": "journal",
+   "api": [
+    "LayoutMixin.resize",
+    "LayoutMixin.resizeWithoutConstraints",
+    "SectionNode.resize",
+    "SectionNode.resizeWithoutConstraints",
+    "SceneNodeMixin.setBoundVariable",
+    "ExplicitVariableModesMixin.setExplicitVariableModeForCollection",
+    "ExplicitVariableModesMixin.clearExplicitVariableModeForCollection",
+    "GridChildrenMixin.setGridChildPosition",
+    "VariablesAPI.createVariableAlias",
+    "VariablesAPI.createVariableAliasByIdAsync",
+    "VariablesAPI.setBoundVariableForPaint",
+    "VariablesAPI.setBoundVariableForEffect",
+    "VariablesAPI.setBoundVariableForLayoutGrid",
+    "VariablesAPI.importVariableByKeyAsync",
+    "PluginAPI.importStyleByKeyAsync"
+   ]
+  },
+  "move": {
+   "req": [
+    "target|targets",
+    "parent"
+   ],
+   "opt": [
+    "index",
+    "before",
+    "after",
+    "keepPosition"
+   ],
+   "inverse": "journal",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "ChildrenMixin.appendChild",
+    "ChildrenMixin.insertChild"
+   ]
+  },
+  "page-move": {
+   "req": [
+    "target",
+    "index|before|after"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "PAGE"
+   ],
+   "api": [
+    "DocumentNode.insertChild"
+   ]
+  },
+  "clone": {
+   "req": [
+    "target",
+    "as"
+   ],
+   "opt": [
+    "parent",
+    "index",
+    "props",
+    "key"
+   ],
+   "makes": "node",
+   "inverse": "journal",
+   "api": [
+    "*.clone"
+   ]
+  },
+  "delete": {
+   "req": [
+    "target|targets"
+   ],
+   "inverse": "undo",
+   "last": true,
+   "opt": [],
+   "api": [
+    "BaseNodeMixin.remove"
+   ]
+  },
+  "group": {
+   "req": [
+    "targets",
+    "as"
+   ],
+   "opt": [
+    "parent",
+    "index",
+    "props"
+   ],
+   "makes": "node",
+   "inverse": "undo",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "PluginAPI.group"
+   ]
+  },
+  "ungroup": {
+   "req": [
+    "target"
+   ],
+   "inverse": "undo",
+   "opt": [],
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "GROUP",
+    "SECTION",
+    "SLOT",
+    "TRANSFORM_GROUP"
+   ],
+   "api": [
+    "PluginAPI.ungroup"
+   ]
+  },
+  "flatten": {
+   "req": [
+    "targets",
+    "as"
+   ],
+   "opt": [
+    "parent",
+    "index",
+    "props"
+   ],
+   "makes": "node",
+   "inverse": "undo",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "PluginAPI.flatten"
+   ]
+  },
+  "boolean": {
+   "req": [
+    "targets",
+    "as",
+    "operation"
+   ],
+   "opt": [
+    "parent",
+    "index",
+    "props"
+   ],
+   "makes": "node",
+   "inverse": "undo",
+   "enum": {
+    "operation": [
+     "UNION",
+     "SUBTRACT",
+     "INTERSECT",
+     "EXCLUDE"
+    ]
+   },
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "PluginAPI.union",
+    "PluginAPI.subtract",
+    "PluginAPI.intersect",
+    "PluginAPI.exclude"
+   ]
+  },
+  "outline-stroke": {
+   "req": [
+    "target",
+    "as"
+   ],
+   "opt": [
+    "props"
+   ],
+   "makes": "node",
+   "inverse": "journal",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "api": [
+    "GeometryMixin.outlineStroke"
+   ]
+  },
+  "transform-group": {
+   "req": [
+    "targets",
+    "as",
+    "modifiers"
+   ],
+   "opt": [
+    "parent",
+    "index",
+    "props"
+   ],
+   "makes": "node",
+   "inverse": "undo",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "PluginAPI.transformGroup"
+   ]
+  },
+  "rescale": {
+   "req": [
+    "target|targets",
+    "scale"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "LayoutMixin.rescale"
+   ]
+  },
+  "aspect-lock": {
+   "req": [
+    "target|targets",
+    "locked"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "AspectRatioLockMixin.lockAspectRatio",
+    "AspectRatioLockMixin.unlockAspectRatio"
+   ]
+  },
+  "reorder-tracks": {
+   "req": [
+    "target",
+    "axis",
+    "from",
+    "to"
+   ],
+   "enum": {
+    "axis": [
+     "ROWS",
+     "COLUMNS"
+    ]
+   },
+   "inverse": "undo",
+   "opt": [],
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "api": [
+    "GridLayoutMixin.reorderRows",
+    "GridLayoutMixin.reorderColumns"
+   ]
+  },
+  "text-range": {
+   "req": [
+    "target",
+    "ranges"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "api": []
+  },
+  "text-edit": {
+   "req": [
+    "target",
+    "edits"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "api": [
+    "BaseNonResizableTextMixin.insertCharacters",
+    "BaseNonResizableTextMixin.deleteCharacters"
+   ]
+  },
+  "component-from": {
+   "req": [
+    "target",
+    "as"
+   ],
+   "opt": [
+    "props",
+    "key"
+   ],
+   "makes": "node",
+   "inverse": "undo",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "PluginAPI.createComponentFromNode"
+   ]
+  },
+  "variants": {
+   "req": [
+    "targets",
+    "as"
+   ],
+   "opt": [
+    "parent",
+    "index",
+    "props",
+    "grid",
+    "key"
+   ],
+   "makes": "node",
+   "inverse": "undo",
+   "on": [
+    "COMPONENT"
+   ],
+   "api": [
+    "PluginAPI.combineAsVariants"
+   ]
+  },
+  "prop-add": {
+   "req": [
+    "target",
+    "name",
+    "type"
+   ],
+   "opt": [
+    "default",
+    "options",
+    "as",
+    "apply",
+    "ifExists"
+   ],
+   "makes": "property",
+   "enum": {
+    "type": [
+     "BOOLEAN",
+     "TEXT",
+     "INSTANCE_SWAP",
+     "VARIANT",
+     "SLOT"
+    ],
+    "ifExists": [
+     "error",
+     "reuse",
+     "update"
+    ]
+   },
+   "inverse": "journal",
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET"
+   ],
+   "api": [
+    "ComponentPropertiesMixin.addComponentProperty"
+   ]
+  },
+  "prop-edit": {
+   "req": [
+    "target",
+    "name"
+   ],
+   "opt": [
+    "value"
+   ],
+   "inverse": "undo",
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET"
+   ],
+   "api": [
+    "ComponentPropertiesMixin.editComponentProperty"
+   ]
+  },
+  "prop-delete": {
+   "req": [
+    "target",
+    "name"
+   ],
+   "inverse": "undo",
+   "opt": [],
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET"
+   ],
+   "api": [
+    "ComponentPropertiesMixin.deleteComponentProperty"
+   ]
+  },
+  "instance-swap": {
+   "req": [
+    "target|targets",
+    "component"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "INSTANCE"
+   ],
+   "api": [
+    "InstanceNode.swapComponent",
+    "InstanceNode.mainComponent"
+   ]
+  },
+  "instance-props": {
+   "req": [
+    "target|targets",
+    "values"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "INSTANCE"
+   ],
+   "api": [
+    "InstanceNode.setProperties"
+   ]
+  },
+  "instance-detach": {
+   "req": [
+    "target",
+    "as"
+   ],
+   "makes": "node",
+   "inverse": "undo",
+   "opt": [],
+   "on": [
+    "INSTANCE"
+   ],
+   "api": [
+    "InstanceNode.detachInstance"
+   ]
+  },
+  "instance-reset": {
+   "req": [
+    "target|targets"
+   ],
+   "inverse": "undo",
+   "opt": [],
+   "on": [
+    "INSTANCE"
+   ],
+   "api": [
+    "InstanceNode.removeOverrides"
+   ]
+  },
+  "slot-create": {
+   "req": [
+    "target",
+    "as"
+   ],
+   "opt": [
+    "props",
+    "key"
+   ],
+   "makes": "node",
+   "inverse": "journal",
+   "on": [
+    "COMPONENT"
+   ],
+   "api": [
+    "ComponentNode.createSlot"
+   ]
+  },
+  "slot-reset": {
+   "req": [
+    "target"
+   ],
+   "inverse": "undo",
+   "opt": [],
+   "on": [
+    "SLOT"
+   ],
+   "api": [
+    "SlotNode.resetSlot"
+   ]
+  },
+  "style-create": {
+   "req": [
+    "kind",
+    "name"
+   ],
+   "opt": [
+    "as",
+    "props",
+    "ifExists"
+   ],
+   "makes": "style",
+   "enum": {
+    "kind": [
+     "PAINT",
+     "TEXT",
+     "EFFECT",
+     "GRID",
+     "ANIMATION"
+    ],
+    "ifExists": [
+     "error",
+     "reuse",
+     "update"
+    ]
+   },
+   "inverse": "journal",
+   "api": [
+    "PluginAPI.createPaintStyle",
+    "PluginAPI.createTextStyle",
+    "PluginAPI.createEffectStyle",
+    "PluginAPI.createGridStyle",
+    "PluginAPI.createCustomAnimationStyle"
+   ]
+  },
+  "style-set": {
+   "req": [
+    "style",
+    "props"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "api": [
+    "TextStyle.setBoundVariable"
+   ]
+  },
+  "style-delete": {
+   "req": [
+    "style"
+   ],
+   "inverse": "undo",
+   "last": true,
+   "opt": [],
+   "api": [
+    "BaseStyleMixin.remove"
+   ]
+  },
+  "style-move": {
+   "req": [
+    "kind",
+    "style|folder"
+   ],
+   "opt": [
+    "after"
+   ],
+   "inverse": "undo",
+   "enum": {
+    "kind": [
+     "PAINT",
+     "TEXT",
+     "EFFECT",
+     "GRID",
+     "ANIMATION"
+    ]
+   },
+   "api": [
+    "PluginAPI.moveLocalPaintStyleAfter",
+    "PluginAPI.moveLocalTextStyleAfter",
+    "PluginAPI.moveLocalEffectStyleAfter",
+    "PluginAPI.moveLocalGridStyleAfter",
+    "PluginAPI.moveLocalCustomAnimationStyleAfter",
+    "PluginAPI.moveLocalPaintFolderAfter",
+    "PluginAPI.moveLocalTextFolderAfter",
+    "PluginAPI.moveLocalEffectFolderAfter",
+    "PluginAPI.moveLocalGridFolderAfter",
+    "PluginAPI.moveLocalCustomAnimationFolderAfter"
+   ]
+  },
+  "collection-create": {
+   "req": [
+    "name"
+   ],
+   "opt": [
+    "as",
+    "modes",
+    "hidden",
+    "ifExists"
+   ],
+   "makes": "collection",
+   "enum": {
+    "ifExists": [
+     "error",
+     "reuse",
+     "update"
+    ]
+   },
+   "inverse": "journal",
+   "api": [
+    "VariablesAPI.createVariableCollection"
+   ]
+  },
+  "collection-extend": {
+   "req": [
+    "collection",
+    "name"
+   ],
+   "opt": [
+    "as",
+    "ifExists"
+   ],
+   "makes": "collection",
+   "enum": {
+    "ifExists": [
+     "error",
+     "reuse",
+     "update"
+    ]
+   },
+   "inverse": "journal",
+   "api": [
+    "VariableCollection.extend",
+    "VariablesAPI.extendLibraryCollectionByKeyAsync"
+   ]
+  },
+  "collection-set": {
+   "req": [
+    "collection"
+   ],
+   "opt": [
+    "name",
+    "hidden"
+   ],
+   "inverse": "journal",
+   "api": [
+    "VariableCollection.name",
+    "VariableCollection.hiddenFromPublishing"
+   ]
+  },
+  "collection-delete": {
+   "req": [
+    "collection"
+   ],
+   "inverse": "undo",
+   "last": true,
+   "opt": [],
+   "api": [
+    "VariableCollection.remove"
+   ]
+  },
+  "mode-add": {
+   "req": [
+    "collection",
+    "name"
+   ],
+   "opt": [
+    "ifExists"
+   ],
+   "enum": {
+    "ifExists": [
+     "error",
+     "reuse",
+     "update"
+    ]
+   },
+   "inverse": "journal",
+   "api": [
+    "VariableCollection.addMode"
+   ]
+  },
+  "mode-rename": {
+   "req": [
+    "collection",
+    "mode",
+    "name"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "api": [
+    "VariableCollection.renameMode"
+   ]
+  },
+  "mode-remove": {
+   "req": [
+    "collection",
+    "mode"
+   ],
+   "inverse": "undo",
+   "last": true,
+   "opt": [],
+   "api": [
+    "VariableCollection.removeMode",
+    "ExtendedVariableCollection.removeMode"
+   ]
+  },
+  "variable-create": {
+   "req": [
+    "collection",
+    "name",
+    "type"
+   ],
+   "opt": [
+    "as",
+    "values",
+    "scopes",
+    "description",
+    "codeSyntax",
+    "hidden",
+    "ifExists"
+   ],
+   "makes": "variable",
+   "enum": {
+    "type": [
+     "COLOR",
+     "FLOAT",
+     "STRING",
+     "BOOLEAN",
+     "EASING",
+     "TIMING"
+    ],
+    "ifExists": [
+     "error",
+     "reuse",
+     "update"
+    ]
+   },
+   "inverse": "journal",
+   "api": [
+    "VariablesAPI.createVariable"
+   ]
+  },
+  "variable-set": {
+   "req": [
+    "variable"
+   ],
+   "opt": [
+    "name",
+    "values",
+    "scopes",
+    "description",
+    "codeSyntax",
+    "hidden",
+    "clearOverrides"
+   ],
+   "inverse": "journal",
+   "api": [
+    "Variable.name",
+    "Variable.description",
+    "Variable.hiddenFromPublishing",
+    "Variable.scopes",
+    "Variable.setValueForMode",
+    "Variable.setVariableCodeSyntax",
+    "Variable.removeVariableCodeSyntax",
+    "Variable.removeOverrideForMode",
+    "ExtendedVariableCollection.removeOverridesForVariable"
+   ]
+  },
+  "variable-delete": {
+   "req": [
+    "variable"
+   ],
+   "inverse": "undo",
+   "last": true,
+   "opt": [],
+   "api": [
+    "Variable.remove"
+   ]
+  },
+  "motion-track": {
+   "req": [
+    "target|targets",
+    "field",
+    "track"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "MotionNodeMixin.applyManualKeyframeTrack"
+   ]
+  },
+  "motion-track-remove": {
+   "req": [
+    "target|targets",
+    "field"
+   ],
+   "inverse": "undo",
+   "opt": [],
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "MotionNodeMixin.removeManualKeyframeTrack"
+   ]
+  },
+  "motion-apply": {
+   "req": [
+    "target|targets",
+    "style"
+   ],
+   "opt": [
+    "config",
+    "as"
+   ],
+   "makes": "motion",
+   "inverse": "journal",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "MotionNodeMixin.applyAnimationStyle"
+   ]
+  },
+  "motion-unapply": {
+   "req": [
+    "target",
+    "id"
+   ],
+   "inverse": "undo",
+   "opt": [],
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "MotionNodeMixin.removeAnimationStyle"
+   ]
+  },
+  "motion-duration": {
+   "req": [
+    "target",
+    "timeline",
+    "duration"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "MotionNodeMixin.setTimelineDuration"
+   ]
+  },
+  "motion-entry-add": {
+   "req": [
+    "style",
+    "animation"
+   ],
+   "opt": [
+    "props",
+    "config",
+    "as"
+   ],
+   "inverse": "undo",
+   "api": [
+    "CustomAnimationStyle.addAnimationEntryAsync"
+   ]
+  },
+  "motion-entry-remove": {
+   "req": [
+    "style",
+    "id"
+   ],
+   "inverse": "undo",
+   "opt": [],
+   "api": [
+    "CustomAnimationStyle.removeAnimationEntry"
+   ]
+  },
+  "annotation-category": {
+   "req": [
+    "label",
+    "color"
+   ],
+   "opt": [
+    "category",
+    "as"
+   ],
+   "makes": "annotationCategory",
+   "inverse": "journal",
+   "api": [
+    "AnnotationsAPI.addAnnotationCategoryAsync",
+    "AnnotationCategory.setColor",
+    "AnnotationCategory.setLabel"
+   ]
+  },
+  "annotation-category-delete": {
+   "req": [
+    "category"
+   ],
+   "inverse": "undo",
+   "opt": [],
+   "api": [
+    "AnnotationCategory.remove"
+   ]
+  },
+  "dev-resource-add": {
+   "req": [
+    "target",
+    "url"
+   ],
+   "opt": [
+    "name"
+   ],
+   "inverse": "journal",
+   "api": [
+    "DevResourcesMixin.addDevResourceAsync"
+   ]
+  },
+  "dev-resource-edit": {
+   "req": [
+    "target",
+    "url"
+   ],
+   "opt": [
+    "newUrl",
+    "name"
+   ],
+   "inverse": "journal",
+   "api": [
+    "DevResourcesMixin.editDevResourceAsync"
+   ]
+  },
+  "dev-resource-delete": {
+   "req": [
+    "target",
+    "url"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "api": [
+    "DevResourcesMixin.deleteDevResourceAsync"
+   ]
+  },
+  "data-set": {
+   "req": [
+    "target",
+    "namespace",
+    "key",
+    "value"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "api": [
+    "PluginDataMixin.setSharedPluginData"
+   ]
+  },
+  "thumbnail": {
+   "req": [
+    "target"
+   ],
+   "opt": [],
+   "inverse": "journal",
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "SECTION"
+   ],
+   "api": [
+    "PluginAPI.setFileThumbnailNodeAsync"
+   ]
+  },
+  "version-save": {
+   "req": [
+    "title"
+   ],
+   "opt": [
+    "description"
+   ],
+   "inverse": "none",
+   "api": [
+    "PluginAPI.saveVersionHistoryAsync"
+   ]
+  },
+  "select": {
+   "req": [
+    "targets"
+   ],
+   "opt": [
+    "zoom",
+    "textRange"
+   ],
+   "inverse": "none",
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "api": [
+    "PageNode.selection",
+    "PageNode.selectedTextRange",
+    "ViewportAPI.scrollAndZoomIntoView"
+   ]
+  }
+ },
+ "props": {
+  "name": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "PAGE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "string"
+  },
+  "layoutMode": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "enum",
+   "enum": [
+    "NONE",
+    "HORIZONTAL",
+    "VERTICAL",
+    "GRID"
+   ]
+  },
+  "layoutWrap": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "enum",
+   "enum": [
+    "NO_WRAP",
+    "WRAP"
+   ]
+  },
+  "gridRowCount": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "number"
+  },
+  "gridColumnCount": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "number"
+  },
+  "gridRowSizes": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "json",
+   "shape": "Array<GridTrackSize>"
+  },
+  "gridColumnSizes": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "json",
+   "shape": "Array<GridTrackSize>"
+  },
+  "gridAutoTracks": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "enum",
+   "enum": [
+    "NONE",
+    "ROWS"
+   ]
+  },
+  "gridItemsPositioning": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "enum",
+   "enum": [
+    "MANUAL",
+    "ROW_AUTO_FLOW"
+   ]
+  },
+  "textStyle": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "styleRef",
+   "style": "TEXT",
+   "setter": "setTextStyleIdAsync",
+   "reads": "textStyleId",
+   "nullable": true,
+   "font": true
+  },
+  "fontName": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "json",
+   "shape": "FontName",
+   "font": true
+  },
+  "fontSize": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "number",
+   "font": true
+  },
+  "lineHeight": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "json",
+   "shape": "LineHeight",
+   "font": true
+  },
+  "letterSpacing": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "json",
+   "shape": "LetterSpacing",
+   "font": true
+  },
+  "characters": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "string",
+   "font": true
+  },
+  "paddingTop": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "paddingRight": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "paddingBottom": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "paddingLeft": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "itemSpacing": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "counterAxisSpacing": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "number",
+   "nullable": true
+  },
+  "gridRowGap": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "number"
+  },
+  "gridColumnGap": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "number"
+  },
+  "width": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number",
+   "via": "resize"
+  },
+  "height": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number",
+   "via": "resize"
+  },
+  "textAutoResize": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "NONE",
+    "WIDTH_AND_HEIGHT",
+    "HEIGHT",
+    "TRUNCATE"
+   ],
+   "font": true
+  },
+  "layoutPositioning": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "AUTO",
+    "ABSOLUTE"
+   ]
+  },
+  "layoutSizingHorizontal": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "FIXED",
+    "HUG",
+    "FILL"
+   ]
+  },
+  "layoutSizingVertical": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "FIXED",
+    "HUG",
+    "FILL"
+   ]
+  },
+  "layoutGrow": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "layoutAlign": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "MIN",
+    "CENTER",
+    "MAX",
+    "STRETCH",
+    "INHERIT"
+   ]
+  },
+  "minWidth": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number",
+   "nullable": true
+  },
+  "maxWidth": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number",
+   "nullable": true
+  },
+  "minHeight": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number",
+   "nullable": true
+  },
+  "maxHeight": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number",
+   "nullable": true
+  },
+  "gridCell": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "[row, column] through setGridChildPosition"
+  },
+  "gridRowSpan": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "gridColumnSpan": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "constraints": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "Constraints"
+  },
+  "relativeTransform": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "Transform"
+  },
+  "x": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "y": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "rotation": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "fills": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Paint>",
+   "setter": "setFillsAsync"
+  },
+  "fillStyle": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "styleRef",
+   "style": "PAINT",
+   "setter": "setFillStyleIdAsync",
+   "reads": "fillStyleId",
+   "nullable": true
+  },
+  "strokes": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Paint>",
+   "setter": "setStrokesAsync"
+  },
+  "strokeStyle": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "styleRef",
+   "style": "PAINT",
+   "setter": "setStrokeStyleIdAsync",
+   "reads": "strokeStyleId",
+   "nullable": true
+  },
+  "strokeWeight": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "effects": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Effect>"
+  },
+  "effectStyle": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "styleRef",
+   "style": "EFFECT",
+   "setter": "setEffectStyleIdAsync",
+   "reads": "effectStyleId",
+   "nullable": true
+  },
+  "annotations": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Annotation>"
+  },
+  "arcData": {
+   "on": [
+    "ELLIPSE"
+   ],
+   "value": "json",
+   "shape": "ArcData"
+  },
+  "autoRename": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "boolean"
+  },
+  "backgrounds": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "PAGE",
+    "SLOT",
+    "TRANSFORM_GROUP"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Paint>"
+  },
+  "blendMode": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "PASS_THROUGH",
+    "NORMAL",
+    "DARKEN",
+    "MULTIPLY",
+    "LINEAR_BURN",
+    "COLOR_BURN",
+    "LIGHTEN",
+    "SCREEN",
+    "LINEAR_DODGE",
+    "COLOR_DODGE",
+    "OVERLAY",
+    "SOFT_LIGHT",
+    "HARD_LIGHT",
+    "DIFFERENCE",
+    "EXCLUSION",
+    "HUE",
+    "SATURATION",
+    "COLOR",
+    "LUMINOSITY"
+   ]
+  },
+  "booleanOperation": {
+   "on": [
+    "BOOLEAN_OPERATION"
+   ],
+   "value": "enum",
+   "enum": [
+    "UNION",
+    "INTERSECT",
+    "SUBTRACT",
+    "EXCLUDE"
+   ]
+  },
+  "bottomLeftRadius": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "bottomRightRadius": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "clipsContent": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "boolean"
+  },
+  "complexStrokeProperties": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "ComplexStrokeProperties"
+  },
+  "cornerRadius": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "cornerSmoothing": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "counterAxisAlignContent": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "enum",
+   "enum": [
+    "AUTO",
+    "SPACE_BETWEEN"
+   ]
+  },
+  "counterAxisAlignItems": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "enum",
+   "enum": [
+    "MIN",
+    "MAX",
+    "CENTER",
+    "BASELINE"
+   ]
+  },
+  "dashPattern": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<number>"
+  },
+  "description": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET"
+   ],
+   "value": "string"
+  },
+  "descriptionMarkdown": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET"
+   ],
+   "value": "string"
+  },
+  "devStatus": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SECTION",
+    "SLOT"
+   ],
+   "value": "json",
+   "shape": "DevStatus",
+   "nullable": true
+  },
+  "documentationLinks": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<DocumentationLink>"
+  },
+  "expanded": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "SLOT",
+    "TRANSFORM_GROUP"
+   ],
+   "value": "boolean"
+  },
+  "exportSettings": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "PAGE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<ExportSettings>"
+  },
+  "flowStartingPoints": {
+   "on": [
+    "PAGE"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<{ nodeId: string name: string }>"
+  },
+  "gridChildHorizontalAlign": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "MIN",
+    "CENTER",
+    "MAX",
+    "AUTO"
+   ]
+  },
+  "gridChildVerticalAlign": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "MIN",
+    "CENTER",
+    "MAX",
+    "AUTO"
+   ]
+  },
+  "gridStyle": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "styleRef",
+   "style": "GRID",
+   "setter": "setGridStyleIdAsync",
+   "reads": "gridStyleId",
+   "nullable": true
+  },
+  "guides": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "PAGE",
+    "SLOT"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Guide>"
+  },
+  "handleMirroring": {
+   "on": [
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "HandleMirroring"
+  },
+  "hangingList": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "boolean",
+   "font": true
+  },
+  "hangingPunctuation": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "boolean",
+   "font": true
+  },
+  "hyperlink": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "json",
+   "shape": "HyperlinkTarget",
+   "nullable": true
+  },
+  "innerRadius": {
+   "on": [
+    "STAR"
+   ],
+   "value": "number"
+  },
+  "isExposedInstance": {
+   "on": [
+    "INSTANCE"
+   ],
+   "value": "boolean"
+  },
+  "isMask": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "boolean"
+  },
+  "itemReverseZIndex": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "boolean"
+  },
+  "layoutGrids": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<LayoutGrid>"
+  },
+  "leadingTrim": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "CAP_HEIGHT",
+    "NONE"
+   ],
+   "font": true
+  },
+  "listSpacing": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "number",
+   "font": true
+  },
+  "maskType": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "ALPHA",
+    "VECTOR",
+    "LUMINANCE"
+   ]
+  },
+  "maxLines": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "number",
+   "nullable": true,
+   "font": true
+  },
+  "numberOfFixedChildren": {
+   "on": [
+    "COMPONENT",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "opacity": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "overflowDirection": {
+   "on": [
+    "COMPONENT",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "enum",
+   "enum": [
+    "NONE",
+    "HORIZONTAL",
+    "VERTICAL",
+    "BOTH"
+   ]
+  },
+  "paragraphIndent": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "number",
+   "font": true
+  },
+  "paragraphSpacing": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "number",
+   "font": true
+  },
+  "pointCount": {
+   "on": [
+    "POLYGON",
+    "STAR"
+   ],
+   "value": "number"
+  },
+  "primaryAxisAlignItems": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "enum",
+   "enum": [
+    "MIN",
+    "MAX",
+    "CENTER",
+    "SPACE_BETWEEN",
+    "SPACE_EVENLY",
+    "SPACE_AROUND"
+   ]
+  },
+  "prototypeBackgrounds": {
+   "on": [
+    "PAGE"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Paint>"
+  },
+  "scaleFactor": {
+   "on": [
+    "INSTANCE"
+   ],
+   "value": "number"
+  },
+  "scene3d": {
+   "on": [
+    "COMPONENT",
+    "FRAME",
+    "INSTANCE"
+   ],
+   "value": "json",
+   "shape": "Scene3d",
+   "nullable": true,
+   "beta": true,
+   "since": "1.143.0"
+  },
+  "sectionContentsHidden": {
+   "on": [
+    "SECTION"
+   ],
+   "value": "boolean"
+  },
+  "strokeAlign": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "enum",
+   "enum": [
+    "CENTER",
+    "INSIDE",
+    "OUTSIDE"
+   ]
+  },
+  "strokeBottomWeight": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "RECTANGLE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "strokeCap": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "StrokeCap"
+  },
+  "strokeJoin": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "StrokeJoin"
+  },
+  "strokeLeftWeight": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "RECTANGLE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "strokeMiterLimit": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "number"
+  },
+  "strokeRightWeight": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "RECTANGLE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "strokeTopWeight": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "RECTANGLE",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "strokesIncludedInLayout": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "SLOT"
+   ],
+   "value": "boolean"
+  },
+  "textAlignHorizontal": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "enum",
+   "enum": [
+    "LEFT",
+    "CENTER",
+    "RIGHT",
+    "JUSTIFIED"
+   ],
+   "font": true
+  },
+  "textAlignVertical": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "enum",
+   "enum": [
+    "TOP",
+    "CENTER",
+    "BOTTOM"
+   ],
+   "font": true
+  },
+  "textCase": {
+   "on": [
+    "TEXT",
+    "TEXT_PATH"
+   ],
+   "value": "enum",
+   "enum": [
+    "ORIGINAL",
+    "UPPER",
+    "LOWER",
+    "TITLE",
+    "SMALL_CAPS",
+    "SMALL_CAPS_FORCED"
+   ],
+   "font": true
+  },
+  "textDecoration": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "NONE",
+    "UNDERLINE",
+    "STRIKETHROUGH"
+   ],
+   "font": true
+  },
+  "textDecorationColor": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "json",
+   "shape": "TextDecorationColor",
+   "nullable": true,
+   "font": true
+  },
+  "textDecorationOffset": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "json",
+   "shape": "TextDecorationOffset",
+   "nullable": true,
+   "font": true
+  },
+  "textDecorationSkipInk": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "boolean",
+   "nullable": true,
+   "font": true
+  },
+  "textDecorationStyle": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "SOLID",
+    "WAVY",
+    "DOTTED"
+   ],
+   "nullable": true,
+   "font": true
+  },
+  "textDecorationThickness": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "json",
+   "shape": "TextDecorationThickness",
+   "nullable": true,
+   "font": true
+  },
+  "textPathStartData": {
+   "on": [
+    "TEXT_PATH"
+   ],
+   "value": "json",
+   "shape": "TextPathStartData"
+  },
+  "textTruncation": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "DISABLED",
+    "ENDING"
+   ],
+   "font": true
+  },
+  "textWrapStyle": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "AUTO",
+    "BALANCE",
+    "PRETTY"
+   ],
+   "font": true
+  },
+  "topLeftRadius": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "topRightRadius": {
+   "on": [
+    "COMPONENT",
+    "COMPONENT_SET",
+    "FRAME",
+    "INSTANCE",
+    "RECTANGLE",
+    "SECTION",
+    "SLOT"
+   ],
+   "value": "number"
+  },
+  "transform3d": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "Transform3d",
+   "beta": true,
+   "since": "1.143.0"
+  },
+  "transformModifiers": {
+   "on": [
+    "TRANSFORM_GROUP"
+   ],
+   "value": "json",
+   "shape": "TransformModifier[]"
+  },
+  "transformOrigin": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "TransformOrigin",
+   "beta": true,
+   "since": "1.143.0"
+  },
+  "variableWidthStrokeProperties": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "VariableWidthStrokeProperties",
+   "nullable": true
+  },
+  "vectorNetwork": {
+   "on": [
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "VectorNetwork",
+   "setter": "setVectorNetworkAsync"
+  },
+  "vectorPaths": {
+   "on": [
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "VectorPaths"
+  },
+  "bind": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "bindings",
+   "note": "{field: {\"$var\": ref} | null} through setBoundVariable"
+  },
+  "modes": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR",
+    "PAGE"
+   ],
+   "value": "modes",
+   "note": "{collection ref: mode name/id | null} through setExplicitVariableModeForCollection"
+  },
+  "reactions": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Reaction>",
+   "setter": "setReactionsAsync"
+  },
+  "componentPropertyReferences": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "json",
+   "shape": "{ [nodeProperty in 'visible' | 'characters' | 'mainComponent']?: string }",
+   "nullable": true
+  },
+  "visible": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "boolean"
+  },
+  "locked": {
+   "on": [
+    "BOOLEAN_OPERATION",
+    "COMPONENT",
+    "COMPONENT_SET",
+    "ELLIPSE",
+    "FRAME",
+    "GROUP",
+    "INSTANCE",
+    "LINE",
+    "POLYGON",
+    "RECTANGLE",
+    "SECTION",
+    "SLICE",
+    "SLOT",
+    "STAR",
+    "TEXT",
+    "TEXT_PATH",
+    "TRANSFORM_GROUP",
+    "VECTOR"
+   ],
+   "value": "boolean"
+  }
+ },
+ "styleProps": {
+  "description": {
+   "on": [
+    "ANIMATION",
+    "EFFECT",
+    "GRID",
+    "PAINT",
+    "TEXT"
+   ],
+   "value": "string"
+  },
+  "descriptionMarkdown": {
+   "on": [
+    "ANIMATION",
+    "EFFECT",
+    "GRID",
+    "PAINT",
+    "TEXT"
+   ],
+   "value": "string"
+  },
+  "documentationLinks": {
+   "on": [
+    "ANIMATION",
+    "EFFECT",
+    "GRID",
+    "PAINT",
+    "TEXT"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<DocumentationLink>"
+  },
+  "effects": {
+   "on": [
+    "EFFECT"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Effect>"
+  },
+  "fontName": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "json",
+   "shape": "FontName"
+  },
+  "fontSize": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "number"
+  },
+  "hangingList": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "boolean"
+  },
+  "hangingPunctuation": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "boolean"
+  },
+  "layoutGrids": {
+   "on": [
+    "GRID"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<LayoutGrid>"
+  },
+  "leadingTrim": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "CAP_HEIGHT",
+    "NONE"
+   ]
+  },
+  "letterSpacing": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "json",
+   "shape": "LetterSpacing"
+  },
+  "lineHeight": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "json",
+   "shape": "LineHeight"
+  },
+  "listSpacing": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "number"
+  },
+  "name": {
+   "on": [
+    "ANIMATION",
+    "EFFECT",
+    "GRID",
+    "PAINT",
+    "TEXT"
+   ],
+   "value": "string"
+  },
+  "paints": {
+   "on": [
+    "PAINT"
+   ],
+   "value": "json",
+   "shape": "ReadonlyArray<Paint>"
+  },
+  "paragraphIndent": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "number"
+  },
+  "paragraphSpacing": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "number"
+  },
+  "textCase": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "ORIGINAL",
+    "UPPER",
+    "LOWER",
+    "TITLE",
+    "SMALL_CAPS",
+    "SMALL_CAPS_FORCED"
+   ]
+  },
+  "textDecoration": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "NONE",
+    "UNDERLINE",
+    "STRIKETHROUGH"
+   ]
+  },
+  "textWrapStyle": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "AUTO",
+    "BALANCE",
+    "PRETTY"
+   ]
+  }
+ },
+ "textRangeProps": {
+  "fontSize": "setRangeFontSize",
+  "fontName": "setRangeFontName",
+  "textCase": "setRangeTextCase",
+  "letterSpacing": "setRangeLetterSpacing",
+  "lineHeight": "setRangeLineHeight",
+  "hyperlink": "setRangeHyperlink",
+  "fills": "setRangeFills",
+  "textStyle": "setRangeTextStyleIdAsync",
+  "fillStyle": "setRangeFillStyleIdAsync",
+  "textDecoration": "setRangeTextDecoration",
+  "textDecorationStyle": "setRangeTextDecorationStyle",
+  "textDecorationOffset": "setRangeTextDecorationOffset",
+  "textDecorationThickness": "setRangeTextDecorationThickness",
+  "textDecorationColor": "setRangeTextDecorationColor",
+  "textDecorationSkipInk": "setRangeTextDecorationSkipInk",
+  "listOptions": "setRangeListOptions",
+  "listSpacing": "setRangeListSpacing",
+  "indentation": "setRangeIndentation",
+  "paragraphIndent": "setRangeParagraphIndent",
+  "paragraphSpacing": "setRangeParagraphSpacing",
+  "textWrapStyle": "setRangeTextWrapStyle",
+  "bind": "setRangeBoundVariable"
+ },
+ "bindable": {
+  "node": [
+   "height",
+   "width",
+   "characters",
+   "itemSpacing",
+   "paddingLeft",
+   "paddingRight",
+   "paddingTop",
+   "paddingBottom",
+   "visible",
+   "cornerRadius",
+   "topLeftRadius",
+   "topRightRadius",
+   "bottomLeftRadius",
+   "bottomRightRadius",
+   "minWidth",
+   "maxWidth",
+   "minHeight",
+   "maxHeight",
+   "counterAxisSpacing",
+   "strokeWeight",
+   "strokeTopWeight",
+   "strokeRightWeight",
+   "strokeBottomWeight",
+   "strokeLeftWeight",
+   "opacity",
+   "gridRowGap",
+   "gridColumnGap"
+  ],
+  "text": [
+   "fontFamily",
+   "fontSize",
+   "fontStyle",
+   "fontWeight",
+   "letterSpacing",
+   "lineHeight",
+   "paragraphSpacing",
+   "paragraphIndent"
+  ]
+ },
+ "excludedProps": {
+  "backgroundStyleId": "deprecated; use fillStyle",
+  "boundVariables": "use bind",
+  "constrainProportions": "deprecated; use aspect-lock",
+  "counterAxisSizingMode": "use layoutSizingHorizontal/Vertical",
+  "effectStyleId": "use effectStyle",
+  "explicitVariableModes": "use modes",
+  "fillStyleId": "use fillStyle",
+  "focusedNode": "FigJam/Slides only",
+  "focusedSlide": "Slides only",
+  "gridStyleId": "use gridStyle",
+  "horizontalPadding": "deprecated; use padding",
+  "inferredAutoLayout": "a suggestion that Figma computes; writing it has no effect",
+  "mainComponent": "use instance-swap",
+  "primaryAxisSizingMode": "use layoutSizingHorizontal/Vertical",
+  "resolvedVariableModes": "readonly",
+  "selectedTextRange": "use select op",
+  "selection": "use select op",
+  "strokeStyleId": "use strokeStyle",
+  "textStyleId": "use textStyle",
+  "type": "readonly",
+  "verticalPadding": "deprecated; use padding",
+  "overlayPositionType": "readonly in the Plugin API; set the overlay position by hand, or give the reaction an \"offset\"",
+  "overlayBackground": "readonly in the Plugin API; set the overlay backdrop by hand",
+  "overlayBackgroundInteraction": "readonly in the Plugin API; set close-on-outside-click by hand",
+  "openTypeFeatures": "readonly in the Plugin API; toggle OpenType features by hand",
+  "fontWeight": "readonly number; choose a style through font or fontName, or bind fontWeight to a variable",
+  "targetAspectRatio": "readonly; set the size, then use aspect-lock",
+  "gridRowAnchorIndex": "readonly; use gridCell",
+  "gridColumnAnchorIndex": "readonly; use gridCell",
+  "defaultVariant": "readonly; the top-left variant is the default, so move the variants",
+  "absoluteTransform": "readonly; use relativeTransform, x, y and rotation",
+  "absoluteBoundingBox": "readonly; use x, y, width and height",
+  "documentColorProfile": "readonly; change the file colour profile by hand",
+  "variantProperties": "readonly; rename the variant (Prop=Value, ...)",
+  "children": "use create, move and delete",
+  "parent": "use move"
+ },
+ "refusedProps": {
+  "LINE": {
+   "height": "a line is always 0 high; strokeWeight and rotation shape it"
+  },
+  "SECTION": {
+   "minWidth": "a section has no auto layout, neither inside nor around it",
+   "maxWidth": "a section has no auto layout, neither inside nor around it",
+   "minHeight": "a section has no auto layout, neither inside nor around it",
+   "maxHeight": "a section has no auto layout, neither inside nor around it"
+  },
+  "SLOT": {
+   "gridRowCount": "a slot cannot use grid layout",
+   "gridColumnCount": "a slot cannot use grid layout",
+   "gridRowSizes": "a slot cannot use grid layout",
+   "gridColumnSizes": "a slot cannot use grid layout",
+   "gridAutoTracks": "a slot cannot use grid layout",
+   "gridItemsPositioning": "a slot cannot use grid layout",
+   "gridRowGap": "a slot cannot use grid layout",
+   "gridColumnGap": "a slot cannot use grid layout"
+  }
+ },
+ "newerTypes": {
+  "version": "1.143.0",
+  "Transform3d": "{type: 'NONE'} | {type: 'FIXED_ORDER'; translateZ: number; rotateX: number; rotateY: number; rotateZ: number; backfaceVisible?: boolean; visible?: boolean}",
+  "TransformOriginAxis": "{unit: 'PERCENT' | 'PIXELS'; value: number}",
+  "TransformOrigin": "{x: TransformOriginAxis; y: TransformOriginAxis}",
+  "Scene3d": "{perspective: number; preserve3d: boolean; visible?: boolean}",
+  "KeyframePropertyFieldName": "'TRANSFORM_3D_TRANSLATION_Z' | 'TRANSFORM_3D_ROTATION_X' | 'TRANSFORM_3D_ROTATION_Y' | 'TRANSFORM_3D_ROTATION_Z' | 'SCENE_3D_PERSPECTIVE'"
+ }
+}

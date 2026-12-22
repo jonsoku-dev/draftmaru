@@ -96,6 +96,13 @@ def rpc_call(
         raise ValueError('RPC params must be a JSON object')
 
     max_frame = runtime_limits.LIMITS['daemon']['maxRpcFrameBytes']
+    if timeout is None and method == 'plan.dispatch' and params:
+        import dynamic_plan
+        envelope = params.get('envelope') or params.get('plan') or params
+        # A plan that is named by its ID can be a design batch, so it gets the longest default.
+        kind = envelope.get('kind', 'design-ops') if isinstance(envelope, dict) else None
+        wait = params.get('timeout') or dynamic_plan.default_timeout_seconds(kind)
+        timeout = float(wait) + local_endpoint.timeout_seconds('longPollSlack')
     effective_timeout = local_endpoint.timeout_seconds('serverRead') if timeout is None else float(timeout)
     sock_path = Path(socket_path).expanduser().absolute()
     _check_socket_owner(sock_path)
@@ -135,16 +142,16 @@ def rpc_call(
 def ensure_socket_parent(sock_path: Path) -> Path:
     """Create the daemon socket parent directory as owner-only 0700 without symlinks."""
     sock_path = Path(sock_path).expanduser().absolute()
-    private_io.ensure_private_parent(sock_path)
-    parent = sock_path.parent
-    if parent.is_symlink():
+    if private_io.has_user_symlink_ancestor(sock_path):
         raise ValueError('Refusing symlink daemon socket directory')
+    parent = sock_path.parent
+    parent.mkdir(mode=private_io.PRIVATE_DIR_MODE, parents=True, exist_ok=True)
     if os.name == 'posix':
         info = parent.stat()
         if info.st_uid != os.getuid():
             raise ValueError('Daemon socket directory must be owned by current user')
         if info.st_mode & 0o077:
-            os.chmod(parent, private_io.PRIVATE_DIR_MODE)
+            raise ValueError(f'Daemon socket directory must be owner-only (0700): {parent}')
     return parent
 
 
@@ -161,7 +168,8 @@ def main(argv=None) -> int:
         sock_path = resolve_socket_path(args.workspace, args.socket)
         result = rpc_call(sock_path, args.method, params, timeout=args.timeout)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
-        return 0
+        # A batch that was rolled back or refused is an answer, but not a success.
+        return 2 if args.method == 'plan.dispatch' and result.get('status') != 'ok' else 0
     except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
         print(f'ff-rpc: {exc}', file=sys.stderr)
         return 2
