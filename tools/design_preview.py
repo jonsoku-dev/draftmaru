@@ -21,6 +21,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import time
 import zlib
 
 import design_ops_compile
@@ -46,18 +47,33 @@ def find_chrome():
     return str(mac) if mac.is_file() else None
 
 
-def _chrome(binary, url, *extra):
+def _chrome(binary, url, *extra, image=None):
+    """Return the page that ``--dump-dom`` prints, once it and the PNG file ``image`` are complete."""
+    def complete():
+        page_done = '--dump-dom' not in extra or printed.read_bytes().rstrip().endswith(b'</html>')
+        return page_done and (image is None or image.is_file() and image.read_bytes().endswith(b'IEND\xaeB`\x82'))
+
     # A cold start next to other browsers can hang or end in Chrome's own watchdog; a later start with a new profile works.
     for _ in range(4):
         with tempfile.TemporaryDirectory(prefix='design-preview-chrome-', ignore_cleanup_errors=True) as profile:
+            printed, problems = Path(profile, 'printed'), Path(profile, 'problems')
+            if image is not None:
+                image.unlink(missing_ok=True)
+            with printed.open('wb') as out, problems.open('wb') as errors:
+                process = subprocess.Popen([binary, *FLAGS, f'--user-data-dir={profile}', *extra, url], stdout=out, stderr=errors)
+            # The first start of an installed Chrome can deliver everything and then hang while it closes, so the result counts, not the exit.
+            limit = time.monotonic() + CHROME_SECONDS
             try:
-                result = subprocess.run([binary, *FLAGS, f'--user-data-dir={profile}', *extra, url], capture_output=True, text=True, timeout=CHROME_SECONDS)
-            except subprocess.TimeoutExpired:
-                reason = f'gave no answer in {CHROME_SECONDS} seconds'
-                continue
-        if not result.returncode:
-            return result.stdout
-        reason = f'stopped with code {result.returncode}: {result.stderr.strip()[-400:]}'
+                while process.poll() is None and not complete() and time.monotonic() < limit:
+                    time.sleep(.02)
+                code = process.poll()
+            finally:
+                process.kill()
+                process.wait()
+            if complete():
+                return printed.read_text(encoding='utf-8')
+            said = problems.read_text(encoding='utf-8', errors='replace').strip()[-400:]
+        reason = f'gave no answer in {CHROME_SECONDS} seconds' if code is None else f'stopped with code {code}: {said}'
     raise OSError(f'Chrome {reason}')
 
 
@@ -224,7 +240,7 @@ def render(document, out, base='.', *, mode=None, node=None, png=True, scale=1, 
     def shoot(job):
         index, path, row = job
         width, height = max(1, round(row['w'] + .49)), max(1, round(row['h'] + .49))
-        _chrome(binary, f'{target.as_uri()}#node={index}', f'--window-size={width},{height}', f'--force-device-scale-factor={scale}', f'--screenshot={path}')
+        _chrome(binary, f'{target.as_uri()}#node={index}', f'--window-size={width},{height}', f'--force-device-scale-factor={scale}', f'--screenshot={path}', image=path)
         _label(path)
         return {'name': row['name'], 'path': str(path), 'width': width, 'height': height}
 
