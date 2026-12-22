@@ -118,13 +118,7 @@ _BROKEN_MARKETPLACE_MARKERS = (
 
 
 def _is_broken_marketplace_stderr(stderr):
-    if isinstance(stderr, str):
-        raw = stderr.encode('utf-8', 'replace')
-    elif isinstance(stderr, (bytes, bytearray)):
-        raw = bytes(stderr)
-    else:
-        return False
-    lowered = raw.lower()
+    lowered = (stderr or b'').lower()
     return any(marker in lowered for marker in _BROKEN_MARKETPLACE_MARKERS)
 
 
@@ -139,25 +133,17 @@ _AUTH_FAILURE_MARKERS = (
 
 
 def _is_auth_failure_stderr(stderr):
-    if isinstance(stderr, str):
-        raw = stderr.encode('utf-8', 'replace')
-    elif isinstance(stderr, (bytes, bytearray)):
-        raw = bytes(stderr)
-    else:
-        return False
-    lowered = raw.lower()
+    lowered = (stderr or b'').lower()
     return any(marker in lowered for marker in _AUTH_FAILURE_MARKERS)
 
 
 def _diagnostic_domain(stage, stderr=None):
     if stage in {'git-release-tags', 'git-release-fetch', 'git-catalog-fetch', 'git-catalog-root', 'git-catalog-origin'}:
         return 'release-source', 'release-remote'
-    if stage in {'codex-plugin-list', 'codex-marketplace-list', 'codex-marketplace-root'}:
+    if stage in {'codex-plugin-list', 'codex-marketplace-list'}:
         if _is_broken_marketplace_stderr(stderr):
             return 'marketplace', 'scoped-marketplace'
         return 'codex-host', 'scoped-marketplace'
-    if stage in {'codex-plugin-config'}:
-        return 'package-provenance', 'installed-plugin-root'
     return 'codex-host', 'whole-host'
 
 
@@ -326,9 +312,6 @@ class _FacadeProxy:
 
 class HostAdapter(_BaseHostAdapter):
     def _facade(self):
-        mod = sys.modules.get(__name__)
-        if mod is not None and mod.__dict__ is globals():
-            return mod
         return _FacadeProxy(globals())
 
 
