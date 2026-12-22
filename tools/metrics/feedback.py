@@ -155,8 +155,6 @@ def _histogram(value: Any, where: str) -> dict:
             raise ValueError(f'{where} bucket bounds must be positive canonical numbers')
         bounds.append(bound)
     bounds.sort()
-    if len(set(bounds)) != len(bounds):
-        raise ValueError(f'{where} bucket bounds must be unique')
     ordered = {bound_key(b): _count(buckets[bound_key(b)], f'{where} bucket') for b in bounds}
     ordered['+Inf'] = count
     counts = list(ordered.values())

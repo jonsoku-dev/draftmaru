@@ -169,8 +169,5 @@ class StatsdUdpSinkAdapter(PushSinkAdapter):
 
     def close(self) -> None:
         if self._sock is not None:
-            try:
-                self._sock.close()
-            except OSError:
-                pass
+            self._sock.close()
             self._sock = None

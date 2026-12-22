@@ -25,6 +25,7 @@ def post_json_sink(
     method: str = 'POST',
     default_timeout: float,
 ) -> SendResult:
+    import http.client
     import urllib.error
     import urllib.request
 
@@ -68,13 +69,14 @@ def post_json_sink(
             latency_ms=(time.monotonic() - started) * 1000,
             retryable=exc.code >= 500 or exc.code == 429,
         )
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        rejected = isinstance(exc, ValueError)  # http.client quotes the header value, which can hold a secret.
         return SendResult(
             ok=False,
             sent_count=0,
-            error=redact_value(exc),
+            error='Invalid sink URL or header value' if rejected else redact_value(exc),
             latency_ms=(time.monotonic() - started) * 1000,
-            retryable=True,
+            retryable=not rejected,
         )
 
 

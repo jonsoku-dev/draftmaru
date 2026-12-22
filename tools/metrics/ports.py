@@ -6,31 +6,6 @@ from typing import Any
 from .types import MetricEvent, MetricSample, MetricSnapshot, SendResult
 
 
-class MetricRecorder:
-    """Inbound port used by Draftmaru tools without knowing any collector."""
-
-    def is_enabled(self) -> bool:
-        """Return True if metrics recording is active."""
-        return False
-
-    def source_enabled(self, source_id: str) -> bool:
-        """Return True if a specific inbound source adapter is enabled."""
-        return False
-
-    def inc(self, name: str, value: float = 1.0, labels: dict[str, str] | None = None, *, source: str = 'operations') -> None:
-        """Increment a counter metric."""
-
-    def set_gauge(self, name: str, value: float, labels: dict[str, str] | None = None, *, source: str = 'operations') -> None:
-        """Set a gauge metric value."""
-
-    def observe(self, name: str, value: float, labels: dict[str, str] | None = None, *, source: str = 'operations') -> None:
-        """Record an observation into a histogram metric."""
-
-    def record_source(self, source_id: str, payload: dict[str, Any]) -> int:
-        """Normalize and record a domain payload via a registered SourceAdapter."""
-        return 0
-
-
 class SourceAdapter:
     """Port converting domain-specific payloads into canonical samples and events."""
 
