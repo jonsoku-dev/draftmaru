@@ -8,16 +8,10 @@ const model = JSON.parse(document.getElementById('flow-model').textContent);
 const send = (payload) => parent.postMessage({ pluginMessage: payload }, '*');
 function App() {
   const [locale, changeLocale] = useState(window.FlowUI.locale);
-  const [hostBusy, setHostBusy] = useState(false);
   useEffect(() => {
     const language = () => changeLocale(window.FlowUI.locale);
-    const busy = (e) => setHostBusy(Boolean(e.detail?.busy));
     window.addEventListener('flow:locale', language);
-    window.addEventListener('flow:host-busy', busy);
-    return () => {
-      window.removeEventListener('flow:locale', language);
-      window.removeEventListener('flow:host-busy', busy);
-    };
+    return () => window.removeEventListener('flow:locale', language);
   }, []);
   const setLocale = useCallback((code) => {
     if (window.FlowUI.setLocale(code)) changeLocale(window.FlowUI.locale);
@@ -26,7 +20,7 @@ function App() {
   const View = views[view];
   if (!View) throw new Error(`Unknown Figma Flow panel view: ${view}`);
   return (
-    <PanelContext.Provider value={{ locale, t, setLocale, hostBusy }}>
+    <PanelContext.Provider value={{ locale, t, setLocale }}>
       <View {...{ model, locale, t, setLocale, send, Shell }} />
     </PanelContext.Provider>
   );

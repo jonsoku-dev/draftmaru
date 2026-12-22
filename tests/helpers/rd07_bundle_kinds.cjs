@@ -4,12 +4,11 @@ const vm = require('node:vm');
 
 const bundle = fs.readFileSync(process.argv[2], 'utf8');
 
-function task(kind, html, onmessage, key = kind) {
+function task(kind, model, onmessage, key = kind) {
   return {
-    key, kind, revision: 'r', fileKey: 'file', pageId: '0:1', sourceSha256: 'abc',
+    key, kind, revision: 'r', fileKey: 'file', pageId: '0:1', sourceSha256: 'abc', model,
     run() {
       const scoped = env.workspaceTaskFigma();
-      scoped.showUI(html, {});
       scoped.ui.onmessage = onmessage;
     },
   };
@@ -22,7 +21,7 @@ function command(kind, operation) {
   };
 }
 
-const graph = '<script id="graph-panel-config" type="application/json">{"session":"s"}</script>';
+const graph = {session: 's'};
 const tasks = [
   task('discover', graph, message => {
     env.workspaceTaskFigma().ui.postMessage({session: 's', operation: message.type, readback: {schema: 'figma-flow-graph-native-discovery-v1', file_key: 'file', page_id: '0:1'}});
@@ -30,13 +29,13 @@ const tasks = [
   task('sync', graph, message => {
     env.workspaceTaskFigma().ui.postMessage({session: 's', operation: message.type, readback: {schema: 'figma-flow-graph-token-readback-v1', file_key: 'file', page_id: '0:1', status: 'success'}});
   }),
-  task('review', 'const PAIR = null;\n', () => {
+  task('review', {pair: null}, () => {
     env.workspaceTaskFigma().ui.postMessage({type: 'readback', data: {packet_sha256: 'ab', fileKey: 'file', nodes: [{id: '1'}]}});
   }),
-  task('native-edit', '<script type="application/json" id="flow-model">{"session":"s"}</script>', message => {
+  task('native-edit', graph, message => {
     env.workspaceTaskFigma().ui.postMessage({session: 's', operation: message.type, readback: {schema: 'figma-flow-graph-native-discovery-v1', fileKey: 'file', pageId: '0:1', native_edit: {operation: message.type, applied: false}}});
   }),
-  task('import', '<html></html>', message => {
+  task('import', null, message => {
     const ui = env.workspaceTaskFigma().ui;
     if (message.type === 'ready') ui.postMessage({ready: true, session_nonce: message.session_nonce});
     if (message.type === 'export') ui.postMessage({type: 'readback', data: {format: 'figma-flow-readback-v1', pages: [{id: '0:1'}]}});
@@ -53,7 +52,6 @@ const env = {
     require('node:path').join(__dirname, '../../library/figma-profile/policy.json'), 'utf8')),
   FLOW_TASKS: tasks,
   FLOW_LOCALES: ['ko'],
-  WORKSPACE_CHAT_DUPLICATE: 'duplicate',
   __html__: '<html></html>',
   figma: {
     fileKey: 'file',
@@ -79,9 +77,12 @@ vm.runInNewContext(bundle + '\nglobalThis.bundleHistory = () => workspaceState.h
     if (step === 1) return {ok: true, json: async () => ({operation: command('discover', 'read')})};
     return {ok: false, status: 500, json: async () => ({})};
   };
+  env.WORKSPACE_READ_LIMITS = {maxNodes: 20};
+  await env.figma.ui.onmessage({type: 'workspace-home-ready', requestId: 'home'});
   await env.workspaceControlTick();
-  assert.equal(messages.some(item => item.type === 'workspace-control-state' && item.outcome === 'uncertain'), true);
-  assert.equal(messages.some(item => item.outcome === 'finished'), false);
+  const viewer = messages.filter(item => item.type === 'workspace-relay-viewer-state');
+  assert.equal(viewer.at(-1).lastResult, 'uncertain', 'an undelivered result must stay unconfirmed');
+  assert.equal(viewer.some(item => item.lastResult === 'ok'), false);
   console.log('bundle-kinds-ok');
 })().catch(error => {
   console.error(error);

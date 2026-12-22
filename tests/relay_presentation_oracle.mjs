@@ -13,8 +13,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { chromiumBinary, until, withChromiumPage } = await import(pathToFileURL(path.join(root, 'tools/chromium_pipe.mjs')));
 const CRITERIA = ['stale', 'busy', 'result', 'chrome', 'labels'];
 const RELAY_CRITERIA = new Set(['stale', 'busy', 'result', 'labels']);
-const CHROME_VIEWS = ['import', 'review', 'graph', 'chat', 'workspace'];
-const CHROME_LEGACY = ['figma-bridge/ui.html', 'figma-bridge/graph-panel.html', 'figma-bridge/workspace_home.html', 'figma-bridge/workspace_chat.html'];
+const CHROME_VIEWS = ['review'];
+const CHROME_TEMPLATES = ['figma-bridge/ui.html', 'figma-bridge/graph-panel.html'];
+const MODELS = { review: { candidate: { title: 'Booking', previews: [] }, filePinned: true, pageName: 'Booking' } };
 const selected = process.argv.slice(2);
 for (const name of selected) assert.ok(CRITERIA.includes(name), 'unknown oracle criterion: ' + name);
 const activeCriteria = selected.length ? selected : CRITERIA;
@@ -31,18 +32,17 @@ const python = (code, input = '') => {
   return result.stdout;
 };
 const viewsNeeded = [...(activeCriteria.some(name => RELAY_CRITERIA.has(name)) ? ['relay'] : []), ...(activeCriteria.includes('chrome') ? CHROME_VIEWS : [])];
-const legacyNeeded = activeCriteria.includes('chrome') ? CHROME_LEGACY : [];
+const templatesNeeded = activeCriteria.includes('chrome') ? CHROME_TEMPLATES : [];
 const rendered = JSON.parse(python(
   'import json;from pathlib import Path;from plugin_panel import render_app, render_panel;'
   + 'req=json.loads(sys.stdin.read());'
   + 'sys.stdout.write(json.dumps({'
-  + '"apps":{v:render_app(v) for v in req["views"]},'
-  + '"legacy":{f:render_panel(Path(f).read_text()) for f in req["legacy"]}'
+  + '"apps":{v:render_app(v,req["models"].get(v)) for v in req["views"]},'
+  + '"templates":{f:render_panel(Path(f).read_text()) for f in req["templates"]}'
   + '}))',
-  JSON.stringify({ views: viewsNeeded, legacy: legacyNeeded }),
+  JSON.stringify({ views: viewsNeeded, models: MODELS, templates: templatesNeeded }),
 ));
 const app = (view) => rendered.apps[view];
-const legacy = (file) => rendered.legacy[file];
 
 // A fake Figma host page: the relay runs in an iframe and only receives what the oracle posts.
 async function withRelay(body) {
@@ -175,8 +175,8 @@ const checks = {
         const header = await show(view, app(view), `document.querySelector('header.masthead select') && document.querySelector('main h1') ? true : null`);
         assert.ok(header.title.startsWith(product), `standalone ${view} document title must keep the product name`);
       }
-      for (const file of CHROME_LEGACY) {
-        await show(file, legacy(file), "document.querySelector('header.masthead select') ? true : null");
+      for (const file of CHROME_TEMPLATES) {
+        await show(file, rendered.templates[file], "document.querySelector('header.masthead select') ? true : null");
       }
     });
   },

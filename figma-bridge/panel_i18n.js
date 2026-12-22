@@ -7,7 +7,7 @@
   const automaticLocale = () => normalize([
     ...(globalThis.navigator?.languages || []), globalThis.navigator?.language, 'en',
   ].find(supported) || localeCodes()[0]);
-  let locale = supported(root?.dataset?.flowLocale) ? normalize(root.dataset.flowLocale) : automaticLocale();
+  let locale = automaticLocale();
   function t(key, params = {}) {
     const entry = messages[key];
     if (!entry) return key;

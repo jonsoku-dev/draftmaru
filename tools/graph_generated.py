@@ -24,7 +24,7 @@ def render_policy_doc(contract):
         'Change [the maintenance contract](../../tools/maintenance-contract.json) to update these boundaries.',
         '',
         f'- The panel bundle starts at `panel-ui/src/{policy["entry"]}`.',
-        f'- `{policy["networkOwner"]}` owns network access through {network}.',
+        f'- Panel modules have no network access. The build rejects {network}.',
         f'- `{policy["bridgeOwner"]}` owns native messages through `{policy["bridgeApi"]}`.',
         f'- Panel modules cannot import Node built-ins, remote URLs or the packages {blocked}.',
         '- Imports outside the panel source directory require an explicit contract binding.',

@@ -458,40 +458,25 @@ def task_input_freshness(workspace, task):
             'changed': [input_effect._safe_ref(path) for path in state['changed']]}
 
 
-def task_surface(kind, code, original_html, *, shared=False):
-    """Rebuild presentation from admitted data without replacing its pinned native handler."""
+# The model fields that workspace_control.js reads; the rest is only for the standalone task window.
+_NATIVE_MODEL = ('session', 'asset_receipt', 'recipe_receipt', 'web_screen_receipt', 'selection_manifest')
+
+
+def task_facts(kind, code, html):
+    """What the plugin must know about a prepared task besides its pinned native handler."""
     if kind == 'review':
-        from figma_draft import review_page_name, review_thumbnails
-        if not code.startswith('const DRAFT='):
+        pair = re.search(r'^const PAIR = (.*);$', html, re.M)
+        if not code.startswith('const DRAFT=') or not pair:
             raise ValueError('Unknown prepared review entry')
-        packet, _ = json.JSONDecoder().raw_decode(code[len('const DRAFT='):])
-        pair_line = re.search(r'^const PAIR = (.*);$', original_html, re.M)
-        if not pair_line:
-            raise ValueError('Unknown review pairing contract')
-        pair = json.loads(pair_line[1])
-        candidates = []
-        for candidate in packet['candidates']:
-            previews = [{'viewport': viewport, 'src': 'data:image/png;base64,' + data}
-                        for viewport, data in review_thumbnails(packet, candidate)]
-            candidates.append({'title': candidate['title'], 'previews': previews})
-        cover = [{'title': entry['title'], 'src': entry['previews'][0]['src']}
-                 for entry in candidates[:2] if entry['previews']]
-        model = {'candidates': candidates, 'pair': pair, 'filePinned': bool(packet.get('fileKey')),
-                 'pageName': review_page_name(packet, localized='\nvar FLOW_REVIEW_NATIVE_MESSAGES = ' in code),
-                 'selectedProduction': packet.get('scope') == 'selected-production', 'scope': packet['scope'], 'sourceSelection': packet.get('sourceSelection')}
-        from plugin_panel import render_app
-        return {'preview': cover}, render_app('review', model, shared=shared)
+        return {'model': {'pair': json.loads(pair[1])}}
     if kind == 'import':
-        from plugin_panel import render_app
         payload, _ = json.JSONDecoder().raw_decode(code.split('\nconst PAYLOAD = ', 1)[1])
-        facts = {'productionAdmitted': bool(payload.get('native_admission') and payload.get('selected_direction')),
-                 'sourceSha256': payload['source_sha256']}
-        return facts, render_app('import', shared=shared)
-    match = re.search(r'<script id="graph-panel-config" type="application/json">(.*?)</script>', original_html, re.S)
+        return {'sourceSha256': payload['source_sha256']}
+    match = re.search(r'<script id="graph-panel-config" type="application/json">(.*?)</script>', html, re.S)
     if not match:
         raise ValueError('Unknown prepared graph panel')
-    from plugin_panel import render_app
-    return {}, render_app('graph', json.loads(match[1]), shared=shared)
+    model = json.loads(match[1])
+    return {'model': {key: model[key] for key in _NATIVE_MODEL if key in model}}
 
 
 def normalize_task_dependencies(tasks, dependencies=None, *, history=()):

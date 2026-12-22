@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const relayHost = require('./helpers/relay_host_env.cjs');
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 const control = read('figma-bridge/workspace_control.js');
@@ -35,11 +36,11 @@ function relay(server) {
     Date:ClockDate, setTimeout, clearTimeout, Promise, JSON,
     figma:{fileKey:'file-1', pluginId:'554433', currentPage:{id:'0:1', name:'Page', selection:[]}, root:{name:'Doc'},
       currentUser:{id:'user-1'}, ui:{postMessage(message) { events.push(JSON.parse(JSON.stringify(message))); }}},
-    workspaceActive:null, workspaceHomeSession:'home', workspaceRelayViewer:true, workspaceRelayRequestId:'req-1',
+    workspaceActive:null, workspaceHomeSession:'home', workspaceRelayRequestId:'req-1',
     workspaceRelayStatus:'offline', workspaceRelayError:null, workspaceRelayLastResult:null, workspaceRelayLastOkAt:null,
     workspaceProfile:{declared:{plan:'unknown', seat:'unknown'}, needsSetup:false, storage:'local', capabilities:{}},
     WORKSPACE_PROFILE_POLICY:policy, WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:43180', token:'tok'},
-    workspaceState:{locale:'ko', history:[]}, workspaceServerHistory:[], workspaceJournalUnavailable:false, workspaceInputFreshness:[],
+    workspaceState:{locale:'ko', history:[]},
     workspaceRelaySelection:() => [], workspaceRelaySelectionTotal:() => 0, workspaceRelayIdentity:() => 'user-1',
     workspaceRelayProfile:() => null,
     workspaceRelayContext:() => ({session_id:env.controlRunSession, file_key:env.figma.fileKey, page_id:env.figma.currentPage.id,
@@ -55,7 +56,7 @@ function relay(server) {
         headers:{get:() => null}, json:async () => reply.body};
     },
   };
-  vm.runInNewContext(control + '\n' + transport + '\n' + hostViewer, env);
+  vm.runInNewContext(control + '\n' + transport + '\n' + hostViewer, relayHost(env));
   env.controlRunSession = vm.runInContext('controlRunSession', env);
   const tick = async (advance = 1000) => { clock += advance; const before = events.length; await env.workspaceControlTick(); return events.slice(before); };
   return {env, events, calls, tick};
@@ -126,11 +127,11 @@ async function assetItemFailuresSurfaceInLastResult() {
       if (route === 'result') { receipt = body; return {status:200, body:{}}; }
       return {status:200, body:{...live(body).body, operation:receipt ? null : command(body)}};
     });
-    const task = {key:'asset', revision:'r', kind:'native-edit', fileKey:'file-1', pageId:'0:1'};
+    const task = {key:'asset', revision:'r', kind:'native-edit', fileKey:'file-1', pageId:'0:1',
+      model:{session:'s', asset_receipt:{schema, mode:'export', plan_sha256:digest, items:assetItems}}};
     r.env.workspaceTasks.set('asset', task);
     r.env.workspaceOpen = async () => {
-      const model = {session:'s', asset_receipt:{schema, mode:'export', plan_sha256:digest, items:assetItems}};
-      const active = {inFlight:0, html:`<script type="application/json" id="flow-model">${JSON.stringify(model)}</script>`};
+      const active = {};
       active.handler = message => active.onOutput({session:message.session, operation:message.type, readback:{
         schema, fileKey:'file-1', pageId:'0:1', mode:'export', plan_sha256:digest,
         items:assetItems.map((item, i) => ({...item, status:statuses[i], ...(statuses[i] === 'error' ? {stage:'target', reason:'Node unavailable'} : {})})),

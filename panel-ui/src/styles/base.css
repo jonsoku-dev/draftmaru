@@ -43,8 +43,7 @@ h2 {
   margin-top: var(--dimension-4px);
 }
 .context,
-.metadata,
-.hint {
+.metadata {
   color: var(--muted);
   font-size: var(--dimension-12px);
 }
@@ -164,8 +163,7 @@ summary {
   font-weight: var(--number-550);
   min-height: var(--dimension-28px);
 }
-pre,
-textarea.preview {
+pre {
   font:
     var(--dimension-12px)/var(--number-1p5) ui-monospace,
     SFMono-Regular,
@@ -196,9 +194,5 @@ textarea {
 @media (forced-colors: active) {
   :where(button, input, select, textarea, summary):focus-visible {
     outline: var(--dimension-2px) solid Highlight;
-  }
-  [aria-selected='true'],
-  [aria-current='page'] {
-    border-bottom: var(--dimension-2px) solid Highlight;
   }
 }

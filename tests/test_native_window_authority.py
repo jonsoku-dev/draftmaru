@@ -12,8 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 import native_windows
 
-# Isolate the window's real showUI argument from unrelated canvas work. Figma receives this
-# exact expression; the registered home can choose either the relay or the legacy frame.
+# Isolate the window's real showUI argument from unrelated canvas work. Figma receives this exact expression.
 DRIVER = r"""
 const vm=require('node:vm'), assert=require('node:assert/strict'), fs=require('node:fs');
 const graph=JSON.parse(fs.readFileSync('library/figma-profile/native-windows.json'));
@@ -23,19 +22,12 @@ for (const [file,bindings] of Object.entries(graph.bindings)) {
   for (const line of lines) {
     assert.ok(line.includes('showUI('), file);
     const args=line.slice(line.indexOf('/* flow-window'));
-    const configured=[...args.matchAll(/\/\* flow-window (\w+) \*\/\s*(\{[^{}]*\})/g)];
-    assert.ok(configured.length);
-    let argument=line.slice(line.indexOf(', /* flow-window')+2);
-    if (configured.length===2) argument=line.slice(line.indexOf('workspaceRelayViewer ?'));
-    else argument=args;
-    argument=argument.slice(0,argument.indexOf(');'));
-    for (const [i,match] of configured.entries()) {
-      let shown;
-      vm.runInNewContext('figma.showUI(html, '+argument+');',
-        {figma:{showUI:(_,o)=>{shown=JSON.parse(JSON.stringify(o));}},html:'fixture',workspaceRelayViewer:i===0});
-      assert.deepEqual(shown,graph.windows[match[1]],file+' '+match[1]);
-      counts[match[1]]=(counts[match[1]]||0)+1;
-    }
+    const [,name]=args.match(/^\/\* flow-window (\w+) \*\/\s*\{[^{}]*\}/);
+    let shown;
+    vm.runInNewContext('figma.showUI(html, '+args.slice(0,args.indexOf(');'))+');',
+      {figma:{showUI:(_,o)=>{shown=JSON.parse(JSON.stringify(o));}},html:'fixture'});
+    assert.deepEqual(shown,graph.windows[name],file+' '+name);
+    counts[name]=(counts[name]||0)+1;
   }
   assert.deepEqual(counts,bindings);
 }

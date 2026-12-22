@@ -1,6 +1,6 @@
 # Figma Flow panels
 
-The registered workspace UI runs in Figma’s iframe. Each panel is a React view. The native host keeps the Figma API, file and page checks, and transaction handling in the plugin sandbox. The Python compiler embeds the built JS, CSS and translated messages. A designer can use the installed package offline.
+Two React views run in Figma’s iframe: the registered workspace shows the relay viewer, and one reviewed production candidate shows the review panel. The import and graph panels are plain HTML in `figma-bridge/`. The native host keeps the Figma API, file and page checks, and transaction handling in the plugin sandbox. The Python compiler embeds the built JS, CSS and translated messages. A designer can use the installed package offline.
 
 ## Build
 
@@ -18,7 +18,7 @@ Commit the generated assets with their source change. CI rebuilds and compares t
 
 ## Components and state
 
-The entry point is [app.jsx](src/app.jsx). It chooses the view for the prepared task and owns locale changes. [components.jsx](src/components.jsx) provides the shell, navigation, language selection, actions, sections, notices, disclosures and thumbnail strip. Use these components in each view. Use a named import from `lucide-react` for an icon and pair it with visible text or an accessible name.
+The entry point is [app.jsx](src/app.jsx). It chooses the view for the prepared task and owns locale changes. [components.jsx](src/components.jsx) provides the shell, language selection, actions, sections, notices, disclosures and preview strip. Use these components in each view. Use a named import from `lucide-react` for an icon and pair it with visible text or an accessible name.
 
 A view subscribes to native messages and renders their observed state. Keep user content and identifiers as data. A queued action, an actual readback and a verified receipt have different meanings. The host writes bounded operation metadata into file-scoped history. The local control relay saves private readback files for Codex.
 
@@ -26,6 +26,6 @@ The registered relay uses TanStack Query for the Figma message subscription and 
 
 ## Styles and languages
 
-[styles/index.css](src/styles/index.css) defines the cascade in order. Change the semantic palette and spacing in `tokens.css`, native-control defaults in `base.css`, and shared component styles in `components.css`. View styles cover their own layouts, such as token comparisons, project rows and candidate thumbnails. Dynamic data values can supply CSS properties for a swatch or measured spacing bar.
+[styles/index.css](src/styles/index.css) defines the cascade in order. Change the semantic palette and spacing in `tokens.css`, native-control defaults in `base.css`, and shared component styles in `components.css`.
 
 Put product text in the [message catalogues](../figma-bridge/locales/). Each key has Korean, English and Japanese values with the same named placeholders. Keep task titles, file/page names, user input and readback data in their original language. Use an actual generated panel to check keyboard navigation, focus, text scaling, visible status and error recovery in both themes.

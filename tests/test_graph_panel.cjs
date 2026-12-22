@@ -74,6 +74,28 @@ test('sync asks for explicit scope confirmation, then sends one apply and blocks
   assert.equal(p.elements.get('status')['aria-busy'], 'true');
 });
 
+test('sync shows each change with its targets and applies only the selected changes', () => {
+  const changes = [
+    {identity: 'a', name: 'color/action', before: '1', after: '2', targets: ['button.fill', 'link.fill']},
+    {identity: 'b', name: 'color/quiet', before: '1', after: '2'},
+  ];
+  const p = panel('sync', {changes, selection_manifest: {plan_sha256: 'b'.repeat(64), changes}});
+  const labels = () => p.elements.get('impact').children.filter(row => row.className === 'change-card').map(row => row.children.at(-1).children);
+  const count = value => assert.equal(p.elements.get('selection-count').textContent, translate('ko', 'graph.selectionCount', {count: value}));
+  assert.deepEqual(labels().map(([, targets]) => targets.textContent),
+    ['button.fill, link.fill', 'color/quiet'].map(targets => translate('ko', 'graph.selectionTargets', {targets})));
+  count(2);
+  p.elements.get('review').click();
+  labels()[0][0].onchange(); count(1);
+  labels()[1][0].onchange(); count(0);
+  assert.equal(p.elements.get('apply').disabled, true);
+  p.elements.get('apply').click(); assert.equal(p.posted.length, 0, 'an empty selection applies nothing');
+  p.elements.get('select-all').click(); count(2);
+  labels()[1][0].onchange();
+  p.elements.get('apply').click();
+  assert.equal(JSON.stringify(p.posted), JSON.stringify([{type: 'apply', session: 'test-session', protocol: 2, plan_sha256: 'b'.repeat(64), selected_ids: ['a']}]));
+});
+
 test('actual readback downloads unchanged, stays available after errors, and reports recovery conflicts', async () => {
   const p = panel();
   p.elements.get('read').click();

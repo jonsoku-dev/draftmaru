@@ -17,9 +17,9 @@
     {"id":"panel-boundary-policy","kind":"policy","paths":["tools/maintenance-contract.json"],"action":"verify-structure","status":"active"},
     {"id":"panel-runtime","kind":"implementation","paths":["panel-ui/src/**"],"action":"verify-usage","status":"active"},
     {"id":"panel-host-bridge","kind":"implementation","binding":"bridgeOwner","paths":[],"action":"verify-structure","status":"active"},
-    {"id":"panel-review-transport","kind":"implementation","binding":"networkOwner","paths":[],"action":"verify-structure","status":"active"},
+    {"id":"panel-review-export","kind":"implementation","paths":["panel-ui/src/browserUtils.mjs"],"action":"verify-structure","status":"active"},
     {"id":"panel-review-view","kind":"implementation","paths":["panel-ui/src/ReviewPanel.jsx"],"action":"verify-structure","status":"active"},
-    {"id":"panel-design-inputs","kind":"configuration","paths":["library/panel-design/views.json","library/panel-design/tokens.json","library/panel-design/contracts.json","library/figma-profile/read-limits.json","figma-bridge/audit_log.js","figma-bridge/chat-input.json","figma-bridge/locales/common.json","specs/workspace-activity/graph.json","plugin.json"],"action":"verify-contract","status":"active"},
+    {"id":"panel-design-inputs","kind":"configuration","paths":["library/panel-design/views.json","library/panel-design/tokens.json","library/panel-design/contracts.json","library/figma-profile/read-limits.json","figma-bridge/locales/workspace.json","specs/workspace-activity/graph.json","plugin.json"],"action":"verify-contract","status":"active"},
     {"id":"panel-build","kind":"generator","paths":["panel-ui/build.mjs","panel-ui/build-tokens.mjs","panel-ui/view-registry.mjs","panel-ui/architecture.cjs","panel-ui/package.json","panel-ui/package-lock.json",".nvmrc","vendor/acorn/acorn.js"],"action":"verify-contract","status":"active"},
     {"id":"panel-assets","kind":"generated","paths":["figma-bridge/assets/**","panel-ui/src/styles/tokens.css"],"action":"regenerate","status":"active"},
     {"id":"panel-boundary-reference","kind":"generated","paths":["docs/generated/**"],"action":"regenerate","status":"active"},
@@ -29,9 +29,8 @@
   ],
   "relations": [
     {"from":"panel-host-bridge","to":"panel-boundary-policy","type":"IMPLEMENTS","state":"required"},
-    {"from":"panel-review-transport","to":"panel-boundary-policy","type":"IMPLEMENTS","state":"required"},
-    {"from":"panel-review-view","to":"panel-review-transport","type":"IMPORTS","mode":"static","state":"required"},
-    {"from":"panel-review-view","to":"panel-review-transport","type":"CALLS","mode":"static-import-binding","symbol":"postDraftReceipt","state":"required"},
+    {"from":"panel-review-view","to":"panel-review-export","type":"IMPORTS","mode":"static","state":"required"},
+    {"from":"panel-review-view","to":"panel-review-export","type":"CALLS","mode":"static-import-binding","symbol":"downloadJson","state":"required"},
     {"from":"panel-runtime","to":"panel-governance","type":"IMPLEMENTS","state":"required"},
     {"from":"panel-runtime","to":"panel-host-bridge","type":"IMPLEMENTS","state":"required"},
     {"from":"panel-runtime","to":"panel-review-view","type":"IMPLEMENTS","state":"required"},
@@ -52,14 +51,12 @@
       "call proof excludes shadowing, imports without calls and unresolved member or wildcard targets"
     ],
     "tests/test_panel_maintenance_boundary.cjs": [
-      "panel build flags transport and native bridge bypasses",
-      "review pairing posts only the approved payload to the prepared local receiver"
+      "panel build flags transport and native bridge bypasses"
     ],
     "tests/test_panel_contract_ownership.cjs": [
       "all authored panel CSS dimensions have graph tokens and an injected literal is detected",
-      "graph preview metrics and workspace activity enums are projected from their field owners",
+      "panel icon metrics and workspace activity enums are projected from their field owners",
       "cross-language panel contract graph owns operation detail, dependency artifact and asset status enums",
-      "React chat input bounds and row counts derive from the shared host contract graph",
       "operation detail producer imports in a fresh process with the canonical domain graph",
       "token projection mutation fails closed when an authoritative dimension changes"
     ]
@@ -72,10 +69,45 @@
   ],
   "dispositions": [],
   "exportDispositions": [
-    {"path":"panel-ui/src/ReviewPanel.jsx","symbol":"reviewMessageKey","reason":"The review acceptance test exercises the localized production notice key mapping directly.","approval":"Existing repository acceptance contract","reviewCondition":"Remove when review acceptance covers the mapping through rendered notices.","evidence":["tests/test_review_panel.cjs"]},
-    {"path":"panel-ui/src/Workspace.jsx","symbol":"selectRecommendation","reason":"The workspace acceptance test invokes the published panel recommendation adapter.","approval":"Existing repository acceptance contract","reviewCondition":"Remove when workspace acceptance exercises the adapter through the mounted workspace.","evidence":["tests/test_workspace_host.cjs"]},
-    {"path":"panel-ui/src/Workspace.jsx","symbol":"workspacePreviews","reason":"The workspace acceptance test invokes the panel preview admission helper.","approval":"Existing repository acceptance contract","reviewCondition":"Remove when workspace acceptance checks preview rejection through the mounted workspace.","evidence":["tests/test_workspace_host.cjs"]},
-    {"path":"panel-ui/src/WorkspaceActivity.jsx","symbol":"carouselNoticeText","reason":"Carousel acceptance covers the localized notice mapping directly.","approval":"Existing repository acceptance contract","reviewCondition":"Remove when carousel acceptance drives these notice states through the rendered panel.","evidence":["tests/test_workspace_carousel_ui.cjs"]},
-    {"path":"panel-ui/src/operationDetail.mjs","symbol":"redactDetailText","reason":"Release acceptance directly exercises the redaction function used by the panel.","approval":"Existing repository acceptance contract","reviewCondition":"Remove when release acceptance asserts redaction through the public normalized detail result.","evidence":["tests/test_panel_release_witness.cjs"]}
+    {
+      "path": "panel-ui/src/WorkspaceActivity.mjs",
+      "symbol": "workspaceActivity",
+      "reason": "tools/workspace_report.py runs this projection for the workspace report; no panel imports it.",
+      "approval": "Declared external consumer",
+      "reviewCondition": "Remove with the workspace report script that imports it.",
+      "evidence": ["tests/test_panel_release_witness.cjs"]
+    },
+    {
+      "path": "panel-ui/src/workspaceRecommendation.mjs",
+      "symbol": "selectRecommendation",
+      "reason": "tools/workspace_report.py runs this projection for the workspace report; no panel imports it.",
+      "approval": "Declared external consumer",
+      "reviewCondition": "Remove with the workspace report script that imports it.",
+      "evidence": ["tests/test_panel_release_witness.cjs"]
+    },
+    {
+      "path": "panel-ui/src/assetInventory.mjs",
+      "symbol": "assetInventory",
+      "reason": "tools/workspace_report.py runs this projection for the workspace report; no panel imports it.",
+      "approval": "Declared external consumer",
+      "reviewCondition": "Remove with the workspace report script that imports it.",
+      "evidence": ["tests/test_panel_release_witness.cjs"]
+    },
+    {
+      "path": "panel-ui/src/dependencyView.mjs",
+      "symbol": "dependencyView",
+      "reason": "tools/workspace_report.py runs this projection for the workspace report; no panel imports it.",
+      "approval": "Declared external consumer",
+      "reviewCondition": "Remove with the workspace report script that imports it.",
+      "evidence": ["tests/test_panel_release_witness.cjs"]
+    },
+    {
+      "path": "panel-ui/src/dependencyView.mjs",
+      "symbol": "dependencyFreshness",
+      "reason": "tools/workspace_report.py runs this projection for the workspace report; no panel imports it.",
+      "approval": "Declared external consumer",
+      "reviewCondition": "Remove with the workspace report script that imports it.",
+      "evidence": ["tests/test_panel_release_witness.cjs"]
+    }
   ]
 }

@@ -38,7 +38,7 @@ def control_transport(policy):
     limits = policy['controlTransport']
     def positive(value):
         return type(value) is int and 0 < value <= 2**53-1
-    for field in ('replyBytes','historyDetailReplyBytes','readinessReplyBytes','relayReplyBytes','changeReplyBytes'):
+    for field in ('replyBytes','readinessReplyBytes','relayReplyBytes','changeReplyBytes'):
         if not positive(limits.get(field)):
             raise ValueError(f'Invalid control transport field: {field}')
     for field in ('normal','largeRead'):

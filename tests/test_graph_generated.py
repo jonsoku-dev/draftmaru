@@ -78,7 +78,7 @@ class GeneratedPanelTests(unittest.TestCase):
         self.assertEqual(1, len(findings), findings)
         self.assertIn('Panel asset regeneration failed', findings[0])
         self.assertIn('ReviewPanel.jsx', findings[0])
-        self.assertIn('Network access bypasses local pairing', findings[0])
+        self.assertIn('Panels have no network access', findings[0])
         self.assertEqual([], list(self.scratch.iterdir()))
 
     def test_successful_build_cannot_redefine_the_expected_inventory(self):
@@ -127,11 +127,11 @@ class GeneratedPanelTests(unittest.TestCase):
     def test_policy_projection_follows_boundary_owner(self):
         original = (self.root / POLICY_DOC).read_text(encoding='utf-8')
         policy = self.contract['panelBoundaries']
-        owner = policy['networkOwner']
-        policy['networkOwner'] = 'replacement.mjs'
+        owner = policy['bridgeOwner']
+        policy['bridgeOwner'] = 'replacement.mjs'
         write_policy_doc(self.root, self.contract)
         current = (self.root / POLICY_DOC).read_text(encoding='utf-8')
-        self.assertEqual(original.replace(f'`{owner}` owns network', '`replacement.mjs` owns network'), current)
+        self.assertEqual(original.replace(f'`{owner}` owns native messages', '`replacement.mjs` owns native messages'), current)
 
     def test_authorized_policy_expansion_passes_after_document_regeneration(self):
         policy = self.contract['panelBoundaries']

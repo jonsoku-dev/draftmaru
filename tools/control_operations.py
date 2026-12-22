@@ -11,7 +11,6 @@ import math
 import change_journal
 import graph_document
 import local_endpoint
-import operation_detail as detail_projection
 import runtime_limits
 
 def _fc():
@@ -885,52 +884,6 @@ def status(root, operation_id=None, *, file_key=None):
                                       'readback': str(directory / 'readbacks' / f"dplan-design-{entry['id']}.json"),
                                       'reconcile': {'kind': 'design-look', 'payload': {'reconcile': entry['id']}}}
                                      for entry in _fc()._unreported_plans(directory).values()]}
-
-
-def history(root, payload):
-    """Bounded canonical summaries, never native readback or client telemetry."""
-    if set(payload) != {'session_id', 'file_key', 'page_id', 'runtime'}:
-        raise ValueError('Exact history scope required')
-    _fc().identity(payload['session_id'], 'native session')
-    _fc().scope(payload['file_key'], payload['page_id'], '0' * 64)
-    with _fc().workspace.locked(root) as root:
-        catalogue = _fc().workspace.current(root, repair=False)
-        if payload['runtime'] != catalogue.get('runtime'):
-            raise ValueError('History runtime differs from the current prepared workspace')
-        directory = _fc().state_dir(root)
-        _fc().active(directory)
-        rows = []
-        paths = sorted(directory.joinpath('requests').glob('*.json'), key=lambda path: path.stat().st_mtime_ns, reverse=True)
-        for path in paths:
-            if not re.fullmatch(r'[a-f0-9]{32}\.json', path.name):
-                continue
-            request = _fc().workspace.read(path, private=True, limit=32768)
-            if request.get('file_key') != payload['file_key'] or request.get('page_id') != payload['page_id']:
-                continue
-            journal = _fc().journal_history(request)
-            if request.get('id') != path.stem or not isinstance(request.get('key'), str) or len(request['key']) > 200:
-                continue
-            revision = request.get('revision')
-            if not isinstance(revision, str) or not re.fullmatch(r'[a-f0-9]{64}', revision) or request.get('operation') not in set.union(*_fc().OPERATIONS.values()):
-                continue
-            rows.append({'taskKey': request['key'], 'revision': revision, 'operation': request['operation'],
-                         'operationId': request['id'], **{key: journal[key] for key in ('classification', 'phase', 'phases')}})
-            if len(rows) == 80:
-                break
-        inputs = [_fc().workspace.task_input_freshness(root, task) for task in catalogue['tasks']
-                  if task.get('input_record') and task.get('fileKey') in {None, payload['file_key']}]
-        return {'journalHistory': list(reversed(rows)), 'inputFreshness': inputs[:80]}
-
-
-def history_detail(root, payload):
-    """Bounded read-only exact-scope operation detail, causal relations, and safe diff."""
-    return detail_projection.build_operation_detail(
-        root,
-        payload,
-        control_schema=_fc().SCHEMA,
-        journal_history_fn=_fc().journal_history,
-        conflict_detail_fn=_fc().conflict_detail,
-    )
 
 
 def note_native_started(root, payload):

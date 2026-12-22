@@ -25,7 +25,6 @@ import threading
 import time
 
 import figma_workspace as workspace
-import operation_detail as detail_projection
 import relay_view
 import relay_limits
 import change_journal
@@ -88,7 +87,6 @@ def _compute_loaded_implementation():
     return hashlib.sha256(
         Path(__file__).read_bytes()
         + b'\0' + Path(workspace.__file__).read_bytes()
-        + b'\0' + Path(detail_projection.__file__).read_bytes()
         + b'\0' + Path(relay_view.__file__).read_bytes()
         + b'\0' + Path(change_journal.__file__).read_bytes()
         + b'\0' + PROFILE_POLICY_PATH.read_bytes()
@@ -311,7 +309,7 @@ class _HandlerMixin:
             return False
 
     def allowed(self):
-        return (self.path in {'/control/poll', '/control/result', '/control/result-large', '/control/readiness', '/control/native-started', '/control/history', '/control/history-detail', '/control/relay', '/control/changes', '/control/poll-wake', local_endpoint.DISCONNECT_ROUTE, local_endpoint.DYNAMIC_PLAN_ROUTE} and self.headers.get('Host') == local_endpoint.host_header(self.server.server_port)
+        return (self.path in {'/control/poll', '/control/result', '/control/result-large', '/control/readiness', '/control/native-started', '/control/relay', '/control/changes', '/control/poll-wake', local_endpoint.DISCONNECT_ROUTE, local_endpoint.DYNAMIC_PLAN_ROUTE} and self.headers.get('Host') == local_endpoint.host_header(self.server.server_port)
                 and self.headers.get('Origin') in ORIGINS | {None})
 
     def do_OPTIONS(self):
@@ -414,10 +412,6 @@ class _HandlerMixin:
                                   page_id=None if payload.get('focus_page') else payload.get('page_id'))
             elif self.path == '/control/native-started':
                 value = note_native_started(self.server.workspace, payload)
-            elif self.path == '/control/history':
-                value = history(self.server.workspace, payload)
-            elif self.path == '/control/history-detail':
-                value = history_detail(self.server.workspace, payload)
             elif self.path == '/control/relay':
                 value = relay_command(self.server.workspace, payload)
             elif self.path == '/control/poll-wake':
@@ -435,17 +429,11 @@ class _HandlerMixin:
                 value = result(self.server.workspace, payload, large_body_bytes=int(length))
             else:
                 value = poll(self.server.workspace, payload) if self.path == '/control/poll' else result(self.server.workspace, payload)
-        except detail_projection.OperationNotFoundError as error:
-            return self.reply(404, {'error': 'Control operation not found in this scope', 'reason': error.reason})
-        except detail_projection.OperationRejectedError as error:
-            return self.reply(409, {'error': 'Control request rejected; inspect private operation status', 'reason': error.reason})
         except ControlDiagnostic as error:
             if self.path == local_endpoint.DYNAMIC_PLAN_ROUTE:
                 return self.reply(409, {'error': str(error), 'reason': 'session-unavailable'})
             return self.reply(409, {'error': 'Control request rejected; inspect private operation status'})
         except (ValueError, KeyError, TypeError, OSError):
-            if self.path == '/control/history-detail':
-                return self.reply(409, {'error': 'Control request rejected; inspect private operation status', 'reason': 'request-rejected'})
             return self.reply(409, {'error': 'Control request rejected; inspect private operation status'})
         self.reply(200, value)
 
@@ -644,8 +632,6 @@ from control_operations import (
     handoff_signature,
     result,
     status,
-    history,
-    history_detail,
     note_native_started,
 )
 from control_setup_cli import (

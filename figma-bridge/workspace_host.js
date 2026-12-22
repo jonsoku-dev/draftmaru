@@ -10,8 +10,7 @@ for (const task of FLOW_TASKS) {
   workspaceTasks.set(task.key, task);
 }
 let workspaceActive = null;
-let workspaceHomeSession = '';
-let workspaceNotice = null;
+const workspaceHomeSession = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
 const workspaceLocales = new Set(FLOW_LOCALES);
 const workspaceOperations = new Set();
 const workspaceStatuses = new Set();
@@ -21,7 +20,6 @@ const workspaceProfileManager = typeof createWorkspaceProfile === 'function' && 
   : null;
 let workspaceState = {locale: null, history: []};
 let workspaceProfile = null;
-const workspaceRelayViewer = typeof WORKSPACE_RELAY_VIEWER !== 'undefined' && WORKSPACE_RELAY_VIEWER === true;
 let workspaceRelayStatus = 'offline';
 let workspaceRelayLastOkAt = null;
 let workspaceRelayError = null;
@@ -33,15 +31,9 @@ const WORKSPACE_RELAY_LOG_CATEGORIES = new Set(['inspect', 'fast-read', 'edit', 
 let workspaceRelayLogs = [];
 let workspaceRelayLogSeq = 0;
 let workspaceRelayStats = {completed: 0, reads: 0, edits: 0, errors: 0};
-let workspaceServerHistory = [], workspaceJournalUnavailable = false;
-let workspaceInputFreshness = [];
 let workspaceScope = {session: '', fileKey: null, pageId: null};
 let workspaceScopePromise = null;
-const workspacePanelContractGraph = globalThis.WORKSPACE_PANEL_CONTRACTS;
 const workspaceActivityContract = globalThis.WORKSPACE_ACTIVITY_CONTRACT;
-if (workspacePanelContractGraph?.schema !== 'figma-flow-panel-contract-graph-v1' || !Array.isArray(workspacePanelContractGraph.nodes)) {
-  throw Error('Workspace panel domain contract graph is unavailable');
-}
 if (!workspaceActivityContract || !Array.isArray(workspaceActivityContract.countedStatuses) || !workspaceActivityContract.pendingStatus) {
   throw Error('Workspace activity contract is unavailable');
 }
@@ -49,30 +41,6 @@ for (const status of workspaceActivityContract.countedStatuses) {
   if (status !== workspaceActivityContract.pendingStatus) workspaceStatuses.add(status);
 }
 for (const operation of workspaceActivityContract.recordedOperations) workspaceOperations.add(operation);
-const workspacePanelContractNodes = new Map(workspacePanelContractGraph.nodes.map(node => [node.id, node]));
-const workspaceDetailContract = workspacePanelContractNodes.get('operation-detail-v1');
-const workspaceDependencyContract = workspacePanelContractNodes.get('dependency-artifacts');
-const workspaceChatErrorContract = workspacePanelContractNodes.get('chat-error-codes');
-if (!workspaceDetailContract || !workspaceDependencyContract || !workspaceChatErrorContract) {
-  throw Error('Workspace panel domain contracts are unavailable');
-}
-const workspaceDetailAllowedOps = new Set(workspaceDetailContract.hostOperations);
-const workspaceDetailAllowedClasses = new Set(workspaceDetailContract.classifications);
-const workspaceDetailAllowedStates = new Set(workspaceDetailContract.operationStates);
-const workspaceDetailAllowedPhases = new Set(workspaceDetailContract.nativePhases);
-const workspaceDetailAllowedBindings = new Set(workspaceDetailContract.revisionBindings);
-const workspaceDetailAllowedRelTypes = new Set(workspaceDetailContract.relationTypes);
-const workspaceDetailAllowedDepDirections = new Set(workspaceDetailContract.relationDirections['declared-dependency']);
-const workspaceDetailAllowedRecoveryDirections = new Set(workspaceDetailContract.relationDirections['recovery-of']);
-const workspaceDetailAllowedFailureCodes = new Set(workspaceDetailContract.failureCodes);
-const workspaceDetailAllowedFailureActions = new Set(workspaceDetailContract.failureActions);
-const workspaceDetailAllowedDiffStatuses = new Set(workspaceDetailContract.diffStatuses);
-const workspaceDetailAllowedDiffReasons = new Set(Object.values(workspaceDetailContract.diffReasonCodes));
-const workspaceDetailAllowedDiffKinds = new Set(workspaceDetailContract.diffKinds);
-const workspaceDetailErrorReasons = workspaceDetailContract.errorReasonCodes;
-const workspaceDetailFieldPolicies = workspaceDetailContract.fieldPolicies;
-const workspaceDetailAllowedFields = new Set(workspaceDetailFieldPolicies.designFields.filter(field => field.native).map(field => field.id));
-const workspaceDetailTextFields = new Set(workspaceDetailFieldPolicies.textFields.filter(field => field.native).map(field => field.id));
 function workspaceScrubSecrets(value) {
   if (value === null || value === undefined) return '';
   let text = String(value)
@@ -83,381 +51,30 @@ function workspaceScrubSecrets(value) {
   if (typeof WORKSPACE_CONTROL_CONFIG !== 'undefined' && WORKSPACE_CONTROL_CONFIG && typeof WORKSPACE_CONTROL_CONFIG.token === 'string' && WORKSPACE_CONTROL_CONFIG.token) {
     text = text.split(WORKSPACE_CONTROL_CONFIG.token).join('[redacted]');
   }
-  if (typeof WORKSPACE_CHAT_CONFIG !== 'undefined' && WORKSPACE_CHAT_CONFIG && typeof WORKSPACE_CHAT_CONFIG.token === 'string' && WORKSPACE_CHAT_CONFIG.token) {
-    text = text.split(WORKSPACE_CHAT_CONFIG.token).join('[redacted]');
-  }
   return text;
 }
-function workspaceSanitizeDiffValue(value, field) {
-  if (value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return value;
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    if (value.valueType === 'text') {
-      return {valueType: 'text', changed: Boolean(value.changed), length: Number.isFinite(value.length) && value.length >= 0 ? Math.floor(value.length) : 0};
-    }
-    if (typeof value.r === 'number' && Number.isFinite(value.r) && typeof value.g === 'number' && Number.isFinite(value.g) &&
-        typeof value.b === 'number' && Number.isFinite(value.b) && (value.a === undefined || (typeof value.a === 'number' && Number.isFinite(value.a)))) {
-      return {r: value.r, g: value.g, b: value.b, a: value.a === undefined ? 1 : value.a};
-    }
-    return null;
-  }
-  if (typeof value === 'string') {
-    if (workspaceDetailTextFields.has(field)) return {valueType: 'text', changed: true, length: value.length};
-    return workspaceScrubSecrets(value).slice(0, 160);
-  }
-  return null;
-}
-function workspaceSanitizeOperationDetail(raw, expected) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {ok: false, reason: 'request-rejected'};
-  if (raw.schema !== workspaceDetailContract.schema || raw.readOnly !== true || !workspaceDetailAllowedClasses.has(raw.classification)) {
-    return {ok: false, reason: workspaceDetailErrorReasons.requestRejected};
-  }
-  if (!raw.scope || typeof raw.scope !== 'object' || Array.isArray(raw.scope) ||
-      raw.scope.fileKey !== expected.fileKey || raw.scope.pageId !== expected.pageId) {
-    return {ok: false, reason: workspaceDetailErrorReasons.requestRejected};
-  }
-  if (raw.scope.runtimeGeneration !== expected.runtimeGeneration) return {ok: false, reason: workspaceDetailErrorReasons.runtimeMismatch};
-  if (raw.operationId !== expected.operationId || !raw.task || typeof raw.task !== 'object' || Array.isArray(raw.task) ||
-      raw.task.key !== expected.taskKey || raw.task.revision !== expected.revision) {
-    return {ok: false, reason: workspaceDetailErrorReasons.taskRevisionMismatch};
-  }
-  const hex32 = v => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v) ? v : null;
-  const hex64 = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : null;
-  const classification = raw.classification;
-  const recorded = classification === 'recorded';
-  const phases = recorded && Array.isArray(raw.phases)
-    ? raw.phases.filter(item => item && typeof item === 'object' && workspaceDetailAllowedPhases.has(item.phase) &&
-        typeof item.time === 'string' && item.time.length <= 40 && Number.isFinite(Date.parse(item.time)))
-        .slice(0, 64).map(item => ({phase: item.phase, time: item.time}))
-    : [];
-  const phase = recorded
-    ? (workspaceDetailAllowedPhases.has(raw.phase) ? raw.phase : (phases.length ? phases[phases.length - 1].phase : workspaceDetailContract.fallbacks.unknown))
-    : workspaceDetailContract.fallbacks.unknown;
-  const operation = classification === 'unknown' && !raw.operation
-    ? ''
-    : (workspaceDetailAllowedOps.has(raw.operation) ? raw.operation : '');
-  const state = workspaceDetailAllowedStates.has(raw.state) ? raw.state : workspaceDetailContract.fallbacks.uncertain;
-  const task = {
-    key: expected.taskKey,
-    revision: expected.revision,
-    currentRevision: hex64(raw.task.currentRevision),
-    revisionBinding: workspaceDetailAllowedBindings.has(raw.task.revisionBinding) ? raw.task.revisionBinding : workspaceDetailContract.fallbacks.unknown,
-    kind: typeof raw.task.kind === 'string' && workspaceKinds.has(raw.task.kind) ? raw.task.kind : '',
-  };
-  const failure = raw.failure && typeof raw.failure === 'object' && !Array.isArray(raw.failure) &&
-    workspaceDetailAllowedFailureCodes.has(raw.failure.code) && workspaceDetailAllowedFailureActions.has(raw.failure.action)
-    ? {code: raw.failure.code, action: raw.failure.action} : null;
-  const relations = [];
-  if (recorded && Array.isArray(raw.relations)) {
-    for (const rel of raw.relations.slice(0, 200)) {
-      if (!rel || typeof rel !== 'object' || Array.isArray(rel) || !workspaceDetailAllowedRelTypes.has(rel.type)) continue;
-      const taskKey = typeof rel.taskKey === 'string' && rel.taskKey.length > 0 && rel.taskKey.length <= 200 ? workspaceScrubSecrets(rel.taskKey) : '';
-      const revision = hex64(rel.revision) || '';
-      const currentRevision = hex64(rel.currentRevision);
-      const revisionBinding = workspaceDetailAllowedBindings.has(rel.revisionBinding) ? rel.revisionBinding : workspaceDetailContract.fallbacks.unknown;
-      const artifact = typeof rel.artifact === 'string' && rel.artifact.length <= 120 && !/^(?:\/|[A-Za-z]:|~)/.test(rel.artifact) && !rel.artifact.includes('..')
-        ? workspaceScrubSecrets(rel.artifact) : '';
-      const artifactSha256 = hex64(rel.artifactSha256) || '';
-      if (rel.type === 'declared-dependency') {
-        if (!workspaceDetailAllowedDepDirections.has(rel.direction)) continue;
-        const targetOperationId = taskKey && revision ? hex32(rel.targetOperationId) : null;
-        relations.push({type: 'declared-dependency', direction: rel.direction,
-          taskKey, revision, currentRevision, revisionBinding, artifact, artifactSha256, targetOperationId});
-      } else if (rel.type === 'recovery-of') {
-        const linkedId = hex32(rel.operationId);
-        if (!linkedId || !taskKey || !revision || !workspaceDetailAllowedRecoveryDirections.has(rel.direction)) continue;
-        relations.push({type: 'recovery-of', direction: rel.direction, operationId: linkedId, taskKey, revision, revisionBinding});
-      } else if (rel.type === 'artifact-input') {
-        const freshness = ['current', 'stale', 'unverified'].includes(rel.freshness) ? rel.freshness : 'unverified';
-        relations.push({type: 'artifact-input', taskKey, artifact, artifactSha256, revision, revisionBinding, freshness});
-      }
-    }
-  }
-  const rawDiff = recorded && raw.diff && typeof raw.diff === 'object' && !Array.isArray(raw.diff) ? raw.diff : null;
-  const conflicts = [];
-  if (rawDiff && Array.isArray(rawDiff.conflicts)) {
-    for (const conflict of rawDiff.conflicts.slice(0, 50)) {
-      if (!conflict || typeof conflict !== 'object' || Array.isArray(conflict)) continue;
-      const key = typeof conflict.key === 'string' && conflict.key.length > 0 && conflict.key.length <= 200 ? workspaceScrubSecrets(conflict.key) : '';
-      const field = typeof conflict.field === 'string' && (workspaceDetailAllowedFields.has(conflict.field) || workspaceDetailTextFields.has(conflict.field)) ? conflict.field : '';
-      if (!key || !field) continue;
-      conflicts.push({
-        key,
-        scope: conflict.scope === 'variable' ? 'variable' : 'node',
-        field,
-        reasonCode: typeof conflict.reasonCode === 'string' ? workspaceScrubSecrets(conflict.reasonCode).slice(0, 80) : '',
-        planSha256: hex64(conflict.planSha256) || '',
-        expectedBefore: workspaceSanitizeDiffValue(conflict.expectedBefore, field),
-        plannedAfter: workspaceSanitizeDiffValue(conflict.plannedAfter, field),
-        observed: workspaceSanitizeDiffValue(conflict.observed, field),
-      });
-    }
-  }
-  let diff;
-  if (!recorded || !rawDiff || !workspaceDetailAllowedDiffStatuses.has(rawDiff.status) || rawDiff.status === workspaceDetailContract.fallbacks.unavailable) {
-    const reason = !recorded
-      ? (classification === 'legacy' ? workspaceDetailContract.diffReasonCodes.legacyOrUnpinnedArtifact : workspaceDetailContract.diffReasonCodes.unverifiedArtifact)
-      : (rawDiff && workspaceDetailAllowedDiffReasons.has(rawDiff.reason) ? rawDiff.reason : workspaceDetailContract.fallbacks.beforeArtifactMissing);
-    diff = {
-      status: workspaceDetailContract.fallbacks.unavailable,
-      reason,
-      basis: null,
-      beforeRevision: null,
-      afterRevision: (rawDiff && hex64(rawDiff.afterRevision)) || expected.revision,
-      truncated: Boolean(rawDiff && rawDiff.truncated),
-      totalFields: 0,
-      fields: [],
-      conflicts,
-    };
-  } else {
-    const rawFields = Array.isArray(rawDiff.fields) ? rawDiff.fields : [];
-    const fields = [];
-    for (const row of rawFields.slice(0, 200)) {
-      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-      const key = typeof row.key === 'string' && row.key.length > 0 && row.key.length <= 200 ? workspaceScrubSecrets(row.key) : '';
-      const field = typeof row.field === 'string' && (workspaceDetailAllowedFields.has(row.field) || workspaceDetailTextFields.has(row.field)) ? row.field : '';
-      const kind = workspaceDetailAllowedDiffKinds.has(row.kind) ? row.kind : null;
-      if (!key || !field || !kind) continue;
-      fields.push({key, field, kind, before: workspaceSanitizeDiffValue(row.before, field), after: workspaceSanitizeDiffValue(row.after, field)});
-    }
-    const diffTruncated = Boolean(rawDiff.truncated || rawFields.length > 200);
-    const totalFields = Number.isFinite(rawDiff.totalFields) && rawDiff.totalFields >= fields.length ? Math.floor(rawDiff.totalFields) : rawFields.length;
-    diff = {
-      status: rawDiff.status,
-      reason: null,
-      basis: rawDiff.basis === 'revision-pair' ? 'revision-pair' : (typeof rawDiff.basis === 'string' ? workspaceScrubSecrets(rawDiff.basis).slice(0, 60) : null),
-      beforeRevision: hex64(rawDiff.beforeRevision),
-      afterRevision: hex64(rawDiff.afterRevision),
-      truncated: diffTruncated,
-      totalFields,
-      fields,
-      conflicts,
-    };
-  }
-  const truncated = Boolean(raw.truncated || diff.truncated);
-  const scopeNotice = raw.scopeNotice === workspaceDetailContract.scopeNotices.truncated || truncated
-    ? workspaceDetailContract.scopeNotices.truncated : workspaceDetailContract.scopeNotices.exact;
-  return {
-    ok: true,
-    detail: {
-      schema: 'figma-flow-operation-detail-v1',
-      readOnly: true,
-      operationId: expected.operationId,
-      scope: {fileKey: expected.fileKey, pageId: expected.pageId, runtimeGeneration: expected.runtimeGeneration},
-      operation,
-      state,
-      classification,
-      phase,
-      phases,
-      task,
-      failure,
-      relations,
-      diff,
-      truncated,
-      scopeNotice,
-    },
-  };
-}
-async function workspaceRefreshJournal() {
-  if (typeof WORKSPACE_CONTROL_CONFIG === 'undefined' || !WORKSPACE_CONTROL_CONFIG || typeof WORKSPACE_RUNTIME === 'undefined') return;
-  const file = figma.fileKey, page = figma.currentPage ? figma.currentPage.id : null, home = workspaceHomeSession;
-  if (!file || !page || typeof controlRunSession !== 'string' || !controlRunSession || typeof controlRequest !== 'function') {
-    workspaceServerHistory = []; workspaceInputFreshness = []; workspaceJournalUnavailable = true;
-    return;
-  }
-  try {
-    const reply = await controlRequest('history', {session_id:controlRunSession, file_key:file, page_id:page, runtime:WORKSPACE_RUNTIME});
-    if (file !== figma.fileKey || page !== (figma.currentPage ? figma.currentPage.id : null) || home !== workspaceHomeSession) return;
-    workspaceServerHistory = (Array.isArray(reply.journalHistory) ? reply.journalHistory : []).slice(-80).filter(row =>
-      row && typeof row.taskKey === 'string' && row.taskKey.length <= 200 && typeof row.revision === 'string' && /^[a-f0-9]{64}$/.test(row.revision) &&
-      typeof row.operationId === 'string' && /^[a-f0-9]{32}$/.test(row.operationId) && ['read','import','sync','create','apply'].includes(row.operation))
-      .map(row => ({taskKey:row.taskKey, revision:row.revision, operationId:row.operationId, operation:row.operation, ...workspaceJournalHistory(row)}));
-    workspaceJournalUnavailable = false;
-    workspaceInputFreshness = (Array.isArray(reply.inputFreshness) ? reply.inputFreshness : []).slice(0, 80).filter(row =>
-      row && typeof row.taskKey === 'string' && row.taskKey.length <= 200 && typeof row.revision === 'string' && /^[a-f0-9]{64}$/.test(row.revision) && ['current','stale','unverified'].includes(row.status))
-      .map(row => ({taskKey:row.taskKey, revision:row.revision, status:row.status, changed:(Array.isArray(row.changed) ? row.changed : []).filter(path => typeof path === 'string' && path.length <= 2048 && !/^(?:\/|[A-Za-z]:|~)/.test(path)).slice(0, 100)}));
-  } catch (_) {
-    if (file === figma.fileKey && page === (figma.currentPage ? figma.currentPage.id : null) && home === workspaceHomeSession) {
-      workspaceServerHistory = []; workspaceInputFreshness = []; workspaceJournalUnavailable = true;
-    }
-  }
-}
 async function workspaceHandleScopeChange() {
-  if ((workspaceActive && workspaceActive.view !== 'remote') || !workspaceHomeSession || workspaceScope.session !== workspaceHomeSession) return false;
-  const currentFile = figma.fileKey || null;
-  const currentPage = (figma.currentPage && figma.currentPage.id) || null;
-  if (currentFile === workspaceScope.fileKey && currentPage === workspaceScope.pageId) return false;
+  if (workspaceScope.session !== workspaceHomeSession) return false;
+  const inScope = () => (figma.fileKey || null) === workspaceScope.fileKey && (figma.currentPage?.id || null) === workspaceScope.pageId;
+  if (inScope()) return false;
   if (workspaceScopePromise) return workspaceScopePromise;
   workspaceScopePromise = (async () => {
-    let emitted = false;
     for (let attempt = 0; attempt < 3; attempt++) {
-      if ((workspaceActive && workspaceActive.view !== 'remote') || !workspaceHomeSession || workspaceScope.session !== workspaceHomeSession) return emitted;
-      const nextFile = figma.fileKey || null;
-      const nextPage = (figma.currentPage && figma.currentPage.id) || null;
-      if (nextFile === workspaceScope.fileKey && nextPage === workspaceScope.pageId) return emitted;
-      const home = workspaceHomeSession;
-      workspaceScope = {session: home, fileKey: nextFile, pageId: nextPage};
-      if (workspaceRelayViewer) {
-        workspaceProfile = null;
-        if (workspaceProfileManager) {
-          try {workspaceProfile = await workspaceProfileManager.load(workspaceState.locale);} catch (_) {workspaceProfile = null;}
-        }
-        if (workspaceHomeSession !== home || figma.fileKey !== nextFile || (figma.currentPage?.id || null) !== nextPage) continue;
-        workspaceRelayViewerState(workspaceRelayStatus);
-        return true;
-      }
-      workspaceServerHistory = [];
-      workspaceInputFreshness = [];
-      workspaceJournalUnavailable = false;
-      await workspaceRefreshJournal();
-      let profile = null;
+      workspaceScope = {session: workspaceHomeSession, fileKey: figma.fileKey || null, pageId: figma.currentPage?.id || null};
+      workspaceProfile = null;
       if (workspaceProfileManager) {
-        try { profile = await workspaceProfileManager.load(workspaceState.locale); }
-        catch (_) { profile = null; }
+        try {workspaceProfile = await workspaceProfileManager.load(workspaceState.locale);} catch (_) {workspaceProfile = null;}
       }
-      if ((workspaceActive && workspaceActive.view !== 'remote') || workspaceHomeSession !== home) return emitted;
-      if ((figma.fileKey || null) !== nextFile || ((figma.currentPage && figma.currentPage.id) || null) !== nextPage) continue;
-      workspaceProfile = profile;
-      figma.ui.postMessage({
-        type: 'workspace-scope-changed',
-        workspaceSession: home,
-        fileKey: nextFile,
-        pageId: nextPage,
-        ...(profile ? {profile} : {}),
-        profileUnavailable: !!workspaceProfileManager && !profile,
-        tasks: workspaceTaskProjection(),
-        ...(typeof WORKSPACE_RUNTIME !== 'undefined' && WORKSPACE_RUNTIME && typeof WORKSPACE_RUNTIME.generation === 'string'
-          ? {runtimeGeneration: WORKSPACE_RUNTIME.generation} : {}),
-        journalHistory: workspaceServerHistory,
-        journalUnavailable: workspaceJournalUnavailable,
-        inputFreshness: workspaceInputFreshness,
-      });
-      emitted = true;
-      return emitted;
+      if (!inScope()) continue;
+      workspaceRelayViewerState(workspaceRelayStatus);
+      return true;
     }
-    return emitted;
+    return false;
   })().finally(() => {workspaceScopePromise = null;});
   return workspaceScopePromise;
 }
-async function workspaceFetchHistoryDetail(message) {
-  const initialSession = workspaceHomeSession;
-  const initialFileKey = figma.fileKey || null;
-  const initialPageId = (figma.currentPage && figma.currentPage.id) || null;
-  const hasReqId = message.requestId !== undefined && message.requestId !== null;
-  const validReqId = !hasReqId || (typeof message.requestId === 'string' && /^[A-Za-z0-9_:-]{1,80}$/.test(message.requestId));
-  const requestId = validReqId && hasReqId ? message.requestId : null;
-  const opId = typeof message.operationId === 'string' && /^[a-f0-9]{32}$/.test(message.operationId) ? message.operationId : null;
-  const taskKey = typeof message.taskKey === 'string' && message.taskKey.length >= 1 && message.taskKey.length <= 200 ? message.taskKey : null;
-  const revision = typeof message.revision === 'string' && /^[a-f0-9]{64}$/.test(message.revision) ? message.revision : null;
-  const postResult = (status, reason, detail = null) => {
-    figma.ui.postMessage({
-      type: 'workspace-history-detail-result',
-      workspaceSession: initialSession,
-      operationId: opId,
-      taskKey: taskKey || '',
-      revision: revision || '',
-      requestId,
-      status,
-      reason,
-      detail,
-    });
-  };
-  if (!validReqId) {postResult('error', 'request-rejected'); return;}
-  if (workspaceScope.session === initialSession &&
-      (workspaceScope.fileKey !== initialFileKey || workspaceScope.pageId !== initialPageId)) {
-    postResult('scope-changed', 'scope-changed');
-    await workspaceHandleScopeChange();
-    return;
-  }
-  if (!opId) {postResult('error', 'invalid-operation-id'); return;}
-  if (!taskKey || !revision) {postResult('error', 'invalid-task-revision-binding'); return;}
-  const knownRow = workspaceServerHistory.find(row => row.operationId === opId);
-  if (knownRow && (knownRow.taskKey !== taskKey || knownRow.revision !== revision)) {
-    postResult('error', 'task-revision-mismatch');
-    return;
-  }
-  if (typeof WORKSPACE_CONTROL_CONFIG === 'undefined' || !WORKSPACE_CONTROL_CONFIG || typeof WORKSPACE_RUNTIME === 'undefined' ||
-      !WORKSPACE_RUNTIME || typeof controlRunSession !== 'string' || !controlRunSession ||
-      typeof controlRequest !== 'function' || !initialFileKey || !initialPageId) {
-    postResult('unavailable', 'control-unavailable');
-    return;
-  }
-  if (typeof WORKSPACE_RUNTIME !== 'object' || Array.isArray(WORKSPACE_RUNTIME) ||
-      typeof WORKSPACE_RUNTIME.version !== 'string' || !WORKSPACE_RUNTIME.version ||
-      typeof WORKSPACE_RUNTIME.implementation !== 'string' || !/^[a-f0-9]{64}$/.test(WORKSPACE_RUNTIME.implementation) ||
-      typeof WORKSPACE_RUNTIME.generation !== 'string' || !/^[a-f0-9]{32}$/.test(WORKSPACE_RUNTIME.generation)) {
-    postResult('error', 'runtime-mismatch');
-    return;
-  }
-  const runtime = {
-    version: WORKSPACE_RUNTIME.version,
-    implementation: WORKSPACE_RUNTIME.implementation,
-    generation: WORKSPACE_RUNTIME.generation,
-  };
-  const body = {
-    session_id: controlRunSession,
-    file_key: initialFileKey,
-    page_id: initialPageId,
-    runtime,
-    operation_id: opId,
-    task_key: taskKey,
-    revision,
-  };
-  const checkScope = () => {
-    if (workspaceHomeSession !== initialSession || (workspaceActive && workspaceActive.view !== 'remote')) return 'gone';
-    if ((figma.fileKey || null) !== initialFileKey || ((figma.currentPage && figma.currentPage.id) || null) !== initialPageId) return 'changed';
-    return 'ok';
-  };
-  let raw;
-  try {
-    raw = await controlRequest('history-detail', body);
-  } catch (error) {
-    const scopeState = checkScope();
-    if (scopeState === 'gone') return;
-    if (scopeState === 'changed') {
-      postResult('scope-changed', 'scope-changed');
-      await workspaceHandleScopeChange();
-      return;
-    }
-    if (error && (error.code === 'payload-limit-exceeded' || /exceeds its limit/i.test(error.message || ''))) {
-      postResult('error', 'payload-limit-exceeded');
-    } else if (error && (error.code === 'request-timeout' || /timed out/i.test(error.message || ''))) {
-      postResult('error', 'request-timeout');
-    } else if (error && error.status === 404) {
-      postResult('unavailable', 'not-found-in-scope');
-    } else if (error && error.status === 409) {
-      const allowed409 = new Set(['invalid-operation-id', 'invalid-task-revision-binding', 'task-revision-mismatch', 'runtime-mismatch']);
-      postResult('error', allowed409.has(error.reason) ? error.reason : 'request-rejected');
-    } else if (error && (error.status === 403 || error.status === 413 || error.status === 400)) {
-      postResult('error', 'request-rejected');
-    } else {
-      postResult('unavailable', 'control-unavailable');
-    }
-    return;
-  }
-  const scopeState = checkScope();
-  if (scopeState === 'gone') return;
-  if (scopeState === 'changed') {
-    postResult('scope-changed', 'scope-changed');
-    await workspaceHandleScopeChange();
-    return;
-  }
-  const sanitized = workspaceSanitizeOperationDetail(raw, {
-    fileKey: initialFileKey,
-    pageId: initialPageId,
-    runtimeGeneration: runtime.generation,
-    operationId: opId,
-    taskKey,
-    revision,
-  });
-  if (!sanitized.ok) {
-    postResult('error', sanitized.reason);
-    return;
-  }
-  postResult('ok', null, sanitized.detail);
-}
 let workspaceWrites = Promise.resolve();
 let workspaceStorageError = false;
-let workspaceHomeView = 'tasks', workspaceProject = null, workspaceFocus = null;
 async function workspaceLoadState() {
   if (!workspaceStorageKey || !figma.clientStorage) return;
   try {
@@ -542,38 +159,25 @@ function workspaceAttachCarousel(current, data, pageId, operation = 'apply') {
   workspaceState.history = workspaceState.history.slice(-80);
   workspacePersist();
 }
-async function workspaceSelectCarousel(current, request, home = false) {
-  const deadline = Number.isFinite(request?.deadline) ? request.deadline * 1000 : Infinity;
-  const task = home ? workspaceTasks.get(request?.taskKey) : current?.task;
+async function workspaceSelectCarousel(request) {
+  const deadline = request.deadline * 1000;
+  const task = workspaceTasks.get(request.taskKey);
   const event = [...workspaceState.history].reverse().find(row => row.taskKey === task?.key && row.revision === task?.revision
-    && row.executionId === request?.executionId);
+    && row.executionId === request.executionId);
   const summary = workspaceStoredCarousel(event?.carousel), state = summary?.states.find(item => item.state_id === summary.initial_state);
   if (!summary || summary.status !== 'current' || !state || state.status !== 'current'
-      || !task || task.kind !== 'native-edit' || task.key !== request?.taskKey || task.revision !== request?.revision
+      || !task || task.kind !== 'native-edit' || task.revision !== request.revision
       || summary.file_key !== figma.fileKey || task.fileKey !== summary.file_key || summary.page_id !== task.pageId
-      || request?.nodeId !== summary.flow_start_node_id || request?.stateId !== summary.initial_state)
+      || request.nodeId !== summary.flow_start_node_id || request.stateId !== summary.initial_state)
     throw Error('Carousel readback is stale or outside this prepared task. Run native read again.');
-  if (home && (request.workspaceSession !== workspaceHomeSession
-      || workspaceActive && (workspaceActive.view !== 'remote' || workspaceBusy(workspaceActive)
-        || workspaceActive.task.key !== task.key || workspaceActive.task.revision !== task.revision)))
-    throw Error('The prepared task session changed. Return to the current file task list.');
-  if (!home && !workspaceCurrent(current)) throw Error('The prepared task session changed. Reopen it and try again.');
-  const initialPageId = figma.currentPage.id;
-  if (Number.isFinite(request?.deadline) && initialPageId !== summary.page_id)
+  if (workspaceActive) throw Error('The prepared task session changed. Return to the current file task list.');
+  if (figma.currentPage.id !== summary.page_id)
     throw Error('The active Figma page changed before carousel navigation.');
   const page = await figma.getNodeByIdAsync(summary.page_id);
   if (page?.type !== 'PAGE') throw Error('The carousel page is no longer available.');
   await page.loadAsync();
-  const scopeCurrent = () => home
-    ? workspaceHomeSession === request.workspaceSession && (!workspaceActive || workspaceActive.view === 'remote'
-      && !workspaceBusy(workspaceActive) && workspaceActive.task.key === task.key && workspaceActive.task.revision === task.revision)
-    : workspaceCurrent(current);
-  if (!scopeCurrent() || figma.fileKey !== summary.file_key || Date.now() >= deadline ||
-      (Number.isFinite(request?.deadline) && figma.currentPage.id !== initialPageId))
+  if (workspaceActive || figma.fileKey !== summary.file_key || figma.currentPage.id !== page.id || Date.now() >= deadline)
     throw Error('The prepared task, deadline or active Figma file/page changed.');
-  if (figma.currentPage.id !== page.id) await figma.setCurrentPageAsync(page);
-  if (!scopeCurrent() || figma.fileKey !== summary.file_key || figma.currentPage.id !== page.id || Date.now() >= deadline)
-    throw Error('The prepared task, deadline or active Figma page changed.');
   const frame = await figma.getNodeByIdAsync(summary.flow_start_node_id);
   let owner = frame;
   while (owner && owner.type !== 'PAGE') owner = owner.parent;
@@ -591,11 +195,7 @@ async function workspaceSelectCarousel(current, request, home = false) {
     if (!url || typeof figma.openExternal !== 'function') throw Error('A verified Figma presentation link is unavailable.');
     figma.openExternal(url);
   }
-  // openExternal gives no delivery signal, so the presented reply carries the same verified URL for a user-clicked link.
-  const result = {type:request.action === 'present' ? 'workspace-carousel-presented' : 'workspace-carousel-selected',
-    workspaceSession:home ? workspaceHomeSession : current.session, executionId:request.executionId,
-    stateId:summary.initial_state, nodeId:frame.id, ...(url ? {taskKey:task.key, url} : {})};
-  figma.ui.postMessage(home ? result : {workspaceSession:current.session, payload:result});
+  // openExternal gives no delivery signal, so the reply carries the same verified URL for Codex.
   return {schema:'figma-flow-carousel-action-v1', operation:request.action === 'present' ? 'carousel-present' : 'carousel-select',
     taskKey:task.key, revision:task.revision, fileKey:summary.file_key, pageId:summary.page_id,
     nodeId:frame.id, executionId:request.executionId, stateId:summary.initial_state,
@@ -615,25 +215,10 @@ function workspacePersist() {
     .then(() => true, () => {workspaceStorageError = true; return false;});
   return workspaceWrites;
 }
-function workspaceJournalHistory(view) {
-  const unknown = workspaceDetailContract.fallbacks.unknown;
-  if (!view || typeof view !== 'object' || view.classification === 'legacy') return {classification: 'legacy', phase: unknown, phases: []};
-  if (view.classification !== 'recorded' || !Array.isArray(view.phases)) return {classification: unknown, phase: unknown, phases: []};
-  const phases = view.phases.slice(-workspaceDetailContract.limits.nativePhases).filter(item => item && workspaceDetailAllowedPhases.has(item.phase) &&
-    typeof item.time === 'string' && item.time.length <= 40 && Number.isFinite(Date.parse(item.time))).map(item => ({phase: item.phase, time: item.time}));
-  return {classification: 'recorded', phase: phases.length ? phases[phases.length - 1].phase : unknown, phases};
-}
-function workspaceRecord(current, operation, status, journal) {
+function workspaceRecord(current, operation, status) {
   if (!workspaceCurrent(current) || !workspaceOperations.has(operation) || !workspaceStatuses.has(status)) return;
-  const event = {taskKey: current.task.key, revision: current.task.revision || '',
-    time: new Date().toISOString(), operation, status,
-    ...(operation === 'download' || !current.executionId ? {} : {executionId: current.executionId})};
-  if (journal) {
-    const serverJournal = workspaceJournalHistory(journal);
-    event.classification = serverJournal.classification;
-    event.phase = serverJournal.phase;
-  }
-  workspaceState.history.push(event);
+  workspaceState.history.push({taskKey: current.task.key, revision: current.task.revision || '',
+    time: new Date().toISOString(), operation, status, ...(current.executionId ? {executionId: current.executionId} : {})});
   workspaceState.history = workspaceState.history.slice(-80);
   workspacePersist();
 }
@@ -644,7 +229,7 @@ function workspaceObserve(current, message) {
     if (!current.started) workspaceRecord(current, current.operation, 'running');
     current.started = true;
   }
-  if (message.type === 'geometry-failure' || message.type === 'chat:error' || message.error || message.readback?.status === 'error' ||
+  if (message.type === 'geometry-failure' || message.error || message.readback?.status === 'error' ||
       message.rollback_conflicts?.length || message.readback?.rollback_conflicts?.length ||
       (message.type === 'sync-result' && (message.result?.preview_error || !['baseline','applied','unchanged'].includes(message.result?.status))) ||
       (message.type === 'status' && (message.state === 'error' || /^Error:/.test(message.message || '')))) {
@@ -653,44 +238,13 @@ function workspaceObserve(current, message) {
   } else if (message.type === 'readback' || message.readback) {
     if (!current.outcome) workspaceRecord(current, current.operation, 'readback');
     current.outcome = 'readback';
-  } else if (message.type === 'sync-result' || message.type === 'chat:result') {
-    const outcome = message.type === 'sync-result' && message.result.status === 'baseline' ? 'baseline' : 'finished';
+  } else if (message.type === 'sync-result') {
+    const outcome = message.result.status === 'baseline' ? 'baseline' : 'finished';
     if (!current.outcome) workspaceRecord(current, current.operation, outcome);
     current.outcome = outcome;
   }
 }
-function workspacePreview(task) {
-  return (Array.isArray(task.preview) ? task.preview : []).filter(item =>
-    item && typeof item.title === 'string' && item.title.length <= 120 && typeof item.src === 'string' &&
-    item.src.length <= 600000 && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(item.src)).slice(0, 2)
-    .map(({title, src}) => ({title, src}));
-}
-function workspaceLocaleHtml(html) {
-  const locale = workspaceState.locale;
-  if (!locale) return html;
-  return html.replace(/<html([^>]*)>/i, (_, attributes) => '<html' + attributes.replace(/\sdata-flow-locale=(?:"[^"]*"|'[^']*')/gi, '') +
-    ' data-flow-locale="' + locale + '">');
-}
-const workspaceSession = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
-const workspaceBusy = current => current.inFlight > 0 || current.busy;
 const workspaceCurrent = current => workspaceActive === current;
-function workspaceControl(current) {
-  if (current.view === 'remote') return;
-  if (workspaceCurrent(current)) figma.ui.postMessage({workspaceSession: current.session, workspaceControl: true, busy: workspaceBusy(current)});
-}
-function workspaceHome(notice = '', view = 'tasks', project = null, focus = null) {
-  if (workspaceActive && workspaceBusy(workspaceActive)) return false;
-  if (workspaceActive?.controller) workspaceActive.controller.close();
-  workspaceActive = null;
-  workspaceNotice = typeof notice === 'string' ? (notice ? {message: notice} : null) : notice;
-  workspaceHomeView = view; workspaceProject = project; workspaceFocus = focus;
-  workspaceHomeSession = workspaceSession();
-  workspaceScope = {session: '', fileKey: null, pageId: null};
-  workspaceServerHistory = []; workspaceInputFreshness = []; workspaceJournalUnavailable = false;
-  workspaceRelayLogs = []; workspaceRelayLogSeq = 0; workspaceRelayStats = {completed: 0, reads: 0, edits: 0, errors: 0};
-  figma.showUI(workspaceLocaleHtml(__html__), workspaceRelayViewer ? /* flow-window relay */ {width: 400, height: 300, themeColors: true} : /* flow-window workspace */ {width: 560, height: 680, themeColors: true});
-  return true;
-}
 function workspaceReadPageSelection(page) {
   try {
     const sel = (page || figma.currentPage)?.selection;
@@ -948,7 +502,7 @@ function workspaceRelayCanvas(page, rawSelection) {
   return {pageCount, layerCount, zoom, focus};
 }
 function workspaceRelayPushLog(raw) {
-  if (!workspaceRelayViewer || !raw || typeof raw !== 'object') return;
+  if (!raw || typeof raw !== 'object') return;
   const phase = typeof raw.phase === 'string' && WORKSPACE_RELAY_LOG_PHASES.has(raw.phase) ? raw.phase : '';
   const category = typeof raw.category === 'string' && WORKSPACE_RELAY_LOG_CATEGORIES.has(raw.category) ? raw.category : '';
   if (!phase || !category) return;
@@ -988,7 +542,6 @@ function workspaceRelayPushLog(raw) {
   }
 }
 function workspaceRelayViewerState(status = workspaceRelayStatus, error = workspaceRelayError) {
-  if (!workspaceRelayViewer || !workspaceHomeSession) return;
   const page = figma.currentPage || null;
   let rawSelection = [];
   if (typeof workspaceReadPageSelection === 'function') {
@@ -1039,9 +592,7 @@ function workspaceTaskFigma() {
         else if (message?.state === 'busy') current.busy = true;
         else if (message && ('readback' in message || 'error' in message)) current.busy = false;
         workspaceObserve(current, message);
-        if (current.view === 'remote') {if (current.onOutput) current.onOutput(message); return;}
-        target.postMessage({workspaceSession: current.session, payload: message});
-        workspaceControl(current);
+        current.onOutput?.(message);
       };
       const value = Reflect.get(target, key);
       return typeof value === 'function' ? (...args) => {assertCurrent(); return value.apply(target, args);} : value;
@@ -1061,13 +612,8 @@ function workspaceTaskFigma() {
       const value = Reflect.get(target, key);
       return typeof value === 'function' ? (...args) => {
         assertCurrent();
-        if (key === 'showUI') {
-          if (current.view === 'remote') {current.html = args[0]; current.options = args[1]; return;}
-          const options = {...args[1], themeColors: true};
-          const result = value.call(target, args[0], options);
-          workspaceControl(current);
-          return result;
-        }
+        // The viewer keeps the window while a prepared task runs.
+        if (key === 'showUI') return;
         return value.apply(target, args);
       } : value;
     },
@@ -1093,168 +639,25 @@ async function workspaceProfileAdmit(operation) {
     return workspaceProfileAllows(operation);
   } catch (_) { return false; }
 }
-function workspaceProfileAllowedSnapshot(profile = workspaceProfile) {
-  if (!workspaceProfileManager) return null;
-  const operationCapabilities = WORKSPACE_PROFILE_POLICY?.operations || {};
-  const capabilities = profile?.capabilities || {};
-  return Object.fromEntries(Object.entries(operationCapabilities).map(([operation, capability]) =>
-    [operation, capabilities[capability] === true]));
-}
-function workspaceProfileCanOpen(task, allowedOperations) {
-  if (!workspaceProfileManager) return true;
-  const operations = typeof controlAllowed !== 'undefined' && controlAllowed[task.kind];
-  return Array.isArray(operations) && operations.some(operation => allowedOperations[operation] === true);
-}
-function workspaceProfileDenyTask(current, operation, request, reason = 'not-allowed') {
-  if (!workspaceCurrent(current)) return;
-  const error = 'Error: The local profile or current Figma context does not allow this operation.';
-  figma.ui.postMessage({workspaceSession: current.session, workspaceControl: true, busy: false, error});
-  const status = {type: 'status', event: 'error', state: 'error', busy: false, message: error, error,
-    operation: typeof operation === 'string' ? operation : ''};
-  const busy = {type: 'busy', value: false, operation: typeof operation === 'string' ? operation : ''};
-  for (const key of ['session', 'session_nonce']) {
-    if (typeof request?.[key] === 'string' && request[key]) {status[key] = request[key]; busy[key] = request[key];}
-  }
-  figma.ui.postMessage({workspaceSession: current.session, payload: busy});
-  figma.ui.postMessage({workspaceSession: current.session, payload: status});
-  figma.ui.postMessage({workspaceSession: current.session, payload: {
-    type: 'workspace-profile-denied', operation: typeof operation === 'string' ? operation.slice(0, 80) : '', reason
-  }});
-}
-function workspaceTaskProjection() {
-  const allowedOperations = workspaceProfileAllowedSnapshot() || {};
-  return [...workspaceTasks.values()].map(task => {
-    const dependsOn = workspaceDependencyEdges(task.depends_on);
-    const assets = workspaceAssetSummary(task.input_summary);
-    return {key: task.key, title: task.title, project: task.project, kind: task.kind,
-      fileKey: task.fileKey || null, pageId: task.pageId || null, threadId: task.threadId || null,
-      revision: task.revision || '', preview: workspacePreview(task), paired: task.paired === true,
-      productionAdmitted: task.productionAdmitted === true, has_input_record: task.has_input_record === true,
-      profileCanOpen: workspaceProfileCanOpen(task, allowedOperations),
-      ...(dependsOn ? {depends_on: dependsOn} : {}), ...(assets ? {input_summary: assets} : {})};
-  });
-}
-function workspaceTaskHtml(html) {
-  if (!workspaceActive || typeof html !== 'string') throw Error('Task HTML requires an active workspace session');
-  html = workspaceLocaleHtml(html).replace(/<html([^>]*)>/i, (_, attributes) =>
-    '<html' + attributes.replace(/\sdata-flow-workspace=(?:"[^"]*"|'[^']*')/gi, '') + ' data-flow-workspace="true">');
-  const session = JSON.stringify(workspaceActive.session);
-  const allowedOperations = workspaceProfileAllowedSnapshot() || {};
-  // The lexical parent wrapper keeps existing approved message schemas intact.
-  const relay = `<script>
-const workspaceSession = ${session};
-const workspaceView = ${JSON.stringify(workspaceActive.view === 'chat' ? 'codex' : 'tasks')};
-let workspaceHostBusy = false;
-window.FlowWorkspace = Object.freeze({
-  active: workspaceView,
-  canChat: ${JSON.stringify(!!workspaceActive.task.threadId)},
-  allowedOperations: Object.freeze(${JSON.stringify(allowedOperations)}),
-  get busy() {return workspaceHostBusy;},
-  go(name) {
-    if (workspaceHostBusy || !['tasks', 'history', 'codex'].includes(name) || (name === 'codex' && workspaceView === 'codex')) return;
-    const type = name === 'history' ? 'workspace-history' : name === 'codex' ? 'workspace-chat' : 'workspace-back';
-    window.parent.postMessage({pluginMessage: {type, workspaceSession}}, '*');
-  },
-  setLocale(locale) {
-    if (!${JSON.stringify([...workspaceLocales])}.includes(locale)) return;
-    if (window.FlowUI) window.FlowUI.setLocale(locale);
-    window.parent.postMessage({pluginMessage: {type: 'workspace-locale', workspaceSession, locale}}, '*');
-  }
-});
-const parent = {postMessage(message) {
-  window.parent.postMessage({pluginMessage: {type: 'workspace-task-message', workspaceSession, payload: message.pluginMessage}}, '*');
-}};
-window.addEventListener('message', event => {
-  const message = event.data && event.data.pluginMessage;
-  if (!message || message.workspaceSession !== workspaceSession) {event.stopImmediatePropagation(); return;}
-  if (message.workspaceControl) {
-    workspaceHostBusy = !!message.busy;
-    window.dispatchEvent(new CustomEvent('flow:host-busy', {detail: {busy: workspaceHostBusy}}));
-    if (window.FlowPanel) window.FlowPanel.setState({busy: !!message.busy});
-    event.stopImmediatePropagation(); return;
-  }
-  Object.defineProperty(event, 'data', {value: {pluginMessage: message.payload}});
-}, true);
-window.addEventListener('DOMContentLoaded', () => {
-  if (window.FlowPanel) window.FlowPanel.mount({
-    mode: 'workspace', active: workspaceView,
-    onNavigate: window.FlowWorkspace.go,
-    onLocale: window.FlowWorkspace.setLocale
-  });
-  document.addEventListener('click', event => {
-    if (event.target.closest && event.target.closest('#save:not(:disabled), #download:not(:disabled)'))
-      window.parent.postMessage({pluginMessage: {type: 'workspace-download', workspaceSession}}, '*');
-  }, true);
-  window.parent.postMessage({pluginMessage: {type: 'workspace-navigation-ready', workspaceSession}}, '*');
-});
-</script>`;
-  const head = html.match(/<head(?:\s[^>]*)?>/i);
-  if (head) return html.replace(head[0], head[0] + relay);
-  const opening = html.match(/<html(?:\s[^>]*)?>/i) || html.match(/<!doctype[^>]*>/i);
-  return opening ? html.replace(opening[0], opening[0] + relay) : relay + html;
-}
-async function workspaceOpen(task, view = 'task') {
-  if (workspaceActive && workspaceBusy(workspaceActive)) return;
-  if (task.fileKey && task.fileKey !== figma.fileKey) return;
-  if (view === 'chat' && (typeof WorkspaceChat === 'undefined' || !task.threadId)) {
-    workspaceHome({code:'chat-not-paired'});
-    return;
-  }
-  if (workspaceActive?.controller) workspaceActive.controller.close();
-  const current = {task, view, session: workspaceSession(), handler: null, inFlight: 1, busy: false, controller: null};
+async function workspaceOpen(task) {
+  if (workspaceActive || (task.fileKey && task.fileKey !== figma.fileKey)) return null;
+  const current = {task, handler: null, busy: false};
   workspaceActive = current;
   try {
-    if (view === 'chat') {
-      const proxy = workspaceTaskFigma();
-      current.controller = WorkspaceChat.open(proxy, task, {
-        session: current.session, isCurrent: () => workspaceCurrent(current),
-        showUI: (html, options) => proxy.showUI(workspaceTaskHtml(html), options),
-        postMessage: message => proxy.ui.postMessage(message), uiHtml: WORKSPACE_CHAT_UI,
-        onBack: workspaceHome,
-        relay: typeof WORKSPACE_CHAT_CONFIG === 'undefined' ? null : WORKSPACE_CHAT_CONFIG
-      });
-      current.handler = message => current.controller.handle(message);
-    } else {
-      await task.run();
-    }
+    await task.run();
   } catch (error) {
-    current.inFlight = 0; current.busy = false;
-    if (view === 'remote') {workspaceActive = null; throw error;}
-    workspaceHome({code:'open-failed', message:String(error?.message || error)});
-  } finally {
-    current.inFlight = 0;
-    workspaceControl(current);
+    workspaceActive = null;
+    throw error;
   }
   return workspaceCurrent(current) ? current : null;
-}
-function workspaceAssetSummary(value) {
-  if (!Array.isArray(value)) return undefined;
-  const rows = [];
-  for (const row of value) {
-    if (!row || typeof row.ref !== 'string' || row.ref.includes('/Users/') || row.ref.startsWith('/') || typeof row.status !== 'string') continue;
-    rows.push({ref: row.ref, kind: typeof row.kind === 'string' ? row.kind : 'file', status: row.status, source: typeof row.source === 'string' ? row.source : '', digest: typeof row.digest === 'string' ? row.digest : ''});
-  }
-  return rows.length ? rows : undefined;
-}
-function workspaceDependencyEdges(value) {
-  if (!Array.isArray(value)) return undefined;
-  const names = new Set(workspaceDependencyContract.values);
-  const edges = [];
-  for (const edge of value) {
-    if (!edge || edge.relation !== workspaceDependencyContract.relation || !names.has(edge.artifact)) continue;
-    if (typeof edge.task_key !== 'string' || typeof edge.revision !== 'string' || typeof edge.artifact_sha256 !== 'string') continue;
-    edges.push({task_key: edge.task_key, revision: edge.revision, relation: edge.relation, artifact: edge.artifact, artifact_sha256: edge.artifact_sha256});
-  }
-  return edges.length ? edges : undefined;
 }
 // Personal artwork never enters the shared file, the relay snapshots or the task journal.
 let workspacePetQueue = Promise.resolve();
 function workspacePetRequest(message) {
   const {workspaceSession, requestId, operation, fileKey, value} = message;
-  const matches = () => workspaceRelayViewer && workspaceSession === workspaceHomeSession &&
+  const matches = () => workspaceSession === workspaceHomeSession &&
     requestId && requestId === workspaceRelayRequestId && workspaceScope.session === workspaceSession &&
-    fileKey === workspaceScope.fileKey && fileKey === (figma.fileKey || null) &&
-    (!workspaceActive || workspaceActive.view === 'remote');
+    fileKey === workspaceScope.fileKey && fileKey === (figma.fileKey || null);
   if (!matches() || !['read','preferences','import','remove','background','skin','clear-skin','clear-background'].includes(operation)) return;
   const key = 'figma-flow.pet.1';
   const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,48}$/.test(id);
@@ -1312,176 +715,37 @@ function workspacePetRequest(message) {
 }
 async function workspaceOnMessage(message) {
   if (!message || typeof message !== 'object') return;
-  const activeBeforeLoad = workspaceActive, homeBeforeLoad = workspaceHomeSession;
   await workspaceLoaded;
-  if (workspaceActive !== activeBeforeLoad || (!workspaceActive && workspaceHomeSession !== homeBeforeLoad)) return;
-  if (workspaceRelayViewer) {
-    if (message.type === 'workspace-pet') return workspacePetRequest(message);
-    const allowed = ['workspace-home-ready','workspace-control-tick','workspace-locale'];
-    if (!allowed.includes(message.type)) return;
-  }
+  if (message.type === 'workspace-pet') return workspacePetRequest(message);
   if (message.type === 'workspace-locale') {
-    const expected = !workspaceActive || workspaceActive.view === 'remote' ? workspaceHomeSession : workspaceActive.session;
-    const automatic = workspaceRelayViewer && message.locale === 'auto';
-    const currentRelay = workspaceRelayRequestId && message.requestId === workspaceRelayRequestId &&
-      workspaceScope.session === expected && message.fileKey === workspaceScope.fileKey &&
-      message.fileKey === (figma.fileKey || null);
-    if (message.workspaceSession === expected && (automatic || workspaceLocales.has(message.locale)) &&
-        (workspaceRelayViewer ? currentRelay : !workspaceActive?.task.fileKey || workspaceActive.task.fileKey === figma.fileKey)) {
-      workspaceState.locale = automatic ? null : message.locale;
-      const saved = workspacePersist();
-      if (workspaceRelayViewer) workspaceRelayViewerState();
-      return saved;
-    }
-    return;
+    const automatic = message.locale === 'auto';
+    if (message.workspaceSession !== workspaceHomeSession || (!automatic && !workspaceLocales.has(message.locale)) ||
+        !workspaceRelayRequestId || message.requestId !== workspaceRelayRequestId || workspaceScope.session !== workspaceHomeSession ||
+        message.fileKey !== workspaceScope.fileKey || message.fileKey !== (figma.fileKey || null)) return;
+    workspaceState.locale = automatic ? null : message.locale;
+    const saved = workspacePersist();
+    workspaceRelayViewerState();
+    return saved;
   }
   if (message.type === 'workspace-control-tick') {
-    if (message.workspaceSession === workspaceHomeSession && (!workspaceActive || workspaceActive.view === 'remote')) {
-      await workspaceHandleScopeChange();
-      if (message.workspaceSession === workspaceHomeSession && message.fileKey === figma.fileKey &&
-          (!workspaceActive || workspaceActive.view === 'remote') && typeof workspaceControlTick === 'function') await workspaceControlTick();
-    }
-    return;
-  }
-  if (message.type === 'workspace-history-detail') {
-    if (!workspaceHomeSession || message.workspaceSession !== workspaceHomeSession ||
-        (workspaceActive && workspaceActive.view !== 'remote')) return;
-    await workspaceFetchHistoryDetail(message);
-    return;
-  }
-  if (['workspace-carousel-select','workspace-carousel-present'].includes(message.type)) {
-    if (workspaceRelayViewer) return;
     if (message.workspaceSession !== workspaceHomeSession) return;
-    const request = {...message, action:message.type === 'workspace-carousel-present' ? 'present' : 'select'};
-    try { await workspaceSelectCarousel(null, request, true); }
-    catch (error) { figma.ui.postMessage({type:'workspace-carousel-error', workspaceSession:workspaceHomeSession,
-      message:String(error.message || error)}); }
+    await workspaceHandleScopeChange();
+    if (message.fileKey === figma.fileKey && typeof workspaceControlTick === 'function') await workspaceControlTick();
     return;
   }
-  if (!workspaceActive) {
-    if (message.type === 'workspace-home-ready') {
-      if (!workspaceRelayViewer && !workspaceState.locale) {
-        const code = String(message.locale || '').toLowerCase().split('-')[0];
-        if (workspaceLocales.has(code)) {workspaceState.locale = code; workspacePersist();}
-      }
-      const readyFile = figma.fileKey || null, readyPage = (figma.currentPage && figma.currentPage.id) || null;
-      if (!workspaceRelayViewer) await workspaceRefreshJournal();
-      if (workspaceActive || workspaceHomeSession !== homeBeforeLoad) return;
-      if ((figma.fileKey || null) !== readyFile || ((figma.currentPage && figma.currentPage.id) || null) !== readyPage) {
-        await workspaceRefreshJournal();
-        if (workspaceActive || workspaceHomeSession !== homeBeforeLoad) return;
-      }
-      const activeFile = figma.fileKey || null, activePage = (figma.currentPage && figma.currentPage.id) || null;
-      workspaceScope = {session: workspaceHomeSession, fileKey: activeFile, pageId: activePage};
-      let profile = null;
-      if (workspaceProfileManager) {
-        try { profile = await workspaceProfileManager.load(workspaceState.locale); }
-        catch (_) { profile = null; }
-        if (workspaceActive || workspaceHomeSession !== homeBeforeLoad || (figma.fileKey || null) !== activeFile ||
-            ((figma.currentPage && figma.currentPage.id) || null) !== activePage) return;
-      }
-      workspaceProfile = profile;
-      if (workspaceRelayViewer) {
-        workspaceRelayRequestId = typeof message.requestId === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(message.requestId)
-          ? message.requestId : null;
-        workspaceRelayError = null;
-        workspaceRelayViewerState();
-        return;
-      }
-      const retired = typeof FLOW_RETIRED === 'undefined' || !Array.isArray(FLOW_RETIRED) ? [] : FLOW_RETIRED.filter(row =>
-        row && typeof row.key === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(row.key) && typeof row.revision === 'string' && /^[a-f0-9]{64}$/.test(row.revision))
-        .map(({key, revision}) => ({key, revision}));
-      figma.ui.postMessage({type: 'workspace-tasks', workspaceSession: workspaceHomeSession,
-        fileKey: activeFile, pageId: activePage,
-        ...(typeof WORKSPACE_RUNTIME !== 'undefined' && WORKSPACE_RUNTIME && typeof WORKSPACE_RUNTIME.generation === 'string'
-          ? {runtimeGeneration: WORKSPACE_RUNTIME.generation} : {}),
-        ...(profile ? {profile} : {}),
-        profileUnavailable: !!workspaceProfileManager && !profile,
-        controlEnabled: typeof WORKSPACE_CONTROL_CONFIG !== 'undefined' && !!WORKSPACE_CONTROL_CONFIG, locale: workspaceState.locale, history: workspaceState.history,
-        journalHistory:workspaceServerHistory, journalUnavailable:workspaceJournalUnavailable, inputFreshness:workspaceInputFreshness, retired,
-        view: workspaceHomeView, project: workspaceProject, focusKey: workspaceFocus, storageError: workspaceStorageError,
-        error: workspaceNotice?.message || null, errorCode: workspaceNotice?.code || null, tasks: workspaceTaskProjection()});
-      return;
-    }
-    if (!['workspace-open', 'workspace-chat-open'].includes(message.type) || message.workspaceSession !== workspaceHomeSession) return;
-    const task = workspaceTasks.get(message.key);
-    if (!task) return;
-    if (task.fileKey && task.fileKey !== figma.fileKey) {
-      workspaceNotice = {code:'wrong-file'};
-      figma.ui.postMessage({type: 'workspace-error', workspaceSession: workspaceHomeSession, code: workspaceNotice.code});
-      return;
-    }
-    await workspaceOpen(task, message.type === 'workspace-chat-open' ? 'chat' : 'task');
-    return;
+  if (message.type !== 'workspace-home-ready' || workspaceActive) return;
+  const fileKey = figma.fileKey || null, pageId = figma.currentPage?.id || null;
+  workspaceScope = {session: workspaceHomeSession, fileKey, pageId};
+  let profile = null;
+  if (workspaceProfileManager) {
+    try {profile = await workspaceProfileManager.load(workspaceState.locale);} catch (_) {profile = null;}
+    if (workspaceActive || (figma.fileKey || null) !== fileKey || (figma.currentPage?.id || null) !== pageId) return;
   }
-  const current = workspaceActive;
-  if (message.workspaceSession !== current.session) return;
-  if (message.type === 'workspace-back' || message.type === 'workspace-history') {
-    if (workspaceRelayViewer) return;
-    workspaceHome('', message.type === 'workspace-history' ? 'history' : 'tasks', current.task.project || null, current.task.key); return;
-  }
-  if (message.type === 'workspace-download') {workspaceRecord(current, 'download', 'requested'); return;}
-  if (message.type === 'workspace-navigation-ready') {workspaceControl(current); return;}
-  if (message.type === 'workspace-chat') {
-    if (workspaceRelayViewer) return;
-    if (current.view === 'chat') return;
-    if (current.task.threadId) await workspaceOpen(current.task, 'chat');
-    else workspaceHome('', 'codex', current.task.project || null, current.task.key);
-    return;
-  }
-  if (message.type !== 'workspace-task-message' || !current.handler) return;
-  if (current.view === 'chat' && message.payload?.type === 'chat:back') {workspaceHome(); return;}
-  if (current.task.fileKey && current.task.fileKey !== figma.fileKey) return;
-  if (['workspace-carousel-select','workspace-carousel-present'].includes(message.payload?.type)) {
-    if (workspaceRelayViewer) return;
-    const request = {...message.payload, action:message.payload.type === 'workspace-carousel-present' ? 'present' : 'select'};
-    try { await workspaceSelectCarousel(current, request); }
-    catch (error) { figma.ui.postMessage({workspaceSession:current.session,
-      payload:{type:'workspace-carousel-error', message:String(error.message || error)}}); }
-    return;
-  }
-  const operation = message.payload?.type;
-  const needsAdmission = workspaceNeedsProfileAdmission(operation);
-  if (!needsAdmission && !workspaceProfileAllows(operation)) {
-    workspaceProfileDenyTask(current, operation, message.payload);
-    return;
-  }
-  if (needsAdmission) {
-    const admittedSession = current.session, admittedFile = figma.fileKey || null;
-    const admittedPage = (figma.currentPage && figma.currentPage.id) || null;
-    const admitted = await workspaceProfileAdmit(operation);
-    if (!workspaceCurrent(current) || current.session !== admittedSession) return;
-    if ((figma.fileKey || null) !== admittedFile || ((figma.currentPage && figma.currentPage.id) || null) !== admittedPage) {
-      workspaceProfileDenyTask(current, operation, message.payload, 'scope-changed');
-      return;
-    }
-    if (!admitted) {
-      workspaceProfileDenyTask(current, operation, message.payload);
-      return;
-    }
-  }
-  if (workspaceOperations.has(operation) && workspaceBusy(current)) return;
-  if (workspaceOperations.has(operation)) {current.executionId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12); current.operation = operation; current.outcome = null; current.started = false; current.verificationRecorded = false; workspaceRecord(current, operation, 'requested');}
-  if (!workspaceOperations.has(operation) && operation !== 'receipt') {current.operation = null; current.outcome = null;}
-  if (operation === 'receipt' && current.operation === 'draft-review' && current.outcome === 'readback' && !current.verificationRecorded) {
-    current.verificationRecorded = true; workspaceRecord(current, 'verification', message.payload.passed === true ? 'verified' : 'failed');
-    current.operation = 'verification'; current.outcome = message.payload.passed === true ? 'verified' : 'failed';
-  }
-  current.inFlight++;
-  workspaceControl(current);
-  try {
-    await current.handler(message.payload);
-    if (workspaceOperations.has(operation) && !current.outcome && current.started && operation === 'import') workspaceRecord(current, operation, 'finished');
-  }
-  catch (error) {
-    if (current.outcome !== 'failed') workspaceRecord(current, workspaceOperations.has(operation) ? operation : current.operation, 'failed');
-    current.outcome = 'failed';
-    if (workspaceCurrent(current)) figma.ui.postMessage({workspaceSession: current.session,
-      workspaceControl: true, busy: false, error: String(error.message || error)});
-  } finally {
-    current.inFlight--;
-    workspaceControl(current);
-  }
+  workspaceProfile = profile;
+  workspaceRelayRequestId = typeof message.requestId === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(message.requestId)
+    ? message.requestId : null;
+  workspaceRelayError = null;
+  workspaceRelayViewerState();
 }
 function workspaceInstallHomeListener() {
   figma.ui.onmessage = workspaceOnMessage;
@@ -1493,23 +757,21 @@ function workspaceInstallHomeListener() {
       const changed = (figma.fileKey || null) !== workspaceScope.fileKey
         || (figma.currentPage?.id || null) !== workspaceScope.pageId;
       workspaceHandleScopeChange();
-      relayPageHandled = Boolean(workspaceRelayViewer && changed);
+      relayPageHandled = changed;
     }); } catch (_) {}
-    if (workspaceRelayViewer) {
-      try {figma.on('selectionchange', () => {
-        if (!workspaceActive && typeof workspaceSampleSelectionChanges === 'function') workspaceSampleSelectionChanges();
-        workspaceRelayViewerState();
-      });} catch (_) {}
-      try {figma.on('currentpagechange', () => {
-        if (relayPageHandled) {
-          relayPageHandled = false;
-          return;
-        }
-        workspaceRelayViewerState();
-      });} catch (_) {}
-    }
+    try {figma.on('selectionchange', () => {
+      if (!workspaceActive && typeof workspaceSampleSelectionChanges === 'function') workspaceSampleSelectionChanges();
+      workspaceRelayViewerState();
+    });} catch (_) {}
+    try {figma.on('currentpagechange', () => {
+      if (relayPageHandled) {
+        relayPageHandled = false;
+        return;
+      }
+      workspaceRelayViewerState();
+    });} catch (_) {}
   }
 }
 const workspaceLoaded = workspaceLoadState();
 workspaceInstallHomeListener();
-workspaceHome();
+figma.showUI(__html__, /* flow-window relay */ {width: 400, height: 300, themeColors: true});

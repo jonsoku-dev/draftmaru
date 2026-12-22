@@ -18,7 +18,6 @@ from unittest.mock import patch
 import figma_control as control
 import figma_workspace as workspace
 import figma_follow as follow
-import plugin_panel
 from relay_view import validate_options
 
 ids = ['1:1', '1:2', '1:3']
@@ -40,9 +39,6 @@ with patch.object(follow, 'read_operation', return_value={}) as read:
 assert result['observed_limit'] == 2 and result['omitted_node_count'] == 1
 assert read.call_args.args[-1][:4] == ['--inspect-node-id','1:1','--inspect-node-id','1:2']
 assert ids[2] not in read.call_args.args[-1]
-messages = plugin_panel.panel_messages('chat')
-for key in ('chat.limitError', 'chat.includeSelection'):
-    assert all('2' in v and '20' not in v for v in messages[key].values())
 workspace.init(Path('ws'), Path('issued.json'))
 """
 NATIVE = """
@@ -54,14 +50,14 @@ const ctx = vm.createContext({figma, __html__:'', console, setTimeout, clearTime
 vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),ctx);
 assert.equal(vm.runInContext('workspaceRelaySelection().length',ctx),2);
 assert.equal(vm.runInContext('workspaceRelaySelectionTotal()',ctx),3);
-assert.throws(()=>vm.runInContext('WorkspaceChat.collect(figma,{})',ctx),e=>e.code === 'limit');
+assert.throws(()=>vm.runInContext('workspaceSelectionInfo(false)',ctx),/최대 2개/);
 figma.currentPage.selection = rows.slice(0,2);
-assert.equal(vm.runInContext('WorkspaceChat.collect(figma,{}).nodes.length',ctx),2);
+assert.equal(vm.runInContext('workspaceSelectionInfo(false).nodes.length',ctx),2);
 """
 
 
 class RelayLimitAuthorityTests(unittest.TestCase):
-    def test_mutated_read_budget_reaches_native_codex_follower_and_translations(self):
+    def test_mutated_read_budget_reaches_native_codex_and_follower(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for directory in ('tools', 'figma-bridge', 'library', 'skills', 'specs/workspace-activity', 'panel-ui/src'):

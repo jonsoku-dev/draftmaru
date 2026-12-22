@@ -89,7 +89,7 @@ test('more than 40 MiB of UTF-8 envelope is rejected before fetch', async () => 
 
 test('response JSON stays bounded at the existing 16 MiB limit', async () => {
   const {context, seen} = host({padding: '가'.repeat(Math.ceil(16 * MiB / 3))});
-  await assert.rejects(context.controlRequest('history', {}), /limit/);
+  await assert.rejects(context.controlRequest('poll', {}), /limit/);
   assert.equal(seen.calls, 1);
   assert.equal(seen.cleared, true);
 });

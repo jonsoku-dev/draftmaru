@@ -688,7 +688,6 @@ test('direction_review accepts strokes COLOR bindings and augments readDraft var
 test('workspaceRelayCanvas dedups boundVariableCount, reads COMPONENT_SET & GRID focus', async () => {
   const host = fs.readFileSync(path.join(ROOT, 'figma-bridge/workspace_host.js'), 'utf8');
   const profilePolicy = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/figma-profile/policy.json'), 'utf8'));
-  const panelContracts = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/panel-design/contracts.json'), 'utf8'));
   const activityContract = JSON.parse(fs.readFileSync(path.join(ROOT, 'specs/workspace-activity/graph.json'), 'utf8'))
     .nodes.find(n => n.id === 'CONTRACT-ACTIVITY-01');
   const readLimits = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/figma-profile/read-limits.json'), 'utf8'));
@@ -709,16 +708,11 @@ test('workspaceRelayCanvas dedups boundVariableCount, reads COMPONENT_SET & GRID
   const ctx = vm.createContext({
     figma,
     __html__: 'HOME',
-    WORKSPACE_RELAY_VIEWER: true,
     WORKSPACE_PROFILE_POLICY: profilePolicy,
     WORKSPACE_READ_LIMITS: readLimits,
-    WORKSPACE_PANEL_CONTRACTS: panelContracts,
     WORKSPACE_ACTIVITY_CONTRACT: activityContract,
     FLOW_LOCALES: ['ko', 'en', 'ja'],
-    WORKSPACE_CHAT_UI: '<html></html>',
-    WORKSPACE_CHAT_CONFIG: { url: 'http://127.0.0.1:1', token: '0'.repeat(64) },
     FLOW_TASKS: [],
-    WorkspaceChat: { open() { return { handle() {}, close() {} }; } },
     workspaceTaskFigma: () => figma,
   });
   vm.runInContext(host, ctx);

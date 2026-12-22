@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { copySelectionCommand } from './browserUtils.mjs';
+import { copyText } from './browserUtils.mjs';
 
 /** One sentence for the Codex conversation. The panel only copies it; it never sends or runs anything. */
 export default function CodexPrompt({ prompt, t, hidden = false, onBlocked }) {
@@ -7,7 +7,7 @@ export default function CodexPrompt({ prompt, t, hidden = false, onBlocked }) {
   const [copy, setCopy] = useState({ prompt: '', status: '' });
   const status = copy.prompt === prompt ? copy.status : '';
   function copyPrompt() {
-    const copied = copySelectionCommand(words.current, true);
+    const copied = copyText(words.current);
     setCopy({ prompt, status: copied ? 'copied' : 'manual' });
     if (!copied) onBlocked?.();
   }

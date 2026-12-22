@@ -216,7 +216,6 @@ def main(argv=None):
     create = commands.add_parser('init', allow_abbrev=False)
     create.add_argument('--workspace', required=True)
     create.add_argument('--id-from', required=True)
-    create.add_argument('--chat-port', type=int)
     create.add_argument('--alias')
     remember = commands.add_parser('remember', allow_abbrev=False, help='Remember this workspace on this PC')
     remember.add_argument('--workspace', type=Path, required=True)
@@ -263,7 +262,7 @@ def main(argv=None):
         if args.command == 'init':
             if separator != len(values):
                 raise ValueError('init does not accept generator arguments')
-            result = _ws().init(args.workspace, args.id_from, args.chat_port, alias=args.alias)
+            result = _ws().init(args.workspace, args.id_from, alias=args.alias)
         elif args.command == 'remember':
             if separator != len(values):
                 raise ValueError('remember does not accept generator arguments')
