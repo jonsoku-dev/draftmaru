@@ -44,7 +44,7 @@ def _lift(raw, fields, path, error):
             error(f'{path}.{key}', f"cannot be set: {contract()['excludedProps'][key]}")
         else:
             options = [*fields, *(contract()['props'] if 'props' in fields else ()), *(sugar.SUGAR if 'props' in fields else ())]
-            error(f'{path}.{key}', f"unknown field for '{raw.get('op')}'; fields: {listing(fields)}{nearest(key, options)}")
+            error(f'{path}.{key}', f"unknown field{' for ' + repr(raw['op']) if 'op' in raw else ''}; fields: {listing(fields)}{nearest(key, options)}")
     nested = op.get('props', {})
     if not isinstance(nested, dict):
         error(f'{path}.props', 'needs an object')

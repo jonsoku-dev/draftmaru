@@ -165,15 +165,22 @@ async function designOpsUndo(ctx) {
     const stay = ctx.permanent.map(({index, op, name, why}) => `ops[${index}] ${op}${name ? ` of ${name}` : ''}${why === op ? '' : ` (${why})`}`);
     return {refused: true, target: null, what: 'undo', message: `The undo of Figma was not used, because ${refusal}. ${stay.length ? `These operations cannot be taken back one by one, so what they did stays: ${designOpsFew(stay, text => text)}` : 'The rows below stay as they are'}`};
   }
-  try { ctx.figma.triggerUndo(); } catch (error) { return {target: null, what: 'undo', message: String(error.message || error)}; }
+  // An undo with uncommitted changes would also take back the step before the batch, which belongs to the user.
+  const step = () => { ctx.figma.commitUndo(); ctx.figma.triggerUndo(); };
+  try { step(); } catch (error) { return {target: null, what: 'undo', message: String(error.message || error)}; }
   ctx.undone = true;
   designOpsWarn(ctx, 'undo-used', null, 'The undo of Figma took the batch back. The page, the styles and the variables were compared first, and nobody else had changed them while the batch ran');
   /* Whether Figma went back to the checkpoint. The receipt written before the first operation is gone then, unless undo leaves plugin
      data alone; so the traces of the batch count as well: what was made is gone, what was deleted is back, a changed value is the old one. */
-  if (!designOpsReceipts(ctx.page).some(row => row.plan_id === ctx.plan.plan_id && row.status === 'running')) return null;
-  if (!(await designOpsLeftovers(ctx)).length) {
-    if (traces) return null;
-    for (const entry of changed) if (await designOpsEntryHolds(entry)) return null;
+  for (let left = ctx.step; ; left -= 1) {
+    if (!designOpsReceipts(ctx.page).some(row => row.plan_id === ctx.plan.plan_id && row.status === 'running')) return null;
+    if (!(await designOpsLeftovers(ctx)).length) {
+      if (traces) return null;
+      for (const entry of changed) if (await designOpsEntryHolds(entry)) return null;
+    }
+    // Figma commits some changes by itself, such as a new slot, so one batch can be several steps.
+    if (!left) break;
+    step();
   }
   ctx.undone = false;
   return {target: null, what: 'undo', message: 'Figma did not return to the state before the batch'};
