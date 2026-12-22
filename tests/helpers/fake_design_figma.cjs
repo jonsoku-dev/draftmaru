@@ -1299,6 +1299,9 @@ function createFakeFigma(options = {}) {
     return styleHandle(id);
   }
 
+  /* Figma still answers for a removed variable or collection when asked by id; only the lists no longer have it. */
+  const ghosts = new Map();
+  const dropVariable = id => { const item = doc.variables.get(id); ghosts.set(id, {id, name: item.name, remote: false, variableCollectionId: item.collection, resolvedType: item.type, valuesByMode: clone(item.values), remove() {}}); doc.variables.delete(id); };
   function collectionHandle(id) {
     return keep(strict('collection', id, () => doc.collections, (item, name) => {
       if (name === 'variableIds') return [...doc.variables.values()].filter(row => row.collection === (item.parent || id)).map(row => row.id);
@@ -1309,7 +1312,7 @@ function createFakeFigma(options = {}) {
       return ['name', 'hiddenFromPublishing', 'remote', 'key', 'modes'].includes(name) ? clone(item[name]) : undefined;
     }, (item, name, value) => { write(`set_${String(name)}`); if (!['name', 'hiddenFromPublishing'].includes(name)) throw TypeError(`Cannot add property ${String(name)}, object is not extensible (collection)`); if (item.remote) fail('set', 'remote'); item[name] = value; }, item => {
       const self = {
-        remove() { write('remove'); for (const row of [...doc.variables.values()]) if (row.collection === id) doc.variables.delete(row.id); doc.collections.delete(id); },
+        remove() { write('remove'); for (const row of [...doc.variables.values()]) if (row.collection === id) dropVariable(row.id); ghosts.set(id, {id, name: item.name, remote: false, variableIds: [], modes: clone(item.modes), remove() {}}); doc.collections.delete(id); },
         removeMode(modeId) { write('removeMode'); if (item.modes.length === 1) fail('removeMode', 'Cannot remove the last mode'); if (!item.modes.some(mode => mode.modeId === modeId)) fail('removeMode', 'missing'); item.modes = item.modes.filter(mode => mode.modeId !== modeId); for (const row of doc.variables.values()) if (row.collection === id) delete row.values[modeId]; },
         renameMode(modeId, name) { write('renameMode'); (item.modes.find(mode => mode.modeId === modeId) || fail('renameMode', 'missing')).name = name; },
         extend(name) { write('extend'); return collectionHandle(newCollection(name, {parent: id, overrides: {}, modes: item.modes.map(mode => ({modeId: newId(), name: mode.name, parentModeId: mode.modeId}))}).id); },
@@ -1330,7 +1333,7 @@ function createFakeFigma(options = {}) {
     return keep(strict('variable', id, () => doc.variables, (item, name) => name === 'resolvedType' ? item.type : name === 'variableCollectionId' ? item.collection : name === 'valuesByMode' ? clone(item.values)
       : ['name', 'description', 'hiddenFromPublishing', 'remote', 'key', 'scopes', 'codeSyntax'].includes(name) ? clone(item[name]) : undefined,
     (item, name, value) => { write(`set_${String(name)}`); if (!['name', 'description', 'hiddenFromPublishing', 'scopes'].includes(name)) throw TypeError(`Cannot add property ${String(name)}, object is not extensible (variable)`); if (item.remote) fail('set', 'remote'); if (name === 'name' && /[.{}]/.test(value)) fail('set_name', 'invalid variable name'); item[name] = clone(value); }, item => ({
-      remove() { write('remove'); doc.variables.delete(id); },
+      remove() { write('remove'); dropVariable(id); },
       setValueForMode(modeId, value) {
         write('setValueForMode');
         checkAliases(value, 'setValueForMode');
@@ -1359,8 +1362,8 @@ function createFakeFigma(options = {}) {
   const create = (type, name) => { write(`create${type}`); const rec = make(type, name); link(rec, session.page); return handle(rec.id); };
   const aliasOf = variable => ({type: 'VARIABLE_ALIAS', id: variable.id});
   const variables = {
-    async getVariableByIdAsync(id) { return doc.variables.has(id) ? variableHandle(id) : null; },
-    async getVariableCollectionByIdAsync(id) { return doc.collections.has(id) ? collectionHandle(id) : null; },
+    async getVariableByIdAsync(id) { return doc.variables.has(id) ? variableHandle(id) : ghosts.get(id) || null; },
+    async getVariableCollectionByIdAsync(id) { return doc.collections.has(id) ? collectionHandle(id) : ghosts.get(id) || null; },
     async getLocalVariablesAsync() { calls.loads += 1; return [...doc.variables.values()].filter(item => !item.remote).map(item => variableHandle(item.id)); },
     async getLocalVariableCollectionsAsync() { return [...doc.collections.values()].filter(item => !item.remote).map(item => collectionHandle(item.id)); },
     createVariableCollection(name) { write('createVariableCollection'); return collectionHandle(newCollection(name).id); },

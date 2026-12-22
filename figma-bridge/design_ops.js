@@ -299,8 +299,8 @@ async function designOpsPrefetch(ctx, need, problems) {
     if (kind === 'node') ids.push(text);
     else if (text.startsWith('key:') && kind !== 'collection' && kind !== 'animation') guard(row, text, 'import-failed', () => designOpsImport(ctx, kind, text));
     else if (kind === 'style' && text.startsWith('S:')) guard(row, text, 'unknown-ref', async () => { const style = await figma.getStyleByIdAsync(text); if (style) ctx.stylesById.set(text, style); });
-    else if (kind === 'variable' && text.startsWith('VariableID:')) guard(row, text, 'unknown-ref', async () => { const item = await figma.variables.getVariableByIdAsync(text); if (item) ctx.variablesById.set(text, item); });
-    else if (kind === 'collection' && text.startsWith('VariableCollectionId:')) guard(row, text, 'unknown-ref', async () => { const item = await figma.variables.getVariableCollectionByIdAsync(text); if (item) ctx.collectionsById.set(text, item); });
+    else if (kind === 'variable' && text.startsWith('VariableID:')) guard(row, text, 'unknown-ref', async () => { const item = await designOpsFindVariable(ctx, text); if (item) ctx.variablesById.set(text, item); });
+    else if (kind === 'collection' && text.startsWith('VariableCollectionId:')) guard(row, text, 'unknown-ref', async () => { const item = await designOpsFindCollection(ctx, text); if (item) ctx.collectionsById.set(text, item); });
     else if (kind === 'animation') names.style = true;
     else if (kind === 'component') problems.push({...designOpsFailure(designOpsError('unknown-ref', `"${text}" is not a component id, a library key or a name declared earlier`, text), row.index, row.op)});
     else names[kind] = true;

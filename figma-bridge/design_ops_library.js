@@ -369,7 +369,7 @@ function designOpsMadeStyle(ctx, op, style) {
 function designOpsMadeCollection(ctx, op, collection) {
   designOpsAddCollection(ctx, collection);
   if (op.as) ctx.names.set(op.as, {kind: 'collection', value: collection});
-  designOpsRemovable(ctx, collection.id, collection, async () => !!await ctx.figma.variables.getVariableCollectionByIdAsync(collection.id));
+  designOpsRemovable(ctx, collection.id, collection, async () => !!await designOpsFindCollection(ctx, collection.id));
 }
 
 /* Copies of the source lie at 0,0 after combineAsVariants, on top of each other. */
@@ -720,7 +720,7 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const variable = ctx.figma.variables.createVariable(op.name, collection, op.type);
     designOpsAddVariable(ctx, variable);
     if (op.as) ctx.names.set(op.as, {kind: 'variable', value: variable});
-    designOpsRemovable(ctx, variable.id, variable, async () => !!await ctx.figma.variables.getVariableByIdAsync(variable.id));
+    designOpsRemovable(ctx, variable.id, variable, async () => !!await designOpsFindVariable(ctx, variable.id));
     await designOpsVariableProps(ctx, variable, op, true);
   },
   async 'variable-set'(ctx, op) {

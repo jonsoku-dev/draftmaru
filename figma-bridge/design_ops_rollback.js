@@ -10,7 +10,7 @@ async function designOpsWitnessOp(ctx, op) {
   const {figma} = ctx, name = op.op;
   if (name === 'mode-remove') {
     const collection = designOpsCollection(ctx, op.collection);
-    return designOpsWitness(ctx, collection.id, 'modes', async () => ((await figma.variables.getVariableCollectionByIdAsync(collection.id)) || {modes: []}).modes);
+    return designOpsWitness(ctx, collection.id, 'modes', async () => ((await designOpsFindCollection(ctx, collection.id)) || {modes: []}).modes);
   }
   if (name === 'motion-entry-remove') {
     const style = designOpsStyle(ctx, op.style, 'ANIMATION');
@@ -25,8 +25,8 @@ async function designOpsWitnessOp(ctx, op) {
 
 async function designOpsExists(ctx, id) {
   const {figma} = ctx;
-  if (id.startsWith('VariableCollectionId:')) return !!await figma.variables.getVariableCollectionByIdAsync(id);
-  if (id.startsWith('VariableID:')) return !!await figma.variables.getVariableByIdAsync(id);
+  if (id.startsWith('VariableCollectionId:')) return !!await designOpsFindCollection(ctx, id);
+  if (id.startsWith('VariableID:')) return !!await designOpsFindVariable(ctx, id);
   if (id.startsWith('S:')) return !!await figma.getStyleByIdAsync(id);
   if (!DESIGN_OPS_NODE_ID.test(id)) return !!await figma.annotations.getAnnotationCategoryByIdAsync(id);
   const node = await figma.getNodeByIdAsync(id);
