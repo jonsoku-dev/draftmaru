@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import json
 import sys
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,7 +14,8 @@ import design_directions as directions
 import figma_draft
 import promote_idea
 from direction_fixture import selected_direction, write
-from test_direct_design import make_direct
+from test_direct_design import critique, make_direct
+from workflow import Event, State
 
 
 REQUEST = 'Figma. Design one direction for Fixture title and build the app based on the design.'
@@ -75,6 +77,92 @@ class AppApprovalTests(unittest.TestCase):
             turn(transcript, '시안 확정 취소')
             with self.assertRaises(directions.SelectionRequired):
                 directions.require_implementation_selection(out, graph)
+
+    def test_the_reply_to_show_links_the_verified_frame_and_asks_for_the_decision(self):
+        with reviewed() as (manifest, transcript, out, _):
+            review = json.loads(manifest.read_text())['agent_review']['path']
+            shown = directions.review_draft(manifest, review)
+            self.assertFalse(shown['production_admitted'])
+            for part in ('https://www.figma.com/design/sample/?node-id=9-2', '“시안 확정”', shown['draft_sha256']):
+                self.assertIn(part, shown['presentation'])
+            turn(transcript, shown['presentation'], 'assistant')
+            turn(transcript, '시안 확정')
+            self.assertEqual(directions.record_direct_admission(manifest, transcript, out)['state'], State.SELECTED.value)
+            self.assertEqual(directions.guard_production(out, event=Event.HANDOFF_NATIVE)['state'], State.NATIVE.value)
+            with self.assertRaisesRegex(directions.SelectionRequired, 'Selected graph requires actual native handoff'):
+                directions.guard_production(out, event=Event.IMPLEMENT)
+            for options in ({'event': Event.HANDOFF_NATIVE, 'batch_path': 'batch.json'}, {'event': Event.IMPLEMENT, 'native_readback': 'readback.json'}):
+                with self.assertRaisesRegex(directions.SelectionRequired, 'Both actual'):
+                    directions.guard_production(out, **options)
+            with patch.object(directions, '_native_review', return_value={'screens': [], 'file_key': 'sample'}), self.assertRaisesRegex(ValueError, 'No verified Figma entry screen'):
+                directions.review_draft(manifest, review)
+
+    def test_a_comparison_shows_both_frames_and_waits_for_one(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f, patch.object(figma_draft, 'require_complete_flow'):
+            data = json.loads(f.manifest.read_text())
+            Path(data['brief']['path']).write_text('Figma. Compare two designs for Fixture title and build the app based on the chosen design.')
+            data.update(mode='compare', review_destination='figma', brief=directions.pin(data['brief']['path']), workflow_state='native-review-pending', workflow_symbol='NATIVE_REVIEW_PENDING')
+            evidence = write(f.manifest.parent / 'native.json', {'observed_at': '2026-12-11T03:00:00Z'})
+            write(f.manifest, data)
+            review = write(f.manifest.parent / 'critique.json', critique(data))
+            directions.review_draft(f.manifest, review)
+            report = {'passed': True, 'file_key': 'sample', 'page_id': '1:2', 'screens': [{'id': f'9:{index}', 'key': name + '.main'} for index, name in enumerate('AB', 2)]}
+            with patch.object(directions, '_native_review', return_value=report):
+                shown = directions.verify_native_review(f.manifest, evidence)
+                self.assertEqual((shown['workflow_symbol'], shown['production_admitted']), ('WAIT_SELECTION', False))
+                for part in ('node-id=9-2', 'node-id=9-3', '(A / B)', '하나 골라 주세요'):
+                    self.assertIn(part, shown['presentation'])
+                self.assertEqual(Path(shown['question']).read_text(), shown['presentation'])
+                self.assertEqual(directions.status(f.manifest)['review']['next_action'], 'present')
+                f.selection_path.unlink()
+                f.user_event.write_text('')
+                turn(f.user_event, shown['presentation'], 'assistant')
+                turn(f.user_event, '둘 다 좋아')
+                with self.assertRaisesRegex(directions.SelectionRequired, 'one exact candidate selection'):
+                    directions.record_selection(f.manifest, f.user_event, f.selection_path)
+                turn(f.user_event, shown['presentation'], 'assistant')
+                turn(f.user_event, 'B')
+                selected = directions.record_selection(f.manifest, f.user_event, f.selection_path)
+                self.assertEqual(selected['candidate_id'], 'B')
+                record = json.loads(f.selection_path.read_text())
+                record['human']['text_sha256'] = '0' * 64
+                write(f.selection_path, record)
+                with self.assertRaisesRegex(directions.SelectionRequired, 'App design decision or managed history changed'):
+                    directions.require_selected(f.selection_path)
+
+    def test_an_interrupted_or_foreign_history_does_not_approve(self):
+        def call(transcript, name, arguments, answer=None):
+            rows = [{'type': 'function_call', 'name': name, 'call_id': 'call-1', 'arguments': json.dumps(arguments)}]
+            if answer is not None:
+                rows.append({'type': 'function_call_output', 'call_id': 'call-1', 'output': json.dumps({'answers': {'next': {'answers': [answer]}}})})
+            with transcript.open('a') as stream:
+                for payload in rows:
+                    stream.write(json.dumps({'timestamp': '2026-12-11T04:00:00Z', 'type': 'response_item', 'payload': payload}) + '\n')
+
+        def ask(answer):
+            return lambda transcript, shown: (turn(transcript, shown, 'assistant'), call(transcript, 'request_user_input', {'questions': [{'id': 'next', 'question': 'Continue?'}]}, answer))
+        cases = {'another question after the presentation': ask(None),
+                 'a hold given as an answer': ask('잠깐 기다려'), 'an answer to another question': ask('Yes'),
+                 'a presentation of another review': lambda transcript, shown: turn(transcript, shown.replace('figma.com/design/sample', 'figma.com/design/other'), 'assistant')}
+        for name, interrupt in cases.items():
+            with self.subTest(name), reviewed() as (manifest, transcript, out, shown):
+                interrupt(transcript, shown)
+                turn(transcript, '시안 확정')
+                with self.assertRaisesRegex(directions.SelectionRequired, '시안 확정'):
+                    directions.record_direct_admission(manifest, transcript, out)
+        with reviewed() as (manifest, transcript, out, shown):
+            turn(transcript, shown, 'assistant')
+            turn(transcript, '시안 확정')
+            turn(transcript, '시안 확정')
+            complete = transcript.read_text()
+            self.assertEqual(directions.record_direct_admission(manifest, transcript, out)['candidate_id'], 'A')
+            out.unlink()
+            transcript.write_text(complete + '{"type": "resp')
+            with self.assertRaisesRegex(ValueError, 'Incomplete app review history'):
+                directions.record_direct_admission(manifest, transcript, out)
+            transcript.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'other-thread'}}) + '\n' + complete)
+            with patch.dict(os.environ, {'CODEX_THREAD_ID': 'this-thread'}), self.assertRaisesRegex(ValueError, 'must belong to this conversation'):
+                directions.record_direct_admission(manifest, transcript, out)
 
     def test_technical_flag_cannot_bypass_combined_request(self):
         with tempfile.TemporaryDirectory() as tmp:
