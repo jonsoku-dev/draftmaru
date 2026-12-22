@@ -6,9 +6,9 @@ Known managed transcript records are recognized locally, not cryptographic ident
 """
 import hashlib
 if __package__:
-    from .graph_document import canonical_sha256, clone_json, decode_json
+    from .graph_document import canonical_sha256, decode_json
 else:
-    from graph_document import canonical_sha256, clone_json, decode_json
+    from graph_document import canonical_sha256, decode_json
 
 import json
 import os
@@ -22,8 +22,6 @@ from workflow import State, Event, Guard, VerifiedFact
 import runtime_limits
 
 
-DIRECTIONS_SCHEMA = 'figma-flow-design-directions-v1'
-SELECTION_SCHEMA = 'figma-flow-design-selection-v1'
 DIRECT_ADMISSION_SCHEMA = 'figma-flow-direct-design-admission-v1'
 REVOCATION_SCHEMA = 'figma-flow-design-selection-revocation-v1'
 

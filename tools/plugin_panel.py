@@ -14,7 +14,6 @@ from pathlib import Path
 
 BRIDGE = Path(__file__).resolve().parents[1] / 'figma-bridge'
 ROOT = BRIDGE.parent
-VIEW_GRAPH = ROOT / 'library' / 'panel-design' / 'views.json'
 _VIEW_SIGNAL = re.compile(r'data-flow-view=["\']([a-z][a-z0-9-]*)["\']|render_app\(["\']([a-z][a-z0-9-]*)["\']')
 _VIEW_ID_RE = re.compile(r'[a-z][a-z0-9-]*')
 _PARAM_RE = re.compile(r'\{(\w+)\}')

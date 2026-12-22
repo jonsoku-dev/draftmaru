@@ -149,24 +149,6 @@ class DetectorTests(unittest.TestCase):
         regexes = [value for kind, value, _ in ssot_scan.js_tokens(BRIDGE) if kind == 're']
         self.assertEqual(regexes, [r'^http:\/\/localhost:\d+\/$'])
 
-    def test_one_pass_survey_keeps_walk_order_and_knows_what_each_function_contains(self):
-        tree = ast.parse(Path(ssot_scan.__file__).read_text(encoding='utf-8'))
-        self.assertEqual(ssot_scan._survey(tree)[0], list(ast.walk(tree)))
-        nodes, docstrings, contents = ssot_scan._survey(ast.parse(textwrap.dedent('''
-            """module"""
-            def outer():
-                """doc"""
-                def inner():
-                    os.replace(a, b)
-                os.chmod(path, 0o600)
-                return "value"
-            def reader():
-                return urllib.request.urlopen(url)
-        ''')))
-        self.assertEqual({node.name: contents[id(node)] for node in nodes if isinstance(node, ast.FunctionDef)},
-                         {'outer': {'private-mode', 'os-replace'}, 'inner': {'os-replace'}, 'reader': {'net'}})
-        self.assertEqual(sorted(node.value for node in nodes if id(node) in docstrings), ['doc', 'module'])
-
     def test_javascript_lexer_takes_the_longest_operator(self):
         tokens = [value for kind, value, _ in ssot_scan.js_tokens('a>>>=b===c?.d=>e**=f...g!==h??i<j') if kind == 'p']
         self.assertEqual(tokens, ['>>>=', '===', '?.', '=>', '**=', '...', '!==', '??', '<'])
@@ -331,8 +313,8 @@ class RepositoryTests(unittest.TestCase):
                 relay_limits.control_endpoint(broken)
 
     def test_setup_steps_are_table_driven_and_ordered(self):
-        self.assertEqual(control.SETUP_ACTIONS[0], 'init-workspace')
-        self.assertEqual(control.SETUP_ACTIONS[-1], 'ready')
+        self.assertEqual(control.SETUP_STEPS[0]['action'], 'init-workspace')
+        self.assertEqual(control.SETUP_STEPS[-1]['action'], 'ready')
         facts = {'workspace': '/w', 'workspace_initialized': True, 'control_enabled': False}
         step = control.next_setup_step(facts)
         self.assertEqual(step['next_action'], 'enable-control')

@@ -36,8 +36,6 @@ WS_CONTROL_ROUTE = '/control/ws'
 DYNAMIC_PLAN_ROUTE = '/control/dynamic-plan'
 RELAY_ROUTE = '/control/relay'
 CHANGES_ROUTE = '/control/changes'
-POLL_ROUTE = '/control/poll'
-NATIVE_STARTED_ROUTE = '/control/native-started'
 DAEMON_SOCKET_NAME = 'daemon.sock'
 _TOKEN = re.compile(r'[a-f0-9]{64}')
 SHA256_RE = _TOKEN
@@ -141,10 +139,6 @@ def accepted_host_headers(port: int) -> set[str]:
 
 def origin(port: int) -> str:
     return f'http://{ORIGIN_HOST}:{port}'
-
-
-def ws_origin(port: int) -> str:
-    return f'ws://{ORIGIN_HOST}:{port}'
 
 
 def bind_origin(port: int) -> str:

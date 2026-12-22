@@ -209,16 +209,12 @@ PROFILE_SEATS = set(PROFILE_POLICY['options']['seats'])
 PROFILE_ERROR_CODES = {'profile-save-failed', 'profile-storage-unavailable'}
 
 
-
-
 class ControlDiagnostic(ValueError):
     """CLI-safe recovery guidance. Never include request values or private paths."""
 
 
 class ReadinessError(ControlDiagnostic):
     pass
-
-
 
 
 POLL_HOLD_SECONDS = local_endpoint.timeout_seconds('pollHold')
@@ -242,12 +238,6 @@ _DYNAMIC_PLAN_KINDS = (
     'device-overlay',
     'token-preview',
 )
-
-
-
-
-
-
 
 
 class _HandlerMixin:
@@ -484,9 +474,6 @@ SETUP_STEPS = (
     {'action': 'ready', 'blocked_by': None, 'command': None,
      'guidance': 'Workspace, server, plugin, and profile are ready. Proceed directly without reconfiguring.'},
 )
-SETUP_ACTIONS = tuple(step['action'] for step in SETUP_STEPS)
-
-
 
 
 def serve(root):
@@ -514,9 +501,6 @@ def serve(root):
             finally:
                 hub.flush_all()
                 hub.close()
-
-
-
 
 
 from control_sessions import (
@@ -565,7 +549,6 @@ from control_queue import (
     validate_lifecycle,
     record_phase,
     journal_history,
-    task_operation_boundary,
     conflict_detail,
     _peek_active_operations,
     _peek_active_and_uncertain,
@@ -621,9 +604,7 @@ from control_operations import (
     status,
     history,
     history_detail,
-    pinned_operation_transitions,
     note_native_started,
-    restart_delivery_report,
 )
 from control_setup_cli import (
     next_setup_step,

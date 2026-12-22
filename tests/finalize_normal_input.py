@@ -58,12 +58,9 @@ class NormalInputTests(unittest.TestCase):
         (self.root / 'app.css').write_text('.header{gap:12px}', encoding='utf-8')
         self.assertEqual(input_effect.project(self.root, self.spec)['channels']['html']['facts']['surface-gap'], '12px')
 
-    def test_read_only_browser_inventory_does_not_request_unrelated_layout_facts(self):
-        result = input_effect.contrast_css_browser_loading(self.root,
-            requested_paths=['app.css', 'photo.svg', 'font.woff2'])
-        self.assertEqual(result['browser']['source'], 'provided-observation')
-        self.assertTrue(result['separate'])
-        self.assertEqual({row['path'] for row in result['list']}, {'app.css', 'photo.svg', 'font.woff2'})
+    def test_asset_inventory_does_not_request_unrelated_layout_facts(self):
+        listed = input_effect.html_channel(self.root / 'index.html', self.root, required_facts=())['assets']
+        self.assertEqual({row['path'] for row in listed if row.get('path')}, {'app.css', 'photo.svg', 'font.woff2'})
 
 
 if __name__ == '__main__':

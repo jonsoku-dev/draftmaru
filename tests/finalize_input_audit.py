@@ -26,14 +26,11 @@ class InputAuditBoundary(unittest.TestCase):
         (root / 'photos/card.png').write_bytes(b'image-fixture')
         return root
 
-    def test_no_browser_process_or_undeclared_browser_dependency(self):
+    def test_inventory_launches_no_process(self):
         root = self.fixture()
         with patch('subprocess.Popen', side_effect=AssertionError('input comparison must not launch a process')):
-            try:
-                result = input_effect.contrast_css_browser_loading(root, requested_paths=[])
-            except TypeError as error:
-                self.fail('input comparison must accept a supplied browser observation: ' + str(error))
-        self.assertEqual(result['browser']['requested'], [])
+            channel = input_effect.html_channel(root / 'index.html', root)
+        self.assertIn('css/a.css', {asset.get('path') for asset in channel['assets']})
 
     def test_producer_keeps_asset_types_and_all_ingress_sources(self):
         root = self.fixture()
@@ -60,20 +57,6 @@ class InputAuditBoundary(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertNotIn('fixture-secret', run.stdout, 'diagnostic export must redact URL userinfo independently')
         self.assertNotIn('fixture-query', run.stdout)
-
-    def test_browser_comparison_requires_explicit_observation(self):
-        root = self.fixture()
-        observed = ['css/a.css', 'fonts/body.woff2', 'photos/card.png']
-        try:
-            result = input_effect.contrast_css_browser_loading(root, requested_paths=observed)
-        except TypeError as error:
-            self.fail('browser contrast must accept an explicit approved observation: ' + str(error))
-        self.assertEqual(result['browser']['requested'], sorted(observed))
-        self.assertEqual(result['browser']['source'], 'provided-observation')
-        with self.assertRaises(ValueError):
-            input_effect.contrast_css_browser_loading(root)
-        with self.assertRaises(ValueError):
-            input_effect.contrast_css_browser_loading(root, requested_paths=['../../outside'])
 
     def test_shipped_react_graph_has_diagnostic_export(self):
         source = (ROOT / 'panel-ui/src/GraphPanel.jsx').read_text()

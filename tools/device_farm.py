@@ -15,7 +15,6 @@ import json
 from pathlib import Path
 import re
 import secrets
-import shutil
 import socket
 import struct
 import subprocess
@@ -52,12 +51,10 @@ ALLOWED_ACTIONS = (
 _SNAPSHOT_RE = re.compile(r'[A-Za-z0-9._-]{1,64}')
 _ID_RE = re.compile(r'[A-Za-z0-9._:-]{1,128}')
 _LOCALE_RE = re.compile(r'[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*')
-_WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 _WS_EXT_16 = 126
 _WS_EXT_64 = 127
 _WS_SMALL_MAX = 0xFFFF
 _IO_CHUNK_BYTES = 4096
-_ANDROID_SNAPSHOT_BIN = 'emulator'
 
 
 def _farm_limits():
@@ -274,14 +271,6 @@ def plan_matrix(manifest: dict) -> dict:
         'figma_frame': normalized['figma_frame'],
         'approval_sha256': approval_sha256,
     }
-
-
-def android_snapshot_boot_command(avd: str, snapshot_name: str, *, emulator_bin: str | None = None) -> list[str]:
-    """Build a safe argv list to cold/snapshot-boot an approved Android AVD without a shell."""
-    clean_avd = _require_str(avd, 'avd', pattern=_ID_RE)
-    clean_snap = _require_str(snapshot_name, 'snapshot_name', pattern=_SNAPSHOT_RE)
-    binary = emulator_bin or shutil.which(_ANDROID_SNAPSHOT_BIN) or _ANDROID_SNAPSHOT_BIN
-    return [binary, '-avd', clean_avd, '-snapshot', clean_snap, '-no-boot-anim', '-no-audio']
 
 
 def _extract_node_coords(node: dict, fallback=None) -> tuple[int, int]:
