@@ -16,10 +16,13 @@ Codex가 숙련된 디자이너처럼 Figma Design을 직접 그리고 고칩니
   - 배포 조건(`CONTRIBUTING.md`, `CONSTITUTION.md`, `tools/plugin_startup.py`, `tools/startup_host_adapter.py`, `.claude-plugin/**`): 포크, 이름 변경, 판매, 다른 마켓플레이스 등록에 허락이나 계보 증명이 필요 없습니다. 라이선스 고지만 남기면 됩니다. 원본이 아닌 곳에서 설치하면 막지 않고 `ready-unverified-source`로 알립니다. Claude Code에서도 설치할 수 있습니다. 마켓플레이스에 `--ref 태그`로 고정한 설치본은 그 버전에 머뭅니다.
   - 안전: 동봉한 Impeccable·Unslop에서 실행 스크립트를 빼고 글만 남겼습니다. 여럿이 쓰는 폴더의 소켓은 `--socket`이 거부하고, `--auto-allow`는 막힌 사이트를 열지 않습니다. 테스트와 웹 캡처용 브라우저는 다운로드 폴더에 파일을 남기지 않습니다.
   - 라이브러리: npm, Python, 컨테이너, CI, 동봉 소스를 최신 안정 버전으로 올렸습니다. 버전, 라이선스, 알려진 취약점, 올리지 않은 이유는 [OSS 조사표](docs/oss-inventory.md)에 있습니다. `package-lock.json`을 저장소에 넣었습니다.
+  - 기기 검토(`tools/device_farm.py`, `tools/design_device_diff.py`, `tools/device_review_studio.py`): 시험이 끝나면 바꾼 테마와 글자 크기를 기기의 원래 값으로 되돌립니다. 화면 방향 축과 지원하지 않는 동작은 완료로 적지 않고 거부합니다. 화면 비교는 투명 배경과 맨 위 칠을 Figma처럼 읽습니다. 제어 서버를 설정하기 전에 남긴 확인 서명도 계속 유효합니다. `device_review_studio.py render --workspace`는 저장된 스크린샷을 검토 페이지에 넣습니다.
+  - 작업 공간 이름(`tools/figma_workspace.py`): `refresh --alias`와 `init --alias`로 기존 작업 공간의 이름을 바꿀 수 있습니다. 이전에는 실패하면서 작업 공간을 못 쓰게 만들었습니다.
   - 정리: 아무도 부르지 않는 함수·검사·문서를 지웠습니다. `tools/figma_api_audit.py`, 연결되지 않은 부분 동기화와 플러그인 메뉴 경로, 예전 패널 화면 설명, 버전별 `.files` 목록이 여기에 들어갑니다.
 - 직접 패치했다면 확인할 점:
   - 예전 작업 목록·채팅 패널을 지웠습니다(`panel-ui/src/Workspace.jsx`, `panel-ui/src/ChatPanel.jsx`, `figma-bridge/workspace_chat.js`, `tools/workspace_chat.py`). 게시되는 패널은 이전에도 뷰어뿐이었습니다. `figma_workspace.py init --chat-port`와 `/control/history`·`/control/history-detail` 경로도 없습니다. 이력은 `figma_workspace.py activity`·`history-detail`로 읽습니다. 기존 작업 공간의 `chat.json`은 쓰지 않으며 지워도 됩니다.
   - 플러그인 권한이 하나 늘었습니다(`teamlibrary`). 작업 공간을 새로 고친 뒤 Figma에서 플러그인을 닫고 다시 엽니다.
+  - `design_device_diff`가 `decode_png_rgba`·`encode_png_rgba`를 더는 다시 내보내지 않습니다. `device_diff_imaging`에서 가져옵니다.
   - TypeScript 7.1.2로 바뀌었습니다. 이전 버전으로 만든 SDK·위젯 프로젝트는 `check`와 `build`가 거부하므로 새로 만들어 소스를 옮깁니다.
   - 회사 npm 레지스트리는 저장소 루트가 아니라 `panel-ui/.npmrc`에 설정합니다. 루트의 `.npmrc`는 없앴습니다.
   - 초안의 컨트롤 아이콘은 SVG여야 합니다. PNG 아이콘을 쓴 초안은 바꿔야 합니다.
