@@ -17,6 +17,10 @@ import plugin_startup as startup
 import figma_workspace as workspace
 
 
+# The original's releases keep this name; a fork under test may use another one.
+ORIGINAL_NAME = 'draftmaru'
+
+
 def package(root, version='1.0.0', name=startup.NAME):
     root.mkdir(parents=True, exist_ok=True)
     (root / '.codex-plugin').mkdir(exist_ok=True)

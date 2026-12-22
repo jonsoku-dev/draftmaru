@@ -14,7 +14,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from zipfile import ZipFile
 
-from tests.test_plugin_startup import package, startup
+from tests.test_plugin_startup import ORIGINAL_NAME, package, startup
 
 TOOLS = Path(startup.__file__).parent
 PROVENANCE = '.draftmaru-provenance'
@@ -131,7 +131,7 @@ class SnapshotDistributionTests(unittest.TestCase):
             for key in ('DRAFTMARU_SNAPSHOT_SIGNERS', 'GH_TOKEN', 'GITHUB_TOKEN'):
                 env.pop(key, None)
 
-            package(canonical, VERSION)
+            package(canonical, VERSION, ORIGINAL_NAME)
             cls._git_command(canonical, 'init', '-q', env=env)
             cls._git_commit(canonical, 'Canonical release', env=env)
             cls._git_command(canonical, 'tag', '-am', 'Canonical release', 'v' + VERSION, env=env)
@@ -483,7 +483,7 @@ class SnapshotDistributionTests(unittest.TestCase):
 
     def test_valid_snapshot_with_old_canonical_version_is_rejected(self):
         self.load_approved_candidate()
-        package(self.canonical, '1.8.0')
+        package(self.canonical, '1.8.0', ORIGINAL_NAME)
         self.commit(self.canonical, 'New canonical release')
         self.git(self.canonical, 'tag', 'v1.8.0')
         self.assert_distribution_blocked('upstream-version-mismatch')
