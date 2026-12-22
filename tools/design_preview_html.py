@@ -341,7 +341,8 @@ class Painter:
             given = ElementTree.fromstring(view.svg).attrib
             # A percentage is not a size of its own.
             size = [re.match(r'\s*(\d*\.?\d+)(?![\d.]*\s*%)', given.get(name, '')) for name in ('width', 'height')]
-            parts = [float(part) for part in re.split(r'[\s,]+', given['viewBox'].strip())] if 'viewBox' in given else [0, 0, 100, 100]
+            box = re.fullmatch(r'\s*' + r'[\s,]+'.join([r'(-?\d*\.?\d+)'] * 4) + r'\s*', given.get('viewBox', ''))
+            parts = [float(part) for part in box.groups()] if box else [0, 0, 100, 100]
             return [float(hit[1]) if hit else parts[at + 2] for at, hit in enumerate(size)]
         numbers = [float(part) for part in re.findall(r'-?\d*\.?\d+(?:e-?\d+)?', self._path(view))]
         return [max(numbers[at::2], default=0) - min(numbers[at::2], default=0) for at in (0, 1)]

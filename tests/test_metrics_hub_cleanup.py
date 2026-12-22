@@ -16,6 +16,8 @@ from metrics_hub_cleanup import close_metrics_hub, register_metrics_hub_cleanup
 class MetricsHubCleanupTests(unittest.TestCase):
     def test_cleanup_runs_before_tempdir_and_stops_metrics_threads(self):
         events = []
+        # Other test modules of the same process can still have a hub.
+        earlier = set(threading.enumerate())
 
         class Inner(unittest.TestCase):
             def runTest(self):
@@ -24,7 +26,7 @@ class MetricsHubCleanupTests(unittest.TestCase):
 
                 def checked_temp_cleanup():
                     live = [t.name for t in threading.enumerate()
-                            if t.is_alive() and t.name.startswith('draftmaru-metrics-')]
+                            if t not in earlier and t.is_alive() and t.name.startswith('draftmaru-metrics-')]
                     events.append(('tempdir_cleanup', live, str(ws.resolve()) in control.METRICS_HUBS))
                     tmp.cleanup()
 
@@ -48,7 +50,7 @@ class MetricsHubCleanupTests(unittest.TestCase):
                 })
                 self.assertIn(str(ws.resolve()), control.METRICS_HUBS)
                 live_before = [t.name for t in threading.enumerate()
-                               if t.is_alive() and t.name.startswith('draftmaru-metrics-')]
+                               if t not in earlier and t.is_alive() and t.name.startswith('draftmaru-metrics-')]
                 events.append(('during_test', live_before))
 
         case = Inner()

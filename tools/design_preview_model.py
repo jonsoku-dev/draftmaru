@@ -515,6 +515,8 @@ class Document:
 
     def _values(self, variable, values):
         for mode, value in (values or {}).items():
+            if isinstance(value, dict) and '$text' in value:
+                value = value['$color' if variable.kind == 'COLOR' else '$text']
             for name in variable.collection.modes if mode == '*' else [mode]:
                 variable.values[name] = value
 
@@ -623,7 +625,16 @@ class View:
                 return 1, 0, 1, 1, None
             source, value = variable.id, self.doc.resolve(variable, self.modes)
             if isinstance(value, dict) and 'color' in value and 'opacity' in value:
-                value = {**value['color'], 'a': value['opacity']}
+                r, g, b, a, _ = self.color(value['color'])
+                share = value['opacity']
+                if isinstance(share, dict):
+                    try:
+                        share = self.doc.resolve(self.doc.variable(share), self.modes)
+                    except KeyError as missing:
+                        self.doc.note(f'variable {missing.args[0]!r} is not in this document; drawn opaque')
+                        share = None
+                # Figma keeps this opacity as a percentage.
+                value = {'r': r, 'g': g, 'b': b, 'a': a if share is None else share / 100}
         if not isinstance(value, dict) or 'r' not in value:
             return 1, 0, 1, 1, source
         return value['r'], value['g'], value['b'], value.get('a', 1), source

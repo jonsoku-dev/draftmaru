@@ -146,6 +146,29 @@ class PlayTest(unittest.TestCase):
         self.assertIn('font-size:12px', html)
         self.assertIn("variable 'Primitives/4' is not in this document", notes)
 
+    def test_a_colour_with_an_opacity_of_its_own(self):
+        def veil(value):
+            made = [{'op': 'variable-create', 'collection': 's', 'name': name, 'type': kind, 'values': {'L': given}, 'as': name}
+                    for name, kind, given in (('ink', 'COLOR', '#0000FF'), ('half', 'FLOAT', 50), ('veil', 'COLOR', value))]
+            return draw({'op': 'collection-create', 'name': 'Sem', 'modes': ['L'], 'as': 's'}, *made, {'type': 'FRAME', 'size': [9, 9], 'fill': {'$var': 'veil'}})
+        for value, drawn, notes in (({'color': '#000000', 'opacity': {'$var': 'half'}}, 'rgba(0,0,0,0.5)', []), ({'color': {'$var': 'ink'}, 'opacity': 25}, 'rgba(0,0,255,0.25)', []),
+                                    ({'color': '#000000', 'opacity': {'$var': 'Far/o'}}, 'rgb(0,0,0)', ["variable 'Far/o' is not in this document; drawn opaque"]),
+                                    ({'color': {'$var': 'Far/ink'}, 'opacity': 100}, 'rgb(255,0,255)', ["variable 'Far/ink' is not in this document; drawn in magenta"])):
+            with self.subTest(value=value):
+                html, said = veil(value)
+                self.assertIn(drawn, html)
+                self.assertEqual(said, notes)
+
+    def test_a_renamed_variable_keeps_the_kind_of_its_values(self):
+        html, _ = draw({'op': 'collection-create', 'name': 'Sem', 'modes': ['L']}, {'op': 'variable-create', 'collection': 'Sem', 'name': 'a', 'type': 'COLOR', 'values': '#00FF00'},
+                       {'op': 'variable-create', 'collection': 'Sem', 'name': 't', 'type': 'STRING', 'values': 'one'}, {'op': 'variable-set', 'variable': 'Sem/a', 'name': 'b'},
+                       {'op': 'variable-set', 'variable': 'Sem/t', 'name': 'u'}, {'op': 'variable-set', 'variable': 'Sem/b', 'values': '#FF0000'},
+                       {'op': 'variable-set', 'variable': 'Sem/u', 'values': '#FF0000'},
+                       {'type': 'FRAME', 'size': [9, 9], 'fill': {'$var': 'Sem/b'}, 'children': [{'text': 'x', 'bind': {'characters': {'$var': 'Sem/u'}}}]})
+        self.assertIn('rgb(255,0,0)', html)
+        self.assertIn('#FF0000', html)
+        self.assertNotIn('$text', html)
+
     def test_a_mode_of_the_open_file_is_named(self):
         theme = {'op': 'collection-create', 'name': 'Theme', 'modes': ['Light'], 'ifExists': 'reuse', 'as': 't'}
         done = play(theme, {'op': 'mode-rename', 'collection': 't', 'mode': 'Dim', 'name': 'Dark'}, {'op': 'mode-remove', 'collection': 't', 'mode': 'Old'})
@@ -337,6 +360,8 @@ class DrawTest(unittest.TestCase):
         self.says('width:24px;height:20px', {'type': 'SVG', 'svg': '<svg viewBox="0 0 24 20" stroke-width="1.5"/>'})
         self.says('width:48px;height:32px', {'type': 'SVG', 'svg': "<svg width='48' height='32px' viewBox='0 0 24 24'/>"})
         self.says('width:24px;height:20px', {'type': 'SVG', 'svg': '<svg width="100%" height="50 %" viewBox="0\n0 24 20"/>'})
+        for box in ('', 'none', '0 0 100% 100%'):
+            self.says('width:9px;height:7px', {'type': 'SVG', 'svg': f'<svg width="9" height="7" viewBox="{box}"/>'})
         self.assertIn(b'viewBox="0 0 9 100"', base64.b64decode(re.search(r'base64,([^"]+)"', bare)[1]))
 
     def test_text(self):

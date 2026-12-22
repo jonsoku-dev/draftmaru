@@ -250,9 +250,14 @@ def _resize_rgba_nearest(src: bytearray, sw: int, sh: int, dw: int, dh: int) -> 
 def _paint_alpha(paint: dict) -> float:
     if paint.get('visible') is False:
         return 0.0
-    color = paint['color'] if isinstance(paint.get('color'), dict) else paint
+    color = paint.get('color', paint)
+    if isinstance(color, str):
+        css, digits = _RGB_RE.fullmatch(color.strip()), _HEX_RE.fullmatch(color.strip())
+        own = float(css[4] or 1) if css else int(digits[1][6:] or 'ff', 16) / 255 if digits else None
+    else:
+        own = color.get('a') if isinstance(color, dict) else None
     alpha = 1.0
-    for part in (paint.get('opacity'), color.get('a')):
+    for part in (paint.get('opacity'), own):
         if type(part) in (int, float):
             alpha *= max(0.0, min(1.0, part))
     return alpha
