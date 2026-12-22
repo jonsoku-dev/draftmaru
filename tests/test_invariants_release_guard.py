@@ -1,8 +1,8 @@
 """Seeded property checks for release tags, the startup decision, the leak guard, test shards, the release ZIP and CI rendering.
 
 Each test states one invariant (its ID opens the docstring) and checks it through public entry points against a
-small reference model written here. A `test_counterexample_*` test asserts an invariant that is false today: it is
-an expected failure and reports "unexpected success" once the behaviour is fixed. A failing generated case prints
+small reference model written here. A `test_counterexample_*` test keeps the one input that
+broke an invariant: the name says what went wrong, the body asserts the invariant. A failing generated case prints
 its seed. Leak-shaped probe strings are assembled at run time so this file passes the guard it tests.
 """
 import atexit
@@ -189,18 +189,15 @@ class ReleaseTagInvariants(Isolated):
         return self.git(repo, 'ls-remote', '--tags', '.')
 
     def test_counterexample_tag_name_with_a_line_separator_forges_a_release(self):
-        """R3: every release latest_stable reports is one listed ref. Input: tags v1.0.0 and "v99.0.0" followed by
-        U+2028 (Git accepts the name). Observed: version 99.0.0, tag v99.0.0, a tag that does not exist. Expected:
-        1.0.0. Cause: str.splitlines also cuts at U+2028/U+2029/U+0085. With a no-break space the name
-        x<U+2028><40 hex><U+00A0>refs/tags/v99.0.0 also forges the commit. Anyone who may push any tag name can
-        make every check see a release that cannot be fetched; startup then runs as ready-unverified-source."""
+        """R3: every release latest_stable reports is one listed ref. Input: tags v1.0.0 and "v99.0.0" followed
+        by U+2028, a name Git accepts and str.splitlines cuts. With a no-break space the name x<U+2028><40
+        hex><U+00A0>refs/tags/v99.0.0 would also forge the commit."""
         listing = self.real_listing('v99.0.0' + LINE_SEPARATOR)
         self.assertEqual(policy.latest_stable(listing)['version'], '1.0.0')
 
     def test_counterexample_non_ascii_digits_rank_as_a_stable_release(self):
         """R4: only ASCII three-number tags are stable releases. Input: tags v1.0.0 and v<U+0669><U+0669>.0.0
-        (Arabic-Indic nines). Observed: version 99.0.0 with that tag. Expected: 1.0.0. Cause: the tag pattern's
-        digit class is Unicode-aware. Not reachable without tag push rights to the release source."""
+        (Arabic-Indic nines)."""
         listing = self.real_listing('v' + ARABIC_NINE * 2 + '.0.0')
         self.assertEqual(policy.latest_stable(listing)['version'], '1.0.0')
 
@@ -236,28 +233,16 @@ def reference_status(e):
     unverified = 'blocked' if e['strict_source'] else 'ready-unverified-source'
     if e['source'] == 'unreachable':
         return unverified
-    if e['source'] == 'refuted':
+    lineage_needed = e['marked'] or e['strict_source'] or e['origin'] == 'original'
+    lineage = e['lineage'] if lineage_needed else 'aligned'
+    if e['source'] == 'refuted' or lineage == 'refuted':
         return 'blocked'
-    if e['marked'] or e['strict_source'] or e['origin'] == 'original':  # lineage is checked only for these
-        if e['lineage'] != 'aligned':
-            return unverified if e['lineage'] == 'unreachable' else 'blocked'
+    patched = e['origin'] == 'original' and e['clone'] == 'patched'  # such a clone is never replaced
     if e['source'] == 'match':
-        return 'ready' if e['target'] == 'current' else 'blocked'
-    if e['origin'] == 'original' and e['clone'] == 'patched':  # a patched clone of the original is never replaced
-        return unverified
-    return 'blocked'
-
-
-def disputed(e):
-    """Rows whose status today is what counterexamples S5 and S6 argue against; either answer is admitted."""
-    if e['strict_source'] or reference_status({**e, 'source': 'match', 'lineage': 'aligned', 'target': 'current'}) != 'ready':
-        return False
-    lineage_needed = e['marked'] or e['origin'] == 'original'
-    hidden = (lineage_needed and e['lineage'] == 'unreachable' and e['source'] in ('match', 'bytes-differ', 'newer')
-              and (e['source'], e['target']) != ('match', 'current'))
-    patched = (e['origin'] == 'original' and e['clone'] == 'patched' and e['lineage'] == 'aligned'
-               and (e['source'], e['target']) == ('match', 'stale'))
-    return hidden or patched
+        if e['target'] == 'current':
+            return 'ready' if lineage == 'aligned' else unverified
+        return unverified if patched else 'blocked'
+    return unverified if patched and lineage == 'aligned' else 'blocked'
 
 
 def monotonicity_violations(table):
@@ -375,16 +360,14 @@ class StartupDecisionInvariants(Isolated):
     def test_require_status_follows_the_written_rule_for_every_combination_of_evidence(self):
         """S1: over all 17,280 combinations of install gate, Figma access, loaded runtime, release source, origin,
         --strict-source, snapshot marker, lineage, registered target and clone state, `require` returns the
-        status of the rule in CONSTITUTION.md (32 rows are left to S5 and S6). So: `ready` needs matching bytes
+        status of the rule in CONSTITUTION.md. So: `ready` needs matching bytes
         and every applicable check; an unreachable source or lineage is never `ready`; --strict-source never
         gives ready-unverified-source; a failed gate, runtime, lineage or target, or --strict-source, never
         raises the status."""
         table = self.truth_table()
         self.assertEqual(len(table), 17280)
-        wrong = [dict(key) for key, status in table.items()
-                 if status not in (('blocked', 'ready-unverified-source') if disputed(dict(key)) else (reference_status(dict(key)),))]
+        wrong = [dict(key) for key, status in table.items() if status != reference_status(dict(key))]
         self.assertEqual(wrong[:3], [])
-        self.assertEqual(sum(disputed(dict(key)) for key in table), 32)
         self.assertEqual({status for status in table.values()}, set(RANK))
         for key, status in table.items():
             row = dict(key)
@@ -434,19 +417,15 @@ class StartupDecisionInvariants(Isolated):
 
     def test_counterexample_listed_newer_release_is_ignored_when_its_fetch_fails(self):
         """S3: once the source's tag list shows a release newer than the install, startup does not report ready.
-        Input: installed 1.0.0, a fork whose `git ls-remote --tags` lists v1.1.0, and a failing `git fetch` of
-        that tag. Observed: ready-unverified-source with reason offline-auth-or-host-unavailable (exit code 0).
-        Expected: blocked, as when the fetch works (update required). The documented pass is for a source that
-        cannot be reached; here it was reached and it refuted the install. Reachable through a dropped
-        connection between the two commands, or permanently through the forged tag of R3."""
+        Input: installed 1.0.0, a fork whose `git ls-remote --tags` lists v1.1.0, and a failing `git fetch`
+        of that tag. The documented pass is for a source that cannot be reached; here it was reached and it
+        refuted the install."""
         host = Evidence(self.installed, release_source('c' * 40 + '\trefs/tags/v1.1.0'), {'source': 'refuted'})
         self.assertEqual(self.require(host)['status'], 'blocked')
 
     def test_counterexample_unreadable_authority_option_runs_as_unverified(self):
         """S4: a source the operator names with --authority is either matched or blocks. Input: the original as
-        the recorded source and --authority given with the http scheme. Observed: ready-unverified-source
-        (reason unknown-source), although a readable but different --authority is blocked as
-        source-authority-mismatch. Expected: blocked. Reachable by a typo in an operator's command line."""
+        the recorded source and --authority given with the http scheme."""
         facts = {'origin': 'original', 'source': 'refuted'}
         other = Evidence(self.installed, release_source(), facts, authority_url=FORK)
         self.assertEqual(self.require(other)['codex'].get('reason'), 'source-authority-mismatch')
@@ -456,12 +435,8 @@ class StartupDecisionInvariants(Isolated):
 
     def test_counterexample_snapshot_marker_hides_a_refuted_install_when_the_original_is_unreachable(self):
         """S5: demanding more proof never raises the status. Input: a fork whose own release was fetched and
-        differs from the installed bytes, while the original cannot be reached for lineage. Observed: blocked
-        without the snapshot marker (the fork's release refutes the install), ready-unverified-source with the
-        marker, because the failed lineage lookup discards the fetched release before bytes are compared.
-        Expected: blocked in both. The evidence is injected at the adapter boundary; canonical-release-unavailable
-        is the reason verify_upstream gives for an unreachable original. Reachable for a marked snapshot on a
-        private network without access to the original."""
+        differs from the installed bytes, while the original cannot be reached for lineage. The install is
+        refuted with and without the snapshot marker, so both are blocked."""
         facts = {'origin': 'fork', 'source': 'bytes-differ', 'lineage': 'unreachable'}
         plain = self.require(Evidence(self.installed, release_source(), {**facts, 'marked': False}))['status']
         marked = self.require(Evidence(self.installed, release_source(), {**facts, 'marked': True}))['status']
@@ -471,10 +446,8 @@ class StartupDecisionInvariants(Isolated):
     def test_counterexample_clone_with_own_files_is_blocked_while_its_install_matches_the_release(self):
         """S6: a local clone of the original that holds its own changes runs as ready-unverified-source with
         reason local-changes (GOVERNANCE.md, rule table). Input: real Git; the original at v1.0.0, a clone
-        registered as the marketplace, an install equal to the release, then one untracked file in the clone.
-        Observed: blocked, registered-marketplace-target-stale, with the advice to reset the clone to the
-        release; once the same file is also in the install the status is ready-unverified-source. Expected: not
-        blocked in either state. Reachable in normal use: edit the clone before reinstalling from it."""
+        registered as the marketplace, an install equal to the release, then one untracked file in the clone,
+        and then the same file in the install as well."""
         original, clone, installed = self.tmp / 'original', self.tmp / 'clone', self.tmp / 'copy'
         (original / '.codex-plugin').mkdir(parents=True)
         (original / '.agents/plugins').mkdir(parents=True)
@@ -739,8 +712,8 @@ class LeakGuardInvariants(Isolated):
         self.assertTrue(any(path.startswith('link-') for _, path, _, _ in expected))
 
     def test_every_allowed_token_line_of_this_repository_suppresses_a_live_finding(self):
-        """G3: each file-and-line entry of tools/publish-guard-allow.json covers a line the guard would report
-        today, and nothing else in that file is reported. A stale entry would silently pass whatever real secret
+        """G3: each file-and-line entry of tools/publish-guard-allow.json covers a line the guard would report,
+        and nothing else in that file is reported. A stale entry would silently pass whatever real secret
         later lands on that line."""
         allow = json.loads((ROOT / 'tools/publish-guard-allow.json').read_text(encoding='utf-8'))
         entries = {(row['file'], row['line']) for row in allow['tokens']}
@@ -763,47 +736,37 @@ class LeakGuardInvariants(Isolated):
 
     def test_counterexample_token_in_a_file_with_an_early_nul_byte_passes(self):
         """G4: token formats are checked everywhere. Input: a staged file whose bytes are NUL, newline, then a
-        GitHub token. Observed: `tree` prints clean. Expected: blocked. Cause: any NUL in the first 8 KiB skips
-        the file, so a UTF-16 text file (PowerShell redirection writes one) or a binary that embeds a key
-        passes. Reachable in normal use."""
+        GitHub token. A UTF-16 text file or a binary that embeds a key looks like this."""
         self.assertStagedFileIsBlocked('settings.txt', b'\0\n' + (GITHUB_HEAD + 'A1' * 18).encode() + b'\n')
 
     def test_counterexample_pgp_private_key_block_passes(self):
         """G5: private keys are checked everywhere. Input: the armor header of an OpenPGP secret key ("BEGIN PGP
-        PRIVATE" + " KEY BLOCK" between five dashes). Observed: clean. Expected: blocked as a private key. Cause:
-        the pattern requires the dashes right after KEY. Reachable by exporting a signing key into the tree."""
+        PRIVATE" + " KEY BLOCK" between five dashes)."""
         self.assertStagedFileIsBlocked('signing.asc', '-----BEGIN PGP ' + 'PRIVATE ' + 'KEY BLOCK-----\n')
 
     def test_counterexample_json_escaped_windows_home_path_passes(self):
-        """G6: home paths are checked everywhere. Input: a JSON file holding a Windows home path, where JSON (like
-        a string literal in most languages) writes each backslash twice. Observed: clean. Expected: blocked.
-        Cause: the pattern accepts single backslashes only. Reachable: every JSON log or fixture written on
-        Windows."""
+        """G6: home paths are checked everywhere. Input: a JSON file holding a Windows home path, where JSON
+        (like a string literal in most languages) writes each backslash twice."""
         self.assertStagedFileIsBlocked('capture.json', json.dumps({'cwd': WINDOWS_HOME + 'realname\\work'}) + '\n')
 
     def test_counterexample_non_ascii_home_folder_name_passes(self):
         """G7: home paths are checked everywhere. Input: a macOS-style home path whose folder name is two Hangul
-        syllables. Observed: clean. Expected: blocked. Cause: the folder name must start with an ASCII letter or
-        digit (a leading underscore passes too). Reachable: Windows profile folders named in Korean or Japanese."""
+        syllables."""
         self.assertStagedFileIsBlocked('notes.md', 'opened ' + MAC_HOME + HANGUL_NAME + '/design.fig\n')
 
     def test_counterexample_google_key_ending_in_a_hyphen_passes(self):
-        """G8: a Google API key is reported whatever its last character. Input: the key head plus 34 letters and a
-        final hyphen, inside double quotes. Observed: clean; the same key ending in a letter or underscore is
-        blocked. Expected: blocked. Cause: the pattern ends with a word boundary. About 1 key in 64."""
+        """G8: a Google API key is reported whatever its last character. Input: the key head plus 34 letters and
+        a final hyphen, inside double quotes."""
         self.assertStagedFileIsBlocked('config.js', 'const key = "' + GOOGLE_HEAD + 'B' * 34 + '-";\n')
 
     def test_counterexample_token_as_a_file_name_passes(self):
-        """G9: a token is reported whether it is in a file's contents or its name. Input: a staged file named with
-        a GitHub token and holding harmless text. Observed: clean. Expected: blocked. Cause: file names are
-        matched against private terms and internal paths only. Rare in normal use."""
+        """G9: a token is reported whether it is in a file's contents or its name. Input: a staged file named
+        with a GitHub token and holding harmless text."""
         self.assertStagedFileIsBlocked(GITHUB_HEAD + 'A1' * 18 + '.txt', 'harmless\n')
 
     def test_counterexample_second_token_on_an_allowed_line_passes(self):
         """G10: an allow entry excuses one synthetic value, not the line. Input: allow fixture.py line 1, which
-        holds a GitHub-format value, then put an AWS-format key on that same line as well. Observed: clean.
-        Expected: the AWS key is reported. Cause: the allowlist is keyed by file and line number only. Needs an
-        edit of an already allowed line (three lines of one test file today)."""
+        holds a GitHub-format value, then put an AWS-format key on that same line as well."""
         repo = GuardRepo(self, {'placeholderNames': ['example-designer'], 'tokens': [{'file': 'fixture.py', 'line': 1}]})
         github, aws = GITHUB_HEAD + 'A1' * 18, AWS_HEAD + 'B2' * 8
         self.assertEqual(repo.staged_verdict('fixture.py', f'a = "{github}"\n'), 0)
@@ -814,19 +777,14 @@ class LeakGuardInvariants(Isolated):
 
     def test_counterexample_commit_message_is_not_scanned(self):
         """G11: nothing a pushed commit publishes carries a token. Input: an empty commit whose message holds a
-        GitHub token. Observed: `commits RANGE` prints clean (a home path in the message, a token as author name
-        and an annotated tag's message pass the same way). Expected: blocked. Cause: only changed files are read.
-        Reachable: pasting a failing command line into a commit message."""
+        GitHub token."""
         repo = GuardRepo(self)
         head = repo.commit('retry with ' + GITHUB_HEAD + 'A1' * 18)
         self.assertEqual(repo.guard('commits', f'{repo.base}..{head}')[0], 1)
 
     def test_counterexample_commit_that_turns_a_link_into_a_file_is_skipped(self):
-        """G12: `commits` reports what `tree` reports for the same content. Input: commit 1 adds a symbolic link,
-        commit 2 replaces it with a regular file holding a GitHub token (Git status T, type change). Observed:
-        `commits` over commit 2 prints clean while `tree` blocks the same staged file. Expected: blocked. Cause:
-        the diff filter lists added, modified, renamed and copied entries only. The reverse change, a file
-        turned into a link whose target is a home path, passes the same way."""
+        """G12: `commits` reports what `tree` reports for the same content. Input: commit 1 adds a symbolic
+        link, commit 2 replaces it with a regular file holding a GitHub token (Git status T, type change)."""
         repo = GuardRepo(self)
         os.symlink('README.md', repo.root / 'settings')
         before = repo.commit('add link')
@@ -839,10 +797,7 @@ class LeakGuardInvariants(Isolated):
 
     def test_counterexample_commit_range_crashes_on_a_submodule_entry(self):
         """G13: `commits` gives a verdict for every commit `tree` accepts. Input: a commit that adds a submodule
-        entry (mode 160000). Observed: `tree` prints clean, `commits` exits 1 with a Python traceback
-        (IndexError while reading blobs) and no finding. Expected: clean. Cause: only the staged-tree reader
-        skips submodule entries. It fails closed, but the pre-push hook then rejects every push holding such a
-        commit."""
+        entry (mode 160000)."""
         repo = GuardRepo(self)
         repo.git('update-index', '--add', '--cacheinfo', '160000,' + 'b' * 40 + ',vendor-module')
         self.assertEqual(repo.guard('tree')[0], 0)
@@ -947,11 +902,9 @@ class ShardInvariants(Isolated):
         self.assertGreater(loaded, CASES)
 
     def test_counterexample_same_file_name_in_a_subpackage_is_loaded_twice(self):
-        """T3: T2 without the distinct-names condition. Input: test_same.py at the top and nested_pkg/test_same.py
-        with nested_pkg/__init__.py. Observed: with one shard nested_pkg.test_same.C.test_nested is loaded twice; with two shards
-        it runs in both. Expected: each test once. Cause: a shard loads a file by discovering its folder with
-        the file name as the pattern, which also matches in subpackages. Not reachable today: tests/ has no
-        subpackage."""
+        """T3: T2 without the distinct-names condition. Input: test_same.py at the top and
+        nested_pkg/test_same.py with nested_pkg/__init__.py; a discovery pattern with the bare file name
+        matches both."""
         root = self.tmp / 'same'
         (root / 'nested_pkg').mkdir(parents=True)
         (root / 'nested_pkg/__init__.py').write_text('')
@@ -1028,10 +981,8 @@ class ArchiveInvariants(Isolated):
 
     def test_counterexample_line_ending_setting_changes_the_archive(self):
         """A2: the ZIP bytes depend on the commit only. Input: a commit with notes.txt holding "one" and a line
-        feed, built once as is and once with core.autocrlf=true in the builder's own Git settings (the default
-        of Git for Windows). Observed: the second ZIP holds a carriage return before the line feed, so its
-        digest differs and its files no longer equal the committed blobs. Expected: identical ZIPs. Reachable
-        when a release is packaged on Windows."""
+        feed, built once as is and once with core.autocrlf=true in the builder's own Git settings (the
+        default of Git for Windows)."""
         repo, _ = self.repository(files={'notes.txt': (b'one\n', False)})
         settings = self.tmp / 'gitconfig'
         settings.write_text('[core]\n\tautocrlf = true\n')
@@ -1039,20 +990,15 @@ class ArchiveInvariants(Isolated):
 
     def test_counterexample_local_attributes_drop_a_committed_file(self):
         """A3: the ZIP holds every committed file. Input: the builder's uncommitted .git/info/attributes marks
-        notes.txt export-ignore. Observed: status passed and a ZIP without notes.txt. Expected: the file is
-        packaged, or the build is blocked. Cause: git archive honours local attributes and nothing compares the
-        archive with the commit's tree. Needs a local attributes file; never part of the commit under review."""
+        notes.txt export-ignore, which git archive honours."""
         repo, files = self.repository(files={'notes.txt': (b'one\n', False)})
         (repo / '.git/info').mkdir(exist_ok=True)
         (repo / '.git/info/attributes').write_text('notes.txt export-ignore\n')
         self.assertEqual(set(self.members(self.build(repo, 'local.zip'))), set(files))
 
     def test_counterexample_packaged_prerelease_version_cannot_start(self):
-        """A4: a package release_archive accepts is one plugin_startup can identify. Input: both manifests declare
-        version 1.2.3-rc.1. Observed: the archive is built with status passed, and plugin_startup's
-        package_identity on its contents raises package-identity-mismatch (the installed copy fails the same
-        way while importing its startup tool). Expected: one rule for the version in both tools. Only matters
-        when a prerelease ZIP is cut."""
+        """A4: a package release_archive accepts is one plugin_startup can identify. Input: both manifests
+        declare version 1.2.3-rc.1. Refusing to package it is also a valid answer."""
         repo, _ = self.repository(version='1.2.3-rc.1')
         try:
             packaged = self.members(self.build(repo, 'prerelease.zip'))
@@ -1091,10 +1037,8 @@ class DeliveryInvariants(Isolated):
 
     def test_counterexample_template_can_name_an_action_by_tag(self):
         """D2: delivery_config refuses to render a workflow with an action that is not pinned to a commit id.
-        Input: this repository's delivery folder with one extra step, `uses: actions/cache@v4`, written directly
-        in test.yml.in. Observed: templates() renders it and check() accepts the written file. Expected:
-        ValueError, as for a short id in the actions table. Cause: only the table's values are validated, not
-        the templates' literal text. Reachable by any template edit; D1 now catches it for the real templates."""
+        Input: this repository's delivery folder with one extra step, `uses: actions/cache@v4`, written
+        directly in test.yml.in."""
         graph = json.loads((ROOT / delivery_config.GRAPH).read_bytes())
         shutil.copytree(ROOT / 'library/delivery', self.tmp / 'library/delivery')
         for name in (graph['inputs']['typescript']['source'], graph['inputs']['appCi']['deploymentSource']):
