@@ -67,7 +67,7 @@ Figma에서 두 문구가 각각 부모 경계와 정렬 기준을 지켜도 서
 3. 2번 범위 안에 자리가 있으면 정렬 허용 오차를 넘겨서라도 새 겹침을 없앤다. 검토는 `text_misaligned`로 계속 실패하며 움직인 요소의 `layout_drifts`에 `reason`을 남긴다.
 4. 2번 범위 안에 자리가 없을 때만 겹침이 남는다. 이때도 겹침 폭이 가장 작은 배치를 고르고 검토 실패와 `layout_drifts`의 `reason`을 남긴다.
 
-## 실환경 QA 회고 반영 계약 (추적 리포트 루프백 서빙 및 미정 유형 라벨)
+## 추적 리포트 루프백 서빙 및 미정 유형 라벨 계약
 
 - `REQ-TRACE-QA-LABELS` — `trace_report.py`는 미정 유형을 `'미정 유형'`으로 안전하게 표시하고 `--serve` 루프백 HTTP 서빙 모드를 제공한다.
 - `AC-TRACE-QA-LABELS` — `tests/test_trace_report.py`가 모든 유형 라벨 폴백과 `--serve` 루프백 동작을 검증한다.
