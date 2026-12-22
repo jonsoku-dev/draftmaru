@@ -44,3 +44,38 @@ const api={currentPage:{id:'2:1'},editorType:'figma',fileKey:'fixture'};
 c.inspectDesignServices(api,{file:'fixture',page:'4:2'}).then(()=>process.exit(1)).catch(e=>{
  if(!String(e).includes('admitted by the inspection graph'))process.exit(1);});"""
         subprocess.run(['node', '-e', js, str(fixture)], check=True)
+
+    def test_a_wrong_target_or_a_changed_audit_writes_nothing(self):
+        inventory = inspect.api_priority.build(include_public_overlays=True)
+        policy = json.loads((inspect.RECIPE / 'members.json').read_bytes())
+        owner = next(iter(policy))
+        name = next(iter(policy[owner].values()))[0]
+        without = {'rows': [row for row in inventory['rows'] if (row['owner'], row['name']) != (owner, name)]}
+        one_id = {'rows': [dict(row, api_member_id='member:same') for row in inventory['rows']]}
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory).resolve() / 'specimen'
+            for file_key, page, plugin, rows, message in [
+                    ('no spaces', '2:1', '1', inventory, 'file key'), ('SampleDesignFile', '2', '1', inventory, 'page ID'),
+                    ('SampleDesignFile', '2:1', 'mine', inventory, 'plugin ID'),
+                    ('SampleDesignFile', '2:1', '1', without, f'for {owner}.{name}, found 0'),
+                    ('SampleDesignFile', '2:1', '1', one_id, 'Duplicate inspection member')]:
+                with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                    inspect.prepare(target, file_key, page, plugin, inventory=rows)
+                self.assertFalse(target.exists())
+
+    def test_the_command_reports_the_new_project_or_the_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory).resolve() / 'specimen'
+            command = [sys.executable, '-B', str(ROOT / 'tools/design_api_inspect.py'), '--file-key', 'SampleDesignFile',
+                       '--page-id', '2:1', '--out', str(target), '--plugin-id']
+            wrong = subprocess.run([*command, 'mine'], text=True, capture_output=True)
+            self.assertEqual((wrong.returncode, wrong.stdout), (1, ''))
+            self.assertEqual(wrong.stderr, 'Supply the development plugin ID issued by Figma.\n')
+            done = subprocess.run([*command, '123456'], text=True, capture_output=True, check=True)
+            report = json.loads(done.stdout)
+            self.assertEqual(report['output'], str(target))
+            self.assertEqual(json.loads((target / 'manifest.json').read_bytes())['id'], '123456')
+
+
+if __name__ == '__main__':
+    unittest.main()
