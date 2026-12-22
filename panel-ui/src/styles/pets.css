@@ -189,11 +189,22 @@
   text-align:center;font-size:clamp(var(--dimension-11px),var(--pet-dimension-3p1vw),var(--pet-dimension-19px));padding:var(--pet-dimension-1p8vw) var(--pet-dimension-2p6vw) var(--pet-dimension-2p2vw);
   font-weight:var(--pet-number-650);line-height:var(--pet-number-1p36);overflow-wrap:anywhere;
 }
-.pet-bubble::after {
+.pet-bubble:not(.pet-guide)::after,.pet-guide-tail {
   content:"";position:absolute;bottom:var(--pet-dimension-neg1vw);left:var(--pet-dimension-50pct);width:var(--pet-dimension-1p8vw);height:var(--pet-dimension-1p8vw);
   background:inherit;transform:rotate(var(--pet-angle-45deg));box-shadow:var(--dimension-2px) var(--dimension-2px) var(--pet-color-4b2e45);
 }
 .pet-bubble.pet-loading {left:var(--pet-dimension-50pct);top:var(--pet-dimension-33pct);}
+.pet-world .pet-guide {
+  display:flex;align-items:center;gap:var(--pet-dimension-2vw);left:var(--pet-dimension-3p5pct);right:var(--pet-dimension-3p5pct);top:var(--pet-dimension-18pct);
+  width:auto;max-width:none;translate:none;text-align:left;
+}
+.pet-guide > p {flex:var(--number-1);margin:var(--number-0);}
+.pet-home :is(.pet-guide,.pet-suggest) .codex-prompt-copy {
+  position:static;color:var(--pet-color-fff1ce);background:var(--pet-color-205e52);border:var(--dimension-2px) solid var(--pet-color-4b2e45);border-radius:var(--dimension-6px);
+  padding:var(--pet-dimension-1p4vw) var(--pet-dimension-2p6vw);white-space:nowrap;
+}
+.pet-suggest {display:grid;gap:var(--dimension-8px);margin-block:var(--dimension-8px);}
+.pet-suggest h3 {margin:var(--number-0);font-size:inherit;}
 .pet-unsaved {position:absolute;bottom:var(--number-0);left:var(--number-0);right:var(--number-0);background:var(--pet-color-fff1ce);text-align:center;z-index:var(--number-10);font-size:var(--dimension-12px);}
 .pet-fx {position:absolute;right:var(--pet-dimension-neg6pct);top:var(--pet-dimension-18pct);width:var(--pet-dimension-21pct);animation:pet-float var(--pet-duration-1p1s) ease-out both;image-rendering:pixelated;}
 @keyframes pet-float {from{opacity:var(--number-0);translate:var(--number-0) var(--dimension-8px);}25%{opacity:var(--number-1);}to{opacity:var(--number-0);translate:var(--number-0) var(--pet-dimension-neg16px);}}

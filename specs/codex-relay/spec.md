@@ -53,6 +53,17 @@ AC-RELAY-FAILURE-REASONS — 연결 진단 사유는 원인에 따라 나눈다.
 | `server-unreachable` | 네트워크 실패와 시간 초과 | 포트를 표시하고 `serve` 실행 여부 확인 |
 | `context-mismatch` | 응답이 다른 세션·파일·페이지·사용자의 문맥 | Codex에서 대상 확인 |
 
+AC-RELAY-CONNECT-GUIDE — 사용자의 조치가 필요하면 펫이 이유와 할 일을 한 문장으로 말한다. Codex가 처리할 상황에는 Codex 대화에 붙여 넣을 문장과 `문장 복사` 버튼을 함께 둔다. 한 번에 한 가지만 안내하며 응답 없음, 연결 문제, 마지막 작업 결과, 프로필 순으로 고른다.
+
+| 상황 | 복사할 문장 |
+|---|---|
+| `missing-control-config`, `server-unreachable`, `control-auth-rejected`, `control-request-rejected`, `context-mismatch`, `stale-runtime`, `payload-limit-exceeded`, `relay-context-unavailable` | 있음 |
+| 마지막 작업의 실패, 일부 실패, 미확인. 실행 중 응답이 끊긴 경우도 미확인으로 본다 | 있음. 다시 실행하기 전에 실제 결과부터 확인하게 한다 |
+| 프로필 미확인, 프로필 저장 실패 | 있음 |
+| `file-key-unavailable`, 실행 중이 아닐 때의 응답 없음 | 없음. 사용자가 Figma에서 해결한다 |
+
+연결이 정상이고 조치할 일이 없으면 현재 작업 창에 선택 상태(없음, 하나, 여러 개)와 완료한 작업에 맞는 요청 예시를 보인다. 문장에는 플러그인 ID, 제어 포트, 실패 개수만 넣고 토큰, 파일·레이어 이름, 오류 원문, 로컬 경로는 넣지 않는다. 자동 복사가 막히면 전체 문장을 직접 선택할 수 있게 보인다. 버튼은 복사만 하며 패널에서 요청을 보내거나 실행하지 않는다.
+
 호스트의 영어 대체 문구는 `Local relay rejected authentication`, `Local relay rejected the request`, `Local relay message exceeded its size limit`, `Local relay is unavailable`, `Figma context changed during relay`이며 Figma 원문 오류를 그대로 싣지 않는다.
 
 AC-RELAY-RESULT-OUTCOME — 연결 상태와 마지막 작업 결과는 따로 표시한다. 전송이 성공한 에셋 영수증에서 일부 항목이 `error`이면 마지막 결과는 `partial`, 모든 항목이 `error`이면 `error`이다. 실패 수는 `resultDetail: {failed, total}`, 작업 실패와 프로필 저장 안내는 `resultDetail: {code, message?}`로 보낸다. 뷰어는 코드를 번역하고, 원문 메시지는 최대 240자까지 기술 진단에 표시한다. 호스트는 상태를 보낼 때 `resultDetail`을 항상 포함하고, 세부 정보가 없으면 `null`을 보낸다. 뷰어는 `error`를 연결 문제의 진단에 사용한다. 이후 폴링과 연결 오류는 `lastResult`와 `resultDetail`을 바꾸지 않는다. 영수증을 잃으면 `lastResult`는 `uncertain`, `resultDetail`은 `null`이 된다. 뷰어는 실패 수를 `2개 중 1개 항목 실패`처럼 현지화해 결과 줄에 붙인다. 영수증 자체는 `status: ok`와 모든 항목을 유지한다. 실패·일부 실패·확인 필요 결과는 `연결 정보`를 펼치지 않아도 보이는 상태 영역에 표시한다. 성공 결과와 마지막 확인 시각은 `연결 정보` 안에 남는다. 실패가 있어도 연결 표시는 `연결됨`으로 남는다. 같은 내용의 폴링은 화면을 다시 그리지 않는다.
