@@ -145,6 +145,49 @@ python3 -B tools/test_env.py python3 -B -m unittest discover -s examples/native-
 
 로컬 참고 ZIP·압축 해제 폴더·임시 증거·캡처는 저장소나 공유 배포에 넣지 마세요. 아래 유출 검사가 이런 경로의 추적을 거절합니다.
 
+<a id="coverage"></a>
+
+### 테스트 커버리지
+
+`tools/`와 `skills/`의 Python 코드는 다음 기준을 지킵니다. 개발자가 필요할 때 직접 재며, CI와 `requirements-optional.txt`에는 넣지 않습니다.
+
+| 대상 | 줄 | 분기 |
+|---|---|---|
+| 전체 | 90% 이상 | 82% 이상 |
+| 모듈마다 | 80% 이상 | - |
+| `design_*`, `plugin_startup`, `startup_host_adapter` | 95% 이상 | - |
+
+테스트용 가상환경에 `coverage`(7.13 이상)를 따로 설치하고 저장소 루트에서 실행합니다. 하위 프로세스까지 재고, 결과는 저장소 밖에 둡니다.
+
+```sh
+out="$(mktemp -d)"
+cat > "$out/rc" <<EOF
+[run]
+branch = True
+parallel = True
+sigterm = True
+patch = subprocess
+source = $PWD/tools,$PWD/skills
+data_file = $out/data
+EOF
+run() { python3 -B tools/test_env.py python3 -B -m coverage run --rcfile="$out/rc" "$@"; }
+run tools/test_shards.py --start-dir tests --workers auto
+run -m unittest discover -s tests -p 'finalize_*.py'
+run tools/graph_governance.py test-other-suites
+python3 -m coverage combine -q --rcfile="$out/rc"
+python3 -m coverage json -q --rcfile="$out/rc" -o "$out/coverage.json"
+python3 - "$out/coverage.json" <<'EOF'
+import json, sys
+data = json.load(open(sys.argv[1]))
+print('전체 줄 {percent_statements_covered:.1f}% 분기 {percent_branches_covered:.1f}%'.format(**data['totals']))
+for name, file in sorted(data['files'].items(), key=lambda item: item[1]['summary']['percent_statements_covered']):
+    if file['summary']['percent_statements_covered'] < 95:
+        print('{:.1f}% {} 빠진 줄 {}'.format(file['summary']['percent_statements_covered'], name, file['missing_lines']))
+EOF
+```
+
+커버리지를 켜면 모듈이 더 로드되므로 `tests/test_command_startup.py`의 지연 로딩 검사 두 개가 실패합니다. 커버리지 없이 돌리면 통과합니다. 숫자를 채우려고 호출만 하는 테스트를 쓰지 않습니다. 결과나 거부를 확인하고, 도달할 수 없는 코드는 지웁니다.
+
 <a id="publish-guard"></a>
 
 ## 공개 전 유출 검사
