@@ -1,0 +1,14 @@
+{
+  "name": "figma-flow-local",
+  "owner": {
+    "name": "Figma Flow"
+  },
+  "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
+  "plugins": [
+    {
+      "name": "figma-flow",
+      "source": "./",
+      "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation."
+    }
+  ]
+}

@@ -1,7 +1,9 @@
-"""Project the portable plugin manifest into the Codex package format."""
+"""Project the portable plugin manifest into the Codex and Claude Code package formats."""
 import argparse
 import json
 from pathlib import Path
+
+CATALOG = '.agents/plugins/marketplace.json'
 
 
 def projection(manifest):
@@ -12,14 +14,29 @@ def projection(manifest):
     return {**shared, 'skills': './skills/', **extension}
 
 
-def check(root):
+def projections(root):
+    """Every generated manifest by path. The Claude Code marketplace takes its name from the Codex catalog."""
     root = Path(root)
     manifest = json.loads((root / 'plugin.json').read_bytes())
-    actual = json.loads((root / '.codex-plugin/plugin.json').read_bytes())
-    if actual == projection(manifest):
-        return []
-    return [{'code': 'manifest-projection-drift', 'path': '.codex-plugin/plugin.json',
-             'message': 'Regenerate Codex metadata from plugin.json with tools/plugin_manifest.py --write.'}]
+    market = json.loads((root / CATALOG).read_bytes())['name']
+    interface = manifest['extensions']['com.openai']['interface']
+    identity = {k: manifest[k] for k in ('name', 'version', 'description')}
+    owner = {'name': interface['developerName']}
+    return {
+        '.codex-plugin/plugin.json': projection(manifest),
+        '.claude-plugin/plugin.json': {**identity, 'displayName': interface['displayName'], 'author': owner},
+        '.claude-plugin/marketplace.json': {
+            'name': market, 'owner': owner, 'description': manifest['description'],
+            'plugins': [{'name': manifest['name'], 'source': './', 'description': manifest['description']}]},
+    }
+
+
+def check(root):
+    root = Path(root)
+    return [{'code': 'manifest-projection-drift', 'path': path,
+             'message': 'Regenerate the manifests from plugin.json with tools/plugin_manifest.py --write.'}
+            for path, expected in projections(root).items()
+            if not (root / path).is_file() or json.loads((root / path).read_bytes()) != expected]
 
 
 if __name__ == '__main__':
@@ -28,13 +45,11 @@ if __name__ == '__main__':
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
     if args.write:
-        from figma_workspace import atomic
-        target = repo / '.codex-plugin/plugin.json'
-        # This is a tracked public file, so keep its public mode after replacement.
-        mode = target.stat().st_mode & 0o777
-        value = projection(json.loads((repo / 'plugin.json').read_bytes()))
-        atomic(target, (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode())
-        target.chmod(mode)
+        from private_io import atomic_write
+        for path, value in projections(repo).items():
+            (repo / path).parent.mkdir(exist_ok=True)
+            # These are tracked public files, so not the writer's owner-only mode.
+            atomic_write(repo / path, (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode(), mode=0o644)
     findings = check(repo)
     print(json.dumps(findings, ensure_ascii=False))
     raise SystemExit(bool(findings))
