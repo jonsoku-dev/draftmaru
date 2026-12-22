@@ -1,5 +1,4 @@
 """Validate and project canonical visual values for standalone recipe examples."""
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -241,14 +240,6 @@ def validate_graph(graph: Any) -> dict[str, Any]:
 
 def load_graph(path: str | Path = GRAPH_PATH) -> dict[str, Any]:
     return validate_graph(parse_graph(Path(path).read_bytes()))
-
-
-def graph_bytes(path: str | Path = GRAPH_PATH) -> bytes:
-    return Path(path).read_bytes()
-
-
-def graph_sha256(path: str | Path = GRAPH_PATH) -> str:
-    return hashlib.sha256(graph_bytes(path)).hexdigest()
 
 
 def typescript_projection(graph: dict[str, Any], recipe_ids: set[str] | None = None) -> str:

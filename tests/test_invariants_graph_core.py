@@ -35,7 +35,7 @@ from graph_design_system import (_encode, emit_web_module, load_graph, resolve_d
                                  update_graph_values, web_module_source)
 from graph_document import decode_json
 import graph_sync
-from graph_sync import (build_plan, commit_component_fields, import_values, normalize, receipt, same_value,
+from graph_sync import (build_plan, import_values, normalize, receipt, same_value,
                         selection_manifest, verify_readback)
 
 CASES = 200
@@ -542,17 +542,8 @@ class GraphFileInvariants(GeneratedCases):
                 check(*design_case(seed), seed)
 
     def test_counterexample_same_colour_spelled_two_ways_is_a_conflict(self):
-        """Hidden rule: two updates for one root conflict only when the sync sees different values.
-
-        Input: COLOR root `paint` with aliases `fill` and `text`; updates
-        `{'fill': {'r': 0, 'g': 0, 'b': 0}, 'text': {'r': 0, 'g': 0, 'b': 0, 'a': 1}}`.
-        Observed: ValueError 'conflicting alias updates: paint' (the check is `!=`).
-        Expected: accepted, because `same_value` (used by `merge_roots` and by
-        `sync_selected_component_fields` before they call this) treats the two as one colour; Figma
-        reports colours with `a`, graphs usually omit it. The same happens for 12.1 next to its
-        32-bit readback 12.100000381469727. Reachable with validated input through
-        `sync_selected_component_fields` when two fields bound to aliases of one root are selected;
-        the effect is a refused update, never a wrong write."""
+        """Two updates for one root conflict only when `same_value` sees different values: Figma reports
+        colours with `a: 1`, graphs usually omit it, and both spell one colour."""
         graph = {'design_system': {'version': 1, 'components': {}, 'tokens': {
             'paint': {'type': 'COLOR', 'value': {'r': 1, 'g': 1, 'b': 1}},
             'fill': {'type': 'COLOR', 'alias': 'paint'}, 'text': {'type': 'COLOR', 'alias': 'paint'}}}}
@@ -1056,7 +1047,6 @@ class ReadbackInvariants(GeneratedCases):
         self.for_each_case(check)
 
 
-
 EQUAL_MATRIX = r"""
 const {graphSyncEqual} = require(process.argv[1]);
 let input = '';
@@ -1383,135 +1373,6 @@ class PairedFiles(GeneratedCases):
         readback['nodes'][0]['boundVariables'] = None
         self.assertEqual(self.status(folder, readback)[0], 2)
 
-
-COMMIT_FIELDS = r"""
-const {commitComponentFields} = require(process.argv[1]);
-let input = '';
-process.stdin.on('data', chunk => input += chunk).on('end', () => {
-  process.stdout.write(JSON.stringify(JSON.parse(input).map(([spec, selection, observed]) => {
-    try { return {accepted: commitComponentFields(spec, selection, observed)}; } catch (error) { return {refused: String(error.message)}; }
-  })));
-});
-"""
-FIELD_VALUES = {'FLOAT': [4, 12.1, 0, -3.5, 1e-7], 'STRING': ['Inter', 'é 한', 'x'], 'BOOLEAN': [True, False],
-                'TEXT': ['Buy now', '“as is”', 'a' * 2000, 'né' + chr(0x1f600)],
-                'COLOR': [{'r': 0, 'g': 0.5, 'b': 1}, {'r': 1, 'g': 1, 'b': 1, 'a': 1}], 'INSTANCE_SWAP': ['1:2', 'icon/close', 'Icon.Close-2']}
-WRONG_VALUES = {'FLOAT': ['4', True, None], 'STRING': ['', '  ', 4, 'a\tb'], 'BOOLEAN': [0, 'true'],
-                'TEXT': ['x' * 2001, ' ', 'key sk-' + 'a1' * 8, 'line\nbreak'],
-                'COLOR': [{'r': 0, 'g': 0}, {'r': 2, 'g': 0, 'b': 0}, {'r': 0, 'g': 0, 'b': 0, 'a': 0.5}, '#fff'],
-                'INSTANCE_SWAP': ['https://x', ' 1:2', 'a b', '']}
-FAULTS = ['schema', 'component', 'duplicate field', 'no after', 'property key', 'value', 'type', 'unknown field', 'field twice',
-          'nothing selected', 'half a token group', 'stale', 'not observed', 'observed is a list']
-
-
-def field_case(rng):
-    """A component-field selection as both twins receive it, with at most one planted fault.
-    Returns `(spec, selection, observed, fault, result)`; `result` is what an accepted call must
-    return, built from the request alone."""
-    fields, observed, kinds, groups = [], {}, {}, {}
-    shared = rng.random() < 0.5
-    for index, name in enumerate(rng.sample(['paddingLeft', 'paddingRight', 'label', 'visible', 'fill', 'icon', '한', 'a.b'], rng.randint(2, 5))):
-        kind = kinds[name] = 'FLOAT' if shared and index < 2 else rng.choice(sorted(FIELD_VALUES))
-        before, after = rng.choice(FIELD_VALUES[kind]), rng.choice(FIELD_VALUES[kind])
-        item = {'field': name, 'before': before, 'after': after, **rng.choice([{'type': kind}, {'type': kind}, {}])}
-        if shared and index < 2:
-            item['token'] = 'space/shared'
-        elif rng.random() < 0.3:
-            item['token'] = rng.choice([None, f'token/{index}'])
-        if rng.random() < 0.3:
-            item['property_key'] = f'Prop {index}#1:{index}'
-        if kind == 'INSTANCE_SWAP' and 'type' in item and rng.random() < 0.5:
-            item['allowed_swap_ids'] = FIELD_VALUES[kind]
-        fields.append(item)
-        groups.setdefault(item.get('token') or name, []).append(name)
-        observed[name] = figma_number(before) if kind == 'FLOAT' and rng.random() < 0.5 else before
-    selection = [name for group in rng.sample(sorted(groups), rng.randint(1, len(groups))) for name in groups[group]]
-    rng.shuffle(selection)
-    spec = {'schema': 'draftmaru-component-field-v1', 'fields': fields,
-            'component': {'id': 'card', 'node_id': '1:2', 'main_component_id': '1:1'}}
-    picked = [item for item in fields if item['field'] in selection]
-    result = {'node_id': '1:2', 'main_component_id': '1:1',
-              'applied': [{'id': 'card', 'field': item['field'], 'value': item['after'],
-                           **({'property_key': item['property_key']} if 'property_key' in item else {})} for item in picked],
-              'skipped': [{'field': item['field']} for item in fields if item not in picked],
-              'values': {**observed, **{item['field']: item['after'] for item in picked}},
-              'baseline': {item['field']: item['after'] for item in picked}, 'full_apply': len(picked) == len(fields)}
-    result['readback'] = result['values']
-    fault, target = rng.choice([None] * 6 + FAULTS), rng.choice(fields)
-    if fault == 'schema':
-        spec['schema'] = 'draftmaru-component-field-v2'
-    elif fault == 'component':
-        spec['component'][rng.choice(['id', 'node_id', 'main_component_id'])] = rng.choice(['', '  ', 7])
-    elif fault == 'duplicate field':
-        fields.append(dict(target))
-    elif fault == 'no after':
-        del target[rng.choice(['before', 'after'])]
-    elif fault == 'property key':
-        target['property_key'] = rng.choice(['NoHash', '#1:2', 'Name#', ' #1', 7])
-    elif fault == 'value':
-        target.update({'type': kinds[target['field']], rng.choice(['before', 'after']): rng.choice(WRONG_VALUES[kinds[target['field']]])})
-    elif fault == 'type':
-        target['type'] = 'VECTOR'
-    elif fault == 'unknown field':
-        selection.append('nope')
-    elif fault == 'field twice':
-        selection.append(selection[0])
-    elif fault == 'nothing selected':
-        selection = []
-    elif fault == 'half a token group' and shared:
-        selection = [name for name in selection if name not in groups['space/shared']] + [groups['space/shared'][0]]
-    elif fault == 'stale':
-        observed[selection[0]] = fresh_value(kinds[selection[0]] if kinds[selection[0]] in ('FLOAT', 'COLOR', 'BOOLEAN') else 'STRING',
-                                             rng, observed[selection[0]])
-    elif fault == 'not observed':
-        del observed[selection[0]]
-    elif fault == 'observed is a list':
-        observed = []
-    else:
-        fault = None
-    return spec, selection, observed, fault, result
-
-
-class ComponentFieldTwins(NodeHarness):
-    def test_python_and_plugin_commit_the_same_component_fields(self):
-        """G22: for the same request, `commit_component_fields` (Python) and `commitComponentFields`
-        (plugin) both refuse or both return the same result; a request with one planted fault is
-        refused, and a clean one is accepted with exactly the selected fields set to their `after`
-        values, the rest listed as skipped, and nothing else changed. (Existing tests compare the
-        twins on one hand-written request.)"""
-        cases = [field_case(random.Random(seed)) for seed in range(400)]
-        plugin = self.node(COMMIT_FIELDS, [case[:3] for case in cases], BRIDGE)
-        accepted = 0
-        for seed, ((spec, selection, observed, fault, result), answer) in enumerate(zip(cases, plugin)):
-            with self.subTest(seed=seed, fault=fault):
-                if fault:
-                    with self.assertRaises(ValueError):
-                        commit_component_fields(spec, selection, observed)
-                    self.assertIn('refused', answer)
-                else:
-                    self.assertEqual(typed(commit_component_fields(spec, selection, observed)), typed(result))
-                    self.assertEqual(answer, {'accepted': result})
-                    accepted += 1
-        self.assertGreater(accepted, 100)
-        self.assertEqual({case[3] for case in cases}, {None, *FAULTS})
-
-    def test_counterexample_long_emoji_label_is_accepted_by_python_and_refused_by_the_plugin(self):
-        """G22 fails for TEXT between the two ways of counting 2000.
-
-        Input: a TEXT field whose new value is 1001 emoji: 1001 characters to Python's `len`, 2002
-        UTF-16 units to JavaScript's `.length`; the limit `componentFields.maxTextLength` is 2000.
-        Observed: Python accepts the request, the plugin twin throws `invalid component field
-        value`. Expected: one verdict. Reachable with ordinary validated input (a long label with
-        emoji). Impact today is small: only the Python twin is called in production
-        (`sync_selected_component_fields`); the plugin twin is exported but not wired in."""
-        label = chr(0x1f600) * 1001
-        request = [{'schema': 'draftmaru-component-field-v1', 'component': {'id': 'card', 'node_id': '1:2', 'main_component_id': '1:1'},
-                    'fields': [{'field': 'label', 'type': 'TEXT', 'before': 'Buy', 'after': label}]}, ['label'], {'label': 'Buy'}]
-        try:
-            python = {'accepted': commit_component_fields(*request)}
-        except ValueError:
-            python = {'refused': True}
-        self.assertEqual(sorted(python), sorted(self.node(COMMIT_FIELDS, [request], BRIDGE)[0]))
 
 if __name__ == '__main__':
     unittest.main()

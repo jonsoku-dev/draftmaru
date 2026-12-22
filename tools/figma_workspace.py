@@ -114,8 +114,6 @@ def _read_workspace_alias(workspace):
     return validate_alias(alias) if alias is not None else None
 
 
-
-
 def _changed_input_pins(task, current_pins):
     old_pins = task.get('input_pins') if isinstance(task.get('input_pins'), dict) else {}
     args = list(task.get('generator_args') or [])
@@ -239,24 +237,6 @@ def runtime_module_names():
     return ('workspace_chat.js', 'workspace_transport.js', 'workspace_control.js', 'workspace_host.js')
 
 
-def bundle_task_kinds():
-    policy = read(ROOT / 'library' / 'figma-profile' / 'policy.json')
-    return tuple(sorted(policy['taskOperations']))
-
-
-def public_runtime_symbols():
-    return (
-        'assemble_shared_runtime',
-        'bundle_task_kinds',
-        'controlExecute',
-        'controlRequest',
-        'load_runtime_boundary_trace',
-        'runtime_module_names',
-        'trusted_sources',
-        'workspaceControlTick',
-    )
-
-
 _SHARED_RUNTIME_HEADER = (
     'globalThis.WORKSPACE_PANEL_CONTRACTS = '
     + json.dumps(PANEL_CONTRACT_GRAPH, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
@@ -279,8 +259,6 @@ class _SuffixView:
 def _file_suffix(name):
     dot = name.rfind('.')
     return _SuffixView(name[dot:] if dot > 0 else '')
-
-
 
 
 def _source_files(folder, ignored):
@@ -373,15 +351,6 @@ def trusted_sources():
     return result
 
 
-def load_runtime_boundary_trace():
-    """Return the pinned control routes and trusted source range."""
-    path = ROOT / 'tests' / 'fixtures' / 'rd07' / 'protocol-trace.json'
-    trace = json.loads(path.read_text(encoding='utf-8'))
-    if trace.get('schema') != 'draftmaru-runtime-boundary-v1':
-        raise ValueError('runtime boundary trace schema mismatch')
-    return trace
-
-
 def arguments(kind, values, *, create_pair=True):
     result, parsed, pins = [], {}, {}
     index = 0
@@ -420,8 +389,6 @@ def arguments(kind, values, *, create_pair=True):
         parsed.setdefault(option, []).append(value)
         index += 1
     return result, {key: value if key == '--include-page-id' else value[0] for key, value in parsed.items()}, pins
-
-
 
 
 def private_tree(path):
@@ -525,24 +492,6 @@ def runtime_info(catalogue):
             'implementation': trusted_sources(), 'generation': catalogue['generation']}
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 _LAST_PUBLICATION_RETENTION = {}
 
 
@@ -552,7 +501,6 @@ def assemble_shared_runtime(bridge):
     copy = {key: chat_messages['chat.' + key] for key in ('defaultPrompt', 'redactedEmail')}
     prefix = _SHARED_RUNTIME_HEADER + 'const FLOW_CHAT_COPY = ' + json.dumps(copy, ensure_ascii=True) + ';\n'
     return prefix + '\n'.join((Path(bridge) / name).read_text(encoding='utf-8') for name in runtime_module_names())
-
 
 
 def publish(workspace, catalogue, *, expected_implementation=None):
@@ -689,8 +637,6 @@ def publish(workspace, catalogue, *, expected_implementation=None):
         'pruned_generations': pruned_actual,
     }
     return result
-
-
 
 
 def _add_prepare_input_args(parser):
@@ -945,10 +891,6 @@ def prepare(workspace, key, title, kind, generator_args, project=None, thread_id
                 'web_module': str(artifact_root / 'web-module.mjs') if kind == 'sync' else None}
 
 
-
-
-
-
 from workspace_compiler import (
     _plan_generation_retention,
     paired_compile,
@@ -962,7 +904,6 @@ from workspace_compiler import (
     task_surface,
     normalize_task_dependencies,
     dependency_history,
-    load_task_dependency_fixtures,
     public_task_metadata,
 )
 from workspace_cli import (

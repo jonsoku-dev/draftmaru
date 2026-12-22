@@ -46,6 +46,7 @@ for _directory in (ROOT / 'tools', ROOT / 'tests'):
         sys.path.insert(0, str(_directory))
 
 import change_journal
+import conditional_publish
 import private_io
 import schema_ids
 import snapshot_provenance as provenance
@@ -2188,7 +2189,7 @@ class AssetExchangeIoInvariants(unittest.TestCase):
                         after = None if name not in files else sha(files[name][0])
                         self.assertEqual((result['status'], result['before_sha256'], result['after_sha256']),
                                          (status, digest, after))
-                        self.assertEqual(asset_io.observed_sha(parent, name), after)
+                        self.assertEqual(conditional_publish.observed_sha(parent, name, asset_io.MAX_ASSET_BYTES), after)
                         self.assertEqual(tree(folder), {key: ('file', mode, content) for key, (content, mode) in files.items()})
 
 

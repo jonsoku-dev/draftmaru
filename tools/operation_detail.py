@@ -24,7 +24,6 @@ SCOPE_NOTICES = _DETAIL_CONTRACT['scopeNotices']
 DETAIL_SCHEMA = _DETAIL_CONTRACT['schema']
 ALLOWED_OPERATIONS = set().union(*map(set, _PROFILE_POLICY['taskOperations'].values()))
 ALLOWED_STATES = set(_DETAIL_CONTRACT['operationStates'])
-ALLOWED_RELATION_TYPES = set(_DETAIL_CONTRACT['relationTypes'])
 ALLOWED_TASK_KINDS = set(_PROFILE_POLICY['taskOperations'])
 
 ALLOWED_DESIGN_FIELDS = {field['id'] for field in _DETAIL_CONTRACT['fieldPolicies']['designFields'] if field['python']}

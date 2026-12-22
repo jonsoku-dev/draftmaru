@@ -65,8 +65,6 @@ def __getattr__(name):
         from draft_token_plan import foundation_bindings as _mod
     elif name == 'HTTPServer':
         from http.server import HTTPServer as _mod
-    elif name == 'BaseHTTPRequestHandler':
-        from http.server import BaseHTTPRequestHandler as _mod
     elif name == 'DraftReceiver':
         _mod = _build_draft_receiver()
     else:

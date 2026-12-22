@@ -51,11 +51,11 @@ class Round5PythonInvariantCounterexamplesTest(unittest.TestCase):
                 candidate,
             )
         self.assertEqual(
-            publish_guard.remote_repo('https://ssh.github.com./Org/Repo.git'),
+            publish_guard._remote_repo_with_scheme('https://ssh.github.com./Org/Repo.git')[1:],
             ('ssh.github.com', 'Org', 'Repo'),
         )
         self.assertEqual(
-            publish_guard.remote_repo('ssh://git@ssh.github.com:443/Org/Repo.git'),
+            publish_guard._remote_repo_with_scheme('ssh://git@ssh.github.com:443/Org/Repo.git')[1:],
             ('ssh.github.com', 'Org', 'Repo'),
         )
 

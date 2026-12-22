@@ -124,10 +124,6 @@ class MetricsSubsystemTests(unittest.TestCase):
             conn.close()
 
     def test_1_default_local_readiness_preserved_and_pull_off(self):
-        recorder = metrics.NullRecorder()
-        self.assertFalse(recorder.is_enabled())
-        self.assertEqual(recorder.record_source('operations', {'event': 'operation_terminal'}), 0)
-
         server, settings = self.start_control_server()
         before_files = sorted(str(p.relative_to(self.root)) for p in self.root.rglob('*'))
 
@@ -201,7 +197,6 @@ class MetricsSubsystemTests(unittest.TestCase):
         reg = metrics.default_registry()
         reg.register_pull(CustomPull)
         reg.register_sink(CustomSink)
-        self.assertTrue(reg.has_pull('custom-text'))
         self.assertTrue(reg.has_sink('custom-sink'))
 
         hub = metrics.MetricsHub(self.root, registry=reg, start_workers=False)

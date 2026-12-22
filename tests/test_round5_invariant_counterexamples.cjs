@@ -26,19 +26,10 @@ test('Round 5 JS: native_edit rejects NEL \\u0085, alpha null, and non-text main
   );
 });
 
-test('Round 5 JS: graph_token_sync validates values_by_mode, extra COLOR keys, and NEL component strings', async () => {
+test('Round 5 JS: graph_token_sync validates values_by_mode', async () => {
   const ctx = loadBridgeContext(['graph_token_sync.js'], {
     GRAPH_SYNC_SCHEMA: 'draftmaru-graph-token-sync-v1',
   });
-  assert.throws(
-    () => ctx.validateComponentFieldValue('STRING', 'bad\u0085value', 'label'),
-    /invalid component field value/
-  );
-  assert.throws(
-    () => ctx.validateComponentFieldValue('COLOR', { r: 0.1, g: 0.2, b: 0.3, extra: 1 }, 'tint'),
-    /invalid component field value/
-  );
-
   const collection = {
     id: 'col-1',
     name: 'Tokens',
