@@ -58,7 +58,6 @@ DATABASES = {'default':{
                'init_command':"SET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'"},
     'TEST':{'CHARSET':'utf8mb4', 'COLLATION':'utf8mb4_0900_as_cs'},
 }}
-DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 AUTHENTICATION_BACKENDS = ['axes.backends.AxesStandaloneBackend', 'django.contrib.auth.backends.ModelBackend']
 PASSWORD_HASHERS = ['django.contrib.auth.hashers.Argon2PasswordHasher', 'django.contrib.auth.hashers.PBKDF2PasswordHasher']
 AUTH_PASSWORD_VALIDATORS = [
@@ -105,6 +104,8 @@ STORAGES = {
     'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},
     'staticfiles':{'BACKEND':'whitenoise.storage.CompressedManifestStaticFilesStorage'},
 }
-EMAIL_BACKEND = 'django.core.mail.backends.dummy.EmailBackend'
+# This service never sends email, so it has no default mailer and an attempt to send fails.
+MAILERS = {}
+SILENCED_SYSTEM_CHECKS = ['mail.W001']
 LOGGING = {'version':1,'disable_existing_loggers':False,'handlers':{'console':{'class':'logging.StreamHandler'}},
     'root':{'handlers':['console'],'level':'WARNING'}}
