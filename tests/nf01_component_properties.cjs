@@ -314,3 +314,26 @@ test('rejects out-of-range swaps, unsupported families, secrets, and target coll
     assert.equal(env.library.children.length, 0, 'zero nodes authored when preflight rejects');
   }
 });
+
+test('a repeated import accepts user TEXT/BOOLEAN/INSTANCE_SWAP edits on an instance', async () => {
+  const env = createEnvironment();
+  const {components} = await authorLibraryAndScreens(env);
+  const screenFrame = env.page.children.find(n => n.getPluginData('semanticKey') === env.context.PAYLOAD.screens[0].id);
+  const fieldInstance = screenFrame.children[0];
+  const fieldMain = components.get(JSON.stringify(['field', 'default']));
+  const fieldKeys = JSON.parse(fieldMain.getPluginData('draftmaru')).declared_property_keys;
+  const checkedBoxMain = components.get(JSON.stringify(['checkbox', 'checked']));
+
+  fieldInstance.setProperties({
+    [fieldKeys.label]: 'Edited participant full name',
+    [fieldKeys.helpText]: 'User-edited custom note',
+    [fieldKeys.showHelp]: false,
+    [fieldKeys.control]: checkedBoxMain.id,
+  });
+
+  env.context.page = env.page;
+  const observed = await vm.runInContext('snapshot(page)', env.context);
+  env.context.observed = observed;
+  vm.runInContext('verifyDeclaredComponentReadback(PAYLOAD, observed, {preserveInstanceOverrides: true})', env.context);
+  assert.throws(() => vm.runInContext('verifyDeclaredComponentReadback(PAYLOAD, observed)', env.context), /source override/);
+});
