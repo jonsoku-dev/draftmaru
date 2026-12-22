@@ -97,8 +97,6 @@ def freeze(concept, references, roles, out, *, batch_id, game_id, concept_id, ve
         if digest not in seen:
             seen.add(digest)
             sheets.append((path, image))
-    if profile == 'game-campaign' and not sheets:
-        raise ValueError('Game production requires locked visual references')
     prospective = {
         'schema': schema_ids.ID['assetBatch'], 'batch_id': batch_id, 'game_id': game_id,
         'concept': {'id': concept_id, 'version': version, 'path': str(concept.absolute()), 'sha256': hashlib.sha256(raw).hexdigest()},
