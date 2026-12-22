@@ -30,7 +30,7 @@ class DeploymentTests(unittest.TestCase):
         dockerfile = (ROOT / 'Dockerfile').read_text()
         compose = (ROOT / 'compose.yaml').read_text()
         self.assertRegex(dockerfile, r'FROM python:3\.13[^\n]+@sha256:[a-f0-9]{64}')
-        self.assertRegex(compose, r'image: mysql:8\.4\.\d+@sha256:[a-f0-9]{64}')
+        self.assertRegex(compose, r'image: mysql:9\.7\.\d+@sha256:[a-f0-9]{64}')
         self.assertIn('USER 10001:10001', dockerfile)
         self.assertIn('--no-control-socket', dockerfile)
         self.assertIn('networks: [backend, ingress]', compose)

@@ -94,7 +94,7 @@ python3 -B tests/test_journal_properties.py --seed 562 --count 4000 --case 0
 [Draftmaru 제품 헌법](../CONSTITUTION.md)에서 채택한 [Graph SSoT and Code Quality Constitution 1.0.0](graph-governance-constitution.md)을 패널에 먼저 적용한다. [패널 Graph](../library/panel-design/governance.json)는 관리 대상 ID, 방향, 영향 전파와 검증 책임을 선언한다. [유지보수 계약](../tools/maintenance-contract.json)은 소스 경계와 오프라인 산출물의 역할별 경로를 소유한다. [경계 표](generated/panel-boundaries.md)와 번들 생성기, 실제 Figma 패널 로더가 이 경로를 사용한다.
 
 ```sh
-npm --prefix panel-ui install --ignore-scripts --no-package-lock --no-audit --no-fund
+npm --prefix panel-ui ci --ignore-scripts --no-audit --no-fund
 python3 -B tools/graph_governance.py observe
 python3 -B tools/graph_governance.py impact --base origin/main
 python3 -B tools/graph_governance.py verify --base origin/main
@@ -103,12 +103,12 @@ python3 -B tools/graph_governance.py verify --base origin/main --json
 
 | 검사 책임 | 담당과 적용 범위 |
 | --- | --- |
-| 패널 의존성·정적 경계 | esbuild 0.28.2 해석과 동봉 Acorn 8.15.0 관측. 기존 구조 검사가 네트워크·호스트 우회를 막고 관측 결과는 바인딩·수입 관계·진입점 도달성을 구분한다. |
-| 계약과 타입 | Node의 패널 경계·디자인 계약 테스트. TypeScript 5.9.3은 기존 SDK 선언과 컴파일 확인에서 사용한다. 패널 프로젝트 전체 타입 검사나 타입 기반 린트는 설정되어 있지 않다. |
+| 패널 의존성·정적 경계 | esbuild 0.28.2 해석과 동봉 Acorn 8.19.2 관측. 기존 구조 검사가 네트워크·호스트 우회를 막고 관측 결과는 바인딩·수입 관계·진입점 도달성을 구분한다. |
+| 계약과 타입 | Node의 패널 경계·디자인 계약 테스트. TypeScript 7.1.2는 기존 SDK 선언과 컴파일 확인에서 사용한다. 패널 프로젝트 전체 타입 검사나 타입 기반 린트는 설정되어 있지 않다. |
 | 생성물과 CI | 깨끗한 디렉터리의 생산용 패널 빌드와 워크플로 템플릿을 제출된 파일 집합과 비교한다. `Test Draftmaru`의 `other suites` 실행에 있는 `Panel Graph Governance` 단계가 제출 커밋과 비교 기준을 고정하고 로컬과 같은 집계 명령을 실행한다. |
-| 포맷·비 JS 정적 검사 | Biome 2.6.8이 패널 JSON 포맷과 CSS·JSON 규칙을 담당한다. import 정렬은 명시적인 로컬 명령으로 실행한다. |
-| JS·React 정적 검사 | Oxlint 1.94.0이 패널 JavaScript 정확성, 로컬 미사용 바인딩, Hook 호출 순서와 JSX 키·속성을 검사한다. |
-| 프로젝트 미사용 검사 | Knip 6.48.0이 실제 패널 진입점과 화면 등록부를 사용해 생산 파일·export·의존성을 분석한다. 기본 모드는 도구 명령과 지정된 검사 파일을 진입점으로 삼아 개발 파일·export·의존성 및 해석 실패를 확인한다. |
+| 포맷·비 JS 정적 검사 | Biome 2.6.11이 패널 JSON 포맷과 CSS·JSON 규칙을 담당한다. import 정렬은 명시적인 로컬 명령으로 실행한다. |
+| JS·React 정적 검사 | Oxlint 1.99.0이 패널 JavaScript 정확성, 로컬 미사용 바인딩, Hook 호출 순서와 JSX 키·속성을 검사한다. |
+| 프로젝트 미사용 검사 | Knip 6.57.0이 실제 패널 진입점과 화면 등록부를 사용해 생산 파일·export·의존성을 분석한다. 기본 모드는 도구 명령과 지정된 검사 파일을 진입점으로 삼아 개발 파일·export·의존성 및 해석 실패를 확인한다. |
 
 Graph 소유 값을 바꿀 때 값의 원본과 구현 소비 경로를 확인한다. 패널 번들은 `npm --prefix panel-ui run build`, 경계 표는 `python3 -B tools/graph_governance.py write-doc`, CI 투영은 `python3 -B tools/delivery_config.py --write`에서 갱신한다. 생성물을 재현한 후 비교 기준을 명시하여 집계를 실행한다. 관련 정책이나 설명을 바꾼 경우 이 절도 함께 고친다.
 
@@ -127,4 +127,4 @@ npm --prefix panel-ui run lint:oxlint
 npm --prefix panel-ui run lint:knip -- --json
 ```
 
-Biome의 JSON 검사와 Oxlint의 JS 검사는 파일 형식에 따라 역할을 나눈다. Knip의 파일·export·패키지 판단에는 전체 분석 대상과 진입점이 필요하다. 현재 테스트가 직접 호출하는 생산 export의 유지 근거는 Graph에 각 심볼과 소비자 경로로 둔다. 임시 가상 진입점과 검사 로그는 실행이 종료될 때 정리한다. Oxlint 타입 기반 규칙과 실험적 React Compiler 규칙은 이 범위에서 활성화하지 않았다. 도구는 직접 버전을 고정하며 npm의 전이 의존성은 기존 lockfile 정책을 따른다.
+Biome의 JSON 검사와 Oxlint의 JS 검사는 파일 형식에 따라 역할을 나눈다. Knip의 파일·export·패키지 판단에는 전체 분석 대상과 진입점이 필요하다. 현재 테스트가 직접 호출하는 생산 export의 유지 근거는 Graph에 각 심볼과 소비자 경로로 둔다. 임시 가상 진입점과 검사 로그는 실행이 종료될 때 정리한다. Oxlint 타입 기반 규칙과 실험적 React Compiler 규칙은 이 범위에서 활성화하지 않았다. 도구는 직접 버전을 고정하며 전이 의존성은 커밋한 `package-lock.json`이 고정한다.

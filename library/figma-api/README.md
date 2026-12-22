@@ -3,7 +3,7 @@
 This is an offline declaration catalog, not an executor or a runtime support claim.
 The MIT-licensed official source is pinned in `source.json` by upstream commit,
 package version and SHA256. `upstream-package.json` is the original package metadata.
-`index.json` is generated from that source using TypeScript 5.9.3 AST and type checker.
+`index.json` is generated from that source using TypeScript 7.1.2 AST and type checker.
 All source files and their license are preserved. No network request is made by the CLI.
 
 From the repository root:
@@ -35,10 +35,10 @@ Regenerate deterministically using the development-only compiler dependency:
 npm install --prefix library/figma-api --ignore-scripts --package-lock=false
 python3 tools/figma_api_inventory.py generate
 python3 tools/figma_api_inventory.py verify
-FIGMA_API_TYPESCRIPT="$PWD/library/figma-api/node_modules/typescript/lib/typescript.js" python3 -m unittest discover -s tests -p test_figma_api_inventory.py -v
+FIGMA_API_TYPESCRIPT="$PWD/library/figma-api/node_modules/typescript/lib/tsc.js" python3 -m unittest discover -s tests -p test_figma_api_inventory.py -v
 ```
 
-An existing exact compiler can be supplied with `--typescript /path/to/typescript.js`.
+An existing exact compiler can be supplied with `--typescript /path/to/typescript/lib/tsc.js`.
 Offline search and source-hash checks require only Python. The parser-version check
 rejects other compiler versions. Tests skip compiler regeneration unless
 `FIGMA_API_TYPESCRIPT` is provided; all other catalog/CLI tests remain offline.
@@ -56,7 +56,7 @@ python3 tools/figma_api_inventory.py coverage --check-baseline
 ```
 
 These commands use the exact development compiler above. Supply `--typescript` when
-using an existing external TypeScript 5.9.3 installation. The checked baseline records
+using an existing external TypeScript 7.1.2 installation. The checked baseline records
 source hashes and one status for every declaration member. After intentional bridge
 or recipe changes, inspect the full report, then refresh it with
 `coverage --write-baseline` and review `coverage-baseline.json` in the same diff.

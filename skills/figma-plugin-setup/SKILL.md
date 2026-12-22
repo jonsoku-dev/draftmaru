@@ -1,6 +1,6 @@
 ---
 name: figma-plugin-setup
-description: Install, verify, recover, or update the Draftmaru Codex plugin, workspace connection, npm/browser environment, and requested mobile/web verification targets without duplicate plugin registration.
+description: Install, verify, recover, or update the Draftmaru plugin, workspace connection, npm/browser environment, and requested mobile/web verification targets without duplicate plugin registration.
 ---
 
 # Figma 플러그인 설치·연동·업데이트
@@ -9,7 +9,7 @@ description: Install, verify, recover, or update the Draftmaru Codex plugin, wor
 
 1. **선상태 조회 (`setup-status`)**: 사용자에게 작업공간 등록을 다시 요구하기 전에 `python3 -B tools/figma_control.py setup-status`부터 실행한다. `already_configured: true`이면 **새 Custom UI 템플릿·`init`·`manifest.json` 재등록·`enable`을 반복하지 말고** `next_action` 단일 단계만 수행한다.
 2. **필수 시작 검사 (`require`)**: Figma 연결이 허용된 제품 작업 전에는 실제 설치본의 `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"`를 통과해야 한다([시작 검사](../../docs/guide.md#automatic-startup), [설치한 곳에 따른 릴리스 확인](../../CONSTITUTION.md#canonical-release-lineage)). `ready-unverified-source`도 종료 코드 0이며, 포크·다른 마켓플레이스·ZIP·오프라인 설치는 그대로 계속한다.
-3. **1회 설정 vs 세션 사용 분리 · ID 소유권 보존**: Figma `private plugin data`는 발급 ID에 묶이므로 다른 ID로 임의 교체하지 않는다. 패널은 수동 뷰어이며 요청·승인은 Codex에서 처리한다.
+3. **1회 설정 vs 세션 사용 분리 · ID 소유권 보존**: Figma `private plugin data`는 발급 ID에 묶이므로 다른 ID로 임의 교체하지 않는다. 패널은 수동 뷰어이며 요청·승인은 에이전트 대화에서 처리한다.
 4. **권한 없는 설치·변경 금지**: 요청한 대상만 확인하고(`--prepare`는 준비 위임 시에만 전달), 회사 npm 레지스트리 설정·기존 작업 클론 덮어쓰기·글로벌 스킬 대체를 임의로 수행하지 않는다.
 
 ## 분기별 참조 안내
@@ -29,14 +29,15 @@ description: Install, verify, recover, or update the Draftmaru Codex plugin, wor
 - 실행 검수는 요청된 대상만 확인한다(`iOS 준비 상태만` → `python3 -B tools/platform_setup.py ios`, 준비 위임 시에만 `--prepare`). 일반 시안/문서 작업에 모바일 SDK를 요구하지 않는다.
 - `diagnostic`이 있으면 `stage`·`kind` 원인을 확인하고 `check`로 재검증한다. `recover-registration` 시 기존 등록과 전체 복구 사본을 먼저 확인하며 과거 ID를 덮어쓰지 않는다.
 
-### 2. Codex 플러그인 · 런타임 의존성 준비
-- 최초 설치: `codex plugin marketplace add <source> --json`, `codex plugin add draftmaru@<name> --json` 후 `installedPath`의 두 manifest를 대조하고 `python3 tools/skill_dependencies.py --check`를 실행한다(다른 PC 전역 스킬 요구 금지). 새 스킬 미로드 시 설치 경로·버전·다음 단계를 담은 이어가기 프롬프트만 안내한다.
-- Node/Python: `.nvmrc` LTS와 `node --version`을 대조한다. 저장소 루트에는 `package.json`이 없으므로 루트 npm 설치를 실행하지 않고, 저장소 밖 가상환경에 `requirements-optional.txt`를 설치한다. 회사 `.npmrc`는 URL(HTTPS·정상 host·제어문자 없음)과 `@scope`를 사용자에게 확인한 뒤 편집하고 주석·백업을 보존한다(`package-lock=false`, lockfile 추적 금지).
+### 2. 플러그인 · 런타임 의존성 준비
+- 최초 설치(Codex): `codex plugin marketplace add <source> --json`, `codex plugin add draftmaru@<name> --json` 후 `installedPath`의 두 manifest를 대조하고 `python3 tools/skill_dependencies.py --check`를 실행한다(다른 PC 전역 스킬 요구 금지). 새 스킬 미로드 시 설치 경로·버전·다음 단계를 담은 이어가기 프롬프트만 안내한다.
+- 다른 호스트: 그 호스트의 명령으로 설치한다(Claude Code는 `claude plugin marketplace add <source>`, `claude plugin install draftmaru@<name>`). 시작 검사는 `codex` 없이 동작한다. [확인한 호스트](../../CONTRIBUTING.md#other-hosts)
+- Node/Python: `.nvmrc` LTS와 `node --version`을 대조한다. 저장소 루트에는 `package.json`이 없으므로 루트 npm 설치를 실행하지 않고, 저장소 밖 가상환경에 `requirements-optional.txt`를 설치한다. 회사 `.npmrc`는 URL(HTTPS·정상 host·제어문자 없음)과 `@scope`를 사용자에게 확인한 뒤 편집하고 주석·백업을 보존한다(위치는 `panel-ui/.npmrc`). 커밋된 `package-lock.json`은 고치지 않고 `npm --prefix panel-ui ci --ignore-scripts`로 설치한다.
 - 브라우저 검수: 요청 시에만 현재 프로젝트에 허용 오리진과 공식 Playwright MCP `--config`를 설정한다.
 
 ### 3. 최초 1회 등록 · 세션 사용 · 로컬 제어
 - **최초 1회**: Figma Desktop에서 ID 1회 발급 → `figma_workspace.py init` → `figma_control.py enable --workspace DIR --port 43180 --refresh` → 개발 목록에서 임시 `Custom UI` 템플릿 제거 후 고정 `WORKSPACE/manifest.json` 하나만 남긴다(필요 시 `--remember` / `--default`).
-- **세션마다**: `setup-status` 확인 → `serve` 유지 → 사용자는 Figma 탭에서 `Draftmaru` 한 번 열기 → Codex가 `require`·`context`·`profile get` 확인 후 작업 실행(컴퓨터 유즈 없이도 동작).
+- **세션마다**: `setup-status` 확인 → `serve` 유지 → 사용자는 Figma 탭에서 `Draftmaru` 한 번 열기 → 에이전트가 `require`·`context`·`profile get` 확인 후 작업 실행(컴퓨터 유즈 없이도 동작).
 - **갱신 시**: `prepare`·`refresh` 후 실행 revision이 이전이면 창을 닫고 같은 플러그인을 한 번 다시 연다.
 
 ### 4. 업데이트 · 복구 및 중복 설치 정리

@@ -763,6 +763,8 @@ codex plugin list --marketplace draftmaru-local --json
 
 마켓플레이스 이름은 `.agents/plugins/marketplace.json`에서 읽고 회사 복제본은 실제 이름을 사용합니다. 기존 동명 소스가 다른 경로이면 먼저 비교합니다. `add --json`의 실제 `installedPath`를 기록하고 캐시 경로를 추측하지 않습니다. 설치 복사본의 `.codex-plugin/plugin.json`과 `plugin.json` 버전을 대조하고, 선택한 태그 이름의 버전과 일치하는지 확인합니다. Codex에서 이 폴더를 열고 새 채팅을 시작해 `$draftmaru`를 선택합니다. 같은 이름의 다른 체크아웃이나 이전 설치가 있으면 [이전 설치 정리와 실제 실행본 확인](#install-replacement)을 먼저 마칩니다.
 
+Claude Code에서는 같은 폴더에서 `claude plugin marketplace add "$PWD"`와 `claude plugin install draftmaru@draftmaru-local`을 실행합니다. 설치와 시작 검사는 Claude Code 2.1.348과 Antigravity CLI 1.6.1에서 확인했고, 두 호스트에서 실제 Figma 작업 전체는 시험하지 않았습니다. GitHub Copilot CLI와 Cursor는 시험하지 않았습니다. [호스트별 확인 범위](../CONTRIBUTING.md#other-hosts)
+
 ## 3. 첫 비교 예제 준비
 
 Python 3.13, Node.js 26에서 테스트한 예제입니다. 현재 체크아웃의 런타임 통과 여부는 별도 실행 증거로 확인합니다. 가상환경과 설계 산출물은 클론 폴더의 **바깥**에 둡니다. 아래 명령은 같은 셸에서 순서대로 실행합니다. `workshop-run`은 새 경로여야 합니다.
@@ -1332,29 +1334,34 @@ CLI·파일 작업은 네가 하고 Draftmaru 최초 등록과 실행은 내가 
 
 ## Node·Python·회사 npm 환경
 
-Node는 저장소 `.nvmrc`의 정확한 버전을 사용합니다. macOS/Linux의 nvm에서는 `nvm install` → `nvm use` → `node --version`으로 확인합니다. Windows의 설치 프로그램이나 nvm-windows에는 `.nvmrc` 값을 직접 지정합니다. Python 가상환경과 의존성은 위 첫 예제 절차를 사용합니다. 저장소 루트에는 `package.json`이 없으므로 루트에서 `npm install`·`npm ci`를 실행하지 않습니다. 패널 개발은 [전용 개발 안내](../panel-ui/README.md)를 따릅니다.
+Node는 저장소 `.nvmrc`의 정확한 버전을 사용합니다. macOS/Linux의 nvm에서는 `nvm install` → `nvm use` → `node --version`으로 확인합니다. Windows의 설치 프로그램이나 nvm-windows에는 `.nvmrc` 값을 직접 지정합니다. Python 가상환경과 의존성은 위 첫 예제 절차를 사용합니다. 저장소 루트에는 `package.json`이 없으므로 루트에서 `npm install`·`npm ci`를 실행하지 않습니다. 패널 의존성은 `npm --prefix panel-ui ci --ignore-scripts`로 설치합니다. 패널 개발은 [전용 개발 안내](../panel-ui/README.md)를 따릅니다.
 
-회사 레지스트리가 필요 없으면 기존 설정을 유지합니다. 필요하면 관리자가 제공한 **전체 HTTPS URL(서비스 경로 포함)**과 전체 패키지 미러인지 특정 `@scope`인지 확인합니다. 도메인에서 경로를 추측하지 않습니다. URL에 사용자 정보·쿼리·프래그먼트·공백·제어 문자를 넣지 않습니다. 기존 프로젝트 `.npmrc`를 비공개 위치에 백업하고 다른 키·주석을 보존한 뒤 필요한 키만 설정합니다.
+회사 레지스트리가 필요 없으면 기존 설정을 유지합니다. 필요하면 관리자가 제공한 **전체 HTTPS URL(서비스 경로 포함)**과 전체 패키지 미러인지 특정 `@scope`인지 확인합니다. 도메인에서 경로를 추측하지 않습니다. URL에 사용자 정보·쿼리·프래그먼트·공백·제어 문자를 넣지 않습니다. npm은 `--prefix`로 지정한 폴더의 `.npmrc`를 읽으므로 설정은 저장소 루트가 아니라 `panel-ui/.npmrc`에 둡니다. 이 파일이 이미 있으면 비공개 위치에 백업하고 다른 키·주석을 보존한 뒤 필요한 키만 설정합니다.
 
 ```sh
-# 전체 미러일 때만
-npm config set --location=project registry "$REGISTRY_URL"
+# 전체 미러일 때만. 문서 사이트도 빌드하면 docs/site에도 같은 설정을 합니다.
+npm --prefix panel-ui config set --location=project registry "$REGISTRY_URL"
 # 특정 스코프일 때만. 전체 미러 설정과 임의로 함께 실행하지 않습니다.
-npm config set --location=project "$REGISTRY_SCOPE:registry" "$REGISTRY_URL"
-npm config get registry
-npm config get package-lock
+npm --prefix panel-ui config set --location=project "$REGISTRY_SCOPE:registry" "$REGISTRY_URL"
+npm --prefix panel-ui config get registry
 npm ping --registry="$REGISTRY_URL"
 ```
 
 인증은 `npm login --registry="$REGISTRY_URL"`로 사용자 설정이나 회사 승인 자격 증명 도구에 저장합니다. 스코프가 있으면 `--scope="$REGISTRY_SCOPE"`를 추가합니다. 토큰·비밀번호를 프롬프트·명령 인자·프로젝트 `.npmrc`·Git에 넣지 않습니다. 회사 CA는 승인된 파일을 `npm config set cafile "/absolute/path/company-ca.pem" --location=user`로 설정하며 TLS 검증을 끄지 않습니다. 사용자 `.npmrc` 전체를 로그에 출력하지 않습니다.
 
-프로젝트 `.npmrc`의 `package-lock=false`와 `.gitignore`의 lockfile 제외를 유지합니다. `git ls-files '*lock*'`와 `git diff --cached --name-only`로 실제 패키지 매니저 잠금 파일을 확인합니다. `blocks.py` 같은 일반 소스를 혼동하지 않습니다. 이미 추적 중이면 정확한 lockfile 경로만 `git rm --cached -- PATH`로 로컬 파일을 보존하며 제외합니다. 과거 이력은 그대로 남으므로 배포할 이력에 인증값이나 민감 정보가 있는지 별도로 검토합니다. pnpm·Yarn·Bun 생성 옵션은 npm 설정과 별도입니다. 잠금 파일을 제외하면 간접 의존성 해석이 달라질 수 있으므로 실제 도구 버전과 검증 결과를 남깁니다. [npm 설정·인증 범위](https://docs.npmjs.com/files/npmrc/)
+`panel-ui/package-lock.json`과 `docs/site/package-lock.json`은 저장소에 커밋합니다. `npm ci`는 여기에 적힌 버전과 해시를 그대로 설치하고 파일을 고치지 않습니다. 적힌 주소는 모두 `https://registry.npmjs.org`입니다. 전체 미러를 설정하면 npm이 내려받을 때 이 주소를 미러 주소로 바꾸므로(`replace-registry-host` 기본값) 잠금 파일을 고칠 필요가 없습니다. 스코프 설정은 잠금 파일에 적힌 공개 패키지의 주소를 바꾸지 않습니다.
+
+패키지를 더하거나 올릴 때는 `package.json`을 고친 뒤 다음 명령으로 잠금 파일을 갱신하고 둘을 함께 커밋합니다. `--registry`를 붙여 회사 주소가 파일에 남지 않게 합니다. 다른 주소가 들어가면 `tests/test_delivery_review.py`가 실패합니다. pnpm·Yarn·Bun 잠금 파일은 `.gitignore`가 제외합니다. [npm 설정·인증 범위](https://docs.npmjs.com/files/npmrc/)
+
+```sh
+npm --prefix panel-ui install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org
+```
 
 <a id="automatic-startup"></a>
 
 ## 제품 작업을 시작할 때 필수 검사
 
-로컬·웹·텍스트 전용 결과를 포함한 모든 Draftmaru 제품 작업은 시작 전에 설치 파일과 실제 Figma 실행을 확인합니다. 설치한 곳에 따른 차이는 아래 표와 [원본과 릴리스 검증](../CONSTITUTION.md#canonical-release-lineage)에 있습니다. 아래 명령은 현재 요청에서 등록 작업공간의 Figma 연결과 실행 정보 조회가 허용된 경우에만 실행합니다. `PLUGIN_ROOT`는 호스트가 반환한 실제 Codex 설치 경로입니다.
+로컬·웹·텍스트 전용 결과를 포함한 모든 Draftmaru 제품 작업은 시작 전에 설치 파일과 실제 Figma 실행을 확인합니다. 설치한 곳에 따른 차이는 아래 표와 [원본과 릴리스 검증](../CONSTITUTION.md#canonical-release-lineage)에 있습니다. 아래 명령은 현재 요청에서 등록 작업공간의 Figma 연결과 실행 정보 조회가 허용된 경우에만 실행합니다. `PLUGIN_ROOT`는 호스트가 반환한 실제 설치 경로입니다.
 
 ```sh
 "$PY" -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"
@@ -1365,14 +1372,16 @@ npm ping --registry="$REGISTRY_URL"
 | 설치한 곳 | 버전과 릴리스 확인 |
 |---|---|
 | 원본 `https://github.com/jonsoku-dev/draftmaru.git` | 최신 공개 안정 릴리스와 설치 파일이 같아야 합니다. `require`와 `ensure`는 안전할 때 새 릴리스로 갱신하고 새 채팅을 요청합니다. |
+| 원본을 `--ref 태그`로 직접 고정 | 고정한 버전에 머물고, 새 릴리스가 있으면 `ready-unverified-source`와 `latest_tag`로 알립니다. 따라가려면 마켓플레이스를 `--ref` 없이 다시 등록합니다. |
 | 포크, 사설 저장소, 다른 마켓플레이스(원본의 예전 릴리스를 고정한 항목 포함) | 버전·태그·이름이 달라도 `ready-unverified-source`로 알리고 진행합니다. 자동으로 갱신하지 않습니다. 설치 파일이 그 배포처의 사본이나 고정한 커밋과 다르면 차단하고 재설치를 안내합니다. |
 | ZIP 사본, `git`이 없는 환경, 사설망, 오프라인 | 출처를 확인할 수 없으므로 `ready-unverified-source`로 알리고 진행합니다. 설치 파일이 등록한 폴더나 Codex가 받아 둔 사본과 다르면 차단합니다. 설치한 뒤 그 폴더를 고친 경우는 막지 않습니다. |
+| Codex가 아닌 호스트(Claude Code, Antigravity 등) | `codex` 명령 없이 검사하고 `ready-unverified-source`로 알립니다. 갱신은 설치한 호스트에서 합니다. Claude Code 설치본은 마켓플레이스 사본과 다르면 차단합니다. |
 
 `ready-unverified-source`의 종료 코드는 0이고, 이유는 `codex.reason`에, 알려진 최신 태그는 결과의 `latest_tag`에 표시됩니다. 최신 릴리스와의 일치를 꼭 요구하려면 `--strict-source`를 붙입니다. 이때는 확인할 수 없거나 맞지 않는 출처를 차단하고 원본 계보까지 확인합니다. 배포처가 [키 없는 스냅샷](release-lineage.md#keyless-snapshot) 표식을 넣은 설치본에는 표식 검증이 항상 적용됩니다. [원본 전용 규칙의 범위](../GOVERNANCE.md)
 
 차단된 경우 종료 코드와 결과의 원인·다음 조치를 확인하고 허용된 진단·업데이트·복구만 진행합니다. 설치를 바꾸지 않는 진단은 `check`, 안전한 원본과 작업공간이 확인된 갱신은 `ensure`, 실제 실행본 진단은 `native`를 사용합니다. 접근 금지·미확인 상태에서는 Figma 작업공간 파일·서버·연결·읽기·갱신에 접근하지 않습니다. 내장 문서와 설치 복구 도움말은 사용할 수 있습니다. 복구 후 `require`를 다시 실행합니다.
 
-`diagnostic`에는 실패 단계(`stage`), 오류 종류(`kind`), 다음 조치(`action`)가 표시됩니다. `update-failed-recovery-required`이면 재시도 전에 보존된 복구 경로와 설치 상태를 확인합니다. 구버전에서 `require`를 지원하지 않으면 [업데이트와 되돌리기](#updates)에 따라 승인된 소스에서 최신판을 설치하고 새 채팅으로 이어갑니다. 과거에 설치한 실행 파일의 동작은 새 저장소의 시작 계약으로 소급 제어할 수 없습니다.
+`diagnostic`에는 실패 단계(`stage`), 오류 종류(`kind`), 다음 조치(`action`)가 표시됩니다. 시작에 필요한 파일이 빠졌으면 `package-file-missing`과 함께 파일 경로와 재설치 명령만 표시합니다. `update-failed-recovery-required`이면 재시도 전에 보존된 복구 경로와 설치 상태를 확인합니다. 구버전에서 `require`를 지원하지 않으면 [업데이트와 되돌리기](#updates)에 따라 승인된 소스에서 최신판을 설치하고 새 채팅으로 이어갑니다. 과거에 설치한 실행 파일의 동작은 새 저장소의 시작 계약으로 소급 제어할 수 없습니다.
 
 갱신은 확인된 출처와 기존 workspace/manifest/ID를 유지하고 복구 사본을 검증한 뒤 수행합니다. 실행 중이거나 결과가 불확실한 작업, 변경된 입력이 있으면 갱신을 멈추고 이유를 알립니다. 어느 경우에도 다른 설치 출처로 임의로 바꾸지 않습니다. 원본에서 설치했을 때는 최신 버전을 이전 조회 결과로 대신 판단하지 않습니다. Figma가 구버전을 계속 실행 중이면 사용자가 같은 고정 플러그인을 다시 열고, 필요하면 해당 작업공간의 서비스만 현재 설치본으로 다시 시작합니다.
 
@@ -1556,7 +1565,7 @@ Pull과 Push 싱크는 기본으로 꺼져 있습니다. 비공개 설정 파일
 
 버전은 회사가 정하고 원본의 최신 릴리스를 따를 필요가 없습니다. 원본 URL·태그·커밋을 기록해 두면 나중에 업데이트를 가져오기 쉽습니다. MIT `LICENSE`와 동봉한 제3자 고지는 함께 배포합니다. 플러그인 저장소를 마켓플레이스로 쓰는 방법과 기존 카탈로그에 항목으로 넣는 방법은 [포크, ZIP, 다른 마켓플레이스에서 쓰기](../CONTRIBUTING.md#forks)에 있습니다. 설치 선택자는 `플러그인이름@회사-마켓플레이스`입니다.
 
-회사 npm 범위·lockfile 제외를 확인하고 인증값, 실제 Figma 읽기 결과·선택 대화·비공개 workspace·로컬 참고 ZIP이나 추출 파일·비공개 인용 목록이 포함되지 않도록 검사합니다. 배포 전에는 `python3 -B tools/reference_distribution_guard.py --ref HEAD --reference-zip /path/to/reference.zip --reference-literals /path/to/literals.json`으로 오프라인 대조를 실행하세요(선택 입력 생략 시 경로만 확인하는 `paths-only` 모드). 이력이 필요하면 별도 클론에서 필요한 브랜치/태그와 과거 비밀값·lockfile·LFS·배포 권리를 검토합니다. 기본 배포에 전체 mirror push는 필요하지 않습니다.
+회사 npm 범위를 확인하고 인증값, 실제 Figma 읽기 결과·선택 대화·비공개 workspace·로컬 참고 ZIP이나 추출 파일·비공개 인용 목록이 포함되지 않도록 검사합니다. 배포 전에는 `python3 -B tools/reference_distribution_guard.py --ref HEAD --reference-zip /path/to/reference.zip --reference-literals /path/to/literals.json`으로 오프라인 대조를 실행하세요(선택 입력 생략 시 경로만 확인하는 `paths-only` 모드). 이력이 필요하면 별도 클론에서 필요한 브랜치/태그와 과거 비밀값·LFS·배포 권리를 검토합니다. 기본 배포에 전체 mirror push는 필요하지 않습니다.
 
 원격 생성·push는 현재 사용자에게 실제 소유자/저장소와 업로드 권한이 있을 때 수행합니다. `gh repo view OWNER/REPO --json nameWithOwner,visibility,url`의 `PRIVATE`와 `git remote -v`의 정확한 목적지를 확인합니다. 기존 원격을 강제 덮어쓰지 않습니다. 설치 머신에서는 회사 소스를 새 전용 클론에 받아 위 설치 절차의 실제 marketplace 이름으로 설치합니다. 직접 Git 등록을 지원하는 CLI는 `codex plugin marketplace add URL --ref TAG --json`도 사용할 수 있습니다.
 
@@ -1568,7 +1577,7 @@ Pull과 Push 싱크는 기본으로 꺼져 있습니다. 비공개 설정 파일
 
 Compare the version published where you installed from (the original, a fork or another marketplace) with both plugin manifests at the returned `installedPath`; the version string alone does not prove publication, installation or native acceptance.
 
-Every Draftmaru workflow, including local and text-only delivery, requires a successful startup check of the installed files and the running Figma plugin’s fresh authenticated response. An install from the original repository must also match its latest published stable release. An install from a fork, a private repository or another marketplace, including one that pins an older original release, runs with the notice `ready-unverified-source` when versions, tags or names differ, and is never updated for you. A ZIP copy or an offline install runs with the same notice. Damaged files, two enabled copies and a different running Figma build block everywhere. Add `--strict-source` to require the latest release and its lineage. With permission to connect and check the runtime, run `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` from the actual installed path. If access is forbidden or the check fails, use documentation and authorized diagnostics, update or repair. Rerun the check before starting work. Anyone may fork, rename, change and redistribute Draftmaru in any marketplace without asking, as long as the license notices stay with it. [Publishing steps](../CONTRIBUTING.md#forks). A concrete direction uses one `direct` draft; `compare` is for requested alternatives. Human specifications come from graph meaning and appear outside artwork, with technical ownership retained separately. [Startup](#automatic-startup) · [Readable specifications](#readable-specifications) · [Direction contract](../skills/draftmaru/references/direction-selection.md).
+Every Draftmaru workflow, including local and text-only delivery, requires a successful startup check of the installed files and the running Figma plugin’s fresh authenticated response. An install from the original repository must also match its latest published stable release. An install from a fork, a private repository or another marketplace, including one that pins an older original release, runs with the notice `ready-unverified-source` when versions, tags or names differ, and is never updated for you. The same holds when you registered the original with `--ref TAG`: it stays at that tag and the notice names the newer release. A ZIP copy, an offline install or an install by another host such as Claude Code runs with the same notice. Installing and the startup check were tested with Claude Code 2.1.348 and Antigravity CLI 1.6.1; complete Figma work in those hosts, GitHub Copilot CLI and Cursor were not tested. [Tested hosts](../CONTRIBUTING.md#other-hosts). Damaged files, two enabled copies and a different running Figma build block everywhere. Add `--strict-source` to require the latest release and its lineage. With permission to connect and check the runtime, run `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` from the actual installed path. If access is forbidden or the check fails, use documentation and authorized diagnostics, update or repair. Rerun the check before starting work. Anyone may fork, rename, change and redistribute Draftmaru in any marketplace without asking, as long as the license notices stay with it. [Publishing steps](../CONTRIBUTING.md#forks). A concrete direction uses one `direct` draft; `compare` is for requested alternatives. Human specifications come from graph meaning and appear outside artwork, with technical ownership retained separately. [Startup](#automatic-startup) · [Readable specifications](#readable-specifications) · [Direction contract](../skills/draftmaru/references/direction-selection.md).
 
 Version 0.24.1 checks the running local server before queueing every run, including --no-wait. Restart only this workspace's service with the current installed tools if the version, implementation or capability check fails. Full native discovery imports must match the pairing marker before writing graph or web files.
 
@@ -1872,7 +1881,7 @@ For the first review, generate the bundled demo with `examples/native-direction-
 
 Graph round trips cover supported tokens/component properties and declared consumers, not arbitrary artwork or whole-page redesign. Import direct native edits into the canonical graph, regenerate the web projection and pair actual native/web evidence. Draftmaru’s isolated browser allows localhost/127.0.0.1 and automatically approves external pages used for its work; this does not change other browser policies.
 
-For updates, preserve the old source and complete workspace, install the chosen release, stop the old control `serve` normally and start it from the **new installedPath**, re-prepare changed tasks with `--replace-expected`, refresh the workspace and reopen the same plugin if its revision is stale. Validate new actual readback. Recovery preserves native edits and conflicts. Before further work, remove only identified superseded installs and duplicate development registrations, then confirm the loaded runtime version, implementation and generation. [Update and recovery details](#updates) · [Replacement checks](#install-replacement). Use `.nvmrc`, a private Python environment and the actual marketplace name. Never place credentials or workspace data in Git; configure corporate npm only from its exact HTTPS URL and scope. [Environment](#environment) · [Private distribution](#private-distribution) · [Copyable setup request](#setup-prompt).
+For updates, preserve the old source and complete workspace, install the chosen release, stop the old control `serve` normally and start it from the **new installedPath**, re-prepare changed tasks with `--replace-expected`, refresh the workspace and reopen the same plugin if its revision is stale. Validate new actual readback. Recovery preserves native edits and conflicts. Before further work, remove only identified superseded installs and duplicate development registrations, then confirm the loaded runtime version, implementation and generation. [Update and recovery details](#updates) · [Replacement checks](#install-replacement). Use `.nvmrc`, a private Python environment and the actual marketplace name. Never place credentials or workspace data in Git; configure corporate npm only from its exact HTTPS URL and scope. The npm lockfiles are committed; install with `npm --prefix panel-ui ci --ignore-scripts`, and npm fetches the same versions from a corporate mirror. [Environment](#environment) · [Private distribution](#private-distribution) · [Copyable setup request](#setup-prompt).
 
 <a id="japanese"></a>
 
@@ -1880,7 +1889,7 @@ For updates, preserve the old source and complete workspace, install the chosen 
 
 インストール元（公式リポジトリ、フォーク、別のマーケットプレイス）が公開しているバージョンと、返された `installedPath` の両方の plugin manifest を照合してください。バージョン文字列だけでは公開・インストール・native受入を証明しません。
 
-ローカルやテキストのみの成果物を含め、すべての Draftmaru 作業には開始時の確認が必要です。インストール済みのファイルを確認し、登録済みワークスペースで実行中の Figma プラグインから最新の認証済み応答を取得します。公式リポジトリからインストールした場合は、最新の公開安定版との一致も確認します。フォーク、社内リポジトリ、別のマーケットプレイスからインストールした場合は、公式の旧版を固定した場合も含め、バージョン・タグ・名前が異なっても `ready-unverified-source` と通知して続行し、自動更新は行いません。ZIP やオフラインの場合も同じです。ファイルの破損、有効なコピーの重複、実行中の Figma プラグインとの不一致は、どのインストール元でも作業を止めます。最新版との一致と系譜を必須にするには `--strict-source` を付けます。対象ワークスペースへの接続と実行情報の取得が許可されている場合に限り、実際のインストール先から `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` を実行します。アクセスが禁止されている場合や確認に失敗した場合、ドキュメントと許可された範囲の診断・更新・復旧を利用できます。作業は再確認が成功してから開始します。Draftmaru は許可なしでフォーク・改名・変更し、どのマーケットプレイスでも再配布できます。条件はライセンス表示を残すことだけです。[公開の手順](../CONTRIBUTING.md#forks)。具体的な方向指定は `direct` 一案、比較の依頼は `compare` を使います。説明は graph の意味から生成して画面の外に表示し、技術情報と所有権は別に保持します。[開始時の確認](#automatic-startup) · [説明の契約](#readable-specifications) · [方向の契約](../skills/draftmaru/references/direction-selection.md)。
+ローカルやテキストのみの成果物を含め、すべての Draftmaru 作業には開始時の確認が必要です。インストール済みのファイルを確認し、登録済みワークスペースで実行中の Figma プラグインから最新の認証済み応答を取得します。公式リポジトリからインストールした場合は、最新の公開安定版との一致も確認します。フォーク、社内リポジトリ、別のマーケットプレイスからインストールした場合は、公式の旧版を固定した場合も含め、バージョン・タグ・名前が異なっても `ready-unverified-source` と通知して続行し、自動更新は行いません。公式リポジトリを `--ref タグ` で登録した場合も、そのタグにとどまり、新しいリリースを通知するだけです。ZIP、オフライン、Claude Code など Codex 以外のホストによるインストールも同じです。インストールと開始時の確認は Claude Code 2.1.348 と Antigravity CLI 1.6.1 で試しました。これらのホストでの Figma 作業全体と、GitHub Copilot CLI、Cursor は未検証です。[ホスト別の確認範囲](../CONTRIBUTING.md#other-hosts)。ファイルの破損、有効なコピーの重複、実行中の Figma プラグインとの不一致は、どのインストール元でも作業を止めます。最新版との一致と系譜を必須にするには `--strict-source` を付けます。対象ワークスペースへの接続と実行情報の取得が許可されている場合に限り、実際のインストール先から `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` を実行します。アクセスが禁止されている場合や確認に失敗した場合、ドキュメントと許可された範囲の診断・更新・復旧を利用できます。作業は再確認が成功してから開始します。Draftmaru は許可なしでフォーク・改名・変更し、どのマーケットプレイスでも再配布できます。条件はライセンス表示を残すことだけです。[公開の手順](../CONTRIBUTING.md#forks)。具体的な方向指定は `direct` 一案、比較の依頼は `compare` を使います。説明は graph の意味から生成して画面の外に表示し、技術情報と所有権は別に保持します。[開始時の確認](#automatic-startup) · [説明の契約](#readable-specifications) · [方向の契約](../skills/draftmaru/references/direction-selection.md)。
 
 0.25.0 の `graph_sync.py probe --component ID` と `combine-web --proof ACTUAL.json` は、画面切替や表示幅ごとに存在するコンポーネントの実測を結合します。全宣言の実測が必要で、不足・競合・古いグラフは拒否します。元の JSON とハッシュも pairing 時に再確認するため、元ファイルを保存してください。通常の probe と最終 pairing は全範囲を要求します。[コマンドとアイコンボタンの配置](#multi-screen-web-proof)。
 
@@ -2184,4 +2193,4 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-rea
 
 グラフの往復は対応するトークン・コンポーネント属性と宣言された接続の範囲です。任意の画像や全画面の再設計は含みません。直接編集はグラフへ逆取り込みし、Web を再生成・計測して実際の値を pair します。Draftmaru の隔離ブラウザーは localhost/127.0.0.1 と作業で使う外部ページを自動承認します。他のブラウザーポリシーは変更しません。
 
-更新は旧ソースと作業空間全体を保管してから行います。旧 control `serve` を正常終了し、**新しい installedPath** から起動します。変更タスクを `--replace-expected` で再準備し、workspace を refresh して、古い revision なら同じプラグインを開き直します。新しい実際の JSON で検証し、復元の衝突と利用者の編集を保管します。次の作業の前に、確認した旧インストールと重複した開発登録だけを解除し、実際に読み込まれた runtime の version・implementation・generation を確認します。[更新と復元](#updates) · [置き換えの確認](#install-replacement)。`.nvmrc` と専用 Python 環境を使い、会社 npm は正確な HTTPS URL と scope だけを設定します。認証値や非公開 workspace は Git に入れません。[環境](#environment) · [private 配布](#private-distribution) · [コピー用セットアップ依頼](#setup-prompt)。
+更新は旧ソースと作業空間全体を保管してから行います。旧 control `serve` を正常終了し、**新しい installedPath** から起動します。変更タスクを `--replace-expected` で再準備し、workspace を refresh して、古い revision なら同じプラグインを開き直します。新しい実際の JSON で検証し、復元の衝突と利用者の編集を保管します。次の作業の前に、確認した旧インストールと重複した開発登録だけを解除し、実際に読み込まれた runtime の version・implementation・generation を確認します。[更新と復元](#updates) · [置き換えの確認](#install-replacement)。`.nvmrc` と専用 Python 環境を使い、会社 npm は正確な HTTPS URL と scope だけを設定します。npm のロックファイルはコミット済みです。`npm --prefix panel-ui ci --ignore-scripts` で入れると、会社のミラーからも同じバージョンを取得します。認証値や非公開 workspace は Git に入れません。[環境](#environment) · [private 配布](#private-distribution) · [コピー用セットアップ依頼](#setup-prompt)。

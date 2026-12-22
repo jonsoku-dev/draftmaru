@@ -34,6 +34,14 @@ SELECTION = {
 
 
 class NativeApiProbeTest(unittest.TestCase):
+    def test_audit_of_an_older_pin_counts_only_while_every_row_is_still_declared(self):
+        catalog = probe.load_catalog()
+        audit = json.loads(probe.AUDIT_PATH.read_text())
+        self.assertEqual(sum(map(len, probe._audit_rows(catalog, audit).values())), len(audit['members']))
+        audit['members'][0]['signature'] += ' '
+        with self.assertRaisesRegex(ValueError, 'does not match the pinned official API catalog'):
+            probe._audit_rows(catalog, audit)
+
     def test_audit_candidates_are_bounded_paged_and_receiver_specific(self):
         plans = [probe.prepare(SELECTION, file_key=FILE_KEY, page_id=PAGE_ID, candidate_offset=offset)
                  for offset in (0, 16, 32)]

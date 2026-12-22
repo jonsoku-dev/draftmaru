@@ -15,11 +15,17 @@ from django.http import HttpResponse
 
 
 class ConfigurationTests(SimpleTestCase):
-    def setting_process(self, **values):
+    def production_process(self, *command, **values):
         env = {**os.environ, 'LH_ENV':'production', 'LH_SECRET_KEY':'a-production-test-secret-with-enough-distinct-characters-0123456789',
                'LH_ALLOWED_HOSTS':'studio.example.test', 'LH_SITE_URL':'https://studio.example.test', **values}
-        return subprocess.run([sys.executable, '-c', 'import config.settings as s; assert not s.DEBUG; assert s.SESSION_COOKIE_SECURE; assert s.CSRF_COOKIE_SECURE; assert s.SECURE_SSL_REDIRECT'],
-                              cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True)
+        return subprocess.run([sys.executable, *command], cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True)
+
+    def setting_process(self, **values):
+        return self.production_process('-c', 'import config.settings as s; assert not s.DEBUG; assert s.SESSION_COOKIE_SECURE; assert s.CSRF_COOKIE_SECURE; assert s.SECURE_SSL_REDIRECT', **values)
+
+    def test_production_settings_pass_the_deployment_check(self):
+        result = self.production_process('manage.py', 'check', '--deploy', '--fail-level', 'WARNING')
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_production_security_defaults_and_exact_hosts(self):
         self.assertEqual(self.setting_process().returncode, 0)

@@ -24,8 +24,8 @@ def outputs(app):
         if not re.fullmatch(r'[a-z0-9./:-]+@sha256:[0-9a-f]{64}',image):
             raise ValueError('Deployment images must be digest pinned')
     db = settings['database']
-    if not re.fullmatch(r'mysql:8\.4\.\d+@sha256:[0-9a-f]{64}', db['image']):
-        raise ValueError('Expected a pinned MySQL 8.4 image')
+    if not re.fullmatch(r'mysql:9\.7\.\d+@sha256:[0-9a-f]{64}', db['image']):
+        raise ValueError('Expected a pinned MySQL 9.7 image')
     tables = db['runtimeTables']
     names = [table for group in tables.values() for table in group]
     if set(tables) != set(PERMISSIONS) or len(names) != len(set(names)) or any(

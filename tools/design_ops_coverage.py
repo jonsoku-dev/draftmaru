@@ -245,7 +245,7 @@ def contract_problems(table=None):
     tables = [('props', table['props'], interface, nodes), ('styleProps', table['styleProps'], STYLES.get, ())]
     for label, props, owner_of, _ in tables:
         for name, spec in props.items():
-            if spec.get('since') or spec['value'] in ('bindings', 'modes') or name == 'gridCell':
+            if spec['value'] in ('bindings', 'modes') or name == 'gridCell':
                 continue
             field = spec.get('setter') or name
             enums = set()
@@ -287,7 +287,6 @@ def build():
         'typings': source['version'],
         'counts': {name: counts.get(name, 0) for name in CLASSES},
         'members': {row['member']: {key: value for key, value in row.items() if key != 'member'} for row in rows},
-        'newer': {name: spec['since'] for name, spec in contract()['props'].items() if 'since' in spec},
         'refused': contract()['refusedProps'],
         'outside': OUTSIDE,
         'uiOnly': [{key: row[key] for key in ('id', 'feature', 'reason')} for row in catalog()['uiOnly']],

@@ -14,22 +14,16 @@
     "organize:imports": "biome check --formatter-enabled=false --linter-enabled=false --write"
   },
   "dependencies": {
-    "@tanstack/react-query": "5.108.2",
-    "@tanstack/react-table": "9.3.1",
-    "lucide-react": "1.71.0",
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-table": "9.3.5",
+    "lucide-react": "1.95.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
-    "knip": "6.48.0",
+    "@biomejs/biome": "2.6.11",
+    "knip": "6.57.0",
     "esbuild": "0.28.2",
-    "oxlint": "1.94.0"
-  },
-  "overrides": {
-    "scheduler": "0.28.0",
-    "@tanstack/react-store": "0.11.2",
-    "@tanstack/store": "0.11.2",
-    "use-sync-external-store": "1.7.0"
+    "oxlint": "1.99.0"
   }
 }

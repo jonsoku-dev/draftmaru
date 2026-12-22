@@ -14,9 +14,9 @@ from figma_sdk_project import ROOT, TYPESCRIPT, encoded, safe_path
 
 LIBRARY = ROOT / 'library' / 'figma-widget'
 INPUTS = ['vendor/plugin/plugin-api.d.ts', 'vendor/widget/index.d.ts', 'src/globals.d.ts', 'src/code.tsx']
-OPTIONS = {'strict': True, 'target': 'ES2020', 'lib': ['ES2020'], 'module': 'none',
+OPTIONS = {'strict': True, 'target': 'ES2020', 'lib': ['ES2020'], 'module': 'commonjs', 'verbatimModuleSyntax': True,
            'jsx': 'react', 'jsxFactory': 'figma.widget.h', 'jsxFragmentFactory': 'figma.widget.Fragment',
-           'skipLibCheck': False, 'noEmitOnError': True, 'types': [], 'outFile': 'dist/code.js'}
+           'skipLibCheck': False, 'noEmitOnError': True, 'types': [], 'rootDir': 'src', 'outDir': 'dist'}
 SAMPLE_TEMPLATE = '''const { widget } = figma;
 const { AutoLayout, Text, useSyncedState } = widget;
 
@@ -138,9 +138,9 @@ def compile_project(path, build=False, typescript=None):
     package = json.loads((compiler.parent.parent / 'package.json').read_text())
     if package.get('name') != 'typescript' or package.get('version') != TYPESCRIPT or compiler.name != 'tsc.js':
         raise ValueError(f'Compiler must be TypeScript {TYPESCRIPT} lib/tsc.js')
-    flags = ['--strict', '--target', 'ES2020', '--lib', 'ES2020', '--module', 'none', '--jsx', 'react',
+    flags = ['--ignoreConfig', '--strict', '--target', 'ES2020', '--lib', 'ES2020', '--module', 'commonjs', '--verbatimModuleSyntax', '--jsx', 'react',
              '--jsxFactory', 'figma.widget.h', '--jsxFragmentFactory', 'figma.widget.Fragment',
-             '--skipLibCheck', 'false', '--typeRoots', 'vendor/no-ambient-types', '--noEmitOnError', '--outFile', 'dist/code.js']
+             '--skipLibCheck', 'false', '--typeRoots', 'vendor/no-ambient-types', '--noEmitOnError', '--rootDir', 'src', '--outDir', 'dist']
     result = subprocess.run(['node', str(compiler), *flags, *([] if build else ['--noEmit']), *INPUTS], cwd=path)
     if result.returncode:
         raise ValueError('Widget TypeScript compilation failed')
@@ -156,7 +156,7 @@ def main(argv=None):
     for name in ('check', 'build'):
         command = commands.add_parser(name)
         command.add_argument('path')
-        command.add_argument('--typescript', help='Trusted offline TypeScript 5.9.3 lib/tsc.js')
+        command.add_argument('--typescript', help=f'Trusted offline TypeScript {TYPESCRIPT} lib/tsc.js')
     command = commands.add_parser('search')
     command.add_argument('query', nargs='?', default='')
     command.add_argument('--limit', type=int, default=30)

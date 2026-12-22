@@ -17,15 +17,15 @@
 ### 자기 마켓플레이스에 올리기
 
 1. 루트 `plugin.json`에서 `name`과 `version`을 정합니다. 둘 다 그대로 두어도 됩니다. 버전은 `2.4.0`이나 `2.4.0-acme.1`처럼 세 숫자로 시작하고, 원본 버전과 무관하게 매겨도 됩니다.
-2. 파생 파일을 다시 만듭니다. 두 번째 명령은 `.agents/plugins/marketplace.json` 안의 플러그인 이름을 맞춥니다.
+2. `.agents/plugins/marketplace.json`의 최상위 `name`을 자기 마켓플레이스 이름으로 바꿉니다. 그대로 두어도 동작합니다. 원본 마켓플레이스와 함께 등록하려면 원본의 `draftmaru-local`과 다른 이름을 씁니다.
+3. 파생 파일을 다시 만듭니다. 첫 명령은 Codex와 Claude Code용 매니페스트를, 두 번째 명령은 `.agents/plugins/marketplace.json` 안의 플러그인 이름을 맞춥니다.
 
    ```sh
    python3 -B tools/plugin_manifest.py --write
    python3 -B tools/delivery_config.py --write
    ```
 
-3. `.agents/plugins/marketplace.json`의 최상위 `name`을 자기 마켓플레이스 이름으로 바꾸고 커밋해 자기 저장소에 올립니다. 이름을 그대로 두어도 동작합니다. 원본 마켓플레이스와 함께 등록하려면 원본의 `draftmaru-local`과 다른 이름을 씁니다.
-4. 사용자는 `codex plugin marketplace add OWNER/REPO`와 `codex plugin add 플러그인이름@마켓플레이스이름`으로 설치합니다. 저장소에 올리지 않았으면 `OWNER/REPO` 대신 폴더 경로를 씁니다.
+4. 커밋해 자기 저장소에 올립니다. 사용자는 `codex plugin marketplace add OWNER/REPO`와 `codex plugin add 플러그인이름@마켓플레이스이름`으로 설치합니다. 저장소에 올리지 않았으면 `OWNER/REPO` 대신 폴더 경로를 씁니다. Codex가 아니면 [다른 호스트](#other-hosts)를 봅니다.
 
 <a id="separate-git-catalog"></a>
 
@@ -48,7 +48,7 @@
 ```
 
 - `sha`는 선택입니다. 넣으면 정확히 그 커밋이 설치되고, 시작 검사도 설치 파일을 그 커밋과 대조합니다. 값은 플러그인 저장소에서 `git rev-parse 'v<릴리스 버전>^{commit}'`으로 얻습니다. 빼면 `ref`의 태그나 브랜치를 따릅니다.
-- 원본의 예전 릴리스([2.4.0 다음부터](#startup-from-other-sources))에 머물고 싶으면 원본 주소에 그 태그와 `sha`를 적습니다. 새 릴리스가 나와도 막거나 바꾸지 않고 알리기만 합니다.
+- 원본의 예전 릴리스([2.4.0 다음부터](#startup-from-other-sources))에 머물고 싶으면 원본 주소에 그 태그와 `sha`를 적습니다. 새 릴리스가 나와도 막거나 바꾸지 않고 알리기만 합니다. 카탈로그 없이 `codex plugin marketplace add`에 `--ref 태그`를 붙여 원본을 등록해도 같습니다.
 - 플러그인이 하위 폴더에 있으면 `source.source`를 `git-subdir`로 바꾸고 `"path": "./plugins/draftmaru"`를 추가합니다.
 
 <a id="startup-from-other-sources"></a>
@@ -57,9 +57,47 @@
 
 원본이 아닌 곳에서 설치하면 시작 검사는 버전·태그·릴리스 차이를 `ready-unverified-source`로 알리고 진행합니다. 깨진 설치, 켜진 설치본 두 개, 다른 Figma 실행본은 어디서 설치했든 막습니다. [검사별 동작](CONSTITUTION.md#canonical-release-lineage)
 
-시작 검사는 설치한 패키지 안의 코드가 실행하므로 이 동작은 2.4.0 다음 릴리스부터 적용됩니다. 2.4.0까지의 릴리스를 그대로 가져가면 이전 검사가 들어 있어, 원본을 가리키는 다른 카탈로그나 이름을 바꾼 포크에서 시작이 막힐 수 있습니다. 이 문서가 들어 있는 커밋이나 그 뒤의 릴리스를 쓰세요.
+시작 검사는 설치한 패키지 안의 코드가 실행하므로 이 동작은 2.4.0 다음 릴리스부터 적용됩니다. 공개된 2.4.0을 그대로 가져다 이름을 바꾸고 위 두 명령을 실행한 포크는 이전 검사를 쓰며, Codex CLI 0.177.4에 설치해 보면 다음과 같습니다.
 
-원본의 테스트 일부는 제품 이름 `draftmaru`와 원본 버전을 그대로 기대합니다. 이름을 바꾼 포크에서 테스트를 계속 쓰려면 기대값을 함께 고칩니다. 버전을 바꾸면 내장 문서의 버전 표시는 [문서 재빌드](docs/site/README.md#수정과-재빌드) 뒤에 바뀝니다. 둘 다 설치와 실행에는 영향이 없습니다.
+| 2.4.0에서 만든 포크 | 시작 검사 결과 |
+|---|---|
+| 세 숫자 버전, 저장소에 릴리스 태그 없음, 또는 로컬 폴더·ZIP | `ready-unverified-source`로 진행 |
+| 세 숫자 버전이고 같은 버전의 자기 태그가 가장 높음 | `ready` |
+| `0.1.0-acme.1`처럼 접미사가 붙은 버전 | 항상 `package-identity-mismatch`로 중단 |
+| 원본에서 따라온 `v2.4.0` 태그가 가장 높음 | `release-marketplace-mismatch`로 차단 |
+| 버전을 올렸지만 태그를 아직 안 붙임 | `installed-newer-than-release`로 차단 |
+| 같은 버전으로 태그 뒤에 커밋을 더함 | 태그 시점의 파일로 되돌려, 더한 변경이 설치본에서 사라짐 |
+
+이 문서가 들어 있는 커밋이나 그 뒤의 릴리스에서 시작하면 이 제한이 없습니다. 2.4.0에 머물러야 하면 세 숫자 버전을 쓰고, 따라온 원본 태그를 자기 원격에서 지우고, 배포할 때마다 새 버전 태그를 붙입니다.
+
+이름과 버전을 바꾼 포크에서도 [원본 테스트](#변경-검증)는 그대로 통과합니다. 내장 문서의 버전 표시와 저장소 링크는 `CHANGELOG.md`의 가장 최근 릴리스를 따릅니다. `CHANGELOG.md`에 자기 릴리스를 추가하면 `docs/site/release-links.cjs`의 저장소 주소를 자기 것으로 바꾸고 [문서를 다시 빌드](docs/site/README.md#수정과-재빌드)합니다.
+
+<a id="other-hosts"></a>
+
+### Codex가 아닌 호스트에 설치하기
+
+제품은 Codex용으로 만들고 시험합니다. 다음은 스킬이 설치되고 시작 검사가 도는지 확인한 범위입니다. 표의 어느 호스트에서도 실제 Figma 파일을 고치는 작업 전체는 시험하지 않았습니다.
+
+| 호스트 | 설치 | 확인한 것 |
+|---|---|---|
+| Claude Code 2.1.348 | `claude plugin marketplace add OWNER/REPO` 뒤 `claude plugin install 플러그인이름@마켓플레이스이름` | `claude plugin validate --strict` 통과, Git 저장소와 로컬 폴더에서 설치, 스킬 8개 인식, `codex` 없이 시작 검사, 손상·누락 차단과 재설치 복구 |
+| Antigravity CLI 1.6.1 | `agy plugin install 폴더` | `agy plugin validate` 통과, 스킬 8개 설치, `codex` 없이 시작 검사, 누락된 모듈 안내 |
+| GitHub Copilot CLI, Cursor | 시험하지 않음 | 공식 문서에는 둘 다 루트 `plugin.json`을 읽는다고 되어 있습니다. Cursor 마켓플레이스에 필요한 `.cursor-plugin/` 파일은 넣지 않았습니다. |
+
+- Codex가 설치하지 않은 설치본은 출처를 확인하지 않고 `ready-unverified-source`로 알리며, 자동으로 갱신하지 않습니다. `--strict-source`는 차단됩니다.
+- Claude Code 설치본은 마켓플레이스 사본과 바이트를 대조합니다. Antigravity는 원본 위치를 기록하지 않아 빠진 시작 모듈만 알 수 있고 바뀐 파일은 알 수 없습니다.
+- 다음은 Codex CLI가 있어야 동작합니다: [초안 자동 생성과 격리 테스트](skills/draftmaru/references/draft-build.md), 현재 대화로 보내는 Figma 변경 알림.
+
+<a id="fork-checklist"></a>
+
+### 포크를 운영할 때 볼 곳
+
+- 라이선스와 고지: [OSS 조사표](docs/oss-inventory.md)
+- 고칠 수 있는 설정: [코어를 고치지 않고 바꿀 수 있는 지점](#downstream-customization)
+- 테스트와 CI: [변경 검증](#변경-검증), [매니페스트와 CI 워크플로](#manifests-and-ci), [유출 검사](#publish-guard)
+- 릴리스와 문서: [버전과 GitHub Release](#버전과-github-release), [변경 기록 형식](#changelog-format), [내장 문서 재빌드](docs/site/README.md#수정과-재빌드)
+- 원본의 새 릴리스 가져오기: [변경 기록](CHANGELOG.md), [1.12.0 이하에서 옮기기](docs/migrating/1.13.md)
+- 원본 릴리스와 같음을 증명해야 할 때만: [선택 검증](docs/release-lineage.md)
 
 아래 내용은 원본에 기여하거나 같은 개발 절차를 쓰고 싶을 때만 필요합니다.
 
@@ -87,9 +125,9 @@ React 패널을 수정할 때는 [프런트엔드 빌드와 상태 소유권](pa
 
 라이브러리를 더하거나 버전을 바꾸면 [OSS 조사표](docs/oss-inventory.md#update)를 함께 갱신합니다.
 
-Node는 `.nvmrc`에 고정된 LTS를 사용합니다. 회사 npm 레지스트리는 사용자가 제공한 실제 URL·적용 범위를 확인해 프로젝트 `.npmrc`에 설정합니다. 인증값은 저장소에 넣지 않습니다. npm·pnpm·Yarn·Bun lockfile은 GitHub에 올리지 않으며, `.gitignore`와 실제 추적 파일을 모두 확인합니다. 루트에는 `package.json`이 없으므로 `npm install`/`npm ci` 대신 아래 기존 검사 명령을 사용합니다. [환경 설정과 추적 해제 절차](docs/guide.md#environment)
+Node는 `.nvmrc`에 고정된 LTS를 사용합니다. `panel-ui/package-lock.json`과 `docs/site/package-lock.json`은 커밋합니다. 두 파일의 주소는 모두 `registry.npmjs.org`여야 합니다. 설치에는 `npm --prefix panel-ui ci --ignore-scripts`를 씁니다. pnpm·Yarn·Bun 잠금 파일은 올리지 않습니다. 회사 npm 레지스트리는 사용자가 제공한 실제 URL·적용 범위를 확인해 `panel-ui/.npmrc`에 설정하고, 인증값은 저장소에 넣지 않습니다. 루트에는 `package.json`이 없습니다. [회사 레지스트리와 잠금 파일 갱신](docs/guide.md#environment)
 
-저장소 밖의 가상환경에 `requirements-optional.txt`를 설치합니다. Python 3.13, Node.js 26, Codex CLI 0.165.0을 사용한 검사 명령입니다. 코드 실행 격리 테스트는 실제 `codex sandbox` 실행 파일을 필요로 합니다. 공개 CI는 macOS에서 공식 Codex 네이티브 바이너리의 SHA-256을 확인하고 읽기 전용 OS 샌드박스를 실행합니다. Ubuntu hosted runner에서는 bubblewrap의 루프백 설정이 거부됐습니다.
+저장소 밖의 가상환경에 `requirements-optional.txt`를 설치합니다. Python 3.13, Node.js 26, Codex CLI 0.179.0을 사용한 검사 명령입니다. 코드 실행 격리 테스트는 실제 `codex sandbox` 실행 파일을 필요로 합니다. 공개 CI는 macOS에서 공식 Codex 네이티브 바이너리의 SHA-256을 확인하고 읽기 전용 OS 샌드박스를 실행합니다. Ubuntu hosted runner에서는 bubblewrap의 루프백 설정이 거부됐습니다.
 
 Python 모듈은 [python-modular-architecture](skills/python-modular-architecture/SKILL.md) 규칙에 따라 `tools/` 아래 평탄한 sibling 모듈로 분리하고 파일당 `1,200`줄 이하·순환 import 0건·`graphDecoding` 최상위 함수 유지를 검사합니다.
 
@@ -139,7 +177,7 @@ python3 -B tools/publish_guard.py commits origin/main..HEAD   # 아직 올리지
 
 ## 매니페스트와 CI 워크플로
 
-`plugin.json`에서 버전과 공통 메타데이터를 편집한 뒤 `python3 -B tools/plugin_manifest.py --write`로 Codex 매니페스트를 생성합니다. 마켓플레이스 이름과 독립 패키지의 버전은 각 소유자가 관리합니다.
+`plugin.json`에서 버전과 공통 메타데이터를 편집한 뒤 `python3 -B tools/plugin_manifest.py --write`로 `.codex-plugin/plugin.json`과 `.claude-plugin/`의 두 파일을 생성합니다. 마켓플레이스 이름과 독립 패키지의 버전은 각 소유자가 관리합니다.
 
 GitHub 작업의 실행 순서는 `library/delivery/*.yml.in`에, 공통 액션 SHA·도구 버전 참조는 `library/delivery/graph.json`에 둡니다. `python3 -B tools/delivery_config.py --write`가 GitHub용 workflow를 생성하고 로컬 마켓플레이스 항목의 제품 이름·분류를 매니페스트와 맞춥니다. 인자 없이 실행하면 배포 파일을 수정하지 않고 차이를 검사합니다. 마켓플레이스 이름과 설치 정책은 기존 설정을 유지합니다.
 

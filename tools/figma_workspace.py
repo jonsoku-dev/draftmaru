@@ -208,7 +208,7 @@ def thread_identity(value):
     if value is None:
         return None
     if not isinstance(value, str) or not re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', value):
-        raise ValueError('Supply an originating Codex UUID with --thread-id or CODEX_THREAD_ID')
+        raise ValueError('Supply the UUID of the originating conversation with --thread-id or CODEX_THREAD_ID')
     return str(uuid.UUID(value))
 
 
@@ -558,8 +558,8 @@ def assemble_shared_runtime(bridge):
 
 
 # Documentation and compiler hints in library/design-ops/contract.json. The plugin never reads them.
-_DESIGN_CONTRACT_DOCS = frozenset({'schema', 'description', 'excludedProps', 'newerTypes'})
-_DESIGN_CONTRACT_ROW_DOCS = frozenset({'api', 'makes', 'note', 'since', 'via', 'beta'})
+_DESIGN_CONTRACT_DOCS = frozenset({'schema', 'description', 'excludedProps'})
+_DESIGN_CONTRACT_ROW_DOCS = frozenset({'api', 'makes', 'note', 'via', 'beta'})
 
 
 def _plugin_design_contract():

@@ -74,7 +74,7 @@ class MarketplaceScopeTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name).resolve() / 'codex'
         self.home.mkdir()
-        env = patch.dict(os.environ, {'CODEX_HOME': str(self.home)})
+        env = patch.dict(os.environ, {'CODEX_HOME': str(self.home), 'CODEX_THREAD_ID': '12345678-abcd-4abc-9abc-123456789abc'})
         env.start()
         self.addCleanup(env.stop)
         self.host = Host(self.home)
@@ -137,13 +137,14 @@ class MarketplaceScopeTests(unittest.TestCase):
         self.assertEqual(self.inventory(installed)['marketplace'], 'company-local')
 
     def test_catalog_locations_that_codex_accepts_are_read(self):
-        for folder in ('.claude-plugin', '.cursor-plugin'):
-            with self.subTest(folder=folder):
-                market = 'company-' + folder.strip('.')
+        for number, catalog in enumerate(('.agents/plugins/api_marketplace.json', '.claude-plugin/marketplace.json',
+                                          '.cursor-plugin/marketplace.json')):
+            with self.subTest(catalog=catalog):
+                market = f'company-{number}'
                 installed = self.host.add(market, 'git')
                 root = Path(self.host.markets[market]['root'])
-                (root / folder).mkdir()
-                (root / '.agents/plugins/marketplace.json').rename(root / folder / 'marketplace.json')
+                (root / catalog).parent.mkdir(exist_ok=True)
+                (root / '.agents/plugins/marketplace.json').rename(root / catalog)
                 self.assertEqual(self.inventory(installed)['marketplace'], market)
                 del self.host.markets[market]
 

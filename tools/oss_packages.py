@@ -2,7 +2,7 @@
 """List every npm and PyPI package this repository installs, directly or not, and look up known vulnerabilities.
 
 Maintainer tool, never part of a design workflow. It writes docs/oss-packages.csv.
-Only public package names and versions are sent to registry.npmjs.org, pypi.org and api.osv.dev.
+Only public package names and versions are sent to pypi.org and api.osv.dev.
 """
 import argparse
 import csv
@@ -10,9 +10,7 @@ import io
 import json
 from pathlib import Path
 import re
-import subprocess
 import sys
-import tempfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +24,6 @@ FIELDS = ('ecosystem', 'name', 'version', 'license', 'used_by', 'shipped', 'vuln
 PYPI = 'https://pypi.org/pypi/'
 OSV = 'https://api.osv.dev/v1/querybatch'
 REQUEST_SECONDS = 30
-NPM_SECONDS = 300
 OSV_BATCH = 500
 
 
@@ -43,11 +40,7 @@ def notice_names(text):
 
 
 def npm_rows(project):
-    with tempfile.TemporaryDirectory(prefix='oss-packages-') as directory:
-        Path(directory, 'package.json').write_bytes((ROOT / project / 'package.json').read_bytes())
-        subprocess.run(['npm', 'install', '--package-lock-only', '--package-lock=true', '--ignore-scripts', '--no-audit',
-                        '--no-fund'], cwd=directory, check=True, timeout=NPM_SECONDS, stdout=subprocess.DEVNULL)
-        packages = json.loads(Path(directory, 'package-lock.json').read_text(encoding='utf-8'))['packages']
+    packages = json.loads((ROOT / project / 'package-lock.json').read_text(encoding='utf-8'))['packages']
     shipped = notice_names((ROOT / NOTICES[project]).read_text(encoding='utf-8'))
     for path, row in packages.items():
         if path:

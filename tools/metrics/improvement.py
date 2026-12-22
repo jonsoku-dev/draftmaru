@@ -5,7 +5,9 @@ from collections.abc import Iterable
 from datetime import datetime, timezone
 import uuid
 
-from .feedback import MAX_COUNT, MAX_PERIOD, MAX_ROWS, PLUGIN_ID, _VERSION, _choice, _count, _keys, _time
+import local_endpoint
+
+from .feedback import MAX_COUNT, MAX_PERIOD, MAX_ROWS, PLUGIN_ID, _choice, _count, _keys, _time
 from .registry import load_schema
 
 SCHEMA = 'draftmaru-local-diagnostics-v1'
@@ -62,7 +64,7 @@ def _event_time(event: dict) -> datetime | None:
 
 
 def _valid_version(value: object) -> bool:
-    return isinstance(value, str) and value.isascii() and _VERSION.fullmatch(value) is not None
+    return isinstance(value, str) and value.isascii() and local_endpoint.PACKAGE_VERSION_RE.fullmatch(value) is not None
 
 
 def _version_rows(checks: Iterable[dict]) -> list[dict]:

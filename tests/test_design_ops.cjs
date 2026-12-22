@@ -199,7 +199,12 @@ const CASES = {
   }],
   'variable-set': [() => [{op: 'variable-set', variable: 'Theme/color/ink', name: 'color/text', values: {'*': {r: 0, g: 0, b: 0, a: 1}}, codeSyntax: {ANDROID: 'ink'}, clearOverrides: ['Brand B/Dark']}], async w => { const item = await w.figma.variables.getVariableByIdAsync(w.ink); assert.equal(item.name, 'color/text'); assert.deepEqual(item.valuesByMode[w.dark], {r: 0, g: 0, b: 0, a: 1}); assert.deepEqual((await w.figma.variables.getVariableCollectionByIdAsync(w.child)).variableOverrides, {}); }],
   'variable-delete': [() => [{op: 'variable-delete', variable: 'Theme/space/m'}], async w => assert.equal(await w.figma.variables.getVariableByIdAsync(w.gap), null)],
-  'motion-track': [w => [{op: 'motion-track', targets: [w.a, w.b], field: 'OPACITY', track: {keyframes: [{timelinePosition: 0, value: {type: 'FLOAT', value: 0.5}}]}}], async w => { for (const name of ['a', 'b']) assert.equal((await w.node(name)).manualKeyframeTracks.OPACITY.keyframes[0].value.value, 0.5); }],
+  'motion-track': [w => [{op: 'motion-track', targets: [w.a, w.b], field: 'OPACITY', track: {keyframes: [{timelinePosition: 0, value: {type: 'FLOAT', value: 0.5}}]}},
+    {op: 'set', target: w.a, props: {transform3d: {type: 'FIXED_ORDER', translateZ: 0, rotateX: 0, rotateY: 0, rotateZ: 0}}},
+    {op: 'motion-track', target: w.a, field: 'TRANSFORM_3D_ROTATION_Y', track: {keyframes: [{timelinePosition: 1, value: {type: 'FLOAT', value: 180}}]}}], async w => {
+    for (const name of ['a', 'b']) assert.equal((await w.node(name)).manualKeyframeTracks.OPACITY.keyframes[0].value.value, 0.5);
+    assert.equal((await w.node('a')).manualKeyframeTracks.TRANSFORM_3D_ROTATION_Y.keyframes[0].value.value, 180);
+  }],
   'motion-track-remove': [w => [{op: 'motion-track-remove', target: w.b, field: 'OPACITY'}], async w => assert.deepEqual((await w.node('b')).manualKeyframeTracks, {})],
   'motion-apply': [w => [{op: 'motion-apply', target: w.a, style: 'Fade in', config: {duration: 2}, as: 'm'}, {op: 'motion-apply', target: w.b, style: 'Enter'}], async (w, r) => { const [row] = (await w.node('a')).animationStyles; assert.deepEqual([row.styleId, row.duration, row.id], ['figma:fade-in', 2, r.refs.m.value]); assert.equal((await w.node('b')).animationStyles[0].type, 'CUSTOM'); }],
   'motion-unapply': [w => [{op: 'motion-unapply', target: w.c, id: w.applied}], async w => assert.deepEqual((await w.node('c')).animationStyles, [])],

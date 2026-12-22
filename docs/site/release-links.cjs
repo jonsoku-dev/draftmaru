@@ -1,4 +1,8 @@
-const {version} = require('../../plugin.json');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// The newest release in the change log, so a renamed or re-versioned copy keeps links to tags that exist.
+const version = /^## (\S+) ·/m.exec(fs.readFileSync(path.join(__dirname, '../../CHANGELOG.md'), 'utf8'))[1];
 
 const repository = 'https://github.com/jonsoku-dev/draftmaru/blob/';
 
