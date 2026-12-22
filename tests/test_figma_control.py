@@ -861,6 +861,73 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(control.main(common), 0)
         self.assertEqual(json.loads(output.getvalue())['viewer_options'], {})
 
+    def test_run_flags_must_belong_to_the_selected_operation(self):
+        common = ['run', '--workspace', str(self.root), '--key', 'discovery', '--file-key', 'fixturefile', '--page-id', '12:1',
+                  '--expected-revision', self.prepared['revision'], '--operation']
+        queued = []
+
+        def queue(*_args, viewer_options=None, **_options):
+            queued.append(viewer_options)
+            return {'state': 'pending'}
+        node, language, geometry = ['--node-id', '12:1'], ['--language', 'ko'], ['--geometry-node-id', '12:1']
+        refused = [
+            ['read', '--inspect-node-id', '12:1'], ['read', '--field', 'characters'], ['read', '--execution-id', 'run-1'], ['read', *node],
+            ['select-node', *node, *language], ['viewer-language', *language, *node], ['selection-info', *node],
+            ['selection-info', *geometry, '--include-text'], ['viewer-history', *geometry], ['carousel-present', '--execution-id', 'run-1', *language],
+        ]
+        accepted = [
+            (['read'], None), (['select-node', *node], {'node_id': '12:1'}), (['viewer-language', *language], {'language': 'ko'}),
+            (['selection-info', '--include-text'], {'include_text': True}),
+            (['selection-info', *geometry], {'include_text': False, 'geometry_node_ids': ['12:1']}),
+            (['selection-info', '--inspect-node-id', '12:1', '--field', 'characters'],
+             {'include_text': False, 'inspect_node_ids': ['12:1'], 'fields': ['characters']}),
+        ]
+        with patch.object(control, 'run_control_operation', side_effect=queue):
+            for flags in refused:
+                with self.subTest(refused=flags), contextlib.redirect_stderr(io.StringIO()) as error:
+                    self.assertEqual(control.main([*common, *flags]), 2)
+                    self.assertIn('figma-control: rejected', error.getvalue())
+            self.assertEqual(queued, [])
+            for flags, options in accepted:
+                with self.subTest(accepted=flags), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(control.main([*common, *flags]), 0)
+                    self.assertEqual(json.loads(output.getvalue()), {'state': 'pending'})
+                    self.assertEqual(queued.pop(), options)
+
+    def test_profile_commands_check_their_flags_and_report_the_request(self):
+        base = ['profile', '--workspace', str(self.root)]
+        complete = ['set', '--plan', 'professional', '--seat', 'full', '--expected-context', 'a' * 64]
+        calls = []
+
+        def relay(_root, action, **fields):
+            calls.append((action, fields))
+            return {'state': 'uncertain' if action == 'profile-status' else 'ok'}
+        with patch.object(control, 'relay_request', side_effect=relay):
+            for flags in (['status'], complete[:3], complete[:5], [*complete, '--timeout', '0']):
+                with self.subTest(flags=flags), contextlib.redirect_stderr(io.StringIO()) as error:
+                    self.assertEqual(control.main([*base, *flags]), 2)
+                    self.assertIn('figma-control: rejected', error.getvalue())
+            self.assertEqual(calls, [])
+            for flags, code, call in (
+                    (['get', '--file-key', 'fixturefile'], 0, ('profile-get', {'file_key': 'fixturefile', 'session_id': None})),
+                    (['status', '--request-id', 'r1'], 2, ('profile-status', {'request_id': 'r1'})),
+                    (complete, 0, ('profile-set', {'profile': {'plan': 'professional', 'seat': 'full'}, 'expected_context': 'a' * 64,
+                                                   'file_key': None, 'session_id': None}))):
+                with self.subTest(flags=flags), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(control.main([*base, *flags]), code)
+                    self.assertEqual(calls.pop(), call)
+
+    def test_setup_and_first_read_flags_are_checked_before_any_work(self):
+        for argv, message in (
+                (['setup-status', '--key', 'discovery'], 'figma-control: rejected'),
+                (['setup-status', '--workspace', str(self.root), '--key', 'discovery', '--expected-revision', 'x'], 'figma-control: rejected'),
+                (['first-read', '--file-key', 'fixturefile'], 'Pass --file-key and --page-id together'),
+                (['first-read', '--timeout', '0'], 'valid first-read timeout'),
+                (['changes', '--workspace', str(self.root), '--file-key', 'fixturefile', '--page-id', '12:1', '--timeout', '61'], 'figma-control: rejected')):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(control.main(argv), 2)
+                self.assertIn(message, error.getvalue())
+
     def test_result_exact_claim_and_scope_and_preserves_large_bytes(self):
         self.enqueue()
         claim = self.claim()
