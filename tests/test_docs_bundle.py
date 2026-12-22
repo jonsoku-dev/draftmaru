@@ -1,6 +1,5 @@
 import hashlib
 import http.client
-import json
 from pathlib import Path
 from queue import SimpleQueue
 import re

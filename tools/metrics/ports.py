@@ -26,25 +26,9 @@ class MetricRecorder:
     def observe(self, name: str, value: float, labels: dict[str, str] | None = None, *, source: str = 'operations') -> None:
         """Record an observation into a histogram metric."""
 
-    def emit_event(
-        self,
-        name: str,
-        value: float = 1.0,
-        labels: dict[str, str] | None = None,
-        *,
-        source: str = 'operations',
-        kind: str = 'event',
-        attributes: dict[str, Any] | None = None,
-    ) -> None:
-        """Emit a discrete event to push sinks without mutating pull counters."""
-
     def record_source(self, source_id: str, payload: dict[str, Any]) -> int:
         """Normalize and record a domain payload via a registered SourceAdapter."""
         return 0
-
-
-class NullRecorder(MetricRecorder):
-    """Default zero-overhead No-op recorder when metrics are disabled."""
 
 
 class SourceAdapter:

@@ -51,7 +51,6 @@ _ALLOWED_COMPONENT_KEYS = frozenset({"usage", "properties", "family", "layout", 
 _ALLOWED_COMPONENT_KEYS_WITH_VARIANTS = _ALLOWED_COMPONENT_KEYS | {"variants"}
 _SCREEN_REQUIRED_KEYS = frozenset({"id", "title", "trace", "elements"})
 _SCREEN_ALLOWED_KEYS = _SCREEN_REQUIRED_KEYS | {"annotation", "layout_grids", "effects", "explicit_mode"}
-_EFFECT_TYPES = frozenset({"DROP_SHADOW", "INNER_SHADOW", "LAYER_BLUR", "BACKGROUND_BLUR"})
 _ELEMENT_BASE_METADATA = frozenset({"id", "target_screen", "annotation", "action_id", "dom_source"})
 _NON_COMPONENT_ELEMENT_REQUIRED = frozenset({"kind", "text"})
 _NON_COMPONENT_ELEMENT_ALLOWED = _NON_COMPONENT_ELEMENT_REQUIRED | _ELEMENT_BASE_METADATA
@@ -64,8 +63,6 @@ _ALLOWED_PROP_KEYS = frozenset({"id", "name", "type", "target", "targetKey", "de
 _clone_json = graph_document.clone_json
 
 from design_system_render import (
-    PREVIEW_DEPTH_LIMIT,
-    PREVIEW_NODE_LIMIT,
     _effects_css_declarations,
     _graph_to_family_design,
     _preview_html,

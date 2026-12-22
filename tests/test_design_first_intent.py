@@ -1,4 +1,4 @@
-"""Real briefs that previously bypassed or incorrectly inherited app review."""
+"""Briefs that must neither bypass nor wrongly inherit app review."""
 from pathlib import Path
 import sys
 import unittest

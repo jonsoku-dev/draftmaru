@@ -28,7 +28,7 @@ class DynamicPlanTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_issue_verify_load_and_list(self):
+    def test_issue_verify_and_load(self):
         envelope = dynamic_plan.issue_plan(
             self.workspace,
             kind='delta-read',
@@ -47,8 +47,6 @@ class DynamicPlanTests(unittest.TestCase):
         self.assertEqual(verified, envelope)
         loaded = dynamic_plan.load_plan(self.workspace, envelope['plan_id'])
         self.assertEqual(loaded, envelope)
-        listed = dynamic_plan.list_plans(self.workspace)
-        self.assertEqual([item['plan_id'] for item in listed], [envelope['plan_id']])
 
     def test_rejects_tampering_expiry_scope_mismatch_and_invalid_kinds(self):
         envelope = dynamic_plan.issue_plan(
@@ -115,7 +113,7 @@ class DynamicPlanTests(unittest.TestCase):
                 )
                 ids.append(env['plan_id'])
                 os.utime(dynamic_plan.plans_dir(self.workspace) / f"{env['plan_id']}.json", (1000 + index, 1000 + index))
-            kept = [item['plan_id'] for item in dynamic_plan.list_plans(self.workspace)]
+            kept = [path.stem for path in dynamic_plan.plans_dir(self.workspace).glob('*.json')]
             self.assertEqual(len(kept), 3)
             self.assertEqual(set(kept), set(ids[-3:]))
 

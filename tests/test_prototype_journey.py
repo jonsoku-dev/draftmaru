@@ -124,7 +124,7 @@ class PrototypeJourneyTest(unittest.TestCase):
                 {'id': '20:2', 'parentId': '20:1', 'type': 'TEXT', 'characters': 'Done'},
             ],
         }
-        # M4 outer CLI control envelope rejection
+        # Outer CLI control envelope rejection
         envelope = {'plan_id': 'a' * 32, 'state': 'ok', 'result': flat_doc}
         with self.assertRaisesRegex(ValueError, r'\.readback|\.result'):
             prototype_journey.compile_journey(envelope)

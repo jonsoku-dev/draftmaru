@@ -1,6 +1,5 @@
 """0.17.6: a selection reached through a project manifest's relative path is still the same record."""
 import json
-import os
 from pathlib import Path
 import sys
 import tempfile

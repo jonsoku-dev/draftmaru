@@ -4,10 +4,10 @@ Every test states one property the code relies on without saying so, checks it o
 inputs against an expectation worked out independently of the code under test, and where it
 makes sense feeds a deliberately broken input to show the check can fail.
 
-`test_counterexample_*` tests are properties that do not hold today. Each asserts the property,
-so it fails now (`expectedFailure`) and reports an unexpected success once the code is fixed.
+`test_counterexample_*` tests keep the one input that broke a property; the name says what went
+wrong, the body asserts the property.
 A failing generated case prints its seed; replay it with the generator the test uses
-(`design_case(seed)`, `web_case(seed)`, `field_case(random.Random(seed))`).
+(`design_case(seed)`, `web_case(seed)`).
 
 IDs continue after I1-I6 in `test_graph_sync_invariants.py` and do not repeat them.
 """
@@ -35,7 +35,7 @@ from graph_design_system import (_encode, emit_web_module, load_graph, resolve_d
                                  update_graph_values, web_module_source)
 from graph_document import decode_json
 import graph_sync
-from graph_sync import (build_plan, commit_component_fields, import_values, normalize, receipt, same_value,
+from graph_sync import (build_plan, import_values, normalize, receipt, same_value,
                         selection_manifest, verify_readback)
 
 CASES = 200
@@ -274,12 +274,8 @@ class ResolveInvariants(GeneratedCases):
             resolve_design_system({'design_system': {'version': 1, 'tokens': ring, 'components': {}}})
 
     def test_counterexample_deep_alias_chain_resolves_only_in_one_order(self):
-        """G2 does not hold for long chains: resolution recurses once per alias hop.
-
-        Input: 3000 FLOAT tokens, `t0` = 1 and `t{i}` aliases `t{i-1}`. Listed root-first the graph
-        resolves; the same tokens listed leaf-first raise RecursionError (not ValueError).
-        Expected: the same result in both orders. Reachable with input the validators accept (no
-        depth limit), but only for chains of roughly 1000 hops, so it does not affect real files."""
+        """G2 for long chains: 3000 FLOAT tokens where `t{i}` aliases `t{i-1}` resolve the same listed root-
+        first or leaf-first, whatever the recursion limit is."""
         chain = {'t0': {'type': 'FLOAT', 'value': 1}, **{f't{i}': {'type': 'FLOAT', 'alias': f't{i - 1}'} for i in range(1, 3000)}}
         resolve = lambda tokens: resolve_design_system({'design_system': {'version': 1, 'tokens': tokens, 'components': {}}})
         expected = resolve(chain)['tokens']
@@ -542,17 +538,8 @@ class GraphFileInvariants(GeneratedCases):
                 check(*design_case(seed), seed)
 
     def test_counterexample_same_colour_spelled_two_ways_is_a_conflict(self):
-        """Hidden rule: two updates for one root conflict only when the sync sees different values.
-
-        Input: COLOR root `paint` with aliases `fill` and `text`; updates
-        `{'fill': {'r': 0, 'g': 0, 'b': 0}, 'text': {'r': 0, 'g': 0, 'b': 0, 'a': 1}}`.
-        Observed: ValueError 'conflicting alias updates: paint' (the check is `!=`).
-        Expected: accepted, because `same_value` (used by `merge_roots` and by
-        `sync_selected_component_fields` before they call this) treats the two as one colour; Figma
-        reports colours with `a`, graphs usually omit it. The same happens for 12.1 next to its
-        32-bit readback 12.100000381469727. Reachable with validated input through
-        `sync_selected_component_fields` when two fields bound to aliases of one root are selected;
-        the effect is a refused update, never a wrong write."""
+        """Two updates for one root conflict only when `same_value` sees different values: Figma reports
+        colours with `a: 1`, graphs usually omit it, and both spell one colour."""
         graph = {'design_system': {'version': 1, 'components': {}, 'tokens': {
             'paint': {'type': 'COLOR', 'value': {'r': 1, 'g': 1, 'b': 1}},
             'fill': {'type': 'COLOR', 'alias': 'paint'}, 'text': {'type': 'COLOR', 'alias': 'paint'}}}}
@@ -854,15 +841,10 @@ class WebProjectionInvariants(unittest.TestCase):
                 resolve_design_system(base('Inter', bad))
 
     def test_counterexample_open_bracket_in_font_family_swallows_later_rules(self):
-        """G15 fails for font families with an unmatched `(` or `[`.
+        """G15 for font families with an unmatched `(` or `[`.
 
-        Input: STRING token `A(` bound to `fontFamily` of component `a` (selector `#a`), and a
-        second component `b` (selector `#b`) with `paddingLeft` 4. The validators accept it.
-        Observed stylesheet: `#a { font-family: A(; }` then `#b { padding-left: 4px; }`. In CSS an
-        open parenthesis starts a block that runs to its `)` or the end of the sheet, so the browser
-        drops `#b` and every rule after it. Expected: two closed rules (reject or escape the bracket).
-        Reachable with validated input; needs a font family name with an unbalanced bracket, so it is
-        unlikely by accident, but one token can silently unstyle every later component."""
+        In CSS an open bracket starts a block that runs to its partner or the end of the sheet, so a browser
+        would drop every later rule. The graph must refuse the family or escape the bracket."""
         for family in ('A(', 'A['):
             graph = {'design_system': {'version': 1, 'tokens': {'font': {'type': 'STRING', 'value': family}, 'space': {'type': 'FLOAT', 'value': 4}},
                                        'components': {'a': {'properties': {'fontFamily': 'font'}, 'web': {'selector': '#a'}},
@@ -924,15 +906,8 @@ class WebModuleInNode(NodeHarness):
         self.assertNotEqual(exported[0]['tokens'], results[0]['tokens'])
 
     def test_counterexample_token_or_component_named_proto_vanishes_from_the_module(self):
-        """G17 fails for the name `__proto__`.
-
-        Input: FLOAT token `__proto__` = 4 bound to `paddingLeft` of a component named `__proto__`
-        (both names pass every validator, including the `ssot/<id>` native name pattern).
-        Observed in JavaScript: `tokens` and `primitiveRoots` have no such key, `components` is `{}`
-        and `components.paddingLeft === 4` through the prototype. The module prints
-        `{"__proto__": ...}` as an object literal, where that key sets the prototype instead of
-        defining a property. Expected: `tokens.__proto__ === 4` as an own key, as in the resolved
-        data. Reachable with validated input, but only with that exact name."""
+        """G17 for the name `__proto__`, which passes every name validator: in an object literal that key sets
+        the prototype instead of defining a property, so the module must define it as an own key."""
         graph = {'design_system': {'version': 1, 'tokens': {'__proto__': {'type': 'FLOAT', 'value': 4}},
                                    'components': {'__proto__': {'properties': {'paddingLeft': '__proto__'}}}}}
         results, exported = self.exports([graph])
@@ -1056,7 +1031,6 @@ class ReadbackInvariants(GeneratedCases):
         self.for_each_case(check)
 
 
-
 EQUAL_MATRIX = r"""
 const {graphSyncEqual} = require(process.argv[1]);
 let input = '';
@@ -1146,14 +1120,8 @@ class EqualityTwins(NodeHarness):
         self.assertTrue(any(not model_equal(a, b) and gap(a, b) < 2e-6 for a in colours for b in colours))
 
     def test_counterexample_integer_beyond_32_bit_range_crashes_the_comparison(self):
-        """G18 fails for integers of 2**128 and above.
-
-        Input: a FLOAT token written as the integer 340282366920938463463374607431768211456 (2**128;
-        the validators accept any finite integer) compared with 5. Observed: `same_value` raises
-        `struct.error: int too large to convert`, which nothing catches, so `import` and `export`
-        end in a traceback. Expected: False, which is what the plugin answers and what Python
-        already answers for the float 3.5e38. Reachable with validated input, but only with a
-        design value no real file has; it fails closed (nothing is written)."""
+        """G18 for integers of 2**128 and above, which do not fit a 32-bit float: `same_value` answers False, as
+        the plugin does."""
         big = 2 ** 128
         try:
             resolve_design_system(graph_of([big]))
@@ -1295,16 +1263,8 @@ class PairedFiles(GeneratedCases):
         self.assertGreater(min(seen.values()), 60)
 
     def test_counterexample_status_calls_an_untouched_figma_file_drifted(self):
-        """G20 fails for the values Figma actually returns.
-
-        Input: graph FLOAT token 12.1 bound to `paddingLeft`; the readback of the untouched file
-        holds 12.100000381469727, because Figma stores 32-bit floats. Likewise a COLOR token
-        {r, g, b} read back with the alpha Figma adds, {r, g, b, a: 1}.
-        Observed: `status --readback` prints `native_matches_graph: false`, although `import` of the
-        same readback reports no updates and the pairing verified against those very values.
-        Expected: true. `status` compares with `==` where every other path uses `same_value`.
-        Reachable with ordinary validated input: any size that is not exactly a 32-bit float, any
-        colour. Nothing is written, but the command reports drift that does not exist."""
+        """G20 for the values Figma returns: FLOAT 12.1 reads back as 12.100000381469727 (32-bit storage) and a
+        COLOR comes back with `a: 1` added. Neither is drift."""
         for kind, field, value, stored in (('FLOAT', 'paddingLeft', 12.1, float32(12.1)),
                                            ('COLOR', 'backgroundColor', {'r': 0, 'g': 0.5, 'b': 1}, {'r': 0, 'g': 0.5, 'b': 1, 'a': 1})):
             graph, file = small_pair(kind, field, value)
@@ -1355,13 +1315,8 @@ class PairedFiles(GeneratedCases):
         self.assertEqual(json.loads(self.status(self.pair(graph, native)[0])[1])['graph_matches_pairing'], True)
 
     def test_counterexample_huge_integer_in_the_graph_is_a_crash_not_a_refusal(self):
-        """G21 fails when the wrong value is a huge integer.
-
-        Input: a FLOAT token whose value is the integer 10**400 (legal JSON; `decode_json` reads it).
-        Observed: `status`, `export` and `import` raise OverflowError `int too large to convert to
-        float` from the value check, which the command line does not catch: a traceback instead of
-        exit 2. Expected: the usual refusal, `invalid FLOAT token value`. Reachable only by writing a
-        400-digit number into the graph by hand; it fails closed (nothing is written)."""
+        """G21 for a huge integer: a FLOAT token of 10**400 (legal JSON) gets the usual refusal, `invalid FLOAT
+        token value`, and exit 2."""
         graph, file = small_pair('FLOAT', 'paddingLeft', 4)
         folder, path, _ = self.pair(graph, file(4))
         graph['design_system']['tokens']['token']['value'] = 10 ** 400
@@ -1369,117 +1324,14 @@ class PairedFiles(GeneratedCases):
         self.assertEqual(self.status(folder)[0], 2)
 
     def test_counterexample_malformed_readback_is_a_crash_not_a_refusal(self):
-        """The same contract for the readback file: G8 shows a wrong value or a missing row is
-        refused, but a wrong shape is not.
-
-        Input: a readback in which one layer has `"boundVariables": null` (or a layer that is a
-        number). Observed: AttributeError `'NoneType' object has no attribute 'get'`, uncaught by
-        `status`, `export` and `import`: a traceback instead of exit 2. Expected: exit 2 with one
-        line. Not reachable with a readback the plugin wrote; only a damaged or hand-made file gets
-        here, and it fails closed (nothing is written)."""
+        """The same contract for the readback file: a wrong shape (one layer with `"boundVariables": null`, or a
+        layer that is a number) is refused with exit 2 and one line, as G8 shows for a wrong value or a
+        missing row."""
         graph, file = small_pair('FLOAT', 'paddingLeft', 4)
         folder, _, _ = self.pair(graph, file(4))
         readback = file(4)
         readback['nodes'][0]['boundVariables'] = None
         self.assertEqual(self.status(folder, readback)[0], 2)
-
-
-FIELD_VALUES = {'FLOAT': [4, 12.1, 0, -3.5, 1e-7], 'STRING': ['Inter', 'é 한', 'x'], 'BOOLEAN': [True, False],
-                'TEXT': ['Buy now', '“as is”', 'a' * 2000, 'né' + chr(0x1f600)],
-                'COLOR': [{'r': 0, 'g': 0.5, 'b': 1}, {'r': 1, 'g': 1, 'b': 1, 'a': 1}], 'INSTANCE_SWAP': ['1:2', 'icon/close', 'Icon.Close-2']}
-WRONG_VALUES = {'FLOAT': ['4', True, None], 'STRING': ['', '  ', 4, 'a\tb'], 'BOOLEAN': [0, 'true'],
-                'TEXT': ['x' * 2001, ' ', 'key sk-' + 'a1' * 8, 'line\nbreak'],
-                'COLOR': [{'r': 0, 'g': 0}, {'r': 2, 'g': 0, 'b': 0}, {'r': 0, 'g': 0, 'b': 0, 'a': 0.5}, '#fff'],
-                'INSTANCE_SWAP': ['https://x', ' 1:2', 'a b', '']}
-FAULTS = ['schema', 'component', 'duplicate field', 'no after', 'property key', 'value', 'type', 'unknown field', 'field twice',
-          'nothing selected', 'half a token group', 'stale', 'not observed', 'observed is a list']
-
-
-def field_case(rng):
-    """A component-field selection, with at most one planted fault.
-    Returns `(spec, selection, observed, fault, result)`; `result` is what an accepted call must
-    return, built from the request alone."""
-    fields, observed, kinds, groups = [], {}, {}, {}
-    shared = rng.random() < 0.5
-    for index, name in enumerate(rng.sample(['paddingLeft', 'paddingRight', 'label', 'visible', 'fill', 'icon', '한', 'a.b'], rng.randint(2, 5))):
-        kind = kinds[name] = 'FLOAT' if shared and index < 2 else rng.choice(sorted(FIELD_VALUES))
-        before, after = rng.choice(FIELD_VALUES[kind]), rng.choice(FIELD_VALUES[kind])
-        item = {'field': name, 'before': before, 'after': after, **rng.choice([{'type': kind}, {'type': kind}, {}])}
-        if shared and index < 2:
-            item['token'] = 'space/shared'
-        elif rng.random() < 0.3:
-            item['token'] = rng.choice([None, f'token/{index}'])
-        if rng.random() < 0.3:
-            item['property_key'] = f'Prop {index}#1:{index}'
-        if kind == 'INSTANCE_SWAP' and 'type' in item and rng.random() < 0.5:
-            item['allowed_swap_ids'] = FIELD_VALUES[kind]
-        fields.append(item)
-        groups.setdefault(item.get('token') or name, []).append(name)
-        observed[name] = figma_number(before) if kind == 'FLOAT' and rng.random() < 0.5 else before
-    selection = [name for group in rng.sample(sorted(groups), rng.randint(1, len(groups))) for name in groups[group]]
-    rng.shuffle(selection)
-    spec = {'schema': 'figma-flow-component-field-v1', 'fields': fields,
-            'component': {'id': 'card', 'node_id': '1:2', 'main_component_id': '1:1'}}
-    picked = [item for item in fields if item['field'] in selection]
-    result = {'node_id': '1:2', 'main_component_id': '1:1',
-              'applied': [{'id': 'card', 'field': item['field'], 'value': item['after'],
-                           **({'property_key': item['property_key']} if 'property_key' in item else {})} for item in picked],
-              'skipped': [{'field': item['field']} for item in fields if item not in picked],
-              'values': {**observed, **{item['field']: item['after'] for item in picked}},
-              'baseline': {item['field']: item['after'] for item in picked}, 'full_apply': len(picked) == len(fields)}
-    result['readback'] = result['values']
-    fault, target = rng.choice([None] * 6 + FAULTS), rng.choice(fields)
-    if fault == 'schema':
-        spec['schema'] = 'figma-flow-component-field-v2'
-    elif fault == 'component':
-        spec['component'][rng.choice(['id', 'node_id', 'main_component_id'])] = rng.choice(['', '  ', 7])
-    elif fault == 'duplicate field':
-        fields.append(dict(target))
-    elif fault == 'no after':
-        del target[rng.choice(['before', 'after'])]
-    elif fault == 'property key':
-        target['property_key'] = rng.choice(['NoHash', '#1:2', 'Name#', ' #1', 7])
-    elif fault == 'value':
-        target.update({'type': kinds[target['field']], rng.choice(['before', 'after']): rng.choice(WRONG_VALUES[kinds[target['field']]])})
-    elif fault == 'type':
-        target['type'] = 'VECTOR'
-    elif fault == 'unknown field':
-        selection.append('nope')
-    elif fault == 'field twice':
-        selection.append(selection[0])
-    elif fault == 'nothing selected':
-        selection = []
-    elif fault == 'half a token group' and shared:
-        selection = [name for name in selection if name not in groups['space/shared']] + [groups['space/shared'][0]]
-    elif fault == 'stale':
-        observed[selection[0]] = fresh_value(kinds[selection[0]] if kinds[selection[0]] in ('FLOAT', 'COLOR', 'BOOLEAN') else 'STRING',
-                                             rng, observed[selection[0]])
-    elif fault == 'not observed':
-        del observed[selection[0]]
-    elif fault == 'observed is a list':
-        observed = []
-    else:
-        fault = None
-    return spec, selection, observed, fault, result
-
-
-class ComponentFields(unittest.TestCase):
-    def test_commit_accepts_clean_requests_and_refuses_faults(self):
-        """G22: `commit_component_fields` refuses a request with one planted fault, and accepts a clean
-        one with exactly the selected fields set to their `after` values, the rest listed as skipped,
-        and nothing else changed."""
-        cases = [field_case(random.Random(seed)) for seed in range(400)]
-        accepted = 0
-        for seed, (spec, selection, observed, fault, result) in enumerate(cases):
-            with self.subTest(seed=seed, fault=fault):
-                if fault:
-                    with self.assertRaises(ValueError):
-                        commit_component_fields(spec, selection, observed)
-                else:
-                    self.assertEqual(typed(commit_component_fields(spec, selection, observed)), typed(result))
-                    accepted += 1
-        self.assertGreater(accepted, 100)
-        self.assertEqual({case[3] for case in cases}, {None, *FAULTS})
 
 
 if __name__ == '__main__':

@@ -7,7 +7,6 @@ import hashlib
 import http.server
 import json
 from pathlib import Path
-import socket
 import socketserver
 import struct
 import sys
@@ -270,12 +269,6 @@ def _start_cdp_mock_server(
 
 
 class DeviceFarmTest(unittest.TestCase):
-    def test_snapshot_boot_command_and_validation(self):
-        argv = device_farm.android_snapshot_boot_command('Pixel_8_Pro', 'clean_warm_v2', emulator_bin='emulator')
-        self.assertEqual(argv, ['emulator', '-avd', 'Pixel_8_Pro', '-snapshot', 'clean_warm_v2', '-no-boot-anim', '-no-audio'])
-        with self.assertRaises(ValueError):
-            device_farm.android_snapshot_boot_command('Pixel_8', '../bad snap!')
-
     def test_approval_gate_and_concurrent_persistent_drivers_across_all_platforms(self):
         png = _make_png(390, 844)
         tracker = _ConcurrencyTracker()

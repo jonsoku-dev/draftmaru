@@ -57,11 +57,6 @@ def projections(root):
         yield path,current,prefix+start+js+end+suffix
 
 
-def check(root):
-    return [{'code':'native-appearance-drift','path':str(path),'message':'Republish the graph-owned Design helper.'}
-            for path,current,expected in projections(root) if current!=expected]
-
-
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write',action='store_true')

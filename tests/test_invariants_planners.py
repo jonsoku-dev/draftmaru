@@ -5,8 +5,8 @@ an expectation computed by a small reference model in this file. IDs: S = `sync_
 (Python validator, prepared bundle and the JavaScript executor it feeds), F = `family_provision` / `starter_cta`,
 A = `design_adoption`, T = `token_code_scope`, V = `native_value_paths`.
 
-A test named `test_counterexample_*` is a confirmed violation kept as an expected failure: its body asserts the
-invariant, so it fails today and reports an unexpected success once the source is fixed.
+A test named `test_counterexample_*` keeps the one input that broke an invariant: the name says what went wrong,
+the body asserts the invariant.
 A failing generated case prints its seed; replay it by calling the generator with that seed.
 """
 import copy
@@ -408,14 +408,10 @@ class SyncFigmaTokensInvariants(unittest.TestCase):
         self.assertGreater(refused, 20)
 
     def test_counterexample_float32_readback_of_a_fractional_number_is_called_stale(self):
-        """S6 (violated): an unchanged export is an empty plan whichever way Figma encodes the unchanged value.
+        """S6: an unchanged export is an empty plan whichever way Figma encodes the unchanged value.
 
-        Input: token `space.a = 12.1px`; both exports carry 12.100000381469727, the binary32 value Figma
-        returns for a FLOAT variable set to 12.1 (colours already accept that encoding, see S2).
-        Expected: no changes. Observed: ValueError `stale baseline token value: space.a`; the same happens
-        for `1.1rem` (17.600000381469727) and the number `0.1`. Values exact in binary32 (12, 12.5) work.
-        Why it matters: a designer who imported a design with any fractional size cannot sync a later edit
-        from Figma at all; the tool reports the untouched baseline as stale."""
+        Input: token `space.a = 12.1px`; both exports carry 12.100000381469727, the binary32 value Figma returns
+        for a FLOAT variable set to 12.1. Likewise `1.1rem` and the number `0.1`."""
         design = {'version': 1, 'tokens': {'space': {'$type': 'dimension', 'a': {'$value': '12.1px'}}},
                   'components': {'card': {'variants': {'primary': {'padding': 'space.a'}}}},
                   'screens': sync_design(0)['screens']}
@@ -605,14 +601,10 @@ class NativeEditTwoValidatorInvariants(unittest.TestCase):
             self.assertNotEqual(forged['plan'], json.loads(raw))
 
     def test_counterexample_font_name_accepted_by_python_is_refused_by_the_executor(self):
-        """N5 (violated): a plan `validate_plan` accepts is not refused by the executor's own validator.
+        """N5: a plan `validate_plan` accepts is not refused by the executor's own validator.
 
-        Input: one fontFamily edit whose new name is 'Inter' + U+FEFF, or 101 astral characters
-        (101 code points, 202 UTF-16 units). Observed: Python accepts both (str.strip() keeps U+FEFF and len()
-        counts code points); JavaScript throws 'Unsupported, duplicate or invalid native edit' (trim() strips
-        U+FEFF and .length counts UTF-16 units). Expected: one verdict.
-        Why it matters: `prepare` builds and hashes a bundle that can only fail inside Figma with a generic
-        message. It fails closed (nothing is written), and such font names are unlikely in practice."""
+        Input: one fontFamily edit whose new name is 'Inter' + U+FEFF (JavaScript's trim() strips it, Python's
+        str.strip() does not), or 101 astral characters (101 code points, 202 UTF-16 units)."""
         names = ['Inter\ufeff', '\U0001F600' * 101]
         plans = [edit_plan([{'node_id': '2:2', 'main_id': '2:1', 'field': 'fontFamily', 'before': 'Inter', 'after': name}])
                  for name in names]
@@ -655,13 +647,10 @@ class NativeEditPrepareInvariants(unittest.TestCase):
                         self.assertFalse(out.exists())
 
     def test_counterexample_cli_crashes_on_a_huge_integer_instead_of_reporting_blocked(self):
-        """N7 (violated): `native_edit.py prepare` answers any plan file with either a prepared bundle or exit 1
-        and one JSON line `{"status": "blocked", "error": ...}` on stdout.
+        """N7: `native_edit.py prepare` answers any plan file with either a prepared bundle or exit 1 and one
+        JSON line `{"status": "blocked", "error": ...}` on stdout.
 
-        Input: a paddingLeft edit whose `after` is the integer 1 followed by 309 zeros.
-        Observed: exit 1, empty stdout, a Python traceback (`OverflowError: int too large to convert to float`).
-        Expected: the blocked JSON line. Nothing is written either way.
-        Why it matters: a caller that parses stdout gets nothing to parse for a file the JSON parser accepts."""
+        Input: a paddingLeft edit whose `after` is the integer 1 followed by 309 zeros, too large for a float."""
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
             text = json.dumps(edit_plan([{'node_id': '2:1', 'field': 'paddingLeft', 'before': 16, 'after': 7}]))
@@ -821,30 +810,20 @@ class ProvisionPlanInvariants(unittest.TestCase):
         self.assertEqual(out.read_bytes(), before)
 
     def test_counterexample_starter_plan_content_is_not_bound_to_its_pinned_sources(self):
-        """F6 (violated): like the family plan (F3), a starter plan with one changed content field is refused.
+        """F6: like the family plan (F3), a starter plan with one changed content field is refused, because the
+        labels and position are derived from the files whose SHA-256 the plan pins.
 
-        Input: a prepared starter plan with `provision.labels.main` changed by one character (the same holds
-        for both colours within 0..1, `file_key`, `position`, the branch labels and every `page_roots` field
-        but `id`: 17 of the 42 leaves of a one-root plan).
-        Observed: `native_edit.validate_plan` accepts it. Expected: ValueError, because the labels and position
-        are derived from the files whose SHA-256 the plan pins.
-        Why it matters: the pins look like tamper evidence but do not cover what is drawn. Reaching this needs a
-        hand-edited plan file; the plugin still checks file, page and current page roots before writing."""
+        Input: a prepared starter plan with `provision.labels.main` changed by one character."""
         _, plan, _ = self.starter([frame_row('1:2', '1:1', 20, 10, 70, 35)])
         native_edit.validate_plan(copy.deepcopy(plan))
         with self.assertRaises(ValueError):
             native_edit.validate_plan(tampered(plan, ('provision', 'labels', 'main')))
 
     def test_counterexample_starter_plan_for_a_large_page_cannot_be_bundled(self):
-        """F7 (violated): every plan `starter_cta.prepare` writes can be turned into a bundle by `native_edit.prepare`.
+        """F7: every plan `starter_cta.prepare` writes can be turned into a bundle by `native_edit.prepare`.
 
-        Input: a page with 500 top-level frames (limit is `maxRoots` = 4000; the smallest failing count with
-        these row names is 386, a 128,050-byte plan).
-        Observed: `starter_cta.prepare` returns 'prepared-not-executed'; `native_edit.prepare` then raises
-        ValueError 'Bounded plan JSON required', because only family plans get the 2,000,000-byte bound and
-        every other plan is held to 128,000 bytes. Expected: one limit, so the planner refuses or the bundler accepts.
-        Why it matters: on a busy page the starter flow stops at the second step with a message about size that
-        no option can fix. It fails closed; nothing is written to Figma."""
+        Input: a page with 500 top-level frames, whose plan is larger than the 128,000-byte bound of an ordinary
+        edit plan."""
         _, _plan, out = self.starter([frame_row(f'11:{index}', '1:1', index, 0, 5, 5) for index in range(500)])
         native_edit.prepare(out, self.base / 'bundle')
 
@@ -1282,14 +1261,10 @@ class NativeValuePathInvariants(unittest.TestCase):
                 self.assertFalse(self.admitted(self.receipt({'value': 1}, **{field: self.member[field] + 'x'})))
 
     def test_counterexample_numeric_bound_depends_on_how_the_number_is_spelled(self):
-        """V2 (violated): a receipt number at or above 1e12 in magnitude is refused (V1).
+        """V2: a receipt number at or above 1e12 in magnitude is refused (V1) however it is spelled.
 
-        Input: observation value `{"value": 1000000000000}`. Observed: admitted, as is 10**30, while the same
-        quantity spelled `1e12` or `1000000000000.0` is refused; the bound is applied to floats only.
-        `JSON.stringify` prints every integral double below 1e21 without a decimal point, so any integral
-        value from a JavaScript producer takes the unbounded path. Expected: refused.
-        Why it matters: low. The shipped collector clamps to 1e9, so this needs a hand-made or forged receipt,
-        which is exactly the input this validator exists to bound."""
+        Input: observation value `{"value": 1000000000000}`. `JSON.stringify` prints every integral double below
+        1e21 without a decimal point, so the bound must cover integers as well as floats."""
         self.assertFalse(projected_ok({'value': 10 ** 12}))
         self.assertFalse(self.admitted(self.receipt({'value': 10 ** 12})))
 

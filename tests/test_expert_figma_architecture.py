@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import design_directions
-import design_foundations
 import design_quality
 import design_system
 import figma_draft

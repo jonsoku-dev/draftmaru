@@ -34,13 +34,6 @@ def commit_id(repo, ref):
     return git(repo, 'rev-parse', '--verify', '--end-of-options', ref + '^{commit}')
 
 
-def package_version(repo, commit):
-    declared = decode_json(git(repo, 'show', commit + ':plugin.json'))['version']
-    if not isinstance(declared, str) or not VERSION.fullmatch(declared):
-        raise ValueError('Invalid package version')
-    return declared
-
-
 def archive_source(repo, commit, target):
     env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'TZ': 'UTC'}
     timestamp = int(git(repo, 'show', '-s', '--format=%ct', commit))

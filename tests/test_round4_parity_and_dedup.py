@@ -1,7 +1,6 @@
 """Round 4 parity, bugfix, quality-gate, and shared-helper regression tests."""
 from contextlib import redirect_stdout
 import hashlib
-import http.client
 import io
 import json
 import os

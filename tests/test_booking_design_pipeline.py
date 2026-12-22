@@ -1,5 +1,4 @@
 """Exercise the booking design adapter and its actual input and output boundaries."""
-import hashlib
 import json
 from pathlib import Path
 import shutil

@@ -7,56 +7,41 @@ import copy
 from functools import cached_property
 import hashlib
 import json
-import math
 import re
 import secrets
 from pathlib import Path
 import sys
 
-from conditional_publish import PublishConflict, publish, read_file, root_directory
 from graph_design_system import (
-    load_graph, resolve_design_system, emit_web_module, read_web_module,
-    recover_web_module, update_graph_values, web_module_source, _atomic_write, _encode,
-    _float32, _is_valid_color, _number, _utf16_len, _validate_value, _validate_property,
+    load_graph, resolve_design_system,
+    update_graph_values, web_module_source, _atomic_write, _encode,
+    _number, _validate_value, _validate_property,
     same_value, SUPPORTED_PROPERTY_TYPES,
 )
-import local_endpoint
 import private_io
-import runtime_limits
-import secret_patterns
 
 SCHEMA = 'figma-flow-graph-token-sync-v1'
 RECEIPT = 'figma-flow-graph-pairing-v1'
 WEB_COMPOSITION = 'figma-flow-web-composition-v1'
-SELECTIVE_FIXTURE = schema_ids.ID['selectiveSync']
 
 from graph_sync_import import (
     IMPORT_REPORT_SCHEMA,
-    _COMPONENT_FIELD_TYPES,
-    _CTRL_CHAR_RE,
-    _INSTANCE_SWAP_RE,
-    _SECRET_FIELD_RE,
     _accepted_import_sha256,
     _recoverable_import_report,
-    _validate_component_field_value,
     affected_component_scope,
     check_pairing,
-    commit_component_fields,
     component_node_edits,
     import_values,
     merge_roots,
     normalize,
     receipt,
     recover_projection,
-    sync_selected_component_fields,
     verify_native_marker,
     verify_readback,
 )
 from graph_sync_web_emit import (
     _flat_identity,
-    _json_string,
     _render_graph_panel,
-    _sha256,
     combine_web_proofs,
     export_bundle,
     graph_panel,
@@ -67,102 +52,6 @@ from graph_sync_web_emit import (
     web_probe,
     verify_web_proof,
 )
-
-
-def selective_sync_condition(payload, selection):
-    """Describe one explicit selection. Alias bundles cannot be split, and nothing is written."""
-    if not isinstance(payload, dict) or payload.get('schema') != SELECTIVE_FIXTURE:
-        raise ValueError('Invalid selective sync fixture')
-    if not isinstance(selection, list) or not selection:
-        raise ValueError('empty selection')
-    independent = payload['independent']
-    alias_keys = list(payload['alias_bundle']['keys'])
-    targets = list(payload['alias_bundle']['targets'])
-    bundle = {'partial_allowed': False, 'keys': alias_keys, 'targets': targets}
-    if any(key in alias_keys for key in selection) and set(selection) != set(alias_keys):
-        raise ValueError('partial alias bundle')
-    if set(selection) == set(alias_keys):
-        return {'applied': [{'key': key} for key in alias_keys], 'preserved': [], 'alias_bundle': bundle}
-    keys = [item['key'] for item in independent]
-    if any(key not in keys for key in selection) or len(selection) != len(set(selection)):
-        raise ValueError('unknown selection')
-    by_key = {item['key']: item for item in independent}
-    return {
-        'applied': [{'key': key, 'value': by_key[key]['after']} for key in selection],
-        'preserved': [{'key': key, 'value': by_key[key]['before']} for key in keys if key not in selection],
-        'alias_bundle': bundle,
-    }
-
-
-def load_selective_sync_fixture(root):
-    """Read the pinned partial-apply fixture and its selection condition."""
-    payload = json.loads((Path(root) / 'tests/fixtures/rd04/partial-apply.json').read_text(encoding='utf-8'))
-    return {**payload, 'condition': selective_sync_condition(payload, payload['selection'])}
-
-
-def serialize_selection(payload, selection):
-    """Serialize stable token identities and the alias bundle without writing values."""
-    condition = selective_sync_condition(payload, selection)
-    selected = {item['key'] for item in condition['applied']}
-    alias_keys = list(payload['alias_bundle']['keys'])
-    if set(selection) == set(alias_keys):
-        selected = set(alias_keys)
-
-    def identity(kind, key):
-        body = json.dumps({'key': key, 'kind': kind}, sort_keys=True, separators=(',', ':')).encode()
-        return hashlib.sha256(body).hexdigest()
-
-    bundle_id = identity('bundle', '|'.join(alias_keys))
-    changes = []
-    for item in payload['independent']:
-        changes.append({'identity': identity('token', item['key']), 'kind': 'token', 'key': item['key'],
-            'bundle': None, 'selected': item['key'] in selected})
-    for key in alias_keys:
-        changes.append({'identity': identity('token', key), 'kind': 'token', 'key': key,
-            'bundle': bundle_id, 'selected': key in selected})
-    plan_body = json.dumps([
-        {'bundle': row['bundle'], 'identity': row['identity'], 'key': row['key'], 'kind': row['kind']}
-        for row in changes
-    ], sort_keys=True, separators=(',', ':')).encode()
-    document = {'schema': 'figma-flow-selection-v1', 'plan_sha256': hashlib.sha256(plan_body).hexdigest(), 'changes': changes}
-    return {'document': document, 'serialized': json.dumps(document, sort_keys=True, separators=(',', ':'))}
-
-
-def commit_selective_apply(payload, selection, observed):
-    """Write one validated selection. A stale before value leaves every observed value unchanged."""
-    if not isinstance(observed, dict):
-        raise ValueError('selective apply requires observed values')
-    document = serialize_selection(payload, selection)['document']
-    selected = [row for row in document['changes'] if row['selected']]
-    if not selected:
-        raise ValueError('empty selection')
-    independent = {item['key']: item for item in payload['independent']}
-    alias_keys = set(payload['alias_bundle']['keys'])
-    for row in selected:
-        item = independent.get(row['key'])
-        if item is not None and observed.get(row['key']) != item['before']:
-            raise ValueError(f'stale before value: {row["key"]}')
-        if item is None and row['key'] not in alias_keys:
-            raise ValueError('unknown selection')
-    values = dict(observed)
-    applied = []
-    for row in selected:
-        item = independent.get(row['key'])
-        if item is not None:
-            values[row['key']] = item['after']
-            applied.append({'key': row['key'], 'value': values[row['key']]})
-        else:
-            applied.append({'key': row['key']})
-    skipped = [{'key': row['key']} for row in document['changes'] if not row['selected']]
-    return {
-        'applied': applied,
-        'skipped': skipped,
-        'values': values,
-        'readback': dict(values),
-        'baseline': {item['key']: item['value'] for item in applied if 'value' in item},
-        'plan_sha256': document['plan_sha256'],
-        'full_apply': not skipped,
-    }
 
 
 _NATIVE_NAMESPACE_RE = re.compile(r'ssot/[A-Za-z0-9][A-Za-z0-9_-]*')

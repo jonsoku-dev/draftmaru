@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from graph_design_system import load_graph, update_graph_values, emit_web_module, resolve_design_system, _atomic_write
-from graph_sync import build_plan, normalize, receipt, export_bundle, import_values, merge_roots, verify_readback, main, verify_web_proof, recover_projection, bind_adopted_plan, discovery_bundle, graph_panel
+from graph_sync import build_plan, normalize, receipt, export_bundle, import_values, merge_roots, verify_readback, main, verify_web_proof, recover_projection, discovery_bundle, graph_panel
 
 
 def fixture():

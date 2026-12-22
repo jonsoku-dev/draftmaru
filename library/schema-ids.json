@@ -24,9 +24,6 @@
         "figma-bridge/native_provision.js"
       ]
     },
-    "componentField": {
-      "id": "figma-flow-component-field-v1"
-    },
     "control": {
       "id": "figma-flow-control-v1"
     },
@@ -224,9 +221,6 @@
     },
     "selectionV2": {
       "id": "figma-flow-selection-v2"
-    },
-    "selectiveSync": {
-      "id": "figma-flow-selective-sync-v1"
     },
     "semanticFamilyContract": {
       "id": "figma-flow-semantic-family-contract-v1",

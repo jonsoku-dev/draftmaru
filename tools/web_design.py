@@ -10,7 +10,6 @@ else:
     from graph_document import decode_json
 
 import json
-import math
 from pathlib import Path
 import re
 import sys
@@ -19,8 +18,6 @@ import xml.etree.ElementTree as ET
 SCRIPT_ROOT = Path(__file__).resolve().parents[1] / 'skills/figma-flow/scripts'
 sys.path.insert(0, str(SCRIPT_ROOT))
 import color_values
-import local_endpoint
-import native_schema
 import private_io
 import runtime_limits
 from web_design_media import SVG_ATTRS, valid_png
@@ -36,17 +33,6 @@ SEMANTIC_FIELDS = frozenset((
 ))
 
 from web_design_validation import (
-    TAB_KEY,
-    _ALLOWED_LAYOUT_HINTS,
-    _ALLOWED_SPEC_LOCALES,
-    _COUNTER_AXIS_ALIGNS,
-    _GRID_TRACK_TYPES,
-    _LAYOUT_HINT_DIRECTIONS,
-    _LAYOUT_HINT_MODES,
-    _LAYOUT_SIZINGS,
-    _MAX_SEMANTIC_FIELD_CHARS,
-    _PRIMARY_AXIS_ALIGNS,
-    _WEB_TOKEN_NAME_RE,
     _box,
     _evidence_pin,
     _validate_element_media,

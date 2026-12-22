@@ -313,9 +313,9 @@ class PublishGuardTest(unittest.TestCase):
                           ('git@github-work:Owner/repo.git', 'github-work'), ('github-alias:Owner/repo', 'github-alias'),
                           ('https://gitlab.example/Owner/repo.git', 'gitlab.example')):
             with self.subTest(url=url):
-                self.assertEqual(guard.remote_repo(url), (host, 'Owner', 'repo'))
+                self.assertEqual(guard._remote_repo_with_scheme(url)[1:], (host, 'Owner', 'repo'))
         with self.assertRaises(guard.Blocked):
-            guard.remote_repo('/srv/git/repo.git')
+            guard._remote_repo_with_scheme('/srv/git/repo.git')
 
     def test_pushed_commit_emails_must_be_allowed(self):
         self.commit('a.txt', 'a\n', email='someone@example.com')
