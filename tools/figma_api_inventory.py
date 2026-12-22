@@ -164,10 +164,7 @@ def coverage_sources():
     paths = sorted((ROOT / 'figma-bridge').glob('*.js'))
     bundle = json.loads((ROOT / 'library/figma-recipes/bundle.json').read_text())
     paths += [ROOT / 'library/figma-recipes' / row['entry'] for row in bundle['recipes']]
-    sources = [{'path': path.relative_to(ROOT).as_posix(), 'text': path.read_text()} for path in paths]
-    import workspace_recipes
-    sources.append({'path': 'tools/workspace_recipes.py::dispatch_source', 'text': workspace_recipes.dispatch_source()})
-    return sources
+    return [{'path': path.relative_to(ROOT).as_posix(), 'text': path.read_text()} for path in paths]
 
 
 def coverage(catalog, typescript=None, sources=None):

@@ -14,10 +14,9 @@ import workspace_recipes as recipes
 
 
 class WorkspaceRecipeTest(unittest.TestCase):
-    def test_only_static_design_actions_are_in_menu(self):
-        self.assertEqual({recipes.PREFIX + key for key in recipes.ACTIONS}, {
-            'flow-recipe:design-shapes', 'flow-recipe:design-grid', 'flow-recipe:design-motion',
-            'flow-recipe:design-component-properties'})
+    def test_only_static_design_actions_are_bundled(self):
+        self.assertEqual(set(recipes.ACTIONS), {
+            'design-shapes', 'design-grid', 'design-motion', 'design-component-properties'})
         self.assertEqual(set(recipes.bundled_actions()), set(recipes.ACTIONS))
 
     def test_changed_source_or_javascript_blocks_bundle(self):
@@ -28,7 +27,7 @@ class WorkspaceRecipeTest(unittest.TestCase):
                 target = folder / 'bundled/design-grid.js'
                 target.write_text(target.read_text() + '\nthrow Error("tampered");')
                 with self.assertRaisesRegex(ValueError, 'changed'):
-                    recipes.dispatch_source()
+                    recipes.bundled_actions()
 
     def test_runtime_publication_uses_pins_while_explicit_ci_checks_only_helper_dependencies(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -156,53 +155,6 @@ class WorkspaceRecipeTest(unittest.TestCase):
                 subprocess.run(script.removeprefix('tsc && ').split(), cwd=project, check=True)
                 self.assertEqual((project / 'dist/code.js').read_bytes(),
                                  (recipes.LIBRARY / 'bundled' / (key + '.js')).read_bytes())
-
-    def test_native_dispatch_requires_confirmation_and_never_enters_task_host(self):
-        source = recipes.dispatch_source()
-        script = r'''
-const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const source = SOURCE;
-async function harness(command, editor='figma', mode='default', confirm=false) {
-  let writes=0, host=0, shown=0, closes=0;
-  const figma={command,editorType:editor,mode,ui:{},
-    showUI(html){shown++;assert.match(html,/Add example to current page/);},
-    closePlugin(){closes++;},
-    currentPage:{id:'1:2',selection:[],children:[],appendChild(){}},
-    createPage(){throw Error('Recipes must preserve the current page');},
-    createFrame(){writes++;return {resize(){},appendChild(){}};},createRectangle(){return {resize(){}};},
-    viewport:{scrollAndZoomIntoView(){}},
-  };
-  const context=vm.createContext({figma,probe:{startHost(){host++;}}});
-  vm.runInContext(source+'\nif(!workspaceRecipeDispatch()){probe.startHost();}',context);
-  assert.equal(writes,0);
-  if(confirm){
-    figma.ui.onmessage({type:'apply',recipe:'design-grid',code:'arbitrary'});
-    figma.ui.onmessage({type:'workspace-recipe-run',recipe:'design-motion'});
-    assert.equal(writes,0);
-    figma.ui.onmessage({type:'workspace-recipe-run',recipe:'design-grid'});
-    figma.ui.onmessage({type:'workspace-recipe-run',recipe:'design-grid'});
-    await new Promise(resolve=>setImmediate(resolve));
-  }
-  return {writes,host,shown,closes,figma};
-}
-(async()=>{
-  const ordinary=await harness('workspace-home');assert.equal(ordinary.host,1);
-  const pending=await harness('flow-recipe:design-grid');
-  assert.equal(pending.shown,1);assert.equal(pending.host,0);
-  pending.figma.ui.onmessage({type:'workspace-recipe-cancel'});assert.equal(pending.writes,0);
-  const run=await harness('flow-recipe:design-grid','figma','default',true);
-  assert.equal(run.writes,1);assert.equal(run.host,0);assert.equal(run.closes,1);
-  for(const [command,editor,mode] of [
-    ['flow-recipe:design-grid','other-editor','default'],
-    ['flow-recipe:design-grid','figma','inspect'],
-    ['flow-recipe:__proto__','figma','default'],
-    ['flow-recipe:unknown','figma','default'],
-  ]){const denied=await harness(command,editor,mode);assert.equal(denied.writes,0);assert.equal(denied.host,0);assert.equal(denied.shown,0);assert.equal(denied.closes,1);}
-})().catch(error=>{console.error(error);process.exitCode=1;});
-'''.replace('SOURCE', json.dumps(source))
-        result = subprocess.run(['node'], input=script, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_discover_in_process_matches_subprocess_and_rejects_invalid_options(self):
         import re
