@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -94,6 +95,20 @@ class DraftReceiverTests(unittest.TestCase):
                 self.assertEqual(json.loads((Path(latest['folder']) / 'receipt.json').read_text())['passed'], True)
                 response, report = send(body={**self.readback, 'nodes': []})
                 self.assertEqual((response.status, json.loads((saved / 'latest.json').read_text())['passed']), (409, False))
+                verify, first = draft.verify_native_review, threading.Event()
+
+                def slow_for_the_first(*args):
+                    if not first.is_set():
+                        first.set()
+                        time.sleep(.5)
+                    return verify(*args)
+                with mock.patch.object(draft, 'verify_native_review', slow_for_the_first):
+                    earlier = threading.Thread(target=send)
+                    earlier.start()
+                    self.assertTrue(first.wait(30))
+                    send(body={**self.readback, 'nodes': []})
+                    earlier.join(30)
+                self.assertEqual(Path(json.loads((saved / 'latest.json').read_text())['folder']), max(path for path in saved.iterdir() if path.is_dir()))
             finally:
                 servers[0].shutdown()
                 thread.join(30)

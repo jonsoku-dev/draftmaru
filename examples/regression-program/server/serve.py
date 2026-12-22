@@ -4,6 +4,7 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import unquote, urlsplit
 
 import mock_api
@@ -78,11 +79,16 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, body)
 
 
+class LocalServer(ThreadingHTTPServer):
+    def server_bind(self):
+        TCPServer.server_bind(self)  # without the reverse name lookup, which can take 30 seconds
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=0)
     args = parser.parse_args()
-    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    server = LocalServer(('127.0.0.1', args.port), Handler)
     print(f'LISTENING {server.server_address[1]}', flush=True)
     server.serve_forever()
 
