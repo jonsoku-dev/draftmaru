@@ -43,21 +43,21 @@ test('observes the built panel entry and its generated view registry with direct
   assert.ok(result.edges.some((edge) =>
     edge.type === 'IMPORTS' && edge.from === registry.path && edge.to === panel('RelayViewer.jsx')));
   assert.ok(result.edges.some((edge) => edge.type === 'IMPORTS' && edge.mode === 'static' &&
-    edge.from === panel('ReviewPanel.jsx') && edge.to === panel('reviewTransport.mjs')));
+    edge.from === panel('ReviewPanel.jsx') && edge.to === panel('browserUtils.mjs')));
   const reviewCall = result.edges.find((edge) => edge.type === 'CALLS' && edge.mode === 'static-import-binding' &&
-    edge.from === panel('ReviewPanel.jsx') && edge.to === panel('reviewTransport.mjs'));
-  assert.equal(reviewCall.targetSymbol, 'postDraftReceipt');
+    edge.from === panel('ReviewPanel.jsx') && edge.to === panel('browserUtils.mjs'));
+  assert.equal(reviewCall.targetSymbol, 'downloadJson');
   assert.equal(reviewCall.certainty, 'extracted');
   const reviewLines = fs.readFileSync(path.join(root, reviewCall.from), 'utf8').split('\n');
   assert.ok(reviewLines[reviewCall.location.line - 1].slice(reviewCall.location.column - 1)
-    .startsWith('postDraftReceipt('));
+    .startsWith('downloadJson('));
   assert.ok(reviewLines[reviewCall.importLocation.line - 1].slice(reviewCall.importLocation.column - 1)
-    .startsWith('postDraftReceipt'));
+    .startsWith('downloadJson'));
   const exportImport = result.edges.find((edge) =>
-    edge.type === 'IMPORTS' && edge.from === panel('DiagnosticExport.jsx') && edge.resolution === 'external-file');
-  assert.equal(exportImport.to, 'figma-bridge/audit_log.js');
-  assert.equal(exportImport.specifier, '../../figma-bridge/audit_log.js');
-  assert.deepEqual(exportImport.location, { path: panel('DiagnosticExport.jsx'), line: 3, column: 1 });
+    edge.type === 'IMPORTS' && edge.from === panel('PetRoom.jsx') && edge.resolution === 'external-file');
+  assert.equal(exportImport.to, 'library/panel-design/petPack.js');
+  assert.equal(exportImport.specifier, '../../library/panel-design/petPack.js');
+  assert.deepEqual(exportImport.location, { path: panel('PetRoom.jsx'), line: 2, column: 1 });
   assert.equal(result.usage.find((usage) => usage.path === panel('RelayViewer.jsx')).status, 'used');
   assert.equal(result.externalEvidence.length, graph.externalConsumers.length);
   for (const witness of result.externalEvidence) {

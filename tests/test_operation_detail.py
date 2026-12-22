@@ -1,11 +1,10 @@
 """NF-03 read-only exact-scope operation detail, causal links, and safe diff tests.
 
-Synthetic plugin responses exercise real signed workspace and control server paths
+Synthetic plugin responses exercise real signed workspace and control queue paths
 without claiming live Figma Desktop getter execution.
 """
 import copy
 import hashlib
-import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -46,41 +45,18 @@ class OperationDetailTests(unittest.TestCase):
         self.metrics = control.get_metrics_hub(self.root, start_workers=False)
         self.addCleanup(self.close_metrics)
         control.enable(self.root, 49215)
-        self.server = None
 
-    def start_server(self):
-        if self.server is not None:
-            return self.server
-        settings = dict(control.config(self.root))
-        server = ThreadingHTTPServer(('127.0.0.1', 0), control.Handler)
-        server.workspace, server.token = self.root, settings['token']
-        settings['port'] = server.server_port
-        workspace.atomic(self.root / 'control.json', workspace.encode(settings))
-        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
-        thread.start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        self.server = server
-        return server
+    def detail(self, payload):
+        value = detail_mod.build_operation_detail(self.root, payload, control_schema=control.SCHEMA,
+            journal_history_fn=control.journal_history, conflict_detail_fn=control.conflict_detail)
+        return value, workspace.encode(value)
 
-    def post(self, path, payload, **override_headers):
-        server = self.start_server()
-        settings = control.config(self.root)
-        raw_body = payload if isinstance(payload, (bytes, bytearray)) else json.dumps(payload).encode('utf-8')
-        headers = {
-            'Host': f'localhost:{server.server_port}',
-            'Authorization': 'Bearer ' + settings['token'],
-            'Content-Type': 'application/json',
-        }
-        headers.update(override_headers)
-        conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
-        try:
-            conn.request('POST', path, raw_body, headers)
-            resp = conn.getresponse()
-            raw = resp.read()
-            return resp.status, json.loads(raw), raw
-        finally:
-            conn.close()
+    def assert_rejected(self, error, reason, payload):
+        with self.assertRaises(error) as rejected:
+            self.detail(payload)
+        self.assertEqual(rejected.exception.reason, reason)
+        self.assertNotIn('page-b', str(rejected.exception))
+        self.assertNotIn('otherfile99', str(rejected.exception))
 
     def close_metrics(self):
         with control.METRICS_HUBS_LOCK:
@@ -209,89 +185,31 @@ class OperationDetailTests(unittest.TestCase):
             {'schema': 'figma-flow-graph-native-discovery-v1', 'fileKey': 'otherfile99', 'pageId': '12:1', 'allowed_page_ids': ['12:1'], 'nodes': [], 'variables': [], 'collections': []},
         )
 
-        self.start_server()
         before_snapshot = self.snapshot()
+        missing, rejected = detail_mod.OperationNotFoundError, detail_mod.OperationRejectedError
+        current = disc_main['revision']
 
-        # 1. Exact-scope missing operation -> HTTP 404 not-found-in-scope.
-        code, body, _ = self.post('/control/history-detail', self.detail_payload('f' * 32, 'disc-main', disc_main['revision']))
-        self.assertEqual(code, 404)
-        self.assertEqual(body['reason'], 'not-found-in-scope')
+        # An absent, cross-page or cross-file operation gives one answer and names nothing outside the scope.
+        self.assert_rejected(missing, 'not-found-in-scope', self.detail_payload('f' * 32, 'disc-main', current))
+        for operation, key, revision in ((op_other_page, 'disc-page-b', disc_other_page['revision']),
+                                         (op_other_page, 'disc-main', current),
+                                         (op_other_file, 'disc-file-b', disc_other_file['revision'])):
+            self.assert_rejected(missing, 'not-found-in-scope', self.detail_payload(operation, key, revision))
 
-        # 2. Cross-page operation ID in same workspace -> HTTP 404 (never leaks foreign page body or binding oracle).
-        for tk, rev in (('disc-page-b', disc_other_page['revision']), ('disc-main', disc_main['revision'])):
-            code, body, raw = self.post(
-                '/control/history-detail',
-                self.detail_payload(op_other_page, tk, rev, file_key='fixturefile', page_id='12:1'),
-            )
-            self.assertEqual(code, 404)
-            self.assertEqual(body['reason'], 'not-found-in-scope')
-            self.assertNotIn(b'disc-page-b', raw)
+        stale = dict(self.current_runtime(), generation='0' * 32)
+        self.assert_rejected(rejected, 'runtime-mismatch', self.detail_payload(op_main, 'disc-main', current, runtime=stale))
+        self.assert_rejected(rejected, 'task-revision-mismatch', self.detail_payload(op_main, 'disc-page-b', current))
+        self.assert_rejected(rejected, 'task-revision-mismatch', self.detail_payload(op_main, 'disc-main', 'a' * 64))
 
-        # 3. Cross-file operation ID -> HTTP 404.
-        code, body, raw = self.post(
-            '/control/history-detail',
-            self.detail_payload(op_other_file, 'disc-file-b', disc_other_file['revision'], file_key='fixturefile', page_id='12:1'),
-        )
-        self.assertEqual(code, 404)
-        self.assertEqual(body['reason'], 'not-found-in-scope')
-        self.assertNotIn(b'otherfile99', raw)
+        # A UI execution ID, a path or a revision is not an operation ID.
+        for bad_id in ('mabc12-uiexec99', '../requests/' + op_main, current, ''):
+            self.assert_rejected(rejected, 'invalid-operation-id', self.detail_payload(bad_id, 'disc-main', current))
+        valid = self.detail_payload(op_main, 'disc-main', current)
+        self.assert_rejected(rejected, 'invalid-envelope', {key: value for key, value in valid.items() if key != 'revision'})
+        self.assert_rejected(rejected, 'invalid-envelope', {**valid, 'rerun': True})
 
-        # 4. Stale / mismatched runtime -> HTTP 409 runtime-mismatch.
-        stale_rt = dict(self.current_runtime(), generation='0' * 32)
-        code, body, _ = self.post(
-            '/control/history-detail',
-            self.detail_payload(op_main, 'disc-main', disc_main['revision'], runtime=stale_rt),
-        )
-        self.assertEqual(code, 409)
-        self.assertEqual(body['reason'], 'runtime-mismatch')
-
-        # 5. Selected summary row task_key / revision mismatch against canonical operation -> HTTP 409 task-revision-mismatch.
-        code, body, _ = self.post(
-            '/control/history-detail',
-            self.detail_payload(op_main, 'disc-page-b', disc_main['revision']),
-        )
-        self.assertEqual(code, 409)
-        self.assertEqual(body['reason'], 'task-revision-mismatch')
-
-        code, body, _ = self.post(
-            '/control/history-detail',
-            self.detail_payload(op_main, 'disc-main', 'a' * 64),
-        )
-        self.assertEqual(code, 409)
-        self.assertEqual(body['reason'], 'task-revision-mismatch')
-
-        # 6. UI executionId, path traversal, or 64-hex revision passed as operation_id -> HTTP 409 invalid-operation-id.
-        for bad_id in ('mabc12-uiexec99', '../requests/' + op_main, disc_main['revision'], ''):
-            code, body, _ = self.post(
-                '/control/history-detail',
-                self.detail_payload(bad_id, 'disc-main', disc_main['revision']),
-            )
-            self.assertEqual(code, 409)
-            self.assertEqual(body['reason'], 'invalid-operation-id')
-
-        # 7. Malformed envelope (missing or extra keys) -> HTTP 409 invalid-envelope.
-        missing_rev = self.detail_payload(op_main, 'disc-main', disc_main['revision'])
-        missing_rev.pop('revision')
-        code, body, _ = self.post('/control/history-detail', missing_rev)
-        self.assertEqual(code, 409)
-        self.assertEqual(body['reason'], 'invalid-envelope')
-
-        extra_key = {**self.detail_payload(op_main, 'disc-main', disc_main['revision']), 'rerun': True}
-        code, body, _ = self.post('/control/history-detail', extra_key)
-        self.assertEqual(code, 409)
-        self.assertEqual(body['reason'], 'invalid-envelope')
-
-        # 8. Auth, Host, Origin, and non-existent write/retry routes -> HTTP 403.
-        valid_env = self.detail_payload(op_main, 'disc-main', disc_main['revision'])
-        self.assertEqual(self.post('/control/history-detail', valid_env, Authorization='Bearer wrong')[0], 403)
-        self.assertEqual(self.post('/control/history-detail', valid_env, Host='evil.example')[0], 403)
-        self.assertEqual(self.post('/control/history-detail', valid_env, Origin='https://evil.example')[0], 403)
-        for forbidden_route in ('/control/run', '/control/retry', '/control/recover', '/control/history-detail/../poll'):
-            self.assertEqual(self.post(forbidden_route, valid_env)[0], 403)
-
-        # 9. Positive read-only lookup succeeds and leaves workspace byte-identical.
-        code, detail, raw = self.post('/control/history-detail', valid_env, Origin='https://www.figma.com')
-        self.assertEqual(code, 200)
+        # A lookup leaves the workspace byte-identical.
+        detail, raw = self.detail(valid)
         self.assertLessEqual(len(raw), 256 * 1024)
         self.assertEqual(detail['schema'], 'figma-flow-operation-detail-v1')
         self.assertTrue(detail['readOnly'])
@@ -308,10 +226,9 @@ class OperationDetailTests(unittest.TestCase):
             ['--file-key', 'fixturefile', '--page-id', '12:1'])
         request = control.enqueue(self.root, 'viewer-history', 'viewer-history', 'fixturefile', '12:1',
             task['revision'], 120, viewer_options={})
-        rows = control.history(self.root, {'session_id':'plugin-session-1', 'file_key':'fixturefile',
-            'page_id':'12:1', 'runtime':self.current_runtime()})['journalHistory']
+        rows = workspace.activity(self.root, 'fixturefile', '12:1')['operations']
         self.assertEqual(rows[-1]['operation'], 'viewer-history')
-        detail = control.history_detail(self.root, self.detail_payload(request['id'], 'viewer-history', task['revision']))
+        detail = workspace.history_detail(self.root, 'fixturefile', '12:1', request['id'], 'viewer-history', task['revision'])
         self.assertTrue(detail['readOnly'])
         self.assertEqual(detail['operation'], 'viewer-history')
         self.assertEqual(detail['task']['key'], 'viewer-history')
@@ -337,8 +254,7 @@ class OperationDetailTests(unittest.TestCase):
         )
 
         # Run 1 has no prior revision artifact -> diff MUST be unavailable (before-artifact-missing).
-        code1, detail1, _ = self.post('/control/history-detail', self.detail_payload(op_run1, 'screen-edit', prep_v1['revision']))
-        self.assertEqual(code1, 200)
+        detail1, _ = self.detail(self.detail_payload(op_run1, 'screen-edit', prep_v1['revision']))
         self.assertEqual(detail1['classification'], 'recorded')
         self.assertEqual([p['phase'] for p in detail1['phases']], ['queued', 'claimed', 'native-started', 'result-received'])
         self.assertEqual(detail1['diff']['status'], 'unavailable')
@@ -369,8 +285,7 @@ class OperationDetailTests(unittest.TestCase):
         )
 
         # Run 2 compares exact verified artifacts (rev1 vs rev2) -> positive diff without leaking raw node IDs!
-        code2, detail2, raw2 = self.post('/control/history-detail', self.detail_payload(op_run2, 'screen-edit', prep_v2['revision']))
-        self.assertEqual(code2, 200)
+        detail2, raw2 = self.detail(self.detail_payload(op_run2, 'screen-edit', prep_v2['revision']))
         self.assertEqual(detail2['task']['revision'], prep_v2['revision'])
         self.assertEqual(detail2['task']['currentRevision'], prep_v2['revision'])
         self.assertEqual(detail2['task']['revisionBinding'], 'current')
@@ -396,8 +311,7 @@ class OperationDetailTests(unittest.TestCase):
         self.assertNotIn(str(self.root).encode('utf-8'), raw2)
 
         # Re-querying Run 1 after replacement shows revisionBinding == 'pinned-historical' and currentRevision == rev2.
-        code1_after, detail1_after, _ = self.post('/control/history-detail', self.detail_payload(op_run1, 'screen-edit', prep_v1['revision']))
-        self.assertEqual(code1_after, 200)
+        detail1_after, _ = self.detail(self.detail_payload(op_run1, 'screen-edit', prep_v1['revision']))
         self.assertEqual(detail1_after['task']['revision'], prep_v1['revision'])
         self.assertEqual(detail1_after['task']['currentRevision'], prep_v2['revision'])
         self.assertEqual(detail1_after['task']['revisionBinding'], 'pinned-historical')
@@ -438,8 +352,7 @@ class OperationDetailTests(unittest.TestCase):
             {'schema': 'figma-flow-graph-token-readback-v1', 'status': 'success', 'file_key': 'fixturefile', 'page_id': '12:1', 'tokens': [], 'components': []},
         )
 
-        code, detail, _ = self.post('/control/history-detail', self.detail_payload(op_sync_2, 'token-sync', sync_v2['revision']))
-        self.assertEqual(code, 200)
+        detail, _ = self.detail(self.detail_payload(op_sync_2, 'token-sync', sync_v2['revision']))
         self.assertEqual(detail['diff']['status'], 'available')
         self.assertEqual(detail['diff']['beforeRevision'], sync_v1['revision'])
         changed_keys = {row['key']: (row['before'], row['after'], row['kind']) for row in detail['diff']['fields']}
@@ -464,8 +377,7 @@ class OperationDetailTests(unittest.TestCase):
             )
         # Restore graph_v2 on disk.
         graph_path.write_text(json.dumps(graph_v2), encoding='utf-8')
-        code_after_fail, detail_after_fail, _ = self.post('/control/history-detail', self.detail_payload(op_sync_2, 'token-sync', sync_v2['revision']))
-        self.assertEqual(code_after_fail, 200)
+        detail_after_fail, _ = self.detail(self.detail_payload(op_sync_2, 'token-sync', sync_v2['revision']))
         self.assertEqual(detail_after_fail['task']['currentRevision'], sync_v2['revision'])
         self.assertEqual(detail_after_fail['diff']['afterRevision'], sync_v2['revision'])
         self.assertEqual(
@@ -477,8 +389,7 @@ class OperationDetailTests(unittest.TestCase):
         v1_art_dir = Path(sync_v1['artifacts'])
         orig_code = (v1_art_dir / 'code.js').read_bytes()
         (v1_art_dir / 'code.js').write_bytes(orig_code + b'\n// tampered')
-        code_tamp, detail_tamp, _ = self.post('/control/history-detail', self.detail_payload(op_sync_2, 'token-sync', sync_v2['revision']))
-        self.assertEqual(code_tamp, 200)
+        detail_tamp, _ = self.detail(self.detail_payload(op_sync_2, 'token-sync', sync_v2['revision']))
         self.assertEqual(detail_tamp['diff']['status'], 'unavailable')
         self.assertEqual(detail_tamp['diff']['reason'], 'unverified-artifact')
         self.assertEqual(detail_tamp['diff']['fields'], [])
@@ -487,8 +398,7 @@ class OperationDetailTests(unittest.TestCase):
         (v1_art_dir / 'code.js').write_bytes(orig_code)
         (v1_art_dir / 'code.js').chmod(0o600)
         (v1_art_dir / 'native-plan.json').unlink()
-        code_miss, detail_miss, _ = self.post('/control/history-detail', self.detail_payload(op_sync_2, 'token-sync', sync_v2['revision']))
-        self.assertEqual(code_miss, 200)
+        detail_miss, _ = self.detail(self.detail_payload(op_sync_2, 'token-sync', sync_v2['revision']))
         self.assertEqual(detail_miss['diff']['status'], 'unavailable')
         self.assertEqual(detail_miss['diff']['reason'], 'before-artifact-missing')
         self.assertEqual(detail_miss['diff']['fields'], [])
@@ -545,8 +455,7 @@ class OperationDetailTests(unittest.TestCase):
             {'schema': 'figma-flow-graph-native-discovery-v1', 'fileKey': 'fixturefile', 'pageId': '12:1', 'native_edit': {'operation': 'apply', 'applied': True}, 'nodes': []},
         )
 
-        code, detail, raw = self.post('/control/history-detail', self.detail_payload(down_op, 'screen-consumer', down_v1['revision']))
-        self.assertEqual(code, 200)
+        detail, raw = self.detail(self.detail_payload(down_op, 'screen-consumer', down_v1['revision']))
         rel_types = {r['type'] for r in detail['relations']}
         self.assertTrue(rel_types <= {'declared-dependency', 'recovery-of', 'artifact-input'})
         self.assertEqual(rel_types, {'declared-dependency', 'artifact-input'})
@@ -577,8 +486,7 @@ class OperationDetailTests(unittest.TestCase):
         )
         (inp_dir / 'brief.md').write_text('# Brief\nHeadline: Mutated After Run\n', encoding='utf-8')
 
-        code_stale, detail_stale, raw_stale = self.post('/control/history-detail', self.detail_payload(down_op, 'screen-consumer', down_v1['revision']))
-        self.assertEqual(code_stale, 200)
+        detail_stale, raw_stale = self.detail(self.detail_payload(down_op, 'screen-consumer', down_v1['revision']))
         dep_rel_stale = next(r for r in detail_stale['relations'] if r['type'] == 'declared-dependency')
         self.assertEqual(dep_rel_stale['revision'], up_v1['revision'])
         self.assertEqual(dep_rel_stale['currentRevision'], up_v2['revision'])
@@ -589,7 +497,7 @@ class OperationDetailTests(unittest.TestCase):
         self.assertNotIn(str(inp_dir).encode('utf-8'), raw_stale)
 
         # Upstream op_1 shows screen-consumer as a declared successor!
-        _, up_detail, _ = self.post('/control/history-detail', self.detail_payload(up_op_1, 'upstream-tokens', up_v1['revision']))
+        up_detail, _ = self.detail(self.detail_payload(up_op_1, 'upstream-tokens', up_v1['revision']))
         succ = [r for r in up_detail['relations'] if r['type'] == 'declared-dependency' and r['direction'] == 'successor']
         self.assertEqual(len(succ), 1)
         self.assertEqual(succ[0]['taskKey'], 'screen-consumer')
@@ -634,20 +542,20 @@ class OperationDetailTests(unittest.TestCase):
         }
         workspace.atomic(self.root / '.control' / 'requests' / (fake_reconciled_id + '.json'), workspace.encode(fake_reconciled))
 
-        _, unc_detail, _ = self.post('/control/history-detail', self.detail_payload(uncertain_req['id'], 'upstream-tokens', up_v2['revision']))
+        unc_detail, _ = self.detail(self.detail_payload(uncertain_req['id'], 'upstream-tokens', up_v2['revision']))
         self.assertEqual(unc_detail['failure'], {'code': 'operation-uncertain', 'action': 'run-native-read'})
         rec_by = [r for r in unc_detail['relations'] if r['type'] == 'recovery-of']
         self.assertEqual(len(rec_by), 1)
         self.assertEqual(rec_by[0]['direction'], 'recovered-by')
         self.assertEqual(rec_by[0]['operationId'], rec_op)
 
-        _, rec_detail, _ = self.post('/control/history-detail', self.detail_payload(rec_op, 'scope-disc', disc['revision']))
+        rec_detail, _ = self.detail(self.detail_payload(rec_op, 'scope-disc', disc['revision']))
         recovers = [r for r in rec_detail['relations'] if r['type'] == 'recovery-of']
         self.assertEqual(len(recovers), 1)
         self.assertEqual(recovers[0]['direction'], 'recovers')
         self.assertEqual(recovers[0]['operationId'], uncertain_req['id'])
 
-        _, fake_rec_detail, _ = self.post('/control/history-detail', self.detail_payload(fake_reconciled_id, 'scope-disc', disc['revision']))
+        fake_rec_detail, _ = self.detail(self.detail_payload(fake_reconciled_id, 'scope-disc', disc['revision']))
         self.assertEqual([r for r in fake_rec_detail['relations'] if r['type'] == 'recovery-of'], [])
 
         # 3. Legacy & malformed lifecycle requests never invent phases!
@@ -663,7 +571,7 @@ class OperationDetailTests(unittest.TestCase):
             'state': 'ok',
         }
         workspace.atomic(self.root / '.control' / 'requests' / (legacy_id + '.json'), workspace.encode(legacy_req))
-        _, leg_detail, _ = self.post('/control/history-detail', self.detail_payload(legacy_id, 'scope-disc', disc['revision']))
+        leg_detail, _ = self.detail(self.detail_payload(legacy_id, 'scope-disc', disc['revision']))
         self.assertEqual(leg_detail['classification'], 'legacy')
         self.assertEqual(leg_detail['phase'], 'unknown')
         self.assertEqual(leg_detail['phases'], [])
@@ -678,7 +586,7 @@ class OperationDetailTests(unittest.TestCase):
             'recovery_of': None,
         }
         workspace.atomic(self.root / '.control' / 'requests' / (unknown_id + '.json'), workspace.encode(unknown_req))
-        _, unk_detail, _ = self.post('/control/history-detail', self.detail_payload(unknown_id, 'scope-disc', disc['revision']))
+        unk_detail, _ = self.detail(self.detail_payload(unknown_id, 'scope-disc', disc['revision']))
         self.assertEqual(unk_detail['classification'], 'unknown')
         self.assertEqual(unk_detail['phase'], 'unknown')
         self.assertEqual(unk_detail['phases'], [])
@@ -723,8 +631,7 @@ class OperationDetailTests(unittest.TestCase):
             conflict_readback, status='error', error='Rollback conflict at /Users/private/secret.txt with Bearer sk-secret-token',
         )
 
-        code, detail, raw = self.post('/control/history-detail', self.detail_payload(conflict_op, 'conflict-edit', prep['revision']))
-        self.assertEqual(code, 200)
+        detail, raw = self.detail(self.detail_payload(conflict_op, 'conflict-edit', prep['revision']))
         self.assertEqual(detail['failure'], {'code': 'native-conflict', 'action': 'inspect-conflicts'})
         self.assertEqual(len(detail['diff']['conflicts']), 1)
         conflict_row = detail['diff']['conflicts'][0]
@@ -783,8 +690,7 @@ class OperationDetailTests(unittest.TestCase):
             {'schema': 'figma-flow-graph-token-readback-v1', 'status': 'success', 'file_key': 'fixturefile', 'page_id': '12:1', 'tokens': [], 'components': []},
         )
 
-        code_big, detail_big, raw_big = self.post('/control/history-detail', self.detail_payload(big_op2, 'big-sync', big_v2['revision']))
-        self.assertEqual(code_big, 200)
+        detail_big, raw_big = self.detail(self.detail_payload(big_op2, 'big-sync', big_v2['revision']))
         self.assertEqual(len(detail_big['diff']['fields']), 200)
         self.assertEqual(detail_big['diff']['totalFields'], 220)
         self.assertTrue(detail_big['diff']['truncated'])
@@ -813,7 +719,7 @@ class OperationDetailTests(unittest.TestCase):
         self.assertTrue(capped['truncated'])
         self.assertEqual(capped['scopeNotice'], 'read-only-truncated-256kib')
 
-        # 3. /control/history 80-item summary cap remains intact.
+        # 3. The activity summary stays capped at 80 operations.
         requests_dir = self.root / '.control' / 'requests'
         for idx in range(90):
             op_id = f'{idx:032x}'
@@ -831,14 +737,7 @@ class OperationDetailTests(unittest.TestCase):
                 'phase_events': [{'phase': 'queued', 'time': '2026-11-14T10:00:00Z', 'source': 'server'}],
                 'recovery_of': None,
             }))
-        h_code, h_body, _ = self.post('/control/history', {
-            'session_id': 'plugin-session-1',
-            'file_key': 'fixturefile',
-            'page_id': '12:1',
-            'runtime': self.current_runtime(),
-        })
-        self.assertEqual(h_code, 200)
-        self.assertEqual(len(h_body['journalHistory']), 80)
+        self.assertEqual(len(workspace.activity(self.root, 'fixturefile', '12:1')['operations']), 80)
 
     def test_retired_binding_paired_import_text_redaction_type_changed_and_symlink_rejection(self):
         # 1. Paired import across two revisions: TEXT copy emits length+changed only, never raw copy; symlinked artifact degrades safely.
@@ -921,8 +820,7 @@ class OperationDetailTests(unittest.TestCase):
             {'schema': 'figma-flow-graph-native-discovery-v1', 'fileKey': 'fixturefile', 'pageId': '12:1', 'nodes': []},
         )
 
-        code_imp, detail_imp, raw_imp = self.post('/control/history-detail', self.detail_payload(op_imp_2, 'paired-import', imp_v2['revision']))
-        self.assertEqual(code_imp, 200)
+        detail_imp, raw_imp = self.detail(self.detail_payload(op_imp_2, 'paired-import', imp_v2['revision']))
         self.assertEqual(detail_imp['diff']['status'], 'available')
         imp_fields = {(r['key'], r['field']): r for r in detail_imp['diff']['fields']}
         self.assertEqual(imp_fields[('SCR-ONE', 'characters')], {
@@ -957,8 +855,7 @@ class OperationDetailTests(unittest.TestCase):
         orig_payload = v1_payload.read_bytes()
         v1_payload.unlink()
         v1_payload.symlink_to(outside_secret)
-        code_sym, detail_sym, raw_sym = self.post('/control/history-detail', self.detail_payload(op_imp_2, 'paired-import', imp_v2['revision']))
-        self.assertEqual(code_sym, 200)
+        detail_sym, raw_sym = self.detail(self.detail_payload(op_imp_2, 'paired-import', imp_v2['revision']))
         self.assertEqual(detail_sym['diff']['status'], 'unavailable')
         self.assertEqual(detail_sym['diff']['reason'], 'unverified-artifact')
         self.assertNotIn(b'never-read', raw_sym)
@@ -996,11 +893,11 @@ class OperationDetailTests(unittest.TestCase):
         }), encoding='utf-8')
         workspace.retire(self.root, retire_file)
 
-        _, retired_op_detail, _ = self.post('/control/history-detail', self.detail_payload(op_imp_2, 'paired-import', imp_v2['revision']))
+        retired_op_detail, _ = self.detail(self.detail_payload(op_imp_2, 'paired-import', imp_v2['revision']))
         self.assertEqual(retired_op_detail['task']['revisionBinding'], 'retired')
         self.assertIsNone(retired_op_detail['task']['currentRevision'])
 
-        _, consumer_detail, _ = self.post('/control/history-detail', self.detail_payload(op_consumer, 'post-import-edit', consumer['revision']))
+        consumer_detail, _ = self.detail(self.detail_payload(op_consumer, 'post-import-edit', consumer['revision']))
         dep_retired = next(r for r in consumer_detail['relations'] if r['type'] == 'declared-dependency')
         self.assertEqual(dep_retired['revisionBinding'], 'retired')
 

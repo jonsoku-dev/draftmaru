@@ -1,4 +1,4 @@
-/* Shared shell. Home tabs and cross-panel destinations have the same geometry. */
+/* Shared shell. */
 .panel .masthead {
   display: flex;
   align-items: center;
@@ -22,54 +22,6 @@
   border-radius: var(--dimension-4px);
   background: var(--paper);
   max-width: var(--dimension-120px);
-}
-.panel .workspace-tabs,
-.panel .panel-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--dimension-20px);
-  margin: var(--number-0) var(--gutter);
-  padding: var(--number-0);
-  border-bottom: var(--dimension-1px) solid var(--line);
-}
-.panel .workspace-tabs button,
-.panel .panel-nav button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--dimension-8px);
-  min-height: var(--dimension-40px);
-  padding: var(--dimension-8px) var(--number-0);
-  font: inherit;
-  font-size: var(--dimension-13px);
-  font-weight: var(--number-500);
-  background: transparent;
-  color: var(--muted);
-  border: var(--number-0);
-  border-bottom: var(--dimension-2px) solid transparent;
-  border-radius: var(--number-0);
-}
-.panel .workspace-tabs button[aria-selected='true'],
-.panel .panel-nav button[aria-current='page'] {
-  color: var(--ink);
-  border-bottom-color: var(--accent);
-}
-.panel .workspace-tabs button:hover:not(:disabled),
-.panel .panel-nav button:hover:not(:disabled) {
-  color: var(--ink);
-  background: transparent;
-  border-bottom-color: var(--muted);
-}
-.panel .workspace-tabs svg,
-.panel .panel-nav svg {
-  width: var(--dimension-16px);
-  height: var(--dimension-16px);
-  flex: none;
-  stroke: currentColor;
-  stroke-width: var(--number-1p6);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
 }
 .panel .workspace {
   padding: var(--dimension-20px) var(--gutter) var(--dimension-24px);
@@ -129,10 +81,6 @@
   :root {
     --gutter: var(--dimension-16px);
   }
-  .panel .workspace-tabs,
-  .panel .panel-nav {
-    gap: var(--dimension-16px);
-  }
   .panel .workspace {
     padding-top: var(--dimension-16px);
   }
@@ -152,14 +100,6 @@
 .status-title svg,
 .react-panel .details summary svg {
   flex: none;
-}
-.panel-action.quiet {
-  background: transparent;
-  color: var(--ink);
-  border-color: transparent;
-}
-.panel-action.quiet:not(:disabled):hover {
-  background: var(--surface);
 }
 .preview-strip {
   display: grid;

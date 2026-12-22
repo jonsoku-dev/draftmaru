@@ -3,7 +3,6 @@ import copy
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -40,13 +39,7 @@ class DependencyPublication(unittest.TestCase):
                 for path in self.path.rglob('*') if path.is_file()}
 
     def retired(self):
-        manifest = json.loads((self.path / 'manifest.json').read_text())
-        code = (self.path / manifest['main']).read_text()
-        match = re.search(r'^const FLOW_RETIRED = (.*);$', code, re.M)
-        self.assertIsNotNone(match, 'generated runtime must publish safe retirement metadata')
-        value = json.loads(match[1])
-        self.assertTrue(all(set(row) == {'key', 'revision'} for row in value))
-        return value
+        return list(workspace.dependency_history(self.path)[1].values())
 
     def freshness(self, tasks, retired):
         runner = """import { dependencyFreshness } from './panel-ui/src/dependencyView.mjs';

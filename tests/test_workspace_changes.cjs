@@ -3,10 +3,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const relayHost = require('./helpers/relay_host_env.cjs');
 const source = fs.readFileSync(path.join(__dirname,'../figma-bridge/workspace_changes.js'),'utf8');
 const controlSource = fs.readFileSync(path.join(__dirname,'../figma-bridge/workspace_control.js'),'utf8');
 const policy = require('../library/figma-profile/policy.json');
-function load(extra={}) {const env={WORKSPACE_PROFILE_POLICY:policy,...extra};vm.runInNewContext(source,env);return env;}
+function load(extra={}) {const env={WORKSPACE_PROFILE_POLICY:policy,...extra};vm.runInNewContext(source, env);return env;}
 const scope={file_key:'file-A',page_id:'page-A',generation:'a'.repeat(32),session_id:'session-A'};
 
 test('feed emits bounded, deduped metadata and never copies native values',()=>{
@@ -164,10 +165,10 @@ test('authenticated poll piggybacks events and retires only the acknowledged cur
   const calls=[];const page={id:'page-A',on(){},off(){}};
   const env=load({figma:{fileKey:'file-A',currentPage:page},WORKSPACE_RUNTIME:{generation:scope.generation},
     WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:1234',token:'fixture'},workspaceActive:null,workspaceHomeSession:'home',
-    workspaceState:{history:[]},workspaceServerHistory:[],workspaceJournalUnavailable:false,workspaceInputFreshness:[],
+    workspaceState:{history:[]},
     async controlRequest(route,body){calls.push({route,body});return {operation:null,changes:{scope:body.change_batch.scope,status:'available',
       accepted_cursor:{epoch:body.change_batch.cursor.epoch,seq:body.change_batch.cursor.seq}}};}});
-  vm.runInNewContext(controlSource,env);
+  vm.runInNewContext(controlSource,relayHost(env));
   const current=env.workspaceChangeScope();env.workspaceBindChangePage();env.workspaceChangeFeed.reset(current);
   env.workspaceChangeFeed.record({id:'0:1',type:'PROPERTY_CHANGE',properties:['width']});
   await env.workspaceControlTick();
@@ -181,9 +182,9 @@ test('an authenticated poll with briefly missing file scope preserves pending ev
   const page={id:'page-A',on(){},off(){}};
   const env=load({figma:{fileKey:'file-A',currentPage:page},WORKSPACE_RUNTIME:{generation:scope.generation},
     WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:1234',token:'fixture'},workspaceActive:null,workspaceHomeSession:'home',
-    workspaceState:{history:[]},workspaceServerHistory:[],workspaceJournalUnavailable:false,workspaceInputFreshness:[],
+    workspaceState:{history:[]},
     async controlRequest(){return {operation:null};}});
-  vm.runInNewContext(controlSource,env);
+  vm.runInNewContext(controlSource,relayHost(env));
   const initial=env.workspaceChangeScope();
   env.workspaceBindChangePage();
   env.workspaceChangeFeed.record({id:'0:2',type:'CREATE'});
@@ -200,11 +201,11 @@ test('an in-flight acknowledgement retires only the source page buffer after nav
   const pageB={...pageA,id:'page-B'};
   const env=load({figma:{fileKey:'file-A',currentPage:pageA},WORKSPACE_RUNTIME:{generation:scope.generation},
     WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:1234',token:'fixture'},workspaceActive:null,workspaceHomeSession:'home',
-    workspaceState:{history:[]},workspaceServerHistory:[],workspaceJournalUnavailable:false,workspaceInputFreshness:[],
+    workspaceState:{history:[]},
     controlRequest(route,{change_batch:batch}){return new Promise(resolve=>{
       finish=()=>resolve({operation:null,changes:{scope:batch.scope,status:'available',accepted_cursor:batch.cursor}});
     });}});
-  vm.runInNewContext(controlSource,env);
+  vm.runInNewContext(controlSource,relayHost(env));
   env.workspaceBindChangePage();
   const previous=env.workspaceChangeFeed;
   previous.record({id:'0:2',type:'CREATE'});
@@ -273,8 +274,8 @@ test('a negotiated read fence covers only a continuously available, fully acknow
       const page={id:'page-A',on(){},off(){}};
       const env=load({figma:{fileKey:'file-A',currentPage:page,ui:{postMessage(){}}},WORKSPACE_RUNTIME:{generation:scope.generation},
         WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:1234',token:'fixture'},workspaceActive:null,workspaceHomeSession:'home',
-        workspaceState:{history:[]},workspaceServerHistory:[],workspaceJournalUnavailable:false,workspaceInputFreshness:[],
-        workspaceTasks:new Map([['task',{}]]),workspaceRefreshJournal:async()=>{},
+        workspaceState:{history:[]},
+        workspaceTasks:new Map([['task',{}]]),
         async controlRequest(route,body) {
           calls.push({route,body});
           if (route !== 'poll') return {};
@@ -283,7 +284,7 @@ test('a negotiated read fence covers only a continuously available, fully acknow
             operation:{id:'operation',claim_id:'claim',session_id:batch.scope.session_id,revision:'revision',
               file_key:batch.scope.file_key,page_id:batch.scope.page_id,key:'task',operation:'read'}};
         }});
-      vm.runInNewContext(controlSource,env);
+      vm.runInNewContext(controlSource,relayHost(env));
       env.controlExecute=async()=>{
         if (editDuringRead) env.workspaceChangeFeed.record({id:'0:3',type:'PROPERTY_CHANGE',properties:['width']});
         return {format:'synthetic-read'};

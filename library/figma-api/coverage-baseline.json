@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 467,
+    "no-static-reference": 470,
     "qualified-static-reference": 96,
-    "unresolved-receiver-name-reference": 829
+    "unresolved-receiver-name-reference": 826
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -1427,7 +1427,7 @@
       "id": "UIAPI.close#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "unresolved-receiver-name-reference"
+      "status": "no-static-reference"
     },
     {
       "id": "UIAPI.postMessage#6",
@@ -1925,13 +1925,13 @@
       "id": "SlidesViewChangeEvent.view#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "unresolved-receiver-name-reference"
+      "status": "no-static-reference"
     },
     {
       "id": "CanvasViewChangeEvent.view#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "unresolved-receiver-name-reference"
+      "status": "no-static-reference"
     },
     {
       "id": "DropEvent.node#0",
@@ -8489,11 +8489,11 @@
     },
     {
       "path": "figma-bridge/panel_components.js",
-      "sha256": "3b6f33c6a4d5c221c9067af33606e742cf38eea40ff0235706d32726ec345d85"
+      "sha256": "f364b764211d718e8cc76096e80e286ba2e1858f559f5262ab2f0d1f235fb8d1"
     },
     {
       "path": "figma-bridge/panel_i18n.js",
-      "sha256": "4a9cd0b279d6416a7a20f7b1679892adf55ec537966b334b78020385195d2e97"
+      "sha256": "d615c9731a92e02b6d7738e7ea4b149d69e2b2b082234526d1756d9d0e29e6d4"
     },
     {
       "path": "figma-bridge/platform_design.js",
@@ -8509,7 +8509,7 @@
     },
     {
       "path": "figma-bridge/relay_view.js",
-      "sha256": "0a1a051703c2ae63c620279ffc088e4396c66974c9c0904a8949f83e8b287e97"
+      "sha256": "0f86682e47f703a9c256780ff456056a08b231a0a4d16ed414ab89aaedb240c7"
     },
     {
       "path": "figma-bridge/semantic_components.js",
@@ -8528,16 +8528,12 @@
       "sha256": "8c542f10edf05fe3f44230f958e26c912c44014c0b9921a3cebc81ccc9ecf3a0"
     },
     {
-      "path": "figma-bridge/workspace_chat.js",
-      "sha256": "3b4178aa0db54458703df3400ba5ca1559069f58011b3cc624c7d5dcb643cdd6"
-    },
-    {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "6ce7c7b2533a2bb7ea1082b2772684aa634ec13ac3ab28323d6e66193036783a"
+      "sha256": "0f8683ee13a9e35fabaae6f08539d40d2426ab4e24483459ed3364648b401acd"
     },
     {
       "path": "figma-bridge/workspace_host.js",
-      "sha256": "f2e928700a39cf79eb54a1f98b49f71906264c6f2efff9cd77e23f7455f99382"
+      "sha256": "c923f8f0ad1c1d514ee9be919d351091792d85951ce3bf3939f607a37b4411c1"
     },
     {
       "path": "figma-bridge/workspace_profile.js",
@@ -8545,7 +8541,7 @@
     },
     {
       "path": "figma-bridge/workspace_transport.js",
-      "sha256": "2de81449b2a9b3513067bd49641c94e8796a5d908ecd565b1468a1b6f0b8a70c"
+      "sha256": "82a30d30a15f870adb7a5ff9803cc9c7fb3a5c4611e87b20b3dde3f3bd1a3479"
     },
     {
       "path": "library/figma-recipes/bundled/design-shapes.js",

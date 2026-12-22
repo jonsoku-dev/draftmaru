@@ -4,16 +4,14 @@
 Change [the maintenance contract](../../tools/maintenance-contract.json) to update these boundaries.
 
 - The panel bundle starts at `panel-ui/src/app.jsx`.
-- `reviewTransport.mjs` owns network access through `EventSource`, `WebSocket`, `XMLHttpRequest`, `fetch`, `sendBeacon`.
+- Panel modules have no network access. The build rejects `EventSource`, `WebSocket`, `XMLHttpRequest`, `fetch`, `sendBeacon`.
 - `app.jsx` owns native messages through `postMessage`.
 - Panel modules cannot import Node built-ins, remote URLs or the packages `axios`, `undici`.
 - Imports outside the panel source directory require an explicit contract binding.
 
 | Panel module | Allowed external import |
 | --- | --- |
-| `DiagnosticExport.jsx` | `../../figma-bridge/audit_log.js` |
 | `PetRoom.jsx` | `../../library/panel-design/petPack.js` |
-| `panelContracts.mjs` | `../../figma-bridge/chat-input.json` |
 | `panelContracts.mjs` | `../../library/panel-design/contracts.json` |
 | `panelContracts.mjs` | `../../library/panel-design/tokens.json` |
 | `panelContracts.mjs` | `../../specs/workspace-activity/graph.json` |

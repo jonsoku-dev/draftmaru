@@ -105,18 +105,12 @@ async function main() {
       'import json,sys;sys.path.insert(0,sys.argv[1]);from graph_sync import normalize\ntry: normalize(json.loads(sys.argv[2]), {})\nexcept (ValueError,KeyError): pass\nelse: raise AssertionError("summary accepted as graph mutation evidence")',
       path.join(root, 'tools'), JSON.stringify(summary)], {cwd: root});
 
-    const react = fs.readFileSync(path.join(root, 'panel-ui/src/GraphPanel.jsx'), 'utf8');
-    const legacy = fs.readFileSync(path.join(root, 'figma-bridge/graph-panel.html'), 'utf8');
-    for (const [name, source] of [['React', react], ['legacy', legacy]]) {
-      assert.ok(source.includes("start('native-summary')"), name + ' must expose the separate summary action');
-      assert.ok(source.includes('graph-native-summary.json'), name + ' must use a distinct summary filename');
-      assert.ok(source.includes('summaryBoundary'), name + ' must show the partial primary-page boundary');
-      assert.ok(source.includes('coverage'), name + ' must expose exact partial coverage');
-      assert.ok(source.includes('protocol: 2'), name + ' must retain selective apply protocol');
-    }
-    assert.ok(react.includes('nativeSummaryView(') || react.includes('<NativeSummary'), 'React must reuse the existing summary view');
-    assert.ok(react.includes('evidence={evidence}'), 'React diagnostic must use the same latest readback');
-    assert.ok(legacy.includes('seen.native_read = message.readback'), 'legacy diagnostic must replace summary with the latest full readback');
+    const panel = fs.readFileSync(path.join(root, 'figma-bridge/graph-panel.html'), 'utf8');
+    for (const [part, reason] of [
+      ["start('native-summary')", 'expose the separate summary action'], ['graph-native-summary.json', 'use a distinct summary filename'],
+      ['summaryBoundary', 'show the partial primary-page boundary'], ['coverage', 'expose exact partial coverage'],
+      ['protocol: 2', 'retain selective apply protocol'], ['seen.native_read = message.readback', 'replace the summary with the latest full readback'],
+    ]) assert.ok(panel.includes(part), 'the graph panel must ' + reason);
     const locales = JSON.parse(fs.readFileSync(path.join(root, 'figma-bridge/locales/graph.json')));
     for (const key of ['graph.summaryRead', 'graph.summaryBoundary']) for (const locale of ['ko', 'en', 'ja']) assert.ok(locales[key]?.[locale]);
     assert.match(locales['graph.summaryBoundary'].en, /primary page/i);

@@ -111,8 +111,6 @@ class DependencyViewTests(unittest.TestCase):
         self.assertEqual(missing.returncode, 2)
         self.assertIn('unknown selected task', missing.stderr)
 
-        publish = Path(workspace.__file__).read_text(encoding='utf-8')
-        self.assertIn('metadata = public_task_metadata(task)', publish)
         meta = workspace.public_task_metadata({
             'key': 'import-task', 'title': 'Import', 'project': 'desk', 'kind': 'discover',
             'fileKey': None, 'pageId': None, 'threadId': None, 'revision': imported, 'handoff': None,
@@ -128,27 +126,3 @@ class DependencyViewTests(unittest.TestCase):
         self.assertNotIn('nope', json.dumps(meta))
         plain = workspace.public_task_metadata({'key': 'review', 'title': 'Review', 'project': 'desk', 'kind': 'review', 'revision': review})
         self.assertNotIn('depends_on', plain)
-
-        host = (ROOT / 'figma-bridge/workspace_host.js').read_text(encoding='utf-8')
-        start = host.index('function workspaceDependencyEdges')
-        helper = host[start:host.index('figma.ui.onmessage', start)]
-        self.assertNotIn('controlExecute', helper)
-        self.assertNotIn('mutation', helper)
-        self.assertIn('depends_on: dependsOn', host)
-
-        ui = (ROOT / 'panel-ui/src/Workspace.jsx').read_text(encoding='utf-8')
-        block = ui[ui.index('function DependencyText'):ui.index('export default function Workspace')]
-        self.assertNotIn('sendMessage', block)
-        self.assertNotIn('workspace-open', block)
-        self.assertIn('workspace-dependency-text', block)
-        self.assertIn('workspace-dependency-view', block)
-        self.assertIn('view.text.map', block)
-        self.assertIn('dependencyView(', block)
-        bundle = (ROOT / 'figma-bridge/assets/panels.js').read_text(encoding='utf-8')
-        self.assertIn('workspace-dependency-text', bundle)
-        self.assertIn('workspace-dependency-view', bundle)
-        css = (ROOT / 'panel-ui/src/styles/workspace.css').read_text(encoding='utf-8')
-        shipped = (ROOT / 'figma-bridge/assets/panels.css').read_text(encoding='utf-8')
-        self.assertIn('.workspace-dependency-graph', css)
-        self.assertIn('max-width: __PANEL_TOKEN_breakpoint-320px__', css)
-        self.assertIn('workspace-dependency-text', shipped)

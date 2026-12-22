@@ -11,7 +11,7 @@ const audit = require(path.join(root, 'figma-bridge/audit_log.js'));
 const html = fs.readFileSync(path.join(root, 'figma-bridge/graph-panel.html'), 'utf8');
 const binder = html.match(/<script id="audit-export-bind">([\s\S]*?)<\/script>/)[1];
 
-function legacyDiagnostic(config) {
+function panelDiagnostic(config) {
   const elements = new Map();
   for (const id of ['graph-panel-config', 'audit-text', 'audit-copy', 'audit-download-md', 'audit-download-json']) {
     elements.set(id, {textContent: '', value: '', focus() {}, select() {}});
@@ -32,23 +32,21 @@ function legacyDiagnostic(config) {
   return records.at(-1);
 }
 
-test('graph panel compilation supplies the canonical manifest version to the React model and legacy config', () => {
+test('graph panel compilation supplies the canonical manifest version to its diagnostic', () => {
   const generated = execFileSync(process.env.PYTHON || 'python3', ['-B', '-c',
     'import sys;sys.path.insert(0,sys.argv[1]);from graph_sync import graph_panel;print(graph_panel("discovery",{"file_key":"file","page_id":"page"},session="test-session"))',
     path.join(root, 'tools')], {cwd: root, encoding: 'utf8'});
   const config = JSON.parse(generated.match(/<script id="graph-panel-config" type="application\/json">([\s\S]*?)<\/script>/)[1]);
   assert.equal(config.plugin_version, manifest.version, 'generated graph config must use plugin.json version');
-  assert.equal(legacyDiagnostic(config).plugin_version, manifest.version);
-  const react = fs.readFileSync(path.join(root, 'panel-ui/src/DiagnosticExport.jsx'), 'utf8');
-  assert.ok(react.includes('plugin_version: model.plugin_version'), 'React diagnostic must consume that same model metadata');
+  assert.equal(panelDiagnostic(config).plugin_version, manifest.version);
 });
 
 for (const version of [manifest.version, '88.77.66', null]) {
-  test(`legacy diagnostic uses admitted config version ${JSON.stringify(version)} without a fallback`, () => {
+  test(`panel diagnostic uses admitted config version ${JSON.stringify(version)} without a fallback`, () => {
     const config = {session: 'test-session', file_key: 'file', page_id: 'page'};
     if (version !== null) config.plugin_version = version;
-    const record = legacyDiagnostic(config);
-    assert.equal(record.plugin_version, version, 'legacy diagnostic must report the supplied version or null when absent');
+    const record = panelDiagnostic(config);
+    assert.equal(record.plugin_version, version, 'panel diagnostic must report the supplied version or null when absent');
     assert.equal(record.unobserved.some(item => item.check === 'plugin-version'), version === null);
   });
 }

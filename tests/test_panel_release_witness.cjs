@@ -16,7 +16,7 @@ test('registered routes resolve to concrete panel views with one registered home
   const screens = graph.nodes.filter((node) => node.type === 'screen');
 
   assert.equal(screens.filter((node) => node.role === 'registered-home' && node.lifecycle === 'active').length, 1);
-  assert.equal(screens.length, 6);
+  assert.deepEqual(screens.map(({ id }) => id).sort(), ['relay', 'review']);
   for (const screen of screens) {
     const edge = graph.edges.find((item) => item.from === screen.id && item.type === 'implemented by');
     const implementation = graph.nodes.find((item) => item.id === edge?.to && item.type === 'code');
@@ -24,12 +24,6 @@ test('registered routes resolve to concrete panel views with one registered home
     assert.ok(fs.existsSync(fromRoot('panel-ui/src', implementation.source.split('/').at(-1))), `${screen.id} source exists`);
     assert.match(generated, new RegExp(`${JSON.stringify(screen.id)}: PanelView\\d+`));
   }
-  assert.match(generated, /\.\/RelayViewer\.jsx/);
-  assert.match(generated, /\.\/Workspace\.jsx/);
-  assert.match(generated, /\.\/ImportPanel\.jsx/);
-  assert.match(generated, /\.\/ReviewPanel\.jsx/);
-  assert.match(generated, /\.\/GraphPanel\.jsx/);
-  assert.match(generated, /\.\/ChatPanel\.jsx/);
 });
 
 test('panel design tokens project to the shipped CSS and all authored styles use known palette variables', () => {
@@ -129,101 +123,11 @@ test('relay snapshot accepts only request and session bound host state', async (
   assert.equal(sent.length, 2);
 });
 
-test('import and review task reducers keep host outcomes fail closed', () => {
-  const importSource = fs.readFileSync(fromRoot('panel-ui/src/ImportPanel.jsx'), 'utf8');
-  const importStart = importSource.indexOf('function reduce(state, action)');
-  const importEnd = importSource.indexOf('\n\nfunction NativeSummary', importStart);
-  const importReduce = new Function('operations', 'syncStatuses', 'previewAddress',
-    `${importSource.slice(importStart, importEnd)}\nreturn reduce;`)(
-      new Set(['import', 'export', 'sync']), new Set(['baseline', 'applied', 'unchanged']), /^http:\/\/localhost:\d+\/$/);
-  const base = { connected: true, paired: true, busy: false, operation: 'sync', fresh: true, preview: 'http://localhost:4000/' };
-  const started = importReduce(base, { type: 'start', operation: 'sync' });
-  assert.equal(started.status.kind, 'progress');
-  assert.equal(started.preview, null);
-  assert.equal(importReduce(started, { type: 'message', message: { type: 'preview', url: 'https://example.invalid/' } }).preview, null);
-  assert.equal(importReduce(started, { type: 'message', message: { type: 'sync-result', result: { status: 'invented' } } }).status.kind, 'invalid-result');
-  const readback = importReduce(started, { type: 'message', message: { type: 'readback', data: { safe: true } } });
-  assert.deepEqual(readback.data, { safe: true });
-
-  const reviewSource = fs.readFileSync(fromRoot('panel-ui/src/ReviewPanel.jsx'), 'utf8');
-  const reviewStart = reviewSource.indexOf('function readbackNotice(');
-  const reviewEnd = reviewSource.indexOf('\n\nconst productionCopy', reviewStart);
-  const reviewFunctions = reviewSource.slice(reviewStart, reviewEnd);
-  const initialState = { result: null, resultKind: null, nativeBusy: false, receipt: null, deliveryFailed: false,
-    notice: { state: 'ready', title: 'readyTitle', body: 'readyBody', details: '' } };
-  const { reducer: reviewReduce } = new Function('initialState', `${reviewFunctions}\nreturn {reducer};`)(initialState);
-  const created = reviewReduce(initialState, { type: 'create' });
-  assert.equal(created.nativeBusy, true);
-  const pendingRead = reviewReduce(created, { type: 'readback', data: { schema: 'readback' }, paired: true });
-  assert.equal(pendingRead.receipt, 'pending');
-  const rejected = reviewReduce(pendingRead, { type: 'receipt', passed: false, details: 'receipt rejected' });
-  assert.equal(rejected.receipt, 'rejected');
-  assert.equal(rejected.notice.state, 'error');
-  assert.equal(reviewReduce(rejected, { type: 'status', message: { state: 'ready', busy: false } }).notice.title, 'rejectedTitle');
-  assert.equal(reviewReduce(pendingRead, { type: 'geometry-failure', data: { issue: 'missing' } }).resultKind, 'failure');
-});
-
-test('chat input helpers generate a request ID and summarize a selection', () => {
-  const source = fs.readFileSync(fromRoot('panel-ui/src/ChatPanel.jsx'), 'utf8');
-  const helpers = source.slice(source.indexOf('const UUID ='), source.indexOf('export default function ChatPanel'));
-  const { requestId, selectedTypes } = new Function('globalThis',
-    `${helpers}\nreturn {requestId, selectedTypes};`)(
-      { crypto: { getRandomValues(bytes) { bytes.fill(1); return bytes; } } });
-  assert.match(requestId(() => ''), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  assert.deepEqual(selectedTypes('draft\n\n{"selection":{"nodes":[{"type":"FRAME"},{"type":"TEXT"},{"type":"FRAME"}]}}'),
-    [['FRAME', 2], ['TEXT', 1]]);
-  assert.deepEqual(selectedTypes('malformed'), []);
-});
-
-test('chat error messages use stable codes and expose the recovery actions', async () => {
-  const { chatErrorMessageKeys } = await import(pathToFileURL(fromRoot('panel-ui/src/panelContracts.mjs')));
-  const source = fs.readFileSync(fromRoot('panel-ui/src/ChatPanel.jsx'), 'utf8');
-  const effectStart = source.indexOf('  useEffect(() => {');
-  const effectEnd = source.indexOf('\n  useEffect(', effectStart + 1);
-  let receive;
-  const window = { addEventListener(event, listener) { if (event === 'message') receive = listener; } };
-  const state = {};
-  const set = (key) => (value) => { state[key] = value; };
-  new Function('useEffect', 'window', 'model', 'chatErrorMessageKeys', 'busyRef',
-    'setBusy', 'setDiagnostic', 'setToolsOpen', 'setShowFallback', 'setNotice',
-    source.slice(effectStart, effectEnd))(
-      (effect) => effect(), window, { paired: true }, chatErrorMessageKeys, { current: true },
-      set('busy'), set('diagnostic'), set('toolsOpen'), set('showFallback'), set('notice'));
-
-  const message = '이전 작업이 만료';
-  for (const [code, body] of [
-    ['scope', 'scopeError'], ['limit', 'limitError'], ['uncertain', 'uncertain'],
-    ['expired', 'expired'], ['toString', 'errorHelp'], [undefined, 'errorHelp'],
-  ]) {
-    Object.assign(state, { busy: true, toolsOpen: false, showFallback: false, notice: null });
-    receive({ data: { pluginMessage: { type: 'chat:error', code, message } } });
-    assert.deepEqual(state, {
-      busy: false, diagnostic: message, toolsOpen: true, showFallback: true, notice: { title: 'error', body },
-    });
-  }
-});
-
-test('task domain helpers preserve selection, evidence, freshness and current execution state', async () => {
+test('the workspace report derives dependency, asset, activity and next-task facts from stored rows', async () => {
   const load = async (name) => import(pathToFileURL(fromRoot(`panel-ui/src/${name}`)));
-  const [{ graphSelection }, { nativeSummaryView }, { dependencyFreshness, dependencyView },
-    { assetInventory }, { verifiedPresentationLink }, { workspaceActivity }, { selectRecommendation }, detail] = await Promise.all([
-      load('graphSelection.mjs'), load('nativeSummary.mjs'), load('dependencyView.mjs'), load('assetInventory.mjs'),
-      load('carouselPresentation.mjs'), load('WorkspaceActivity.mjs'), load('workspaceRecommendation.mjs'), load('operationDetail.mjs'),
-    ]);
-
-  const changes = graphSelection([{ identity: 'text', targets: ['node-a', 'node-b'] }, { identity: 'color' }], ['text']);
-  assert.equal(changes.count, 1);
-  assert.deepEqual(changes.rows[0], { identity: 'text', targets: ['node-a', 'node-b'], selected: true });
-  assert.equal(changes.rows[1].selected, false);
-
-  const summary = nativeSummaryView({ schema: 'figma-flow-native-read-summary-v1', coverage: {
-    profile: 'summary', complete: false, fields: ['name'], nodeIds: ['0:1'], omitted: ['fills'],
-  }, nodes: [{ id: '0:1', name: 'Hero' }] });
-  assert.equal(summary.ready, true);
-  assert.equal(summary.read_only, true);
-  assert.deepEqual(summary.rows[0].values, [{ field: 'name', value: 'Hero' }]);
-  assert.equal(nativeSummaryView({ ...summary, schema: 'wrong' }).ready, false);
-
+  const [{ dependencyFreshness, dependencyView }, { assetInventory }, { workspaceActivity }, { selectRecommendation }] = await Promise.all([
+    load('dependencyView.mjs'), load('assetInventory.mjs'), load('WorkspaceActivity.mjs'), load('workspaceRecommendation.mjs'),
+  ]);
   const tasks = [
     { key: 'foundation', title: 'Foundation', revision: 'r2' },
     { key: 'screen', title: 'Screen', revision: 'r3', depends_on: [{ relation: 'uses-output', artifact: 'code.js', task_key: 'foundation', revision: 'r1', artifact_sha256: 'a'.repeat(64) }] },
@@ -237,12 +141,6 @@ test('task domain helpers preserve selection, evidence, freshness and current ex
   assert.match(dependencyView(tasks, 'screen', localize('en')).text[0], /^Predecessor Foundation \(foundation\) · Current r2 · Pinned r1/);
   assert.match(dependencyView(tasks, 'screen', localize('ja')).text[0], /^先行 Foundation \(foundation\) · 現在 r2 · 固定 r1/);
   assert.equal(dependencyView([{ key: 'alone' }], 'alone', localize('en')).text[0], 'No linked predecessors or successors');
-  const importCopy = json('figma-bridge/locales/import.json');
-  for (const locale of ['ko', 'en', 'ja']) {
-    assert.ok(importCopy['import.partialReadSummary'][locale]);
-    assert.ok(importCopy['import.readDimensionsOnly'][locale]);
-  }
-
   const inventory = assetInventory([
     { ref: 'hero.png', kind: 'image', status: 'ready', digest: 'd1' },
     { ref: 'font.woff', kind: 'font', status: '404' },
@@ -252,23 +150,10 @@ test('task domain helpers preserve selection, evidence, freshness and current ex
   assert.equal(inventory.rows[0].status, '404');
 
   const task = { key: 'screen', kind: 'native-edit', revision: 'r3', fileKey: 'file-a', pageId: '0:1' };
-  const history = [{ taskKey: 'screen', revision: 'r3', executionId: 'exec-a', carousel: {
-    status: 'current', file_key: 'file-a', page_id: '0:1', flow_start_node_id: '2:3', initial_state: 'idle',
-  } }];
-  const url = 'https://www.figma.com/proto/file-a/screen?node-id=2-3&starting-point-node-id=2-3&page-id=0-1&scaling=scale-down';
-  assert.deepEqual(verifiedPresentationLink({ type: 'workspace-carousel-presented', taskKey: 'screen', executionId: 'exec-a', nodeId: '2:3', stateId: 'idle', url },
-    { fileKey: 'file-a', tasks: [task], history }), { taskKey: 'screen', executionId: 'exec-a', url });
-  assert.equal(verifiedPresentationLink({ type: 'workspace-carousel-presented', taskKey: 'screen', executionId: 'exec-a', nodeId: '2:3', stateId: 'wrong', url },
-    { fileKey: 'file-a', tasks: [task], history }), null);
-
   const activity = workspaceActivity([{ key: 'screen', revision: 'r3' }], [
     { taskKey: 'screen', revision: 'r3', executionId: 'exec-a', status: 'running', operation: 'apply' },
   ]);
   assert.equal(activity.counts.running, 1);
   assert.equal(activity.flows[0].executionId, 'exec-a');
   assert.equal(selectRecommendation({ fileKey: 'file-a', tasks: [] }, [task]).task, task);
-
-  const scope = detail.buildDetailScope({ fileKey: 'file-a', pageId: '0:1' }, 'session-a');
-  assert.equal(detail.scopesMatch(scope, { ...scope }), true);
-  assert.equal(detail.redactDetailText('Private /Users/alice/secret?token=hidden'), 'Private [home]/secret?token=[redacted]');
 });

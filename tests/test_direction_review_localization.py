@@ -44,7 +44,6 @@ class DirectionReviewLocalizationTests(unittest.TestCase):
         packet = self.packet('ja')
         packet['candidates'].append({'title': 'Second', 'graph': {'specification_locale': 'ja'}})
         self.assertEqual(draft.review_page_name(packet), '下書き · デザイン案のレビュー · aaaaaaaa')
-        self.assertEqual(draft.review_page_name(packet, localized=False), 'DRAFT · A/B/C 방향 검토 · aaaaaaaa')
         packet['candidates'][1]['graph']['specification_locale'] = 'en'
         self.assertEqual(draft.review_page_name(packet), 'DRAFT · A/B/C 방향 검토 · aaaaaaaa')
 

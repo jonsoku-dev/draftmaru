@@ -169,7 +169,7 @@ def check(root: Path) -> list[dict]:
 
     view_consumers = {
         'tools/plugin_panel.py': (
-            r'VIEW_REGISTRY\s*=\s*load_view_registry\(\).*?VIEWS\s*=\s*frozenset\(VIEW_REGISTRY\)',
+            r'VIEW_REGISTRY\s*=\s*load_view_registry\(\)',
             'PYTHON_VIEW_ROUTER_DRIFT',
             'Derive the Python panel renderer view IDs from the view graph.'),
         'tools/figma_workspace.py': (
@@ -201,7 +201,7 @@ def check(root: Path) -> list[dict]:
         if not re.search(expression, panel_sources[relative], re.S):
             add(code, relative, message)
     if 'tools/plugin_panel.py' in panel_sources and re.search(
-            r'VIEWS\s*=\s*\{', panel_sources['tools/plugin_panel.py']):
+            r'VIEW(?:S|_REGISTRY)\s*=\s*\{', panel_sources['tools/plugin_panel.py']):
         add('PYTHON_VIEW_MATRIX_DUPLICATED', 'tools/plugin_panel.py',
             'Remove the literal Python view set and derive it from the view graph.')
     if 'panel-ui/src/app.jsx' in panel_sources and re.search(

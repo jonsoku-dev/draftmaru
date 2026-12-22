@@ -37,11 +37,7 @@ class PanelComponentTests(unittest.TestCase):
                 elements = Elements(output)
                 self.assertFalse(elements.duplicates)
                 self.assertIn(shell(), output)
-                for identity in ('workspace-locale', 'tab-tasks', 'tab-history', 'tab-codex'):
-                    self.assertIn(identity, elements.ids)
-                nav = elements.ids['workspace-tablist'][1]
-                self.assertIn('hidden', nav)
-                self.assertEqual(nav['data-i18n-aria'], 'workspace.nav.label')
+                self.assertIn('workspace-locale', elements.ids)
                 region, title, body = STATUS[view][:3]
                 attributes = elements.ids[region][1]
                 self.assertEqual(attributes['role'], 'status')
@@ -50,19 +46,15 @@ class PanelComponentTests(unittest.TestCase):
                 self.assertIn(title, elements.ids)
                 self.assertIn(body, elements.ids)
 
-    def test_missing_duplicate_and_foreign_slots_fail_closed(self):
+    def test_missing_and_duplicate_slots_and_foreign_views_fail_closed(self):
         for html, view in [('', 'import'), ('<!-- FLOW_SHELL --><!-- FLOW_SHELL --><!-- FLOW_STATUS -->', 'import'),
-                           ('<!-- FLOW_SHELL --><!-- FLOW_STATUS --><!-- FLOW_CONTROL_STATUS -->', 'graph')]:
+                           ('<!-- FLOW_SHELL -->', 'graph'), ('<!-- FLOW_SHELL --><!-- FLOW_STATUS -->', 'relay')]:
             with self.subTest(html=html), self.assertRaises(ValueError):
                 render_components(html, view)
-        output = render_components('<!-- FLOW_SHELL --><!-- FLOW_STATUS --><!-- FLOW_CONTROL_STATUS -->', 'workspace')
-        self.assertIn('id="control-status"', output)
-        self.assertIn('id="control-title"', output)
 
     def test_real_child_templates_consume_components_and_preserve_controls(self):
         expected = {'import': ('ui.html', ['import', 'export', 'sync', 'save', 'json']),
-                    'graph': ('graph-panel.html', ['read', 'review', 'apply', 'cancel', 'download']),
-                    'chat': ('workspace_chat.html', ['prepare', 'send', 'copy', 'request', 'preview'])}
+                    'graph': ('graph-panel.html', ['read', 'review', 'apply', 'cancel', 'download'])}
         for view, (name, controls) in expected.items():
             with self.subTest(view=view):
                 source = (ROOT / 'figma-bridge' / name).read_text()
@@ -73,11 +65,11 @@ class PanelComponentTests(unittest.TestCase):
                 self.assertIn('FlowPanel.status(', output)
                 for identity in controls:
                     self.assertIn(identity, elements.ids)
-                self.assertLess(output.index('id="workspace-tablist"'), output.index('<main'))
+                self.assertLess(output.index('id="workspace-locale"'), output.index('<main'))
 
     def test_standalone_renderer_injects_real_shared_runtime_and_ids(self):
         sources = [(ROOT / 'figma-bridge' / name).read_text() for name in
-                   ('ui.html', 'graph-panel.html', 'workspace_chat.html', 'workspace_home.html')]
+                   ('ui.html', 'graph-panel.html')]
         review = (ROOT / 'tools/figma_draft.py').read_text()
         sources.append(re.search(r"html = '''(<!doctype html>.*?)'''", review, re.S)[1])
         for source in sources:
@@ -104,7 +96,7 @@ class PanelComponentTests(unittest.TestCase):
         self.assertIn("receiptOutcome = response.ok && receipt.passed === true", output)
 
     @unittest.skipUnless(shutil.which('node'), 'Node required for DOM helper behavior')
-    def test_real_runtime_navigation_locale_busy_and_safe_status(self):
+    def test_real_runtime_locale_and_safe_status(self):
         script = r'''
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 class Element {
@@ -114,22 +106,18 @@ class Element {
   removeAttribute(name){delete this.attributes[name];}
   set innerHTML(_value){throw Error('Raw HTML mutation is forbidden');}
 }
-const elements=Object.fromEntries(['workspace-tablist','workspace-locale','tab-tasks','tab-history','tab-codex','status','status-title','status-body','request'].map(id=>[id,new Element()]));
-const listeners={},root={dataset:{}};
-const context={document:{documentElement:root,getElementById:id=>elements[id]},window:{addEventListener:(name,handler)=>listeners[name]=handler},FlowUI:{locale:'en',setLocale(value){this.locale=value;listeners['flow:locale']?.();}}};
+const elements=Object.fromEntries(['workspace-locale','status','status-title','status-body','request'].map(id=>[id,new Element()]));
+const listeners={};
+const context={document:{getElementById:id=>elements[id]},window:{addEventListener:(name,handler)=>listeners[name]=handler},FlowUI:{locale:'en',setLocale(value){this.locale=value;listeners['flow:locale']();}}};
 context.globalThis=context;vm.createContext(context);vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),context);
-const panel=context.FlowPanel;assert.equal(elements['workspace-tablist'].hidden,true);
-const navigation=[],locales=[];
-panel.mount({mode:'workspace',active:'history',onNavigate:name=>navigation.push(name),onLocale:locale=>{locales.push(locale);context.FlowUI.setLocale(locale);}});
-assert.equal(elements['workspace-tablist'].hidden,false);assert.equal(elements['tab-history'].attributes['aria-current'],'page');
-elements['tab-codex'].listeners.click();assert.deepEqual(navigation,['codex']);
-panel.setState({busy:true});elements['tab-tasks'].listeners.click();assert.deepEqual(navigation,['codex']);assert.equal(elements['tab-tasks'].disabled,true);
-elements['workspace-locale'].value='ja';elements['workspace-locale'].listeners.change();assert.deepEqual(locales,['ja']);assert.equal(elements.request.value,'preserved form value');
+const panel=context.FlowPanel;assert.equal(elements['workspace-locale'].value,'en');
+elements['workspace-locale'].value='ja';elements['workspace-locale'].listeners.change();assert.equal(context.FlowUI.locale,'ja');assert.equal(elements.request.value,'preserved form value');
+context.FlowUI.setLocale('ko');assert.equal(elements['workspace-locale'].value,'ko');
 panel.status({region:'status',title:'status-title',body:'status-body',state:'busy',titleText:'<img src=x onerror=alert(1)>',bodyText:'native error <script>'});
 assert.equal(elements['status-title'].textContent,'<img src=x onerror=alert(1)>');assert.equal(elements.status.attributes['aria-busy'],'true');assert.equal(elements['status-body'].hidden,false);
 panel.status({region:'status',title:'status-title',body:'status-body',state:'success',titleText:'Saved'});
 assert.equal(elements['status-body'].hidden,true);assert.equal(elements.status.attributes['aria-busy'],'false');
-panel.mount({mode:'standalone',busy:false});assert.equal(elements['workspace-tablist'].hidden,true);
+assert.throws(()=>panel.status({region:'absent',title:'status-title',body:'status-body',state:'ready',titleText:'x'}),/Missing shared status/);
 '''
         result = subprocess.run(['node', '-e', script, str(ROOT / 'figma-bridge/panel_components.js')], capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

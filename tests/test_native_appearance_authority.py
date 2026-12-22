@@ -17,7 +17,7 @@ class NativeAppearanceTests(unittest.TestCase):
             files=('tools/native_appearance.py','tools/web-interaction-contract.json','figma-bridge/web_design.js','figma-bridge/presentation.json','figma-bridge/native_graph_review.js',
                    'figma-bridge/native_edit.js','figma-bridge/native_provision.js','figma-bridge/design_note_board.js',
                    'tests/test_native_graph_review.cjs','tests/helpers/load_bridge.cjs','figma-bridge/native_style_token_helpers.js','apps/little-hands/static/littlehands/design-system.manifest.json','apps/little-hands/design/graph.json','apps/little-hands/design/tokens.json')
-            files += ('figma-bridge/edit-contract.json','figma-bridge/chat-input.json','library/component-families.json')
+            files += ('figma-bridge/edit-contract.json','library/component-families.json')
             modules=json.loads((ROOT/'figma-bridge/presentation.json').read_bytes())['modules']
             for name in {*files, *(m['source'] for m in modules.values())}:
                 (root/name).parent.mkdir(parents=True,exist_ok=True)

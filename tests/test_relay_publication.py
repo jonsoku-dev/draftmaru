@@ -37,7 +37,6 @@ class RelayPublicationTests(unittest.TestCase):
             manifest = json.loads((root/'manifest.json').read_bytes())
             self.assertNotIn('menu', manifest)
             self.assertIn('data-flow-view="relay"', (root/manifest['ui']).read_text())
-            self.assertIn('const WORKSPACE_RELAY_VIEWER = true;', (root/manifest['main']).read_text())
             result = subprocess.run(['node', str(ROOT/'tests/helpers/relay_example.cjs'),task['artifacts']],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
             with self.assertRaises(ValueError):

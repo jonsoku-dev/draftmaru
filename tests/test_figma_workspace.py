@@ -201,7 +201,7 @@ class WorkspaceTests(unittest.TestCase):
         title = 'Read </script><img src=x> "quoted"'
         result = self.prepare(title=title, project='Project <unsafe>')
         manifest, code, _ = self.active()
-        self.assertIn('run":function(){const figma=workspaceTaskFigma();const __html__=workspaceTaskHtml(', code)
+        self.assertIn('run":function(){const figma=workspaceTaskFigma();const __html__="";', code)
         self.assertIn('discoverGraphNative', code)
         self.assertNotIn('new Function(', code)
         self.assertNotIn('eval(', code)
@@ -369,21 +369,6 @@ class WorkspaceTests(unittest.TestCase):
         workspace.atomic(state / 'connection.json', workspace.encode(connection))
         with self.assertRaisesRegex(ValueError, 'identity'):
             workspace.prepare(self.path, 'foreign-pair', 'Foreign pair', 'import', args, thread_id=THREAD)
-
-    def test_private_chat_explicit_port_and_capability_never_enter_catalogue_or_list(self):
-        workspace.init(self.path, self.identity, 49187)
-        config = json.loads((self.path / 'chat.json').read_text())
-        self.assertEqual(config['port'], 49187)
-        self.assertEqual(len(config['token']), 64)
-        manifest, code, html = self.active()
-        self.assertEqual(manifest['networkAccess'], {'allowedDomains': ['none']})
-        self.assertNotIn(config['token'], code)
-        self.assertNotIn(config['token'], html)
-        self.assertNotIn(config['token'], (self.path / 'catalogue.json').read_text())
-        self.assertNotIn(config['token'], json.dumps(workspace.list_tasks(self.path)))
-        for port in (0, 80, 1023, 65536):
-            with self.subTest(port=port), self.assertRaises(ValueError):
-                workspace.init(self.path, self.identity, port)
 
     def test_symlinked_artifact_and_forged_catalogue_never_become_executable(self):
         result = self.prepare()

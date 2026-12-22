@@ -82,16 +82,7 @@ class DependencyFreshnessTests(unittest.TestCase):
         self.assertNotIn('nearby', json.dumps(view))
         self.assertTrue(all(task.get('status', 'finished') == 'finished' for task in tasks))
 
-        ui = (ROOT / 'panel-ui/src/Workspace.jsx').read_text(encoding='utf-8')
-        block = ui[ui.index('function DependencyText'):ui.index('export default function Workspace')]
-        self.assertIn('dependencyFreshness(', block)
-        self.assertIn('workspace-dependency-state', block)
-        self.assertIn("tr('dependencyState.' + label.state)", block)
         labels = json.loads((ROOT / 'figma-bridge/locales/workspace.json').read_text(encoding='utf-8'))
         for state in ('stale', 'retired', 'orphan'):
             self.assertTrue(all(labels['workspace.dependencyState.' + state][locale]
                                 for locale in ('ko', 'en', 'ja')))
-        self.assertNotIn('sendMessage', block)
-        self.assertNotIn('workspace-open', block)
-        bundle = (ROOT / 'figma-bridge/assets/panels.js').read_text(encoding='utf-8')
-        self.assertIn('workspace-dependency-state', bundle)

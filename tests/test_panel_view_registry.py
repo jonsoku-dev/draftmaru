@@ -42,12 +42,10 @@ def isolated_registry(graph):
 class PanelViewRegistryTests(unittest.TestCase):
     def test_registry_owns_routes_roles_and_registered_home(self):
         registry = plugin_panel.VIEW_REGISTRY
-        self.assertEqual(set(registry), {'relay', 'workspace', 'import', 'review', 'graph', 'chat'})
+        self.assertEqual(set(registry), {'relay', 'review'})
         self.assertEqual(plugin_panel.registered_home_view(), 'relay')
         self.assertEqual({key for key, value in registry.items() if value['role'] == 'task'},
-                         {'import', 'review', 'graph'})
-        self.assertEqual({key for key, value in registry.items() if value['role'] == 'standalone'},
-                         {'workspace', 'chat'})
+                         {'review'})
 
     def test_added_view_reaches_python_renderer(self):
         graph = json.loads(VIEW_GRAPH.read_text(encoding='utf-8'))
@@ -82,8 +80,7 @@ class PanelViewRegistryTests(unittest.TestCase):
 
     def test_duplicate_registered_home_and_missing_component_are_rejected(self):
         graph = json.loads(VIEW_GRAPH.read_text(encoding='utf-8'))
-        workspace = next(node for node in graph['nodes'] if node['id'] == 'workspace')
-        workspace.update(role='registered-home', lifecycle='active')
+        next(node for node in graph['nodes'] if node['id'] == 'review')['role'] = 'registered-home'
         temporary, root, graph_path = isolated_registry(graph)
         try:
             with self.assertRaisesRegex(ValueError, 'exactly one registered-home'):
