@@ -105,10 +105,11 @@ class DeliveryReviewTests(unittest.TestCase):
         self.copy_graph()
         workflow = self.tmp/self.graph['workflows']['test']['output']
         market = self.tmp/self.graph['native']['marketplace']['source']
+        name = json.loads((ROOT/'plugin.json').read_text())['name']
         workflow.unlink()
         extra = workflow.with_name('extra.yaml')
         extra.write_text('on: push\n')
-        market.write_text(market.read_text().replace('"figma-flow"', '"old-name"'))
+        market.write_text(market.read_text().replace(json.dumps(name), '"old-name"'))
 
         def run_main(*argv):
             err = io.StringIO()
@@ -123,7 +124,7 @@ class DeliveryReviewTests(unittest.TestCase):
         extra.unlink()
         self.assertEqual((0, ''), run_main())
         self.assertEqual((ROOT/workflow.relative_to(self.tmp)).read_bytes(), workflow.read_bytes())
-        self.assertEqual('figma-flow', json.loads(market.read_bytes())['plugins'][0]['name'])
+        self.assertEqual(name, json.loads(market.read_bytes())['plugins'][0]['name'])
         catalog = json.loads(market.read_bytes())
         catalog['plugins'] *= 2
         market.write_text(json.dumps(catalog))
