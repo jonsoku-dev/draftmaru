@@ -159,6 +159,20 @@ class WriteGuardTests(unittest.TestCase):
                 with patch.object(design_review, 'generated_artifact_root', return_value=managed):
                     result = verify_asset_pack(selected.selection_path, pack/'batch.json', receipts)
                     self.assertEqual([item['role_id'] for item in result['sources']], ['label','key','cast','plate','frame'])
+                    ready = guard_production(selected.selection_path, event=Event.IMPLEMENT, batch_path=pack/'batch.json', asset_receipts=receipts)
+                    self.assertEqual(ready['state'], State.IMPLEMENTATION.value)
+                    first = json.loads((pack/'label.json').read_text())
+                    for message, change, event in (('every frozen role required', lambda rows: rows.pop(), {}), ('unbound to actual selected batch', lambda rows: rows[0].update(batch_id='other'), {}),
+                                                   ('Known original imagegen artifact', None, {'output': {**first['output'], 'image_path': str(pack/'label.png')}})):
+                        changed = json.loads(json.dumps(assets))
+                        if change:
+                            change(changed)
+                        else:
+                            changed[0]['generation']['evidence'] = pinned(pack/'changed-event.json', json.dumps({**first, **event}).encode())
+                        refused = pack/'refused.json'
+                        refused.write_text(json.dumps({'assets': changed}))
+                        with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                            verify_asset_pack(selected.selection_path, pack/'batch.json', refused)
                     (managed/'call-key.png').write_bytes(raster + b'redrawn')
                     with self.assertRaisesRegex(ValueError, 'original bytes/hash differ'):
                         verify_asset_pack(selected.selection_path, pack/'batch.json', receipts)
