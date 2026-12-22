@@ -186,7 +186,7 @@ class Kit:
         inside = (self.px({'Small': 'control/sm', 'Medium': 'control/md', 'Large': 'control/lg'}[size]) - glyph) / 2 + glyph / 8
         return max(0, round(margin - inside))
 
-    def role(self, name, light, dark, scopes=('FRAME_FILL', 'SHAPE_FILL')):
+    def role(self, name, light, dark):
         """Declare a colour role outside the theme, for example the wall behind a picture, and return its reference."""
         for mode, value in (('light', light), ('dark', dark)):
             if mode not in self.theme['color']:
