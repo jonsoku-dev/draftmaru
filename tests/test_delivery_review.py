@@ -1,4 +1,6 @@
 """Behavior witnesses for the release configuration as installed from a source ZIP."""
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -71,6 +73,62 @@ class DeliveryReviewTests(unittest.TestCase):
         self.assertEqual((updated['name'],updated['category']),('new-flow','Design'))
         self.assertEqual(updated['source'],{'source':'local','path':'./'})
         self.assertEqual(updated['policy'], original['plugins'][0]['policy'])
+
+    def test_unsafe_or_incomplete_ci_inputs_are_refused(self):
+        self.copy_graph()
+        template = self.tmp/self.graph['workflows']['test']['source']
+        original = template.read_text()
+
+        def inputs(**changes):
+            return lambda graph: graph['inputs'].update(changes)
+
+        def artifact(graph):
+            graph['inputs']['sandboxCli']['artifacts']['arm64']['sha256'] = 'latest'
+        for change, text, message in (
+                (lambda graph: graph.update(schema='v0'), original, 'Unsupported delivery graph'),
+                (inputs(actions={'checkout': 'v5'}), original, 'actions require exact Git SHAs'),
+                (artifact, original, 'archives require SHA-256'),
+                (lambda graph: graph['workflows']['test'].update(output='.github/workflows/other.yml'), original, 'Unexpected workflow source'),
+                (inputs(python='3.13\nrun: x'), original, 'Invalid scalar CI input: python'),
+                (inputs(python=313), original, 'Invalid scalar CI input: python'),
+                (inputs(), original + '{{delivery.a b}}\n', 'Unresolved workflow reference in test'),
+                (inputs(), original + '      - uses: actions/checkout@v5\n', 'exact Git SHAs: actions/checkout@v5'),
+                (lambda graph: graph['workflows'].pop('little-hands'), original, 'Unregistered delivery template')):
+            graph = json.loads(json.dumps(self.graph))
+            change(graph)
+            (self.tmp/delivery.GRAPH).write_text(json.dumps(graph))
+            template.write_text(text)
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                delivery.templates(self.tmp)
+
+    def test_write_repairs_workflows_and_marketplace_and_check_only_reports(self):
+        self.copy_graph()
+        workflow = self.tmp/self.graph['workflows']['test']['output']
+        market = self.tmp/self.graph['native']['marketplace']['source']
+        workflow.unlink()
+        extra = workflow.with_name('extra.yaml')
+        extra.write_text('on: push\n')
+        market.write_text(market.read_text().replace('"draftmaru"', '"old-name"'))
+
+        def run_main(*argv):
+            err = io.StringIO()
+            with patch.object(delivery, 'ROOT', self.tmp), patch.object(sys, 'argv', ['delivery_config.py', *argv]), contextlib.redirect_stderr(err):
+                return delivery.main(), err.getvalue()
+        code, message = run_main()
+        self.assertEqual(1, code)
+        for path in (workflow, market, extra):
+            self.assertIn(str(path.relative_to(self.tmp)), message)
+        self.assertFalse(workflow.exists())
+        self.assertEqual((1, 'Workflow projection differs: .github/workflows/extra.yaml\n'), run_main('--write'))
+        extra.unlink()
+        self.assertEqual((0, ''), run_main())
+        self.assertEqual((ROOT/workflow.relative_to(self.tmp)).read_bytes(), workflow.read_bytes())
+        self.assertEqual('draftmaru', json.loads(market.read_bytes())['plugins'][0]['name'])
+        catalog = json.loads(market.read_bytes())
+        catalog['plugins'] *= 2
+        market.write_text(json.dumps(catalog))
+        with self.assertRaisesRegex(ValueError, 'exactly one local root plugin'):
+            run_main()
 
     def test_git_checkout_preserves_upstream_bytes_and_normalizes_ordinary_text(self):
         shutil.copyfile(ROOT/'.gitattributes',self.tmp/'.gitattributes')

@@ -27,10 +27,7 @@ def _inside(root, relative, label):
         path = path / part
         if path.is_symlink():
             raise ValueError(label + ' must not traverse symlinks')
-    resolved = path.resolve()
-    if not resolved.is_relative_to(root.resolve()):
-        raise ValueError(label + ' escapes plugin root')
-    return resolved
+    return path.resolve()
 
 
 def verify_bundle():

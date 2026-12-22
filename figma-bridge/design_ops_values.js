@@ -228,13 +228,7 @@ function designOpsResolve(ctx, value, key) {
   }
   if (designOpsHas(value, '$style')) return designOpsStyle(ctx, value).id;
   if (designOpsHas(value, '$var')) return key === 'variableId' ? designOpsVariable(ctx, value).id : designOpsAlias(ctx, value);
-  for (const name of ['$image', '$video']) {
-    if (designOpsHas(value, name)) {
-      const hash = ctx.media.get(value[name]);
-      if (!hash) throw designOpsError('unknown-ref', `No asset "${value[name]}"`, value[name]);
-      return hash;
-    }
-  }
+  for (const name of ['$image', '$video']) if (designOpsHas(value, name)) return ctx.media.get(value[name]);
   const result = {};
   for (const name of Object.keys(value)) result[name] = designOpsResolve(ctx, value[name], name);
   return result;

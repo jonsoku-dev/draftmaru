@@ -123,6 +123,28 @@ class AffectedTests(unittest.TestCase):
         self.assertNotEqual(self.run_cli('existing').returncode, 0)
         self.assertEqual((existing / 'error.json').read_text(), 'preserve')
 
+    def test_unsafe_mapping_and_missing_evidence_stop_the_plan(self):
+        tests = {'TEST-A': ['a.test.js'], 'TEST-B': ['b.test.js']}
+        for index, (mapping, message) in enumerate((
+                ({'version': 2, 'tests': tests}, 'Invalid mapping schema'), ({'version': 1, 'tests': tests, 'extra': 1}, 'Invalid mapping schema'),
+                ({'version': 1, 'tests': {**tests, 'TEST-B': []}}, 'nonempty relative file paths'),
+                ({'version': 1, 'tests': {**tests, 'TEST-B': ['/b.test.js']}}, 'nonempty relative file paths'),
+                ({'version': 1, 'tests': tests, 'inputs': ['/etc/hosts']}, 'inputs must be relative paths'),
+                ({'version': 1, 'tests': tests, 'inputs': ['.']}, 'inputs must be files inside project'))):
+            with self.subTest(message=message):
+                self.save('mapping.json', mapping)
+                result = self.run_cli(f'out-{index}')
+                self.assertEqual(1, result.returncode)
+                self.assertIn(message, result.stderr)
+                self.assertFalse((self.root / f'out-{index}').exists())
+        self.save('mapping.json', {'version': 1, 'tests': tests})
+        outside = tempfile.NamedTemporaryFile(suffix='.json')
+        self.addCleanup(outside.close)
+        self.assertIn('Mapping must be inside the project', self.run_cli('outside', '--mapping', outside.name).stderr)
+        self.assertIn('Project must be a directory', self.run_cli('file', '--project', str(self.root / 'brief.md')).stderr)
+        (self.root / 'a.txt').unlink()
+        self.assertIn('Node evidence missing or unavailable', self.run_cli('gone').stderr)
+
     def test_empty_and_outside_write_fail(self):
         (self.root / 'a.test.js').write_text('')
         self.assertNotEqual(self.run_cli('empty-file', '--all', '--run').returncode, 0)

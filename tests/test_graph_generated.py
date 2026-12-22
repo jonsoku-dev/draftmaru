@@ -90,6 +90,40 @@ class GeneratedPanelTests(unittest.TestCase):
         self.assertIn(f'Build did not produce a required panel artifact {missing}.', check_generated(self.root, self.contract))
         self.assertEqual([], list(self.scratch.iterdir()))
 
+    def test_unrunnable_or_empty_build_is_a_finding(self):
+        with patch.dict('os.environ', PATH=str(self.scratch)):
+            findings = check_generated(self.root, self.contract)
+        self.assertEqual(1, len(findings), findings)
+        self.assertIn('Cannot regenerate panel assets', findings[0])
+        (self.root / 'panel-ui/build.mjs').write_text('')
+        findings = check_generated(self.root, self.contract)
+        self.assertIn(f'Build did not produce a regular file at {TOKEN_CSS}.', findings)
+        self.assertIn(f'Build did not produce a required panel artifact {ASSET_DIR / "panels.js"}.', findings)
+
+    def test_links_and_folders_in_place_of_generated_files_are_refused(self):
+        (self.root / 'panel-ui/build.mjs').write_text('')
+        output = self.root / POLICY_DOC
+        original = output.read_bytes()
+        before = output.stat().st_mtime_ns
+        write_policy_doc(self.root, self.contract)
+        self.assertEqual(before, output.stat().st_mtime_ns, 'an unchanged document is not rewritten')
+        output.unlink()
+        output.mkdir()
+        self.assertIn(f'Invalid generated path {POLICY_DOC}; use a regular file.', check_generated(self.root, self.contract))
+        with self.assertRaisesRegex(ValueError, 'Move the existing entry'):
+            write_policy_doc(self.root, self.contract)
+        output.rmdir()
+        outside = self.scratch / 'outside.md'
+        outside.write_bytes(original)
+        output.symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, 'Remove the symbolic link'):
+            write_policy_doc(self.root, self.contract)
+        output.unlink()
+        output.parent.rmdir()
+        output.parent.symlink_to(self.scratch, target_is_directory=True)
+        self.assertIn(f'Unexpected generated file {POLICY_DOC.parent}.', check_generated(self.root, self.contract))
+        self.assertEqual(original, outside.read_bytes())
+
     def test_policy_projection_follows_boundary_owner(self):
         original = (self.root / POLICY_DOC).read_text(encoding='utf-8')
         policy = self.contract['panelBoundaries']

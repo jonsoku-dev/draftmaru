@@ -42,6 +42,21 @@ class PetHomeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'does not match catalog'):
                 plugin_panel._pet_assets(directory, data)
 
+    def test_catalog_admits_only_known_regular_png_files(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'pets'
+        shutil.copytree(ROOT / 'library/panel-design/pets', directory)
+        catalog = json.loads((directory / 'catalog.json').read_bytes())
+        for change, message in [({'version': 2}, 'Unknown pet catalog format'),
+                                ({'first': ['../secret']}, 'Invalid pet asset name'),
+                                ({'first': ['absent']}, 'Missing pet asset')]:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                plugin_panel._pet_assets(directory, json.dumps({**catalog, **change}).encode())
+        face = directory / 'bronze-01-face.png'
+        face.rename(directory / 'moved.png')
+        face.symlink_to(directory / 'moved.png')
+        with self.assertRaisesRegex(ValueError, 'Missing pet asset'):
+            plugin_panel._pet_assets(directory, json.dumps(catalog).encode())
+
     def test_mutated_home_model_is_never_served_from_inline_cache(self):
         home_view = plugin_panel.registered_home_view()
         baseline_model = plugin_panel.registered_home_model()

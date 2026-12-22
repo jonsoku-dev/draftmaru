@@ -246,6 +246,51 @@ test('without the state before the batch the undo of Figma is not used', async (
   assert.equal(g.fake.calls.states, 0);
 });
 
+test('the reason is given when the undo of Figma is missing, fails or cannot be checked', async () => {
+  const cases = [
+    [/this Figma version has no triggerUndo/, f => { f.figma.triggerUndo = undefined; }],
+    [/^no undo now$/, f => { f.figma.triggerUndo = () => { throw Error('no undo now'); }; }],
+    [/could not be compared with its state before the batch \(.*Failed to export node/, f => during(f.fake, 'set_visible', () => { f.fake.breakState = true; })],
+  ];
+  for (const [message, prepare] of cases) {
+    const f = await file();
+    prepare(f);
+    const result = await runOps(f.fake, [{op: 'flatten', targets: [f.box.id], as: 'flat'}, {op: 'set', target: f.title.id, props: {visible: false}}, BROKEN(f.title.id)]);
+    assert.deepEqual([result.status, result.safe_to_retry, f.title.visible], ['rollback-conflict', false, true], JSON.stringify(result));
+    assert.match(result.rollback.conflicts.find(row => row.what === 'undo').message, message);
+  }
+});
+
+test('a style, a variable or a collection that someone else deletes meanwhile stays deleted', async () => {
+  const f = await file(), {figma} = f, hide = {op: 'set', target: f.title.id, props: {visible: false}};
+  const cases = {
+    style: () => { const item = figma.createPaintStyle(); item.name = 'Soon gone'; return [item, {op: 'style-set', style: item.id, props: {description: 'New'}}]; },
+    variable: () => { const item = figma.variables.createVariable('soon', figma.variables.createVariableCollection('Soon'), 'FLOAT'); return [item, {op: 'variable-set', variable: item.id, description: 'New'}]; },
+    collection: () => { const item = figma.variables.createVariableCollection('Later'); return [item, {op: 'collection-set', collection: item.id, name: 'New'}]; },
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    const [item, op] = make(), {id} = item;
+    during(f.fake, 'set_visible', () => item.remove());
+    const result = await runOps(f.fake, [op, hide, BROKEN(f.title.id)]);
+    assert.deepEqual([result.status, result.rollback.conflicts.map(row => row.target), f.title.visible], ['rollback-conflict', [id], true], `${name}: ${JSON.stringify(result)}`);
+    assert.match(result.rollback.conflicts[0].message, /someone else deleted it while the batch ran, so it stays deleted/);
+  }
+});
+
+test('an edited, a deleted and a new developer link go back to what they were', async () => {
+  const f = await file(), links = async () => (await f.box.getDevResourcesAsync()).map(({url, name}) => [url, name]).sort();
+  await f.box.addDevResourceAsync('https://example.com/a', 'A');
+  await f.box.addDevResourceAsync('https://example.com/b', 'B');
+  const before = await links(), ops = [
+    {op: 'dev-resource-edit', target: f.box.id, url: 'https://example.com/a', name: 'New'}, {op: 'dev-resource-delete', target: f.box.id, url: 'https://example.com/b'}, {op: 'dev-resource-add', target: f.box.id, url: 'https://example.com/c'},
+  ];
+  const result = await runOps(f.fake, [...ops, BROKEN(f.title.id)]);
+  assert.equal(result.status, 'rolled-back', JSON.stringify(result));
+  assert.deepEqual(await links(), before);
+  assert.equal((await runOps(f.fake, ops)).status, 'applied');
+  assert.deepEqual((await links()).map(row => row[0]), ['https://example.com/a', 'https://example.com/c']);
+});
+
 test('an undo-only operation that fails before it changes anything leaves the last step of the user alone', async () => {
   const f = await file();
   f.fake.undoKeepsPluginData = true;

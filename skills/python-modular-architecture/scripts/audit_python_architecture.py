@@ -83,13 +83,7 @@ def _top_level_imports(tree: ast.Module, module_name: str, known_modules: set[st
             elif isinstance(stmt, ast.If):
                 walk_body(stmt.body)
                 walk_body(stmt.orelse)
-            elif isinstance(stmt, ast.Try):
-                walk_body(stmt.body)
-                for handler in stmt.handlers:
-                    walk_body(handler.body)
-                walk_body(stmt.orelse)
-                walk_body(stmt.finalbody)
-            elif hasattr(ast, 'TryStar') and isinstance(stmt, ast.TryStar):
+            elif isinstance(stmt, (ast.Try, getattr(ast, 'TryStar', ast.Try))):
                 walk_body(stmt.body)
                 for handler in stmt.handlers:
                     walk_body(handler.body)
@@ -102,7 +96,6 @@ def _top_level_imports(tree: ast.Module, module_name: str, known_modules: set[st
 
 def _find_cycles(graph: dict[str, set[str]]) -> list[list[str]]:
     cycles: list[list[str]] = []
-    seen_canonical: set[tuple[str, ...]] = set()
     state: dict[str, int] = {}
     stack: list[str] = []
 
@@ -117,10 +110,8 @@ def _find_cycles(graph: dict[str, set[str]]) -> list[list[str]]:
                 idx = stack.index(nxt)
                 cycle = stack[idx:]
                 min_pos = min(range(len(cycle)), key=cycle.__getitem__)
-                rotated = tuple(cycle[min_pos:] + cycle[:min_pos])
-                if rotated not in seen_canonical:
-                    seen_canonical.add(rotated)
-                    cycles.append([*rotated, rotated[0]])
+                rotated = cycle[min_pos:] + cycle[:min_pos]
+                cycles.append([*rotated, rotated[0]])
         stack.pop()
         state[node] = 2
 
@@ -136,7 +127,7 @@ def _check_graph_decoding(root: Path, parsed_trees: dict[str, ast.Module]) -> li
         return []
     try:
         contract = json.loads(contract_path.read_text(encoding='utf-8'))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         return [{'code': 'invalid-maintenance-contract', 'path': 'tools/maintenance-contract.json', 'message': str(exc)}]
     mapping = contract.get('graphDecoding')
     if not isinstance(mapping, dict):
@@ -155,7 +146,7 @@ def _check_graph_decoding(root: Path, parsed_trees: dict[str, ast.Module]) -> li
                 continue
             try:
                 tree = ast.parse(file_path.read_text(encoding='utf-8'), filename=rel_path)
-            except SyntaxError as exc:
+            except (OSError, SyntaxError, UnicodeDecodeError) as exc:
                 issues.append({
                     'code': 'syntax-error',
                     'path': rel_path,
@@ -223,7 +214,7 @@ def audit_repository(
         try:
             source = path.read_text(encoding='utf-8')
             tree = ast.parse(source, filename=rel)
-        except (OSError, SyntaxError) as exc:
+        except (OSError, SyntaxError, UnicodeDecodeError) as exc:
             errors.append({
                 'code': 'parse-error',
                 'path': rel,

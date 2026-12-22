@@ -254,6 +254,127 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             workspace.activity(self.path, 'fixturefile', 'not-a-page')
 
+    def command(self, *arguments):
+        """Run the command in process; return its exit code, its JSON result and its error text."""
+        output, errors = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = workspace.main([str(value) for value in arguments])
+        return code, json.loads(output.getvalue()) if output.getvalue() else None, errors.getvalue()
+
+    def test_only_prepare_takes_generator_arguments(self):
+        scope = ('--file-key', 'fixturefile', '--page-id', '12:1')
+        before = self.snapshot()
+        for name, arguments in {
+            'init': ('--id-from', self.identity), 'remember': (), 'refresh': (), 'list': (), 'replay-batch': (),
+            'replay': ('--key', 'read-test', '--expected-revision', '0' * 64),
+            'retire': ('--tasks', self.root / 'absent.json'), 'activity': scope,
+            'history-detail': (*scope, '--operation-id', '0' * 32, '--task-key', 'read-test', '--revision', '0' * 64),
+        }.items():
+            with self.subTest(command=name):
+                code, result, errors = self.command(name, '--workspace', self.path, *arguments, '--', '--unexpected')
+                self.assertEqual((code, result), (2, None))
+                self.assertRegex(errors, f'^figma-workspace: {name} does not accept')
+        code, _, errors = self.command('prepare', '--workspace', self.path, '--key', 'read-test', '--title', 'Read',
+                                       '--kind', 'discover')
+        self.assertEqual(code, 2)
+        self.assertIn('requires literal --', errors)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_commands_prepare_list_rename_and_replay_a_task(self):
+        code, prepared, _ = self.command('prepare', '--workspace', self.path, '--key', 'read-test', '--title', 'Read',
+                                         '--kind', 'discover', '--', '--file-key', 'fixturefile', '--page-id', '12:1')
+        self.assertEqual((code, prepared['key']), (0, 'read-test'))
+        code, listed, _ = self.command('list', '--workspace', self.path)
+        self.assertEqual([(row['key'], row['revision'], row['fileKey'], row['pageId']) for row in listed['tasks']],
+                         [('read-test', prepared['revision'], 'fixturefile', '12:1')])
+        code, renamed, _ = self.command('refresh', '--workspace', self.path, '--alias', 'Shop')
+        self.assertEqual((code, renamed['manifest_name']), (0, 'Draftmaru (Shop)'))
+        self.assertEqual(json.loads((self.path / 'identity.json').read_text())['alias'], 'Shop')
+        self.assertEqual(self.active()[0]['name'], 'Draftmaru (Shop)')
+        catalogue = self.root / 'expected.json'
+        catalogue.touch(mode=0o600)
+        for options in ((), ('--catalogue', catalogue)):
+            catalogue.write_bytes((self.path / 'catalogue.json').read_bytes())
+            with self.subTest(options=options):
+                code, result, errors = self.command('replay-batch', '--workspace', self.path, *options)
+                self.assertEqual((code, errors), (0, ''))
+                self.assertEqual(workspace.current(self.path)['tasks'][0]['revision'], prepared['revision'])
+
+    def test_a_new_alias_and_its_manifest_change_together(self):
+        task = self.prepare()
+        renamed = workspace.init(self.path, self.identity, alias='Shop')
+        self.assertEqual((renamed['alias'], renamed['manifest_name'], renamed['tasks']), ('Shop', 'Draftmaru (Shop)', 1))
+        self.assertEqual(workspace.current(self.path)['tasks'][0]['revision'], task['revision'])
+        kept = ('identity.json', 'manifest.json', 'catalogue.json')
+        before = [(self.path / name).read_bytes() for name in kept]
+        real = workspace.private_io.atomic_write
+
+        def full_disk(path, raw, **options):
+            if Path(path).name == 'manifest.json':
+                raise OSError('disk full')
+            return real(path, raw, **options)
+
+        with patch.object(workspace.private_io, 'atomic_write', side_effect=full_disk), self.assertRaises(OSError):
+            workspace.refresh(self.path, alias='Other')
+        self.assertEqual([(self.path / name).read_bytes() for name in kept], before)
+        self.assertEqual(workspace.refresh(self.path)['alias'], 'Shop')
+
+    def test_unreadable_selection_is_reported_without_its_private_path(self):
+        unreadable = self.root / 'private-name.json'
+        unreadable.write_text('{}')
+        unreadable.chmod(0)
+        code, _, errors = self.command('retire', '--workspace', self.path, '--tasks', unreadable)
+        self.assertEqual(code, 2)
+        self.assertIn('preparation rejected', errors)
+        self.assertNotIn('private-name', errors)
+
+    def test_activity_counts_only_this_page_and_names_the_next_step(self):
+        import figma_control as control
+        source = self.prepare('source')
+        artifact = workspace.current(self.path)['tasks'][0]['artifact_hashes']['code.js']
+        edge = {'task_key': 'source', 'revision': source['revision'], 'relation': 'uses-output',
+                'artifact': 'code.js', 'artifact_sha256': artifact}
+        self.prepare('consumer', depends_on=[edge])
+        requests = self.path / '.control/requests'
+        for folder in (requests.parent, requests):
+            folder.mkdir(mode=0o700, exist_ok=True)
+
+        def request(number, state, **changes):
+            identity = f'{number:032x}'
+            workspace.atomic(requests / f'{identity}.json', workspace.encode({
+                'schema': control.SCHEMA, 'id': identity, 'key': 'source', 'revision': source['revision'],
+                'operation': 'read', 'file_key': 'fixturefile', 'page_id': '12:1', 'state': state, **changes}))
+
+        def activity():
+            return workspace.activity(self.path, 'fixturefile', '12:1')
+
+        request(1, 'uncertain', page_id='9:9')
+        request(2, 'uncertain', operation='unknown')
+        workspace.atomic(requests / 'notes.json', b'not JSON')
+        self.assertEqual((activity()['operations'], activity()['nextAction']), ([], 'open-matching-task'))
+        self.assertEqual(activity()['relatedTasks'], [{
+            'taskKey': 'consumer', 'relatedTaskKey': 'source', 'revision': source['revision'],
+            'relation': 'uses-output', 'artifact': 'code.js', 'artifactSha256': artifact, 'available': True}])
+        for number, state, action in ((3, 'pending', 'wait-for-native-operation'),
+                                      (4, 'uncertain', 'resolve-uncertain-operation')):
+            request(number, state)
+            os.utime(requests / f'{number:032x}.json', (number, 4_000_000_000 + number))
+            with self.subTest(state=state):
+                self.assertEqual(activity()['nextAction'], action)
+        for number in range(5, 95):
+            request(number, 'succeeded')
+        self.assertEqual(len(activity()['operations']), 80, 'the list is bounded')
+        self.assertEqual(workspace.activity(self.path, 'otherfile', '1:1')['nextAction'], 'prepare-task-for-scope')
+
+    def test_history_detail_requires_exact_identifiers(self):
+        for file_key, page_id, operation, message in [
+            ('not/a/key', '12:1', '0' * 32, 'Exact Figma file key'),
+            ('fixturefile', 'page', '0' * 32, 'Exact Figma file key'),
+            ('fixturefile', '12:1', '../catalogue', 'Exact control operation ID'),
+        ]:
+            with self.subTest(file_key=file_key, page_id=page_id), self.assertRaisesRegex(ValueError, message):
+                workspace.history_detail(self.path, file_key, page_id, operation, 'read-test', '0' * 64)
+
     def test_history_detail_cli_projects_exact_operation_and_rejects_foreign_scope(self):
         task = self.prepare()
         import figma_control
@@ -525,6 +646,9 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'uncertain'):
             workspace.retire(self.path, selection)
         self.assertEqual(self.snapshot(), before)
+        workspace.atomic(marker, workspace.encode({'schema': control.SCHEMA, 'operations': []}))
+        with self.assertRaisesRegex(ValueError, 'Invalid private uncertainty marker'):
+            workspace.retire(self.path, selection)
         workspace.atomic(marker, workspace.encode({'schema': control.SCHEMA, 'operations': {}}))
         workspace.retire(self.path, selection)
         self.assertEqual(workspace.current(self.path)['tasks'], [])

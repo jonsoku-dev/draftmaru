@@ -249,6 +249,223 @@ test('mistakes are found before the first write, all at once, and named', async 
   assert.deepEqual(f.fake.serialize(), before);
 });
 
+test('every mistake in a batch has its own code and says what is wrong', async () => {
+  const f = await file(), {figma} = f;
+  const set = figma.combineAsVariants([figma.createComponent(), figma.createComponent()], f.page), [variant] = set.children;
+  figma.createPaintStyle().name = 'Twice';
+  figma.createPaintStyle().name = 'Twice';
+  const holder = figma.createComponent();
+  holder.appendChild(figma.createFrame());
+  const frameInside = holder.createInstance().children[0].id;
+  const before = f.fake.serialize(), box = f.box.id, edit = props => [{op: 'set', target: box, props}];
+  const cases = [
+    [[{op: 'set', target: box, targets: [box], props: {}}], 'invalid-shape', /needs only one of target or targets/],
+    [[{op: 'delete', target: box, reason: 'old'}], 'invalid-shape', /has no field "reason"/],
+    [[{op: 'create', type: 'FRAME', children: [{type: 'TEXT'}]}], 'invalid-shape', /Nested children must be compiled/],
+    [[{op: 'create', type: 'FRAME', ifExists: 'x'}], 'invalid-shape', /has no field "ifExists"/],
+    [[{op: 'boolean', targets: [box, f.title.id], operation: 'ADD', as: 'both'}], 'invalid-value', /operation must be one of/],
+    [[{op: 'delete', targets: []}], 'invalid-shape', /targets needs 1 to/],
+    [[{op: 'create', type: 'WIDGET'}], 'invalid-value', /"WIDGET" cannot be created/],
+    [[{op: 'create', type: 'SVG'}], 'invalid-shape', /A SVG needs svg/],
+    [[{op: 'move', target: 7, parent: 'page'}], 'invalid-value', /node reference must be a string/],
+    [[{op: 'set', target: 'later', props: {}}, {op: 'create', type: 'FRAME', as: 'later'}], 'forward-ref', /used before the operation that makes it/],
+    [[{op: 'set', target: 'nobody', props: {}}], 'unknown-ref', /neither a node id nor a name/],
+    [[{op: 'data-set', target: 'nobody', namespace: 'acme', key: 'k', value: 'v'}], 'unknown-ref', /Nothing earlier is named "nobody"/],
+    [[{op: 'data-set', target: 'S:9', namespace: 'acme', key: 'k', value: 'v'}], 'unknown-ref', /S:9/],
+    [[{op: 'data-set', target: 'VariableID:9', namespace: 'acme', key: 'k', value: 'v'}], 'unknown-ref', /VariableID:9/],
+    [edit({fills: [{type: 'IMAGE', imageHash: {$image: 'photo'}, scaleMode: 'FILL'}]}), 'unknown-ref', /no image asset "photo"/],
+    [edit('red'), 'invalid-shape', /props must be an object/],
+    [edit({opacity: null}), 'invalid-value', /opacity cannot be null/],
+    [edit({name: 4}), 'invalid-value', /name must be text/],
+    [edit({locked: 'yes'}), 'invalid-value', /locked must be true or false/],
+    [edit({blendMode: 'LOUD'}), 'invalid-value', /blendMode must be one of/],
+    [edit({modes: 'Dark'}), 'invalid-value', /modes must be an object/],
+    [edit({exportSettings: {}}), 'invalid-value', /exportSettings must be a list/],
+    [edit({fillStyle: {$style: 'Twice'}}), 'ambiguous-ref', /2 (PAINT )?styles are named "Twice"/],
+    [edit({bind: 'gap'}), 'invalid-value', /bind must be an object/],
+    [edit({bind: {name: {$var: 'Theme/gap'}}}), 'invalid-value', /"name" cannot be bound/],
+    [edit({bind: {opacity: 'Theme/gap'}}), 'invalid-value', /bind.opacity needs/],
+    [edit({bind: {opacity: {$var: 'Other/gap'}}}), 'unknown-ref', /did you mean "Theme\/gap"/],
+    [[{op: 'text-edit', target: box, edits: [{replace: 'a', with: 'b'}]}], 'wrong-receiver', /"text-edit" does not work on a RECTANGLE/],
+    [[{op: 'prop-add', target: variant.id, name: 'Shown', type: 'BOOLEAN', default: true}], 'variant-component', /component set, not to one variant/],
+    [[{op: 'create', type: 'FRAME', parent: frameInside}], 'instance-sublayer', /outside its slots/],
+    [[{op: 'set', target: f.use.children[0].id, props: {x: 5}}], 'instance-sublayer', /x cannot be changed inside an instance/],
+    [[{op: 'create', type: 'INSTANCE', component: 'Nobody'}], 'unknown-ref', /not a component id, a library key or a name declared earlier/],
+    [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'set', target: 'size', props: {}}], 'wrong-ref-kind', /"size" is not a layer/],
+    [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'create', type: 'FRAME', parent: 'size'}], 'wrong-ref-kind', /"size" is not a layer/],
+    [edit({fillStyle: 4}), 'invalid-value', /A style reference must be a string/],
+    [[{op: 'slot-create', target: holder.id, as: 'slot', props: {layoutMode: 'GRID'}}], 'invalid-value', /A slot cannot use grid layout/],
+    [edit({reactions: [{trigger: {type: 'ON_CLICK'}, actions: [{type: 'NODE', destinationId: {$ref: 'S:9'}, navigation: 'NAVIGATE', transition: null}]}]}), 'unknown-ref', /No style "S:9"/],
+    [[{op: 'style-set', style: 'Brand', props: {fontSize: 4}}], 'wrong-receiver', /A PAINT style has no fontSize/],
+    [[{op: 'style-set', style: 'Brand', props: {colour: 4}}], 'unknown-prop', /A PAINT style has no colour/],
+    [[{op: 'text-range', target: f.title.id, ranges: [{match: 'and', props: {width: 4}}]}], 'unknown-prop', /A text range has no width/],
+    [[{op: 'set', target: box, props: {}, expect: {colour: 1}}], 'unknown-prop', /There is no property "colour"/],
+  ];
+  const wrong = [];
+  for (const [ops, code, message] of cases) {
+    const {status, failed} = await runOps(f.fake, ops);
+    if (status !== 'rejected' || failed.code !== code || !message.test(failed.message)) wrong.push({ops: JSON.stringify(ops), code, status, failed});
+  }
+  assert.deepEqual(wrong, []);
+  const seen = await runOps(f.fake, edit({}), {inspect: {targets: ['nobody']}});
+  assert.deepEqual([seen.status, seen.failed.code, seen.failed.index], ['rejected', 'unknown-ref', null]);
+  assert.deepEqual(differences(f.fake.serialize(), before), []);
+});
+
+test('a mistake that only the write can show has its own code and changes nothing', async () => {
+  const f = await file(), {figma} = f, box = f.box.id, frame = figma.createFrame(), page = figma.createPage();
+  figma.createPaintStyle().name = 'Twice';
+  figma.createPaintStyle().name = 'Twice';
+  f.theme.addMode('Dark');
+  f.theme.addMode('Dark');
+  await page.loadAsync();
+  const away = figma.createFrame();
+  page.appendChild(away);
+  const twice = figma.createText();
+  await figma.loadFontAsync(INTER);
+  twice.characters = 'one two one';
+  await f.box.addDevResourceAsync('https://example.com/a', 'A');
+  const slotted = figma.createComponent();
+  slotted.createSlot();
+  const slotUse = slotted.createInstance(), slot = Object.keys(slotUse.componentProperties)[0];
+  figma.transformGroup = undefined;
+  const before = f.fake.serialize(), edit = props => [{op: 'set', target: box, props}];
+  const cases = [
+    [edit({fills: ['red']}), 'invalid-value', /A paint must be an object with a type/],
+    [edit({modes: {Theme: 'Night'}}), 'unknown-ref', /has no mode "Night"/],
+    [edit({modes: {Theme: 'Dark'}}), 'ambiguous-ref', /has 2 mode "Dark"/],
+    [edit({fills: [{type: 'SOLID', color: {$var: 'Theme/gap'}}]}), 'variable-type', /is FLOAT; this field needs COLOR/],
+    [[{op: 'style-create', kind: 'PAINT', name: 'Twice', ifExists: 'update'}], 'ambiguous-ref', /2 (PAINT )?styles are named "Twice"/],
+    [[{op: 'variable-set', variable: 'Theme/gap', clearOverrides: ['Night']}], 'unknown-ref', /No extended mode is named "Night"/],
+    [[{op: 'annotation-category-delete', category: 'Nothing'}], 'unknown-ref', /No annotation category "Nothing"/],
+    [[{op: 'prop-add', target: f.button.id, name: 'Label', type: 'BOOLEAN', ifExists: 'update'}], 'already-exists', /is a TEXT, not a BOOLEAN/],
+    [[{op: 'prop-add', target: f.button.id, name: 'Icon', type: 'INSTANCE_SWAP'}], 'missing-default', /INSTANCE_SWAP property needs a default/],
+    [[{op: 'prop-edit', target: f.button.id, name: 'Nothing', value: {name: 'x'}}], 'unknown-property', /available: Label/],
+    [[{op: 'instance-props', target: slotUse.id, values: {[slot]: 'x'}}], 'slot-property', /put layers into the slot instead/],
+    [[{op: 'instance-swap', target: f.use.id, component: box}], 'not-a-component', /is a RECTANGLE/],
+    [[{op: 'motion-duration', target: frame.id, timeline: 3, duration: 1}], 'unknown-ref', /has no timeline "3"; it has none/],
+    [[{op: 'dev-resource-add', target: box, url: 'https://example.com/a'}], 'duplicate-resource', /already links/],
+    [[{op: 'dev-resource-edit', target: box, url: 'https://example.com/b', name: 'B'}], 'unknown-ref', /has no dev resource/],
+    [[{op: 'dev-resource-delete', target: box, url: 'https://example.com/b'}], 'unknown-ref', /has no dev resource/],
+    [[{op: 'select', targets: [box, away.id]}], 'several-pages', /holds layers of one page/],
+    [[{op: 'move', target: box, parent: 'page', before: f.title.id}], 'not-a-sibling', /is not another child of the target parent/],
+    [[{op: 'text-edit', target: twice.id, edits: [{replace: 'one', with: '1'}]}], 'ambiguous-match', /occurs 2 times; give occurrence 1-2 or "all"/],
+    [[{op: 'text-edit', target: twice.id, edits: [{replace: 'one', with: '1', occurrence: 3}]}], 'text-not-found', /occurs 2 times, not 3/],
+    [[{op: 'text-range', target: twice.id, ranges: [{start: 4, end: 40, props: {fontSize: 20}}]}], 'range-out-of-bounds', /outside a text of 11 characters/],
+    [[{op: 'delete', target: f.page.id}], 'current-page', /open page cannot be deleted/],
+    [[{op: 'annotation-category-delete', category: 'Development'}], 'preset-category', /is a built-in category/],
+    [[{op: 'motion-apply', target: frame.id, style: 'Nothing'}], 'unknown-ref', /Figma animations: /],
+    [[{op: 'style-create', kind: 'ANIMATION', name: 'Pulse'}, {op: 'motion-entry-add', style: 'Pulse', animation: 'Fade in', config: {speed: 2}}], 'unsupported-in-this-figma', /takes props only, not speed/],
+    [[{op: 'page-move', target: page.id, before: box}], 'not-a-sibling', /is not a child of the target parent/],
+    [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'set', target: box, props: {fillStyle: {$style: 'size'}}}], 'wrong-ref-kind', /"size" is a collection, not a style/],
+    [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'move', target: box, parent: 'page', before: 'size'}], 'wrong-ref-kind', /"size" is a collection, not a node/],
+    [[{op: 'flatten', targets: [box, frame.id], as: 'flat'}, {op: 'set', target: box, props: {opacity: 1}}], 'removed-node', /was removed by an earlier operation/],
+    [[{op: 'transform-group', targets: [box], as: 'turned', modifiers: []}], 'unsupported-in-this-figma', /has no transformGroup/],
+    [[{op: 'variable-create', collection: 'Theme', name: 'face', type: 'STRING', as: 'face', values: {'*': 'Nope'}}, {op: 'set', target: twice.id, props: {bind: {fontFamily: {$var: 'face'}}}}], 'font-unavailable', /Nope/],
+    [[{op: 'outline-stroke', target: box, as: 'line'}], 'no-stroke', /no stroke to outline/],
+  ];
+  const wrong = [];
+  for (const [ops, code, message] of cases) {
+    const {status, failed} = await runOps(f.fake, [{op: 'set', target: frame.id, props: {name: 'Changed'}}, ...ops]);
+    if (status !== 'rolled-back' || failed.code !== code || failed.index !== ops.length || !message.test(failed.message)) wrong.push({ops: JSON.stringify(ops), code, status, failed});
+  }
+  assert.deepEqual(wrong, []);
+  assert.deepEqual(differences(f.fake.serialize(), before), []);
+});
+
+test('a property can be tied to the selected layer, and to nothing else than one', async () => {
+  const f = await file(), [label] = f.button.children, ops = [{op: 'prop-add', target: f.button.id, name: 'Shown', type: 'BOOLEAN', default: true, apply: [{target: 'selection', field: 'visible'}]}];
+  f.page.selection = [label, f.box];
+  const several = await runOps(f.fake, ops);
+  assert.deepEqual([several.status, several.failed.code], ['rejected', 'several-selected']);
+  f.page.selection = [label];
+  assert.equal((await runOps(f.fake, ops)).status, 'applied');
+  assert.match(label.componentPropertyReferences.visible, /^Shown#/);
+});
+
+test('all overrides of a variable are cleared, and come back when the batch fails', async () => {
+  const f = await file(), child = f.theme.extend('Brand B'), [gap] = await f.figma.variables.getLocalVariablesAsync();
+  gap.setValueForMode(child.modes[0].modeId, 20);
+  const values = async () => (await f.figma.variables.getVariableCollectionByIdAsync(child.id)).variableOverrides, before = await values(), ops = [{op: 'variable-set', variable: 'Theme/gap', clearOverrides: true}];
+  assert.equal(Object.keys(before).length, 1);
+  assert.equal((await runOps(f.fake, [...ops, stop(f)])).status, 'rolled-back');
+  assert.deepEqual(await values(), before);
+  assert.equal((await runOps(f.fake, ops)).status, 'applied');
+  assert.deepEqual(await values(), {});
+});
+
+test('an empty asset is refused, and a dry run adds no picture to the file', async () => {
+  const f = await file(), ops = [{op: 'set', target: f.box.id, props: {fills: [{type: 'IMAGE', imageHash: {$image: 'p'}}]}}], {createImage} = f.figma;
+  let made = 0;
+  f.figma.createImage = bytes => { made += 1; return createImage(bytes); };
+  const empty = await runOps(f.fake, ops, {assets: {p: {kind: 'image', base64: ''}}});
+  assert.deepEqual([empty.status, empty.failed.code], ['rejected', 'bad-asset']);
+  assert.match(empty.failed.message, /Asset "p" is empty/);
+  const checked = await runOps(f.fake, ops, {dryRun: true, assets: {p: {kind: 'image', base64: PNG}}});
+  assert.deepEqual([checked.status, made], ['checked', 0], JSON.stringify(checked.failed));
+  assert.equal((await runOps(f.fake, ops, {assets: {p: {kind: 'image', base64: PNG}}})).status, 'applied');
+  assert.deepEqual([made, f.box.fills[0].scaleMode], [1, 'FILL']);
+});
+
+test('damaged notes of earlier runs do not stop a batch', async () => {
+  const f = await file(), ops = [{op: 'create', type: 'FRAME', as: 'x', key: 'hero'}], plan = {plan_id: 'd'.repeat(32)};
+  for (const text of ['{broken', '"text"']) {
+    f.page.setPluginData('draftmaru-design-ops-receipts', text);
+    f.page.setPluginData('draftmaru-key-index', text);
+    const result = await runOps(f.fake, ops, {plan: {plan_id: `${plan.plan_id}${text.length}`}});
+    assert.equal(result.status, 'applied', JSON.stringify(result.failed));
+    assert.equal(JSON.parse(f.page.getPluginData('draftmaru-design-ops-receipts')).length, 1);
+    assert.deepEqual(JSON.parse(f.page.getPluginData('draftmaru-key-index')), {hero: result.refs.x.id});
+  }
+});
+
+test('a reply says what it left out', async () => {
+  const f = await file(), {figma, page} = f, many = figma.createFrame();
+  for (let at = 0; at < LIMITS.maxTargetsPerOp; at += 1) many.appendChild(figma.createRectangle());
+  const wide = figma.createFrame();
+  wide.resize(9000, 5000);
+  const codes = reply => reply.warnings.map(row => row.code);
+  const shown = await look(f.fake, {render: [{target: wide.id}, ...Array.from({length: LIMITS.maxRenders}, () => ({target: f.box.id}))]});
+  assert.deepEqual([shown.renders.length, codes(shown)], [LIMITS.maxRenders, ['render-scaled', 'render-limit']]);
+  assert.ok(shown.renders[0].width * shown.renders[0].height <= LIMITS.maxRenderPixels * 1.01);
+  const gone = await runOps(f.fake, [{op: 'delete', target: many.id}]);
+  assert.deepEqual([gone.status, gone.deleted.length, codes(gone).includes('deleted-more')], ['applied', LIMITS.maxTargetsPerOp, true]);
+  const saved = await runOps(f.fake, [{op: 'version-save', title: 'Before'}, stop(f)]);
+  assert.deepEqual([saved.status, codes(saved).includes('version-kept')], ['rolled-back', true]);
+  const cut = figma.createFrame();
+  for (let at = 0; at < LIMITS.maxInspectNodes; at += 1) cut.appendChild(figma.createRectangle());
+  for (const outline of [true, false]) {
+    const {inspect} = await look(f.fake, {inspect: {targets: [cut.id, page.id], outline}});
+    assert.deepEqual([inspect.truncated, (outline ? inspect.outline : inspect.nodes).length], [true, LIMITS.maxInspectNodes]);
+  }
+  const unknown = await look(f.fake, {list: ['plugins']});
+  assert.deepEqual([unknown.status, unknown.failed.code], ['rejected', 'unknown-list']);
+});
+
+test('a grid, a wrapping row and a turned layer are read with their own fields', async () => {
+  const f = await file();
+  const made = await runOps(f.fake, [
+    {op: 'create', type: 'FRAME', as: 'grid', props: {layoutMode: 'GRID', gridRowCount: 2, gridColumnCount: 2, gridRowGap: 4, gridColumnGap: 6}},
+    {op: 'create', type: 'RECTANGLE', as: 'cell', parent: 'grid', props: {gridCell: [1, 0], gridColumnSpan: 2}},
+    {op: 'create', type: 'FRAME', as: 'row', props: {layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', counterAxisSpacing: 5}},
+    {op: 'create', type: 'RECTANGLE', as: 'turned', props: {rotation: 30}},
+  ]);
+  assert.equal(made.status, 'applied', JSON.stringify(made.failed));
+  const {inspect} = await look(f.fake, {inspect: {targets: ['grid', 'row', 'turned'].map(name => made.refs[name].id)}}), [grid, cell, row, turned] = inspect.nodes;
+  assert.deepEqual([grid.layout.mode, grid.layout.rows, grid.layout.columns, grid.layout.rowGap, grid.layout.columnGap], ['GRID', 2, 2, 4, 6]);
+  assert.deepEqual([cell.cell, cell.span, row.layout.wrap, row.layout.crossGap, turned.rotation], [[1, 0], [1, 2], true, 5, 30]);
+});
+
+test('an expectation can name styles, paints, effects and bindings', async () => {
+  const f = await file(), shadow = {type: 'DROP_SHADOW', color: {r: 0, g: 0, b: 0, a: 0.5}, offset: {x: 0, y: 1}, radius: 2, visible: true, blendMode: 'NORMAL'};
+  const wanted = {fillStyle: {$style: 'Brand'}, effects: [shadow], bind: {topLeftRadius: {$var: 'Theme/gap'}}};
+  assert.equal((await runOps(f.fake, [{op: 'set', target: f.box.id, props: {...wanted, strokes: [RED]}}])).status, 'applied');
+  const expect = {...wanted, strokes: [RED], strokeStyle: null};
+  assert.equal((await runOps(f.fake, [{op: 'set', target: f.box.id, props: {opacity: 0.5}, expect}])).status, 'applied');
+  const stale = await runOps(f.fake, [{op: 'set', target: f.box.id, props: {opacity: 1}, expect: {fillStyle: null}}]);
+  assert.deepEqual([stale.failed.code, f.box.opacity], ['expect-mismatch', 0.5]);
+});
+
 test('a font that never answers is given up after the limit', async () => {
   const f = await file(), quick = loadBridgeContext(['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops_rollback', 'design_ops'], {
     DESIGN_OPS_CONTRACT: CONTRACT, DESIGN_OPS_LIMITS: LIMITS, setTimeout: work => setImmediate(work), clearTimeout: clearImmediate}, {includeHelpers: false});

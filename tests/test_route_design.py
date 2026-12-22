@@ -197,6 +197,26 @@ class RouteDesignTests(unittest.TestCase):
         self.assertIn('real-teaser', all_forms['campaign_forms'][1]['sequence'])
         self.assertEqual(all_forms['campaign_forms'][2]['sequence'][0], 'offer-and-reward')
 
+    def test_campaign_form_command_and_an_exclusion_without_a_choice(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        import campaign_forms
+
+        def run(*argv):
+            with patch.object(sys, 'argv', ['campaign_forms.py', *argv]), contextlib.redirect_stdout(io.StringIO()) as out:
+                campaign_forms.main()
+            return json.loads(out.getvalue())['forms']
+        ids = ['commemorative-event', 'launch-reveal', 'participation-promotion']
+        self.assertEqual(ids, [row['id'] for row in run()])
+        left = run('--context', '기념 이벤트 특설, 신작 공개, 참여 프로모션', '--prompt', '1번은 제외')
+        self.assertEqual([(key, 'planned') for key in ids[1:]], [(row['id'], row['status']) for row in left])
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / 'forms.json'
+            data.write_text(json.dumps({'schema': 'draftmaru-campaign-forms-v1', 'forms': [{'id': 'launch-reveal'}]}))
+            with self.assertRaisesRegex(ValueError, 'three versioned campaign form'):
+                campaign_forms.load(data)
+
     def test_campaign_form_numbers_are_menu_answers_not_counts_and_honor_exclusions(self):
         context = '1 기념·행사형 2 출시·공개형 3 참여·프로모션형 게임 웹 제작'
         natural = self.plan('2주년 기념 캠페인에 캐릭터 3명으로 만들어줘')

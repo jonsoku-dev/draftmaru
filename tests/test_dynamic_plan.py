@@ -1,9 +1,12 @@
 """Tests for zero-reopen signed dynamic plan issuance and verification."""
+import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -47,6 +50,95 @@ class DynamicPlanTests(unittest.TestCase):
         self.assertEqual(verified, envelope)
         loaded = dynamic_plan.load_plan(self.workspace, envelope['plan_id'])
         self.assertEqual(loaded, envelope)
+
+    def signed(self, **changes):
+        """An envelope that carries a correct signature for its (possibly wrong) content."""
+        envelope = {**self.issue(), **changes}
+        if 'payload' in changes:
+            envelope['payload_sha256'] = hashlib.sha256(dynamic_plan._canonical_json(envelope['payload'])).hexdigest()
+        unsigned = {key: value for key, value in envelope.items() if key != 'signature'}
+        return {**unsigned, 'signature': dynamic_plan._sign(figma_control.config(self.workspace)['token'], unsigned)}
+
+    def issue(self, **changes):
+        return dynamic_plan.issue_plan(self.workspace, **{
+            'kind': 'fast-read', 'file_key': 'filekey123', 'page_id': '12:1', 'payload': {}, **changes})
+
+    def test_a_correct_signature_does_not_admit_a_wrong_envelope(self):
+        now = time.time()
+        for changes, message in [
+            ({'schema': 'other'}, 'schema mismatch'),
+            ({'plan_id': 'short'}, 'Invalid dynamic plan ID'),
+            ({'plan_id': 7}, 'Invalid dynamic plan ID'),
+            ({'payload': []}, 'must be a JSON object'),
+            ({'payload': {'text': 'x' * (dynamic_plan._limits()['maxPayloadBytes'] + 1)}}, 'exceeds byte limit'),
+            ({'payload_sha256': None}, 'digest mismatch'),
+            ({'target_kernel_sha256': 'short'}, 'Invalid target kernel'),
+            ({'issued_at': 'now'}, 'Invalid dynamic plan timestamps'),
+            ({'issued_at': now, 'expires_at': now - 1}, 'Invalid dynamic plan timestamps'),
+            ({'issued_at': now, 'expires_at': now + dynamic_plan._limits()['maxTtlSeconds'] + 1}, 'maximum allowed window'),
+        ]:
+            with self.subTest(changes=list(changes), message=message), self.assertRaisesRegex(ValueError, message):
+                dynamic_plan.verify_plan(self.workspace, self.signed(**changes))
+
+    def test_verification_refuses_wrong_expectations_and_unreadable_signatures(self):
+        envelope = self.issue()
+        for value, options, message in [
+            ({**envelope, 'extra': 1}, {}, 'envelope fields'),
+            ([], {}, 'envelope fields'),
+            (envelope, {'now': float('nan')}, 'Invalid verification timestamp'),
+            (envelope, {'expected_file_key': 'other'}, 'file_key mismatch'),
+            (envelope, {'expected_page_id': '1:1'}, 'page_id mismatch'),
+            (envelope, {'expected_kernel_sha256': 'f' * 64}, 'kernel digest mismatch'),
+            ({**envelope, 'signature': 'short'}, {}, 'signature format'),
+            ({**envelope, 'signature': 'f' * 64}, {}, 'signature verification failed'),
+        ]:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                dynamic_plan.verify_plan(self.workspace, value, **options)
+
+    def test_issuing_refuses_values_outside_the_limits(self):
+        limits = dynamic_plan._limits()
+        for changes, message in [
+            ({'payload': {'text': 'x' * (limits['maxPayloadBytes'] + 1)}}, 'exceeds byte limit'),
+            ({'ttl_seconds': 0}, 'outside permitted bounds'),
+            ({'ttl_seconds': limits['maxTtlSeconds'] + 1}, 'outside permitted bounds'),
+            ({'ttl_seconds': 'soon'}, 'outside permitted bounds'),
+            ({'target_kernel_sha256': 'F' * 64}, 'Invalid target kernel'),
+        ]:
+            with self.subTest(changes=list(changes)), self.assertRaisesRegex(ValueError, message):
+                self.issue(**changes)
+        self.assertFalse((self.workspace / '.control/dynamic-plans').exists())
+        self.assertEqual(self.issue(target_kernel_sha256='a' * 64)['target_kernel_sha256'], 'a' * 64)
+
+    def test_loading_reads_only_a_private_store_and_the_plan_named_by_the_file(self):
+        unknown = 'a' * 32
+        with self.assertRaisesRegex(ValueError, 'Invalid dynamic plan ID'):
+            dynamic_plan.load_plan(self.workspace, '../plan')
+        control = self.workspace / '.control'
+        shutil.rmtree(control)
+        with self.assertRaisesRegex(FileNotFoundError, unknown):
+            dynamic_plan.load_plan(self.workspace, unknown)
+        control.mkdir(mode=0o700)
+        with self.assertRaisesRegex(FileNotFoundError, unknown):
+            dynamic_plan.load_plan(self.workspace, unknown)
+
+        plan = self.issue()
+        store = control / 'dynamic-plans'
+        with self.assertRaisesRegex(FileNotFoundError, unknown):
+            dynamic_plan.load_plan(self.workspace, unknown)
+        (store / f"{plan['plan_id']}.json").rename(store / f'{unknown}.json')
+        with self.assertRaisesRegex(ValueError, 'does not match filename'):
+            dynamic_plan.load_plan(self.workspace, unknown)
+
+        (store / 'linked.json').symlink_to(store / f'{unknown}.json')
+        with self.assertRaisesRegex(ValueError, 'Refusing symlink'):
+            self.issue()
+        for folder in (store, control):
+            moved = folder.rename(self.base / ('moved-' + folder.name))
+            folder.symlink_to(moved, target_is_directory=True)
+            with self.subTest(folder=folder.name), self.assertRaisesRegex(ValueError, 'Refusing symlink'):
+                dynamic_plan.load_plan(self.workspace, unknown)
+            folder.unlink()
+            moved.rename(folder)
 
     def test_rejects_tampering_expiry_scope_mismatch_and_invalid_kinds(self):
         envelope = dynamic_plan.issue_plan(
@@ -168,7 +260,6 @@ class DynamicPlanTests(unittest.TestCase):
         tampered_payload = {'nodeIds': ['12:2', '12:2']}
         env2 = dict(env)
         env2['payload'] = tampered_payload
-        import hashlib
         pb = dynamic_plan._canonical_json(tampered_payload)
         env2['payload_sha256'] = hashlib.sha256(pb).hexdigest()
         token = figma_control.config(self.workspace)['token']

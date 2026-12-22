@@ -41,6 +41,24 @@ class ResponsiveGraphTests(unittest.TestCase):
             self.assertEqual(len(validate_plan(value)['web_design']['screens']), 2)
             self.assertEqual(value['web_design']['readback_scope'], 'screens')
 
+    def test_unmeasured_sources_are_left_alone_and_bad_measurements_are_refused(self):
+        graph = self.fixture()
+        for node in graph['nodes']:
+            node.pop('capture_sha256', None)
+        self.assertEqual(copy.deepcopy(graph), link_viewports(graph))
+        for change, message in (
+                ({'origin': 'file:///tmp'}, 'web origin'), ({'origin': 'http://user:pw@localhost'}, 'web origin'),
+                ({'page_path': 'page'}, 'browser pathname'), ({'viewport': {'width': 0, 'height': 844}}, 'positive integers'),
+                ({'viewport': {'width': 390.5, 'height': 844}}, 'positive integers')):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                graph = self.fixture()
+                graph['nodes'][1].update(change)
+                link_viewports(graph)
+        graph = self.fixture()
+        graph['nodes'].append({'id': 'ROUTE-1', 'type': 'state', 'status': 'observed', 'title': 'taken'})
+        with self.assertRaisesRegex(ValueError, 'already present'):
+            link_viewports(graph)
+
     def test_duplicate_measurements_rejected(self):
         graph = self.fixture()
         graph['nodes'][3]['viewport'] = copy.copy(graph['nodes'][1]['viewport'])

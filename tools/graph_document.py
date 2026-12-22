@@ -10,13 +10,12 @@ GRAPH_CONTRACT_PATH = Path(__file__).resolve().parents[1] / 'skills/draftmaru/sc
 
 def _load_contract():
     spec = spec_from_file_location('draftmaru_graph_contract', GRAPH_CONTRACT_PATH)
-    if spec is None or spec.loader is None:
-        raise ImportError(f'Cannot load graph contract from {GRAPH_CONTRACT_PATH}')
     loaded = module_from_spec(spec)
     spec.loader.exec_module(loaded)
     return loaded
 
 
+# A copy of the tools without the skills still starts, for instance to print its help.
 if GRAPH_CONTRACT_PATH.is_file():
     contract = _load_contract()
     decode_json = contract.decode_json
