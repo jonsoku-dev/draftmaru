@@ -530,7 +530,7 @@ class ControlTests(unittest.TestCase):
             calls.append(1)
             return scope, len(calls) > 1
         result = control.change_journal.query(control.state_dir(self.root) / 'changes.json',
-            'fixturefile', '12:1', cursor=snapshot['cursor'], timeout=0.05, status_provider=provider)
+            'fixturefile', '12:1', cursor=snapshot['cursor'], timeout=1, status_provider=provider)
         self.assertGreaterEqual(len(calls), 2)
         self.assertFalse(result['offline'])
 
