@@ -106,7 +106,8 @@ function designOpsHolds(wanted, actual) {
   // A bound field shows whatever its variable resolves to.
   const bound = wanted.boundVariables || {}, covered = key => bound[key] || (key === 'offset' && (bound.offsetX || bound.offsetY));
   return Object.keys(wanted).every(key => covered(key) || designOpsHolds(wanted[key], actual[key]))
-    && Object.keys(actual).every(key => designOpsHas(wanted, key) || actual[key] === DESIGN_OPS_FILLED_IN[key] || (designOpsIsObject(actual[key]) && !Object.keys(actual[key]).length));
+    // Figma adds the axes of a named style of a variable font.
+    && Object.keys(actual).every(key => designOpsHas(wanted, key) || key === 'variationSettings' || actual[key] === DESIGN_OPS_FILLED_IN[key] || (designOpsIsObject(actual[key]) && !Object.keys(actual[key]).length));
 }
 
 /* Figma returns an annotation label as Markdown, as plain text or as both, and can escape characters in it. */
