@@ -4,6 +4,25 @@
 
 1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [2.4.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
+## 다음 릴리스 (아직 배포하지 않음)
+
+Codex가 숙련된 디자이너처럼 Figma Design을 직접 그리고 고칩니다. Plugin API로 쓸 수 있는 작업과 속성을 모두 다루고, 결과를 스스로 검사하며, 실패하면 바꾼 것만 되돌립니다. 누구나 이 저장소를 가져다 자기 플러그인으로 쓸 수 있도록 조건도 낮췄습니다.
+
+- 영향 영역: 플러그인 본체 · 패널 · 시작 점검 · 스킬 · 도구 · 라이브러리 · 문서 · 테스트 · CI
+- 변경:
+  - 캔버스 편집(`tools/design_ops*.py`, `figma-bridge/design_ops*.js`, `library/design-ops/**`): 화면, 컴포넌트와 베리언트, 변수와 스타일, 그리드, 프로토타입, 모션, 3D, 영상 내보내기를 한 묶음으로 실행합니다. 다루는 기능과 못 하는 기능은 [기능 목록](docs/figma-capabilities.md)에 있습니다. 묶음이 실패하면 묶음이 바꾼 값만 되돌리고, 그 사이 사람이 한 작업은 남깁니다.
+  - 디자인 키트와 화면 패턴(`tools/design_kit*.py`, `tools/design_pattern*.py`): 토큰, 글자 크기 체계, 컴포넌트, 한국어·일본어·영어 화면 패턴을 만듭니다. `tools/design_lint.py`가 대비, 정렬, 간격, 글자 넘침, 이름을 검사하고 고칠 값을 알려 줍니다. `tools/design_preview.py`는 Figma 없이 결과를 그려 봅니다.
+  - 상황별 안내(`panel-ui/src/codexGuide.mjs`, `panel-ui/src/CodexPrompt.jsx`): 연결이 끊기거나, 서버가 꺼지거나, 버전이 다르거나, 작업이 실패하면 패널의 펫이 할 일을 말하고 Codex에 보낼 문장을 복사하게 해 줍니다.
+  - 배포 조건(`CONTRIBUTING.md`, `CONSTITUTION.md`, `tools/plugin_startup.py`, `tools/startup_host_adapter.py`, `.claude-plugin/**`): 포크, 이름 변경, 판매, 다른 마켓플레이스 등록에 허락이나 계보 증명이 필요 없습니다. 라이선스 고지만 남기면 됩니다. 원본이 아닌 곳에서 설치하면 막지 않고 `ready-unverified-source`로 알립니다. Claude Code에서도 설치할 수 있습니다. 마켓플레이스에 `--ref 태그`로 고정한 설치본은 그 버전에 머뭅니다.
+  - 안전: 동봉한 Impeccable·Unslop에서 실행 스크립트를 빼고 글만 남겼습니다. 여럿이 쓰는 폴더의 소켓은 `--socket`이 거부하고, `--auto-allow`는 막힌 사이트를 열지 않습니다. 테스트와 웹 캡처용 브라우저는 다운로드 폴더에 파일을 남기지 않습니다.
+  - 라이브러리: npm, Python, 컨테이너, CI, 동봉 소스를 최신 안정 버전으로 올렸습니다. 버전, 라이선스, 알려진 취약점, 올리지 않은 이유는 [OSS 조사표](docs/oss-inventory.md)에 있습니다. `package-lock.json`을 저장소에 넣었습니다.
+- 직접 패치했다면 확인할 점:
+  - 플러그인 권한이 하나 늘었습니다(`teamlibrary`). 작업 공간을 새로 고친 뒤 Figma에서 플러그인을 닫고 다시 엽니다.
+  - TypeScript 7.1.2로 바뀌었습니다. 이전 버전으로 만든 SDK·위젯 프로젝트는 `check`와 `build`가 거부하므로 새로 만들어 소스를 옮깁니다.
+  - 회사 npm 레지스트리는 저장소 루트가 아니라 `panel-ui/.npmrc`에 설정합니다. 루트의 `.npmrc`는 없앴습니다.
+  - 초안의 컨트롤 아이콘은 SVG여야 합니다. PNG 아이콘을 쓴 초안은 바꿔야 합니다.
+  - 예약 예제(`apps/little-hands`)의 MySQL은 9.7로 올라갑니다. 기존 볼륨은 먼저 백업합니다. 한 번 올라간 볼륨은 8.4로 열 수 없습니다.
+
 ## 2.4.0 · 2026-12-20
 
 Draftmaru 2.4.0은 Skydive 실환경 QA 회고록의 31개 항목(설치·연결·별칭·세션·승인·재배치·변수 바인딩·리팩토링·멀티 디바이스·실시간 감시·Web-to-Figma·추적 리포트·양 언어 문서)을 전면 반영하고, 내장 `python-modular-architecture` 스킬 및 AST 감사기를 추가해 12개 대형 파이썬 모놀리스를 19개 평탄한 sibling 모듈(`<= 1,200`줄)로 분해한 마이너 릴리스입니다. `readNativeSemantics` SHA-256 해시 핀, 11개 고정 `productionFunctions`, `design_quality.py` 기본 스키마 및 `editorType: ["figma"]` 제품 경계는 그대로 유지됩니다.
