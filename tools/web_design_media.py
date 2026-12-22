@@ -31,7 +31,7 @@ SVG_ATTRS = {
     'radialGradient': {'id', 'cx', 'cy', 'r', 'fx', 'fy', 'gradientUnits'},
     'stop': {'offset', 'stop-color', 'stop-opacity'},
 }
-SVG_COLOR = re.compile(r'#[0-9a-fA-F]{3,4}(?:[0-9a-fA-F]{2})?\Z')
+SVG_COLOR = re.compile(r'#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\Z')
 
 
 def valid_png(data):
@@ -77,7 +77,10 @@ def normalize_svg(data):
         raise ValueError('SVG has unsafe declarations or exceeds 200 KB')
     text = re.sub(r'<\?xml\s+[^?]*\?>', '', text, count=1, flags=re.I)
     text = re.sub(r'<!--[\s\S]*?-->', '', text)
-    root = ET.fromstring(text)
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as error:
+        raise ValueError('Malformed SVG vector') from error
     if root.tag.split('}')[-1] != 'svg':
         raise ValueError('SVG root required')
     ET.register_namespace('', 'http://www.w3.org/2000/svg')
@@ -290,6 +293,12 @@ def _public_addresses(host, port):
             raise ValueError('Media hostname did not resolve') from error
 
 
+def video_signature(raw, mime):
+    if mime in ('video/mp4', 'video/quicktime'):
+        return len(raw) >= 12 and raw[4:8] == b'ftyp'
+    return mime == 'video/webm' and raw.startswith(b'\x1a\x45\xdf\xa3')
+
+
 def _detected_raster_mime(raw, response_mime):
     if response_mime not in {'image/png', 'image/jpeg', 'image/webp'}:
         return None
@@ -443,8 +452,7 @@ def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
                 return {'url': url, 'status': 'unavailable', 'reason': f'media exceeds {max_bytes // 1_000_000} MB'}
             response_mime = mime
             if is_video:
-                if not ((mime == 'video/mp4' and len(raw) >= 12 and raw[4:8] == b'ftyp')
-                        or (mime == 'video/webm' and raw.startswith(b'\x1a\x45\xdf\xa3'))):
+                if not video_signature(raw, mime):
                     return {'url': url, 'status': 'unavailable', 'reason': 'video response MIME and container signature do not match'}
             elif mime != 'image/svg+xml':
                 detected = _detected_raster_mime(raw, mime)
@@ -533,8 +541,9 @@ def collect(surveys, directory, index_path, captures=()):
                     record['derivativeStatus'] = derivative
                 fallback = _video_fallback(file, directory / 'fallbacks')
                 if fallback['status'] == 'available':
+                    fallback_path = directory / 'fallbacks' / fallback['path']
+                    fallback['path'] = fallback_path.resolve().relative_to(Path(index_path).resolve().parent).as_posix()
                     record['fallbackAsset'] = fallback
-                    record['fallbackAsset']['path'] = (Path('media') / 'fallbacks' / fallback['path']).as_posix()
                 else:
                     record['fallbackStatus'] = fallback
             if result['sourceBytes'] is not None:

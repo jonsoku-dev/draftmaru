@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -320,6 +321,238 @@ const figma={getStyleByIdAsync:async id=>{if(process.argv[2]==='missing')return 
                 self.assertEqual({use['kind'] for use in report['coverage']['unbound_uses']}, {'typography', 'spacing', 'radius'})
                 color_node = next(n for n in native['nodes'] if n['id'] == provenance['representative_nodes']['bound_solid_color'])
                 self.assertTrue(any(paint.get('boundVariables', {}).get('color') for paint in color_node['fills']))
+
+
+def alias(identifier):
+    return {'type': 'VARIABLE_ALIAS', 'id': identifier}
+
+
+class RefusalTest(unittest.TestCase):
+    """One change to accepted evidence gives one named failure."""
+
+    def check(self, change, stage='native'):
+        native, contract = fixture()
+        nodes = {node['id']: node for node in native['nodes']}
+        variables = {row['id']: row for row in native['variables']}
+        self.assertTrue(validate_foundations(native, contract, stage=stage)['ok'])
+        changed = change(native, contract, nodes, variables)
+        native = native if changed is None else changed
+        report = validate_foundations(native, contract, stage=stage)
+        self.assertEqual(report['ok'], not report['failures'])
+        self.assertFalse(report['native_verified'] and not report['ok'])
+        return {(row['code'], row['subject']) for row in report['failures']}, report
+
+    def test_plan(self):
+        role = lambda c, **fields: c['roles'][0].update(fields)
+        sample = lambda c, **fields: c['palette']['samples'][0].update(fields)
+        cases = [
+            ('version', lambda c: c.update(version=2), ('missing-foundations-contract', 'version 1 roles required')),
+            ('roles as a map', lambda c: c.update(roles={}), ('missing-foundations-contract', 'version 1 roles required')),
+            ('no samples', lambda c: c['palette'].update(samples=[]), ('missing-palette-proposal', 'document reusable samples')),
+            ('no palette', lambda c: c.update(palette=None), ('missing-palette-proposal', 'document reusable samples')),
+            ('role is text', lambda c: c['roles'].append('Surface'), ('invalid-role', 'Surface')),
+            ('role without token', lambda c: role(c, token=' '), ('invalid-role', 'Surface')),
+            ('role name twice', lambda c: role(c, name='Body'), ('invalid-role', 'Body')),
+            ('role token twice', lambda c: role(c, token='type/body'), ('invalid-role', 'Body')),
+            ('unknown kind', lambda c: role(c, kind='shadow'), ('invalid-role', 'Surface')),
+            ('native is a number', lambda c: role(c, native=3), ('invalid-native-role-value', 'Surface')),
+            ('no value', lambda c: role(c, value=''), ('missing-proposed-value', 'Surface')),
+            ('no colour', lambda c: c['roles'].pop(0), ('missing-role-kind', 'color')),
+            ('sample is text', lambda c: c['palette']['samples'].append('Join'), ('invalid-palette-sample', 'Join')),
+            ('short label', lambda c: sample(c, label='Go'), ('missing-or-duplicate-sample-label', 'Go')),
+            ('label twice', lambda c: c['palette']['samples'].append(dict(c['palette']['samples'][0], label='JOIN action ')),
+             ('missing-or-duplicate-sample-label', 'JOIN action ')),
+            ('no action', lambda c: sample(c, action=''), ('missing-sample-documentation', 'Join action')),
+            ('no use cases', lambda c: sample(c, useCases=[]), ('missing-sample-documentation', 'Join action')),
+            ('empty use case', lambda c: sample(c, useCases=[' ']), ('missing-sample-documentation', 'Join action')),
+        ]
+        for name, change, expected in cases:
+            with self.subTest(name):
+                failures, report = self.check(lambda native, contract, *_: change(contract), stage='plan')
+                self.assertIn(expected, failures)
+                self.assertEqual(report['evidence_kind'], 'proposed-only')
+        # A wrong plan is reported before the file is looked at.
+        self.assertEqual(self.check(lambda native, contract, *_: contract['roles'].pop(0))[0], {('missing-role-kind', 'color')})
+        with self.assertRaisesRegex(ValueError, 'plan or native'):
+            validate_foundations(None, {}, stage='review')
+
+    def test_native_tokens(self):
+        token = 'space/content'
+        cases = [
+            ('no readback', lambda n, c, node, var: [], ('missing-native-readback', 'native Plugin API evidence required')),
+            ('node ids twice', lambda n, c, node, var: n['nodes'].append(dict(node['layout'])),
+             ('ambiguous-native-node-ids', 'duplicate or missing node IDs')),
+            ('no variable', lambda n, c, node, var: n['variables'].remove(var['semantic:2']), ('missing-or-invalid-native-token', token)),
+            ('two of one name', lambda n, c, node, var: n['variables'].append(dict(var['semantic:2'], id='copy')),
+             ('missing-or-invalid-native-token', token)),
+            ('other collection', lambda n, c, node, var: c['roles'][2].update(collection='Brand'), ('missing-or-invalid-native-token', token)),
+            ('no modes', lambda n, c, node, var: n['collections'][0].update(modes=[]), ('missing-or-invalid-native-token', token)),
+            ('a cycle', lambda n, c, node, var: var['primitive:2']['valuesByMode'].update(mode=alias('semantic:2')),
+             ('missing-or-invalid-native-token', token)),
+            ('alias of another type', lambda n, c, node, var: var['semantic:2']['valuesByMode'].update(mode=alias('primitive:0')),
+             ('missing-or-invalid-native-token', token)),
+            ('number is text', lambda n, c, node, var: var['primitive:2']['valuesByMode'].update(mode='16'),
+             ('missing-or-invalid-native-token', token)),
+            ('colour out of range', lambda n, c, node, var: var['primitive:0']['valuesByMode'].update(mode={'r': 2, 'g': 0, 'b': 0}),
+             ('missing-or-invalid-native-token', 'color/surface')),
+            ('alpha out of range', lambda n, c, node, var: var['primitive:0']['valuesByMode'].update(mode={'r': 0, 'g': 0, 'b': 0, 'a': 2}),
+             ('missing-or-invalid-native-token', 'color/surface')),
+            ('a boolean', lambda n, c, node, var: [var[key].update(resolvedType='BOOLEAN') for key in ('primitive:2', 'semantic:2')] and None,
+             ('missing-or-invalid-native-token', token)),
+            ('another alias', lambda n, c, node, var: var['primitive:2'].update(name='space/9'), ('missing-semantic-alias', token)),
+            ('no alias', lambda n, c, node, var: var['semantic:2']['valuesByMode'].update(mode=16), ('missing-semantic-alias', token)),
+        ]
+        for name, change, expected in cases:
+            with self.subTest(name):
+                self.assertIn(expected, self.check(change)[0])
+
+    def test_native_bindings(self):
+        role = lambda c, *bindings: c['roles'][2].update(bindings=list(bindings))
+        at = lambda **fields: {'nodeId': 'layout', 'field': 'paddingTop', **fields}
+        cases = [
+            ('none', lambda n, c, node, var: role(c), 'missing-rendered-role-binding', 'space/content'),
+            ('not a list', lambda n, c, node, var: c['roles'][2].update(bindings=None), 'missing-rendered-role-binding', 'space/content'),
+            ('text', lambda n, c, node, var: role(c, 'layout.paddingTop'), 'invalid-role-binding', 'layout.paddingTop'),
+            ('no field', lambda n, c, node, var: role(c, {'nodeId': 'layout'}), 'invalid-role-binding', "{'nodeId': 'layout'}"),
+            ('negative paint', lambda n, c, node, var: role(c, at(paintIndex=-1)), 'invalid-role-binding', str(at(paintIndex=-1))),
+            ('unknown node', lambda n, c, node, var: role(c, at(nodeId='gone')), 'missing-rendered-property', str(at(nodeId='gone'))),
+            ('field of another kind', lambda n, c, node, var: role(c, at(field='cornerRadius')), 'missing-rendered-property',
+             str(at(field='cornerRadius'))),
+            ('hidden', lambda n, c, node, var: node['layout'].update(visible=False), 'missing-rendered-property', str(at())),
+            ('inside a transparent layer', lambda n, c, node, var: node['library'].update(opacity=0), 'missing-rendered-property', str(at())),
+            ('another variable', lambda n, c, node, var: node['layout']['boundVariables'].update(paddingTop=alias('semantic:3')),
+             'native-binding-mismatch', 'layout.paddingTop'),
+            ('one corner of four', lambda n, c, node, var: node['layout']['boundVariables'].update(
+                cornerRadius=None, topLeftRadius=alias('semantic:4')), 'native-binding-mismatch', 'layout.cornerRadius'),
+            ('paint past the end', lambda n, c, node, var: c['roles'][0]['bindings'][0].update(paintIndex=4),
+             'native-binding-mismatch', 'layout.fills'),
+            ('family on a number role', lambda n, c, node, var: (
+                node['text'].update(fontName={'family': 'Inter', 'style': 'Regular'}),
+                c['roles'][1].update(bindings=[{'nodeId': 'text', 'field': 'fontFamily'}])) and None,
+             'native-field-type-mismatch', 'type/body'),
+            ('drawn at another size', lambda n, c, node, var: (
+                c['roles'][2].update(native={'type': 'FLOAT', 'value': 16}), node['layout'].update(paddingTop=12)) and None,
+             'native-rendered-value-mismatch', 'space/content'),
+            ('style of a spacing role', lambda n, c, node, var: c['roles'][2].update(styleId='any'), 'native-style-mismatch', 'any'),
+        ]
+        for name, change, code, subject in cases:
+            with self.subTest(name):
+                self.assertIn((code, subject), self.check(change)[0])
+
+    def test_every_drawn_value_needs_a_variable(self):
+        def layout(**fields):
+            return lambda n, c, node, var: node['layout'].update(fields)
+
+        cases = [
+            ('plain gap', layout(paddingLeft=4), 'layout.paddingLeft'),
+            ('grid gap', layout(layoutMode='GRID', gridRowGap=4), 'layout.gridRowGap'),
+            ('wrapped rows', layout(layoutWrap='WRAP', counterAxisSpacing=4), 'layout.counterAxisSpacing'),
+            ('smallest width', layout(minWidth=40), 'layout.minWidth'),
+            ('second paint', lambda n, c, node, var: node['layout']['fills'].append({'type': 'SOLID', 'color': {'r': 1, 'g': 0, 'b': 0}}),
+             'layout.fills'),
+            ('a flag as padding', lambda n, c, node, var: (
+                n['variables'].append(dict(var['primitive:2'], id='flag', name='flag', resolvedType='BOOLEAN', valuesByMode={'mode': True})),
+                node['layout'].update(paddingLeft=4), node['layout']['boundVariables'].update(paddingLeft=alias('flag'))) and None,
+             'layout.paddingLeft'),
+            ('unreadable size', lambda n, c, node, var: node['text'].update(unavailable_fields={'fontSize': 'Mixed'}), 'text.fontSize'),
+        ]
+        for name, change, subject in cases:
+            with self.subTest(name):
+                self.assertIn(subject, {subject for _, subject in self.check(change)[0]})
+        for name, change in [('absolute frame', layout(layoutMode='NONE', paddingLeft=4)),
+                             ('row gap outside a grid', layout(gridRowGap=4)),
+                             ('one line', layout(counterAxisSpacing=4)),
+                             ('hidden paint', lambda n, c, node, var: node['layout']['fills'].append(
+                                 {'type': 'SOLID', 'color': {'r': 1, 'g': 0, 'b': 0}, 'visible': False}))]:
+            with self.subTest(name):
+                self.assertEqual(self.check(change)[0], set())
+
+        def no_radius_role(native, contract, *_):
+            contract['roles'].pop()
+
+        self.assertEqual(self.check(no_radius_role)[0], {('missing-role-kind', 'radius used in native nodes')})
+
+    def test_shared_styles_carry_the_binding(self):
+        def styled(native, contract, node, var):
+            paint = node['layout']['fills'][0]
+            native['styles'] = [{'id': 'fill', 'name': 'Surface', 'type': 'PAINT', 'paints': [copy.deepcopy(paint)]}]
+            del paint['boundVariables']
+            node['layout']['fillStyleId'] = 'fill'
+            contract['roles'][0]['styleName'] = 'Surface'
+
+        failures, report = self.check(styled)
+        self.assertEqual(failures, set())
+        self.assertEqual(report['coverage']['styles'], [{'styleId': 'fill', 'nodeId': 'layout'}])
+
+        def twice(native, contract, node, var):
+            styled(native, contract, node, var)
+            native['styles'].append(dict(native['styles'][0], id='other'))
+
+        self.assertIn(('missing-or-ambiguous-native-style', 'Surface'), self.check(twice)[0])
+
+    def test_keys_stand_for_native_ids(self):
+        fields = [('instanceId', 'instanceKey', 'sample'), ('mainComponentId', 'mainComponentKey', 'main'),
+                  ('componentSetId', 'componentSetKey', 'set'), ('labelNodeId', 'labelKey', 'label'),
+                  ('documentationNodeId', 'documentationKey', 'documentation')]
+
+        def keyed(native, contract, node, var):
+            for row in native['nodes']:
+                row['semanticKey'] = 'key:' + row['id']
+            sample, palette = contract['palette']['samples'][0], contract['palette']
+            for field, key, identifier in fields:
+                del sample[field]
+                sample[key] = 'key:' + identifier
+            del palette['libraryId']
+            palette['libraryKey'] = 'key:library'
+            contract['roles'][2]['bindings'] = [{'key': 'key:layout', 'field': 'paddingTop'}]
+
+        failures, report = self.check(keyed)
+        self.assertEqual(failures, set())
+        self.assertEqual(report['coverage']['samples'],
+                         [{'instanceId': 'sample', 'mainComponentId': 'main', 'componentSetId': 'set'}])
+
+        def lost(native, contract, node, var):
+            keyed(native, contract, node, var)
+            node['library']['semanticKey'] = 'key:layout'
+
+        self.assertLessEqual({('missing-or-ambiguous-native-key', 'key:library'), ('missing-or-ambiguous-native-key', 'key:layout'),
+                              ('missing-visible-palette-library', 'None')}, self.check(lost)[0])
+
+    def test_palette(self):
+        nested = {'x': 0, 'y': 100, 'width': 100, 'height': 50}
+        cases = [
+            ('another main component', lambda n, c, node, var: node['sample'].update(mainComponentId='set'),
+             ('invalid-palette-native-relationship', 'Join action')),
+            ('another variant', lambda n, c, node, var: node['main'].update(variantProperties={'State': 'Hover'}),
+             ('invalid-palette-native-relationship', 'Join action')),
+            ('label outside the library', lambda n, c, node, var: node['label'].update(parentId='page'),
+             ('missing-visible-sample-label', 'Join action')),
+            ('no size', lambda n, c, node, var: node['sample'].update(width=0), ('missing-visible-palette-bounds', 'sample')),
+            ('no place', lambda n, c, node, var: node['sample'].update(x=None), ('missing-visible-palette-bounds', 'sample')),
+            ('on the set', lambda n, c, node, var: node['sample'].update(y=20), ('overlapping-palette-items', 'sample / set')),
+            ('drawn on the set', lambda n, c, node, var: node['sample'].update(absoluteBoundingBox=dict(nested, y=10)),
+             ('overlapping-palette-items', 'sample / set')),
+            ('variants on each other', lambda n, c, node, var: n['nodes'].append(dict(node['main'], id='hover', x=50)),
+             ('overlapping-palette-items', 'main / hover')),
+        ]
+        for name, change, expected in cases:
+            with self.subTest(name):
+                self.assertIn(expected, self.check(change)[0])
+
+    def test_the_command_reads_both_stages(self):
+        native, contract = fixture()
+        with tempfile.TemporaryDirectory() as folder:
+            files = {}
+            for name, data in (('native', native), ('contract', contract)):
+                files[name] = Path(folder, name + '.json')
+                files[name].write_text(json.dumps(data), encoding='utf-8')
+            command = [sys.executable, '-B', str(ROOT / 'tools/design_foundations.py'), '--contract', str(files['contract'])]
+            for extra, code, stage in [([str(files['native'])], 0, 'native'), ([], 1, 'native'), (['--stage', 'plan'], 0, 'plan')]:
+                with self.subTest(extra[-1:]):
+                    done = subprocess.run([*command, *extra], text=True, capture_output=True)
+                    self.assertEqual((done.returncode, done.stderr), (code, ''))
+                    report = json.loads(done.stdout)
+                    self.assertEqual((report['ok'], report['stage']), (code == 0, stage))
 
 
 if __name__ == '__main__':

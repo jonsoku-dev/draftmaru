@@ -60,8 +60,6 @@ class Rules(Values):
             handler(op, path, nodes)
         elif spec.get('makes') == 'node':
             self._make(op, path, nodes)
-        elif spec.get('makes') and 'as' in op:
-            self.declare(op['as'], path, {'annotationCategory': 'annotation category'}.get(spec['makes'], spec['makes']))
 
     def _simple_fields(self, op, path):
         for field in ('index', 'segment'):
@@ -159,9 +157,6 @@ class Rules(Values):
                 where = f'{path}.targets[{index}]' if 'targets' in op else f'{path}.target'
                 if self._holds(node, parent, where, target) or any(self._holds(node, other.parent, where, target) for other in nodes if other is not node):
                     return
-            for node in nodes:
-                if node.kind == 'PAGE':
-                    self.error(f'{path}.targets', 'a page cannot be grouped')
         else:
             parent = nodes[0].parent if name != 'slot-create' else nodes[0]
         made = Node(kind, parent, fresh=name in ('group', 'variants', 'flatten', 'boolean', 'transform-group'))

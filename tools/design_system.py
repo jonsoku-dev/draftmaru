@@ -498,8 +498,6 @@ def compile_design(data):
             combo_map = {}
             for combo in itertools.product(*axis_lists):
                 vname = "_".join(combo)
-                if NAME.fullmatch(vname) is None:
-                    raise ValueError(f"invalid cartesian variant name: {name}.{vname}")
                 merged = dict(base_styles)
                 for axis_name, val in zip(axis_names, combo):
                     per_val = (axis_styles.get(axis_name) or {}).get(val)
