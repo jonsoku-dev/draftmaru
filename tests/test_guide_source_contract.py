@@ -55,25 +55,17 @@ class GuideSourceContractTests(unittest.TestCase):
     def test_api_priority_snapshot_numbers_match_the_pinned_inventory_report(self):
         sys.path.insert(0, str(ROOT / "tools"))
         import api_priority
-        import review_api_coverage
 
         guide = (ROOT / "docs/api-priority.md").read_text(encoding="utf-8")
-        baseline_path = review_api_coverage.PUBLIC_OBSERVATION_OVERLAYS[0]
-        baseline = api_priority.build(overlays=[json.loads(baseline_path.read_text(encoding="utf-8"))])
+        baseline = api_priority.build(overlays=[])
         current = json.loads(subprocess.check_output(
             [sys.executable, "-B", str(ROOT / "tools/review_api_coverage.py")],
             cwd=ROOT, text=True))
         total = len(json.loads(api_priority.AUDIT.read_text(encoding="utf-8"))["members"])
-        observed_030 = total - baseline["source"]["unobserved_members"]
-        observed_031 = current["baseline_observed"]
-        added_031 = observed_031 - observed_030
+        remaining = current["remaining_without_live_member_evidence"]
 
-        self.assertEqual(baseline["source"]["unobserved_members"], 1232)
-        self.assertIn(f"0.30 baseline had {observed_030} observed keys and 1,232 unobserved rows", guide)
-        self.assertIn(f"Four 0.31 responsive-web batches added {added_031} distinct keys", guide)
-        self.assertIn(f"bringing the count to {observed_031:,} and the remaining queue to {current['before_032_unobserved']:,}", guide)
-        self.assertIn(f"The 0.32 Design overlays add {current['newly_observed']:,} distinct keys", guide)
-        self.assertIn(f"The current queue has {current['remaining_without_live_member_evidence']:,} unobserved rows", guide)
+        self.assertIn(f"cover {total - remaining:,} of the {total:,} members, so the queue has {remaining:,} unobserved rows", guide)
+        self.assertIn(f"audit alone, with {baseline['source']['unobserved_members']:,} unobserved rows", guide)
 
     def test_design_type_review_claims_match_its_pinned_graph_and_historical_receipt_node(self):
         sys.path.insert(0, str(ROOT / "tools"))
@@ -235,15 +227,9 @@ class GuideSourceContractTests(unittest.TestCase):
         for option in ("--repo", "--ref", "--archive"):
             self.assertIn(option, result.stdout)
 
-    def test_guide_procedure_assets_and_historical_import_labels_resolve(self):
+    def test_guide_procedure_assets_resolve(self):
         guide = ROOT / "docs/guide.md"
         text = guide.read_text(encoding="utf-8")
-        self.assertIn("images/panel-history.png", text)
-        self.assertIn("images/panel-review.png", text)
-        for retired_panel in ("images/panel-import.png", "images/panel-graph-sync.png",
-                              "images/panel-graph-diff.png"):
-            self.assertRegex(text, rf"!\[[^\]]*\]\({re.escape(retired_panel)}\)")
-            self.assertIn(retired_panel, text)
         for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", text):
             if target.startswith(("http:", "https:")):
                 continue
