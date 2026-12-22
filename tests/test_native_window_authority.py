@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
@@ -58,6 +59,40 @@ class NativeWindowTests(unittest.TestCase):
             subprocess.run([*cmd,'--write'],cwd=root,check=True)
             subprocess.run(cmd,cwd=root,check=True)
             subprocess.run(['node','-e',DRIVER],cwd=root,check=True,capture_output=True,text=True)
+
+
+    def test_contract_refusals_and_write(self):
+        graph=json.loads((ROOT/native_windows.SOURCE).read_bytes())
+        source=next(iter(graph['bindings']))
+        window=next(iter(graph['bindings'][source]))
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            for path in (native_windows.SOURCE,*(Path(name) for name in graph['bindings'])):
+                (root/path).parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(ROOT/path,root/path)
+            def save(edit):
+                changed=json.loads(json.dumps(graph));edit(changed)
+                (root/native_windows.SOURCE).write_text(json.dumps(changed))
+            for edit,message in (
+                    (lambda g:g.update(schema='v0'),'Unsupported native window contract'),
+                    (lambda g:g['windows'].update(unused={'width':1,'height':1}),'needs a projecting script'),
+                    (lambda g:g['windows'][window].update(width=0),'Invalid native window options: '+window),
+                    (lambda g:g['windows'][window].update(depth=1),'Invalid native window options: '+window),
+                    (lambda g:g['windows'][window].update(themeColors=1),'Invalid native window options: '+window),
+                    (lambda g:g['bindings'].update({'docs/x.js':g['bindings'].pop(source)}),'Unexpected native window source'),
+                    (lambda g:g['bindings'][source].update({window:9}),'Native window bindings differ in '+source)):
+                with self.subTest(message=message),self.assertRaisesRegex(ValueError,message):
+                    save(edit)
+                    native_windows.check(root)
+            save(lambda g:g['windows'][window].update(width=777))
+            with patch.object(native_windows,'ROOT',root),patch.object(sys,'argv',['native_windows.py']),patch('sys.stderr'):
+                with self.assertRaises(SystemExit) as stale:
+                    native_windows.main()
+                self.assertEqual(stale.exception.code,1)
+                sys.argv.append('--write')
+                self.assertEqual(native_windows.main(),0)
+            self.assertEqual(native_windows.check(root),[])
+            self.assertIn('width: 777',(root/source).read_text())
 
 
 if __name__=='__main__':
