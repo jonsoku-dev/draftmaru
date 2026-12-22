@@ -16,7 +16,7 @@ else:
 import native_schema
 import runtime_limits
 import workflow
-from workflow import Event, State
+from workflow import Event, Guard, State
 
 
 def _facade():
