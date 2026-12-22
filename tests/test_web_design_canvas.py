@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -105,6 +106,49 @@ class CanvasSourceTests(unittest.TestCase):
             self.assertEqual(cropped.size, (240, 120))
             self.assertEqual(cropped.getpixel((0, 0)), (12, 34, 56, 255))
             self.assertEqual(cropped.getpixel((239, 119)), (12, 34, 56, 255))
+
+
+class CropRefusalTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.source, self.shot = self.root / 'capture.json', self.root / 'shot.png'
+        Image.new('RGB', (100, 100), 'white').save(self.shot)
+
+    def write(self, **fields):
+        canvas = {'id': 'el-1', 'box': {'x': 10, 'y': 60, 'width': 20, 'height': 10}, 'canvas': {'width': 4, 'height': 2, 'status': 'unavailable'}}
+        self.source.write_text(json.dumps({'extent': 'viewport', 'viewport': {'width': 100, 'height': 100}, 'screen': {'layout': {'width': 100, 'height': 400}}, 'canvases': [canvas], **fields}))
+        return canvas
+
+    def test_a_screenshot_that_does_not_show_the_canvas_is_refused(self):
+        canvas = self.write()
+        far = {**canvas, 'box': {**canvas['box'], 'y': 95}}
+        for fields, extent, words in (
+                ({}, 'page', 'must be viewport or document'), ({'extent': 'part'}, 'viewport', 'must be viewport or document'), ({}, 'document', 'need a full-document capture'), ({'extent': 'document'}, 'viewport', 'measured scroll position'),
+                ({'viewport': {'width': 100, 'height': 50}}, 'viewport', 'aspect scale'), ({'canvases': []}, 'viewport', 'exactly one canvas ID'), ({'canvases': [{**canvas, 'canvas': None}]}, 'viewport', 'no measured metadata'),
+                ({'canvases': [{**canvas, 'canvas': {'status': 'captured'}}]}, 'viewport', 'already has origin-clean'), ({'canvases': [far]}, 'viewport', 'outside the supplied screenshot')):
+            self.write(**fields)
+            with self.subTest(words), self.assertRaisesRegex(ValueError, words):
+                canvas_capture(self.source, self.shot, 'el-1', extent)
+        self.shot.write_text('text')
+        with self.assertRaisesRegex(ValueError, 'readable raster'):
+            canvas_capture(self.source, self.shot, 'el-1', 'viewport')
+
+    def test_a_scrolled_page_is_cropped_where_the_canvas_was_seen(self):
+        self.write(extent='document', scrollPosition={'x': 0, 'y': 50})
+        crop = canvas_capture(self.source, self.shot, 'el-1', 'viewport')['canvases'][0]['canvas']
+        self.assertEqual((crop['screenshotCrop'], crop['previousStatus']), ({'x': 10, 'y': 10, 'width': 20, 'height': 10}, 'unavailable'))
+
+    def test_command_writes_a_new_capture(self):
+        self.write()
+        command = [sys.executable, '-B', str(ROOT / 'tools/web_design_canvas_crop.py'), '--capture', self.source, '--screenshot', self.shot, '--canvas-id', 'el-1', '--screenshot-extent', 'viewport', '--out', self.root / 'new.json']
+        done = subprocess.run(command, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(done.stdout), {'capture': str(self.root / 'new.json'), 'canvas_id': 'el-1', 'capture_mode': 'user-supplied-screenshot-crop'})
+        self.assertEqual(json.loads((self.root / 'new.json').read_bytes())['canvases'][0]['canvas']['status'], 'captured')
+        done = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn('web_design_canvas_crop: ', done.stderr)
 
 
 if __name__ == '__main__':
