@@ -67,8 +67,8 @@ class LibraryReleaseWitnessTests(unittest.TestCase):
         try:
             import yaml
         except ImportError as exc:
-            raise unittest.SkipTest("Install the pinned PyYAML 6.0.2 toolchain to regenerate REST inventory") from exc
-        self.assertEqual(yaml.__version__, "6.0.2")
+            raise unittest.SkipTest("Install the pinned PyYAML 6.0.5 toolchain to regenerate REST inventory") from exc
+        self.assertEqual(yaml.__version__, "6.0.5")
         plugin = figma_api_inventory.verify_source()
         widget = figma_widget_project.verify_source()
         rest_source, raw_rest = figma_rest_inventory.verify_source()
@@ -82,7 +82,7 @@ class LibraryReleaseWitnessTests(unittest.TestCase):
         self.assertEqual(figma_rest_inventory.canonical(figma_rest_inventory.build()),
                          figma_rest_inventory.INDEX.read_text(encoding="utf-8"))
         rest_requirements = (ROOT / "library/figma-rest/requirements.txt").read_text(encoding="utf-8")
-        self.assertEqual("PyYAML==6.0.2\n", rest_requirements)
+        self.assertEqual("PyYAML==6.0.5\n", rest_requirements)
         self.assertEqual(gzip.decompress((ROOT / "library/figma-rest/openapi.yaml.gz").read_bytes()), raw_rest)
 
     def test_plugin_api_index_and_static_status_snapshot_rebuild_from_pinned_typescript(self):
