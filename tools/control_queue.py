@@ -1,8 +1,5 @@
 """Readiness checks, operation queue slots, active index recovery, and metrics hooks."""
-import hashlib
 import json
-import math
-import os
 from pathlib import Path
 import re
 import secrets
@@ -10,11 +7,9 @@ import sys
 import time
 import hmac
 import graph_document
-import local_endpoint
 import relay_view
 import runtime_limits
 import schema_ids
-import figma_workspace as workspace
 
 def _fc():
     mod = sys.modules.get('figma_control')

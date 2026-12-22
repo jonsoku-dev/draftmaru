@@ -40,13 +40,11 @@ _PORT_NAME_RE = re.compile(r'(?:^|_)port$', re.I)
 _NET_CALLS = frozenset({'HTTPConnection', 'HTTPSConnection', 'urlopen', 'create_connection'})
 if __package__:
     from .ssot_js_lexer import (
-        _JS_IDENT_RE, _JS_MASTER_RE, _JS_NON_SLASH_OPS, _JS_PUNCT_RE,
         _JS_REGEX_PREV_WORDS, _js_number, _js_timer_last_arg,
         _last_js_code_token, js_tokens,
     )
 else:
     from ssot_js_lexer import (
-        _JS_IDENT_RE, _JS_MASTER_RE, _JS_NON_SLASH_OPS, _JS_PUNCT_RE,
         _JS_REGEX_PREV_WORDS, _js_number, _js_timer_last_arg,
         _last_js_code_token, js_tokens,
     )

@@ -1,7 +1,6 @@
 """Compile draft review plugin bundles, HTML UI, thumbnails, and receiver handler."""
 import base64
 from datetime import datetime, timezone
-from html import escape
 import json
 import os
 from pathlib import Path

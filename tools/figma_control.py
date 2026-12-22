@@ -10,17 +10,13 @@ import sys
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
-import argparse
 import schema_ids
 import hashlib
 import hmac
 import json
-import math
 import os
 from pathlib import Path
 import re
-import secrets
-import shlex
 import threading
 import time
 
@@ -594,7 +590,6 @@ from control_queue import (
     _claim_for_payload,
     active_for_file,
     _live_rows,
-    active_operations,
     active,
     control_embedded_in_manifest,
     enable,
@@ -626,7 +621,6 @@ from control_operations import (
     status,
     history,
     history_detail,
-    operation_detail,
     pinned_operation_transitions,
     note_native_started,
     restart_delivery_report,

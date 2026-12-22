@@ -4,7 +4,6 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
-import os
 import re
 import struct
 import sys

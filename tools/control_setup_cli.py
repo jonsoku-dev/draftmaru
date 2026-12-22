@@ -1,18 +1,14 @@
 """Setup diagnostics, prepared status, first-read probe, and figma_control CLI."""
 import argparse
 import json
-import os
 from pathlib import Path
 import shlex
 import sys
 import time
 import re
-import local_endpoint
 import relay_view
 import runtime_limits
 import schema_ids
-import figma_workspace as workspace
-import workspace_registry
 
 def _fc():
     mod = sys.modules.get('figma_control')
