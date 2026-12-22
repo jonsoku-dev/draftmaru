@@ -14,27 +14,13 @@ from graph_document import decode_json
 import graph
 import ssot
 
-_LAZY_MODULES = frozenset({'graph_diff', 'trace_report', 'native_handoff', 'design_review', 'design_directions', 'app_states', 'workflow'})
 
-
-def __getattr__(name):
-    if name in _LAZY_MODULES:
-        module = __import__(name)
-        globals()[name] = module
-        return module
-    if name == 'State':
-        from workflow import State as _State
-        globals()['State'] = _State
-        return _State
-    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
-
-
-def selected_creation(data, bindings, bindings_path, graph_path, intent, manifest=None, brief_path=None):
+def selected_creation(data, bindings, bindings_path, graph_path, intent, brief_path, manifest=None):
     import design_review
     active = intent if intent != 'auto' else (manifest or {}).get('design_intent',
         'create' if design_review.frontend(data, bindings) or 'design_review' in bindings else 'technical')
     if active not in design_review.OPERATIONS:
-        if active != 'inspect' and brief_path:
+        if active != 'inspect':
             import design_directions
             design_directions.require_non_app_scope(Path(brief_path).read_text())
         return active, None
@@ -43,8 +29,6 @@ def selected_creation(data, bindings, bindings_path, graph_path, intent, manifes
     if not isinstance(declaration, dict) or not isinstance(declaration.get('selection'), str):
         raise design_directions.SelectionRequired(f'{design_directions.State.WAIT_SELECTION.name}: current actual user-selected direction is required before creation admission')
     selection_path = bindings_path.parent / declaration['selection']
-    if brief_path is None:
-        return active, design_directions.require_implementation_selection(selection_path, graph_path)
     return active, design_directions.validate_project_selection(selection_path, graph_path, brief_path)
 
 
@@ -234,7 +218,7 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
     bindings = decode_json(bindings_bytes.decode("utf-8"))
     if not isinstance(data, dict) or not isinstance(bindings, dict):
         raise ValueError("Graph and bindings must be objects.")
-    active_intent, direction = selected_creation(data, bindings, inputs['bindings'], inputs['graph'], intent, manifest, brief_path=inputs['brief'])
+    active_intent, direction = selected_creation(data, bindings, inputs['bindings'], inputs['graph'], intent, inputs['brief'], manifest)
     reject_output_references(out, manifest_path, manifest, data, bindings, inputs["graph"], inputs["bindings"],
                              own_manifest=own_output, previous_graph=previous_graph)
     errors, warnings = graph.validate_graph(data, strict_local=True)
@@ -279,7 +263,7 @@ def check_project(manifest_path, out, *, own_output=False, previous_graph=None, 
     if isinstance(bindings.get('native_handoff'), dict) and isinstance(bindings['native_handoff'].get('readback'), str):
         creative_paths.append(inputs['bindings'].parent / bindings['native_handoff']['readback'])
     creative_result = design_review.evaluate(inputs['bindings'].parent, bindings.get('design_review'),
-        request_text=ssot.read_local(inputs['brief'], capture=True)[1].decode('utf-8'), required=True, expected_paths=creative_paths, native_required='native_handoff' in bindings, selection_path=direction['selection_path'] if direction else None) if creative_required else None
+        request_text=ssot.read_local(inputs['brief'], capture=True)[1].decode('utf-8'), expected_paths=creative_paths, native_required='native_handoff' in bindings, selection_path=direction['selection_path'] if direction else None) if creative_required else None
     if not own_output:
         out.mkdir(exist_ok=False)
     summary = {"status": "invalid" if errors else "current" if ssot_exit == 0 else "stale-or-unavailable",
@@ -386,7 +370,7 @@ def init_project(brief, graph_path, bindings_path, out, *, audit=False, project=
     bindings = decode_json(bindings_bytes.decode("utf-8"))
     if not isinstance(data, dict) or not isinstance(bindings, dict):
         raise ValueError("Graph and bindings must be objects.")
-    selected_creation(data, bindings, bindings_path, graph_path, intent, brief_path=brief)
+    selected_creation(data, bindings, bindings_path, graph_path, intent, brief)
     errors, _ = graph.validate_graph(data, strict_local=True)
     if errors:
         raise ValueError("Strict local coverage invalid: " + "; ".join(errors))
