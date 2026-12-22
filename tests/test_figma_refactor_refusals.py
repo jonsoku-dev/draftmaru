@@ -1,0 +1,243 @@
+"""What the refactor planner skips, refuses and reports. Synthetic page data, never live Figma evidence."""
+import contextlib
+import copy
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import figma_refactor as refactor
+
+SHADOW = {'type': 'DROP_SHADOW', 'visible': True, 'radius': 4, 'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.25}, 'offset': {'x': 0, 'y': 4}, 'spread': 0, 'blendMode': 'NORMAL'}
+
+
+def paint(value=0.5, **extra):
+    return {'type': 'SOLID', 'color': {'r': value, 'g': 0.2, 'b': 0.1}, **extra}
+
+
+def layer(identity, parent='0:1', kind='RECTANGLE', box=(0, 0, 10, 10), **extra):
+    return {'id': identity, 'parentId': parent, 'type': kind, 'name': identity, **dict(zip(('x', 'y', 'width', 'height'), box)), 'boundVariables': {}, **extra}
+
+
+def page(*layers):
+    return {'pageId': '0:1', 'nodes': [{'id': '0:1', 'type': 'PAGE'}, *layers], 'variables': []}
+
+
+def boxes(*rects, **extra):
+    """One free frame with a child per rectangle."""
+    return page(layer('1:0', kind='FRAME', box=(0, 0, 400, 300), layoutMode='NONE'), *(layer(f'1:{at}', '1:0', box=box, **extra) for at, box in enumerate(rects, 1)))
+
+
+def full_page():
+    """Three text layers with one colour, type style, shadow and grid; a 2 x 2 tile frame; three cards with one label each."""
+    text = {'fontName': {'family': 'Inter', 'style': 'Regular'}, 'fontSize': 14, 'lineHeight': {'unit': 'PIXELS', 'value': 20}, 'letterSpacing': {'unit': 'PIXELS', 'value': 0}}
+    nodes = [layer(f'2:{at}', kind='TEXT', characters='a', fills=[paint(0.1)], effects=[SHADOW], **text) for at in range(1, 4)]
+    nodes += [layer(f'3:{at}', kind='FRAME', layoutMode='VERTICAL', itemSpacing=8, layoutGrids=[{'pattern': 'GRID', 'sectionSize': 8, 'visible': True, 'color': {'r': 1, 'g': 0, 'b': 0, 'a': 0.1}}]) for at in range(1, 4)]
+    nodes += boxes((10, 10, 40, 40), (60, 10, 40, 40), (10, 70, 40, 40), (60, 70, 40, 40))['nodes'][1:]
+    nodes.append(layer('4:0', kind='FRAME', box=(0, 400, 900, 300), layoutMode='HORIZONTAL', itemSpacing=20))
+    for at in range(3):
+        nodes += [layer(f'4:{10 + at}', '4:0', 'FRAME', (at * 220, 410, 200, 100), layoutMode='VERTICAL'),
+                  layer(f'4:{20 + at}', f'4:{10 + at}', 'TEXT', (at * 220, 420, 100, 20), characters=f'Card {at}', visible=at != 1)]
+    return page(*nodes)
+
+
+def applied(plan, source):
+    """The page a correct apply leaves, with the ids that each promotion received."""
+    post, body = copy.deepcopy(source), plan['refactor']
+    nodes = {node['id']: node for node in post['nodes']}
+    post['styles'] = []
+    for at, promotion in enumerate(body['variable_promotions'], 1):
+        post['variables'].append({'id': f'V:{at}', 'name': promotion['token_name']})
+        alias = {'type': 'VARIABLE_ALIAS', 'id': f'V:{at}'}
+        for binding in promotion['bindings']:
+            node = nodes[binding['node_id']]
+            if binding['field'] in ('fills', 'strokes'):
+                node[binding['field']][binding['paint_index']]['boundVariables'] = {'color': alias}
+            else:
+                node['boundVariables'][binding['field']] = [alias]
+    for key, field in (('text_style_promotions', 'textStyleId'), ('effect_style_promotions', 'effectStyleId'), ('grid_style_promotions', 'gridStyleId')):
+        for at, promotion in enumerate(body[key], 1):
+            post['styles'].append({'id': f'S:{key}{at}', 'name': promotion['style_name'], **({'effects': promotion['effects']} if 'effects' in promotion else {})})
+            for identity in promotion['node_ids']:
+                nodes[identity][field] = f'S:{key}{at}'
+    for extraction in body['component_extractions']:
+        for at, target in enumerate(extraction['instance_targets'], 1):
+            values = {prop['name'] + '#1:0': {'value': target.get('property_values', {}).get(prop['name'], prop['default_value'])} for prop in extraction['component_properties']}
+            post['nodes'].append({'id': f'9:{at}', 'type': 'INSTANCE', 'refactorTargetKey': target['node_id'], 'componentProperties': values})
+    for conversion in body['auto_layout_conversions']:
+        top, right, bottom, left = conversion['padding']
+        nodes[conversion['frame_id']].update(layoutMode=conversion['direction'], paddingTop=top, paddingRight=right, paddingBottom=bottom, paddingLeft=left,
+            gridColumnCount=conversion['grid_columns'], gridRowCount=conversion['grid_rows'], gridColumnGap=conversion['column_gap'], gridRowGap=conversion['row_gap'], minWidth=320)
+    return post
+
+
+class RefactorTests(unittest.TestCase):
+    def setUp(self):
+        self.source = full_page()
+        self.plan = refactor.plan(self.source, 'file123', '0:1')
+        self.body = self.plan['refactor']
+        conversion, = self.body['auto_layout_conversions']
+        conversion.update(grid_rows=2, min_width=320, primary_axis_align='MIN')
+
+    def test_free_frames_become_the_layout_they_already_look_like(self):
+        for name, rects, expected in (
+                ('grid', ((10, 10, 40, 40), (60, 10, 40, 40), (10, 70, 40, 40), (60, 70, 40, 40)), {'direction': 'GRID', 'grid_columns': 2, 'column_gap': 10, 'row_gap': 20, 'padding': [10, 300, 190, 10], 'ordered_children': ['1:1', '1:2', '1:3', '1:4']}),
+                ('column', ((10, 10, 40, 40), (10, 60, 60, 40)), {'direction': 'VERTICAL', 'gap': 10, 'ordered_children': ['1:1', '1:2']}),
+                ('stairs', ((0, 0, 40, 40), (200, 60, 40, 40)), None),
+                ('a tall neighbour', ((0, 0, 100, 100), (120, 0, 100, 20), (120, 50, 100, 20)), None),
+                ('no size', ((0, 0, 40, 40), (0, 60, 0, 40)), None),
+                ('overlap', ((0, 0, 40, 40), (20, 20, 40, 40)), None)):
+            with self.subTest(name):
+                result = refactor.diagnose(boxes(*rects))
+                if expected is None:
+                    self.assertEqual((result['auto_layout_conversions'], result['skipped_reasons']), ([], [{'frame_id': '1:0', 'reason': 'overlapping-or-irregular'}]))
+                else:
+                    self.assertEqual({key: result['auto_layout_conversions'][0][key] for key in expected}, expected)
+        masked = refactor.diagnose(boxes((0, 0, 40, 40), (0, 60, 40, 40), isMask=True))
+        self.assertEqual(masked['skipped_reasons'], [{'frame_id': '1:0', 'reason': 'contains-mask'}])
+        unplaced = boxes((10, 10, 40, 40), (60, 10, 40, 40))
+        del unplaced['nodes'][1]['width']
+        self.assertEqual(refactor.diagnose(unplaced)['auto_layout_conversions'][0]['padding'], [0, 0, 0, 0])
+        self.assertEqual(refactor.diagnose(boxes((10, 10, 40, 40), (60, 10, 40, 40)), max_conversions=0)['auto_layout_conversions'], [])
+
+    def test_only_loose_repeated_paints_become_variables(self):
+        def promoted(change=None, kind='RECTANGLE', field='fills'):
+            rows = [layer(f'2:{at}', kind=kind, **{field: [paint()]}) for at in range(3)]
+            if change:
+                change(rows[0])
+            return [(row['token_name'], row['scopes']) for row in refactor.diagnose(page(layer('5:0', kind='INSTANCE'), *rows))['variable_promotions']]
+        self.assertEqual(promoted(), [('color/surface-1', ['FRAME_FILL', 'SHAPE_FILL'])])
+        self.assertEqual(promoted(kind='TEXT'), [('color/ink-1', ['TEXT_FILL'])])
+        self.assertEqual(promoted(field='strokes'), [('color/stroke-1', ['STROKE_COLOR'])])
+        self.assertEqual(promoted(lambda row: row.update(type='TEXT')), [('color/ink-1', ['TEXT_FILL', 'FRAME_FILL', 'SHAPE_FILL'])])
+        for change in (lambda row: row.update(fillStyleId='S:1'), lambda row: row['fills'][0].update(visible=False), lambda row: row['fills'][0].update(opacity=0),
+                       lambda row: row['fills'][0].update(boundVariables={'color': {'id': 'V:1'}}), lambda row: row['fills'][0].update(color={'r': 1}), lambda row: row.update(parentId='5:0')):
+            self.assertEqual(promoted(change), [])
+        spaced = page(*(layer(f'2:{at}', kind='FRAME', layoutMode='HORIZONTAL', itemSpacing=8, boundVariables={'itemSpacing': {'id': 'V:1'}} if at == 0 else {}) for at in range(3)))
+        self.assertEqual(refactor.diagnose(spaced)['variable_promotions'], [])
+
+    def test_two_labels_with_one_name_get_two_properties(self):
+        source = full_page()
+        for at in range(3):
+            source['nodes'].append(layer(f'4:{30 + at}', f'4:{10 + at}', 'TEXT', (at * 220, 450, 100, 20), characters=f'Note {at}'))
+        for node in source['nodes']:
+            if node.get('parentId') in ('4:10', '4:11', '4:12'):
+                node['name'] = 'Label'
+        extraction, = refactor.diagnose(source)['component_extractions']
+        self.assertEqual([(row['name'], row['type']) for row in extraction['component_properties']], [('Label', 'TEXT'), ('show_Label', 'BOOLEAN'), ('Label_2', 'TEXT')])
+        self.assertEqual(extraction['instance_targets'][0]['property_values'], {'Label': 'Card 1', 'show_Label': False, 'Label_2': 'Note 1'})
+
+    def test_a_page_that_got_every_change_passes(self):
+        result = refactor.verify(self.plan, applied(self.plan, self.source))
+        self.assertEqual((result['passed'], result['errors']), (True, []))
+        self.assertEqual({row['kind'] for row in result['checks']}, {'variable-binding', 'component-instance', 'component-property', 'text-style', 'effect-style', 'grid-style', 'auto-layout'})
+        self.assertEqual(self.body['text_style_promotions'][0]['lineHeight'], {'unit': 'PIXELS', 'value': 20})
+
+    def test_each_missing_or_different_result_is_named(self):
+        def node(identity, **fields):
+            return lambda post: next(row for row in post['nodes'] if row['id'] == identity).update(fields)
+
+        def drop(identity):
+            return lambda post: post.update(nodes=[row for row in post['nodes'] if row['id'] != identity])
+        text_style, effect_style = self.body['text_style_promotions'][0]['style_name'], self.body['effect_style_promotions'][0]['style_name']
+        cases = (
+            ('missing-promoted-variable: color/ink-1', lambda post: post['variables'].pop(0)), ('missing-bound-node: 2:1', drop('2:1')),
+            ('unbound-refactored-property: 2:1.fills', node('2:1', fills=[])), ('unbound-refactored-property: 3:1.itemSpacing', node('3:1', boundVariables={'itemSpacing': []})),
+            ('missing-extracted-instance: 4:11', drop('9:1')), ('missing-component-property: 9:1.420', node('9:1', componentProperties={'other': 1})),
+            ('missing-promoted-text-style: 2:1', node('2:1', textStyleId='')), ('mismatched-promoted-text-style-name: 2:1', lambda post: next(row for row in post['styles'] if row['name'] == text_style).update(name='Else')),
+            ('missing-promoted-effect-style: 2:1', node('2:1', effectStyleId=None)), (f'mismatched-promoted-effect-style-name: {effect_style}', lambda post: next(row for row in post['styles'] if row['name'] == effect_style).update(name='Else')),
+            ('mismatched-effect-style-node-effects: 2:1', node('2:1', effects=[{**SHADOW, 'radius': 9}])),
+            ('unconverted-autolayout: 1:0', node('1:0', layoutMode='NONE')), ('autolayout-grid-columns-mismatch: 1:0', node('1:0', gridColumnCount=3)), ('autolayout-grid-rows-mismatch: 1:0', node('1:0', gridRowCount=3)),
+            ('autolayout-grid-column-gap-mismatch: 1:0', node('1:0', gridColumnGap=0)), ('autolayout-grid-row-gap-mismatch: 1:0', node('1:0', gridRowGap=0)),
+            ('autolayout-paddingLeft-mismatch: 1:0', node('1:0', paddingLeft=99)), ('autolayout-primaryAxisAlignItems-mismatch: 1:0', node('1:0', primaryAxisAlignItems='MAX')), ('autolayout-minWidth-mismatch: 1:0', node('1:0', minWidth=1)),
+        )
+        for message, change in cases:
+            with self.subTest(message):
+                post = applied(self.plan, self.source)
+                change(post)
+                result = refactor.verify(self.plan, post)
+                self.assertFalse(result['passed'])
+                self.assertTrue(any(error.startswith(message) for error in result['errors']), result['errors'])
+        for identity in ('2:1', '2:2', '2:3'):
+            node(identity, effectStyleId=None)(post)
+        self.assertEqual(sum('missing-promoted-effect-style' in error for error in refactor.verify(self.plan, post)['errors']), 3)
+        row = {**self.body['auto_layout_conversions'][0], 'direction': 'HORIZONTAL', 'gap': 10, 'counter_axis_spacing': 20, 'wrap': True}
+        self.body['auto_layout_conversions'] = [row]
+        node('1:0', layoutMode='HORIZONTAL', itemSpacing=1, counterAxisSpacing=1, layoutWrap='NO_WRAP')(post)
+        errors = refactor.verify(self.plan, post)['errors']
+        for part in ('wrap', 'counter-spacing', 'gap'):
+            self.assertIn(f'autolayout-{part}-mismatch: 1:0', errors)
+
+    def test_a_damaged_plan_is_refused_with_the_part_that_is_wrong(self):
+        def set_in(key, **fields):
+            return lambda body: body[key][0].update(fields)
+
+        def drop_all(body):
+            for key in tuple(body):
+                if isinstance(body[key], list):
+                    body[key] = []
+        cases = [('native refactor schema', lambda body: body.update(schema='x')), ('at least one refactor operation', drop_all), ('requires readback_sha256', lambda body: body.pop('readback_sha256'))]
+        cases += [(f'Bounded {key} list required', lambda body, key=key: body.update({key: {}})) for key in ('variable_promotions', 'component_extractions', 'auto_layout_conversions', 'text_style_promotions', 'effect_style_promotions', 'grid_style_promotions')]
+        cases += [
+            ('Invalid variable_promotion entry', set_in('variable_promotions', bindings=[])), ('COLOR value', set_in('variable_promotions', value={'r': 2, 'g': 0, 'b': 0})), ('FLOAT value', set_in('variable_promotions', type='FLOAT', value=-1)),
+            ('Invalid variable_promotion binding$', set_in('variable_promotions', bindings=[{'node_id': 'x'}])), ('binding paint_index', set_in('variable_promotions', bindings=[{'node_id': '2:1', 'field': 'fills', 'before': None, 'paint_index': -1}])),
+            ('text_style_promotion entry', set_in('text_style_promotions', fontSize=0)), ('effect_style_promotion entry', set_in('effect_style_promotions', node_ids=[])), ('grid_style_promotion entry', set_in('grid_style_promotions', style_name=' ')),
+            ('component_extraction entry', set_in('component_extractions', instance_targets=[])), ('component_extraction width', set_in('component_extractions', width=0)),
+            ('component_property definition', set_in('component_extractions', component_properties=[{'name': 'a', 'type': 'BOOLEAN', 'child_index': 0, 'default_value': 'yes'}])), ('component_extraction target', set_in('component_extractions', instance_targets=[{'node_id': 'x'}])),
+            ('auto_layout_conversion entry', set_in('auto_layout_conversions', direction='DIAGONAL')), ('requires freeform NONE frame', set_in('auto_layout_conversions', ordered_children=['1:1'])),
+            ('conversion padding', set_in('auto_layout_conversions', padding=[1, 2])), ('conversion grid_columns', set_in('auto_layout_conversions', grid_columns=0)), ('conversion row_gap', set_in('auto_layout_conversions', row_gap=-1)),
+        ]
+        for message, change in cases:
+            with self.subTest(message):
+                body = copy.deepcopy(self.body)
+                change(body)
+                with self.assertRaisesRegex(ValueError, message):
+                    refactor.validate_refactor_plan(body)
+
+    def test_a_restore_names_everything_that_did_not_come_back(self):
+        baseline = {**self.source, 'document_inventory': {'styles': [], 'collections': [], 'variables': []}}
+        result = {'refactor': {'collection_id': 'C:1'}}
+        self.assertEqual(refactor.verify_restore(baseline, baseline, apply_result=result)['file_global_resources'], {'status': 'removed', 'removed': ['collections:C:1'], 'retained_orphans': []})
+        for message, identity, fields in (('restore-property-mismatch: 2:1.fontSize', '2:1', {'fontSize': 15}), ('restore-reference-mismatch: 2:1.textStyleId', '2:1', {'textStyleId': 'S:1'}),
+                                          ('restore-effects-mismatch: 2:1', '2:1', {'effects': []}), ('restore-effects-mismatch: 2:1', '2:1', {'effects': [{**SHADOW, 'boundVariables': {'color': {'type': 'VARIABLE_ALIAS', 'id': 'V:1'}}}]})):
+            current = copy.deepcopy(baseline)
+            next(row for row in current['nodes'] if row['id'] == identity).update(fields)
+            restored = refactor.verify_restore(baseline, current)
+            self.assertEqual((restored['status'], restored['errors']), ('failed', [message]))
+        current = copy.deepcopy(baseline)
+        current['nodes'][1]['id'] = '8:8'
+        self.assertEqual(refactor.verify_restore(baseline, current)['errors'], ['missing-baseline-node: 2:1', 'restore-extra-node: 8:8'])
+
+    def test_unusable_input_is_refused(self):
+        for message, call in (
+                ('readback with nodes', lambda: refactor.diagnose({})), ('min_repeat', lambda: refactor.diagnose(self.source, min_repeat=1)),
+                ('Valid file_key', lambda: refactor.plan(self.source, 'a/b', '0:1')), ('Valid page_id', lambda: refactor.plan(self.source, 'file123', 'page')),
+                ('regular local file', lambda: refactor.plan(self.source, 'file123', '0:1', readback_path='missing.json')), ('Post-apply discovery readback', lambda: refactor.verify(self.plan, {})),
+                ('requires baseline', lambda: refactor.verify_restore({}, self.source)), ('requires post-undo', lambda: refactor.verify_restore(self.source, {}))):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                call()
+
+    def test_the_commands_diagnose_plan_and_report_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, out = Path(folder).resolve() / 'page.json', Path(folder).resolve() / 'plan.json'
+            source.write_text(json.dumps(self.source))
+
+            def run(*args):
+                output, errors = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                    code = refactor.main([str(arg) for arg in args])
+                return code, json.loads(output.getvalue() or errors.getvalue())
+            code, summary = run('diagnose', '--readback', source)
+            self.assertEqual((code, summary['summary']['component_extractions']), (0, 1))
+            code, plan = run('plan', '--readback', source, '--file-key', 'file123', '--page-id', '0:1', '--out', out, '--collection-name', 'Brand')
+            self.assertEqual((code, plan, plan['refactor']['collection_name'], plan['refactor']['readback_path']), (0, json.loads(out.read_text()), 'Brand', str(source)))
+            code, refused = run('plan', '--readback', source, '--file-key', 'a/b', '--page-id', '0:1', '--out', out)
+            self.assertEqual((code, refused), (1, {'passed': False, 'error': 'Valid file_key required'}))
+
+
+if __name__ == '__main__':
+    unittest.main()
