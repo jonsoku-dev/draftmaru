@@ -400,6 +400,9 @@ class AndroidPersistentDriver(BaseDeviceDriver):
         if action == 'launch' and self._package and self._activity:
             self._adb('shell', 'am', 'force-stop', self._package)
             self._adb('shell', 'am', 'start', '-W', '-n', f'{self._package}/{self._activity}')
+        elif action == 'launch' and self._package:
+            self._adb('shell', 'am', 'force-stop', self._package)
+            self._adb('shell', 'monkey', '-p', self._package, '-c', 'android.intent.category.LAUNCHER', '1')
         elif action == 'open_url':
             url = step['url']
             if self._package:
@@ -706,7 +709,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
 
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
         if action == 'launch' or action == 'open_url':
-            url = step.get('url')
+            url = step.get('url') or (action == 'launch' and (self.target.get('app') or {}).get('url'))
             if url:
                 return self._cdp_call('Page.navigate', {'url': url})
             return self._cdp_call('Runtime.evaluate', {'expression': 'location.href', 'returnByValue': True})
@@ -728,7 +731,9 @@ class WebViewCdpDriver(BaseDeviceDriver):
             return self._cdp_call('Runtime.evaluate', {'expression': f'window.scrollBy(0, {delta_y}); true', 'returnByValue': True})
         if action == 'wait_idle':
             return self._cdp_call('Runtime.evaluate', {'expression': 'document.readyState', 'returnByValue': True})
-        if action in ('back', 'set_locale', 'set_font_scale', 'trigger_keyboard'):
+        if action == 'back':
+            return self._cdp_call('Runtime.evaluate', {'expression': 'history.back(); true', 'returnByValue': True})
+        if action in ('set_locale', 'set_font_scale', 'trigger_keyboard'):
             raise ValueError(f'Web action {action} is not supported over the DevTools connection')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
 
