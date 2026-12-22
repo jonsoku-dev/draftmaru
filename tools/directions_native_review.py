@@ -447,13 +447,9 @@ def normalize_layer_containers(fixture):
                 layout = item['layout']
                 direction = layout['direction']
                 if direction == 'GRID':
-                    cols = layout.get('columns')
-                    if type(cols) is not int or cols < 1:
-                        raise ValueError(f'invalid grid columns: {key}')
+                    cols = layout['columns']
                     col_gap = layout.get('column_gap', layout.get('gap', 0))
                     row_gap = layout.get('row_gap', layout.get('gap', 0))
-                    if not finite(col_gap) or col_gap < 0 or not finite(row_gap) or row_gap < 0:
-                        raise ValueError(f'invalid grid gaps: {key}')
                     num_rows = (len(children) + cols - 1) // cols
                     col_widths = [max((children[r * cols + c][2] for r in range(num_rows) if r * cols + c < len(children)), default=0) for c in range(cols)]
                     row_heights = [max(children[r * cols + c][3] for c in range(cols) if r * cols + c < len(children)) for r in range(num_rows)]
@@ -602,18 +598,6 @@ def solve_container_geometry(fixture):
 
     def queue_shift(item_id, dx, dy):
         if dx == 0 and dy == 0:
-            return
-        if item_id in by_layer:
-            row = by_layer[item_id]
-            if _finite_number(row.get('x')) and _finite_number(row.get('y')):
-                row['x'] += dx
-                row['y'] += dy
-                cached = box_cache.get(item_id)
-                if cached is not None:
-                    cached[0] = row['x']
-                    cached[1] = row['y']
-            return
-        if item_id not in by_container:
             return
         prev = pending_shift.get(item_id)
         if prev is None:
