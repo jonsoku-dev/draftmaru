@@ -341,11 +341,48 @@ test('the reply shows the changed layers, pictures of them, and what the file of
   assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
 });
 
+test('variables of enabled team libraries are listed and used by their key', async () => {
+  const f = await file(), named = async list => (await look(f.fake, {list: [list]}));
+  const none = await named('library-variables');
+  assert.deepEqual([none.status, none.lists['library-variables'], none.warnings.map(row => row.code)], ['looked', [], ['no-library-variables']]);
+  const brand = f.figma.variables.createVariable('space/16', (await f.figma.variables.getLocalVariableCollectionsAsync())[0], 'FLOAT');
+  brand.setValueForMode((await f.figma.variables.getLocalVariableCollectionsAsync())[0].modes[0].modeId, 16);
+  f.fake.libraryCollections = [{key: 'c1', name: 'Tokens', libraryName: 'Brand', variables: [{name: 'space/16', key: brand.key, resolvedType: 'FLOAT'}]}, {key: 'c2', name: 'Secret', libraryName: 'Other team'}];
+  const seen = await named('library-variables');
+  assert.deepEqual(seen.lists['library-variables'], [{library: 'Brand', name: 'Tokens', key: 'c1', variables: [{name: 'space/16', type: 'FLOAT', key: brand.key}]}]);
+  assert.deepEqual(seen.warnings.map(row => [row.code, row.target]), [['library-unreadable', 'c2']]);
+  const {key} = seen.lists['library-variables'][0].variables[0];
+  assert.equal((await runOps(f.fake, [{op: 'set', target: f.box.id, props: {bind: {width: {$var: `key:${key}`}}}}])).status, 'applied');
+  assert.ok(f.fake.calls.imports.includes(key));
+  // A plugin that was published before the permission was added.
+  Object.defineProperty(f.figma, 'teamLibrary', {value: undefined});
+  const old = await named('library-variables');
+  assert.deepEqual([old.status, old.failed.code], ['rejected', 'unsupported-in-this-figma']);
+  assert.match(old.failed.message, /permission "teamlibrary"/);
+});
+
 test('a failed picture is a warning and the drawing stays', async () => {
   const f = await file();
   f.fake.breakExport = true;
   const result = await runOps(f.fake, [{op: 'create', type: 'FRAME', as: 'x'}], {render: [{target: 'x'}]});
   assert.deepEqual([result.status, result.renders, result.warnings[0].code], ['applied', [], 'render-failed']);
+});
+
+test('an animated frame is exported as a film, and anything else is refused with the reason of Figma', async () => {
+  const f = await file(), frame = {op: 'create', type: 'FRAME', as: 'scene', props: {width: 200, height: 100}}, dot = {op: 'create', type: 'RECTANGLE', as: 'dot', parent: 'scene'};
+  const track = {op: 'motion-track', target: 'dot', field: 'OPACITY', track: {baseValue: {type: 'FLOAT', value: 0}, keyframes: [{timelinePosition: 0, value: {type: 'FLOAT', value: 0}}, {timelinePosition: 1, value: {type: 'FLOAT', value: 1}}]}};
+  const films = [{target: 'scene', format: 'MP4', fps: 24, quality: 'LOW', scale: 2}, {target: 'scene', format: 'GIF', loopCount: 3, width: 100}, {target: 'scene', format: 'WEBM'}];
+  const result = await runOps(f.fake, [frame, dot, track], {render: films});
+  assert.equal(result.status, 'applied', JSON.stringify(result.failed));
+  assert.deepEqual(result.renders.map(row => [row.format, row.width, row.height]), [['MP4', 400, 200], ['GIF', 100, 50], ['WEBM', 200, 100]]);
+  assert.deepEqual(f.fake.calls.films, [{format: 'MP4', constraint: {type: 'SCALE', value: 2}, fps: 24, quality: 'LOW'}, {format: 'GIF', constraint: {type: 'WIDTH', value: 100}, loopCount: 3}, {format: 'WEBM'}]);
+  const still = await look(f.fake, {render: [{target: result.refs.dot.id, format: 'MP4'}]});
+  assert.deepEqual([still.status, still.renders, still.warnings[0].code], ['looked', [], 'render-failed']);
+  assert.match(still.warnings[0].message, /top-level frame with animated content/);
+  f.fake.filmBytes = LIMITS.maxRenderBytes + 1;
+  const large = await look(f.fake, {render: [{target: result.refs.scene.id, format: 'MP4'}]});
+  assert.deepEqual([large.renders, large.warnings[0].code], [[], 'render-too-large']);
+  assert.match(large.warnings[0].message, /fewer frames per second or a lower quality, or export it in Figma/);
 });
 
 test('images are checked and added to the file before the first write', async () => {

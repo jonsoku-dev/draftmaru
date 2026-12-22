@@ -26,10 +26,13 @@ Figma Design 캔버스에서 화면·컴포넌트·변수·스타일을 만들�
    ```sh
    python3 -B tools/design_ops.py look --outline $LIVE
    python3 -B tools/design_ops.py look --list styles,variables,components $LIVE
+   python3 -B tools/design_ops.py look --list library-variables $LIVE
    python3 -B tools/design_ops.py look --node 12:30 $LIVE --out-dir ./run/look
    ```
 
    `--outline`은 ID·종류·이름·크기·문구만 보여 준다. 기본은 페이지 전체, 깊이 3이다. 사용자가 고른 레이어는 ID 대신 `selection`으로 쓴다. `--outline`은 `--node`·`--render`와 함께 쓸 수 없다.
+
+   `library-variables`는 파일에 켜 둔 팀 라이브러리의 변수를 이름과 키로 보여 준다. `{"$var": "key:<40자리 키>"}`로 쓰면 파일에 가져와 연결한다. `no-library-variables` 경고는 켜 둔 라이브러리에 변수가 없다는 뜻이다. 라이브러리는 사용자가 Figma의 Assets 패널에서 켠다. `unsupported-in-this-figma`이면 플러그인을 다시 게시하고 연다.
 
 2. **정하기.** 누가 무엇을 하는 화면인지, 가장 중요한 한 가지, 실제 문구, 글자 크기 단계, 강조색을 쓰는 곳을 한두 문장으로 정한다. 파일에 있는 변수·스타일·컴포넌트를 먼저 쓰고 없는 것만 만든다. 판단 기준은 [시각 품질 요구사항](visual-quality.md)이다. 원하는 화면이 `design_patterns.py list`에 없으면 [맞는 패턴이 없을 때](#맞는-패턴이-없을-때)를 따른다.
 
@@ -150,6 +153,8 @@ Figma Design 캔버스에서 화면·컴포넌트·변수·스타일을 만들�
 - **줄임 표기**: `text`, `w`·`h`(숫자, `hug`, `fill`), `size`, `layout`(`row`·`column`·`grid`), `gap`, `padding`, `justify`, `align`, `radius`, `fill`, `stroke`, `shadow`, `font`(`"Inter/Semi Bold"`), `typography`. `typography`와 이름으로 쓰는 `shadow`는 문서에 `theme`이 있어야 한다.
 - **기존 값 지키기**: 읽은 값에 기대어 고칠 때 `expect`를 붙인다. 그 사이 사용자가 바꿨으면 `expect-mismatch`로 멈춘다.
 - **크기**: 그리드에는 `w`와 `h`가 필요하다. 그 축의 트랙이 모두 `FIXED`나 `HUG`면 생략할 수 있다. `x`와 `y`가 없는 새 화면은 기존 작업의 오른쪽 100px에 놓인다.
+- **그리드의 자리**: `gridCell`이 없는 자식은 첫 빈칸에 들어간다. 자리를 정할 때는 그 그리드의 모든 자식에 `gridCell`을 적는다. `check`가 겹친 칸, 그리드 밖의 칸과 span, 트랙 수와 크기 목록의 차이, 채워진 칸보다 적은 트랙 수를 잡는다. 레이아웃 가이드(`layoutGrids`)의 `layout-grid-conflict`는 Figma가 무시하는 값이나 프레임에 들어가지 않는 단을 뜻한다.
+- **영상**: 채우기는 `{"video": "clip"}`이고 파일은 `images`에 적는다(MP4·MOV·WebM, 유료 플랜의 파일). 움직이는 프레임은 `"render": [{"target": "scene", "format": "MP4", "fps": 24, "quality": "MEDIUM"}]`이나 `look --render 12:30 --format GIF`로 내보낸다. 페이지 바로 아래의 프레임이고 안에 애니메이션이 있어야 한다. 응답은 8MB까지다.
 - **삭제**: 문서의 다른 연산이 끝난 뒤 실행된다. 같은 문서가 만들거나 다시 쓰는 레이어는 지울 수 없다(`deletes-own-result`).
 - **프로토타입**: 시간은 밀리초다. 전환의 방향은 새 화면이 움직이는 쪽이다. 아래에서 올라오는 시트는 `move-in-top`이다. 실제 Figma에서는 확인하지 않았으므로 Present에서 본다.
 

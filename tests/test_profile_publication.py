@@ -21,7 +21,7 @@ class ProfilePublicationTest(unittest.TestCase):
             figma_workspace.init(workspace, identity)
             manifest = json.loads((workspace / 'manifest.json').read_bytes())
             self.assertEqual(manifest['editorType'], ['figma'])
-            self.assertEqual(manifest['permissions'], ['currentuser'])
+            self.assertEqual(manifest['permissions'], ['currentuser', 'teamlibrary'])
             self.assertEqual(manifest['networkAccess'], {'allowedDomains': ['none']})
             code = (workspace / manifest['main']).read_text()
             embedded = re.findall(r'^const WORKSPACE_PROFILE_POLICY = (.+);$', code, re.M)
