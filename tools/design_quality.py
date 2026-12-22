@@ -7,7 +7,6 @@ weight, no visual anchor, monotone centering, type scale, density) are warnings 
 Reads JSON and optional local font files; never writes to Figma or the layout.
 """
 import argparse
-import colorsys
 import hashlib
 import io
 import json
@@ -23,9 +22,9 @@ import runtime_limits
 import schema_ids
 
 from design_quality_expert import (
-    EXPERT_FIX, _AESTHETIC_WARNING_CODES, _EXPERT_WARNING_CODES, _collect_state_controls,
-    _compute_aesthetic_quality, _compute_expert_architecture, _is_violet_slop_rgb,
-    _occupied_ratio_grid, _safe_rgb, _summarize_aesthetic_rows, _summarize_expert_rows,
+    EXPERT_FIX, _AESTHETIC_WARNING_CODES, _EXPERT_WARNING_CODES,
+    _compute_aesthetic_quality, _compute_expert_architecture,
+    _summarize_aesthetic_rows, _summarize_expert_rows,
     aesthetic_metrics, expert_metrics,
 )
 SCHEMA = 'draftmaru-design-quality-v1'

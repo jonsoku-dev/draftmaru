@@ -1,5 +1,4 @@
 """Dynamic plans, poll-hold delivery, result recording, history, and native-started tracking."""
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,11 +10,9 @@ import time
 import math
 import change_journal
 import graph_document
-import local_endpoint
 import operation_detail as detail_projection
 import runtime_limits
 import schema_ids
-import figma_workspace as workspace
 
 def _fc():
     mod = sys.modules.get('figma_control')

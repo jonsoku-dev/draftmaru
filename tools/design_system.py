@@ -64,8 +64,6 @@ _ALLOWED_PROP_KEYS = frozenset({"id", "name", "type", "target", "targetKey", "de
 _clone_json = graph_document.clone_json
 
 from design_system_render import (
-    PREVIEW_DEPTH_LIMIT,
-    PREVIEW_NODE_LIMIT,
     _effects_css_declarations,
     _graph_to_family_design,
     _preview_html,

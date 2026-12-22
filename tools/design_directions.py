@@ -4,24 +4,17 @@
 No hooks, GUI automation, shell evaluation, default choice or automatic approval.
 Known managed transcript records are recognized locally, not cryptographic identity proof.
 """
-import copy
 import hashlib
-from datetime import datetime
-from html.parser import HTMLParser
 if __package__:
     from .graph_document import canonical_sha256, clone_json, decode_json
 else:
     from graph_document import canonical_sha256, clone_json, decode_json
-import color_values
-import native_schema
 
 import json
 import os
 from pathlib import Path
 import re
-import tempfile
 import uuid
-from urllib.parse import parse_qs, urlsplit
 
 import workflow
 from design_intent import implementation_excluded, requires_figma_first
@@ -35,17 +28,17 @@ DIRECT_ADMISSION_SCHEMA = 'draftmaru-direct-design-admission-v1'
 REVOCATION_SCHEMA = 'draftmaru-design-selection-revocation-v1'
 
 from directions_native_review import (
-    DESKTOP_GRID_MIN_WIDTH, Source, TABLET_GRID_MIN_WIDTH, _EDGES, _app_review, _candidate,
-    _figma_scope, _finite_number, _image, _layout_signature, _native_review, _no_assets,
+    Source, _app_review, _candidate,
+    _figma_scope, _layout_signature, _native_review, _no_assets,
     _product_graph_errors, admit_native_draft, default_layout_grids, normalize_layer_containers,
     normalize_layout_grids, solve_container_geometry, verify_asset_pack, verify_native,
     verify_native_review,
 )
 from directions_transcript import (
-    _DIRECT_POLICY_RE, _app_human, _compare_prompt, _correlate_question_answers, _direct_human,
-    _direct_transition, _human, _matches_direct_request, _messages, _native_presentation,
-    _parse_question_output, _persist_admission, _require_fresh_decision, _review_time,
-    _title_choice, precheck_direct_authority, record_direct_admission,
+    _direct_human,
+    _direct_transition, _human, _messages,
+    _persist_admission, _require_fresh_decision,
+    precheck_direct_authority, record_direct_admission,
 )
 
 class SelectionRequired(ValueError):

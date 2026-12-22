@@ -7,8 +7,6 @@ from datetime import datetime, timezone
 import hashlib
 from html import escape
 import json
-import math
-import os
 from pathlib import Path
 import re
 import sys
@@ -16,11 +14,8 @@ import sys
 TOOLS=Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path: sys.path.insert(0,str(TOOLS))
 import schema_ids
-import color_values
 from graph_document import canonical_sha256, clone_json, decode_json
 import local_endpoint
-import native_schema
-import private_io
 
 
 def _lazy(name):
@@ -32,19 +27,18 @@ def _lazy(name):
 
 from draft_bundle_compiler import (
     _attested_review_packet, _build_draft_receiver, prepare, read_review_renderer_sources,
-    review_locale, review_page_name, review_plugin_code, review_renderer_hash,
+    review_page_name, review_plugin_code, review_renderer_hash,
     review_renderer_sources, review_text, review_thumbnails,
 )
 from draft_layout_checks import (
-    BASE_LAYER, EFFECT_ALLOWED_KEYS, EFFECT_TYPES, FIGMA_IMAGE_SIDE_LIMIT, IMAGE_FITS,
-    LAYER_FIELDS, LAYER_ROLES, _box_target, _check_native_raster, _container_targets, _finite,
+    _check_native_raster, _container_targets, _finite,
     _native_authored_image_findings, _native_box, _native_control_fill_findings,
-    _native_control_icon_findings, _native_effect_findings, _native_leading,
-    _native_palette_label_findings, _native_pixels, _native_readback_nodes,
-    _native_shadow_findings, _native_single_line_allocation_ceil,
-    _native_single_line_height_ceil, _native_text_findings, _native_visibility_findings,
+    _native_control_icon_findings,
+    _native_palette_label_findings, _native_readback_nodes,
+    _native_shadow_findings,
+    _native_visibility_findings,
     _verify_complete_review, _verify_draft_flow_starts, _verify_static_product_button,
-    check_control_icon, check_effects, check_layer, check_note, check_shadows, layout_errors,
+    check_control_icon, check_layer, check_note, layout_errors,
     native_screen_findings,
 )
 

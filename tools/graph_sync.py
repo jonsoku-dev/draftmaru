@@ -7,23 +7,18 @@ import copy
 from functools import cached_property
 import hashlib
 import json
-import math
 import re
 import secrets
 from pathlib import Path
 import sys
 
-from conditional_publish import PublishConflict, publish, read_file, root_directory
 from graph_design_system import (
-    load_graph, resolve_design_system, emit_web_module, read_web_module,
-    recover_web_module, update_graph_values, web_module_source, _atomic_write, _encode,
-    _float32, _is_valid_color, _number, _utf16_len, _validate_value, _validate_property,
+    load_graph, resolve_design_system,
+    update_graph_values, web_module_source, _atomic_write, _encode,
+    _number, _validate_value, _validate_property,
     same_value, SUPPORTED_PROPERTY_TYPES,
 )
-import local_endpoint
 import private_io
-import runtime_limits
-import secret_patterns
 
 SCHEMA = 'draftmaru-graph-token-sync-v1'
 RECEIPT = 'draftmaru-graph-pairing-v1'
@@ -32,10 +27,6 @@ SELECTIVE_FIXTURE = schema_ids.ID['selectiveSync']
 
 from graph_sync_import import (
     IMPORT_REPORT_SCHEMA,
-    _COMPONENT_FIELD_TYPES,
-    _CTRL_CHAR_RE,
-    _INSTANCE_SWAP_RE,
-    _SECRET_FIELD_RE,
     _accepted_import_sha256,
     _recoverable_import_report,
     _validate_component_field_value,
@@ -54,9 +45,7 @@ from graph_sync_import import (
 )
 from graph_sync_web_emit import (
     _flat_identity,
-    _json_string,
     _render_graph_panel,
-    _sha256,
     combine_web_proofs,
     export_bundle,
     graph_panel,
