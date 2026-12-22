@@ -217,20 +217,27 @@ frame.style.cssText='display:block;width:'+width+'px;height:900px;border:0';fram
 results.push(await collect(frame,width));}
 const output=document.createElement('pre');output.id='browser-results';output.textContent=JSON.stringify(results);document.body.appendChild(output);})();
 </script></body></html>'''.replace('__PAGES__', json.dumps(child_pages, ensure_ascii=False).replace('</', '<\\/'))
-    with tempfile.TemporaryDirectory(prefix='booking-handoff-chrome-') as temp:
+    with tempfile.TemporaryDirectory(prefix='booking-handoff-chrome-', ignore_cleanup_errors=True) as temp:
         temp_root = Path(temp)
         page = temp_root / 'viewport-probe.html'
         page.write_text(outer, encoding='utf-8')
         shot = temp_root / 'viewport-probe.png'
-        profile = temp_root / 'chrome-profile'
         if hasattr(os, 'geteuid') and os.geteuid() == 0:
             raise unittest.SkipTest('real-browser layout proof must run as a normal user with the browser sandbox enabled')
         cmd = [binary, '--headless=new', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--disable-background-networking',
                '--disable-component-update', '--disable-sync', '--disable-default-apps',
                '--disable-extensions', '--no-first-run', '--no-default-browser-check',
-               f'--user-data-dir={profile}', '--window-size=1365,900', f'--screenshot={shot}',
+               '--window-size=1365,900', f'--screenshot={shot}',
                '--virtual-time-budget=10000', '--dump-dom', page.as_uri()]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        # Chrome can hang or end in its own watchdog on a busy machine, as tools/design_preview.py describes; start it again.
+        for attempt in range(4):
+            try:
+                result = subprocess.run([*cmd[:-1], f"--user-data-dir={temp_root / f'profile-{attempt}'}", cmd[-1]],
+                                        capture_output=True, text=True, timeout=40)
+            except subprocess.TimeoutExpired as error:
+                result = subprocess.CompletedProcess(cmd, 1, '', f'no answer in {error.timeout} seconds')
+            if not result.returncode:
+                break
         if proof_root:
             proof_root.mkdir(parents=True, exist_ok=True)
             (proof_root / 'outer-probe.html').write_text(outer, encoding='utf-8')
