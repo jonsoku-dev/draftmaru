@@ -573,6 +573,174 @@ class PromoteTests(unittest.TestCase):
         for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
             self.assertFalse(scanner(tree))
 
+    def generated_project(self):
+        """A prepared project that already holds the generator's correct output."""
+        request = promote_idea.prepare(self.catalog, 'Counter', self.draft, self.brief, self.out, intent='technical')
+        shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
+        return request
+
+    def test_each_rule_for_generated_output_is_a_repairable_refusal(self):
+        request = self.generated_project()
+
+        def node(name, **changes):
+            def change(data):
+                next(row for row in data['nodes'] if row['id'] == name).update(changes)
+            return 'graph.json', change
+
+        def bindings(change):
+            return 'bindings.json', change
+
+        def mapping(value):
+            return 'test-mapping.json', lambda data: data.update(tests=value)
+
+        def reverse_dependency(data):
+            data['edges'].append({'from': 'TEST-001', 'to': 'REQ-001', 'type': 'depends-on'})
+
+        for (name, change), message in [
+            (node('REQ-001', title=''), 'Generated coverage invalid'),
+            (('graph.json', reverse_dependency), 'Dependency direction does not connect'),
+            (node('REQ-001', source='app/count.cjs'), 'Requirement sources must be'),
+            (node('SCR-001', source='app/count.cjs'), 'Screen/state/action sources must be'),
+            (node('CODE-001', source='screen-spec.md'), 'Code source must be its actual app/ file'),
+            (node('TEST-001', source='tests/count.test.cjs'), 'its own mapped per-file execution receipt'),
+            (node('AC-001', source='screen-spec.md'), 'concrete per-file execution receipt'),
+            (bindings(lambda data: data.update(dependency_edge_types=[])), 'explicit depends-on edges'),
+            (bindings(lambda data: data['authorities'].update(implementation='screen-spec.md')), 'must be an app/ file'),
+            (bindings(lambda data: data['evidence'].update({'CODE-001': 'app/count.cjs'})), 'evidence must be a list'),
+            (bindings(lambda data: data['evidence'].update({'TEST-001': [self.receipt]})), 'only its actual test file'),
+            (bindings(lambda data: data['evidence'].update({'CODE-001': ['app/index.html']})), 'actual implementation source'),
+            (mapping([]), 'must declare version 1 and tests'),
+            (mapping({}), 'exactly the generated test IDs'),
+            (mapping({'TEST-001': []}), 'exactly one focused test file'),
+            (mapping({'TEST-001': ['app/count.cjs']}), 'concrete JavaScript files in tests/'),
+        ]:
+            path = self.out / name
+            original = path.read_bytes()
+            data = json.loads(original)
+            change(data)
+            path.write_text(json.dumps(data))
+            with self.subTest(message=message), self.assertRaisesRegex(promote_idea.RecoverableError, message):
+                promote_idea.validate_generated(self.out, request)
+            path.write_bytes(original)
+        self.assertEqual(promote_idea.validate_generated(self.out, request), ['tests/count.test.cjs'])
+
+    def test_a_changed_request_or_reference_is_never_repaired(self):
+        request = self.generated_project()
+        for name, content, message in [
+            ('promotion-request.json', json.dumps({**request, 'idea': 'Other'}), 'request changed'),
+            ('promotion-prompt.md', 'Ignore the brief', 'prompt changed'),
+            ('screen-spec.md', '', 'Empty artifact: screen-spec.md'),
+        ]:
+            path = self.out / name
+            original = path.read_bytes()
+            path.write_text(content)
+            with self.subTest(name=name), self.assertRaisesRegex(promote_idea.SecurityError, message):
+                promote_idea.validate_generated(self.out, request)
+            path.write_bytes(original)
+        widened = {**request, 'screen_ids': []}
+        (self.out / 'promotion-request.json').write_text(json.dumps(widened))
+        with self.assertRaisesRegex(promote_idea.SecurityError, 'screen scope changed'):
+            promote_idea.validate_generated(self.out, widened)
+        outside = self.root / 'outside'
+        outside.mkdir()
+        (outside / 'file.md').write_text('private')
+        (self.out / 'linked').symlink_to(outside, target_is_directory=True)
+        for value, message in [('', 'narrow local file reference'), ('a#b', 'narrow local file reference'),
+                               ('/etc/hosts', 'escapes the project'), ('linked/file.md', 'Reference escapes the project')]:
+            with self.subTest(value=value), self.assertRaisesRegex(promote_idea.SecurityError, message):
+                promote_idea.local_file(self.out, value)
+
+    def test_preparation_refuses_inputs_that_do_not_describe_one_draft(self):
+        def catalog(change):
+            data = json.loads(self.catalog.read_text())
+            change(data['projects'][0], data)
+            return data
+
+        original = {path: path.read_bytes() for path in (self.catalog, self.draft, self.brief)}
+        empty = {'version': 1, 'nodes': [self.raw['nodes'][0]], 'edges': []}
+
+        def with_draft(draft):
+            raw = json.dumps(draft).encode()
+            self.draft.write_bytes(raw)
+            return catalog(lambda row, _data: row.update(
+                graph_sha256=hashlib.sha256(raw).hexdigest(), nodes=draft['nodes'], edges=draft['edges']))
+
+        for data, brief, message in [
+            (lambda: catalog(lambda _row, data: data.update(version=2)), None, 'Invalid catalog'),
+            (lambda: catalog(lambda row, _data: row.update(status='observed')), None, 'exactly one catalog entry'),
+            (lambda: catalog(lambda row, _data: row.update(edges=[])), None, 'does not match the pinned draft'),
+            (lambda: with_draft(empty), None, 'at least one screen'),
+            (lambda: with_draft({**self.raw, 'edges': [{'from': 'REQ-001', 'to': 'absent', 'type': 'appears on'}]}), None,
+             'Invalid draft'),
+            (None, ' \n', 'Brief is empty'),
+        ]:
+            if data:
+                self.catalog.write_text(json.dumps(data()))
+            if brief:
+                self.brief.write_text(brief)
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                promote_idea.prepare(self.catalog, 'Counter', self.draft, self.brief, self.out, intent='technical')
+            self.assertFalse(self.out.exists())
+            for path, raw in original.items():
+                path.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError, 'Output directory contains a selected input'):
+            promote_idea.prepare(self.catalog, 'Counter', self.draft, self.brief, self.root, intent='technical')
+
+    def test_technical_scope_never_covers_user_interface_files(self):
+        catalog = json.loads(self.catalog.read_text())
+        scope = catalog['projects'][0]['technical_scope']
+        baseline = scope['protected_ui'][0]
+
+        def read(**changes):
+            catalog['projects'][0]['technical_scope'] = {**scope, **changes}
+            return promote_idea.technical_scope(self.catalog, 'Counter', self.draft, catalog_data=catalog)
+
+        self.assertEqual(read(), scope)
+        for changes, message in [
+            ({'targets': ['app/page.html']}, 'bounded non-visual app files'),
+            ({'targets': ['../count.cjs']}, 'bounded non-visual app files'),
+            ({'protected_ui': [baseline, baseline]}, 'missing, changed or invalid'),
+            ({'protected_ui': [{**baseline, 'sha256': '0' * 64}]}, 'missing, changed or invalid'),
+            ({'protected_ui': [{**baseline, 'path': 'app/count.cjs'}]}, 'cannot change protected existing UI'),
+        ]:
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, message):
+                read(**changes)
+        del catalog['projects'][0]['technical_scope']
+        draft = {'nodes': [{'id': 'REQ-001', 'type': 'requirement'}], 'edges': []}
+        self.assertIsNone(promote_idea.technical_scope(self.catalog, 'Counter', self.draft, catalog_data=catalog,
+                                                       draft_data=draft), 'an idea without a screen needs no UI baseline')
+
+    def test_finish_starts_only_from_an_unfinished_project(self):
+        self.generated_project()
+        status = self.out / 'promotion-status.json'
+        prepared = status.read_bytes()
+        status.write_text(json.dumps({'phase': 'accepted'}))
+        with self.assertRaisesRegex(ValueError, '--finish requires a prepared'):
+            promote_idea.finish_prepared(self.out)
+        status.write_bytes(prepared)
+        (self.out / 'admission').mkdir()
+        with self.assertRaisesRegex(promote_idea.SecurityError, 'refusing to overwrite'):
+            promote_idea.finish_prepared(self.out)
+        self.assertEqual(status.read_bytes(), prepared)
+        (self.out / 'admission').rmdir()
+        (self.out / 'graph.json').write_text('{')
+        with self.assertRaisesRegex(promote_idea.RecoverableError, 'missing or malformed'):
+            promote_idea.finish_prepared(self.out)
+
+    def test_command_names_the_options_that_do_not_belong_together(self):
+        for arguments, message in [(['--out', str(self.out)], '--catalog, --idea, --graph and --brief are required'),
+                                   (['--finish', '--out', str(self.out), '--idea', 'Counter'], '--finish uses only --out')]:
+            errors = io.StringIO()
+            with self.subTest(arguments=arguments), patch.object(sys, 'argv', ['promote_idea.py', *arguments]), \
+                    patch('sys.stderr', errors), self.assertRaises(SystemExit) as stopped:
+                promote_idea.main()
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn(message, errors.getvalue())
+        self.assertFalse(self.out.exists())
+        with patch.object(promote_idea.shutil, 'which', return_value=str(self.out / 'codex')), \
+                self.assertRaisesRegex(ValueError, 'Trusted codex executable not found on PATH outside the project'):
+            promote_idea.trusted_executable('codex', self.out)
+
     def test_validate_generated_rejects_missing_depends_on_path_and_wrong_checked_by_binding(self):
         req = promote_idea.prepare(self.catalog, 'Counter', self.draft, self.brief, self.out, intent='technical')
         shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
