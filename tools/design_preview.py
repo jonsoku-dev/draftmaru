@@ -31,8 +31,9 @@ from design_preview_model import Document, variant_of
 
 # MacAppCodeSignClone hard-links the installed Chrome into a temp folder; its cleanup can kill another start.
 FLAGS = ('--headless=new', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync',
-         '--disable-default-apps', '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
-         '--virtual-time-budget=8000')
+         '--disable-default-apps', '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars')
+# Lets the page finish measuring. Never for a picture: with it, Chrome can wait forever for a frame of a window that is only a few dozen pixels high.
+MEASURING = ('--virtual-time-budget=8000', '--dump-dom')
 CHROME_SECONDS = 40
 
 
@@ -219,7 +220,7 @@ def render(document, out, base='.', *, mode=None, node=None, png=True, scale=1, 
     if binary is None:
         notes.append('No Chrome or Chromium found, so there are no PNG files, no measurements and no lint. Open the HTML file, or set CHROME_BIN.')
         return result, None
-    dom = _chrome(binary, target.as_uri() + '?measure', '--window-size=2400,1600', '--dump-dom')
+    dom = _chrome(binary, target.as_uri() + '?measure', '--window-size=2400,1600', *MEASURING)
     found = re.search(r'<pre id="measured">(.*?)</pre>', dom, re.S)
     if not found:
         raise OSError('Chrome returned no measurements')

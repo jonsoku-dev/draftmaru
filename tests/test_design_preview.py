@@ -111,6 +111,13 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual((round(rows['Picture']['w']), round(rows['Corner']['x']), round(rows['Corner']['w'])), (260, 210, 40))
 
     @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
+    def test_a_picture_is_taken_without_the_time_budget_that_hangs_small_windows(self):
+        with mock.patch.object(preview, '_chrome', side_effect=preview._chrome) as starts:
+            result, out, errors = self.run_main({'ops': [{'type': 'RECTANGLE', 'name': 'Dot', 'size': [9, 9], 'fill': INK}]})
+        self.assertEqual(result, 0, out + errors)
+        self.assertEqual([any('virtual-time' in part for part in (*preview.FLAGS, *start.args[2:])) for start in starts.call_args_list], [True, False])
+
+    @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
     def test_a_document_cannot_run_a_script_or_leave_the_page(self):
         code = "document.title='TAKEN';document.body.textContent='TAKEN'"
         svg = lambda body: {'type': 'SVG', 'name': 'Icon', 'svg': f'<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">{body}</svg>'}
@@ -119,7 +126,7 @@ class PreviewTest(unittest.TestCase):
             with self.subTest(layer=layer):
                 result, out, errors = self.run_main({'ops': [layer]})
                 self.assertEqual(result, 0, out + errors)
-                dom = preview._chrome(preview.find_chrome(), Path(json.loads(out)['html']).as_uri() + '?measure', '--dump-dom')
+                dom = preview._chrome(preview.find_chrome(), Path(json.loads(out)['html']).as_uri() + '?measure', *preview.MEASURING)
                 self.assertNotIn('<title>TAKEN', dom)
                 self.assertIn('id="measured"', dom)
 
