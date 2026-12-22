@@ -539,8 +539,9 @@ def preflight(stage='all', *, graph_path=None, capture_path=None, plan_path=None
                     errors.append(f'graph file missing: {gp}')
             else:
                 try:
-                    graph_data = decode_json(gp.read_bytes())
-                    screens = validate_graph(graph_data)
+                    document = decode_json(gp.read_bytes())
+                    graph_data = document if isinstance(document, dict) else None
+                    screens = validate_graph(document)
                     if 'graph' in wanted:
                         stages['graph'] = {'ok': True, 'status': 'ready', 'screen_count': len(screens)}
                 except (OSError, ValueError) as exc:
@@ -556,7 +557,10 @@ def preflight(stage='all', *, graph_path=None, capture_path=None, plan_path=None
                 errors.append(f'receipt file missing: {rp}')
         else:
             try:
-                receipt_data = decode_json(rp.read_bytes())
+                document = decode_json(rp.read_bytes())
+                if not isinstance(document, dict):
+                    raise ValueError('receipt must be a JSON object')
+                receipt_data = document
                 if 'apply' in wanted:
                     stages['apply'] = {'ok': True, 'status': 'ready', 'screen_count': len(receipt_data.get('screens') or [])}
             except (OSError, ValueError) as exc:
