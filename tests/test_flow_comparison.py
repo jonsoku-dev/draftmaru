@@ -175,3 +175,32 @@ class FlowComparisonTests(unittest.TestCase):
         self.assertEqual(delta['geometry'], 'full')
         self.assertIn('fontSize', delta['unavailable_fields'])
         self.assertFalse(delta['changes'])
+
+    def layer_pair(self):
+        """The non-hotspot layer of the first screen, once per read."""
+        rows = [data['nodes'][1] for data in (self.before, self.after)]
+        for row in rows:
+            row.update(type='TEXT', fillTypes=['SOLID'], effectTypes=[], isMask=False)
+        return rows
+
+    def changes(self):
+        return [(c['field'], c['before'], c['after']) for c in self.inspect()['screens'][0]['comparison']['changes']]
+
+    def test_paint_effect_type_and_mask_changes_are_reported_by_value(self):
+        _, node = self.layer_pair()
+        node.update(fillTypes=['SOLID', 'IMAGE'], effectTypes=['DROP_SHADOW'], isMask=True)
+        self.assertEqual(self.changes(), [('fillTypes', ['SOLID'], ['SOLID', 'IMAGE']), ('effectTypes', [], ['DROP_SHADOW']), ('isMask', False, True)])
+
+    def test_malformed_layer_evidence_is_refused(self):
+        for values, message in ((dict(isMask='yes'), 'mask evidence'), (dict(fillTypes='IMAGE'), 'layer type evidence'), (dict(effectTypes=['drop shadow']), 'layer type evidence')):
+            with self.subTest(values=values):
+                self.layer_pair()[1].update(values)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.inspect()
+
+    def test_removed_added_and_replaced_layers_are_distinct(self):
+        self.before['nodes'][1]['elementId'] = 's1-code'
+        self.after['nodes'][1]['elementId'] = 's1-title'
+        self.assertEqual(self.changes(), [('replaced', None, None)])
+        self.after['nodes'][1].update(id='1:77', elementId='s1-code')
+        self.assertEqual(sorted(c[0] for c in self.changes()), ['added', 'removed'])
