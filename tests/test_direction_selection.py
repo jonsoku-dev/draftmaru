@@ -132,6 +132,38 @@ class DirectionSelectionTests(unittest.TestCase):
         self.source.write_text(json.dumps(malformed) + '\n' + json.dumps(call) + '\n' + json.dumps(self.record('user', reply), ensure_ascii=False) + '\n')
         self.assertEqual(self.recognize()[1]['id'], 'briefing')
 
+    def test_a_malformed_reply_or_foreign_link_is_no_choice(self):
+        def reply(value):
+            return '<send_user_message_question_reply>' + value + '</send_user_message_question_reply>'
+        for answer in (reply('not json'), reply('[]'), reply(json.dumps([{'question': 'Other question', 'questionItemId': 'x', 'answer': 'briefing'}])), 'neither'):
+            self.write(answer)
+            with self.subTest(answer), self.assertRaises(ValueError):
+                self.recognize()
+        for old, new in (('modeled-file', 'other-file'), ('?node-id=12-2', ''), ('www.figma.com', 'example.com')):
+            self.write(presentation=self.links.replace(old, new))
+            with self.subTest(new), self.assertRaises(ValueError):
+                self.recognize()
+        self.write()
+        for report in ({**self.report, 'passed': False}, {**self.report, 'file_key': None}):
+            self.native.return_value = report
+            with self.assertRaises(ValueError):
+                self.recognize()
+
+    def test_a_single_question_of_the_host_counts_as_the_asked_question(self):
+        surface = {'path': 'review.html'}
+        self.draft['data'].update(mode='compare', review_destination='local', review_surface=surface, comparison_image={'path': 'compare.png'})
+        data = self.draft['data']
+        question = ' '.join([data['review_id'], self.draft['draft']['sha256'], *(value for row in data['candidates'] for value in (row['id'], row['sha256'])), surface['path'], 'compare.png'])
+        call = {'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'request_user_input', 'call_id': 'one', 'arguments': json.dumps({'question': question})}}
+        answer = self.record('user', '<send_user_message_question_reply>' + json.dumps([{'question': question, 'questionItemId': 'x', 'answer': 'briefing'}]) + '</send_user_message_question_reply>')
+        for rows, chosen in (([call, answer], True), ([answer], False)):
+            self.source.write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows))
+            if chosen:
+                self.assertEqual(self.recognize()[1]['id'], 'briefing')
+            else:
+                with self.assertRaises(ValueError):
+                    self.recognize()
+
     def test_later_hold_reversal_and_aggregate_request_reject_selection(self):
         for suffix in ['잠깐, 아직 시작하지 마.', '아니, 방금 요청은 취소할게.', '둘 다 같이 제작해줘.']:
             self.write('현장 브리핑으로 본제작까지 진행해줘. ' + suffix)
