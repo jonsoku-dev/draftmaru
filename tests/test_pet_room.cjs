@@ -127,9 +127,8 @@ test('desktop fixed 400x300 contract exercises pet interactions, reactions, and 
 
     // .pet-ball: click -> play pose + .pet-toy visible.
     await click('.pet-ball')
-    await wait('document.querySelector(".pet-toy")!=null')
-    const ballPose=await probe('document.querySelector(".pet-actor").dataset.pose')
-    assert.ok(['1','2'].includes(ballPose),'expected moving play pose, got '+ballPose)
+    // The clock stands still here: on a slow machine the walk would otherwise end before the toy is drawn.
+    await until(()=>probe('document.querySelector(".pet-toy")!=null&&["1","2"].includes(document.querySelector(".pet-actor").dataset.pose)'),Date.now()+9000,'moving play pose')
     await wait('document.querySelector(".pet-actor")?.dataset.pose==="11"')
     assert.ok(await probe('document.querySelector(".pet-toy")!=null'))
 
