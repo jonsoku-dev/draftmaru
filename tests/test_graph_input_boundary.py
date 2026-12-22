@@ -1,9 +1,11 @@
 """One malformed graph must be refused by all supported graph readers."""
+import importlib.util
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -35,6 +37,16 @@ class GraphInputBoundaryTests(unittest.TestCase):
                              lambda path: review_graph.project_graph(path, [])):
                     with self.assertRaisesRegex(ValueError, reason):
                         load(graph)
+
+    def test_the_document_reader_starts_without_the_skills_and_reads_strictly_once_they_are_there(self):
+        spec = importlib.util.spec_from_file_location('early_graph_document', graph_document.__file__)
+        early = importlib.util.module_from_spec(spec)
+        with patch.object(Path, 'is_file', return_value=False):
+            spec.loader.exec_module(early)
+        self.assertIsNone(early.contract)
+        self.assertEqual(early.decode_json(b'{"nodes":[]}'), {'nodes': []})
+        with self.assertRaisesRegex(ValueError, 'Duplicate JSON key'):
+            early.decode_json(b'{"a":1,"a":2}')
 
 
 if __name__ == '__main__':

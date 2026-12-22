@@ -170,7 +170,7 @@ def check(root: str | Path) -> list[dict[str, Any]]:
         if key in registered:
             findings.append(_finding("duplicate-root-entry", ROOT_REGISTRY.as_posix(), f"Duplicate registered graph {key}"))
         registered[key] = item
-    actual = {p.relative_to(root).as_posix() for p in (root / "specs").glob("*/graph.json")} if (root / "specs").is_dir() else set()
+    actual = {p.relative_to(root).as_posix() for p in (root / "specs").glob("*/graph.json")}
     for key in sorted(set(registered) - actual):
         findings.append(_finding("registered-graph-missing", key, "Registered canonical graph is missing"))
     for key in sorted(actual - set(registered)):
@@ -208,9 +208,9 @@ def check(root: str | Path) -> list[dict[str, Any]]:
                 findings.append(_finding("invalid-node-type", key, f"Node {node_id} has unsupported type {node.get('type')!r}", identity=node_id))
             if not isinstance(node.get("title"), str) or not node.get("title"):
                 findings.append(_finding("invalid-node-title", key, f"Node {node_id} requires nonempty title", identity=node_id))
-            if not isinstance(node.get("status"), str):
+            if "status" not in node:
                 pass
-            elif node["status"] not in STATUSES:
+            elif not isinstance(node["status"], str) or node["status"] not in STATUSES:
                 findings.append(_finding("invalid-status", key, f"Node {node_id} has unsupported status {node['status']!r}", identity=node_id))
             elif node["status"] == "verified" and not (isinstance(node.get("source"), str) and node["source"].strip()):
                 findings.append(_finding("verified-source-missing", key, f"Verified node {node_id} has no source reference", identity=node_id))

@@ -177,13 +177,9 @@ def discover_workspaces() -> list[dict[str, Any]]:
         except OSError:
             resolved_default = default_ws
     found: list[dict[str, Any]] = []
-    seen_raw: set[str] = set()
     by_resolved: dict[str, dict[str, Any]] = {}
     for row in reg['workspaces']:
-        raw_path = row.get('path')
-        if not isinstance(raw_path, str) or raw_path in seen_raw:
-            continue
-        seen_raw.add(raw_path)
+        raw_path = row['path']
         info = inspect_workspace_dir(Path(raw_path))
         if not info.get('valid'):
             continue

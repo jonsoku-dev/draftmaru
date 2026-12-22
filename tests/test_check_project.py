@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import importlib.util
 from pathlib import Path
@@ -6,8 +8,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests")]
+import app_states
+import check_project
+from direction_fixture import selected_direction
 CHECK = ROOT / "tools/check_project.py"
 SSOT = ROOT / "skills/figma-flow/scripts/ssot.py"
 
@@ -235,6 +242,107 @@ class CheckProjectTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(json.loads((target / 'summary.json').read_text())['baseline_kind'], 'independent-first-baseline')
         self.assertTrue((target / 'audit.json').exists())
+
+    def edit(self, name, change):
+        path = self.project / name
+        data = json.loads(path.read_text())
+        change(data)
+        path.write_text(json.dumps(data))
+
+    @contextlib.contextmanager
+    def selected_project(self, native):
+        """The user has chosen a direction for this graph, and the bindings point to that choice."""
+        base = self.root.resolve()
+        with selected_direction(base, graph=self.project / 'graph.json', native_review=native) as admitted:
+            shutil.copyfile(base / 'direction-fixture/brief.md', self.project / 'brief.md')
+            self.edit('bindings.json', lambda data: data.update(
+                design_directions={'selection': '../' + str(admitted.selection_path.relative_to(base))}))
+            yield
+
+    def init(self, name, intent='auto'):
+        out = self.root / name
+        code = check_project.init_project(self.project / 'brief.md', self.project / 'graph.json', self.project / 'bindings.json', out, intent=intent)
+        return code, json.loads((out / 'summary.json').read_text()), out
+
+    def test_creation_needs_the_selected_direction_then_reports_every_open_gate(self):
+        with self.assertRaisesRegex(ValueError, 'WAIT_SELECTION'):
+            self.init('unselected')
+        with self.selected_project(native=False):
+            code, summary, out = self.init('selected')
+            self.assertEqual((1, 'create', 'SELECTED', 'A'), (code, summary['design_intent'], summary['workflow_symbol'],
+                                                             summary['direction_selection']['candidate_id']))
+            self.assertEqual(('design-review-blocked', 'blocked-by-design-review'), (summary['status'], summary['acceptance_claim']))
+            self.assertFalse(summary['app_state_ssot']['passed'])
+            self.assertEqual(['frontend UI creation requires bindings.design_review'],
+                             json.loads((out / 'design-review.json').read_text())['errors'])
+            self.edit('graph.json', lambda data: data['nodes'][0].update(title='Another product'))
+            with self.assertRaisesRegex(ValueError, 'WAIT_SELECTION: Stale/missing input hash'):
+                self.init('changed-graph')
+
+    def test_figma_creation_checks_annotations_foundations_and_generated_states(self):
+        with self.selected_project(native=True):
+            self.native_fixture()
+            (self.project / 'states.mjs').write_text(app_states.render(self.project / 'graph.json', 'esm'))
+            (self.project / 'use.mjs').write_text("import { AppState } from './states.mjs';\nAppState.STATE_001;\n")
+            self.edit('bindings.json', lambda data: data.update(app_state_ssot={
+                'exports': [{'path': 'states.mjs'}], 'consumers': [{'path': 'use.mjs', 'export': 'states.mjs'}]}))
+            code, summary, out = self.init('figma', 'create')
+            self.assertEqual((1, True, 'blocked'), (code, summary['app_state_ssot']['passed'], summary['native_handoff_status']))
+            report = json.loads((out / 'native-handoff.json').read_text())
+            self.assertIn('Native usable palette/type/spacing/radius foundations incomplete', report['errors'])
+            self.assertIn('annotation contract: missing/ambiguous annotation target on selected native page: SCR-001', report['errors'])
+            self.assertFalse(report['design_foundations']['ok'])
+            self.edit('contract.json', lambda data: data.update(annotation_contract={'product_graph': {'nodes': []}}))
+            _, _, out = self.init('other-source', 'create')
+            self.assertEqual(['native handoff blocked: Native annotation source differs from selected graph'],
+                             json.loads((out / 'native-handoff.json').read_text())['errors'][-1:])
+
+    def test_handoff_paths_and_figma_links_are_checked_against_the_readback(self):
+        self.native_fixture()
+        for change, message in (
+                (lambda data: data['native_handoff'].update(readback='/etc/hosts'), 'readback must be a local path'),
+                (lambda data: data['native_handoff'].update(contract='https://example.com/c.json'), 'contract must be a local path'),
+                (lambda data: data['authorities'].update(visual='https://www.figma.com/design/another/Name'), 'file key does not match')):
+            with self.subTest(message=message):
+                before = (self.project / 'bindings.json').read_text()
+                self.edit('bindings.json', change)
+                code, _, out = self.init(str(len(list(self.root.iterdir()))), 'inspect')
+                self.assertEqual(1, code)
+                self.assertIn(message, json.loads((out / 'native-handoff.json').read_text())['errors'][-1])
+                (self.project / 'bindings.json').write_text(before)
+        self.edit('bindings.json', lambda data: data['authorities'].update(visual='https://www.figma.com/design/fixture/Name'))
+        self.assertEqual((True, ['figma://file/x']), check_project.figma_sources({'nodes': [{'source': 'https://[broken'}, {'source': 'figma://file/x'}]}, {}))
+        self.assertEqual(0, self.init('matching', 'inspect')[0])
+
+    def test_review_receipt_files_stay_outside_the_output(self):
+        self.edit('bindings.json', lambda data: data.update(design_review={'receipt': 'review.json', 'project_root': '..'}))
+        (self.project / 'review.json').write_text(json.dumps({'artifacts': [{'path': 'project/future/app.html'}]}))
+        for out in (self.project / 'future', self.project):
+            with self.subTest(out=out), self.assertRaisesRegex(ValueError, 'declared input: (project/future/app.html|.*manifest.json)'):
+                check_project.check_project(self.manifest, out, intent='inspect')
+
+    def test_non_object_inputs_and_an_unreadable_trace(self):
+        with patch('trace_report.prepare', side_effect=ValueError('trace input changed')):
+            code, summary, out = self.init('no-trace', 'inspect')
+        self.assertEqual((1, 'invalid', 'trace input changed'), (code, summary['status'], summary['trace_error']))
+        self.assertFalse((out / 'trace.html').exists())
+        (self.project / 'bindings.json').write_text('[]')
+        with self.assertRaisesRegex(ValueError, 'must be objects'):
+            self.init('list', 'inspect')
+        self.assertFalse((self.root / 'list').exists())
+
+    def test_command_refuses_mixed_or_missing_inputs(self):
+        manifest, brief = str(self.manifest), str(self.project / 'brief.md')
+        for argv, message in ((['--handoff-operation', 'a.json', manifest], 'Supply --handoff-workspace and --handoff-operation together'),
+                              (['--init', '--brief', brief], '--init requires --brief, --graph and --bindings'),
+                              (['--init', manifest], '--init requires'), ([], 'supply a manifest'), ([manifest, '--brief', brief], 'supply a manifest')):
+            out = self.root / 'refused'
+            with (self.subTest(argv=argv), patch.object(sys, 'argv', ['check_project.py', *argv, '--out', str(out)]),
+                  contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stopped):
+                check_project.main()
+            self.assertNotEqual(0, stopped.exception.code)
+            self.assertIn(message, err.getvalue())
+            self.assertFalse(out.exists())
 
     def native_fixture(self):
         spec = importlib.util.spec_from_file_location('native_fixture', ROOT / 'tests/test_native_handoff.py')

@@ -8401,7 +8401,7 @@
     },
     {
       "path": "figma-bridge/design_ops.js",
-      "sha256": "8cf72475b0300c8091daf3a6f0fe8f81388ef285f34479619c11e6b029da698c"
+      "sha256": "66c05c686661d6c6be2bd36800f9c6723b13c9b96f60a75882788d0cdd4e6260"
     },
     {
       "path": "figma-bridge/design_ops_library.js",
@@ -8421,7 +8421,7 @@
     },
     {
       "path": "figma-bridge/design_ops_values.js",
-      "sha256": "8b48d55b61a02df8c4076a5278605aace717f75039efbbfefad5778507b91494"
+      "sha256": "df130cdae53d9b1cdc179b88da36f12f25d6de8752732781de39cef0aee433c1"
     },
     {
       "path": "figma-bridge/device_overlay.js",

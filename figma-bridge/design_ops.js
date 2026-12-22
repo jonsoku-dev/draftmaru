@@ -176,7 +176,6 @@ function designOpsCollect(ctx, problems) {
       const spec = DESIGN_OPS_CONTRACT.props[name];
       if (spec && spec.value === 'styleRef') { if (values[name] !== null) ref('style', values[name], spec.style); }
       else if (name === 'modes' && designOpsIsObject(values.modes)) for (const collection of Object.keys(values.modes)) ref('collection', collection);
-      else if (name === 'textStyle' || name === 'fillStyle') { if (values[name] !== null) ref('style', values[name], name === 'textStyle' ? 'TEXT' : 'PAINT'); }
       else walk(values[name], name);
     }
   };
@@ -504,13 +503,11 @@ async function designOpsPrefetchFonts(ctx, problems) {
 /* ---- 3. preflight: a model of types, parents and auto layout, moved forward operation by operation ---- */
 function designOpsCheckValue(name, spec, value, type) {
   const fail = text => { throw designOpsError('invalid-value', `${name} ${text}`); };
-  if (value === undefined) return fail('has no value');
   if (value === null) return spec.nullable || spec.shape === 'DevStatus' ? undefined : fail('cannot be null');
   if (spec.value === 'number' && !Number.isFinite(value)) fail('must be a number');
   if (spec.value === 'string' && typeof value !== 'string') fail('must be text');
   if (spec.value === 'boolean' && typeof value !== 'boolean') fail('must be true or false');
   if (spec.value === 'enum' && !spec.enum.includes(value)) fail(`must be one of ${spec.enum.join(', ')}`);
-  if (spec.value === 'styleRef' && designOpsRefText(value) === null) fail('needs {"$style": name}');
   if (spec.value === 'modes' && !designOpsIsObject(value)) fail('must be an object');
   if (/Array</.test(spec.shape || '') && !Array.isArray(value)) fail('must be a list');
   if (spec.value === 'bindings') designOpsCheckBind(value, type === 'TEXT' || type === 'TEXT_PATH', true, type);

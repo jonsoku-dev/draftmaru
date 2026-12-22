@@ -244,6 +244,97 @@ class ForkReleaseTests(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn('snapshot-verifier-unavailable', run.stderr)
 
+    def test_release_list_must_name_one_stable_version(self):
+        policy = startup.fork_release_policy
+        first, second = 'a' * 40, 'b' * 40
+        self.assertEqual(policy.latest_stable(
+            f'{first}\trefs/tags/v1.9.0\r\n{first}\trefs/tags/v1.10.0\n{second}\trefs/tags/v1.10.0^{{}}\nnoise'),
+            {'version': '1.10.0', 'tag': 'v1.10.0', 'sha': second, 'tag_object': first})
+        for refs, reason in [
+            (f'{first}\trefs/tags/v1.0.0-rc.1', 'no-stable-release'),
+            (f'{first}\trefs/tags/v1.0.0\n{second}\trefs/tags/v1.0.0', 'ambiguous-release-tags'),
+            (f'{first}\trefs/tags/v1.0.0\n{second}\trefs/tags/1.0.0', 'ambiguous-release-tags'),
+        ]:
+            with self.subTest(refs=refs), self.assertRaisesRegex(policy.PolicyError, reason):
+                policy.latest_stable(refs)
+
+    def test_malformed_git_object_output_is_never_read_as_a_manifest(self):
+        policy = startup.fork_release_policy
+        for output in (b'', b'\xff blob 2\n{}\n', b'sha blob\n{}\n', b'sha blob two\n{}\n', b'sha blob -1\n{}\n',
+                       b'sha blob 9\n{}\n', b'sha blob 1\n{}\n', b'sha blob 2\n{}\nextra'):
+            completed = subprocess.CompletedProcess([], 0, stdout=output)
+            with self.subTest(output=output), patch.object(policy.subprocess, 'run', return_value=completed), \
+                    self.assertRaisesRegex(policy.PolicyError, 'release-manifest-unverified'):
+                policy.read_git_blobs(self.org, ['HEAD:plugin.json'], reason='release-manifest-unverified')
+        with self.assertRaisesRegex(policy.PolicyError, 'release-manifest-unverified'):
+            policy.read_git_blobs(self.root, ['HEAD:plugin.json'], reason='release-manifest-unverified')
+
+    def test_manifests_and_package_paths_are_checked_before_use(self):
+        policy = startup.fork_release_policy
+        good = b'{"name":"figma-flow","version":"1.0.0"}'
+        for manifests in ([good], [good, b'\xff'], [good, b'[]'], [good, b'{}'], [good, b'{"name":"","version":"1.0.0"}'],
+                          [good, b'{"name":"figma-flow","version":1}']):
+            with self.subTest(manifests=manifests), \
+                    self.assertRaisesRegex(policy.PolicyError, 'release-manifest-unverified'):
+                policy.validate_manifest_pair(manifests)
+        for path in ('/absolute', '../outside'):
+            with self.subTest(path=path), self.assertRaisesRegex(policy.PolicyError, 'invalid-package-path'):
+                policy.manifest_version(self.org, 'HEAD', path)
+
+    def test_official_tag_must_carry_the_version_it_names(self):
+        self.git(self.upstream, 'tag', '-am', 'official', 'v1.1.0')
+        policy = startup.fork_release_policy
+        bare = self.root / 'bare'
+        bare.mkdir()
+        with self.assertRaisesRegex(policy.PolicyError, 'upstream-manifest-mismatch'):
+            policy.upstream_release(bare, '1.1.0', init_repo=True)
+
+    def test_organization_address_is_one_identity_in_every_spelling(self):
+        policy = startup.fork_release_policy
+        for url, identity in [
+            ('git@github.com:Acme/Flow.git', 'https://github.com/acme/flow'),
+            ('ssh://git@github.com:22/Acme/Flow', 'https://github.com/acme/flow'),
+            ('https://GitHub.com/Acme/Flow.git/', 'https://github.com/acme/flow'),
+            ('https://git.example.invalid:8443/Acme/Flow', 'https://git.example.invalid:8443/Acme/Flow'),
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(policy.organization_identity(url), identity)
+        for url in ('http://github.com/acme/flow', 'https://user@github.com/acme/flow', 'https://github.com/',
+                    'https://github.com/acme/../flow', 'https://github.com/acme/flow?token=x', '/srv/flow.git'):
+            with self.subTest(url=url), self.assertRaisesRegex(policy.PolicyError, 'snapshot-organization-unverified'):
+                policy.organization_identity(url)
+
+    def test_workflow_authority_comes_only_from_a_valid_repository_and_server(self):
+        policy = startup.fork_release_policy
+        for repository, server, expected in [
+            ('acme/flow', 'https://github.com/', 'https://github.com/acme/flow'),
+            ('acme', 'https://github.com', None), ('', 'https://github.com', None),
+            ('acme/flow', 'http://github.com', None), ('acme/flow', 'https://github.com/path', None),
+        ]:
+            with self.subTest(repository=repository, server=server), patch.dict(os.environ, {
+                    'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': repository, 'GITHUB_SERVER_URL': server}):
+                if expected:
+                    self.assertEqual(policy.organization_authority(self.org), expected)
+                else:
+                    with self.assertRaisesRegex(policy.PolicyError, 'snapshot-organization-unverified'):
+                        policy.organization_authority(self.org)
+
+    def test_approval_tag_list_must_be_unambiguous(self):
+        policy = startup.fork_release_policy
+        ref, sha = 'refs/tags/figma-flow-approvals/v1.0.0', 'a' * 40
+        for output in ('', sha, f'{sha} refs/tags/other', f'{sha} {ref}\n{sha} {ref}', f'short {ref}',
+                       f'{sha} {ref}^{{}}'):
+            with self.subTest(output=output), patch.object(policy, 'git', return_value=output), \
+                    self.assertRaisesRegex(policy.PolicyError, 'snapshot-approval-unverified'):
+                policy.approval_evidence(self.upstream, {'version': '1.0.0'}, ORGANIZATION)
+
+    def test_snapshot_verifier_must_be_a_regular_file(self):
+        policy = startup.fork_release_policy
+        (self.root / 'snapshot_provenance.py').mkdir()
+        with patch.object(policy, '__file__', str(self.root / 'fork_release_policy.py')), \
+                self.assertRaisesRegex(policy.PolicyError, 'snapshot-verifier-unavailable'):
+            policy.snapshot_verifier()
+
     def test_archived_snapshot_fails_fast_before_git_archive_when_approval_is_missing(self):
         policy = startup.fork_release_policy
         self.git(self.org, 'remote', 'set-url', 'origin', ORGANIZATION)

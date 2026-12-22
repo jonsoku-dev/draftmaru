@@ -5,11 +5,6 @@ Mapping: {"version":1,"tests":{"TEST-001":["tests/example.test.js"]}}.
 Output directory must not exist. A plan is content evidence, not semantic proof.
 """
 import argparse
-if __package__:
-    from .graph_document import decode_json
-else:
-    from graph_document import decode_json
-
 import json
 from collections import deque
 from pathlib import Path
@@ -17,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/figma-flow/scripts"))
 import ssot
+from graph_document import decode_json
 
 
 def sha(path):
@@ -70,10 +66,7 @@ def main(argv=None):
         graph = decode_json(graph_bytes)
         if sha(manifest_path) != manifest_sha or graph_sha != report['inputs']['graph']['sha256']:
             raise ValueError("Manifest or graph drifted during SSOT check")
-        if __package__:
-            from . import audit_project
-        else:
-            import audit_project
+        import audit_project
         audit = audit_project.audit_project(root, graph_path,
                     manifest_path.parent / baseline['inputs']['bindings']['path'],
                     manifest_path.parent / baseline['inputs']['brief']['path'], args.spec, project_only=False, review=args.review)
@@ -184,10 +177,7 @@ def main(argv=None):
                     return False
                 if node in test_ids:
                     continue
-                targets = current_adj.get(node, [])
-                if not targets:
-                    return False
-                for target in targets:
+                for target in current_adj[node]:
                     if target not in seen:
                         seen.add(target)
                         pending.append(target)
@@ -237,10 +227,7 @@ def main(argv=None):
             return result
         if current_check() != report:
             raise ValueError("Inputs drifted during planning")
-        if __package__:
-            from . import safe_node_tests
-        else:
-            import safe_node_tests
+        import safe_node_tests
         run_result = {"tests": [], "sandbox": {}}
         execution_error = None
         try:

@@ -2,15 +2,12 @@
 """Compile and plan bounded updates from canonical graph and supplied cached evidence."""
 import argparse
 import hashlib
-if __package__:
-    from .graph_document import decode_json
-else:
-    from graph_document import decode_json
-
 import json
 import math
 from pathlib import Path
 import re
+
+from graph_document import decode_json
 import local_endpoint
 from native_edit import PLAN_SCHEMA
 from native_handoff import normalize
@@ -45,10 +42,9 @@ def _after_annotations(row, observed):
     if previous:
         removed.add(previous['index'])
     result = [value for index, value in enumerate(row['before']['annotations']) if index not in removed]
-    if row['after'].get('presentation') == 'connected-spec-v2':
-        human = (observed.get('specification') or {}).get('human_annotation') or {}
-        index = previous['index'] if previous else row['legacy_annotations'][0]['index'] if row['legacy_annotations'] else len(result)
-        result.insert(min(index, len(result)), human.get('annotation'))
+    human = (observed.get('specification') or {}).get('human_annotation') or {}
+    index = previous['index'] if previous else row['legacy_annotations'][0]['index'] if row['legacy_annotations'] else len(result)
+    result.insert(min(index, len(result)), human.get('annotation'))
     return result
 
 
@@ -272,8 +268,6 @@ def validate_update(plan):
             raise ValueError('unexpected legacy annotation on an applied specification')
         if len(expected)>1 or row['legacy_annotations'] != expected:
             raise ValueError('exact unique legacy slot archive required')
-        if (proof is None) != (not row['legacy_annotations'] or str(row['legacy_annotations'][0]['annotation'].get('label','')).startswith('[figma-flow:')):
-            raise ValueError('legacy proof presence does not match annotation ownership mode')
     return plan
 
 

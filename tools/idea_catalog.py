@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import check_project
+import trace_report
 import local_endpoint
 
 
@@ -78,7 +79,7 @@ def build(projects, out, ideas=()):
             if (child / 'trace.html').is_file():
                 manifest = check_project.ssot.read_json(Path(manifest_path))
                 graph_path = Path(manifest_path).absolute().parent / manifest['inputs']['graph']['path']
-                payload = check_project.trace_report.prepare(graph_path, child / 'check.json')
+                payload = trace_report.prepare(graph_path, child / 'check.json')
                 if payload['graph_sha256'] != summary['graph_sha256']:
                     raise ValueError('Graph changed after project check')
                 item['nodes'] = [{**node, 'freshness': payload['check']['nodes'][node['id']]['freshness']}

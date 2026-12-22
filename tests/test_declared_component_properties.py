@@ -46,6 +46,54 @@ class DeclaredComponentPropertyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(resolved)
 
+    def test_each_declaration_rule_has_its_own_message(self):
+        def button(data):
+            return data['components']['button']
+
+        def prop(name, **changes):
+            return lambda data: button(data)['properties'][name].update(changes)
+
+        def add(key, **declaration):
+            return lambda data: button(data)['properties'].update({key: declaration})
+
+        text = {'type': 'TEXT', 'target': 'caption', 'default_value': 'Hi'}
+        resolved = compile_design(self.source)
+        for change, message in [
+            (lambda d: button(d).update(family='absent'), 'Unsupported component family on button'),
+            (lambda d: button(d).update(layout='DIAGONAL'), 'layout must be VERTICAL, HORIZONTAL, or GRID'),
+            (lambda d: button(d).update(swap_targets=['absent']), 'swap_targets must list existing local components'),
+            (lambda d: button(d).update(slots=['not a slot!']), 'slots must be valid target identifiers'),
+            (lambda d: button(d).update(properties=[]), 'mapping of at most 32'),
+            (add('Bad#1', **text), 'nonempty names without #'),
+            (add('Size', type='NUMBER', target='label', default_value=1), 'TEXT, BOOLEAN, and INSTANCE_SWAP only'),
+            (add('Caption', type='TEXT', target='caption'), 'require type, target and default_value'),
+            (add('Caption', **text, name='a#b'), 'native display names without #'),
+            (lambda d: button(d)['properties'].update(One=text, Two=dict(text)), 'Only one component property can bind'),
+            (add('Caption', **{**text, 'default_value': 1}), 'defaults must be strings'),
+            (prop('Symbol', target='label'), 'must be a named slot, not label'),
+            (prop('Symbol', allowed_components=[]), 'nonempty list of local components'),
+            (prop('Symbol', preferred_values={}), 'bounded list of local variant references'),
+            (add('Caption', **{**text, 'target': 'symbol'}), 'cannot be both TEXT and INSTANCE_SWAP'),
+        ]:
+            data = copy.deepcopy(resolved)
+            change(data)
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                validate(data)
+
+        data = copy.deepcopy(resolved)
+        button(data)['slots'] = ['badge']
+        add('Badge', type='BOOLEAN', target='badge', default_value=True)(data)
+        add('Caption', **text)(data)
+        validate(data)
+        data['screens'][0]['elements'][1]['property_values']['Caption'] = 5
+        with self.assertRaisesRegex(ValueError, 'TEXT instance override must be a string'):
+            validate(data)
+        data = copy.deepcopy(resolved)
+        data['components']['symbol']['properties'] = {'Back': {
+            'type': 'INSTANCE_SWAP', 'target': 'back', 'default_value': {'component': 'button', 'variant': 'default'}}}
+        with self.assertRaisesRegex(ValueError, 'Recursive component property swap'):
+            validate(data)
+
     def test_html_and_svg_previews_apply_defaults_overrides_and_nested_variant_styles(self):
         self.source['tokens']['color']['accent'] = {'$type': 'color', '$value': '#f00f00'}
         self.source['components']['symbol']['variants']['square']['color'] = 'color.accent'

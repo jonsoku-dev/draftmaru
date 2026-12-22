@@ -2,10 +2,13 @@ import contextlib
 import io
 import json
 import os
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 from email.message import Message
 from unittest.mock import Mock, patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from tools import asset_library
 
@@ -156,6 +159,80 @@ class AssetLibraryTests(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertEqual(result['error']['status'], None)
                 self.assertEqual(calls, [])
+
+    def test_each_malformed_source_or_selection_names_its_reason(self):
+        link = f'https://www.figma.com/design/{FILE}'
+        for args, reason in [
+            (['resolve', link + '/' + 'x' * 5000], 'invalid_source'),
+            (['resolve', link + '\x7f'], 'invalid_source'),
+            (['resolve', 'https://[broken'], 'invalid_source'),
+            (['resolve', link + '?node-id=not-a-node'], 'invalid_node_id'),
+            (['resolve', *(f'Library{number}' for number in range(9))], 'too_many_libraries'),
+            (['resolve', FILE, link], 'duplicate_library'),
+            (['diagnose', link + '?node-id=1-2', '--node-id', '1:3'], 'conflicting_node_ids'),
+        ]:
+            with self.subTest(args=args):
+                code, result, calls = self.cli(args, {})
+                self.assertEqual((code, result), (2, {'error': {'status': None, 'reason': reason}}))
+                self.assertEqual(calls, [])
+
+    def test_a_credential_that_would_break_the_header_never_reaches_the_network(self):
+        code, result, calls = self.cli(['resolve', FILE, '--kind', 'component'], {}, token='line\nbreak')
+        self.assertEqual((code, calls), (1, []))
+        self.assertEqual(result['stages'][0]['reason'], 'invalid_credential')
+
+    def test_each_api_failure_is_reported_with_its_status(self):
+        asset = published('components', PUBLISHED, 'Control')
+        for response, status, reason in [
+            (denied(COMPONENTS, 302), 302, 'redirect_blocked'),
+            (denied(COMPONENTS, 400), 400, 'request_rejected'),
+            (denied(COMPONENTS, 418), 418, 'http_error'),
+            (denied(COMPONENTS, 700), None, 'invalid_response'),
+            (URLError('offline'), None, 'transport_error'),
+            (TimeoutError(), None, 'transport_error'),
+            ([asset], 200, 'invalid_response'),
+            ({'status': 429, 'err': 'slow down'}, 429, 'rate_limited'),
+            ({'status': 'broken', 'error': True}, 200, 'invalid_response'),
+            ({'meta': {'components': ['not a row']}}, 200, 'invalid_response'),
+        ]:
+            with self.subTest(status=status, reason=reason, response=response):
+                code, result, _ = self.cli(['resolve', FILE, '--kind', 'component'], {COMPONENTS: response})
+                self.assertEqual((code, result['state'], result['assets']), (1, 'incomplete', []))
+                self.assertEqual(result['stages'], [{'source_index': 0, 'kind': 'component', 'status': status,
+                                                     'reason': reason}])
+
+    def test_a_success_status_other_than_200_is_not_a_result(self):
+        with patch.object(Response, 'status', 204):
+            _, result, _ = self.cli(['resolve', FILE, '--kind', 'component'], {COMPONENTS: b''})
+        self.assertEqual(result['stages'][0]['reason'], 'invalid_response')
+
+    def test_diagnosis_reports_a_response_that_does_not_describe_the_node(self):
+        good_nodes = {'nodes': {NODE: {'document': {'id': NODE}}}}
+        good_image = {'images': {NODE: SIGNED_URL}}
+        for nodes, images, node_reason, render_reason, download_reason in [
+            ({'nodes': {}}, good_image, 'invalid_response', 'ok', 'ok'),
+            ({'nodes': {NODE: None}}, good_image, 'node_missing', 'ok', 'ok'),
+            ({'nodes': {NODE: {'document': {'id': '9:9'}}}}, good_image, 'invalid_response', 'ok', 'ok'),
+            ({'nodes': {NODE: []}}, good_image, 'invalid_response', 'ok', 'ok'),
+            (good_nodes, {'images': []}, 'ok', 'invalid_response', 'skipped'),
+            (good_nodes, {'images': {NODE: None}}, 'ok', 'render_unavailable', 'skipped'),
+            (good_nodes, {'images': {NODE: ''}}, 'ok', 'invalid_response', 'skipped'),
+            (good_nodes, {'images': {NODE: 'https://[broken'}}, 'ok', 'ok', 'download_url_blocked'),
+            (good_nodes, {'images': {NODE: SIGNED_URL + ' '}}, 'ok', 'ok', 'download_url_blocked'),
+        ]:
+            with self.subTest(nodes=nodes, images=images):
+                code, result, _ = self.cli(['diagnose', FILE, '--node-id', NODE],
+                                           {NODES: nodes, RENDER: images, SIGNED_URL: b'<svg/>'})
+                self.assertEqual(code, 1)
+                self.assertEqual({stage: row['reason'] for stage, row in result['stages'].items()},
+                                 {'nodes': node_reason, 'render_url': render_reason, 'download': download_reason})
+
+    def test_command_runs_as_a_script_and_requires_a_node_for_diagnosis(self):
+        script = Path(__file__).resolve().parents[1] / 'tools/asset_library.py'
+        completed = subprocess.run([sys.executable, '-B', str(script), 'diagnose', FILE],
+                                   capture_output=True, text=True, timeout=30)
+        self.assertEqual((completed.returncode, json.loads(completed.stdout)),
+                         (2, {'error': {'status': None, 'reason': 'invalid_node_id'}}))
 
     def test_diagnostic_http_403_is_reported_at_the_failing_stage(self):
         success = {'status': 200, 'reason': 'ok'}
