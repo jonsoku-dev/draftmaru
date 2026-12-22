@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import copy
 import json
 import os
@@ -184,6 +185,23 @@ class PanelGovernanceTests(unittest.TestCase):
         self.assertEqual('incomplete', gate.tap_proof('no report', 0)['status'])
         self.assertEqual(['required case'], gate.tap_proof(tap, 0, ['required case'])['missingCases'])
         self.assertEqual('failed', gate.tap_proof(tap, 1)['status'])
+
+    def test_a_package_upgrade_is_known_evidence_but_a_stray_install_is_not(self):
+        manifest = 'panel-ui/node_modules/react/package.json'
+        with tempfile.TemporaryDirectory() as tmp:
+            trees = {name: Path(tmp, name) for name in ('base', 'current')}
+            for name, version in (('base', '1.0.0'), ('current', '1.1.0')):
+                (trees[name] / 'panel-ui').mkdir(parents=True)
+                (trees[name] / 'panel-ui/package.json').write_text(json.dumps({'dependencies': {'react': version}}))
+            for installed, unknown in (('1.0.0', []), ('1.1.0', []), ('1.2.0', [manifest])):
+                observed = {'findings': [], 'packages': [{'name': 'react', 'version': installed, 'manifest': manifest}]}
+                with (self.subTest(installed=installed),
+                      patch.object(gate, 'git', return_value=(ROOT / gate.POLICY).read_bytes()),
+                      patch.object(gate, 'observe', return_value=observed),
+                      patch.object(gate.graph_impact, 'panel_base_snapshot', return_value=nullcontext(trees['base']))):
+                    report = gate.baseline_observation(trees['current'], 'base', self.graph, self.graph, self.observed,
+                                                       ['panel-ui/package.json'])
+                self.assertEqual([row['path'] for row in report['findings']], unknown)
 
 
 if __name__ == '__main__':
