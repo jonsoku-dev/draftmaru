@@ -1,9 +1,13 @@
+import contextlib
 import importlib.util
+import io
 import hashlib
 import json
 import shutil
 import tempfile
+import subprocess
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 MODULE = Path(__file__).resolve().parents[1] / 'tools/audit_dependencies.py'
@@ -140,6 +144,70 @@ class DependencyAuditTests(unittest.TestCase):
         self.assertTrue(any(x['from'] == 'CODE-CSS-IMPORT' and
                             x['target_path'] == str(imported.relative_to(target))
                             for x in result['missing']))
+
+    def test_css_escape_and_open_import_are_unknown(self):
+        for text, reason in ((r'a\\:b {}', 'escape'), ('@import "a.css" }', 'import'), ('@charset utf-8;\n@import "a.css";', 'import')):
+            with self.subTest(text=text):
+                refs, unknown = audit.parse_css(text)
+                self.assertEqual([], refs)
+                self.assertTrue(any(reason in row[1] for row in unknown), unknown)
+
+    def test_a_missing_or_failing_parser_never_reports_clear(self):
+        failed = subprocess.CompletedProcess([], 1, '', '')
+        for patched, reason in ((patch.object(audit.os, 'access', return_value=False), 'Node runtime unavailable'),
+                                (patch.object(audit.subprocess, 'run', return_value=failed), 'JavaScript parser unavailable'),
+                                (patch.object(audit.subprocess, 'run', side_effect=subprocess.TimeoutExpired('node', 30)), 'JavaScript parser unavailable')):
+            with self.subTest(reason=reason), patched:
+                result = self.run_audit()
+                self.assertEqual('unknown', result['status'])
+                self.assertEqual({reason}, {row['reason'] for row in result['unknown']})
+        with patch.object(audit.subprocess, 'run', side_effect=AssertionError('started Node for no files')):
+            self.assertEqual({}, audit.parse_js([], self.root))
+
+    def test_every_unresolved_reference_names_its_reason(self):
+        for source, reason in (("import './a%20b.js';", 'escaped or encoded asset path'), ("import './none.js';", 'local target unresolved or ambiguous'),
+                               ("import './folder/free.js';", 'local target has no code/test binding')):
+            with self.subTest(reason=reason):
+                (self.root / 'folder').mkdir(exist_ok=True)
+                (self.root / 'folder/free.js').write_text('')
+                (self.root / 'b.js').write_text(source)
+                row = next(row for row in self.run_audit()['unknown'] if 'specifier' in row)
+                self.assertEqual((reason, 'b.js', 1), (row['reason'], row['path'], row['line']))
+        (self.root / 'b.js').write_text('')
+        (self.root / 'page.html').write_text('<script>\nstart()</script>')
+        self.bindings['evidence']['CODE-B'] = ['page.html']
+        self.assertIn('inline script not inspected', {row['reason'] for row in self.run_audit()['unknown']})
+
+    def test_bound_files_that_are_gone_or_outside_and_vendored_folders(self):
+        (self.root / 'vendor').mkdir()
+        (self.root / 'vendor/lib.js').write_text('')
+        self.bindings['evidence']['CODE-B'] = ['gone.js']
+        unknown = {(row['path'], row['reason']) for row in self.run_audit()['unknown']}
+        self.assertEqual({('gone.js', 'bound source missing'), ('b.js', 'source file has no code/test binding')}, unknown)
+        self.bindings['evidence'] = {}
+        self.assertIn({'path': '.', 'reason': 'no supported source importer bound to a code or test node'}, self.run_audit()['unknown'])
+        self.bindings['evidence'] = {'CODE-B': ['../outside.js']}
+        with self.assertRaisesRegex(ValueError, 'Evidence path outside project'):
+            self.run_audit()
+
+    def test_command_exit_code_follows_the_status(self):
+        def run(*names):
+            graph, bindings = names or ('graph.json', 'bindings.json')
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code = audit.main(['--project', str(self.root), '--graph', graph, '--bindings', bindings])
+            return code, json.loads(out.getvalue())
+        for name, value in (('graph.json', self.graph), ('bindings.json', self.bindings)):
+            (self.root / name).write_text(json.dumps(value))
+        code, report = run()
+        self.assertEqual((1, 'missing', 1), (code, report['status'], len(report['missing'])))
+        (self.root / 'b.js').write_text('import(name)')
+        self.assertEqual((2, 'unknown'), (run()[0], run()[1]['status']))
+        (self.root / 'b.js').write_text('')
+        self.assertEqual((0, 'clear'), (run()[0], run()[1]['status']))
+        for names, message in ((('../graph.json', 'bindings.json'), 'No such file'), (('/etc/hosts', 'bindings.json'), 'Input must be a file inside project')):
+            code, report = run(*names)
+            self.assertEqual((2, 'error'), (code, report['status']))
+            self.assertIn(message, report['error'])
 
     def test_html_asset_and_ambiguous_bindings(self):
         (self.root / 'index.html').write_text('<script type="module" src="./a.js"></script>')

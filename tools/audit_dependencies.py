@@ -159,7 +159,7 @@ def audit(root, graph, bindings):
             path = (root / name).resolve()
             if not path.is_relative_to(root):
                 raise ValueError('Evidence path outside project: ' + name)
-            if path.suffix.lower() in SOURCE | {'.css'}:
+            if path.suffix.lower() in SOURCE:
                 if not path.is_file():
                     unknown.append({'path': name, 'reason': 'bound source missing'})
                 else:
@@ -183,7 +183,7 @@ def audit(root, graph, bindings):
         elif path.is_file() and path.resolve() not in owners:
             unknown.append({'path': str(path.relative_to(root)), 'reason': 'source file has no code/test binding'})
             discovered.add(path.resolve())
-    if not any(path.suffix.lower() in SOURCE for path in owners):
+    if not owners:
         unknown.append({'path': '.', 'reason': 'no supported source importer bound to a code or test node'})
     adjacency = defaultdict(set)
     edge_types = set(bindings.get('dependency_edge_types', ['depends-on']))
@@ -228,8 +228,6 @@ def audit(root, graph, bindings):
                 for path in sorted(owners) if path.suffix.lower() in {'.js', '.mjs', '.cjs'}]
     parsed = parse_js(js_files, root)
     for path, source_ids in sorted(owners.items()):
-        if path.suffix.lower() not in SOURCE:
-            continue
         name = str(path.relative_to(root))
         text = captured[path].decode('utf-8')
         if path.suffix.lower() in {'.jsx', '.ts', '.tsx'}:
