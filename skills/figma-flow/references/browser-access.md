@@ -6,7 +6,7 @@ Figma Flow의 격리 브라우저로 실제 로컬 페이지와 외부 작업 �
 
 플러그인의 기본 설정은 **Figma Flow 전용 격리 브라우저의 네트워크 오리진 자동 허용**이다. 기본 설정일 뿐 현재 사용자가 이미 승인했다는 뜻은 아니다. 처음 설정할 때 이 브라우저가 모든 사이트에 접속할 수 있게 된다는 점을 사용자에게 한 번 알리고 동의를 받는다. 사용자가 원하지 않으면 아래의 [정확한 오리진 등록](#선택-사항-기존-정확한-오리진-등록)을 쓴다. 동의한 뒤에는 `localhost`와 `127.0.0.1`의 모든 포트, Figma Flow 작업에 필요한 외부 페이지·CDN·폰트·API에 대해 오리진별 등록이나 추가 접근 확인 없이 진행한다. 다른 브라우저의 전역 접근 설정은 변경하지 않는다.
 
-플러그인의 `tools/browser_access.py`를 **현재 작업 프로젝트 루트에서** 실행한다. `PLUGIN_ROOT`는 Codex 플러그인 설치 결과의 실제 `installedPath`에서 확인한다. 다른 PC의 설치 경로를 복사하지 않는다.
+플러그인의 `tools/browser_access.py`를 **현재 작업 프로젝트 루트에서** 실행한다. `PLUGIN_ROOT`는 플러그인 설치 결과의 실제 경로(Codex는 `installedPath`, Claude Code는 `installPath`)에서 확인한다. 다른 PC의 설치 경로를 복사하지 않는다.
 
 ```sh
 python3 "$PLUGIN_ROOT/tools/browser_access.py" --config .figma-flow/playwright-mcp.json --auto-allow
@@ -38,7 +38,7 @@ Figma Flow의 전용 `figma_flow_browser` MCP에 위 JSON 설정을 연결한다
 | `network.allowedOrigins` / `--allowed-origins` | 브라우저 요청 오리진 필터. 자동 모드는 빈 목록으로 필터를 해제한다. |
 | `network.blockedOrigins` / `--blocked-origins` | 브라우저 요청 차단 목록. 자동 모드는 기존 목록을 바꾸지 않는다. |
 
-도구는 `config`에 저장한 설정 전체를, `network_policy`에 `auto-allow`를, `mcp_server`에 현재 프로젝트에서 계산한 MCP 연결 값을 반환한다. 해당 프로젝트의 `[mcp_servers.figma_flow_browser]`에 `mcp_server` 값을 반영한다. `command`는 PATH의 `npx`, `args`는 고정 패키지와 실제 JSON 절대 경로, `cwd`는 실행한 프로젝트이다. `browser_run_code_unsafe`는 비활성화한다. Node/npm·레지스트리 정책과 MCP 실행 환경의 PATH를 확인하고 무관한 서버·전역 설정은 보존한다. [공식 Codex MCP 설정](https://learn.chatgpt.com/docs/extend/mcp)
+도구는 `config`에 저장한 설정 전체를, `network_policy`에 `auto-allow`를, `mcp_server`에 현재 프로젝트에서 계산한 MCP 연결 값을 반환한다. 해당 프로젝트의 `[mcp_servers.figma_flow_browser]`에 `mcp_server` 값을 반영한다. Codex가 아닌 호스트에서는 같은 값을 그 호스트의 프로젝트 MCP 설정에 넣는다. `command`는 PATH의 `npx`, `args`는 고정 패키지와 실제 JSON 절대 경로, `cwd`는 실행한 프로젝트이다. `browser_run_code_unsafe`는 비활성화한다. Node/npm·레지스트리 정책과 MCP 실행 환경의 PATH를 확인하고 무관한 서버·전역 설정은 보존한다. [공식 Codex MCP 설정](https://learn.chatgpt.com/docs/extend/mcp)
 
 공유 스킬에는 생성 절차만 보존한다. 폴더를 옮기거나 다른 PC에서 설치하면 해당 프로젝트에서 도구를 다시 실행한다. 다른 PC의 절대 경로를 복사하거나 `${PROJECT_ROOT}` 같은 미확인 치환 문법에 의존하지 않는다. 생성만으로 패키지 다운로드·브라우저 설치·실제 연결이 성공했다고 보고하지 않는다.
 

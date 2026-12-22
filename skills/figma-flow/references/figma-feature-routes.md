@@ -8,7 +8,7 @@ Design 캔버스의 레이어를 만들거나 고치는 일은 먼저 [design-op
 
 | 경로 | 적합한 작업 | 시작 조건과 완료 증거 |
 | --- | --- | --- |
-| **Figma Flow 로컬 제어** | 이 저장소가 정의한 Design 가져오기, 검토, discover, 제한된 수정·토큰 동기화와 등록된 recipe 실행 | 고정 workspace에 준비된 작업, 실행 중인 플러그인, 정확한 file/page/revision. Codex가 `context`, `profile`, `prepare`, `run`과 readback 검증을 관리한다. 패널은 현재 문맥과 상태만 표시한다. [로컬 bridge 계약](../../../figma-bridge/README.md) |
+| **Figma Flow 로컬 제어** | 이 저장소가 정의한 Design 가져오기, 검토, discover, 제한된 수정·토큰 동기화와 등록된 recipe 실행 | 고정 workspace에 준비된 작업, 실행 중인 플러그인, 정확한 file/page/revision. 에이전트가 `context`, `profile`, `prepare`, `run`과 readback 검증을 관리한다. 패널은 현재 문맥과 상태만 표시한다. [로컬 bridge 계약](../../../figma-bridge/README.md) |
 | **Figma Flow design-ops** | 화면·레이어·컴포넌트·변수·스타일·프로토타입·모션 만들기와 고치기, 이미지로 확인하기 | 플러그인이 대상 페이지에 열려 있고 제어 서버가 실행 중. 문서마다 다시 준비하거나 열지 않는다. 다시 읽은 값, 저장한 PNG, 영수증이 증거다. [사용법](design-ops.md) |
 | **별도 로컬 개발 플러그인 SDK** | Flow에 등록되지 않은 공개 Plugin API를 별도 플러그인에서 구현 | 독립 manifest와 Figma ID, 필요한 permission, 대상 편집기에서 실제 실행이 필요하다. 이 플러그인은 Figma Flow viewer가 아니며 요청·승인·task 대화 경로로 안내하지 않는다. [Plugin API](https://developers.figma.com/docs/plugins/api/figma/) |
 | **REST** | 파일 JSON·렌더·댓글·버전·이벤트·관리 데이터, 허용된 변수 변경 | 토큰 scope·파일 접근·플랜·rate limit. 일반적인 캔버스 노드 CRUD 경로로 취급하지 않는다. [REST 시작점](https://developers.figma.com/docs/rest-api/) |
@@ -16,7 +16,7 @@ Design 캔버스의 레이어를 만들거나 고치는 일은 먼저 [design-op
 
 **실행 전 기록:** 요청 기능, 제품/편집기, 대상 URL·node ID, 현재 경로, 읽기/쓰기 구분, 사용자가 확인한 권한·비용 제약, 변경 뒤 확인할 실제 값. 프로필의 플랜·좌석은 사용자 선언이며 Figma subscription을 자동 측정한 값이 아니다. 문서에 있는 API가 Flow의 지원 입력 형식에 자동으로 추가되지는 않는다. `design-grid`는 [Figma Flow workspace recipe](../../../docs/figma-recipes.md#run-design-grid-through-figma-flow)로 실행한다.
 
-“정렬 검사”는 `alignment-audit` 경로다. [사용 가이드](../../../docs/guide.md#alignment-audit)의 뷰어 프리셋, 로컬 화면 규칙 또는 명시한 Figma 노드 읽기를 사용한다. 결과는 Codex 대화에서 전달한다.
+“정렬 검사”는 `alignment-audit` 경로다. [사용 가이드](../../../docs/guide.md#alignment-audit)의 뷰어 프리셋, 로컬 화면 규칙 또는 명시한 Figma 노드 읽기를 사용한다. 결과는 대화에서 전달한다.
 
 프로토타입·주석·화면기획도와 디자인 후 앱 개발 요청은 `design-review`로 연결한다. [디자인 라우팅](design-routing.md)에 따라 디자인 시스템과 공용 컴포넌트부터 만들고 상태별 화면과 동선을 검증한다. 앱 생성은 사용자가 전체 흐름을 보고 승인한 뒤 시작한다. 두 프레임 사이의 Smart Animate 예제만 보려면 `design-motion`을 지정한다.
 

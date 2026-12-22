@@ -17,7 +17,7 @@
 | 실제 구현과 동작 | 코드와 실제 실행 | 테스트·브라우저 기록 |
 | 현재 Figma 상태 | 실제 가져온 파일과 해당 파일의 재읽기 | 파일/노드 식별자, 관찰 시각·범위 |
 
-디자인 토큰은 디자인 값이며 Codex 모델 토큰과 다른 개념이다. Codex의 해석·생성은 모델 사용량을 쓸 수 있다. 이 로컬 컴파일과 키트는 Figma MCP·Figma AI를 호출하지 않지만, Figma 좌석·편집 접근·기능 권한·크레딧을 제공하거나 보장하지 않는다. 원격 계정 상태를 로컬 성공으로 추정하지 않는다.
+디자인 토큰은 디자인 값이며 모델 토큰과 다른 개념이다. 에이전트의 해석·생성은 모델 사용량을 쓸 수 있다. 이 로컬 컴파일과 키트는 Figma MCP·Figma AI를 호출하지 않지만, Figma 좌석·편집 접근·기능 권한·크레딧을 제공하거나 보장하지 않는다. 원격 계정 상태를 로컬 성공으로 추정하지 않는다.
 
 UI를 새로 제작/리디자인하는 작업은 [기본 디자인 검토](design-review.md)를 함께 수행한다. 로컬 전용 UI도 같은 폰트 우선·실제 창작 검토를 요구하며, Figma 미사용은 창작 게이트의 예외가 아니다.
 
@@ -148,7 +148,7 @@ Figma Desktop에서 이 용도로 새 개발 플러그인을 만든 경우 번�
 
 ## 자동 규칙 밖의 기획 검토
 
-`audit_project.py --spec specs/retry.md`처럼 이번 판정에 사용할 활성 문서를 명시한다. `unsupported`가 남으면 Codex 또는 사람이 실제 문장을 읽고 주체·조건·대상이 같은지 확인한다. 구체적인 모순 후보가 있으면 `--review REVIEW.json`으로 제출한다. 검토 파일은 version=1, reviewer, findings 배열을 가지며, 각 후보에는 topic, scope, condition, rationale와 evidence 2개가 필요하다. 각 evidence에 file, line, quote, sha256을 담는다. 이미 지정한 문서의 현재 해시와 실제 줄에 일치하는 두 인용만 받아들인다. 검토 후보는 pending으로 보고하며 인용의 일치는 의미 판단의 정확성을 보증하지 않는다.
+`audit_project.py --spec specs/retry.md`처럼 이번 판정에 사용할 활성 문서를 명시한다. `unsupported`가 남으면 에이전트 또는 사람이 실제 문장을 읽고 주체·조건·대상이 같은지 확인한다. 구체적인 모순 후보가 있으면 `--review REVIEW.json`으로 제출한다. 검토 파일은 version=1, reviewer, findings 배열을 가지며, 각 후보에는 topic, scope, condition, rationale와 evidence 2개가 필요하다. 각 evidence에 file, line, quote, sha256을 담는다. 이미 지정한 문서의 현재 해시와 실제 줄에 일치하는 두 인용만 받아들인다. 검토 후보는 pending으로 보고하며 인용의 일치는 의미 판단의 정확성을 보증하지 않는다.
 
 기존 기준선으로 한 번에 검사하려면 `python3 tools/check_project.py MANIFEST --audit --project PROJECT --spec specs/retry.md --out NEW_DIRECTORY`를 사용한다. 화면 설계 그래프의 토큰 연결은 `python3 tools/design_graph.py --audit --graph AUGMENTED.json --design DESIGN.json`으로 대조한다.
 
