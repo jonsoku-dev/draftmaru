@@ -237,7 +237,8 @@ function designOpsRemap(ctx, top, change) {
     if (wanted) { ctx.wanted.delete(id); ctx.wanted.set(next.id, {...wanted, node: next}); }
     if (ctx.touched.delete(id)) ctx.touched.set(next.id, next);
     if (ctx.created.delete(id)) ctx.created.set(next.id, next);
-    if (!ctx.renamedIds.has(id)) { ctx.renamedIds.add(id); designOpsWarn(ctx, 'id-changed', id, `Node ${id} is now ${next.id}`); }
+    // Nobody knows the old id of a layer that this batch made.
+    if (!ctx.created.has(next.id) && !ctx.renamedIds.has(id)) { ctx.renamedIds.add(id); designOpsWarn(ctx, 'id-changed', id, `Node ${id} is now ${next.id}`); }
   }
   return result;
 }
@@ -528,6 +529,8 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     saved.key = next;
     // A rename gives the property a new key.
     for (const entry of ctx.names.values()) if (entry.kind === 'property' && entry.value === key && entry.owner.id === node.id) entry.value = next;
+    // The layers of the property follow its new name and default.
+    designOpsForget(ctx, node, ['componentPropertyReferences', 'characters', 'visible']);
     ctx.touched.set(node.id, node);
   },
   async 'prop-delete'(ctx, op) {
@@ -569,13 +572,13 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const source = designOpsNode(ctx, op.target);
     let top = source;
     for (let at = source.parent; at; at = at.parent) if (at.type === 'INSTANCE') top = at;
-    const {id} = source, home = top.parent, spot = home.children.findIndex(child => child.id === top.id), old = [top.id, ...designOpsInside(top)];
+    const {id} = source, made = ctx.created.has(id), home = top.parent, spot = home.children.findIndex(child => child.id === top.id), old = [top.id, ...designOpsInside(top)];
     old.forEach(item => ctx.older.add(item));
     const node = designOpsRemap(ctx, top, () => source.detachInstance()), now = home.children[spot];
     // The instances around it are detached with it.
     if (now.id !== top.id) { ctx.ended.add(old[0]); ctx.parts.add(now.id); }
     ctx.fresh.push(now);
-    if (node.id !== id) designOpsGone(ctx, id);
+    if (node.id !== id && !made) designOpsGone(ctx, id);
     if (ctx.loose.delete(id)) ctx.loose.add(node.id);
     designOpsMade(ctx, op, node, false);
   },

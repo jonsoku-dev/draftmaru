@@ -183,6 +183,8 @@ def _report(reply, args, *, paths=(), theme=None, lint=True, profile='product', 
         if re.search(r'Limited to \d+ modes?', str(failed.get('message'))):
             out['hint'] = ('The plan of this file allows fewer modes in one collection. Build the document again with --single-mode light, '
                            'or run it in a file of a team with a larger plan')
+        elif 'related_links' in str(failed.get('message')):
+            out['hint'] = 'This file does not allow developer links, which belong to Dev Mode. Leave out the dev-resource operations, or put the link into an annotation'
     if reply.get('error'):
         out['error'] = reply['error']
     if reply.get('page_deleted'):

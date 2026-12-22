@@ -677,6 +677,10 @@ class CommandTest(unittest.TestCase):
         failed = {'index': 0, 'op': 'collection-create', 'code': 'figma-error', 'message': 'in addMode: Limited to 1 modes only'}
         self.assertIn('--single-mode', self.live('run', self.file, reply=self.result('rolled-back', failed=failed))[1]['hint'])
 
+    def test_a_file_without_dev_mode_gets_the_reason(self):
+        failed = {'index': 0, 'op': 'dev-resource-add', 'code': 'figma-error', 'message': 'unable to fetch related links Error: XHR for "related_links" failed with status 403'}
+        self.assertIn('Dev Mode', self.live('run', self.file, reply=self.result('rolled-back', failed=failed))[1]['hint'])
+
     def test_dry_run(self):
         code, _, sent = self.live('run', self.file, '--dry-run', reply=self.result('checked'))
         self.assertEqual(code, 0)
