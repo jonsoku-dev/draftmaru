@@ -9,8 +9,17 @@ function loadRelayHtml(){
     "import sys;sys.path.insert(0,'tools');from plugin_panel import render_app,registered_home_model;print(render_app('relay',registered_home_model()))"],
     {cwd:path.join(__dirname,'..'),maxBuffer:8*1024*1024})
   assert.equal(html.status,0,String(html.stderr))
-  return html.stdout
+  return String(html.stdout)
 }
+
+// The pet moves by performance.now(). Only a failed wait() moves this clock, so a pose cannot end between a wait and its assertion.
+const CLOCK=`<script>{
+  let now=performance.now()
+  const frame=window.requestAnimationFrame.bind(window)
+  performance.now=()=>now
+  window.requestAnimationFrame=run=>frame(()=>run(now))
+  window.passTime=ms=>{now+=ms;return false}
+}</script>`
 
 function makeHostHtml(width,height){
   return `<!doctype html><body><script>
@@ -57,7 +66,8 @@ async function withRoom(t,width,height,fn){
   const {chromiumBinary,withChromiumPage,until}=await import('../tools/chromium_pipe.mjs')
   let browser
   try{browser=chromiumBinary()}catch{return t.skip('Chromium unavailable')}
-  const relayHtml=loadRelayHtml()
+  const relayHtml=loadRelayHtml().replace('<head>',()=>'<head>'+CLOCK)
+  assert.ok(relayHtml.includes(CLOCK))
   const app=makeHostHtml(width,height)
   const server=createServer((req,res)=>{
     res.setHeader('Content-Type','text/html;charset=utf-8')
@@ -69,7 +79,7 @@ async function withRoom(t,width,height,fn){
       await command('Page.enable')
       await command('Page.navigate',{url:'http://127.0.0.1:'+server.address().port})
       const probe=code=>evaluate('frames[0].eval('+JSON.stringify(code)+')')
-      const wait=code=>until(()=>probe(code),Date.now()+9000,code)
+      const wait=code=>until(()=>probe('('+code+')||passTime(100)'),Date.now()+9000,code)
       const click=selector=>probe('document.querySelector('+JSON.stringify(selector)+').click();true')
       await until(()=>evaluate('window.preferences?.active'),Date.now()+9000,'host handshake')
       await fn({evaluate,probe,wait,click,until})
@@ -120,6 +130,8 @@ test('desktop fixed 400x300 contract exercises pet interactions, reactions, and 
     await wait('document.querySelector(".pet-toy")!=null')
     const ballPose=await probe('document.querySelector(".pet-actor").dataset.pose')
     assert.ok(['1','2'].includes(ballPose),'expected moving play pose, got '+ballPose)
+    await wait('document.querySelector(".pet-actor")?.dataset.pose==="11"')
+    assert.ok(await probe('document.querySelector(".pet-toy")!=null'))
 
     // .pet-bed: click -> sleep pose (9), click again -> wake pose (3).
     await click('.pet-bed')
