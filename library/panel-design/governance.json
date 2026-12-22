@@ -20,7 +20,7 @@
     {"id":"panel-review-transport","kind":"implementation","binding":"networkOwner","paths":[],"action":"verify-structure","status":"active"},
     {"id":"panel-review-view","kind":"implementation","paths":["panel-ui/src/ReviewPanel.jsx"],"action":"verify-structure","status":"active"},
     {"id":"panel-design-inputs","kind":"configuration","paths":["library/panel-design/views.json","library/panel-design/tokens.json","library/panel-design/contracts.json","library/figma-profile/read-limits.json","figma-bridge/audit_log.js","figma-bridge/chat-input.json","figma-bridge/locales/common.json","specs/workspace-activity/graph.json","plugin.json"],"action":"verify-contract","status":"active"},
-    {"id":"panel-build","kind":"generator","paths":["panel-ui/build.mjs","panel-ui/build-tokens.mjs","panel-ui/view-registry.mjs","panel-ui/architecture.cjs","panel-ui/package.json",".npmrc",".nvmrc","vendor/acorn/acorn.js"],"action":"verify-contract","status":"active"},
+    {"id":"panel-build","kind":"generator","paths":["panel-ui/build.mjs","panel-ui/build-tokens.mjs","panel-ui/view-registry.mjs","panel-ui/architecture.cjs","panel-ui/package.json","panel-ui/package-lock.json",".nvmrc","vendor/acorn/acorn.js"],"action":"verify-contract","status":"active"},
     {"id":"panel-assets","kind":"generated","paths":["figma-bridge/assets/**","panel-ui/src/styles/tokens.css"],"action":"regenerate","status":"active"},
     {"id":"panel-boundary-reference","kind":"generated","paths":["docs/generated/**"],"action":"regenerate","status":"active"},
     {"id":"panel-maintenance-guide","kind":"documentation","paths":["docs/maintenance-verification.md"],"action":"review-documentation","status":"active"},

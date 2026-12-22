@@ -21,7 +21,7 @@ python3 -B tools/open_docs.py --locale ko --no-open
 저장소가 고정한 Node 버전을 선택하고 저장소 루트에서 실행합니다.
 
 ```sh
-npm --prefix docs/site install --ignore-scripts --no-package-lock --no-fund --no-audit
+npm --prefix docs/site ci --ignore-scripts --no-fund --no-audit
 npm --prefix docs/site run build
 npm --prefix docs/site run check
 python3 -B -m unittest tests.test_docs_bundle tests.test_open_docs

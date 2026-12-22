@@ -31,7 +31,7 @@ description: Install, verify, recover, or update the Draftmaru Codex plugin, wor
 
 ### 2. Codex 플러그인 · 런타임 의존성 준비
 - 최초 설치: `codex plugin marketplace add <source> --json`, `codex plugin add draftmaru@<name> --json` 후 `installedPath`의 두 manifest를 대조하고 `python3 tools/skill_dependencies.py --check`를 실행한다(다른 PC 전역 스킬 요구 금지). 새 스킬 미로드 시 설치 경로·버전·다음 단계를 담은 이어가기 프롬프트만 안내한다.
-- Node/Python: `.nvmrc` LTS와 `node --version`을 대조한다. 저장소 루트에는 `package.json`이 없으므로 루트 npm 설치를 실행하지 않고, 저장소 밖 가상환경에 `requirements-optional.txt`를 설치한다. 회사 `.npmrc`는 URL(HTTPS·정상 host·제어문자 없음)과 `@scope`를 사용자에게 확인한 뒤 편집하고 주석·백업을 보존한다(`package-lock=false`, lockfile 추적 금지).
+- Node/Python: `.nvmrc` LTS와 `node --version`을 대조한다. 저장소 루트에는 `package.json`이 없으므로 루트 npm 설치를 실행하지 않고, 저장소 밖 가상환경에 `requirements-optional.txt`를 설치한다. 회사 `.npmrc`는 URL(HTTPS·정상 host·제어문자 없음)과 `@scope`를 사용자에게 확인한 뒤 편집하고 주석·백업을 보존한다(위치는 `panel-ui/.npmrc`). 커밋된 `package-lock.json`은 고치지 않고 `npm --prefix panel-ui ci --ignore-scripts`로 설치한다.
 - 브라우저 검수: 요청 시에만 현재 프로젝트에 허용 오리진과 공식 Playwright MCP `--config`를 설정한다.
 
 ### 3. 최초 1회 등록 · 세션 사용 · 로컬 제어

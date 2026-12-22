@@ -17,7 +17,7 @@ python3 -B tools/maintenance.py check
 패널 소스를 바꿨다면 빌드 결과를 재생성하고 변경한 소스와 함께 검토합니다.
 
 ```sh
-npm --prefix panel-ui install --ignore-scripts --no-package-lock
+npm --prefix panel-ui ci --ignore-scripts
 npm --prefix panel-ui run build
 git diff -- figma-bridge/assets
 ```

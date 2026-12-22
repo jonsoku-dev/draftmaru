@@ -7,12 +7,14 @@ The registered workspace UI runs in Figma’s iframe. Each panel is a React view
 From the repository root:
 
 ```sh
-npm --prefix panel-ui install --ignore-scripts --no-package-lock
+npm --prefix panel-ui ci --ignore-scripts
 npm --prefix panel-ui run build
 git diff -- figma-bridge/assets
 ```
 
 Commit the generated assets with their source change. CI rebuilds and compares them. The build writes third-party license notices for React, React DOM, Scheduler, Lucide, TanStack and their bundled runtime dependencies to `figma-bridge/assets/LICENSES.txt`.
+
+`package-lock.json` is committed, and every address in it is on `registry.npmjs.org`. After you change `package.json`, update it with `npm --prefix panel-ui install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org` and commit both files.
 
 ## Components and state
 

@@ -5,7 +5,6 @@ node_modules/
 .venv/
 .draftmaru/
 /.codex/config.toml
-**/package-lock.json
 **/npm-shrinkwrap.json
 **/pnpm-lock.yaml
 **/yarn.lock
