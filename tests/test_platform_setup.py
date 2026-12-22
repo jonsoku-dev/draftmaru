@@ -392,7 +392,7 @@ class AndroidStates(fakes.Target):
         parts.mkdir()
         adb = self.adb.read_text().replace('*" devices")', f'*" devices") [ -e "{self.home}/running" ] || exit 0;', 1)
         fakes.executable(parts / 'adb', adb.replace('case "$*" in\n', 'case "$*" in\n  *" start-server") ;;\n', 1))
-        fakes.executable(parts / 'emulator', f'#!/bin/sh\necho "$@" >> "{log}"\ntouch "{self.home}/running"\nexec sleep 3\n')
+        fakes.executable(parts / 'emulator', f'#!/bin/sh\necho "$@" >> "{log}"\ntouch "{self.home}/running"\nwhile [ -e "{self.home}/running" ]; do sleep 0.2; done\n')
         for tool in ('platform-tools/adb', 'emulator/emulator'):
             (self.sdk / tool).unlink()
         ini = self.home / 'avd' / (name + '.ini')
@@ -412,7 +412,7 @@ echo "$@" >> "{log}"; cp "{parts}/adb" "{self.adb}"; cp "{parts}/emulator" "{sel
         def wait(_):
             # The adb server starts to listen while the product waits; the fake emulator needs a moment as well.
             if servers:
-                return pause(0.02)
+                return pause(0.2)
             servers.append(self.enterContext(contextlib.closing(socket.create_server(('127.0.0.1', self.port), backlog=128))))
         with patch.object(setup.time, 'sleep', wait):
             self.assertEqual(setup.inspect('android', 'local')['state'], 'missing-device')

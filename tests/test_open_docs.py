@@ -129,7 +129,8 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
             # Run the installed copy, so the served pages are the ones from this test.
             started.append(popen([*self.command, *argv[3:]], **options) if argv[0] == sys.executable else popen(argv, **options))
             return started[-1]
-        with patch.object(open_docs.subprocess, 'Popen', side_effect=start):
+        # The first start of a new script can take macOS longer than the product waits.
+        with patch.object(open_docs, 'START_TIMEOUT', 60), patch.object(open_docs.subprocess, 'Popen', side_effect=start):
             code, out, err = self.run_main('--locale', 'ja', '--audience', 'user')
         self.addCleanup(started[0].wait)
         self.addCleanup(started[0].kill)
@@ -143,9 +144,9 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
         self.fake_browser('exit 3\n')
         popen = subprocess.Popen
         for body, timeout, message in (
-                ('', 5, 'exited before it was ready'),
+                ('', 60, 'exited before it was ready'),
                 ('import time; time.sleep(30)', 0.05, 'did not start in time'),
-                ("print('http://127.0.0.1:9/')", 5, 'returned non-zero exit status 3')):
+                ("print('http://127.0.0.1:9/')", 60, 'returned non-zero exit status 3')):
             children = []
 
             def start(argv, body=body, children=children, **options):
