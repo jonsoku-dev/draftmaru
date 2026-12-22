@@ -68,12 +68,12 @@
 추가 규칙:
 
 - 탐색용 이미지 자산은 레이어로 이미 쓸 수 있다. 브라우저 스크린샷 같은 reference 자산(`"reference": true`)은 레이어로 쓸 수 없고 별도 참조로만 표시된다. 시각적 중심이 필요하면 탐색용 이미지 자산이나 도형 구성을 쓴다.
-- 색상 역할은 실제 화면 사용처가 있어야 한다. 0.16.1부터 미사용 역할은 Figma 쓰기 전에 차단된다. 0.17.0부터 `stroke`도 색상 사용처로 집계된다.
+- 색상 역할은 실제 화면 사용처가 있어야 한다. 미사용 역할은 Figma 쓰기 전에 차단된다. `stroke`도 색상 사용처로 집계된다.
 - HEX가 같아도 다른 역할의 사용처를 빌리지 않는다. 같은 색이 두 의미로 쓰이면 역할 두 개를 선언하고 각각 실제 사용처를 둔다.
 
-## 2. 0.17.0 레이어 어휘
+## 2. 레이어 어휘
 
-`state_layouts[viewport][state].layers[]`에 쓸 수 있는 속성이 늘었다. 모두 선택 속성이며 기존 0.16.1 layout은 그대로 검증·작성·읽기 검증을 통과한다.
+`state_layouts[viewport][state].layers[]`에 쓸 수 있는 선택 속성이다.
 
 | 속성 | 적용 대상 | 값 | Figma 기록 |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@
 | `stroke` | `rect`, `ellipse` | `colors`에 선언된 색상 역할 이름. fill과 같은 이름 공간 | `strokes` 변수 바인딩, `strokeAlign = INSIDE` |
 | `stroke_width` | `rect`, `ellipse` | `stroke`가 있으면 필수, 없으면 금지. 0 초과, min(w, h)/2 이하 | `strokeWeight` |
 
-새 kind `ellipse`는 `{id, kind: "ellipse", x, y, w, h, fill, stroke?, stroke_width?, opacity?, role?}` 형식이며 `figma.createEllipse()`로 작성된다. 숫자는 유한수여야 하고 `w`, `h`는 0보다 커야 한다. `fill`과 `stroke`는 선언된 색상 역할이어야 한다. 알 수 없는 kind는 `Only declared native draft layer kinds allowed`, 그 kind에 없는 속성은 `Undeclared native draft layer property …`로 Figma 쓰기 전에 거부된다. 레이아웃의 문제는 첫 오류에서 멈추지 않고 `Authored layout invalid (N)` 아래에 모두 나열된다. 읽기 검증은 rect가 RECTANGLE, ellipse가 ELLIPSE로 존재하는지 확인하고, `cornerRadius`, `strokeWeight`, `opacity`를 작성 값과 ±0.001 범위에서 대조한다.
+kind `ellipse`는 `{id, kind: "ellipse", x, y, w, h, fill, stroke?, stroke_width?, opacity?, role?}` 형식이며 `figma.createEllipse()`로 작성된다. 숫자는 유한수여야 하고 `w`, `h`는 0보다 커야 한다. `fill`과 `stroke`는 선언된 색상 역할이어야 한다. 알 수 없는 kind는 `Only declared native draft layer kinds allowed`, 그 kind에 없는 속성은 `Undeclared native draft layer property …`로 Figma 쓰기 전에 거부된다. 레이아웃의 문제는 첫 오류에서 멈추지 않고 `Authored layout invalid (N)` 아래에 모두 나열된다. 읽기 검증은 rect가 RECTANGLE, ellipse가 ELLIPSE로 존재하는지 확인하고, `cornerRadius`, `strokeWeight`, `opacity`를 작성 값과 ±0.001 범위에서 대조한다.
 
 아래 예시는 rect의 radius·stroke·opacity와 ellipse를 함께 쓴 일부 레이어다.
 
@@ -97,7 +97,7 @@
 ]
 ```
 
-`stage-mark` 하나가 0.16.1에서 3px 막대 네 개(`stage-mark-top/bottom/left/right`)로 그리던 무대 표식을 대신한다. 레이어 순서가 쌓임 순서이므로 시각적 중심 도형을 먼저 두고, 그 위에 무대 틀과 텍스트를 둔다.
+무대 표식은 3px 막대 네 개가 아니라 테두리가 있는 `stage-mark` 하나로 그린다. 레이어 순서가 쌓임 순서이므로 시각적 중심 도형을 먼저 두고, 그 위에 무대 틀과 텍스트를 둔다.
 
 ## 3. 품질 관문 `design_quality.py`
 
@@ -176,7 +176,7 @@ python3 tools/design_actions.py prepare-native-review --manifest reviews/r1/dire
 
 ## 5. 사례 비평: 그림자 극단 A "막이 오르는 밤"
 
-작업공간의 `shadow-troupe/a/source.py`(0.16.1 형식)와 미리보기 `shadow-troupe/previews/a-desktop.png`를 기준으로 한 비평이다. 데스크톱 cover 상태(1280×800, `bg: ink` `#151013`)를 다룬다.
+시안 원본은 저장소에 없고 필요한 값은 아래에 적었다. 데스크톱 cover 상태(1280×800, `bg: ink` `#151013`)를 다룬다.
 
 ### 무엇이 문제인가
 
@@ -196,7 +196,7 @@ python3 tools/design_actions.py prepare-native-review --manifest reviews/r1/dire
 3. **관계가 없다.** 막대가 아무것도 비추지 않는다. 그림자 극단의 핵심인 "빛 → 대상 → 그림자"가 cover에 하나도 없다. 그래서 시각적 중심이 없고(`no-visual-anchor`), 텍스트 네 개(`edition`, `headline`, `opening-copy`, `invitation`)가 모두 x 중심 640에 가운데 정렬되어 있다(`all-centered`).
 4. **이름 없는 도형이 많다.** 13개 rect 모두 `role`이 없다. 면적 합은 314,144px²로 프레임의 30.7%다. 개수(13 > 8)와 면적(> 25%) 모두 `ornament-heavy` 기준을 넘는다. 커튼 주름(`curtain-*-fold`, 32×800), `valance`, `proscenium-rule`, `stage-lip`, `stage-front`도 막대 기준에 걸린다.
 
-0.17.0 관문에서 이 상태는 오류 없이 경고만 받는다(대비·박스·control은 통과). 하지만 경고 내용이 바로 "회색 막대가 placeholder처럼 보인다"는 문제이므로 자기 비평 루프에서 고쳐야 한다. 예상 경고는 `placeholder-bar`(조명 막대·주름·규칙선), `missing-role`(모든 도형), `ornament-heavy`, `no-visual-anchor`, `all-centered`다. 정확한 목록은 관문 보고서로 확인한다.
+관문에서 이 상태는 오류 없이 경고만 받는다(대비·박스·control은 통과). 하지만 경고 내용이 바로 "회색 막대가 placeholder처럼 보인다"는 문제이므로 자기 비평 루프에서 고쳐야 한다. 예상 경고는 `placeholder-bar`(조명 막대·주름·규칙선), `missing-role`(모든 도형), `ornament-heavy`, `no-visual-anchor`, `all-centered`다. 정확한 목록은 관문 보고서로 확인한다.
 
 ### 받아들일 수 있는 버전
 
@@ -229,10 +229,9 @@ python3 tools/design_actions.py prepare-native-review --manifest reviews/r1/dire
 - **타입 스케일(R4).** 88 / 24 / 16의 3단계, 인접 비율 3.7과 1.5.
 - **대비(R9).** `paper` 대 `ink` 15.47:1, `muted` 대 `ink` 7.55:1. 불투명도가 1보다 작은 빛 도형도 합성해 계산하지만, 텍스트 박스가 빛의 가장자리에 걸리면 배경이 둘이 되므로 텍스트를 빛 바깥(x < 704)에 두었다.
 - **8px 격자(R6)와 control(R10).** 모든 좌표와 크기가 8의 배수다. control box 288×56은 데스크톱 기준(높이 36, 너비 44)을 넘고 텍스트와 겹치지 않는다.
-- **색상 사용처.** 이 예시는 `paper`, `ink`, `muted`, `accent`, `velvet`, `line`(stroke)을 쓴다. 원래 계획의 `spot`은 사용처가 없어지므로 색상 계획에서 지우거나 실제 사용처를 다시 둔다. 그대로 두면 0.16.1의 미사용 색상 검사에서 Figma 쓰기 전에 차단된다.
+- **색상 사용처.** 이 예시는 `paper`, `ink`, `muted`, `accent`, `velvet`, `line`(stroke)을 쓴다. 원래 계획의 `spot`은 사용처가 없어지므로 색상 계획에서 지우거나 실제 사용처를 다시 둔다. 그대로 두면 미사용 색상 검사에서 Figma 쓰기 전에 차단된다.
 
 모바일(390×844)도 같은 원리로 다시 구성한다. 빛과 그림자를 위쪽 절반에 두고 텍스트 열을 아래에 왼쪽 정렬로 둔다. control box는 높이 44 이상으로 유지한다. 실제 수정은 해당 캠페인의 `source.py`에서 하고, 생성한 layout을 관문과 미리보기로 다시 확인한다.
-
 
 ## 버튼이 어느 변형을 쓰는지
 
