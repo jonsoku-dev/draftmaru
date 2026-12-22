@@ -243,9 +243,12 @@ class PatternTest(unittest.TestCase):
                     self.assertEqual(wrong, [])
 
     def test_wrong_choices_are_named(self):
-        for options, message in (({'variant': 'no'}, 'overview, plan'), ({'width': 100}, 'between'), ({'mode': 'dim'}, 'light, dark or both')):
+        for options, message in (({'variant': 'no'}, 'overview, plan'), ({'width': 100}, 'between'), ({'mode': 'dim'}, 'light, dark or both'),
+                                 ({'mode': 'both', 'modes': ('light',)}, 'cannot show a both screen'), ({'content': {'sections': {'absent': []}}}, 'sections has no screen absent')):
             with self.assertRaisesRegex(ValueError, message):
                 patterns.build('dashboard', **options)
+        with self.assertRaisesRegex(ValueError, "Unknown pattern 'absent'"):
+            patterns.build('absent')
 
     def test_command_line(self):
         out = io.StringIO()
@@ -259,6 +262,17 @@ class PatternTest(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(patterns.main(['build', 'signin', '--width', '390', '--content', str(file)]), 0)
             self.assertEqual(json.loads(out.getvalue())['images'], {'mark': str((Path(folder) / 'mark.png').resolve())})
+
+            content = json.loads((CONTENT / 'en.json').read_text(encoding='utf-8'))
+            del content['orders']
+            file.write_text(json.dumps(content), encoding='utf-8')
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(patterns.main(['build', 'signin', '--content', str(file)]), 0)
+                self.assertIn('note: the content has no orders;', said.getvalue())
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(patterns.main(['build', 'absent']), 1)
+            self.assertEqual((out.getvalue(), said.getvalue()[:32]), ('', "error: Unknown pattern 'absent';"))
 
     def test_examples_compile(self):
         self.assertTrue(design_ops_compile.compile_document(patterns.build('landing', content=json.loads((EXAMPLES / 'bakery-content.json').read_text(encoding='utf-8'))), ROOT))

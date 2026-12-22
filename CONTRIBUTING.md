@@ -155,7 +155,7 @@ python3 -B tools/test_env.py python3 -B -m unittest discover -s examples/native-
 |---|---|---|
 | 전체 | 90% 이상 | 82% 이상 |
 | 모듈마다 | 80% 이상 | - |
-| `design_*`, `plugin_startup`, `startup_host_adapter` | 95% 이상 | - |
+| `design_craft`·`design_kit*`·`design_lint*`·`design_ops*`·`design_pattern*`·`design_preview*`, `plugin_startup`, `startup_host_adapter` | 95% 이상 | - |
 
 테스트용 가상환경에 `coverage`(7.13 이상)를 따로 설치하고 저장소 루트에서 실행합니다. 하위 프로세스까지 재고, 결과는 저장소 밖에 둡니다.
 
