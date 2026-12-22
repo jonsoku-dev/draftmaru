@@ -929,8 +929,8 @@ class OperationDetailTests(unittest.TestCase):
             operation = self.execute_run(key, 'apply', scope['file_key'], scope['page_id'], revision,
                 {'schema': 'draftmaru-graph-native-discovery-v1', 'fileKey': scope['file_key'], 'pageId': scope['page_id'], 'nodes': []},
                 status=status, error='Figma closed' if status == 'error' else None)
-        code, detail, raw = self.post('/control/history-detail', self.detail_payload(operation, key, revision, **scope))
-        self.assertEqual((code, detail['diff']['beforeRevision']), (200, previous), detail)
+        detail, raw = self.detail(self.detail_payload(operation, key, revision, **scope))
+        self.assertEqual(detail['diff']['beforeRevision'], previous, detail)
         return {(row['key'], row['field']): (row['before'], row['after']) for row in detail['diff']['fields']}, raw
 
     def plan_file(self, name, value):
@@ -1026,10 +1026,9 @@ class OperationDetailTests(unittest.TestCase):
         for reason, change in (('invalid-task-revision-binding', {'task_key': 'a/b'}), ('invalid-task-revision-binding', {'revision': 'abc'}),
                                ('invalid-envelope', {'session_id': 'a b'}), ('invalid-envelope', {'file_key': 'a-b'}), ('invalid-envelope', {'page_id': 'page'}),
                                ('invalid-envelope', {'runtime': {**payload['runtime'], 'version': 'x'}})):
-            code, body, _ = self.post('/control/history-detail', {**payload, **change})
-            self.assertEqual((code, body['reason']), (409, reason), change)
-        code, body, _ = self.post('/control/history-detail', payload)
-        self.assertEqual((code, body['reason']), (404, 'not-found-in-scope'))
+            with self.subTest(change):
+                self.assert_rejected(detail_mod.OperationRejectedError, reason, {**payload, **change})
+        self.assert_rejected(detail_mod.OperationNotFoundError, 'not-found-in-scope', payload)
 
     def test_the_size_cap_drops_details_before_it_refuses(self):
         def answer(conflicts=0, phases=1, key='task'):

@@ -223,9 +223,9 @@ class PanelGovernanceTests(unittest.TestCase):
     def test_a_possible_call_is_unknown_not_agreement(self):
         observation = copy.deepcopy(self.observed)
         for edge in observation['edges']:
-            if edge.get('targetSymbol') == 'postDraftReceipt':
+            if edge.get('targetSymbol') == 'downloadJson':
                 edge['importCandidate'] = {'to': edge.pop('to'), 'targetSymbol': edge.pop('targetSymbol')}
-        call = next(row for row in self.graph['relations'] if row.get('symbol') == 'postDraftReceipt')
+        call = next(row for row in self.graph['relations'] if row.get('symbol') == 'downloadJson')
         for state, words in (('required', 'before using it as evidence'), ('forbidden', 'possible prohibited')):
             graph = {**self.graph, 'relations': [{**call, 'state': state}]}
             row = next(row for row in self.structure(graph, observation)[1] if row.get('relation'))
@@ -302,16 +302,16 @@ class SourceChangeTests(unittest.TestCase):
         path.write_text(path.read_text() + text)
 
     def test_changed_function_is_named_with_its_affected_views(self):
-        self.edit('panel-ui/src/reviewTransport.mjs', '\nexport function addedForThisTest() { return 1; }\n')
+        self.edit('panel-ui/src/browserUtils.mjs', '\nexport function addedForThisTest() { return 1; }\n')
         (self.root / 'panel-ui/src/new.mjs').write_text('export const fresh = 1;\n')
         result = gate.compare(self.root, self.graph, 'HEAD')
         self.assertEqual(result['base'], self.git('rev-parse', 'HEAD'))
         files = {row['path']: row for row in result['symbols']['files']}
-        self.assertEqual(set(files), {'panel-ui/src/new.mjs', 'panel-ui/src/reviewTransport.mjs'})
-        self.assertIn('addedForThisTest', json.dumps(files['panel-ui/src/reviewTransport.mjs']))
+        self.assertEqual(set(files), {'panel-ui/src/new.mjs', 'panel-ui/src/browserUtils.mjs'})
+        self.assertIn('addedForThisTest', json.dumps(files['panel-ui/src/browserUtils.mjs']))
         affected = {row['path']: row for row in result['observedImpact']['targets']}
         self.assertIn('panel-review-view', affected['panel-ui/src/ReviewPanel.jsx']['bindings']['current'])
-        self.assertIn('panel-review-transport', {row['id'] for row in result['impacts']})
+        self.assertIn('panel-review-export', {row['id'] for row in result['impacts']})
         self.assertNotEqual(result['observedImpact']['base']['sourceFingerprint'], result['observedImpact']['current']['sourceFingerprint'])
 
     def test_no_change_reuses_the_current_observation(self):
@@ -347,7 +347,7 @@ class SourceChangeTests(unittest.TestCase):
                     self.assertIs(gate.baseline_observation(self.root, 'HEAD', self.graph, self.graph, current, {}), current)
 
     def test_source_that_cannot_be_compared(self):
-        name = 'panel-ui/src/reviewTransport.mjs'
+        name = 'panel-ui/src/browserUtils.mjs'
         good = {'mode': '100644', 'sha256': gate.sha256((self.root / name).read_bytes()).hexdigest()}
         for change, reason in (({'before': None, 'after': {**good, 'mode': '120000'}}, 'non-regular source'),
                                ({'before': None, 'after': {**good, 'sha256': '0' * 64}}, 'changed while extracting')):
@@ -376,11 +376,11 @@ class SourceChangeTests(unittest.TestCase):
         self.assertIn('0 declared and 0 observed affected targets', self.printed(report))
 
         self.edit('docs/generated/panel-boundaries.md', 'drift')
-        self.edit('panel-ui/src/reviewTransport.mjs', '\nexport const changed = 1;\n')
+        self.edit('panel-ui/src/browserUtils.mjs', '\nexport const changed = 1;\n')
         report = self.verify(({'versions': {}}, [gate.finding('quality-command', 'failed', 'lint failed', target='lint:biome')]))
         self.assertEqual((report['status'], report['stages']['generation']['status']), ('incomplete', 'failed'))
         items = {row['id']: row for row in report['stages']['impact']['evidence']['impacts']}
-        self.assertEqual(items['panel-review-transport']['status'], 'action-checked')
+        self.assertEqual(items['panel-review-export']['status'], 'action-checked')
         self.assertIn('needs-review', {row['status'] for row in items.values()})
         text = self.printed(report)
         self.assertIn('lint:biome quality-command: lint failed', text)
@@ -388,7 +388,7 @@ class SourceChangeTests(unittest.TestCase):
 
     def test_source_that_changes_during_verification_is_not_verified(self):
         def slow_quality(root):
-            self.edit('panel-ui/src/reviewTransport.mjs', '\n// edited during the check\n')
+            self.edit('panel-ui/src/browserUtils.mjs', '\n// edited during the check\n')
             return {'versions': {}}, []
         with patch.object(gate, 'quality_proof', side_effect=slow_quality), patch.object(gate.delivery_config, 'check', side_effect=OSError('no CI files')):
             report = gate.verify(self.root, self.graph, self.policy, 'HEAD')
