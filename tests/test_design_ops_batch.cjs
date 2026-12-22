@@ -278,19 +278,27 @@ test('every text range property is applied to its range only and rolled back', a
     textStyle: {$style: 'Body'}, fillStyle: {$style: 'Brand'}, textDecoration: 'STRIKETHROUGH', textDecorationStyle: 'WAVY', textDecorationOffset: {unit: 'PIXELS', value: 3}, textDecorationThickness: {unit: 'PIXELS', value: 2}, textDecorationColor: {value: RED}, textDecorationSkipInk: false,
     listOptions: {type: 'ORDERED'}, listSpacing: 4, indentation: 1, paragraphIndent: 6, paragraphSpacing: 7, textWrapStyle: 'PRETTY', bind: {fontSize: {$var: 'Theme/gap'}}};
   assert.deepEqual(Object.keys(values).sort(), Object.keys(CONTRACT.textRangeProps).sort());
-  for (const [name, value] of Object.entries(values)) {
+  const lacks = name => ['listOptions', 'indentation'].includes(name) || (CONTRACT.props[name] && !CONTRACT.props[name].on.includes('TEXT_PATH'));
+  for (const type of ['TEXT', 'TEXT_PATH']) for (const [name, value] of Object.entries(values).filter(([name]) => type === 'TEXT' || !lacks(name))) {
     const f = await file();
     f.figma.createTextStyle().name = 'Body';
+    if (type === 'TEXT_PATH') {
+      const path = f.figma.createVector();
+      await f.figma.loadFontAsync({family: 'Inter', style: 'Regular'});
+      path.vectorPaths = [{windingRule: 'NONZERO', data: 'M 0 0 L 80 40'}];
+      f.title = f.figma.createTextPath(path, 0, 0);
+      f.title.characters = 'Along the curve';
+    }
     f.fake.clearUndo();
     const before = f.fake.serialize(), props = /^textDecoration./.test(name) ? {textDecoration: 'UNDERLINE', [name]: value} : {[name]: value}, op = {op: 'text-range', target: f.title.id, ranges: [{start: 4, end: 10, props}]};
-    const read = {textStyle: 'textStyleId', fillStyle: 'fillStyleId', bind: 'boundVariables'}[name] || name, prior = JSON.stringify(f.title.getStyledTextSegments([read], 0, 4));
+    const read = {textStyle: 'textStyleId', fillStyle: 'fillStyleId', bind: 'boundVariables'}[name] || name, prior = f.title.getStyledTextSegments([read], 0, 4);
     f.fake.breakUndo = true;
     const failed = await runOps(f.fake, [op, stop(f)]);
     assert.deepEqual([failed.status, failed.rollback], ['rolled-back', {strategy: 'journal', conflicts: []}], name);
     assert.deepEqual(differences(f.fake.serialize(), before), [], name);
     const done = await runOps(f.fake, [op]);
     assert.equal(done.status, 'applied', `${name}: ${JSON.stringify(done.failed)}`);
-    assert.equal(JSON.stringify(f.title.getStyledTextSegments([read], 0, 4)), prior, name);
+    assert.deepEqual(f.title.getStyledTextSegments([read], 0, 4), prior, name);
     const [now] = f.title.getStyledTextSegments([read], 4, 10);
     if (typeof value !== 'object') assert.equal(now[read], value, name);
     else assert.ok(JSON.stringify(now[read]).length > 2, name);
@@ -366,6 +374,18 @@ test('a failed picture is a warning and the drawing stays', async () => {
   f.fake.breakExport = true;
   const result = await runOps(f.fake, [{op: 'create', type: 'FRAME', as: 'x'}], {render: [{target: 'x'}]});
   assert.deepEqual([result.status, result.renders, result.warnings[0].code], ['applied', [], 'render-failed']);
+});
+
+test('a label or a color is a small edit; new, shared, linked or many layers are the work of a screen', async () => {
+  const f = await file(), {figma} = f.fake, title = {op: 'text-edit', target: f.title.id, edits: [{replace: f.title.characters, with: 'Open'}]};
+  const scope = async rows => { const result = await runOps(f.fake, rows); assert.equal(result.status, 'applied', JSON.stringify(result.failed)); return result.scope; };
+  const inner = f.button.children[0], six = Array.from({length: 6}, () => figma.createRectangle().id);
+  assert.equal(await scope([title]), 'edit');
+  assert.equal(await scope([{op: 'set', targets: six.slice(1), props: {opacity: 0.5}}]), 'edit');
+  assert.equal(await scope([{op: 'set', targets: six, props: {opacity: 0.4}}]), 'screen');
+  assert.equal(await scope([{op: 'set', target: inner.id, props: {opacity: 0.5}}]), 'screen');
+  assert.equal(await scope([{op: 'set', target: six[0], props: {reactions: []}}]), 'screen');
+  assert.equal(await scope([{op: 'create', type: 'RECTANGLE', as: 'new'}]), 'screen');
 });
 
 test('an animated frame is exported as a film, and anything else is refused with the reason of Figma', async () => {

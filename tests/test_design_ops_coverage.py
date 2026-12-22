@@ -23,6 +23,18 @@ class CoverageTest(unittest.TestCase):
             self.assertIn(row['class'], coverage.CLASSES)
             self.assertTrue(row.get('by') or row.get('why') or row['class'] == 'read', name)
 
+    def test_every_operation_field_and_property_is_used_in_a_finished_batch(self):
+        records = coverage.observe()
+        self.assertEqual(coverage.missed(records), [])
+        # Each of these is a claim that only a test can prove, so without its record the check has to name it.
+        for record, name in (('op boolean.operation=UNION', 'boolean: operation UNION'), ('SECTION.visible', 'SECTION visible'),
+                             ('GRID style.layoutGrids', 'GRID style layoutGrids'), ('TEXT_PATH.setRangeFills', 'TEXT_PATH text range fills'),
+                             ('FRAME.setBoundVariable:itemSpacing', 'FRAME bind itemSpacing'), ('PluginAPI.combineAsVariants', 'variants: PluginAPI.combineAsVariants')):
+            self.assertTrue(record in records, record)
+            self.assertIn(name, coverage.missed(records - {record}))
+        self.table['props']['isMask']['on'].append('SECTION')
+        self.assertEqual(coverage.missed(records, self.table), ['SECTION isMask'])
+
     def test_known_members(self):
         members = coverage.build()[0]['members']
         self.assertEqual(members['PluginAPI.combineAsVariants'], {'class': 'op', 'by': 'variants'})

@@ -635,6 +635,15 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(sent[0].kwargs['kind'], 'design-ops')
         self.assertEqual((sent[0].kwargs['file_key'], sent[0].kwargs['page_id']), ('FILE', '0:1'))
 
+    def test_a_small_edit_ends_with_its_picture_and_a_screen_with_the_handoff_check(self):
+        render = [{'name': 'Go', 'id': '1:2', 'format': 'PNG', 'width': 2, 'height': 2, 'bytes': 9, 'base64': base64.b64encode(png()).decode()}]
+        steps = lambda **more: self.live('run', self.file, reply=self.result(**more))[1]['completion']['before_done']
+        self.assertEqual(steps(scope='edit', renders=render), ['open the PNG and look at the change'])
+        self.assertEqual(steps(scope='edit', mismatches=[{'path': 'opacity'}]), ['correct the values under mismatches', 'open a PNG of the changed layer (look --render) and look at the change'])
+        self.assertIn('native handoff check', steps(scope='screen', renders=render)[-1])
+        failed = {'index': 0, 'op': 'set', 'code': 'figma-error', 'message': 'no', 'target': 'card'}
+        self.assertNotIn('completion', self.live('run', self.file, reply=self.result('rolled-back', failed=failed))[1])
+
     def test_a_failure_names_the_place_in_the_document(self):
         failed = {'index': 1, 'op': 'set', 'code': 'figma-error', 'message': 'no', 'target': 'card'}
         code, value, _ = self.live('run', self.file, reply=self.result('rolled-back', failed=failed, safe_to_retry=True, rollback={'restored': 1}))
