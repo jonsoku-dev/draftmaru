@@ -193,8 +193,9 @@ def effect(value, path, error):
                   **{key: result[key] for key in ('spread', 'visible', 'blendMode') if key in result}}
     result.setdefault('visible', True)
     kind = result['type']
-    if kind in ('DROP_SHADOW', 'INNER_SHADOW'):
+    if kind in ('DROP_SHADOW', 'INNER_SHADOW', 'NOISE'):
         result.setdefault('blendMode', 'NORMAL')
+    if kind in ('DROP_SHADOW', 'INNER_SHADOW'):
         result.setdefault('offset', {'x': 0, 'y': 0})
     if kind in ('LAYER_BLUR', 'BACKGROUND_BLUR'):
         result.setdefault('blurType', 'NORMAL')
