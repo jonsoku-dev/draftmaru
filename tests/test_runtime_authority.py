@@ -155,5 +155,71 @@ class RuntimeAuthorityTests(unittest.TestCase):
             self.assertTrue(any(item['code'] == 'PANEL_VIEW_GRAPH_INVALID' for item in findings))
 
 
+    def policy_codes(self, change):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            policy = json.loads((ROOT / 'library/figma-profile/policy.json').read_text(encoding='utf-8'))
+            change(policy)
+            path = root / 'library/figma-profile/policy.json'
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(policy), encoding='utf-8')
+            return {(row['code'], row.get('key')) for row in runtime_authority.check(root)
+                    if row['path'] == 'library/figma-profile/policy.json'}
+
+    def test_each_broken_policy_section_is_named(self):
+        def put(*path, value):
+            def change(policy):
+                for key in path[:-1]:
+                    policy = policy[key]
+                policy[path[-1]] = value
+            return change
+        for change, expected in (
+                (lambda policy: None, None),
+                (put('options', value=None), ('PROFILE_OPTIONS_INVALID', None)),
+                (put('options', 'seats', value=[]), ('PROFILE_OPTIONS_INVALID', None)),
+                (put('options', 'plans', value=['starter', 'starter']), ('PROFILE_OPTION_DUPLICATE', None)),
+                (put('taskOperations', value={}), ('TASK_MATRIX_INVALID', None)),
+                (put('taskOperations', 'discover', value=[]), ('TASK_ENTRY_INVALID', 'discover')),
+                (put('taskOperations', 'discover', value=['read', 7]), ('TASK_OPERATION_INVALID', 'discover')),
+                (put('taskOperations', 'discover', value=['read', 'read']), ('TASK_OPERATION_DUPLICATE', 'discover')),
+                (put('capabilities', value=[]), ('CAPABILITY_GRAPH_INVALID', None)),
+                (put('capabilities', 'designRead', value=[]), ('CAPABILITY_WITHOUT_FACTS', 'designRead')),
+                (put('capabilities', 'designRead', value=[[]]), ('CAPABILITY_WITHOUT_FACTS', 'designRead')),
+                (put('capabilities', 'designRead', value=[['unknownFact']]), ('CAPABILITY_FACT_MISSING', 'designRead/unknownFact')),
+                (put('facts', value=None), ('FACT_GRAPH_INVALID', None)),
+                (put('facts', 'designSurface', value={}), ('FACT_CONDITION_INVALID', 'designSurface')),
+                (put('facts', 'designSurface', value={'planet': ['earth']}), ('FACT_CONDITION_INVALID', 'designSurface/planet')),
+                (put('operations', value=[]), ('OPERATION_GRAPH_INVALID', None)),
+                (put('operations', 'read', value='flying'), ('OPERATION_CAPABILITY_MISSING', 'read')),
+                (put('refreshBeforeDispatch', value='designEdit'), ('REFRESH_RULES_INVALID', None)),
+                (put('refreshBeforeDispatch', value=['flying']), ('REFRESH_CAPABILITY_MISSING', 'flying')),
+                (put('passthrough', value='ready'), ('PASSTHROUGH_INVALID', None)),
+                (put('passthrough', value=['ready', 3]), ('PASSTHROUGH_INVALID', None)),
+                (put('passthrough', value=['read']), ('OPERATION_POLICY_AMBIGUOUS', 'read'))):
+            with self.subTest(expected=expected):
+                codes = self.policy_codes(change)
+                if expected is None:
+                    self.assertEqual(codes, set())
+                else:
+                    self.assertIn(expected, codes)
+
+    def test_literal_view_tables_and_an_unreadable_policy_are_reported(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for relative, source in (('tools/plugin_panel.py', "VIEWS = {'relay'}\n"), ('panel-ui/src/app.jsx', 'const views = {relay: Relay};\n')):
+                (root / relative).parent.mkdir(parents=True)
+                (root / relative).write_text(source, encoding='utf-8')
+            result = subprocess.run([sys.executable, '-B', str(ROOT / 'tools/runtime_authority.py'), str(root)], capture_output=True, text=True)
+            self.assertEqual((result.returncode, [row['code'] for row in json.loads(result.stdout)]), (1, ['POLICY_UNAVAILABLE']))
+            policy = root / 'library/figma-profile/policy.json'
+            policy.parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / 'library/figma-profile/policy.json', policy)
+            codes = {row['code'] for row in runtime_authority.check(root)}
+            self.assertLessEqual({'PYTHON_VIEW_MATRIX_DUPLICATED', 'REACT_VIEW_MATRIX_DUPLICATED', 'RUNTIME_SOURCE_UNAVAILABLE',
+                                  'PANEL_VIEW_GRAPH_INVALID', 'NATIVE_WINDOWS_UNVERIFIED', 'FAMILY_CONTRACT_UNVERIFIED'}, codes)
+            policy.write_text('{')
+            self.assertEqual([row['code'] for row in runtime_authority.check(root)], ['POLICY_UNAVAILABLE'])
+
+
 if __name__ == '__main__':
     unittest.main()

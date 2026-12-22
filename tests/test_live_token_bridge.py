@@ -1,6 +1,8 @@
 """Tests for the live token hot-preview bridge."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -41,6 +43,54 @@ class LiveTokenBridgeTest(unittest.TestCase):
             self.assertEqual(set(res['artifacts']), set(live_token_bridge.SUPPORTED_FORMATS))
             for item in res['artifacts'].values():
                 self.assertTrue(Path(item['path']).is_file())
+
+
+    def test_generated_names_are_valid_and_never_collide(self):
+        source = live_token_bridge.render_target_payload({'tokens': {'100.blue': 'red', '...': 1.5, 'a.b': 'x y'}}, 'compose')
+        self.assertEqual(source, 'object DraftmaruTokens {\n    const val token: Double = 1.5\n'
+                                 '    const val _100Blue: String = "red"\n    const val aB: String = "x y"\n}\n')
+        for pair in (('color.a-b', 'color.a.b'), ('Color.A', 'color.a')):
+            with self.subTest(pair), self.assertRaisesRegex(ValueError, 'same generated name'):
+                live_token_bridge.render_target_payload({'tokens': dict.fromkeys(pair, '#fff')}, 'css')
+
+    def test_unsafe_or_oversized_token_maps_are_refused(self):
+        limit = live_token_bridge._token_limit()
+        for before, after, message in (
+                ([], {}, 'JSON objects'), ({}, None, 'JSON objects'), ({}, {f't{i}': 1 for i in range(limit + 1)}, 'exceeds key limit'),
+                ({}, {'a b': 1}, 'Unsafe design token key'), ({}, {'a': '}</style>'}, 'Unsafe design token scalar'),
+                ({}, {'a': True}, 'Unsafe design token scalar'), ({}, {'a': float('nan')}, 'Unsafe design token scalar'),
+                ({'a': ['x']}, {'a': 1}, 'Unsafe design token scalar'), ({'a;b': 1}, {}, 'Unsafe design token key')):
+            with self.subTest(message=message, after=str(after)[:30]), self.assertRaisesRegex(ValueError, message):
+                live_token_bridge.extract_token_patch(before, after)
+        with self.assertRaisesRegex(ValueError, 'Unsupported token preview format: xaml'):
+            live_token_bridge.render_target_payload({}, 'xaml')
+        self.assertEqual(live_token_bridge.render_target_payload({'tokens': None}, 'css'), ':root {\n}\n')
+
+    def command(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = live_token_bridge.main([str(arg) for arg in args])
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_commands_diff_two_files_and_emit_into_a_real_folder_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            before, after = root / 'before.json', root / 'after.json'
+            before.write_text('{"space.md": 16}')
+            after.write_text('{"space.md": 20}')
+            code, stdout, _ = self.command('diff', '--before', before, '--after', after)
+            self.assertEqual((code, json.loads(stdout)['changed']), (0, {'space.md': {'before': 16, 'after': 20}}))
+            code, stdout, _ = self.command('emit', '--workspace', root, '--tokens', after, '--out-dir', root / 'out')
+            self.assertEqual(code, 0)
+            self.assertEqual((root / 'out/tokens.css').read_text(), ':root {\n  --ff-space-md: 20;\n}\n')
+            self.assertEqual(json.loads(stdout)['artifacts']['css']['path'], str(root / 'out/tokens.css'))
+            (root / 'link').symlink_to(root / 'out')
+            code, _, stderr = self.command('emit', '--workspace', root, '--tokens', after, '--out-dir', root / 'link')
+            self.assertEqual((code, stderr), (2, 'live-token-bridge: Refusing symlink token preview output directory\n'))
+            before.write_text('not json')
+            code, _, stderr = self.command('diff', '--before', before, '--after', after)
+            self.assertEqual(code, 2)
+            self.assertIn('live-token-bridge: Expecting value', stderr)
 
 
 if __name__ == '__main__':
