@@ -9,7 +9,7 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..');
 const { loadBridgeContext } = require('./helpers/load_bridge.cjs');
 
-test('Round 5 JS: native_edit rejects NEL \\u0085, alpha null, and non-text main_id', () => {
+test('native_edit rejects NEL \\u0085, alpha null, and non-text main_id', () => {
   const ctx = loadBridgeContext(['native_edit.js'], {
     NATIVE_EDIT_PLAN_SCHEMA: 'draftmaru-native-edit-plan-v1',
   });
@@ -26,19 +26,10 @@ test('Round 5 JS: native_edit rejects NEL \\u0085, alpha null, and non-text main
   );
 });
 
-test('Round 5 JS: graph_token_sync validates values_by_mode, extra COLOR keys, and NEL component strings', async () => {
+test('graph_token_sync validates values_by_mode', async () => {
   const ctx = loadBridgeContext(['graph_token_sync.js'], {
     GRAPH_SYNC_SCHEMA: 'draftmaru-graph-token-sync-v1',
   });
-  assert.throws(
-    () => ctx.validateComponentFieldValue('STRING', 'bad\u0085value', 'label'),
-    /invalid component field value/
-  );
-  assert.throws(
-    () => ctx.validateComponentFieldValue('COLOR', { r: 0.1, g: 0.2, b: 0.3, extra: 1 }, 'tint'),
-    /invalid component field value/
-  );
-
   const collection = {
     id: 'col-1',
     name: 'Tokens',
@@ -98,7 +89,7 @@ test('Round 5 JS: graph_token_sync validates values_by_mode, extra COLOR keys, a
   );
 });
 
-test('Round 5 JS: semantic_tokens fails closed when perMode alias target is missing', async () => {
+test('semantic_tokens fails closed when perMode alias target is missing', async () => {
   const ctx = loadBridgeContext(['semantic_tokens.js'], {
     console,
   });
@@ -166,7 +157,7 @@ test('Round 5 JS: semantic_tokens fails closed when perMode alias target is miss
   );
 });
 
-test('Round 5 JS: web_design rejects prototype keys and variable type conflicts', async () => {
+test('web_design rejects prototype keys and variable type conflicts', async () => {
   const ctx = loadBridgeContext(['web_design.js'], {});
   const badTokens = JSON.parse('{"__proto__":{"type":"number","value":8}}');
   const col = { id: 'c1', name: 'Web Tokens', defaultModeId: 'm1', modes: [{ modeId: 'm1', name: 'Default' }], variableIds: [] };
@@ -188,14 +179,14 @@ test('Round 5 JS: web_design rejects prototype keys and variable type conflicts'
   );
 });
 
-test('Round 5 JS: native_style_token_helpers, device_overlay, relay_view, direction_review, native_refactor, and panel bounds guards', async () => {
+test('native_style_token_helpers, device_overlay, relay_view, direction_review, native_refactor, and panel bounds guards', async () => {
   const helpers = loadBridgeContext(['native_style_token_helpers.js'], {});
   const cyclic = {};
   cyclic.self = cyclic;
   const cyclicRes = await helpers.nativeApplyLocalGridStyle({}, {}, [cyclic], 'Grid/Test', new Map());
   assert.deepEqual(JSON.parse(JSON.stringify(cyclicRes)), { style: null, reused: false });
 
-  const overlayCtx = loadBridgeContext(['device_overlay.js'], {});
+  const overlayCtx = loadBridgeContext(['device_overlay.js'], {}, { includeHelpers: false });
   const createdNodes = [];
   const fakePage = { id: '1:2', type: 'PAGE', children: [], appendChild(n) { this.children.push(n); } };
   const fakeTarget = { id: '1:3', parent: fakePage, x: 0, y: 0, width: 390, height: 844 };

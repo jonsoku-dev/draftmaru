@@ -15,7 +15,7 @@ const EDIT_POLICY = {
 /* Data-only native mutation. The canonical graph is never read or changed here. */
 const nativeEditReceiptSchema = 'draftmaru-native-edit-receipt-v1';
 const nativeEditFields = new Set(EDIT_POLICY.fields);
-const nativeEditClone = value => typeof nativeCloneJson === 'function' ? nativeCloneJson(value) : JSON.parse(JSON.stringify(value));
+const nativeEditClone = nativeCloneJson;
 // Desktop stores FLOAT operands in binary32. An epsilon can merge adjacent values.
 function nativeEditFloatEqual(a, b) {
   if (typeof a !== 'number' || typeof b !== 'number') return false;
@@ -164,7 +164,7 @@ async function nativeEditDiscovery(figma,plan) {
   }
   const result=requireFullNativeRead(await readNativeSemantics(figma,page));
   const objects=new Map([page,...page.findAll(()=>true)].map(node=>[node.id,node]));
-  const cloneVal=v=>typeof nativeCloneJson==='function'?nativeCloneJson(v):JSON.parse(JSON.stringify(v));
+  const cloneVal=nativeCloneJson;
   for(const row of result.nodes){
     const node=objects.get(row.id);if(!node)continue;
     for(const field of ['strokeWeight','layoutGrids','gridStyleId','effectStyleId','layoutWrap','counterAxisSpacing','gridRowGap','gridColumnGap','gridRowCount','gridColumnCount','layoutSizingHorizontal','layoutSizingVertical','minWidth','maxWidth','minHeight','maxHeight']){
@@ -280,8 +280,7 @@ async function nativeEditStage(figma,plan) {
         const rawFonts=[node.fontName,...node.getRangeAllFontNames(0,node.characters.length)];
         if(edit.field==='fontFamily'){job.afterFont={family:edit.after,style:node.fontName.style};rawFonts.push(job.afterFont);}
         for(const font of rawFonts){if(!available.some(item=>item.family===font.family&&item.style===font.style))throw Error('Required existing native font unavailable: '+font.family+' '+font.style);}
-        if(typeof nativeLoadTextNodeFonts==='function'){await nativeLoadTextNodeFonts(figma,node,job.afterFont?[job.afterFont]:[]);}
-        else{for(const font of rawFonts)await figma.loadFontAsync(font);}
+        await nativeLoadTextNodeFonts(figma,node,job.afterFont?[job.afterFont]:[]);
       }
       jobs.push(job);
     }
@@ -368,7 +367,7 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
     }
     if (operation !== 'apply') throw Error('Unsupported web design operation');
     const result = await webApply(figma, plan);
-    const expertReadback = plan.include_expert_readback && typeof readNativeExpertReadback === 'function'
+    const expertReadback = plan.include_expert_readback
       ? await readNativeExpertReadback(figma, figma.currentPage)
       : null;
     return {
@@ -400,7 +399,7 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
   }
   if(operation==='read'){
     const readback=await nativeEditDiscovery(figma,plan);
-    const expertReadback = plan.include_expert_readback && typeof readNativeExpertReadback === 'function'
+    const expertReadback = plan.include_expert_readback
       ? await readNativeExpertReadback(figma, figma.currentPage)
       : null;
     return {...readback,...(expertReadback ? {expert_readback: expertReadback} : {}),native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:false,operation:'read'}};
@@ -420,7 +419,7 @@ async function runNativeEdit(figma,plan,operation='apply',deadline) {
     for(const job of jobs){nativeEditScope(figma,plan);job.checkBindingScope?.();if(job.node)nativeEditOwner(job.node,plan,job.edit.main_id);if(!nativeEditJobEqual(job,nativeEditRaw(job),job.before))throw Error('Native edit target drifted before mutation');written.push(job);try{nativeEditWrite(job);}finally{job.written=nativeEditRaw(job);}const actual=job.variable?job.variable.valuesByMode[job.edit.mode_id]:nativeEditValue(job.node,job.edit.field);if(!nativeEditJobEqual(job,actual,job.edit.after))throw Error('Native setter getter differs from requested value');}
     const readback=await nativeEditDiscovery(figma,plan);
     for(const job of written)if(!nativeEditJobEqual(job,nativeEditRaw(job),job.written))throw Error('Native target changed during actual discovery');
-    const expertReadback = plan.include_expert_readback && typeof readNativeExpertReadback === 'function'
+    const expertReadback = plan.include_expert_readback
       ? await readNativeExpertReadback(figma, figma.currentPage)
       : null;
     return {...readback,...(expertReadback ? {expert_readback: expertReadback} : {}),native_edit:{plan_sha256:NATIVE_EDIT_SHA256,applied:true,operation:'apply',operations:jobs.map(job=>({...job.edit,before_observed:job.observedBefore,after_observed:job.variable?nativeEditClone(job.variable.valuesByMode[job.edit.mode_id]):nativeEditValue(job.node,job.edit.field)}))}};

@@ -25,10 +25,7 @@
       ]
     },
     "componentField": {
-      "id": "draftmaru-component-field-v1",
-      "mirrors": [
-        "figma-bridge/graph_token_sync.js"
-      ]
+      "id": "draftmaru-component-field-v1"
     },
     "control": {
       "id": "draftmaru-control-v1"
@@ -229,10 +226,7 @@
       "id": "draftmaru-selection-v2"
     },
     "selectiveSync": {
-      "id": "draftmaru-selective-sync-v1",
-      "mirrors": [
-        "figma-bridge/graph_token_sync.js"
-      ]
+      "id": "draftmaru-selective-sync-v1"
     },
     "semanticFamilyContract": {
       "id": "draftmaru-semantic-family-contract-v1",

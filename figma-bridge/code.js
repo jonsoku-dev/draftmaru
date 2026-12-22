@@ -210,7 +210,7 @@ function text(value, heading = false) {
   node.resize(IMPORT_LAYOUT.textWidth, node.height);
   return node;
 }
-function applyProps(node, label, props, variables, warnings, fonts) {
+function applyProps(node, label, props, variables, fonts) {
   const corners = ["topLeftRadius", "topRightRadius", "bottomRightRadius", "bottomLeftRadius"];
   const numeric = { radius: corners, cornerRadius: corners, "border-radius": corners,
     padding: ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"], "padding-inline":["paddingLeft","paddingRight"], "padding-block":["paddingTop","paddingBottom"], gap: ["itemSpacing"],
@@ -371,32 +371,10 @@ function buildCodeVariablePropUsers(payload) {
 function inferCodeVariableScopes(path, token, kind, payload, propUsersByPath) {
   if (Array.isArray(token?.scopes) && token.scopes.length) return [...new Set(token.scopes)];
   const propUsers = propUsersByPath ? (propUsersByPath.get(path) || new Set()) : (buildCodeVariablePropUsers(payload).get(path) || new Set());
-  if (typeof nativeInferVariableScopes === "function") return nativeInferVariableScopes(path, kind, propUsers);
-  if (kind === "COLOR") {
-    const scopes = new Set();
-    if (propUsers.has("color") || /ink|text|foreground/i.test(path)) scopes.add("TEXT_FILL");
-    if (propUsers.has("borderColor") || propUsers.has("border-color") || /stroke|border|line/i.test(path)) scopes.add("STROKE_COLOR");
-    if (propUsers.has("background") || /bg|surface|paper|brand|accent|primary|canvas/i.test(path)) { scopes.add("FRAME_FILL"); scopes.add("SHAPE_FILL"); }
-    return scopes.size ? [...scopes] : ["FRAME_FILL", "SHAPE_FILL", "TEXT_FILL", "STROKE_COLOR"];
-  }
-  if (kind === "FLOAT") {
-    const scopes = new Set();
-    if (["radius", "cornerRadius", "border-radius"].some(p => propUsers.has(p)) || /radius|corner/i.test(path)) scopes.add("CORNER_RADIUS");
-    if (["padding", "padding-inline", "padding-block", "gap", "row-gap", "column-gap", "counter-gap"].some(p => propUsers.has(p)) || /space|gap|pad/i.test(path)) scopes.add("GAP");
-    if (["min-width", "max-width", "min-height", "max-height"].some(p => propUsers.has(p)) || /width|height/i.test(path)) scopes.add("WIDTH_HEIGHT");
-    if (["fontSize", "font-size"].some(p => propUsers.has(p)) || /^type\.|fontSize/i.test(path)) scopes.add("FONT_SIZE");
-    return [...scopes];
-  }
-  if (kind === "STRING") return ["FONT_FAMILY"];
-  return [];
+  return nativeInferVariableScopes(path, kind, propUsers);
 }
 function defaultScreenLayoutGrids(width) {
-  if (typeof nativeDefaultLayoutGrids === "function") {
-    return nativeDefaultLayoutGrids(width, { desktopMin: 900, tabletMin: 600, desktopOffset: 80 });
-  }
-  if (width >= 900) return [{pattern: "COLUMNS", alignment: "STRETCH", count: 12, gutterSize: 24, offset: 80}, {pattern: "GRID", sectionSize: 8}];
-  if (width >= 600) return [{pattern: "COLUMNS", alignment: "STRETCH", count: 8, gutterSize: 20, offset: 32}, {pattern: "GRID", sectionSize: 8}];
-  return [{pattern: "COLUMNS", alignment: "STRETCH", count: 4, gutterSize: 16, offset: 16}, {pattern: "GRID", sectionSize: 8}];
+  return nativeDefaultLayoutGrids(width, { desktopMin: 900, tabletMin: 600, desktopOffset: 80 });
 }
 function bindOwnedLabelProperty(owner, mains, warnings) {
   const labels = mains.map(main => {
@@ -941,155 +919,6 @@ function applyExposedNestedInstances(components, definitions) {
   }
 }
 
-async function reapplyDeclaredComponents(page, nextPayload = PAYLOAD, options = {}) {
-  const preserveInstanceOverrides = options.preserveInstanceOverrides !== false;
-  const fail = message => { throw new Error("Declared component reapply: " + message); };
-  if (!page || !Array.isArray(page.children)) fail("target page unavailable");
-  if (options.expectedSourceSha256 !== undefined && info(page).source_sha256 !== options.expectedSourceSha256) fail("stale source_sha256 pin");
-  validateDeclaredComponentProperties(nextPayload);
-  const topNodes = new Map();
-  function collectOwned(node, insideInstance = false) {
-    const id = info(node).semantic_id || (typeof node.getPluginData === "function" ? node.getPluginData("semanticKey") : "") || null;
-    if (id && !insideInstance) {
-      if (!topNodes.has(id)) topNodes.set(id, []);
-      topNodes.get(id).push(node);
-    }
-    const nextInside = insideInstance || node.type === "INSTANCE";
-    for (const child of node.children || []) collectOwned(child, nextInside);
-  }
-  collectOwned(page, false);
-  const uniqueOwned = identity => {
-    const hits = topNodes.get(identity) || [];
-    if (hits.length > 1) fail("ambiguous semantic node " + identity);
-    return hits[0] || null;
-  };
-  const library = uniqueOwned("component-library");
-  if (!library || library.type !== "FRAME") fail("missing owned component-library");
-  for (const screen of nextPayload.screens || []) {
-    const frame = uniqueOwned(screen.id);
-    if (!frame || frame.type !== "FRAME") fail("missing target screen " + screen.id);
-    if (options.strictExistingElements === true) {
-      for (const [idx, element] of (screen.elements || []).entries()) {
-        if (element.kind !== "component") continue;
-        const identity = element.id || `${screen.id}/element:${idx}`;
-        if (!uniqueOwned(identity)) fail("missing declared target instance " + identity);
-      }
-    }
-  }
-  // Preflight existing components and instances before mutating anything.
-  const existingComponents = new Map();
-  for (const [name, definition] of Object.entries(nextPayload.components || {})) {
-    const swapTargets = componentSwapTargets(definition);
-    for (const variant of Object.keys(definition.variants || {})) {
-      const main = uniqueOwned(`component:${name}/${variant}`);
-      if (!main) {
-        if (options.allowNewVariants !== true) fail(`missing main component component:${name}/${variant}`);
-        continue;
-      }
-      if (main.type !== "COMPONENT") fail(`corrupt main component component:${name}/${variant}`);
-      existingComponents.set(JSON.stringify([name, variant]), main);
-    }
-    void swapTargets;
-  }
-  const allMainById = new Map([...existingComponents.entries()].map(([k, node]) => [node.id, JSON.parse(k)[0]]));
-  for (const screen of nextPayload.screens || []) {
-    for (const [idx, element] of (screen.elements || []).entries()) {
-      if (element.kind !== "component") continue;
-      const identity = element.id || `${screen.id}/element:${idx}`;
-      const existing = uniqueOwned(identity);
-      if (!existing) continue;
-      if (existing.type !== "INSTANCE") fail("corrupt target node (not INSTANCE): " + identity);
-      const definition = nextPayload.components[element.component];
-      const main = existingComponents.get(JSON.stringify([element.component, element.variant]));
-      const declaredKeys = info(main).declared_property_keys || {};
-      for (const [propId, prop] of Object.entries(definition.properties || {})) {
-        const key = declaredKeys[propId];
-        const liveProp = existing.componentProperties?.[key];
-        if (!key || !liveProp || liveProp.type !== prop.type) fail("stale or missing native property key on " + identity + "." + propId);
-        if (preserveInstanceOverrides && prop.type === "INSTANCE_SWAP") {
-          const liveCompName = allMainById.get(liveProp.value);
-          const allowedList = prop.allowed_components || componentSwapTargets(definition) || null;
-          if (!liveCompName || (allowedList && !allowedList.includes(liveCompName))) fail("existing swap override outside allowed range on " + identity + "." + propId);
-        }
-      }
-    }
-  }
-  const createdNodes = [];
-  const backups = [];
-  const prevPayload = PAYLOAD;
-  try {
-    PAYLOAD = nextPayload;
-    const reusedIds = { mainComponentIds: [], instanceIds: [], createdInstanceIds: [] };
-    for (const [, main] of existingComponents) reusedIds.mainComponentIds.push(main.id);
-    for (const screen of nextPayload.screens || []) {
-      const frame = uniqueOwned(screen.id);
-      for (const [idx, element] of (screen.elements || []).entries()) {
-        if (element.kind !== "component") continue;
-        const identity = element.id || `${screen.id}/element:${idx}`;
-        const desiredMain = existingComponents.get(JSON.stringify([element.component, element.variant]));
-        const existing = uniqueOwned(identity);
-        if (existing) {
-          const savedProps = Object.fromEntries(Object.entries(existing.componentProperties || {}).map(([k, v]) => [k, v.value]));
-          const savedX = existing.x, savedY = existing.y;
-          const savedTransform = existing.relativeTransform ? JSON.parse(JSON.stringify(existing.relativeTransform)) : undefined;
-          backups.push({
-            node: existing,
-            x: savedX,
-            y: savedY,
-            relativeTransform: savedTransform,
-            draftmaru: existing.getPluginData(KEY),
-            semanticKey: existing.getPluginData("semanticKey"),
-            props: savedProps,
-          });
-          if (!preserveInstanceOverrides) {
-            const labelKey = info(desiredMain).label_property_key;
-            const hasExplicitLabelOverride = Object.entries(nextPayload.components[element.component]?.properties || {}).some(([pid, p]) => p.type === "TEXT" && p.target === "label" && Object.prototype.hasOwnProperty.call(element.property_values || {}, pid));
-            if (labelKey && !hasExplicitLabelOverride && typeof element.text === "string") existing.setProperties({[labelKey]: element.text});
-            await applyDeclaredInstanceProperties(existing, desiredMain, {...element, id: identity}, existingComponents);
-          } else {
-            markImportedInstanceSlots(existing, identity);
-          }
-          if (savedX !== undefined) existing.x = savedX;
-          if (savedY !== undefined) existing.y = savedY;
-          if (savedTransform !== undefined) existing.relativeTransform = savedTransform;
-          reusedIds.instanceIds.push(existing.id);
-        } else {
-          const created = desiredMain.createInstance();
-          createdNodes.push(created);
-          frame.appendChild(created);
-          created.name = (element.text || "").slice(0, 80) || element.kind;
-          const label = (created.children || []).find(child => child.type === "TEXT" && !child.name?.startsWith("text:"));
-          const labelKey = info(desiredMain).label_property_key;
-          const hasExplicitLabelOverride = Object.entries(nextPayload.components[element.component]?.properties || {}).some(([pid, p]) => p.type === "TEXT" && p.target === "label" && Object.prototype.hasOwnProperty.call(element.property_values || {}, pid));
-          if (labelKey && !hasExplicitLabelOverride && typeof element.text === "string") created.setProperties({[labelKey]: element.text});
-          await applyDeclaredInstanceProperties(created, desiredMain, {...element, id: identity}, existingComponents);
-          if (label) metadata(label, `${identity}/label`);
-          metadata(created, identity, { kind: element.kind, annotation: element.annotation || "", action_id: element.action_id || null, target_screen: element.target_screen || null });
-          reusedIds.createdInstanceIds.push(created.id);
-        }
-      }
-    }
-    if (typeof options.beforeCommitHook === "function") await options.beforeCommitHook({ createdNodes, reusedIds });
-    return reusedIds;
-  } catch (error) {
-    for (const created of [...createdNodes].reverse()) {
-      if (created && !created.removed && typeof created.remove === "function") created.remove();
-      else if (created?.parent?.children) created.parent.children = created.parent.children.filter(item => item !== created);
-    }
-    for (const backup of [...backups].reverse()) {
-      if (backup.x !== undefined) backup.node.x = backup.x;
-      if (backup.y !== undefined) backup.node.y = backup.y;
-      if (backup.relativeTransform !== undefined) backup.node.relativeTransform = backup.relativeTransform;
-      backup.node.setPluginData(KEY, backup.draftmaru);
-      backup.node.setPluginData("semanticKey", backup.semanticKey);
-      if (Object.keys(backup.props).length && typeof backup.node.setProperties === "function") backup.node.setProperties(backup.props);
-    }
-    throw error;
-  } finally {
-    PAYLOAD = prevPayload;
-  }
-}
-
 async function importDesign(fresh) {
   if (PAYLOAD.technical_existing_only) throw new ImportActionError("import.reason.selectDirection", "Existing technical sync cannot author new UI. Select a direction for a production build.");
   if (!PAYLOAD.foundations || !PAYLOAD.selected_direction) throw new ImportActionError("import.reason.selectDirection", "Selected canonical design foundations required before native authoring");
@@ -1127,20 +956,7 @@ async function importDesign(fresh) {
     await figma.setCurrentPageAsync(page);
     collection = figma.variables.createVariableCollection(`${page.name} · ${page.id}`);
     metadata(collection, "token-collection", { bridge: 1, source_sha256: PAYLOAD.source_sha256 });
-    const modeState = typeof nativeSetupCollectionModes === "function"
-      ? nativeSetupCollectionModes(collection, PAYLOAD.token_modes, { created: true })
-      : (() => {
-          const want = Array.isArray(PAYLOAD.token_modes) && PAYLOAD.token_modes.length > 1;
-          let fallback = null;
-          if (want) {
-            if (typeof collection.renameMode === "function") collection.renameMode(collection.defaultModeId, PAYLOAD.token_modes[0]);
-            for (const extraMode of PAYLOAD.token_modes.slice(1)) {
-              try { if (typeof collection.addMode === "function") collection.addMode(extraMode); }
-              catch (err) { if (/Limited to \d+ modes/i.test(String(err))) { fallback = "starter-single-mode"; break; } throw err; }
-            }
-          }
-          return { wantMultiMode: want, modeFallback: fallback };
-        })();
+    const modeState = nativeSetupCollectionModes(collection, PAYLOAD.token_modes, { created: true });
     const wantTokenModes = modeState.wantMultiMode;
     const tokenModeFallback = modeState.modeFallback;
     const aliasTargets = new Set(Object.values(PAYLOAD.tokens).map(t => t.alias).filter(Boolean));
@@ -1163,12 +979,7 @@ async function importDesign(fresh) {
       const token = PAYLOAD.tokens[path];
       const scopes = inferCodeVariableScopes(path, token, kind, PAYLOAD, propUsersByPath);
       if (scopes.length && "scopes" in variable) { try { variable.scopes = scopes; } catch (_) {} }
-      if (typeof nativeApplyWebCodeSyntax === "function") {
-        nativeApplyWebCodeSyntax(variable, token.css_name || path);
-      } else if (typeof variable.setVariableCodeSyntax === "function") {
-        const cssSlug = String(token.css_name || path).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
-        if (cssSlug) { try { variable.setVariableCodeSyntax("WEB", `var(--${cssSlug})`); } catch (_) {} }
-      }
+      nativeApplyWebCodeSyntax(variable, token.css_name || path);
       if ("hiddenFromPublishing" in variable && aliasTargets.has(path) && !directConsumerTokens.has(path)) {
         try { variable.hiddenFromPublishing = true; } catch (_) {}
       }
@@ -1201,69 +1012,19 @@ async function importDesign(fresh) {
     const reusedStyles = new Set();
     if (typeof figma.createTextStyle !== "function") throw new Error("Native text style author API unavailable");
     const existingTextByKey = new Map();
-    if (typeof nativeApplyLocalTextStyle !== "function") {
-      const existingTextStyles = typeof figma.getLocalTextStylesAsync === "function"
-        ? await figma.getLocalTextStylesAsync()
-        : typeof figma.getLocalTextStyles === "function" ? figma.getLocalTextStyles() : [];
-      for (const ts of existingTextStyles || []) {
-        if (ts && ts.name) existingTextByKey.set(`${ts.name}\0${ts.fontSize}`, ts);
-      }
-    }
     const sizeRoles = roles.filter(role => role.kind === "typography" && role.native_type === "FLOAT");
     if (!sizeRoles.some(role=>role.token===type.token)) sizeRoles.push(type);
     for (const role of sizeRoles) {
       const roleVar = variableOf(role);
-      let style;
-      let wasReused = false;
-      if (typeof nativeApplyLocalTextStyle === "function") {
-        const applied = await nativeApplyLocalTextStyle(figma, { name: role.token, fontName: authoredFont, fontSize: role.native_value, expectedFontSizeVarId: roleVar?.id }, existingTextByKey, createdStyles);
-        style = applied.style;
-        wasReused = applied.reused;
-      } else {
-        style = existingTextByKey.get(`${role.token}\0${role.native_value}`);
-        if (style && style.boundVariables?.fontSize?.id === roleVar?.id) {
-          wasReused = true;
-        } else {
-          style = figma.createTextStyle(); createdStyles.push(style);
-          style.name = role.token; style.fontName = authoredFont; style.fontSize = role.native_value;
-        }
-      }
-      if (wasReused) reusedStyles.add(style);
+      const { style, reused } = await nativeApplyLocalTextStyle(figma, { name: role.token, fontName: authoredFont, fontSize: role.native_value, expectedFontSizeVarId: roleVar?.id }, existingTextByKey, createdStyles);
+      if (reused) reusedStyles.add(style);
       else style.setBoundVariable("fontSize", roleVar);
       styles.set(role.token, style);
     }
     const effectStylesBySig = new Map();
-    let effectStylesLoaded = false;
     async function applyLocalEffectStyle(targetNode, styleName, effects) {
       if (!Array.isArray(effects) || !effects.length) return;
-      if (typeof nativeApplyLocalEffectStyle === "function") {
-        await nativeApplyLocalEffectStyle(figma, targetNode, effects, styleName, effectStylesBySig, createdStyles);
-        return;
-      }
-      if (typeof figma.createEffectStyle === "function" && (typeof targetNode.setEffectStyleIdAsync === "function" || "effectStyleId" in targetNode)) {
-        try {
-          const sig = `${styleName}\0${JSON.stringify(effects)}`;
-          if (!effectStylesLoaded) {
-            effectStylesLoaded = true;
-            const existing = typeof figma.getLocalEffectStylesAsync === "function"
-              ? await figma.getLocalEffectStylesAsync()
-              : typeof figma.getLocalEffectStyles === "function" ? figma.getLocalEffectStyles() : [];
-            for (const es of existing || []) {
-              if (es && es.name) effectStylesBySig.set(`${es.name}\0${JSON.stringify(es.effects || [])}`, es);
-            }
-          }
-          let eStyle = effectStylesBySig.get(sig);
-          if (!eStyle) {
-            eStyle = figma.createEffectStyle(); createdStyles.push(eStyle);
-            eStyle.name = styleName; eStyle.effects = effects;
-            effectStylesBySig.set(sig, eStyle);
-          }
-          if (typeof targetNode.setEffectStyleIdAsync === "function") await targetNode.setEffectStyleIdAsync(eStyle.id);
-          else targetNode.effectStyleId = eStyle.id;
-          return;
-        } catch (_) {}
-      }
-      targetNode.effects = effects;
+      await nativeApplyLocalEffectStyle(figma, targetNode, effects, styleName, effectStylesBySig, createdStyles);
     }
     const styledRoles = new Set();
     async function decorate(node) {
@@ -1350,7 +1111,7 @@ async function importDesign(fresh) {
           if (usage && "description" in node) node.description = usage;
           metadata(node, `component:${name}/${variant}`, { kind: "component", family: definition.family || null, swap_targets: swapTargets || null, token_properties: props });
           metadata(label, `component:${name}/${variant}/label`);
-          applyProps(node, label, props, variables, warnings, fonts);
+          applyProps(node, label, props, variables, fonts);
           if (Array.isArray(definition.effects) && definition.effects.length) {
             await applyLocalEffectStyle(node, `Elevation/${name}`, definition.effects);
           }
@@ -1400,22 +1161,7 @@ async function importDesign(fresh) {
       frame.clipsContent = false;
       const grids = Array.isArray(screen.layout_grids) && screen.layout_grids.length ? screen.layout_grids : defaultScreenLayoutGrids(screenWidth);
       const gridStyleName = `Layout / ${screenWidth >= 900 ? "Desktop 12-col" : screenWidth >= 600 ? "Tablet 8-col" : "Mobile 4-col"}`;
-      if (typeof nativeApplyLocalGridStyle === "function") {
-        await nativeApplyLocalGridStyle(figma, frame, grids, gridStyleName, gridStyles, createdStyles);
-      } else if (typeof figma.createGridStyle === "function" && typeof frame.setGridStyleIdAsync === "function") {
-        const gKey = JSON.stringify(grids);
-        let gridStyle = gridStyles.get(gKey);
-        if (!gridStyle) {
-          gridStyle = figma.createGridStyle();
-          createdStyles.push(gridStyle);
-          gridStyle.name = gridStyleName;
-          gridStyle.layoutGrids = grids;
-          gridStyles.set(gKey, gridStyle);
-        }
-        await frame.setGridStyleIdAsync(gridStyle.id);
-      } else if ("layoutGrids" in frame) {
-        try { frame.layoutGrids = grids; } catch (_) {}
-      }
+      await nativeApplyLocalGridStyle(figma, frame, grids, gridStyleName, gridStyles, createdStyles);
       if (typeof screen.explicit_mode === "string" && typeof frame.setExplicitVariableModeForCollection === "function") {
         const targetMode = (collection.modes || []).find(m => m.name === screen.explicit_mode);
         if (targetMode) {

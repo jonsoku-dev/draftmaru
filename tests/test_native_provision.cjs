@@ -1,6 +1,6 @@
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 
-const source=fs.readFileSync(path.join(__dirname,'../figma-bridge/native_provision.js'),'utf8');
+const source=require('./helpers/load_bridge.cjs').combinedBridgeSource(['native_provision']);
 const plan=()=>({schema:'draftmaru-native-edit-plan-v1',file_key:'file',page_id:'1:1',provision:{
  schema:'draftmaru-starter-cta-provision-v1',graph_sha256:'a'.repeat(64),token_source_sha256:'b'.repeat(64),readback_sha256:'c'.repeat(64),
  frame_key:'little-hands/booking-cta/starter-frame',main_key:'bookingCTA',instance_keys:['reserve-preview','reserve-login'],

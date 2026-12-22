@@ -8,7 +8,8 @@ const sourcePath = path.join(root, 'figma-bridge', 'native_semantic_read.js');
 const source = fs.readFileSync(sourcePath, 'utf8');
 assert.ok(source.includes('draftmaru-native-read-summary-v1'), 'summary profile must name its partial coverage');
 assert.ok(source.includes('async function readNativeSemantics(figma, page)'));
-const {readNativeSemantics, nativeReadGetterLedger} = require(sourcePath);
+const {readNativeSemantics} = require(sourcePath);
+const {nativeReadGetterLedger} = require('./helpers/native_read_ledger.cjs');
 
 function node(id) {
   return {
@@ -49,6 +50,8 @@ function node(id) {
   assert.deepEqual(fallback.nodes.find(item => item.id === 'rect').fills, []);
   const fullLedger = await nativeReadGetterLedger(figma, page);
   const summaryLedger = await nativeReadGetterLedger(figma, page, request);
+  assert.ok(fullLedger.getters.includes('rect.fills'));
+  assert.ok(!fullLedger.getters.includes('rect.exportAsync'));
   assert.ok(summaryLedger.getters.includes('rect.width'));
   assert.ok(!summaryLedger.getters.includes('rect.fills'));
   assert.ok(summaryLedger.getters.length < fullLedger.getters.length);

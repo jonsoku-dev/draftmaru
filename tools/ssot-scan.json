@@ -75,7 +75,7 @@
     {"rule": "timer-literal", "key": "1000", "source": "library/runtime-limits.json#/timersMs/workspaceHeartbeat", "paths": ["panel-ui/src/Workspace.jsx"]},
     {"rule": "inline-limit", "key": "1000", "source": "library/runtime-limits.json#/designNoteBoard/maxNotes", "paths": ["figma-bridge/design_note_board.js"]},
     {"rule": "inline-limit", "key": "60000", "source": "library/runtime-limits.json#/directionReview/chunkBytes", "paths": ["figma-bridge/direction_review.js"]},
-    {"rule": "inline-limit", "key": "2000", "source": "library/runtime-limits.json#/componentFields/maxTextLength", "paths": ["figma-bridge/graph_token_sync.js", "figma-bridge/semantic_components.js"]},
+    {"rule": "inline-limit", "key": "2000", "source": "library/runtime-limits.json#/componentFields/maxTextLength", "paths": ["figma-bridge/semantic_components.js"]},
     {"rule": "inline-limit", "key": "90000", "source": "library/runtime-limits.json#/annotations/maxMetadataBytes", "paths": ["figma-bridge/native_annotations.js", "figma-bridge/native_semantic_read.js"]},
     {"rule": "inline-limit", "key": "9999", "source": "library/runtime-limits.json#/nativeApi/fixtureMaxFontSize", "paths": ["figma-bridge/native_api_fixture.js"]},
     {"rule": "inline-limit", "key": "4096", "source": "library/runtime-limits.json#/nativeApi/maxProbeArrayCount", "paths": ["figma-bridge/native_api_probe.js"]},

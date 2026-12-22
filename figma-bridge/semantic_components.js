@@ -2323,7 +2323,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     return formatReadbackPayload(validated, page, inspection);
   };
 
-  // Existing pre-existing frame conversion branch (preserved unchanged when no family declarations are present)
+  // A contract without family declarations converts frames that are already on the page.
   const ensureLegacyPreExistingFrames = async (figma, page, contract) => {
     const visible = node => visibleOnPage(node, page);
     const registry = new Map();

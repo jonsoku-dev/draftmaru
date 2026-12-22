@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const root = path.join(__dirname, '..');
-const runtime = fs.readFileSync(path.join(root, 'figma-bridge/code.js'), 'utf8');
+const runtime = require('./helpers/load_bridge.cjs').combinedBridgeSource(['code']);
 const source = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/declared-component-properties.json')));
 const payload = JSON.parse(execFileSync('python3', ['-B', '-c', 'import json,sys;sys.path.insert(0,"tools");from design_system import compile_design;print(json.dumps(compile_design(json.load(sys.stdin))))'], {cwd:root,input:JSON.stringify(source),encoding:'utf8'}));
 

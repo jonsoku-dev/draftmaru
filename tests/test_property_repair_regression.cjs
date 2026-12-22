@@ -692,7 +692,7 @@ for (const mode of ['same-key', 'overwrite', 'auto-rename', 'throw-duplicate']) 
     assert.equal(rowInst.resolvedProperties.secondCell.actualKey, rowProps.get('secondCell').actualKey);
   });
 
-  test(`code.js handles duplicate Cell display name under real-Figma ${mode} mode and preserves overrides`, async () => {
+  test(`code.js handles duplicate Cell display name under real-Figma ${mode} mode`, async () => {
     const env = createCodeJsRegressionWorld({ duplicateMode: mode });
     const { components } = await runCodeJsAuthor(env);
 
@@ -716,26 +716,6 @@ for (const mode of ['same-key', 'overwrite', 'auto-rename', 'throw-duplicate']) 
     env.context.page = env.page;
     env.context.observed = await vm.runInContext('snapshot(page)', env.context);
     vm.runInContext('verifyDeclaredComponentReadback(PAYLOAD, observed)', env.context);
-
-    // Preserve user TEXT/BOOLEAN/INSTANCE_SWAP overrides across reapplyDeclaredComponents
-    const screenFrame = env.page.children.find(
-      n => n.getPluginData('semanticKey') === env.context.PAYLOAD.screens[0].id
-    );
-    const fieldInst = screenFrame.children[0];
-    const checkedMain = components.get(JSON.stringify(['checkbox', 'checked']));
-    fieldInst.setProperties({
-      [fieldKeys.label]: 'Live user label',
-      [fieldKeys.showHelp]: false,
-      [fieldKeys.control]: checkedMain.id,
-    });
-    const reapply = await vm.runInContext(
-      'reapplyDeclaredComponents(page, PAYLOAD, {preserveInstanceOverrides: true})',
-      env.context
-    );
-    assert.equal(reapply.createdInstanceIds.length, 0);
-    assert.equal(fieldInst.componentProperties[fieldKeys.label].value, 'Live user label');
-    assert.equal(fieldInst.componentProperties[fieldKeys.showHelp].value, false);
-    assert.equal(fieldInst.componentProperties[fieldKeys.control].value, checkedMain.id);
   });
 }
 

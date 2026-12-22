@@ -902,7 +902,7 @@ function designOpsSetKey(ctx, node, key) {
 }
 
 /* Puts a node that Figma made somewhere else under the requested parent, without moving it on the page. */
-function designOpsAdopt(ctx, op, node, parent, index) {
+function designOpsAdopt(ctx, node, parent, index) {
   const absolute = designOpsPlain(node.absoluteTransform);
   if (node.parent && node.parent.id === parent.id && index === undefined) return;
   designOpsInsert(ctx, parent, node, index);
@@ -1071,7 +1071,7 @@ const DESIGN_OPS_NODE_HANDLERS = {
     const source = designOpsNode(ctx, op.target), node = source.outlineStroke();
     if (!node) throw designOpsError('no-stroke', 'The node has no stroke to outline', source.id);
     designOpsMade(ctx, op, node);
-    designOpsAdopt(ctx, op, node, source.parent, source.parent.children.filter(child => child.id !== node.id).findIndex(child => child.id === source.id) + 1);
+    designOpsAdopt(ctx, node, source.parent, source.parent.children.filter(child => child.id !== node.id).findIndex(child => child.id === source.id) + 1);
     await designOpsApplyProps(ctx, node, op.props);
   },
   async rescale(ctx, op) {
