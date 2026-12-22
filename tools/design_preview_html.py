@@ -7,6 +7,7 @@ import html
 import json
 import math
 import re
+from xml.etree import ElementTree
 
 from design_preview_model import FLOW, SIDES
 
@@ -240,7 +241,7 @@ class Painter:
             if layer.props.get('layoutMode') in (along, 'GRID', None):
                 return None
             for name in (f'padding{pad}' for pad in pads):
-                taken += self.doc.resolve(layer.bind[name], {}) if name in layer.bind else layer.props.get(name, 0)
+                taken += self.doc.resolve(layer.bind[name], {}) or 0 if name in layer.bind else layer.props.get(name, 0)
         whole = layer.props.get(side)
         return whole - taken if isinstance(whole, (int, float)) else None
 
@@ -337,17 +338,16 @@ class Painter:
 
     def natural(self, view):
         if view.type == 'SVG':
-            root = re.search(r'<svg[^>]*>', view.svg)[0]
-            size = [re.search(rf'\b{name}="([\d.]+)', root) for name in ('width', 'height')]
-            box = re.search(r'viewBox="([^"]+)"', root)
-            parts = [float(part) for part in re.split(r'[ ,]+', box[1].strip())] if box else [0, 0, 100, 100]
+            given = ElementTree.fromstring(view.svg).attrib
+            # A percentage is not a size of its own.
+            size = [re.match(r'\s*(\d*\.?\d+)(?![\d.]*\s*%)', given.get(name, '')) for name in ('width', 'height')]
+            parts = [float(part) for part in re.split(r'[\s,]+', given['viewBox'].strip())] if 'viewBox' in given else [0, 0, 100, 100]
             return [float(hit[1]) if hit else parts[at + 2] for at, hit in enumerate(size)]
         numbers = [float(part) for part in re.findall(r'-?\d*\.?\d+(?:e-?\d+)?', self._path(view))]
         return [max(numbers[at::2], default=0) - min(numbers[at::2], default=0) for at in (0, 1)]
 
     def _svg(self, view):
         """An SVG can come from anywhere, and as an image it can neither run a script nor load a file."""
-        from xml.etree import ElementTree
         width, height = self.natural(view)
         root = ElementTree.fromstring(view.svg)
         for name in ('width', 'height'):
