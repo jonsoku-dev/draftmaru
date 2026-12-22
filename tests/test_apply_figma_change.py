@@ -3,12 +3,15 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT / 'tools'))
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
+import apply_figma_change
 from apply_figma_change import run
 from design_system import compile_design
 from test_sync_figma_tokens import fixture_export
@@ -53,3 +56,64 @@ class ChangeWorkflowTest(unittest.TestCase):
             self.changes('drift',True)
         self.assertEqual(design.read_bytes(),before)
         self.assertTrue(css.read_text().endswith('/* keep my work */'))
+
+    def test_inputs_and_report_folder_are_checked_before_anything_is_written(self):
+        design = self.app/'design.json'; before = design.read_bytes()
+        for folder in (self.app, self.app/'report'):
+            with self.subTest(folder=folder), self.assertRaisesRegex(ValueError, 'outside the project'):
+                run(self.app,self.resolved,self.before,self.after,'main:page',folder,True)
+        self.assertFalse((self.app/'report').exists())
+        link = self.root/'linked.json'; link.symlink_to(self.before)
+        with self.assertRaisesRegex(ValueError, 'regular JSON files of at most 2 MB'):
+            run(self.app,self.resolved,link,self.after,'main:page',self.root/'linked')
+        self.assertFalse((self.root/'linked').exists())
+        with self.assertRaisesRegex(ValueError, 'regular JSON files of at most 2 MB'):
+            apply_figma_change._file_sha(link)
+        self.assertEqual(design.read_bytes(), before)
+
+    def test_prior_run_must_be_applied_to_the_same_page_and_unchanged(self):
+        self.changes('plan')
+        self.changes('apply', True)
+        def recheck(prior, page='main:page'):
+            return run(self.app,self.resolved,self.after,self.after,page,self.root/'recheck',prior_sync=self.root/prior)
+        for prior, page in (('plan','main:page'), ('apply','other:page')):
+            with self.subTest(prior=prior, page=page), self.assertRaisesRegex(ValueError, 'applied and belong to the selected page'):
+                recheck(prior, page)
+        impact = self.root/'apply/token-plan/impact.json'
+        impact.write_text(impact.read_text()+' ')
+        with self.assertRaisesRegex(ValueError, 'report digest differs'):
+            recheck('apply')
+        self.assertFalse((self.root/'recheck').exists())
+
+    def test_a_plan_that_does_not_agree_with_itself_changes_no_project_file(self):
+        design = self.app/'design.json'; before = design.read_bytes()
+        analyze, sync_tokens = apply_figma_change.code.analyze, apply_figma_change.sync.sync_tokens
+        def other_tokens(*args):
+            return {**analyze(*args), 'changed_tokens': []}
+        def other_path(*args, **options):
+            impact = sync_tokens(*args, **options)
+            return {**impact, 'changed_roots': []}
+        def edited_meanwhile(*args):
+            self.after.write_text(self.after.read_text()+' ')
+            return analyze(*args)
+        for name, target, attribute, replacement, message in (
+                ('scope', apply_figma_change.code, 'analyze', other_tokens, 'Disagreement between graph and compiled token changes'),
+                ('roots', apply_figma_change.sync, 'sync_tokens', other_path, 'Unexpected graph path origin'),
+                ('inputs', apply_figma_change.code, 'analyze', edited_meanwhile, 'Inputs changed during planning')):
+            with self.subTest(name), patch.object(target, attribute, replacement), self.assertRaisesRegex(ValueError, message):
+                self.changes(name, True)
+            receipt = json.loads((self.root/name/'result.json').read_text())
+            self.assertEqual((receipt['status'], receipt['applied']), ('failed', False))
+            self.assertIn(message, receipt['error'])
+            self.assertEqual(design.read_bytes(), before)
+
+    def test_command_plans_then_reports_a_refusal_on_one_line(self):
+        command = [sys.executable, '-B', str(ROOT/'tools/apply_figma_change.py'), '--project', self.app, '--resolved', self.resolved,
+                   '--before', self.before, '--after', self.after, '--page-id', 'main:page', '--out', self.root/'cli']
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['status'], 'planned')
+        self.assertEqual(json.loads(result.stdout), json.loads((self.root/'cli/result.json').read_text()))
+        again = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual((again.returncode, again.stdout), (1, ''))
+        self.assertRegex(again.stderr, r'\Aapply-figma-change: .*File exists.*\n\Z')
