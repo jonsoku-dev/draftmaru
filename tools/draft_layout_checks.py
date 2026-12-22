@@ -150,8 +150,6 @@ def check_control_icon(style, assets, key):
 
 
 def _box_target(cid, box):
-    if isinstance(box, (list, tuple)) and len(box) == 4:
-        return {'id': cid, 'x': box[0], 'y': box[1], 'w': box[2], 'h': box[3]}
     return {'id': cid, **dict(zip(('x', 'y', 'w', 'h'), box))}
 
 
@@ -232,6 +230,10 @@ def layout_errors(authored):
             for state_id,l in(states or{}).items():
                 key=f'{cid}.{viewport}.{state_id}'
                 if not isinstance(l,dict)or not all(_finite(l.get(k))and l[k]>0 for k in('width','height')):problems.append(key+': width/height must be finite and > 0');continue
+                for field in ('control_boxes', 'product_buttons'):
+                    if not isinstance(l.get(field) or {}, dict):
+                        problems.append(f'{key}: {field} must be an object')
+                        l = {**l, field: {}}
                 if 'shadows' in l and 'effects' in l:
                     problems.append(key + ': declare at most one of shadows or effects')
                 if 'shadows' in l:
@@ -272,11 +274,12 @@ def layout_errors(authored):
                                     check_effects(item['effects'], c_where)
                     except (ValueError, TypeError) as error:
                         problems.append(key + ': invalid containers: ' + str(error))
-                controls=set(l.get('control_boxes')or{});seen=set()
+                control_boxes = l.get('control_boxes') or {}
+                for control_id, box in control_boxes.items():
+                    if not isinstance(box, list) or len(box) != 4 or not all(_finite(v) for v in box) or box[2] <= 0 or box[3] <= 0:
+                        problems.append(f'{key}.{control_id}: finite positive control geometry required')
+                controls=set(control_boxes);seen=set()
                 products = l.get("product_buttons") or {}
-                if not isinstance(products, dict):
-                    problems.append(key + ": product_buttons must be an object")
-                    products = {}
                 for button_id, button in products.items():
                     where = key + "." + str(button_id)
                     if (
