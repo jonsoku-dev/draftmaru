@@ -55,7 +55,7 @@ class SelectedProductionTests(unittest.TestCase):
         self.selected['human'] = copy.deepcopy(self.user)
         self.request_path = self.root / 'production/change.json'
         self.reviewed = {'project_root':str(self.root),'native_layout':directions.pin(self.old_layout)}
-        self.user_root = self.enterContext(patch.object(directions,'user_record_root',return_value=self.root))
+        self.enterContext(patch.object(directions,'user_record_root',return_value=self.root))
         self.save()
 
     def save(self):

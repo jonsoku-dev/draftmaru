@@ -43,7 +43,6 @@ class SelectionRequired(ValueError):
     def __init__(self, message, state=None):
         super().__init__(message)
         self.state = state
-        self.required_boundary = State.WAIT_SELECTION
 
 
 def assert_workflow_sync():
