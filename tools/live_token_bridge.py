@@ -21,6 +21,10 @@ _TOKEN_NAME_RE = re.compile(r'[A-Za-z0-9._/-]{1,128}')
 _VALUE_RE = re.compile(r'[#A-Za-z0-9.,()% _-]{1,128}')
 
 
+class TokenNameCollision(ValueError):
+    """Two tokens get the same name in one output format."""
+
+
 def _token_limit() -> int:
     return int(runtime_limits.LIMITS['designDeviceDiff']['maxTokenKeys'])
 
@@ -79,23 +83,28 @@ def _ident(key: str) -> str:
     return '_' + name if name[0].isdigit() else name
 
 
+def _css_var(key: str) -> str:
+    return '--ff-' + re.sub(r'[./_]+', '-', key).lower()
+
+
 def render_target_payload(patch: dict, target_format: str) -> str:
     """Render deterministic token overlay source/JSON for a mobile or web runtime."""
     if target_format not in SUPPORTED_FORMATS:
         raise ValueError(f'Unsupported token preview format: {target_format}')
     tokens = patch.get('tokens') if isinstance(patch.get('tokens'), dict) else {}
     ordered = sorted((_sanitize_key(k), _sanitize_val(v)) for k, v in tokens.items())
+    # React Native keeps the token names, so they cannot collide there.
+    generated = {'css': _css_var, 'react-native': str}.get(target_format, _ident)
     names: dict = {}
     for k, _ in ordered:
-        other = names.setdefault(_ident(k).lower(), k)
+        other = names.setdefault(generated(k), k)
         if other != k:
-            raise ValueError(f'Design tokens {other!r} and {k!r} produce the same generated name')
+            raise TokenNameCollision(f'Design tokens {other!r} and {k!r} produce the same generated name')
 
     if target_format == 'css':
         lines = [':root {']
         for k, v in ordered:
-            css_var = '--ff-' + re.sub(r'[./_]+', '-', k).lower()
-            lines.append(f'  {css_var}: {v};')
+            lines.append(f'  {_css_var(k)}: {v};')
         lines.append('}')
         return '\n'.join(lines) + '\n'
 
@@ -166,8 +175,13 @@ def emit_preview(
             raise ValueError('Refusing symlink token preview output directory')
         base = base.resolve()
     artifacts: dict[str, dict] = {}
+    skipped: dict[str, str] = {}
     for fmt in formats:
-        content = render_target_payload(patch, fmt).encode('utf-8')
+        try:
+            content = render_target_payload(patch, fmt).encode('utf-8')
+        except TokenNameCollision as exc:
+            skipped[fmt] = str(exc)
+            continue
         filename = _ext_for_format(fmt)
         dest = base / filename
         private_io.atomic_write(dest, content, create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
@@ -176,11 +190,14 @@ def emit_preview(
             'bytes': len(content),
             'sha256': hashlib.sha256(content).hexdigest(),
         }
+    if skipped and not artifacts:
+        raise TokenNameCollision(next(iter(skipped.values())))
     return {
         'schema': schema_ids.ID['liveTokenPreview'],
         'changed_count': patch.get('changed_count', 0),
-        'formats': list(formats),
+        'formats': list(artifacts),
         'artifacts': artifacts,
+        'skipped': skipped,
         'updated_at': time.time(),
     }
 
@@ -204,6 +221,8 @@ def main(argv=None) -> int:
         else:
             patch = extract_token_patch({}, json.loads(args.tokens.read_bytes()))
             res = emit_preview(args.workspace, patch, out_dir=args.out_dir)
+            for fmt, reason in res['skipped'].items():
+                print(f'live-token-bridge: not written, {fmt}: {reason}', file=sys.stderr)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
     except (OSError, ValueError, json.JSONDecodeError) as exc:

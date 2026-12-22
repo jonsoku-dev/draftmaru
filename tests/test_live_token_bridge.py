@@ -50,8 +50,27 @@ class LiveTokenBridgeTest(unittest.TestCase):
         self.assertEqual(source, 'object FigmaFlowTokens {\n    const val token: Double = 1.5\n'
                                  '    const val _100Blue: String = "red"\n    const val aB: String = "x y"\n}\n')
         for pair in (('color.a-b', 'color.a.b'), ('Color.A', 'color.a')):
-            with self.subTest(pair), self.assertRaisesRegex(ValueError, 'same generated name'):
-                live_token_bridge.render_target_payload({'tokens': dict.fromkeys(pair, '#fff')}, 'css')
+            for target in ('css', 'swiftui', 'compose', 'flutter'):
+                with self.subTest(pair, target=target), self.assertRaisesRegex(ValueError, 'same generated name'):
+                    live_token_bridge.render_target_payload({'tokens': dict.fromkeys(pair, '#fff')}, target)
+
+    def test_a_name_that_collides_in_one_format_does_not_stop_the_others(self):
+        tokens = {'space/1-5': 6, 'space/15': 60, 'color/onPrimary': '#fff', 'color/on-primary': '#eee'}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            (root / 'tokens.json').write_text(json.dumps(tokens))
+            code, stdout, stderr = self.command('emit', '--workspace', root, '--tokens', root / 'tokens.json', '--out-dir', root / 'out')
+            result = json.loads(stdout)
+            self.assertEqual((code, list(result['artifacts']), result['formats']), (0, ['css', 'react-native'], ['css', 'react-native']))
+            self.assertEqual(list(result['skipped']), ['swiftui', 'compose', 'flutter'])
+            self.assertIn("swiftui: Design tokens 'color/on-primary' and 'color/onPrimary' produce the same generated name", stderr)
+            css = (root / 'out/tokens.css').read_text()
+            for line in ('--ff-space-1-5: 6;', '--ff-space-15: 60;', '--ff-color-onprimary: #fff;', '--ff-color-on-primary: #eee;'):
+                self.assertIn(line, css)
+            self.assertEqual(json.loads((root / 'out/tokens.rn.json').read_text())['tokens'], tokens)
+            self.assertFalse((root / 'out/FigmaFlowTokens.swift').exists())
+            with self.assertRaisesRegex(ValueError, 'same generated name'):
+                live_token_bridge.emit_preview(root, {'tokens': tokens}, formats=['swiftui'], out_dir=root / 'out')
 
     def test_unsafe_or_oversized_token_maps_are_refused(self):
         limit = live_token_bridge._token_limit()
