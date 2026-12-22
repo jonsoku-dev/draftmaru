@@ -13,7 +13,7 @@ const states=[
   [{status:'offline',diagnostics:{reason:'control-request-rejected',code:'payload-limit-exceeded'}},'payload-limit-exceeded',true],
   [{status:'offline',diagnostics:{reason:'',code:'relay-context-unavailable'}},'relay-context-unavailable',true],
   [{status:'uncertain',diagnostics:{reason:'context-mismatch'}},'context-mismatch',true],
-  [{status:'uncertain',diagnostics:{reason:'stale-runtime'}},'stale-runtime',false],
+  [{status:'uncertain',diagnostics:{reason:'stale-runtime'}},'stale-runtime',true],
   [{status:'offline',diagnostics:{reason:'file-key-unavailable'}},'file-key-unavailable',false],
   [{staleSince:1},'figma-silent',false],
   [{staleSince:1,status:'busy'},'result-unconfirmed',true],

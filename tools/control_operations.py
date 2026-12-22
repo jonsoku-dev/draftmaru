@@ -616,12 +616,13 @@ def _poll_once(root, payload):
                 relay = {**relay, 'profile_request': None}
 
         change_receipt = None
-        if 'change_batch' in payload:
+        # A plugin from another build gets its status back, so the panel can say what to do; its changes are not recorded.
+        if 'change_batch' in payload and (runtime is None or native['native_status'] == 'current-self-reported'):
             batch = payload['change_batch']
             batch_scope = batch.get('scope') if isinstance(batch, dict) else None
             relay_context = relay.get('context') if relay is not None else None
             if (not isinstance(batch_scope, dict) or set(batch_scope) != {'file_key', 'page_id', 'generation', 'session_id'} or
-                    not isinstance(relay_context, dict) or runtime is None or native['native_status'] != 'current-self-reported' or
+                    not isinstance(relay_context, dict) or runtime is None or
                     (batch_scope['session_id'], batch_scope['file_key'], batch_scope['page_id'], batch_scope['generation']) !=
                     (session, payload['file_key'], payload['page_id'], runtime['generation']) or
                     (relay_context['session_id'], relay_context['file_key'], relay_context['page_id']) !=

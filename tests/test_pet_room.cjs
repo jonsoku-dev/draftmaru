@@ -276,7 +276,7 @@ test('a disconnected pet says what to do and copies the matching Codex message',
       assert.ok(!/Sheet|Reserve CTA|token/i.test(copied),'the message carries no file, layer or credential: '+copied)
     }
 
-    for(const reason of ['missing-control-config','control-auth-rejected','control-request-rejected','context-mismatch']){
+    for(const reason of ['missing-control-config','control-auth-rejected','control-request-rejected','context-mismatch','stale-runtime']){
       await diagnose(reason,{locale:'ko',localePreference:'ko'})
       const last=await probe('window.copied.at(-1)')
       await wait(`((x)=>Boolean(x)&&x!==${JSON.stringify(last)})(document.querySelector('.pet-guide .codex-prompt-hidden')?.textContent)`)
@@ -286,11 +286,9 @@ test('a disconnected pet says what to do and copies the matching Codex message',
       assert.ok(await probe(inside),reason+' guide stays inside the room')
     }
 
-    for(const reason of ['stale-runtime','file-key-unavailable']){
-      await diagnose(reason)
-      await wait(`(${bubble}).includes('다시 열어 주세요')&&!document.querySelector('.codex-prompt-copy')`)
-      assert.ok(await probe(inside),reason+' guide stays inside the room')
-    }
+    await diagnose('file-key-unavailable')
+    await wait(`(${bubble}).includes('다시 열어 주세요')&&!document.querySelector('.codex-prompt-copy')`)
+    assert.ok(await probe(inside),'the guide without a message stays inside the room')
 
     await diagnose('server-unreachable')
     await wait("Boolean(document.querySelector('.pet-guide .codex-prompt-copy'))")

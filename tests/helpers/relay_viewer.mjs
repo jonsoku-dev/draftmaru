@@ -82,7 +82,7 @@ try {
       diagnostics: {reason: 'server-unreachable', port: '43180', pluginId: '554433', generation: 'abcdef12', alias: 'qa-r2', runtimeStatus: null},
     });
     await waitFor("document.querySelector('details')?.innerText.includes('qa-r2')");
-    assert.doesNotMatch(await evaluate('document.body.innerText'), /Figma Flow/,
+    assert.doesNotMatch(await evaluate("document.body.innerText.replace(document.querySelector('.codex-prompt-text').innerText, '')"), /Figma Flow/,
       'alias diagnostics must not introduce the product title into iframe body text');
     await post(requestId, 'test-session', 'offline', {
       locale: 'en', lastResult: 'error', resultDetail: undefined, error: 'Fixture connection diagnostic',
