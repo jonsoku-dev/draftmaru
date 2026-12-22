@@ -17,8 +17,9 @@ from design_ops_sugar import Skip, expand, is_ref, keyframe_field, keyframe_trac
 from design_ops_types import catalog, contract, listing, nearest, show
 from design_ops_values import FLOW, DesignOpsError
 
-# Fields of a moving render and their values, as the ExportSettings of the typings give them; None is a whole number from 0 to 1000.
+# Fields of a moving render and their values, as the ExportSettings of the typings give them; None is a whole number from 0 to GIF_LOOPS.
 VIDEO_FIELDS = {'fps': (12, 24, 30, 60), 'quality': ('LOW', 'MEDIUM', 'HIGH')}
+GIF_LOOPS = 1000  # the limit of Figma for ExportSettingsGIF.loopCount
 MOVING = {'MP4': VIDEO_FIELDS, 'WEBM': VIDEO_FIELDS, 'GIF': {'fps': (8, 12, 15, 24, 30), 'loopCount': None}}
 MOVING_SCALES = (.5, .75, 1, 1.5, 2, 3, 4)
 STILL = ('PNG', 'JPG', 'SVG', 'PDF')
@@ -469,8 +470,8 @@ class Compiler(Rules):
         for name in ('fps', 'quality', 'loopCount'):
             if name in row and name not in fields:
                 self.error(f'{path}.{name}', f"does not apply to {row['format']}")
-            elif name in row and fields[name] is None and not (type(row[name]) is int and 0 <= row[name] <= 1000):
-                self.error(f'{path}.{name}', 'needs a whole number from 0 (forever) to 1000')
+            elif name in row and fields[name] is None and not (type(row[name]) is int and 0 <= row[name] <= GIF_LOOPS):
+                self.error(f'{path}.{name}', f'needs a whole number from 0 (forever) to {GIF_LOOPS}')
             elif name in row and fields[name] is not None and row[name] not in fields[name]:
                 self.error(f'{path}.{name}', f'needs {listing(fields[name])}')
         if not fields:
