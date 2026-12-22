@@ -20,8 +20,8 @@ import time
 
 import blob_store
 from device_diff_imaging import ciede2000, diff_visual_frames, issue_fingerprint, parse_color
-# Not used here: 2.4.0 promised that callers can keep importing these two from this module.
-from device_diff_imaging import decode_png_rgba, encode_png_rgba  # noqa: F401
+# Not used here: 2.4.0 promised that callers can keep importing these from this module.
+from device_diff_imaging import decode_png_rgba, encode_png_rgba, rgb_to_lab  # noqa: F401
 import figma_workspace
 import local_endpoint
 import private_io

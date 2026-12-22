@@ -11,12 +11,13 @@ Codex가 숙련된 디자이너처럼 Figma Design을 직접 그리고 고칩니
 - 영향 영역: 플러그인 본체 · 패널 · 시작 점검 · 스킬 · 도구 · 라이브러리 · 문서 · 테스트 · CI
 - 변경:
   - 캔버스 편집(`tools/design_ops*.py`, `figma-bridge/design_ops*.js`, `library/design-ops/**`): 화면, 컴포넌트와 베리언트, 변수와 스타일, 그리드, 프로토타입, 모션, 3D, 영상 내보내기를 한 묶음으로 실행합니다. 다루는 기능과 못 하는 기능은 [기능 목록](docs/figma-capabilities.md)에 있습니다. 묶음이 실패하면 묶음이 바꾼 값만 되돌리고, 그 사이 사람이 한 작업은 남깁니다.
-  - 디자인 키트와 화면 패턴(`tools/design_kit*.py`, `tools/design_pattern*.py`): 토큰, 글자 크기 체계, 컴포넌트, 한국어·일본어·영어 화면 패턴을 만듭니다. `tools/design_lint.py`가 대비, 정렬, 간격, 글자 넘침, 이름을 검사하고 고칠 값을 알려 줍니다. `tools/design_preview.py`는 Figma 없이 결과를 그려 봅니다.
+  - 디자인 키트와 화면 패턴(`tools/design_kit*.py`, `tools/design_pattern*.py`): 토큰, 글자 크기 체계, 컴포넌트, 한국어·일본어·영어 화면 패턴을 만듭니다. `tools/design_lint.py`가 대비, 정렬, 간격, 글자 넘침, 이름을 검사하고 고칠 값을 알려 줍니다. `tools/design_preview.py`는 Figma 없이 결과를 그려 보고, 새로 설치한 Chrome이 종료하다 멈춰도 나온 결과를 씁니다.
   - 상황별 안내(`panel-ui/src/codexGuide.mjs`, `panel-ui/src/CodexPrompt.jsx`): 연결이 끊기거나, 서버가 꺼지거나, 버전이 다르거나, 작업이 실패하면 패널의 펫이 할 일을 말하고 Codex에 보낼 문장을 복사하게 해 줍니다.
   - 배포 조건(`CONTRIBUTING.md`, `CONSTITUTION.md`, `tools/plugin_startup.py`, `tools/startup_host_adapter.py`, `.claude-plugin/**`): 포크, 이름 변경, 판매, 다른 마켓플레이스 등록에 허락이나 계보 증명이 필요 없습니다. 라이선스 고지만 남기면 됩니다. 원본이 아닌 곳에서 설치하면 막지 않고 `ready-unverified-source`로 알립니다. Claude Code에서도 설치할 수 있습니다. 마켓플레이스에 `--ref 태그`로 고정한 설치본은 그 버전에 머뭅니다.
   - 안전: 동봉한 Impeccable·Unslop에서 실행 스크립트를 빼고 글만 남겼습니다. 여럿이 쓰는 폴더의 소켓은 `--socket`이 거부하고, `--auto-allow`는 막힌 사이트를 열지 않습니다. 테스트와 웹 캡처용 브라우저는 다운로드 폴더에 파일을 남기지 않습니다.
   - 라이브러리: npm, Python, 컨테이너, CI, 동봉 소스를 최신 안정 버전으로 올렸습니다. 버전, 라이선스, 알려진 취약점, 올리지 않은 이유는 [OSS 조사표](docs/oss-inventory.md)에 있습니다. `package-lock.json`을 저장소에 넣었습니다.
-  - 기기 검토(`tools/device_farm.py`, `tools/design_device_diff.py`, `tools/device_review_studio.py`): 시험이 끝나면 바꾼 테마와 글자 크기를 기기의 원래 값으로 되돌립니다. 화면 방향 축과 지원하지 않는 동작은 완료로 적지 않고 거부합니다. 화면 비교는 투명 배경과 맨 위 칠을 Figma처럼 읽습니다. 제어 서버를 설정하기 전에 남긴 확인 서명도 계속 유효합니다. `device_review_studio.py render --workspace`는 저장된 스크린샷을 검토 페이지에 넣습니다.
+  - 기기 검토(`tools/device_farm.py`, `tools/design_device_diff.py`, `tools/device_review_studio.py`): 시험이 끝나면 바꾼 테마와 글자 크기를 기기의 원래 값으로 되돌립니다. 화면 방향 축과 지원하지 않는 동작은 완료로 적지 않고 거부합니다. 화면 비교는 투명 배경과 겹친 칠의 불투명도를 Figma처럼 읽습니다. 웹 페이지는 데이터를 다 받을 때까지 기다린 뒤 확인합니다. 제어 서버를 설정하기 전에 남긴 확인 서명도 계속 유효합니다. `device_review_studio.py render --workspace`는 저장된 스크린샷을 검토 페이지에 넣습니다.
+  - 토큰 이름(`tools/live_token_bridge.py`): 이름 충돌을 출력 형식마다 따로 검사합니다. 쓸 수 없는 형식은 건너뛰고 이유를 알리며, 나머지는 만듭니다.
   - 작업 공간 이름(`tools/figma_workspace.py`): `refresh --alias`와 `init --alias`로 기존 작업 공간의 이름을 바꿀 수 있습니다. 이전에는 실패하면서 작업 공간을 못 쓰게 만들었습니다.
   - 정리: 아무도 부르지 않는 함수·검사·문서를 지웠습니다. `tools/figma_api_audit.py`, 연결되지 않은 부분 동기화와 플러그인 메뉴 경로, 예전 패널 화면 설명, 버전별 `.files` 목록이 여기에 들어갑니다.
 - 직접 패치했다면 확인할 점:

@@ -477,7 +477,8 @@ class ImagingTests(unittest.TestCase):
                 ([white, {'color': {**black['color'], 'a': .5}, 'opacity': .5}], (191, 191, 191)), ([white, {**black, 'opacity': .5}, {**white, 'opacity': .5}], (191, 191, 191)),
                 ([{**black, 'opacity': .02}], (0, 0, 0)), ([{**black, 'opacity': 0}], None), ({'r': 0, 'g': 0, 'b': 0, 'a': 0}, None),
                 ([photo, white], (255, 255, 255)), ([photo, {**white, 'opacity': .5}], None), ([white, photo], None), ([white, {**photo, 'opacity': 0}], (255, 255, 255)),
-                ([], None), ('#abc', (170, 187, 204)), ('#0a0b0cff', (10, 11, 12)), ('rgb(1, 2, 3)', (1, 2, 3)), ('rgba(1, 2, 3, 0.5)', (1, 2, 3)),
+                ([{'color': '#fff'}, {'color': 'rgba(0, 0, 0, 0.02)'}], (250, 250, 250)), ([{'color': '#fff'}, {'color': '#00000000'}], (255, 255, 255)),
+                ([{'color': '#fff'}, {'color': '#00000080'}], (127, 127, 127)), ([], None), ('#abc', (170, 187, 204)), ('#0a0b0cff', (10, 11, 12)), ('rgb(1, 2, 3)', (1, 2, 3)), ('rgba(1, 2, 3, 0.5)', (1, 2, 3)),
                 ('rgba(0, 0, 0, 0)', None), ('red', None), (7, None)):
             with self.subTest(value=value):
                 self.assertEqual(device_diff_imaging.parse_color(value), expected)
@@ -489,8 +490,8 @@ class ImagingTests(unittest.TestCase):
         self.assertEqual(design_device_diff.diff_tokens_and_styles([pair], platform='web'), [])
 
     def test_png_helpers_stay_importable_from_the_module_that_had_them(self):
-        self.assertIs(design_device_diff.decode_png_rgba, device_diff_imaging.decode_png_rgba)
-        self.assertIs(design_device_diff.encode_png_rgba, device_diff_imaging.encode_png_rgba)
+        for name in ('decode_png_rgba', 'encode_png_rgba', 'rgb_to_lab'):
+            self.assertIs(getattr(design_device_diff, name), getattr(device_diff_imaging, name))
 
     def test_colour_distance_is_symmetric_across_hues(self):
         for first, second in (((0, 0, 0), (255, 255, 255)), ((255, 0, 80), (255, 80, 0)), ((255, 0, 0), (0, 255, 255)), ((0, 0, 255), (255, 200, 0)),

@@ -638,6 +638,7 @@ def _ws_read_server_frame(sock: socket.socket, prebuffer: bytearray, max_bytes: 
 
 # Chrome calls a page's network idle after the same pause.
 _PAGE_QUIET_SEC = 0.5
+_PAGE_POLL_SEC = 0.1
 
 
 class WebViewCdpDriver(BaseDeviceDriver):
@@ -655,6 +656,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
         self._sock: socket.socket | None = None
         self._prebuffer = bytearray()
         self._msg_id = 0
+        self._lifecycle: list[dict] = []
 
     def _ensure_ws(self) -> socket.socket:
         if self._sock is not None:
@@ -706,26 +708,41 @@ class WebViewCdpDriver(BaseDeviceDriver):
             if opcode != 0x1:
                 continue
             msg = json.loads(data.decode('utf-8'))
+            if msg.get('method') == 'Page.lifecycleEvent':
+                self._lifecycle.append(msg['params'])
             if msg.get('id') == call_id:
                 if msg.get('error'):
                     raise RuntimeError(f'CDP error in {method}: {msg["error"]}')
                 return msg.get('result') or {}
 
+    def _network_idle(self) -> bool:
+        """Whether the page has loaded and asked for nothing more for half a second. Chrome repeats what already happened when asked."""
+        page = self._cdp_call('Page.getFrameTree')['frameTree']['frame']
+        self._lifecycle.clear()
+        self._cdp_call('Page.setLifecycleEventsEnabled', {'enabled': True})
+        return any(event.get('name') == 'networkIdle' and event.get('frameId') == page['id'] and event.get('loaderId') == page['loaderId']
+                   for event in self._lifecycle)
+
     def _wait_page(self) -> str:
-        """Wait until the page is loaded and shows the same elements twice in a row."""
+        """Wait until the page has its data, then shortly for a picture that stands still."""
         deadline = time.monotonic() + local_endpoint.timeout_seconds('serverRead')
-        expression = f"document.readyState==='complete'?{self._DOM_SNAPSHOT_EXPR}:null"
+        self._cdp_call('Page.enable')
+        while not self._network_idle():
+            if time.monotonic() > deadline:
+                return 'timeout'
+            time.sleep(_PAGE_POLL_SEC)
+        # A clock or a spinner never stands still, so this ends after three looks.
         previous = None
-        while time.monotonic() < deadline:
+        for _ in range(3):
             try:
-                seen = (self._cdp_call('Runtime.evaluate', {'expression': expression, 'returnByValue': True}).get('result') or {}).get('value')
+                seen = (self._cdp_call('Runtime.evaluate', {'expression': self._DOM_SNAPSHOT_EXPR, 'returnByValue': True}).get('result') or {}).get('value')
             except RuntimeError:
                 seen = None  # A redirect replaces the script context between two calls.
-            if seen and seen == previous:
+            if seen is not None and seen == previous:
                 return 'stable'
             previous = seen
             time.sleep(_PAGE_QUIET_SEC)
-        return 'timeout'
+        return 'settled'
 
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
         if action == 'launch' or action == 'open_url':

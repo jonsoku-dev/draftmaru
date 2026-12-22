@@ -7,6 +7,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import http.server
 import io
+import itertools
 import json
 from pathlib import Path
 import shlex
@@ -742,6 +743,9 @@ class AgentTests(unittest.TestCase):
         looks = []
 
         def answer(method, params=None):
+            if method in ('Page.enable', 'Page.getFrameTree', 'Page.setLifecycleEventsEnabled'):
+                driver._lifecycle.append({'name': 'networkIdle', 'frameId': 'top', 'loaderId': 'new'})
+                return {'frameTree': {'frame': {'id': 'top', 'loaderId': 'new'}}}
             (looks if 'querySelectorAll' in str(params) else sent).append((method, params))
             return {'result': {'value': [{'text': 'Start'}]}}
         driver._cdp_call = answer
@@ -759,30 +763,49 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(sent[8], ('Page.navigate', {'url': 'http://127.0.0.1/start'}))
         self.assertEqual(driver.perform('capture', {}, None)['status'], 'ok')
 
-    def test_browser_waits_for_the_page_to_render(self):
-        done = [{'tag': 'h1', 'text': 'Checkout', 'rect': [0, 0, 100, 40], 'visible': True}]
-        for action in ('launch', 'open_url', 'wait_idle'):
-            with self.subTest(action), patch.object(device_farm, '_PAGE_QUIET_SEC', 0):
-                driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'app': {'url': 'http://127.0.0.1/start'}})
-                # Still loading, script context replaced, empty page twice, half the page, then the page.
-                looks = iter([None, RuntimeError('Execution context was destroyed'), [], [], done * 1, done * 2])
+    def page(self, *looks, idle=0, loader='new'):
+        """A browser whose page is quiet after ``idle`` questions and then shows ``looks`` one after the other."""
+        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'app': {'url': 'http://127.0.0.1/start'}})
+        asked, looks = itertools.count(), itertools.chain(looks, itertools.repeat(looks[-1]))
 
-                def answer(method, params=None):
-                    if method == 'Page.captureScreenshot':
-                        return {'data': base64.b64encode(self.PNG).decode()}
-                    value = next(looks, done * 2) if method == 'Runtime.evaluate' else None
-                    if isinstance(value, Exception):
-                        raise value
-                    return {'result': {'value': value}}
-                driver._cdp_call = answer
-                driver.perform(action, {'url': 'http://127.0.0.1/start'}, None)
-                self.assertEqual([node['text'] for node in driver.observe()['nodes']], ['Checkout', 'Checkout'])
+        def answer(method, params=None):
+            if method == 'Page.getFrameTree':
+                return {'frameTree': {'frame': {'id': 'top', 'loaderId': loader}}}
+            if method == 'Page.setLifecycleEventsEnabled':
+                quiet = next(asked) >= idle
+                driver._lifecycle += [{'name': 'networkIdle', 'frameId': 'top', 'loaderId': 'old'}, {'name': 'networkIdle', 'frameId': 'advert', 'loaderId': 'new'},
+                                      {'name': 'networkIdle' if quiet else 'load', 'frameId': 'top', 'loaderId': 'new'}]
+            value = next(looks) if method == 'Runtime.evaluate' else None
+            if isinstance(value, Exception):
+                raise value
+            return {'result': {'value': value}}
+        driver._cdp_call = answer
+        self.enterContext(patch.multiple(device_farm, _PAGE_QUIET_SEC=0, _PAGE_POLL_SEC=0))
+        return driver, asked
 
-    def test_browser_stops_waiting_for_a_page_that_stays_empty(self):
-        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222})
-        driver._cdp_call = lambda method, params=None: {'result': {'value': []}}
-        with patch.object(device_farm, '_PAGE_QUIET_SEC', 0), patch.object(local_endpoint, 'timeout_seconds', lambda kind: 0.05):
-            self.assertEqual(driver.perform('wait_idle', {}, None), {'action': 'wait_idle', 'status': 'timeout'})
+    def test_browser_waits_until_the_page_has_its_data(self):
+        def row(text):
+            return {'tag': 'h1', 'text': text, 'rect': [0, 0, 100, 40], 'visible': True}
+        for action, key in (('launch', 'load'), ('open_url', 'load'), ('wait_idle', 'status')):
+            with self.subTest(action):
+                driver, asked = self.page([row('Checkout')], idle=4)
+                self.assertEqual(driver.perform(action, {'url': 'http://127.0.0.1/start'}, None)[key], 'stable')
+                self.assertEqual(next(asked), 5)
+        for looks, state in (((RuntimeError('Execution context was destroyed'), [row('Hi')]), 'stable'), (([],), 'stable'),
+                             (([row('1')], [row('2')], [row('3')], [row('4')]), 'settled')):
+            with self.subTest(state=state, looks=looks):
+                self.assertEqual(self.page(*looks)[0].perform('wait_idle', {}, None)['status'], state)
+
+    def test_browser_stops_waiting_for_a_page_that_never_gets_quiet(self):
+        with patch.object(local_endpoint, 'timeout_seconds', lambda kind: 0.05):
+            for driver in (self.page([], idle=10 ** 9)[0], self.page([], loader='another')[0]):
+                self.assertEqual(driver.perform('wait_idle', {}, None), {'action': 'wait_idle', 'status': 'timeout'})
+
+    def test_browser_keeps_the_events_that_come_with_an_answer(self):
+        frames = [json.dumps(row).encode() for row in ({'method': 'Page.lifecycleEvent', 'params': {'name': 'load'}}, {'id': 1, 'result': {}})]
+        driver = self.web(self.HELLO, b''.join(bytes([0x81, len(frame)]) + frame for frame in frames))
+        driver._cdp_call('Page.enable')
+        self.assertEqual(driver._lifecycle, [{'name': 'load'}])
 
 
 class CommandLineTests(unittest.TestCase):
