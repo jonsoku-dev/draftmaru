@@ -1,6 +1,6 @@
 # OSS 조사표
 
-이 저장소가 쓰는 외부 라이브러리, 동봉한 외부 코드·자료·글꼴·이미지와 라이선스를 정리한 표입니다. 조사일은 2026-12-22입니다. 직접 선언한 항목은 아래 표에 모두 있고, 함께 설치되는 하위 패키지까지 합친 1,307건은 [oss-packages.csv](oss-packages.csv)에 있습니다.
+이 저장소가 쓰는 외부 라이브러리, 동봉한 외부 코드·자료·글꼴·이미지와 라이선스를 정리한 표입니다. 조사일은 2026-12-22입니다. 직접 선언한 항목은 아래 표에 모두 있고, 함께 설치되는 하위 패키지까지 합친 1,310건은 [oss-packages.csv](oss-packages.csv)에 있습니다.
 
 법률 자문이 아니라 패키지가 선언한 라이선스를 옮긴 조사 결과입니다.
 
@@ -11,7 +11,7 @@
 | 플러그인에 함께 배포되는 외부 코드의 라이선스 | MIT, ISC, BSD-3-Clause, 0BSD, Apache-2.0, CC BY 4.0(문서), OFL-1.1(글꼴), CC0-1.0(사진). 소스 공개 의무(GPL 계열)가 있는 코드는 배포물에 없습니다. |
 | GPL 항목 | 예제 앱이 설치하는 `mysqlclient` 하나입니다. 저장소에 들어 있지 않고 플러그인도 쓰지 않습니다. |
 | 알려진 취약점 | 조치하지 못한 항목 1건(Pillow, 고친 버전 없음). 이 저장소는 문제의 기능을 쓰지 않습니다. |
-| 이번에 고친 취약점 | Django 5.2.19 → 5.2.20(7건). 문서 사이트 빌드의 `css-what` 8.1.0, `parse5` 8.1.1(4건) |
+| 이번에 고친 취약점 | Django 5.2.19 → 6.1.4(7건). 문서 사이트 빌드의 `css-what` 6.2.2 → 8.1.0, `parse5` 7.3.0 → 8.1.1(4건) |
 | 더 이상 관리되지 않는다고 표시된 npm 패키지 | 없음 |
 
 ## 다시 배포할 때 지킬 것
@@ -38,11 +38,11 @@
 | tinycss2 | 1.5.1 | BSD-3-Clause | CSS 입력 해석 | 최신 |
 | webencodings | 0.6.1 | BSD-3-Clause | tinycss2의 하위 패키지 | 최신 |
 | zopfli | 0.4.3 | Apache-2.0 | fonttools `woff`의 하위 패키지 | 최신 |
-| PyYAML | 6.0.2 | MIT | [REST 목록 재생성](../library/figma-rest/requirements.txt)(유지보수자 전용) | 최신은 6.0.5. 알려진 취약점이 없고 결과를 똑같이 다시 만들기 위해 고정했습니다. |
+| PyYAML | 6.0.5 | MIT | [REST 목록 재생성](../library/figma-rest/requirements.txt)(유지보수자 전용) | 최신. 결과를 똑같이 다시 만들기 위해 버전을 고정합니다. |
 
 ## 패널에 합쳐진 라이브러리
 
-[panel-ui/package.json](../panel-ui/package.json)에 있으며 빌드 결과 `figma-bridge/assets/panels.js`에 들어가 함께 배포됩니다.
+[panel-ui/package.json](../panel-ui/package.json)이 선언하고 [package-lock.json](../panel-ui/package-lock.json)이 하위 패키지 버전까지 고정합니다. 빌드 결과 `figma-bridge/assets/panels.js`에 들어가 함께 배포됩니다.
 
 | 패키지 | 버전 | 최신 | 라이선스 |
 |---|---|---|---|
@@ -50,33 +50,31 @@
 | react-dom | 19.3.1 | 19.3.1 | MIT |
 | scheduler | 0.28.0 | 0.28.0 | MIT |
 | use-sync-external-store | 1.7.0 | 1.7.0 | MIT |
-| @tanstack/react-query | 5.108.2 | 5.108.9 | MIT |
-| @tanstack/react-table | 9.3.1 | 9.3.5 | MIT |
-| @tanstack/react-store | 0.11.2 | 0.11.4 | MIT |
-| @tanstack/store | 0.11.2 | 0.11.3 | MIT |
-| lucide-react | 1.71.0 | 1.95.0 | ISC |
-
-`@tanstack/query-core`와 `@tanstack/table-core`(MIT)도 함께 합쳐집니다. 뒤처진 버전에 알려진 취약점은 없습니다.
+| @tanstack/react-query | 5.108.9 | 5.108.9 | MIT |
+| @tanstack/react-table | 9.3.5 | 9.3.5 | MIT |
+| @tanstack/react-store | 0.11.4 | 0.11.4 | MIT |
+| @tanstack/store | 0.11.3 | 0.11.3 | MIT |
+| @tanstack/query-core | 5.108.9 | 5.108.9 | MIT |
+| @tanstack/table-core | 9.3.5 | 9.3.5 | MIT |
+| lucide-react | 1.95.0 | 1.95.0 | ISC |
 
 ## 오프라인 문서 사이트
 
-[docs/site/package.json](site/package.json)에 있습니다. 빌드에 설치되는 1,157개 중 37개의 코드만 `library/docs-site`에 들어가 배포됩니다. 37개의 이름과 전문은 `LICENSES.txt`에 있습니다.
+[docs/site/package.json](site/package.json)에 있습니다. 빌드에 설치되는 1,157개 중 37개의 코드만 `library/docs-site`에 들어가 배포됩니다. 37개의 이름과 전문은 `LICENSES.txt`에 있습니다. Docusaurus와 그 하위 패키지가 요구하는 버전에 취약점이 있으면 `overrides`로 고친 버전을 지정합니다.
 
 | 패키지 | 버전 | 최신 | 라이선스 | 비고 |
 |---|---|---|---|---|
 | @docusaurus/core | 3.10.2 | 3.10.2 | MIT | |
 | @docusaurus/preset-classic | 3.10.2 | 3.10.2 | MIT | |
-| docusaurus-plugin-llms | 0.6.2 | 0.7.0 | MIT | 빌드 때만 사용 |
+| docusaurus-plugin-llms | 0.7.0 | 0.7.0 | MIT | 빌드 때만 사용 |
 | react | 19.3.1 | 19.3.1 | MIT | |
 | react-dom | 19.3.1 | 19.3.1 | MIT | |
-| css-what | 8.1.0 | 8.1.0 | BSD-2-Clause | 취약점 3건 때문에 버전 지정 |
-| parse5 | 8.1.1 | 8.1.1 | MIT | 취약점 1건 때문에 버전 지정 |
-| tinypool | 2.1.2 | 2.2.0 | MIT | 버전 지정 |
-| serialize-javascript | 7.1.4 | 7.1.5 | BSD-3-Clause | 버전 지정 |
-| minimatch | 11.0.10 | 11.0.21 | BlueOak-1.0.0 | 버전 지정 |
-| yaml | 2.8.3 | 2.9.1 | ISC | 버전 지정 |
-| uuid | 11.1.1 | 14.0.3 | MIT | 버전 지정 |
-| websocket-driver | 0.8.3 | 0.8.3 | Apache-2.0 | 버전 지정 |
+| css-what | 8.1.0 | 8.1.0 | BSD-2-Clause | `overrides`로 지정. 취약점 3건 해결 |
+| parse5 | 8.1.1 | 8.1.1 | MIT | `overrides`로 지정. 취약점 1건 해결 |
+| tinypool | 2.2.0 | 2.2.0 | MIT | `overrides`로 지정. 취약점 2건 해결 |
+| serialize-javascript | 7.1.5 | 7.1.5 | BSD-3-Clause | `overrides`로 지정. 취약점 3건 해결 |
+| uuid | 14.0.3 | 14.0.3 | MIT | `overrides`로 지정. 취약점 1건 해결 |
+| websocket-driver | 0.8.3 | 0.8.3 | Apache-2.0 | `overrides`로 지정. 취약점 8건 해결 |
 
 빌드 도구 중 `eval` 0.1.8, `format` 0.2.2, `require-like` 0.1.2는 표준 라이선스 항목이 비어 있습니다. 앞의 둘은 옛 형식으로 MIT라고 적었고 `require-like`는 표시가 없습니다. 셋 다 배포물에는 들어가지 않습니다.
 
@@ -84,13 +82,13 @@
 
 | 항목 | 버전 또는 커밋 | 라이선스 | 위치 | 비고 |
 |---|---|---|---|---|
-| acorn | 8.15.0 | MIT | `vendor/acorn` | JavaScript 해석. 최신은 8.19.2, 알려진 취약점 없음 |
-| impeccable | 4.0.2, `fc2e694afca1ac0cc384b4fe56bab3335fea7912` | Apache-2.0 | `vendor/skills/impeccable` | 글과 참고 자료만 포함. 실행 스크립트는 뺐습니다. |
-| design-taste-frontend | `3c7017d636c3a4aad378433ea6d0cfa6c921da4a` | MIT | `vendor/skills/design-taste-frontend` | 글만 포함 |
-| unslop | `97daa3eb365670ea3f87ed85356cbfcee18105a5` | CC-BY-4.0 | `vendor/skills/unslop` | 글과 참고 그림만 포함 |
-| @figma/plugin-typings | 1.142.0 | MIT | `library/figma-api` | 최신은 1.143.0 |
+| acorn | 8.19.2 | MIT | `vendor/acorn` | JavaScript 해석. 최신 |
+| impeccable | 4.13.16, `df119e726bdb4cb2d3a86a9c45b91eaaaabb5135` | Apache-2.0 | `vendor/skills/impeccable` | 최신 안정 버전. 글과 참고 자료만 포함. 실행 스크립트는 뺐습니다. |
+| design-taste-frontend | `3c7017d636c3a4aad378433ea6d0cfa6c921da4a` | MIT | `vendor/skills/design-taste-frontend` | 1판의 마지막 커밋. 글만 포함. 2판부터는 Node 스크립트와 호스트의 `Stop` 훅이 있어야 동작해 올리지 않습니다(`bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb`까지 검토). |
+| unslop | `7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd` | CC-BY-4.0 | `vendor/skills/unslop` | 최신. 글과 참고 그림만 포함 |
+| @figma/plugin-typings | 1.143.0 | MIT | `library/figma-api` | 최신 |
 | @figma/widget-typings | 1.13.0 | MIT | `library/figma-widget` | 최신 |
-| figma/rest-api-spec | 0.47.0 | MIT | `library/figma-rest` | |
+| figma/rest-api-spec | 0.47.0 | MIT | `library/figma-rest` | 최신 |
 
 `library/design-ops/kit/icons.json`의 아이콘 68개는 이 저장소에서 직접 그렸습니다. Lucide 1.71.0의 아이콘 1,947개와 모양을 겹쳐 비교했습니다. 곧은 선 두 개 이하인 더하기, 빼기, 닫기 셋만 같았고, 나머지는 선의 위치가 달랐습니다.
 
@@ -105,20 +103,20 @@
 
 ## 개발과 검사에만 쓰는 도구
 
-배포물에 들어가지 않습니다.
+배포물에 들어가지 않습니다. 모두 조사일의 최신 안정 버전입니다.
 
 | 항목 | 버전 | 라이선스 | 쓰는 곳 |
 |---|---|---|---|
 | esbuild | 0.28.2 | MIT | 패널 빌드 |
-| @biomejs/biome | 2.6.8 | MIT OR Apache-2.0 | 패널 검사 |
-| knip | 6.48.0 | ISC | 패널 검사 |
-| oxlint | 1.94.0 | MIT | 패널 검사 |
-| typescript | 5.9.3 | Apache-2.0 | API 타입 검사 |
-| @playwright/mcp | 0.0.85 | Apache-2.0 | 사용자가 켰을 때만 `npx`로 실행하는 브라우저 연결 |
+| @biomejs/biome | 2.6.11 | MIT OR Apache-2.0 | 패널 검사 |
+| knip | 6.57.0 | ISC | 패널 검사 |
+| oxlint | 1.99.0 | MIT | 패널 검사 |
+| typescript | 7.1.2 | Apache-2.0 | API 목록 생성, SDK·위젯 프로젝트와 레시피 빌드 |
+| @playwright/mcp | 0.0.88 | Apache-2.0 | 사용자가 켰을 때만 `npx`로 실행하는 브라우저 연결 |
 | actions/checkout | v7.0.1, `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT | CI |
 | actions/setup-python | v7.1.0, `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` | MIT | CI |
-| actions/setup-node | v7.1.0, `949feb2413d6458794dcd2491c4babbbce0c15c1` | MIT | CI |
-| Codex CLI | 0.165.0 | Apache-2.0 | CI. SHA-256으로 확인한 뒤 실행 |
+| actions/setup-node | v7.2.0, `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | MIT | CI |
+| Codex CLI | 0.179.0 | Apache-2.0 | CI. SHA-256으로 확인한 뒤 실행 |
 | FriBidi | Homebrew 최신 | LGPL-2.1-or-later | CI의 글자 배치 검사 |
 
 `ffmpeg`, `adb`, `xcrun`, `gh`, Chrome은 사용자 컴퓨터에 이미 있을 때만 불러 씁니다. 저장소가 설치하거나 배포하지 않습니다.
@@ -131,23 +129,23 @@
 
 | 패키지 | 버전 | 최신 | 라이선스 |
 |---|---|---|---|
-| Django | 5.2.20 | 6.1.4 (5.2 계열 최신은 5.2.20) | BSD-3-Clause |
+| Django | 6.1.4 | 6.1.4 | BSD-3-Clause |
 | mysqlclient | 2.3.2 | 2.3.2 | **GPL-2.0-or-later** |
 | argon2-cffi | 25.1.0 | 25.1.0 | MIT |
-| argon2-cffi-bindings | 26.1.0 | 26.2.0 | MIT |
-| asgiref | 3.13.0 | 3.14.0 | BSD-3-Clause |
+| argon2-cffi-bindings | 26.2.0 | 26.2.0 | MIT |
+| asgiref | 3.14.0 | 3.14.0 | BSD-3-Clause |
 | cffi | 2.1.1 | 2.1.1 | MIT-0 |
-| django-axes | 9.0.0 | 9.1.1 | MIT |
-| gunicorn | 27.0.0 | 27.0.1 | MIT |
+| django-axes | 9.1.1 | 9.1.1 | MIT |
+| gunicorn | 27.0.1 | 27.0.1 | MIT |
 | pycparser | 3.12 | 3.12 | BSD-3-Clause |
 | sqlparse | 0.6.1 | 0.6.1 | BSD-3-Clause |
 | whitenoise | 6.12.0 | 6.12.0 | MIT |
 
 `mysqlclient`는 GPL입니다. 이 앱을 서버에서 실행하는 데는 제한이 없습니다. 설치까지 끝낸 컨테이너 이미지를 남에게 배포한다면 GPL 조건을 확인하거나 MIT인 `PyMySQL`로 바꾸세요.
 
-컨테이너는 `python:3.13-slim-bookworm`과 `mysql:8.4.11`을 SHA-256으로 고정해 씁니다. MySQL 서버는 GPL-2.0이며 이미지를 내려받아 실행할 뿐 다시 배포하지 않습니다.
+컨테이너는 `python:3.13-slim-trixie`(3.13.18)와 `mysql:9.7.4`(최신 LTS)를 SHA-256으로 고정해 씁니다. MySQL 서버는 GPL-2.0이며 이미지를 내려받아 실행할 뿐 다시 배포하지 않습니다.
 
-[examples/platform-design/android](../examples/platform-design/android)는 Android Gradle Plugin 9.1.0, Kotlin Compose 플러그인 2.2.10, `androidx.activity:activity-compose` 1.11.0, `androidx.compose.material3:material3` 1.4.0을 씁니다. 모두 Apache-2.0입니다. iOS 예제는 외부 패키지가 없습니다.
+[examples/platform-design/android](../examples/platform-design/android)는 Android Gradle Plugin 9.5.3, Kotlin Compose 플러그인 2.5.0, `androidx.activity:activity-compose` 1.13.1, `androidx.compose.material3:material3` 1.5.0을 씁니다. 모두 최신 안정 버전이고 Apache-2.0입니다. iOS 예제는 외부 패키지가 없습니다.
 
 <a id="update"></a>
 
