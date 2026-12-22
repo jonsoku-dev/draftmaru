@@ -179,7 +179,8 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
             thread = Thread(target=open_docs.serve, args=('/',), daemon=True)
             thread.start()
             port = urlsplit(printed.get(timeout=5)).port
-            self.assertEqual(404, self.request(port, '/private.txt')[0])
+            for hidden in ('/private.txt', '/missing/'):
+                self.assertEqual(404, self.request(port, hidden)[0])
             self.assertEqual(400, self.request(port, '/', headers={'Host': 'other.test'})[0])
             self.assertEqual((200, ''), self.request(port, '/', method='HEAD'))
             self.assertEqual((200, '<h1>/</h1>'), self.request(port, '/'))
