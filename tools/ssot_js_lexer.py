@@ -5,12 +5,6 @@ import re
 
 _JS_REGEX_PREV_WORDS = frozenset({'return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete',
                                   'void', 'throw', 'instanceof', 'yield', 'await'})
-# Longest operator first; any other character is its own token.
-_JS_PUNCT_RE = re.compile('|'.join(map(re.escape, sorted([
-    '>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=',
-    '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=',
-    '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>'], key=len, reverse=True))) + '|.', re.S)
-_JS_IDENT_RE = re.compile(r'[A-Za-z_$][A-Za-z0-9_$]*')
 _JS_NON_SLASH_OPS = '|'.join(re.escape(op) for op in sorted([
     '>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=',
     '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=',
@@ -26,6 +20,52 @@ _JS_MASTER_RE = re.compile(
     r"|(?P<sq>'(?:\\.|[^'\\\n])*')"
     r'|(?P<op>' + _JS_NON_SLASH_OPS + r'|[^ \t\r\f\v\n\'"`/A-Za-z0-9_$])'
 )
+
+
+def _literal(text: str, i: int, regex_allowed: bool) -> tuple[str, str, int]:
+    """Read what `_JS_MASTER_RE` leaves: a template, a quote it cannot close on one line, or a slash."""
+    n, c, j = len(text), text[i], i + 1
+    if c == '`':
+        depth = 0
+        while j < n:
+            ch = text[j]
+            if ch == '\\':
+                j += 2
+                continue
+            if depth == 0 and ch == '`':
+                break
+            if text.startswith('${', j):
+                depth += 1
+                j += 2
+                continue
+            if ch == '}' and depth:
+                depth -= 1
+            j += 1
+        return 'tmpl', text[i + 1:min(j, n)], j + 1
+    if c != '/':
+        while j < n and text[j] != c and text[j] != '\n':
+            j += 2 if text[j] == '\\' else 1
+        return 'str', text[i + 1:min(j, n)], j + 1 if j < n and text[j] == c else j
+    if regex_allowed:
+        in_class = False
+        while j < n and text[j] != '\n':
+            ch = text[j]
+            if ch == '\\':
+                j += 2
+                continue
+            if ch == '[':
+                in_class = True
+            elif ch == ']':
+                in_class = False
+            elif ch == '/' and not in_class:
+                end = j + 1
+                while end < n and text[end].isalpha():
+                    end += 1
+                return 're', text[i + 1:j], end
+            j += 1
+    elif text.startswith('/=', i):
+        return 'p', '/=', i + 2
+    return 'p', '/', i + 1
 
 
 def js_tokens(text: str) -> list[tuple[str, str, int]]:
@@ -77,76 +117,10 @@ def js_tokens(text: str) -> list[tuple[str, str, int]]:
             line += text.count('\n', i, end)
             i = end
             continue
-        c = text[i]
-        if c == '`':
-            j, depth = i + 1, 0
-            while j < n:
-                ch = text[j]
-                if ch == '\\':
-                    j += 2
-                    continue
-                if depth == 0 and ch == '`':
-                    break
-                if text.startswith('${', j):
-                    depth += 1
-                    j += 2
-                    continue
-                if ch == '}' and depth:
-                    depth -= 1
-                j += 1
-            append(('tmpl', text[i + 1:min(j, n)], line))
-            line += text.count('\n', i, min(j, n))
-            i = j + 1
-        elif c == '/':
-            if regex_allowed():
-                j, in_class = i + 1, False
-                while j < n and text[j] != '\n':
-                    ch = text[j]
-                    if ch == '\\':
-                        j += 2
-                        continue
-                    if ch == '[':
-                        in_class = True
-                    elif ch == ']':
-                        in_class = False
-                    elif ch == '/' and not in_class:
-                        break
-                    j += 1
-                if j < n and text[j] == '/':
-                    k = j + 1
-                    while k < n and text[k].isalpha():
-                        k += 1
-                    append(('re', text[i + 1:j], line))
-                    i = k
-                else:
-                    append(('p', '/', line))
-                    i += 1
-            elif text.startswith('/=', i):
-                append(('p', '/=', line))
-                i += 2
-            else:
-                append(('p', '/', line))
-                i += 1
-        elif c in '\'"':
-            j = i + 1
-            while j < n and text[j] != c and text[j] != '\n':
-                j += 2 if text[j] == '\\' else 1
-            append(('str', text[i + 1:min(j, n)], line))
-            i = j + 1 if j < n and text[j] == c else j
-        elif c.isspace():
-            i += 1
-        elif c.isalpha() or c in '_$':
-            m = _JS_IDENT_RE.match(text, i)
-            if m is not None:
-                append(('id', m.group(0), line))
-                i = m.end()
-            else:
-                append(('p', c, line))
-                i += 1
-        else:
-            op = _JS_PUNCT_RE.match(text, i).group(0)
-            append(('p', op, line))
-            i += len(op)
+        kind, value, end = _literal(text, i, regex_allowed())
+        append((kind, value, line))
+        line += text.count('\n', i, end)
+        i = end
     return tokens
 
 
@@ -184,16 +158,12 @@ def _last_js_code_token(text: str, seg_start: int, seg_end: int,
         master_match = _JS_MASTER_RE.match
         while pos < tlen:
             match = master_match(tail, pos)
-            if match is None:
-                tok_k, tok_v, tok_p = 'p', tail[pos], k + pos
-                pos += 1
-                continue
             group = match.lastgroup
             if group == 'id':
                 tok_k, tok_v, tok_p = 'id', match.group(), k + pos
             elif group == 'num':
                 tok_k, tok_v, tok_p = 'num', match.group(), k + pos
-            elif group == 'op':
+            else:
                 tok_k, tok_v, tok_p = 'p', match.group(), k + pos
             pos = match.end()
         return tok_k, tok_v, tok_p
@@ -229,79 +199,10 @@ def _js_timer_last_arg(text: str, open_paren_pos: int) -> tuple[str, int] | None
             tok_pos = i
             i = end
         else:
-            c = text[i]
+            allowed = (prev_k is None or prev_k == 'p' and prev_v not in (')', ']', '}')
+                       or prev_k == 'id' and prev_v in regex_prev)
             tok_pos = i
-            if c == '`':
-                j, td = i + 1, 0
-                while j < n:
-                    ch = text[j]
-                    if ch == '\\':
-                        j += 2
-                        continue
-                    if td == 0 and ch == '`':
-                        break
-                    if text.startswith('${', j):
-                        td += 1
-                        j += 2
-                        continue
-                    if ch == '}' and td:
-                        td -= 1
-                    j += 1
-                k, v = 'tmpl', text[i + 1:min(j, n)]
-                i = j + 1
-            elif c == '/':
-                allowed = (prev_k is None) or (prev_k == 'p' and prev_v not in (')', ']', '}')) \
-                    or (prev_k == 'id' and prev_v in regex_prev)
-                if allowed:
-                    j, in_class = i + 1, False
-                    while j < n and text[j] != '\n':
-                        ch = text[j]
-                        if ch == '\\':
-                            j += 2
-                            continue
-                        if ch == '[':
-                            in_class = True
-                        elif ch == ']':
-                            in_class = False
-                        elif ch == '/' and not in_class:
-                            break
-                        j += 1
-                    if j < n and text[j] == '/':
-                        kk = j + 1
-                        while kk < n and text[kk].isalpha():
-                            kk += 1
-                        k, v = 're', text[i + 1:j]
-                        i = kk
-                    else:
-                        k, v = 'p', '/'
-                        i += 1
-                elif text.startswith('/=', i):
-                    k, v = 'p', '/='
-                    i += 2
-                else:
-                    k, v = 'p', '/'
-                    i += 1
-            elif c in '\'"':
-                j = i + 1
-                while j < n and text[j] != c and text[j] != '\n':
-                    j += 2 if text[j] == '\\' else 1
-                k, v = 'str', text[i + 1:min(j, n)]
-                i = j + 1 if j < n and text[j] == c else j
-            elif c.isspace():
-                i += 1
-                continue
-            elif c.isalpha() or c in '_$':
-                ident = _JS_IDENT_RE.match(text, i)
-                if ident is not None:
-                    k, v = 'id', ident.group(0)
-                    i = ident.end()
-                else:
-                    k, v = 'p', c
-                    i += 1
-            else:
-                v = _JS_PUNCT_RE.match(text, i).group(0)
-                k = 'p'
-                i += len(v)
+            k, v, i = _literal(text, i, allowed)
         prev_k, prev_v = k, v
         if k == 'p' and v in '([{':
             depth += 1
