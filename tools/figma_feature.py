@@ -154,7 +154,7 @@ ROUTES = [
     feature('verification-studio',
             'verification studio|device studio|검수 스튜디오|비교 뷰어',
             'flow',
-            ['python3 -B tools/device_review_studio.py render --report DIFF_REPORT.json --out REVIEW_STUDIO.html'],
+            ['python3 -B tools/device_review_studio.py render --workspace WORKSPACE --report DIFF_REPORT.json --out REVIEW_STUDIO.html'],
             ['Present inspection findings, overlay toggles, and sign-off controls using verified Figma Design and device receipts.']),
     feature('live-token-preview',
             'live token preview|token hot preview|라이브 토큰 프리뷰|토큰 실시간 반영',
