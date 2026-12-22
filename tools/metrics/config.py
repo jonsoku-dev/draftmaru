@@ -60,8 +60,12 @@ def validate_http_url(url: str, *, allow_insecure_http: bool = False) -> str:
     """Enforce https:// for remote targets while allowing localhost http://."""
     if not isinstance(url, str) or not url.strip():
         raise ValueError('HTTP sink requires a non-empty url')
-    parsed = urlparse(url)
-    if parsed.scheme not in {'http', 'https'} or not parsed.netloc or not parsed.hostname:
+    try:
+        parsed = urlparse(url)
+        parsed.port
+    except ValueError:
+        raise ValueError('HTTP sink url needs a valid host and port') from None
+    if parsed.scheme not in {'http', 'https'} or not parsed.hostname:
         raise ValueError('HTTP sink url must use http:// or https:// with a valid host')
     if parsed.username or parsed.password:
         raise ValueError('Do not embed credentials in sink URL; use headers with ${ENV_VAR} or file:/path')
@@ -170,18 +174,12 @@ def validate_config(
     sinks = merged['sinks']
     if not isinstance(sinks, list) or len(sinks) > int(limits['maxSinks']):
         raise ValueError('Invalid or oversized sinks list')
-    seen_ids: set[str] = set()
     normalized_sinks: list[dict[str, Any]] = []
     known_sink_types = set(schema_doc['sinkTypes'])
     for row in sinks:
-        if not isinstance(row, dict):
-            raise ValueError('Sink entry must be an object')
         sid = row.get('id')
         if not isinstance(sid, str) or not _SINK_ID.fullmatch(sid):
             raise ValueError(f'Invalid sink id: {sid!r}')
-        if sid in seen_ids:
-            raise ValueError(f'Duplicate sink id: {sid}')
-        seen_ids.add(sid)
         stype = row.get('type')
         if not isinstance(stype, str) or (stype not in known_sink_types and (registry is None or not registry.has_sink(stype))):
             raise ValueError(f'Unsupported sink type: {stype!r}')

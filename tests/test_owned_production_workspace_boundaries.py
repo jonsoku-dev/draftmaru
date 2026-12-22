@@ -84,69 +84,71 @@ class SchemeRelativeUrlTest(unittest.TestCase):
 class RefusalTest(unittest.TestCase):
     """Every rule of the manifest, the approved bytes and the graph names what broke it."""
 
-    def assertProblem(self, root, message):
+    def assertProblems(self, root, *messages):
         problems = problems_after(root)
-        self.assertTrue(any(message in problem for problem in problems), f'{message!r} not in {problems}')
+        for message in messages:
+            self.assertTrue(any(message in problem for problem in problems), f'{message!r} not in {problems}')
 
     def test_each_manifest_rule_names_the_field(self):
         _, root = copy_fixture(self)
         path = root / 'manifest.json'
         original = json.loads(path.read_text(encoding='utf-8'))
         entry = original['files'][0]
-        for change, message in (
-                ({'files': []}, 'files must be a nonempty list'), ({'files': ['graph.json']}, 'files[0] must be an object'), ({'files': [{**entry, 'path': None}]}, 'path must be a nonempty string'),
-                ({'files': [entry, entry]}, 'files[1]: duplicate or self-referencing path graph.json'), ({'files': [{**entry, 'license': 'GPL'}]}, "files[0].license must be 'MIT'"), ({'files': [{**entry, 'role': ''}]}, 'files[0].role is required'),
-                ({'files': [{**entry, 'sha256': 'ABC'}]}, 'files[0].sha256 must be 64'), ({'files': [{**entry, 'serve': 1}]}, 'files[0].serve must be a boolean'), ({'files': [{**entry, 'media_type': 'text/plain'}]}, 'files[0].media_type does not match'),
-                ({'ownership': 'MIT'}, 'repository MIT LICENSE'), ({'private_generated_outputs': {'a': 1}}, 'must list the untracked runtime outputs'), ({'schema': 'other'}, 'manifest schema must be'), ({'ownership': {**original['ownership'], 'license': 'GPL'}}, 'repository MIT LICENSE'), ({'ownership': {**original['ownership'], 'authored_in_repo': 1}}, 'authored_in_repo must be true'),
-                ({'ownership': {**original['ownership'], 'third_party_sources': ['kit']}}, 'third_party_sources must be empty'), ({'ownership': {**original['ownership'], 'external_font_requests': 1}}, 'external_font_requests must be 0'), ({'artifact_layers': {}}, 'artifact_layers must be exactly'),
-                ({'private_generated_outputs': []}, 'must list the untracked runtime outputs'), ({'private_generated_outputs': [{**original['private_generated_outputs'][0], 'git_tracked': True}]}, 'private_generated_outputs[0] must be private'),
-                ({'private_generated_outputs': ['receipt.json']}, 'private_generated_outputs[0] must be private'), ({'id': 'other'}, 'manifest id must equal the graph id'), ({'canonical_graph': 'missing.json'}, 'is not an approved readable file')):
-            with self.subTest(message=message):
-                path.write_text(json.dumps({**original, **change}), encoding='utf-8')
-                self.assertProblem(root, message)
+        private = original['private_generated_outputs'][0]
+        # Independent mistakes are reported together, so each group needs one check.
+        for change, messages in (
+                ({'files': [], 'schema': 'other', 'ownership': 'MIT', 'artifact_layers': {}, 'private_generated_outputs': {'a': 1}},
+                 ('files must be a nonempty list', 'manifest schema must be', 'repository MIT LICENSE', 'artifact_layers must be exactly', 'must list the untracked runtime outputs')),
+                ({'files': ['graph.json', {**entry, 'path': None}, {**entry, 'license': 'GPL', 'role': '', 'sha256': 'ABC', 'serve': 1, 'media_type': 'text/plain'}, entry],
+                  'ownership': {**original['ownership'], 'authored_in_repo': 1, 'third_party_sources': ['kit'], 'external_font_requests': 1}, 'private_generated_outputs': ['receipt.json', {**private, 'git_tracked': True}]},
+                 ('files[0] must be an object', 'files[1]: path must be a nonempty string', "files[2].license must be 'MIT'", 'files[2].role is required', 'files[2].sha256 must be 64', 'files[2].serve must be a boolean', 'files[2].media_type does not match',
+                  'files[3]: duplicate or self-referencing path graph.json', 'authored_in_repo must be true', 'third_party_sources must be empty', 'external_font_requests must be 0', 'private_generated_outputs[0] must be private', 'private_generated_outputs[1] must be private')),
+                ({'id': 'other'}, ('manifest id must equal the graph id',)), ({'canonical_graph': 'missing.json'}, ('is not an approved readable file',))):
+            path.write_text(json.dumps({**original, **change}), encoding='utf-8')
+            self.assertProblems(root, *messages)
 
     def test_unreadable_manifest_and_root_are_refused(self):
         base, root = copy_fixture(self)
         path = root / 'manifest.json'
         for content, message in ((b'{', 'is not JSON'), (b'\xff', 'is not JSON'), (b'[]', 'must hold a JSON object')):
             path.write_bytes(content)
-            self.assertProblem(root, message)
+            self.assertProblems(root, message)
         path.unlink()
-        self.assertProblem(root, 'must be a regular file')
+        self.assertProblems(root, 'must be a regular file')
         (base / 'linked').symlink_to(root, target_is_directory=True)
-        self.assertProblem(base / 'linked', 'fixture root must be a real directory')
+        self.assertProblems(base / 'linked', 'fixture root must be a real directory')
 
     def test_approved_paths_must_hold_bounded_regular_text(self):
-        for rel, change, message in (
-                ('styles.css', lambda path: path.unlink(), 'approved file missing: styles.css'), ('styles.css', lambda path: (path.unlink(), path.mkdir()), 'not a regular file: styles.css'),
-                ('styles.css', lambda path: path.write_bytes(b' ' * (workspace.MAX_BYTES + 1)), 'file exceeds'), ('styles.css', lambda path: path.write_bytes(b'\xff'), 'not UTF-8 text: styles.css'),
-                ('graph.json', lambda path: path.write_bytes(b'{'), 'canonical graph is not JSON'), ('graph.json', lambda path: path.write_bytes(b'{"id": 1, "id": 2}'), 'canonical graph is not JSON'), ('graph.json', lambda path: path.write_bytes(b'[]'), 'canonical graph must hold a JSON object'),
-                ('graph.json', lambda path: path.write_bytes(b'{"id": "owned-production-workspace"}'), 'graph: ')):
-            with self.subTest(message=message):
-                _, root = copy_fixture(self)
-                change(root / rel)
-                if (root / rel).is_file():
-                    repin(root, rel)
-                self.assertProblem(root, message)
+        _, root = copy_fixture(self)
+        (root / 'index.html').unlink()
+        (root / 'renderer.js').unlink()
+        (root / 'renderer.js').mkdir()
+        (root / 'README.md').write_bytes(b' ' * (workspace.MAX_BYTES + 1))
+        (root / 'styles.css').write_bytes(b'\xff')
+        repin(root, 'styles.css')
+        self.assertProblems(root, 'approved file missing: index.html', 'not a regular file: renderer.js', 'file exceeds 2097152 bytes: README.md', 'not UTF-8 text: styles.css')
+        _, root = copy_fixture(self)
+        for content, message in ((b'{', 'canonical graph is not JSON'), (b'{"id": 1, "id": 2}', 'canonical graph is not JSON'), (b'[]', 'canonical graph must hold a JSON object'), (b'{"id": "owned-production-workspace"}', 'graph: ')):
+            (root / 'graph.json').write_bytes(content)
+            repin(root, 'graph.json')
+            self.assertProblems(root, message)
         with self.assertRaises(workspace.WorkspaceError) as refused:
             workspace.read_approved(FIXTURE, '../LICENSE', '0' * 64)
         self.assertEqual(refused.exception.status, 404)
 
     def test_each_graph_rule_names_the_node(self):
-        def edit(identity, **values):
-            return lambda graph: next(node for node in graph['nodes'] if node['id'] == identity).update(values)
-
-        for change, message in (
-                (edit('CMP-DATA-TABLE', layer='other'), 'CMP-DATA-TABLE has no declared layer'), (edit('CMP-DATA-TABLE', layer='generated-private-output'), 'CMP-DATA-TABLE in the private layer must be a planned figma node'), (edit('CMP-DATA-TABLE', source='notes.md#x'), 'source is not a manifest path: notes.md#x'),
-                (edit('STATE-QUEUE-EMPTY', initial=True), 'SCR-OPS-QUEUE needs exactly one initial state'), (edit('STATE-QUEUE-EMPTY', route='ready'), 'SCR-OPS-QUEUE state routes must be unique'),
-                (lambda graph: graph['workspace']['tokens'].update(accent='red'), 'token accent must be a lowercase sRGB hex color'), (lambda graph: graph['workspace']['empty_media'].update(asset='README.md'), 'graph media is not an approved served manifest asset: README.md')):
-            with self.subTest(message=message):
-                _, root = copy_fixture(self)
-                graph = json.loads((root / 'graph.json').read_text(encoding='utf-8'))
-                change(graph)
-                (root / 'graph.json').write_text(json.dumps(graph), encoding='utf-8')
-                repin(root, 'graph.json')
-                self.assertProblem(root, message)
+        _, root = copy_fixture(self)
+        graph = json.loads((root / 'graph.json').read_text(encoding='utf-8'))
+        nodes = {node['id']: node for node in graph['nodes']}
+        nodes['CMP-DATA-TABLE']['layer'] = 'other'
+        nodes['CMP-FORM-FIELD'].update(layer='generated-private-output', source='notes.md#x')
+        nodes['STATE-QUEUE-EMPTY'].update(initial=True, route='ready')
+        graph['workspace']['tokens']['accent'] = 'red'
+        graph['workspace']['empty_media']['asset'] = 'README.md'
+        (root / 'graph.json').write_text(json.dumps(graph), encoding='utf-8')
+        repin(root, 'graph.json')
+        self.assertProblems(root, 'CMP-DATA-TABLE has no declared layer', 'CMP-FORM-FIELD in the private layer must be a planned figma node', 'CMP-FORM-FIELD source is not a manifest path: notes.md#x',
+                            'SCR-OPS-QUEUE needs exactly one initial state', 'SCR-OPS-QUEUE state routes must be unique', 'token accent must be a lowercase sRGB hex color', 'graph media is not an approved served manifest asset: README.md')
 
     def test_only_web_loopback_authorities_are_allowed(self):
         for text in ('"ftp://localhost/x"', '"http://localhost:port/x"', '"http://[::1/x"', '"http://user@127.0.0.1/x"'):
