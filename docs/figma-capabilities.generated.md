@@ -1,6 +1,6 @@
 # Figma Design coverage / Figma Design 지원 범위
 
-Plugin API typings 1.143.0: 168 op, 158 prop, 64 read, 27 not-exposed, 82 excluded, 0 missing.
+Plugin API typings 1.143.0: 168 op, 158 prop, 66 read, 25 not-exposed, 82 excluded, 0 missing.
 
 ## Layers and structure / 레이어와 구조
 
@@ -189,7 +189,7 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 - `PluginAPI.getSlideGrid`, `PluginAPI.getCanvasGrid`: Figma Slides or Buzz only
 - `BaseNodeMixin.getRelaunchData`, `PluginDataMixin.getPluginDataKeys`, `PluginDataMixin.getSharedPluginDataKeys`: data of plugins, not design content
 - `BaseNodeMixin.getCSSAsync`: look gives the values themselves; Dev Mode shows the CSS
-- `BaseNodeMixin.getTopLevelFrame`, `ChildrenMixin.findChildren`, `ChildrenMixin.findChild`, `ChildrenMixin.findAll`, `ChildrenMixin.findOne`, `DocumentNode.findChildren`, `DocumentNode.findChild`, `DocumentNode.findAll`, `DocumentNode.findOne`: the bridge finds layers by id, key and name path
+- `BaseNodeMixin.getTopLevelFrame`, `ChildrenMixin.findChildren`, `ChildrenMixin.findChild`, `ChildrenMixin.findOne`, `DocumentNode.findChildren`, `DocumentNode.findChild`, `DocumentNode.findOne`: the bridge finds layers by id, key and name path
 - `PublishableMixin.getPublishStatusAsync`, `Variable.getPublishStatusAsync`, `VariableCollection.getPublishStatusAsync`: no command tells whether an item is published
 - `MeasurementsMixin.getMeasurements`, `MeasurementsMixin.getMeasurementsForNode`: Dev Mode only
 - `ComponentNode.getInstancesAsync`, `BaseStyleMixin.getStyleConsumersAsync`: no command lists the uses of a component or style
