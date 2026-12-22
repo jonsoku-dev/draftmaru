@@ -32,6 +32,7 @@ from design_preview_model import Document, variant_of
 FLAGS = ('--headless=new', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync',
          '--disable-default-apps', '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
          '--virtual-time-budget=8000')
+CHROME_SECONDS = 40
 
 
 def find_chrome():
@@ -46,16 +47,18 @@ def find_chrome():
 
 
 def _chrome(binary, url, *extra):
-    with tempfile.TemporaryDirectory(prefix='design-preview-chrome-') as profile:
-        command = [binary, *FLAGS, f'--user-data-dir={profile}', *extra, url]
-        # A cold start next to other browsers can end in Chrome's own watchdog; a later start works.
-        for _ in range(4):
-            result = subprocess.run(command, capture_output=True, text=True, timeout=120)
-            if not result.returncode:
-                break
-    if result.returncode:
-        raise OSError(f'Chrome stopped with code {result.returncode}: {result.stderr.strip()[-400:]}')
-    return result.stdout
+    # A cold start next to other browsers can hang or end in Chrome's own watchdog; a later start with a new profile works.
+    for _ in range(4):
+        with tempfile.TemporaryDirectory(prefix='design-preview-chrome-', ignore_cleanup_errors=True) as profile:
+            try:
+                result = subprocess.run([binary, *FLAGS, f'--user-data-dir={profile}', *extra, url], capture_output=True, text=True, timeout=CHROME_SECONDS)
+            except subprocess.TimeoutExpired:
+                reason = f'gave no answer in {CHROME_SECONDS} seconds'
+                continue
+        if not result.returncode:
+            return result.stdout
+        reason = f'stopped with code {result.returncode}: {result.stderr.strip()[-400:]}'
+    raise OSError(f'Chrome {reason}')
 
 
 def _label(path):
@@ -259,7 +262,7 @@ def main(argv=None):
     except DesignOpsError as problem:
         print(json.dumps({'status': 'invalid', 'errors': problem.errors[:40]}, ensure_ascii=False, indent=1))
         return 1
-    except (OSError, ValueError, subprocess.TimeoutExpired) as problem:
+    except (OSError, ValueError) as problem:
         print(f'error: {problem}', file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=1))
