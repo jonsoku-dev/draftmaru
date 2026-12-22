@@ -290,6 +290,11 @@ test('every mistake in a batch has its own code and says what is wrong', async (
     [[{op: 'prop-add', target: variant.id, name: 'Shown', type: 'BOOLEAN', default: true}], 'variant-component', /component set, not to one variant/],
     [[{op: 'create', type: 'FRAME', parent: frameInside}], 'instance-sublayer', /outside its slots/],
     [[{op: 'set', target: f.use.children[0].id, props: {x: 5}}], 'instance-sublayer', /x cannot be changed inside an instance/],
+    [[{op: 'create', type: 'INSTANCE', component: 'Nobody'}], 'unknown-ref', /not a component id, a library key or a name declared earlier/],
+    [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'set', target: 'size', props: {}}], 'wrong-ref-kind', /"size" is not a layer/],
+    [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'create', type: 'FRAME', parent: 'size'}], 'wrong-ref-kind', /"size" is not a layer/],
+    [edit({fillStyle: 4}), 'invalid-value', /A style reference must be a string/],
+    [[{op: 'slot-create', target: holder.id, as: 'slot', props: {layoutMode: 'GRID'}}], 'invalid-value', /A slot cannot use grid layout/],
     [[{op: 'style-set', style: 'Brand', props: {fontSize: 4}}], 'wrong-receiver', /A PAINT style has no fontSize/],
     [[{op: 'style-set', style: 'Brand', props: {colour: 4}}], 'unknown-prop', /A PAINT style has no colour/],
     [[{op: 'text-range', target: f.title.id, ranges: [{match: 'and', props: {width: 4}}]}], 'unknown-prop', /A text range has no width/],
@@ -322,6 +327,7 @@ test('a mistake that only the write can show has its own code and changes nothin
   const slotted = figma.createComponent();
   slotted.createSlot();
   const slotUse = slotted.createInstance(), slot = Object.keys(slotUse.componentProperties)[0];
+  figma.transformGroup = undefined;
   const before = f.fake.serialize(), edit = props => [{op: 'set', target: box, props}];
   const cases = [
     [edit({fills: ['red']}), 'invalid-value', /A paint must be an object with a type/],
@@ -346,15 +352,85 @@ test('a mistake that only the write can show has its own code and changes nothin
     [[{op: 'text-edit', target: twice.id, edits: [{replace: 'one', with: '1', occurrence: 3}]}], 'text-not-found', /occurs 2 times, not 3/],
     [[{op: 'text-range', target: twice.id, ranges: [{start: 4, end: 40, props: {fontSize: 20}}]}], 'range-out-of-bounds', /outside a text of 11 characters/],
     [[{op: 'delete', target: f.page.id}], 'current-page', /open page cannot be deleted/],
+    [[{op: 'annotation-category-delete', category: 'Development'}], 'preset-category', /is a built-in category/],
+    [[{op: 'motion-apply', target: frame.id, style: 'Nothing'}], 'unknown-ref', /Figma animations: /],
+    [[{op: 'style-create', kind: 'ANIMATION', name: 'Pulse'}, {op: 'motion-entry-add', style: 'Pulse', animation: 'Fade in', config: {speed: 2}}], 'unsupported-in-this-figma', /takes props only, not speed/],
+    [[{op: 'page-move', target: page.id, before: box}], 'not-a-sibling', /is not a child of the target parent/],
+    [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'set', target: box, props: {fillStyle: {$style: 'size'}}}], 'wrong-ref-kind', /"size" is a collection, not a style/],
+    [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'move', target: box, parent: 'page', before: 'size'}], 'wrong-ref-kind', /"size" is a collection, not a node/],
+    [[{op: 'flatten', targets: [box, frame.id], as: 'flat'}, {op: 'set', target: box, props: {opacity: 1}}], 'removed-node', /was removed by an earlier operation/],
+    [[{op: 'transform-group', targets: [box], as: 'turned', modifiers: []}], 'unsupported-in-this-figma', /has no transformGroup/],
     [[{op: 'outline-stroke', target: box, as: 'line'}], 'no-stroke', /no stroke to outline/],
   ];
   const wrong = [];
   for (const [ops, code, message] of cases) {
     const {status, failed} = await runOps(f.fake, [{op: 'set', target: frame.id, props: {name: 'Changed'}}, ...ops]);
-    if (status !== 'rolled-back' || failed.code !== code || failed.index !== 1 || !message.test(failed.message)) wrong.push({ops: JSON.stringify(ops), code, status, failed});
+    if (status !== 'rolled-back' || failed.code !== code || failed.index !== ops.length || !message.test(failed.message)) wrong.push({ops: JSON.stringify(ops), code, status, failed});
   }
   assert.deepEqual(wrong, []);
   assert.deepEqual(differences(f.fake.serialize(), before), []);
+});
+
+test('an empty asset is refused, and a dry run adds no picture to the file', async () => {
+  const f = await file(), ops = [{op: 'set', target: f.box.id, props: {fills: [{type: 'IMAGE', imageHash: {$image: 'p'}}]}}], {createImage} = f.figma;
+  let made = 0;
+  f.figma.createImage = bytes => { made += 1; return createImage(bytes); };
+  const empty = await runOps(f.fake, ops, {assets: {p: {kind: 'image', base64: ''}}});
+  assert.deepEqual([empty.status, empty.failed.code], ['rejected', 'bad-asset']);
+  assert.match(empty.failed.message, /Asset "p" is empty/);
+  const checked = await runOps(f.fake, ops, {dryRun: true, assets: {p: {kind: 'image', base64: PNG}}});
+  assert.deepEqual([checked.status, made], ['checked', 0], JSON.stringify(checked.failed));
+  assert.equal((await runOps(f.fake, ops, {assets: {p: {kind: 'image', base64: PNG}}})).status, 'applied');
+  assert.deepEqual([made, f.box.fills[0].scaleMode], [1, 'FILL']);
+});
+
+test('damaged notes of earlier runs do not stop a batch', async () => {
+  const f = await file(), ops = [{op: 'create', type: 'FRAME', as: 'x', key: 'hero'}], plan = {plan_id: 'd'.repeat(32)};
+  for (const text of ['{broken', '"text"']) {
+    f.page.setPluginData('figma-flow-design-ops-receipts', text);
+    f.page.setPluginData('figma-flow-key-index', text);
+    const result = await runOps(f.fake, ops, {plan: {plan_id: `${plan.plan_id}${text.length}`}});
+    assert.equal(result.status, 'applied', JSON.stringify(result.failed));
+    assert.equal(JSON.parse(f.page.getPluginData('figma-flow-design-ops-receipts')).length, 1);
+    assert.deepEqual(JSON.parse(f.page.getPluginData('figma-flow-key-index')), {hero: result.refs.x.id});
+  }
+});
+
+test('a reply says what it left out', async () => {
+  const f = await file(), {figma, page} = f, many = figma.createFrame();
+  for (let at = 0; at < LIMITS.maxTargetsPerOp; at += 1) many.appendChild(figma.createRectangle());
+  const wide = figma.createFrame();
+  wide.resize(9000, 5000);
+  const codes = reply => reply.warnings.map(row => row.code);
+  const shown = await look(f.fake, {render: [{target: wide.id}, ...Array.from({length: LIMITS.maxRenders}, () => ({target: f.box.id}))]});
+  assert.deepEqual([shown.renders.length, codes(shown)], [LIMITS.maxRenders, ['render-scaled', 'render-limit']]);
+  assert.ok(shown.renders[0].width * shown.renders[0].height <= LIMITS.maxRenderPixels * 1.01);
+  const gone = await runOps(f.fake, [{op: 'delete', target: many.id}]);
+  assert.deepEqual([gone.status, gone.deleted.length, codes(gone).includes('deleted-more')], ['applied', LIMITS.maxTargetsPerOp, true]);
+  const saved = await runOps(f.fake, [{op: 'version-save', title: 'Before'}, stop(f)]);
+  assert.deepEqual([saved.status, codes(saved).includes('version-kept')], ['rolled-back', true]);
+  const cut = figma.createFrame();
+  for (let at = 0; at < LIMITS.maxInspectNodes; at += 1) cut.appendChild(figma.createRectangle());
+  for (const outline of [true, false]) {
+    const {inspect} = await look(f.fake, {inspect: {targets: [cut.id, page.id], outline}});
+    assert.deepEqual([inspect.truncated, (outline ? inspect.outline : inspect.nodes).length], [true, LIMITS.maxInspectNodes]);
+  }
+  const unknown = await look(f.fake, {list: ['plugins']});
+  assert.deepEqual([unknown.status, unknown.failed.code], ['rejected', 'unknown-list']);
+});
+
+test('a grid, a wrapping row and a turned layer are read with their own fields', async () => {
+  const f = await file();
+  const made = await runOps(f.fake, [
+    {op: 'create', type: 'FRAME', as: 'grid', props: {layoutMode: 'GRID', gridRowCount: 2, gridColumnCount: 2, gridRowGap: 4, gridColumnGap: 6}},
+    {op: 'create', type: 'RECTANGLE', as: 'cell', parent: 'grid', props: {gridCell: [1, 0], gridColumnSpan: 2}},
+    {op: 'create', type: 'FRAME', as: 'row', props: {layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', counterAxisSpacing: 5}},
+    {op: 'create', type: 'RECTANGLE', as: 'turned', props: {rotation: 30}},
+  ]);
+  assert.equal(made.status, 'applied', JSON.stringify(made.failed));
+  const {inspect} = await look(f.fake, {inspect: {targets: ['grid', 'row', 'turned'].map(name => made.refs[name].id)}}), [grid, cell, row, turned] = inspect.nodes;
+  assert.deepEqual([grid.layout.mode, grid.layout.rows, grid.layout.columns, grid.layout.rowGap, grid.layout.columnGap], ['GRID', 2, 2, 4, 6]);
+  assert.deepEqual([cell.cell, cell.span, row.layout.wrap, row.layout.crossGap, turned.rotation], [[1, 0], [1, 2], true, 5, 30]);
 });
 
 test('an expectation can name styles, paints, effects and bindings', async () => {
