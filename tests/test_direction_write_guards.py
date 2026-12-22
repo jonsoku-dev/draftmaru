@@ -85,8 +85,12 @@ class WriteGuardTests(unittest.TestCase):
             concept.write_text('Use a shared game world and the exact chosen printable composition.')
             with selected_direction(base) as selected:
                 pack = base/'pack'
-                asset_batch.freeze(concept, [], ['label:logo','key:key_art','icon:icon','cast:character','plate:section_title','frame:button_frame'],
-                                   pack, selection_path=selected.selection_path, batch_id='batch-id', game_id='example', concept_id='game', version='1')
+                roles = ['label:logo','key:key_art','cast:character','plate:section_title','frame:button_frame']
+                batch = dict(selection_path=selected.selection_path, batch_id='batch-id', game_id='example', concept_id='game', version='1')
+                with self.assertRaisesRegex(ValueError, 'Icons are editable vectors'):
+                    asset_batch.freeze(concept, [], [*roles, 'icon:icon'], pack, **batch)
+                self.assertFalse(pack.exists())
+                asset_batch.freeze(concept, [], roles, pack, **batch)
                 managed = base/'managed'
                 managed.mkdir()
                 raster = BytesIO()
@@ -112,7 +116,7 @@ class WriteGuardTests(unittest.TestCase):
                 receipts.write_text(json.dumps({'assets': assets}))
                 with patch.object(design_review, 'generated_artifact_root', return_value=managed):
                     result = verify_asset_pack(selected.selection_path, pack/'batch.json', receipts)
-                    self.assertEqual([item['role_id'] for item in result['sources']], ['label','key','icon','cast','plate','frame'])
+                    self.assertEqual([item['role_id'] for item in result['sources']], ['label','key','cast','plate','frame'])
                     (managed/'call-key.png').write_bytes(raster + b'redrawn')
                     with self.assertRaisesRegex(ValueError, 'original bytes/hash differ'):
                         verify_asset_pack(selected.selection_path, pack/'batch.json', receipts)
