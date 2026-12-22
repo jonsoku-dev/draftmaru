@@ -250,38 +250,3 @@ def stat_store(root) -> dict:
                 count += 1
                 total_bytes += entry.stat().st_size
     return {'blobs': count, 'total_bytes': total_bytes}
-
-
-def prune_blobs(root, keep_digests: set[str] | frozenset[str] | list[str] | tuple[str, ...]) -> int:
-    """Remove unreferenced blobs and sidecar metadata; returns removed blob count."""
-    keep = {validate_digest(item) for item in keep_digests}
-    base = _existing_blobs_dir(root)
-    if base is None:
-        return 0
-    removed = 0
-    for shard in sorted(base.iterdir()):
-        if shard.is_symlink():
-            raise ValueError('Refusing symlink shard in blob store')
-        if not _SHARD_RE.fullmatch(shard.name) or not shard.is_dir():
-            continue
-        _check_existing_dir(shard)
-        entries = list(shard.iterdir())
-        for entry in entries:
-            if entry.is_symlink():
-                raise ValueError('Refusing symlink in blob store')
-        for entry in entries:
-            name = entry.name
-            if _SHA256_RE.fullmatch(name) and name not in keep and entry.is_file():
-                entry.unlink()
-                removed += 1
-                meta = shard / f'{name}.meta.json'
-                if meta.exists() and not meta.is_symlink() and meta.is_file():
-                    meta.unlink()
-            elif name.endswith('.meta.json'):
-                digest = name[:-10]
-                if _SHA256_RE.fullmatch(digest) and digest not in keep and entry.is_file():
-                    if not (shard / digest).exists():
-                        entry.unlink()
-        if not any(shard.iterdir()):
-            shard.rmdir()
-    return removed

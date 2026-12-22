@@ -1,8 +1,5 @@
 """Readiness checks, operation queue slots, active index recovery, and metrics hooks."""
-import hashlib
 import json
-import math
-import os
 from pathlib import Path
 import re
 import secrets
@@ -10,11 +7,9 @@ import sys
 import time
 import hmac
 import graph_document
-import local_endpoint
 import relay_view
 import runtime_limits
 import schema_ids
-import figma_workspace as workspace
 
 def _fc():
     mod = sys.modules.get('figma_control')
@@ -160,7 +155,7 @@ def task(root, request):
     except _fc().workspace.StaleTaskInputsError as err:
         raise _fc().ControlDiagnostic(str(err)) from None
     if request['operation'] == 'sync':
-        # The existing compiler seals this capability into the generated import UI.
+        # The compiler seals this capability into the generated import UI.
         if not (bundle / 'code.js').read_text(encoding='utf-8').startswith('const LOCAL_SYNC = '):
             raise ValueError('Import task has no paired app sync capability')
     return row
@@ -342,31 +337,6 @@ def journal_history(request):
         return {'operation_id': None, 'classification': 'unknown', 'phase': 'unknown', 'phases': []}
     phases = [{'phase': event['phase'], 'time': event['time']} for event in request['phase_events']]
     return {'operation_id': request['operation_id'], 'classification': 'recorded', 'phase': phases[-1]['phase'] if phases else 'unknown', 'phases': phases}
-
-
-def task_operation_boundary(root, revision):
-    """Show that a prepared task revision is not a control operation id."""
-    before = _fc().workspace.current(root)
-    task = next((row for row in before['tasks'] if row.get('key') == 'discovery'), None)
-    if not task or task.get('revision') != revision:
-        raise ValueError('Prepared task revision mismatch')
-    request = _fc().enqueue(root, 'discovery', 'read', 'fixturefile', '12:1', revision, 30)
-    journal = _fc().journal_history(_fc().status(root))
-    after = _fc().workspace.current(root)
-    current = next(row for row in after['tasks'] if row.get('key') == 'discovery')
-    return {
-        'schema': 'draftmaru-identity-boundary-v1',
-        'task_key': task['key'],
-        'revision_length': len(task['revision']),
-        'operation_id_length': len(request['operation_id']),
-        'identities_differ': request['operation_id'] not in {task['revision'], task['key']},
-        'operation_uses_task_key': request['key'] == task['key'],
-        'catalogue_contains_operation_id': any(row.get('key') == request['operation_id'] for row in after['tasks']),
-        'catalogue_revision_unchanged': current.get('revision') == task['revision'],
-        'journal_operation_id_matches': journal.get('operation_id') == request['operation_id'],
-        'dependency_inferred': 'depends_on' in task or 'depends_on' in current,
-        'request_count': len(list((Path(root) / '.control' / 'requests').glob('*.json'))),
-    }
 
 
 def conflict_detail(readback):
@@ -716,7 +686,7 @@ def _displaced_ids(directory, indexed, mode):
 
 
 def _recover_legacy_index(directory, latest, by_file, mode):
-    """Only a saturated RC1 writer could drop a live pointer. Caller holds the workspace lock."""
+    """An older release with a full queue could drop a live pointer. Caller holds the workspace lock."""
     indexed = _fc()._settled_requests(directory, by_file)
     displaced = []
     for oid in _fc()._displaced_ids(directory, indexed, mode):
@@ -799,11 +769,6 @@ def active_for_file(directory, file_key):
 
 def _live_rows(requests):
     return sorted((r for r in requests if r['state'] not in _fc().TERMINAL), key=lambda r: r.get('created_at', 0))
-
-
-def active_operations(directory):
-    _, by_file = _fc()._read_active_map(directory)
-    return _fc()._live_rows(_fc()._settled_requests(directory, by_file).values())
 
 
 def active(directory, *, file_key=None):

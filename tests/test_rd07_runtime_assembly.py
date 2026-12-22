@@ -12,8 +12,6 @@ import figma_workspace as workspace
 class RuntimeAssemblyTests(unittest.TestCase):
     def test_publisher_and_trusted_sources_share_the_module_list(self):
         source = (ROOT / 'tools/figma_workspace.py').read_text(encoding='utf-8')
-        if 'def runtime_module_names' not in source or 'def assemble_shared_runtime' not in source:
-            raise AssertionError('publisher assembly and trusted sources must share one module list')
         names = workspace.runtime_module_names()
         self.assertEqual(names, ('workspace_chat.js', 'workspace_transport.js', 'workspace_control.js', 'workspace_host.js'))
         bridge = ROOT / 'figma-bridge'
@@ -28,7 +26,7 @@ class RuntimeAssemblyTests(unittest.TestCase):
         expected += 'const FLOW_CHAT_COPY = ' + json.dumps(copy, ensure_ascii=True) + ';\n'
         expected += '\n'.join((bridge / name).read_text(encoding='utf-8') for name in names)
         self.assertEqual(workspace.assemble_shared_runtime(bridge), expected)
-        trusted = source[source.index('def trusted_sources'):source.index('def load_runtime_boundary_trace')]
+        trusted = source[source.index('def trusted_sources'):source.index('def arguments')]
         self.assertIn('runtime_module_names()', trusted)
         publish = source[source.index('def publish'):source.index('def init')]
         self.assertIn('assemble_shared_runtime(bridge)', publish)

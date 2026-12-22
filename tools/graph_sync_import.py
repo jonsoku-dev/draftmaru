@@ -1,9 +1,8 @@
-"""Native readback verification, pairing, component-field commits, import, and recovery."""
+"""Native readback verification, pairing, import, and recovery."""
 import copy
 import hashlib
 import json
 from pathlib import Path
-import re
 import sys
 import tempfile
 
@@ -11,13 +10,11 @@ from conditional_publish import PublishConflict, publish, read_file, root_direct
 from graph_design_system import (
     load_graph, resolve_design_system, emit_web_module, read_web_module,
     recover_web_module, _encode,
-    _is_valid_color, _number, _utf16_len, _validate_value, _validate_property,
+    _validate_value, _validate_property,
     same_value,
 )
 import private_io
-import runtime_limits
 import schema_ids
-import secret_patterns
 
 IMPORT_REPORT_SCHEMA = 'draftmaru-graph-import-report-v1'
 
@@ -32,154 +29,6 @@ def _facade():
             return main
     import graph_sync as mod
     return mod
-
-
-_COMPONENT_FIELD_TYPES = {'FLOAT', 'STRING', 'TEXT', 'BOOLEAN', 'COLOR', 'INSTANCE_SWAP'}
-_CTRL_CHAR_RE = re.compile(r'[\x00-\x1f]')
-_INSTANCE_SWAP_RE = re.compile(r'[A-Za-z0-9_.:/-]+')
-_SECRET_FIELD_RE = secret_patterns.CREDENTIAL_VALUE_RE
-
-
-def _validate_component_field_value(field_type, value, field, allowed_swap_ids=None):
-    if field_type == 'BOOLEAN':
-        valid = type(value) is bool
-    elif field_type == 'FLOAT':
-        valid = _number(value)
-    elif field_type == 'STRING':
-        valid = isinstance(value, str) and bool(value.strip()) and not _CTRL_CHAR_RE.search(value)
-    elif field_type == 'TEXT':
-        valid = (isinstance(value, str) and bool(value.strip())
-                 and _utf16_len(value) <= runtime_limits.LIMITS['componentFields']['maxTextLength']
-                 and not _CTRL_CHAR_RE.search(value) and not _SECRET_FIELD_RE.search(value))
-    elif field_type == 'INSTANCE_SWAP':
-        valid = (isinstance(value, str) and value == value.strip() and bool(value) and len(value) <= 200 and
-                 bool(_INSTANCE_SWAP_RE.fullmatch(value)) and not value.lower().startswith(('http:', 'https:')))
-        if not valid:
-            raise ValueError(f'invalid component field value: {field}')
-        if allowed_swap_ids is not None and value not in allowed_swap_ids:
-            raise ValueError(f'disallowed swap target: {field}')
-        return
-    elif field_type == 'COLOR':
-        valid = _is_valid_color(value)
-    else:
-        raise ValueError(f'unsupported component field type: {field_type}')
-    if not valid:
-        raise ValueError(f'invalid component field value: {field}')
-
-
-def commit_component_fields(spec, selection, observed):
-    """Apply a whole shared-token or declared component property field selection without creating another component."""
-    if not isinstance(spec, dict) or spec.get('schema') != schema_ids.ID['componentField']:
-        raise ValueError('Invalid component field selection')
-    if not isinstance(observed, dict):
-        raise ValueError('component field selection requires observed values')
-    if not isinstance(selection, list) or not selection:
-        raise ValueError('empty selection')
-    component = spec.get('component')
-    fields = spec.get('fields')
-    if (not isinstance(component, dict) or any(not isinstance(component.get(k), str) or not component.get(k).strip()
-            for k in ('id', 'node_id', 'main_component_id')) or not isinstance(fields, list) or not fields):
-        raise ValueError('Invalid component field selection')
-    by_field, groups, seen_property_keys = {}, {}, set()
-    for item in fields:
-        if not isinstance(item, dict) or not isinstance(item.get('field'), str) or not item['field'].strip():
-            raise ValueError('Invalid component field selection')
-        field_name = item['field']
-        if field_name in by_field:
-            raise ValueError('duplicate component field')
-        if 'before' not in item or 'after' not in item:
-            raise ValueError(f'missing before/after value: {field_name}')
-        property_key = item.get('property_key')
-        if property_key is not None:
-            parts = property_key.split('#', 1) if isinstance(property_key, str) else []
-            if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
-                raise ValueError(f'invalid component property key: {field_name}')
-            if property_key in seen_property_keys:
-                raise ValueError('duplicate component property key')
-            seen_property_keys.add(property_key)
-        field_type = item.get('type')
-        allowed_swap = item.get('allowed_swap_ids')
-        if allowed_swap is not None:
-            if (field_type != 'INSTANCE_SWAP' or not isinstance(allowed_swap, list) or not allowed_swap or
-                    any(not isinstance(s, str) or s != s.strip() or not s or not re.fullmatch(r'[A-Za-z0-9_.:/-]+', s)
-                        or s.lower().startswith(('http:', 'https:')) for s in allowed_swap)):
-                raise ValueError(f'invalid swap target allowlist: {field_name}')
-        if field_type is not None:
-            if field_type not in _COMPONENT_FIELD_TYPES:
-                raise ValueError(f'unsupported component field type: {field_type}')
-            _facade()._validate_component_field_value(field_type, item['before'], field_name, allowed_swap)
-            _facade()._validate_component_field_value(field_type, item['after'], field_name, allowed_swap)
-        token_key = item.get('token')
-        if 'token' in item and token_key is not None:
-            if not isinstance(token_key, str) or not token_key.strip():
-                raise ValueError(f'invalid component field token: {field_name}')
-            group_id = ('token', token_key)
-        else:
-            group_id = ('field', field_name)
-        by_field[field_name] = item
-        groups.setdefault(group_id, []).append(field_name)
-    if any(field not in by_field for field in selection) or len(selection) != len(set(selection)):
-        raise ValueError('unknown component field')
-    chosen = set(selection)
-    for members in groups.values():
-        picked = [field for field in members if field in chosen]
-        if picked and len(picked) != len(members):
-            raise ValueError('partial component closure')
-    for field in selection:
-        if field not in observed or not same_value(observed[field], by_field[field]['before']):
-            raise ValueError(f'stale before value: {field}')
-    values = copy.deepcopy(observed)
-    applied = []
-    for item in fields:
-        if item['field'] not in chosen:
-            continue
-        values[item['field']] = copy.deepcopy(item['after'])
-        entry = {'id': component['id'], 'field': item['field'], 'value': copy.deepcopy(values[item['field']])}
-        if item.get('property_key') is not None:
-            entry['property_key'] = item['property_key']
-        applied.append(entry)
-    skipped = [{'field': item['field']} for item in fields if item['field'] not in chosen]
-    return {
-        'node_id': component['node_id'],
-        'main_component_id': component['main_component_id'],
-        'applied': applied,
-        'skipped': skipped,
-        'values': values,
-        'readback': copy.deepcopy(values),
-        'baseline': {item['field']: copy.deepcopy(item['value']) for item in applied},
-        'full_apply': not skipped,
-    }
-
-
-def sync_selected_component_fields(graph_path, selections, expected_sha256, *, web_module=None):
-    """Apply selected component-field CAS commits to canonical graph tokens and optional web ESM output."""
-    if not isinstance(selections, list) or not selections:
-        raise ValueError('empty component field selections')
-    committed = []
-    updates = {}
-    preserved = []
-    for entry in selections:
-        if not isinstance(entry, dict) or any(k not in entry for k in ('spec', 'selection', 'observed')):
-            raise ValueError('component field entry requires spec, selection, and observed')
-        spec = entry['spec']
-        result = _facade().commit_component_fields(spec, entry['selection'], entry['observed'])
-        by_field = {item['field']: item for item in spec['fields']}
-        for item in result['applied']:
-            token = by_field[item['field']].get('token')
-            if token is not None:
-                if token in updates and not same_value(updates[token], item['value']):
-                    raise ValueError(f'conflicting selected token update: {token}')
-                updates[token] = copy.deepcopy(item['value'])
-        for skipped in result['skipped']:
-            preserved.append({'id': spec['component']['id'], 'node_id': result['node_id'], 'field': skipped['field']})
-        committed.append(result)
-    resolved = _facade().update_graph_values(graph_path, updates, expected_sha256, web_module=web_module)
-    return {
-        'graph_sha256': resolved['graphSha256'],
-        'results': committed,
-        'token_updates': updates,
-        'preserved_fields': preserved,
-    }
 
 
 def normalize(data, plan, *, _nodes=None):

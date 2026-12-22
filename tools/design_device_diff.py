@@ -33,37 +33,24 @@ import schema_ids
 
 if __package__:
     from .device_diff_imaging import (
-        _HEX_RE,
-        _MAX_SWAR_CACHE,
         _PIXEL_DELTA_THRESHOLD,
-        _PNG_SIG,
-        _RGB_RE,
         _SSIM_TILE,
-        _SWAR_HI_BASE,
-        _SWAR_MASK_CACHE,
-        _SWAR_UP_MASK_CACHE,
-        _coalesce_diff_boxes,
-        _normalize_masks,
         _paeth,
-        _resize_rgba_nearest,
-        _srgb_to_linear,
         _swar_has_exceeding_byte,
-        _swar_up_decode_row,
         ciede2000,
         decode_png_rgba,
         diff_visual_frames,
         encode_png_rgba,
         parse_color,
-        rgb_to_lab,
     )
 else:
     from device_diff_imaging import (
-        _HEX_RE, _MAX_SWAR_CACHE, _PIXEL_DELTA_THRESHOLD, _PNG_SIG, _RGB_RE,
-        _SSIM_TILE, _SWAR_HI_BASE, _SWAR_MASK_CACHE, _SWAR_UP_MASK_CACHE,
-        _coalesce_diff_boxes, _normalize_masks, _paeth, _resize_rgba_nearest,
-        _srgb_to_linear, _swar_has_exceeding_byte, _swar_up_decode_row,
+        _PIXEL_DELTA_THRESHOLD,
+        _SSIM_TILE,
+        _paeth,
+        _swar_has_exceeding_byte,
         ciede2000, decode_png_rgba, diff_visual_frames, encode_png_rgba,
-        parse_color, rgb_to_lab,
+        parse_color,
     )
 
 _ALLOWED_VERDICTS = ('fix-required', 'platform-variance', 'approved')

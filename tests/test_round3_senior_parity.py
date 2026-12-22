@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Focused regression suite covering Round 3 senior parity upgrades (Phases 1-4)."""
 import copy
-import hashlib
 import json
 from pathlib import Path
 import sys

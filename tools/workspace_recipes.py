@@ -1,4 +1,4 @@
-"""Source-pinned Design examples for Codex tasks and legacy menu generation."""
+"""Source-pinned Design examples and their registered workspace actions for Codex tasks."""
 from report_appearance import report_css
 import argparse
 import hashlib

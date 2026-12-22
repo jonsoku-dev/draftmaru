@@ -636,7 +636,6 @@ def build_family_design(root=ROOT, family_targets=None):
         )
         for i in range(3)
     ]
-    th_date = text_of('state-staffsessions', '[data-native-key="staff-session_table-th-2-0"]')
     th_course = text_of('state-staffsessions', '[data-native-key="staff-session_table-th-1-0"]')
     row9_date = text_of('state-staffsessions', '[data-native-key="staff-session_table-td-9-1"]', 0)
     row9_course = text_of('state-staffsessions', '[data-native-key="staff-session_table-td-9-1"]', 1)

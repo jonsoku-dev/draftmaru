@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import plugin_panel
 
+VIEW_GRAPH = ROOT / 'library/panel-design/views.json'
+
 
 def isolated_registry(graph):
     temporary = tempfile.TemporaryDirectory()
@@ -48,7 +50,7 @@ class PanelViewRegistryTests(unittest.TestCase):
                          {'workspace', 'chat'})
 
     def test_added_view_reaches_python_renderer(self):
-        graph = json.loads(plugin_panel.VIEW_GRAPH.read_text(encoding='utf-8'))
+        graph = json.loads(VIEW_GRAPH.read_text(encoding='utf-8'))
         graph['nodes'].extend([
             {'id': 'preview', 'type': 'screen', 'title': 'Preview task surface', 'status': 'observed',
              'role': 'task', 'lifecycle': 'active', 'locale': 'relay'},
@@ -66,7 +68,7 @@ class PanelViewRegistryTests(unittest.TestCase):
             temporary.cleanup()
 
     def test_removed_view_with_existing_entrypoint_is_reported(self):
-        graph = json.loads(plugin_panel.VIEW_GRAPH.read_text(encoding='utf-8'))
+        graph = json.loads(VIEW_GRAPH.read_text(encoding='utf-8'))
         graph['nodes'] = [node for node in graph['nodes'] if node['id'] not in {'relay', 'react-relay'}]
         next(node for node in graph['nodes'] if node.get('role') == 'task').update(
             role='registered-home', lifecycle='active')
@@ -79,7 +81,7 @@ class PanelViewRegistryTests(unittest.TestCase):
             temporary.cleanup()
 
     def test_duplicate_registered_home_and_missing_component_are_rejected(self):
-        graph = json.loads(plugin_panel.VIEW_GRAPH.read_text(encoding='utf-8'))
+        graph = json.loads(VIEW_GRAPH.read_text(encoding='utf-8'))
         workspace = next(node for node in graph['nodes'] if node['id'] == 'workspace')
         workspace.update(role='registered-home', lifecycle='active')
         temporary, root, graph_path = isolated_registry(graph)
@@ -89,7 +91,7 @@ class PanelViewRegistryTests(unittest.TestCase):
         finally:
             temporary.cleanup()
 
-        graph = json.loads(plugin_panel.VIEW_GRAPH.read_text(encoding='utf-8'))
+        graph = json.loads(VIEW_GRAPH.read_text(encoding='utf-8'))
         implementation = next(node for node in graph['nodes'] if node['id'] == 'react-relay')
         implementation['source'] = '../../panel-ui/src/Missing.jsx'
         temporary, root, graph_path = isolated_registry(graph)

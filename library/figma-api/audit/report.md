@@ -86,13 +86,6 @@ The following methods are verified absent only from the stated prebuilt Flow rou
 
 [`members.json`](members.json) contains every row, the official declaration URL and source lines, route and permission metadata, exact baseline/candidate static references, test name mentions, curated evidence, and release deltas. Review each `status_basis` and evidence object before using a row as a product claim. The files under `evidence/` hold the separately reviewed per-member and scoped feature records.
 
-## Reproduction
+## Frozen record
 
-Run the pinned TypeScript 5.9.3 scanner and rebuild the report:
-
-```sh
-python3 tools/figma_api_audit.py generate --typescript PATH_TO_TYPESCRIPT_5_9_3
-python3 tools/figma_api_audit.py verify --typescript PATH_TO_TYPESCRIPT_5_9_3
-```
-
-The tool reads the baseline and candidate by their pinned Git refs, checks their commit/tree IDs, and writes only `library/figma-api/audit/members.json` and `report.md`. It does not edit the existing API catalog. It makes no Figma MCP call or native runtime claim. Those refs predate 1.13.0 and are not in this repository's published history, so `generate` and `verify` need a checkout that still holds them; `tests/test_tooling_release_integrity.py` checks this report against `members.json` without them.
+`members.json`, this report and `evidence/` are a frozen record of the two snapshots above. Those commits predate 1.13.0 and are not in this repository's published history, so the comparison is not rebuilt here. `members.json` stays the pinned member list that [`api_priority.py`](../../../docs/api-priority.md) and [`native_api_probe.py`](../../../docs/native-api-probe.md) join with later observations.

@@ -1,5 +1,4 @@
 """Design quality gate: objective errors block packaging, heuristics only warn."""
-import copy
 import importlib.util
 import json
 from pathlib import Path

@@ -248,10 +248,6 @@ def measure(data, format):
     return dict(zip(('width', 'height', 'unit'), (*dimensions, unit)))
 
 
-def observed_sha(parent, name):
-    return conditional_publish.observed_sha(parent, name, MAX_ASSET_BYTES)
-
-
 def publish(parent, name, data, baseline, *, write):
     return conditional_publish.publish(parent, name, data, baseline, write=write, limit=MAX_ASSET_BYTES,
                                        new_mode=0o600, temporary_prefix='.asset-exchange-')

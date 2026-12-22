@@ -26,7 +26,7 @@
     "tools/spec_graph_coverage.py": ["check"],
     "tools/review_graph.py": ["project_graph"],
     "tools/design_graph.py": ["main", "augment"],
-    "tools/release_archive.py": ["package_version", "run"],
+    "tools/release_archive.py": ["run"],
     "tools/app_states.py": ["render", "validate"],
     "tools/owned_production_workspace.py": ["_verified_snapshot"],
     "tools/specifications.py": ["compile_graph"],

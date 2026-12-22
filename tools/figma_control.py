@@ -12,18 +12,14 @@ if __name__ == '__main__':
     # The split modules import figma_control; without this alias they get a second copy with empty plan and session state.
     sys.modules.setdefault('figma_control', sys.modules['__main__'])
 
-import argparse
 import schema_ids
 import hashlib
 import hmac
 import json
-import math
 import os
 from pathlib import Path
 import re
-import secrets
 import select
-import shlex
 import socket
 import threading
 import time
@@ -220,16 +216,12 @@ PROFILE_SEATS = set(PROFILE_POLICY['options']['seats'])
 PROFILE_ERROR_CODES = {'profile-save-failed', 'profile-storage-unavailable'}
 
 
-
-
 class ControlDiagnostic(ValueError):
     """CLI-safe recovery guidance. Never include request values or private paths."""
 
 
 class ReadinessError(ControlDiagnostic):
     pass
-
-
 
 
 POLL_HOLD_SECONDS = local_endpoint.timeout_seconds('pollHold')
@@ -251,12 +243,6 @@ _MAX_DYNAMIC_PLAN_RESULTS = 16
 DYNAMIC_PLANS_ADOPTED = set()
 DYNAMIC_PLANS_SPENT = {}
 PROCESS_STARTED_AT = time.time()
-
-
-
-
-
-
 
 
 class _HandlerMixin:
@@ -503,9 +489,6 @@ SETUP_STEPS = (
     {'action': 'ready', 'blocked_by': None, 'command': None,
      'guidance': 'Workspace, server, plugin, and profile are ready. Proceed directly without reconfiguring.'},
 )
-SETUP_ACTIONS = tuple(step['action'] for step in SETUP_STEPS)
-
-
 
 
 def serve(root):
@@ -535,9 +518,6 @@ def serve(root):
             finally:
                 hub.flush_all()
                 hub.close()
-
-
-
 
 
 from control_sessions import (
@@ -587,7 +567,6 @@ from control_queue import (
     validate_lifecycle,
     record_phase,
     journal_history,
-    task_operation_boundary,
     conflict_detail,
     _peek_active_operations,
     _peek_active_and_uncertain,
@@ -612,7 +591,6 @@ from control_queue import (
     _claim_for_payload,
     active_for_file,
     _live_rows,
-    active_operations,
     active,
     control_embedded_in_manifest,
     enable,
@@ -668,10 +646,7 @@ from control_operations import (
     status,
     history,
     history_detail,
-    operation_detail,
-    pinned_operation_transitions,
     note_native_started,
-    restart_delivery_report,
 )
 from control_setup_cli import (
     next_setup_step,

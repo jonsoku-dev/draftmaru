@@ -124,7 +124,6 @@ def validate_config(
     base = default_config(schema_doc)
     merged = merge_config(base, raw)
 
-    # Validate privacy
     privacy = merged['privacy']
     if not isinstance(privacy, dict) or set(privacy) - {'scope_labels', 'include_host_tag', 'static_tags'}:
         raise ValueError('Invalid privacy section in metrics config')
@@ -142,7 +141,6 @@ def validate_config(
         clean_tags[k] = str(v)[:int(limits['maxLabelLength'])]
     privacy['static_tags'] = clean_tags
 
-    # Validate sources
     sources = merged['sources']
     allowed_sources = set(schema_doc['sources'])
     if not isinstance(sources, dict) or set(sources) - allowed_sources:
@@ -153,7 +151,6 @@ def validate_config(
             raise ValueError(f'Source toggle {src!r} must be a boolean')
         sources[src] = val
 
-    # Validate pull
     pull = merged['pull']
     if not isinstance(pull, dict) or set(pull) - {'enabled', 'auth', 'formats', 'bearer_secret'}:
         raise ValueError('Invalid pull section in metrics config')
@@ -170,7 +167,6 @@ def validate_config(
             or len(set(formats)) != len(formats)):
         raise ValueError('Invalid pull.formats list')
 
-    # Validate sinks
     sinks = merged['sinks']
     if not isinstance(sinks, list) or len(sinks) > int(limits['maxSinks']):
         raise ValueError('Invalid or oversized sinks list')

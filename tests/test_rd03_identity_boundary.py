@@ -14,7 +14,6 @@ import figma_workspace as workspace
 
 
 EXPECTED = {
-    'schema': 'draftmaru-identity-boundary-v1',
     'task_key': 'discovery',
     'revision_length': 64,
     'operation_id_length': 32,
@@ -26,6 +25,30 @@ EXPECTED = {
     'dependency_inferred': False,
     'request_count': 1,
 }
+
+
+def task_operation_boundary(root, revision):
+    """Show that a prepared task revision is not a control operation id."""
+    before = workspace.current(root)
+    task = next((row for row in before['tasks'] if row.get('key') == 'discovery'), None)
+    if not task or task.get('revision') != revision:
+        raise ValueError('Prepared task revision mismatch')
+    request = control.enqueue(root, 'discovery', 'read', 'fixturefile', '12:1', revision, 30)
+    journal = control.journal_history(control.status(root))
+    after = workspace.current(root)
+    current = next(row for row in after['tasks'] if row.get('key') == 'discovery')
+    return {
+            'task_key': task['key'],
+        'revision_length': len(task['revision']),
+        'operation_id_length': len(request['operation_id']),
+        'identities_differ': request['operation_id'] not in {task['revision'], task['key']},
+        'operation_uses_task_key': request['key'] == task['key'],
+        'catalogue_contains_operation_id': any(row.get('key') == request['operation_id'] for row in after['tasks']),
+        'catalogue_revision_unchanged': current.get('revision') == task['revision'],
+        'journal_operation_id_matches': journal.get('operation_id') == request['operation_id'],
+        'dependency_inferred': 'depends_on' in task or 'depends_on' in current,
+        'request_count': len(list((Path(root) / '.control' / 'requests').glob('*.json'))),
+    }
 
 
 @unittest.skipUnless(os.name == 'posix', 'Private workspace requires POSIX')
@@ -45,6 +68,4 @@ class IdentityBoundaryTests(unittest.TestCase):
         control.enable(self.root, 49231)
 
     def test_task_identity_is_not_a_control_operation(self):
-        report = getattr(control, 'task_operation_boundary', None)
-        self.assertTrue(callable(report), 'task identity must stay independent of the operation id')
-        self.assertEqual(report(self.root, self.prepared['revision']), EXPECTED)
+        self.assertEqual(task_operation_boundary(self.root, self.prepared['revision']), EXPECTED)

@@ -323,7 +323,7 @@ def _compute_expert_architecture(state, layers, boxes, warn=None, legacy=False):
                 sx, sy, sw, sh = boxes[id(slayer)]
                 moving.append((sid, (sx, sy, sw, sh), (sx, sy + leading, sw, sh)))
         for src_id, orig_s, sim_s in moving:
-            mx, my, mw, mh = orig_s
+            _, my, _, mh = orig_s
             sx, sy, sw, sh = sim_s
             for tgt_id, (ox, oy, ow, oh) in targets:
                 if tgt_id == lid or tgt_id == src_id or tgt_id in shifted_ids:

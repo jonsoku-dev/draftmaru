@@ -234,7 +234,7 @@ class LivePreviewTests(unittest.TestCase):
         captured['/style.css'] = b'tampered'
         self.assertEqual(self.request('/before/revision/1/style.css')[2], b'body{color:red}')
         self.assertEqual(self.request('/app/revision/1/style.css')[2], b'body{color:blue}')
-        # A real app file under app/before/ is no longer shadowed by the snapshot route.
+        # The snapshot route must not shadow a real app file under app/before/.
         self.assertEqual(self.request('/app/revision/1/before/only-after.txt')[2], b'after-only')
         self.assertEqual(self.request('/before/revision/1/only-after.txt')[0], 404)
         self.assertEqual(self.request('/before/revision/1/%2e%2e/style.css')[0], 404)
