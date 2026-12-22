@@ -14,6 +14,7 @@ import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -34,9 +35,11 @@ from design_preview_model import Document, variant_of
 FLAGS = ('--headless=new', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync',
          '--disable-default-apps', '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
          '--force-gpu-mem-available-mb=4096')
-# Lets the page finish measuring. Never for a picture: with it, Chrome can wait forever for a frame of a window that is only a few dozen pixels high.
+# Lets the page finish measuring.
 MEASURING = ('--virtual-time-budget=8000', '--dump-dom')
 CHROME_SECONDS = 40
+# In a window of a few dozen pixels Chrome sometimes waits forever for a frame, so a small layer is taken in a larger window and cut out.
+SMALLEST_WINDOW = 400
 
 
 def find_chrome():
@@ -78,6 +81,24 @@ def _chrome(binary, url, *extra, image=None):
             said = problems.read_text(encoding='utf-8', errors='replace').strip()[-400:]
         reason = f'gave no answer in {CHROME_SECONDS} seconds' if code is None else f'stopped with code {code}: {said}'
     raise OSError(f'Chrome {reason}')
+
+
+def _cut(path, width, height):
+    """Keep the top left of a PNG by Chrome. Its row filters only look up and left, so shortened rows stay valid."""
+    data = path.read_bytes()
+    full, _, depth, colour, _, _, interlaced = struct.unpack('>IIBBBBB', data[16:29])
+    if depth != 8 or colour not in (2, 6) or interlaced:
+        raise OSError('Chrome wrote a PNG of an unknown kind')
+    pixel, packed, at = {2: 3, 6: 4}[colour], b'', 8
+    while at < len(data):
+        size, kind = struct.unpack('>I4s', data[at:at + 8])
+        if kind == b'IDAT':
+            packed += data[at + 8:at + 8 + size]
+        at += size + 12
+    rows, line = zlib.decompress(packed), full * pixel + 1
+    cut = b''.join(rows[row * line:row * line + width * pixel + 1] for row in range(height))
+    parts = (b'IHDR' + struct.pack('>II', width, height) + data[24:29], b'IDAT' + zlib.compress(cut), b'IEND')
+    path.write_bytes(data[:8] + b''.join(struct.pack('>I', len(part) - 4) + part + struct.pack('>I', zlib.crc32(part)) for part in parts))
 
 
 def _label(path):
@@ -243,7 +264,10 @@ def render(document, out, base='.', *, mode=None, node=None, png=True, scale=1, 
     def shoot(job):
         index, path, row = job
         width, height = max(1, round(row['w'] + .49)), max(1, round(row['h'] + .49))
-        _chrome(binary, f'{target.as_uri()}#node={index}', f'--window-size={width},{height}', f'--force-device-scale-factor={scale}', f'--screenshot={path}', image=path)
+        window = max(width, SMALLEST_WINDOW), max(height, SMALLEST_WINDOW)
+        _chrome(binary, f'{target.as_uri()}#node={index}', f'--window-size={window[0]},{window[1]}', f'--force-device-scale-factor={scale}', f'--screenshot={path}', image=path)
+        if window != (width, height):
+            _cut(path, math.ceil(width * scale), math.ceil(height * scale))
         _label(path)
         return {'name': row['name'], 'path': str(path), 'width': width, 'height': height}
 
