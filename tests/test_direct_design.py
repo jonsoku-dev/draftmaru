@@ -338,6 +338,17 @@ class DirectDesignTests(unittest.TestCase):
             self.assertIsNone(blocked['prefix_length'])
             self.assertIsNone(blocked['prefix_sha256'])
             self.assertTrue(blocked['blocked_reason'])
+            self.assertEqual(blocked['blocked_reason'], 'No actual current managed user instruction matches the literal product request')
+            brief.write_text('Another brief.')
+            self.assertEqual(d.precheck_direct_authority(brief, f.user_event, request_text=REQUEST, review_destination='local')['blocked_reason'],
+                             'Literal direct request must occur in the current brief')
+            brief.write_text('Brief context.\n' + REQUEST)
+            for change, reason in ((dict(review_destination='print'), 'Unsupported review destination: print'),
+                                   (dict(request_text='   '), 'Actual specific design request required'),
+                                   (dict(request_text='continue'), 'Actual specific design request required')):
+                refused = d.precheck_direct_authority(brief, f.user_event, **{'request_text': REQUEST, 'review_destination': 'local', **change})
+                self.assertEqual((refused['passed'], refused['blocked_reason'][:len(reason)]), (False, reason))
+            self.assertIn('Brief file not found', d.precheck_direct_authority(brief.with_name('missing.md'), f.user_event)['blocked_reason'])
 
             # CLI returns exit 1 when blocked and outputs JSON with required keys
             cli_cmd = [sys.executable, '-B', str(ROOT / 'tools' / 'design_actions.py'),
