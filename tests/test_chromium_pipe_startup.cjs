@@ -97,6 +97,9 @@ input.on('data', chunk => {
       respond(id, { product: 'FakeChrome/' + attempt });
     } else if (method === 'Page.getFrameTree') {
       respond(id, { frameTree: { frame: { id: 'frame-' + attempt, url: 'about:blank' } } });
+    } else if (method === 'Browser.setDownloadBehavior') {
+      fs.writeFileSync(counterPath + '.downloads', msg.params.behavior);
+      respond(id, {});
     } else if (method === 'Page.enable') {
       respond(id, {});
     } else if (method === 'Runtime.evaluate') {
@@ -214,6 +217,17 @@ async function captureStderr(fn) {
     process.stderr.write = origWrite;
   }
 }
+
+test('a page cannot put files into the Downloads folder of the user', async () => {
+  const { withChromiumPage } = await import(CHROMIUM_PIPE_URL);
+  const fake = await makeFakeBrowser({ modes: ['ok'] });
+  try {
+    const behavior = await withChromiumPage(fake.binary, () => fsp.readFile(path.join(fake.dir, 'counter.txt.downloads'), 'utf8'));
+    assert.equal(behavior, 'deny');
+  } finally {
+    await fake.cleanup();
+  }
+});
 
 test('(a) retries once when first startup hangs, runs body once, logs one stderr line, and cleans up', async () => {
   const { withChromiumPage } = await import(CHROMIUM_PIPE_URL);
