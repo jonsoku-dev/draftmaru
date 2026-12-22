@@ -34,7 +34,7 @@ class ForkArchiveAdmission(unittest.TestCase):
                 checkout.mkdir()
                 (checkout/'.codex-plugin').mkdir()
                 for filename in ('plugin.json','.codex-plugin/plugin.json'):
-                    (checkout/filename).write_text(json.dumps({'name':'draftmaru','version':version}))
+                    (checkout/filename).write_text(json.dumps({'name':snapshots.startup.NAME,'version':version}))
                 git_env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
                 git = ['git','-c','user.name=Fixture','-c','user.email=test@example.invalid','-C',str(checkout)]
                 for args in (['init','-q'],['add','.'],['commit','-qm','fixture'],['tag','v'+version]):
@@ -88,7 +88,7 @@ class SnapshotArtifactAdmission(unittest.TestCase):
         fixture = self.fixture
         candidate = fixture.host.candidate(None, self.inventory)
         fixture.host.verify_upstream(candidate)
-        installed = {'pluginId':'draftmaru@company-private', 'name':'draftmaru',
+        installed = {'pluginId':snapshots.startup.NAME + '@company-private', 'name':snapshots.startup.NAME,
                      'marketplaceName':'company-private', 'version':snapshots.VERSION,
                      'installedPath':str(fixture.organization)}
         self.assertEqual(fixture.host.verify_install(installed, candidate, self.inventory), fixture.organization)
