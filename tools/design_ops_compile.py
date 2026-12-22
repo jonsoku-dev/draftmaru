@@ -285,10 +285,10 @@ class Compiler(Rules):
             if isinstance(op.get(field), list):
                 op[field] = [self._range(row, count, f'{path}.{field}[{index}]') for index, row in enumerate(op[field])]
         try:
-            if op['op'] == 'motion-track':
-                op['track'] = keyframe_track(op.get('track'), f'{path}.track', self.error)
             if op['op'] in ('motion-track', 'motion-track-remove'):
                 op['field'] = keyframe_field(op.get('field'))
+            if op['op'] == 'motion-track':
+                op['track'] = keyframe_track(op.get('track'), f'{path}.track', self.error)
             if op['op'] == 'variable-create' or op['op'] == 'variable-set' and 'values' in op:
                 self._values(op, path)
         except Skip:
