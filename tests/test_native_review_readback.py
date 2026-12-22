@@ -1,6 +1,5 @@
 """The compiled review plugin against the readback check: one honest round trip, then one broken fact at a time."""
 import copy
-import importlib.util
 import json
 from pathlib import Path
 import shutil
@@ -10,12 +9,9 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 import figma_draft as draft
-
-SPEC = importlib.util.spec_from_file_location('review_demo', ROOT / 'examples/native-direction-review/demo.py')
-demo = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(demo)
+from review_demo import demo
 
 FRAME = 'bulletin.desktop.state-bulletin-overview'
 DETAILS = 'bulletin.desktop.state-bulletin-details'
