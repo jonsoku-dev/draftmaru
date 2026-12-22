@@ -250,7 +250,7 @@ test('mistakes are found before the first write, all at once, and named', async 
 });
 
 test('a font that never answers is given up after the limit', async () => {
-  const f = await file(), quick = loadBridgeContext(['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops'], {
+  const f = await file(), quick = loadBridgeContext(['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops_rollback', 'design_ops'], {
     DESIGN_OPS_CONTRACT: CONTRACT, DESIGN_OPS_LIMITS: LIMITS, setTimeout: work => setImmediate(work), clearTimeout: clearImmediate}, {includeHelpers: false});
   f.figma.loadFontAsync = () => new Promise(() => {});
   const result = await quick.runDesignOps(f.figma, f.page, {plan_id: 'font', payload: {ops: [{op: 'set', target: f.title.id, props: {characters: 'x'}}]}});
@@ -390,7 +390,7 @@ test('the files share one scope with the rest of the plugin', () => {
   const shared = execFileSync('python3', ['-B', '-c', python], {cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
   const publisher = fs.readFileSync(path.join(root, 'tools/figma_workspace.py'), 'utf8');
   const names = [...publisher.match(/for source in \(('profile_policy\.js'[\s\S]*?)\):/)[1].matchAll(/'([\w.]+)'/g)].map(match => match[1]);
-  assert.deepEqual(names.slice(names.indexOf('native_fast_read.js') + 1), ['design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops.js', 'device_overlay.js']);
+  assert.deepEqual(names.slice(names.indexOf('native_fast_read.js') + 1), ['design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops_rollback.js', 'design_ops.js', 'device_overlay.js']);
   const declared = [...publisher.matchAll(/'const ([A-Za-z_]+) = /g)].map(match => match[1]).filter(name => name !== 'FLOW_CHAT_COPY');
   const parts = names.map(name => [name, readBridgeSource(name)]).concat([['shared runtime', shared]]);
   // A second "const" is a syntax error; a second "function" silently replaces the first, so names are compared too.

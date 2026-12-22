@@ -342,7 +342,7 @@ class BundleTests(PlanHarness):
         order = ['const DESIGN_OPS_CONTRACT = ', 'const DESIGN_OPS_LIMITS = ']
         order += [(ROOT / 'figma-bridge' / name).read_text(encoding='utf-8') for name in (
             'native_fast_read.js', 'design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js',
-            'design_ops.js', 'device_overlay.js', 'workspace_control.js')]
+            'design_ops_rollback.js', 'design_ops.js', 'device_overlay.js', 'workspace_control.js')]
         offsets = [code.index(part) for part in order]
         self.assertEqual(offsets, sorted(offsets))
         for name, expected in (

@@ -160,12 +160,12 @@ test('a frame of the batch that someone else put a layer into is not removed', a
   assert.deepEqual([result.status, result.rollback.conflicts.map(row => row.what), f.box.removed, f.box.parent.children.length], ['rollback-conflict', ['create'], false, 1], JSON.stringify(result.rollback));
 });
 
-test('Figma undo restores the file whether or not it covers plugin data, and warns about edits by others', async () => {
+test('Figma undo restores the file whether or not it covers plugin data, when nobody else worked in it', async () => {
   for (const undoKeepsPluginData of [false, true]) {
     const f = await file();
     f.fake.undoKeepsPluginData = undoKeepsPluginData;
     f.fake.clearUndo();
-    const before = f.fake.serialize(), ops = [{op: 'set', target: f.box.id, props: {opacity: 0.5}}, {op: 'group', targets: [f.box.id, f.title.id], as: 'pair'}];
+    const before = f.fake.serialize(), ops = [{op: 'set', target: f.box.id, props: {opacity: 0.5}}, {op: 'flatten', targets: [f.box.id], as: 'flat'}];
     const result = await runOps(f.fake, [...ops, BROKEN(f.title.id)]);
     assert.deepEqual([result.status, result.rollback, result.warnings.map(row => row.code)], ['rolled-back', {strategy: 'undo', conflicts: []}, ['undo-used']], `${undoKeepsPluginData}`);
     assert.deepEqual(differences(f.fake.serialize(), before), []);
@@ -176,10 +176,74 @@ test('Figma undo restores the file whether or not it covers plugin data, and war
     assert.equal((await runOps(f.fake, [...ops, BROKEN(f.title.id)])).status, 'rollback-conflict');
     f.fake.breakUndo = false;
   }
+});
+
+test('a kit that runs on a second page uses the components, variables and styles of the first', async () => {
+  const f = await file(), compiled = (tool, ...args) => {
+    const document = execFileSync('python3', ['-B', `tools/${tool}.py`, 'build', ...args, '--brand', '#2F6B4F'], {cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024});
+    const {ops, ...rest} = JSON.parse(execFileSync('python3', ['-B', 'tools/design_ops.py', 'compile', '-'], {cwd: ROOT, encoding: 'utf8', input: document, maxBuffer: 16 * 1024 * 1024}));
+    return [ops, rest];
+  };
+  const [ops, rest] = compiled('design_kit', 'button'), first = applied(await runOps(f.fake, ops, rest)), ids = await names(f.figma), count = f.page.findAll(() => true).length;
+  const second = f.figma.createPage();
+  await f.figma.setCurrentPageAsync(second);
+  f.fake.page = second;
+  const again = applied(await runOps(f.fake, ops, rest)), parts = page => page.findAll(node => node.type === 'COMPONENT' || node.type === 'COMPONENT_SET').length, made = parts(f.page);
+  // The sheet that shows the states is a picture of instances, so this page gets its own.
+  assert.deepEqual([parts(second), second.children.map(node => node.id), f.page.findAll(() => true).length, await names(f.figma)], [0, [again.refs['kit.sheet/button'].id], count, ids]);
+  assert.deepEqual([again.refs['kit/button'], again.warnings.map(row => [row.code, row.target])], [first.refs['kit/button'], [['used-from-other-page', first.refs['kit.library'].id]]]);
+  // So does a screen, with instances of the first set in it. New components go to the library on the first page.
+  const [screen, more] = compiled('design_patterns', 'settings');
+  for (let round = 0; round < 2; round += 1) assert.deepEqual(applied(await runOps(f.fake, screen, more)).refs['kit/button'], first.refs['kit/button']);
+  assert.deepEqual([parts(second), parts(f.page) > made, f.page.findAll(node => node.name === 'Button' && node.type === 'COMPONENT_SET').length], [0, true, 1]);
+});
+
+/* The rows that say what stays after a rollback that could not use the undo of Figma. */
+const stays = result => result.rollback.conflicts.map(row => row.what);
+
+test('a failed batch takes back its own changes and leaves the work of others alone, also after a group', async () => {
+  const f = await file(), before = f.fake.serialize();
+  let mine;
+  during(f.fake, 'set_visible', () => { f.box.opacity = 0.8; mine = f.figma.createRectangle(); });
+  const result = await runOps(f.fake, [{op: 'group', targets: [f.title.id, f.wall.id], as: 'pair'}, {op: 'set', target: 'pair', props: {visible: false}}, BROKEN(f.title.id)]);
+  assert.deepEqual([result.status, result.rollback, result.warnings], ['rolled-back', {strategy: 'journal', conflicts: []}, []], JSON.stringify(result));
+  assert.deepEqual([f.box.opacity, mine.removed, f.fake.calls.triggerUndo], [0.8, false, 0]);
+  mine.remove();
+  f.box.opacity = 1;
+  assert.deepEqual(differences(f.fake.serialize(), before), []);
+});
+
+test('what only the undo of Figma can take back stays, and is named, when someone else worked in the file', async () => {
+  const edits = {
+    'a value': f => { f.box.opacity = 0.8; }, 'a position': f => { f.box.x += 40; }, 'a size': f => { f.box.resize(33, 44); }, 'a new layer': f => { f.figma.createRectangle(); }, 'a deleted layer': f => { f.box.remove(); },
+    'the order': f => { f.page.insertChild(0, f.box); f.page.insertChild(0, f.last); }, 'the parent': f => { f.wall.appendChild(f.box); }, 'a style': f => { f.figma.createPaintStyle().name = 'By hand'; },
+    'a variable': f => { f.figma.variables.createVariableCollection('By hand'); }, 'another page': f => { const {currentPage} = f.figma; f.figma.setCurrentPageAsync(f.other); f.figma.setCurrentPageAsync(currentPage); },
+  };
+  for (const [name, edit] of Object.entries(edits)) {
+    const f = await file(), gone = f.figma.createRectangle();
+    f.last = f.figma.createRectangle();
+    f.other = f.figma.createPage();
+    gone.name = 'Old card';
+    f.fake.clearUndo();
+    during(f.fake, 'set_visible', () => { edit(f); });
+    const result = await runOps(f.fake, [{op: 'flatten', targets: [gone.id], as: 'flat'}, {op: 'set', target: f.title.id, props: {visible: false}}, BROKEN(f.title.id)]);
+    assert.deepEqual([result.status, result.safe_to_retry, result.rollback.strategy, f.fake.calls.triggerUndo, f.title.visible], ['rollback-conflict', false, 'journal', 0, true], `${name}: ${JSON.stringify(result)}`);
+    assert.deepEqual(stays(result), ['undo', 'create', 'delete'], name);
+    assert.match(result.rollback.conflicts[0].message, /ops\[0\] flatten of "Old card" \(\d+:\d+\)/, name);
+    assert.match(result.rollback.conflicts[0].message, name === 'another page' ? /another page was open / : /it would also take back changes by someone else: /, name);
+  }
+});
+
+test('without the state before the batch the undo of Figma is not used', async () => {
   const f = await file();
-  during(f.fake, 'set_visible', () => { f.box.opacity = 0.8; });
-  const result = await runOps(f.fake, [{op: 'group', targets: [f.title.id, f.wall.id], as: 'pair'}, {op: 'set', target: f.box.id, props: {opacity: 0.5}}, {op: 'set', target: 'pair', props: {visible: false}}, BROKEN(f.title.id)]);
-  assert.deepEqual([result.status, result.rollback.strategy, result.warnings.map(row => [row.code, row.target])], ['rolled-back', 'undo', [['concurrent-edit', f.box.id], ['undo-used', null]]], JSON.stringify(result));
+  f.fake.breakState = true;
+  const result = await runOps(f.fake, [{op: 'flatten', targets: [f.box.id], as: 'flat'}, BROKEN(f.title.id)]);
+  assert.deepEqual([result.status, f.fake.calls.triggerUndo, stays(result)], ['rollback-conflict', 0, ['undo', 'create', 'delete']], JSON.stringify(result));
+  assert.match(result.rollback.conflicts[0].message, /cannot tell whether someone else worked in the file.*Failed to export node/);
+  // Nothing is compared for a batch that only adds layers, which are taken back one by one.
+  const g = await file();
+  assert.equal((await runOps(g.fake, [{op: 'create', type: 'TEXT', as: 'new', props: {characters: 'New'}}, BROKEN('new')])).status, 'rolled-back');
+  assert.equal(g.fake.calls.states, 0);
 });
 
 test('an undo-only operation that fails before it changes anything leaves the last step of the user alone', async () => {

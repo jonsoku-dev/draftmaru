@@ -16,13 +16,16 @@ function designOpsContext(figmaApi, page, plan) {
   const maps = ['names', 'nodes', 'components', 'keyed', 'stylesById', 'stylesByName', 'variablesById', 'variablesByName', 'collectionsById',
     'collectionsByName', 'media', 'fonts', 'created', 'touched', 'wanted', 'captured', 'ranges', 'kept', 'filled', 'overwrote', 'previous', 'untied'];
   const ctx = {
-    figma: figmaApi, page, plan, payload: designOpsIsObject(plan && plan.payload) ? plan.payload : {}, rows: [], journal: [], undoOnly: null, savedVersion: false,
+    figma: figmaApi, page, plan, payload: designOpsIsObject(plan && plan.payload) ? plan.payload : {}, rows: [], journal: [], savedVersion: false,
     deleted: [], deletedItems: [], reused: [], warnings: [], prefetched: new Set(), madeStyles: new Set(), renamedIds: new Set(), renewed: new Set(), watched: new Set(),
     // Keyed results of an earlier run that this batch finds again, those of them that already stand in their component set, and the
     // layers that came along with something the batch made, for instance inside a clone.
     again: new Set(), standing: new Set(), parts: new Set(), scaled: new Set(),
     // Parents that hold a keyed layer of an earlier run, new top-level layers without a position, and whether an existing item is being updated.
     settled: new Set(), loose: new Set(), updating: null, step: 0, undoStep: -1, undone: false,
+    // Layers that were there before and that an operation put into another one, layers that became another one, new layers of the current operation, new styles and variables,
+    // operations that only Figma undo can take back, the operation that runs, and what the file held before the batch, and its styles and variables.
+    older: new Set(), ended: new Set(), fresh: [], made: new Set(), permanent: [], now: null, before: null, blind: null, open: [], local: {}, paged: false, pageOpened: null,
   };
   for (const name of maps) ctx[name] = new Map();
   return ctx;
@@ -42,6 +45,7 @@ function designOpsClock(timing) {
 }
 
 function designOpsFinish(ctx, result) {
+  if (ctx.pageOpened) ctx.figma.off('currentpagechange', ctx.pageOpened);
   result.warnings = ctx.warnings;
   return result;
 }
@@ -247,14 +251,21 @@ function designOpsPageOf(node) {
   return at || null;
 }
 
+/* Styles, collections and variables of the file. Everything before the first write shares one answer of Figma. */
+function designOpsLocal(ctx) {
+  const {figma} = ctx, {variables} = figma, once = (name, load) => () => ctx.local[name] || (ctx.local[name] = load());
+  return {
+    styles: once('styles', async () => (await Promise.all(Object.values(DESIGN_OPS_STYLE_KINDS).map(kind => typeof figma[`getLocal${kind}StylesAsync`] === 'function' ? figma[`getLocal${kind}StylesAsync`]() : []))).flat()),
+    collections: once('collections', () => variables.getLocalVariableCollectionsAsync()), variables: once('variables', () => variables.getLocalVariablesAsync()),
+  };
+}
+
 async function designOpsLoadStyles(ctx) {
-  const {figma} = ctx;
-  const lists = await Promise.all(Object.values(DESIGN_OPS_STYLE_KINDS).map(kind => typeof figma[`getLocal${kind}StylesAsync`] === 'function' ? figma[`getLocal${kind}StylesAsync`]() : []));
-  for (const style of lists.flat()) if (!ctx.stylesByName.has(style.name) || !ctx.stylesById.has(style.id)) designOpsAddStyle(ctx, style);
+  for (const style of await designOpsLocal(ctx).styles()) if (!ctx.stylesByName.has(style.name) || !ctx.stylesById.has(style.id)) designOpsAddStyle(ctx, style);
 }
 
 async function designOpsLoadVariables(ctx) {
-  const [collections, variables] = await Promise.all([ctx.figma.variables.getLocalVariableCollectionsAsync(), ctx.figma.variables.getLocalVariablesAsync()]);
+  const local = designOpsLocal(ctx), [collections, variables] = await Promise.all([local.collections(), local.variables()]);
   for (const collection of collections) designOpsAddCollection(ctx, collection);
   for (const variable of variables) designOpsAddVariable(ctx, variable);
 }
@@ -328,7 +339,7 @@ async function designOpsPrefetch(ctx, need, problems) {
   }
 }
 
-/* Keys are plugin data on the layers of the plan's page, or of a page that this batch addresses. A keyed frame that an earlier run
+/* Keys are plugin data on the layers of the plan's page, or of a page that this batch addresses; components are looked for in the whole file. A keyed frame that an earlier run
    turned into a component, and a component that it put into a set, are found again as they are now. */
 async function designOpsFindKeys(ctx, keys, pages, problems) {
   const {figma} = ctx, found = new Map();
@@ -345,11 +356,13 @@ async function designOpsFindKeys(ctx, keys, pages, problems) {
   const scan = root => root.findAllWithCriteria({pluginData: {keys: names}}).filter(node => !designOpsSealed(node)).forEach(add);
   try {
     roots.forEach(scan);
-    for (const node of await designOpsFindMoved(ctx, [...keys].filter(key => !found.has(key)))) {
+    for (const {node, here} of await designOpsFindElsewhere(ctx, [...keys].filter(key => !found.has(key)))) {
       if ([...found.values()].flat().some(item => item.id === node.id)) continue;
       add(node);
       if (typeof node.findAllWithCriteria === 'function') scan(node);
-      designOpsWarn(ctx, 'moved-to-other-page', node.id, `"${node.name}" was made on this page and is now on page "${designOpsPageOf(node).name}"; it is updated there`);
+      const place = `page "${designOpsPageOf(node).name}"; it is updated there`;
+      if (here) designOpsWarn(ctx, 'moved-to-other-page', node.id, `"${node.name}" was made on this page and is now on ${place}`);
+      else designOpsWarn(ctx, 'used-from-other-page', node.id, `"${node.name}" holds or is a component that an earlier run made on ${place}, and this page uses it`);
     }
   } finally { figma.skipInvisibleInstanceChildren = skip; }
   const converted = new Set(ctx.rows.filter(({op}) => op.op === 'component-from').map(({op}) => op.target));
@@ -396,13 +409,28 @@ function designOpsKeyIndex(page) {
   catch (_) { return {}; }
 }
 
-/* Keyed components and screens that an earlier run made on this page and that now lie on another one. */
-async function designOpsFindMoved(ctx, keys) {
-  const index = designOpsKeyIndex(ctx.page);
-  const nodes = (await Promise.all(keys.filter(key => designOpsHas(index, key)).map(key => ctx.figma.getNodeByIdAsync(index[key]))))
-    .filter(node => node && !node.removed && node.getPluginData(DESIGN_OPS_KEY) && designOpsPageOf(node));
-  await designOpsLoadPages(ctx, nodes);
-  return nodes;
+/* The keys of components, and of the layers that this batch puts them in. A file keeps one set of them, whatever page the batch runs on. */
+function designOpsSharedKeys(ctx) {
+  const makers = new Map(ctx.rows.filter(({op}) => op.as && designOpsMakesLayer(op.op)).map(({op}) => [op.as, op])), keys = new Set(), seen = new Set();
+  for (const {op} of ctx.rows) {
+    if (!(op.op === 'create' && op.type === 'COMPONENT') && op.op !== 'component-from' && op.op !== 'variants') continue;
+    for (let at = op; at && !seen.has(at); at = makers.get(at.op === 'component-from' ? at.target : at.parent)) { seen.add(at); if (at.key !== undefined) keys.add(at.key); }
+  }
+  return keys;
+}
+
+/* Keyed layers that an earlier run made and that lie on another page: everything made on this page, and components made on any page. */
+async function designOpsFindElsewhere(ctx, keys) {
+  const {figma} = ctx, shared = designOpsSharedKeys(ctx), ids = new Map();
+  for (const page of [ctx.page, ...figma.root.children.filter(item => item.id !== ctx.page.id)]) {
+    const index = designOpsKeyIndex(page), here = page.id === ctx.page.id;
+    await Promise.all(keys.filter(key => !ids.has(key) && designOpsHas(index, key) && (here || shared.has(key))).map(async key => {
+      const node = await figma.getNodeByIdAsync(index[key]);
+      if (node && !node.removed && node.getPluginData(DESIGN_OPS_KEY) && designOpsPageOf(node)) ids.set(key, {node, here});
+    }));
+  }
+  await designOpsLoadPages(ctx, [...ids.values()].map(row => row.node));
+  return [...ids.values()];
 }
 
 function designOpsWriteKeyIndex(ctx) {
@@ -754,138 +782,6 @@ function designOpsRangeActual(node, name, start, end, wanted) {
   return undefined;
 }
 
-/* ---- rollback ---- */
-/* State that only Figma undo can bring back is still read, so that a failed undo is noticed. */
-async function designOpsWitness(ctx, target, what, read) {
-  const prior = designOpsPlain(await read());
-  designOpsJournal(ctx, {target, what, undo: async () => { throw Error('only the undo of Figma can restore this'); }, check: async () => designOpsSame(prior, designOpsPlain(await read()))});
-}
-
-async function designOpsWitnessOp(ctx, op) {
-  const {figma} = ctx, name = op.op;
-  if (name === 'style-move') {
-    const method = `getLocal${DESIGN_OPS_STYLE_KINDS[op.kind]}StylesAsync`;
-    return designOpsWitness(ctx, designOpsRefText(op.style) || op.folder, 'style order', async () => (await figma[method]()).map(style => style.id));
-  }
-  if (name === 'mode-remove') {
-    const collection = designOpsCollection(ctx, op.collection);
-    return designOpsWitness(ctx, collection.id, 'modes', async () => ((await figma.variables.getVariableCollectionByIdAsync(collection.id)) || {modes: []}).modes);
-  }
-  if (name.startsWith('motion-entry')) {
-    const style = designOpsStyle(ctx, op.style, 'ANIMATION');
-    return designOpsWitness(ctx, style.id, 'animation entries', () => style.animationEntries);
-  }
-  const reads = {
-    'prop-edit': node => node.componentPropertyDefinitions, 'prop-delete': node => node.componentPropertyDefinitions,
-    'reorder-tracks': node => node.children.map(child => [child.id, child.gridRowAnchorIndex, child.gridColumnAnchorIndex]),
-    'motion-track-remove': node => node.manualKeyframeTracks, 'motion-unapply': node => node.animationStyles,
-    'instance-reset': node => [designOpsInstanceValues(node), designOpsOverrides(node)], 'slot-reset': node => node.children.map(child => child.id),
-  }[name];
-  if (reads) for (const node of designOpsTargets(ctx, op)) if (!ctx.created.has(node.id)) await designOpsWitness(ctx, node.id, name, () => node.removed ? null : reads(node));
-}
-
-async function designOpsExists(ctx, id) {
-  const {figma} = ctx;
-  if (id.startsWith('VariableCollectionId:')) return !!await figma.variables.getVariableCollectionByIdAsync(id);
-  if (id.startsWith('VariableID:')) return !!await figma.variables.getVariableByIdAsync(id);
-  if (id.startsWith('S:')) return !!await figma.getStyleByIdAsync(id);
-  if (!DESIGN_OPS_NODE_ID.test(id)) return !!await figma.annotations.getAnnotationCategoryByIdAsync(id);
-  const node = await figma.getNodeByIdAsync(id);
-  return !!node && !node.removed;
-}
-
-const designOpsEntryHolds = async entry => { try { return !!await entry.check(); } catch (_) { return false; } };
-
-/* Every saved value is the state at the moment it was saved, so each entry is checked right after its own step back, newest first.
-   A value that is neither the saved one nor the one the batch left was written by someone else, and stays. */
-async function designOpsRunJournal(ctx) {
-  const holds = designOpsEntryHolds;
-  const queue = ctx.journal.map((entry, at) => ({entry, at})).reverse(), waiting = new Set();
-  let open = [];
-  await designOpsFindEdits(ctx);
-  for (const row of queue) {
-    const {entry, at} = row;
-    // The layer still holds something that an older step takes out of it first.
-    if (entry.inside && !waiting.has(row) && !entry.inside.removed && designOpsForeign(ctx, entry.inside, false)) { waiting.add(row); queue.push(row); continue; }
-    if (designOpsKeepUser(ctx, entry, at) || await holds(entry)) continue;
-    let message = 'the value differs from the one before the batch';
-    try { await entry.undo(); } catch (error) { message = String(error.message || error); }
-    // A step can settle an open one: the size of a text returns with its font, which is saved separately.
-    const left = [];
-    for (const row of open) if (!await holds(row.entry)) left.push(row);
-    open = left;
-    // A layer of the batch only passes through its old places: what matters is that it is gone in the end.
-    if ((entry.inside || !ctx.created.has(entry.target)) && !await holds(entry)) open.push({entry, message});
-  }
-  // Someone deleted a layer that the batch had changed. There is nothing to restore, and undo would take back all of their work.
-  if (!ctx.undoOnly) {
-    const left = [];
-    for (const row of open) {
-      const {target, what, holder} = row.entry, gone = target && !ctx.created.has(target) && !await designOpsExists(ctx, target).catch(() => true);
-      if (gone) ctx.kept.set(designOpsFieldKey(target, 'removed'), {at: 0, target, what: 'delete', message: 'someone else deleted it while the batch ran, so it stays deleted'});
-      else if (holder && holder.removed) ctx.kept.set(designOpsFieldKey(target, 'parent'), {at: 0, target, what, message: 'someone else deleted its old parent while the batch ran, so it stays where it is'});
-      else left.push(row);
-    }
-    open = left;
-  }
-  return [...[...ctx.kept.values()].map(({at, ...row}) => row), ...open.map(({entry, message}) => ({target: entry.target, what: entry.what, message}))];
-}
-
-/* Figma undo takes back every change since the checkpoint, whoever made it, and nothing tells the plugin about changes by others. */
-async function designOpsWarnConcurrent(ctx) {
-  await designOpsFindEdits(ctx);
-  const rows = [...ctx.kept.values()].map(({target, what}) => [target, what]);
-  for (const entry of ctx.journal) if (entry.inside && !entry.inside.removed && designOpsForeign(ctx, entry.inside, true)) rows.push([entry.target, 'the layers inside']);
-  for (const [target, what] of rows.slice(0, 20)) designOpsWarn(ctx, 'concurrent-edit', target, `Someone else changed ${what} while the batch ran; the undo of Figma took that back too`);
-  ctx.kept.clear();
-}
-
-async function designOpsRollback(ctx) {
-  const leftovers = async () => {
-    const rows = [];
-    for (const id of ctx.created.keys()) if (!ctx.prefetched.has(id) && !ctx.kept.has(designOpsFieldKey(id, 'create')) && await designOpsExists(ctx, id)) rows.push({target: id, what: 'create', message: 'a layer made by the batch is still there'});
-    for (const id of [...ctx.deleted, ...ctx.deletedItems]) if (!await designOpsExists(ctx, id)) rows.push({target: id, what: 'delete', message: 'a deleted item did not come back'});
-    return rows;
-  };
-  /* Whether Figma went back to the checkpoint. The receipt written before the first operation is gone then, unless undo leaves plugin
-     data alone; so the traces of the batch count as well: what was made is gone, what was deleted is back, a changed value is the old one. */
-  const undo = async () => {
-    if (typeof ctx.figma.triggerUndo !== 'function') return {target: null, what: 'undo', message: 'This Figma version has no triggerUndo'};
-    const traces = (await leftovers()).length, changed = [];
-    for (const entry of ctx.journal) if (!await designOpsEntryHolds(entry)) changed.push(entry);
-    // Without a change there is nothing to undo, and the last step could be one of the user.
-    if (!traces && !changed.length) return null;
-    if (!tried) await designOpsWarnConcurrent(ctx);
-    try { ctx.figma.triggerUndo(); } catch (error) { return {target: null, what: 'undo', message: String(error.message || error)}; }
-    ctx.undone = true;
-    strategy = 'undo';
-    designOpsWarn(ctx, 'undo-used', null, 'The undo of Figma took the batch back. It also takes back whatever you changed by hand in this file while the batch ran; check that work, or redo it');
-    if (!designOpsReceipts(ctx.page).some(row => row.plan_id === ctx.plan.plan_id && row.status === 'running')) return null;
-    if (!(await leftovers()).length) {
-      if (traces) return null;
-      for (const entry of changed) if (await designOpsEntryHolds(entry)) return null;
-    }
-    ctx.undone = false;
-    return {target: null, what: 'undo', message: 'Figma did not return to the state before the batch'};
-  };
-  let strategy = 'journal', conflicts = [], tried = false;
-  if (!ctx.undoOnly) {
-    conflicts = [...await designOpsRunJournal(ctx), ...await leftovers()];
-    // Undo would also take back what someone else changed.
-    if (!conflicts.length || ctx.kept.size) return {strategy, conflicts: conflicts.slice(0, 100)};
-    tried = true;
-  }
-  const failure = await undo();
-  if (!failure) conflicts = await leftovers();
-  else {
-    strategy = 'undo';
-    // Undo did not reach the checkpoint: restore by hand what can be restored.
-    if (!tried) conflicts = [...await designOpsRunJournal(ctx), ...await leftovers()];
-    if (conflicts.length) conflicts.unshift(failure);
-  }
-  return {strategy, conflicts: conflicts.slice(0, 100)};
-}
-
 /* ---- the batch ---- */
 function designOpsRefs(ctx) {
   const refs = {}, types = {variable: 'VARIABLE', collection: 'COLLECTION', annotationCategory: 'ANNOTATION_CATEGORY'};
@@ -924,6 +820,12 @@ async function runDesignOps(figmaApi, page, plan) {
     if (!problems.length) await designOpsPrefetch(ctx, need, problems);
     if (!problems.length) designOpsPreflight(ctx, problems);
     if (!problems.length) await designOpsPrefetchFonts(ctx, problems);
+    // A batch that only adds layers takes them back one by one; everything else may need the undo of Figma.
+    if (!problems.length && !payload.dryRun && (ctx.prefetched.size || ctx.rows.some(({op}) => designOpsTables().ops[op.op].inverse === 'undo'))) {
+      ctx.pageOpened = () => { ctx.paged = true; };
+      figmaApi.on('currentpagechange', ctx.pageOpened);
+      try { ctx.before = await designOpsFileState(ctx); } catch (error) { ctx.blind = String(error && error.message || error); }
+    }
     // Loading took a while; nothing waits between this look at the layers and the first write.
     if (!problems.length) for (const {op, index} of ctx.rows) {
       if (!op.expect) continue;
@@ -947,6 +849,7 @@ async function runDesignOps(figmaApi, page, plan) {
   };
   for (const {op, index} of ctx.rows) {
     ctx.step += 1;
+    ctx.now = {op, index};
     try {
       if (expired()) throw designOpsError('deadline-exceeded', `The plan expired after ${result.applied} operations`);
       if (specs[op.op].inverse === 'undo') { await designOpsWitnessOp(ctx, op); designOpsNeedUndo(ctx, op.op); }

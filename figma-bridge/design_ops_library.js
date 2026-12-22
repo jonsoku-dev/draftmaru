@@ -89,6 +89,7 @@ const DESIGN_OPS_NAMED = {
 };
 
 function designOpsRemovable(ctx, target, item, exists) {
+  ctx.made.add(target);
   designOpsJournal(ctx, {target, what: 'create', undo: async () => { if (await exists()) item.remove(); }, check: async () => !await exists()});
 }
 
@@ -329,6 +330,16 @@ async function designOpsCategory(ctx, value) {
   return found[0];
 }
 
+function designOpsSaveTrack(ctx, node, field) {
+  if (ctx.created.has(node.id)) return;
+  const prior = designOpsMotionTrack(node, field);
+  designOpsJournal(ctx, {
+    target: node.id, what: 'motion track', prior, read: () => ({value: designOpsMotionTrack(node, field)}),
+    undo: async () => prior ? node.applyManualKeyframeTrack(field, prior) : node.removeManualKeyframeTrack(field),
+    check: () => designOpsSame(prior, designOpsMotionTrack(node, field)),
+  });
+}
+
 function designOpsMadeStyle(ctx, op, style) {
   ctx.madeStyles.add(style.id);
   designOpsAddStyle(ctx, style);
@@ -375,6 +386,18 @@ function designOpsSetOf(nodes) {
   return parent && parent.type === 'COMPONENT_SET' && nodes.every(node => node.parent && node.parent.id === parent.id) ? parent : null;
 }
 
+/* Saves the values of a component property that the operation is about to replace. A name that goes back gives the property its old key again. */
+function designOpsSaveProperty(ctx, node, key, value) {
+  if (ctx.created.has(node.id)) return {key};
+  const read = () => node.componentPropertyDefinitions, prior = designOpsPlain(read()), state = {key}, name = key.includes('#') ? key.slice(0, key.lastIndexOf('#')) : key;
+  const back = Object.fromEntries(Object.keys(value).map(field => [field, field === 'name' ? name : prior[key][field]]).map(([field, old]) => [field, old === undefined ? {preferredValues: [], description: ''}[field] : old]));
+  designOpsJournal(ctx, {
+    target: node.id, what: 'component properties', prior, read: () => ({value: designOpsPlain(read())}),
+    undo: async () => { node.editComponentProperty(state.key, back); }, check: () => !node.removed && designOpsSame(prior, designOpsPlain(read())),
+  });
+  return state;
+}
+
 /* Brings a component property that is already there to the requested default and options. */
 async function designOpsUpdateProperty(ctx, node, key, value, options) {
   const now = node.componentPropertyDefinitions[key], open = {};
@@ -382,9 +405,15 @@ async function designOpsUpdateProperty(ctx, node, key, value, options) {
   if (options && options.preferredValues && !designOpsHolds(options.preferredValues, designOpsPlain(now.preferredValues) || [])) open.preferredValues = options.preferredValues;
   if (!Object.keys(open).length) return;
   if (now.type === 'TEXT') await designOpsNeedFonts(ctx, designOpsSubtreeFonts(node), node.id);
-  if (!ctx.created.has(node.id)) await designOpsWitness(ctx, node.id, 'component properties', () => node.componentPropertyDefinitions);
-  designOpsNeedUndo(ctx, 'a component property was changed');
+  designOpsSaveProperty(ctx, node, key, open);
   node.editComponentProperty(key, open);
+}
+
+/* The style, or the folder, that comes right before this one in the same folder; null for the first. */
+function designOpsStyleBefore(list, target, folder) {
+  const name = folder ? target : target.name, home = name.slice(0, name.lastIndexOf('/') + 1), rows = list.map(style => ({style, rest: style.name.startsWith(home) ? style.name.slice(home.length) : null}));
+  const first = list.findIndex(style => folder ? style.name.startsWith(name + '/') : style.id === target.id), near = rows.slice(0, first).filter(({rest}) => rest !== null && rest.includes('/') === folder).pop();
+  return !near ? null : folder ? home + near.rest.split('/')[0] : near.style;
 }
 
 const DESIGN_OPS_LIBRARY_HANDLERS = {
@@ -392,7 +421,9 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const source = designOpsNode(ctx, op.target);
     if (ctx.again.has(source.id)) { designOpsAgain(ctx, op, source); return designOpsApplyProps(ctx, source, op.props); }
     const loose = ctx.loose.delete(source.id);
-    const key = source.getPluginData(DESIGN_OPS_KEY), node = designOpsRemap(ctx, source, () => ctx.figma.createComponentFromNode(source));
+    designOpsInside(source).forEach(id => ctx.older.add(id));
+    const {id} = source, key = source.getPluginData(DESIGN_OPS_KEY), node = designOpsRemap(ctx, source, () => ctx.figma.createComponentFromNode(source));
+    if (source.removed) ctx.ended.add(id);
     designOpsMade(ctx, op, node, false);
     if (loose) ctx.loose.add(node.id);
     // The frame may carry a key of its own; the next run looks for both.
@@ -414,7 +445,14 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     }
     const parent = designOpsHome(ctx, op, nodes[0]);
     const place = parent.id === nodes[0].parent.id ? [nodes[0].x, nodes[0].y] : null, unplaced = parent.type === 'PAGE' && designOpsLoose(ctx, nodes);
-    const set = designOpsMade(ctx, op, ctx.figma.combineAsVariants(nodes, parent, op.index), false);
+    // Figma can give a component the name of a variant when it enters a set, and the set takes over the properties of the components.
+    for (const node of nodes) if (!ctx.created.has(node.id)) {
+      designOpsSaveNode(ctx, node, ['name']);
+      if (Object.keys(node.componentPropertyDefinitions).length) { await designOpsWitness(ctx, node.id, 'component properties', () => node.componentPropertyDefinitions); designOpsNeedUndo(ctx, 'a component with properties became a variant'); }
+    }
+    designOpsSavePlaces(ctx, nodes);
+    const set = designOpsMade(ctx, op, ctx.figma.combineAsVariants(nodes, parent, op.index));
+    designOpsStepAside(ctx, set);
     if (op.key) designOpsSetKey(ctx, set, op.key);
     for (const node of nodes) { designOpsForgetGeometry(ctx, node); ctx.touched.set(node.id, node); }
     if (loose) designOpsLayVariants(set, op.grid || {});
@@ -459,7 +497,8 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const value = designOpsResolve(ctx, op.value || {});
     if (op.value && op.value.defaultValue !== undefined && definition.type === 'INSTANCE_SWAP') value.defaultValue = designOpsSwapValue(ctx, op.value.defaultValue);
     if (definition.type === 'TEXT' && value.defaultValue !== undefined) await designOpsNeedFonts(ctx, designOpsSubtreeFonts(node), node.id);
-    const next = node.editComponentProperty(key, value);
+    const saved = designOpsSaveProperty(ctx, node, key, value), next = node.editComponentProperty(key, value);
+    saved.key = next;
     // A rename gives the property a new key.
     for (const entry of ctx.names.values()) if (entry.kind === 'property' && entry.value === key && entry.owner.id === node.id) entry.value = next;
     ctx.touched.set(node.id, node);
@@ -501,7 +540,12 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const source = designOpsNode(ctx, op.target);
     let top = source;
     for (let at = source.parent; at; at = at.parent) if (at.type === 'INSTANCE') top = at;
-    const id = source.id, node = designOpsRemap(ctx, top, () => source.detachInstance());
+    const {id} = source, home = top.parent, spot = home.children.findIndex(child => child.id === top.id), old = [top.id, ...designOpsInside(top)];
+    old.forEach(item => ctx.older.add(item));
+    const node = designOpsRemap(ctx, top, () => source.detachInstance()), now = home.children[spot];
+    // The instances around it are detached with it.
+    if (now.id !== top.id) { ctx.ended.add(old[0]); ctx.parts.add(now.id); }
+    ctx.fresh.push(now);
     if (node.id !== id) designOpsGone(ctx, id);
     if (ctx.loose.delete(id)) ctx.loose.add(node.id);
     designOpsMade(ctx, op, node, false);
@@ -534,6 +578,7 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const node = designOpsNode(ctx, op.target);
     designOpsRequire(node, 'resetSlot', node.id);
     node.resetSlot();
+    designOpsInside(node).forEach(id => ctx.parts.add(id));
     ctx.touched.set(node.id, node);
   },
   async 'style-create'(ctx, op) {
@@ -565,7 +610,13 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const kind = DESIGN_OPS_STYLE_KINDS[op.kind], folder = op.folder !== undefined, method = `moveLocal${kind}${folder ? 'Folder' : 'Style'}After`;
     designOpsRequire(ctx.figma, method);
     const after = op.after === undefined || op.after === null ? null : folder ? op.after : designOpsStyle(ctx, op.after, op.kind);
-    ctx.figma[method](folder ? op.folder : designOpsStyle(ctx, op.style, op.kind), after);
+    const target = folder ? op.folder : designOpsStyle(ctx, op.style, op.kind), read = () => ctx.figma[`getLocal${kind}StylesAsync`](), list = await read(), prior = list.map(style => style.id), before = designOpsStyleBefore(list, target, folder);
+    designOpsJournal(ctx, {
+      target: folder ? op.folder : target.id, what: 'style order',
+      undo: async () => ctx.figma[method](target, before),
+      check: async () => designOpsSame(prior, (await read()).map(style => style.id)),
+    });
+    ctx.figma[method](target, after);
   },
   async 'collection-create'(ctx, op) {
     const old = designOpsExisting(ctx, op, 'collection', DESIGN_OPS_NAMED[op.op](ctx, op));
@@ -648,14 +699,7 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const field = designOpsMotionField(op.field), track = designOpsResolve(ctx, op.track);
     for (const node of designOpsTargets(ctx, op)) {
       designOpsRequire(node, 'applyManualKeyframeTrack', node.id);
-      if (!ctx.created.has(node.id)) {
-        const prior = designOpsMotionTrack(node, field);
-        designOpsJournal(ctx, {
-          target: node.id, what: 'motion track', prior, read: () => ({value: designOpsMotionTrack(node, field)}),
-          undo: async () => prior ? node.applyManualKeyframeTrack(field, prior) : node.removeManualKeyframeTrack(field),
-          check: () => designOpsSame(prior, designOpsMotionTrack(node, field)),
-        });
-      }
+      designOpsSaveTrack(ctx, node, field);
       node.applyManualKeyframeTrack(field, track);
       ctx.touched.set(node.id, node);
     }
@@ -663,7 +707,11 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
   async 'motion-track-remove'(ctx, op) {
     for (const node of designOpsTargets(ctx, op)) {
       designOpsRequire(node, 'removeManualKeyframeTrack', node.id);
-      node.removeManualKeyframeTrack(designOpsMotionField(op.field));
+      const field = designOpsMotionField(op.field), row = !ctx.created.has(node.id) && node.timelines[0];
+      // A layer loses its timeline with its last track, so the duration goes back after the track.
+      if (row) designOpsSaveValue(ctx, node.id, 'timeline duration', () => (node.timelines[0] || {}).duration, value => { if (node.timelines.length) node.setTimelineDuration(node.timelines[0].id, value); });
+      designOpsSaveTrack(ctx, node, field);
+      node.removeManualKeyframeTrack(field);
       ctx.touched.set(node.id, node);
     }
   },
@@ -704,6 +752,9 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     if (rest.length) throw designOpsError('unsupported-in-this-figma', `An animation entry takes props only, not ${rest.join(', ')}`, style.id);
     const props = {...config.props, ...op.props};
     const entry = await style.addAnimationEntryAsync(designOpsAnimation(ctx, op.animation).id, designOpsResolve(ctx, props));
+    designOpsJournal(ctx, {
+      target: style.id, what: 'animation entry', undo: async () => style.removeAnimationEntry(entry.id), check: () => style.removed || !style.animationEntries.some(row => row.id === entry.id),
+    });
     if (op.as) ctx.names.set(op.as, {kind: 'motion', value: entry.id});
   },
   async 'motion-entry-remove'(ctx, op) {
