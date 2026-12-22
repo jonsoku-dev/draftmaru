@@ -1064,7 +1064,7 @@ const DESIGN_OPS_NODE_HANDLERS = {
   },
   async ungroup(ctx, op) {
     const node = designOpsNode(ctx, op.target), id = node.id;
-    for (const child of ctx.figma.ungroup(node)) { ctx.nodes.set(child.id, child); ctx.touched.set(child.id, child); }
+    for (const child of ctx.figma.ungroup(node)) { ctx.nodes.set(child.id, child); ctx.touched.set(child.id, child); designOpsForgetGeometry(ctx, child); }
     designOpsGone(ctx, id);
   },
   async 'outline-stroke'(ctx, op) {
@@ -1091,7 +1091,7 @@ const DESIGN_OPS_NODE_HANDLERS = {
         undo: async () => { if (!back) node.rescale(1 / op.scale); back = true; await designOpsRestoreFields(ctx, node, state); },
         check: () => (back || ctx.undone) && !node.removed && designOpsFieldsHold(node, state) && sizes.every(([text, size]) => designOpsSame(text.fontSize, size)),
       });
-      designOpsForgetGeometry(ctx, node);
+      designOpsForget(ctx, node, ['bind', ...Object.keys(DESIGN_OPS_CONTRACT.props).filter(name => !DESIGN_OPS_UNSCALED.includes(name))]);
       ctx.touched.set(node.id, node);
     }
   },

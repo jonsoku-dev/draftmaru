@@ -88,6 +88,7 @@ function propsFor(name, type, value, s) {
   if (name === 'reactions') return {reactions: [{trigger: {type: 'ON_CLICK'}, actions: [{type: 'NODE', destinationId: s.wall.id, navigation: 'NAVIGATE', transition: null}, {type: 'SET_VARIABLE_MODE', variableCollectionId: {$ref: 'Theme'}, variableModeId: 'Dark'}]}]};
   if (name === 'flowStartingPoints') return {flowStartingPoints: [{nodeId: s.wall.id, name: 'Start'}]};
   if (/^textDecoration./.test(name) && value !== null) return {textDecoration: 'UNDERLINE', [name]: value};
+  if (name === 'maxLines' && value !== null) return {textAutoResize: 'HEIGHT', textTruncation: 'ENDING', maxLines: value};
   return {[name]: value};
 }
 
@@ -245,4 +246,17 @@ test('a named style of a variable font is not a change when the document runs ag
   await runOps(fake, ops);
   const again = await runOps(fake, ops);
   assert.deepEqual([again.status, again.warnings, again.mismatches], ['applied', [], []]);
+});
+
+test('a limit of lines, a scaled layer and an ungrouped layer read back as they are', async () => {
+  const fake = createFakeFigma(), square = {type: 'RECTANGLE', props: {width: 20, height: 20, x: 5, y: 5, cornerRadius: 4}};
+  const result = await runOps(fake, [
+    {op: 'create', type: 'TEXT', as: 'note', props: {characters: 'One two three four', textAutoResize: 'HEIGHT', width: 40, maxLines: 2, textTruncation: 'ENDING'}},
+    {op: 'create', as: 'big', ...square},
+    {op: 'rescale', target: 'big', scale: 2},
+    {op: 'create', type: 'FRAME', as: 'holder', props: {x: 200, y: 40}}, {op: 'create', parent: 'holder', ...square},
+    {op: 'ungroup', target: 'holder'},
+  ]);
+  assert.deepEqual([result.status, result.failed, result.mismatches], ['applied', null, []]);
+  assert.equal((await fake.figma.getNodeByIdAsync(result.refs.note.id)).maxLines, 2);
 });

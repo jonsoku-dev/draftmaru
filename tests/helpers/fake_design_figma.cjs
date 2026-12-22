@@ -78,6 +78,7 @@ function createFakeFigma(options = {}) {
     categories: new Map([['cat:dev', {id: 'cat:dev', label: 'Development', color: 'blue', isPreset: true}]]), thumbnail: null,
   };
   let nextId = 1, undoStack = [];
+  const keepStep = () => { if (!undoStack.length || image(undoStack.at(-1)) !== image(doc)) undoStack.push(structuredClone(doc)); };
   const listeners = new Set(), session = {page: null, selection: new Map(), range: null};
 
   /* Every change passes here, so that a test can break any single write. */
@@ -526,6 +527,9 @@ function createFakeFigma(options = {}) {
     layoutSizingHorizontal(rec, value) { setSizing(rec, 'H', value); }, layoutSizingVertical(rec, value) { setSizing(rec, 'V', value); },
     layoutGrow(rec, value) { if (value !== 0 && value !== 1) fail('set_layoutGrow', 'must be 0 or 1'); rec.f.layoutGrow = value; },
     textAutoResize(rec, value) { needText(rec, 'set_textAutoResize'); rec.f.textAutoResize = value; },
+    // A limit of lines exists only for a truncated text that grows in height.
+    textTruncation(rec, value) { rec.f.textTruncation = value; rec.f.maxLines = value === 'ENDING' && rec.f.textAutoResize === 'HEIGHT' ? 1 : null; },
+    maxLines(rec, value) { if (rec.f.textTruncation === 'ENDING' && rec.f.textAutoResize === 'HEIGHT') rec.f.maxLines = value; },
     textPathStartData(rec, value) { rec.f.textPathStartData = clone(value); },
     reactions() { fail('set_reactions', 'Cannot call with documentAccess: dynamic-page. Use node.setReactionsAsync instead.'); },
     vectorNetwork() { fail('set_vectorNetwork', 'Cannot call with documentAccess: dynamic-page. Use node.setVectorNetworkAsync instead.'); },
@@ -1171,11 +1175,12 @@ function createFakeFigma(options = {}) {
         if (next !== key) rename(key, next);
         return next;
       },
-      deleteComponentProperty(key) { write('deleteComponentProperty'); known(key, 'deleteComponentProperty'); if (!rec.defs[key]) fail('deleteComponentProperty', 'A variant property cannot be deleted'); delete rec.defs[key]; rename(key, null); },
+      /* Figma commits this change and a new slot by itself. */
+      deleteComponentProperty(key) { write('deleteComponentProperty'); known(key, 'deleteComponentProperty'); if (!rec.defs[key]) fail('deleteComponentProperty', 'A variant property cannot be deleted'); delete rec.defs[key]; rename(key, null); keepStep(); },
     };
     if (rec.type === 'COMPONENT') {
       self.createInstance = () => { write('createInstance'); return handle(instantiate(rec).id); };
-      self.createSlot = () => { write('createSlot'); known(null, 'createSlot'); const slot = make('SLOT', 'Slot'); link(slot, rec); add('Slot', 'SLOT', '', null, 'createSlot'); settle(slot); return handle(slot.id); };
+      self.createSlot = () => { write('createSlot'); known(null, 'createSlot'); const slot = make('SLOT', 'Slot'); link(slot, rec); add('Slot', 'SLOT', '', null, 'createSlot'); settle(slot); keepStep(); return handle(slot.id); };
     }
     return self;
   }
@@ -1474,12 +1479,12 @@ function createFakeFigma(options = {}) {
       async getAnnotationCategoryByIdAsync(id) { return doc.categories.has(id) ? categoryHandle(id) : null; },
       async addAnnotationCategoryAsync({label, color}) { write('addAnnotationCategoryAsync'); const id = `cat:${nextId++}`; doc.categories.set(id, {id, label, color, isPreset: false}); return categoryHandle(id); },
     },
-    /* Undo returns to the last commit when something changed since, and otherwise goes back one more step. */
-    commitUndo() { calls.commitUndo += 1; const now = structuredClone(doc); if (!undoStack.length || image(undoStack.at(-1)) !== image(now)) undoStack.push(now); },
+    /* Undo takes back what changed since the last commit and also the step before that commit. */
+    commitUndo() { calls.commitUndo += 1; keepStep(); },
     triggerUndo() {
       calls.triggerUndo += 1;
       if (fake.breakUndo) return;
-      if (undoStack.length && image(undoStack.at(-1)) === image(doc)) undoStack.pop();
+      if (undoStack.length > 1) undoStack.pop();
       if (undoStack.length) restore(structuredClone(undoStack.at(-1)));
     },
   };

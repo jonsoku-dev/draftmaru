@@ -2738,6 +2738,17 @@
     "LUMINANCE"
    ]
   },
+  "textTruncation": {
+   "on": [
+    "TEXT"
+   ],
+   "value": "enum",
+   "enum": [
+    "DISABLED",
+    "ENDING"
+   ],
+   "font": true
+  },
   "maxLines": {
    "on": [
     "TEXT"
@@ -3109,17 +3120,6 @@
    ],
    "value": "json",
    "shape": "TextPathStartData"
-  },
-  "textTruncation": {
-   "on": [
-    "TEXT"
-   ],
-   "value": "enum",
-   "enum": [
-    "DISABLED",
-    "ENDING"
-   ],
-   "font": true
   },
   "textWrapStyle": {
    "on": [

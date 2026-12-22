@@ -411,6 +411,21 @@ test('a thousand operations: indexes are read once, pages are not walked', async
   t.diagnostic(`the same batch with a rollback: ${Math.round(performance.now() - begin)} ms`);
 });
 
+test('an undo takes back every step of the batch and nothing before it', async () => {
+  const f = await file(), {figma, fake} = f, before = figma.createFrame();
+  before.name = 'Drawn just before';
+  figma.commitUndo();
+  const card = figma.createComponent(), key = card.addComponentProperty('Old', 'BOOLEAN', true);
+  figma.commitUndo();
+  const state = fake.serialize();
+  const result = await runOps(fake, [
+    {op: 'create', type: 'COMPONENT', as: 'part', props: {layoutMode: 'VERTICAL'}}, {op: 'slot-create', target: 'part', as: 'slot'},
+    {op: 'prop-delete', target: card.id, name: 'Old'}, {op: 'create', type: 'FRAME', as: 'last'}, stop(f)]);
+  assert.deepEqual([result.status, result.rollback.strategy, result.rollback.conflicts], ['rolled-back', 'undo', []]);
+  assert.deepEqual(differences(state, fake.serialize()), []);
+  assert.deepEqual([before.removed, Object.keys(card.componentPropertyDefinitions)], [false, [key]]);
+});
+
 test('documents compiled by the command line tool run as they are', async () => {
   const root = path.resolve(__dirname, '..');
   for (const name of ['settings-screen', 'prototype-flow']) {
