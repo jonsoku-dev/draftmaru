@@ -149,7 +149,7 @@ def _configure(config_path, urls, *, auto_allow):
     return {"config_path": str(path.resolve()), "origins": origins, "status": RELOAD_STATUS,
             "network_policy": "auto-allow" if auto_allow else "exact-origins", "config": config,
             "mcp_server": {"command": "npx",
-                           "args": ["-y", "@playwright/mcp@0.0.85", "--config", str(path.resolve())],
+                           "args": ["-y", "@playwright/mcp@0.0.88", "--config", str(path.resolve())],
                            "cwd": str(Path.cwd().resolve()), "startup_timeout_sec": 60,
                            "tool_timeout_sec": 60, "enabled": True,
                            "disabled_tools": ["browser_run_code_unsafe"]}}

@@ -54,8 +54,8 @@ def build():
         import yaml
     except ImportError as exc:
         raise ValueError('Regeneration requires library/figma-rest/requirements.txt; search and template need only Python.') from exc
-    if yaml.__version__ != '6.0.2':
-        raise ValueError('Regeneration requires pinned PyYAML 6.0.2')
+    if yaml.__version__ != '6.0.5':
+        raise ValueError('Regeneration requires pinned PyYAML 6.0.5')
     spec = yaml.safe_load(raw)
     docs = {tag['name']: tag.get('externalDocs', {}).get('url') for tag in spec.get('tags', [])}
     endpoints = []

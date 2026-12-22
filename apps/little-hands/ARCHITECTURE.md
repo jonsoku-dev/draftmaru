@@ -1,6 +1,6 @@
 # 작은손 커피공방 운영 앱
 
-이 앱은 회원과 운영자가 같은 예약 데이터를 사용하는 독립 Django 서비스다. Draftmaru 자체의 의존성과 분리한다. 현장 결제 수업을 다루며 온라인 결제나 외부 메시지 발송을 실행하지 않는다. 운영 DB와 동일한 MySQL 8.4 LTS의 InnoDB 엔진에 격리된 검증 데이터를 넣어 인수한다.
+이 앱은 회원과 운영자가 같은 예약 데이터를 사용하는 독립 Django 서비스다. Draftmaru 자체의 의존성과 분리한다. 현장 결제 수업을 다루며 온라인 결제나 외부 메시지 발송을 실행하지 않는다. 운영 DB와 동일한 MySQL 9.7 LTS의 InnoDB 엔진에 격리된 검증 데이터를 넣어 인수한다.
 
 ## 정본과 역할
 
@@ -73,7 +73,7 @@
 
 ## 운영과 인프라
 
-운영은 HTTPS 종단 안에서 Gunicorn과 MySQL 8.4을 사용한다. Django debug, wildcard hosts, 고정 secret, 기본 관리자 암호는 사용하지 않는다. 실행 DB role은 테이블 CRUD만 허용하고 migration role을 분리한다. Argon2·로그인 시도 제한·엄격한 CSP·cookie·CSRF·권한 검사를 적용한다.
+운영은 HTTPS 종단 안에서 Gunicorn과 MySQL 9.7을 사용한다. Django debug, wildcard hosts, 고정 secret, 기본 관리자 암호는 사용하지 않는다. 실행 DB role은 테이블 CRUD만 허용하고 migration role을 분리한다. Argon2·로그인 시도 제한·엄격한 CSP·cookie·CSRF·권한 검사를 적용한다.
 
 초기 DB는 고객·관리자·가상의 예약을 만들지 않는다. 운영자가 자신의 비밀값과 초기 관리자를 준비한다. 검증용 seed는 staging/development에 한정하며 production에서는 거절한다. 실제 배포 대상이 지정되지 않았으므로 실도메인 공개·과금·외부 메일 발송은 이 작업에서 실행하지 않는다.
 

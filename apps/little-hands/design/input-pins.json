@@ -3,7 +3,7 @@
   "source": [
     {
       "path": "../ARCHITECTURE.md",
-      "sha256": "c38541d436e9f8fe29fdebe4fb34e37aa62259236a4a7329b179c017242e226b"
+      "sha256": "fff217972747534abac65cc576296139cad4466b62a3baf2f5fb0cc51f30505b"
     },
     {
       "path": "../booking/views.py",

@@ -5,7 +5,7 @@
     "actions": {
       "checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
       "setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
-      "setup-node": "949feb2413d6458794dcd2491c4babbbce0c15c1"
+      "setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
     },
     "python": "3.13",
     "nodeVersionFile": ".nvmrc",
@@ -14,15 +14,15 @@
       "dependency": "typescript"
     },
     "sandboxCli": {
-      "version": "0.165.0",
+      "version": "0.179.0",
       "artifacts": {
         "arm64": {
           "target": "aarch64-apple-darwin",
-          "sha256": "78ea9c178d2dc8fde71d6494df3b9eab902fd6d6de0a84e65234220d93bb6144"
+          "sha256": "284f2bc9c57035c21502ccbec64ffee0f3b10f869f84c639b2cfaf636c9bfb60"
         },
         "x86_64": {
           "target": "x86_64-apple-darwin",
-          "sha256": "f46451741936ebdf5201b8becd0820a41be2a01d271b98703e0d9a1670c99993"
+          "sha256": "f5fc19594f8154963cb3f38eb9fd1f98c2f5288a6c7f2b3a6ae5b76aab0011ff"
         }
       }
     },
@@ -32,10 +32,9 @@
       "root": "apps/little-hands",
       "user": "root",
       "disposablePassword": "disposable-ci-only",
-      "deploymentSource": "apps/little-hands/config/deployment.json",
-      "mysqlFormula": "mysql@8.4"
+      "deploymentSource": "apps/little-hands/config/deployment.json"
     },
-    "nativeValidationRunner": "macos-15",
+    "nativeValidationRunner": "macos-26",
     "nativeFontShapingFormula": "fribidi"
   },
   "workflows": {

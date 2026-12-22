@@ -89,7 +89,7 @@ React 패널을 수정할 때는 [프런트엔드 빌드와 상태 소유권](pa
 
 Node는 `.nvmrc`에 고정된 LTS를 사용합니다. `panel-ui/package-lock.json`과 `docs/site/package-lock.json`은 커밋합니다. 두 파일의 주소는 모두 `registry.npmjs.org`여야 합니다. 설치에는 `npm --prefix panel-ui ci --ignore-scripts`를 씁니다. pnpm·Yarn·Bun 잠금 파일은 올리지 않습니다. 회사 npm 레지스트리는 사용자가 제공한 실제 URL·적용 범위를 확인해 `panel-ui/.npmrc`에 설정하고, 인증값은 저장소에 넣지 않습니다. 루트에는 `package.json`이 없습니다. [회사 레지스트리와 잠금 파일 갱신](docs/guide.md#environment)
 
-저장소 밖의 가상환경에 `requirements-optional.txt`를 설치합니다. Python 3.13, Node.js 26, Codex CLI 0.165.0을 사용한 검사 명령입니다. 코드 실행 격리 테스트는 실제 `codex sandbox` 실행 파일을 필요로 합니다. 공개 CI는 macOS에서 공식 Codex 네이티브 바이너리의 SHA-256을 확인하고 읽기 전용 OS 샌드박스를 실행합니다. Ubuntu hosted runner에서는 bubblewrap의 루프백 설정이 거부됐습니다.
+저장소 밖의 가상환경에 `requirements-optional.txt`를 설치합니다. Python 3.13, Node.js 26, Codex CLI 0.179.0을 사용한 검사 명령입니다. 코드 실행 격리 테스트는 실제 `codex sandbox` 실행 파일을 필요로 합니다. 공개 CI는 macOS에서 공식 Codex 네이티브 바이너리의 SHA-256을 확인하고 읽기 전용 OS 샌드박스를 실행합니다. Ubuntu hosted runner에서는 bubblewrap의 루프백 설정이 거부됐습니다.
 
 Python 모듈은 [python-modular-architecture](skills/python-modular-architecture/SKILL.md) 규칙에 따라 `tools/` 아래 평탄한 sibling 모듈로 분리하고 파일당 `1,200`줄 이하·순환 import 0건·`graphDecoding` 최상위 함수 유지를 검사합니다.
 
