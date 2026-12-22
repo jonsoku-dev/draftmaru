@@ -82,6 +82,89 @@ class BlobStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'symlink'):
             blob_store.put_blob(self.root, b'hello')
 
+    def test_invalid_data_and_unsafe_store_entries_are_refused(self):
+        with self.assertRaisesRegex(ValueError, 'bytes-like'):
+            blob_store.put_blob(self.root, 'text')
+        digest = blob_store.put_blob(self.root, b'kept')['sha256']
+        blobs = self.root / '.control' / 'blobs'
+        shard, blob, meta = blobs / digest[:2], blobs / digest[:2] / digest, blobs / digest[:2] / f'{digest}.meta.json'
+
+        for path, error in ((blob, 'blob target'), (meta, 'metadata target')):
+            with self.subTest(path=path.name):
+                saved = path.read_bytes()
+                path.unlink()
+                path.symlink_to(self.root / 'elsewhere')
+                with self.assertRaisesRegex(ValueError, error):
+                    blob_store.put_blob(self.root, b'kept')
+                with self.assertRaisesRegex(ValueError, 'symlink'):
+                    blob_store.stat_store(self.root)
+                self.assertEqual(blob_store.has_blob(self.root, digest), path == meta)
+                self.assertFalse((self.root / 'elsewhere').exists())
+                path.unlink()
+                path.write_bytes(saved)
+                path.chmod(0o600)
+
+        blob.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, 'owner-only'):
+            blob_store.get_blob(self.root, digest)
+        blob.chmod(0o600)
+        with (patch.object(blob_store, '_blob_limits', return_value={'maxBlobBytes': 3, 'maxMediaTypeChars': 128}), self.assertRaisesRegex(ValueError, 'maximum byte limit')):
+            blob_store.get_blob(self.root, digest)
+        shard.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, 'owner-only'):
+            blob_store.get_blob(self.root, digest)
+        self.assertTrue(blob_store.put_blob(self.root, b'kept')['existed'])
+        self.assertEqual(shard.stat().st_mode & 0o777, 0o700)
+
+        blob.unlink()
+        blob.mkdir()
+        with self.assertRaisesRegex(ValueError, 'regular file'):
+            blob_store.get_blob(self.root, digest)
+
+    def test_a_file_in_place_of_a_store_folder_is_refused(self):
+        control = self.root / '.control'
+        control.mkdir(mode=0o700)
+        (control / 'blobs').write_text('')
+        for call in (lambda: blob_store.put_blob(self.root, b'x'), lambda: blob_store.stat_store(self.root)):
+            with self.assertRaisesRegex(ValueError, 'Expected directory'):
+                call()
+        (control / 'blobs').unlink()
+        control.chmod(0o500)
+        with self.assertRaises(PermissionError):
+            blob_store.put_blob(self.root, b'x')
+        control.chmod(0o700)
+
+    def test_missing_blobs_and_damaged_metadata_read_as_absent(self):
+        digest = hashlib.sha256(b'kept').hexdigest()
+
+        def assert_absent():
+            self.assertFalse(blob_store.has_blob(self.root, digest))
+            self.assertIsNone(blob_store.get_blob_meta(self.root, digest))
+            with self.assertRaisesRegex(FileNotFoundError, digest):
+                blob_store.get_blob(self.root, digest)
+        assert_absent()
+        self.assertEqual(blob_store.stat_store(self.root), {'blobs': 0, 'total_bytes': 0})
+        blobs = blob_store.blobs_dir(self.root)
+        (blobs / 'notes').mkdir()
+        assert_absent()
+        (blobs / digest[:2]).mkdir(mode=0o700)
+        assert_absent()
+        self.assertEqual(blob_store.stat_store(self.root), {'blobs': 0, 'total_bytes': 0})
+
+        blob_store.put_blob(self.root, b'kept', media_type='text/plain')
+        meta = blobs / digest[:2] / f'{digest}.meta.json'
+        for damaged in ('{', '{"sha256":"' + digest + '","bytes":true,"media_type":"text/plain"}'):
+            meta.write_text(damaged)
+            self.assertIsNone(blob_store.get_blob_meta(self.root, digest))
+            self.assertEqual(blob_store.put_blob(self.root, b'kept', media_type='text/css'), {'sha256': digest, 'bytes': 4, 'media_type': 'text/css', 'existed': True})
+            self.assertEqual(blob_store.get_blob_meta(self.root, digest)['media_type'], 'text/css')
+
+    def test_storing_again_repairs_a_damaged_blob(self):
+        digest = blob_store.put_blob(self.root, b'kept')['sha256']
+        (self.root / '.control' / 'blobs' / digest[:2] / digest).write_bytes(b'broken')
+        self.assertFalse(blob_store.put_blob(self.root, b'kept')['existed'])
+        self.assertEqual(blob_store.get_blob(self.root, digest), b'kept')
+
 
 if __name__ == '__main__':
     unittest.main()

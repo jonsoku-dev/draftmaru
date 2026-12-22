@@ -1,12 +1,16 @@
 """Regression tests for scope-pinned NF-01 component families native-edit provisioning."""
+import contextlib
 import copy
 import hashlib
+import io
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -591,6 +595,139 @@ class FamilyProvisionPlanTests(unittest.TestCase):
                 break
         self.assertEqual(compiled, compiled_before)
         self.assertEqual(design_system.compile_graph_component_families(compiled), from_raw)
+
+
+class FamilyProvisionRefusalTests(unittest.TestCase):
+    WORKBENCH = {'id': '20:1', 'parentId': '10:1', 'type': 'FRAME', 'name': 'Workbench', 'semanticKey': 'nf01.component-families/workbench',
+                 'absoluteBoundingBox': {'x': 9, 'y': 8, 'width': 10, 'height': 10}}
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+        self.design, self.readback, self.out = (self.base / name for name in ('design.json', 'readback.json', 'plan.json'))
+        self.design.write_text(json.dumps(sample_six_family_design()))
+        self.readback.write_text(json.dumps(sample_discovery()))
+
+    def prepare(self, graph=None, readback=None, file_key='sample_file_01', page_id='10:1', **options):
+        return family_provision.prepare(graph or self.design, readback or self.readback, file_key, page_id, self.out, **options)
+
+    def refused(self, message, **options):
+        with self.assertRaisesRegex(ValueError, message):
+            self.prepare(**options)
+        self.assertFalse(self.out.exists())
+
+    def test_inputs_and_source_files_are_checked_before_a_plan_is_written(self):
+        linked = self.base / 'linked.json'
+        linked.symlink_to(self.design)
+        for message, options in (('path is required', {'graph': '  '}), ('missing or not a regular file', {'graph': linked}), ('file_key', {'file_key': 'a/b'}),
+                                 ('page_id', {'page_id': 'page'}), ('owner_key', {'owner_key': '1 bad'}), ('workbench_name', {'workbench_name': ' '})):
+            with self.subTest(message=message):
+                self.refused(message, **options)
+        with mock.patch.object(family_provision, '_GRAPH_LIMIT', 10):
+            self.refused('source graph exceeds size bound')
+        with mock.patch.object(family_provision, 'MAX_PROVISION_PLAN_BYTES', 10):
+            self.refused('Bounded plan JSON')
+        self.out.mkdir()
+        with self.assertRaisesRegex(FileExistsError, 'Refusing to overwrite'):
+            self.prepare()
+        self.out = self.base / 'missing' / 'plan.json'
+        self.refused('existing local directory')
+
+    def test_malformed_graphs_and_design_links_are_named(self):
+        graph, linked = self.base / 'graph.json', self.base / 'linked.json'
+        linked.symlink_to(self.design)
+        (self.base / 'list.json').write_text('[]')
+        (self.base / 'broken.json').write_text('{')
+        outside = self.base / 'outside'
+        outside.mkdir()
+        (outside / 'design.json').write_text('{}')
+        (self.base / 'project').mkdir()
+        (self.base / 'project' / 'link').symlink_to(outside)
+        for text, message in (('{', 'source graph is not valid'), ('[]', 'source graph must be a JSON object'), ('{"design_source": 1}', 'relative local path'),
+                              ('{"design_source": "linked.json"}', 'must not be a symlink'), ('{"design_source": "broken.json"}', 'design_source is not valid'),
+                              ('{"design_source": "list.json"}', 'design_source must be a JSON object'), ('{"design_source": "design.json", "id": "has space"}', 'Graph id')):
+            with self.subTest(message):
+                graph.write_text(text)
+                self.refused(message, graph=graph)
+        project = self.base / 'project' / 'graph.json'
+        project.write_text('{"design_source": "link/design.json"}')
+        self.refused('escaped the graph directory', graph=project)
+        empty = sample_six_family_design()
+        for screen in empty['screens']:
+            screen['elements'] = [{'id': 'text', 'kind': 'text', 'text': 'x'}]
+        graph.write_text(json.dumps(empty))
+        self.refused('1-512 declared component family instances', graph=graph)
+
+    def test_malformed_native_discovery_is_refused(self):
+        sibling = {'id': '10:3', 'parentId': '10:1', 'type': 'FRAME', 'name': 'Other'}
+        numbers = {'x': 0, 'y': 0, 'width': 1, 'height': 1}
+        page = {'id': '10:1', 'parentId': '0:0', 'type': 'FRAME', 'name': 'Page'}
+        for message, value in (('Actual top-level bounds', sample_discovery(extra_nodes=[sibling])),
+                               ('Invalid existing page root', sample_discovery(extra_nodes=[{**sibling, 'absoluteBoundingBox': numbers}])),
+                               ('page is absent', {**sample_discovery(), 'nodes': [page]}),
+                               ('Duplicate owned', sample_discovery(extra_nodes=[self.WORKBENCH, {**self.WORKBENCH, 'id': '20:2'}])),
+                               ('another parent or node type', sample_discovery(extra_nodes=[{**self.WORKBENCH, 'type': 'GROUP'}])),
+                               ('workbench bounds are required', sample_discovery(extra_nodes=[{**self.WORKBENCH, 'absoluteBoundingBox': None}]))):
+            with self.subTest(message):
+                self.readback.write_text(json.dumps(value))
+                self.refused(message)
+        self.readback.write_text('{')
+        self.refused('readback is not valid UTF-8 JSON')
+
+    def test_a_workbench_without_local_position_keeps_its_page_position(self):
+        value = sample_discovery(extra_nodes=[self.WORKBENCH])
+        value['nodes'][0]['parentId'] = '20:1'
+        self.readback.write_text(json.dumps(value))
+        self.assertEqual(self.prepare()['position'], {'x': 9, 'y': 8})
+
+    def test_a_changed_plan_names_the_tampered_pin(self):
+        graph = self.base / 'graph.json'
+        graph.write_text('{"id": "g", "design_source": "design.json"}')
+        self.prepare(graph=graph)
+        plan = json.loads(self.out.read_text())
+        self.assertIs(family_provision.validate_provision(plan), plan)
+        other = self.base / 'other.json'
+        other.write_bytes(self.design.read_bytes())
+
+        def without_design(provision):
+            del provision['design_source_path'], provision['design_source_sha256']
+        for message, change in (('Exact NF-01', lambda p: p.update(extra=1)), ('Absolute pinned path', lambda p: p.update(source_graph_path='graph.json')),
+                                ('Valid pinned graph_sha256', lambda p: p.update(graph_sha256='x')), ('compiled semantic family contract', lambda p: p.update(contract={})),
+                                ('design_source_path differs', lambda p: p.update(design_source_path=str(other))), ('design_source_path differs', without_design),
+                                ('Finite workbench position', lambda p: p.update(position={'x': 1})), ('Finite workbench bounds', lambda p: p.update(workbench_bounds=[]))):
+            with self.subTest(message=message):
+                changed = copy.deepcopy(plan)
+                change(changed['provision'])
+                with self.assertRaisesRegex(ValueError, message):
+                    family_provision.validate_provision(changed)
+        for limit, message in ((10, 'source graph exceeds'), (len(graph.read_bytes()), 'design_source exceeds')):
+            with self.subTest(message), mock.patch.object(family_provision, '_GRAPH_LIMIT', limit), self.assertRaisesRegex(ValueError, message):
+                family_provision.validate_provision(plan)
+
+        self.out.unlink()
+        self.prepare()
+        inline = json.loads(self.out.read_text())
+        inline['provision'].update(design_source_path=str(self.design), design_source_sha256=hashlib.sha256(self.design.read_bytes()).hexdigest())
+        with self.assertRaisesRegex(ValueError, 'Unexpected or missing design_source pin'):
+            family_provision.validate_provision(inline)
+
+    def test_the_command_accepts_relative_paths_and_reports_a_refusal(self):
+        argv = ['family_provision.py', 'prepare', '--graph', 'design.json', '--readback', 'readback.json', '--file-key', 'sample_file_01', '--page-id', '10:1', '--out', 'plan.json']
+        results = []
+        for _ in range(2):
+            out = io.StringIO()
+            with contextlib.chdir(self.base), mock.patch.object(sys, 'argv', argv), contextlib.redirect_stdout(out):
+                results.append((family_provision.main(), json.loads(out.getvalue())))
+        (code, receipt), (again, refusal) = results
+        self.assertEqual((code, receipt['plan'], receipt['status']), (0, str(self.out), 'prepared-not-executed'))
+        self.assertEqual(json.loads(self.out.read_text())['provision']['source_graph_path'], str(self.design))
+        self.assertEqual((again, refusal['status']), (1, 'blocked'))
+        self.assertIn('Refusing to overwrite', refusal['error'])
+
+    def test_nan_only_equals_nan(self):
+        self.assertTrue(family_provision._exact_json_equal([math.nan], [math.nan]))
+        self.assertFalse(family_provision._exact_json_equal([math.nan], [1.0]))
 
 
 if __name__ == '__main__':

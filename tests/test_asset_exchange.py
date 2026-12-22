@@ -1,6 +1,9 @@
 """Exercise the local CLI through the real workspace control store with synthetic native bytes."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
+import copy
+import io
 import json
 from pathlib import Path
 import struct
@@ -617,6 +620,151 @@ class AssetExchangeCLI(unittest.TestCase):
         graph.write_bytes(graph.read_bytes() + b' ')
         broken = self.cli('apply', operation, *selected, *reviewed)
         self.assertIn('Canonical graph changed', broken.stderr)
+
+    def run_main(self, command, operation_id, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                code = asset_exchange.main([command, '--workspace', str(self.workspace), '--operation-id', operation_id, '--task', self.task, '--file-key', 'fixturefile',
+                                            '--page-id', '12:1', '--expected-revision', self.revision, *args])
+            except SystemExit as exit_:
+                code = exit_.code
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def assert_mapping_refused(self, operation, cases, repin=()):
+        """Change one input, expect the refusal, and restore the project files."""
+        saved = copy.deepcopy(self.mapping), {path: path.read_bytes() for path in self.project.rglob('*') if path.is_file()}
+        for message, change in cases:
+            with self.subTest(message=message):
+                change(self.mapping)
+                for name in repin:
+                    if isinstance(self.mapping.get(name), dict):
+                        self.mapping[name]['sha256'] = workspace.digest((self.project / self.mapping[name]['path']).read_bytes())
+                self.write_mapping()
+                code, _, stderr = self.run_main('index', operation, *self.selections())
+                self.assertEqual(code, 2)
+                self.assertIn(message, stderr)
+                self.mapping = copy.deepcopy(saved[0])
+                for path, raw in saved[1].items():
+                    path.write_bytes(raw)
+
+    def test_mapping_rows_need_unique_bounded_destinations(self):
+        operation = self.finish()
+
+        def row(**fields):
+            return lambda mapping: mapping['consumers'][0].update(fields)
+
+        def graph(raw):
+            def change(mapping):
+                (self.project / 'graph.json').write_bytes(raw)
+                mapping['graph'] = {'path': 'graph.json', 'sha256': workspace.digest(raw)}
+            return change
+        self.assert_mapping_refused(operation, (
+            ('bounded asset consumer mapping', lambda m: m.update(consumers=[])), ('Consumer rows require', row(extra=1)), ('Invalid consumer identity', row(id='../a')), ('Invalid consumer identity', row(baseline_sha256='x')),
+            ('destinations must be unique', row(path='assets/B.svg')), ('require bounded text', row(license='')), ('Expected a project-relative path and SHA-256 pin', lambda m: m.update(graph={'path': 'graph.json'})),
+            ('capture index pin', lambda m: m.update(capture_index=None)), ('Invalid canonical graph JSON', graph(b'{')), ('Invalid canonical graph', graph(b'{"version": 1, "nodes": {}, "edges": []}'))))
+        for args, message in ((('--project', str(self.project)), '--project and --mapping are required together'),):
+            self.assertIn(message, self.run_main('index', operation, *args)[2])
+        self.assertIn('distinct known consumer IDs', self.run_main('preview', operation, *self.selections('card-a', 'card-a'))[2])
+        self.assertIn('--rebaseline require --previous-operation-id', self.run_main('preview', operation, *self.selections('card-a'), '--rebaseline', 'card-a')[2])
+        previous = self.finish()
+        compare = (*self.selections('card-a'), '--previous-operation-id', previous)
+        self.assertIn('distinct selected consumer IDs', self.run_main('preview', operation, *compare, '--rebaseline', 'card-b')[2])
+        failed = self.readback()
+        failed['items'][0] = {**self.items[0], 'status': 'error', 'stage': 'export', 'reason': 'hidden layer'}
+        self.assertIn('validated bytes in both exports for hero.svg', self.run_main('preview', self.finish(failed), *compare, '--rebaseline', 'card-a')[2])
+
+    def test_captured_media_needs_a_consistent_index_and_graph(self):
+        index, media = self.capture_inputs()
+        operation = self.finish()
+        graph = self.project / 'prior/graph.json'
+
+        def assets(change):
+            def apply(_mapping):
+                data = json.loads(index.read_bytes())
+                replaced = change(data['assets'])
+                index.write_bytes(workspace.encode({**data, **({'assets': replaced} if replaced is not None else {})}))
+            return apply
+
+        def asset(**fields):
+            return assets(lambda rows: rows[0].update(fields))
+
+        def node(kind, **fields):
+            def apply(_mapping):
+                data = json.loads(graph.read_bytes())
+                next(row for row in data['nodes'] if row['type'] == kind).update(fields)
+                graph.write_bytes(workspace.encode(data))
+            return apply
+        pin = {'path': f'media/{media.name}', 'sha256': media.stem, 'mimeType': 'image/png'}
+        self.assert_mapping_refused(operation, (
+            ('Expected a figma-flow-pinned-media-v1 index', assets(lambda rows: {})), ('Invalid capture index record', asset(status='pending')), ('Invalid capture URL', asset(origin='https://example.test/a b')),
+            ('Invalid capture URL', asset(origin='https://[example.test')), ('HTTP(S) origin', asset(origin='file:///x')), ('Invalid capture origin port', asset(origin='https://example.test:99999')),
+            ('requires a request target', asset(requestTarget='')), ('Duplicate capture index request', assets(lambda rows: rows + rows)), ('local path and SHA-256', asset(sha256='x')),
+            ('inconsistent capture media type', asset(mimeType='text/html')), ('Invalid capture media request', asset(requestTarget='https://user@example.test/a.png', fetchUrl='https://user@example.test/a.png')),
+            ('Invalid graph capture SHA-256', node('reference', capture_sha256='x')), ('bound_media must be a list', node('reference', bound_media={})), ('media requires a request target', node('reference', bound_media=[{}])),
+            ('elements must be a list of objects', node('screen', elements=['x']))), repin=('capture_index', 'graph'))
+        self.assert_mapping_refused(operation, (
+            ('overlap captured media', lambda m: m['consumers'][1].update(path='prior/media/' + media.name, filename='second.png')),
+            ('Conflicting media pins for one local path', node('reference', bound_media=[{**pin, 'mimeType': 'image/jpeg', 'requestTarget': 'https://cdn.example.test/other.jpg'}]))), repin=('graph',))
+
+        def replace_media(mime, raw):
+            def apply(mapping):
+                media.write_bytes(raw)
+                digest = workspace.digest(raw)
+                kind = 'video' if mime.startswith('video/') else 'image'
+                asset(mimeType=mime, mediaKind=kind, sha256=digest)(mapping)
+                mapping.pop('graph')
+                mapping['consumers'][0]['source_asset']['sha256'] = digest
+            return apply
+        self.assert_mapping_refused(operation, (('does not match its SVG type', replace_media('image/svg+xml', b'<p/>')), ('does not match its declared type', replace_media('video/mp4', b'x' * 20)),
+                                                ('does not match its declared type', replace_media('image/png', b'text'))), repin=('capture_index',))
+        for mime, raw in (('image/svg+xml', SVG), ('video/mp4', b'\0\0\0\x18ftypisom')):
+            with self.subTest(mime=mime):
+                replace_media(mime, raw)(self.mapping)
+                self.mapping['capture_index']['sha256'] = workspace.digest(index.read_bytes())
+                self.write_mapping()
+                code, stdout, stderr = self.run_main('index', operation, *self.selections())
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(json.loads(stdout)['consumers'][0]['source_evidence']['mimeType'], mime)
+                self.mapping['graph'] = {}
+
+    def test_native_rows_that_do_not_match_the_signed_export_are_refused(self):
+        for message, change in (('scope, operation or plan hash differs', lambda r: r['native_edit'].update(applied=True)), ('rows differ from the signed item sequence', lambda r: r['items'].pop()),
+                                ('aggregate base64 bound or has no bytes', lambda r: r['items'][0].pop('bytes_base64'))):
+            with self.subTest(message):
+                readback = self.readback()
+                change(readback)
+                self.assertIn(message, self.run_main('index', self.finish(readback))[2])
+        operation = self.finish()
+        for args, message in (((operation[:-1] + 'G',), 'Exact native control operation ID'), ((operation,), 'without traversal')):
+            with self.subTest(message):
+                root = self.workspace / '..' / 'workspace' if message == 'without traversal' else self.workspace
+                with self.assertRaisesRegex(ValueError, message):
+                    asset_exchange.accepted_export(root, args[0], self.task, 'fixturefile', '12:1', self.revision)
+
+    def test_one_malformed_native_row_is_an_error_beside_a_valid_neighbour(self):
+        for reason, change in (('Malformed native item failure', lambda row: row.update(status='error', stage='')), ('Noncanonical export byte encoding', lambda row: row.update(bytes_base64='Zh==')),
+                               ('Native layer dimensions and metadata required', lambda row: row.update(layer_size={'width': -1, 'height': 1}))):
+            with self.subTest(reason):
+                readback = self.readback()
+                change(readback['items'][0])
+                code, stdout, stderr = self.run_main('index', self.finish(readback))
+                self.assertEqual(code, 0, stderr)
+                report = json.loads(stdout)
+                self.assertEqual((report['items'][0]['status'], report['items'][0]['stage'], report['items'][0]['reason']), ('error', 'validate-bytes', reason))
+                self.assertEqual((report['items'][1]['status'], report['summary']['items']['outcome']), ('ok', 'partial'))
+
+    def test_comparison_separates_unknown_images_from_detached_components(self):
+        before, after = self.readback(), self.readback()
+        for readback in (before, after):
+            readback['items'][1] = {**self.items[1], 'status': 'error', 'stage': 'export', 'reason': 'hidden layer'}
+        after['items'][0]['metadata']['main_component'] = None
+        before['items'][0]['metadata']['main_component'] = {'id': '9:8', 'key': 'published'}
+        code, stdout, stderr = self.run_main('diff', self.finish(after), *self.selections(), '--previous-operation-id', self.finish(before))
+        self.assertEqual(code, 0, stderr)
+        hero, second = json.loads(stdout)['comparison']
+        self.assertEqual((hero['status'], hero['changed']['main_component_key']), ('changed', True))
+        self.assertEqual(second['status'], 'unavailable')
 
 
 class AssetExchangeSubsetOracle(unittest.TestCase):

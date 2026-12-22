@@ -98,24 +98,14 @@ class HttpJsonSinkAdapter(PushSinkAdapter):
         static_tags = dict(snapshot.static_tags) if snapshot else {}
         mapped_items = [map_event_item(item, static_tags, mapping) for item in items]
 
-        if mapping and mapping.get('envelope'):
-            payload: dict[str, Any] = {mapping['envelope']: mapped_items}
-            if mode == 'events_and_snapshot' and snapshot is not None:
-                payload['snapshot'] = {
-                    'generated_at': snapshot.generated_at_iso,
-                    'counters': snapshot.counters,
-                    'gauges': snapshot.gauges,
-                    'histograms': snapshot.histograms,
-                }
-            return payload
-
-        body: dict[str, Any] = {
+        envelope = mapping.get('envelope') if mapping else None
+        body: dict[str, Any] = {} if envelope else {
             'schema': 'figma-flow-metrics-ingest-v1',
             'sent_at': now_iso(),
             'static_tags': static_tags,
         }
         if mode in {'events', 'events_and_snapshot'}:
-            body['items'] = mapped_items
+            body[envelope or 'items'] = mapped_items
         if mode in {'snapshot', 'events_and_snapshot'} and snapshot is not None:
             body['snapshot'] = {
                 'generated_at': snapshot.generated_at_iso,

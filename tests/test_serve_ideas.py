@@ -1,5 +1,7 @@
+import contextlib
 import hashlib
 import http.client
+import io
 import json
 import os
 import subprocess
@@ -13,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import serve_ideas
 from serve_ideas import IdeaServer
 
 
@@ -228,6 +231,145 @@ class ServerTest(unittest.TestCase):
                     break
             else:
                 self.fail('job did not complete')
+
+    def test_page_traces_and_malformed_requests(self):
+        self.assertEqual(self.request('GET', '/')[1], self.server.page)
+        self.assertEqual(self.request('POST', '/api/build', {'Origin': self.server.origin, 'X-Build-Token': b'\xff'})[0], 403)
+        trace = self.root / 'projects/001/trace.html'
+        trace.parent.mkdir(parents=True)
+        trace.write_text('<p>trace</p>')
+        catalog = self.root / 'catalog.json'
+        data = json.loads(catalog.read_text())
+        data['projects'][0]['trace'] = 'projects/001/trace.html'
+        catalog.write_text(json.dumps(data))
+        with IdeaServer(self.root, 'idea', self.root / 'graph.json', self.root / 'brief.md', self.root / 'new', selection_path=self.root / 'choice.json') as other:
+            self.assertEqual(other.command[-2:], ['--selection', str(self.root / 'choice.json')])
+            self.server.artifacts = other.artifacts
+        self.assertEqual(self.request('GET', '/projects/001/trace.html'), (200, b'<p>trace</p>'))
+
+    def test_a_stale_draft_or_an_existing_output_is_refused(self):
+        args = (self.root / 'catalog.json', 'idea', self.root / 'graph.json', self.root / 'brief.md', self.root / 'new')
+        with self.assertRaisesRegex(ValueError, 'missing or graph does not match'):
+            IdeaServer(args[0], 'unknown', *args[2:])
+        args[-1].mkdir()
+        with self.assertRaisesRegex(ValueError, 'must be a new directory'):
+            IdeaServer(*args)
+
+    def build(self, before_exit=lambda: None):
+        def success(command, **_kwargs):
+            before_exit()
+            return subprocess.CompletedProcess(command, 0)
+        with patch('serve_ideas.require_selection'), patch('serve_ideas.subprocess.run', success):
+            self.server.run_build()
+
+    def test_a_build_without_a_servable_page_names_the_manual_command(self):
+        app = self.server.out / 'app'
+        app.mkdir(parents=True)
+        self.build()
+        self.assertEqual(self.server.state, 'succeeded')
+        self.assertIn('Preview needs a regular app/index.html', self.server.message)
+        self.assertIn(f'--directory {app}', self.server.message)
+        self.assertIsNone(self.server.current_status()['preview_url'])
+        (app / 'index.html').write_text('<h1>App</h1>')
+        with patch.object(serve_ideas, 'MAX_SNAPSHOT_BYTES', 3):
+            self.build()
+        self.assertIn('exceeds local snapshot limit', self.server.message)
+
+    def test_a_server_closed_during_the_build_leaves_no_preview_running(self):
+        (self.server.out / 'app').mkdir(parents=True)
+        (self.server.out / 'app/index.html').write_text('<h1>App</h1>')
+        previews = []
+        start = serve_ideas.start_preview
+        with patch.object(serve_ideas, 'start_preview', lambda out: previews.append(start(out)) or previews[0]):
+            self.build(lambda: setattr(self.server, 'closed', True))
+        self.assertIsNone(self.server.preview)
+        self.assertEqual(previews[0].socket.fileno(), -1)
+
+    def test_a_preview_rejects_malformed_paths(self):
+        (self.server.out / 'app').mkdir(parents=True)
+        (self.server.out / 'app/index.html').write_text('<h1>App</h1>')
+        self.build()
+        conn = http.client.HTTPConnection('127.0.0.1', self.server.preview.server_port)
+        conn.request('GET', '/%ff')
+        self.assertEqual(conn.getresponse().status, 400)
+        conn.close()
+
+    def test_command_reports_errors_and_stops_on_interrupt(self):
+        argv = ['serve_ideas.py', '--catalog', str(self.root / 'catalog.json'), '--idea', 'idea', '--graph', str(self.root / 'graph.json'), '--brief', str(self.root / 'brief.md'), '--out', str(self.root / 'new')]
+        for outcome, code in ((None, 0), (KeyboardInterrupt, 0)):
+            stdout = io.StringIO()
+            with patch.object(sys, 'argv', argv), patch.object(IdeaServer, 'serve_forever', side_effect=outcome), contextlib.redirect_stdout(stdout):
+                self.assertEqual(serve_ideas.main(), code)
+            self.assertRegex(stdout.getvalue(), r'^Open: http://127\.0\.0\.1:\d+/\n$')
+        argv[4] = 'unknown'
+        stderr = io.StringIO()
+        with patch.object(sys, 'argv', argv), contextlib.redirect_stderr(stderr):
+            self.assertEqual(serve_ideas.main(), 1)
+        self.assertIn('Error: Selected draft is missing', stderr.getvalue())
+
+    def test_reviewed_project_evidence_must_match_its_acceptance(self):
+        fixture = test_promote_idea.PromoteTests('test_complete_job_runs_fixed_cli_real_tests_and_admission')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        result = fixture.run_promote()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out, first = fixture.out, 'admission/manifest-001.json'
+        ssot = serve_ideas.check_project.ssot
+        hashes = [serve_ideas.digest(path.read_bytes()) for path in (fixture.catalog, fixture.draft, fixture.brief)]
+
+        def verify(manifest=first):
+            return serve_ideas.verify_reviewed(out, out / manifest, 'Counter', *hashes)
+
+        def sealed(change):
+            def apply(data):
+                change(data)
+                data['manifest_sha256'] = ssot.digest({key: value for key, value in data.items() if key != 'manifest_sha256'})
+            return apply
+        self.assertIn('/index.html', verify())
+        base = json.loads((out / first).read_text())
+        second = 'admission/manifest-002.json'
+
+        def revision(**fields):
+            data = {**json.loads(json.dumps(base)), 'revision': 2, 'parent_sha256': base['manifest_sha256'], **fields}
+            sealed(lambda _data: None)(data)
+            (out / second).write_text(json.dumps(data))
+        for message, name, change in (
+                ('no matching accepted', 'promotion-status.json', lambda d: d.update(phase='testing')), ('did not pass', 'logs/acceptance.json', lambda d: d['receipts'][0].update(exit_code=1)),
+                ('test receipt changed', 'logs/acceptance.json', lambda d: d['receipts'][0].update(receipt_sha256='0' * 64)), ('receipt is incomplete', 'logs/acceptance.json', lambda d: d.update(receipts=[])),
+                ('original admission baseline', first, sealed(lambda d: d.update(parent_sha256='0' * 64))), ('does not match acceptance receipt', 'logs/acceptance.json', lambda d: d['artifacts'].update({'graph.json': '0' * 64})),
+                ('must be local-only', first, sealed(lambda d: d.update(scope='full'))), ('belongs to another project', first, sealed(lambda d: d['inputs']['brief'].update(path='../other.md'))),
+                ('references another project', first, sealed(lambda d: d.update(extra=[{'path': '../../other.md', 'availability': 'missing'}]))),
+                ('draft scope', 'graph.json', lambda d: d['nodes'].pop(0)), ('draft links', 'graph.json', lambda d: d.update(edges=[])),
+                ('outside the project', 'bindings.json', lambda d: d['evidence'].update(extra=['https://example.com/a'])), ('strict local validation', 'graph.json', lambda d: d['nodes'][0].update(status='unknown')),
+                ('stale or unavailable', first, sealed(lambda d: d.pop('dependencies')))):
+            with self.subTest(message):
+                path = out / name
+                before = path.read_bytes()
+                data = json.loads(before)
+                change(data)
+                path.write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, message):
+                    verify()
+                path.write_bytes(before)
+        for message, fields in (('lineage is incomplete', {'parent_sha256': '0' * 64}), ('incomplete or ambiguous', {'revision': 3})):
+            with self.subTest(message):
+                revision(**fields)
+                with self.assertRaisesRegex(ValueError, message):
+                    verify(second)
+        (out / second).unlink()
+        with self.assertRaisesRegex(ValueError, 'admission directory'):
+            verify('graph.json')
+        (out / 'link').symlink_to(out / 'graph.json')
+        with self.assertRaisesRegex(ValueError, 'must not contain links'):
+            verify()
+        (out / 'link').unlink()
+        with self.assertRaisesRegex(ValueError, 'not fully pinned'):
+            serve_ideas.start_preview(out, {})
+        with patch.object(serve_ideas, 'start_preview', side_effect=ValueError('unpinned')), patch.object(serve_ideas.ThreadingHTTPServer, 'server_close', autospec=True, side_effect=serve_ideas.ThreadingHTTPServer.server_close) as close:
+            with self.assertRaisesRegex(ValueError, 'unpinned'):
+                IdeaServer(fixture.catalog, 'Counter', fixture.draft, fixture.brief, out, out / first)
+            close.assert_called_once()
+
 
 
 if __name__ == '__main__':

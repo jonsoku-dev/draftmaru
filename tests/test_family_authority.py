@@ -6,8 +6,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+import component_family_contract as contract_tool
 
 
 class FamilyAuthorityTests(unittest.TestCase):
@@ -44,6 +47,47 @@ assert design['components']['checkbox']['variants']['checked']['color']=='color.
 """
             result=subprocess.run([sys.executable,'-B','-c',probe],cwd=root,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
+
+
+class FamilyProjectionTests(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root=Path(temp.name)
+        for path in (contract_tool.DATA,contract_tool.RUNTIME):
+            (self.root/path).parent.mkdir()
+            shutil.copyfile(ROOT/path,self.root/path)
+        patcher=mock.patch.object(contract_tool,'ROOT',self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def command(self,*args):
+        with mock.patch.object(sys,'argv',['component_family_contract.py',*args]):
+            return contract_tool.main()
+
+    def test_drift_fails_until_the_projection_is_written_again(self):
+        self.assertEqual(self.command(),0)
+        original=(self.root/contract_tool.RUNTIME).read_text()
+        data=json.loads((self.root/contract_tool.DATA).read_text())
+        data['native']['component']['width']=283
+        (self.root/contract_tool.DATA).write_text(json.dumps(data))
+        self.assertEqual(self.command(),1)
+        self.assertEqual([row['code'] for row in contract_tool.check(self.root)],['family-authority-drift'])
+        self.assertEqual((self.root/contract_tool.RUNTIME).read_text(),original)
+        self.assertEqual(self.command('--write'),0)
+        self.assertIn('"width": 283',(self.root/contract_tool.RUNTIME).read_text())
+
+    def test_an_unknown_schema_or_lost_markers_are_refused(self):
+        runtime=self.root/contract_tool.RUNTIME
+        text=runtime.read_text()
+        for broken in (text.replace(contract_tool.BEGIN,''),text+contract_tool.END):
+            runtime.write_text(broken)
+            with self.assertRaisesRegex(ValueError,'Expected one native component family projection'):
+                self.command('--write')
+            self.assertEqual(runtime.read_text(),broken)
+        (self.root/contract_tool.DATA).write_text('{"schema":"other"}')
+        with self.assertRaisesRegex(ValueError,'Unknown component family authority'):
+            self.command()
 
 
 if __name__=='__main__':

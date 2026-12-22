@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -31,7 +32,7 @@ def _sanitize_key(name: str) -> str:
 
 
 def _sanitize_val(value) -> str | int | float:
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
         return value
     if isinstance(value, str) and _VALUE_RE.fullmatch(value.strip()):
         return value.strip()
@@ -74,9 +75,8 @@ def extract_token_patch(before_tokens: dict, after_tokens: dict) -> dict:
 
 def _ident(key: str) -> str:
     parts = [p for p in re.split(r'[./_-]+', key) if p]
-    if not parts:
-        return 'token'
-    return parts[0].lower() + ''.join(p[:1].upper() + p[1:] for p in parts[1:])
+    name = parts[0].lower() + ''.join(p[:1].upper() + p[1:] for p in parts[1:]) if parts else 'token'
+    return '_' + name if name[0].isdigit() else name
 
 
 def render_target_payload(patch: dict, target_format: str) -> str:
@@ -85,6 +85,11 @@ def render_target_payload(patch: dict, target_format: str) -> str:
         raise ValueError(f'Unsupported token preview format: {target_format}')
     tokens = patch.get('tokens') if isinstance(patch.get('tokens'), dict) else {}
     ordered = sorted((_sanitize_key(k), _sanitize_val(v)) for k, v in tokens.items())
+    names: dict = {}
+    for k, _ in ordered:
+        other = names.setdefault(_ident(k).lower(), k)
+        if other != k:
+            raise ValueError(f'Design tokens {other!r} and {k!r} produce the same generated name')
 
     if target_format == 'css':
         lines = [':root {']
@@ -156,9 +161,10 @@ def emit_preview(
     if out_dir is None:
         base = figma_workspace.private_dir(workspace) / '.control' / 'token-preview'
     else:
-        base = Path(out_dir).expanduser().resolve()
+        base = Path(out_dir).expanduser()
         if base.is_symlink():
             raise ValueError('Refusing symlink token preview output directory')
+        base = base.resolve()
     artifacts: dict[str, dict] = {}
     for fmt in formats:
         content = render_target_payload(patch, fmt).encode('utf-8')
