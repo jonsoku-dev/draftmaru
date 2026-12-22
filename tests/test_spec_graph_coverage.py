@@ -118,6 +118,71 @@ class SpecGraphCoverageTests(unittest.TestCase):
         self.assertNotIn("root-not-indexed", codes)
         self.assertIn("broken-index-link", codes)
 
+    def test_registry_and_index_problems_are_reported_before_any_graph(self):
+        registry = self.root / "specs/graph-roots.json"
+        readme = self.root / "specs/README.md"
+        entry = {"path": self.graph_rel, "role": "canonical-feature-graph"}
+        for text, code in (("{", "invalid-root-registry"), ('{"version": 2, "roots": []}', "unsupported-root-registry"),
+                           ("[]", "unsupported-root-registry")):
+            with self.subTest(text=text):
+                registry.write_text(text)
+                self.assertEqual([code], [item["code"] for item in check(self.root)])
+        for extra, code in (({"path": self.graph_rel}, "invalid-root-entry"), ({**entry, "path": "../specs/a/graph.json"}, "unsafe-root-entry"),
+                            ({**entry, "path": "docs/graph.json"}, "unsafe-root-entry"), (entry, "duplicate-root-entry")):
+            with self.subTest(extra=extra):
+                registry.write_text(json.dumps({"version": 1, "roots": [entry, extra]}))
+                self.assertEqual([code], [item["code"] for item in check(self.root)])
+        registry.write_text(json.dumps({"version": 1, "roots": [entry]}))
+        readme.write_text("[graph-roots.json](graph-roots.json)\n[Sample](sample/graph.json)\n"
+                          "[Web](https://example.com) [Top](#top) [Out](../../outside.md)\n")
+        self.assertEqual([("unsafe-index-link", "specs/README.md:3")], [(item["code"], item["source"]) for item in check(self.root)])
+        readme.write_text("[Sample](sample/graph.json)\n")
+        self.assertEqual({"registry-not-indexed"}, self.codes())
+        readme.unlink()
+        self.assertEqual({"registry-not-indexed", "root-not-indexed"}, self.codes())
+
+    def test_each_malformed_node_and_edge_has_its_own_finding(self):
+        def node(**changes):
+            return lambda graph: graph["nodes"][2].update(changes)
+
+        def edge(value):
+            return lambda graph: graph["edges"].append(value)
+        for change, code in (
+                (lambda graph: graph["nodes"].append({"title": "No id"}), "invalid-node"),
+                (lambda graph: graph["nodes"].append(graph["nodes"][2]), "duplicate-id"),
+                (lambda graph: graph["nodes"][2].pop("status"), "invalid-node-fields"),
+                (node(type="module"), "invalid-node-type"), (node(title=""), "invalid-node-title"),
+                (node(status="done"), "invalid-status"), (node(status=3), "invalid-status"), (node(status=["verified"]), "invalid-status"),
+                (node(source=None), "verified-source-missing"), (node(status="observed", source=" "), "invalid-source"),
+                (node(source="mailto:owner"), "unsupported-source"), (node(source="#section"), "unsupported-source"),
+                (node(source="//host/file"), "unsupported-source"), (node(source="../../gone.py"), "missing-source-target"),
+                (node(source="https://example.com/code"), "external-source-unverified"),
+                (edge({"from": "REQ-X", "to": "CODE-X"}), "invalid-edge"), (edge({"from": "REQ-X", "to": "GONE", "type": "depends-on"}), "dangling-edge"),
+                (lambda graph: graph["edges"].pop(0), "requirement-unaccepted"), (lambda graph: graph["edges"].pop(0), "acceptance-unowned"),
+                (lambda graph: graph["edges"].pop(1), "requirement-no-code-path"), (lambda graph: graph.update(edges=None), "unsupported-schema")):
+            with self.subTest(code=code):
+                original = json.dumps(self.graph)
+                change(self.graph)
+                self.write_graph()
+                self.assertIn(code, self.codes())
+                self.graph = json.loads(original)
+        self.graph_path.write_text("{")
+        self.assertEqual({"invalid-graph"}, self.codes())
+
+    def test_a_render_receipt_belongs_to_one_screen_and_frame_pair(self):
+        pin = "a" * 64
+        size = {"width": 390, "height": 844}
+        self.graph["nodes"] += [
+            {"id": "SCR-X", "type": "screen", "title": "Screen", "status": "observed"},
+            {"id": "SCR-Y", "type": "screen", "title": "Other screen", "status": "observed"},
+            {"id": "FIG-X", "type": "figma", "title": "Frame", "status": "observed", "frame_width": 390, "frame_height": 844}]
+        self.graph["edges"] += [{"from": "SCR-X", "to": "FIG-X", "type": "rendered as"}] + [
+            {"from": source, "to": "TEST-X", "type": "observed in"} for source in ("SCR-X", "FIG-X", "SCR-Y")]
+        self.write_graph()
+        unpaired = [item["message"] for item in check(self.root) if item["code"] == "unpaired-render-observation"]
+        self.assertIn("SCR-Y names a render observation without its screen and native frame.", unpaired)
+        self.assertTrue(any(message.startswith("SCR-X and FIG-X require matching dimensions") for message in unpaired), unpaired)
+
 
 if __name__ == "__main__":
     unittest.main()
