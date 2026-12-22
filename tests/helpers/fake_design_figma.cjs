@@ -306,13 +306,14 @@ function createFakeFigma(options = {}) {
   function needFont(font, where) {
     if (!loadedFonts.has(fontKey(font))) fail(where, `Cannot write to node with unloaded font "${font.family} ${font.style}". Please call figma.loadFontAsync({ family: "${font.family}", style: "${font.style}" }) and await the returned promise first.`);
   }
+  const withAxes = font => { const {variationSettings} = fonts.find(item => fontKey(item) === fontKey(font)) || {}; return {...(variationSettings ? {variationSettings} : {}), ...font}; };
   const needText = (rec, where) => (rec.cs.length ? rec.cs : [rec.base]).forEach(style => needFont(style.fontName, where));
   // Figma lays the text out again, so every text below the layer needs its font, for a move as well as for a write.
   const needInside = (rec, where) => { if (isText(rec)) needText(rec, where); kids(rec).forEach(child => needInside(child, where)); };
   const styleRow = (rec, index) => rec.cs[index] || rec.base;
 
   function setChar(style, field, value) {
-    style[field] = clone(value);
+    style[field] = clone(field === 'fontName' ? withAxes(value) : value);
     const bound = {fontName: ['fontFamily', 'fontStyle', 'fontWeight']}[field] || [field];
     bound.forEach(name => delete style.boundVariables[name]);
     if (TEXT_STYLE_FIELDS.includes(field)) style.textStyleId = '';
@@ -1255,7 +1256,7 @@ function createFakeFigma(options = {}) {
       if (name === 'name') { item.name = value; return; }
       if (name === 'description') item.f.descriptionMarkdown = value;
       if (name === 'descriptionMarkdown') item.f.description = value.replace(/[*_`]/g, '');
-      item.f[name] = name === 'paints' ? paintsIn(value, where, false, item.f.paints) : name === 'effects' ? effectsIn(value, where) : name === 'layoutGrids' ? gridsIn(value, where) : clone(value);
+      item.f[name] = name === 'paints' ? paintsIn(value, where, false, item.f.paints) : name === 'effects' ? effectsIn(value, where) : name === 'layoutGrids' ? gridsIn(value, where) : clone(name === 'fontName' ? withAxes(value) : value);
       if (item.kind === 'TEXT') for (const field of name === 'fontName' ? ['fontFamily', 'fontStyle', 'fontWeight'] : [name]) delete item.bound[field];
       pushStyle(item);
     }, item => ({

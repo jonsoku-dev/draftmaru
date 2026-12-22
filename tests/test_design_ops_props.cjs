@@ -238,3 +238,11 @@ test('a paint with a variable keeps its opacity and carries the colour of the va
   const box = await fake.figma.getNodeByIdAsync(result.refs.box.id), style = await fake.figma.getStyleByIdAsync(result.refs.veil.id);
   for (const [stored] of [box.fills, box.strokes, style.paints]) assert.deepEqual([stored.opacity, stored.color], [.4, {r: 1, g: 1, b: 1}]);
 });
+
+test('a named style of a variable font is not a change when the document runs again', async () => {
+  const fontName = {family: 'Noto Sans KR', style: 'Bold'}, fake = createFakeFigma({fonts: [{family: 'Inter', style: 'Regular'}, {...fontName, variationSettings: {wght: 700}}]});
+  const ops = [{op: 'style-create', kind: 'TEXT', name: 'Title', ifExists: 'update', props: {fontName}}, {op: 'create', type: 'TEXT', key: 'title', props: {fontName, characters: 'Hi'}}];
+  await runOps(fake, ops);
+  const again = await runOps(fake, ops);
+  assert.deepEqual([again.status, again.warnings, again.mismatches], ['applied', [], []]);
+});
