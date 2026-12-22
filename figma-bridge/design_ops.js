@@ -860,7 +860,9 @@ async function runDesignOps(figmaApi, page, plan) {
   }
   if (!result.failed) try { designOpsSettle(ctx); designOpsWriteKeyIndex(ctx); } catch (error) { result.failed = designOpsFailure(error, null, null); }
   if (result.failed) {
-    result.rollback = await designOpsRollback(ctx);
+    // Even when taking the batch back fails, the answer names the operation that failed first.
+    try { result.rollback = await designOpsRollback(ctx); }
+    catch (error) { result.rollback = {strategy: 'journal', conflicts: [{target: null, what: 'rollback', message: String(error.message || error)}]}; }
     const clean = !result.rollback.conflicts.length;
     result.status = clean ? 'rolled-back' : 'rollback-conflict';
     result.safe_to_retry = clean;
