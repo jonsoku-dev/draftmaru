@@ -450,6 +450,10 @@ class RefusalTest(unittest.TestCase):
             ('smallest width', layout(minWidth=40), 'layout.minWidth'),
             ('second paint', lambda n, c, node, var: node['layout']['fills'].append({'type': 'SOLID', 'color': {'r': 1, 'g': 0, 'b': 0}}),
              'layout.fills'),
+            ('a flag as padding', lambda n, c, node, var: (
+                n['variables'].append(dict(var['primitive:2'], id='flag', name='flag', resolvedType='BOOLEAN', valuesByMode={'mode': True})),
+                node['layout'].update(paddingLeft=4), node['layout']['boundVariables'].update(paddingLeft=alias('flag'))) and None,
+             'layout.paddingLeft'),
             ('unreadable size', lambda n, c, node, var: node['text'].update(unavailable_fields={'fontSize': 'Mixed'}), 'text.fontSize'),
         ]
         for name, change, subject in cases:

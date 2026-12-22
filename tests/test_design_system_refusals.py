@@ -173,6 +173,8 @@ class ComponentTest(Refusals):
         data = copy.deepcopy(REVIEW)
         data['variant_axes'] = axes
         self.assertEqual(compile_design(data)['components']['button']['variant_axes'], axes['button'])
+        data['components']['button']['variant_axes'] = data.pop('variant_axes')['button']
+        self.assertEqual(compile_design(data)['components']['button']['variant_axes'], axes['button'])
         for value, message in [
                 ([], 'variant axes must be declared'), ({'lamp': {'a': ['b']}}, 'existing component: lamp'),
                 ({'button': {}}, 'declared values: button'), ({'button': {'2nd': ['primary']}}, 'invalid variant axis: button.2nd'),

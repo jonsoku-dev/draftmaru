@@ -251,10 +251,7 @@ def validate_foundations(native, contract=None, *, stage='native'):
         if not variable or variable.get('resolvedType') != expected_type or not resolve(variable['id']):
             fail('missing-or-invalid-native-token', token)
         elif role.get('alias'):
-            mode_values = variable.get('valuesByMode') or {}
-            if not mode_values:
-                fail('missing-semantic-alias', token)
-            for value in mode_values.values():
+            for value in variable['valuesByMode'].values():
                 target = variables.get(_alias(value), {})
                 if target.get('name') != role['alias']:
                     fail('missing-semantic-alias', token)
