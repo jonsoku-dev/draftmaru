@@ -80,7 +80,7 @@ def check_layer(layer,colors,assets,key):
             if not(_finite(layer['stroke_width'])and 0<layer['stroke_width']<=thin):raise ValueError('stroke_width must be within (0, min(w,h)/2]: '+where)
         if 'radius'in layer and not(_finite(layer['radius'])and 0<=layer['radius']<=thin):raise ValueError('radius must be within [0, min(w,h)/2]: '+where)
     elif kind=='image':
-        if layer.get('asset')not in assets:raise ValueError('Pinned raster asset required at '+where)
+        if layer.get('asset')not in assets or str(assets[layer['asset']].get('path','')).lower().endswith('.svg'):raise ValueError('Pinned raster asset required at '+where)
         if 'fit'in layer and layer['fit']not in IMAGE_FITS:raise ValueError('Image fit must be one of FILL, FIT, CROP, TILE (Figma scaleMode): '+where)
     elif kind=='gradient':
         stops=layer.get('stops')
@@ -91,6 +91,20 @@ def check_layer(layer,colors,assets,key):
             if set(stop)!={'position','color','opacity'}or not isinstance(stop['color'],str)or not re.fullmatch(r'#[0-9a-fA-F]{6}',stop['color'])or not all(_finite(stop[k])and 0<=stop[k]<=1 for k in('position','opacity'))or stop['position']<last:
                 raise ValueError('Gradient stops need #RRGGBB color, opacity and non-decreasing position in [0, 1]: '+where)
             last=stop['position']
+
+
+def _check_icon_proportions(raw, name, candidates):
+    from asset_exchange_io import svg_size
+    try:
+        width, height = svg_size(raw)[0]
+    except ValueError as error:
+        raise ValueError(f'Control icon {name!r}: {error}') from error
+    for candidate in candidates:
+        for styles in candidate['control_styles'].values():
+            for variant, style in styles.items():
+                icon = style.get('icon') or {}
+                if icon.get('asset') == name and (min(width, height) <= 0 or abs(icon['width'] * height / width - icon['height']) > .01):
+                    raise ValueError(f'Control icon {name!r} of {variant} needs the proportions of its SVG, {width:g}:{height:g}')
 
 
 def _check_native_raster(raw, name):
@@ -129,10 +143,11 @@ def check_control_icon(style, assets, key):
         return
     if (not isinstance(icon, dict) or set(icon) != {'asset', 'placement', 'width', 'height', 'gap'}
             or icon.get('asset') not in assets or assets[icon['asset']].get('reference')
+            or not str(assets[icon['asset']].get('path', '')).lower().endswith('.svg')
             or icon.get('placement') not in ('before', 'after')
             or any(not _finite(icon.get(k)) or icon[k] <= 0 for k in ('width', 'height'))
             or not _finite(icon.get('gap')) or icon['gap'] < 0):
-        raise ValueError('Pinned non-reference raster control icon with placement/width/height/gap required: ' + key)
+        raise ValueError('A control icon is an editable vector: pin a non-reference .svg asset with placement/width/height/gap: ' + key)
     if _finite(style.get('maxWidth')) and _finite(style.get('paddingX')) and icon['width'] + icon['gap'] >= style['maxWidth'] - 2 * style['paddingX']:
         raise ValueError('Control icon leaves no padded label width: ' + key)
 
@@ -675,23 +690,14 @@ def _native_control_icon_findings(parent, label, icon_node, style, key, assets):
                 add('control-padding-drift', 'Restore the explicit control padding: ' + field)
     node = icon_node if isinstance(icon_node, dict) else {}
     box, label_box = _native_box(node), _native_box(label)
-    if node.get('type') != 'RECTANGLE' or node.get('parentId') != parent.get('id') or box is None:
-        add('control-icon-missing', 'Read the pinned raster icon inside the reusable control.')
+    if node.get('type') != 'FRAME' or node.get('parentId') != parent.get('id') or box is None:
+        add('control-icon-missing', 'Read the pinned vector icon inside the reusable control.')
         return findings
     findings.extend(_native_visibility_findings(node, key + '.icon'))
-    fills = node.get('fills')
-    paint = fills[0] if isinstance(fills, list) and len(fills) == 1 and isinstance(fills[0], dict) else {}
-    if (paint.get('type') != 'IMAGE' or not paint.get('imageHash') or paint.get('scaleMode') != 'FIT'
-            or paint.get('visible', True) is not True or paint.get('opacity', 1) != 1
-            or node.get('controlIconAsset') != spec['asset']):
-        add('control-icon-asset', 'Restore the exact pinned raster IMAGE paint with FIT scale mode.')
-    try:
-        observed = base64.b64decode(node.get('iconImageBytes', ''), validate=True)
-        expected = base64.b64decode((assets or {})[spec['asset']], validate=True)
-        if not observed or _facade().sha(observed) != _facade().sha(expected):
-            raise ValueError('Raster bytes differ')
-    except (ValueError, TypeError, KeyError):
-        add('control-icon-asset', 'Read actual image bytes matching the pinned packet asset.')
+    if node.get('controlIconAsset') != spec['asset'] or not (assets or {}).get(spec['asset']) or node.get('iconSource') != assets[spec['asset']]:
+        add('control-icon-asset', 'Place the icon from the pinned SVG of the packet.')
+    if node.get('iconShape') in (None, '', '[]') or node['iconShape'] != node.get('iconShapeAuthored'):
+        add('control-icon-asset', 'Restore the vector paths and paints that the pinned SVG gave.')
     if label.get('textAutoResize') != 'WIDTH_AND_HEIGHT' or label.get('layoutSizingHorizontal') != 'HUG':
         add('control-icon-sizing', 'Restore intrinsic HUG text sizing on the reusable main, without fixed instance label widths.')
     ix, iy, iw, ih = box

@@ -47,7 +47,7 @@ description: Turn briefs into verified Figma Design screens, token-synced specs,
 - **캔버스 작업 순서**: 보기(`look --outline`) → 정하기 → 테마·키트·패턴 → `check` → `run` → PNG를 직접 열어 보기 → 고치기(최대 3회, 더 나은 쪽을 남김) → 보고. 파일에 있는 변수·스타일·컴포넌트를 먼저 쓴다. 결과가 `uncertain`이면 결과의 `next` 명령으로 영수증을 읽기 전까지 다시 실행하지 않는다. 형식과 복구는 [design-ops](references/design-ops.md)를 따른다.
 - **`prepare` 경로가 맞는 경우**: 정본 graph 동기화와 가져오기, revision과 이전 값에 고정한 `native-edit`, `auto-refactor`, 웹 화면 변환, 영수증이 필요한 에셋 교환. 새 방향을 고르는 요청은 캔버스 작업보다 [방향·검토](references/direction-selection.md)가 먼저다. 개발 전달에는 캔버스 작업 뒤에도 네이티브 전달 검사가 필요하다.
 - **첨부 분석 & 디자인 시스템**: 브리프·보고서·HTML·캡처(`research.md`)의 원본 경로·뷰포트·해시를 기록하고, 관찰·해석·미확인을 구분한다. 디자인·개발 동시 요청 시 [Figma 검토와 확정](references/direction-selection.md#디자인과-개발을-함께-요청한-경우) 순서를 거쳐 `admit-implementation` 통과 후에만 앱 구현으로 이동한다.
-- **시안 제작 (`--mode direct|compare`)**: `direct`는 구체적 사용자 지시를 `admit-direct`로 연결하고 비교를 꾸며내지 않는다. `compare`는 2~3개 안 제시 후 사용자 선택을 기다린다. 실제 로고·아이콘 이미지 생성 의무는 라이브러리 아이콘 권고보다 우선한다. 구조·대비 통과는 시각 품질을 증명하지 않으며, 실제 원본·미리보기에서 위계·타이포·반응형을 비평하고 긴 문구/모바일 resize probe를 저장한다. 상태 전이 정본은 `library/workflow.json`·`tools/workflow.py`·`tools/app_states.py`를 사용한다.
+- **시안 제작 (`--mode direct|compare`)**: `direct`는 구체적 사용자 지시를 `admit-direct`로 연결하고 비교를 꾸며내지 않는다. `compare`는 2~3개 안 제시 후 사용자 선택을 기다린다. 로고는 실제 이미지 생성 원본에서, 아이콘은 편집 가능한 벡터로 만든다. 구조·대비 통과는 시각 품질을 증명하지 않으며, 실제 원본·미리보기에서 위계·타이포·반응형을 비평하고 긴 문구/모바일 resize probe를 저장한다. 상태 전이 정본은 `library/workflow.json`·`tools/workflow.py`·`tools/app_states.py`를 사용한다.
 - **로컬 실행 및 엄격 그래프 게이트**:
   1. **계약 추출**: 요구사항·화면·상태·액션·인수 기준 ID를 부여하고 명시·추정·미상을 구분한다.
   2. **정본 그래프 & 화면 명세 작성**: 동일 ID로 연결하고 생성된 투영으로 사람 검토를 대체하지 않는다.

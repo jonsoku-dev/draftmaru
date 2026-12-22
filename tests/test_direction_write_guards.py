@@ -51,7 +51,7 @@ class WriteGuardTests(unittest.TestCase):
             concept.write_text('Use a shared game world and the exact chosen printable composition.')
             with selected_direction(base) as selected:
                 out = base/'pack'
-                roles = ['label:logo','key:key_art','icon:icon','cast:character','plate:section_title','frame:button_frame']
+                roles = ['label:logo','key:key_art','cast:character','plate:section_title','frame:button_frame']
                 result = asset_batch.freeze(concept, [], roles, out, selection_path=selected.selection_path,
                                             batch_id='batch-id',game_id='example',concept_id='game',version='1')
                 batch = json.loads((out/'batch.json').read_text())
