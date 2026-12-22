@@ -626,13 +626,13 @@ class Rules(Values):
         if not isinstance(modes, list) or not modes or any(not isinstance(item, str) or not item.strip() for item in modes) or len(set(modes)) != len(modes):
             self.error(f'{path}.modes', 'needs a list of different mode names')
             modes = ['Mode 1']
-        # A reused collection keeps the modes it has, which only Figma knows.
-        self._name(op, path, 'collection', op['name'], modes=None if op.get('ifExists') == 'reuse' else list(modes), title=op['name'])
+        # A reused collection keeps the modes it has, which only Figma knows. An updated one can have more than the document names.
+        self._name(op, path, 'collection', op['name'], modes=None if op.get('ifExists') == 'reuse' else list(modes), more=op.get('ifExists') == 'update', title=op['name'])
 
     def _op_collection_extend(self, op, path, _nodes):
         ref = self.named(op['collection'], 'collection', f'{path}.collection', library=True)
         if 'as' in op or ref:
-            self._name(op, path, 'collection', op['name'], modes=list(ref['modes']) if ref else None, title=op['name'])
+            self._name(op, path, 'collection', op['name'], modes=list(ref['modes']) if ref and ref['modes'] is not None else None, more=bool(ref and ref['more']), title=op['name'])
 
     def _collection(self, op, path):
         """Return the modes of the collection when the batch created it."""
@@ -665,14 +665,15 @@ class Rules(Values):
         if modes is not None and op['mode'] not in modes:
             self.error(f'{path}.mode', f"no mode '{op['mode']}'; modes: {listing(modes)}{nearest(op['mode'], modes)}")
 
-    def _variable_fields(self, op, path, kind, modes):
+    def _variable_fields(self, op, path, kind, ref):
+        modes = ref and ref['modes']
         shape = {'COLOR': 'RGBA | VariableAlias | VariableComposedColor', 'FLOAT': 'number | VariableAlias', 'STRING': 'string | VariableAlias',
                  'BOOLEAN': 'boolean | VariableAlias', 'EASING': 'MotionEasing | VariableAlias', 'TIMING': 'number | VariableAlias'}.get(kind, 'VariableValue')
         values = op.get('values')
         if isinstance(values, dict):
             if '*' in values and len(values) > 1:
                 self.error(f'{path}.values', '"*" sets every mode; do not mix it with mode names')
-            elif '*' in values and modes and len(modes) > 1:
+            elif '*' in values and modes and len(modes) > 1 and not ref['more']:
                 op['values'] = values = dict.fromkeys(modes, values['*'])
             for mode, value in values.items():
                 where = f'{path}.values.{mode}'
@@ -700,13 +701,13 @@ class Rules(Values):
 
     def _op_variable_create(self, op, path, _nodes):
         ref = self.named(op['collection'], 'collection', f'{path}.collection')
-        self._variable_fields(op, path, op['type'], ref and ref['modes'])
+        self._variable_fields(op, path, op['type'], ref)
         title = ref['title'] if ref else op['collection'] if isinstance(op['collection'], str) else ''
-        self._name(op, path, 'variable', f"{title}/{op['name']}", type=op['type'], modes=ref and ref['modes'])
+        self._name(op, path, 'variable', f"{title}/{op['name']}", type=op['type'], modes=ref and ref['modes'], more=bool(ref and ref['more']))
 
     def _op_variable_set(self, op, path, _nodes):
         ref = self.named(op['variable'], 'variable', f'{path}.variable')
-        self._variable_fields(op, path, ref and ref['type'], ref and ref['modes'])
+        self._variable_fields(op, path, ref and ref['type'], ref)
         if not set(op) - {'op', 'variable'}:
             self.error(path, 'changes nothing')
 

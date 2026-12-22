@@ -275,7 +275,7 @@ class Values:
             ref = self.named(name, 'collection', path)
             if mode is not None and not isinstance(mode, str):
                 self.error(f'{path}.{name}', 'needs a mode name or null')
-            elif ref and mode is not None and mode not in ref['modes']:
+            elif ref and ref['modes'] is not None and mode is not None and mode not in ref['modes']:
                 self.error(f'{path}.{name}', f"has no mode '{mode}'; modes: {listing(ref['modes'])}{nearest(mode, ref['modes'])}")
 
     def _deep(self, name, value, path):
