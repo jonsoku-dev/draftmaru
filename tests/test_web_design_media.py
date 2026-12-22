@@ -1,20 +1,40 @@
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
 from pathlib import Path
 import socket
+import struct
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 import urllib.error
 from unittest.mock import patch
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import web_design_media as media
 from web_design import validate_svg
 from web_design_media import _detected_raster_mime, _fetch, _no_redirect, _request_policy, normalize_svg
 from web_design_source import bind_screens
+
+SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2">%s</svg>'
+MP4, WEBM = b'\0\0\0\x18ftypmp42' + bytes(8), b'\x1a\x45\xdf\xa3' + bytes(8)
+
+
+def chunk(kind, payload, crc=None):
+    return struct.pack('>I', len(payload)) + kind + payload + struct.pack('>I', zlib.crc32(kind + payload) if crc is None else crc)
+
+
+def png(*chunks):
+    return b'\x89PNG\r\n\x1a\n' + b''.join(chunks)
+
+
+HEAD, BODY, END = chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 6, 0, 0, 0)), chunk(b'IDAT', zlib.compress(bytes(5))), chunk(b'IEND', b'')
+PNG = png(HEAD, BODY, END)
 
 
 class WebDesignMediaTests(unittest.TestCase):
@@ -138,6 +158,200 @@ class WebDesignMediaTests(unittest.TestCase):
             }]))
             with self.assertRaisesRegex(ValueError, 'without redirects'):
                 bind_screens([], 'site', 'Site', root / 'graph.json', index)
+
+
+class MediaRuleTest(unittest.TestCase):
+    def test_a_png_is_whole_and_of_a_usable_size(self):
+        self.assertTrue(media.valid_png(PNG))
+        wide = chunk(b'IHDR', struct.pack('>IIBBBBB', 40000, 1, 8, 6, 0, 0, 0))
+        for name, data in {'text': 'PNG', 'signature': b'GIF89a', 'cut off': PNG[:-6], 'damaged': png(HEAD, chunk(b'IDAT', b'x', 7), END), 'no header': png(BODY, END), 'too wide': png(wide, BODY, END),
+                           'second header': png(HEAD, HEAD, BODY, END), 'no pixels': png(HEAD, END), 'no end': png(HEAD, BODY), 'more after the end': PNG + b'x'}.items():
+            with self.subTest(name):
+                self.assertFalse(media.valid_png(data))
+
+    def test_an_svg_says_what_it_may_not_hold(self):
+        clip = '<defs><clipPath id="c">%s</clipPath></defs>'
+        fade = '<defs><linearGradient id="g"%s>%s</linearGradient></defs>'
+        stop = '<stop offset="0"/>'
+        for body, words in (
+                ('<foreignObject/>', 'unsupported content'), ('<path>text</path>', 'unsupported content'), ('<g><defs/></g>', 'direct children of the root'), ('<clipPath id="c"/>', 'inside defs'),
+                ('<defs><clipPath/></defs>', 'unique bounded local ID'), ((clip % '') * 2, 'unique bounded local ID'), ((fade % ('', stop)) * 2, 'gradients need unique'),
+                (fade % (' gradientUnits="page"', stop), 'coordinate system'), (fade % (' xmlns:a="urn:a" a:gradientUnits="page"', stop), 'coordinate system'), (fade % (' x1="wide"', stop), 'outside bounded'),
+                (fade % (' x1="99999"', stop), 'outside bounded'), (fade % ('', ''), 'one to thirty two'), (fade % ('', '<stop offset="half"/>'), 'normalized number'),
+                (fade % ('', '<stop offset="120%"/>'), 'between zero and one'), (fade % ('', '<stop stop-opacity="1.5"/>'), 'opacity must be'), (fade % ('', '<stop stop-color="red"/>'), 'color must be literal'),
+                (fade % ('', '<stop><stop/></stop>'), 'cannot have child'), ('<g clip-path="url(https://a.example/c)"/>', 'clip path references'), ('<path fill="red"/>', 'literal hex'),
+                ('<path fill="#12345"/>', 'literal hex'), ('<path onclick="x"/>', 'unsupported or external attribute'), ('<path d="data:x"/>', 'unsupported or external attribute'),
+                ('<line fill="#000000"/>', 'line fill must be none'), ('<defs><path/></defs>', 'Only bounded vector definitions'), (clip % '<g/>', 'geometry in SVG clipPath')):
+            with self.subTest(body), self.assertRaisesRegex(ValueError, words):
+                normalize_svg((SVG % body).encode())
+        full = SVG % ('<path fill="#abc"/>' * 50 + '<path d="%s"/>')
+        full %= '0' * (200_002 - len(full))
+        for raw, words in ((b'<svg', 'Malformed'), (b'<g/>', 'root required'), (b'<svg>' + b' ' * 200_000 + b'</svg>', '200 KB'), ((SVG % ('<path fill="#abc"/>' * 1300)).encode(), 'unsupported content'),
+                           (full.encode(), 'Normalized SVG exceeds')):
+            with self.subTest(raw[:20]), self.assertRaisesRegex(ValueError, words):
+                normalize_svg(raw)
+
+    def test_a_normalized_svg_can_be_normalized_again(self):
+        once = normalize_svg((SVG % '<path fill="#0008" stroke="#11223344" d="M0 0"/>').encode())
+        self.assertIn('fill="#00000088" stroke="#11223344"', once)
+        self.assertEqual(normalize_svg(once.encode()), once)
+        validate_svg(once)
+
+    def test_a_silhouette_keeps_the_transparency(self):
+        svg = SVG % '<path fill="#ff000080" stroke="none"/>'
+        self.assertIn('fill="#00aa0080" stroke="none"', media.apply_svg_silhouette(normalize_svg(svg.encode()), '#00AA00'))
+        for paint, color in (('<path fill="currentColor"/>', '#000000'), ('<path fill="url(#g)"/>', '#000000'), ('<path fill="red"/>', '#000000'), ('<path/>', 'black')):
+            self.assertIsNone(media.apply_svg_silhouette(SVG % paint, color))
+
+    def test_the_signature_decides_the_type(self):
+        self.assertEqual(_detected_raster_mime(b'RIFF0000WEBP', 'image/webp'), 'image/webp')
+        self.assertIsNone(_detected_raster_mime(PNG, 'text/html'))
+
+    def test_only_plain_public_addresses_are_asked(self):
+        for origin, words in (('ftp://a.example', 'credential-free'), ('https://me:pw@a.example', 'credential-free'), ('https://a.example/page', 'credential-free'), ('https://a.example:99999', 'invalid port')):
+            with self.subTest(origin), self.assertRaisesRegex(ValueError, words):
+                _request_policy('https://93.184.216.34/a.png', origin, ())
+        for url, words in (('file:///a.png', 'credential-free'), ('https://a.example/a.png#x', 'without a fragment'), ('https://a.example:99999/a.png', 'invalid port')):
+            with self.subTest(url), self.assertRaisesRegex(ValueError, words):
+                _request_policy(url, 'https://a.example', ())
+        _request_policy('https://93.184.216.34/a.png', 'https://a.example', ())
+        with patch('socket.getaddrinfo', side_effect=OSError('offline')), self.assertRaisesRegex(ValueError, 'did not resolve'):
+            _request_policy('https://gone.example/a.png', 'https://a.example', ())
+        self.assertIn('page origin is required', _fetch('https://93.184.216.34/a.png')['reason'])
+
+
+class CollectTest(unittest.TestCase):
+    """The collector against a local web server. The rule about public addresses has its own tests above, so it is open here."""
+
+    FILES = {
+        '/a.png': ('image/jpeg', PNG), '/mark.svg': ('image/svg+xml', (SVG % '<path fill="#abc" d="M0 0"/>').encode()), '/clip.mp4': ('video/mp4', MP4), '/clip.webm': ('video/webm', WEBM),
+        '/clip.mov': ('video/quicktime', b'\0\0\0\x14ftypqt  ' + bytes(8)), '/fake.mp4': ('video/mp4', b'<html>'), '/fake.png': ('image/png', b'<html>'), '/page': ('text/html', b'<html>'), '/bad.svg': ('image/svg+xml', b'<svg'),
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == '/moved.png':
+                    self.send_response(302)
+                    self.send_header('Location', '/a.png')
+                    self.end_headers()
+                    return
+                kind, body = cls.FILES[self.path]
+                self.send_response(200)
+                self.send_header('Content-Type', kind)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        cls.server = HTTPServer(('127.0.0.1', 0), Handler)
+        cls.origin = f'http://127.0.0.1:{cls.server.server_port}'
+        threading.Thread(target=cls.server.serve_forever, kwargs={'poll_interval': .01}, daemon=True).start()
+        cls.addClassCleanup(cls.server.server_close)
+        cls.addClassCleanup(cls.server.shutdown)
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+        for change in (patch.object(media, '_request_policy'), patch.dict(os.environ, PATH=f'{self.bin}:/bin:/usr/bin')):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def tool(self, name, body):
+        (self.bin / name).write_text('#!/bin/sh\n' + body)
+        (self.bin / name).chmod(0o755)
+
+    def tools(self, *, width=480, length=2, audio=True, frame=PNG, clip=MP4):
+        """ffmpeg and ffprobe that answer without decoding anything."""
+        (self.root / 'frame').write_bytes(frame)
+        (self.root / 'clip').write_bytes(clip)
+        self.tool('ffmpeg', f'for out; do :; done\ncase "$out" in *.png) cp {self.root}/frame "$out";; *) cp {self.root}/clip "$out";; esac\n')
+        sound = '{"codec_type":"audio","codec_name":"aac"},' if audio else ''
+        self.tool('ffprobe', f"""for file; do :; done
+case "$file" in *derivatives*) w={width}; d={length};; *) w=1920; d=2;; esac
+echo '{{"streams":[{sound}{{"codec_type":"video","codec_name":"h264","width":'$w',"height":270}}],"format":{{"duration":"'$d'","size":"20"}}}}'
+""")
+
+    def fetch(self, path, is_video=False):
+        return _fetch(self.origin + path, is_video, self.origin)
+
+    def test_a_refused_answer_says_why(self):
+        for path, video, words in (('/moved.png', False, 'redirect refused'), ('/page', False, 'unsupported media type: text/html'), ('/clip.mp4', False, 'unsupported media type'), ('/fake.png', False, 'raster signature do not match'),
+                                   ('/fake.mp4', True, 'container signature do not match'), ('/bad.svg', False, 'Malformed SVG')):
+            with self.subTest(path):
+                result = self.fetch(path, video)
+                self.assertEqual(result['status'], 'unavailable')
+                self.assertIn(words, result['reason'])
+        with patch.object(media, 'MAX_MEDIA_BYTES', 10):
+            self.assertIn('media exceeds', self.fetch('/a.png')['reason'])
+
+    def test_a_type_that_differs_from_the_answer_is_named_by_its_bytes(self):
+        result = self.fetch('/a.png')
+        self.assertEqual((result['mimeType'], result['responseMimeType'], result['filename'], result['sourceBytes']), ('image/png', 'image/jpeg', hashlib.sha256(PNG).hexdigest() + '.png', None))
+        for path, ending in (('/clip.mov', '.mov'), ('/clip.webm', '.webm'), ('/clip.mp4', '.mp4')):
+            result = self.fetch(path, True)
+            self.assertEqual((result['status'], Path(result['filename']).suffix), ('available', ending))
+
+    def collect(self, survey=None, capture=None, directory='files'):
+        paths = []
+        for name, value in (('survey', survey or {}), ('capture', capture or {})):
+            paths.append(self.root / f'{name}.json')
+            paths[-1].write_text(json.dumps({'origin': self.origin, **value}))
+        summary = media.collect(paths[:1], self.root / directory, self.root / 'index.json', paths[1:])
+        index = json.loads((self.root / 'index.json').read_bytes())
+        return summary, {row['requestTarget'].removeprefix(self.origin): row for row in index['assets']}
+
+    def test_every_observed_file_is_kept_with_its_proof(self):
+        self.tools()
+        at = lambda path: self.origin + path
+        summary, rows = self.collect({'images': [{'url': at('/a.png')}, {'url': ''}], 'videos': [{'url': at('/clip.mp4'), 'poster': at('/a.png')}, {}], 'paint': [{'url': at('/mark.svg')}, {}]},
+                                     {'images': [{'requestTarget': at('/clip.webm'), 'mediaKind': 'video', 'fallbackRequestTarget': at('/page')}, {'requestTarget': at('/a.png')}, {}]})
+        self.assertEqual({name: summary[name] for name in ('requests', 'available', 'unavailable')}, {'requests': 5, 'available': 4, 'unavailable': 1})
+        for row in rows.values():
+            for item in (row, row.get('derivedAsset'), row.get('fallbackAsset')):
+                if item and item['status'] == 'available':
+                    self.assertEqual(hashlib.sha256((self.root / item['path']).read_bytes()).hexdigest(), item['sha256'])
+        self.assertEqual((rows['/page']['status'], rows['/page']['reason']), ('unavailable', 'unsupported media type: text/html'))
+        self.assertEqual((self.root / rows['/mark.svg']['sourcePath']).read_bytes(), self.FILES['/mark.svg'][1])
+        clip = rows['/clip.mp4']
+        self.assertEqual((clip['mediaKind'], clip['videoMetadata']['durationSeconds'], clip['videoMetadata']['audioCodecs'], clip['derivedAsset']['encoding']['audio']), ('video', 2.0, ['aac'], 'AAC 96 kbps preserved'))
+        self.assertEqual((clip['fallbackAsset']['width'], clip['fallbackAsset']['height'], clip['fallbackAsset']['path'].split('/')[0]), (1, 1, 'files'))
+        again, same = self.collect({'images': [{'url': at('/a.png')}], 'videos': [{'url': at('/clip.mp4')}], 'paint': [{'url': at('/mark.svg')}]})
+        self.assertEqual((again['available'], same['/clip.mp4']['derivedAsset']['sha256']), (3, clip['derivedAsset']['sha256']))
+
+    def test_a_clip_that_cannot_be_reduced_keeps_its_reason(self):
+        clip = lambda: self.collect({'videos': [{'url': self.origin + '/clip.mp4'}]})[1]['/clip.mp4']
+        row = clip()
+        self.assertEqual((row['videoMetadata']['reason'], row['derivativeStatus']['reason'], row['fallbackStatus']['reason']), ('ffprobe not installed', 'ffmpeg not installed', 'ffmpeg not installed'))
+        self.tools(audio=False)
+        self.assertEqual(clip()['derivedAsset']['encoding']['audio'], 'source has no audio')
+        for change, words in (({'width': 960}, 'exceeds width or duration'), ({'length': 3}, 'exceeds width or duration'), ({'length': 0}, 'exceeds width or duration')):
+            self.tools(**change)
+            self.assertIn(words, clip()['derivativeStatus']['reason'])
+            self.assertEqual([*(self.root / 'files/derivatives').iterdir()], [], 'a refused clip is not left behind')
+        self.tools(frame=b'not a picture')
+        self.assertIn('could not extract frame', clip()['fallbackStatus']['reason'])
+        self.tool('ffmpeg', 'exit 1\n')
+        self.assertIn('could not produce bounded MP4', clip()['derivativeStatus']['reason'])
+        self.tools()
+        self.tool('ffprobe', 'for file; do :; done\ncase "$file" in *derivatives*) exit 1;; esac\n' + (self.bin / 'ffprobe').read_text())
+        self.assertIn('failed input contract', clip()['derivativeStatus']['reason'])
+        self.tool('ffprobe', 'exit 1\n')
+        row = clip()
+        self.assertIn('CalledProcessError', row['videoMetadata']['reason'])
+        self.assertEqual(row['derivativeStatus']['reason'], 'source video metadata unavailable')
+
+    def test_command(self):
+        (self.root / 'survey.json').write_text(json.dumps({'origin': 'https://a.example', 'images': []}))
+        done = subprocess.run([sys.executable, '-B', str(ROOT / 'tools/web_design_media.py'), '--survey', self.root / 'survey.json', '--out-dir', self.root / 'files', '--index', self.root / 'index.json'],
+                              capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(done.stdout), {'requests': 0, 'available': 0, 'unavailable': 0, 'index': str(self.root / 'index.json')})
+        self.assertEqual(json.loads((self.root / 'index.json').read_bytes()), {'schema': media.CAPTURE_INDEX_SCHEMA, 'assets': []})
 
 
 if __name__ == '__main__':

@@ -342,7 +342,7 @@ class Painter:
             box = re.search(r'viewBox="([^"]+)"', root)
             parts = [float(part) for part in re.split(r'[ ,]+', box[1].strip())] if box else [0, 0, 100, 100]
             return [float(hit[1]) if hit else parts[at + 2] for at, hit in enumerate(size)]
-        numbers = [float(part) for part in re.findall(r'-?\d+\.?\d*', self._path(view))]
+        numbers = [float(part) for part in re.findall(r'-?\d*\.?\d+(?:e-?\d+)?', self._path(view))]
         return [max(numbers[at::2], default=0) - min(numbers[at::2], default=0) for at in (0, 1)]
 
     def _svg(self, view):

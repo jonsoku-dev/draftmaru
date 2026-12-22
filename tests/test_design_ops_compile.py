@@ -605,10 +605,10 @@ class CommandTest(unittest.TestCase):
 
     def call(self, *arguments, reply=None, stdin=None):
         """Return ``(exit code, printed JSON or text, calls to the control plane)``."""
-        output = io.StringIO()
+        output, self.stderr = io.StringIO(), io.StringIO()
         effect = {'side_effect': reply} if isinstance(reply, Exception) else {'return_value': reply}
         with mock.patch.object(figma_control, 'run_dynamic_plan', **effect) as sent, contextlib.redirect_stdout(output), \
-                contextlib.redirect_stderr(io.StringIO()), mock.patch.object(sys, 'stdin', io.TextIOWrapper(io.BytesIO(stdin or b''))):
+                contextlib.redirect_stderr(self.stderr), mock.patch.object(sys, 'stdin', io.TextIOWrapper(io.BytesIO(stdin or b''))):
             code = design_ops.main([str(item) for item in arguments])
         text = output.getvalue()
         return code, json.loads(text) if text.startswith('{') else text, sent.call_args_list
@@ -770,6 +770,68 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(value['variables'], ['Color/white: Light #FFFFFF80, Dark #FFFFFF', 'Color/bg: -> Color/white'])
         self.assertEqual(value['styles'], ['TEXT Body: Inter Regular 16/24', 'PAINT Red: #FF0000'])
         self.assertEqual(json.loads(Path(value['path']).read_text()), lists)
+
+    def test_lists_are_one_line_per_item_and_stop_at_a_limit(self):
+        parts = [{'id': f'1:{index}', 'type': 'COMPONENT', 'name': f'Part {index}', 'w': 24, 'h': 24} for index in range(design_ops.MAX_ROWS + 2)]
+        parts[0].update(page='Kit', props={'Label#1:2': {}, 'Icon#1:3': {}})
+        lists = {'variables': [{'id': 'C:1', 'name': 'Empty', 'modes': [], 'variables': []}, {'id': 'C:2', 'name': 'Size', 'modes': [], 'variables': [{'id': 'V:1', 'name': 's', 'values': {'One': 4}}]}],
+                 'all-components': parts, 'pages': [{'id': '0:1', 'name': 'First'}],
+                 'styles': [{'name': 'Lift', 'kind': 'EFFECT', 'effects': [{'type': 'DROP_SHADOW'}]}, {'name': 'None', 'kind': 'GRID'},
+                            {'name': 'Big', 'kind': 'TEXT', 'fontName': {'family': 'Inter', 'style': 'Bold'}, 'fontSize': 30, 'lineHeight': {'unit': 'PERCENT', 'value': 120}}]}
+        value = self.live('look', '--list', 'pages', reply=self.result('looked', lists=lists))[1]['lists']
+        self.assertEqual(value['variables'], ['Empty: no variables', 'Size/s: 4'])
+        self.assertEqual(value['all-components'][:2], ['1:0 COMPONENT "Part 0" 24x24 on Kit (Label, Icon)', '1:1 COMPONENT "Part 1" 24x24'])
+        self.assertEqual(value['all-components'][-1], '... 2 more in the file')
+        self.assertEqual((value['pages'], value['styles']), ([{'id': '0:1', 'name': 'First'}], ['EFFECT Lift: drop_shadow', 'GRID None', 'TEXT Big: Inter Bold 30/120%']))
+
+    def test_a_reply_says_what_it_left_out(self):
+        nodes = [{'id': '1:2', 'parent': '0:1', 'type': 'FRAME', 'name': 'Card', 'x': 0, 'y': 0, 'w': 2, 'h': 2, 'abs': {'x': 0, 'y': 0}}]
+        many = {'findings': [{'rule': 'x'}] * (design_ops.MAX_FINDINGS + 3)}
+        reply = self.result('looked', inspect={'nodes': nodes, 'outline': [{'id': '1:2', 'depth': 0, 'type': 'FRAME', 'name': 'Card', 'w': 2, 'h': 2}], 'truncated': True})
+        with mock.patch('design_lint.lint_snapshot', return_value=many):
+            value = self.live('look', '--node', '1:2', reply=reply)[1]
+        self.assertEqual((len(value['lint']['findings']), value['lint']['more'], value['truncated'], value['inspect']['truncated']), (design_ops.MAX_FINDINGS, 3, True, True))
+        with mock.patch('design_lint.lint_snapshot', side_effect=KeyError('abs')):
+            value = self.live('look', '--node', '1:2', reply=reply)[1]
+        self.assertEqual((value['status'], value['lint']), ('looked', {'error': "the lint did not run: KeyError: 'abs'"}))
+        self.assertNotIn('lint', self.live('look', '--node', '1:2', '--no-lint', reply=reply)[1])
+
+    def test_a_batch_that_figma_never_took_can_run_again(self):
+        for state in ('expired', 'pending'):
+            code, value, _ = self.live('run', self.file, reply={'plan_id': 'b' * 32, 'state': state, 'result': None, 'page_deleted': ['c' * 32]})
+            self.assertEqual((code, value['cleared']['plans']), (2, ['c' * 32]))
+            self.assertIn('nothing changed', value['next'])
+        self.assertNotIn('next', self.live('run', self.file, reply={'state': 'failed'})[1])
+        self.assertEqual(self.live('look', '--list', 'pages', reply=ValueError('no session'))[:2], (2, {'status': 'no-result', 'error': 'no session'}))
+
+    def test_a_theme_and_warnings_go_with_the_document(self):
+        theme = {'surface': 'product', 'platform': 'ios', 'modes': ['Light']}
+        (self.folder / 'theme.json').write_text(json.dumps(theme))
+        self.file.write_text(json.dumps({'theme': 'theme.json', 'ops': [{'type': 'FRAME', 'as': 'card', 'size': [2, 2], 'layoutGrids': [{'pattern': 'COLUMNS', 'alignment': 'STRETCH', 'gutterSize': 8, 'count': 4, 'sectionSize': 9}]}]}))
+        reply = self.result(inspect={'nodes': [{'id': '1:2'}]})
+        with mock.patch('design_lint.lint_snapshot', return_value={}) as lint:
+            self.live('run', self.file, reply=reply)
+            self.assertIn('warning: ops[0].props.layoutGrids[0].sectionSize: has no effect', self.stderr.getvalue())
+            self.live('run', self.file, '--profile', 'marketing', reply=reply)
+        self.assertEqual([call.kwargs['profile'] for call in lint.call_args_list], [{'surface': 'product', 'platform': 'ios'}, 'marketing'])
+        self.assertEqual(lint.call_args.kwargs['theme'], theme)
+
+    def test_compile_can_write_a_file(self):
+        target = self.folder / 'payload.json'
+        self.assertEqual(self.call('compile', self.file, '--out', target)[:2], (0, f'{target}\n'))
+        self.assertEqual(json.loads(target.read_text())['ops'][0]['op'], 'create')
+        self.file.write_text(json.dumps({'ops': [{'type': 'FRAME', 'layoutGrids': [{'pattern': 'COLUMNS', 'alignment': 'STRETCH', 'gutterSize': 8, 'count': 4, 'sectionSize': 9}]}]}))
+        self.assertEqual(self.call('compile', self.file)[0], 0)
+        self.assertIn('warning: ops[0]', self.stderr.getvalue())
+
+    def test_catalog_of_one_group(self):
+        for group in catalog()['groups']:
+            code, text, _ = self.call('catalog', '--group', group['id'])
+            self.assertEqual(code, 0)
+            for name in [*group['ops'], *group['props']]:
+                self.assertIn(name, text)
+            for row in catalog()['uiOnly']:
+                self.assertEqual(f"not possible: {row['feature']}" in text, row['group'] == group['id'])
 
     def test_only_the_outer_names_are_printed_when_there_are_many(self):
         self.assertEqual(design_ops._own_names(['kit/input', 'icon/eye', 'auto/x', 'card', 'card/title', 'card.icon']), ['card', 'card/title', 'card.icon'])

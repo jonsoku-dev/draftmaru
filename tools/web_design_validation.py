@@ -433,8 +433,6 @@ def validate_graph(graph, require_embedded=False):
             or not node['title'].strip()
         ):
             raise ValueError('Canonical graph nodes need stable ID, type and title')
-        if node['id'] in node_ids:
-            raise ValueError('Duplicate canonical graph node ID')
         node_ids.add(node['id'])
     for edge in edges:
         if (
@@ -464,7 +462,6 @@ def validate_graph(graph, require_embedded=False):
     ]
     if not 1 <= len(screens) <= 256:
         raise ValueError('Source graph requires one to 256 WEB screen nodes')
-    ids = set()
     for screen in screens:
         if set(screen) - ({'id', 'type', 'title', 'detail', 'status', 'layout', 'elements', 'coverage', 'annotation', 'annotation_authority'} | _facade().SEMANTIC_FIELDS):
             raise ValueError('Unsupported WEB screen fields')
@@ -477,9 +474,6 @@ def validate_graph(graph, require_embedded=False):
             auth = screen['annotation_authority']
             if not ((isinstance(auth, str) and auth.strip()) or isinstance(auth, dict)):
                 raise ValueError('WEB screen annotation_authority must be a non-empty string or object')
-        if screen['id'] in ids:
-            raise ValueError('Duplicate web screen id')
-        ids.add(screen['id'])
         layout = screen.get('layout')
         elements = screen.get('elements')
         if (

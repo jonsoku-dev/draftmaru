@@ -10,23 +10,13 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from web_design import image_signature, validate_graph, validate_svg
-from web_design_media import apply_svg_silhouette, normalize_svg
+from web_design_media import apply_svg_silhouette, normalize_svg, video_signature
 import private_io
 import runtime_limits
 
 
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
-
-
-def video_signature(raw, mime):
-    if mime == 'video/mp4':
-        return len(raw) >= 12 and raw[4:8] == b'ftyp'
-    if mime == 'video/webm':
-        return raw.startswith(b'\x1aE\xdf\xa3')
-    if mime == 'video/quicktime':
-        return len(raw) >= 12 and raw[4:8] == b'ftyp'
-    return False
 
 
 def bind_screens(captures, graph_id, title, output, asset_index=None, *, responsive=False, auto_layout_grids=False, component_library_section=False):
@@ -153,13 +143,9 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             target = urlsplit(item['requestTarget'])
             origin = urlsplit(capture['origin'])
             external = bool(target.scheme or target.netloc) and (target.scheme, target.netloc) != (origin.scheme, origin.netloc)
-            if external:
-                if target.scheme not in ('http', 'https') or not target.netloc or target.username or target.password or target.fragment:
-                    raise ValueError('Expected an exact external HTTP(S) media request')
-                if asset.get('requestTarget') != item['requestTarget']:
-                    raise ValueError('External media request does not match the captured URL')
-            elif not target.path.startswith('/') or target.fragment:
-                raise ValueError('Expected a captured root-relative media request')
+            # The index check above has refused every external request that is not a plain HTTP(S) URL.
+            if target.fragment or not external and not target.path.startswith('/'):
+                raise ValueError('Expected a root-relative or exact external media request without a fragment')
             file = private_io.resolve_within(output.parent, asset['path'], message='Image binding must stay inside the graph asset directory')
             content = file.read_bytes()
             if sha(content) != asset['sha256']:
