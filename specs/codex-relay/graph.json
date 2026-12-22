@@ -297,6 +297,34 @@
       "status": "unverified"
     },
     {
+      "id": "AC-RELAY-CONNECT-GUIDE",
+      "type": "acceptance",
+      "title": "Say what to do in each observed state and copy the matching Codex message",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-PET-ROOM",
+      "type": "test",
+      "title": "Pet room in Chromium: connection guide and message copy",
+      "source": "../../tests/test_pet_room.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-CODEX-GUIDE",
+      "type": "test",
+      "title": "Guide selection and message catalogue",
+      "source": "../../tests/test_codex_guide.cjs",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-CODEX-GUIDE",
+      "type": "code",
+      "title": "codexGuide.mjs",
+      "source": "../../panel-ui/src/codexGuide.mjs",
+      "status": "unverified"
+    },
+    {
       "id": "AC-RELAY-RESULT-OUTCOME",
       "type": "acceptance",
       "title": "Show the last task result apart from the connection state",
@@ -760,6 +788,11 @@
     {
       "from": "REQ-CODEX",
       "type": "accepted by",
+      "to": "AC-RELAY-CONNECT-GUIDE"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
       "to": "AC-RELAY-RESULT-OUTCOME"
     },
     {
@@ -996,6 +1029,26 @@
       "from": "AC-RELAY-QA-HARDENING",
       "to": "TEST-CONTROL-HARDENING",
       "type": "checked by"
+    },
+    {
+      "from": "AC-RELAY-CONNECT-GUIDE",
+      "type": "exercised through",
+      "to": "CODE-VIEWER-SCREEN"
+    },
+    {
+      "from": "AC-RELAY-CONNECT-GUIDE",
+      "type": "checked by",
+      "to": "TEST-PET-ROOM"
+    },
+    {
+      "from": "AC-RELAY-CONNECT-GUIDE",
+      "type": "exercised through",
+      "to": "CODE-CODEX-GUIDE"
+    },
+    {
+      "from": "AC-RELAY-CONNECT-GUIDE",
+      "type": "checked by",
+      "to": "TEST-CODEX-GUIDE"
     }
   ]
 }

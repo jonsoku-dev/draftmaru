@@ -140,3 +140,27 @@
 .relay-layers th { border-bottom: var(--relay-border-width) solid currentColor; font-weight: var(--relay-header-cell-weight); }
 .relay-layers th:first-child { width: var(--relay-table-label-width); }
 .relay-layers td:last-child { font-variant-numeric: tabular-nums; }
+.codex-prompt {
+  display: grid;
+  justify-items: start;
+  gap: var(--dimension-6px);
+}
+.relay-content .codex-prompt {
+  margin-block: var(--dimension-8px);
+  padding-top: var(--dimension-8px);
+  border-top: var(--relay-border-width) solid var(--relay-divider);
+}
+.codex-prompt-text {
+  user-select: all;
+  overflow-wrap: anywhere;
+  font-size: var(--relay-body-text-size);
+  line-height: var(--relay-caption-line-height);
+}
+.codex-prompt-hidden {
+  position: absolute;
+  width: var(--dimension-1px);
+  height: var(--dimension-1px);
+  overflow: hidden;
+  clip-path: inset(var(--percentage-50));
+  user-select: text;
+}
