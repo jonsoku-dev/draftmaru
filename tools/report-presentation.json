@@ -222,13 +222,6 @@
         "code{overflow-wrap:anywhere}"
       ]
     },
-    "recipeConfirmation": {
-      "palette": {},
-      "rules": [
-        "body{font:14px system-ui;padding:20px;color:var(--figma-color-text);background:var(--figma-color-bg)}",
-        "button{font:inherit;padding:10px;margin:8px 8px 0 0}"
-      ]
-    },
     "alignment": {
       "palette": {
         "ink": "#222c39",

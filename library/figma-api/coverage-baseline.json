@@ -1,7 +1,7 @@
 {
   "counts": {
-    "no-static-reference": 466,
-    "qualified-static-reference": 97,
+    "no-static-reference": 467,
+    "qualified-static-reference": 96,
     "unresolved-receiver-name-reference": 829
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
@@ -17,7 +17,7 @@
       "id": "PluginAPI.command#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "qualified-static-reference"
+      "status": "no-static-reference"
     },
     {
       "id": "PluginAPI.editorType#2",
@@ -8562,10 +8562,6 @@
     {
       "path": "library/figma-recipes/bundled/design-component-properties.js",
       "sha256": "f8d4f27cf7de87ae400036386bfe055b795d7c47933ecb0581caf2b91c16199c"
-    },
-    {
-      "path": "tools/workspace_recipes.py::dispatch_source",
-      "sha256": "ff38b2eee4a62c285a7144e14dd4b85e07581a059765439ebbb2dbd882172dcd"
     }
   ]
 }

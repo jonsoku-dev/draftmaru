@@ -121,7 +121,6 @@
     "import": "designEdit",
     "apply": "designEdit",
     "sync": "designEdit",
-    "workspace-recipe-run": "designEdit",
     "inspect-selection": "devInspect"
   }
 }
