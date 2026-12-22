@@ -153,15 +153,15 @@ def infer_role(node: dict) -> str:
         return 'button'
     if any(token in cls for token in ('navigationbar', 'topappbar', 'appbar', 'header', 'nav')):
         return 'nav'
+    if any(token in cls for token in ('recyclerview', 'listview', 'scrollview', 'flatlist', 'collection', 'table')):
+        return 'list'
     if any(token in cls for token in ('tabbar', 'bottomnavigation', 'tab')):
         return 'tab'
     if any(token in cls for token in ('dialog', 'modal', 'sheet', 'alert', 'popup')):
         return 'modal'
-    if any(token in cls for token in ('recyclerview', 'listview', 'scrollview', 'flatlist', 'collection')):
-        return 'list'
     if any(token in cls for token in ('imageview', 'image', 'icon', 'svg', 'img')):
         return 'image'
-    if any(token in cls for token in ('textview', 'statictext', 'text', 'label', 'heading', 'span', 'p')):
+    if any(token in cls for token in ('textview', 'statictext', 'text', 'label', 'heading', 'span')) or cls.rpartition('.')[2] == 'p':
         return 'text'
     if node.get('clickable') or node.get('hittable'):
         return 'button'

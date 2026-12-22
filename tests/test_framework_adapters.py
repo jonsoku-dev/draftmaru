@@ -117,6 +117,85 @@ class FrameworkAdaptersTest(unittest.TestCase):
         )
         self.assertEqual(result['failures'], ['keyboard-occlusion', 'safe-area-violation', 'small-touch-target'])
 
+    def test_framework_is_read_from_the_strongest_hint(self):
+        for platform, node, expected in (
+                ('ios', {'framework': 'uikit', 'testID': 'x'}, 'uikit'),
+                ('ios', {'elementType': 'XCUIElementTypeButton'}, 'uikit'),
+                ('ios', {'elementType': 'Card'}, 'swiftui'),
+                ('ios', {}, 'uikit'),
+                ('android', {'id': 'com.example:id/pay'}, 'android-view'),
+                ('android', {'class': 'android.widget.Button'}, 'android-view'),
+                ('android', {}, 'android-view'),
+                ('desktop', {'data-testid': 'pay'}, 'web'),
+                ('desktop', {}, 'unknown'),
+                ('web', {'testID': 'x'}, 'web')):
+            with self.subTest(platform=platform, node=node):
+                self.assertEqual(framework_adapters.detect_framework([node], platform), expected)
+        for platform, expected in (('ios', 'uikit'), ('android', 'android-view'), ('desktop', 'unknown')):
+            self.assertEqual(framework_adapters.normalize_tree(None, platform=platform), (expected, None))
+        self.assertEqual(framework_adapters.detect_framework(None, 'ios', hint='flutter'), 'flutter')
+        # One framework node outweighs two platform wrappers.
+        nodes = [{'class': 'android.view.View'}, {'class': 'android.view.View'}, {'testTag': 'pay'}, 'broken']
+        self.assertEqual(framework_adapters.detect_framework(nodes, 'android'), 'compose')
+
+    def test_roles(self):
+        for cls, extra, expected in (
+                ('UITextField', {}, 'input'), ('UINavigationBar', {}, 'nav'), ('UITabBar', {}, 'tab'),
+                ('AlertDialog', {}, 'modal'), ('RecyclerView', {}, 'list'), ('XCUIElementTypeTable', {}, 'list'),
+                ('UITableView', {}, 'list'), ('UIImageView', {}, 'image'), ('html.p', {}, 'text'), ('p', {}, 'text'),
+                ('android.view.ViewGroup', {}, 'container'), ('html.div', {'text': 'Total'}, 'text'),
+                ('html.div', {'hittable': True}, 'button'), ('Canvas', {}, 'unknown'), ('UIButton', {'role': 'image'}, 'image')):
+            with self.subTest(cls):
+                self.assertEqual(framework_adapters.infer_role({'class_name': cls, **extra}), expected)
+
+    def test_semantic_key_from_component_properties(self):
+        key = framework_adapters.extract_semantic_key
+        self.assertEqual(key({'id': ' ', 'props': {'testID': 'com.example:id/pay'}}), 'pay')
+        self.assertEqual([key({'props': {'testID': 3}}), key({}), key('pay')], ['', '', ''])
+
+    def test_computed_style_keeps_only_observed_values(self):
+        style = framework_adapters.normalize_computed_style
+        self.assertEqual(style({'padding': {'top': 4, 'left': 'auto'}, 'lineCount': 2, 'ellipsized': 1, 'fontWeight': '700'}),
+                         {'padding': {'top': 4.0}, 'line_count': 2, 'ellipsized': True, 'font_weight': '700'})
+        for empty in (None, {}, {'padding': {'top': 'auto'}}, {'padding': [1, 2, 3, 'x']}, {'fontSize': -1, 'fontWeight': True}):
+            self.assertIsNone(style(empty))
+
+    def test_bounds_and_labels(self):
+        def node(**raw):
+            return framework_adapters.normalize_node(raw, platform='ios')
+        box = {'left': 1, 'top': 2, 'right': 11, 'bottom': 22}
+        self.assertEqual(node(bounds=box, parentFrame=[0, 0, 50, 50])['bounds'], [1, 2, 11, 22])
+        self.assertEqual(node(bounds=[0, 0, 5, 5], resourceId='com.example:id/pay')['id'], 'com.example:id/pay')
+        self.assertTrue(node(bounds=[0, 0, 5, 5], text='Total', style={'ellipsized': True})['truncated'])
+        self.assertTrue(node(bounds=[0, 0, 5, 5], label='Tot...')['truncated'])
+
+    def test_payloads_that_cannot_be_measured_are_refused(self):
+        tree, dom, node = framework_adapters.normalize_tree, framework_adapters.normalize_cdp_dom, framework_adapters.normalize_node
+        box = {'bounds': [0, 0, 1, 1]}
+        for call, message in (
+                (lambda: node('x', platform='ios'), 'node must be an object'),
+                (lambda: node({'bounds': [0, 0, 1]}, platform='ios'), 'requires numeric bounds'),
+                (lambda: node({'bounds': {'x': 0}}, platform='ios'), 'requires numeric bounds'),
+                (lambda: node({'rect': {'left': 0, 'top': 0, 'right': 'a', 'bottom': 1}}, platform='ios'), 'requires numeric bounds'),
+                (lambda: node(box, platform='ios', density=0), 'density must be a positive'),
+                (lambda: tree({}, platform='ios'), 'must be a list of nodes or None'),
+                (lambda: tree([box] * 4097, platform='ios'), 'exceeds maximum node limit'),
+                (lambda: dom({}), 'must be a list or None'),
+                (lambda: dom([box] * 4097), 'exceeds limit'),
+                (lambda: dom([], dpr=0), 'pixel ratio must be positive'),
+                (lambda: dom(['x']), 'entry must be an object')):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                call()
+
+    def test_dom_records_without_a_box_are_left_out(self):
+        self.assertIsNone(framework_adapters.normalize_cdp_dom(None))
+        rows = framework_adapters.normalize_cdp_dom([
+            {'tag': 'p', 'text': 'hidden'},
+            {'tag': 'p', 'text': 'Long title', 'textOverflow': 'ellipsis', 'rect': [0, 0, 100, 20], 'parentRect': [0, 0, 200, 40]},
+            {'tag': 'div', 'rect': [0, 0, 10, 10], 'clickable': True}])
+        self.assertEqual([(row['role'], row['truncated'], row['parent_bounds'], row['clickable']) for row in rows],
+                         [('text', True, [0, 0, 200, 40], False), ('button', False, None, True)])
+
 
 if __name__ == '__main__':
     unittest.main()

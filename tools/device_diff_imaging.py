@@ -3,16 +3,22 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import math
 from pathlib import Path
 import re
 import struct
-import sys
 import zlib
+
+try:
+    from PIL import Image, ImageChops
+except ImportError:
+    Image = ImageChops = None
 
 import blob_store
 import color_values
 import native_app_tree
+import runtime_limits
 
 _PNG_SIG = b'\x89PNG\r\n\x1a\n'
 _HEX_RE = re.compile(r'#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})')
@@ -25,19 +31,14 @@ _SWAR_MASK_CACHE: dict[tuple[int, int], tuple[int, int, int, int]] = {}
 _SWAR_UP_MASK_CACHE: dict[int, tuple[int, int]] = {}
 
 
-def _facade():
-    mod = sys.modules.get('design_device_diff')
-    if mod is not None:
-        return mod
-    mod = sys.modules.get('tools.design_device_diff')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'design_device_diff.py':
-            return main
-    import design_device_diff as mod
-    return mod
+def issue_fingerprint(layer: str, code: str, platform: str, key: str, axis: dict | None) -> str:
+    axis_key = ','.join(f'{k}={axis[k]}' for k in sorted(axis or {}))
+    raw = json.dumps([layer, code, platform, key, axis_key], ensure_ascii=True, separators=(',', ':')).encode('utf-8')
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
+def _max_pixels() -> int:
+    return int(runtime_limits.LIMITS['designDeviceDiff']['maxHeatmapPixels'])
 
 
 def _swar_up_decode_row(row_mv: memoryview, prev_int: int) -> tuple[int, bytes]:
@@ -62,8 +63,6 @@ def _swar_up_decode_row(row_mv: memoryview, prev_int: int) -> tuple[int, bytes]:
 def _swar_has_exceeding_byte(mv_a: memoryview, mv_b: memoryview, threshold: int) -> bool:
     """Return True iff any byte index ``i`` satisfies ``abs(mv_a[i] - mv_b[i]) > threshold``."""
     n = len(mv_a)
-    if n == 0:
-        return False
     entry = _SWAR_MASK_CACHE.get((n, threshold))
     if entry is None:
         if len(_SWAR_MASK_CACHE) >= _MAX_SWAR_CACHE:
@@ -104,14 +103,11 @@ def _paeth(a: int, b: int, c: int) -> int:
 def decode_png_rgba(raw: bytes) -> tuple[int, int, bytearray]:
     """Decode PNG bytes into ``(width, height, rgba_bytearray)`` using Pillow or pure stdlib."""
     native_app_tree.validate_png(raw)
-    facade = _facade()
-    img_mod = facade.Image
-    if img_mod is not None:
-        with img_mod.open(io.BytesIO(raw)) as img:
+    if Image is not None:
+        with Image.open(io.BytesIO(raw)) as img:
             conv = img.convert('RGBA')
             w, h = conv.size
-            max_px = int(facade._diff_limits()['maxHeatmapPixels'])
-            if w * h > max_px:
+            if w * h > _max_pixels():
                 raise ValueError('PNG exceeds maximum pixel limit')
             return w, h, bytearray(conv.tobytes())
 
@@ -129,8 +125,7 @@ def decode_png_rgba(raw: bytes) -> tuple[int, int, bytearray]:
             idat.extend(data)
         elif ctype == b'IEND':
             break
-    max_px = int(facade._diff_limits()['maxHeatmapPixels'])
-    if width * height > max_px:
+    if width * height > _max_pixels():
         raise ValueError('PNG exceeds maximum pixel limit')
     if bit_depth != 8 or interlace != 0 or color_type not in (0, 2, 4, 6):
         raise ValueError(f'Pure-Python PNG decoder requires 8-bit non-interlaced PNG (got depth={bit_depth}, type={color_type})')
@@ -209,9 +204,8 @@ def encode_png_rgba(width: int, height: int, rgba: bytes | bytearray) -> bytes:
     """Encode an RGBA pixel buffer into compressed PNG bytes."""
     if width <= 0 or height <= 0 or len(rgba) != width * height * 4:
         raise ValueError('Invalid RGBA buffer dimensions for PNG encoding')
-    img_mod = _facade().Image
-    if img_mod is not None:
-        img = img_mod.frombytes('RGBA', (width, height), bytes(rgba))
+    if Image is not None:
+        img = Image.frombytes('RGBA', (width, height), bytes(rgba))
         buf = io.BytesIO()
         img.save(buf, format='PNG', compress_level=1)
         return buf.getvalue()
@@ -237,9 +231,8 @@ def encode_png_rgba(width: int, height: int, rgba: bytes | bytearray) -> bytes:
 def _resize_rgba_nearest(src: bytearray, sw: int, sh: int, dw: int, dh: int) -> bytearray:
     if (sw, sh) == (dw, dh):
         return src
-    img_mod = _facade().Image
-    if img_mod is not None:
-        img = img_mod.frombytes('RGBA', (sw, sh), bytes(src)).resize((dw, dh))
+    if Image is not None:
+        img = Image.frombytes('RGBA', (sw, sh), bytes(src)).resize((dw, dh))
         return bytearray(img.tobytes())
     dst = bytearray(dw * dh * 4)
     for y in range(dh):
@@ -268,10 +261,9 @@ def parse_color(value) -> tuple[int, int, int] | None:
         if 'color' in value:
             return parse_color(value['color'])
         return None
-    if isinstance(value, list) and value:
-        first = value[0]
-        if isinstance(first, dict) and first.get('visible', True) is not False:
-            return parse_color(first)
+    if isinstance(value, list):
+        # The last visible paint is the one on top.
+        return next((parse_color(paint) for paint in reversed(value) if isinstance(paint, dict) and paint.get('visible', True) is not False), None)
     if not isinstance(value, str):
         return None
     s = value.strip()
@@ -282,7 +274,8 @@ def parse_color(value) -> tuple[int, int, int] | None:
             return int(h[0] * 2, 16), int(h[1] * 2, 16), int(h[2] * 2, 16)
         return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
     m = _RGB_RE.fullmatch(s)
-    if m:
+    # A browser reports a missing background as transparent black.
+    if m and float(m.group(4) or 1) > 0:
         return (
             max(0, min(255, round(float(m.group(1))))),
             max(0, min(255, round(float(m.group(2))))),
@@ -425,8 +418,6 @@ def _coalesce_diff_boxes(raw_tiles: list[dict], tile_size: int) -> list[dict]:
             x1, y1, x2, y2 = box['bounds']
             if x1 < min_x1:
                 min_x1 = x1
-            if y1 < min_y1:
-                min_y1 = y1
             if x2 > max_x2:
                 max_x2 = x2
             if y2 > max_y2:
@@ -466,11 +457,8 @@ def diff_visual_frames(
     max_diff_pixel_ratio: float = 0.005,
 ) -> dict:
     """Layer 3: compute OS-chrome-masked block SSIM, diff bounding boxes, and RGBA heatmap PNG."""
-    facade = _facade()
-    img_mod = facade.Image
-    chops_mod = facade.ImageChops
-    pixel_thresh = facade._PIXEL_DELTA_THRESHOLD
-    tile = facade._SSIM_TILE
+    pixel_thresh = _PIXEL_DELTA_THRESHOLD
+    tile = _SSIM_TILE
 
     fw, fh, f_rgba = decode_png_rgba(figma_png)
     dw, dh, d_rgba_raw = decode_png_rgba(device_png)
@@ -505,11 +493,11 @@ def diff_visual_frames(
 
     exceed_mv: memoryview | None = None
     zero_band: memoryview | None = None
-    if img_mod is not None and chops_mod is not None:
-        f_rgb = img_mod.frombytes('RGBA', (fw, fh), bytes(f_rgba)).convert('RGB')
-        d_rgb = img_mod.frombytes('RGBA', (fw, fh), bytes(d_rgba)).convert('RGB')
-        r_d, g_d, b_d = chops_mod.difference(f_rgb, d_rgb).split()
-        max_ch = chops_mod.lighter(chops_mod.lighter(r_d, g_d), b_d)
+    if Image is not None:
+        f_rgb = Image.frombytes('RGBA', (fw, fh), bytes(f_rgba)).convert('RGB')
+        d_rgb = Image.frombytes('RGBA', (fw, fh), bytes(d_rgba)).convert('RGB')
+        r_d, g_d, b_d = ImageChops.difference(f_rgb, d_rgb).split()
+        max_ch = ImageChops.lighter(ImageChops.lighter(r_d, g_d), b_d)
         lut = [0] * (pixel_thresh + 1) + [1] * (255 - pixel_thresh)
         exceed_mv = memoryview(max_ch.point(lut).tobytes())
         zero_band = memoryview(bytes(tile * fw))
@@ -638,7 +626,7 @@ def diff_visual_frames(
             'layer': 'visual',
             'code': 'visual-regression',
             'severity': 'error',
-            'fingerprint': facade._fingerprint('visual', 'visual-regression', platform, f'{fw}x{fh}', axis),
+            'fingerprint': issue_fingerprint('visual', 'visual-regression', platform, f'{fw}x{fh}', axis),
             'figma_node_id': '',
             'semantic_id': 'screen',
             'bounds': diff_boxes[0]['bounds'] if diff_boxes else [0, 0, fw, fh],

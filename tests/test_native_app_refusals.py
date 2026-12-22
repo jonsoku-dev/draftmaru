@@ -1,0 +1,309 @@
+"""What the native app check refuses, driven through fake adb, xcrun and xcodebuild executables."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import plistlib
+import sys
+import tempfile
+from unittest.mock import patch
+
+if __package__:
+    from .platform_fakes import Target, executable, png
+else:
+    from platform_fakes import Target, executable, png
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import native_app_verify
+import platform_setup
+
+LAUNCH = {'name': 'Open', 'action': 'launch'}
+TREE = '''<hierarchy><node package="com.example.shop" text="Pay" resource-id="com.example.shop:id/pay" bounds="[0,0][100,60]"
+ clickable="true" enabled="true" visible-to-user="true"/></hierarchy>'''
+
+# A line of $HOME/fail that is part of the command makes that command fail.
+FAIL = '''#!/bin/sh
+echo "$@" >> "$HOME/calls"
+while read -r part; do case "$*" in *"$part"*) echo refused >&2; exit 1;; esac; done < "$HOME/fail"
+'''
+ADB = FAIL + '''case "$*" in
+  *"ro.boot.qemu.avd_name") cat "$HOME/avd";;
+  *"ro.build.version.sdk") echo 36;;
+  *" pm path "*) cat "$HOME/package";;
+  *" sha256sum "*) [ -e "$HOME/digest" ] && cat "$HOME/digest" || echo "sha256sum: not found";;
+  *" exec-out cat "*) cat "$HOME/installed";;
+  *" uiautomator "*) cat "$HOME/tree";;
+  *" screencap "*) cat "$HOME/screen.png";;
+esac
+'''
+XCRUN = FAIL + '''case "$*" in
+  *" get_app_container "*) cat "$HOME/container";;
+  *" io "*) [ -e "$HOME/edit" ] && echo ' ' >> "$(cat "$HOME/edit")"; cp "$HOME/screen.png" "$6";;
+  *" content_size") cat "$HOME/size";;
+  *"export attachments"*) cp -R "$HOME/attachments" "$7";;
+esac
+'''
+
+
+class NativeTarget(Target):
+    def setUp(self):
+        super().setUp()
+        for name, text in (('xcrun', XCRUN), ('xcodebuild', FAIL + 'echo "Xcode 26.0"\n'), ('adb', ADB)):
+            executable(self.bin / name, text)
+        self.put(calls='', fail='', avd='Review\n', package='package:/data/app/shop-1/base.apk\n', installed='apk', tree=TREE,
+                 size='small\n', container=str(self.app()))
+        (self.home / 'screen.png').write_bytes(png(390, 844))
+
+    def put(self, **files):
+        for name, text in files.items():
+            (self.home / name).write_text(text)
+
+    def app(self, name='Shop.app', **info):
+        folder = self.home / name
+        folder.mkdir(exist_ok=True)
+        (folder / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'com.example.shop', 'CFBundleExecutable': 'Shop', **info}))
+        (folder / 'Shop').write_bytes(b'binary')
+        return folder
+
+    def calls(self, *parts):
+        return [line for line in (self.home / 'calls').read_text().splitlines() if all(part in line for part in parts)]
+
+    def spec(self, platform='ios', app=None, **changes):
+        base = {'bundle_id': 'com.example.shop'} if platform == 'ios' else {'package': 'com.example.shop', 'activity': '.Main'}
+        return {'schema': native_app_verify.SPEC_SCHEMA, 'id': 'shop', 'title': 'Shop', 'platform': platform,
+                'app': {**base, **(app or {})}, 'steps': [LAUNCH], **changes}
+
+    def run_spec(self, spec, **options):
+        """Asks for approval, then runs, like a person does."""
+        path = self.home / 'spec.json'
+        path.write_text(json.dumps(spec))
+        ready = {'ios': {'state': 'ready', 'device': 'SIM-1', 'runtime': 'iOS-26'},
+                 'android': {'state': 'ready', 'device': 'Review', 'serial': 'emulator-5580', 'port': self.port, 'adb': str(self.bin / 'adb')}}
+        with patch.object(platform_setup, 'inspect', return_value=ready[spec['platform']]):
+            _, asked = native_app_verify.run_spec(path, **options)
+            self.assertEqual(asked['status'], 'approval-required')
+            self.put(calls='')
+            self.out = Path(tempfile.mkdtemp(dir=self.home)) / 'out'
+            return native_app_verify.run_spec(path, approve=asked['approve'], out=self.out, **options)
+
+    def refuses(self, message, action, *args, **options):
+        with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+            action(*args, **options)
+
+
+class SpecRefusals(NativeTarget):
+    def test_each_part_of_a_spec_is_checked(self):
+        for path in ('Bare.app', 'Empty.xcodeproj', 'Shop.xcodeproj', 'folder.apk'):
+            (self.home / path).mkdir()
+        self.put(**{'Shop.xcodeproj/project.pbxproj': '//', 'build': 'file'})
+        project = {'project': 'Shop.xcodeproj', 'scheme': 'ShopUITests'}
+
+        def android(**app):
+            return self.spec('android', app)
+
+        def ios(**app):
+            return self.spec(app=app)
+
+        def step(**change):
+            return self.spec('android', steps=[LAUNCH, {'name': 'Next', **change}])
+
+        for spec, message in (
+                ([], 'must be a JSON object'), (self.spec(extra=1), 'Unknown top-level'), (self.spec(title=''), 'Invalid spec.title'),
+                (self.spec(title=' '), 'title must not be blank'), (self.spec(description=3), 'Invalid spec.description'),
+                (self.spec(platform='web'), 'must be ios or android'), (self.spec(large=1), 'large must be boolean'),
+                ({**self.spec(), 'app': []}, 'app configuration object'),
+                (android(color=1), 'Unknown Android app property'), (android(install=1), 'install must be boolean'),
+                (android(install=True), 'requires app.apk'), (android(apk=''), 'Invalid local file'), (android(apk='Shop.app'), 'must end with .apk'),
+                (android(apk='folder.apk'), 'Regular file not found'),
+                (ios(color=1), 'Unknown iOS app property'), (ios(install=1), 'install must be boolean'), (ios(install=True), 'requires app.app_path'),
+                (ios(app_path='None.app'), 'Directory not found'), (ios(app_path='Bare.app'), 'must contain Info.plist'),
+                (ios(launch_args='x'), 'Invalid app.launch_args'), (ios(launch_env={'lower': 'x'}), 'Invalid app.launch_env'),
+                (ios(xctest=[]), 'Invalid app.xctest'), (ios(xctest={**project, 'project': 'Empty.xcodeproj'}), 'must contain project.pbxproj'),
+                (ios(xctest={**project, 'derived_data': ''}), 'Invalid xctest.derived_data'),
+                (ios(xctest={**project, 'derived_data': 'build'}), 'derived_data must be a directory'),
+                (ios(xctest={**project, 'test_without_building': 1}), 'test_without_building must be boolean'),
+                (self.spec(steps=[]), '1 to 24 entries'), (self.spec(steps=['x']), 'must be an object'), (step(action='wait', color=1), 'Unknown step property'),
+                (step(name=' ', action='wait'), 'name must not be blank'), (step(action='swipe'), 'Unsupported step action'),
+                (step(action='wait', wait_sec=16), 'between 0 and 15'), (step(action='tap'), 'requires target selector or coords'),
+                (step(action='tap', target={'id': 'a'}, coords=[1, 1]), 'not both'), (step(action='tap', coords=[1, -1]), 'non-negative integers'),
+                (step(action='tap', target='pay'), 'selector must be an object'), (step(action='tap', target={'xpath': '/'}), 'Unknown selector key'),
+                (step(action='tap', target={'occurrence': 1}), 'requires id, text'), (step(action='tap', target={'id': 'a', 'occurrence': -1}), 'occurrence must be'),
+                (step(action='input_text', text='한글'), 'Invalid step.text'), (step(action='wait', checks=[]), 'checks must be an object'),
+                (step(action='wait', checks={'colour': 1}), 'Unknown check key: colour'), (step(action='wait', checks={'expect_text': ['']}), 'Invalid expect_text'),
+                (step(action='wait', checks={'check_overlap': 1}), 'Invalid check_overlap'), (step(action='wait', checks={'edge_tolerance_px': -1}), 'Invalid edge_tolerance_px')):
+            self.refuses(message, native_app_verify.validate_spec, spec, self.home)
+
+    def test_accepted_values_are_kept(self):
+        (self.home / 'Shop.xcodeproj').mkdir()
+        self.put(**{'Shop.xcodeproj/project.pbxproj': '//'})
+        steps = [LAUNCH, {'name': 'Tap', 'action': 'tap', 'target': {'text': 'Pay', 'occurrence': 1}, 'checks': {'edge_tolerance_px': 2}},
+                 {'name': 'Type', 'action': 'input_text', 'text': '한글', 'target': {'id': 'name'}}]
+        spec = native_app_verify.validate_spec(self.spec(app={'xctest': {'project': 'Shop.xcodeproj', 'scheme': 'UI'}}, steps=steps,
+                                                         description=' Checkout '), self.home)
+        self.assertEqual(spec['description'], 'Checkout')
+        self.assertEqual(spec['steps'][1]['target'], {'text': 'Pay', 'occurrence': 1})
+        self.assertEqual(spec['steps'][1]['checks'], {'edge_tolerance_px': 2})
+        self.assertEqual((spec['steps'][2]['text'], spec['steps'][2]['target']), ('한글', {'id': 'name'}))
+
+    def test_linked_folder_and_large_file(self):
+        (self.home / 'link').symlink_to(self.home / 'bin')
+        self.refuses('Symlink path', native_app_verify._resolve_local_path, 'link/adb', self.home)
+        self.put(big=' ' * (native_app_verify.MAX_SPEC_BYTES + 1))
+        self.refuses('exceeds byte limit', native_app_verify.run_spec, self.home / 'big')
+
+
+class AndroidRuns(NativeTarget):
+    def test_taps_and_text_reach_the_element(self):
+        steps = [LAUNCH, {'name': 'Tap', 'action': 'tap', 'coords': [7, 8]},
+                 {'name': 'Type', 'action': 'input_text', 'text': "it's 5", 'target': {'id': 'pay'}, 'wait_sec': 0.001}]
+        code, result = self.run_spec(self.spec('android', steps=steps))
+        self.assertEqual((code, result['status'], result['steps']), (0, 'passed', 3))
+        self.assertEqual([call.split(' shell ')[1] for call in self.calls(' input ')],
+                         ['input tap 7 8', 'input tap 50 30', "input text 'it'\"'\"'s%s5'"])
+        self.assertTrue(all(call.startswith(f'-P {self.port} -s emulator-5580 ') for call in self.calls()))
+        record = json.loads((self.out / 'result.json').read_text())
+        self.assertEqual(record['request']['environment']['build'], native_app_verify.sha(b'apk'))
+
+    def test_app_on_the_emulator_must_be_the_approved_one(self):
+        self.put(**{'local.apk': 'apk'})
+        local = self.spec('android', {'apk': 'local.apk'})
+        self.put(package='package:/data/app/shop-1/split.apk\n')
+        self.assertEqual(self.run_spec(local)[0], 0)
+        self.put(installed='other')
+        self.refuses('does not match local spec apk', self.run_spec, local)
+        self.refuses('digest mismatch after adb install', self.run_spec, self.spec('android', {'apk': 'local.apk', 'install': True}))
+        self.put(package='package:/etc/passwd\n')
+        self.refuses('not installed on emulator: com.example.shop', self.run_spec, local)
+        self.put(avd='Personal\n')
+        self.refuses('Dedicated AVD required', self.run_spec, local)
+
+
+class IosRuns(NativeTarget):
+    def test_installed_app_is_checked_and_text_size_returns(self):
+        steps = [LAUNCH, {'name': 'Link', 'action': 'open_url', 'url': 'shop://cart', 'wait_sec': 0.001}]
+        code, _ = self.run_spec(self.spec(steps=steps), large_override=True)
+        self.assertEqual(code, 0)
+        self.assertEqual([call.rsplit(' ', 1)[1] for call in self.calls('content_size ')], ['accessibility-extra-large', 'small'])
+
+    def test_unknown_text_size_returns_to_the_default(self):
+        self.put(size='unknown\n')
+        self.run_spec(self.spec(), large_override=True)
+        self.assertEqual(self.calls('content_size ')[-1], 'simctl ui SIM-1 content_size large')
+
+    def test_failed_simulator_command_stops_the_run(self):
+        link = [LAUNCH, {'name': 'Link', 'action': 'open_url', 'url': 'shop://cart'}]
+        for fail, message, spec, large in (
+                ('simctl install', 'Failed to install iOS', self.spec(app={'app_path': 'Shop.app', 'install': True}), False),
+                ('content_size accessibility', 'Failed to set iOS Dynamic Type', self.spec(), True),
+                ('simctl launch', 'Failed to launch iOS app in simulator: com.example.shop', self.spec(), False),
+                ('simctl openurl', 'Failed to open deep link', self.spec(steps=link), False),
+                (' screenshot ', 'Failed to capture', self.spec(), False)):
+            self.put(fail=fail + '\n')
+            self.refuses(message, self.run_spec, spec, large_override=large)
+            record = json.loads((self.out / 'result.json').read_text())
+            self.assertEqual((record['status'], record['failure']), ('incomplete', 'ValueError'))
+
+    def test_app_bundle_must_be_complete(self):
+        self.put(container='')
+        self.refuses('App not installed in iOS Simulator', self.run_spec, self.spec())
+        (self.home / 'Bare.app').mkdir()
+        self.put(container=str(self.home / 'Bare.app'))
+        self.refuses('Missing Info.plist', self.run_spec, self.spec())
+        for name, message in (('../Shop', 'Missing CFBundleExecutable in'), ('Gone', 'Missing or invalid CFBundleExecutable')):
+            self.put(container=str(self.app(CFBundleExecutable=name)))
+            self.refuses(message, self.run_spec, self.spec())
+        self.put(fail='-version\n', container=str(self.app()))
+        self.refuses('Xcode unavailable', self.run_spec, self.spec())
+
+    def test_source_that_changes_during_the_run_is_not_a_result(self):
+        self.put(edit=str(self.home / 'spec.json'))
+        self.refuses('Stale app spec, build, or device state', self.run_spec, self.spec())
+        self.assertFalse((self.out / 'report.html').exists())
+
+    def test_ui_test_evidence(self):
+        project = self.home / 'Shop.xcodeproj'
+        project.mkdir()
+        self.put(**{'Shop.xcodeproj/project.pbxproj': '//'})
+        spec = self.spec(app={'xctest': {'project': 'Shop.xcodeproj', 'scheme': 'UI'}})
+        folder = self.home / 'attachments'
+        folder.mkdir()
+        (folder / 'screen').write_bytes(png(390, 844))
+        (folder / 'tree').write_text(json.dumps([{'identifier': 'pay', 'value': 'Pay', 'bounds': [0, 0, 90, 60]}]))
+        screen = {'suggestedHumanReadableName': 'app-0-screen', 'exportedFileName': 'screen', 'deviceId': 'SIM-1'}
+        tree = {**screen, 'suggestedHumanReadableName': 'app-0-tree', 'exportedFileName': 'tree'}
+        for fail, items, message in (
+                ('test -project', [], 'XCUITest verification run failed'), ('export attachments', [], 'Failed to export XCTest'),
+                ('', [screen, screen], 'Ambiguous or invalid'), ('', [{**screen, 'deviceId': 'SIM-2'}], 'Ambiguous or invalid'),
+                ('', [{**screen, 'exportedFileName': '../calls'}], 'Ambiguous or invalid'), ('', [screen], 'Missing XCTest screen/tree attachments for step 0'),
+                ('', [screen, tree], None)):
+            (folder / 'manifest.json').write_text(json.dumps([{'attachments': items}]))
+            self.put(fail=fail + '\n' if fail else '')
+            if message:
+                self.refuses(message, self.run_spec, spec)
+            else:
+                self.assertEqual(self.run_spec(spec)[0], 0)
+
+
+class RecordTampering(NativeTarget):
+    def test_changed_record_is_refused(self):
+        self.run_spec(self.spec('android', steps=[{**LAUNCH, 'checks': {'expect_text': ['Pay']}}]))
+        out, path = self.out, self.home / 'spec.json'
+        clean = json.loads((out / 'result.json').read_text())
+        verify = native_app_verify.verify_report
+        self.assertEqual(verify(out / 'result.json', path)['status'], 'passed')
+
+        def request(**change):
+            changed = {**clean['request'], **change}
+            return {'request': changed, 'approval': native_app_verify.sha(json.dumps(changed, sort_keys=True).encode())}
+
+        def step(**change):
+            return {'steps': [{**clean['steps'][0], **change}]}
+
+        for change, message, spec in (
+                ({'schema': 'x'}, 'Unsupported verification report', None), ({'request': []}, 'Malformed report request', None),
+                ({'approval': 'x'}, 'Approval digest mismatch', None), ({'status': 'incomplete'}, 'report lifecycle', None),
+                (request(environment={}), 'Missing app binary digest', None), ({'status': 'failed'}, 'contradicts step failures', None),
+                (request(spec_sha256='x'), 'Spec file digest mismatch', path), (request(spec_id='x'), 'Spec identity mismatch', path),
+                ({'steps': clean['steps'] * 2}, 'Step count mismatch', path), (step(name='x'), 'Step specification mismatch at index 0', path),
+                (step(index=1), 'Corrupt step metadata at index 0', None), (step(sha256='x'), 'Screenshot checksum mismatch', None),
+                (step(screen=[1, 1]), 'Screen dimension mismatch', None), (step(nodes=None), 'requires node list', None),
+                (step(tree_status='unobserved'), 'must not carry node list', None), (step(tree_status='x'), 'Unknown tree_status', None),
+                (step(failures=['small']), 'evaluation mismatch at index 0', None)):
+            (out / 'result.json').write_text(json.dumps({**clean, **change}))
+            self.refuses(message, verify, out / 'result.json', spec)
+        (out / 'result.json').write_text(json.dumps(clean))
+        (out / '00.png').unlink()
+        self.refuses('Missing step screenshot: 00.png', verify, out / 'result.json')
+
+
+class CommandLine(NativeTarget):
+    def main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = native_app_verify.main([str(arg) for arg in args])
+        return code, json.loads(out.getvalue() or err.getvalue())
+
+    def test_init_writes_a_spec_that_is_valid(self):
+        self.put(**{'shop.apk': 'apk'})
+        for platform, option, value, key in (('android', '--apk', 'shop.apk', 'apk'), ('ios', '--app-path', 'Shop.app', 'app_path')):
+            out = self.home / (platform + '.json')
+            self.assertEqual(self.main('init', '--platform', platform, option, value, '--out', out), (0, {'status': 'created', 'path': str(out)}))
+            spec = native_app_verify.validate_spec(json.loads(out.read_text()), self.home)
+            self.assertEqual((spec['app']['install'], spec['app'][key]), (True, str(self.home / value)))
+
+    def test_run_reports_a_device_that_is_not_ready(self):
+        self.put(**{'spec.json': json.dumps(self.spec())})
+        waiting = {'state': 'not-found'}
+        with patch.object(platform_setup, 'inspect', return_value=waiting) as inspect:
+            self.assertEqual(self.main('run', '--spec', self.home / 'spec.json', '--prepare', '--large'),
+                             (2, {'platform': 'ios', 'readiness': waiting, 'status': 'not-run'}))
+        inspect.assert_called_once_with('ios', True)
+        code, answer = self.main('run', '--spec', self.home / 'none.json')
+        self.assertEqual((code, answer['status']), (2, 'not-run'))
+        self.assertIn('Regular file not found', answer['reason'])
+
+
+if __name__ == '__main__':
+    import unittest
+    unittest.main()

@@ -1,8 +1,12 @@
 """Tests for Prototype-to-Journey compiler and multi-platform spec export."""
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
 import sys
 from pathlib import Path
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,8 +111,6 @@ class PrototypeJourneyTest(unittest.TestCase):
         self.assertEqual(len(plan['steps']), 6)
 
     def test_flat_nodes_envelope_rejection_export_cli_and_preflight(self):
-        import json
-        import tempfile
         flat_doc = {
             'schema': 'draftmaru-native-fast-read-v2',
             'pageId': '0:1',
@@ -166,6 +168,102 @@ class PrototypeJourneyTest(unittest.TestCase):
                 prototype_journey.main(['preflight', '--input', str(doc_path), '--manifest', str(manifest_path)]),
                 0,
             )
+
+
+def _link(to=None, trigger='ON_CLICK', **action):
+    return {'trigger': {'type': trigger}, 'action': {'type': 'NODE', 'navigation': 'NAVIGATE', 'destinationId': to, **action} if to else action}
+
+
+def _screen(name, /, *reactions, **node):
+    return {'id': name, 'type': 'FRAME', 'name': name, 'children': [{'id': name + ':cta', 'name': 'Next', 'reactions': list(reactions), **node}]}
+
+
+class PrototypeShapes(unittest.TestCase):
+    def steps(self, *roots, **options):
+        return prototype_journey.compile_journey({'roots': list(roots)}, **options)['steps']
+
+    def test_each_reaction_becomes_the_matching_action(self):
+        # The Plugin API gives BACK and CLOSE as the action type, without a navigation value.
+        for reaction, action, target in (
+                (_link(type='BACK'), 'back', 'b'), (_link(type='CLOSE'), 'back', 'b'), (_link(type='URL', url='https://example.invalid/a'), 'open_url', 'c'),
+                (_link('b', 'MOUSE_DOWN'), 'long_press', 'b'), (_link('b', 'AFTER_TIMEOUT'), 'wait_idle', 'b'), (_link('b', 'ON_DRAG'), 'swipe', 'b'),
+                ({'actions': [{'type': 'CONDITIONAL'}]}, 'tap', 'c')):
+            with self.subTest(reaction=reaction):
+                step = self.steps(_screen('b', _link('c')), _screen('c', reaction))[2]
+                self.assertEqual((step['action'], step['target_screen_id']), (action, target))
+                self.assertEqual('branch_note' in step, reaction.get('actions') is not None)
+
+    def test_reactions_that_cannot_be_followed_are_left_out(self):
+        steps = self.steps(_screen('a', 'broken', _link('b', 'ON_HOVER'), {'action': 'x'}, _link('b'), _link('b'), _link('gone')), _screen('b'))
+        self.assertEqual([step['target_screen_id'] for step in steps], ['a', 'b', 'gone'])
+        self.assertEqual(steps[2]['checks']['expect_text'], [])
+        self.assertEqual(len(self.steps(_screen('a', _link('b'), _link('c')), _screen('b'), _screen('c'), max_steps=2)), 2)
+
+    def test_selector_uses_what_the_layer_offers(self):
+        for node, selector in (({'testID': 'pay'}, {'id': 'pay'}), ({'text': ' Pay '}, {'text': 'Pay'}), ({}, {'text': 'Next'}), ({'name': ''}, {'id': 'a:cta'})):
+            with self.subTest(node=node):
+                self.assertEqual(self.steps(_screen('a', _link('b'), **node))[1]['target'], selector)
+
+    def test_start_is_found_in_every_document_form(self):
+        start = [{'nodeId': 'b', 'name': 'Second'}]
+        a, b = _screen('a'), _screen('b')
+        for document in (
+                {'page': {'flowStartingPoints': start, 'children': [a, b, ]}}, {'flowStartingPoints': start, 'frames': [{**a, 'children': ['x']}, b]},
+                {'flowStartingPoints': start, 'nodes': {'a': {'type': 'FRAME'}, 'b': b, 'c': 1}},
+                {'nodes': [{'id': 'p', 'type': 'PAGE', 'flowStartingPoints': start}, 'x', {**a, 'parentId': 'p'}, {**b, 'parentId': 'p'}, {'id': 't', 'type': 'TEXT'}]},
+                {'flowStartingPoints': start, 'nodes': [{**a, 'children': [{'id': 'b'}]}, {**b, 'parentId': 'a'}]}):
+            with self.subTest(document=document):
+                self.assertEqual(prototype_journey.compile_journey(document)['flow_id'], 'b')
+        named = {'flowStartingPoints': [{'nodeId': 'a', 'name': 'First'}, *start], 'roots': [a, b]}
+        self.assertEqual(prototype_journey.compile_journey(named, start_flow_id='Second')['flow_id'], 'b')
+        for document, options, message in ((named, {'start_flow_id': 'Third'}, 'flow start not found: Third'), ({}, {}, 'No Figma flowStartingPoints'),
+                                           ([], {}, 'must be an object')):
+            with self.assertRaisesRegex(ValueError, message):
+                prototype_journey.compile_journey(document, **options)
+
+    def test_export_refuses_what_it_cannot_run(self):
+        journey = prototype_journey.compile_journey({'roots': [_screen('a')]})
+        for value, platform, message in (({}, 'ios', 'Invalid prototype journey schema'), (journey, 'tv', 'Unsupported journey target platform: tv')):
+            with self.assertRaisesRegex(ValueError, message):
+                prototype_journey.export_platform_spec(value, platform=platform, target_id='x', device='x')
+        self.assertNotIn('agent_port', prototype_journey.export_platform_spec(journey, platform='ios', target_id='x', device='x')['targets'][0])
+
+
+class PrototypeCommands(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = prototype_journey.main([str(arg) for arg in args])
+        return code, json.loads(out.getvalue()) if out.getvalue() else None, err.getvalue()
+
+    def put(self, name, data):
+        (self.folder / name).write_text(json.dumps(data))
+        return self.folder / name
+
+    def test_compile_export_and_preflight(self):
+        source = self.put('figma', {'roots': [_screen('a', _link('b')), _screen('b')]})
+        journey = self.folder / 'journey'
+        code, compiled, _ = self.main('compile', '--input', source, '--out', journey)
+        self.assertEqual((code, json.loads(journey.read_text())), (0, compiled))
+        for platform, option, app in (('android', '--package', {'package': 'com.example'}), ('ios', '--bundle-id', {'bundle_id': 'com.example'})):
+            code, matrix, _ = self.main('export-spec', '--journey', journey, '--platform', platform, '--target-id', 'x', '--device', 'y', option, 'com.example')
+            self.assertEqual((code, matrix['targets'][0]['app']), (0, app))
+        code, ready, _ = self.main('preflight', '--input', journey, '--manifest', self.put('matrix', matrix))
+        self.assertEqual((code, ready['ok'], ready['reaction_count'], ready['step_count']), (0, True, 1, 2))
+
+        del matrix['targets'][0]['device']
+        for document, manifest, issue in ((compiled, matrix, 'Target manifest missing platform or device'), (compiled, {}, 'Invalid target manifest'),
+                                          ({'roots': [_screen('a', _link('gone'))]}, None, 'baseline frame IDs are missing'), ({}, None, 'No Figma flowStartingPoints')):
+            with self.subTest(issue):
+                options = ('--manifest', self.put('matrix', manifest)) if manifest is not None else ()
+                code, answer, _ = self.main('preflight', '--input', self.put('input', document), *options)
+                self.assertEqual((code, answer['ok']), (1, False))
+                self.assertIn(issue, ' '.join(answer['issues']))
+        code, _, error = self.main('preflight', '--input', self.put('input', []))
+        self.assertEqual((code, error), (2, 'prototype-journey: Figma prototype document must be an object\n'))
 
 
 if __name__ == '__main__':
