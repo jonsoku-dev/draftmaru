@@ -19,6 +19,7 @@ Codex가 숙련된 디자이너처럼 Figma Design을 직접 그리고 고칩니
   - 기기 검토(`tools/device_farm.py`, `tools/design_device_diff.py`, `tools/device_review_studio.py`): 시험이 끝나면 바꾼 테마와 글자 크기를 기기의 원래 값으로 되돌립니다. 화면 방향 축과 지원하지 않는 동작은 완료로 적지 않고 거부합니다. 화면 비교는 투명 배경과 겹친 칠의 불투명도를 Figma처럼 읽습니다. 웹 페이지는 데이터를 다 받을 때까지 기다린 뒤 확인합니다. 제어 서버를 설정하기 전에 남긴 확인 서명도 계속 유효합니다. `device_review_studio.py render --workspace`는 저장된 스크린샷을 검토 페이지에 넣습니다.
   - 토큰 이름(`tools/live_token_bridge.py`): 이름 충돌을 출력 형식마다 따로 검사합니다. 쓸 수 없는 형식은 건너뛰고 이유를 알리며, 나머지는 만듭니다.
   - 작업 공간 이름(`tools/figma_workspace.py`): `refresh --alias`와 `init --alias`로 기존 작업 공간의 이름을 바꿀 수 있습니다. 이전에는 실패하면서 작업 공간을 못 쓰게 만들었습니다.
+  - 로컬 서버 시작(`tools/local_endpoint.py`를 쓰는 미리보기·검토·동기화·의견 수집 명령): 시작할 때 컴퓨터 이름을 조회하지 않습니다. 이름 조회가 느린 환경에서 30초 넘게 멈추던 문제를 없앴습니다.
   - 정리: 아무도 부르지 않는 함수·검사·문서를 지웠습니다. `tools/figma_api_audit.py`, 연결되지 않은 부분 동기화와 플러그인 메뉴 경로, 예전 패널 화면 설명, 버전별 `.files` 목록이 여기에 들어갑니다.
 - 직접 패치했다면 확인할 점:
   - 예전 작업 목록·채팅 패널을 지웠습니다(`panel-ui/src/Workspace.jsx`, `panel-ui/src/ChatPanel.jsx`, `figma-bridge/workspace_chat.js`, `tools/workspace_chat.py`). 게시되는 패널은 이전에도 뷰어뿐이었습니다. `figma_workspace.py init --chat-port`와 `/control/history`·`/control/history-detail` 경로도 없습니다. 이력은 `figma_workspace.py activity`·`history-detail`로 읽습니다. 기존 작업 공간의 `chat.json`은 쓰지 않으며 지워도 됩니다.

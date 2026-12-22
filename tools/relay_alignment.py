@@ -2,7 +2,7 @@
 """Render a synthetic host around the built relay and run the shared alignment audit."""
 import argparse
 import json
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 import subprocess
 import sys
@@ -85,7 +85,7 @@ def main():
     document = document.replace('</head>', '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; font-src data:\">\n</head>')
     document = document.replace('<body class="panel react-panel">', '<body class="panel react-panel">' + HOST_BRIDGE, 1)
     FixtureHandler.document = document
-    server = ThreadingHTTPServer((local_endpoint.BIND_HOST, 0), FixtureHandler)
+    server = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, 0), FixtureHandler)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

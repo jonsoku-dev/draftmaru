@@ -5,7 +5,7 @@ from contextlib import ExitStack
 import fcntl
 import hashlib
 import hmac
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path
@@ -137,7 +137,7 @@ def run(project, resolved, page_id, file_key, plugin_id, state_dir, prior_sync=N
         if last is not None:
             readback, previous_result = last
             update_preview(preview, readback, page_id, previous_result)
-        http = stack.enter_context(ThreadingHTTPServer((local_endpoint.BIND_HOST, saved['sync_port'] if saved else 0), SyncHandler))
+        http = stack.enter_context(local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, saved['sync_port'] if saved else 0), SyncHandler))
         http.host = local_endpoint.host_header(http.server_port)
         http.preview_url = local_endpoint.origin(preview.server_port) + '/'
         token = saved['token'] if saved else secrets.token_hex(32)
