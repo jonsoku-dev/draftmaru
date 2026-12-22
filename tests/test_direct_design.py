@@ -327,6 +327,34 @@ class DirectDesignTests(unittest.TestCase):
                     'reason': 'The reading utility prioritizes note text and requires no decorative hero image.'}]
                 self.assertEqual(design_critique.validate(data, good, d.current, d.digest)['visual_quality'], 'unverified')
 
+    def test_critique_refusals_name_the_missing_part(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            manifest, _ = make_direct(f)
+            data = json.loads(manifest.read_text())
+            data['native_layout'] = d.pin(write(Path(tmp) / 'layout.json', {}))
+            warning = {'candidate': 'A', 'code': 'no-visual-anchor', 'state': 'reader', 'viewport': 'mobile', 'layer': None}
+            good = critique(data)
+            good['warning_dispositions'] = [{'warning': warning, 'warning_sha256': d.digest(warning), 'disposition': 'accepted',
+                'reason': 'The reading utility prioritizes note text and requires no decorative hero image.'}]
+
+            def rows(change):
+                return lambda r: change(r['candidates'][0]['observations'])
+            for change, message in (
+                    (lambda r: r.update(candidates=[]), 'every current candidate'),
+                    (rows(lambda o: o.pop()), 'needs located purpose'),
+                    (rows(lambda o: o[1].update(observation=o[0]['observation'])), 'Repeated generic prose'),
+                    (rows(lambda o: o[0].update(excerpt='short')), 'actual artifact locator and excerpt'),
+                    (rows(lambda o: o[0].update(artifact='memory')), 'Unknown critique artifact'),
+                    (lambda r: r['warning_dispositions'][0].update(reason='No issues'), 'Unsupported heuristic warning disposition'),
+                    (lambda r: r['warning_dispositions'][0].update(disposition='fixed'), 'cannot be marked fixed')):
+                review = copy.deepcopy(good); change(review)
+                with (self.subTest(message=message), patch('design_quality.run', return_value={'errors': [], 'warnings': [warning]}),
+                      self.assertRaisesRegex(ValueError, message)):
+                    design_critique.validate(data, review, d.current, d.digest)
+            with (patch('design_quality.run', return_value={'errors': [{'code': 'overlap'}], 'warnings': []}),
+                  self.assertRaisesRegex(ValueError, 'layout errors must be fixed')):
+                design_critique.validate(data, good, d.current, d.digest)
+
     def test_precheck_direct_authority_and_cli(self):
         import os
         import subprocess

@@ -2,15 +2,12 @@
 """Compile and plan bounded updates from canonical graph and supplied cached evidence."""
 import argparse
 import hashlib
-if __package__:
-    from .graph_document import decode_json
-else:
-    from graph_document import decode_json
-
 import json
 import math
 from pathlib import Path
 import re
+
+from graph_document import decode_json
 import local_endpoint
 from native_edit import PLAN_SCHEMA
 from native_handoff import normalize
