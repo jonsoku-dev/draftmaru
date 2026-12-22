@@ -227,12 +227,17 @@ class Document:
         return None
 
     def _op_move(self, op):
-        parent = self.layer(op['parent'])
-        for offset, layer in enumerate(self._targets(op)):
-            index = op['index'] + offset if 'index' in op else None
-            if 'before' in op or 'after' in op:
-                index = parent.children.index(self.layer(op.get('before') or op['after'])) + ('after' in op)
-            self._place(layer, parent, index)
+        """The layers land side by side in the given order; a position counts the other children, as in the bridge."""
+        parent, layers = self.layer(op['parent']), self._targets(op)
+        rest = [child for child in parent.children if child not in layers]
+        index = op.get('index', len(rest))
+        if 'before' in op or 'after' in op:
+            index = rest.index(self.layer(op.get('before') or op['after'])) + ('after' in op)
+        for layer in layers:
+            layer.parent.children.remove(layer)
+        for offset, layer in enumerate(layers):
+            layer.parent = parent
+            parent.children.insert(index + offset, layer)
 
     def _copy(self, layer, parent):
         made = Layer(self._uid(), layer.type, parent)
@@ -246,7 +251,8 @@ class Document:
     def _op_clone(self, op):
         source = self.layer(op['target'])
         made = self._copy(source, None)
-        self._place(made, self.layer(op['parent']) if 'parent' in op else source.parent, op.get('index'))
+        beside = None if 'parent' in op else source.parent.children.index(source) + 1
+        self._place(made, self.layer(op['parent']) if 'parent' in op else source.parent, op.get('index', beside))
         self.names[op['as']] = made
         self._assign(made, op.get('props'))
 
@@ -286,6 +292,7 @@ class Document:
         group.parent.children.remove(group)
 
     def _op_outline_stroke(self, op):
+        self.note('An outlined stroke is drawn as the layer it comes from')
         self.names[op['as']] = self.layer(op['target'])
 
     def _op_rescale(self, op):
@@ -299,35 +306,33 @@ class Document:
         layer = self.layer(op['target'])
         text = layer.props.get('characters', '')
         for row in op['ranges']:
-            if 'match' in row:
-                spans = [(utf16(text[:hit.start()]), utf16(text[:hit.end()])) for hit in re.finditer(re.escape(row['match']), text)]
-                which = row.get('occurrence', 1)
-                spans = spans if which == 'all' else spans[which - 1:which]
-            else:
-                spans = [(row['start'], row['end'])]
+            spans = self._matches(text, row['match'], row.get('occurrence', 1)) if 'match' in row else [(row['start'], row['end'])]
             layer.ranges += [(start, end, row['props']) for start, end in spans]
+
+    @staticmethod
+    def _matches(text, wanted, which):
+        spans = [(utf16(text[:hit.start()]), utf16(text[:hit.end()])) for hit in re.finditer(re.escape(wanted), text)]
+        return spans if which == 'all' else spans[which - 1:which]
 
     def _op_text_edit(self, op):
         layer = self.layer(op['target'])
         for edit in op['edits']:
             text = layer.props.get('characters', '')
             if 'insert' in edit:
-                start = end = edit.get('at', 0)
-                new = edit['insert']
+                at = edit.get('at', utf16(text))
+                spans, new = [(at, at)], edit['insert']
             elif 'delete' in edit:
-                (start, end), new = edit['delete'], ''
+                spans, new = [edit['delete']], ''
             else:
-                start = -1
-                for _ in range(edit.get('occurrence', 1) if isinstance(edit.get('occurrence', 1), int) else 1):
-                    start = text.find(edit['replace'], start + 1)
-                if start < 0:
-                    continue
-                start, new = utf16(text[:start]), edit['with']
-                end = start + utf16(edit['replace'])
-            shift = utf16(new) - (end - start)
-            move = lambda at: at if at <= start else max(start, at + shift)
-            layer.ranges = [(move(a), move(b), props) for a, b, props in layer.ranges]
-            layer.props['characters'] = cut_text(text, 0, start) + new + cut_text(text, end, None)
+                spans, new = self._matches(text, edit['replace'], edit.get('occurrence', 1)), edit['with']
+            # New text takes the style of the text before it, unless the edit says AFTER or replaces text.
+            joins = 'insert' in edit and edit.get('style') != 'AFTER'
+            for start, end in reversed(spans):
+                shift = utf16(new) - (end - start)
+                move = lambda at: at if at < start or at == start and not (joins and start) else max(start, at + shift)
+                layer.ranges = [(move(a), move(b), props) for a, b, props in layer.ranges]
+                text = cut_text(text, 0, start) + new + cut_text(text, end, None)
+            layer.props['characters'] = text
 
     # Components -------------------------------------------------------------------------------------
 
@@ -366,7 +371,10 @@ class Document:
                 layer.refs = {field: value['name'] if key == name else key for field, key in layer.refs.items()}
 
     def _op_prop_delete(self, op):
-        self.layer(op['target']).defs.pop(self._property(op['name']), None)
+        owner, name = self.layer(op['target']), self._property(op['name'])
+        owner.defs.pop(name, None)
+        for layer in owner.walk():
+            layer.refs = {field: key for field, key in layer.refs.items() if key != name}
 
     def _property(self, name):
         found = self.names.get(name)
@@ -454,7 +462,9 @@ class Document:
             self.names[op['as']] = found
 
     def _op_mode_add(self, op):
-        self.collection(op['collection']).modes.append(op['name'])
+        modes = self.collection(op['collection']).modes
+        if op['name'] not in modes:
+            modes.append(op['name'])
 
     def _op_mode_rename(self, op):
         collection = self.collection(op['collection'])
