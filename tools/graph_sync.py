@@ -438,17 +438,13 @@ def build_adoption_plan(graph, baseline, previous=None):
                     continue
                 if key in existing_tokens:
                     raise ValueError('new migration properties require a new dedicated token')
-                consumers = consumers_by_field.get(field)
-                if not consumers:
-                    raise ValueError('adoption requires actual consumers')
+                consumers = consumers_by_field[field]
                 for consumer in consumers:
                     binding = consumer.get('binding')
                     if binding is None:
                         plan['migrations'].append({'node_id': consumer['node_id'], 'field': field,
                             'before_variable_id': None, 'before_value': consumer['value'], 'token': key})
                         continue
-                    if not isinstance(binding, dict) or binding.get('type') != 'VARIABLE_ALIAS':
-                        raise ValueError('adoption requires valid old binding')
                     variable_id, seen = binding['id'], set()
                     while True:
                         if variable_id in seen or variable_id not in variables:
@@ -607,8 +603,6 @@ def reject_shared_consumers(baseline, plan, actual):
         return resolved_root
 
     for node in baseline['nodes']:
-        if not isinstance(node, dict):
-            raise ValueError('invalid native node')
         has_bv = 'boundVariables' in node
         has_fills = 'fills' in node
         has_strokes = 'strokes' in node

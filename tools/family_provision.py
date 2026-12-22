@@ -16,12 +16,8 @@ import local_endpoint
 import runtime_limits
 
 PROVISION_SCHEMA = schema_ids.ID['componentFamiliesProvision']
-CONTRACT_SCHEMA = schema_ids.ID['semanticFamilyContract']
 DEFAULT_OWNER_KEY = 'nf01.component-families'
 DEFAULT_WORKBENCH_NAME = 'NF-01 · Component families workbench'
-from figma_bridge import CANONICAL_COMPONENT_FAMILIES
-
-ALLOWED_FAMILIES = frozenset(CANONICAL_COMPONENT_FAMILIES)
 SHA256_RE = local_endpoint.SHA256_RE
 OWNER_KEY_RE = re.compile(r'[A-Za-z][A-Za-z0-9._:-]{0,119}\Z')
 GRAPH_ID_RE = re.compile(r'[A-Za-z0-9._:-]{1,120}\Z')
@@ -248,11 +244,6 @@ def _inspect_readback(readback_path, file_key, page_id, owner_key, *, prefetched
     root_rows.sort(key=lambda row: row['id'])
     if len(root_rows) > runtime_limits.LIMITS['nativeEdit']['maxRoots']:
         raise ValueError('Bounded existing page root snapshot required')
-    seen_ids = set()
-    for row in root_rows:
-        if row['id'] in seen_ids:
-            raise ValueError('Duplicate existing page root ID in discovery readback')
-        seen_ids.add(row['id'])
 
     if position is None:
         if root_rows:
@@ -267,29 +258,16 @@ def _inspect_readback(readback_path, file_key, page_id, owner_key, *, prefetched
 
 
 def _compile_and_verify_contract(compile_source, readback, owned_ids, *, owner_key, workbench_name, position):
-    if not hasattr(design_system, 'compile_graph_component_families'):
-        raise ValueError('Core design_system.compile_graph_component_families is required for NF-01 provisioning')
     contract = design_system.compile_graph_component_families(
         compile_source,
         owner_key=owner_key,
         workbench_name=workbench_name,
         position=position,
     )
-    if (not isinstance(contract, dict)
-            or contract.get('schema') != CONTRACT_SCHEMA
-            or contract.get('version') != 1
-            or contract.get('mode') != 'additive-family-workbench'
-            or contract.get('ownerKey') != owner_key):
-        raise ValueError('Core compiler returned an unsupported semantic family contract')
-    csets = contract.get('componentSets')
-    insts = contract.get('instances')
-    if not isinstance(csets, list) or not 1 <= len(csets) <= 6:
-        raise ValueError('Provisioning requires 1–6 canonical component family sets')
-    for cset in csets:
-        if not isinstance(cset, dict) or cset.get('family') not in ALLOWED_FAMILIES:
-            raise ValueError(f'Unsupported component family in compiled contract: {(cset or {}).get("family")!r}')
-    if not isinstance(insts, list) or not 1 <= len(insts) <= 512:
-        raise ValueError('Provisioning requires at least one declared component family instance')
+    csets = contract['componentSets']
+    insts = contract['instances']
+    if not 1 <= len(insts) <= 512:
+        raise ValueError('Provisioning requires 1-512 declared component family instances')
 
     wb = contract.get('workbench') or {}
     reserved_keys = {
@@ -448,9 +426,6 @@ def prepare(
         'provision': provision,
     }
     _check_js_safe_integers(plan)
-    if (not all(_is_finite_number(provision['position'].get(k)) for k in ('x', 'y'))
-            or not all(_is_finite_number(provision['workbench_bounds'].get(k)) for k in ('width', 'height'))):
-        raise ValueError('Finite workbench position and bounds required')
     payload = (json.dumps(plan, ensure_ascii=False, allow_nan=False, indent=2) + '\n').encode('utf-8')
     if len(payload) > MAX_PROVISION_PLAN_BYTES:
         raise ValueError('Bounded plan JSON required')
