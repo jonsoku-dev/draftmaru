@@ -101,10 +101,7 @@ def _safe_semantic_key(raw, fallback_prefix='item', index=1):
     cleaned = raw.strip()
     if not cleaned or len(cleaned) > 200 or _is_sensitive_string(cleaned):
         return f'{fallback_prefix}#{index}'
-    # Strip any accidental #suffix node digits while keeping semantic property names readable.
-    if re.search(r'#[0-9]+:[0-9]+$', cleaned):
-        cleaned = re.sub(r'#[0-9]+:[0-9]+$', '', cleaned)
-    return cleaned if cleaned and not _is_sensitive_string(cleaned) else f'{fallback_prefix}#{index}'
+    return cleaned
 
 
 def _text_token(text):
@@ -145,13 +142,6 @@ def _normalize_design_value(field, value):
                 return None
             channels['a'] = round(float(alpha), 6)
             return channels
-        if value.get('type') == 'TEXT' or 'characters' in value or 'text' in value:
-            raw_text = value.get('default_value', value.get('value', value.get('characters', value.get('text', ''))))
-            return _text_token(raw_text if isinstance(raw_text, str) else '')
-        if '$value' in value:
-            if value.get('$type') in {'string', 'text'} and field in TEXT_FIELDS:
-                return _text_token(value.get('$value', ''))
-            return _normalize_design_value(field, value.get('$value'))
     return None
 
 
@@ -433,9 +423,8 @@ def _extract_import_map(payload):
                         if norm is not None:
                             entries[(f'{comp_key}.{target}', 'boolean')] = norm
                     elif prop_type == 'INSTANCE_SWAP':
-                        norm = _normalize_design_value('instanceSwap', prop_spec.get('default_value'))
-                        if norm is not None:
-                            entries[(f'{comp_key}.{target}', 'instanceSwap')] = norm
+                        swap = prop_spec['default_value']
+                        entries[(f'{comp_key}.{target}', 'instanceSwap')] = _normalize_design_value('instanceSwap', f'{swap["component"]}/{swap["variant"]}')
     screens = payload.get('screens')
     if isinstance(screens, list):
         for s_idx, screen in enumerate(screens, 1):
@@ -502,34 +491,22 @@ def _extract_native_edit_map(plan, node_rank_map, var_rank_map):
                 safe_k = _safe_semantic_key(f'{frame_key}/{label_key}', 'label', label_idx)
                 entries[(safe_k, 'characters')] = _text_token(label_val)
     if isinstance(plan.get('web_design'), dict):
-        screens = plan['web_design'].get('screens')
-        if isinstance(screens, list):
-            for s_idx, screen in enumerate(screens, 1):
-                if not isinstance(screen, dict):
-                    continue
-                s_key = _safe_semantic_key(screen.get('screenId') or screen.get('id'), 'screen', s_idx)
-                if isinstance(screen.get('title'), str):
-                    entries[(s_key, 'characters')] = _text_token(screen['title'])
-                for field in ('width', 'height', 'backgroundColor', 'gap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'):
-                    if field in screen:
-                        norm = _normalize_design_value(field, screen[field])
-                        if norm is not None:
-                            entries[(s_key, field)] = norm
+        for s_idx, screen in enumerate(plan['web_design']['screens'], 1):
+            s_key = _safe_semantic_key(screen['id'], 'screen', s_idx)
+            entries[(s_key, 'characters')] = _text_token(screen['title'])
+            layout = screen['layout']
+            for source, field in (('width', 'width'), ('height', 'height'), ('background', 'backgroundColor')):
+                norm = _normalize_design_value(field, layout.get(source))
+                if norm is not None:
+                    entries[(s_key, field)] = norm
+            for e_idx, element in enumerate(screen['elements'], 1):
+                if isinstance(element.get('text'), dict):
+                    e_key = _safe_semantic_key(f'{s_key}/{element["id"]}', 'element', e_idx)
+                    entries[(e_key, 'characters')] = _text_token(element['text'].get('characters', ''))
     if isinstance(plan.get('specifications'), dict):
-        specs = plan['specifications'].get('items') or plan['specifications'].get('elements')
-        if isinstance(specs, list):
-            for idx, item in enumerate(specs, 1):
-                if not isinstance(item, dict):
-                    continue
-                item_key = _safe_semantic_key(item.get('key') or item.get('id'), 'spec', idx)
-                if 'display_text' in item:
-                    entries[(item_key, 'characters')] = _text_token(item.get('display_text', ''))
-                for field, val in sorted(item.items()):
-                    if field in {'key', 'id', 'display_text'} or field not in ALLOWED_DESIGN_FIELDS:
-                        continue
-                    norm = _normalize_design_value(field, val)
-                    if norm is not None:
-                        entries[(item_key, field)] = norm
+        for idx, row in enumerate(plan['specifications']['targets'], 1):
+            item_key = _safe_semantic_key(row['semantic_key'], 'spec', idx)
+            entries[(item_key, 'characters')] = _text_token(row['after']['title'] + '\n' + row['after']['display_text'])
     return entries
 
 
