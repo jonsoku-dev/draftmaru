@@ -205,8 +205,8 @@ python3 -B tools/design_ops.py look --list styles,variables,components --workspa
 # 2. 새로 시작할 때의 재료: 색과 글자 체계, 컴포넌트, 화면 뼈대
 python3 -B tools/design_craft.py theme --brand "#2F6B4F" > THEME.json
 python3 -B tools/design_craft.py ops --brand "#2F6B4F" --prefix Shop > THEME_OPS.json
-python3 -B tools/design_kit.py build button --brand "#2F6B4F" > BUTTON.json
-python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --width 390 --mode both > SCREEN.json
+python3 -B tools/design_kit.py build button --brand "#2F6B4F" --prefix Shop > BUTTON.json
+python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --prefix Shop --width 390 --mode both > SCREEN.json
 
 # 3. Figma 없이 문서 검사와 근사 미리보기
 python3 -B tools/design_ops.py check SCREEN.json
@@ -228,7 +228,7 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 
 - **문서**: JSON 하나에 여러 연산을 적습니다. 레이어는 노드 ID, 문서 안의 이름, `page`, 사용자가 고른 `selection`으로 지정합니다. [예제 문서](../examples/design-ops/settings-screen.json)를 참고하세요.
 - **다시 실행**: 레이어마다 `key`를 붙이고 스타일·변수·속성에 `ifExists`를 쓰면 같은 문서가 새로 만들지 않고 고칩니다. 자식 레이어에도 각각 `key`가 필요합니다. 문서에서 빠진 레이어는 지우지 않고 알리며, 손으로 복사한 레이어는 건드리지 않습니다.
-- **이름과 분위기**: 만든 변수와 스타일의 이름은 `Kit`로 시작합니다(`Kit Color`, `Kit/heading/lg`). 바꾸려면 테마·컴포넌트·화면 명령에 같은 `--prefix`를 줍니다. `--voice`는 `plain`, `craft`, `bold`, `soft` 중 브랜드에 맞는 성격을 고릅니다. `--exact-brand`는 버튼에 브랜드 색을 그대로 씁니다. 모드를 하나만 허용하는 플랜(Starter)에서는 `--single-mode light`를 씁니다.
+- **이름과 분위기**: 만든 변수와 스타일의 이름은 `Kit`로 시작합니다(`Kit Color`, `Kit/heading/lg`). 화면은 크기 종류도 붙습니다(`Kit mobile Color`). 한 디자인으로 묶거나 이름을 바꾸려면 테마·컴포넌트·화면 명령에 같은 `--prefix`를 줍니다. `--voice`는 `plain`, `craft`, `bold`, `soft` 중 브랜드에 맞는 성격을 고릅니다. `--exact-brand`는 버튼에 브랜드 색을 그대로 씁니다. 모드를 하나만 허용하는 플랜(Starter)에서는 `--single-mode light`를 씁니다.
 - **놓을 자리**: 좌표를 적지 않은 화면과 컴포넌트는 기존 작업의 오른쪽에 놓이고, 다시 실행해도 사용자가 옮긴 자리를 지킵니다. 자리를 직접 정하려면 `--at X,Y`를 씁니다. 이때는 기존 화면을 피하지 않습니다.
 - **맞는 화면이 없을 때**: 목록에 없는 화면이나 이미 디자인이 있는 파일에서는 뼈대를 쓰지 않고 내용에 맞춰 직접 구성합니다. [순서와 예제](../skills/draftmaru/references/design-ops.md#맞는-패턴이-없을-때)
 - **덮어쓴 값**: 이미 있던 변수나 스타일의 값을 바꾸면 결과의 `updated-existing`에 예전 값이 나옵니다. 직접 적은 값이 스타일이나 변수 연결을 대신하면 `style-detached`, `binding-removed`로 알립니다.
@@ -1646,8 +1646,8 @@ python3 -B tools/design_ops.py look --list styles,variables,components --workspa
 # 2. Material for a new design: colors and type, components, a screen
 python3 -B tools/design_craft.py theme --brand "#2F6B4F" > THEME.json
 python3 -B tools/design_craft.py ops --brand "#2F6B4F" --prefix Shop > THEME_OPS.json
-python3 -B tools/design_kit.py build button --brand "#2F6B4F" > BUTTON.json
-python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --width 390 --mode both > SCREEN.json
+python3 -B tools/design_kit.py build button --brand "#2F6B4F" --prefix Shop > BUTTON.json
+python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --prefix Shop --width 390 --mode both > SCREEN.json
 
 # 3. Check the document without Figma and draw an approximate preview
 python3 -B tools/design_ops.py check SCREEN.json
@@ -1659,7 +1659,7 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 ```
 
 - **Commands**: `design_ops.py` checks, applies and reads. `design_craft.py` makes a color, type and spacing system from one brand color. `design_kit.py` makes components with their states. `design_patterns.py` makes screens; replace the sample copy with `--content`, which takes a set name such as `saas-en` or a JSON file. `design_preview.py` draws an approximate image with Chrome or Chromium, not a Figma render. `design_lint.py` checks contrast, spacing, alignment and type steps; use `--profile graphic` for a poster or another single picture.
-- **Names and character**: the variables and styles that these commands make start with `Kit` (`Kit Color`, `Kit/heading/lg`). To change that, give the same `--prefix` to the theme, component and screen commands. `--voice` sets the character: `plain`, `craft`, `bold` or `soft`. `--exact-brand` keeps the brand color on buttons. On a plan that allows one variable mode (Starter), use `--single-mode light`.
+- **Names and character**: the variables and styles that these commands make start with `Kit` (`Kit Color`, `Kit/heading/lg`). Names from a screen also contain its size class (`Kit mobile Color`). To share one set or change the name, give the same `--prefix` to the theme, component and screen commands. `--voice` sets the character: `plain`, `craft`, `bold` or `soft`. `--exact-brand` keeps the brand color on buttons. On a plan that allows one variable mode (Starter), use `--single-mode light`.
 - **Placement**: screens and components without coordinates go to the right of the existing work, and stay where you move them when you run the document again. To choose the place yourself, use `--at X,Y`; that place does not avoid existing work.
 - **No matching screen**: for a screen that `list` does not have, or a file that already has a design, do not start from a pattern. Compose from the content. [Steps and an example](../skills/draftmaru/references/design-ops.md#맞는-패턴이-없을-때) (Korean)
 - **Result files**: `--out-dir` gets the images, `inspect.json` (values), `refs.json` (names and IDs of the layers) and `lists.json` (variables and styles). The terminal shows counts and a summary.
@@ -1970,8 +1970,8 @@ python3 -B tools/design_ops.py look --list styles,variables,components --workspa
 # 2. 新しく始めるときの材料: 色と文字、コンポーネント、画面
 python3 -B tools/design_craft.py theme --brand "#2F6B4F" > THEME.json
 python3 -B tools/design_craft.py ops --brand "#2F6B4F" --prefix Shop > THEME_OPS.json
-python3 -B tools/design_kit.py build button --brand "#2F6B4F" > BUTTON.json
-python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --width 390 --mode both > SCREEN.json
+python3 -B tools/design_kit.py build button --brand "#2F6B4F" --prefix Shop > BUTTON.json
+python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --prefix Shop --width 390 --mode both > SCREEN.json
 
 # 3. Figma を使わない文書の検査と、おおよそのプレビュー
 python3 -B tools/design_ops.py check SCREEN.json
@@ -1983,7 +1983,7 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 ```
 
 - **コマンド**: `design_ops.py` は検査・適用・読み取り、`design_craft.py` はブランド色から色・文字・余白の体系を作成、`design_kit.py` は状態を備えたコンポーネント、`design_patterns.py` は画面の作成です。見本の文言は `--content` で置き換えます。`saas-en` などのセット名か JSON ファイルを渡します。`design_preview.py` は Chrome または Chromium で描くおおよその画像で、Figma の描画ではありません。`design_lint.py` はコントラスト・余白・整列・文字の段階を検査します。ポスターのような一枚ものには `--profile graphic` を使います。
-- **名前と雰囲気**: 作られる変数とスタイルの名前は `Kit` で始まります（`Kit Color`、`Kit/heading/lg`）。変えるときは、テーマ・コンポーネント・画面のコマンドに同じ `--prefix` を渡します。`--voice` は `plain`、`craft`、`bold`、`soft` から選びます。`--exact-brand` はボタンにブランド色をそのまま使います。モードが一つだけのプラン（Starter）では `--single-mode light` を使います。
+- **名前と雰囲気**: 作られる変数とスタイルの名前は `Kit` で始まります（`Kit Color`、`Kit/heading/lg`）。画面ではサイズの種類も付きます（`Kit mobile Color`）。一つのデザインにまとめるときや名前を変えるときは、テーマ・コンポーネント・画面のコマンドに同じ `--prefix` を渡します。`--voice` は `plain`、`craft`、`bold`、`soft` から選びます。`--exact-brand` はボタンにブランド色をそのまま使います。モードが一つだけのプラン（Starter）では `--single-mode light` を使います。
 - **置く場所**: 座標のない画面とコンポーネントは既存の作業の右側に置かれ、再実行しても移動した場所のままです。場所を自分で決めるときは `--at X,Y` を使います。この場合、既存の画面は避けません。
 - **合う画面がないとき**: `list` にない画面や、すでにデザインがあるファイルでは、ひな形を使わず内容から構成します。[手順と例](../skills/draftmaru/references/design-ops.md#맞는-패턴이-없을-때)（韓国語）
 - **結果のファイル**: `--out-dir` に画像と `inspect.json`（値）、`refs.json`（レイヤーの名前と ID）、`lists.json`（変数とスタイル）を保存します。端末には件数と要約だけを表示します。
