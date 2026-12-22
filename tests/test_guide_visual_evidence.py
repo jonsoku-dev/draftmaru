@@ -139,7 +139,7 @@ class GuideVisualEvidenceTests(unittest.TestCase):
 
     def test_distributed_guide_markdown_local_targets_resolve(self):
         markdown = [ROOT / "README.md", ROOT / "CONTRIBUTING.md"]
-        markdown.extend((ROOT / "docs").rglob("*.md"))
+        markdown.extend(path for path in (ROOT / "docs").rglob("*.md") if "node_modules" not in path.parts)
         broken = []
         for source in markdown:
             text = source.read_text(encoding="utf-8", errors="replace")

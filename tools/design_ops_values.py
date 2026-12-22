@@ -297,6 +297,8 @@ class Values:
                 self._path_data(item.get('data') if isinstance(item, dict) else None, f'{path}[{index}].data')
         elif name == 'complexStrokeProperties' and isinstance(value, dict) and value.get('brushName') == 'CUSTOM':
             self.error(f'{path}.brushName', 'custom brushes can be read but not set; use a built-in brush')
+        elif name == 'transform3d' and isinstance(value, dict) and value.get('type') == 'FREEFORM':
+            self.error(f'{path}.type', 'FREEFORM can be read but not set; use FIXED_ORDER')
         elif name == 'annotations' and isinstance(value, list):
             for index, item in enumerate(value):
                 if isinstance(item, dict) and 'label' in item and 'labelMarkdown' in item:

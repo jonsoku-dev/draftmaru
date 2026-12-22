@@ -1,10 +1,10 @@
 {
   "counts": {
-    "no-static-reference": 464,
+    "no-static-reference": 468,
     "qualified-static-reference": 97,
-    "unresolved-receiver-name-reference": 821
+    "unresolved-receiver-name-reference": 827
   },
-  "declaration_sha256": "46685808f4994664397367ff855ff87619f8177370da572f7d3acfd2553dc95a",
+  "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
   "members": [
     {
@@ -4658,6 +4658,66 @@
       "status": "unresolved-receiver-name-reference"
     },
     {
+      "id": "TransformOriginAxis.unit#0",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "unresolved-receiver-name-reference"
+    },
+    {
+      "id": "TransformOriginAxis.value#1",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "unresolved-receiver-name-reference"
+    },
+    {
+      "id": "TransformOrigin.x#0",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "unresolved-receiver-name-reference"
+    },
+    {
+      "id": "TransformOrigin.y#1",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "unresolved-receiver-name-reference"
+    },
+    {
+      "id": "Scene3d.perspective#0",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "no-static-reference"
+    },
+    {
+      "id": "Scene3d.preserve3d#1",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "no-static-reference"
+    },
+    {
+      "id": "Scene3d.visible#2",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "unresolved-receiver-name-reference"
+    },
+    {
+      "id": "Scene3dMixin.scene3d#0",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "unresolved-receiver-name-reference"
+    },
+    {
+      "id": "Transform3dMixin.transform3d#0",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "no-static-reference"
+    },
+    {
+      "id": "Transform3dMixin.transformOrigin#1",
+      "implementation": "unverified",
+      "runtime_acceptance": "unverified",
+      "status": "no-static-reference"
+    },
+    {
       "id": "LayoutMixin.absoluteRenderBounds#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
@@ -8302,7 +8362,7 @@
   ],
   "parser": {
     "name": "typescript",
-    "version": "5.9.3"
+    "version": "7.1.2"
   },
   "schema": "figma-flow-api-static-coverage-v1",
   "scope": "Top-level figma-bridge JavaScript, shipped compiled recipe entries, and generated recipe dispatcher. Excludes tests, generated panel assets, unshipped TS recipes, dynamic access and alias resolution.",

@@ -1,6 +1,6 @@
 # Figma Design Plugin API 예제
 
-이 문서는 Figma Plugin API 예제의 소스·검증 범위를 설명한다. 예제는 Figma 공식 샘플이 아니다. 현재 `design-grid` 예제는 고정 workspace의 `native-edit` 작업으로 Codex에서 준비·실행한다. 나머지 소스를 별도 SDK 프로젝트로 빌드할 수 있지만, 해당 플러그인은 Figma Flow 패널과 별개다. 카탈로그는 [`manifest.json`](../library/figma-recipes/manifest.json)에 있다. 각 recipe의 시각 값과 component payload는 [`design-examples.graph.json`](../library/figma-recipes/design-examples.graph.json)이 정본이다. 공식 `plugin-typings` 1.142.0 선언과 TypeScript 5.9.3의 strict 검사로 각각 컴파일했다. 선언의 출처·커밋·해시는 [`source.json`](../library/figma-api/source.json)에 고정되어 있다.
+이 문서는 Figma Plugin API 예제의 소스·검증 범위를 설명한다. 예제는 Figma 공식 샘플이 아니다. 현재 `design-grid` 예제는 고정 workspace의 `native-edit` 작업으로 Codex에서 준비·실행한다. 나머지 소스를 별도 SDK 프로젝트로 빌드할 수 있지만, 해당 플러그인은 Figma Flow 패널과 별개다. 카탈로그는 [`manifest.json`](../library/figma-recipes/manifest.json)에 있다. 각 recipe의 시각 값과 component payload는 [`design-examples.graph.json`](../library/figma-recipes/design-examples.graph.json)이 정본이다. 공식 `plugin-typings` 1.143.0 선언과 TypeScript 7.1.2의 strict 검사로 각각 컴파일했다. 선언의 출처·커밋·해시는 [`source.json`](../library/figma-api/source.json)에 고정되어 있다.
 
 | Recipe ID | `--editor` | 생성하거나 반환하는 결과 |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ python3 tools/figma_sdk_project.py init .figma-flow/recipe-projects/motion --edi
 python3 tools/figma_sdk_project.py init .figma-flow/recipe-projects/properties --editor figma --recipe design-component-properties
 ```
 
-필요한 예제 하나만 생성해도 된다. 생성기는 선택한 `.ts`를 `src/code.ts`로 복사한다. `design-component-properties`는 `runtimeHelpers`에 지정한 정적 JavaScript도 복사하고 TypeScript `allowJs` + `outFile`로 함께 빌드한다. 이 helper에는 실제 `compile_design` 결과와 production 속성 함수의 원문이 들어 있다. 이후 원본 예제를 수정해도 이미 생성한 프로젝트에는 반영되지 않는다. 카탈로그를 읽거나 검색하는 행위만으로 산출물·Figma 노드가 생성되지 않는다.
+필요한 예제 하나만 생성해도 된다. 생성기는 선택한 `.ts`를 `src/code.ts`로 복사한다. `design-component-properties`는 `runtimeHelpers`에 지정한 정적 JavaScript도 복사하고 TypeScript `allowJs`로 컴파일한 뒤 `vendor/join.cjs`로 합친다. 이 helper에는 실제 `compile_design` 결과와 production 속성 함수의 원문이 들어 있다. 이후 원본 예제를 수정해도 이미 생성한 프로젝트에는 반영되지 않는다. 카탈로그를 읽거나 검색하는 행위만으로 산출물·Figma 노드가 생성되지 않는다.
 
 생성한 프로젝트에서 검사·빌드한다.
 
@@ -73,7 +73,7 @@ Figma에서 발급한 새 플러그인 ID로 manifest를 완성하고 해당 에
 
 `component-properties.helpers.js`는 `figma-bridge/code.js`에서 `metadata`, `info`, `bindOwnedLabelProperty`, `validateDeclaredComponentProperties`, `markComponentSlot`, `markImportedInstanceSlots`, `bindDeclaredComponentProperties`, `applyDeclaredInstanceProperties`를 그대로 추출한다. commercial `importDesign`을 호출하거나 그 guard를 바꾸지 않는다. visual master 구성은 이 예제의 최소 fixture이며 production 디자인 제작 전체를 인수한 결과는 아니다.
 
-번들은 로컬에서 재생성한다. 컴파일러는 이미 설치한 신뢰하는 TypeScript 5.9.3을 지정한다.
+번들은 로컬에서 재생성한다. 컴파일러는 이미 설치한 신뢰하는 TypeScript 7.1.2를 지정한다.
 
 ```sh
 python3 library/figma-recipes/build.py --typescript library/figma-api/node_modules/typescript/lib/tsc.js

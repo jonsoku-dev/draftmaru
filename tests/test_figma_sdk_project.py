@@ -31,7 +31,7 @@ class SDKProjectTest(unittest.TestCase):
         self.assertNotIn('permissions', manifest)
         for name in sdk.verify_source()['files']:
             self.assertEqual((self.project / 'vendor' / name).read_bytes(), (sdk.LIBRARY / name).read_bytes())
-        self.assertEqual(json.loads((self.project / 'package.json').read_text())['devDependencies'], {'typescript': '5.9.3'})
+        self.assertEqual(json.loads((self.project / 'package.json').read_text())['devDependencies'], {'typescript': '7.1.2'})
 
     def test_existing_path_and_symlink_are_preserved(self):
         self.project.mkdir()
@@ -112,6 +112,9 @@ class SDKProjectTest(unittest.TestCase):
             self.assertNotIn('declare const', (project / 'dist/code.js').read_text())
         invalid = self.parent / 'figma'
         (invalid / 'src/code.ts').write_text('figma.thisMemberDoesNotExist();\n')
+        with self.assertRaisesRegex(ValueError, 'compilation failed'):
+            sdk.compile_project(invalid, typescript=compiler)
+        (invalid / 'src/code.ts').write_text('export const value = 1;\n')
         with self.assertRaisesRegex(ValueError, 'compilation failed'):
             sdk.compile_project(invalid, typescript=compiler)
         (invalid / 'vendor/plugin-api.d.ts').write_text('interface PluginAPI {}\n')

@@ -2837,8 +2837,7 @@
    "value": "json",
    "shape": "Scene3d",
    "nullable": true,
-   "beta": true,
-   "since": "1.143.0"
+   "beta": true
   },
   "sectionContentsHidden": {
    "on": [
@@ -3162,8 +3161,7 @@
    ],
    "value": "json",
    "shape": "Transform3d",
-   "beta": true,
-   "since": "1.143.0"
+   "beta": true
   },
   "transformModifiers": {
    "on": [
@@ -3192,8 +3190,7 @@
    ],
    "value": "json",
    "shape": "TransformOrigin",
-   "beta": true,
-   "since": "1.143.0"
+   "beta": true
   },
   "variableWidthStrokeProperties": {
    "on": [
@@ -3664,13 +3661,5 @@
    "gridRowGap": "a slot cannot use grid layout",
    "gridColumnGap": "a slot cannot use grid layout"
   }
- },
- "newerTypes": {
-  "version": "1.143.0",
-  "Transform3d": "{type: 'NONE'} | {type: 'FIXED_ORDER'; translateZ: number; rotateX: number; rotateY: number; rotateZ: number; backfaceVisible?: boolean; visible?: boolean}",
-  "TransformOriginAxis": "{unit: 'PERCENT' | 'PIXELS'; value: number}",
-  "TransformOrigin": "{x: TransformOriginAxis; y: TransformOriginAxis}",
-  "Scene3d": "{perspective: number; preserve3d: boolean; visible?: boolean}",
-  "KeyframePropertyFieldName": "'TRANSFORM_3D_TRANSLATION_Z' | 'TRANSFORM_3D_ROTATION_X' | 'TRANSFORM_3D_ROTATION_Y' | 'TRANSFORM_3D_ROTATION_Z' | 'SCENE_3D_PERSPECTIVE'"
  }
 }

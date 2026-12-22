@@ -32,11 +32,11 @@ import recipe_design_graph
 def pinned_compiler(env_names, expected_name):
     value = next((os.environ.get(name) for name in env_names if os.environ.get(name)), None)
     if not value:
-        raise unittest.SkipTest(f"Set one of {', '.join(env_names)} to the pinned TypeScript 5.9.3 compiler")
+        raise unittest.SkipTest(f"Set one of {', '.join(env_names)} to the pinned TypeScript 7.1.2 compiler")
     compiler = Path(value).resolve()
     package = json.loads((compiler.parent.parent / "package.json").read_text(encoding="utf-8"))
-    if package.get("name") != "typescript" or package.get("version") != "5.9.3" or compiler.name != expected_name:
-        raise AssertionError("The supplied compiler must be the pinned TypeScript 5.9.3 package")
+    if package.get("name") != "typescript" or package.get("version") != "7.1.2" or compiler.name != expected_name:
+        raise AssertionError("The supplied compiler must be the pinned TypeScript 7.1.2 package")
     return compiler
 
 
@@ -73,7 +73,7 @@ class LibraryReleaseWitnessTests(unittest.TestCase):
         widget = figma_widget_project.verify_source()
         rest_source, raw_rest = figma_rest_inventory.verify_source()
         self.assertEqual((plugin["version"], plugin["ref"]),
-                         ("1.142.0", "dff4874ca083e18cd74835fd5afc5079d46866b7"))
+                         ("1.143.0", "6ae17129b72a124c5be23eec052b9d655dd7f05a"))
         self.assertEqual((widget["version"], widget["ref"]),
                          ("1.13.0", "8815555bab1cf358ee9958fe2fa2cf46f77f3fb6"))
         self.assertEqual((rest_source["version"], rest_source["ref"]),
@@ -86,10 +86,10 @@ class LibraryReleaseWitnessTests(unittest.TestCase):
         self.assertEqual(gzip.decompress((ROOT / "library/figma-rest/openapi.yaml.gz").read_bytes()), raw_rest)
 
     def test_plugin_api_index_and_static_status_snapshot_rebuild_from_pinned_typescript(self):
-        typescript = pinned_compiler(("FIGMA_API_TYPESCRIPT", "FIGMA_SDK_TEST_TYPESCRIPT"), "typescript.js")
+        typescript = pinned_compiler(("FIGMA_API_TYPESCRIPT", "FIGMA_SDK_TEST_TYPESCRIPT"), "tsc.js")
         package = json.loads((ROOT / "library/figma-api/package.json").read_text(encoding="utf-8"))
         self.assertEqual(package["private"], True)
-        self.assertEqual(package["devDependencies"], {"typescript": "5.9.3"})
+        self.assertEqual(package["devDependencies"], {"typescript": "7.1.2"})
         catalog = figma_api_inventory.build(str(typescript))
         self.assertEqual(figma_api_inventory.canonical(catalog),
                          figma_api_inventory.INDEX.read_text(encoding="utf-8"))
@@ -122,7 +122,7 @@ class LibraryReleaseWitnessTests(unittest.TestCase):
         helper = next(row for row in compiled.values() if row["id"] == "design-component-properties")
         helper_path = recipes / helper["helpers"]
         self.assertEqual(helper["helpersSha256"], hashlib.sha256(helper_path.read_bytes()).hexdigest())
-        self.assertEqual(bundle["typescriptVersion"], "5.9.3")
+        self.assertEqual(bundle["typescriptVersion"], "7.1.2")
         graph_bundle = bundle["sdkGraphRecipes"]
         self.assertEqual([row["id"] for row in graph_bundle], ["design-type-review"])
         graph_row = graph_bundle[0]
@@ -330,12 +330,15 @@ setImmediate(()=>{const frame=page.selection[0];assert.equal(frame.width,517);as
         self.assertIn("정적 번들 생성은 Figma 문서에 접근하지 않는다.", recipes_readme)
 
     def test_historical_api_audit_pins_all_stored_evidence_without_claiming_currentness(self):
-        source = figma_api_inventory.verify_source()
         audit_path = ROOT / "library/figma-api/audit/members.json"
         audit = json.loads(audit_path.read_text(encoding="utf-8"))
         candidate = audit["comparison"]["candidate"]
+        # The audit compares two fixed revisions, so it keeps the declaration that they used.
         self.assertEqual((candidate["api_source_ref"], candidate["api_source_version"], candidate["api_source_files"]),
-                         (source["ref"], source["version"], source["files"]))
+                         ("dff4874ca083e18cd74835fd5afc5079d46866b7", "1.142.0", {
+                             "LICENSE": "47d92f1103b396b08991cb1237b99dfd96729d62952a64b5895c7ddf8af5a682",
+                             "plugin-api.d.ts": "46685808f4994664397367ff855ff87619f8177370da572f7d3acfd2553dc95a",
+                             "upstream-package.json": "541f3a0c6e57173ae6c7e864f7a814745ffab940d3796aa1c86b42e076eaad05"}))
         self.assertRegex(candidate["commit"], r"^[0-9a-f]{40}$")
         self.assertRegex(candidate["tree"], r"^[0-9a-f]{40}$")
         evidence_docs = audit["curated_evidence_sources"]

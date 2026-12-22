@@ -18,12 +18,12 @@ npm run build
 ```
 
 Widget와 Plugin의 공식 타입 선언 및 MIT 라이선스가 `vendor/`에 복사된다.
-컴파일러만 TypeScript 5.9.3으로 설치한다. 설치 후 `package-lock.json`을 보존하고
+컴파일러만 TypeScript 7.1.2로 설치한다. 설치 후 `package-lock.json`을 보존하고
 캐시가 준비된 환경에서 `npm ci --offline --ignore-scripts`를 사용할 수 있다.
 별도의 번들러나 React 런타임은 필요하지 않다. JSX는 공식
 `figma.widget.h` / `figma.widget.Fragment`로 컴파일된다.
 
-신뢰하는 로컬 TypeScript 5.9.3을 이미 설치했다면 설치 없이 검사할 수 있다.
+신뢰하는 로컬 TypeScript 7.1.2를 이미 설치했다면 설치 없이 검사할 수 있다.
 다음 명령은 Figma Flow 저장소 루트에서 실행한다.
 
 ```sh

@@ -9,19 +9,22 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 from figma_api_inventory import LIBRARY, ROOT, verify_source
 from review_graph import project_graph, typescript_projection
 
-TYPESCRIPT = '5.9.3'
+TYPESCRIPT = '7.1.2'
 EDITORS = ('figma',)
 MODES = ('default',)
 RECIPES = ROOT / 'library' / 'figma-recipes'
+JOIN = RECIPES / 'join.cjs'
 if str(RECIPES) not in sys.path:
     sys.path.insert(0, str(RECIPES))
 import recipe_design_graph as design_graph
-FLAGS = ['--strict', '--target', 'ES2020', '--lib', 'ES2020', '--module', 'none',
-         '--skipLibCheck', 'false', '--typeRoots', 'vendor', '--noEmitOnError', '--outFile', 'dist/code.js']
+FLAGS = ['--ignoreConfig', '--strict', '--target', 'ES2020', '--lib', 'ES2020',
+         '--module', 'commonjs', '--verbatimModuleSyntax',  # Figma loads one plain script, so import and export are errors
+         '--skipLibCheck', 'false', '--typeRoots', 'vendor', '--noEmitOnError', '--rootDir', '.']
 INPUTS = ['vendor/plugin-api.d.ts', 'src/globals.d.ts', 'src/code.ts']
 
 
@@ -34,6 +37,10 @@ def safe_path(value):
     if '..' in path.parts or any(part.is_symlink() for part in [path, *path.parents]):
         raise ValueError('Project path must not contain symlinks or parent traversal')
     return path
+
+
+def scripts(inputs, folder):
+    return [f'{folder}/{Path(name).with_suffix(".js")}' for name in inputs if not name.endswith('.d.ts')]
 
 
 def example(editor, mode):
@@ -118,9 +125,9 @@ def initialize(path, editor, mode=None, plugin_id=None, recipe=None, review_grap
     files = {
         'manifest.json' if plugin_id else 'manifest.template.json': encoded(manifest),
         'package.json': encoded({'name': 'local-figma-sdk-project', 'version': '0.0.0', 'private': True,
-            'scripts': {'check': 'tsc --noEmit', 'build': 'tsc'}, 'devDependencies': {'typescript': TYPESCRIPT}}),
+            'scripts': {'check': 'tsc --noEmit', 'build': ' '.join(['tsc && node vendor/join.cjs dist/code.js', *scripts(inputs, 'build')])}, 'devDependencies': {'typescript': TYPESCRIPT}}),
         'tsconfig.json': encoded({'compilerOptions': {'strict': True, 'target': 'ES2020', 'lib': ['ES2020'],
-            'module': 'none', 'allowJs': helper is not None, 'skipLibCheck': False, 'noEmitOnError': True, 'types': [], 'outFile': 'dist/code.js'},
+            'module': 'commonjs', 'verbatimModuleSyntax': True, 'allowJs': helper is not None, 'skipLibCheck': False, 'noEmitOnError': True, 'types': [], 'rootDir': '.', 'outDir': 'build'},
             'files': inputs}),
         'src/code.ts': code,
         'src/globals.d.ts': 'declare const figma: PluginAPI;\n',
@@ -135,7 +142,7 @@ def initialize(path, editor, mode=None, plugin_id=None, recipe=None, review_grap
                                     'runtimeAcceptance': 'unverified',
                                     **({'reviewGraph': {'graphSha256': graph_pin,
                                         'projectionSha256': hashlib.sha256(projection.encode()).hexdigest()}} if projection else {})}),
-        '.gitignore': 'node_modules/\ndist/\n',
+        '.gitignore': 'node_modules/\nbuild/\ndist/\n',
         'README.md': """# Local Figma SDK project
 
 Review `src/code.ts` before importing or running. This project does not connect to Figma Flow.
@@ -168,6 +175,7 @@ Typechecking proves declaration compatibility only, not editor support or runtim
         target.write_text(content, encoding='utf-8')
     for name in source['files']:
         shutil.copyfile(LIBRARY / name, path / 'vendor' / name)
+    shutil.copyfile(JOIN, path / 'vendor/join.cjs')
     return {'project': str(path), 'manifest': 'manifest.json' if plugin_id else 'manifest.template.json',
             'editor': editor, 'mode': mode, 'runtime': 'not-executed'}
 
@@ -228,9 +236,13 @@ def compile_project(path, build=False, typescript=None):
     package = json.loads((compiler.parent.parent / 'package.json').read_text())
     if package.get('name') != 'typescript' or package.get('version') != TYPESCRIPT or compiler.name != 'tsc.js':
         raise ValueError(f'Compiler must be TypeScript {TYPESCRIPT} lib/tsc.js')
-    result = subprocess.run(['node', str(compiler), *FLAGS, *(['--allowJs'] if helper is not None else []), *([] if build else ['--noEmit']), *inputs], cwd=path)
-    if result.returncode:
-        raise ValueError('TypeScript compilation failed')
+    with tempfile.TemporaryDirectory() as output:
+        result = subprocess.run(['node', str(compiler), *FLAGS, *(['--allowJs'] if helper is not None else []),
+                                 *(['--outDir', output] if build else ['--noEmit']), *inputs], cwd=path)
+        if result.returncode:
+            raise ValueError('TypeScript compilation failed')
+        if build:
+            subprocess.run(['node', str(JOIN), 'dist/code.js', *scripts(inputs, output)], cwd=path, check=True)
     return {'project': str(path), 'status': 'built' if build else 'typechecked', 'runtime': 'not-executed'}
 
 
