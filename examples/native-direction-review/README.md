@@ -19,7 +19,7 @@ python3 tools/design_actions.py prepare-native-review \
   --plugin-id YOUR_EXISTING_LOCAL_PLUGIN_ID
 ```
 
-Use the returned `plugin/manifest.json` with that local plugin in your own currently open Design file. Click **검토 시안 만들기** (some versions label it **A/B/C 검토 시안 만들기**), then **결과 JSON 저장**. Read the ordinary **주석 읽기** boards and their links in **Design mode**. Paid Dev Mode, hooks, Computer Use, a remote Figma API, and any other project's private setup are unnecessary.
+Use the returned `plugin/manifest.json` with that local plugin in your own currently open Design file. Click **검토 시안 만들기**, then **결과 JSON 저장**. Read the ordinary **주석 읽기** boards and their links in **Design mode**. Paid Dev Mode, hooks, Computer Use, a remote Figma API, and any other project's private setup are unnecessary.
 
 Validate the actual saved getter result before asking a person to choose:
 
@@ -31,7 +31,7 @@ python3 tools/design_actions.py verify-native-review \
 
 Preparing a package is not evidence of a Figma run. The example includes no managed human transcript or selection certificate. Human selection and all production remain separate gates. Source HTML is runnable locally; actual browser/font rendering and live Figma behavior are not certified by the demo.
 
-Since 0.17.0 both directions follow [the visual quality requirements](../../skills/draftmaru/references/visual-quality.md): every entry screen has a visual anchor (a sun illustration made of `ellipse` layers for the bulletin, a clock and dotted timeline for the agenda), every shape declares a `role`, cards use `radius` and `stroke`, and the two directions differ in composition, type scale and color. `python3 tools/design_quality.py --layout examples/native-direction-review/native-layout.json` reports 0 errors and 0 warnings; the 0.16.1 version of this example had 23 warnings (`missing-role`, `no-visual-anchor`, `type-scale`, `ornament-heavy`). The Pillow previews draw the same radius, stroke, ellipse and opacity values, but they remain approximations, not Figma rendering.
+Both directions follow [the visual quality requirements](../../skills/draftmaru/references/visual-quality.md): every entry screen has a visual anchor (a sun illustration made of `ellipse` layers for the bulletin, a clock and dotted timeline for the agenda), every shape declares a `role`, cards use `radius` and `stroke`, and the two directions differ in composition, type scale and color. `python3 tools/design_quality.py --layout examples/native-direction-review/native-layout.json` reports 0 errors and two `no-visual-anchor` warnings: the agenda clock covers 24% of the short side on desktop and 29% on mobile, just under the 30% limit. The Pillow previews draw the same radius, stroke, ellipse and opacity values, but they remain approximations, not Figma rendering.
 
 `candidate-spec.json` pins the sources and `native-layout.json` declares fonts, colors, per-state editable layers/control boxes, and preview asset hashes. Edit these in your copied project, not in the installed example. To reproduce the shipped demo inputs only: `python3 examples/native-direction-review/demo.py --regenerate-fixture`.
 
