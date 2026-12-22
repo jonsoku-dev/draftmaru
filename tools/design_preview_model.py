@@ -134,6 +134,13 @@ class Document:
     def style(self, value):
         return self._find(value, self.styles, lambda row: row.name)
 
+    def known_style(self, value):
+        """The style that a layer or a part of a text names, or None with a note."""
+        try:
+            return self.style(value)
+        except KeyError as missing:
+            self.note(f'style {missing.args[0]!r} is not in this document')
+
     def collection(self, value):
         return self._find(value, self.collections, lambda row: row.name)
 
@@ -142,7 +149,12 @@ class Document:
         mode = modes.get(variable.collection.id, variable.collection.modes[0])
         value = variable.values.get(mode, next(iter(variable.values.values()), None))
         if isinstance(value, dict) and '$var' in value and depth < 12:
-            return self.resolve(self.variable(value), modes, depth + 1)
+            try:
+                target = self.variable(value)
+            except KeyError as missing:
+                self.note(f"variable {missing.args[0]!r} is not in this document{'; drawn in magenta' if variable.kind == 'COLOR' else ''}")
+                return None
+            return self.resolve(target, modes, depth + 1)
         return value
 
     # Layers -----------------------------------------------------------------------------------------
@@ -201,7 +213,12 @@ class Document:
         if kind == 'SVG':
             layer.svg = op['svg']
         elif kind == 'INSTANCE':
-            layer.main = self._component(op['component'])
+            try:
+                layer.main = self._component(op['component'])
+            except KeyError as missing:
+                self.note(f'component {missing.args[0]!r} is not in this document; drawn as an empty box')
+                layer.main = Layer(missing.args[0], 'COMPONENT')
+                layer.main.props = {'name': missing.args[0], 'fills': GREY}
         elif kind == 'TEXT_PATH':
             self.note('Text on a path is drawn as a straight line')
         if kind in FIRST_FILLS:
@@ -416,7 +433,10 @@ class Document:
         """Main component and property values of an instance, after swaps and variant choices."""
         main = layer.main
         if outer is not None and 'mainComponent' in layer.refs and outer.get(layer.refs['mainComponent']) is not None:
-            main = self._component(outer[layer.refs['mainComponent']])
+            try:
+                main = self._component(outer[layer.refs['mainComponent']])
+            except KeyError as missing:
+                self.note(f'component {missing.args[0]!r} is not in this document; the one it replaces is drawn')
         owner = main.owner()
         values = {**{name: row['default'] for name, row in owner.defs.items()}, **(layer.values if owner is layer.main.owner() else {})}
         if owner.type == 'COMPONENT_SET':
@@ -466,15 +486,22 @@ class Document:
         if op['name'] not in modes:
             modes.append(op['name'])
 
-    def _op_mode_rename(self, op):
+    def _mode(self, op):
+        """The collection, when it has the mode; one of the open file can have modes that the document does not name."""
         collection = self.collection(op['collection'])
+        if op['mode'] not in collection.modes:
+            raise KeyError(op['mode'])
+        return collection
+
+    def _op_mode_rename(self, op):
+        collection = self._mode(op)
         collection.modes[collection.modes.index(op['mode'])] = op['name']
         for row in self.variables:
             if row.collection is collection and op['mode'] in row.values:
                 row.values[op['name']] = row.values.pop(op['mode'])
 
     def _op_mode_remove(self, op):
-        self.collection(op['collection']).modes.remove(op['mode'])
+        self._mode(op).modes.remove(op['mode'])
 
     def _op_variable_create(self, op):
         collection = self.collection(op['collection'])
@@ -548,11 +575,8 @@ class View:
         self.modes = {**modes, **explicit}
         self.style = {}
         for kind in ('textStyle', 'fillStyle', 'strokeStyle', 'effectStyle'):
-            if self.props.get(kind):
-                try:
-                    self.style[kind] = doc.style(self.props[kind])
-                except KeyError as missing:
-                    doc.note(f'style {missing.args[0]!r} is not in this document')
+            if self.props.get(kind) and (style := doc.known_style(self.props[kind])):
+                self.style[kind] = style
         self.children = [doc.expand(child, self.modes, inner, prefix, self._below(inside, child.name)) for child in rows]
 
     @staticmethod
@@ -569,8 +593,8 @@ class View:
             return self.props[name]
         source = self.style.get({'fills': 'fillStyle', 'strokes': 'strokeStyle', 'effects': 'effectStyle'}.get(name, 'textStyle'))
         if source:
-            if name in source.bind:
-                return self.doc.resolve(source.bind[name], self.modes)
+            if name in source.bind and (value := self.doc.resolve(source.bind[name], self.modes)) is not None:
+                return value
             key = 'paints' if name in ('fills', 'strokes') else name
             if key in source.props:
                 return source.props[key]
@@ -665,8 +689,7 @@ class View:
             props = dict(base)
             for a, b, extra in self.ranges:
                 if a <= start and end <= b:
-                    if 'textStyle' in extra:
-                        style = self.doc.style(extra['textStyle'])
+                    if 'textStyle' in extra and (style := self.doc.known_style(extra['textStyle'])):
                         props.update({name: style.props.get(name, TEXT_DEFAULTS.get(name)) for name in TYPE_PROPS}, textStyle=style)
                     props.update({name: value for name, value in extra.items() if name not in ('fills', 'textStyle', 'bind', 'fillStyle')})
                     if 'fills' in extra:

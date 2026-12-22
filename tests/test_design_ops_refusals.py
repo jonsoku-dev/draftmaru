@@ -494,7 +494,7 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual(values('EASING', 'ease-in'), dict.fromkeys(('Light', 'Dark'), {'type': 'EASE_IN'}))
         self.assertEqual(values('COLOR', {'color': '#000', 'opacity': {'$var': 'S/o'}})['Dark'], {'color': {'r': 0, 'g': 0, 'b': 0, 'a': 1}, 'opacity': {'$var': 'S/o'}})
         unknown = compile_ops({'op': 'variable-set', 'variable': 'VariableID:1:2', 'values': {'Light': '#fff'}}).payload['ops'][0]['values']
-        self.assertEqual(unknown, {'Light': {'r': 1, 'g': 1, 'b': 1, 'a': 1}}, 'a colour says its own type')
+        self.assertEqual(unknown, {'Light': {'$text': '#fff', '$color': {'r': 1, 'g': 1, 'b': 1, 'a': 1}}}, 'only Figma knows whether the variable holds a text or a colour')
 
     # Document, files and views -------------------------------------------------------------------------
 
