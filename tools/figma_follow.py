@@ -773,7 +773,7 @@ def run_preflight(action, argv):
             if pair.get('web_module_sha256') != web_sha:
                 raise ValueError('web module SHA-256 does not match pairing')
             detail['ok'] = True
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             detail['error'] = str(exc)
             errors.append(f'pairing: {exc}')
         checks['pairing'] = detail
