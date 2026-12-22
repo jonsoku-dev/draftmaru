@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tarfile
 
+import other_host_install
+
 
 def _ps_for(mod_name=None):
     if mod_name is not None and mod_name != __name__:
@@ -166,7 +168,7 @@ class HostAdapter:
 
     def catalog_path(self, root):
         """The catalog Codex 0.177.4 reads in a marketplace folder: the first of these that exists."""
-        names = (self._facade().CATALOG, '.claude-plugin/marketplace.json', '.cursor-plugin/marketplace.json')
+        names = (self._facade().CATALOG, '.agents/plugins/api_marketplace.json', '.claude-plugin/marketplace.json', '.cursor-plugin/marketplace.json')
         return Path(root) / next((name for name in names if (Path(root) / name).is_file()), names[0])
 
     def cached_copy(self, folder):
@@ -229,6 +231,8 @@ class HostAdapter:
     def inventory(self):
         home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex').expanduser().resolve()
         config = self.codex_config(home)
+        if (other := other_host_install.find(self, home, config)) is not None:
+            return other
         try:
             listings = self.command(['codex', 'plugin', 'list', '--json'], stage='codex-plugin-list', timeout=15)
             markets = self.command(['codex', 'plugin', 'marketplace', 'list', '--json'], stage='codex-marketplace-list', timeout=15)
@@ -311,7 +315,23 @@ class HostAdapter:
                 'package_source': entries[0].get('source'), 'catalog_entry': entries[0], 'enabled': row.get('enabled'),
                 'host_installed_path':row.get('installedPath'),
                 'marketplace_ref': recorded.get('ref'),
+                'user_ref': self.user_ref(name, origin, config) if recorded.get('sourceType') == 'git' else None,
                 'release_provenance': provenance.exists(), 'pin': None, 'source_type': recorded.get('sourceType')}
+
+    def user_ref(self, name, origin, config):
+        """The --ref of a Git marketplace, unless this updater set it to the release it installed."""
+        # Codex 0.177.4 keeps the ref in its config and omits it from marketplace list.
+        ref = config.get('marketplaces', {}).get(name, {}).get('ref')
+        base = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state').expanduser()
+        for record in (base / self.name / 'plugin-updates').glob('recovery-*/recovery.json') if ref else ():
+            try:
+                saved = self._facade().workspace.read(record, private=True, limit=8192)
+                if (saved['marketplace'] == name and saved['authority'] == self._facade().authority(origin) and
+                        ref.removeprefix('v') == self._facade().package(saved['candidate_source'], self.name)):
+                    return None
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return ref
 
     def verify_installed_path(self, inventory):
         reported = inventory.get('host_installed_path')
@@ -454,13 +474,21 @@ class HostAdapter:
     def verify_own_copy(self, inventory):
         """Block a damaged or incomplete install of another distributor's package, whatever its releases say."""
         expected = self.own_copy(inventory)
-        if expected is not None and (installed := self._facade().source_bytes(inventory['installedPath'])) != expected:
+        if expected is None:
+            return
+        installed = self._facade().source_bytes(inventory['installedPath'])
+        if inventory.get('host') == 'claude':
+            installed = {name: digest for name, digest in installed.items()
+                         if Path(name).parts[0] not in other_host_install.CLAUDE_MARKERS}
+        if installed != expected:
             raise self._facade().ExceptionStatus('installed-bytes-unverified', {
                 **self._facade().install_difference(installed, expected),
-                'action': 'The installed files differ from the package its marketplace provides. Reinstall with '
-                          f'`codex plugin add {self.name}@{inventory["marketplace"]}`, start a new session and rerun require.'})
+                'action': 'The installed files differ from the package its marketplace provides. '
+                          + self._facade().repair_action(f'{self.name}@{inventory["marketplace"]}', inventory.get('host'))})
 
     def candidate(self, source, inventory):
+        if inventory.get('host'):
+            raise self._facade().ExceptionStatus('installed-by-other-host')
         expected_authority = None
         if self.authority_url is not None:
             try:
@@ -775,6 +803,9 @@ class HostAdapter:
     def upgrade(self, candidate, inventory):
         if inventory.get('shared'):
             raise self._facade().ExceptionStatus('shared-marketplace')
+        if inventory.get('user_ref'):
+            raise self._facade().ExceptionStatus('explicit-version-pin', {'latest_tag':candidate['tag'], 'action':
+                'You registered this marketplace with --ref. Add it again without --ref to follow the latest release.'})
         if candidate.get('snapshot_marked') and inventory.get('source_type') == 'local':
             raise self._facade().ExceptionStatus('snapshot-local-update-requires-registered-git', {'action':
                 'Update the registered local Git checkout to the organization release, reinstall from that checkout, and rerun require.'})

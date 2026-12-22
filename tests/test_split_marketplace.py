@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tests.test_plugin_startup import package, startup
+from tests.test_plugin_startup import ORIGINAL_NAME, package, startup
 from tools import snapshot_provenance as provenance
 
 
@@ -40,10 +40,10 @@ class SplitMarketplaceTests(unittest.TestCase):
         cls._template = Path(tempfile.mkdtemp(prefix='split-marketplace-template-')).resolve()
         atexit.register(cls._cleanup_template)
         try:
-            public = package(cls._template / 'canonical')
+            public = package(cls._template / 'canonical', name=ORIGINAL_NAME)
             catalog = cls._template / 'catalog'
             plugin = cls._template / 'plugin'
-            installed = cls._template / 'home/plugins/cache/example-catalog/figma-flow/1.0.0'
+            installed = cls._template / 'home/plugins/cache/example-catalog' / startup.NAME / '1.0.0'
             public_url = startup.fork_release_policy.CANONICAL_AUTHORITY
             env = {
                 **os.environ,
@@ -64,6 +64,7 @@ class SplitMarketplaceTests(unittest.TestCase):
             cls._manifest = provenance.archive_manifest(archive, '1.0.0', cls._public_sha)
 
             shutil.copytree(public, plugin, ignore=shutil.ignore_patterns('.git'))
+            package(plugin)
             (plugin / 'company.txt').write_text('company-approved patch')
             approved_hash = provenance.digest(provenance.encoded(provenance.tree_inventory(plugin)))
             with patch.object(provenance, 'official_manifest', return_value=cls._manifest):
@@ -78,7 +79,7 @@ class SplitMarketplaceTests(unittest.TestCase):
             cls._approval_sha = cls._commit(plugin, env=env)
             cls._git(plugin, 'tag', cls.approval_tag, env=env)
 
-            entry = {'name': 'figma-flow', 'version': '1.0.0',
+            entry = {'name': startup.NAME, 'version': '1.0.0',
                      'source': {'source': 'url', 'url': cls.plugin_url, 'ref': 'v1.0.0', 'sha': cls._release_sha}}
             descriptor = catalog / '.agents/plugins/marketplace.json'
             descriptor.parent.mkdir(parents=True)
@@ -118,7 +119,7 @@ class SplitMarketplaceTests(unittest.TestCase):
         self.public = self.work / 'canonical'
         self.catalog = self.work / 'catalog'
         self.plugin = self.work / 'plugin'
-        self.installed = self.work / 'home/plugins/cache/example-catalog/figma-flow/1.0.0'
+        self.installed = self.work / 'home/plugins/cache/example-catalog' / startup.NAME / '1.0.0'
         public_url = startup.fork_release_policy.CANONICAL_AUTHORITY
         env = {'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1',
                'GIT_CONFIG_COUNT': '3', 'GIT_ALLOW_PROTOCOL': 'file', 'CODEX_HOME': str(self.work / 'home')}
@@ -133,7 +134,7 @@ class SplitMarketplaceTests(unittest.TestCase):
         self.approval_sha = self._approval_sha
         self.enterContext(patch.object(startup.fork_release_policy, 'snapshot_verifier', return_value=provenance))
         self.enterContext(patch.object(provenance, 'official_manifest', return_value=self._manifest))
-        self.entry = {'name': 'figma-flow', 'version': '1.0.0',
+        self.entry = {'name': startup.NAME, 'version': '1.0.0',
                       'source': {'source': 'url', 'url': self.plugin_url, 'ref': 'v1.0.0', 'sha': self.release_sha}}
         self.descriptor = self.catalog / '.agents/plugins/marketplace.json'
 
@@ -149,7 +150,7 @@ class SplitMarketplaceTests(unittest.TestCase):
             if args[0] != 'codex':
                 return subprocess.run(args, **kwargs)
             if args == ['codex', 'plugin', 'list', '--json']:
-                value = {'installed': [{'name': 'figma-flow', 'pluginId': 'figma-flow@example-catalog',
+                value = {'installed': [{'name': startup.NAME, 'pluginId': startup.NAME + '@example-catalog',
                                         'marketplaceName': 'example-catalog', 'enabled': True,
                                         'version': '1.0.0', 'installed': True}]}
             elif args == ['codex', 'plugin', 'marketplace', 'list', '--json']:
@@ -225,7 +226,11 @@ class SplitMarketplaceTests(unittest.TestCase):
         url = startup.fork_release_policy.CANONICAL_AUTHORITY
         self.enterContext(patch.dict(os.environ, {'GIT_CONFIG_COUNT': '4', 'GIT_CONFIG_VALUE_3': url.removesuffix('.git'),
                                                   'GIT_CONFIG_KEY_3': 'url.' + self.public.as_uri() + '.insteadOf'}))
-        self.entry['source'].update(url=url, sha=self.public_sha)
+        # The original itself is installed here, so its release has the name of the code under test.
+        package(self.public)
+        self.git(self.public, 'commit', '-qa', '--allow-empty', '-m', 'original release')
+        self.git(self.public, 'tag', '-f', 'v1.0.0')
+        self.entry['source'].update(url=url, sha=self.git(self.public, 'rev-parse', 'HEAD'))
         self.publish_entry()
         shutil.rmtree(self.installed)
         shutil.copytree(self.public, self.installed, ignore=shutil.ignore_patterns('.git'))

@@ -120,7 +120,7 @@ def report_identity(value):
     if report_id.version != 4 or str(report_id) != value['report_id']:
         raise ValueError('Expected a canonical UUIDv4')
     if (not SCOPE.fullmatch(value['schema']) or not SCOPE.fullmatch(value['plugin_id'])
-            or not re.fullmatch(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}', value['plugin_version'])
+            or not local_endpoint.PACKAGE_VERSION_RE.fullmatch(value['plugin_version'])
             or value['interval'] not in {'complete', 'process_restart', 'counter_reset'}):
         raise ValueError('Invalid report identity')
     period = value['period']

@@ -51,7 +51,7 @@ assert.equal(JSON.stringify(input), before);
 const record = exported.record;
 assert.equal(record.schema, 'figma-flow-audit-log-v1');
 const manifestVersion = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8')).version;
-assert.match(manifestVersion, /^[0-9]+\.[0-9]+\.[0-9]+$/);
+assert.match(manifestVersion, /^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$/);
 assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.codex-plugin/plugin.json'), 'utf8')).version, manifestVersion);
 assert.equal(record.plugin_version, '0.26.3');
 assert.equal(record.file_key, 'AbC123');
