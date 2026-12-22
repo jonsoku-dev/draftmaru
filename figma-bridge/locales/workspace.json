@@ -3,7 +3,6 @@
   "workspace.notice.wrong-file": {"ko":"이 작업이 준비된 Design 파일에서 다시 열어 주세요.","en":"Reopen this task in the Design file it was prepared for.","ja":"このタスクを準備した Design ファイルで開き直してください。"},
   "workspace.notice.chat-not-paired": {"ko":"이 작업에는 연결된 Codex 대화가 없습니다.","en":"This task has no linked Codex chat.","ja":"このタスクに接続された Codex チャットはありません。"},
   "workspace.notice.profile-required": {"ko":"현재 계정과 파일을 확인할 수 없어 예제를 실행하지 못했습니다.","en":"The example cannot run until the current account and file are verified.","ja":"現在のアカウントとファイルを確認できないため、サンプルを実行できません。"},
-  "workspace.notice.example-unavailable": {"ko":"현재 Figma 문맥에서 이 예제를 사용할 수 없습니다.","en":"This example is unavailable in the current Figma context.","ja":"現在の Figma のコンテキストではこのサンプルを実行できません。"},
   "workspace.notice.open-failed": {"ko":"연결된 파일과 작업을 확인한 뒤 다시 열어 주세요.","en":"Check the linked file and task, then reopen the plugin.","ja":"接続先のファイルとタスクを確認してから、プラグインを開き直してください。"},
   "workspace.notice.technical": {"ko":"기술 진단","en":"Technical details","ja":"技術的な詳細"},
   "workspace.nav.label": {
@@ -299,11 +298,6 @@
     "en": "Connect {title} to Codex",
     "ja": "{title} をCodexに接続"
   },
-  "workspace.chatMissing": {
-    "ko": "대화 미연결",
-    "en": "No linked chat",
-    "ja": "チャット未接続"
-  },
   "workspace.next": {
     "ko": "다음 작업",
     "en": "Next action",
@@ -594,11 +588,6 @@
     "en": "Local history storage is unavailable. Only this session may be shown.",
     "ja": "端末の履歴保存を確認できません。現在のセッションのみ表示される場合があります。"
   },
-  "workspace.clearScope": {
-    "ko": "범위 해제",
-    "en": "Clear filter",
-    "ja": "絞り込みを解除"
-  },
   "workspace.openCurrent": {
     "ko": "현재 작업 열기",
     "en": "Open current task",
@@ -638,16 +627,6 @@
     "ko": "기준선 저장됨",
     "en": "Baseline recorded",
     "ja": "基準を保存済み"
-  },
-  "workspace.nav.busyTip": {
-    "ko": "실행이 끝나면 이동할 수 있습니다.",
-    "en": "Navigation is available when the operation finishes.",
-    "ja": "操作が終わると移動できます。"
-  },
-  "workspace.nav.chatTip": {
-    "ko": "현재 패널 입력을 초기화하고 Codex 연결 화면을 엽니다.",
-    "en": "Reset this panel and open the Codex connection.",
-    "ja": "現在のパネル入力をリセットし、Codex接続を開きます。"
   },
   "workspace.otherTasks": {
     "ko": "다른 준비 작업",
@@ -793,11 +772,6 @@
     "ko": "확인 불가",
     "en": "Unknown",
     "ja": "不明"
-  },
-  "workspace.journalPhase": {
-    "ko": "실행 단계",
-    "en": "Phase",
-    "ja": "実行段階"
   },
   "workspace.journalOperation": {
     "ko": "실행 식별자",

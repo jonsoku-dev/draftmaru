@@ -82,7 +82,6 @@
   --relay-caption-context-spacing: 7px;
   --angle-180deg: 180deg;
   --angle-90deg: 90deg;
-  --angle-neg12deg: -12deg;
   --breakpoint-320px: 320px;
   --breakpoint-340px: 340px;
   --breakpoint-380px: 380px;
@@ -159,7 +158,6 @@
   --number-540: 540;
   --number-550: 550;
   --number-560: 560;
-  --number-570: 570;
   --number-580: 580;
   --number-600: 600;
   --percentage-100: 100%;
@@ -187,7 +185,6 @@
   --pet-dimension-3p5pct: 3.5%;
   --pet-dimension-10pct: 10%;
   --pet-dimension-2p5vw: 2.5vw;
-  --pet-dimension-3p35vw: 3.35vw;
   --pet-number-8: 8;
   --pet-dimension-2vw: 2vw;
   --pet-dimension-1p6vw: 1.6vw;
@@ -374,7 +371,6 @@
   --relay-caption-context-spacing-dark: 7px;
   --angle-180deg-dark: 180deg;
   --angle-90deg-dark: 90deg;
-  --angle-neg12deg-dark: -12deg;
   --breakpoint-320px-dark: 320px;
   --breakpoint-340px-dark: 340px;
   --breakpoint-380px-dark: 380px;
@@ -451,7 +447,6 @@
   --number-540-dark: 540;
   --number-550-dark: 550;
   --number-560-dark: 560;
-  --number-570-dark: 570;
   --number-580-dark: 580;
   --number-600-dark: 600;
   --percentage-100-dark: 100%;
@@ -479,7 +474,6 @@
   --pet-dimension-3p5pct-dark: 3.5%;
   --pet-dimension-10pct-dark: 10%;
   --pet-dimension-2p5vw-dark: 2.5vw;
-  --pet-dimension-3p35vw-dark: 3.35vw;
   --pet-number-8-dark: 8;
   --pet-dimension-2vw-dark: 2vw;
   --pet-dimension-1p6vw-dark: 1.6vw;
@@ -669,7 +663,6 @@
   --relay-caption-context-spacing: 7px;
   --angle-180deg: 180deg;
   --angle-90deg: 90deg;
-  --angle-neg12deg: -12deg;
   --breakpoint-320px: 320px;
   --breakpoint-340px: 340px;
   --breakpoint-380px: 380px;
@@ -746,7 +739,6 @@
   --number-540: 540;
   --number-550: 550;
   --number-560: 560;
-  --number-570: 570;
   --number-580: 580;
   --number-600: 600;
   --percentage-100: 100%;
@@ -774,7 +766,6 @@
   --pet-dimension-3p5pct: 3.5%;
   --pet-dimension-10pct: 10%;
   --pet-dimension-2p5vw: 2.5vw;
-  --pet-dimension-3p35vw: 3.35vw;
   --pet-number-8: 8;
   --pet-dimension-2vw: 2vw;
   --pet-dimension-1p6vw: 1.6vw;

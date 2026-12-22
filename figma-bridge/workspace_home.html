@@ -72,7 +72,7 @@ function render() {
   automatic.textContent = window.FlowUI ? window.FlowUI.t('common.modeAutomatic') : '';
   const status = byId('home-status');
   const hasError = Boolean(model.error || model.errorCode);
-  const codes = ['wrong-file', 'chat-not-paired', 'profile-required', 'example-unavailable'];
+  const codes = ['wrong-file', 'chat-not-paired', 'profile-required'];
   const errorCode = codes.includes(model.errorCode) ? model.errorCode : 'open-failed';
   byId('workspace-diagnostic').hidden = !model.error;
   byId('workspace-diagnostic-text').textContent = model.error || '';
