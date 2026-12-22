@@ -287,7 +287,7 @@ def _selected_production_inputs(selected, reviewed, authored, layout_path, graph
             pass
         elif len(path) == 4 and path[0] == 'state_layouts' and path[3] == 'control_boxes':
             raise ValueError('Individual measured control boxes must remain named')
-        elif len(path) == 5 and path[0] == 'state_layouts' and path[3] == 'control_boxes' and all(_finite(a) and _finite(b) and abs(a-b)<=1 for a,b in zip(delta['before'],delta['after'])) and len(delta['before'])==len(delta['after'])==4 and _observed_production_geometry(request, path, delta['after']):
+        elif len(path) == 5 and path[0] == 'state_layouts' and path[3] == 'control_boxes' and isinstance(delta['before'], list) and isinstance(delta['after'], list) and all(_finite(a) and _finite(b) and abs(a-b)<=1 for a,b in zip(delta['before'],delta['after'])) and len(delta['before'])==len(delta['after'])==4 and _observed_production_geometry(request, path, delta['after']):
             pass
         elif not (len(path) == 4 and path[0] == 'control_styles' and path[-1] in ('fill','ink','stroke')):
             raise ValueError('Selected production cannot change art, text, fonts, geometry or behavior')
