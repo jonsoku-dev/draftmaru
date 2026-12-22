@@ -2,7 +2,7 @@
 
 > 変更の担当領域と影響を受けるチェックを調べ、Figma Design で実際の結果を確認します。
 
-コマンドはリポジトリのルートで実行します。Node のバージョンは `.nvmrc` に合わせます。Python の依存関係はリポジトリ外の仮想環境にインストールします。Draftmaru パネルの npm プロジェクトは `panel-ui/` にあります。[コントリビューションガイド](https://github.com/jonsoku-dev/draftmaru/blob/v2.4.0/CONTRIBUTING.md)
+コマンドはリポジトリのルートで実行します。Node のバージョンは `.nvmrc` に合わせます。Python の依存関係はリポジトリ外の仮想環境にインストールします。Draftmaru パネルの npm プロジェクトは `panel-ui/` にあります。[コントリビューションガイド](https://github.com/jonsoku-dev/draftmaru/blob/v2.5.0/CONTRIBUTING.md)
 
 ## 流出チェックのフックと基本チェック
 ```sh
@@ -30,7 +30,7 @@ python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
 python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
 ```
 
-パネルのグラフ、実装、検証ポリシーを変更した場合は、`python3 -B tools/graph_governance.py verify --base origin/main` のように比較対象を指定して一括チェックを実行します。`origin/main` は実際に基準とするコミットやブランチに置き換えます。[保守時の検証手順](https://github.com/jonsoku-dev/draftmaru/blob/v2.4.0/docs/maintenance-verification.md)
+パネルのグラフ、実装、検証ポリシーを変更した場合は、`python3 -B tools/graph_governance.py verify --base origin/main` のように比較対象を指定して一括チェックを実行します。`origin/main` は実際に基準とするコミットやブランチに置き換えます。[保守時の検証手順](https://github.com/jonsoku-dev/draftmaru/blob/v2.5.0/docs/maintenance-verification.md)
 
 ## 実際の Figma で受け入れ条件を確認する
 1. テスト専用の Design ファイルとワークスペースを使います。候補バージョンと、Figma が読み込んだ実装、世代を確認します。

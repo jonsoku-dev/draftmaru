@@ -1,6 +1,6 @@
 {
   "name": "draftmaru",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
   "displayName": "Draftmaru",
   "author": {
