@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import re
 import secrets
-import sys
 import time
 import hmac
 import graph_document
@@ -12,15 +11,8 @@ import runtime_limits
 import schema_ids
 
 def _fc():
-    mod = sys.modules.get('figma_control')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'figma_control.py':
-            return main
-    import figma_control as mod
-    return mod
+    import figma_control  # registers itself under this name even when it runs as the command
+    return figma_control
 
 
 def require_ready(root, key, operation, file_key, page_id, revision, *, focus_page=False, viewer_options=None):
@@ -792,7 +784,7 @@ def control_embedded_in_manifest(root, control_value):
         if not isinstance(main_rel, str) or not main_rel:
             return False
         main_path = (root / main_rel).resolve()
-        if not main_path.is_relative_to(root) or main_path.is_symlink() or not main_path.is_file():
+        if not main_path.is_relative_to(root) or not main_path.is_file():
             return False
         expected_snippet = (
             'const WORKSPACE_CONTROL_CONFIG = '
@@ -800,7 +792,7 @@ def control_embedded_in_manifest(root, control_value):
             + ';'
         )
         return expected_snippet in main_path.read_text(encoding='utf-8')
-    except (OSError, ValueError, KeyError, TypeError, UnicodeDecodeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
 
 
