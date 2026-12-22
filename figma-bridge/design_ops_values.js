@@ -379,9 +379,9 @@ function designOpsTextFonts(node) {
   return typeof node.fontName === 'symbol' ? [] : [designOpsPlain(node.fontName)];
 }
 
-/* Every font under a node, for instance text properties, scaling and flattening. */
+/* Every font under a node, for instance text properties, scaling and flattening. findAllWithCriteria refuses the type TEXT_PATH. */
 function designOpsSubtreeFonts(node) {
-  const texts = designOpsIsText(node) ? [node] : typeof node.findAllWithCriteria === 'function' ? node.findAllWithCriteria({types: ['TEXT', 'TEXT_PATH']}) : [];
+  const texts = designOpsIsText(node) ? [node] : typeof node.findAll === 'function' ? node.findAll(designOpsIsText) : [];
   return texts.flatMap(designOpsTextFonts);
 }
 

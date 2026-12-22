@@ -1077,7 +1077,7 @@ const DESIGN_OPS_NODE_HANDLERS = {
   },
   async rescale(ctx, op) {
     for (const node of designOpsTargets(ctx, op)) {
-      const children = [node, ...(typeof node.findAllWithCriteria === 'function' ? node.findAllWithCriteria({types: ['TEXT', 'TEXT_PATH']}) : [])];
+      const children = [node, ...(typeof node.findAll === 'function' ? node.findAll(designOpsIsText) : [])];
       const fonts = children.filter(designOpsIsText);
       // A layer made in this batch can hold layers that were there before, so its scale is taken back too.
       designOpsWatchOverrides(ctx, node);
