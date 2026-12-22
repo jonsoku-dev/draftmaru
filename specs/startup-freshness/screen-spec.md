@@ -14,8 +14,8 @@ This file is a human-readable projection of [graph.json](graph.json); stable IDs
 - **Failure:** Preserve private replay inputs and report the blocked reason. Reopen the same plugin if Desktop did not reload it, and repeat the startup check.
 - **Action:** `ACT-UPDATE-01` — Check and safely ensure package/runtime freshness
 - **Accepted by:** AC-UPDATE-01–AC-UPDATE-08
-- **Implementation:** `CODE-UPDATE-01`–`CODE-UPDATE-04` reference [startup admission and recovery](../../tools/plugin_startup.py), [workspace identity and replay](../../tools/figma_workspace.py), and [authenticated runtime reporting](../../figma-bridge/workspace_control.js), and [canonical release lineage](../../tools/fork_release_policy.py). All remain unverified.
-- **Evidence:** `TEST-UPDATE-01`–`TEST-UPDATE-05` identify local checks; actual execution and native results are separate evidence. The initial access prohibition was superseded by later explicit testing authorization.
+- **Implementation:** `CODE-UPDATE-01`–`CODE-UPDATE-04` reference [startup admission and recovery](../../tools/plugin_startup.py), [workspace identity and replay](../../tools/figma_workspace.py), [authenticated runtime reporting](../../figma-bridge/workspace_control.js), and [canonical release lineage](../../tools/fork_release_policy.py). All remain unverified.
+- **Evidence:** `TEST-UPDATE-01`–`TEST-UPDATE-05` identify local checks; actual execution and native results are separate evidence.
 
 ## `ACT-UPDATE-02` — Retire obsolete prepared tasks
 

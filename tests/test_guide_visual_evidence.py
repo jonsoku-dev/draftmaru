@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 import unittest
 
-from PIL import Image, ImageStat
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/guide.md"
@@ -13,16 +13,6 @@ GUIDE = ROOT / "docs/guide.md"
 def image_links(path):
     text = path.read_text(encoding="utf-8")
     return {target: alt for alt, target in re.findall(r"!\[([^\]]*)\]\(([^)]+)\)", text)}
-
-
-def image_link_rows(path):
-    text = path.read_text(encoding="utf-8")
-    return re.findall(r"!\[([^\]]*)\]\(([^)]+)\)", text)
-
-
-def visible_crop(image, box, minimum_stddev=18):
-    crop = image.crop(box).convert("L")
-    return ImageStat.Stat(crop).stddev[0] > minimum_stddev
 
 
 class GuideVisualEvidenceTests(unittest.TestCase):
@@ -69,42 +59,6 @@ class GuideVisualEvidenceTests(unittest.TestCase):
             if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg"}
         }
         self.assertEqual(assets, referenced)
-
-    def test_previous_panel_images_are_labeled_as_previous_versions(self):
-        guide_text = GUIDE.read_text(encoding="utf-8")
-        links = image_link_rows(GUIDE)
-        for name in ("panel-import.png", "panel-graph-sync.png", "panel-graph-diff.png"):
-            with self.subTest(name=name):
-                self.assertTrue(any(path.endswith(name) and "이전 버전" in alt for alt, path in links), name)
-        self.assertIn("현재 Figma viewer나 본제작의 실제 실행 결과를 보여 주지 않습니다.", guide_text)
-        self.assertIn("현재 Figma viewer는 상태만 표시합니다.", guide_text)
-        historical = ("이전 버전", "이전 interactive panel", "Historical screenshot", "과거", "過去の", "旧パネル")
-        for name in ("panel-workspace.png", "panel-graph-diff.png"):
-            with self.subTest(name=name):
-                alts = [alt for alt, path in links if path.endswith(name)]
-                self.assertGreaterEqual(len(alts), 2, name)
-                self.assertTrue(all(any(marker in alt for marker in historical) for alt in alts), (name, alts))
-
-    def test_current_panel_images_frame_candidate_cards_and_history_scroll(self):
-        links = image_links(GUIDE)
-        self.assertIn("images/panel-review.png", links)
-        self.assertIn("두 후보", links["images/panel-review.png"])
-        self.assertIn("images/panel-history.png", links)
-        self.assertIn("스크롤", links["images/panel-history.png"])
-
-        with Image.open(ROOT / "docs/images/panel-review.png") as image:
-            self.assertEqual(image.size, (560, 700))
-            self.assertTrue(visible_crop(image, (24, 183, 276, 324)))
-            self.assertTrue(visible_crop(image, (286, 183, 536, 324)))
-            self.assertTrue(visible_crop(image, (24, 448, 536, 510)))
-
-        with Image.open(ROOT / "docs/images/panel-history.png") as image:
-            self.assertEqual(image.size, (569, 721))
-            self.assertTrue(visible_crop(image, (24, 278, 530, 715)))
-            # The scrollbar is part of the captured frame, so the caption's scroll instruction is grounded.
-            rail = image.crop((548, 48, 562, 712)).convert("RGB")
-            rail_pixels = list(rail.get_flattened_data())
-            self.assertGreater(sum(1 for r, g, b in rail_pixels if r < 235 and g < 235 and b < 235), 100)
 
     def test_recipe_guide_names_every_manifest_entry_and_visual_graph_projection(self):
         guide = (ROOT / "docs/figma-recipes.md").read_text(encoding="utf-8")

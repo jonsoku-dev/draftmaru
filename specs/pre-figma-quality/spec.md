@@ -12,8 +12,6 @@ Requirements are derived from the original request and are marked `observed` in 
 - **REQ-QUALITY-04** — Candidate comparison occurs only when the direction remains unresolved or the user explicitly requests comparison.
 - **REQ-QUALITY-05** — Direction admission distinguishes an actual user instruction from an invented or synthetic candidate choice.
 
-## Review contract
-
 ## Scope and behavior
 
 This feature defines a pre-Figma review of design work authored from its actual brief/context and applicable design system. The review attaches critique to a pinned source/render/preview and records specific locations and warning dispositions. It does not create an aesthetic score.
@@ -39,7 +37,7 @@ Graph relationships are registered in [graph.json](graph.json). Screen/action pr
 
 Local checks do not certify visual quality.
 
-## 실환경 QA 회고 반영 계약 (긴 문구 재배치 겹침 위험)
+## 긴 문구 재배치 겹침 위험 계약
 
 - `REQ-QUALITY-REFLOW` — `--expert` 품질 검사에서 `+1 line` 텍스트 높이 증가를 모사해 `text-reflow-overlap-risk`를 보고한다.
 - `AC-QUALITY-REFLOW` — `tools/design_quality_expert.py` 분리 모듈과 단위 회귀 테스트가 재배치 겹침 위험을 검출한다.
