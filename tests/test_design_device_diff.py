@@ -331,7 +331,7 @@ class DesignDeviceDiffTest(unittest.TestCase):
             self.assertEqual(pure_res['diff_boxes'][1]['bounds'], [40, 720, 560, 784])
 
     def test_envelope_rejection_frame_sizing_preflight_aspect_mismatch_attribution_and_verdicts(self):
-        # M4 outer CLI control envelope and missing nodes/elements rejected
+        # Outer CLI control envelope and missing nodes/elements rejected
         with self.assertRaisesRegex(ValueError, r'\.readback|\.result'):
             design_device_diff.compare_design_and_device(
                 None,

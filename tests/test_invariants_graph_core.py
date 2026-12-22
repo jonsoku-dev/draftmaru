@@ -4,10 +4,10 @@ Every test states one property the code relies on without saying so, checks it o
 inputs against an expectation worked out independently of the code under test, and where it
 makes sense feeds a deliberately broken input to show the check can fail.
 
-`test_counterexample_*` tests are properties that do not hold today. Each asserts the property,
-so it fails now (`expectedFailure`) and reports an unexpected success once the code is fixed.
+`test_counterexample_*` tests keep the one input that broke a property; the name says what went
+wrong, the body asserts the property.
 A failing generated case prints its seed; replay it with the generator the test uses
-(`design_case(seed)`, `web_case(seed)`, `field_case(random.Random(seed))`).
+(`design_case(seed)`, `web_case(seed)`).
 
 IDs continue after I1-I6 in `test_graph_sync_invariants.py` and do not repeat them.
 """
@@ -274,12 +274,8 @@ class ResolveInvariants(GeneratedCases):
             resolve_design_system({'design_system': {'version': 1, 'tokens': ring, 'components': {}}})
 
     def test_counterexample_deep_alias_chain_resolves_only_in_one_order(self):
-        """G2 does not hold for long chains: resolution recurses once per alias hop.
-
-        Input: 3000 FLOAT tokens, `t0` = 1 and `t{i}` aliases `t{i-1}`. Listed root-first the graph
-        resolves; the same tokens listed leaf-first raise RecursionError (not ValueError).
-        Expected: the same result in both orders. Reachable with input the validators accept (no
-        depth limit), but only for chains of roughly 1000 hops, so it does not affect real files."""
+        """G2 for long chains: 3000 FLOAT tokens where `t{i}` aliases `t{i-1}` resolve the same listed root-
+        first or leaf-first, whatever the recursion limit is."""
         chain = {'t0': {'type': 'FLOAT', 'value': 1}, **{f't{i}': {'type': 'FLOAT', 'alias': f't{i - 1}'} for i in range(1, 3000)}}
         resolve = lambda tokens: resolve_design_system({'design_system': {'version': 1, 'tokens': tokens, 'components': {}}})
         expected = resolve(chain)['tokens']
@@ -845,15 +841,10 @@ class WebProjectionInvariants(unittest.TestCase):
                 resolve_design_system(base('Inter', bad))
 
     def test_counterexample_open_bracket_in_font_family_swallows_later_rules(self):
-        """G15 fails for font families with an unmatched `(` or `[`.
+        """G15 for font families with an unmatched `(` or `[`.
 
-        Input: STRING token `A(` bound to `fontFamily` of component `a` (selector `#a`), and a
-        second component `b` (selector `#b`) with `paddingLeft` 4. The validators accept it.
-        Observed stylesheet: `#a { font-family: A(; }` then `#b { padding-left: 4px; }`. In CSS an
-        open parenthesis starts a block that runs to its `)` or the end of the sheet, so the browser
-        drops `#b` and every rule after it. Expected: two closed rules (reject or escape the bracket).
-        Reachable with validated input; needs a font family name with an unbalanced bracket, so it is
-        unlikely by accident, but one token can silently unstyle every later component."""
+        In CSS an open bracket starts a block that runs to its partner or the end of the sheet, so a browser
+        would drop every later rule. The graph must refuse the family or escape the bracket."""
         for family in ('A(', 'A['):
             graph = {'design_system': {'version': 1, 'tokens': {'font': {'type': 'STRING', 'value': family}, 'space': {'type': 'FLOAT', 'value': 4}},
                                        'components': {'a': {'properties': {'fontFamily': 'font'}, 'web': {'selector': '#a'}},
@@ -915,15 +906,8 @@ class WebModuleInNode(NodeHarness):
         self.assertNotEqual(exported[0]['tokens'], results[0]['tokens'])
 
     def test_counterexample_token_or_component_named_proto_vanishes_from_the_module(self):
-        """G17 fails for the name `__proto__`.
-
-        Input: FLOAT token `__proto__` = 4 bound to `paddingLeft` of a component named `__proto__`
-        (both names pass every validator, including the `ssot/<id>` native name pattern).
-        Observed in JavaScript: `tokens` and `primitiveRoots` have no such key, `components` is `{}`
-        and `components.paddingLeft === 4` through the prototype. The module prints
-        `{"__proto__": ...}` as an object literal, where that key sets the prototype instead of
-        defining a property. Expected: `tokens.__proto__ === 4` as an own key, as in the resolved
-        data. Reachable with validated input, but only with that exact name."""
+        """G17 for the name `__proto__`, which passes every name validator: in an object literal that key sets
+        the prototype instead of defining a property, so the module must define it as an own key."""
         graph = {'design_system': {'version': 1, 'tokens': {'__proto__': {'type': 'FLOAT', 'value': 4}},
                                    'components': {'__proto__': {'properties': {'paddingLeft': '__proto__'}}}}}
         results, exported = self.exports([graph])
@@ -1136,14 +1120,8 @@ class EqualityTwins(NodeHarness):
         self.assertTrue(any(not model_equal(a, b) and gap(a, b) < 2e-6 for a in colours for b in colours))
 
     def test_counterexample_integer_beyond_32_bit_range_crashes_the_comparison(self):
-        """G18 fails for integers of 2**128 and above.
-
-        Input: a FLOAT token written as the integer 340282366920938463463374607431768211456 (2**128;
-        the validators accept any finite integer) compared with 5. Observed: `same_value` raises
-        `struct.error: int too large to convert`, which nothing catches, so `import` and `export`
-        end in a traceback. Expected: False, which is what the plugin answers and what Python
-        already answers for the float 3.5e38. Reachable with validated input, but only with a
-        design value no real file has; it fails closed (nothing is written)."""
+        """G18 for integers of 2**128 and above, which do not fit a 32-bit float: `same_value` answers False, as
+        the plugin does."""
         big = 2 ** 128
         try:
             resolve_design_system(graph_of([big]))
@@ -1285,16 +1263,8 @@ class PairedFiles(GeneratedCases):
         self.assertGreater(min(seen.values()), 60)
 
     def test_counterexample_status_calls_an_untouched_figma_file_drifted(self):
-        """G20 fails for the values Figma actually returns.
-
-        Input: graph FLOAT token 12.1 bound to `paddingLeft`; the readback of the untouched file
-        holds 12.100000381469727, because Figma stores 32-bit floats. Likewise a COLOR token
-        {r, g, b} read back with the alpha Figma adds, {r, g, b, a: 1}.
-        Observed: `status --readback` prints `native_matches_graph: false`, although `import` of the
-        same readback reports no updates and the pairing verified against those very values.
-        Expected: true. `status` compares with `==` where every other path uses `same_value`.
-        Reachable with ordinary validated input: any size that is not exactly a 32-bit float, any
-        colour. Nothing is written, but the command reports drift that does not exist."""
+        """G20 for the values Figma returns: FLOAT 12.1 reads back as 12.100000381469727 (32-bit storage) and a
+        COLOR comes back with `a: 1` added. Neither is drift."""
         for kind, field, value, stored in (('FLOAT', 'paddingLeft', 12.1, float32(12.1)),
                                            ('COLOR', 'backgroundColor', {'r': 0, 'g': 0.5, 'b': 1}, {'r': 0, 'g': 0.5, 'b': 1, 'a': 1})):
             graph, file = small_pair(kind, field, value)
@@ -1345,13 +1315,8 @@ class PairedFiles(GeneratedCases):
         self.assertEqual(json.loads(self.status(self.pair(graph, native)[0])[1])['graph_matches_pairing'], True)
 
     def test_counterexample_huge_integer_in_the_graph_is_a_crash_not_a_refusal(self):
-        """G21 fails when the wrong value is a huge integer.
-
-        Input: a FLOAT token whose value is the integer 10**400 (legal JSON; `decode_json` reads it).
-        Observed: `status`, `export` and `import` raise OverflowError `int too large to convert to
-        float` from the value check, which the command line does not catch: a traceback instead of
-        exit 2. Expected: the usual refusal, `invalid FLOAT token value`. Reachable only by writing a
-        400-digit number into the graph by hand; it fails closed (nothing is written)."""
+        """G21 for a huge integer: a FLOAT token of 10**400 (legal JSON) gets the usual refusal, `invalid FLOAT
+        token value`, and exit 2."""
         graph, file = small_pair('FLOAT', 'paddingLeft', 4)
         folder, path, _ = self.pair(graph, file(4))
         graph['design_system']['tokens']['token']['value'] = 10 ** 400
@@ -1359,14 +1324,9 @@ class PairedFiles(GeneratedCases):
         self.assertEqual(self.status(folder)[0], 2)
 
     def test_counterexample_malformed_readback_is_a_crash_not_a_refusal(self):
-        """The same contract for the readback file: G8 shows a wrong value or a missing row is
-        refused, but a wrong shape is not.
-
-        Input: a readback in which one layer has `"boundVariables": null` (or a layer that is a
-        number). Observed: AttributeError `'NoneType' object has no attribute 'get'`, uncaught by
-        `status`, `export` and `import`: a traceback instead of exit 2. Expected: exit 2 with one
-        line. Not reachable with a readback the plugin wrote; only a damaged or hand-made file gets
-        here, and it fails closed (nothing is written)."""
+        """The same contract for the readback file: a wrong shape (one layer with `"boundVariables": null`, or a
+        layer that is a number) is refused with exit 2 and one line, as G8 shows for a wrong value or a
+        missing row."""
         graph, file = small_pair('FLOAT', 'paddingLeft', 4)
         folder, _, _ = self.pair(graph, file(4))
         readback = file(4)

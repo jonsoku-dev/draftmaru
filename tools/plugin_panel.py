@@ -159,7 +159,6 @@ def _load_locales_entry():
 
 
 def load_locales():
-    """Validate a single render's catalogues, preserving the first entry's language order."""
     return _load_locales_entry()[1]
 
 

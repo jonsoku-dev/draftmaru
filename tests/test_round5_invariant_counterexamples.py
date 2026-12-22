@@ -1,4 +1,4 @@
-"""Regression suite for Round 5 adversarial invariant & counterexample hardening."""
+"""Inputs that broke an invariant, each kept as a regression test."""
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io

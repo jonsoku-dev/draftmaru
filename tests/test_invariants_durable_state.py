@@ -8,8 +8,8 @@ inputs or histories against a small reference model written in this file. Where 
 could pass for the wrong reason it also runs a negative control: a deliberately wrong
 writer, model or input that the same check must reject.
 
-Tests named `test_counterexample_*` assert an invariant that is FALSE today. They are
-expected failures and become unexpected successes once the code is fixed.
+Tests named `test_counterexample_*` keep the one input that broke an invariant; the name says what went
+wrong, the body asserts the invariant.
 
 A failing case prints its seed; every generator is `random.Random(seed)`.
 """
@@ -322,7 +322,7 @@ class PrivateIoInvariants(unittest.TestCase):
         """D2 (continued): the same holds when the failure comes from the kernel in the middle of the write. In a
         child process whose file-size limit is 1 KiB, a 64 KiB payload is refused (EFBIG, as a full disk answers
         ENOSPC) by `atomic_write` and by `atomic_write_dir_fd`; the previous file keeps its bytes and mode and no
-        temporary sibling stays behind. (The exclusive variant does not hold this: see D3.)"""
+        temporary sibling stays behind. (D3 covers the exclusive variant.)"""
         refused = writes_refused_by_the_kernel()
         if refused is None or 'written' in (refused['path']['error'], refused['dir_fd']['error']):
             self.skipTest('this platform does not enforce a file-size limit')
@@ -332,18 +332,10 @@ class PrivateIoInvariants(unittest.TestCase):
                 self.assertEqual(refused[kind]['after'], refused[kind]['before'])
 
     def test_counterexample_refused_exclusive_write_leaves_a_truncated_file_under_the_final_name(self):
-        """D3 (counterexample): a write that fails publishes nothing.
+        """D3: an exclusive write that fails publishes nothing, so the name stays free for a retry.
 
         Input: `atomic_write_dir_fd(fd, 'state.bin', 64 KiB, exclusive=True)` in a process whose file-size limit
-        is 1 KiB (the kernel answers EFBIG, exactly as a full disk answers ENOSPC).
-        Expected: the directory is still empty. Observed: `state.bin` exists holding the first 1024 bytes.
-        With `exclusive=False` the same failure leaves nothing (D2). Passing a non-bytes payload reproduces it
-        without a limit and leaves a 0-byte file.
-        Why it matters: `write_new` in tools/metrics/feedback.py and `write_json(..., exclusive=True)` in
-        tools/promote_idea.py publish this way; after one failed write the name is taken by a partial file, a
-        reader sees truncated JSON, and every retry is refused as "already exists". Needs a write failure (full
-        disk, quota, I/O error) or a process killed mid-write; not reachable while writes succeed.
-        """
+        is 1 KiB (the kernel answers EFBIG, as a full disk answers ENOSPC)."""
         refused = writes_refused_by_the_kernel()
         if refused is None or refused['exclusive']['error'] == 'written':
             self.skipTest('this platform does not enforce a file-size limit')
@@ -368,7 +360,7 @@ class PrivateIoInvariants(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), written)
 
     def test_the_round_trip_check_notices_keys_that_are_not_strings(self):
-        """D4 negative control: `{1: 'a', '1': 'b'}` cannot come back equal (today it is written with the key "1"
+        """D4 negative control: `{1: 'a', '1': 'b'}` cannot come back equal (it is written with the key "1"
         twice and reads back as one entry), so the comparison must not call it a round trip. Either refusing the
         document or returning something different satisfies this control; silently losing an entry is why callers
         must only pass string keys."""
@@ -473,7 +465,7 @@ class PrivateIoInvariants(unittest.TestCase):
 # --------------------------------------------------------------------------------------
 
 PROPERTIES = ['fills', 'height', 'name', 'opacity', 'visible', 'width', 'x', 'y']
-# The journal's declared bounds; the fallbacks are today's values, should the constants ever be renamed.
+# The journal's declared bounds; the fallbacks repeat their values, should the constants ever be renamed.
 MAX_EVENTS = getattr(change_journal, 'MAX_EVENTS', 500)
 MAX_STREAMS = getattr(change_journal, 'MAX_STREAMS', 32)
 MAX_SOURCES = getattr(change_journal, 'MAX_SOURCES', 16)
@@ -837,23 +829,12 @@ class ChangeJournalInvariants(unittest.TestCase):
         self.assertGreater(refused, len(complete) - 8)
 
     def test_counterexample_a_live_session_is_locked_out_after_its_stream_is_evicted(self):
-        """D10 (counterexample): a plugin session the journal has acknowledged can always continue from the
-        cursor it was acknowledged at.
+        """D10: a plugin session the journal has acknowledged can always continue from the cursor it was
+        acknowledged at.
 
         History: session S on page P0 sends one change and is acknowledged at seq 1; it then stays open and
-        idle, sending a heartbeat (same epoch, cursor seq 1, no events) after every other write. MAX_STREAMS
-        (32) other pages each ingest one batch.
-        Expected: every heartbeat is accepted with `accepted_cursor.seq == 1`.
-        Observed: the 32nd page evicts P0's stream (idle heartbeats are never stored, so a live stream looks
-        least recently used) and from then on every heartbeat raises ValueError "Native change cursor exceeds
-        received events"; a batch with new events raises "unreported sequence gap". Nothing is stored, so it
-        repeats forever. The same happens after MAX_SOURCES (16) other sessions appeared on the same page, and
-        if changes.json is removed while the session is open (both checked by hand).
-        Why it matters: `figma_control._poll_once` ingests the batch inside the plugin poll, so that session's
-        polls fail until the plugin is reopened. Reachable without a hostile process, but only with more than 32
-        page streams written in one workspace while an older page's session with at least one acknowledged
-        change is still open, which needs a second plugin window (one window forgets its own old pages first).
-        """
+        idle, sending a heartbeat (same epoch, cursor seq 1, no events) after every other write, while
+        MAX_STREAMS other pages each ingest one batch."""
         path, stream, source, epoch = self.dir / 'changes.json', ('FILE', '0:1'), ('a' * 64, 'live'), 'd' * 32
         scope = journal_scope(stream, source)
         heartbeat = {'scope': scope, 'cursor': {'epoch': epoch, 'seq': 1}, 'events': [], 'gap': None, 'status': 'available'}
@@ -1195,19 +1176,10 @@ class SyncSessionInvariants(unittest.TestCase):
 
     @unittest.skipUnless(hasattr(os, 'fork'), 'crash points are injected in a forked child')
     def test_counterexample_a_sync_killed_between_two_project_file_renames_wedges_the_session(self):
-        """D14 (counterexample): after a crash at any point, sending the same click again completes the sync.
+        """D14: after a crash at any point, sending the same click again completes the sync.
 
-        History: baseline; then a sync that changes palette.blue is killed after `design.json` was renamed into
-        place and before `app/tokens.css` was (one of about 25 directory mutations of that sync).
-        Expected: the restarted session finishes or undoes the interrupted apply (its journal records the hash
-        of every file before and the wrapper holds the planned content, so the mixed state is recognisable).
-        Observed: every later `sync` and `last_comparison` raises ValueError "Interrupted sync has partial writes
-        or local edits; inspect pending.json before continuing." and the project stays half applied
-        (design.json new, tokens.css old) until someone repairs it by hand.
-        Why it matters: the session fails closed (nothing is overwritten or lost), but the live sync for that
-        project is dead with no automatic way out. Needs the process to die (kill, power loss) inside a window
-        of well under a millisecond; not reachable while the process survives.
-        """
+        The crash matrix includes a kill after `design.json` was renamed into place and before `app/tokens.css`
+        was, which leaves the project half applied."""
         self.assertEqual([[seen['point'], seen['project'], seen['error']] for seen in crash_matrix() if seen['error']], [])
 
 
@@ -1431,17 +1403,10 @@ class WorkspaceRegistryInvariants(unittest.TestCase):
             self.assertEqual(sorted(row['path'] for row in rows), sorted(str(path) for path in paths))
 
     def test_counterexample_discovery_lists_one_directory_twice_after_a_registered_path_becomes_a_symlink(self):
-        """D18 (counterexample): discovery returns each real workspace directory at most once.
+        """D18: discovery returns each real workspace directory at most once.
 
         History: register `old` and `new` (two valid workspaces, no default); then replace the directory `old`
-        with a symlink to `new` (a workspace was moved and a compatibility link left behind).
-        Expected: one discovered row for `new`, so `resolve_workspace()` returns it as the sole workspace.
-        Observed: two rows with the identical path `new` (rows are de-duplicated by the stored string, not by
-        the directory they resolve to), so `resolve_workspace()` returns None and the caller must ask the user
-        to choose between two identical entries.
-        Reachability: registration itself always stores resolved paths (D15), so this needs the user to turn an
-        already registered directory into a symlink to another registered one; not hostile, but unusual.
-        """
+        with a symlink to `new`. `resolve_workspace()` must return `new` as the sole workspace."""
         with self.config_root('moved') as base:
             old, new = base / 'work' / 'old', base / 'work' / 'new'
             for path, plugin_id in ((old, '1'), (new, '2')):
@@ -1651,7 +1616,7 @@ def tree_mutations(case, rng):
 
         def apply():
             undo = swap_in()
-            # Nothing reads the FIFO today. Should a reader ever open it, give it end-of-file instead of a hang.
+            # Nothing reads the FIFO. Should a reader ever open it, give it end-of-file instead of a hang.
             rescue = threading.Timer(5, unblock)
             rescue.daemon = True
             rescue.start()
@@ -1780,17 +1745,10 @@ class SnapshotProvenanceInvariants(unittest.TestCase):
                               'toggle the executable bit', 'edit the receipt'}, applied)
 
     def test_counterexample_an_added_empty_directory_still_verifies(self):
-        """D22 (counterexample): any change to the set of paths in a verified tree fails verification.
+        """D22: any change to the set of paths in a verified tree fails verification.
 
         Input: a prepared, verified tree; then `mkdir <root>/unreviewed` (also nested, also named like the
-        evidence directory one level down).
-        Expected: `verify_candidate` raises ValueError, as it does for an added empty file.
-        Observed: it still verifies; the inventory lists files only, so empty directories are neither recorded
-        nor compared.
-        Why it matters: low. An empty directory carries no bytes and git ignores it too, but a snapshot reported
-        as "verified against the approved tree" can differ from that tree by directories nobody reviewed.
-        Reachable by any ordinary mkdir in the checkout; no hostile process needed.
-        """
+        evidence directory one level down)."""
         case = self.cases[0]
         for name in ('unreviewed', 'tool-dir/also/unreviewed', 'tool-dir/' + provenance.META):
             (case.root / name).mkdir(parents=True)
@@ -2040,21 +1998,13 @@ class AssetExchangeIoInvariants(unittest.TestCase):
         self.assertEqual((measured(bytes(forged), 'PNG'), png_structure(bytes(forged))), (None, None))
 
     def test_counterexample_jpegs_that_no_decoder_can_use_are_accepted(self):
-        """D25 (counterexample): a JPEG that `measure` accepts is structurally sound: its tables fit their
-        segments and it has one frame header, the one whose size is reported.
+        """D25: a JPEG that `measure` accepts is structurally sound: its tables fit their segments and it has
+        one frame header, the one whose size is reported.
 
         Two minimal inputs, both made from the intact 199-byte baseline sample (9 x 5 px):
         1. one byte changed: the first code-length count of the first Huffman table set to 0xFF, so the table
            announces more symbols than its segment holds;
-        2. thirteen bytes inserted: a second frame header (SOF3, 100 x 50 px) right after the real one.
-        Expected: ValueError for both. Observed: both are accepted as 9 x 5 px, exactly like the intact file.
-        (Checked once by hand with Pillow 13: it cannot decode either, and it reports input 2 as 100 x 50.)
-        Why it matters: `measure` is the gate that keeps bad native bytes out of the project, but for JPEG it
-        checks only the outer framing and the first SOF0-SOF2 header, where PNG is protected by chunk CRCs
-        (D24: every PNG mutant with a damaged chunk is refused). A corrupt JPEG is published as a valid asset, and with input 2
-        the recorded size differs from the one a reader of the file's header sees. Needs damaged or crafted
-        bytes from the exporter or the relay; not reachable while Figma returns intact exports.
-        """
+        2. thirteen bytes inserted: a second frame header (SOF3, 100 x 50 px) right after the real one."""
         table = JPEG_BASELINE.index(b'\xff\xc4') + 5
         frame = JPEG_BASELINE.index(b'\xff\xc0')
         after_frame = frame + 2 + int.from_bytes(JPEG_BASELINE[frame + 2:frame + 4], 'big')

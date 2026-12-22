@@ -175,7 +175,7 @@ class DeviceReviewStudioTest(unittest.TestCase):
         self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', rendered)
 
     def test_studio_daemon_and_feature_routes_end_to_end(self):
-        # 1. Verify all 5 new v2 feature routes resolve cleanly without collisions.
+        # 1. All 5 feature routes resolve without collisions.
         expected_routes = [
             ('device farm', 'device-farm'),
             ('멀티 디바이스', 'device-farm'),

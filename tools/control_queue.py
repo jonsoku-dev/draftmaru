@@ -155,7 +155,7 @@ def task(root, request):
     except _fc().workspace.StaleTaskInputsError as err:
         raise _fc().ControlDiagnostic(str(err)) from None
     if request['operation'] == 'sync':
-        # The existing compiler seals this capability into the generated import UI.
+        # The compiler seals this capability into the generated import UI.
         if not (bundle / 'code.js').read_text(encoding='utf-8').startswith('const LOCAL_SYNC = '):
             raise ValueError('Import task has no paired app sync capability')
     return row
@@ -683,7 +683,7 @@ def _displaced_ids(directory, indexed, mode):
 
 
 def _recover_legacy_index(directory, latest, by_file, mode):
-    """Only a saturated RC1 writer could drop a live pointer. Caller holds the workspace lock."""
+    """An older release with a full queue could drop a live pointer. Caller holds the workspace lock."""
     indexed = _fc()._settled_requests(directory, by_file)
     displaced = []
     for oid in _fc()._displaced_ids(directory, indexed, mode):

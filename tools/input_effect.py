@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Project declared local inputs into a consumption record.
 
-This is not an arbitrary HTML, URL, or TSX importer. It reads fixtures the
-regression program already placed on disk, records which facts each file
+This is not an arbitrary HTML, URL, or TSX importer. It reads the
+local files a task declares, records which facts each file
 actually contributes, and refuses to treat omitted or conflicting inputs as
 consumed. Text extraction is not a browser render, and visual_quality stays
 unverified.

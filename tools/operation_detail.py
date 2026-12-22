@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only exact-scope operation detail and causal relation projection (NF-03).
+"""Read-only exact-scope operation detail and causal relation projection.
 
 Projects canonical control requests, verified signed task revisions, declared
 dependencies, explicit recovery links, pinned artifact digests, and redacted

@@ -1,4 +1,4 @@
-"""Unit tests for cross-platform framework adapters and Phase 2 tree checks."""
+"""Unit tests for cross-platform framework adapters and tree checks."""
 from __future__ import annotations
 
 import sys
