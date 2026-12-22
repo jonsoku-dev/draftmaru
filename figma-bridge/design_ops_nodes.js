@@ -845,7 +845,12 @@ async function designOpsReuse(ctx, op, node, parent) {
     // Layers that someone added to the picture stay, on top of the new one.
     const old = node.children.filter(child => !shapes.length || shapes.includes(child.id)), gone = old.map(child => child.id), kept = node.children.filter(child => !gone.includes(child.id));
     for (const child of old) { const ids = [child.id, ...designOpsInside(child)]; child.remove(); ids.forEach(id => designOpsGone(ctx, id)); }
-    if (!['width', 'height', 'layoutSizingHorizontal', 'layoutSizingVertical'].some(name => props[name] !== undefined || (props.bind || {})[name])) designOpsSetSize(node, next.width, next.height);
+    // An axis without a size of its own takes the one of the new picture; then the new shapes scale to the frame, as they do on a first run.
+    const free = names => !names.some(name => props[name] !== undefined || (props.bind || {})[name]), size = {};
+    if (free(['width', 'layoutSizingHorizontal'])) size.width = next.width;
+    if (free(['height', 'layoutSizingVertical'])) size.height = next.height;
+    if (Object.keys(size).length) designOpsResize(node, size);
+    designOpsSetSize(next, node.width, node.height);
     mine.forEach((child, index) => node.insertChild(index, child));
     next.remove();
     ctx.fresh.push(...mine);

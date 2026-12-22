@@ -183,6 +183,25 @@ test('a new picture for an SVG brings its size and leaves the layers of others',
   assert.deepEqual([node.width, f.title.removed], [32, false]);
 });
 
+test('a new picture for an SVG is scaled like the first one', async () => {
+  const svg = (size, paths) => `<svg width="${size}" height="${size}">${'<path d=""/>'.repeat(paths)}</svg>`;
+  for (const props of [{width: 24, height: 24}, {width: 24}, {height: 12}, {}]) {
+    const f = await file(), icon = (size, paths) => [{op: 'create', key: 'ic', as: 'ic', type: 'SVG', svg: svg(size, paths), props}];
+    const node = await f.figma.getNodeByIdAsync(applied(await runOps(f.fake, icon(48, 1))).refs.ic.id), sizes = item => [item.width, item.height, ...item.children.map(child => [child.x, child.y, child.width, child.height])];
+    applied(await runOps(f.fake, icon(96, 2)));
+    const g = await file(), fresh = await g.figma.getNodeByIdAsync(applied(await runOps(g.fake, icon(96, 2))).refs.ic.id);
+    assert.deepEqual(sizes(node), sizes(fresh), JSON.stringify(props));
+  }
+});
+
+test('a text that reads as a colour is stored as the variable wants it', async () => {
+  const f = await file(), red = {r: 1, g: 0, b: 0, a: 1}, values = {'*': {$text: '#FF0000', $color: red}};
+  applied(await runOps(f.fake, [{op: 'collection-create', name: 'Brand', modes: ['a', 'b']}, {op: 'variable-create', collection: 'Brand', name: 'hex', type: 'STRING'}, {op: 'variable-create', collection: 'Brand', name: 'ink', type: 'COLOR'}]));
+  applied(await runOps(f.fake, [{op: 'variable-set', variable: 'Brand/hex', values}, {op: 'variable-set', variable: 'Brand/ink', values}]));
+  const [hex, ink] = await f.figma.variables.getLocalVariablesAsync();
+  assert.deepEqual([Object.values(hex.valuesByMode), Object.values(ink.valuesByMode)], [['#FF0000', '#FF0000'], [red, red]]);
+});
+
 test('the list of deleted items is complete', async () => {
   const f = await file(), [frame, [a, b]] = row(f, 'ab');
   assert.deepEqual(applied(await runOps(f.fake, [{op: 'delete', target: frame.id}])).deleted, [frame.id, a.id, b.id]);

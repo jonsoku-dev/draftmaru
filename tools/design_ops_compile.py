@@ -341,11 +341,7 @@ class Compiler(Rules):
         kind = op.get('type')
         result = {}
         for mode, value in values.items():
-            where = f'{path}.values.{mode}'
-            if kind is None and isinstance(value, str) and sugar.parse_color(value):
-                result[mode] = sugar.rgba(value, where, self.error)
-            else:
-                result[mode] = variable_value(value, kind, where, self.error)
+            result[mode] = variable_value(value, kind, f'{path}.values.{mode}', self.error)
         op['values'] = result
 
     def _keep_results(self):
