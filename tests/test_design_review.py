@@ -103,7 +103,7 @@ class DesignReviewTests(unittest.TestCase):
                 receipt = copy.deepcopy(self.receipt)
                 mutation(receipt)
                 self.assertFalse(self.evaluate(receipt)['passed'])
-        self.assertFalse(design_review.evaluate(self.base, None, required=True, inspection=True)['passed'])
+        self.assertFalse(design_review.evaluate(self.base, None, inspection=True)['passed'])
         (self.base / 'app.html').write_text('changed current artifact')
         self.assertFalse(self.evaluate()['passed'])
 

@@ -83,7 +83,7 @@ def resolve_skill(identity):
     return skill_dependencies.resolve_skill(identity)
 
 
-def evaluate(base, declaration, *, request_text='', required=False, expected_paths=(), native_required=False, selection_path=None, inspection=False):
+def evaluate(base, declaration, *, request_text='', expected_paths=(), native_required=False, selection_path=None, inspection=False):
     bindings_base = Path(base).resolve()
     base = bindings_base
     if isinstance(declaration, dict) and declaration.get("project_root"):
@@ -515,7 +515,7 @@ def main():
             selection_path = args.bindings.parent / declaration.get('selection', '')
             design_directions.require_selected(selection_path)
         # Same base as check_project: bindings-relative paths resolve from the bindings file's folder.
-        result = evaluate(args.bindings.parent, bindings.get('design_review'), required=True, native_required='native_handoff' in bindings, selection_path=selection_path, inspection=args.intent == 'inspect')
+        result = evaluate(args.bindings.parent, bindings.get('design_review'), native_required='native_handoff' in bindings, selection_path=selection_path, inspection=args.intent == 'inspect')
         root = Path(result.get('project_root') or args.bindings.parent).resolve()
         if not (root == args.project.resolve() or root.is_relative_to(args.project.resolve())):
             raise ValueError('--project must contain the bindings project root: ' + str(root))
