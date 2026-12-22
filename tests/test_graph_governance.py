@@ -63,7 +63,7 @@ class PanelGovernanceTests(unittest.TestCase):
     def test_required_adapter_import_cannot_be_replaced_with_reexport_or_dynamic_import(self):
         observation = copy.deepcopy(self.observed)
         for edge in observation['edges']:
-            if edge.get('specifier') == './reviewTransport.mjs':
+            if edge.get('specifier') == './browserUtils.mjs':
                 edge['mode'] = 'dynamic'
                 edge['type'] = 'REEXPORTS'
         findings = self.structure(self.graph, observation)[1]
@@ -78,9 +78,9 @@ class PanelGovernanceTests(unittest.TestCase):
             {'id': 'future-view', 'kind': 'implementation', 'paths': ['panel-ui/src/future.jsx'], 'status': 'planned'},
         ])
         graph['relations'].extend([
-            {'from': 'all-views', 'to': 'panel-review-transport', 'type': 'IMPORTS', 'state': 'forbidden'},
-            {'from': 'panel-review-transport', 'to': 'missing-view', 'type': 'CALLS', 'state': 'required'},
-            {'from': 'future-view', 'to': 'panel-review-transport', 'type': 'IMPORTS', 'state': 'required'},
+            {'from': 'all-views', 'to': 'panel-review-export', 'type': 'IMPORTS', 'state': 'forbidden'},
+            {'from': 'panel-review-export', 'to': 'missing-view', 'type': 'CALLS', 'state': 'required'},
+            {'from': 'future-view', 'to': 'panel-review-export', 'type': 'IMPORTS', 'state': 'required'},
         ])
         findings = self.structure(graph, self.observed)[1]
         self.assertIn(('all-views', 'prohibited'), [(row.get('target'), row['status']) for row in findings])
@@ -112,7 +112,7 @@ class PanelGovernanceTests(unittest.TestCase):
 
     def test_an_import_without_use_does_not_satisfy_the_required_call(self):
         observation = copy.deepcopy(self.observed)
-        observation['edges'] = [edge for edge in observation['edges'] if edge.get('targetSymbol') != 'postDraftReceipt']
+        observation['edges'] = [edge for edge in observation['edges'] if edge.get('targetSymbol') != 'downloadJson']
         self.assertTrue(any(row['relation']['type'] == 'CALLS' and row['status'] == 'missing'
                             for row in self.structure(self.graph, observation)[1] if 'relation' in row))
 

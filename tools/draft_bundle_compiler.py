@@ -78,10 +78,10 @@ def review_text(catalog, key, locale, **params):
     return re.sub(r'\{(\w+)\}', lambda match: str(params.get(match[1], match[0])), catalog[key][locale])
 
 
-def review_page_name(packet, catalog=None, *, localized=True):
+def review_page_name(packet, catalog=None):
     if catalog is None:
         catalog = json.loads((_facade().PLUGIN / 'figma-bridge' / _facade().REVIEW_CATALOG).read_bytes())
-    locale = review_locale(packet) if localized else 'ko'
+    locale = review_locale(packet)
     mode = 'pageProduction' if packet.get('scope') == 'selected-production' else 'pageDraft'
     prefix = review_text(catalog, 'review.native.' + mode, locale)
     candidates = packet['candidates']
@@ -91,7 +91,7 @@ def review_page_name(packet, catalog=None, *, localized=True):
 
 
 def review_plugin_code(packet_json, helpers, review_source, *, catalog=None):
-    """Keep const DRAFT first so workspace review parsing can raw-decode the packet."""
+    """Keep const DRAFT first: workspace publication identifies a prepared review by it."""
     production = ('var FLOW_PRODUCTION_SCHEMA = ' + json.dumps(_facade().PRODUCTION_SCHEMA) + ';\n'
                   'var FLOW_PRODUCTION_READBACK = ' + json.dumps(_facade().PRODUCTION_READBACK) + ';\n')
     localization = ''

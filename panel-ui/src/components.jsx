@@ -1,8 +1,5 @@
 import React, { createContext, useContext, useId } from 'react';
 import {
-  ListTodo,
-  History,
-  MessagesSquare,
   CircleCheck,
   CircleAlert,
   LoaderCircle,
@@ -30,106 +27,24 @@ export function LanguageSelect({ id, value, onChange, automatic = false, disable
     </label>
   );
 }
-const destinations = [
-  ['tasks', ListTodo],
-  ['history', History],
-  ['codex', MessagesSquare],
-];
 
-export function Shell({
-  view,
-  active = view === 'chat' ? 'codex' : 'tasks',
-  busy = false,
-  onNavigate,
-  onLocale,
-  title,
-  description,
-  children,
-}) {
-  const { t, locale, setLocale, hostBusy } = useContext(PanelContext);
-  const home = view === 'workspace',
-    navigation = window.FlowWorkspace;
-  const showNav = home || Boolean(navigation);
-  function go(key) {
-    if (home) onNavigate?.(key);
-    else navigation?.go(key);
-  }
-  function language(code) {
-    setLocale(code);
-    if (onLocale) onLocale(code);
-    else navigation?.setLocale(code);
-  }
-  function keys(event) {
-    const buttons = [...event.currentTarget.querySelectorAll('button:not(:disabled)')];
-    const index = buttons.indexOf(document.activeElement);
-    if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const next =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? buttons.length - 1
-          : (index + (event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length;
-    buttons[next].focus();
-    if (home) buttons[next].click();
-  }
+export function Shell({ view, title, description, children }) {
+  const { locale, setLocale } = useContext(PanelContext);
   return (
     <>
       {/* Figma's window chrome already shows the product name; keep it for assistive tech only. */}
       <header className="masthead panel-shell" aria-label={__FLOW_DISPLAY_NAME__}>
-        <LanguageSelect id="workspace-locale" value={locale} onChange={language} />
+        <LanguageSelect id="workspace-locale" value={locale} onChange={setLocale} />
       </header>
-      {showNav && (
-        <nav
-          className="workspace-tabs panel-nav"
-          role={home ? 'tablist' : undefined}
-          aria-label={t('workspace.nav.label')}
-          onKeyDown={keys}
-        >
-          {destinations.map(([key, Icon]) => (
-            <button
-              key={key}
-              id={'tab-' + key}
-              type="button"
-              role={home ? 'tab' : undefined}
-              aria-selected={home ? key === active : undefined}
-              aria-current={!home && key === active ? 'page' : undefined}
-              disabled={
-                busy ||
-                hostBusy ||
-                (!home && key === 'codex' && navigation?.canChat === false && view !== 'chat')
-              }
-              tabIndex={home && key !== active ? -1 : 0}
-              aria-controls={home ? 'panel-content' : undefined}
-              onClick={() => go(key)}
-            >
-              <Icon size={panelDesignMetrics.iconStandard} strokeWidth={panelDesignMetrics.iconStrokeNavigation} aria-hidden="true" />
-              {t('workspace.nav.' + key)}
-            </button>
-          ))}
-        </nav>
-      )}
-      <main
-        id="panel-content"
-        className={'workspace view-' + view}
-        role={home ? 'tabpanel' : undefined}
-        aria-labelledby={home ? 'tab-' + active : undefined}
-      >
-        {title && (
-          <div className="intro">
-            <h1>{title}</h1>
-            {description && <p>{description}</p>}
-          </div>
-        )}
+      <main id="panel-content" className={'workspace view-' + view}>
+        <div className="intro">
+          <h1>{title}</h1>
+          <p>{description}</p>
+        </div>
         {children}
       </main>
     </>
   );
-}
-
-export function workspaceAllows(operation) {
-  const operations = window.FlowWorkspace?.allowedOperations;
-  return !operations || operations[operation] === true;
 }
 
 export function Action({ variant = 'secondary', icon: Icon, children, className = '', ...props }) {

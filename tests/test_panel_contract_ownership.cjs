@@ -55,28 +55,15 @@ test('all authored panel CSS dimensions have graph tokens and an injected litera
   ]);
 });
 
-test('graph preview metrics and workspace activity enums are projected from their field owners', () => {
+test('panel icon metrics and workspace activity enums are projected from their field owners', () => {
   const design = json('library/panel-design/tokens.json');
   const workbench = design.surfaces.find(({ id }) => id === 'panel-workbench');
   const byId = new Map(design.tokens.map((token) => [token.id, token]));
   const expected = {
-    graphTypePreviewMax: '48px',
-    graphSpacingPreviewMax: '96px',
-    dependencyGraphMinHeight: '112px',
-    dependencyGraphRowPitch: '52px',
-    dependencyGraphOuterPadding: '20px',
-    dependencyGraphLabelLimit: '14',
-    dependencyGraphWidth: '600px',
-    dependencyGraphSideNodeWidth: '180px',
-    dependencyGraphCenterNodeWidth: '160px',
-    dependencyGraphNodeHeight: '40px',
-    dependencyGraphNodeTop: '10px',
-    dependencyGraphTextBaseline: '24px',
-    dependencyGraphNodeRadius: '6px',
-    dependencyGraphArrowViewSize: '10',
-    dependencyGraphArrowAnchor: '9',
-    dependencyGraphArrowCenter: '5',
-    dependencyGraphArrowMarkerSize: '6',
+    iconTiny: '8px',
+    iconMedium: '14px',
+    iconStandard: '16px',
+    iconStrokeNavigation: '1.7',
   };
   assert.ok(workbench.metrics);
   for (const [key, value] of Object.entries(expected)) {
@@ -100,8 +87,6 @@ test('graph preview metrics and workspace activity enums are projected from thei
   assert.match(activitySource, /workspaceActivityContract\.countedStatuses/);
   assert.match(recommendationSource, /workspaceActivityContract\.recommendationProgressStatuses/);
   assert.match(recommendationSource, /workspaceActivityContract\.recommendationPhaseByKind/);
-  assert.doesNotMatch(read('panel-ui/src/GraphPanel.jsx'), /Math\.min\((?:48|96),/);
-  assert.doesNotMatch(read('panel-ui/src/Workspace.jsx'), /Math\.max\(112|length > 14/);
 });
 
 test('cross-language panel contract graph owns operation detail, dependency artifact and asset status enums', () => {
@@ -111,8 +96,6 @@ test('cross-language panel contract graph owns operation detail, dependency arti
   const detail = nodes.get('operation-detail-v1');
   assert.ok(detail);
   assert.deepEqual(detail.operationStates, ['pending', 'claimed', 'ok', 'error', 'uncertain', 'expired']);
-  assert.deepEqual(detail.relationTypes, ['declared-dependency', 'recovery-of', 'artifact-input']);
-  assert.deepEqual(detail.revisionBindings, ['current', 'pinned-historical', 'retired', 'orphan', 'unknown']);
   assert.deepEqual(nodes.get('dependency-artifacts')?.values,
     ['code.js', 'ui.html', 'manifest.json']);
   assert.equal(nodes.get('dependency-artifacts')?.relation, 'uses-output');
@@ -121,25 +104,11 @@ test('cross-language panel contract graph owns operation detail, dependency arti
   assert.deepEqual(assetStatuses.map(({ value }) => value), ['present', '404', 'rejected', 'external-unverified']);
   assert.deepEqual(assetStatuses.filter(({ severity }) => severity === 'problem').map(({ value }) => value),
     ['404', 'rejected', 'external-unverified']);
-  assert.ok(nodes.get('chat-error-codes')?.codes.some(({ code, messageKey }) => code === 'scope' && messageKey === 'scopeError'));
   assert.deepEqual(graph.edges.map((edge) => `${edge.from}:${edge.to}`).sort(), [
-    'asset-inventory-statuses:workspace-asset-list',
-    'chat-error-codes:workspace-chat-view',
-    'dependency-artifacts:workspace-dependency-view',
-    'operation-detail-v1:workspace-operation-detail',
+    'asset-inventory-statuses:workspace-report',
+    'dependency-artifacts:workspace-report',
+    'operation-detail-v1:workspace-history-detail',
   ]);
-});
-
-test('React chat input bounds and row counts derive from the shared host contract graph', () => {
-  const graph = json('figma-bridge/chat-input.json');
-  assert.deepEqual(graph.message, { maxCharacters: 4000, rows: 3 });
-  assert.deepEqual(graph.preview, { legacyRows: 11, reactRows: 9 });
-  assert.match(read('panel-ui/src/panelContracts.mjs'), /chatInputGraph/);
-  const chat = read('panel-ui/src/ChatPanel.jsx');
-  assert.match(chat, /rows=\{chatInputPolicy\.message\.rows\}/);
-  assert.match(chat, /maxLength=\{chatInputPolicy\.message\.maxCharacters\}/);
-  assert.match(chat, /rows=\{chatInputPolicy\.preview\.reactRows\}/);
-  assert.doesNotMatch(chat, /rows=\{(?:3|9)\}|maxLength=\{4000\}/);
 });
 
 test('operation detail producer imports in a fresh process with the canonical domain graph', () => {

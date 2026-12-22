@@ -18,8 +18,8 @@ function checkSource(file, source) {
   const visit = (node) => {
     if (!node || typeof node !== 'object') return;
     const name = node.type === 'Identifier' ? node.name : node.type === 'Literal' ? node.value : null;
-    if (networkGlobals.has(name) && file !== panelBoundaries.networkOwner) {
-      findings.add(`Network access bypasses local pairing. Use ${panelBoundaries.networkOwner} for prepared review delivery.`);
+    if (networkGlobals.has(name)) {
+      findings.add('Panels have no network access. Return the result through the plugin host or a saved file.');
     }
     if (name === panelBoundaries.bridgeApi && file !== panelBoundaries.bridgeOwner) {
       findings.add(`Direct host messages bypass panel routing. Use the send callback supplied by ${panelBoundaries.bridgeOwner}.`);

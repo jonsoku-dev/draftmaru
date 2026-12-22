@@ -18,11 +18,6 @@ const controlRunSession = Date.now().toString(36) + '-' + Math.random().toString
 const controlAllowed = typeof WORKSPACE_PROFILE_POLICY !== 'undefined' && WORKSPACE_PROFILE_POLICY?.taskOperations
   ? WORKSPACE_PROFILE_POLICY.taskOperations : Object.freeze({});
 
-function controlRelayLog(entry) {
-  if (typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer && typeof workspaceRelayPushLog === 'function') {
-    workspaceRelayPushLog(entry);
-  }
-}
 function controlPrimaryTarget() {
   try {
     const selected = figma.currentPage?.selection;
@@ -38,22 +33,8 @@ function controlPrimaryTarget() {
     return '';
   }
 }
-function controlState(outcome, busy) {
-  if (typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer) {
-    if (typeof workspaceRelayViewerState === 'function') workspaceRelayViewerState(busy ? 'busy' : undefined);
-    return;
-  }
-  figma.ui.postMessage({type:'workspace-control-state', workspaceSession:workspaceHomeSession,
-    fileKey:(typeof figma !== 'undefined' && figma.fileKey) || null,
-    pageId:(typeof figma !== 'undefined' && figma.currentPage && figma.currentPage.id) || null,
-    ...(typeof WORKSPACE_RUNTIME !== 'undefined' && WORKSPACE_RUNTIME && typeof WORKSPACE_RUNTIME.generation === 'string'
-      ? {runtimeGeneration:WORKSPACE_RUNTIME.generation} : {}),
-    history:workspaceState.history,
-    journalHistory:workspaceServerHistory, journalUnavailable:workspaceJournalUnavailable, inputFreshness:workspaceInputFreshness, outcome, busy});
-}
 
 async function controlExecute(task, cmd, beforeDispatch) {
-  const homeSession = workspaceHomeSession;
   if (typeof workspaceNeedsProfileAdmission === 'function' && workspaceNeedsProfileAdmission(cmd.operation)) {
     const file = figma.fileKey, page = figma.currentPage.id;
     if (!await workspaceProfileAdmit(cmd.operation))
@@ -75,7 +56,6 @@ async function controlExecute(task, cmd, beforeDispatch) {
     if (figma.currentPage.id !== cmd.page_id) throw Error('Viewer command requires the prepared active page.');
     if (beforeDispatch) await beforeDispatch();
     checkCommand();
-    if (workspaceActive || workspaceHomeSession !== homeSession) throw Error('The viewer session changed before native navigation.');
     return workspaceViewerExecute(task, cmd, checkCommand);
   }
   if (['carousel-select', 'carousel-present'].includes(cmd.operation)) {
@@ -83,7 +63,6 @@ async function controlExecute(task, cmd, beforeDispatch) {
       throw Error('Carousel action requires its prepared active Design task.');
     if (beforeDispatch) await beforeDispatch();
     checkCommand();
-    if (workspaceActive || workspaceHomeSession !== homeSession) throw Error('The carousel session changed before native navigation.');
     const options = cmd.viewer_options || {};
     const event = [...workspaceState.history].reverse().find(row => row.taskKey === task.key &&
       row.revision === task.revision && row.executionId === options.execution_id);
@@ -92,10 +71,9 @@ async function controlExecute(task, cmd, beforeDispatch) {
     if (!summary || summary.status !== 'current' || !state || state.status !== 'current' ||
         state.state_id !== summary.initial_state || summary.file_key !== cmd.file_key || summary.page_id !== cmd.page_id)
       throw Error('Carousel readback is stale or outside this prepared task. Run native read again.');
-    return workspaceSelectCarousel(null, {taskKey:task.key, revision:task.revision,
+    return workspaceSelectCarousel({taskKey:task.key, revision:task.revision,
       executionId:options.execution_id, stateId:options.state_id, nodeId:summary.flow_start_node_id,
-      action:cmd.operation === 'carousel-present' ? 'present' : 'select', workspaceSession:workspaceHomeSession,
-      deadline:cmd.deadline}, true);
+      action:cmd.operation === 'carousel-present' ? 'present' : 'select', deadline:cmd.deadline});
   }
   if (figma.currentPage.id !== cmd.page_id) {
     if (!cmd.focus_page || task.fileKey !== cmd.file_key || task.pageId !== cmd.page_id)
@@ -110,9 +88,8 @@ async function controlExecute(task, cmd, beforeDispatch) {
     checkCommand();
     if (figma.currentPage.id !== cmd.page_id) throw Error('Failed to activate the pinned page.');
   }
-  const active = await workspaceOpen(task, 'remote');
+  const active = await workspaceOpen(task);
   if (!active?.handler) throw Error('The prepared native handler is unavailable.');
-  active.inFlight++;
   let output = [];
   let outputPage = cmd.page_id;
   active.executionId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
@@ -124,10 +101,10 @@ async function controlExecute(task, cmd, beforeDispatch) {
     if (workspaceActive !== active) throw Error('Workspace task session expired before native dispatch.');
     const operation = message.type;
     if (typeof workspaceNeedsProfileAdmission === 'function' && workspaceNeedsProfileAdmission(operation)) {
-      const file = figma.fileKey, page = figma.currentPage.id, session = active.session;
+      const file = figma.fileKey, page = figma.currentPage.id;
       if (!await workspaceProfileAdmit(operation))
         throw Error('The local profile or current Figma context does not allow this operation.');
-      if (workspaceActive !== active || active.session !== session || figma.fileKey !== file ||
+      if (workspaceActive !== active || figma.fileKey !== file ||
           figma.currentPage.id !== page || Date.now() >= cmd.deadline * 1000 || task.revision !== cmd.revision)
         throw Error('Scope or deadline changed while admitting native dispatch.');
     }
@@ -153,8 +130,7 @@ async function controlExecute(task, cmd, beforeDispatch) {
   }
   try {
     const operation = cmd.operation;
-    const appData = active.html?.match(/<script type="application\/json" id="flow-model">([\s\S]*?)<\/script>/);
-    const model = appData ? JSON.parse(appData[1]) : null;
+    const model = task.model;
     if (task.kind === 'import') {
       const envelope = {session_nonce:cmd.claim_id};
       const ready = (await invoke({...envelope,type:'ready'})).find(m => m.ready && m.session_nonce === cmd.claim_id);
@@ -206,9 +182,7 @@ async function controlExecute(task, cmd, beforeDispatch) {
       const data = (await invoke({type:'draft-review'})).find(m=>m.type==='readback')?.data;
       if (!data?.packet_sha256 || data.fileKey !== cmd.file_key || !Array.isArray(data.nodes) || !data.nodes.length)
         throw Error('No native review readback for this file.');
-      const pairLine = active.html.match(/^const PAIR = (.*);$/m);
-      if (!model && !pairLine) throw Object.assign(Error('Unknown review receiver contract.'), {nativeReadback:data});
-      const pair = model ? model.pair : JSON.parse(pairLine[1]);
+      const pair = model.pair;
       if (pair) {
         if (!/^http:\/\/localhost:\d+\/draft-readback$/.test(pair.url) || !/^[a-f0-9]{64}$/.test(pair.capability))
           throw Object.assign(Error('Invalid private review endpoint.'), {nativeReadback:data});
@@ -223,7 +197,7 @@ async function controlExecute(task, cmd, beforeDispatch) {
     }
     if (task.kind === 'native-edit') {
       if (operation === 'apply' && cmd.selection) throw Error('Partial selection applies only to a signed graph token task.');
-      const session = model?.session;
+      const session = model.session;
       if (!session) throw Error('Missing prepared native edit session.');
       const messages = await invoke({type:operation,session,...(model.asset_receipt ? {deadline:cmd.deadline} : {})});
       const data = messages.find(m => m.session === session && m.operation === operation && m.readback)?.readback;
@@ -264,13 +238,10 @@ async function controlExecute(task, cmd, beforeDispatch) {
       if (data.web_design?.carousel || data.web_design?.tabs || data.web_design?.disclosure) workspaceAttachCarousel(active, data, cmd.page_id, operation);
       return data;
     }
-    const match = active.html.match(/<script id="graph-panel-config" type="application\/json">([\s\S]*?)<\/script>/);
-    if (!model && !match) throw Error('Missing prepared graph panel configuration.');
-    const panelConfig = model || JSON.parse(match[1]);
-    const session = panelConfig.session;
+    const session = model.session;
     let command = {type:operation,session};
     if (operation === 'apply' && cmd.selection) {
-      const manifest = panelConfig.selection_manifest;
+      const manifest = model.selection_manifest;
       const allowed = new Set((manifest?.changes || []).map((change, index) => String(change.identity || change.name || change.key || index)));
       const selected = cmd.selection.selected_ids;
       if (cmd.selection.protocol !== 2 || !manifest || manifest.plan_sha256 !== cmd.selection.plan_sha256 ||
@@ -302,7 +273,6 @@ async function controlExecute(task, cmd, beforeDispatch) {
   } finally {
     active.onOutput = null;
     active.executionId = null;
-    active.inFlight--;
     if (workspaceActive === active) workspaceActive = null;
   }
 }
@@ -345,55 +315,45 @@ async function workspaceControlTick() {
   if (controlPolling || workspaceActive) return;
   if (Date.now() < controlRetryAt) {
     // Backoff follows a failure that already set an offline or uncertain state; repost it, never replay.
-    if (typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer && typeof workspaceRelayViewerState === 'function') workspaceRelayViewerState();
+    workspaceRelayViewerState();
     return;
   }
-  const home = workspaceHomeSession;
-  const relayMode = typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer;
   workspaceRelayDiagnosticCode = null;
   if (typeof WORKSPACE_CONTROL_CONFIG === 'undefined' || !WORKSPACE_CONTROL_CONFIG) {
-    if (relayMode && typeof workspaceRelayViewerState === 'function') {
-      workspaceRelayStatus = 'offline';
-      workspaceRelayDiagReason = 'missing-control-config';
-      workspaceRelayError = 'Control configuration is missing; enable control and refresh';
-      workspaceRelayViewerState('offline', workspaceRelayError);
-    }
+    workspaceRelayStatus = 'offline';
+    workspaceRelayDiagReason = 'missing-control-config';
+    workspaceRelayError = 'Control configuration is missing; enable control and refresh';
+    workspaceRelayViewerState('offline', workspaceRelayError);
     return;
   }
   if (!figma.fileKey) {
-    if (relayMode && typeof workspaceRelayViewerState === 'function') {
-      workspaceRelayStatus = 'offline';
-      workspaceRelayDiagReason = 'file-key-unavailable';
-      workspaceRelayError = 'Figma file key is unavailable in this document';
-      workspaceRelayViewerState('offline', workspaceRelayError);
-    }
+    workspaceRelayStatus = 'offline';
+    workspaceRelayDiagReason = 'file-key-unavailable';
+    workspaceRelayError = 'Figma file key is unavailable in this document';
+    workspaceRelayViewerState('offline', workspaceRelayError);
     return;
   }
   controlPolling = true;
   let cmd = null;
   try {
-    if (relayMode && typeof workspaceRelayIdentity === 'function') {
-      const identity = workspaceRelayIdentity();
-      const scopeKey = identity ? identity + ':' + (figma.fileKey || '') : null;
-      if (scopeKey !== controlRelayIdentity || (scopeKey && (!workspaceProfile || workspaceProfile.needsSetup))) {
-        controlRelayIdentity = scopeKey;
-        if (scopeKey && typeof workspaceProfileManager !== 'undefined' && workspaceProfileManager) {
-          try {workspaceProfile = await workspaceProfileManager.load(workspaceState.locale);} catch (_) {workspaceProfile = null;}
-          workspaceRelayViewerState(workspaceRelayStatus);
-        } else if (!scopeKey) {
-          workspaceProfile = null;
-        }
+    const identity = workspaceRelayIdentity();
+    const scopeKey = identity ? identity + ':' + (figma.fileKey || '') : null;
+    if (scopeKey !== controlRelayIdentity || (scopeKey && (!workspaceProfile || workspaceProfile.needsSetup))) {
+      controlRelayIdentity = scopeKey;
+      if (scopeKey && typeof workspaceProfileManager !== 'undefined' && workspaceProfileManager) {
+        try {workspaceProfile = await workspaceProfileManager.load(workspaceState.locale);} catch (_) {workspaceProfile = null;}
+        workspaceRelayViewerState(workspaceRelayStatus);
+      } else if (!scopeKey) {
+        workspaceProfile = null;
       }
     }
-    const relayContext = relayMode && typeof workspaceRelayContext === 'function' ? workspaceRelayContext() : null;
-    if (controlRelayProfileBinding && (controlRelayProfileBinding.session_id !== relayContext?.session_id ||
-        controlRelayProfileBinding.file_key !== relayContext?.file_key || controlRelayProfileBinding.page_id !== relayContext?.page_id ||
-        controlRelayProfileBinding.user_id !== relayContext?.user_id)) {
+    const relayContext = workspaceRelayContext();
+    if (controlRelayProfileBinding && (controlRelayProfileBinding.session_id !== relayContext.session_id ||
+        controlRelayProfileBinding.file_key !== relayContext.file_key || controlRelayProfileBinding.page_id !== relayContext.page_id ||
+        controlRelayProfileBinding.user_id !== relayContext.user_id)) {
       controlRelayProfileResult = null; controlRelayProfileBinding = null;
     }
-    const relay = relayMode && relayContext
-      ? {context:relayContext, ...(controlRelayProfileResult ? {profile_result:controlRelayProfileResult} : {})}
-      : undefined;
+    const relay = {context:relayContext, ...(controlRelayProfileResult ? {profile_result:controlRelayProfileResult} : {})};
     if (typeof workspaceBindChangePage === 'function') workspaceBindChangePage();
     if (typeof workspaceSampleSelectionChanges === 'function') workspaceSampleSelectionChanges();
     const changeScope = typeof workspaceChangeScope === 'function' ? workspaceChangeScope() : null;
@@ -404,7 +364,7 @@ async function workspaceControlTick() {
       Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0')).join(''), woken:false} : null;
     const reply = await controlRequest('poll', {session_id:controlRunSession,file_key:figma.fileKey,page_id:figma.currentPage.id,
       ...(controlHold ? {hold_id:controlHold.id} : {}),
-      ...(relay ? {relay} : {}),
+      relay,
       ...(changeBatch ? {change_batch:changeBatch} : {}),
       ...(typeof WORKSPACE_RUNTIME === 'undefined' ? {} : {runtime:WORKSPACE_RUNTIME})});
     controlHold = null;
@@ -413,67 +373,65 @@ async function workspaceControlTick() {
     if (controlHoldSupported) controlTickAgain = true;
     if (reply?.changes && changeBatch) changeFeed.acknowledge(reply.changes,changeScope);
     workspaceRelayRuntimeStatus = reply?.native_status || null;
-    if (relayMode) {
-      const wasLive = typeof workspaceRelayStatus !== 'undefined' && workspaceRelayStatus === 'live';
-      if (controlRelayProfileResult && relay?.profile_result === controlRelayProfileResult) {
-        controlRelayProfileResult = null; controlRelayProfileBinding = null;
-      }
-      const remote = reply?.relay;
-      const context = remote?.context;
-      const matches = value => value && value.session_id === controlRunSession && value.file_key === figma.fileKey &&
-        value.page_id === figma.currentPage.id && value.user_id === (typeof workspaceRelayIdentity === 'function' ? workspaceRelayIdentity() : null);
-      if (reply?.native_status === 'unverified') {
-        workspaceRelayDiagReason = 'stale-runtime';
-        workspaceRelayStatus = 'uncertain';
-        workspaceRelayError = 'Loaded Figma plugin runtime differs from workspace; reopen the same Draftmaru plugin';
-      } else if (context && matches(context)) {
-        workspaceRelayDiagReason = null;
-        workspaceRelayStatus = 'live';
-        workspaceRelayError = null;
-      } else if (!context) {
-        workspaceRelayDiagReason = null;
-        workspaceRelayDiagnosticCode = 'relay-context-unavailable';
-        workspaceRelayStatus = 'offline';
-        workspaceRelayError = 'Relay context is unavailable';
-      }
-      if (!wasLive && workspaceRelayStatus === 'live') {
-        controlRelayLog({phase:'connect', category:'relay', operation:'connect',
-          target:figma.currentPage?.name || '', count:typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0});
-      }
-      const request = remote?.profile_request;
-      if (request && matches(request) && typeof workspaceProfileManager !== 'undefined' && workspaceProfileManager && !controlRelayProfileResult) {
-        controlRelayLog({phase:'start', category:'profile', operation:'profile', target:figma.root?.name || ''});
-        workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
-        try {
-          if (!workspaceProfile) {
-            try {workspaceProfile = await workspaceProfileManager.load(workspaceState.locale);} catch (_) {workspaceProfile = null;}
-          }
-          const saved = await workspaceProfileManager.save(request.profile, workspaceState.locale, () => matches(request));
-          if (matches(request) && figma.fileKey === request.file_key && figma.currentPage.id === request.page_id) {
-            workspaceProfile = saved;
-            const persisted = saved?.storage === 'local' && saved?.needsSetup === false;
-            controlRelayProfileResult = {request_id:request.request_id, status:persisted?'ok':'uncertain',
-              profile:workspaceRelayProfile(), ...(!persisted ? {error_code:'profile-storage-unavailable'} : {})};
-            controlRelayProfileBinding = {session_id:request.session_id,file_key:request.file_key,page_id:request.page_id,user_id:request.user_id};
-            workspaceRelayLastResult = persisted ? 'ok' : 'uncertain';
-            workspaceRelayResultDetail = persisted ? null : {code:'profile-storage-unavailable'};
-            workspaceRelayError = null;
-          }
-        } catch (_) {
-          if (matches(request)) {
-            controlRelayProfileResult = {request_id:request.request_id,status:'error',error_code:'profile-save-failed'};
-            controlRelayProfileBinding = {session_id:request.session_id,file_key:request.file_key,page_id:request.page_id,user_id:request.user_id};
-            workspaceRelayLastResult = 'error'; workspaceRelayResultDetail = {code:'profile-save-failed'}; workspaceRelayError = null;
-          }
-        }
-        controlRelayLog({phase:workspaceRelayLastResult === 'ok' ? 'done' : 'error', category:'profile', operation:'profile', target:figma.root?.name || ''});
-        workspaceRelayStatus = 'live';
-      }
-      if (context && !matches(context)) {
-        workspaceRelayStatus = 'uncertain'; workspaceRelayDiagReason = 'context-mismatch'; workspaceRelayError = 'Figma context changed during relay';
-      }
-      workspaceRelayViewerState(workspaceRelayStatus);
+    const wasLive = workspaceRelayStatus === 'live';
+    if (controlRelayProfileResult && relay.profile_result === controlRelayProfileResult) {
+      controlRelayProfileResult = null; controlRelayProfileBinding = null;
     }
+    const remote = reply?.relay;
+    const context = remote?.context;
+    const matches = value => value && value.session_id === controlRunSession && value.file_key === figma.fileKey &&
+      value.page_id === figma.currentPage.id && value.user_id === (typeof workspaceRelayIdentity === 'function' ? workspaceRelayIdentity() : null);
+    if (reply?.native_status === 'unverified') {
+      workspaceRelayDiagReason = 'stale-runtime';
+      workspaceRelayStatus = 'uncertain';
+      workspaceRelayError = 'Loaded Figma plugin runtime differs from workspace; reopen the same Draftmaru plugin';
+    } else if (context && matches(context)) {
+      workspaceRelayDiagReason = null;
+      workspaceRelayStatus = 'live';
+      workspaceRelayError = null;
+    } else if (!context) {
+      workspaceRelayDiagReason = null;
+      workspaceRelayDiagnosticCode = 'relay-context-unavailable';
+      workspaceRelayStatus = 'offline';
+      workspaceRelayError = 'Relay context is unavailable';
+    }
+    if (!wasLive && workspaceRelayStatus === 'live') {
+      workspaceRelayPushLog({phase:'connect', category:'relay', operation:'connect',
+        target:figma.currentPage?.name || '', count:typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0});
+    }
+    const request = remote?.profile_request;
+    if (request && matches(request) && typeof workspaceProfileManager !== 'undefined' && workspaceProfileManager && !controlRelayProfileResult) {
+      workspaceRelayPushLog({phase:'start', category:'profile', operation:'profile', target:figma.root?.name || ''});
+      workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
+      try {
+        if (!workspaceProfile) {
+          try {workspaceProfile = await workspaceProfileManager.load(workspaceState.locale);} catch (_) {workspaceProfile = null;}
+        }
+        const saved = await workspaceProfileManager.save(request.profile, workspaceState.locale, () => matches(request));
+        if (matches(request) && figma.fileKey === request.file_key && figma.currentPage.id === request.page_id) {
+          workspaceProfile = saved;
+          const persisted = saved?.storage === 'local' && saved?.needsSetup === false;
+          controlRelayProfileResult = {request_id:request.request_id, status:persisted?'ok':'uncertain',
+            profile:workspaceRelayProfile(), ...(!persisted ? {error_code:'profile-storage-unavailable'} : {})};
+          controlRelayProfileBinding = {session_id:request.session_id,file_key:request.file_key,page_id:request.page_id,user_id:request.user_id};
+          workspaceRelayLastResult = persisted ? 'ok' : 'uncertain';
+          workspaceRelayResultDetail = persisted ? null : {code:'profile-storage-unavailable'};
+          workspaceRelayError = null;
+        }
+      } catch (_) {
+        if (matches(request)) {
+          controlRelayProfileResult = {request_id:request.request_id,status:'error',error_code:'profile-save-failed'};
+          controlRelayProfileBinding = {session_id:request.session_id,file_key:request.file_key,page_id:request.page_id,user_id:request.user_id};
+          workspaceRelayLastResult = 'error'; workspaceRelayResultDetail = {code:'profile-save-failed'}; workspaceRelayError = null;
+        }
+      }
+      workspaceRelayPushLog({phase:workspaceRelayLastResult === 'ok' ? 'done' : 'error', category:'profile', operation:'profile', target:figma.root?.name || ''});
+      workspaceRelayStatus = 'live';
+    }
+    if (context && !matches(context)) {
+      workspaceRelayStatus = 'uncertain'; workspaceRelayDiagReason = 'context-mismatch'; workspaceRelayError = 'Figma context changed during relay';
+    }
+    workspaceRelayViewerState(workspaceRelayStatus);
     cmd = reply.operation;
     if (!cmd) {
       const dplan = reply && typeof reply === 'object' ? reply.dynamic_plan : null;
@@ -494,14 +452,11 @@ async function workspaceControlTick() {
         file_key: dplan.file_key,
         page_id: dplan.page_id,
       };
-      if (!relayMode && home === workspaceHomeSession) controlState('running', true);
-      if (relayMode) {
-        controlRelayLog({phase:'start', category:dplanCategory, operation:String(dplan.kind || 'plan'), target:dplanTarget, count:dplanSelectionCount});
-        workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
-      }
+      workspaceRelayPushLog({phase:'start', category:dplanCategory, operation:String(dplan.kind || 'plan'), target:dplanTarget, count:dplanSelectionCount});
+      workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
       let dplanData = null;
       try {
-        if (workspaceActive || home !== workspaceHomeSession || dplan.session_id !== controlRunSession)
+        if (workspaceActive || dplan.session_id !== controlRunSession)
           throw Error('The open workspace session changed.');
         if (typeof WORKSPACE_RUNTIME !== 'undefined' && WORKSPACE_RUNTIME &&
             dplan.target_kernel_sha256 !== WORKSPACE_RUNTIME.implementation)
@@ -537,23 +492,20 @@ async function workspaceControlTick() {
       cmd = planReceipt;
       await controlRequest('result', planReceipt, allowLargeRead);
       const dplanFailure = controlPlanFailure(dplan, planReceipt, dplanData);
-      if (relayMode) {
-        const dplanCount = Array.isArray(dplanData?.touched) ? dplanData.touched.length
-          : Array.isArray(dplanData?.inspect?.nodes) ? dplanData.inspect.nodes.length
-          : Array.isArray(dplanData?.nodes) ? dplanData.nodes.length
-          : Number.isInteger(dplanData?.node_count) ? dplanData.node_count
-          : Array.isArray(dplanData?.overlays) ? dplanData.overlays.length : dplanSelectionCount;
-        workspaceRelayStatus = 'live';
-        workspaceRelayLastResult = dplanFailure ? 'error' : 'ok';
-        workspaceRelayResultDetail = dplanFailure ? {code: 'native-task-failed', message: dplanFailure} : null;
-        workspaceRelayError = dplanFailure;
-        if (!dplanFailure) workspaceRelayLastOkAt = new Date().toISOString();
-        controlRelayLog({phase:dplanFailure ? 'error' : 'done', category:dplanCategory,
-          operation:String(dplan.kind || 'plan'), target:controlPrimaryTarget() || dplanTarget, count:dplanCount});
-        workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
-      }
+      const dplanCount = Array.isArray(dplanData?.touched) ? dplanData.touched.length
+        : Array.isArray(dplanData?.inspect?.nodes) ? dplanData.inspect.nodes.length
+        : Array.isArray(dplanData?.nodes) ? dplanData.nodes.length
+        : Number.isInteger(dplanData?.node_count) ? dplanData.node_count
+        : Array.isArray(dplanData?.overlays) ? dplanData.overlays.length : dplanSelectionCount;
+      workspaceRelayStatus = 'live';
+      workspaceRelayLastResult = dplanFailure ? 'error' : 'ok';
+      workspaceRelayResultDetail = dplanFailure ? {code: 'native-task-failed', message: dplanFailure} : null;
+      workspaceRelayError = dplanFailure;
+      if (!dplanFailure) workspaceRelayLastOkAt = new Date().toISOString();
+      workspaceRelayPushLog({phase:dplanFailure ? 'error' : 'done', category:dplanCategory,
+        operation:String(dplan.kind || 'plan'), target:controlPrimaryTarget() || dplanTarget, count:dplanCount});
+      workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
       if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
-      if (!relayMode && home === workspaceHomeSession) controlState(dplanFailure ? 'failed' : 'finished', false);
       return;
     }
     const receipt = Object.fromEntries(['id','claim_id','session_id','revision','file_key','page_id'].map(k=>[k,cmd[k]]));
@@ -573,19 +525,16 @@ async function workspaceControlTick() {
     const requestedCount = Array.isArray(cmd.viewer_options?.inspect_node_ids) ? cmd.viewer_options.inspect_node_ids.length
       : Array.isArray(cmd.viewer_options?.geometry_node_ids) ? cmd.viewer_options.geometry_node_ids.length
       : typeof workspaceRelaySelectionTotal === 'function' ? workspaceRelaySelectionTotal() : 0;
-    if (!relayMode && home === workspaceHomeSession) controlState('running', true);
-    if (relayMode) {
-      controlRelayLog({phase:'start', category:cmdCategory, operation:String(cmd.operation || 'task'), target:cmdTarget, count:requestedCount});
-      workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
-    }
+    workspaceRelayPushLog({phase:'start', category:cmdCategory, operation:String(cmd.operation || 'task'), target:cmdTarget, count:requestedCount});
+    workspaceRelayStatus = 'busy'; workspaceRelayError = null; workspaceRelayViewerState('busy');
     let failedItems = 0, totalItems = 0, review = null, data = null;
     try {
-      if (workspaceActive || home !== workspaceHomeSession || cmd.session_id !== controlRunSession) throw Error('The open workspace session changed.');
+      if (workspaceActive || cmd.session_id !== controlRunSession) throw Error('The open workspace session changed.');
       const changeBinding = cmd.operation === 'read' && reply.change_fence === true &&
         typeof workspaceChangeBinding !== 'undefined' ? workspaceChangeBinding : null;
       const beforeRead = changeBinding ? workspaceReadChangeFence(changeBinding) : null;
       data = await controlExecute(cmdTask, cmd, async () => {
-        if (home !== workspaceHomeSession || cmd.session_id !== controlRunSession) throw Error('The open workspace session changed.');
+        if (cmd.session_id !== controlRunSession) throw Error('The open workspace session changed.');
         if (typeof WORKSPACE_RUNTIME !== 'undefined') await controlRequest('native-started', {...receipt, runtime: WORKSPACE_RUNTIME});
       });
       receipt.readback_json = JSON.stringify(data);
@@ -613,53 +562,41 @@ async function workspaceControlTick() {
           WORKSPACE_PROFILE_POLICY.operations[cmd.operation] === 'designEdit') workspaceSampleSelectionChanges(true);
     }
     await controlRequest('result', receipt, cmd.operation === 'read');
-    if (relayMode) {
-      workspaceRelayStatus = 'live';
-      workspaceRelayLastResult = receipt.status !== 'ok' || (totalItems && failedItems === totalItems) ? 'error' : failedItems ? 'partial' : 'ok';
-      workspaceRelayResultDetail = receipt.status !== 'ok' ? {code:'native-task-failed', message:receipt.error}
-        : failedItems ? {failed:failedItems, total:totalItems} : review;
-      // Only this post repeats the detail as error text; the next live poll clears it.
-      workspaceRelayError = receipt.status !== 'ok' ? workspaceRelayResultDetail.message || 'Native task failed'
-        : failedItems ? 'Asset items failed: ' + failedItems + ' of ' + totalItems : null;
-      if (receipt.status === 'ok') workspaceRelayLastOkAt = new Date().toISOString();
-      const doneTarget = (typeof data?.selected?.name === 'string' && data.selected.name) || controlPrimaryTarget() || cmdTarget;
-      const doneCount = totalItems || (Array.isArray(data?.details?.nodes) ? data.details.nodes.length
-        : Array.isArray(data?.geometry?.nodes) ? data.geometry.nodes.length
-        : Array.isArray(data?.selection?.items) ? data.selection.items.length : requestedCount);
-      controlRelayLog({phase:workspaceRelayLastResult === 'ok' ? 'done' : workspaceRelayLastResult === 'partial' ? 'partial' : 'error',
-        category:cmdCategory, operation:String(cmd.operation || 'task'), target:doneTarget, count:doneCount, total:totalItems, failed:failedItems});
-      workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
-    }
-    if (!relayMode) await workspaceRefreshJournal();
+    workspaceRelayStatus = 'live';
+    workspaceRelayLastResult = receipt.status !== 'ok' || (totalItems && failedItems === totalItems) ? 'error' : failedItems ? 'partial' : 'ok';
+    workspaceRelayResultDetail = receipt.status !== 'ok' ? {code:'native-task-failed', message:receipt.error}
+      : failedItems ? {failed:failedItems, total:totalItems} : review;
+    // Only this post repeats the detail as error text; the next live poll clears it.
+    workspaceRelayError = receipt.status !== 'ok' ? workspaceRelayResultDetail.message || 'Native task failed'
+      : failedItems ? 'Asset items failed: ' + failedItems + ' of ' + totalItems : null;
+    if (receipt.status === 'ok') workspaceRelayLastOkAt = new Date().toISOString();
+    const doneTarget = (typeof data?.selected?.name === 'string' && data.selected.name) || controlPrimaryTarget() || cmdTarget;
+    const doneCount = totalItems || (Array.isArray(data?.details?.nodes) ? data.details.nodes.length
+      : Array.isArray(data?.geometry?.nodes) ? data.geometry.nodes.length
+      : Array.isArray(data?.selection?.items) ? data.selection.items.length : requestedCount);
+    workspaceRelayPushLog({phase:workspaceRelayLastResult === 'ok' ? 'done' : workspaceRelayLastResult === 'partial' ? 'partial' : 'error',
+      category:cmdCategory, operation:String(cmd.operation || 'task'), target:doneTarget, count:doneCount, total:totalItems, failed:failedItems});
+    workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
     if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
-    if (!relayMode && home === workspaceHomeSession) controlState(receipt.status === 'ok' ? 'finished' : 'failed', false);
   } catch (error) {
     controlRetryAt = Date.now() + 8000;
     // Relearn the hold capability from the next reply; a replaced older server rejects hold_id.
     controlHoldSupported = false; controlTickAgain = false;
-    if (typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer) {
-      // workspace_transport.js sets status only for an HTTP reply; anything else never reached the server.
-      const auth = error?.status === 401 || error?.status === 403;
-      const oversize = error?.code === 'payload-limit-exceeded';
-      const rejected = Number.isInteger(error?.status) || oversize;
-      workspaceRelayDiagnosticCode = oversize ? 'payload-limit-exceeded' : null;
-      workspaceRelayStatus = cmd ? 'uncertain' : 'offline';
-      workspaceRelayDiagReason = auth ? 'control-auth-rejected' : rejected ? 'control-request-rejected' : 'server-unreachable';
-      if (cmd) {workspaceRelayLastResult = 'uncertain'; workspaceRelayResultDetail = null;}
-      // A size refusal may happen before the request leaves, so it never claims the relay rejected it.
-      workspaceRelayError = auth ? 'Local relay rejected authentication' : oversize ? 'Local relay message exceeded its size limit'
-        : rejected ? 'Local relay rejected the request' : 'Local relay is unavailable';
-      controlRelayLog({phase:cmd ? 'error' : 'retry', category:'relay',
-        operation:workspaceRelayDiagReason || 'offline', code:workspaceRelayDiagnosticCode || workspaceRelayDiagReason || 'offline'});
-      workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
-    }
-    if (!(typeof workspaceRelayViewer !== 'undefined' && workspaceRelayViewer)) {
-      await workspaceRefreshJournal();
-      if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
-      if (cmd && home === workspaceHomeSession) controlState('uncertain', false);
-    } else if (typeof workspaceHandleScopeChange === 'function') {
-      await workspaceHandleScopeChange();
-    }
+    // workspace_transport.js sets status only for an HTTP reply; anything else never reached the server.
+    const auth = error?.status === 401 || error?.status === 403;
+    const oversize = error?.code === 'payload-limit-exceeded';
+    const rejected = Number.isInteger(error?.status) || oversize;
+    workspaceRelayDiagnosticCode = oversize ? 'payload-limit-exceeded' : null;
+    workspaceRelayStatus = cmd ? 'uncertain' : 'offline';
+    workspaceRelayDiagReason = auth ? 'control-auth-rejected' : rejected ? 'control-request-rejected' : 'server-unreachable';
+    if (cmd) {workspaceRelayLastResult = 'uncertain'; workspaceRelayResultDetail = null;}
+    // A size refusal may happen before the request leaves, so it never claims the relay rejected it.
+    workspaceRelayError = auth ? 'Local relay rejected authentication' : oversize ? 'Local relay message exceeded its size limit'
+      : rejected ? 'Local relay rejected the request' : 'Local relay is unavailable';
+    workspaceRelayPushLog({phase:cmd ? 'error' : 'retry', category:'relay',
+      operation:workspaceRelayDiagReason || 'offline', code:workspaceRelayDiagnosticCode || workspaceRelayDiagReason || 'offline'});
+    workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);
+    if (typeof workspaceHandleScopeChange === 'function') await workspaceHandleScopeChange();
   } finally {
     controlPolling = false; controlHold = null;
     if (controlTickAgain) {controlTickAgain = false; workspaceControlTick();}

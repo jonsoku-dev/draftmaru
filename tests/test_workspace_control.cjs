@@ -3,22 +3,23 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const relayHost = require('./helpers/relay_host_env.cjs');
 const source = fs.readFileSync(path.join(__dirname, '../figma-bridge/workspace_control.js'), 'utf8');
 const policy = JSON.parse(fs.readFileSync(path.join(__dirname, '../library/figma-profile/policy.json'), 'utf8'));
 
 function driver(kind, callback) {
-  const task = {key:'sample', revision:'r', kind, fileKey:'file',sourceSha256:'abc'};
+  const task = {key:'sample', revision:'r', kind, fileKey:'file', sourceSha256:'abc', model:{session:'s', pair:null}};
   const history = [];
   const env = {WORKSPACE_PROFILE_POLICY:policy, figma:{fileKey:'file',currentPage:{id:'0:1'}}, workspaceActive:null, workspaceHomeSession:'home', task, history,
     workspaceRecord:(active, op, state)=>history.push([op,state,active.executionId]),
     async workspaceOpen() {
-      const active = {inFlight:0, html:'<script id="graph-panel-config" type="application/json">{"session":"s"}</script>\nconst PAIR = null;\n'};
+      const active = {};
       active.handler = msg => callback(msg, event=>active.onOutput(event), env);
       env.workspaceActive = active;
       return active;
     }
   };
-  vm.runInNewContext(source, env);
+  vm.runInNewContext(source, relayHost(env));
   const run=(operation,extra={})=>env.controlExecute(task,{key:'sample',revision:'r',file_key:'file',page_id:'0:1',claim_id:'1'.repeat(32),deadline:Date.now()/1000+20,operation,...extra});
   return {run,env};
 }
@@ -34,13 +35,13 @@ test('a stale revision or page is rejected before native execution', async()=>{
 test('relay polling carries bounded native selection and profile context only in the authenticated poll envelope',async()=>{
   const calls=[]; const selection=Array.from({length:21},(_,index)=>({id:`n${index}`,name:'Node',type:'RECTANGLE'}));
   const env={figma:{fileKey:'file',currentPage:{id:'0:1'}},workspaceActive:null,workspaceHomeSession:'home',
-    workspaceRelayViewer:true,workspaceRelayContext:()=>({session_id:'s',file_key:'file',page_id:'0:1',user_id:null,
+    workspaceRelayContext:()=>({session_id:'s',file_key:'file',page_id:'0:1',user_id:null,
       selection:selection.slice(0,20),selection_total:21,selection_truncated:true,
       profile:{declared:{plan:'unknown',seat:'unknown'},needsSetup:true,storage:'session'}}),
-    workspaceRelayIdentity:()=>null,workspaceRelayViewerState:()=>{},workspaceState:{history:[]},workspaceServerHistory:[],
-    workspaceJournalUnavailable:false,workspaceInputFreshness:[],WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:1234',token:'local'},
+    workspaceRelayIdentity:()=>null,workspaceRelayViewerState:()=>{},workspaceState:{history:[]},
+    WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:1234',token:'local'},
     async controlRequest(route,body){calls.push({route,body});return {relay:{context:null},operation:null};}};
-  vm.runInNewContext(source,env);
+  vm.runInNewContext(source, relayHost(env));
   await env.workspaceControlTick();
   assert.equal(calls.length,1);
   assert.equal(calls[0].route,'poll');
@@ -110,20 +111,14 @@ test('partial apply forwards only unique selections pinned by the graph plan',as
     received=m;
     post({session:m.session,operation:m.type,readback:{schema:'draftmaru-graph-token-readback-v1',file_key:'file',page_id:'0:1',status:'success'}});
   });
-  env.workspaceOpen=async()=>{
-    const config={session:'s',selection_manifest:{plan_sha256:'a'.repeat(64),changes:[{identity:'space / 1'},{identity:'color'}]}};
-    const active={inFlight:0,html:`<script type="application/json" id="flow-model">${JSON.stringify(config)}</script>`};
-    active.handler=msg=>{received=msg;receivedHandler(msg,event=>active.onOutput(event));};env.workspaceActive=active;return active;
-  };
+  env.task.model={session:'s',selection_manifest:{plan_sha256:'a'.repeat(64),changes:[{identity:'space / 1'},{identity:'color'}]}};
   await run('apply',{selection:{protocol:2,plan_sha256:'a'.repeat(64),selected_ids:['space / 1']}});
   assert.deepEqual(Array.from(received.selected_ids),['space / 1']);
   assert.equal(received.plan_sha256,'a'.repeat(64));
-  async function receivedHandler(message,post){post({session:message.session,operation:message.type,readback:{schema:'draftmaru-graph-token-readback-v1',file_key:'file',page_id:'0:1',status:'success'}});}
 });
 test('selected IDs cannot turn a native-edit apply into a full unfiltered apply',async()=>{
   let calls=0;
-  const {run,env}=driver('native-edit',()=>calls++);
-  env.workspaceOpen=async()=>{const active={inFlight:0,model:{session:'s'},html:'<script type="application/json" id="flow-model">{"session":"s"}</script>'};active.handler=()=>calls++;env.workspaceActive=active;return active;};
+  const {run}=driver('native-edit',()=>calls++);
   await assert.rejects(run('apply',{selection:{protocol:2,plan_sha256:'a'.repeat(64),selected_ids:['one']}}),/only to a signed graph token task/);
   assert.equal(calls,0);
 });
@@ -139,31 +134,26 @@ test('signed carousel commands reuse the current task readback and return the pr
   const {run,env}=driver('native-edit',()=>{});
   const carousel={schema:'draftmaru-carousel-summary-v1',status:'current',file_key:'file',page_id:'0:1',initial_state:'s0',flow_start_node_id:'0:9',states:[{state_id:'s0',status:'current'}],edges:[]};
   let request;
-  env.workspaceHomeSession='home';env.workspaceState={history:[{taskKey:'sample',revision:'r',executionId:'run-1',carousel}]};
+  env.workspaceState={history:[{taskKey:'sample',revision:'r',executionId:'run-1',carousel}]};
   env.workspaceStoredCarousel=value=>value;
-  env.workspaceSelectCarousel=async(_current,value,home)=>{request={...value,home};return {type:'workspace-carousel-presented',presentation:'openExternal-requested',url:'https://www.figma.com/proto/file/SaaS?node-id=0-9'}};
+  env.workspaceSelectCarousel=async value=>{request=value;return {presentation:'openExternal-requested',url:'https://www.figma.com/proto/file/SaaS?node-id=0-9'}};
   const result=await run('carousel-present',{viewer_options:{execution_id:'run-1',state_id:'s0'}});
-  assert.equal(request.action,'present');assert.equal(request.taskKey,'sample');assert.equal(request.workspaceSession,'home');assert.equal(request.home,true);
+  assert.equal(request.action,'present');assert.equal(request.taskKey,'sample');assert.equal(request.nodeId,'0:9');
   assert.equal(result.presentation,'openExternal-requested');
 });
 test('a signed native read stores its carousel receipt under read rather than apply',async()=>{
-  const {run,env}=driver('native-edit',()=>{});
-  const digest='a'.repeat(64), config={session:'s',web_screen_receipt:{graph_sha256:digest,screen_ids:['screen']}};
+  const digest='a'.repeat(64);
+  const {run,env}=driver('native-edit',(_message,post)=>post({session:'s',operation:'read',readback:{
+    schema:'draftmaru-web-screen-discovery-v1',readback_scope:'screens',graph_sha256:digest,fileKey:'file',pageId:'0:1',nodes:[{}],
+    native_edit:{operation:'read',applied:false},web_design:{graph_sha256:digest,screens:[{screen_id:'screen'}],carousel:{}}}}));
+  env.task.model={session:'s',web_screen_receipt:{graph_sha256:digest,screen_ids:['screen']}};
   let attached;
   env.workspaceAttachCarousel=(_active,_data,_page,operation)=>{attached=operation;};
-  env.workspaceOpen=async()=>{
-    const active={inFlight:0,html:`<script type="application/json" id="flow-model">${JSON.stringify(config)}</script>`};
-    active.handler=message=>active.onOutput({session:'s',operation:'read',readback:{schema:'draftmaru-web-screen-discovery-v1',readback_scope:'screens',
-      graph_sha256:digest,fileKey:'file',pageId:'0:1',nodes:[{}],native_edit:{operation:'read',applied:false},
-      web_design:{graph_sha256:digest,screens:[{screen_id:'screen'}],carousel:{}}}});
-    env.workspaceActive=active;return active;
-  };
   await run('read');
   assert.equal(attached,'read');
 });
 test('native graph review uses the signed native-edit read and apply contract',async()=>{
-  const {run,env}=driver('native-edit',()=>{});
-  env.workspaceOpen=async()=>{const active={inFlight:0,model:{session:'s'},html:'<script type="application/json" id="flow-model">{"session":"s"}</script>'};active.handler=msg=>activeHandler(msg,event=>active.onOutput(event));env.workspaceActive=active;return active;};
+  const {run}=driver('native-edit',activeHandler);
   const read=await run('read');assert.equal(read.schema,'draftmaru-graph-native-discovery-v1');assert.equal(read.native_edit.applied,false);
   const applied=await run('apply');assert.equal(applied.native_edit.applied,true);assert.equal(applied.graph_review.status,'created');
   function activeHandler(message,post){
@@ -173,8 +163,7 @@ test('native graph review uses the signed native-edit read and apply contract',a
 });
 test('remote review retains its native readback on receiver failure',async()=>{
   const d=driver('review',(m,post)=>post({type:'readback',data:{packet_sha256:'pin',fileKey:'file',nodes:[{id:'n'}]}}));
-  const original=d.env.workspaceOpen;
-  d.env.workspaceOpen=async()=>{const a=await original();a.html='const PAIR = {"url":"http://localhost:45000/draft-readback","capability":"'+ 'a'.repeat(64)+'"};';return a;};
+  d.env.task.model={pair:{url:'http://localhost:45000/draft-readback',capability:'a'.repeat(64)}};
   d.env.fetch=async()=>({ok:false,json:async()=>({passed:false})});
   await assert.rejects(d.run('create'),e=>e.nativeReadback.fileKey==='file');
   assert.ok(d.env.history.some(([op,state])=>op==='verification'&&state==='failed'));
@@ -215,16 +204,12 @@ test('relay tick reloads profile on fileKey change and loads before saving when 
     figma:{fileKey:'file-1',currentPage:{id:'0:1'}},
     workspaceActive:null,
     workspaceHomeSession:'home',
-    workspaceRelayViewer:true,
     workspaceRelayStatus:'offline',
     workspaceRelayError:null,
     workspaceRelayLastResult:null,
     workspaceRelayLastOkAt:null,
     workspaceProfile:null,
     workspaceState:{locale:'ko',history:[]},
-    workspaceServerHistory:[],
-    workspaceJournalUnavailable:false,
-    workspaceInputFreshness:[],
     WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:1234',token:'local'},
     workspaceRelayIdentity:()=>'user-1',
     workspaceRelayProfile:()=>env.workspaceProfile,
@@ -246,7 +231,7 @@ test('relay tick reloads profile on fileKey change and loads before saving when 
       };
     },
   };
-  vm.runInNewContext(source,env);
+  vm.runInNewContext(source, relayHost(env));
   await env.workspaceControlTick();
   assert.equal(loadCalls,1);
   assert.equal(env.workspaceProfile?.needsSetup,true);
@@ -276,7 +261,6 @@ test('relay diagnostics distinguish missing-config, file-key-unavailable, server
       figma: {fileKey:'file-1', pluginId:'554433', currentPage:{id:'0:1', name:'Page', selection:[]}, root:{name:'Doc'}, currentUser:{id:'user-1'}, ui:{postMessage(m){events.push(m);}}},
       workspaceActive: null,
       workspaceHomeSession: 'home',
-      workspaceRelayViewer: true,
       workspaceRelayRequestId: 'req-1',
       workspaceRelayStatus: 'offline',
       workspaceRelayError: null,
@@ -287,9 +271,6 @@ test('relay diagnostics distinguish missing-config, file-key-unavailable, server
       WORKSPACE_PROFILE_POLICY: policy,
       WORKSPACE_RUNTIME: {version:'1.1.0', implementation:'a'.repeat(64), generation:'1234567890abcdef1234567890abcdef'},
       workspaceState: {locale:'ko',history:[]},
-      workspaceServerHistory: [],
-      workspaceJournalUnavailable: false,
-      workspaceInputFreshness: [],
       workspaceRelaySelection: () => [],
       workspaceRelaySelectionTotal: () => 0,
       workspaceRelayIdentity: () => 'user-1',
@@ -298,7 +279,7 @@ test('relay diagnostics distinguish missing-config, file-key-unavailable, server
       ...extra,
     };
     const viewerMatch = hostSource.match(/function workspaceRelayViewerState[\s\S]*?\n\}/);
-    vm.runInNewContext(source + '\n' + diagMatch[0] + '\n' + viewerMatch[0], env);
+    vm.runInNewContext(source + '\n' + diagMatch[0] + '\n' + viewerMatch[0], relayHost(env));
     return env;
   };
 
@@ -354,19 +335,14 @@ test('relay diagnostics distinguish missing-config, file-key-unavailable, server
 });
 
 test('asset readback accepts ordered partial results and rejects a different signed target', async () => {
-  const {run,env}=driver('native-edit',()=>{});
   const schema='draftmaru-asset-readback-v1', digest='a'.repeat(64);
   const items=[{node_id:'1:1',filename:'ridge.svg',format:'SVG'},{node_id:'1:2',filename:'inlet.svg',format:'SVG'}];
   let returned=[{...items[0],status:'ok'},{...items[1],status:'error',stage:'target'}];
-  env.workspaceOpen=async()=>{
-    const model={session:'s',asset_receipt:{schema,mode:'export',plan_sha256:digest,items}};
-    const active={inFlight:0,model,html:`<script type="application/json" id="flow-model">${JSON.stringify(model)}</script>`};
-    active.handler=msg=>active.onOutput({session:msg.session,operation:msg.type,readback:{
-      schema,fileKey:'file',pageId:'0:1',mode:'export',plan_sha256:digest,items:returned,
-      native_edit:{operation:msg.type,applied:false,plan_sha256:digest}
-    }});
-    env.workspaceActive=active;return active;
-  };
+  const {run,env}=driver('native-edit',(msg,post)=>post({session:msg.session,operation:msg.type,readback:{
+    schema,fileKey:'file',pageId:'0:1',mode:'export',plan_sha256:digest,items:returned,
+    native_edit:{operation:msg.type,applied:false,plan_sha256:digest}
+  }}));
+  env.task.model={session:'s',asset_receipt:{schema,mode:'export',plan_sha256:digest,items}};
   assert.equal((await run('read')).items[1].stage,'target');
   returned=[returned[1],returned[0]];
   await assert.rejects(run('read'),/prepared scope or item sequence/);
@@ -375,7 +351,7 @@ test('asset readback accepts ordered partial results and rejects a different sig
 test('relay poll holds only after the server advertises it, chains held polls, and an edit wakes the held poll once',async()=>{
   const calls=[]; const held=[]; let now=1000; let fail=false;
   const env={figma:{fileKey:'file',currentPage:{id:'0:1'}},workspaceActive:null,workspaceHomeSession:'home',
-    workspaceRelayViewer:true,workspaceRelayContext:()=>({session_id:'s',file_key:'file',page_id:'0:1',user_id:null,selection:[]}),
+    workspaceRelayContext:()=>({session_id:'s',file_key:'file',page_id:'0:1',user_id:null,selection:[]}),
     workspaceRelayIdentity:()=>null,workspaceRelayViewerState:()=>{},workspaceState:{history:[]},
     WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:1234',token:'local'},
     Date:class extends Date {static now(){return now;}},
@@ -385,7 +361,7 @@ test('relay poll holds only after the server advertises it, chains held polls, a
       if(route==='poll'&&body.hold_id) return new Promise(resolve=>held.push(()=>resolve({poll_hold:true,relay:{context:null},operation:null})));
       return {poll_hold:true,relay:{context:null},operation:null};
     }};
-  vm.runInNewContext(source,env);
+  vm.runInNewContext(source, relayHost(env));
   const polls=()=>calls.filter(call=>call.route==='poll');
   const settle=()=>new Promise(setImmediate);
   assert.equal(env.workspaceControlWake(),false,'an idle host polls normally instead of waking');
@@ -495,17 +471,11 @@ test('workspaceControlTick executes signed dynamic_plan (fast-read and device-ov
       },
       workspaceActive: null,
       workspaceHomeSession: 'home',
-      workspaceRelayViewer: false,
       workspaceState: {history: [], locale: 'en'},
-      workspaceServerHistory: [],
-      workspaceJournalUnavailable: false,
-      workspaceInputFreshness: [],
       workspaceNeedsProfileAdmission: op => op === 'apply',
       workspaceProfileAdmit: async op => op === 'apply' ? allowEdit : true,
       workspaceProfileAllows: op => op === 'apply' ? allowEdit : true,
       workspaceHandleScopeChange: async () => {},
-      workspaceRefreshJournal: async () => {},
-      controlState() {},
       async controlRequest(route, body, readResult) {
         if (route === 'poll') {
           const next = planQueue.shift();
@@ -515,7 +485,7 @@ test('workspaceControlTick executes signed dynamic_plan (fast-read and device-ov
         return {accepted: true};
       },
     };
-    vm.runInNewContext(fastReadSource + '\n' + overlaySource + '\n' + source, env);
+    vm.runInNewContext(fastReadSource + '\n' + overlaySource + '\n' + source, relayHost(env));
     return env;
   };
 
@@ -553,24 +523,16 @@ test('workspaceControlTick executes signed dynamic_plan (fast-read and device-ov
   // 3. Read-only device-overlay actions (inspect and jump) log under reads/navigate rather than edits
   const relayLogs = [];
   const roEnv = makeHarness(false);
-  roEnv.controlRelayLog = row => relayLogs.push(row);
+  roEnv.workspaceRelayPushLog = row => relayLogs.push(row);
   roEnv.workspaceRelayViewerState = () => {};
   roEnv.dispatchV2DynamicPlan = async (_figma, _page, dplan) => ({
     action: dplan.payload.action,
     overlays: [],
   });
-  const roScript = `
-    (async () => {
-      workspaceRelayViewer = true;
-      planQueue = [];
-    })();
-  `;
-  void roScript;
   planQueue = [
     {plan_id: '5'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'selection-inspect'}},
     {plan_id: '6'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'jump', overlayNodeId: '10:1'}},
   ];
-  vm.runInContext('workspaceRelayViewer = true;', roEnv);
   await roEnv.workspaceControlTick();
   await roEnv.workspaceControlTick();
   assert.equal(receipts.length, 2);
@@ -588,8 +550,8 @@ function planEnv({allowEdit = true, dispatch}) {
     WORKSPACE_PROFILE_POLICY: policy, WORKSPACE_CONTROL_CONFIG: {url: 'http://localhost:1234', token: 'local'},
     WORKSPACE_RUNTIME: {version: '2.0.1', implementation: 'b'.repeat(64), generation: 'c'.repeat(32)},
     figma: {fileKey: 'file', currentPage: {id: '0:1', name: 'Page'}},
-    workspaceActive: null, workspaceHomeSession: 'home', workspaceRelayViewer: true,
-    workspaceState: {history: [], locale: 'en'}, workspaceServerHistory: [], workspaceInputFreshness: [],
+    workspaceActive: null, workspaceHomeSession: 'home',
+    workspaceState: {history: [], locale: 'en'},
     workspaceRelayStatus: 'offline', workspaceRelayError: null, workspaceRelayLastResult: null, workspaceProfile: null,
     workspaceRelayLastOkAt: null, workspaceRelayIdentity: () => null, workspaceHandleScopeChange: async () => {},
     workspaceRelayViewerState: (status, error) => {seen.viewer = {status, error, result: env.workspaceRelayLastResult};},
@@ -603,11 +565,11 @@ function planEnv({allowEdit = true, dispatch}) {
         file_key: 'file', page_id: '0:1', user_id: null}}, ...(plan ? {dynamic_plan: {...plan, session_id: body.session_id}} : {})};
     },
   };
-  vm.createContext(env);
+  vm.createContext(relayHost(env));
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../figma-bridge/device_overlay.js'), 'utf8'), env);
   vm.runInContext(source, env);
   env.runDesignOps = env.runDesignLook = dispatch;
-  env.controlRelayLog = row => seen.logs.push(row);
+  env.workspaceRelayPushLog = row => seen.logs.push(row);
   const run = async (kind, payload) => {
     const plan = {plan_id: '1'.repeat(32), claim_id: 'f'.repeat(32), kind, payload, file_key: 'file', page_id: '0:1',
       target_kernel_sha256: 'b'.repeat(64), expires_at: Date.now() / 1000 + 60};

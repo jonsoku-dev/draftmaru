@@ -34,9 +34,9 @@ test('bundler module derives each React route from the view graph', async () => 
   const {temporary, graphPath} = await fixture(graph);
   try {
     const source = await panelViewRegistryModule({root: temporary, graphPath});
-    assert.match(source, /"preview": PanelView6/);
-    assert.match(source, /import PanelView6 from "\.\/RelayViewer\.jsx"/);
-    assert.match(source, /"workspace": PanelView1/);
+    assert.match(source, /"preview": PanelView2/);
+    assert.match(source, /import PanelView2 from "\.\/RelayViewer\.jsx"/);
+    assert.match(source, /"review": PanelView1/);
     assert.match(source, /"relay": PanelView0/);
   } finally {
     await rm(temporary, { recursive: true, force: true });
@@ -45,9 +45,7 @@ test('bundler module derives each React route from the view graph', async () => 
 
 test('bundler rejects multiple registered homes and missing React sources', async () => {
   const multipleHomes = structuredClone(sourceGraph);
-  const workspace = multipleHomes.nodes.find((row) => row.id === 'workspace');
-  workspace.role = 'registered-home';
-  workspace.lifecycle = 'active';
+  multipleHomes.nodes.find((row) => row.id === 'review').role = 'registered-home';
   const homeFixture = await fixture(multipleHomes);
   try {
     await assert.rejects(panelViewRegistryModule({root: homeFixture.temporary, graphPath: homeFixture.graphPath}),

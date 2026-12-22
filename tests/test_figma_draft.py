@@ -125,7 +125,6 @@ class DraftReviewTests(unittest.TestCase):
         html = draft.ui_html()
         self.assertIn('class="panel"', html)
         self.assertIn('class="panel-shell masthead"', html)
-        self.assertEqual(html.count('id="workspace-tablist"'), 1)
         self.assertIn('class="panel-status status"', html)
         self.assertIn('role="status"', html)
         self.assertIn('class="primary" id="make"', html)
@@ -263,16 +262,14 @@ const nodes=source.map(({tag,attrs})=>({tag,attrs,dataset:Object.fromEntries(Obj
   disabled:'disabled' in attrs,textContent:'',setAttribute(key,value){this.attrs[key]=value;},getAttribute(key){return this.attrs[key];},removeAttribute(key){delete this.attrs[key];},addEventListener(name,callback){this['on'+name]=callback;}}));
 const ids=Object.fromEntries(nodes.filter(n=>n.attrs.id).map(n=>[n.attrs.id,n]));
 const doc={documentElement:nodes.find(n=>n.tag==='html'),getElementById:id=>ids[id],querySelectorAll:selector=>nodes.filter(n=>selector.slice(1,-1) in n.attrs)};
-const inherited=process.argv[3]||'';
-if(inherited) doc.documentElement.dataset.flowLocale=inherited;
 let invalid=false,offline=false;
-const context={document:doc,navigator:{language:'en-US'},window:{addEventListener:(name,callback)=>(listeners[name]??=[]).push(callback),dispatchEvent:event=>(listeners[event.type]||[]).forEach(callback=>callback(event))},CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail;}},
+const context={document:doc,navigator:{language:process.argv[3]},window:{addEventListener:(name,callback)=>(listeners[name]??=[]).push(callback),dispatchEvent:event=>(listeners[event.type]||[]).forEach(callback=>callback(event))},CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail;}},
   parent:{postMessage(){}},fetch:async()=>{if(offline)throw Error('raw offline diagnostic');return {ok:!invalid,json:async()=>({passed:!invalid,errors:invalid?['raw invalid diagnostic']:[]})};}};
 vm.createContext(context);vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),context);
 const receive=m=>context.window.onmessage({data:{pluginMessage:m}});
 const snapshots={ko:{make:'검토 시안 만들기',busy:'검토 시안 생성 중',verified:'읽기 결과 검증 완료',rejected:'읽기 결과 검증 실패',delivery:'로컬 결과 전달 실패',language:'언어'},en:{make:'Create review drafts',busy:'Creating review drafts',verified:'Readback validated',rejected:'Readback validation failed',delivery:'Local delivery failed',language:'Language'},ja:{make:'レビュー用の案を作成',busy:'レビュー用の案を作成中',verified:'読み取り結果の検証が完了',rejected:'読み取り結果の検証に失敗',delivery:'ローカルへの結果の送信に失敗',language:'言語'}};
 (async()=>{
-  assert.equal(context.FlowUI.locale,inherited||'en');
+  assert.equal(context.FlowUI.locale,process.argv[3].slice(0,2));
   for(const locale of ['ko','en','ja']){
     context.FlowUI.setLocale(locale);
     const expected=snapshots[locale];
@@ -317,9 +314,9 @@ const snapshots={ko:{make:'검토 시안 만들기',busy:'검토 시안 생성 �
             elements = Path(folder)/'elements.json'
             script.write_text(re.search(r'<script>([\s\S]*)</script>', html).group(1))
             elements.write_text(json.dumps(parser.elements))
-            for inherited in ('', 'ja'):
-                with self.subTest(inherited_locale=inherited):
-                    result = subprocess.run(['node', '-e', harness, str(script), str(elements), inherited], capture_output=True, text=True)
+            for language in ('en-US', 'ja-JP'):
+                with self.subTest(browser_language=language):
+                    result = subprocess.run(['node', '-e', harness, str(script), str(elements), language], capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_generic_portable_package_never_registers_or_approves(self):

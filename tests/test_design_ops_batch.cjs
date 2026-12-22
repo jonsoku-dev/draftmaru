@@ -463,7 +463,7 @@ test('the files share one scope with the rest of the plugin', () => {
   const publisher = fs.readFileSync(path.join(root, 'tools/figma_workspace.py'), 'utf8');
   const names = [...publisher.match(/for source in \(('profile_policy\.js'[\s\S]*?)\):/)[1].matchAll(/'([\w.]+)'/g)].map(match => match[1]);
   assert.deepEqual(names.slice(names.indexOf('native_fast_read.js') + 1), ['design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops_rollback.js', 'design_ops.js', 'device_overlay.js']);
-  const declared = [...publisher.matchAll(/'const ([A-Za-z_]+) = /g)].map(match => match[1]).filter(name => name !== 'FLOW_CHAT_COPY');
+  const declared = [...publisher.matchAll(/'const ([A-Za-z_]+) = /g)].map(match => match[1]);
   const parts = names.map(name => [name, readBridgeSource(name)]).concat([['shared runtime', shared]]);
   // A second "const" is a syntax error; a second "function" silently replaces the first, so names are compared too.
   new vm.Script([...new Set(declared)].map(name => `const ${name} = {};`).join('\n') + '\n' + parts.map(part => part[1]).join('\n'));

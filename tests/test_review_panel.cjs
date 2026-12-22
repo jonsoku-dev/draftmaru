@@ -1,101 +1,98 @@
-/* Modeled protocol state and actual React SSR; no Figma execution or approval evidence. */
+/* The published window of one selected direction, rendered from the same HTML that figma_draft.py writes. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {createRequire} = require('node:module');
-const {spawnSync} = require('node:child_process');
+const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 
-const panelRoot = path.resolve(__dirname, '../panel-ui');
-const panelRequire = createRequire(path.join(panelRoot, 'package.json'));
-const reviewPath = path.join(panelRoot, 'src/ReviewPanel.jsx');
+const root = path.resolve(__dirname, '..');
+const copy = JSON.parse(fs.readFileSync(path.join(root, 'figma-bridge/locales/review.json'), 'utf8'));
+const model = {
+  candidate: { title: '<b>Selected</b> briefing', previews: [
+    { viewport: 'desktop', src: 'data:image/png;base64,AA==' }, { viewport: 'mobile', src: 'data:image/png;base64,AQ==' },
+  ] },
+  filePinned: true, pageName: 'PRODUCTION fixture',
+};
 
-test('exploratory review and selected production render and send the current locale', async () => {
-  const entry = `
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import React from 'react';
-import {renderToStaticMarkup} from 'react-dom/server';
-import ReviewPanel,{reviewMessageKey,__initialState,__reducer} from './src/ReviewPanel.jsx';
-import {Shell,PanelContext} from './src/components.jsx';
-globalThis.window={};
-const dictionary={...JSON.parse(fs.readFileSync('../figma-bridge/locales/workspace.json','utf8')),...JSON.parse(fs.readFileSync('../figma-bridge/locales/review.json','utf8'))};
-const translate=locale=>(key,params={})=>{assert(dictionary[key],'missing copy '+key);return dictionary[key][locale].replace(/\\{(\\w+)\\}/g,(match,name)=>params[name]===undefined?match:String(params[name]));};
-const candidates=[{id:'briefing',title:'Selected briefing'},{id:'notebook',title:'Other direction'}];
-const review={scope:'exploratory-only',candidates,pageName:'DRAFT fixture'};
-const production={scope:'selected-production',selectedProduction:true,candidates:candidates.slice(0,1),pageName:'PRODUCTION fixture',sourceSelection:{candidate_id:'briefing',selection_sha256:'a'.repeat(64)}};
-function findAction(children, id) {
-  for (const child of React.Children.toArray(children)) {
-    if (!React.isValidElement(child)) continue;
-    if (child.props.id === id) return child.props;
-    const nested = findAction(child.props.children, id);
-    if (nested) return nested;
-  }
+function reviewHtml() {
+  const script = `import json,sys;sys.path.insert(0,'tools');from plugin_panel import render_app;print(render_app('review',json.loads(sys.stdin.read())))`;
+  const result = spawnSync(process.env.PYTHON || 'python3', ['-B', '-c', script],
+    { cwd: root, input: JSON.stringify(model), encoding: 'utf8', timeout: 20000 });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.replace('<script type="application/json" id="flow-model">', `<script>
+    window.sent=[];window.errors=[];window.saved=[];
+    addEventListener('error',event=>errors.push(event.message));
+    addEventListener('message',event=>{const message=event.data?.pluginMessage;if(message&&!message.fromHost)sent.push(message);});
+    URL.createObjectURL=blob=>{blob.text().then(text=>saved.push(text));return 'blob:review';};
+    HTMLAnchorElement.prototype.click=function(){window.savedName=this.download;};
+    </script><script type="application/json" id="flow-model">`);
 }
-function render(locale, model, activate = false) {
-  const t = translate(locale);
-  const messages = [];
-  let make;
-  function RenderShell(props) {
-    make = findAction(props.children, 'make');
-    return <Shell {...props}/>;
-  }
-  const html = renderToStaticMarkup(
-    <PanelContext.Provider value={{locale,t,setLocale(){},hostBusy:false}}>
-      <ReviewPanel model={model} locale={locale} t={t} send={message => messages.push(message)} Shell={RenderShell}/>
-    </PanelContext.Provider>,
-  );
-  assert.deepEqual(messages, [], 'render must not send a native action');
-  if (activate) {
-    assert.equal(make?.disabled, false);
-    make.onClick();
-    assert.deepEqual(messages, [{type:'draft-review', locale}]);
-  }
-  return html;
-}
-const productionTitles={ko:'선택한 방향 본제작',en:'Selected direction production',ja:'選択した案の本制作'};
-for(const locale of ['ko','en','ja']){
- const t=translate(locale), ordinary=render(locale,review,true), selected=render(locale,production,true);
- assert(ordinary.includes(t('review.heading',{count:2})));assert(ordinary.includes(t('review.boundary')));
- assert(!ordinary.includes(productionTitles[locale]));
- assert(selected.includes(productionTitles[locale]));assert(selected.includes(t('review.production.readyTitle')));
- assert(selected.includes('PRODUCTION fixture'));assert(selected.includes('Selected briefing'));assert(!selected.includes('Other direction'));
- assert(selected.includes(t('review.production.boundary')));assert(!selected.includes(t('review.boundary')));
- assert(!selected.includes(t('review.readBody')));assert(!selected.includes(t('review.production.readTitle')),'ready must not claim a successful native read');
- assert.equal((selected.match(/id="make"/g)||[]).length,1);assert.equal((selected.match(/id="save"/g)||[]).length,1);
- assert(selected.includes(t('review.production.make')));assert(ordinary.includes(t('review.make')));
- const wrongScope=render(locale,{...production,scope:'exploratory-only'});assert(!wrongScope.includes(productionTitles[locale]));
- const multiple=render(locale,{...production,candidates});assert(!multiple.includes(productionTitles[locale]));
- let state=__reducer(__initialState,{type:'create'});assert.equal(state.nativeBusy,true);
- assert.equal(t(reviewMessageKey(true,state.notice.title)),t('review.production.creatingTitle'));
- state=__reducer(state,{type:'readback',data:{scope:'selected-production'},paired:false});
- assert.equal(state.notice.state,'success');assert.equal(state.resultKind,'readback');
- assert.equal(t(reviewMessageKey(true,state.notice.title)),t('review.production.readTitle'));
- assert.equal(t(reviewMessageKey(true,state.notice.body)),t('review.production.readBody'));
- state=__reducer(state,{type:'receipt',passed:true,details:''});
- assert.equal(t(reviewMessageKey(true,state.notice.title)),t('review.production.verifiedTitle'));
- assert.equal(t(reviewMessageKey(true,state.notice.body)),t('review.production.verifiedBody'));
- const rejected=__reducer(state,{type:'receipt',passed:false,details:'real receiver diagnostics'});
- assert.equal(rejected.notice.state,'error');assert.equal(rejected.notice.details,'real receiver diagnostics');
- assert.equal(reviewMessageKey(true,rejected.notice.title),'review.rejectedTitle');
- assert.equal(reviewMessageKey(false,'verifiedBody'),'review.verifiedBody');
-}
-console.log('Production and review copy and locale-bound actions verified in ko/en/ja.');
-`;
-  // Export private state functions only in this in-memory test build, leaving the shipped API unchanged.
-  const {build} = panelRequire('esbuild');
-  const built = await build({
-    stdin: {contents: entry, resolveDir: panelRoot, loader: 'jsx'}, absWorkingDir: panelRoot,
-    bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic',
-    define: {'process.env.NODE_ENV': '"production"', __FLOW_DISPLAY_NAME__: JSON.stringify(JSON.parse(fs.readFileSync(path.join(panelRoot, '../plugin.json'), 'utf8')).extensions['com.openai'].interface.displayName), __FLOW_LOCALES__: JSON.stringify(Object.keys(Object.values(JSON.parse(fs.readFileSync(path.join(panelRoot, '../figma-bridge/locales/common.json'), 'utf8')))[0]))}, logLevel: 'silent',
-    plugins: [{name: 'review-state-fixture', setup(builder) {
-      builder.onLoad({filter: /ReviewPanel\.jsx$/}, () => ({
-        contents: fs.readFileSync(reviewPath, 'utf8') + '\nexport {initialState as __initialState,reducer as __reducer};',
-        loader: 'jsx', resolveDir: path.dirname(reviewPath),
-      }));
-    }}],
+
+test('the production review starts one creation in the chosen language and saves the result Figma returned', async () => {
+  const { withChromiumPage, chromiumBinary, until } = await import(pathToFileURL(path.join(root, 'tools/chromium_pipe.mjs')));
+  const html = reviewHtml();
+  await withChromiumPage(chromiumBinary(), async ({ command, evaluate }) => {
+    await command('Page.enable');
+    const { frameTree } = await command('Page.getFrameTree');
+    const run = (expression) => evaluate(expression);
+    const wait = (expression, label) => until(() => run(`!!(${expression}) || null`), Date.now() + 10000, label);
+    const host = (message) => run(`postMessage({pluginMessage:${JSON.stringify({ ...message, fromHost: true }).replace(/</g, '\\u003c')}},'*')`);
+    const notice = () => run(`({state:document.querySelector('#status-panel').dataset.state,title:document.querySelector('#status-panel .status-title').textContent,
+      details:document.querySelector('#status')?.textContent||''})`);
+    const open = async () => {
+      await command('Page.setDocumentContent', { frameId: frameTree.frame.id, html });
+      await wait(`document.querySelector('#make')`, 'the review did not render');
+    };
+
+    for (const locale of ['ko', 'en', 'ja']) {
+      const text = (key) => copy[`review.${key}`][locale];
+      await open();
+      await run(`FlowUI.setLocale('${locale}')`);
+      await wait(`document.querySelector('h1').textContent===${JSON.stringify(text('production.heading'))}`, `no ${locale} heading`);
+      const page = await run(`({text:document.body.innerText,html:document.querySelectorAll('#flow-root b').length,save:document.querySelector('#save').disabled,
+        images:document.querySelectorAll('#flow-root img').length,sent:sent.filter(message=>message.type==='draft-review').length})`);
+      assert.ok(page.text.includes('<b>Selected</b> briefing') && page.text.includes('PRODUCTION fixture'));
+      assert.ok(page.text.includes(text('exactFile')) && page.text.includes(text('production.boundary')));
+      assert.deepEqual([page.html, page.images, page.save, page.sent], [0, 2, true, 0], 'opening the window creates nothing');
+      assert.equal((await notice()).title, text('production.readyTitle'), 'a ready window claims no finished work');
+
+      await run(`document.querySelector('#make').click();document.querySelector('#make').click()`);
+      await wait(`sent.some(message=>message.type==='draft-review')`, 'the creation request was not sent');
+      assert.deepEqual(await run(`sent.filter(message=>message.type==='draft-review').map(({type,locale})=>({type,locale}))`), [{ type: 'draft-review', locale }]);
+      await wait(`document.querySelector('#make').disabled`, 'creation did not show as running');
+
+      const readback = { schema: 'draftmaru-native-readback-v1', scope: 'selected-production', nodes: [] };
+      await host({ type: 'readback', data: readback });
+      await host({ type: 'readback', data: { schema: 'late' } });
+      await host({ type: 'status', busy: false });
+      await wait(`!document.querySelector('#save').disabled&&!document.querySelector('#make').disabled`, 'the result could not be saved');
+      assert.deepEqual(await notice(), { state: 'success', title: text('production.readTitle'), details: '' });
+      await run(`document.querySelector('#save').click()`);
+      await wait('saved.length', 'the result was not saved');
+      assert.equal(await run('savedName'), 'figma-direction-review-readback.json');
+      assert.deepEqual(JSON.parse(await run('saved[0]')), readback);
+      assert.deepEqual(await run('errors'), []);
+    }
+
+    const en = (key) => copy[`review.${key}`].en;
+    await open();
+    await run(`FlowUI.setLocale('en')`);
+    await run(`document.querySelector('#make').click()`);
+    await host({ type: 'status', state: 'error', busy: false, message: 'raw reason', messageKey: 'review.native.productionRejected' });
+    await wait(`document.querySelector('#status')`, 'the error reason was not shown');
+    assert.deepEqual(await notice(), { state: 'error', title: en('production.generationFailed'), details: en('native.productionRejected') });
+    assert.equal(await run(`document.querySelector('#save').disabled`), true);
+
+    const failure = { schema: 'draftmaru-native-geometry-failure-v1', passed: false, nodes: [{ id: '1:2' }] };
+    await run(`document.querySelector('#make').click()`);
+    await host({ type: 'geometry-failure', data: failure });
+    await host({ type: 'status', state: 'error', busy: false, message: 'later status' });
+    await wait(`!document.querySelector('#save').disabled`, 'the failure evidence could not be saved');
+    assert.equal((await notice()).title, en('geometryTitle'), 'a later status keeps the measured failure');
+    await run(`document.querySelector('#save').click()`);
+    await wait('saved.length', 'the failure was not saved');
+    assert.equal(await run('savedName'), 'figma-direction-review-failure.json');
+    assert.deepEqual(JSON.parse(await run('saved[0]')), failure);
   });
-  const result = spawnSync(process.execPath, ['-e', built.outputFiles[0].text], {cwd: panelRoot, encoding: 'utf8'});
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /locale-bound actions verified/);
 });

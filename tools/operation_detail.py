@@ -26,10 +26,8 @@ ALLOWED_OPERATIONS = set().union(*map(set, _PROFILE_POLICY['taskOperations'].val
 ALLOWED_STATES = set(_DETAIL_CONTRACT['operationStates'])
 ALLOWED_TASK_KINDS = set(_PROFILE_POLICY['taskOperations'])
 
-ALLOWED_DESIGN_FIELDS = {field['id'] for field in _DETAIL_CONTRACT['fieldPolicies']['designFields'] if field['python']}
-
-TEXT_FIELDS = {field['id'] for field in _DETAIL_CONTRACT['fieldPolicies']['textFields'] if field['python']}
-
+ALLOWED_DESIGN_FIELDS = set(_DETAIL_CONTRACT['fieldPolicies']['designFields'])
+TEXT_FIELDS = set(_DETAIL_CONTRACT['fieldPolicies']['textFields'])
 TASK_ARTIFACTS = _DEPENDENCY_CONTRACT['taskArtifactFiles']
 DEPENDENCY_ARTIFACTS = set(_DEPENDENCY_CONTRACT['values'])
 DEPENDENCY_RELATION = _DEPENDENCY_CONTRACT['relation']

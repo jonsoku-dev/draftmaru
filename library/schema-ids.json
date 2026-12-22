@@ -14,8 +14,7 @@
     "carouselSummary": {
       "id": "draftmaru-carousel-summary-v1",
       "mirrors": [
-        "figma-bridge/workspace_host.js",
-        "panel-ui/src/Workspace.jsx"
+        "figma-bridge/workspace_host.js"
       ]
     },
     "componentFamiliesProvision": {
@@ -175,10 +174,7 @@
         "figma-bridge/audit_log.js",
         "figma-bridge/code.js",
         "figma-bridge/native_semantic_read.js",
-        "figma-bridge/workspace_control.js",
-        "panel-ui/src/GraphPanel.jsx",
-        "panel-ui/src/ImportPanel.jsx",
-        "panel-ui/src/nativeSummary.mjs"
+        "figma-bridge/workspace_control.js"
       ]
     },
     "nativeRefactorPlan": {
@@ -196,7 +192,6 @@
     "panelContractGraph": {
       "id": "draftmaru-panel-contract-graph-v1",
       "mirrors": [
-        "figma-bridge/workspace_host.js",
         "panel-ui/src/panelContracts.mjs"
       ]
     },
@@ -266,9 +261,6 @@
         "figma-bridge/workspace_control.js",
         "figma-bridge/workspace_host.js"
       ]
-    },
-    "workspaceChat": {
-      "id": "draftmaru-workspace-chat-v1"
     }
   }
 }

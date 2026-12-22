@@ -175,7 +175,7 @@ class RequirementsSurfaceTests(unittest.TestCase):
     def test_activity_contract_separates_history_from_acceptance_and_authority(self):
         spec = (ROOT / "specs/workspace-activity/spec.md").read_text(encoding="utf-8")
         self.assertIn("현재 등록된 뷰어에서 실행 이력과 검증 결과는 Codex가 전달한다.", spec)
-        self.assertIn("차트는 전체 제품 인수 완료율이 아니다.", spec)
+        self.assertIn("상태별 수는 전체 제품 인수 완료율이 아니다.", spec)
         self.assertIn("Python control journal의 권한·현재 native 값·클라우드 저장을 인증하지 않는다.", spec)
         self.assertIn("graph 노드의 등록만으로 실행 성공을 주장하지 않는다.", spec)
 

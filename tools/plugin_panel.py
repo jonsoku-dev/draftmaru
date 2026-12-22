@@ -1,4 +1,4 @@
-"""Build an offline Figma panel with only its own messages and shared navigation."""
+"""Build an offline Figma panel with only its own messages."""
 from collections import namedtuple
 import base64
 import hashlib
@@ -14,7 +14,7 @@ from pathlib import Path
 
 BRIDGE = Path(__file__).resolve().parents[1] / 'figma-bridge'
 ROOT = BRIDGE.parent
-_VIEW_SIGNAL = re.compile(r'data-flow-view=["\']([a-z][a-z0-9-]*)["\']|render_app\(["\']([a-z][a-z0-9-]*)["\']')
+_VIEW_SIGNAL = re.compile(r'render_app\(["\']([a-z][a-z0-9-]*)["\']')
 _VIEW_ID_RE = re.compile(r'[a-z][a-z0-9-]*')
 _PARAM_RE = re.compile(r'\{(\w+)\}')
 _STANDALONE_TOKEN_RE = re.compile(r'\{\{(local|token|media):([a-zA-Z0-9_-]+)\}\}')
@@ -51,9 +51,8 @@ def load_view_registry(*, root=ROOT, graph_path=None):
     routes = {}
     for view in (node for node in nodes if node.get('type') == 'screen'):
         view_id = view['id']
-        roles = {'registered-home': 'active', 'task': 'active', 'standalone': 'legacy'}
-        if (not _VIEW_ID_RE.fullmatch(view_id) or view.get('role') not in roles or
-                view.get('lifecycle') != roles[view.get('role')]):
+        if (not _VIEW_ID_RE.fullmatch(view_id) or view.get('role') not in ('registered-home', 'task') or
+                view.get('lifecycle') != 'active'):
             raise ValueError(f'Invalid panel view ID or role: {view_id}')
         locale = view.get('locale')
         if not isinstance(locale, str) or not locale:
@@ -80,26 +79,11 @@ def load_view_registry(*, root=ROOT, graph_path=None):
         raise ValueError('Panel view graph must define exactly one registered-home route')
 
     signals = {}
-    for folder, ext in (('figma-bridge', '.html'), ('tools', '.py')):
-        directory = root / folder
-        try:
-            with os.scandir(directory) as listing:
-                names = sorted(entry.name for entry in listing if entry.name.endswith(ext) and entry.is_file())
-        except OSError:
-            continue
-        for name in names:
-            try:
-                with open(directory / name, 'rb') as stream:
-                    raw = stream.read()
-            except OSError:
-                continue
-            # Every match contains one of these two literals; most sources have neither.
-            if b'data-flow-view=' not in raw and b'render_app(' not in raw:
-                continue
-            source = raw.decode('utf-8')
-            for match in _VIEW_SIGNAL.finditer(source):
-                view_id = match.group(1) or match.group(2)
-                signals.setdefault(view_id, f'{folder}/{name}')
+    for path in sorted((root / 'tools').glob('*.py')):
+        raw = path.read_bytes()
+        if b'render_app(' in raw:
+            for match in _VIEW_SIGNAL.finditer(raw.decode('utf-8')):
+                signals.setdefault(match.group(1), f'tools/{path.name}')
     missing = sorted(set(signals) - set(routes))
     if missing:
         raise ValueError(f'Panel entrypoint references unregistered view {missing[0]} in {signals[missing[0]]}')
@@ -107,7 +91,6 @@ def load_view_registry(*, root=ROOT, graph_path=None):
 
 
 VIEW_REGISTRY = load_view_registry()
-VIEWS = frozenset(VIEW_REGISTRY)
 
 
 def registered_home_view(view_registry=None):
@@ -172,17 +155,17 @@ def panel_messages(view):
 def _panel_messages(view, catalogs):
     messages = {}
     max_nodes_limit = None
-    workspace_prefixes = ('workspace.nav.',)
+    workspace_prefixes = ('workspace.language',)
     if view == 'graph':
         workspace_prefixes += ('workspace.journalPhase.', 'workspace.op.', 'workspace.assetKind.',
                                'workspace.assetStatus.', 'workspace.dependencyState.')
     if view == 'relay':
         workspace_prefixes += ('workspace.profile.plan.', 'workspace.profile.seat.')
-    for group in dict.fromkeys(('common', 'workspace', view)):
+    for group in dict.fromkeys(('workspace', view)):
         if group not in catalogs:
             raise FileNotFoundError(BRIDGE / 'locales' / (group + '.json'))
         for key, values in catalogs[group].items():
-            if group == 'workspace' and group != view and not (key.startswith(workspace_prefixes) or key == 'workspace.language'):
+            if group == 'workspace' and not key.startswith(workspace_prefixes):
                 continue
             if not any('{' in text for text in values.values()):
                 messages[key] = values
@@ -257,18 +240,11 @@ def render_panel(html):
     view = _VIEW_ATTR_RE.search(html)
     if not view:
         return html
-    if view[1] not in VIEWS:
-        raise ValueError('Unknown Figma panel view')
-    if '/* FLOW_STANDALONE_VIEW */' in html:
-        html = html.replace('/* FLOW_STANDALONE_VIEW */', standalone_view_css(view[1], BRIDGE))
-    if view[1] == 'chat':
-        limits = json.loads((BRIDGE / 'chat-input.json').read_bytes())
-        html = (html.replace('__FLOW_REQUEST_ROWS__',str(limits['message']['rows']))
-                    .replace('__FLOW_REQUEST_MAX__',str(limits['message']['maxCharacters']))
-                    .replace('__FLOW_PREVIEW_ROWS__',str(limits['preview']['legacyRows'])))
     from panel_components import render_components
     locales = load_locales()
     html = render_components(html, view[1], locales=locales)
+    if '/* FLOW_STANDALONE_VIEW */' in html:
+        html = html.replace('/* FLOW_STANDALONE_VIEW */', standalone_view_css(view[1], BRIDGE))
     messages = json.dumps(_panel_messages(view[1], locales.catalogs), ensure_ascii=True, separators=(',', ':')).replace('<', r'\u003c')
     runtime = (BRIDGE / 'panel_i18n.js').read_text(encoding='utf-8').replace('__FLOW_MESSAGES__', messages)
     runtime += '\n' + (BRIDGE / 'panel_components.js').read_text(encoding='utf-8')
@@ -339,25 +315,19 @@ def _escaped_panel_script(root):
     return escaped
 
 
-def render_app(view, model=None, *, chat_context=False, shared=False, view_registry=None):
-    """Render the interactive workspace with a locally bundled React application."""
+def render_app(view, model=None, *, view_registry=None):
+    """Render one view of the locally bundled React application."""
     global _PANEL_I18N_CACHE, _INLINE_MODEL_CACHE
     registry = VIEW_REGISTRY if view_registry is None else view_registry
-    if view not in registry or (chat_context and view != 'chat'):
+    if view not in registry:
         raise ValueError('Unknown Figma app view')
     def inline_data(value):
         return json.dumps(value, ensure_ascii=True, allow_nan=False, separators=(',', ':')).replace('<', r'\u003c')
     i18n_js, _PANEL_I18N_CACHE = _read_cached_text(BRIDGE / 'panel_i18n.js', _PANEL_I18N_CACHE)
     runtime = i18n_js.replace('__FLOW_MESSAGES__', _inline_panel_messages(registry[view]['locale']))
-    if shared:
-        script = '/* FLOW_SHARED_REACT_APPLICATION */'
-        css = '/* FLOW_SHARED_PANEL_STYLES */'
-    else:
-        script = _escaped_panel_script(BRIDGE.parent)
-        css = read_panel_artifact(BRIDGE.parent, 'bundleStyle')
-    if chat_context:
-        data = '/* WORKSPACE_CHAT_CONTEXT */'
-    elif not model:
+    script = _escaped_panel_script(BRIDGE.parent)
+    css = read_panel_artifact(BRIDGE.parent, 'bundleStyle')
+    if not model:
         data = '{}'
     else:
         cached_model = _INLINE_MODEL_CACHE

@@ -26,11 +26,11 @@ for (const [role, extension] of [['script', 'js'], ['shellStyle', 'css'], ['lice
 const boundaryFailures = checkPanel();
 if (boundaryFailures.length) throw new Error(boundaryFailures.join('\n'));
 
-const [pluginRaw, readLimitsRaw, paletteGraphRaw, commonRaw] = await Promise.all([
+const [pluginRaw, readLimitsRaw, paletteGraphRaw, localesRaw] = await Promise.all([
   readFile(new URL('../plugin.json', import.meta.url), 'utf8'),
   readFile(new URL('../library/figma-profile/read-limits.json', import.meta.url), 'utf8'),
   readFile(new URL('../library/panel-design/tokens.json', import.meta.url), 'utf8'),
-  readFile(new URL('../figma-bridge/locales/common.json', import.meta.url), 'utf8'),
+  readFile(new URL('../figma-bridge/locales/workspace.json', import.meta.url), 'utf8'),
 ]);
 const plugin = JSON.parse(pluginRaw);
 const viewRegistrySource = await panelViewRegistryModule();
@@ -45,14 +45,6 @@ if (!Number.isSafeInteger(readLimits.maxNodes) || readLimits.maxNodes < 1) {
 }
 const paletteGraph = JSON.parse(paletteGraphRaw);
 const tokensById = new Map(paletteGraph.tokens.map((token) => [token.id, token]));
-const workbench = paletteGraph.surfaces.find(({ id }) => id === 'panel-workbench');
-const metric = (name) => {
-  const tokenId = workbench?.metrics?.[name];
-  const value = tokensById.get(tokenId)?.light;
-  const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) throw new Error(`Panel workbench metric is invalid: ${name}`);
-  return parsed;
-};
 const resolvePanelTokens = {
   name: 'resolve-panel-media-tokens',
   setup(build) {
@@ -77,9 +69,8 @@ const resolvePanelTokens = {
     });
   },
 };
-const common = JSON.parse(commonRaw);
 const displayName = plugin.extensions['com.openai'].interface.displayName;
-const localeCodes = Object.keys(Object.values(common)[0]);
+const localeCodes = Object.keys(JSON.parse(localesRaw)['workspace.language']);
 const shellStyles = fileURLToPath(new URL('src/styles/panel-shell.css', import.meta.url));
 const [, , licenses] = await Promise.all([
   build({
@@ -107,12 +98,6 @@ const [, , licenses] = await Promise.all([
       __FLOW_DISPLAY_NAME__: JSON.stringify(displayName),
       __FLOW_LOCALES__: JSON.stringify(localeCodes),
       __FLOW_MAX_NODES__: String(readLimits.maxNodes),
-      __FLOW_GRAPH_TYPE_PREVIEW_MAX__: String(metric('graphTypePreviewMax')),
-      __FLOW_GRAPH_SPACING_PREVIEW_MAX__: String(metric('graphSpacingPreviewMax')),
-      __FLOW_DEPENDENCY_GRAPH_MIN_HEIGHT__: String(metric('dependencyGraphMinHeight')),
-      __FLOW_DEPENDENCY_GRAPH_ROW_PITCH__: String(metric('dependencyGraphRowPitch')),
-      __FLOW_DEPENDENCY_GRAPH_OUTER_PADDING__: String(metric('dependencyGraphOuterPadding')),
-      __FLOW_DEPENDENCY_GRAPH_LABEL_LIMIT__: String(metric('dependencyGraphLabelLimit')),
     },
     legalComments: 'external',
     logLevel: 'info',
