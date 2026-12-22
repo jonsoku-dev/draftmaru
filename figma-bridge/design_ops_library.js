@@ -129,6 +129,7 @@ async function designOpsApplyStyleProps(ctx, style, props) {
     if (name === 'description') capture('descriptionMarkdown', () => style.descriptionMarkdown, prior => { style.descriptionMarkdown = prior; });
     capture(name, () => style[name], prior => { style[name] = prior; });
     style[name] = next;
+    if (name === 'paints' && designOpsWriteTwice(next)) style[name] = next;
   }
 }
 

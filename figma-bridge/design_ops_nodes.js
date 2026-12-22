@@ -557,10 +557,11 @@ function designOpsWriteProp(ctx, node, name, value, props) {
         return node[setter](paints).then(() => paints);
       }
       node[name] = paints;
+      if (designOpsWriteTwice(paints)) node[name] = paints;
       return paints;
     }
     case 'backgrounds': case 'prototypeBackgrounds': return node[name] = designOpsPaints(ctx, value, node);
-    case 'effects': return node.effects = value.map(effect => designOpsEffect(ctx, effect));
+    case 'effects': return node.effects = value.map(effect => designOpsEffect(ctx, effect, node));
     case 'layoutGrids': return node.layoutGrids = value.map(grid => designOpsGrid(ctx, grid));
     case 'textDecorationColor': {
       const paint = value && designOpsIsObject(value.value) ? {value: designOpsPaint(ctx, value.value, node)} : value;
