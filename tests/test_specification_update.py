@@ -225,6 +225,11 @@ class SpecificationUpdate(unittest.TestCase):
         self.assertIn('actual private import legacy ownership proof differs',api.verify(self.path,plan,actual)['errors'])
         plan['specifications']['targets'][0]['before']['annotations'][1]['label']=plan['specifications']['targets'][0]['legacy_annotations'][0]['annotation']['label']='[draftmaru:full.deliver] x'
         with self.assertRaisesRegex(ValueError,'unique exact unprefixed legacy slot'):api.validate_update(plan)
+    def test_a_legacy_label_that_names_another_owner_is_not_adopted(self):
+        self.raw['nodes'][4]['characters']='Deliver · viewport|state|control\n[draftmaru:full.other] x\n화면·조작으로 이동'
+        self.raw['nodes'][1].update(annotations=[{'label':'[draftmaru:full.other] x'}],declared_metadata={'annotation_mode':'native','semantic_id':'full.deliver'})
+        self.raw['nodes'][0]['declared_metadata']={'source_sha256':'b'*64}
+        with self.assertRaisesRegex(ValueError,'names another owner'):self.plan()
     def test_command_line_exports_plans_and_verifies(self):
         root=Path(self.temp.name);saved=root/'readback.json';saved.write_text(json.dumps(self.raw));out=root/'plan.json'
         def run(*argv):

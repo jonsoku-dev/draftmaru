@@ -268,6 +268,8 @@ def validate_update(plan):
             raise ValueError('unexpected legacy annotation on an applied specification')
         if len(expected)>1 or row['legacy_annotations'] != expected:
             raise ValueError('exact unique legacy slot archive required')
+        if proof is not None and row['legacy_annotations'][0]['annotation']['label'].startswith('[draftmaru:'):
+            raise ValueError('legacy proof cannot claim an annotation that names another owner')
     return plan
 
 
