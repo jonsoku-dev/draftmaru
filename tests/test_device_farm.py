@@ -739,7 +739,13 @@ class AgentTests(unittest.TestCase):
     def test_browser_actions(self):
         driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'app': {'url': 'http://127.0.0.1/start'}})
         sent = []
-        driver._cdp_call = lambda method, params=None: sent.append((method, params)) or {}
+        looks = []
+
+        def answer(method, params=None):
+            (looks if 'querySelectorAll' in str(params) else sent).append((method, params))
+            return {'result': {'value': [{'text': 'Start'}]}}
+        driver._cdp_call = answer
+        self.enterContext(patch.object(device_farm, '_PAGE_QUIET_SEC', 0))
         nodes = [{'id': 'pay', 'text': 'Pay', 'bounds': [0, 0, 100, 60]}]
         for action, step in (('open_url', {'url': 'http://127.0.0.1/a'}), ('tap', {'target': {'id': 'pay'}}), ('tap', {'coords': [7, 8]}),
                              ('input_text', {'text': 'hi'}), ('scroll', {'delta_y': 90}), ('wait_idle', {}), ('back', {}), ('launch', {})):
@@ -748,9 +754,35 @@ class AgentTests(unittest.TestCase):
         self.assertEqual([(row['type'], row['x'], row['y']) for _, row in sent[1:5]],
                          [('mousePressed', 50, 30), ('mouseReleased', 50, 30), ('mousePressed', 7, 8), ('mouseReleased', 7, 8)])
         self.assertEqual(sent[5], ('Input.insertText', {'text': 'hi'}))
-        self.assertEqual([row['expression'] for _, row in sent[6:9]], ['window.scrollBy(0, 90); true', 'document.readyState', 'history.back(); true'])
-        self.assertEqual(sent[9], ('Page.navigate', {'url': 'http://127.0.0.1/start'}))
+        self.assertEqual([row['expression'] for _, row in sent[6:8]], ['window.scrollBy(0, 90); true', 'history.back(); true'])
+        self.assertEqual(len(looks), 6)  # open_url, wait_idle and launch each look until two answers agree
+        self.assertEqual(sent[8], ('Page.navigate', {'url': 'http://127.0.0.1/start'}))
         self.assertEqual(driver.perform('capture', {}, None)['status'], 'ok')
+
+    def test_browser_waits_for_the_page_to_render(self):
+        done = [{'tag': 'h1', 'text': 'Checkout', 'rect': [0, 0, 100, 40], 'visible': True}]
+        for action in ('launch', 'open_url', 'wait_idle'):
+            with self.subTest(action), patch.object(device_farm, '_PAGE_QUIET_SEC', 0):
+                driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'app': {'url': 'http://127.0.0.1/start'}})
+                # Still loading, script context replaced, empty page twice, half the page, then the page.
+                looks = iter([None, RuntimeError('Execution context was destroyed'), [], [], done * 1, done * 2])
+
+                def answer(method, params=None):
+                    if method == 'Page.captureScreenshot':
+                        return {'data': base64.b64encode(self.PNG).decode()}
+                    value = next(looks, done * 2) if method == 'Runtime.evaluate' else None
+                    if isinstance(value, Exception):
+                        raise value
+                    return {'result': {'value': value}}
+                driver._cdp_call = answer
+                driver.perform(action, {'url': 'http://127.0.0.1/start'}, None)
+                self.assertEqual([node['text'] for node in driver.observe()['nodes']], ['Checkout', 'Checkout'])
+
+    def test_browser_stops_waiting_for_a_page_that_stays_empty(self):
+        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222})
+        driver._cdp_call = lambda method, params=None: {'result': {'value': []}}
+        with patch.object(device_farm, '_PAGE_QUIET_SEC', 0), patch.object(local_endpoint, 'timeout_seconds', lambda kind: 0.05):
+            self.assertEqual(driver.perform('wait_idle', {}, None), {'action': 'wait_idle', 'status': 'timeout'})
 
 
 class CommandLineTests(unittest.TestCase):

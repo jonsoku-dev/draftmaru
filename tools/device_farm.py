@@ -636,6 +636,10 @@ def _ws_read_server_frame(sock: socket.socket, prebuffer: bytearray, max_bytes: 
     return opcode, payload
 
 
+# Chrome calls a page's network idle after the same pause.
+_PAGE_QUIET_SEC = 0.5
+
+
 class WebViewCdpDriver(BaseDeviceDriver):
     """Pure-stdlib loopback Chrome DevTools Protocol driver for Web & Hybrid WebViews."""
 
@@ -707,11 +711,28 @@ class WebViewCdpDriver(BaseDeviceDriver):
                     raise RuntimeError(f'CDP error in {method}: {msg["error"]}')
                 return msg.get('result') or {}
 
+    def _wait_page(self) -> str:
+        """Wait until the page is loaded and shows the same elements twice in a row."""
+        deadline = time.monotonic() + local_endpoint.timeout_seconds('serverRead')
+        expression = f"document.readyState==='complete'?{self._DOM_SNAPSHOT_EXPR}:null"
+        previous = None
+        while time.monotonic() < deadline:
+            try:
+                seen = (self._cdp_call('Runtime.evaluate', {'expression': expression, 'returnByValue': True}).get('result') or {}).get('value')
+            except RuntimeError:
+                seen = None  # A redirect replaces the script context between two calls.
+            if seen and seen == previous:
+                return 'stable'
+            previous = seen
+            time.sleep(_PAGE_QUIET_SEC)
+        return 'timeout'
+
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
         if action == 'launch' or action == 'open_url':
             url = step.get('url') or (action == 'launch' and (self.target.get('app') or {}).get('url'))
             if url:
-                return self._cdp_call('Page.navigate', {'url': url})
+                opened = self._cdp_call('Page.navigate', {'url': url})
+                return {**opened, 'load': self._wait_page()}
             return self._cdp_call('Runtime.evaluate', {'expression': 'location.href', 'returnByValue': True})
         if action == 'toggle_theme':
             scheme = 'dark' if step.get('theme') == 'dark' else 'light'
@@ -730,7 +751,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
             delta_y = int(step.get('delta_y', 400))
             return self._cdp_call('Runtime.evaluate', {'expression': f'window.scrollBy(0, {delta_y}); true', 'returnByValue': True})
         if action == 'wait_idle':
-            return self._cdp_call('Runtime.evaluate', {'expression': 'document.readyState', 'returnByValue': True})
+            return {'action': action, 'status': self._wait_page()}
         if action == 'back':
             return self._cdp_call('Runtime.evaluate', {'expression': 'history.back(); true', 'returnByValue': True})
         if action in ('set_locale', 'set_font_scale', 'trigger_keyboard'):
