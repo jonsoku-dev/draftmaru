@@ -497,13 +497,11 @@ function designOpsWantRange(ctx, node, start, end, name, value) {
 }
 
 function designOpsForget(ctx, node, names) {
-  const inside = row => {
-    let at = row.node.removed ? null : row.node;
-    while (at && at.id !== node.id) at = at.parent;
-    return !!at;
-  };
-  for (const row of ctx.wanted.values()) if (inside(row)) for (const name of names || [...row.props.keys()]) row.props.delete(name);
-  for (const row of ctx.ranges.values()) if (inside(row)) row.spans = row.spans.filter(span => names && !names.includes(span.name));
+  for (const {id} of node.findAll ? [node, ...node.findAll(() => true)] : [node]) {
+    const row = ctx.wanted.get(id), text = ctx.ranges.get(id);
+    if (row) for (const name of names || [...row.props.keys()]) row.props.delete(name);
+    if (text) text.spans = text.spans.filter(span => names && !names.includes(span.name));
+  }
 }
 
 const designOpsForgetGeometry = (ctx, node) => designOpsForget(ctx, node, [...DESIGN_OPS_POSITION, 'width', 'height', 'gridCell', 'fontSize']);

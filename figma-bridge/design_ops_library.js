@@ -886,7 +886,8 @@ function designOpsPlaceLoose(ctx) {
 /* Keyed layers that an earlier run made inside a layer of this document, and that the document no longer has. */
 function designOpsNoteLeft(ctx) {
   const mine = new Set([...ctx.keyed.values()].map(node => node.id)), again = [...ctx.keyed.values()].filter(node => !node.removed && !ctx.created.has(node.id) && node.children);
-  const parents = again.filter(parent => parent.type !== 'PAGE' && ctx.rows.some(({op}) => op.parent !== undefined && op.key !== undefined && ctx.keyed.has(op.key) && (ctx.keyed.get(op.key).parent || {}).id === parent.id));
+  const filled = new Set(ctx.rows.filter(({op}) => op.parent !== undefined && op.key !== undefined && ctx.keyed.has(op.key)).map(({op}) => (ctx.keyed.get(op.key).parent || {}).id));
+  const parents = again.filter(parent => parent.type !== 'PAGE' && filled.has(parent.id));
   const left = parents.flatMap(parent => parent.children.filter(child => !mine.has(child.id) && !ctx.created.has(child.id) && child.getPluginData(DESIGN_OPS_KEY_OWNER) === child.id));
   if (left.length) designOpsWarn(ctx, 'not-in-document', left[0].id, `${left.length} layers of an earlier run are not in this document and were left in place: ${designOpsFew(left, child => `${child.id} "${child.name}"`)}. Delete the ones that you no longer want`);
 }
