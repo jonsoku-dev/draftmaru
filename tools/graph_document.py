@@ -15,8 +15,15 @@ def _load_contract():
     return loaded
 
 
-contract = _load_contract()
-decode_json = contract.decode_json
+# A copy of the tools without the skills still starts, for instance to print its help.
+if GRAPH_CONTRACT_PATH.is_file():
+    contract = _load_contract()
+    decode_json = contract.decode_json
+else:
+    contract = None
+
+    def decode_json(*args, **kwargs):
+        return _load_contract().decode_json(*args, **kwargs)
 
 
 def read_json(path):

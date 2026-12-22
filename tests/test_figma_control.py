@@ -894,6 +894,17 @@ class ControlTests(unittest.TestCase):
                     self.assertEqual(json.loads(output.getvalue()), {'state': 'pending'})
                     self.assertEqual(queued.pop(), options)
 
+    def test_carousel_options_are_closed_and_other_operations_take_none(self):
+        good = {'execution_id': 'run-1', 'state_id': 'start'}
+        self.assertEqual(control.operation_options('carousel-select', good), good)
+        self.assertIsNone(control.operation_options('read', None))
+        for operation, options, message in (
+                ('carousel-select', None, 'requires its readback'), ('carousel-select', {**good, 'x': 1}, 'requires its readback'),
+                ('carousel-select', {**good, 'execution_id': 'Run 1'}, 'execution ID'), ('carousel-present', {**good, 'state_id': 'a\nb'}, 'state ID'),
+                ('read', {}, 'not admitted')):
+            with self.subTest(operation=operation, options=options), self.assertRaisesRegex(ValueError, message):
+                control.operation_options(operation, options)
+
     def test_profile_commands_check_their_flags_and_report_the_request(self):
         base = ['profile', '--workspace', str(self.root)]
         complete = ['set', '--plan', 'professional', '--seat', 'full', '--expected-context', 'a' * 64]
