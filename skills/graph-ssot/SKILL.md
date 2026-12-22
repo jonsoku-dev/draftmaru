@@ -18,7 +18,7 @@ description: Use graph.design_system.tokens as the single source of truth across
 2. Run `discover` (`figma_workspace.py prepare --kind discover` → control `enable`/`refresh`/`serve` + manual plugin launch → `read`) to pin file, source/instance pages, and current revision.
 3. Run `prepare --kind sync -- --adopt` to migrate target components into graph-owned tokens without touching shared outside variables; keep each normal/disabled variant scoped.
 4. Emit the web module (`graphStylesheet` / `muiComponents`, CSS px for MUI lengths, `data-graph-sha=graphSha256`) and capture real browser proof via `web-probe.js`.
-5. Run `sync` (`read`/`apply`) with exact scope and current revision, confirm in Codex, and pair native readback + plan + web module + browser proof (**작업 목록**, home history, and **JSON 다시 저장** are operational aids, not acceptance).
+5. Run `sync` (`read`/`apply`) with exact scope and current revision, confirm in the conversation, and pair native readback + plan + web module + browser proof (**작업 목록**, home history, and **JSON 다시 저장** are operational aids, not acceptance).
 
 ## Change & Reconcile Branch Table
 
