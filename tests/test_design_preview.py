@@ -3,12 +3,14 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from unittest import mock
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -112,11 +114,33 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual((round(rows['Picture']['w']), round(rows['Corner']['x']), round(rows['Corner']['w'])), (260, 210, 40))
 
     @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
-    def test_a_picture_is_taken_without_the_time_budget_that_hangs_small_windows(self):
+    def test_a_small_layer_is_taken_in_a_window_that_chrome_does_not_hang_in(self):
         with mock.patch.object(preview, '_chrome', side_effect=preview._chrome) as starts:
-            result, out, errors = self.run_main({'ops': [{'type': 'RECTANGLE', 'name': 'Dot', 'size': [9, 9], 'fill': INK}]})
+            result, out, errors = self.run_main({'ops': [{'type': 'RECTANGLE', 'name': 'Dot', 'size': [9, 7], 'fill': INK}]}, '--scale', '2')
         self.assertEqual(result, 0, out + errors)
-        self.assertEqual([any('virtual-time' in part for part in (*preview.FLAGS, *start.args[2:])) for start in starts.call_args_list], [True, False])
+        self.assertIn('--window-size=400,400', starts.call_args.args)
+        image = json.loads(out)['images'][0]
+        data = Path(image['path']).read_bytes()
+        self.assertEqual((image['width'], image['height'], struct.unpack('>II', data[16:24])), (9, 7, (18, 14)))
+
+    def test_a_cut_picture_keeps_its_top_left_pixels(self):
+        chunk = lambda kind, body: struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+        for colour, size in ((2, 3), (6, 4)):
+            with self.subTest(colour=colour):
+                # Every row starts with the number of its filter; the pixels are numbered so that a shift would show.
+                rows = [bytes([row % 5]) + bytes(row * 40 + at for at in range(5 * size)) for row in range(6)]
+                packed = zlib.compress(b''.join(rows))
+                path = self.folder / 'shot.png'
+                head = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 5, 6, 8, colour, 0, 0, 0))
+                path.write_bytes(head + chunk(b'IDAT', packed[:9]) + chunk(b'IDAT', packed[9:]) + chunk(b'IEND', b''))
+                preview._cut(path, 2, 3)
+                body = zlib.compress(b''.join(row[:2 * size + 1] for row in rows[:3]))
+                self.assertEqual(path.read_bytes(), head[:16] + struct.pack('>II', 2, 3) + bytes((8, colour, 0, 0, 0))
+                                 + struct.pack('>I', zlib.crc32(b'IHDR' + struct.pack('>IIBBBBB', 2, 3, 8, colour, 0, 0, 0)))
+                                 + chunk(b'IDAT', body) + chunk(b'IEND', b''))
+        path.write_bytes(head[:25] + b'\x03' + head[26:])
+        with self.assertRaisesRegex(OSError, 'unknown kind'):
+            preview._cut(path, 2, 3)
 
     @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
     def test_a_document_cannot_run_a_script_or_leave_the_page(self):
