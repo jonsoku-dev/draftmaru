@@ -296,7 +296,9 @@ async function designOpsWarnSwaps(ctx, node, keys) {
   if (!keys.length) return;
   for (const part of node.findAll(child => child.type === 'INSTANCE' && keys.includes((child.componentPropertyReferences || {}).mainComponent))) {
     const main = await part.getMainComponentAsync();
-    if (main && part.layoutSizingHorizontal !== 'HUG' && part.layoutSizingHorizontal !== 'FILL' && Math.abs(part.width * main.height - part.height * main.width) > main.width) {
+    // A picture of nearly the same shape is cropped a little, which is what it is for.
+    const off = main && Math.abs(part.width * main.height - part.height * main.width);
+    if (main && part.layoutSizingHorizontal !== 'HUG' && part.layoutSizingHorizontal !== 'FILL' && off > main.width && (off > part.width * main.height / 4 || main.findAllWithCriteria({types: ['TEXT']}).length)) {
       designOpsWarn(ctx, 'swap-kept-size', part.id, `"${main.name}" is ${main.width} by ${main.height} but keeps the ${part.width} by ${part.height} of the part it replaced; give the component HUG sizing with minWidth and minHeight, so that it brings its own size`);
     }
   }

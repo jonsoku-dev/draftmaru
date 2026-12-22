@@ -222,6 +222,7 @@ test('a swapped part of fixed size that keeps the old size is reported, and one 
   const fixed = await run({width: 40, height: 24});
   assert.equal(fixed.status, 'applied', JSON.stringify(fixed.failed));
   assert.deepEqual(fixed.warnings.map(row => row.code), ['swap-kept-size']);
+  assert.deepEqual((await run({width: 28, height: 24})).warnings || [], [], 'a picture of nearly the same shape');
   const hugs = await run({layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG', minWidth: 40, minHeight: 24});
   assert.deepEqual([hugs.status, hugs.warnings || []], ['applied', []]);
 });
