@@ -57,7 +57,7 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
 
 
     def test_no_command_uses_the_server_that_looks_up_its_own_name(self):
-        plain = [str(path.relative_to(TOOLS)) for path in sorted(TOOLS.rglob('*.py'))
+        plain = [str(path.relative_to(TOOLS.parent)) for path in sorted((*TOOLS.rglob('*.py'), *(TOOLS.parent / 'skills').rglob('*.py')))
                  if path.name not in ('local_endpoint.py', 'figma_control.py') and re.search(r'(?<!Loopback)HTTPServer\b(?! \|)', path.read_text(encoding='utf-8'))]
         self.assertEqual(plain, [], 'local_endpoint.LoopbackHTTPServer starts at once where a name lookup hangs')
 

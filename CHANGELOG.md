@@ -20,7 +20,7 @@ Codex가 숙련된 디자이너처럼 Figma Design을 직접 그리고 고칩니
   - 토큰 이름(`tools/live_token_bridge.py`): 이름 충돌을 출력 형식마다 따로 검사합니다. 쓸 수 없는 형식은 건너뛰고 이유를 알리며, 나머지는 만듭니다.
   - 작업 공간 이름(`tools/figma_workspace.py`): `refresh --alias`와 `init --alias`로 기존 작업 공간의 이름을 바꿀 수 있습니다. 이전에는 실패하면서 작업 공간을 못 쓰게 만들었습니다.
   - 로컬 서버 시작(`tools/local_endpoint.py`를 쓰는 미리보기·검토·동기화·의견 수집 명령): 시작할 때 컴퓨터 이름을 조회하지 않습니다. 이름 조회가 느린 환경에서 30초 넘게 멈추던 문제를 없앴습니다.
-  - 디자인 미리보기(`tools/design_preview.py`): 아이콘처럼 높이가 수십 픽셀인 레이어의 그림을 찍을 때 Chrome이 멈추던 문제를 고쳤습니다.
+  - 디자인 미리보기(`tools/design_preview.py`): 아이콘처럼 높이가 수십 픽셀인 레이어의 그림을 찍을 때 Chrome이 멈추던 문제를 고쳤습니다. 사진이 많은 큰 화면을 `--scale 3`으로 찍을 때 아래쪽이 비던 문제도 고쳤습니다.
   - 정리: 아무도 부르지 않는 함수·검사·문서를 지웠습니다. `tools/figma_api_audit.py`, 연결되지 않은 부분 동기화와 플러그인 메뉴 경로, 예전 패널 화면 설명, 버전별 `.files` 목록이 여기에 들어갑니다.
 - 직접 패치했다면 확인할 점:
   - 예전 작업 목록·채팅 패널을 지웠습니다(`panel-ui/src/Workspace.jsx`, `panel-ui/src/ChatPanel.jsx`, `figma-bridge/workspace_chat.js`, `tools/workspace_chat.py`). 게시되는 패널은 이전에도 뷰어뿐이었습니다. `figma_workspace.py init --chat-port`와 `/control/history`·`/control/history-detail` 경로도 없습니다. 이력은 `figma_workspace.py activity`·`history-detail`로 읽습니다. 기존 작업 공간의 `chat.json`은 쓰지 않으며 지워도 됩니다.

@@ -26,6 +26,8 @@ def _facade():
 
 def _build_draft_receiver():
     from http.server import BaseHTTPRequestHandler
+    from threading import Lock
+    one_at_a_time = Lock()  # latest.json must name the newest readback
 
     class DraftReceiver(BaseHTTPRequestHandler):
         def do_OPTIONS(self):
@@ -38,9 +40,10 @@ def _build_draft_receiver():
                 if not 0<length<_facade().MAX_DRAFT_BODY_BYTES or self.headers.get('Transfer-Encoding'):raise ValueError('Bounded draft JSON required')
                 raw=json.loads(self.rfile.read(length));packet=json.loads(self.server.packet.read_text())
                 if not raw.get('fileKey')or packet['fileKey']and raw.get('fileKey')!=packet['fileKey']or raw.get('instance_sha256')!=packet['instance_sha256'] or raw.get('packet_sha256')!=packet['packet_sha256']:raise ValueError('Exact prepared direction-review packet required')
-                stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ');folder=self.server.output/stamp;_facade().write_json(folder/'readback.json',raw)
-                report=_facade().verify_native_review(packet['manifest'],folder/'readback.json');_facade().write_json(folder/'receipt.json',report)
-                _facade().write_json(self.server.output/'latest.json',{'folder':str(folder),'passed':report['passed'],'packet_sha256':packet['packet_sha256']})
+                with one_at_a_time:
+                    stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ');folder=self.server.output/stamp;_facade().write_json(folder/'readback.json',raw)
+                    report=_facade().verify_native_review(packet['manifest'],folder/'readback.json');_facade().write_json(folder/'receipt.json',report)
+                    _facade().write_json(self.server.output/'latest.json',{'folder':str(folder),'passed':report['passed'],'packet_sha256':packet['packet_sha256']})
                 status=200 if report['passed']else 409
             except(ValueError,OSError,TypeError,KeyError)as error:report={'passed':False,'errors':[str(error)]};status=409
             body=json.dumps(report,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Access-Control-Allow-Origin','*');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
