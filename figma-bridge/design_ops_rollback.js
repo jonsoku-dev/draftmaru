@@ -53,8 +53,9 @@ async function designOpsRunJournal(ctx) {
     const left = [];
     for (const row of open) if (!await holds(row.entry)) left.push(row);
     open = left;
-    // A layer of the batch only passes through its old places: what matters is that it is gone in the end.
-    if ((entry.inside || !ctx.created.has(entry.target)) && !await holds(entry)) open.push({entry, message});
+    // A layer or a style of the batch only passes through its old places: what matters is that it is gone in the end.
+    const passes = !entry.inside && (ctx.created.has(entry.target) || (ctx.made.has(entry.target) && entry.what !== 'create'));
+    if (!passes && !await holds(entry)) open.push({entry, message});
   }
   // Someone deleted a layer that the batch had changed. There is nothing to restore, and undo would take back all of their work.
   if (!ctx.permanent.length) {

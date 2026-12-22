@@ -3305,8 +3305,6 @@
   "componentPropertyReferences": {
    "on": [
     "BOOLEAN_OPERATION",
-    "COMPONENT",
-    "COMPONENT_SET",
     "ELLIPSE",
     "FRAME",
     "GROUP",
@@ -3314,7 +3312,6 @@
     "LINE",
     "POLYGON",
     "RECTANGLE",
-    "SECTION",
     "SLICE",
     "SLOT",
     "STAR",
@@ -3645,10 +3642,17 @@
   "parent": "use move"
  },
  "refusedProps": {
+  "COMPONENT": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a component there"
+  },
+  "COMPONENT_SET": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a component set there"
+  },
   "LINE": {
    "height": "a line is always 0 high; strokeWeight and rotation shape it"
   },
   "SECTION": {
+   "componentPropertyReferences": "a component property reference needs a layer inside a component, and Figma does not put a section there",
    "minWidth": "a section has no auto layout, neither inside nor around it",
    "maxWidth": "a section has no auto layout, neither inside nor around it",
    "minHeight": "a section has no auto layout, neither inside nor around it",

@@ -39,6 +39,15 @@ function designOpsResult(ctx, status) {
   };
 }
 
+/* A small edit changes values of a few existing layers. A main component, a prototype or a dev status reaches further, so it follows the rule for screens. */
+const DESIGN_OPS_EDIT = {ops: ['set', 'text-edit', 'text-range', 'instance-props'], props: ['reactions', 'devStatus'], layers: 5};
+function designOpsScope(ctx) {
+  const shared = node => { for (let at = node; at; at = at.parent) if (at.type === 'COMPONENT' || at.type === 'COMPONENT_SET') return true; return false; };
+  const small = ctx.touched.size <= DESIGN_OPS_EDIT.layers && ![...ctx.touched.values()].some(shared) &&
+    ctx.rows.every(({op}) => DESIGN_OPS_EDIT.ops.includes(op.op) && !DESIGN_OPS_EDIT.props.some(name => op.props && op.props[name] !== undefined));
+  return small ? 'edit' : 'screen';
+}
+
 function designOpsClock(timing) {
   let last = Date.now();
   return name => { const now = Date.now(); timing[name] = now - last; last = now; };
@@ -888,6 +897,7 @@ async function runDesignOps(figmaApi, page, plan) {
   await read('verify-failed', async () => {
     result.touched = [...ctx.touched.values()].filter(node => !node.removed).map(node => node.id);
     result.mismatches = designOpsVerify(ctx);
+    result.scope = designOpsScope(ctx);
   });
   clock('verify_ms');
   if (payload.inspect) {

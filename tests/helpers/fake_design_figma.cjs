@@ -8,6 +8,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const {note, observe, recorded, watched} = require('./observed_api.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/design-ops/contract.json'), 'utf8'));
@@ -802,6 +803,7 @@ function createFakeFigma(options = {}) {
   /* A strict object over a record that may disappear and come back with undo. */
   function strict(kind, id, store, read, assign, methods) {
     const live = where => store().get(id) || fail(where, `The ${kind} with id "${id}" does not exist`);
+    const label = item => kind === 'node' ? item.type : kind === 'style' ? `${item.kind} style` : item.parent ? 'extended collection' : kind;
     const build = item => { if (!built.has(item)) built.set(item, methods(item)); return built.get(item); };
     return new Proxy({}, {
       get(_, name) {
@@ -811,14 +813,15 @@ function createFakeFigma(options = {}) {
         if (name === 'toJSON') return () => ({fake: kind, id});
         if (name === 'then') return undefined;
         const item = live(`get_${name}`);
-        if (DATA_METHODS.includes(name)) return holderData(item, name);
-        if (build(item)[name]) return build(item)[name];
+        if (DATA_METHODS.includes(name)) return recorded(label(item), name, holderData(item, name));
+        if (build(item)[name]) return recorded(label(item), name, build(item)[name]);
         const value = read(item, name);
         return typeof value === 'object' && value !== null && !isHandle(value) ? freeze(value) : value;
       },
       set(_, name, value) {
         const item = live(`set_${String(name)}`);
         assign(item, name, value);
+        note(label(item), name);
         return true;
       },
       has(_, name) { return ['id', 'removed'].includes(name) || (store().has(id) && (!!build(live('has'))[name] || read(live('has'), name) !== undefined)); },
@@ -1541,10 +1544,10 @@ let plans = 0;
 /* Runs one batch the way the bridge does: JSON in, JSON out. */
 async function runOps(fake, ops, extra = {}) {
   const {plan, ...payload} = extra, envelope = {plan_id: `plan-${plans += 1}`, expires_at: Date.now() / 1000 + 90, payload: JSON.parse(JSON.stringify({ops, ...payload})), ...plan};
-  return JSON.parse(JSON.stringify(await runtime.runDesignOps(fake.figma, fake.page, envelope)));
+  return JSON.parse(JSON.stringify(await observe(() => runtime.runDesignOps(watched(fake.figma), fake.page, envelope), envelope.payload.ops)));
 }
 async function look(fake, payload) {
-  return JSON.parse(JSON.stringify(await runtime.runDesignLook(fake.figma, fake.page, {plan_id: `look-${plans += 1}`, payload: JSON.parse(JSON.stringify(payload))})));
+  return JSON.parse(JSON.stringify(await observe(() => runtime.runDesignLook(watched(fake.figma), fake.page, {plan_id: `look-${plans += 1}`, payload: JSON.parse(JSON.stringify(payload))}))));
 }
 
 /* The paths at which two documents differ; short enough to read in a test report. */
