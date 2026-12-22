@@ -229,7 +229,8 @@ class CommandStartupTests(unittest.TestCase):
 
     def test_design_evidence_and_traceable_handoff_defer_control_and_workspace(self):
         code = (
-            'import sys, design_evidence, traceable_handoff; '
+            # dataclasses loads ast by itself from Python 3.14; count only what these modules add.
+            'import sys, dataclasses; loaded = set(sys.modules); import design_evidence, traceable_handoff; '
             "assert design_evidence.drift_kind({'reason': 'overlap'}) == 'overlap'; "
             "assert design_evidence.claims({}) == {}; "
             "rep = traceable_handoff.evaluate({'nodes': [], 'edges': []}, {}, None, {'manifest_sha256': '0'*64}, None, {'inputs': {'graph': {'sha256': '0'*64}}}, None, ()); "
@@ -238,7 +239,7 @@ class CommandStartupTests(unittest.TestCase):
             "'figma_control' in sys.modules, "
             "'figma_workspace' in sys.modules, "
             "'asset_exchange_io' in sys.modules, "
-            "'ast' in sys.modules, "
+            "'ast' in set(sys.modules) - loaded, "
             "'subprocess' in sys.modules)"
         )
         result = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', capture_output=True, text=True, check=True)
