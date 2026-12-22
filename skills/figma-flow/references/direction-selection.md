@@ -35,7 +35,7 @@ python3 "$TOOLS/design_actions.py" review --manifest reviews/r1/directions.json 
 
 첫 명령으로 정본의 상태 전이를 읽는다. `--mode`는 해결된 실제 요청을 따른다. 생략은 기존 문서 호환용이며 새 작업은 명시한다. `direct` 입력에는 실제 사용자 요청 전체인 `direct_instruction.request_text`와 그 요청을 보존한 brief의 literal excerpt를 포함한 `anchors`가 필요하다. 참조 파일을 사용할 때는 실제 경로와 해시도 고정한다. 첨부 자체나 URL만으로 제작 승인을 만들지 않는다.
 
-새 경로의 `agent-review.json`은 `figma-flow-artifact-critique-v2`를 사용한다. 현재 brief/native_layout, 후보 원본·검토·graph·미리보기의 핀과 후보 해시를 연결한다. 목적, 정보 위계, 타이포그래피, 레이아웃, 에셋, 반응형, 상호작용의 관찰마다 실제 artifact·locator·literal excerpt 또는 캡처 영역, 관찰·이유·해결 상태를 남긴다. 현재 경고는 각각 처리 이유를 적는다. 문자열 존재·해시·검토 점수는 시각 품질을 증명하지 않으며 `visual_quality: unverified`는 실제 관찰 전까지 유지한다. 금지된 이미지·브라우저·Figma 접근을 검토를 이유로 실행하지 않는다.
+새 경로의 `agent-review.json`은 `figma-flow-artifact-critique-v3`을 사용한다. v3은 품질 관문을 `--expert --aesthetic`과 같은 조건으로 실행하고, `design_quality.py --expert --aesthetic`이 낸 경고마다 처리 이유를 요구한다([시각 품질 요구사항](visual-quality.md)). 이미 기록한 v2 검토는 다시 쓰지 않는다. 현재 brief/native_layout, 후보 원본·검토·graph·미리보기의 핀과 후보 해시를 연결한다. 목적, 정보 위계, 타이포그래피, 레이아웃, 에셋, 반응형, 상호작용의 관찰마다 실제 artifact·locator·literal excerpt 또는 캡처 영역, 관찰·이유·해결 상태를 남긴다. 문자열 존재·해시·검토 점수는 시각 품질을 증명하지 않으며 `visual_quality: unverified`는 실제 관찰 전까지 유지한다. 금지된 이미지·브라우저·Figma 접근을 검토를 이유로 실행하지 않는다.
 
 새 비교 경로는 현재 검토 ID·해시, 모든 후보 ID·해시와 고정된 검토·미리보기 링크를 실제 최종 메시지 또는 질문에 제시한다. Figma 목적지는 검증된 각 후보의 네이티브 링크도 제시한다. 질문 응답은 실제 이전 질문 호출과 연결되어야 한다. 코드 서식과 자연스러운 질문 언어는 승인 의미를 바꾸지 않는다. 비교 경로는 검토 HTML과 실제 미리보기를 제시하고 `selection-prompt.txt`의 리뷰 ID·해시에 대한 이후 실제 사용자 선택을 기다린다. 단일안 경로는 같은 자료를 검토하지만 후보 선택 프롬프트를 만들지 않는다. 로컬 단일안은 `SELECTION_READY`, Figma 목적지는 실제 네이티브 검토 전까지 `NATIVE_REVIEW_PENDING`이다. Figma가 허용되지 않으면 해당 검토는 blocked로 남기고 허용된 로컬 작업만 계속한다.
 

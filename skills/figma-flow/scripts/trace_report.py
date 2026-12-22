@@ -249,8 +249,10 @@ def serve_report(html, out_path, payload, port=0):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path != "/":
-                self.send_response(404)
+            # A web page can point its own host name at this server, so only the loopback names may read the report.
+            trusted = self.headers.get("Host") in local_endpoint.accepted_host_headers(self.server.server_port)
+            if not trusted or self.path != "/":
+                self.send_response(404 if trusted else 403)
                 self.send_header("Content-Length", "0")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

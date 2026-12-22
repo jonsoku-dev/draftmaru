@@ -55,7 +55,11 @@ class StartupTests(unittest.TestCase):
         self.addCleanup(temporary_paths.stop)
 
     def adapter(self):
+        """A host that installed from the original, whose releases still update and block."""
+        self.inventory['authority'] = self.candidate['authority'] = startup.authority(startup.fork_release_policy.CANONICAL_AUTHORITY)
         adapter = Mock()
+        adapter.local_changes.return_value = []
+        adapter.verify_upstream.return_value = {'status':'aligned'}
         adapter.inventory.return_value = self.inventory
         adapter.candidate.return_value = self.candidate
         adapter.upgrade.return_value = {'status':'updated','version':'1.1.0'}
@@ -358,7 +362,11 @@ class StartupTests(unittest.TestCase):
             release('v1.1.0')
             host = startup.HostAdapter(installed_root=original)
             host.native = Mock(return_value={'status':'files-current','loaded':'unverified'})
-            receipt = startup.require(host, workspace_path=self.root, figma_access='allowed')
+            # The marketplace is not the original's, so its newer tag is only reported until --strict-source asks for it.
+            notice = startup.require(host, workspace_path=self.root, figma_access='allowed')['codex']
+            self.assertEqual((notice['reason'], notice['latest_tag']), ('distributor-version', 'v1.1.0'), notice)
+            self.assertEqual(startup.source_bytes(original), old_bytes)
+            receipt = startup.require(host, workspace_path=self.root, figma_access='allowed', strict_source=True)
             self.assertEqual(receipt.get('reason'), 'restart-updated-package', receipt)
             result = receipt['codex']
             self.assertEqual(result['version'], '1.1.0')
@@ -374,7 +382,8 @@ class StartupTests(unittest.TestCase):
             updated.native = Mock(return_value={'status':'files-current','loaded':'current-self-reported',
                 'server_online':True,'runtime':{'version':'1.1.0','implementation':'a'*64,'generation':'b'*32}})
             check = dict(apply=False, workspace_path=self.root, figma_access='allowed')
-            stale = startup.require(updated, **check)
+            self.assertEqual(startup.require(updated, **check)['status'], 'ready-unverified-source')
+            stale = startup.require(updated, **check, strict_source=True)
             self.assertEqual(stale['status'], 'blocked')
             self.assertEqual(stale['codex']['reason'], 'registered-marketplace-target-stale')
             self.assertIn('marketplace upgrade company-test', stale['codex']['diagnostic']['action'])
@@ -601,6 +610,7 @@ class StartupTests(unittest.TestCase):
                 host.retain(self.old,'recovery-',startup.source_bytes(self.old))
 
     def test_read_only_candidate_check_never_creates_retained_state(self):
+        self.adapter()  # an install from the original
         host = startup.HostAdapter()
         host.inventory = Mock(return_value=self.inventory)
         host.candidate = Mock(return_value=self.candidate)

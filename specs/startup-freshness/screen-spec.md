@@ -8,8 +8,8 @@ This file is a human-readable projection of [graph.json](graph.json); stable IDs
 - **Purpose:** Establish whether the selected plugin package and Figma runtime sources are safe and current before a workflow starts.
 - **Journey:** Workflow entry → required package and actual runtime check → ready or blocked → permitted recovery and recheck.
 - **First action:** Run `require --figma-access allowed --workspace PATH` from the installed root when Figma connection and runtime inspection are authorized.
-- **Behavior:** Resolve the canonical stable version and tagged commit, verify the original release or pinned isolated candidate and its installed bytes, preserve private workspace state, replay the pinned startup inputs, and require fresh authenticated loaded-runtime information before all product work, including local-only work.
-- **Precondition:** Use the actual installed root, registered source, currently reachable canonical authority and registered workspace. Forbidden or unconfirmed Figma access blocks entry.
+- **Behavior:** Verify the installed bytes against the original’s latest release or a pinned isolated candidate, or against another distributor’s own copy, report other release differences, preserve private workspace state, replay the pinned startup inputs, and require fresh authenticated loaded-runtime information before all product work, including local-only work.
+- **Precondition:** Use the actual installed root, registered source and registered workspace. An install from the original also needs a live lookup of its latest release. Forbidden or unconfirmed Figma access blocks entry.
 - **Result:** Exit code 0 permits workflow entry with the current package and runtime. A named blocked state permits only authorized diagnostics, update or repair and documentation. A file/package/server version alone never means Figma loaded that version.
 - **Failure:** Preserve private replay inputs and report the blocked reason. Reopen the same plugin if Desktop did not reload it, and repeat the startup check.
 - **Action:** `ACT-UPDATE-01` — Check and safely ensure package/runtime freshness

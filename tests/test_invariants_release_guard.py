@@ -236,6 +236,8 @@ def reference_status(e):
     unverified = 'blocked' if e['strict_source'] else 'ready-unverified-source'
     if e['source'] == 'unreachable':
         return unverified
+    if e['origin'] == 'fork' and not e['marked'] and not e['strict_source']:  # another distributor's releases only inform
+        return 'ready' if (e['source'], e['target']) == ('match', 'current') else unverified
     if e['source'] == 'refuted':
         return 'blocked'
     if e['marked'] or e['strict_source'] or e['origin'] == 'original':  # lineage is checked only for these
@@ -278,8 +280,9 @@ def monotonicity_violations(table):
 class Evidence(startup.HostAdapter):
     """A host that answers with the evidence under test. Only release-source Git commands reach `runner`."""
 
-    def __init__(self, installed, runner, facts=None, **options):
+    def __init__(self, installed, runner, facts=None, market=None, **options):
         super().__init__(runner=runner, installed_root=installed, **options)
+        self.market = market or installed
         self.facts = {name: values[0] for name, values in EVIDENCE.items()} | (facts or {})
         self.installed_version = '1.0.0'
         self.digests = {path.relative_to(installed).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -287,10 +290,15 @@ class Evidence(startup.HostAdapter):
 
     def inventory(self):
         origin = policy.CANONICAL_AUTHORITY if self.facts['origin'] == 'original' else FORK
+        marker = self.installed_root / policy.SNAPSHOT_MARKER  # a marked release installs its marker too
+        if self.facts['marked']:
+            marker.mkdir(exist_ok=True)
+        elif marker.exists():
+            marker.rmdir()
         return {'installedPath': str(self.installed_root), 'version': self.installed_version, 'marketplace': 'company',
-                'marketplace_root': str(self.installed_root), 'enabled': self.facts['gate'] != 'disabled',
+                'marketplace_root': str(self.market), 'enabled': self.facts['gate'] != 'disabled',
                 'authority': startup.authority(origin), 'package_source': {'source': 'local', 'path': './'},
-                'shared': False, 'source_type': 'local', 'pin': None, 'release_provenance': False}
+                'shared': False, 'source_type': 'local' if self.facts['origin'] == 'original' else 'git', 'pin': None, 'release_provenance': False}
 
     def verify_installed_path(self, inventory):
         if self.facts['gate'] == 'path-unverified':
@@ -404,9 +412,9 @@ class StartupDecisionInvariants(Isolated):
                             for key, status in table.items()))
 
     def test_startup_asks_for_the_release_the_policy_chooses(self):
-        """S2: for any tag listing, startup blocks on ambiguous tags and on an install newer than the release
-        (compared as numbers), and otherwise fetches exactly the tag latest_stable chose; with --strict-source a
-        source it cannot fetch is always blocked."""
+        """S2: for any tag listing of a fork, startup reports ambiguous tags and an install newer than the release
+        (compared as numbers) without a fetch, and otherwise fetches exactly the tag latest_stable chose; with
+        --strict-source all of them are blocked."""
         outcomes = Counter()
         for seed in range(CASES):
             with self.subTest(seed=seed):
@@ -418,12 +426,13 @@ class StartupDecisionInvariants(Isolated):
                 host.facts['source'] = 'refuted'  # any value that runs the real release lookup
                 result = self.require(host)
                 if expected == 'ambiguous-release-tags':
-                    self.assertEqual((result['status'], result['codex'].get('reason'), fetched), ('blocked', expected, []))
+                    self.assertEqual((result['codex']['status'], result['codex'].get('reason'), fetched),
+                                     ('source-unverified', expected, []))
                 elif expected == 'no-stable-release':
                     self.assertEqual((result['codex'].get('reason'), fetched), (expected, []))
                 elif expected['numbers'] < installed:
-                    self.assertEqual((result['status'], result['codex'].get('reason'), fetched),
-                                     ('blocked', 'installed-newer-than-release', []))
+                    self.assertEqual((result['codex']['status'], result['codex'].get('reason'), fetched),
+                                     ('source-unverified', 'installed-newer-than-release', []))
                 else:
                     self.assertEqual(fetched, ['refs/tags/' + policy.latest_stable('\n'.join(lines))['tag']])
                     self.assertIn(fetched[0].removeprefix('refs/tags/'), expected['winners'])
@@ -433,13 +442,14 @@ class StartupDecisionInvariants(Isolated):
         self.assertEqual(len(outcomes), 4, outcomes)  # every branch above was generated
 
     def test_counterexample_listed_newer_release_is_ignored_when_its_fetch_fails(self):
-        """S3: once the source's tag list shows a release newer than the install, startup does not report ready.
-        Input: installed 1.0.0, a fork whose `git ls-remote --tags` lists v1.1.0, and a failing `git fetch` of
+        """S3: once the original's tag list shows a release newer than the install, startup does not report ready.
+        Input: installed 1.0.0, the original whose `git ls-remote --tags` lists v1.1.0, and a failing `git fetch` of
         that tag. Observed: ready-unverified-source with reason offline-auth-or-host-unavailable (exit code 0).
         Expected: blocked, as when the fetch works (update required). The documented pass is for a source that
         cannot be reached; here it was reached and it refuted the install. Reachable through a dropped
         connection between the two commands, or permanently through the forged tag of R3."""
-        host = Evidence(self.installed, release_source('c' * 40 + '\trefs/tags/v1.1.0'), {'source': 'refuted'})
+        host = Evidence(self.installed, release_source('c' * 40 + '\trefs/tags/v1.1.0'),
+                        {'source': 'refuted', 'origin': 'original'})
         self.assertEqual(self.require(host)['status'], 'blocked')
 
     def test_counterexample_unreadable_authority_option_runs_as_unverified(self):
@@ -455,16 +465,18 @@ class StartupDecisionInvariants(Isolated):
         self.assertEqual(self.require(unreadable)['status'], 'blocked')
 
     def test_counterexample_snapshot_marker_hides_a_refuted_install_when_the_original_is_unreachable(self):
-        """S5: demanding more proof never raises the status. Input: a fork whose own release was fetched and
-        differs from the installed bytes, while the original cannot be reached for lineage. Observed: blocked
-        without the snapshot marker (the fork's release refutes the install), ready-unverified-source with the
+        """S5: demanding more proof never raises the status. Input: a damaged install of a fork, so it differs from
+        both the fork's release and the copy in its marketplace, while the original cannot be reached for lineage.
+        Observed: blocked without the snapshot marker, ready-unverified-source with the
         marker, because the failed lineage lookup discards the fetched release before bytes are compared.
         Expected: blocked in both. The evidence is injected at the adapter boundary; canonical-release-unavailable
         is the reason verify_upstream gives for an unreachable original. Reachable for a marked snapshot on a
         private network without access to the original."""
         facts = {'origin': 'fork', 'source': 'bytes-differ', 'lineage': 'unreachable'}
-        plain = self.require(Evidence(self.installed, release_source(), {**facts, 'marked': False}))['status']
-        marked = self.require(Evidence(self.installed, release_source(), {**facts, 'marked': True}))['status']
+        market = shutil.copytree(self.installed, self.tmp / 'market')
+        (self.installed / 'plugin.json').write_text(json.dumps({'name': startup.NAME, 'version': '1.0.0', 'damaged': True}))
+        plain = self.require(Evidence(self.installed, release_source(), {**facts, 'marked': False}, market))['status']
+        marked = self.require(Evidence(self.installed, release_source(), {**facts, 'marked': True}, market))['status']
         self.assertEqual(plain, 'blocked')
         self.assertLessEqual(RANK[marked], RANK[plain])
 

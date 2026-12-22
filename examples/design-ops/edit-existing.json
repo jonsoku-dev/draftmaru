@@ -1,0 +1,18 @@
+{
+ "ops": [
+  {"op": "set", "target": "12:30", "props": {"radius": {"$var": "Tokens/radius/card"}, "padding": 24, "gap": 16, "shadow": {"y": 2, "blur": 8, "color": "#10182814"}}, "expect": {"layoutMode": "VERTICAL"}},
+  {"op": "set", "targets": ["12:31", "12:41", "12:51"], "props": {"textStyle": "Heading/S", "fill": {"$var": "Tokens/text/primary"}}},
+  {"op": "text-edit", "target": "12:32", "edits": [{"replace": "Submit", "with": "Send request"}]},
+  {"op": "text-range", "target": "12:33", "ranges": [{"match": "Privacy policy", "props": {"textDecoration": "UNDERLINE", "hyperlink": {"type": "URL", "value": "https://example.com/privacy"}}}]},
+  {"type": "TEXT", "as": "hint", "key": "request-form/hint", "name": "Hint", "parent": "12:30", "index": 2, "text": "We answer within two working days.", "textStyle": "Body/S", "fill": {"$var": "Tokens/text/secondary"}},
+  {"op": "instance-props", "target": "12:34", "values": {"State": "Disabled", "Label": "Send request"}},
+  {"op": "instance-swap", "targets": ["12:35", "12:45"], "component": "12:90"},
+  {"op": "move", "target": "12:36", "parent": "12:30", "after": "hint"},
+  {"op": "variable-set", "variable": "Tokens/text/secondary", "values": {"Dark": "#A9B4C6"}},
+  {"op": "style-set", "style": "Heading/S", "props": {"lineHeight": 28, "letterSpacing": "-1%"}},
+  {"op": "dev-resource-add", "target": "12:30", "url": "https://example.com/tickets/request-form", "name": "Request form ticket"},
+  {"op": "delete", "targets": ["12:37", "12:38"]}
+ ],
+ "render": [{"target": "12:30", "scale": 2}],
+ "inspect": ["12:30"]
+}

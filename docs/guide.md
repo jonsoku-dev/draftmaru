@@ -20,7 +20,7 @@ Codex에서 `$figma-flow-pet`을 직접 불러 사진이나 외형 설명을 전
 
 <a id="korean"></a>
 
-정본 Figma Flow의 최신 공개 안정 릴리스와 원본 출처, 반환된 `installedPath`의 두 plugin manifest를 대조하세요. 버전 문자열만으로 배포·설치·Figma 인수를 증명할 수 없습니다.
+설치한 곳(원본, 포크, 다른 마켓플레이스)이 배포한 버전과, 반환된 `installedPath`의 두 plugin manifest를 대조하세요. 버전 문자열만으로 배포·설치·Figma 인수를 증명할 수 없습니다.
 
 설치·사용·업데이트 안내의 정본은 이 문서 하나입니다. [설치 프롬프트](#setup-prompt) · [환경 설정](#environment) · [업데이트와 복구](#updates) · [이전 설치 정리](#install-replacement) · [회사 private 배포](#private-distribution)
 
@@ -142,7 +142,7 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind token-pr
 
 ### 시니어 아키텍처 · Anti-Slop 미학 · 기존 파일 리팩토링 · 실환경 검증 (v2.2)
 
-- **Anti-Slop 정량 미학 관문 (`tools/design_quality.py --aesthetic`)**: 기본·아키텍처 관문과 별도로 `weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy` 경고와 구조화된 `remediations`, 조회 전용 `aesthetic_metrics()`를 제공합니다(기본 출력 스키마 및 `--expert` 5종 아키텍처 지표 불변).
+- **Anti-Slop 정량 미학 관문 (`tools/design_quality.py --aesthetic`)**: 기본·아키텍처 관문과 별도로 `weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy` 경고와 구조화된 `remediations`, 조회 전용 `aesthetic_metrics()`를 제공합니다(기본 출력 스키마 및 `--expert` 5종 아키텍처 지표 불변). 구성 규칙은 layout·candidate·state에 적은 `surface_kind`를 따릅니다. 제품·폼·표 화면에는 큰 히어로를 요구하지 않습니다. 적지 않으면 레이어로 추정하고, 단서가 없으면 marketing으로 봅니다. 자리 채움 문구는 기본 검사에서 `placeholder-copy` 경고로 나옵니다. 새 비평 기록은 `figma-flow-artifact-critique-v3`을 쓰고 `--expert --aesthetic` 경고마다 처리 이유를 적습니다. 새 v2 비평은 받지 않습니다. 기록해 둔 v2 비평은 그대로 유효합니다. [화면 종류별 기준](../skills/figma-flow/references/visual-quality.md)
 - **시니어 Figma 시스템 2.2**: `1..16`개 변수 모드(`setExplicitVariableModeForCollection` + Starter 1-mode 폴백), 중첩 인스턴스 노출(`exposed_instances` / `isExposedInstance`) 및 `component_properties`(`TEXT` · `BOOLEAN` · `INSTANCE_SWAP`), 로컬 `TextStyle` · `EffectStyle` · `GridStyle` 캐시 재사용 및 승격 리포트(`text_style_promotions` · `effect_style_promotions` · `grid_style_promotions`), `live-change-sync`의 `GridStyle` · 2D `GRID` 간격 · 비파괴 `css_diff_proposals`를 지원합니다.
 - **기존 Figma 파일 자동 리팩토링 (`tools/figma_refactor.py`)**: 기존 페이지의 discovery readback을 `diagnose --readback READBACK.json`·`plan --readback READBACK.json --file-key FILE_KEY --page-id PAGE_ID --out PLAN_JSON`으로 처리합니다. 동적 계획 응답이라면 `result`의 `nodes`를 포함한 실제 읽기 결과를 사용하고 파일·페이지 범위는 원본 응답과 대조합니다. `figma_workspace.py prepare --kind native-edit -- --plan PLAN_JSON`('`refactor`' 변형)과 undo 롤백 가드로 반복 리터럴 변수 승격·반복 블록 컴포넌트 추출·비중첩 프레임 Auto Layout 전환을 적용한 뒤 `verify`로 대조합니다.
 - **실환경 데스크톱 인수 (`tools/figma_live_accept.py`)**: `check-env`·`template`·`run`·`verify-evidence --report REPORT.json --require-all`로 실제 Figma Desktop 세션, v1 작업의 `native-started` 저널 단계 및 서명된 v2 `fast-read` 동적 계획의 `plan_id`·`claim_id`·`result_fingerprint`·디스크 readback(`.control/readbacks/dplan-<plan_id>.json`) SHA-256을 검증하며 미연결 시 `blocked`/`unverified`만 정직하게 보고합니다. `multi-mode-and-styles` 행의 `senior_readback.collection_mode_counts`·`multi_mode_observed`는 Starter 단일 모드(`[1]`, `false`)와 다중 모드(`>1`, `true`)를 구분해 기록합니다.
@@ -153,7 +153,7 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind token-pr
 - **등록과 포트 충돌 확인**: Figma 매니페스트 등록 뒤 모달 표시·토스트·실제 등록 경로를 함께 확인합니다. `python3 -B tools/figma_control.py setup-status --workspace WORKSPACE`가 `manifest_path`·`manifest_name`·`port_listener`와 `resolve-port-conflict` 복구 단계를 함께 반환합니다.
 - **동명 후보 구분(`--alias`)**: 여러 후보를 함께 쓸 때는 `figma_workspace.py init --workspace WORKSPACE --id-from <MANIFEST> --alias qa-cand` 또는 `refresh --alias ...`로 개발 메뉴와 `RelayViewer` 별칭(`Figma Flow (<alias>)`)을 부여하고, `python3 -B tools/figma_live_accept.py check-env --workspace WORKSPACE --expect-alias qa-cand --expect-port PORT --expect-generation GEN`으로 의도한 후보를 확인합니다.
 - **범위 지정 패키지 조회와 시작 영수증**: 다른 마켓플레이스 매니페스트가 손상돼도 `plugin_startup.py`가 대상 패키지 범위 조회로 폴백하고 `domain`·`retry_scope`·`lineage_summary`를 구분해 보고합니다(로그인 오류로 오진하지 않음).
-- **v1 재실행 필요 여부와 잔존 세션 구분**: v1 `prepare`·`refresh`는 `reopen_required`·`expected_generation`을 출력하고, v2 `plan-run`(`fast-read`, `delta-read`, `selection-inspect`, `token-preview`, `device-overlay`)은 재실행 없이 동작합니다(`asset-export`는 동적 계획에서 거부되며 정적 `asset_exchange` export read 경로를 사용). 미연결 검사는 `active` 세션과 `lingering` 세션을 구분하고 `check-env --expect-disconnected --wait-disconnected`를 통과한 뒤 실행합니다.
+- **v1 재실행 필요 여부와 잔존 세션 구분**: v1 `prepare`·`refresh`는 `reopen_required`·`expected_generation`을 출력하고, v2 `plan-run`(`fast-read`, `delta-read`, `selection-inspect`, `token-preview`, `device-overlay`, `design-ops`, `design-look`)은 재실행 없이 동작합니다(`asset-export`는 동적 계획에서 거부되며 정적 `asset_exchange` export read 경로를 사용). 미연결 검사는 `active` 세션과 `lingering` 세션을 구분하고 `check-env --expect-disconnected --wait-disconnected`를 통과한 뒤 실행합니다.
 - **외곽 응답과 실제 읽기 결과 구분**: `plan-run --persist` 파일의 외곽 응답 전체를 다음 도구에 그대로 넘기지 않고 `.readback` 또는 `.result` 객체를 전달합니다(`figma_refactor.py plan --readback ...`, `prototype_journey.py compile`, `figma_live_accept.py verify-evidence --report ...`).
 - **세대 보존 미리보기와 핀 변경 복구**: `figma_workspace.py prepare --preview`로 추가·보존·정리될 세대를 게시 전에 확인하고 QA는 격리 작업공간에서 실행합니다. 검토 영수증 갱신으로 입력 핀이 바뀌면 `StaleTaskInputsError` 안내에 따라 기대 리비전을 확인하고 `--replace-expected`로 재준비합니다.
 - **캔버스 좌표·권한·루프백 뷰어·증거 공유**: 접근성 트리에 없는 캔버스 CTA는 논리 화면 px 단위를 쓰고, 클릭 뒤 결과 화면·선택과 파일 저장 대화상자의 대상 경로·이름을 재확인합니다. 작업공간은 소유자 전용(`0700`), 데몬 소켓은 짧은 `/tmp` `AF_UNIX` 폴백을 사용하며 추적 리포트(`skills/figma-flow/scripts/trace_report.py --serve`)와 검수 스튜디오(`tools/device_review_studio.py serve`)는 루프백 HTTP로 엽니다. 회차 마감과 공유 전 점검은 `tools/figma_live_accept.py seal-round`, `summarize`, `python3 -B tools/publish_guard.py files <PATH>`를 사용하고 이미지·대화 로그는 별도로 가림 처리합니다.
@@ -185,6 +185,91 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind token-pr
 
 `first-read`는 선택한 노드의 위치와 크기를 읽습니다. 텍스트 내용은 요청하지 않으며, 캔버스 수정에는 별도로 준비한 작업이 필요합니다.
 
+<a id="design-operations"></a>
+
+## 캔버스에 그리고 고치기
+
+Codex에 원하는 화면이나 고칠 부분을 말하면 열린 Figma Design 페이지에서 바로 만들고 고칩니다. 화면, 컴포넌트와 베리언트, 변수와 스타일, 프로토타입, 모션을 다룹니다. 작업할 때마다 플러그인을 다시 열 필요가 없습니다. 할 수 있는 일과 Figma에서 직접 해야 하는 일은 [Figma Design 기능 목록](figma-capabilities.md)에 있습니다.
+
+> 지금 고른 카드의 간격을 정리하고 버튼 문구를 “수업 예약”으로 바꿔 줘. 바꾼 뒤 이미지를 보고 어색한 곳을 고쳐 줘.
+
+> 이 파일의 변수와 버튼을 써서 휴대폰용 설정 화면을 라이트와 다크로 만들어 줘. 먼저 어떻게 만들지 한 문단으로 알려 줘.
+
+Codex는 이 순서로 일합니다. 페이지 구조를 읽고, 방향을 정하고, 파일에 있는 변수·스타일·컴포넌트를 찾고, 문서를 검사하고, 적용하고, 저장된 이미지를 열어 보고, 최대 3번 고친 뒤 결과를 알립니다.
+
+```sh
+# 1. 페이지 구조와 파일이 가진 스타일·변수·컴포넌트 보기 (읽기 전용)
+python3 -B tools/design_ops.py look --outline --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+python3 -B tools/design_ops.py look --list styles,variables,components --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+
+# 2. 새로 시작할 때의 재료: 색과 글자 체계, 컴포넌트, 화면 뼈대
+python3 -B tools/design_craft.py theme --brand "#2F6B4F" > THEME.json
+python3 -B tools/design_craft.py ops --brand "#2F6B4F" --prefix Shop > THEME_OPS.json
+python3 -B tools/design_kit.py build button --brand "#2F6B4F" > BUTTON.json
+python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --width 390 --mode both > SCREEN.json
+
+# 3. Figma 없이 문서 검사와 근사 미리보기
+python3 -B tools/design_ops.py check SCREEN.json
+python3 -B tools/design_preview.py SCREEN.json --out PREVIEW_DIR --node "Settings, 390" --lint --profile mobile
+
+# 4. 적용하고 이미지와 값을 다시 읽은 뒤 검사
+python3 -B tools/design_ops.py run SCREEN.json --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID --out-dir ROUND_1
+python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --theme THEME.json --fix-out FIX.json
+```
+
+| 명령 | 하는 일 |
+|---|---|
+| `design_ops.py` | 문서 검사(`check`), 적용(`run`), 읽기(`look`), 연산 찾기(`catalog`), 전송용 변환(`compile`) |
+| `design_craft.py` | 브랜드 색 하나로 색·글자·간격·그림자 체계 만들기(`theme`, `ops`), 두 색의 대비 계산(`check-contrast`) |
+| `design_kit.py` | 모든 상태를 갖춘 컴포넌트 문서 만들기. 목록은 `list` |
+| `design_patterns.py` | 설정·표·로그인·결제 등 화면 뼈대 만들기. 목록은 `list`, 문구는 `--content`에 세트 이름(`saas-en`, `travel-ko` 등)이나 파일을 넘겨 바꿉니다 |
+| `design_preview.py` | 브라우저로 그린 근사 이미지. Figma 렌더가 아닙니다. Chrome이나 Chromium이 필요하며, 없으면 HTML만 만듭니다. `--lint`는 `--html-only`와 함께 쓸 수 없습니다 |
+| `design_lint.py` | 읽은 화면의 대비·간격·정렬·글자 단계 검사. `--fix-out`은 계산으로 정해지는 수정만 문서로 만듭니다. 포스터처럼 한 장짜리 그래픽은 `--profile graphic`을 씁니다. 오류가 있으면 종료 코드는 `1`입니다 |
+
+- **문서**: JSON 하나에 여러 연산을 적습니다. 레이어는 노드 ID, 문서 안의 이름, `page`, 사용자가 고른 `selection`으로 지정합니다. [예제 문서](../examples/design-ops/settings-screen.json)를 참고하세요.
+- **다시 실행**: 레이어마다 `key`를 붙이고 스타일·변수·속성에 `ifExists`를 쓰면 같은 문서가 새로 만들지 않고 고칩니다. 자식 레이어에도 각각 `key`가 필요합니다. 문서에서 빠진 레이어는 지우지 않고 알리며, 손으로 복사한 레이어는 건드리지 않습니다.
+- **이름과 분위기**: 만든 변수와 스타일의 이름은 `Kit`로 시작합니다(`Kit Color`, `Kit/heading/lg`). 바꾸려면 테마·컴포넌트·화면 명령에 같은 `--prefix`를 줍니다. `--voice`는 `plain`, `craft`, `bold`, `soft` 중 브랜드에 맞는 성격을 고릅니다. `--exact-brand`는 버튼에 브랜드 색을 그대로 씁니다. 모드를 하나만 허용하는 플랜(Starter)에서는 `--single-mode light`를 씁니다.
+- **놓을 자리**: 좌표를 적지 않은 화면과 컴포넌트는 기존 작업의 오른쪽에 놓이고, 다시 실행해도 사용자가 옮긴 자리를 지킵니다. 자리를 직접 정하려면 `--at X,Y`를 씁니다. 이때는 기존 화면을 피하지 않습니다.
+- **맞는 화면이 없을 때**: 목록에 없는 화면이나 이미 디자인이 있는 파일에서는 뼈대를 쓰지 않고 내용에 맞춰 직접 구성합니다. [순서와 예제](../skills/figma-flow/references/design-ops.md#맞는-패턴이-없을-때)
+- **덮어쓴 값**: 이미 있던 변수나 스타일의 값을 바꾸면 결과의 `updated-existing`에 예전 값이 나옵니다. 직접 적은 값이 스타일이나 변수 연결을 대신하면 `style-detached`, `binding-removed`로 알립니다.
+- **결과 파일**: `--out-dir`에 이미지와 함께 `inspect.json`(값), `refs.json`(만든 레이어의 이름과 ID), `lists.json`(변수·스타일 목록)이 저장됩니다. 화면에는 개수와 요약만 나옵니다.
+- **미리 확인**: `run --dry-run`은 이름과 글꼴이 파일에 있는지 Figma에서 확인하고 아무것도 바꾸지 않습니다.
+- **종료 코드**: `0`은 완료, `1`은 문서 오류, `2`는 Figma가 적용하지 않았거나 결과를 모르는 상태입니다. `1`이면 Figma에 보내지 않았습니다.
+- **실패**: 중간에 실패하면 그 문서의 변경을 모두 되돌리고 원인이 된 위치를 `failed.at`에 적습니다. `rollback-conflict`이면 되돌리기가 끝나지 않은 것이므로 해당 레이어를 직접 확인합니다. `undo-used` 경고가 있으면 Figma의 실행 취소로 되돌린 것입니다. 실행 중에 손으로 고친 것도 함께 취소됐는지 확인합니다.
+
+### 결과를 알 수 없을 때
+
+`uncertain`은 Figma에 보냈지만 답을 받지 못한 상태입니다. 같은 문서를 다시 실행하지 말고 결과의 `next`에 적힌 명령을 실행합니다. 확인할 때까지 그 파일에는 다음 쓰기가 막힙니다. 기록은 변경을 실행한 페이지에 있습니다. Figma에서 `next`에 적힌 페이지를 연 채로 실행하세요. 그 페이지를 지웠다면 결과의 `if_that_page_was_deleted` 명령이 막힌 상태를 풉니다.
+
+```sh
+python3 -B tools/design_ops.py look --reconcile PLAN_ID --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+python3 -B tools/figma_control.py sessions --workspace WORKSPACE
+python3 -B tools/figma_control.py status --workspace WORKSPACE
+```
+
+`applied`이면 이미 적용됐습니다. `rolled-back`이면 바뀐 것이 없습니다. `running`이면 도중에 끊겨 일부만 적용됐을 수 있으니 레이어를 먼저 확인합니다. `absent`는 기록이 없다는 뜻이며, 계획이 만료된 뒤에만 실행되지 않은 것으로 봅니다. `sessions`의 `busy`와 `running_plan`은 지금 실행 중인 작업을 보여 줍니다.
+
+`run`은 보내기 전에 `plan PLAN_ID`를 출력합니다. 명령을 중간에 멈춰도 이 ID로 결과를 읽을 수 있습니다. 기다리는 명령이 없는 계획은 Figma가 아직 가져가지 않았으면 취소됩니다. 이미 적용됐으면 `status`의 `unreported_plans`에 남고, 같은 문서를 다시 보내면 먼저 확인하라고 알립니다. 같은 파일을 두 창에서 열어도 쓰기는 한 번에 하나만 실행됩니다.
+
+### 직접 만든 계획 보내기
+
+`plan-run`은 위 명령이 쓰는 전송 경로입니다. 종류에 쓰기용 `design-ops`와 읽기용 `design-look`이 추가됐습니다. 긴 계획은 명령줄 대신 파일이나 표준 입력으로 넘깁니다. `--payload-json`과 함께 쓸 수 없습니다.
+
+```sh
+python3 -B tools/design_ops.py compile SCREEN.json --out PAYLOAD.json
+python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind design-ops --file-key FILE_KEY --page-id PAGE_ID --payload-file PAYLOAD.json
+```
+
+파일은 12 MiB 이하의 일반 파일이어야 합니다. 심볼릭 링크, 파이프, 누구나 쓸 수 있는 파일은 거부합니다. `.control/readbacks`에 남는 결과에는 이미지가 `base64: null`로 저장됩니다. 이미지는 명령을 기다린 쪽의 `--out-dir`에만 저장됩니다. 캔버스 작업의 결과(`dplan-design-*.json`)와 다른 읽기 결과는 각각 최근 128개까지 보관하므로 서로를 밀어내지 않습니다.
+
+### 업데이트한 뒤 한 번
+
+이 기능은 플러그인 코드가 바뀐 버전부터 동작합니다. 설치본을 업데이트했으면 `refresh`로 작업공간을 갱신하고 `serve`를 다시 시작한 뒤, Figma에서 플러그인을 닫고 같은 **Figma Flow**를 한 번 다시 엽니다. 그 뒤에는 문서마다 다시 열지 않습니다. 순서는 [업데이트와 되돌리기](#updates)를 따릅니다.
+
+한 단계라도 빠지면 `run`이 무엇을 해야 하는지 알려 줍니다. `setup-status`의 `runtime_current`가 `false`이면 작업공간의 플러그인 코드가 설치본보다 오래된 것이므로 `refresh`부터 합니다. 명령은 설치 폴더에 캐시 파일을 만들지 않습니다.
+
+모의 Figma로 검사했습니다. 실제 파일에서는 글꼴, 플랜, 편집 권한에 따라 거부될 수 있습니다. 적용 결과가 `applied`여도 디자인이 좋다는 뜻은 아니므로 이미지를 직접 확인하세요. [요구사항과 확인 범위](../specs/design-operations/spec.md)
+
 <a id="local-figma-features"></a>
 
 ## Figma 기능 찾기와 데스크톱 실행
@@ -202,7 +287,7 @@ python3 tools/figma_api_inventory.py summary
 python3 tools/figma_rest_inventory.py template getFileNodes
 ```
 
-다른 공개 Plugin API는 [로컬 SDK 프로젝트](figma-sdk-project.md)에서 타입을 확인하고 코드를 작성·빌드한 뒤 대상 편집기에서 실행할 수 있습니다. [예제와 실행 범위](figma-recipes.md), [컴포넌트 속성 입력](component-property-authoring.md), [기능별 사용 경로](../skills/figma-flow/references/figma-feature-routes.md)를 참고하세요. REST는 인증이 필요한 별도 경로이며 내보낸 요청은 실행 전에 검토합니다. 팀 관리·유료 플랜·편집 권한·파트너 전용 API의 조건은 Figma가 결정합니다.
+화면·컴포넌트·변수·프로토타입을 만들고 고치는 일은 [캔버스에 그리고 고치기](#design-operations)로 합니다. 그 목록에도 없는 공개 Plugin API는 [로컬 SDK 프로젝트](figma-sdk-project.md)에서 타입을 확인하고 코드를 작성·빌드한 뒤 대상 편집기에서 실행할 수 있습니다. [예제와 실행 범위](figma-recipes.md), [컴포넌트 속성 입력](component-property-authoring.md), [기능별 사용 경로](../skills/figma-flow/references/figma-feature-routes.md)를 참고하세요. REST는 인증이 필요한 별도 경로이며 내보낸 요청은 실행 전에 검토합니다. 팀 관리·유료 플랜·편집 권한·파트너 전용 API의 조건은 Figma가 결정합니다.
 
 ### 직군별 그래프 검토
 
@@ -1215,7 +1300,7 @@ python3 -B tools/figma_follow.py status --state-dir "$FOLLOW_STATE"
 
 ## Figma Flow 브라우저 접근
 
-Figma Flow가 사용하는 격리 브라우저에서는 `localhost`와 `127.0.0.1`을 항상 허용하고, Figma Flow 작업에 사용하는 외부 페이지도 자동 승인합니다. 이 범위에서는 URL별 승인 요청 없이 자료 확인·로컬 미리보기 검증을 진행합니다. 다른 브라우저나 전역 Stagehand 설정을 바꾸는 정책은 아닙니다. 현재 작업 프로젝트 루트에서 전용 설정을 생성합니다.
+Figma Flow가 사용하는 격리 브라우저의 기본 설정은 `localhost`와 `127.0.0.1`, 외부 페이지를 모두 허용합니다. 처음 설정할 때 한 번 동의를 받고, 그 뒤에는 URL별 승인 요청 없이 자료 확인·로컬 미리보기 검증을 진행합니다. 다른 브라우저나 전역 Stagehand 설정을 바꾸는 정책은 아닙니다. 현재 작업 프로젝트 루트에서 전용 설정을 생성합니다.
 
 ```sh
 "$PY" -B "$PLUGIN_ROOT/tools/browser_access.py" --config .figma-flow/playwright-mcp.json --auto-allow
@@ -1230,8 +1315,8 @@ Figma Flow가 사용하는 격리 브라우저에서는 `localhost`와 `127.0.0.
 빈 폴더 또는 기존 클론의 새 Codex 채팅에서 복사해 사용합니다. 첫 설치 전에는 스킬이 아직 없으므로 일반 요청으로 시작합니다.
 
 ```text
-원본 저장소의 최신 공개 안정 릴리스와 동일한지 검증하고 해당 패키지를 설치해 줘. 실제 Figma 연결 테스트까지 진행해 줘.
-출처는 정본 Git 원격과 등록된 Codex 마켓플레이스를 확인하고 docs/guide.md를 따라.
+원본 저장소(내가 다른 마켓플레이스를 지정하면 그곳)의 최신 안정 릴리스를 설치해 줘. 실제 Figma 연결 테스트까지 진행해 줘.
+출처는 Git 원격과 등록된 Codex 마켓플레이스로 확인하고 docs/guide.md를 따라.
 기존 작업·설치·작업공간 ID를 보존하고, 실제 installedPath와 버전을 확인한 뒤 설치된 figma-plugin-setup 스킬로 이어가.
 CLI·파일 작업은 네가 하고 Figma Flow 최초 등록과 실행은 내가 할게. 실행 세션마다 한 번 연 뒤 localhost 제어로 진행해.
 회사 npm이 필요할 때만 정확한 HTTPS URL과 전체 미러/스코프를 확인하고 인증값은 요청하지 마.
@@ -1266,21 +1351,27 @@ npm ping --registry="$REGISTRY_URL"
 
 ## 제품 작업을 시작할 때 필수 검사
 
-로컬·웹·텍스트 전용 결과를 포함한 모든 Figma Flow 제품 작업은 시작 전에 정본 최신 공개 안정 릴리스, 선택한 출처와 설치 바이트, 실제 Figma 실행을 확인합니다. [원본과 배포 검증](../CONSTITUTION.md#canonical-release-lineage) 아래 명령은 현재 요청에서 등록 작업공간의 Figma 연결과 실행 정보 조회가 허용된 경우에만 실행합니다. `PLUGIN_ROOT`는 호스트가 반환한 실제 Codex 설치 경로입니다.
+로컬·웹·텍스트 전용 결과를 포함한 모든 Figma Flow 제품 작업은 시작 전에 설치 파일과 실제 Figma 실행을 확인합니다. 설치한 곳에 따른 차이는 아래 표와 [원본과 릴리스 검증](../CONSTITUTION.md#canonical-release-lineage)에 있습니다. 아래 명령은 현재 요청에서 등록 작업공간의 Figma 연결과 실행 정보 조회가 허용된 경우에만 실행합니다. `PLUGIN_ROOT`는 호스트가 반환한 실제 Codex 설치 경로입니다.
 
 ```sh
 "$PY" -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"
 ```
 
-종료 코드 0일 때만 실제 설치 경로에서 요청된 준비·분석·생성·실행을 시작합니다. 검사는 정본 `https://github.com/jonsoku-dev/figma-flow.git`의 최신 공개 안정 릴리스와 정확히 같은 버전, 공식 태그와 그 설치 바이트, 현재 Figma 플러그인의 버전·구현·generation을 증명하는 최신 인증 응답을 요구합니다. 선택 레이어나 디자인 값의 확인은 해당 작업의 실제 읽기로 검증합니다. 설치 파일·메뉴·서비스 상태만 확인했거나 Figma 연결·조회가 금지되었으면 작업은 차단됩니다.
+종료 코드 0일 때만 실제 설치 경로에서 요청된 준비·분석·생성·실행을 시작합니다. 설치 파일이 온전하고, 켜진 설치본이 하나이며, 현재 Figma 플러그인이 버전·구현·generation을 증명하는 최신 인증 응답을 보내야 합니다. 선택 레이어나 디자인 값의 확인은 해당 작업의 실제 읽기로 검증합니다. 설치 파일·메뉴·서비스 상태만 확인했거나 Figma 연결·조회가 금지되었으면 작업은 차단됩니다.
 
-ZIP으로 받은 사본, `.git`이나 원격 기록이 없는 등록 폴더, `git`이 없는 환경, 원본이나 자체 Git 서버에 닿을 수 없는 사설망·오프라인에서는 릴리스 출처를 확인할 수 없습니다. 이때 `require`는 `codex.status`를 `source-unverified`로, 결과 상태를 `ready-unverified-source`로 알리고 종료 코드 0으로 진행합니다. 설치 경로·중복 설치·Figma 실행본 확인은 그대로 요구합니다. 확인된 출처와 설치 파일이 다르거나 릴리스가 맞지 않으면 이전처럼 차단합니다. 릴리스 출처 확인을 반드시 요구하려면 `--strict-source`를 붙입니다. 이 경우 확인할 수 없는 출처도 차단합니다. 포크·조직·사설 저장소에서 설치했으면 그 저장소의 최신 태그와 설치 파일만 대조하고 정본의 최신 버전·커밋 계보는 확인하지 않습니다. 정본 계보까지 확인하려면 `--strict-source`를 붙이거나 [키 없는 스냅샷](../CONTRIBUTING.md#keyless-snapshot-distribution)을 사용합니다. [원본 전용 규칙의 범위](../GOVERNANCE.md)
+| 설치한 곳 | 버전과 릴리스 확인 |
+|---|---|
+| 원본 `https://github.com/jonsoku-dev/figma-flow.git` | 최신 공개 안정 릴리스와 설치 파일이 같아야 합니다. `require`와 `ensure`는 안전할 때 새 릴리스로 갱신하고 새 채팅을 요청합니다. |
+| 포크, 사설 저장소, 다른 마켓플레이스(원본의 예전 릴리스를 고정한 항목 포함) | 버전·태그·이름이 달라도 `ready-unverified-source`로 알리고 진행합니다. 자동으로 갱신하지 않습니다. 설치 파일이 그 배포처의 사본이나 고정한 커밋과 다르면 차단하고 재설치를 안내합니다. |
+| ZIP 사본, `git`이 없는 환경, 사설망, 오프라인 | 출처를 확인할 수 없으므로 `ready-unverified-source`로 알리고 진행합니다. 설치 파일이 등록한 폴더나 Codex가 받아 둔 사본과 다르면 차단합니다. 설치한 뒤 그 폴더를 고친 경우는 막지 않습니다. |
+
+`ready-unverified-source`의 종료 코드는 0이고, 이유는 `codex.reason`에, 알려진 최신 태그는 결과의 `latest_tag`에 표시됩니다. 최신 릴리스와의 일치를 꼭 요구하려면 `--strict-source`를 붙입니다. 이때는 확인할 수 없거나 맞지 않는 출처를 차단하고 원본 계보까지 확인합니다. 배포처가 [키 없는 스냅샷](release-lineage.md#keyless-snapshot) 표식을 넣은 설치본에는 표식 검증이 항상 적용됩니다. [원본 전용 규칙의 범위](../GOVERNANCE.md)
 
 차단된 경우 종료 코드와 결과의 원인·다음 조치를 확인하고 허용된 진단·업데이트·복구만 진행합니다. 설치를 바꾸지 않는 진단은 `check`, 안전한 원본과 작업공간이 확인된 갱신은 `ensure`, 실제 실행본 진단은 `native`를 사용합니다. 접근 금지·미확인 상태에서는 Figma 작업공간 파일·서버·연결·읽기·갱신에 접근하지 않습니다. 내장 문서와 설치 복구 도움말은 사용할 수 있습니다. 복구 후 `require`를 다시 실행합니다.
 
 `diagnostic`에는 실패 단계(`stage`), 오류 종류(`kind`), 다음 조치(`action`)가 표시됩니다. `update-failed-recovery-required`이면 재시도 전에 보존된 복구 경로와 설치 상태를 확인합니다. 구버전에서 `require`를 지원하지 않으면 [업데이트와 되돌리기](#updates)에 따라 승인된 소스에서 최신판을 설치하고 새 채팅으로 이어갑니다. 과거에 설치한 실행 파일의 동작은 새 저장소의 시작 계약으로 소급 제어할 수 없습니다.
 
-갱신은 확인된 출처와 기존 workspace/manifest/ID를 유지하고 복구 사본을 검증한 뒤 수행합니다. 고정 버전, 실행 중·불확실 작업, 모르는 출처, 변경된 입력, 인증 실패, 오프라인은 갱신 조건을 확인하는 동안 차단 상태로 남습니다. 구버전, 정본보다 높은 버전, 배포 증명이 없거나 유효하지 않은 릴리스는 차단됩니다. 키 없는 스냅샷 검증에 실패하면 Git 계보 검사로 전환하지 않습니다. 최신 정본을 확인할 수 없으면 이전 조회 결과로 통과할 수 없습니다. 조직 소스에 필요한 버전이 없으면 [조직 관리자 갱신 절차](../CONTRIBUTING.md#organization-release-lineage)를 따릅니다. 갱신은 검증된 설치 출처에서 수행합니다. Figma가 구버전을 계속 실행 중이면 사용자가 같은 고정 플러그인을 다시 열고, 필요하면 해당 작업공간의 서비스만 현재 설치본으로 다시 시작합니다.
+갱신은 확인된 출처와 기존 workspace/manifest/ID를 유지하고 복구 사본을 검증한 뒤 수행합니다. 실행 중이거나 결과가 불확실한 작업, 변경된 입력이 있으면 갱신을 멈추고 이유를 알립니다. 어느 경우에도 다른 설치 출처로 임의로 바꾸지 않습니다. 원본에서 설치했을 때는 최신 버전을 이전 조회 결과로 대신 판단하지 않습니다. Figma가 구버전을 계속 실행 중이면 사용자가 같은 고정 플러그인을 다시 열고, 필요하면 해당 작업공간의 서비스만 현재 설치본으로 다시 시작합니다.
 
 <a id="canonical-checkout"></a>
 
@@ -1460,21 +1551,21 @@ Pull과 Push 싱크는 기본으로 꺼져 있습니다. 비공개 설정 파일
 
 공개 저장소의 GitHub fork를 private 배포로 간주하지 않습니다. 별도의 빈 private 저장소를 사용하고 각 설치 머신의 실제 Git HTTPS/SSH 인증으로 읽기 권한을 확인합니다. GitHub 커넥터·`gh` 로그인과 로컬 Git 인증은 별개일 수 있습니다. 조직 SSO와 계정 로그인은 사용자가 수행하며 인증값을 URL에 넣지 않습니다.
 
-조직 릴리스는 정본 최신 안정 태그와 정확히 같은 버전을 사용합니다. Git 포크를 배포하려면 조직 태그 이력에 정본 태그 커밋을 보존하고 회사 변경을 통합합니다. 독립 저장소를 배포하려면 [키 없는 스냅샷 배포](../CONTRIBUTING.md#keyless-snapshot-distribution)를 사용합니다. 정본 ZIP은 공개 릴리스에 게시된 SHA-256과 대조합니다. 조직 CI는 검토된 최종 배포 파일의 승인 영수증을 보호된 태그에 기록합니다. 비공개 패치와 회사 변경은 조직 내부에 보관합니다. 원본 URL·태그·정확한 커밋을 기록하고 MIT `LICENSE`, 외부 스킬 원문·저작권·라이선스를 유지합니다. 플러그인 저장소를 카탈로그로도 쓰면 `.agents/plugins/marketplace.json`의 최상위 `name`만 회사 고유 이름으로 바꾸고 plugin 이름 `figma-flow`와 `source.path: ./`는 유지합니다. 별도 카탈로그를 쓰는 조직은 [플러그인 저장소 URL·버전·커밋을 고정](../CONTRIBUTING.md#separate-git-catalog)합니다. 두 구성 모두 설치 선택자는 `figma-flow@회사-마켓플레이스`입니다.
+버전은 회사가 정하고 원본의 최신 릴리스를 따를 필요가 없습니다. 원본 URL·태그·커밋을 기록해 두면 나중에 업데이트를 가져오기 쉽습니다. MIT `LICENSE`와 동봉한 제3자 고지는 함께 배포합니다. 플러그인 저장소를 마켓플레이스로 쓰는 방법과 기존 카탈로그에 항목으로 넣는 방법은 [포크, ZIP, 다른 마켓플레이스에서 쓰기](../CONTRIBUTING.md#forks)에 있습니다. 설치 선택자는 `플러그인이름@회사-마켓플레이스`입니다.
 
 회사 npm 범위·lockfile 제외를 확인하고 인증값, 실제 Figma 읽기 결과·선택 대화·비공개 workspace·로컬 참고 ZIP이나 추출 파일·비공개 인용 목록이 포함되지 않도록 검사합니다. 배포 전에는 `python3 -B tools/reference_distribution_guard.py --ref HEAD --reference-zip /path/to/reference.zip --reference-literals /path/to/literals.json`으로 오프라인 대조를 실행하세요(선택 입력 생략 시 경로만 확인하는 `paths-only` 모드). 이력이 필요하면 별도 클론에서 필요한 브랜치/태그와 과거 비밀값·lockfile·LFS·배포 권리를 검토합니다. 기본 배포에 전체 mirror push는 필요하지 않습니다.
 
 원격 생성·push는 현재 사용자에게 실제 소유자/저장소와 업로드 권한이 있을 때 수행합니다. `gh repo view OWNER/REPO --json nameWithOwner,visibility,url`의 `PRIVATE`와 `git remote -v`의 정확한 목적지를 확인합니다. 기존 원격을 강제 덮어쓰지 않습니다. 설치 머신에서는 회사 소스를 새 전용 클론에 받아 위 설치 절차의 실제 marketplace 이름으로 설치합니다. 직접 Git 등록을 지원하는 CLI는 `codex plugin marketplace add URL --ref TAG --json`도 사용할 수 있습니다.
 
-최신 정본을 확인한 후 배포 방식에 맞춰 회사 변경을 통합하고 같은 버전의 조직 태그와 패키지를 검증합니다. 조직 마켓플레이스에 배포한 뒤 기존 서비스를 교체합니다. 필수 시작 검사와 실제 읽기로 교체를 확인합니다. 배포 증명이 없는 기존 독립 복제본은 관리되는 교체 배포가 필요합니다. [Git 포크 갱신 절차](../CONTRIBUTING.md#organization-release-lineage) · [키 없는 스냅샷 갱신 절차](../CONTRIBUTING.md#keyless-snapshot-distribution)
+새 버전을 배포하면 사용자는 등록한 마켓플레이스에서 갱신하고 기존 서비스를 교체한 뒤, 필수 시작 검사와 실제 읽기로 확인합니다. 배포본이 원본의 특정 릴리스에서 나왔음을 기계로 확인해야 하는 회사만 [선택 검증 절차](release-lineage.md)를 사용합니다.
 
 <a id="english"></a>
 
 ## English quick start
 
-Compare the canonical Figma Flow repository’s latest published stable release with both plugin manifests at the returned `installedPath`; the version string alone does not prove publication, installation or native acceptance.
+Compare the version published where you installed from (the original, a fork or another marketplace) with both plugin manifests at the returned `installedPath`; the version string alone does not prove publication, installation or native acceptance.
 
-Every Figma Flow workflow, including local and text-only delivery, requires a successful startup check of the canonical repository’s latest published stable release, the registered package at exactly that version, and the running Figma plugin’s fresh authenticated response. The check compares installed bytes with the verified release. Separate distributors must also prove their lineage. An older, newer, or unverifiable release blocks work. The check requires a live lookup of the canonical tag. Use the verified original repository for first-party installs. With permission to connect and check the runtime, run `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` from the actual installed path. If access is forbidden or the check fails, use documentation and authorized diagnostics, update or repair. Rerun the check before starting work. A concrete direction uses one `direct` draft; `compare` is for requested alternatives. Human specifications come from graph meaning and appear outside artwork, with technical ownership retained separately. [Startup](#automatic-startup) · [Readable specifications](#readable-specifications) · [Direction contract](../skills/figma-flow/references/direction-selection.md).
+Every Figma Flow workflow, including local and text-only delivery, requires a successful startup check of the installed files and the running Figma plugin’s fresh authenticated response. An install from the original repository must also match its latest published stable release. An install from a fork, a private repository or another marketplace, including one that pins an older original release, runs with the notice `ready-unverified-source` when versions, tags or names differ, and is never updated for you. A ZIP copy or an offline install runs with the same notice. Damaged files, two enabled copies and a different running Figma build block everywhere. Add `--strict-source` to require the latest release and its lineage. With permission to connect and check the runtime, run `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` from the actual installed path. If access is forbidden or the check fails, use documentation and authorized diagnostics, update or repair. Rerun the check before starting work. Anyone may fork, rename, change and redistribute Figma Flow in any marketplace without asking, as long as the license notices stay with it. [Publishing steps](../CONTRIBUTING.md#forks). A concrete direction uses one `direct` draft; `compare` is for requested alternatives. Human specifications come from graph meaning and appear outside artwork, with technical ownership retained separately. [Startup](#automatic-startup) · [Readable specifications](#readable-specifications) · [Direction contract](../skills/figma-flow/references/direction-selection.md).
 
 Version 0.24.1 checks the running local server before queueing every run, including --no-wait. Restart only this workspace's service with the current installed tools if the version, implementation or capability check fails. Full native discovery imports must match the pairing marker before writing graph or web files.
 
@@ -1549,6 +1640,64 @@ python3 -B tools/figma_control.py run --workspace PRIVATE_DIR --key design-grid 
 ```
 
 Check the actual `readback` returned by `run`. Keep failed or uncertain results. Read the current Figma values before retrying an uncertain write. The viewer does not offer a manual task or chat fallback.
+
+<a id="design-operations-en"></a>
+
+## Draw and edit on the canvas
+
+Tell Codex which screen you want or what to change. It works on the open Figma Design page: screens, components and variants, variables and styles, prototype links and motion. You do not reopen the plugin for each change. The [capability list](figma-capabilities.md) (Korean, with an [English table](figma-capabilities.generated.md)) shows what works and what you must do in the Figma editor.
+
+> Tidy the spacing of the selected card and change the button to "Book a class". Then look at the image and fix what looks wrong.
+
+Codex reads the page, decides on a direction, looks for the variables, styles and components that the file has, checks the document, applies it, opens the saved images, and revises at most three times.
+
+```sh
+# 1. Read the layers and the styles, variables and components of the file (read only)
+python3 -B tools/design_ops.py look --outline --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+python3 -B tools/design_ops.py look --list styles,variables,components --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+
+# 2. Material for a new design: colors and type, components, a screen
+python3 -B tools/design_craft.py theme --brand "#2F6B4F" > THEME.json
+python3 -B tools/design_craft.py ops --brand "#2F6B4F" --prefix Shop > THEME_OPS.json
+python3 -B tools/design_kit.py build button --brand "#2F6B4F" > BUTTON.json
+python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --width 390 --mode both > SCREEN.json
+
+# 3. Check the document without Figma and draw an approximate preview
+python3 -B tools/design_ops.py check SCREEN.json
+python3 -B tools/design_preview.py SCREEN.json --out PREVIEW_DIR --node "Settings, 390" --lint --profile mobile
+
+# 4. Apply it, read back images and values, then lint
+python3 -B tools/design_ops.py run SCREEN.json --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID --out-dir ROUND_1
+python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --theme THEME.json --fix-out FIX.json
+```
+
+- **Commands**: `design_ops.py` checks, applies and reads. `design_craft.py` makes a color, type and spacing system from one brand color. `design_kit.py` makes components with their states. `design_patterns.py` makes screens; replace the sample copy with `--content`, which takes a set name such as `saas-en` or a JSON file. `design_preview.py` draws an approximate image with Chrome or Chromium, not a Figma render. `design_lint.py` checks contrast, spacing, alignment and type steps; use `--profile graphic` for a poster or another single picture.
+- **Names and character**: the variables and styles that these commands make start with `Kit` (`Kit Color`, `Kit/heading/lg`). To change that, give the same `--prefix` to the theme, component and screen commands. `--voice` sets the character: `plain`, `craft`, `bold` or `soft`. `--exact-brand` keeps the brand color on buttons. On a plan that allows one variable mode (Starter), use `--single-mode light`.
+- **Placement**: screens and components without coordinates go to the right of the existing work, and stay where you move them when you run the document again. To choose the place yourself, use `--at X,Y`; that place does not avoid existing work.
+- **No matching screen**: for a screen that `list` does not have, or a file that already has a design, do not start from a pattern. Compose from the content. [Steps and an example](../skills/figma-flow/references/design-ops.md#맞는-패턴이-없을-때) (Korean)
+- **Result files**: `--out-dir` gets the images, `inspect.json` (values), `refs.json` (names and IDs of the layers) and `lists.json` (variables and styles). The terminal shows counts and a summary.
+- **Overwritten values**: when a document changes a variable or style that was already there, `updated-existing` lists the old value. `style-detached` and `binding-removed` say that a raw value replaced a style or a variable.
+- **Run a document again**: put a `key` on every layer, children included, and use `ifExists` for styles, variables and properties. The document then updates the same items. A child without a `key` is added again. Layers that are missing from the document stay and are listed. Copies made by hand are left alone.
+- **Exit codes**: `0` done, `1` the document has errors and nothing was sent, `2` Figma did not apply it or the outcome is unknown.
+- **Failure**: a batch that fails part way is rolled back, and `failed.at` names the operation. `rollback-conflict` means that the rollback did not finish, so inspect those layers. The warning `undo-used` means that the undo of Figma took the batch back; edits made by hand during the batch may be gone too.
+- **`uncertain`**: Figma got the batch but the answer did not arrive. Do not run the document again. Run the command in `next`; it reads the receipt. The receipt is on the page where the batch ran, so open the page that `next` names. If that page was deleted, run the command in `if_that_page_was_deleted`. Until then the file accepts no other write. `running` means that the batch was cut off and may be partly applied, so inspect the layers first. `absent` counts only after the plan has expired. `sessions` shows `busy` and `running_plan`.
+- **Stopped command**: `run` prints `plan PLAN_ID` before it sends the batch. If you stop the command, a batch that Figma has not taken is withdrawn. A batch that was applied is listed under `unreported_plans` in `figma_control.py status`, and the same document is refused until you read the outcome. Two windows of one file run one write at a time.
+
+```sh
+python3 -B tools/design_ops.py look --reconcile PLAN_ID --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+python3 -B tools/design_ops.py compile SCREEN.json --out PAYLOAD.json
+python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind design-ops --file-key FILE_KEY --page-id PAGE_ID --payload-file PAYLOAD.json
+```
+
+`plan-run` has two new kinds: `design-ops` writes and `design-look` reads. `--payload-file` takes a regular file of at most 12 MiB, or `-` for standard input. It refuses symlinks, pipes and files that anyone can write. Saved readbacks keep images as `base64: null`; the images are in the `--out-dir` of the command that waited. Results of canvas work (`dplan-design-*.json`) and all other readbacks are kept apart, at most 128 of each.
+
+After you update the installation, run `refresh`, restart `serve`, then close the plugin and open the same **Figma Flow** once. The plugin code changed, so an open older plugin does not know the new kinds. If you miss a step, `run` says which one. `runtime_current: false` in `setup-status` means that the plugin code in the workspace is older than the installation; run `refresh` first. The commands write no cache files into the installation.
+
+The checks use a fake Figma. A real file can refuse an operation because of fonts, plan or edit rights, and `applied` says nothing about the design, so look at the image. [Requirements and what is verified](../specs/design-operations/spec.md)
+
+### Quality checks of direction drafts
+
+`design_quality.py` checks the drafts that you compare before production. Its composition rules follow the `surface_kind` in the layout, candidate or state. A product, form or table screen does not need a large hero. Without `surface_kind` the tool infers the kind from the layers and falls back to `marketing`. Placeholder text is reported as `placeholder-copy` in the default check. New reviews use `figma-flow-artifact-critique-v3` and give a reason for each warning of `--expert --aesthetic`; a new v2 review is refused. Drafts that already recorded a v2 review stay valid. [Criteria for each kind](../skills/figma-flow/references/visual-quality.md) (Korean)
 
 ## Selected rich production and contrast
 
@@ -1688,7 +1837,7 @@ python3 -B tools/live_token_bridge.py emit --workspace WORKSPACE --tokens AFTER_
 python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-read --file-key FILE_KEY --page-id PAGE_ID
 ```
 
-`figma-bridge/device_overlay.js` places `[Figma Flow · Device Verify]` overlays beside target frames without modifying original design layers, and `figma_control.py serve` automatically bridges signed v2 dynamic plans (`fast-read`, `delta-read`, `device-overlay`, `selection-inspect`, `token-preview`) over `/control/poll` even when no direct WebSocket client is attached. Loopback/Node VM tests do not substitute for visual sign-off in physical Figma Desktop and target simulators. [Multi-device spec](../specs/device-design-verify/spec.md)
+`figma-bridge/device_overlay.js` places `[Figma Flow · Device Verify]` overlays beside target frames without modifying original design layers, and `figma_control.py serve` automatically bridges signed v2 dynamic plans (`fast-read`, `delta-read`, `device-overlay`, `selection-inspect`, `token-preview`, `design-ops`, `design-look`) over `/control/poll` even when no direct WebSocket client is attached. Loopback/Node VM tests do not substitute for visual sign-off in physical Figma Desktop and target simulators. [Multi-device spec](../specs/device-design-verify/spec.md)
 
 ## Read the UI
 
@@ -1723,9 +1872,9 @@ For updates, preserve the old source and complete workspace, install the chosen 
 
 ## 日本語クイックスタート
 
-正本の最新公開安定版と、返された `installedPath` の両方の plugin manifest を照合してください。バージョン文字列だけでは公開・インストール・native受入を証明しません。
+インストール元（公式リポジトリ、フォーク、別のマーケットプレイス）が公開しているバージョンと、返された `installedPath` の両方の plugin manifest を照合してください。バージョン文字列だけでは公開・インストール・native受入を証明しません。
 
-ローカルやテキストのみの成果物を含め、すべての Figma Flow 作業には開始時の確認が必要です。正本の最新公開安定タグとインストール済みのファイルを照合します。登録済みワークスペースで実行中の Figma プラグインから、最新の認証済み応答も取得します。バージョンの不一致、配布元の検証失敗、オフライン時は作業を開始できません。インストールと更新には検証済みの配布元を使用します。対象ワークスペースへの接続と実行情報の取得が許可されている場合に限り、実際のインストール先から `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` を実行します。アクセスが禁止されている場合や確認に失敗した場合、ドキュメントと許可された範囲の診断・更新・復旧を利用できます。作業は再確認が成功してから開始します。具体的な方向指定は `direct` 一案、比較の依頼は `compare` を使います。説明は graph の意味から生成して画面の外に表示し、技術情報と所有権は別に保持します。[開始時の確認](#automatic-startup) · [説明の契約](#readable-specifications) · [方向の契約](../skills/figma-flow/references/direction-selection.md)。
+ローカルやテキストのみの成果物を含め、すべての Figma Flow 作業には開始時の確認が必要です。インストール済みのファイルを確認し、登録済みワークスペースで実行中の Figma プラグインから最新の認証済み応答を取得します。公式リポジトリからインストールした場合は、最新の公開安定版との一致も確認します。フォーク、社内リポジトリ、別のマーケットプレイスからインストールした場合は、公式の旧版を固定した場合も含め、バージョン・タグ・名前が異なっても `ready-unverified-source` と通知して続行し、自動更新は行いません。ZIP やオフラインの場合も同じです。ファイルの破損、有効なコピーの重複、実行中の Figma プラグインとの不一致は、どのインストール元でも作業を止めます。最新版との一致と系譜を必須にするには `--strict-source` を付けます。対象ワークスペースへの接続と実行情報の取得が許可されている場合に限り、実際のインストール先から `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` を実行します。アクセスが禁止されている場合や確認に失敗した場合、ドキュメントと許可された範囲の診断・更新・復旧を利用できます。作業は再確認が成功してから開始します。Figma Flow は許可なしでフォーク・改名・変更し、どのマーケットプレイスでも再配布できます。条件はライセンス表示を残すことだけです。[公開の手順](../CONTRIBUTING.md#forks)。具体的な方向指定は `direct` 一案、比較の依頼は `compare` を使います。説明は graph の意味から生成して画面の外に表示し、技術情報と所有権は別に保持します。[開始時の確認](#automatic-startup) · [説明の契約](#readable-specifications) · [方向の契約](../skills/figma-flow/references/direction-selection.md)。
 
 0.25.0 の `graph_sync.py probe --component ID` と `combine-web --proof ACTUAL.json` は、画面切替や表示幅ごとに存在するコンポーネントの実測を結合します。全宣言の実測が必要で、不足・競合・古いグラフは拒否します。元の JSON とハッシュも pairing 時に再確認するため、元ファイルを保存してください。通常の probe と最終 pairing は全範囲を要求します。[コマンドとアイコンボタンの配置](#multi-screen-web-proof)。
 
@@ -1806,6 +1955,64 @@ python3 -B tools/figma_control.py run --workspace PRIVATE_DIR --key design-grid 
 ```
 
 `run` が返す実際の `readback` を確認します。失敗または結果不明の資料を保管します。結果が不確実な場合は、再適用の前に現在値を読み取ります。ビューアには作業・会話の手動代替機能がありません。
+
+<a id="design-operations-ja"></a>
+
+## キャンバスに描く・直す
+
+作りたい画面や直したい所を Codex に伝えると、開いている Figma Design のページで直接作業します。画面、コンポーネントとバリアント、変数とスタイル、プロトタイプ、モーションを扱います。変更のたびにプラグインを開き直す必要はありません。できることと Figma で手作業になることは[機能一覧](figma-capabilities.md)（韓国語、[英語の表](figma-capabilities.generated.md)）にあります。
+
+> 選択したカードの余白を整えて、ボタンの文言を「クラスを予約」に変えて。画像を見て、おかしい所を直して。
+
+Codex はページを読み、方針を決め、ファイルにある変数・スタイル・コンポーネントを探し、文書を検査して適用します。その後、保存した画像を開いて確認し、最大 3 回まで直します。
+
+```sh
+# 1. レイヤーと、ファイルのスタイル・変数・コンポーネントを読む（読み取り専用）
+python3 -B tools/design_ops.py look --outline --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+python3 -B tools/design_ops.py look --list styles,variables,components --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+
+# 2. 新しく始めるときの材料: 色と文字、コンポーネント、画面
+python3 -B tools/design_craft.py theme --brand "#2F6B4F" > THEME.json
+python3 -B tools/design_craft.py ops --brand "#2F6B4F" --prefix Shop > THEME_OPS.json
+python3 -B tools/design_kit.py build button --brand "#2F6B4F" > BUTTON.json
+python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --width 390 --mode both > SCREEN.json
+
+# 3. Figma を使わない文書の検査と、おおよそのプレビュー
+python3 -B tools/design_ops.py check SCREEN.json
+python3 -B tools/design_preview.py SCREEN.json --out PREVIEW_DIR --node "Settings, 390" --lint --profile mobile
+
+# 4. 適用し、画像と値を読み直して検査する
+python3 -B tools/design_ops.py run SCREEN.json --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID --out-dir ROUND_1
+python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --theme THEME.json --fix-out FIX.json
+```
+
+- **コマンド**: `design_ops.py` は検査・適用・読み取り、`design_craft.py` はブランド色から色・文字・余白の体系を作成、`design_kit.py` は状態を備えたコンポーネント、`design_patterns.py` は画面の作成です。見本の文言は `--content` で置き換えます。`saas-en` などのセット名か JSON ファイルを渡します。`design_preview.py` は Chrome または Chromium で描くおおよその画像で、Figma の描画ではありません。`design_lint.py` はコントラスト・余白・整列・文字の段階を検査します。ポスターのような一枚ものには `--profile graphic` を使います。
+- **名前と雰囲気**: 作られる変数とスタイルの名前は `Kit` で始まります（`Kit Color`、`Kit/heading/lg`）。変えるときは、テーマ・コンポーネント・画面のコマンドに同じ `--prefix` を渡します。`--voice` は `plain`、`craft`、`bold`、`soft` から選びます。`--exact-brand` はボタンにブランド色をそのまま使います。モードが一つだけのプラン（Starter）では `--single-mode light` を使います。
+- **置く場所**: 座標のない画面とコンポーネントは既存の作業の右側に置かれ、再実行しても移動した場所のままです。場所を自分で決めるときは `--at X,Y` を使います。この場合、既存の画面は避けません。
+- **合う画面がないとき**: `list` にない画面や、すでにデザインがあるファイルでは、ひな形を使わず内容から構成します。[手順と例](../skills/figma-flow/references/design-ops.md#맞는-패턴이-없을-때)（韓国語）
+- **結果のファイル**: `--out-dir` に画像と `inspect.json`（値）、`refs.json`（レイヤーの名前と ID）、`lists.json`（変数とスタイル）を保存します。端末には件数と要約だけを表示します。
+- **上書きした値**: 既存の変数やスタイルを変えると、`updated-existing` に以前の値が出ます。直接書いた値がスタイルや変数の接続を置き換えたときは `style-detached`、`binding-removed` で知らせます。
+- **同じ文書をもう一度実行する**: 子を含むすべてのレイヤーに `key` を付け、スタイル・変数・プロパティには `ifExists` を使います。`key` のない子はもう一つ追加されます。文書にないレイヤーは消さずに知らせ、手でコピーしたレイヤーには触れません。
+- **終了コード**: `0` は完了、`1` は文書の誤りで未送信、`2` は Figma が適用しなかったか、結果が不明です。
+- **失敗**: 途中で失敗した変更はすべて元に戻し、原因の位置を `failed.at` に示します。`rollback-conflict` は復元が終わっていない状態です。該当レイヤーを確認してください。`undo-used` は Figma の取り消しで元に戻したという警告です。実行中に手で直した内容も取り消された可能性があります。
+- **`uncertain`**: Figma に渡したものの、返事が届いていません。同じ文書を再実行せず、`next` のコマンドで記録を読みます。記録は変更を実行したページにあるので、`next` が示すページを開いておきます。そのページを削除した場合は `if_that_page_was_deleted` のコマンドを使います。それまでそのファイルへの次の書き込みは止まります。`running` は途中で切れた状態で、一部だけ適用された可能性があります。`absent` は計画の期限が過ぎてから有効です。`sessions` の `busy` と `running_plan` で実行中の作業が分かります。
+- **途中で止めたコマンド**: `run` は送る前に `plan PLAN_ID` を表示します。コマンドを止めると、Figma がまだ受け取っていない変更は取り下げます。適用済みの変更は `figma_control.py status` の `unreported_plans` に残り、結果を読むまで同じ文書は受け付けません。同じファイルを二つのウィンドウで開いても、書き込みは一つずつ実行します。
+
+```sh
+python3 -B tools/design_ops.py look --reconcile PLAN_ID --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+python3 -B tools/design_ops.py compile SCREEN.json --out PAYLOAD.json
+python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind design-ops --file-key FILE_KEY --page-id PAGE_ID --payload-file PAYLOAD.json
+```
+
+`plan-run` に、書き込み用の `design-ops` と読み取り用の `design-look` が加わりました。`--payload-file` には 12 MiB 以下の通常ファイル、または標準入力の `-` を渡します。シンボリックリンク、パイプ、誰でも書き込めるファイルは拒否します。保存された読み取り結果の画像は `base64: null` です。画像は、応答を待ったコマンドの `--out-dir` にあります。キャンバス作業の結果（`dplan-design-*.json`）とその他の読み取り結果は別々に、それぞれ最新の 128 件まで保存します。
+
+インストールを更新したら `refresh` を実行し、`serve` を再起動してから、プラグインを閉じて同じ **Figma Flow** を一度だけ開き直します。手順が抜けていると、`run` が必要な手順を示します。`setup-status` の `runtime_current` が `false` なら、ワークスペースのプラグインコードがインストール版より古いので、先に `refresh` を実行します。コマンドはインストール先にキャッシュを書き込みません。
+
+検査には模擬の Figma を使っています。実際のファイルでは、フォント・プラン・編集権限によって拒否されることがあります。`applied` はデザインの良さを示すものではないので、画像を確認してください。[要件と確認範囲](../specs/design-operations/spec.md)
+
+### 案の品質検査
+
+`design_quality.py` は、本制作の前に比べる案を検査します。構成の規則は、layout・candidate・state に書いた `surface_kind` に従います。製品・フォーム・表の画面に大きなヒーローは求めません。書かない場合はレイヤーから推定し、手がかりがなければ `marketing` とみなします。仮の文言は標準の検査で `placeholder-copy` 警告になります。新しい批評は `figma-flow-artifact-critique-v3` を使い、`--expert --aesthetic` の警告ごとに対応の理由を書きます。新しい v2 の批評は受け付けません。すでに v2 を記録した案はそのまま有効です。[画面の種類ごとの基準](../skills/figma-flow/references/visual-quality.md)（韓国語）
 
 ## 選択した案の本制作とコントラスト
 

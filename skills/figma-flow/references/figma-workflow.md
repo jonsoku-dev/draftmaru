@@ -12,8 +12,9 @@ Apply the [native capture, contract, bindings declaration and commands](local-de
 
 ## Choose the right surface
 
-- 등록 Flow에서 지원되는 기능은 기존 workspace task 또는 명시적 예제 메뉴로 실행한다. 닫힌 플러그인은 사용자가 대상 파일에서 다시 열어야 한다. 현재 task/revision과 실제 file/page 범위를 확인한다.
-- Flow 범위 밖의 Plugin API는 [SDK 프로젝트](../../../docs/figma-sdk-project.md)에서 편집기·모드에 맞게 별도 구현한다. 소스 검토 → check/build → 대상 편집기에서 수동 등록·실행 → 실제 getter와 렌더 검증 순서를 따른다. SDK는 등록 Flow controller의 임의 JS 실행 통로가 아니다.
+- 캔버스에서 화면·레이어·컴포넌트·변수·스타일·프로토타입·모션을 만들거나 고치는 일은 [design-ops](design-ops.md)로 한다. 준비된 작업(`prepare`)과 플러그인 다시 열기가 필요 없다. 새 방향의 승인과 아래 네이티브 전달 검사는 그대로 적용한다.
+- 그 밖에 등록 Flow에서 지원되는 기능(동기화·가져오기·고정 수정)은 기존 workspace task 또는 명시적 예제 메뉴로 실행한다. 닫힌 플러그인은 사용자가 대상 파일에서 다시 열어야 한다. 현재 task/revision과 실제 file/page 범위를 확인한다.
+- [기능 목록](../../../docs/figma-capabilities.md)에도 없는 Plugin API는 [SDK 프로젝트](../../../docs/figma-sdk-project.md)에서 편집기·모드에 맞게 별도 구현한다. 소스 검토 → check/build → 대상 편집기에서 수동 등록·실행 → 실제 getter와 렌더 검증 순서를 따른다. SDK는 등록 Flow controller의 임의 JS 실행 통로가 아니다.
 - Plugin API 밖의 발행·발표·브랜치·계정 작업은 [기능별 실행 경로](figma-feature-routes.md)의 제품 UI/REST와 현재 사용자 권한을 따른다. 사용할 수 없는 기능만 pending/blocked로 남기고 독립 작업을 계속한다. 로컬 빌드 성공은 플랜·좌석·편집권을 보증하지 않는다.
 
 ## Source planning and native Specs

@@ -159,6 +159,7 @@ def register_workspace(
                 last = next(i for i in reversed(range(1, len(rows))) if rows[i]['path'] != reg.get('default_workspace'))
                 rows.pop(last)
             reg['workspaces'] = rows
+            private_io.ensure_private_parent(path)
             private_io.atomic_write_json(path, reg)
         return True
     except Exception:

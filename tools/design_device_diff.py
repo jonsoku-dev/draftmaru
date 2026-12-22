@@ -726,6 +726,7 @@ def _signoff_hmac_key(workspace) -> bytes:
         text = key_path.read_text(encoding='ascii').strip()
         return bytes.fromhex(text)
     raw_hex = secrets.token_hex(_KEY_BYTES)
+    private_io.ensure_private_parent(key_path)
     private_io.atomic_write(key_path, (raw_hex + '\n').encode('ascii'), create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
     return bytes.fromhex(raw_hex)
 

@@ -95,6 +95,11 @@ class SkillDependencyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'symlink'):
             self.module.verify_bundle()
 
+    def test_bundle_ships_instructions_only_and_no_upstream_code(self):
+        for identity, item in self.manifest()['skills'].items():
+            kinds = {Path(name).suffix for name in item['files']}
+            self.assertLessEqual(kinds, {'', '.md', '.cff', '.webp'}, identity)
+
     def test_unlisted_package_files_are_rejected(self):
         (self.root / 'vendor/skills/impeccable/untracked.md').write_text('not part of the reviewed source')
         with self.assertRaisesRegex(ValueError, 'complete manifest'):

@@ -690,6 +690,32 @@ class MetricsSubsystemTests(unittest.TestCase):
         self.assertIn('figma_flow_quality_checks_total', counter_names)
         self.assertIn('figma_flow_native_read_ms', hist_names)
 
+    def test_a_redirecting_sink_fails_and_does_not_forward_the_api_key(self):
+        from types import SimpleNamespace
+        from metrics.adapters import post_json_sink
+        seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                seen.append(self.path)
+                self.send_response(302)
+                self.send_header('Location', f'http://127.0.0.1:{self.server.server_port}/elsewhere')
+                self.end_headers()
+
+            do_GET = do_POST
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        sink = SimpleNamespace(sink_config={'url': f'http://127.0.0.1:{server.server_port}/ingest'},
+                               secret_resolver=SimpleNamespace(resolve_headers=lambda _: {'Authorization': 'Bearer key'}))
+        result = post_json_sink(sink, {}, 1, default_timeout=5)
+        self.assertEqual((result.ok, result.status_code, seen), (False, 302, ['/ingest']))
+
     def test_10_statsd_udp_adapter_and_cli_add_sink(self):
         udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         udp_sock.bind(('127.0.0.1', 0))

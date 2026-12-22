@@ -427,7 +427,9 @@ def make_handler(root, entries, access_log=None):
             if rel == '':
                 rel = 'index.html'
             status, body, entry = 404, b'not an approved fixture file\n', None
-            if rel is not None and path_problem(rel) is None and rel in served:
+            if self.headers.get('Host') not in local_endpoint.accepted_host_headers(self.server.server_port):
+                status, body = 403, b'unknown host\n'
+            elif rel is not None and path_problem(rel) is None and rel in served:
                 entry = served[rel]
                 try:
                     body, status = read_approved(root, rel, entry['sha256']), 200

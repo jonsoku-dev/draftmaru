@@ -91,8 +91,7 @@ class HostAdapter:
     def git(self, *args, stage, cwd=None):
         return self.command(['git', *args], stage=stage, cwd=cwd, raw=True).decode().rstrip('\r\n')
 
-    @staticmethod
-    def codex_config(home):
+    def codex_config(self, home):
         import tomllib
         try:
             with (home / 'config.toml').open('rb') as stream:
@@ -165,6 +164,11 @@ class HostAdapter:
             markets = [{'name': own, 'root': str(self.marketplace_root(own, row, home)), 'marketplaceSource': source}]
         return {'installed': rows}, {'marketplaces': markets}
 
+    def catalog_path(self, root):
+        """The catalog Codex 0.177.4 reads in a marketplace folder: the first of these that exists."""
+        names = (self._facade().CATALOG, '.claude-plugin/marketplace.json', '.cursor-plugin/marketplace.json')
+        return Path(root) / next((name for name in names if (Path(root) / name).is_file()), names[0])
+
     def cached_copy(self, folder):
         try:
             os.lstat(folder / self.name)
@@ -196,7 +200,7 @@ class HostAdapter:
             candidates = [snapshot] if same else []
         for root in candidates:
             try:
-                descriptor = self._facade().workspace.read(root / self._facade().CATALOG, limit=self._facade().CATALOG_BYTES)
+                descriptor = self._facade().workspace.read(self.catalog_path(root), limit=self._facade().CATALOG_BYTES)
             except (OSError, ValueError):
                 continue
             listed = descriptor.get('plugins') if isinstance(descriptor, dict) else None
@@ -235,8 +239,14 @@ class HostAdapter:
             listings, markets = self.scoped_listing(error, home, config)
         rows = listings.get('installed', [])
         matches = [row for row in rows if row.get('name') == self.name and row.get('installed') is True]
+        # Codex does not load a disabled copy, so trying another marketplace only takes disabling the first one.
+        matches = [row for row in matches if row.get('enabled') is not False] or matches
         if len(matches) != 1:
-            raise self._facade().ExceptionStatus('ambiguous-installed-package')
+            copies = sorted(str(row.get('pluginId')) for row in matches)
+            raise self._facade().ExceptionStatus('ambiguous-installed-package', {
+                'stage': 'codex-plugin-list', 'kind': 'several-copies', 'copies': copies,
+                'action': f'Codex loads more than one copy: {", ".join(copies)}. Keep one, remove each other copy with '
+                          '`codex plugin remove NAME@MARKETPLACE`, then rerun check.'} if copies else None)
         row = matches[0]
         name = row['marketplaceName']
         if not isinstance(name, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}', name) or row.get('pluginId') != self.name + '@' + name:
@@ -253,7 +263,7 @@ class HostAdapter:
         if len(found) != 1:
             raise self._facade().ExceptionStatus('unknown-source')
         market = found[0]
-        descriptor = self._facade().workspace.read(Path(market['root']) / self._facade().CATALOG, limit=self._facade().CATALOG_BYTES)
+        descriptor = self._facade().workspace.read(self.catalog_path(market['root']), limit=self._facade().CATALOG_BYTES)
         declared = descriptor.get('plugins', [])
         shared = len(declared) != 1 or declared[0].get('name') != self.name or len([r for r in rows if r.get('marketplaceName') == name]) != 1
         entries = [entry for entry in declared if entry.get('name') == self.name]
@@ -355,7 +365,7 @@ class HostAdapter:
             self.git('init', '--bare', tmp, stage='git-catalog-init')
             self.git('fetch', '--depth=1', '--no-tags', f'--filter=blob:limit={self._facade().CATALOG_BYTES + 1}', catalog, ref or 'HEAD',
                      cwd=tmp, stage='git-catalog-fetch')
-            blob = 'FETCH_HEAD:' + self._facade().CATALOG
+            blob = 'FETCH_HEAD:' + self.catalog_path(root).relative_to(root).as_posix()
             if int(self.git('cat-file', '-s', blob, cwd=tmp, stage='git-catalog-size')) > self._facade().CATALOG_BYTES:
                 raise reason
             remote = json.loads(self.command(['git', 'cat-file', 'blob', blob], cwd=tmp, raw=True, stage='git-catalog-entry'))
@@ -363,6 +373,92 @@ class HostAdapter:
         if remote.get('name') != name or entries != [inventory['catalog_entry']]:
             raise reason
         return entries[0]
+
+    def catalog_subpath(self, external):
+        """Package folder inside the repository that a catalog entry names."""
+        subpath = Path('.')
+        if external['source'] == 'git-subdir':
+            raw_path = external.get('path')
+            if not isinstance(raw_path, str) or '\x00' in raw_path or '\\' in raw_path:
+                raise self._facade().ExceptionStatus('unsupported-catalog-source')
+            subpath = Path(raw_path)
+            if subpath == Path('.') or subpath.is_absolute() or '..' in subpath.parts or '.git' in subpath.parts:
+                raise self._facade().ExceptionStatus('unsupported-catalog-source')
+        allowed = {'source', 'url', 'ref', 'sha'} | ({'path'} if external['source'] == 'git-subdir' else set())
+        if set(external) - allowed:
+            raise self._facade().ExceptionStatus('unsupported-catalog-source')
+        return subpath
+
+    def release_tree(self, url, ref, sha=None, subpath=Path('.')):
+        """Fetch one commit into a private folder; returns its bare repository and the unpacked files."""
+        self.discard()
+        directory = Path(self._facade().tempfile.mkdtemp(prefix='figma-flow-release-'))
+        self.temporary = directory
+        os.chmod(directory, 0o700)
+        repo = directory / 'repo'
+        self.command(['git', 'init', '--bare', str(repo)], stage='git-release-init', raw=True)
+        self.command(['git', '-C', str(repo), 'fetch', '--depth=1', url, ref], stage='git-release-fetch', raw=True)
+        if sha is not None and self.git('-C', str(repo), 'rev-parse', 'FETCH_HEAD^{commit}', stage='git-release-verify') != sha:
+            raise self._facade().ExceptionStatus('release-changed-during-check')
+        paths = ['--', ':(literal)' + subpath.as_posix()] if subpath != Path('.') else []
+        archive = self.command(['git', '-C', str(repo), 'archive', '--format=tar', 'FETCH_HEAD', *paths], stage='git-release-archive', raw=True)
+        release = directory / 'release'
+        release.mkdir(mode=0o700)
+        with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
+            for member in stream.getmembers():
+                path = Path(member.name)
+                if path.is_absolute() or '..' in path.parts or not (member.isfile() or member.isdir()):
+                    raise self._facade().ExceptionStatus('unsafe-source')
+            stream.extractall(release, filter='data')
+        return repo, release
+
+    def own_copy(self, inventory):
+        """Files this install should hold: the commit its catalog pins, else the copy in its own marketplace.
+        None when that is another version, a moving branch, out of reach, or a folder the user is editing."""
+        entry = inventory.get('package_source')
+        try:
+            if isinstance(entry, dict) and entry.get('source') in ('url', 'git-subdir'):
+                url, sha = self._facade().authority(entry.get('url')), str(entry.get('sha'))
+                # The original never moves a release tag; another repository may, so only a full SHA pins it.
+                tag = re.fullmatch(r'(?:refs/tags/)?(v?[0-9]+\.[0-9]+\.[0-9]+)', str(entry.get('ref')))
+                if re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}', sha):
+                    ref = sha
+                elif tag and self._facade().canonical_source(url):
+                    ref = 'refs/tags/' + tag[1]
+                else:
+                    return None
+                subpath = self.catalog_subpath(entry)
+                folder = self.release_tree(url, ref, subpath=subpath)[1] / subpath
+            else:
+                folder = Path(inventory['marketplace_root']) / (entry.get('path') if isinstance(entry, dict) else entry)
+                if inventory.get('source_type') == 'local' and self.edited_since_install(inventory, folder):
+                    return None
+            return self._facade().source_bytes(folder) if self._facade().package(folder, self.name) == inventory['version'] else None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError):
+            return None
+
+    def edited_since_install(self, inventory, folder):
+        """True when the user changed a local folder after installing from it, so it no longer shows what was installed."""
+        root = Path(inventory['installedPath'])
+        installed, current = self._facade().source_bytes(root), self._facade().source_bytes(folder)
+        copied = (root / '.codex-plugin/plugin.json').stat().st_ctime_ns
+        for name in installed.keys() | current.keys():
+            if installed.get(name) != current.get(name):
+                path = folder / name
+                while not path.exists():
+                    path = path.parent
+                if max(path.stat().st_ctime_ns, path.stat().st_mtime_ns) > copied:
+                    return True
+        return False
+
+    def verify_own_copy(self, inventory):
+        """Block a damaged or incomplete install of another distributor's package, whatever its releases say."""
+        expected = self.own_copy(inventory)
+        if expected is not None and (installed := self._facade().source_bytes(inventory['installedPath'])) != expected:
+            raise self._facade().ExceptionStatus('installed-bytes-unverified', {
+                **self._facade().install_difference(installed, expected),
+                'action': 'The installed files differ from the package its marketplace provides. Reinstall with '
+                          f'`codex plugin add {self.name}@{inventory["marketplace"]}`, start a new session and rerun require.'})
 
     def candidate(self, source, inventory):
         expected_authority = None
@@ -380,19 +476,7 @@ class HostAdapter:
             entry = self.verified_catalog_entry(inventory)
             external = entry['source']
             trusted = self._facade().authority(external.get('url'))
-            if self._facade().fork_release_policy.organization_identity(trusted) == self._facade()._canonical_organization():
-                raise self._facade().ExceptionStatus('catalog-plugin-source-is-canonical')
-            subpath = Path('.')
-            if external['source'] == 'git-subdir':
-                raw_path = external.get('path')
-                if not isinstance(raw_path, str) or '\x00' in raw_path or '\\' in raw_path:
-                    raise self._facade().ExceptionStatus('unsupported-catalog-source')
-                subpath = Path(raw_path)
-                if subpath == Path('.') or subpath.is_absolute() or '..' in subpath.parts or '.git' in subpath.parts:
-                    raise self._facade().ExceptionStatus('unsupported-catalog-source')
-            allowed = {'source', 'url', 'ref', 'sha'} | ({'path'} if external['source'] == 'git-subdir' else set())
-            if set(external) - allowed:
-                raise self._facade().ExceptionStatus('unsupported-catalog-source')
+            subpath = self.catalog_subpath(external)
         if source is not None:
             source = Path(source).resolve()
             if self.git('status', '--porcelain', '--untracked-files=all', stage='git-source-status', cwd=source):
@@ -411,39 +495,22 @@ class HostAdapter:
             if ((pinned_version is None and ref is None) or external.get('sha') != sha
                     or ('version' in entry and pinned_version != version)
                     or ('ref' in external and ref not in (tag, 'refs/tags/' + tag))):
-                raise self._facade().ExceptionStatus('catalog-release-pin-mismatch', {'action':
-                    'Pin the organization catalog entry to the latest plugin release version and its full commit SHA.'})
+                raise self._facade().ExceptionStatus('catalog-release-pin-mismatch', {'latest_tag':tag, 'action':
+                    'Strict source checks need a catalog entry with the latest plugin release version and its full commit SHA.'})
         stable_version = tuple(map(int, version.split('.')))
-        installed_version = tuple(map(int, inventory['version'].split('.')))
+        installed_version = tuple(map(int, re.split(r'[-+]', inventory['version'])[0].split('.')))
         if stable_version < installed_version:
             raise self._facade().ExceptionStatus('installed-newer-than-release')
         candidate = {'source': str(source), 'authority': trusted, **stable,
                      'release_commits': sorted({line.split()[0] for line in refs.split('\n') if line.strip()})}
-        directory = Path(self._facade().tempfile.mkdtemp(prefix='figma-flow-release-'))
-        self.temporary = directory
-        os.chmod(directory, 0o700)
-        repo = directory / 'repo'
-        self.command(['git', 'init', '--bare', str(repo)], stage='git-release-init', raw=True)
         try:
-            self.command(['git', '-C', str(repo), 'fetch', '--depth=1', candidate['authority'], 'refs/tags/' + candidate['tag']], stage='git-release-fetch', raw=True)
+            repo, release = self.release_tree(trusted, 'refs/tags/' + tag, sha, subpath if split else Path('.'))
         except self._facade().ExceptionStatus as error:
-            if stable_version > installed_version and str(error) == 'offline-auth-or-host-unavailable':
+            if stable_version > installed_version and (error.diagnostic or {}).get('stage') == 'git-release-fetch':
                 diagnostic = dict(error.diagnostic or {})
                 diagnostic['update_required'] = True
                 raise self._facade().ExceptionStatus(str(error), diagnostic) from None
             raise
-        if self.git('-C', str(repo), 'rev-parse', 'FETCH_HEAD^{commit}', stage='git-release-verify') != candidate['sha']:
-            raise self._facade().ExceptionStatus('release-changed-during-check')
-        paths = ['--', ':(literal)' + subpath.as_posix()] if split and subpath != Path('.') else []
-        archive = self.command(['git', '-C', str(repo), 'archive', '--format=tar', 'FETCH_HEAD', *paths], stage='git-release-archive', raw=True)
-        release = directory / 'release'
-        release.mkdir(mode=0o700)
-        with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
-            for member in stream.getmembers():
-                path = Path(member.name)
-                if path.is_absolute() or '..' in path.parts or not (member.isfile() or member.isdir()):
-                    raise self._facade().ExceptionStatus('unsafe-source')
-            stream.extractall(release, filter='data')
         if split:
             release /= subpath
             if self._facade().package(release, self.name) != version:
@@ -451,7 +518,7 @@ class HostAdapter:
             return {**candidate, 'snapshot_marked':self._facade().fork_release_policy.snapshot_marker(repo, sha, subpath),
                     'git_source':subpath == Path('.'), 'path':str(release), 'package_path':subpath.as_posix(), 'bytes':self._facade().source_bytes(release),
                     'split_catalog':True, 'marketplace_entry':entry}
-        descriptor_path = release / self._facade().CATALOG
+        descriptor_path = self.catalog_path(release)
         descriptor = self._facade().workspace.read(descriptor_path, limit=self._facade().CATALOG_BYTES)
         rows = [row for row in descriptor.get('plugins', []) if row.get('name') == self.name]
         if descriptor.get('name') != inventory['marketplace'] or len(rows) != 1:
@@ -572,7 +639,7 @@ class HostAdapter:
 
     def verify_registered_target(self, candidate, inventory):
         root = Path(inventory['marketplace_root']).resolve()
-        descriptor = self._facade().workspace.read(root / self._facade().CATALOG, limit=self._facade().CATALOG_BYTES)
+        descriptor = self._facade().workspace.read(self.catalog_path(root), limit=self._facade().CATALOG_BYTES)
         name = inventory['marketplace']
         rows = [row for row in descriptor.get('plugins', []) if row.get('name') == self.name]
         expected = candidate['marketplace_entry']
@@ -688,7 +755,7 @@ class HostAdapter:
             snapshot = Path(refreshed[0]).resolve()
             if snapshot == stage or not snapshot.is_relative_to(stage):
                 raise self._facade().ExceptionStatus('shared-marketplace-refresh-unverified', action)
-            descriptor = self._facade().workspace.regular(snapshot / self._facade().CATALOG, limit=self._facade().CATALOG_BYTES)
+            descriptor = self._facade().workspace.regular(self.catalog_path(snapshot), limit=self._facade().CATALOG_BYTES)
             plugin = snapshot / path
             if (plugin.resolve() != plugin or self._facade().workspace.digest(descriptor.read_bytes()) != candidate['descriptor_sha256'] or
                     self._facade().package(plugin, self.name) != candidate['version'] or self._facade().source_bytes(plugin) != candidate['bytes']):
@@ -723,7 +790,7 @@ class HostAdapter:
         if (self._facade().package(old_root, self.name) != inventory['version'] or
                 self._facade().source_bytes(inventory['installedPath']) != old_bytes or self._facade().source_bytes(release) != expected):
             raise self._facade().ExceptionStatus('source-changed-before-update')
-        descriptor = self._facade().workspace.read(old_root / self._facade().CATALOG, limit=self._facade().CATALOG_BYTES)
+        descriptor = self._facade().workspace.read(self.catalog_path(old_root), limit=self._facade().CATALOG_BYTES)
         rows = descriptor.get('plugins', [])
         if (descriptor.get('name') != inventory['marketplace'] or len(rows) != 1 or
                 rows[0].get('name') != self.name or rows[0].get('source') != {'source':'local', 'path':'./'}):

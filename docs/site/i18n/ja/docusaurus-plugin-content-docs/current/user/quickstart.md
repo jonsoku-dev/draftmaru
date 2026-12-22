@@ -9,11 +9,11 @@ description: Figma Flow をインストールし、登録した Design ファイ
 
 ## Codex にインストールを依頼する {#install-with-codex}
 
-組織版は公式の最新公開安定版と同じバージョンを使います。Git の履歴または[鍵不要のスナップショット](https://github.com/jonsoku-dev/figma-flow/blob/main/CONTRIBUTING.md#keyless-snapshot-distribution)で配布元を確認します。バージョンが古い場合や配布元を確認できない場合は、組織の管理者に更新を依頼してください。公式マーケットプレイスを使用する場合、このガイドの対象は `v{{PLUGIN_VERSION}}` です。[公式リリース一覧](https://github.com/jonsoku-dev/figma-flow/releases)
+公式のほか、組織やコミュニティが運営するどのマーケットプレイスからでもインストールできます。バージョンは配布元によって異なる場合がありますが、起動確認は違いを通知するだけで作業を止めません。変更した Figma Flow を自分のマーケットプレイスで公開する方法は[フォークと再配布の案内](https://github.com/jonsoku-dev/figma-flow/blob/main/CONTRIBUTING.md#forks)を参照してください。このガイドの対象は `v{{PLUGIN_VERSION}}` です。[公式リリース一覧](https://github.com/jonsoku-dev/figma-flow/releases)
 
-組織指定のマーケットプレイスから最新安定版を使います。Codex にインストールや復旧を依頼できます。
+Codex にインストールや復旧を依頼できます。
 
-> このホストに登録された組織指定の Figma Flow マーケットプレイスを確認し、最新安定版をインストールしてください。実際のインストール先と登録済みのワークスペースを確認し、Figma で私が行う登録・起動の操作を案内してください。
+> このホストに登録された Figma Flow のマーケットプレイスを確認し、その最新版をインストールしてください。実際のインストール先と登録済みのワークスペースを確認し、Figma で私が行う登録・起動の操作を案内してください。
 
 インストール後は Codex の新しい会話で **$figma-plugin-setup** を使えます。登録済みワークスペースは既存の ID と登録パスを使います。各作業の前に、Codex は許可された Figma 接続と実際の実行情報を使って必須の起動確認（`plugin_startup.py require`）を通過します。ローカル成果物だけを作る場合も同じです。作業がブロックされた場合は、ドキュメントと許可された診断・更新・復旧の案内を利用できます。
 

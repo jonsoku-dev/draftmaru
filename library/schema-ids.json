@@ -39,6 +39,15 @@
     "designDeviceDiff": {
       "id": "figma-flow-design-device-diff-v2"
     },
+    "designOpsContract": {
+      "id": "figma-flow-design-ops-contract-v1"
+    },
+    "designOpsResult": {
+      "id": "figma-flow-design-ops-result-v1",
+      "mirrors": [
+        "figma-bridge/design_ops_values.js"
+      ]
+    },
     "designReview": {
       "id": "figma-flow-design-review-v1"
     },

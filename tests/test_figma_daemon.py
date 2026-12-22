@@ -209,6 +209,18 @@ class FigmaDaemonTests(unittest.TestCase):
         self.runner.stop()
         self._tmp.cleanup()
 
+    def test_a_wrong_socket_path_leaves_the_file_and_its_folder_alone(self):
+        folder = self.base / 'project'
+        folder.mkdir()
+        folder.chmod(0o755)
+        notes = folder / 'notes.md'
+        notes.write_text('keep')
+        for path, reason in ((notes, 'not a socket'), (folder / 'new.sock', 'owner-only')):
+            daemon = figma_daemon.FigmaFlowDaemon(self.workspace, port=0, socket_path=path)
+            with self.assertRaisesRegex(ValueError, reason):
+                asyncio.run(daemon.start())
+        self.assertEqual((notes.read_text(), folder.stat().st_mode & 0o777), ('keep', 0o755))
+
     def test_ws_security_and_handshake_variants(self):
         host = local_endpoint.host_header(self.port)
         # Wrong route -> 404

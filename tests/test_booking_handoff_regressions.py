@@ -225,7 +225,7 @@ const output=document.createElement('pre');output.id='browser-results';output.te
         profile = temp_root / 'chrome-profile'
         if hasattr(os, 'geteuid') and os.geteuid() == 0:
             raise unittest.SkipTest('real-browser layout proof must run as a normal user with the browser sandbox enabled')
-        cmd = [binary, '--headless=new', '--disable-gpu', '--disable-background-networking',
+        cmd = [binary, '--headless=new', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--disable-background-networking',
                '--disable-component-update', '--disable-sync', '--disable-default-apps',
                '--disable-extensions', '--no-first-run', '--no-default-browser-check',
                f'--user-data-dir={profile}', '--window-size=1365,900', f'--screenshot={shot}',

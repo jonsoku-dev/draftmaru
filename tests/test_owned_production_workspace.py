@@ -179,10 +179,10 @@ class ServeTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         return server.server_address[1]
 
-    def request(self, port, path, method='GET'):
+    def request(self, port, path, method='GET', headers={}):
         connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
         try:
-            connection.request(method, path)
+            connection.request(method, path, headers=headers)
             response = connection.getresponse()
             return response.status, dict(response.getheaders()), response.read()
         finally:
@@ -205,6 +205,7 @@ class ServeTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.request(port, path)[0], 404)
         self.assertEqual(self.request(port, '/index.html', 'POST')[0], 501)
+        self.assertEqual(self.request(port, '/', headers={'Host': f'attacker.example:{port}'})[0], 403)
 
         with (fixture.root / 'styles.css').open('a', encoding='utf-8') as handle:
             handle.write('\n')

@@ -567,7 +567,7 @@ test('workspaceControlTick executes signed dynamic_plan (fast-read and device-ov
   `;
   void roScript;
   planQueue = [
-    {plan_id: '5'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'inspect'}},
+    {plan_id: '5'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'selection-inspect'}},
     {plan_id: '6'.repeat(32), kind: 'device-overlay', file_key: 'file-v2', page_id: '0:1', target_kernel_sha256: kernelSha, expires_at: Date.now() / 1000 + 60, payload: {action: 'jump', overlayNodeId: '10:1'}},
   ];
   vm.runInContext('workspaceRelayViewer = true;', roEnv);
@@ -579,4 +579,95 @@ test('workspaceControlTick executes signed dynamic_plan (fast-read and device-ov
   assert.equal(relayLogs.some(r => r.phase === 'done' && r.category === 'inspect'), true);
   assert.equal(relayLogs.some(r => r.phase === 'done' && r.category === 'navigate'), true);
   assert.equal(relayLogs.some(r => r.category === 'overlay'), false);
+});
+
+function planEnv({allowEdit = true, dispatch}) {
+  const seen = {receipts: [], logs: [], admitted: [], sampled: 0, viewer: null};
+  const queue = [];
+  const env = {
+    WORKSPACE_PROFILE_POLICY: policy, WORKSPACE_CONTROL_CONFIG: {url: 'http://localhost:1234', token: 'local'},
+    WORKSPACE_RUNTIME: {version: '2.0.1', implementation: 'b'.repeat(64), generation: 'c'.repeat(32)},
+    figma: {fileKey: 'file', currentPage: {id: '0:1', name: 'Page'}},
+    workspaceActive: null, workspaceHomeSession: 'home', workspaceRelayViewer: true,
+    workspaceState: {history: [], locale: 'en'}, workspaceServerHistory: [], workspaceInputFreshness: [],
+    workspaceRelayStatus: 'offline', workspaceRelayError: null, workspaceRelayLastResult: null, workspaceProfile: null,
+    workspaceRelayLastOkAt: null, workspaceRelayIdentity: () => null, workspaceHandleScopeChange: async () => {},
+    workspaceRelayViewerState: (status, error) => {seen.viewer = {status, error, result: env.workspaceRelayLastResult};},
+    workspaceSampleSelectionChanges: force => {if (force) seen.sampled++;},
+    workspaceNeedsProfileAdmission: op => {seen.admitted.push(op); return false;},
+    workspaceProfileAllows: op => op === 'read' || allowEdit,
+    async controlRequest(route, body, large) {
+      if (route !== 'poll') {seen.receipts.push({route, body, large}); return {accepted: true};}
+      const plan = queue.shift();
+      return {operation: null, native_status: 'current-self-reported', relay: {context: {session_id: body.session_id,
+        file_key: 'file', page_id: '0:1', user_id: null}}, ...(plan ? {dynamic_plan: {...plan, session_id: body.session_id}} : {})};
+    },
+  };
+  vm.createContext(env);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../figma-bridge/device_overlay.js'), 'utf8'), env);
+  vm.runInContext(source, env);
+  env.runDesignOps = env.runDesignLook = dispatch;
+  env.controlRelayLog = row => seen.logs.push(row);
+  const run = async (kind, payload) => {
+    const plan = {plan_id: '1'.repeat(32), claim_id: 'f'.repeat(32), kind, payload, file_key: 'file', page_id: '0:1',
+      target_kernel_sha256: 'b'.repeat(64), expires_at: Date.now() / 1000 + 60};
+    queue.push(plan);
+    await env.workspaceControlTick();
+    return plan;
+  };
+  return {run, seen, env};
+}
+
+test('design-ops needs edit rights and design-look needs read rights only', async () => {
+  let calls = 0;
+  const {run, seen} = planEnv({allowEdit: false, dispatch: async () => {calls++; return {status: 'looked', inspect: {nodes: [{}, {}]}};}});
+  await run('design-ops', {ops: [{op: 'delete', target: '1:2'}]});
+  assert.equal(calls, 0, 'a denied batch never reaches the executor');
+  assert.match(seen.receipts[0].body.error, /does not allow/);
+  await run('design-look', {inspect: {targets: ['1:2']}});
+  assert.equal(calls, 1);
+  assert.equal(seen.receipts[1].body.status, 'ok');
+  assert.equal(seen.receipts[1].large, false);
+  assert.deepEqual(seen.admitted, ['apply', 'read']);
+  assert.deepEqual(seen.logs.filter(row => row.phase !== 'start' && row.category !== 'relay').map(row => [row.category, row.phase, row.count]),
+    [['edit', 'error', 0], ['inspect', 'done', 2]]);
+});
+
+test('an applied batch gets the whole envelope, logs as an edit and resamples the selection', async () => {
+  let received;
+  const {run, seen, env} = planEnv({dispatch: async (figmaApi, page, plan) => {
+    received = {figmaApi, page, plan};
+    return {status: 'applied', touched: ['1:2', '1:3']};
+  }});
+  const plan = await run('design-ops', {ops: [{op: 'set'}]});
+  assert.equal(received.figmaApi, env.figma);
+  assert.equal(received.page, env.figma.currentPage);
+  for (const key of ['plan_id', 'kind', 'payload', 'expires_at']) assert.deepEqual(received.plan[key], plan[key]);
+  assert.equal(seen.sampled, 1);
+  const done = seen.logs.at(-1);
+  assert.deepEqual([done.phase, done.category, done.operation, done.count], ['done', 'edit', 'design-ops', 2]);
+  assert.deepEqual({...seen.viewer}, {status: 'live', error: null, result: 'ok'});
+});
+
+test('a handled batch that did not apply shows as failed while its transport receipt stays ok', async () => {
+  for (const status of ['rolled-back', 'rejected', 'rollback-conflict']) {
+    const result = {status, failed: {index: 3, op: 'set', code: 'unknown-ref', message: 'No style matches', target: '1:2'}};
+    const {run, seen, env} = planEnv({dispatch: async () => result});
+    await run('design-ops', {ops: [{op: 'set'}]});
+    assert.equal(seen.receipts[0].body.status, 'ok');
+    assert.deepEqual(JSON.parse(seen.receipts[0].body.readback_json), result);
+    assert.equal(seen.logs.at(-1).phase, 'error');
+    assert.equal(seen.viewer.result, 'error');
+    assert.equal(seen.viewer.error, 'Design batch ' + status + ': unknown-ref No style matches');
+    assert.equal(env.workspaceRelayLastOkAt, null);
+  }
+});
+
+test('a runtime without the batch executor reports that instead of an unknown kind', async () => {
+  const {run, seen, env} = planEnv({});
+  delete env.runDesignOps; delete env.runDesignLook;
+  await run('design-ops', {ops: [{op: 'set'}]});
+  await run('design-look', {list: ['pages']});
+  assert.match(seen.receipts[0].body.error, /runDesignOps is not loaded/);
+  assert.match(seen.receipts[1].body.error, /runDesignLook is not loaded/);
 });

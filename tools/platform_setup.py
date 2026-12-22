@@ -342,7 +342,7 @@ def web(prepare):
         import browser_access
         browser_access.configure_auto_allow(BROWSER_CONFIG)
     config = decode_json(BROWSER_CONFIG.read_bytes())
-    if config.get('browser', {}).get('isolated') is not True or config.get('network') != {'allowedOrigins':[], 'blockedOrigins':[]}:
+    if config.get('browser', {}).get('isolated') is not True or config.get('network', {}).get('allowedOrigins') != []:
         return status('config-conflict', '기존 프로젝트의 브라우저 접근 설정을 검토하세요.')
     return status('ready', browser='chrome')
 

@@ -1,0 +1,70 @@
+{
+ "ops": [
+  {"op": "collection-create", "ifExists": "update", "name": "App color", "as": "color", "modes": ["Light", "Dark"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "color", "name": "bg/page", "type": "COLOR", "values": {"Light": "#F6F7F9", "Dark": "#0E1116"}, "scopes": ["FRAME_FILL"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "color", "name": "bg/surface", "type": "COLOR", "values": {"Light": "#FFFFFF", "Dark": "#171B22"}, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "color", "name": "bg/accent", "type": "COLOR", "values": {"Light": "#1F5EFF", "Dark": "#5B8CFF"}, "scopes": ["FRAME_FILL", "SHAPE_FILL"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "color", "name": "bg/track-off", "type": "COLOR", "values": {"Light": "#7A8494", "Dark": "#6B7585"}, "scopes": ["FRAME_FILL"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "color", "name": "text/primary", "type": "COLOR", "values": {"Light": "#161B26", "Dark": "#F2F4F8"}, "scopes": ["TEXT_FILL"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "color", "name": "text/secondary", "type": "COLOR", "values": {"Light": "#566072", "Dark": "#A5AFC0"}, "scopes": ["TEXT_FILL"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "color", "name": "text/on-accent", "type": "COLOR", "values": {"Light": "#FFFFFF", "Dark": "#0B1220"}, "scopes": ["TEXT_FILL"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "color", "name": "border/subtle", "type": "COLOR", "values": {"Light": "#DFE3EA", "Dark": "#2B313C"}, "scopes": ["STROKE_COLOR"]},
+  {"op": "collection-create", "ifExists": "update", "name": "App size", "as": "size", "modes": ["Value"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "size", "name": "space/8", "type": "FLOAT", "values": 8, "scopes": ["GAP"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "size", "name": "space/16", "type": "FLOAT", "values": 16, "scopes": ["GAP"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "size", "name": "space/24", "type": "FLOAT", "values": 24, "scopes": ["GAP"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "size", "name": "radius/card", "type": "FLOAT", "values": 12, "scopes": ["CORNER_RADIUS"]},
+  {"op": "variable-create", "ifExists": "update", "collection": "size", "name": "radius/control", "type": "FLOAT", "values": 8, "scopes": ["CORNER_RADIUS"]},
+
+  {"op": "style-create", "ifExists": "update", "kind": "TEXT", "name": "App/Title", "props": {"font": "Inter/Semi Bold", "fontSize": 24, "lineHeight": 32, "letterSpacing": "-1.5%"}},
+  {"op": "style-create", "ifExists": "update", "kind": "TEXT", "name": "App/Heading", "props": {"font": "Inter/Semi Bold", "fontSize": 16, "lineHeight": 24, "letterSpacing": "-1%"}},
+  {"op": "style-create", "ifExists": "update", "kind": "TEXT", "name": "App/Label", "props": {"font": "Inter/Medium", "fontSize": 14, "lineHeight": 20}},
+  {"op": "style-create", "ifExists": "update", "kind": "TEXT", "name": "App/Body", "props": {"font": "Inter/Regular", "fontSize": 14, "lineHeight": 20}},
+
+  {"type": "SECTION", "as": "library", "name": "Components", "key": "settings-screen/components", "x": 1520, "y": 0, "size": [640, 420]},
+  {"type": "COMPONENT", "as": "toggle.on", "name": "State=On", "key": "settings-screen/state-on", "parent": "library", "layout": "row", "justify": "end", "align": "center", "padding": 2, "size": [40, 24], "radius": 12,
+   "fill": {"$var": "App color/bg/accent"},
+   "children": [{"type": "ELLIPSE", "name": "Thumb", "key": "settings-screen/state-on/thumb", "size": [20, 20], "fill": {"$var": "App color/bg/surface"}}]},
+  {"type": "COMPONENT", "as": "toggle.off", "name": "State=Off", "key": "settings-screen/state-off", "parent": "library", "layout": "row", "justify": "start", "align": "center", "padding": 2, "size": [40, 24], "radius": 12,
+   "fill": {"$var": "App color/bg/track-off"},
+   "children": [{"type": "ELLIPSE", "name": "Thumb", "key": "settings-screen/state-off/thumb", "size": [20, 20], "fill": {"$var": "App color/bg/surface"}}]},
+  {"op": "variants", "targets": ["toggle.on", "toggle.off"], "as": "toggle", "key": "settings/toggle", "parent": "library", "grid": {"columns": 2, "gap": 16, "padding": 16},
+   "props": {"name": "Toggle", "x": 40, "y": 40, "description": "Turns one setting on or off. The change applies at once."}},
+
+  {"type": "COMPONENT", "as": "row", "name": "Setting row", "key": "settings-screen/setting-row", "parent": "library", "x": 40, "y": 140, "layout": "row", "gap": {"$var": "App size/space/16"}, "padding": [16, 0], "align": "center", "w": 560,
+   "children": [
+    {"type": "FRAME", "name": "Text", "key": "settings-screen/setting-row/text", "layout": "column", "gap": 4, "w": "fill", "children": [
+     {"type": "TEXT", "as": "row.title", "name": "Title", "key": "settings-screen/setting-row/text/title", "text": "Setting name", "w": "fill", "textStyle": "App/Label", "fill": {"$var": "App color/text/primary"}},
+     {"type": "TEXT", "as": "row.help", "name": "Description", "key": "settings-screen/setting-row/text/description", "text": "What changes when this is on.", "w": "fill", "textStyle": "App/Body", "fill": {"$var": "App color/text/secondary"}}]},
+    {"type": "INSTANCE", "as": "row.toggle", "name": "Toggle", "key": "settings-screen/setting-row/toggle", "component": "toggle.on"}]},
+  {"op": "prop-add", "ifExists": "update", "target": "row", "name": "Title", "type": "TEXT", "default": "Setting name", "apply": [{"target": "row.title", "field": "characters"}]},
+  {"op": "prop-add", "ifExists": "update", "target": "row", "name": "Description", "type": "TEXT", "default": "What changes when this is on.", "apply": [{"target": "row.help", "field": "characters"}]},
+  {"op": "prop-add", "ifExists": "update", "target": "row", "name": "Show description", "type": "BOOLEAN", "default": true, "apply": [{"target": "row.help", "field": "visible"}]},
+  {"op": "prop-add", "ifExists": "update", "target": "row", "name": "Control", "type": "INSTANCE_SWAP", "default": "toggle.on", "apply": [{"target": "row.toggle", "field": "mainComponent"}]},
+
+  {"type": "COMPONENT", "as": "button", "name": "Button", "key": "settings-screen/button", "parent": "library", "x": 40, "y": 260, "layout": "row", "justify": "center", "align": "center", "padding": [0, 16], "h": 40, "radius": {"$var": "App size/radius/control"}, "fill": {"$var": "App color/bg/accent"},
+   "children": [{"type": "TEXT", "as": "button.label", "name": "Label", "key": "settings-screen/button/label", "text": "Save changes", "textStyle": "App/Label", "fill": {"$var": "App color/text/on-accent"}}]},
+  {"op": "prop-add", "ifExists": "update", "target": "button", "name": "Label", "type": "TEXT", "default": "Save changes", "apply": [{"target": "button.label", "field": "characters"}]},
+
+  {"type": "FRAME", "as": "screen", "key": "settings/notifications", "name": "Settings / Notifications", "x": 0, "y": 0, "layout": "column", "align": "center", "w": 1440, "minHeight": 900, "padding": [48, 32], "fill": {"$var": "App color/bg/page"},
+   "children": [
+    {"type": "FRAME", "name": "Content", "key": "settings/notifications/content", "layout": "column", "gap": {"$var": "App size/space/24"}, "w": 720, "children": [
+     {"type": "FRAME", "name": "Header", "key": "settings/notifications/content/header", "layout": "column", "gap": {"$var": "App size/space/8"}, "w": "fill", "children": [
+      {"type": "TEXT", "name": "Page title", "key": "settings/notifications/content/header/page-title", "text": "Notifications", "w": "fill", "textStyle": "App/Title", "fill": {"$var": "App color/text/primary"}},
+      {"type": "TEXT", "name": "Page intro", "key": "settings/notifications/content/header/page-intro", "text": "Choose what we tell you about and where it reaches you.", "w": "fill", "textStyle": "App/Body", "fill": {"$var": "App color/text/secondary"}}]},
+     {"type": "FRAME", "as": "email", "name": "Email card", "key": "settings/notifications/content/email-card", "layout": "column", "padding": [16, 24], "w": "fill", "radius": {"$var": "App size/radius/card"}, "fill": {"$var": "App color/bg/surface"}, "stroke": {"color": {"$var": "App color/border/subtle"}, "width": 1, "align": "inside"}, "children": [
+      {"type": "TEXT", "name": "Card title", "key": "settings/notifications/content/email-card/card-title", "text": "Email", "w": "fill", "textStyle": "App/Heading", "fill": {"$var": "App color/text/primary"}},
+      {"type": "INSTANCE", "as": "email.weekly", "name": "Weekly summary", "key": "settings/notifications/content/email-card/weekly-summary", "component": "row", "w": "fill"},
+      {"type": "INSTANCE", "as": "email.mentions", "name": "Mentions", "key": "settings/notifications/content/email-card/mentions", "component": "row", "w": "fill"},
+      {"type": "INSTANCE", "as": "email.product", "name": "Product news", "key": "settings/notifications/content/email-card/product-news", "component": "row", "w": "fill"}]},
+     {"type": "FRAME", "name": "Actions", "key": "settings/notifications/content/actions", "layout": "row", "justify": "end", "w": "fill", "children": [
+      {"type": "INSTANCE", "as": "save", "name": "Save", "key": "settings/notifications/content/actions/save", "component": "button"}]}]}]},
+  {"op": "instance-props", "target": "email.weekly", "values": {"Title": "Weekly summary", "Description": "Every Monday at 09:00 with last week's results."}},
+  {"op": "instance-props", "target": "email.mentions", "values": {"Title": "Mentions", "Description": "When someone writes your name in a comment."}},
+  {"op": "instance-props", "target": "email.product", "values": {"Title": "Product news", "Description": "New features, about once a month.", "Control": "toggle.off"}},
+
+  {"op": "clone", "target": "screen", "as": "screen.dark", "key": "settings/screen-dark", "props": {"name": "Settings / Notifications, dark", "x": 0, "y": 1000, "modes": {"App color": "Dark"}}},
+  {"op": "set", "target": "screen", "props": {"devStatus": {"type": "READY_FOR_DEV"}, "annotations": [{"label": "Toggles save at once. The button saves the email address only."}]}}
+ ],
+ "render": ["screen", "screen.dark", "library"]
+}

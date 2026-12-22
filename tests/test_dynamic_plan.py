@@ -101,6 +101,7 @@ class DynamicPlanTests(unittest.TestCase):
             'defaultTtlSeconds': 60,
             'maxTtlSeconds': 300,
             'maxPlansRetained': 3,
+            'maxRetainedPlanBytes': 1024 * 1024,
         }
         with patch.object(dynamic_plan, '_limits', return_value=fake_limits):
             ids = []
@@ -145,6 +146,14 @@ class DynamicPlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dynamic_plan.validate_kind_payload('device-overlay', {})
         dynamic_plan.validate_kind_payload('device-overlay', {'action': 'place', 'targetFrameId': '12:2'})
+
+        # design-ops and design-look are checked at the envelope level only
+        with self.assertRaises(ValueError):
+            dynamic_plan.validate_kind_payload('design-ops', {'ops': []})
+        dynamic_plan.validate_kind_payload('design-ops', {'ops': [{'op': 'set', 'target': '12:2', 'props': {}}]})
+        with self.assertRaises(ValueError):
+            dynamic_plan.validate_kind_payload('design-look', {})
+        dynamic_plan.validate_kind_payload('design-look', {'list': ['pages']})
 
         # fast-read and selection-inspect permit benign extra dict keys
         dynamic_plan.validate_kind_payload('fast-read', {'mode': 'full', 'extra': 1})

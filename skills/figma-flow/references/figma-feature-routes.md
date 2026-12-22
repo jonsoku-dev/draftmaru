@@ -4,9 +4,12 @@
 
 ## 먼저 경로를 고른다
 
+Design 캔버스의 레이어를 만들거나 고치는 일은 먼저 [design-ops](design-ops.md)로 한다. 아래 표의 Plugin API 이름은 원리를 설명하는 자료다. 별도 SDK는 [기능 목록](../../../docs/figma-capabilities.md)에 없는 API가 필요할 때만 쓴다.
+
 | 경로 | 적합한 작업 | 시작 조건과 완료 증거 |
 | --- | --- | --- |
 | **Figma Flow 로컬 제어** | 이 저장소가 정의한 Design 가져오기, 검토, discover, 제한된 수정·토큰 동기화와 등록된 recipe 실행 | 고정 workspace에 준비된 작업, 실행 중인 플러그인, 정확한 file/page/revision. Codex가 `context`, `profile`, `prepare`, `run`과 readback 검증을 관리한다. 패널은 현재 문맥과 상태만 표시한다. [로컬 bridge 계약](../../../figma-bridge/README.md) |
+| **Figma Flow design-ops** | 화면·레이어·컴포넌트·변수·스타일·프로토타입·모션 만들기와 고치기, 이미지로 확인하기 | 플러그인이 대상 페이지에 열려 있고 제어 서버가 실행 중. 문서마다 다시 준비하거나 열지 않는다. 다시 읽은 값, 저장한 PNG, 영수증이 증거다. [사용법](design-ops.md) |
 | **별도 로컬 개발 플러그인 SDK** | Flow에 등록되지 않은 공개 Plugin API를 별도 플러그인에서 구현 | 독립 manifest와 Figma ID, 필요한 permission, 대상 편집기에서 실제 실행이 필요하다. 이 플러그인은 Figma Flow viewer가 아니며 요청·승인·task 대화 경로로 안내하지 않는다. [Plugin API](https://developers.figma.com/docs/plugins/api/figma/) |
 | **REST** | 파일 JSON·렌더·댓글·버전·이벤트·관리 데이터, 허용된 변수 변경 | 토큰 scope·파일 접근·플랜·rate limit. 일반적인 캔버스 노드 CRUD 경로로 취급하지 않는다. [REST 시작점](https://developers.figma.com/docs/rest-api/) |
 | **제품 UI** | 라이브러리 활성화·발행, 브랜치 병합, 발표, 사이트 발행, 계정 관리 | 해당 제품과 권한으로 직접 연다. 저장소의 브라우저/Computer Use 규칙 및 현재 사용자 작업 범위를 따른다. |
@@ -21,12 +24,12 @@
 
 | 기능군 | 구체적인 실행 경로 | 제약과 확인점 |
 | --- | --- | --- |
-| 페이지·섹션·프레임·텍스트·도형 | Plugin `createPage`, `createFrame`, `createText`, 노드 append/resize. Flow에 없는 기능은 별도 SDK 프로젝트에서 구현·빌드·수동 실행 | 텍스트 편집 전에 필요한 font를 `loadFontAsync`로 로드한다. dynamic-page 문서는 async 조회/페이지 로딩을 사용한다. [API](https://developers.figma.com/docs/plugins/api/figma/) |
+| 페이지·섹션·프레임·텍스트·도형 | Plugin `createPage`, `createFrame`, `createText`, 노드 append/resize. design-ops의 `create`·`set`·`move` | 텍스트 편집 전에 필요한 font를 `loadFontAsync`로 로드한다. dynamic-page 문서는 async 조회/페이지 로딩을 사용한다. [API](https://developers.figma.com/docs/plugins/api/figma/) |
 | Auto layout·사이즈·constraints | `FrameNode`의 layout/sizing/padding/constraints. 읽은 기존 구조와 자식 순서를 유지하며 필요한 값만 바꾼다 | auto layout 전환은 자식 위치와 프레임 크기를 바꿀 수 있다. 값을 되돌린다고 원래 배치가 복원되는 것은 아니다. [FrameNode](https://developers.figma.com/docs/plugins/api/FrameNode/) |
 | **Auto layout grid** | `layoutMode = 'GRID'` 및 grid 전용 행·열·track 속성/API | 현재 공식 API에 GRID가 있다. HORIZONTAL/VERTICAL 전용 spacing·alignment 속성을 그대로 대입하지 않는다. Slot에는 GRID 불가. [layoutMode](https://developers.figma.com/docs/plugins/api/properties/nodes-layoutmode/) |
 | 레이아웃 가이드 grid | `layoutGrids`와 layout grid style | 위의 Auto layout grid와 별개다. `layoutMode`만 읽어 가이드 grid 유무를 판단하지 않는다. [FrameNode](https://developers.figma.com/docs/plugins/api/FrameNode/) |
 | 컴포넌트·variants·instances | `createComponent`, `combineAsVariants`, component properties, instance 생성·속성 변경 | 원본 component와 instance override를 구분한다. 일반 Frame을 만들었다고 component 재사용이 성립하지 않는다. [ComponentNode](https://developers.figma.com/docs/plugins/api/ComponentNode/) |
-| 벡터·boolean·Draw | Design에서 벡터 네트워크/paths와 boolean API, Draw UI의 pencil/brush 또는 별도 SDK 프로젝트 | Draw는 Design 내부 도구다. `editorType: 'draw'`를 가정하지 않는다. 붓 질감·stroke·effect의 결과를 실제 이미지로 확인한다. [Draw 제품](https://www.figma.com/draw/), [그리기 UI](https://help.figma.com/hc/en-us/articles/31440438150935-Draw-with-illustration-tools) |
+| 벡터·boolean·Draw | Design에서 벡터 네트워크/paths와 boolean API, design-ops의 `boolean`·`flatten`·`outline-stroke`·`transform-group`, Draw UI의 pencil/brush | Draw는 Design 내부 도구다. `editorType: 'draw'`를 가정하지 않는다. 붓 질감·stroke·effect의 결과를 실제 이미지로 확인한다. [Draw 제품](https://www.figma.com/draw/), [그리기 UI](https://help.figma.com/hc/en-us/articles/31440438150935-Draw-with-illustration-tools) |
 | 이미지·SVG·비디오·내보내기 | 로컬 플러그인의 `createImage`/`createImageAsync`, `createNodeFromSvg`, `exportAsync`; 제품 UI의 import/export | byte 입력·URL fetch·network permission·포맷과 크기 제약을 API별로 확인한다. 네트워크를 허용하지 않는 SDK 기본 manifest에서 URL 로딩을 가정하지 않는다. 이미지 paint/hash와 실제 export를 확인한다. [이미지 생성](https://developers.figma.com/docs/plugins/api/properties/figma-createimageasync/), [API](https://developers.figma.com/docs/plugins/api/figma/) |
 
 ## 변수·라이브러리·프로토타입·Motion
@@ -83,7 +86,8 @@ REST는 OAuth/PAT/plan access token 등 현재 지원 인증과 최소 scope를 
 | `tools/figma_sdk_project.py` | 고정 declaration을 사용하는 편집기별 standalone SDK 프로젝트 생성·check·build | 생성 결과는 별도 개발 플러그인이며 실제 Figma 실행과 인수는 미검증 |
 | `tools/figma_bridge.py` 생성 manifest | `editorType: ['figma']`인 Design 플러그인 | 기존 파일과 페이지 범위를 확인하고 등록된 플러그인에서 실행 |
 | `figma-bridge/README.md`, `tools/figma_control.py` | 준비된 workspace의 bounded review/discover/sync/import operation | 임의 Plugin API JS 실행·닫힌 플러그인 무인 실행·다른 파일 선택 API 아님 |
-| `figma-bridge/code.js` | local variables/collections, component·variant·화면 생성, `setReactionsAsync` 기반 native 클릭 연결, readback | 전체 prototype action, Motion timeline, team library 발행, 모든 node 속성 왕복을 보증하지 않음 |
+| `figma-bridge/design_ops*.js`, `tools/design_ops*.py`, `library/design-ops/` | 닫힌 연산 목록으로 레이어·컴포넌트·변수·스타일·프로토타입·모션을 만들고 고친다. 실패하면 되돌리고, 값을 다시 읽고, PNG를 저장한다 | 임의 JavaScript 실행이 아니다. 목록에 있어도 실제 파일의 플랜·권한·베타 여부에 따라 거부될 수 있다 |
+| `figma-bridge/code.js` | (graph 가져오기 경로) local variables/collections, component·variant·화면 생성, `setReactionsAsync` 기반 native 클릭 연결, readback | 전체 prototype action, Motion timeline, team library 발행, 모든 node 속성 왕복을 보증하지 않음 |
 | `figma-bridge/code.js`·`semantic_components.js`의 layout/readback 필드 | 현재 선언된 sizing·padding·일부 layout 필드와 semantic component 처리 | 일반 Plugin API의 GRID 지원만으로 Flow grid track 완전 import/export가 생기지 않음 |
 | `figma-bridge/native_edit.js`, `tools/native_edit.py` | 계획과 현재 관측값에 고정된 허용 field·기존 local variable 수정, 충돌·rollback 처리 | arbitrary field setter·remote variable 직접 변경 아님 |
 | `tools/figma_daemon.py`, `device_farm.py`, `design_device_diff.py`, `prototype_journey.py`, `live_token_bridge.py`, `device_review_studio.py`, `figma-bridge/native_fast_read.js`, `device_overlay.js` | 영속 WS/UDS 데몬, `blob_store`, 서명 동적 계획, 승인 기반 멀티 디바이스 병렬 팜, 3계층 비교·사인오프, 프로토타입 여정 컴파일, 비파괴 오버레이·스튜디오·라이브 토큰 프리뷰 | 모의 루프백 에이전트·합성 PNG 통과는 실제 Figma Desktop·시뮬레이터·실기기 시각 인수를 대체하지 않음 |

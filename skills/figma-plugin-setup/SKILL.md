@@ -8,7 +8,7 @@ description: Install, verify, recover, or update the Figma Flow Codex plugin, wo
 ## 핵심 불변 원칙
 
 1. **선상태 조회 (`setup-status`)**: 사용자에게 작업공간 등록을 다시 요구하기 전에 `python3 -B tools/figma_control.py setup-status`부터 실행한다. `already_configured: true`이면 **새 Custom UI 템플릿·`init`·`manifest.json` 재등록·`enable`을 반복하지 말고** `next_action` 단일 단계만 수행한다.
-2. **필수 시작 검사 (`require`)**: Figma 연결이 허용된 제품 작업 전에는 실제 설치본의 `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"`를 통과해야 한다([시작 검사](../../docs/guide.md#automatic-startup), [정본 릴리스 계약](../../CONSTITUTION.md#canonical-release-lineage)).
+2. **필수 시작 검사 (`require`)**: Figma 연결이 허용된 제품 작업 전에는 실제 설치본의 `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"`를 통과해야 한다([시작 검사](../../docs/guide.md#automatic-startup), [설치한 곳에 따른 릴리스 확인](../../CONSTITUTION.md#canonical-release-lineage)). `ready-unverified-source`도 종료 코드 0이며, 포크·다른 마켓플레이스·ZIP·오프라인 설치는 그대로 계속한다.
 3. **1회 설정 vs 세션 사용 분리 · ID 소유권 보존**: Figma `private plugin data`는 발급 ID에 묶이므로 다른 ID로 임의 교체하지 않는다. 패널은 수동 뷰어이며 요청·승인은 Codex에서 처리한다.
 4. **권한 없는 설치·변경 금지**: 요청한 대상만 확인하고(`--prepare`는 준비 위임 시에만 전달), 회사 npm 레지스트리 설정·기존 작업 클론 덮어쓰기·글로벌 스킬 대체를 임의로 수행하지 않는다.
 

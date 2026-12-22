@@ -24,6 +24,8 @@ jobs:
         shell: bash
         env:
           PACKAGE_PATH: ${{ inputs.package_path }}
+          # The commit that the caller pinned, so a later change to the original does not run here unreviewed.
+          VERIFIER_SHA: ${{ job.workflow_sha }}
           GH_TOKEN: ${{ github.token }}
           GH_ENTERPRISE_TOKEN: ${{ github.token }}
           GIT_CONFIG_COUNT: '1'
@@ -31,10 +33,12 @@ jobs:
           GIT_CONFIG_VALUE_0: '!gh auth git-credential'
         run: |
           verifier=$(mktemp -d "$RUNNER_TEMP/lineage-verifier.XXXXXXXX")
-          canonical="https://api.github.com/repos/jonsoku-dev/figma-flow"
-          revision=$(curl --fail --silent --show-error "$canonical/commits/main" | jq -er '.sha | select(test("^[a-f0-9]{40}$"))')
+          if [[ ! "$VERIFIER_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo '::error::job.workflow_sha is empty. GitHub Enterprise Server does not provide it; run tools/fork_release_policy.py from a reviewed checkout instead.'
+            exit 1
+          fi
           for module in fork_release_policy snapshot_provenance; do
-            curl --fail --silent --show-error "https://raw.githubusercontent.com/jonsoku-dev/figma-flow/$revision/tools/$module.py" --output "$verifier/$module.py"
+            curl --fail --silent --show-error "https://raw.githubusercontent.com/jonsoku-dev/figma-flow/$VERIFIER_SHA/tools/$module.py" --output "$verifier/$module.py"
           done
           candidate="$GITHUB_SHA"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then

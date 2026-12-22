@@ -2,16 +2,24 @@
 import re
 import math
 
-SCHEMA = 'figma-flow-artifact-critique-v2'
+SCHEMA = 'figma-flow-artifact-critique-v3'
+# v2 reviews pinned warning digests from the earlier default gate, so they keep verifying against exactly those rules.
+LEGACY_SCHEMA = 'figma-flow-artifact-critique-v2'
 
 
 def _reason(value):
     return isinstance(value, str) and len(value.strip()) >= 35 and not re.search(r'looks? good|all (?:fine|good)|no issues|lorem ipsum|문제\s*없|좋습니다', value, re.I)
 
 
+def refuse_new_legacy(review):
+    """A new review in the old format would skip the current gate."""
+    if review.get('schema') == LEGACY_SCHEMA:
+        raise ValueError('A new review needs artifact-linked critique v3; v2 is only read back from drafts that already recorded it')
+
+
 def validate(data, review, current, digest):
-    if review.get('schema') != SCHEMA:
-        raise ValueError('Explicit-mode drafts require artifact-linked critique v2; legacy prose is unverified')
+    if review.get('schema') not in (SCHEMA, LEGACY_SCHEMA):
+        raise ValueError('Explicit-mode drafts require artifact-linked critique v3 (recorded v2 reviews stay valid); legacy prose is unverified')
     if review.get('brief') != data['brief'] or review.get('native_layout') != data.get('native_layout'):
         raise ValueError('Critique brief/layout pins are stale or missing')
     rows = review.get('candidates', [])
@@ -53,7 +61,8 @@ def validate(data, review, current, digest):
     warnings = []
     if data.get('native_layout'):
         import design_quality
-        report = design_quality.run(current(data['native_layout']))
+        options = {'legacy_rules': True} if review['schema'] == LEGACY_SCHEMA else {'expert': True, 'aesthetic': True}
+        report = design_quality.run(current(data['native_layout']), **options)
         if report['errors']:
             raise ValueError('Objective authored layout errors must be fixed before review')
         warnings = report['warnings']

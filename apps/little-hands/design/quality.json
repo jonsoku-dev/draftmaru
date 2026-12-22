@@ -15,26 +15,6 @@
       "fix": "글자 크기를 3–5단계로 정리하세요."
     },
     {
-      "code": "low-density",
-      "severity": "warning",
-      "candidate": "littlehands",
-      "viewport": "desktop",
-      "state": "state-login",
-      "layer": null,
-      "message": "텍스트와 시각 요소가 프레임의 6%만 차지합니다.",
-      "fix": "시각적 중심을 키우거나 내용을 보강하세요."
-    },
-    {
-      "code": "low-density",
-      "severity": "warning",
-      "candidate": "littlehands",
-      "viewport": "desktop",
-      "state": "state-signup",
-      "layer": null,
-      "message": "텍스트와 시각 요소가 프레임의 9%만 차지합니다.",
-      "fix": "시각적 중심을 키우거나 내용을 보강하세요."
-    },
-    {
       "code": "type-scale",
       "severity": "warning",
       "candidate": "littlehands",
@@ -51,28 +31,8 @@
       "viewport": "desktop",
       "state": "state-sessionavailable",
       "layer": null,
-      "message": "서로 다른 글자 크기가 8개입니다(권장 3–5).",
+      "message": "서로 다른 글자 크기가 8개입니다(권장 2–5).",
       "fix": "글자 크기를 3–5단계로 정리하세요."
-    },
-    {
-      "code": "low-density",
-      "severity": "warning",
-      "candidate": "littlehands",
-      "viewport": "desktop",
-      "state": "state-mybookings",
-      "layer": null,
-      "message": "텍스트와 시각 요소가 프레임의 4%만 차지합니다.",
-      "fix": "시각적 중심을 키우거나 내용을 보강하세요."
-    },
-    {
-      "code": "low-density",
-      "severity": "warning",
-      "candidate": "littlehands",
-      "viewport": "desktop",
-      "state": "state-conflict",
-      "layer": null,
-      "message": "텍스트와 시각 요소가 프레임의 8%만 차지합니다.",
-      "fix": "시각적 중심을 키우거나 내용을 보강하세요."
     },
     {
       "code": "type-scale",
@@ -81,38 +41,28 @@
       "viewport": "desktop",
       "state": "state-staffdashboard",
       "layer": null,
-      "message": "서로 다른 글자 크기가 7개입니다(권장 3–5).",
+      "message": "서로 다른 글자 크기가 7개입니다(권장 2–5).",
       "fix": "글자 크기를 3–5단계로 정리하세요."
     },
     {
-      "code": "low-density",
+      "code": "type-scale",
       "severity": "warning",
       "candidate": "littlehands",
-      "viewport": "desktop",
-      "state": "state-staffcreate",
+      "viewport": "mobile",
+      "state": "state-publichome",
       "layer": null,
-      "message": "텍스트와 시각 요소가 프레임의 9%만 차지합니다.",
-      "fix": "시각적 중심을 키우거나 내용을 보강하세요."
+      "message": "글자 크기 12·13의 비율이 1.08라서 서로 다른 단계로 읽히지 않습니다.",
+      "fix": "글자 크기를 3–5단계로 정리하세요."
     },
     {
-      "code": "low-density",
+      "code": "type-scale",
       "severity": "warning",
       "candidate": "littlehands",
-      "viewport": "desktop",
-      "state": "state-403",
+      "viewport": "mobile",
+      "state": "state-memberhome",
       "layer": null,
-      "message": "텍스트와 시각 요소가 프레임의 6%만 차지합니다.",
-      "fix": "시각적 중심을 키우거나 내용을 보강하세요."
-    },
-    {
-      "code": "low-density",
-      "severity": "warning",
-      "candidate": "littlehands",
-      "viewport": "desktop",
-      "state": "state-404",
-      "layer": null,
-      "message": "텍스트와 시각 요소가 프레임의 6%만 차지합니다.",
-      "fix": "시각적 중심을 키우거나 내용을 보강하세요."
+      "message": "글자 크기 12·13의 비율이 1.08라서 서로 다른 단계로 읽히지 않습니다.",
+      "fix": "글자 크기를 3–5단계로 정리하세요."
     },
     {
       "code": "type-scale",
@@ -121,23 +71,15 @@
       "viewport": "mobile",
       "state": "state-sessionavailable",
       "layer": null,
-      "message": "서로 다른 글자 크기가 8개입니다(권장 3–5).",
+      "message": "서로 다른 글자 크기가 8개입니다(권장 2–5).",
       "fix": "글자 크기를 3–5단계로 정리하세요."
-    },
-    {
-      "code": "low-density",
-      "severity": "warning",
-      "candidate": "littlehands",
-      "viewport": "mobile",
-      "state": "state-mybookings",
-      "layer": null,
-      "message": "텍스트와 시각 요소가 프레임의 10%만 차지합니다.",
-      "fix": "시각적 중심을 키우거나 내용을 보강하세요."
     }
   ],
   "metrics": {
     "littlehands/desktop/state-publichome": {
       "text_measurement": "measured",
+      "surface_kind": "marketing",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-publichome-brand-tagline-text-0": {
@@ -633,10 +575,13 @@
         44.0
       ],
       "density": 0.231,
-      "visual_layers": 1
+      "visual_layers": 1,
+      "anchor_share": 0.415
     },
     "littlehands/desktop/state-login": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-login-brand-tagline-text-0": {
@@ -747,10 +692,13 @@
         32.0
       ],
       "density": 0.061,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-signup": {
       "text_measurement": "measured",
+      "surface_kind": "form",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-signup-brand-tagline-text-0": {
@@ -889,10 +837,13 @@
         32.0
       ],
       "density": 0.09,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-memberhome": {
       "text_measurement": "measured",
+      "surface_kind": "marketing",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-memberhome-brand-tagline-text-0": {
@@ -1412,10 +1363,13 @@
         44.0
       ],
       "density": 0.231,
-      "visual_layers": 1
+      "visual_layers": 1,
+      "anchor_share": 0.415
     },
     "littlehands/desktop/state-sessionavailable": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-sessionavailable-brand-tagline-text-0": {
@@ -1629,10 +1583,13 @@
         40.0
       ],
       "density": 0.203,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-review": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-review-brand-tagline-text-0": {
@@ -1851,10 +1808,13 @@
         40.0
       ],
       "density": 0.169,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-confirmed": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-confirmed-brand-tagline-text-0": {
@@ -2077,10 +2037,13 @@
         40.0
       ],
       "density": 0.166,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-waitlisted": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-waitlisted-brand-tagline-text-0": {
@@ -2299,10 +2262,13 @@
         40.0
       ],
       "density": 0.171,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-mybookings": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-mybookings-brand-tagline-text-0": {
@@ -2575,10 +2541,13 @@
         40.0
       ],
       "density": 0.044,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-cancelconfirm": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-cancelconfirm-brand-tagline-text-0": {
@@ -2772,10 +2741,13 @@
         40.0
       ],
       "density": 0.153,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-cancelled": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-cancelled-brand-tagline-text-0": {
@@ -2974,10 +2946,13 @@
         40.0
       ],
       "density": 0.182,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-reschedule": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-reschedule-brand-tagline-text-0": {
@@ -3184,10 +3159,13 @@
         40.0
       ],
       "density": 0.204,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-conflict": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-conflict-brand-tagline-text-0": {
@@ -3312,10 +3290,13 @@
         32.0
       ],
       "density": 0.078,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-notifications": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-notifications-brand-tagline-text-0": {
@@ -3965,10 +3946,13 @@
         40.0
       ],
       "density": 0.192,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-staffdashboard": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffdashboard-brand-tagline-text-0": {
@@ -4604,10 +4588,13 @@
         40.0
       ],
       "density": 0.149,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-staffsessions": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffsessions-brand-tagline-text-0": {
@@ -5105,10 +5092,13 @@
         40.0
       ],
       "density": 0.149,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-staffcreate": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffcreate-brand-tagline-text-0": {
@@ -5332,10 +5322,13 @@
         40.0
       ],
       "density": 0.087,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-staffroster": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffroster-brand-tagline-text-0": {
@@ -5667,10 +5660,13 @@
         40.0
       ],
       "density": 0.145,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-staffedit": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 4.57,
       "contrast_measurements": {
         "state-staffedit-brand-tagline-text-0": {
@@ -5914,10 +5910,13 @@
         40.0
       ],
       "density": 0.128,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-staffaudit": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffaudit-brand-tagline-text-0": {
@@ -7551,10 +7550,13 @@
         40.0
       ],
       "density": 0.206,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-403": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-403-brand-tagline-text-0": {
@@ -7671,10 +7673,13 @@
         32.0
       ],
       "density": 0.056,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/desktop/state-404": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-404-brand-tagline-text-0": {
@@ -7791,10 +7796,13 @@
         32.0
       ],
       "density": 0.056,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-publichome": {
       "text_measurement": "measured",
+      "surface_kind": "marketing",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-publichome-brand-tagline-text-0": {
@@ -8289,10 +8297,13 @@
         34.0
       ],
       "density": 0.236,
-      "visual_layers": 1
+      "visual_layers": 1,
+      "anchor_share": 0.653
     },
     "littlehands/mobile/state-login": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-login-brand-tagline-text-0": {
@@ -8403,10 +8414,13 @@
         32.0
       ],
       "density": 0.14,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-signup": {
       "text_measurement": "measured",
+      "surface_kind": "form",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-signup-brand-tagline-text-0": {
@@ -8561,10 +8575,13 @@
         32.0
       ],
       "density": 0.222,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-memberhome": {
       "text_measurement": "measured",
+      "surface_kind": "marketing",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-memberhome-brand-tagline-text-0": {
@@ -9083,10 +9100,13 @@
         34.0
       ],
       "density": 0.236,
-      "visual_layers": 1
+      "visual_layers": 1,
+      "anchor_share": 0.653
     },
     "littlehands/mobile/state-sessionavailable": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-sessionavailable-brand-tagline-text-0": {
@@ -9312,10 +9332,13 @@
         30.0
       ],
       "density": 0.269,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-review": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-review-brand-tagline-text-0": {
@@ -9542,10 +9565,13 @@
         30.0
       ],
       "density": 0.256,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-confirmed": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-confirmed-brand-tagline-text-0": {
@@ -9780,10 +9806,13 @@
         30.0
       ],
       "density": 0.252,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-waitlisted": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-waitlisted-brand-tagline-text-0": {
@@ -10014,10 +10043,13 @@
         30.0
       ],
       "density": 0.256,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-mybookings": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-mybookings-brand-tagline-text-0": {
@@ -10290,10 +10322,13 @@
         30.0
       ],
       "density": 0.096,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-cancelconfirm": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-cancelconfirm-brand-tagline-text-0": {
@@ -10495,10 +10530,13 @@
         30.0
       ],
       "density": 0.243,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-cancelled": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-cancelled-brand-tagline-text-0": {
@@ -10709,10 +10747,13 @@
         30.0
       ],
       "density": 0.285,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-reschedule": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-reschedule-brand-tagline-text-0": {
@@ -10939,10 +10980,13 @@
         30.0
       ],
       "density": 0.276,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-conflict": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-conflict-brand-tagline-text-0": {
@@ -11067,10 +11111,13 @@
         32.0
       ],
       "density": 0.17,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-notifications": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-notifications-brand-tagline-text-0": {
@@ -11764,10 +11811,13 @@
         30.0
       ],
       "density": 0.288,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-staffdashboard": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffdashboard-brand-tagline-text-0": {
@@ -12353,10 +12403,13 @@
         30.0
       ],
       "density": 0.26,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-staffsessions": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffsessions-brand-tagline-text-0": {
@@ -12805,10 +12858,13 @@
         30.0
       ],
       "density": 0.273,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-staffcreate": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffcreate-brand-tagline-text-0": {
@@ -13036,10 +13092,13 @@
         30.0
       ],
       "density": 0.171,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-staffroster": {
       "text_measurement": "measured",
+      "surface_kind": "data",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffroster-brand-tagline-text-0": {
@@ -13379,10 +13438,13 @@
         30.0
       ],
       "density": 0.233,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-staffedit": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 4.57,
       "contrast_measurements": {
         "state-staffedit-brand-tagline-text-0": {
@@ -13634,10 +13696,13 @@
         30.0
       ],
       "density": 0.223,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-staffaudit": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-staffaudit-brand-tagline-text-0": {
@@ -15783,10 +15848,13 @@
         30.0
       ],
       "density": 0.361,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-403": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-403-brand-tagline-text-0": {
@@ -15903,10 +15971,13 @@
         32.0
       ],
       "density": 0.124,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     },
     "littlehands/mobile/state-404": {
       "text_measurement": "measured",
+      "surface_kind": "product",
+      "surface_kind_source": "inferred",
       "min_contrast": 5.4,
       "contrast_measurements": {
         "state-404-brand-tagline-text-0": {
@@ -16023,16 +16094,16 @@
         32.0
       ],
       "density": 0.124,
-      "visual_layers": 0
+      "visual_layers": 0,
+      "anchor_share": 0.0
     }
   },
   "summary": {
     "errors": 0,
-    "warnings": 13,
+    "warnings": 7,
     "error_codes": {},
     "warning_codes": {
-      "type-scale": 5,
-      "low-density": 8
+      "type-scale": 7
     }
   }
 }

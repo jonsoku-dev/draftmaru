@@ -1,5 +1,7 @@
 # Plugin API evidence priority
 
+This queue ranks API members by missing runtime evidence. For what Codex can create and edit on the canvas, see the [Figma Design capability list](figma-capabilities.md).
+
 The ranked graph connects each audited API member to its exact owner, compatible receivers, user roles, feasibility, Design scope and evidence. The default command joins the pinned audit and the 0.29, 0.30 and responsive-web observations. A property can be readable even when the SDK also allows writes. Only explicitly mapped methods enter the read-only or owned-write queues. Methods needing a scenario, declaration-only types, unresolved receivers, editor-only rows and permission gates retain distinct classifications.
 
 The score is a work-order hint, not evidence that a method or getter works. Graph status is copied only from a validated `observed member` edge to the exact `member:<hash>` audit key. An unlinked graph node with status `observed` contributes nothing. The builder never converts audit references, declarations, or queue membership into successful runtime observations.

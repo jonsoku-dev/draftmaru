@@ -275,7 +275,10 @@ def recovery_read(request, row, data, original, *, root=None):
         return _fc()._asset_find_recovery(root, request, row, data, original)
     if not _fc().recovery_task_matches(request, row, original):
         return False
-    same_task = (request['key'], request['revision']) == (original['key'], original['revision'])
+    if (str(original.get('operation')).startswith('dynamic-plan:') and original.get('session_id') != request.get('session_id')
+            and time.time() < (original.get('expires_at') or 0)):
+        return False  # the window that took the batch can still be drawing it
+    same_task = (request['key'], request['revision']) == (original.get('key'), original.get('revision'))
     if data.get('error') or data.get('status') not in (None, 'ok', 'success') or data.get('rollback_conflicts'):
         return False
     if data.get('schema') == schema_ids.ID['webScreenDiscovery']:
@@ -490,7 +493,7 @@ def _live_metrics_state(root):
             active_age = round(max(0.0, now - created), 3)
     with _fc().RELAY_LOCK:
         relay_state = _fc().RELAY_STATES.get(key) or {}
-        live_sessions = _fc()._live_relay_sessions(relay_state, now) if relay_state else []
+        live_sessions = _fc()._live_relay_sessions(relay_state, now, _fc()._running_plans(key)) if relay_state else []
     profile_needs_setup = any(
         isinstance(ctx.get('profile'), dict) and ctx['profile'].get('needsSetup') is True
         for ctx in live_sessions

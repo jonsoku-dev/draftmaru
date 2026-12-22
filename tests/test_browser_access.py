@@ -54,7 +54,7 @@ class BrowserAccessTests(unittest.TestCase):
         self.path.write_text(json.dumps(original), encoding="utf-8")
         browser_access.configure_auto_allow(self.path)
         config = self.read()
-        self.assertEqual(config["network"], {"allowedOrigins": [], "blockedOrigins": [], "custom": True})
+        self.assertEqual(config["network"], {**original["network"], "allowedOrigins": []})
         self.assertEqual(config["browser"]["contextOptions"], original["browser"]["contextOptions"])
         self.assertEqual(config["browser"]["launchOptions"], original["browser"]["launchOptions"])
         self.assertEqual(config["server"]["port"], 9999)

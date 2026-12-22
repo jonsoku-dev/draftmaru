@@ -71,7 +71,6 @@ _SCP_URL_RE = re.compile(r'git@([A-Za-z0-9][A-Za-z0-9.-]*):([A-Za-z0-9._/-]+)')
 _HOST_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]*')
 _USER_RE = re.compile(r'[A-Za-z0-9._-]+')
 _PKG_NAME_RE = re.compile(r'[a-z0-9][a-z0-9-]{0,127}')
-_PKG_VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
 _OPEN_NOFOLLOW_FLAGS = (
     os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
 )
@@ -227,7 +226,7 @@ def package_identity(root):
         raise ExceptionStatus('package-identity-mismatch')
     if (not isinstance(a.get('name'), str) or not _PKG_NAME_RE.fullmatch(a['name']) or
             b.get('name') != a['name'] or a.get('version') != b.get('version') or
-            not _PKG_VERSION_RE.fullmatch(str(a.get('version')))):
+            not local_endpoint.PACKAGE_VERSION_RE.fullmatch(str(a.get('version')))):
         raise ExceptionStatus('package-identity-mismatch')
     return a['name'], a['version']
 
@@ -327,6 +326,25 @@ def canonical_source(url):
         return False
 
 
+# Mistakes in the caller's own --authority or --source; every other release-source finding is the distributor's choice.
+_CALLER_ERRORS = {'source-authority-mismatch', 'dirty-development-source'}
+
+
+def other_distributor(inventory):
+    """True for a fork, copy or catalog that is not the original's: its releases inform, they never block or replace it.
+    A snapshot marker opts back in to the strict checks."""
+    entry = inventory.get('package_source')
+    split = isinstance(entry, dict) and entry.get('source') in ('url', 'git-subdir')
+    return ((split or not canonical_source(inventory.get('authority') or '')) and
+            not os.path.lexists(Path(inventory['installedPath']) / fork_release_policy.SNAPSHOT_MARKER))
+
+
+def distributor_notice(inventory, reason, **fields):
+    return {'status':'source-unverified', 'version':inventory['version'], 'reason':reason, **fields,
+            'action':'This package follows its own marketplace, so it runs as installed and was not updated. Update it '
+                     'through that marketplace, or rerun with --strict-source to require its latest verified release.'}
+
+
 def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None, source=None, pin=None, strict=False,
            strict_source=False):
     result = {'schema':SCHEMA, 'mode':'ensure' if apply else 'check', 'codex':{},
@@ -346,7 +364,7 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
             adapter.verify_installed_path(inventory)
         if pin or inventory.get('pin'):
             raise ExceptionStatus('explicit-version-pin')
-        if inventory.get('shared') and not strict:
+        if inventory.get('shared') and apply and not strict and (strict_source or not other_distributor(inventory)):
             raise ExceptionStatus('shared-marketplace')
         if figma_access == 'allowed' and workspace_path is not None and not strict:
             try:
@@ -360,6 +378,7 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
         checkout = os.environ.get('FIGMA_FLOW_CANONICAL_CHECKOUT')
         revision = os.environ.get('FIGMA_FLOW_REVIEW_REVISION')
         verified_error = None
+        distributor = False
         if checkout or revision:
             import canonical_candidate
             if not checkout or not strict or source is not None or (revision and figma_access != 'allowed'):
@@ -384,9 +403,28 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 adapter.review_file = file_hash
                 upstream = {**upstream, 'status':'review-only'}
         else:
-            verified_error = None
+            distributor = not strict_source and other_distributor(inventory)
             try:
                 candidate = adapter.candidate(source, inventory)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError) as error:
+                known = isinstance(error, ExceptionStatus)
+                diagnostic = {'diagnostic':error.diagnostic} if known and error.diagnostic else {}
+                if not strict_source and known and source_unverifiable(error):
+                    # A ZIP copy, a private network or a host without git cannot reach the release source.
+                    # Its files can still be compared with the copy in its own marketplace.
+                    if not (str(error) == 'offline-auth-or-host-unavailable' and isinstance(inventory.get('package_source'), dict)
+                            and inventory['package_source'].get('source') in ('url', 'git-subdir')):
+                        adapter.verify_own_copy(inventory)
+                    result['codex'] = {'status':'source-unverified', 'version':inventory['version'], 'reason':str(error), **diagnostic,
+                                       'action':'This install runs without release verification. Rerun with --strict-source '
+                                                'where its Git source and release tags are reachable to verify it.'}
+                elif distributor and str(error) not in _CALLER_ERRORS and not str(error).startswith('snapshot-'):
+                    adapter.verify_own_copy(inventory)
+                    result['codex'] = distributor_notice(inventory, str(error) if known else 'release-unreadable', **diagnostic)
+                else:
+                    raise
+            else:
+                distributor = distributor and not candidate.get('snapshot_marked')
                 if candidate.get('snapshot_marked') or ((strict or apply) and (
                         strict_source or canonical_source(candidate['authority']))):
                     try:
@@ -399,15 +437,6 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 else:
                     # Canonical lineage binds the original repository; a fork opts in with --strict-source or a snapshot marker.
                     upstream = {'status':'not-required', 'authority':candidate['authority']}
-            except ExceptionStatus as error:
-                # A ZIP copy, a private network or a host without git cannot reach the release source.
-                if strict_source or not source_unverifiable(error):
-                    raise
-                candidate = None
-                result['codex'] = {'status':'source-unverified', 'version':inventory['version'], 'reason':str(error),
-                                   **({'diagnostic':error.diagnostic} if error.diagnostic else {}),
-                                   'action':'This install runs without release verification. Rerun with --strict-source '
-                                            'where its Git source and release tags are reachable to verify it.'}
         if candidate is not None:
             same_version = candidate['version'] == inventory['version']
             installed_bytes = source_bytes(inventory['installedPath']) if same_version else None
@@ -438,7 +467,10 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                     try:
                         adapter.verify_registered_target(candidate, inventory)
                     except ExceptionStatus as error:
-                        if str(error) == 'registered-marketplace-target-stale':
+                        if distributor:
+                            adapter.verify_own_copy(inventory)
+                            local_override = distributor_notice(inventory, str(error), latest_tag=candidate.get('tag'))
+                        elif str(error) == 'registered-marketplace-target-stale':
                             local_override = local_clone_changes_result(candidate)
                         if local_override is None:
                             raise
@@ -453,6 +485,9 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                     result['codex'] = {'status':'current', 'version':inventory['version'], 'authority':candidate['authority']}
                     if strict:
                         result['codex']['marketplace_target'] = 'current'
+            elif distributor:
+                adapter.verify_own_copy(inventory)
+                result['codex'] = distributor_notice(inventory, 'distributor-version', latest_tag=candidate.get('tag'))
             elif verified_error is not None:
                 raise verified_error
             elif (local_override := local_clone_changes_result(candidate)) is not None:

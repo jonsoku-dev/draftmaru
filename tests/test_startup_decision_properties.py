@@ -22,7 +22,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import plugin_startup as startup
 
-SEEDS = range(600)
+SEEDS = range(2000)
 CANONICAL = 'https://github.com/jonsoku-dev/figma-flow'
 FORK = 'https://github.com/example-org/figma-flow'
 PRIVATE = 'https://git.example.org/design/figma-flow.git'
@@ -33,7 +33,8 @@ STAGES = ['git-release-tags', 'git-release-fetch', 'git-catalog-fetch', 'git-ls-
 KINDS = ['command-failed', 'command-timeout', 'executable-missing', 'invalid-output']
 RUNTIME = {'implementation': 'a' * 64, 'generation': 'b' * 32}
 PERMISSIVE = {'blocked': 0, 'ready-unverified-source': 1, 'ready': 2, 'review-ready': 2}
-CODEX_PERMISSIVE = {'exception': 0, 'source-unverified': 1, 'current': 2, 'updated': 2, 'update-available': 2}
+# An update is not permission to work: require blocks until the updated package runs in a new session.
+CODEX_PERMISSIVE = {'exception': 0, 'updated': 0, 'update-available': 0, 'source-unverified': 1, 'current': 2}
 
 
 def failure(rng, reasons=REASONS):
@@ -47,16 +48,17 @@ def world(seed):
     rng = random.Random(seed)
     maybe = lambda chance, reasons=REASONS: failure(rng, reasons) if rng.random() < chance else None
     version = rng.choice(['1.0.0', '1.1.0'])
+    authority = rng.choice([CANONICAL, FORK, PRIVATE])
     return {
         'inventory_error': maybe(0.05),
-        'inventory': {'version': '1.0.0', 'installedPath': '/installed', 'enabled': rng.choice([True, True, True, None, False]),
+        'inventory': {'version': '1.0.0', 'installedPath': '/installed', 'authority': authority, 'enabled': rng.choice([True, True, True, None, False]),
                       'pin': '1.0.0' if rng.random() < 0.03 else None, 'shared': rng.random() < 0.08,
                       'source_type': rng.choice(['local', 'git', 'url'])},
         'installed_bytes': rng.choice([b'A', b'B']),
         'verify_installed_path_error': maybe(0.05),
         'candidate_error': maybe(0.3),
         'candidate': {'version': version, 'bytes': rng.choice([b'A', b'B']),
-                      'authority': rng.choice([CANONICAL, FORK, PRIVATE]),
+                      'authority': authority,
                       'snapshot_marked': rng.random() < 0.1, 'snapshot_proof': rng.random() < 0.1,
                       'canonical': rng.random() < 0.2, 'split_catalog': rng.random() < 0.1},
         'upstream_error': maybe(0.35),
@@ -64,6 +66,7 @@ def world(seed):
                      **({'provenanceMode': 'canonical-review'} if rng.random() < 0.3 else {})},
         'snapshot_install_error': maybe(0.1),
         'registered_target_error': maybe(0.1),
+        'own_copy_error': maybe(0.1, ['installed-bytes-unverified']),
         'local_changes': rng.choice([[], [], ['uncommitted-or-untracked'], ['local-commits'], ['local-state-unreadable']]),
         'upgrade': rng.choice(['updated', 'updated', 'returned-exception', 'raise']),
         'native_error': maybe(0.15, ['active-or-uncertain-native-operation', 'native-inputs-unverified']),
@@ -114,6 +117,10 @@ class FakeHost:
     def verify_registered_target(self, candidate, inventory):
         self.calls.append(('verify_registered_target',))
         self._raise('registered_target_error')
+
+    def verify_own_copy(self, inventory):
+        self.calls.append(('verify_own_copy',))
+        self._raise('own_copy_error')
 
     def local_changes(self, inventory, candidate):
         self.calls.append(('local_changes',))

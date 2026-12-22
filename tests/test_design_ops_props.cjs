@@ -1,0 +1,192 @@
+/* Every property of the design-ops contract, on every node type it names, is applied, read back and rolled back by the journal alone. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {createFakeFigma, differences, runOps, CONTRACT} = require('./helpers/fake_design_figma.cjs');
+
+const RED = {type: 'SOLID', color: {r: 1, g: 0, b: 0}};
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]).toString('base64');
+const TYPES = [...new Set(Object.values(CONTRACT.props).flatMap(spec => spec.on))].sort();
+
+/* One node of the wanted type inside a parent with the wanted layout, plus the styles, variables and neighbours that values refer to. */
+async function scene(type, layout) {
+  const fake = createFakeFigma(), {figma, page} = fake;
+  await figma.loadFontAsync({family: 'Inter', style: 'Regular'});
+  const wall = figma.createFrame();
+  wall.name = 'Wall'; wall.resize(400, 300); wall.x = 50; wall.y = 20;
+  const other = figma.createRectangle();
+  wall.appendChild(other);
+  let node;
+  if (type === 'PAGE') node = page;
+  else if (type === 'GROUP') { const a = figma.createRectangle(); wall.appendChild(a); node = figma.group([a], wall); }
+  else if (type === 'TRANSFORM_GROUP') { const a = figma.createRectangle(); wall.appendChild(a); node = figma.transformGroup([a], wall, 1, [{type: 'REPEAT', repeatType: 'LINEAR', count: 2, unitType: 'RELATIVE', offset: 1, axis: 'HORIZONTAL'}]); }
+  else if (type === 'BOOLEAN_OPERATION') { const a = figma.createRectangle(), b = figma.createEllipse(); wall.appendChild(a); wall.appendChild(b); node = figma.union([a, b], wall); }
+  else if (type === 'COMPONENT_SET') { const a = figma.createComponent(), b = figma.createComponent(); a.name = 'State=Off'; b.name = 'State=On'; node = figma.combineAsVariants([a, b], page); }
+  else if (type === 'INSTANCE') { const main = figma.createComponent(), inner = figma.createRectangle(); main.appendChild(inner); node = main.createInstance(); }
+  else if (type === 'SLOT') { const main = figma.createComponent(); node = main.createSlot(); }
+  else if (type === 'TEXT_PATH') { const path = figma.createVector(); path.vectorPaths = [{windingRule: 'NONZERO', data: 'M 0 0 L 80 40'}]; node = figma.createTextPath(path, 0, 0); node.characters = 'Along'; }
+  else node = figma[{TEXT: 'createText', RECTANGLE: 'createRectangle', ELLIPSE: 'createEllipse', LINE: 'createLine', POLYGON: 'createPolygon', STAR: 'createStar', VECTOR: 'createVector', SLICE: 'createSlice', FRAME: 'createFrame', SECTION: 'createSection', COMPONENT: 'createComponent'}[type]]();
+  if (type === 'TEXT') node.characters = 'Hello world';
+  if (type === 'VECTOR') node.vectorPaths = [{windingRule: 'NONZERO', data: 'M 0 0 L 80 40 L 0 40 Z'}];
+  if (type !== 'PAGE' && type !== 'SECTION' && type !== 'SLOT' && node.parent.id !== wall.id) wall.appendChild(node);
+  if (['FRAME', 'COMPONENT', 'SLOT'].includes(type)) {
+    const child = figma.createRectangle(), stretched = figma.createRectangle();
+    node.appendChild(child); node.appendChild(stretched);
+    child.x = 7; child.y = 9; child.resize(20, 20);
+    stretched.x = 40; stretched.constraints = {horizontal: 'STRETCH', vertical: 'MAX'};
+    node.resize(120, 80);
+  }
+  if (type !== 'PAGE' && type !== 'SLOT' && type !== 'SECTION') {
+    if (layout === 'flow') { wall.layoutMode = 'HORIZONTAL'; wall.itemSpacing = 10; wall.primaryAxisSizingMode; wall.resize(400, 300); }
+    if (layout === 'grid') { wall.layoutMode = 'GRID'; wall.gridRowCount = 3; wall.gridColumnCount = 3; wall.resize(400, 300); }
+  }
+  const collection = figma.variables.createVariableCollection('Theme'), dark = collection.addMode('Dark');
+  const make = (name, kind, value) => { const item = figma.variables.createVariable(name, collection, kind); item.setValueForMode(collection.defaultModeId, value); return item; };
+  make('color/accent', 'COLOR', {r: 0, g: 0, b: 1, a: 1}); make('size/m', 'FLOAT', 24); make('flag/on', 'BOOLEAN', true); make('copy/title', 'STRING', 'Bound'); make('font/family', 'STRING', 'Inter'); make('font/style', 'STRING', 'Regular');
+  for (const word of ['Paint', 'Text', 'Effect', 'Grid']) figma[`create${word}Style`]().name = `Kit/${word}`;
+  (await figma.getLocalPaintStylesAsync())[0].paints = [RED];
+  fake.unloadFonts();
+  fake.clearUndo();
+  return {fake, node, id: node.id === page.id ? 'page' : node.id, wall, other, dark, collection};
+}
+
+const CASES = {
+  name: 'Renamed', characters: 'Changed text', fontName: {family: 'Inter', style: 'Bold'}, lineHeight: {unit: 'PIXELS', value: 20}, letterSpacing: {unit: 'PERCENT', value: 4},
+  gridRowCount: 4, gridColumnCount: 5, gridRowSizes: [{type: 'FIXED', value: 40}, {type: 'FLEX', value: 1}], gridColumnSizes: [{type: 'FLEX', value: 1}, {type: 'FIXED', value: 30}],
+  opacity: 0.4, innerRadius: 0.5, pointCount: 6, cornerSmoothing: 0.6, layoutGrow: 1, gridCell: [2, 2], gridRowSpan: 2, gridColumnSpan: 2, scaleFactor: 2, rotation: 30,
+  constraints: {horizontal: 'MAX', vertical: 'CENTER'}, relativeTransform: [[1, 0, 33], [0, 1, 44]],
+  fills: [RED, {type: 'GRADIENT_LINEAR', gradientStops: [{position: 0, color: {$var: 'Theme/color/accent'}}, {position: 1, color: {r: 1, g: 1, b: 1, a: 0}}]}],
+  strokes: [{type: 'SOLID', color: {$var: 'Theme/color/accent'}, opacity: 0.5}], backgrounds: [RED], prototypeBackgrounds: [RED],
+  effects: [{type: 'DROP_SHADOW', color: {$var: 'Theme/color/accent'}, offset: {x: 0, y: {$var: 'Theme/size/m'}}, radius: 8}, {type: 'LAYER_BLUR', radius: 4}],
+  layoutGrids: [{pattern: 'COLUMNS', alignment: 'STRETCH', count: 12, gutterSize: {$var: 'Theme/size/m'}, offset: 16}],
+  textStyle: {$style: 'Kit/Text'}, fillStyle: {$style: 'Kit/Paint'}, strokeStyle: {$style: 'Kit/Paint'}, effectStyle: {$style: 'Kit/Effect'}, gridStyle: {$style: 'Kit/Grid'},
+  annotations: [{labelMarkdown: '**Note**', properties: [{type: 'width'}]}], arcData: {startingAngle: 0, endingAngle: 3, innerRadius: 0.5}, dashPattern: [4, 2],
+  complexStrokeProperties: {type: 'BRUSH', brushType: 'STRETCH', brushName: 'HEIST', direction: 'FORWARD'}, variableWidthStrokeProperties: {widthProfile: 'WEDGE'},
+  devStatus: {type: 'READY_FOR_DEV', description: 'Ship it'}, documentationLinks: [{uri: 'https://example.com/docs'}], exportSettings: [{format: 'PNG', constraint: {type: 'SCALE', value: 2}, suffix: '@2x'}],
+  guides: [{axis: 'X', offset: 10}], hyperlink: {type: 'URL', value: 'https://example.com'}, handleMirroring: 'ANGLE', strokeCap: 'ROUND', strokeJoin: 'BEVEL', scene3d: {perspective: 800, preserve3d: true},
+  textDecorationColor: {value: RED}, textDecorationOffset: {unit: 'PIXELS', value: 2}, textDecorationThickness: {unit: 'PIXELS', value: 1}, textPathStartData: {segment: 0, position: 0.5},
+  transform3d: {type: 'FIXED_ORDER', translateZ: 0, rotateX: 10, rotateY: 0, rotateZ: 0}, transformOrigin: {x: {unit: 'PERCENT', value: 0}, y: {unit: 'PERCENT', value: 0}},
+  transformModifiers: [{type: 'REPEAT', repeatType: 'LINEAR', count: 5, unitType: 'RELATIVE', offset: 1, axis: 'VERTICAL'}],
+  vectorNetwork: {vertices: [{x: 0, y: 0}, {x: 30, y: 10}], segments: [{start: 0, end: 1}], regions: []}, vectorPaths: [{windingRule: 'NONZERO', data: 'M 0 0 L 12 12'}],
+  modes: {Theme: 'Dark'},
+};
+const FLOW_CHILD = ['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical', 'layoutGrow', 'layoutAlign', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
+const GRID_CHILD = ['gridCell', 'gridRowSpan', 'gridColumnSpan', 'gridChildHorizontalAlign', 'gridChildVerticalAlign'];
+
+function layoutFor(name) { return FLOW_CHILD.includes(name) ? 'flow' : GRID_CHILD.includes(name) ? 'grid' : 'none'; }
+
+// The fixture puts a slot into its component, which is not a grid.
+const OUT_OF_REACH = (type, name) => type === 'SLOT' && GRID_CHILD.includes(name);
+
+/* Properties that only mean something together with another one. */
+function propsFor(name, type, value, s) {
+  if (OUT_OF_REACH(type, name) || (type === 'SLOT' && value === 'GRID')) return null;
+  if (name === 'layoutWrap' && value === 'WRAP') return {layoutMode: 'HORIZONTAL', layoutWrap: value};
+  if (name === 'counterAxisAlignItems') return {layoutMode: 'HORIZONTAL', counterAxisAlignItems: value};
+  if (/^grid(Row|Column)(Count|Sizes)$/.test(name)) return {layoutMode: 'GRID', [name]: value};
+  if (/^(min|max)(Width|Height)$|^layoutPositioning$|^layoutSizing/.test(name) && (type === 'SLOT' || type === 'SECTION')) return value === 'FILL' || value === 'ABSOLUTE' ? null : {layoutMode: 'VERTICAL', [name]: value};
+  if (name.startsWith('layoutSizing') && value === 'HUG' && type !== 'TEXT') return CONTRACT.props.layoutMode.on.includes(type) ? {layoutMode: 'VERTICAL', [name]: value} : null;
+  if (name === 'reactions') return {reactions: [{trigger: {type: 'ON_CLICK'}, actions: [{type: 'NODE', destinationId: s.wall.id, navigation: 'NAVIGATE', transition: null}, {type: 'SET_VARIABLE_MODE', variableCollectionId: {$ref: 'Theme'}, variableModeId: 'Dark'}]}]};
+  if (name === 'flowStartingPoints') return {flowStartingPoints: [{nodeId: s.wall.id, name: 'Start'}]};
+  if (/^textDecoration./.test(name) && value !== null) return {textDecoration: 'UNDERLINE', [name]: value};
+  return {[name]: value};
+}
+
+function sample(name) {
+  if (Object.hasOwn(CASES, name)) return [CASES[name]];
+  const spec = CONTRACT.props[name];
+  if (spec.value === 'enum') return spec.enum;
+  if (spec.value === 'boolean') return [true, false];
+  if (spec.value === 'number') return [17];
+  if (spec.value === 'string') return ['Some text'];
+  return [null];
+}
+
+const covers = (wanted, actual) => wanted === null ? actual === null || actual === '' : typeof wanted === 'number' ? Math.abs(wanted - actual) < 1e-3
+  : typeof wanted !== 'object' ? wanted === actual : actual !== null && typeof actual === 'object' && Object.keys(wanted).every(key => covers(wanted[key], actual[key]));
+const BREAK = target => ({op: 'text-edit', target, edits: [{replace: 'never in the text', with: ''}]});
+
+/* A text whose edit fails while the batch runs, after everything before it was applied. */
+async function breaker(fake) {
+  await fake.figma.loadFontAsync({family: 'Inter', style: 'Regular'});
+  const text = fake.figma.createText();
+  text.characters = 'Break here';
+  fake.unloadFonts();
+  fake.clearUndo();
+  return BREAK(text.id);
+}
+
+/* Runs the operation with a failure behind it, then alone. Returns every problem instead of stopping at the first. */
+async function check(s, op, where, problems) {
+  const stop = await breaker(s.fake), before = s.fake.serialize();
+  // Figma's own undo is switched off, so only the journal can restore the document. An instance may keep an override, which only undo removes.
+  const instance = s.node.type === 'INSTANCE';
+  s.fake.breakUndo = !instance;
+  const failed = await runOps(s.fake, [op, stop]);
+  if (failed.status !== 'rolled-back' || failed.failed.code !== 'text-not-found' || (!instance && failed.rollback.strategy !== 'journal')) problems.push(`${where}: ${failed.status} ${JSON.stringify(failed.failed)} ${JSON.stringify(failed.rollback)}`);
+  problems.push(...differences(s.fake.serialize(), before).map(text => `${where} not restored ${text}`));
+  const done = await runOps(s.fake, [op]);
+  if (done.status !== 'applied' || done.mismatches.length) problems.push(`${where}: ${done.status} ${JSON.stringify(done.failed)} ${JSON.stringify(done.mismatches)}`);
+  return done;
+}
+
+const SKIPPED = ['bind', 'componentPropertyReferences'];
+for (const type of TYPES) {
+  test(`${type}: every property is applied and rolled back`, async () => {
+    const problems = [], seen = new Set();
+    for (const [name, spec] of Object.entries(CONTRACT.props)) {
+      if (!spec.on.includes(type) || SKIPPED.includes(name)) continue;
+      for (const value of spec.nullable ? [...sample(name), null] : sample(name)) {
+        const s = await scene(type, layoutFor(name)), props = propsFor(name, type, value, s), where = `${type}.${name}=${JSON.stringify(value)}`.slice(0, 90);
+        if (!props) continue;
+        await check(s, {op: 'set', target: s.id, props}, where, problems);
+        if (['number', 'string', 'boolean', 'enum'].includes(spec.value) && !covers(value, s.node[name])) problems.push(`${where} reads ${String(s.node[name])}`);
+        seen.add(name);
+      }
+    }
+    assert.deepEqual(problems, []);
+    const missed = Object.keys(CONTRACT.props).filter(name => CONTRACT.props[name].on.includes(type) && !SKIPPED.includes(name) && !seen.has(name) && !OUT_OF_REACH(type, name));
+    assert.deepEqual(missed, []);
+  });
+}
+
+test('every bindable field is bound, unbound and rolled back on each node type that has it', async () => {
+  const names = {characters: 'copy/title', visible: 'flag/on', fontFamily: 'font/family', fontStyle: 'font/style'}, problems = [];
+  for (const type of TYPES.filter(item => item !== 'PAGE')) {
+    const text = type === 'TEXT' || type === 'TEXT_PATH';
+    for (const field of [...CONTRACT.bindable.node, ...(text ? CONTRACT.bindable.text : [])]) {
+      if (!CONTRACT.props[field] ? !text : !CONTRACT.props[field].on.includes(type)) continue;
+      if (/^(min|max)/.test(field) && type === 'SLOT') continue;
+      const s = await scene(type, /^(min|max)/.test(field) ? 'flow' : 'none'), where = `${type} bind ${field}`;
+      await check(s, {op: 'set', target: s.id, props: {bind: {[field]: {$var: `Theme/${names[field] || 'size/m'}`}}}}, where, problems);
+      if (!Object.keys(s.node.boundVariables).length) problems.push(`${where}: nothing is bound`);
+      await check(s, {op: 'set', target: s.id, props: {bind: {[field]: null}}}, `${where} to nothing`, problems);
+      if (Object.keys(s.node.boundVariables).length) problems.push(`${where}: still bound`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('image, video, pattern and shader paints get their media before the first write', async () => {
+  const s = await scene('FRAME', 'none');
+  const fills = [{type: 'IMAGE', imageHash: {$image: 'photo'}, scaleMode: 'FIT'}, {type: 'VIDEO', videoHash: {$video: 'clip'}}, {type: 'PATTERN', sourceNodeId: {$ref: 'tile'}, tileType: 'RECTANGULAR', scalingFactor: 1, spacing: {x: 0, y: 0}, horizontalAlignment: 'START'}, {type: 'SHADER', id: 'shader:grain'}];
+  const result = await runOps(s.fake, [{op: 'create', as: 'tile', type: 'RECTANGLE'}, {op: 'set', target: s.id, props: {fills}}], {assets: {photo: {kind: 'image', base64: PNG}, clip: {kind: 'video', base64: PNG}}});
+  assert.equal(result.status, 'applied', JSON.stringify(result.failed));
+  assert.deepEqual(result.mismatches, []);
+  assert.equal(s.node.fills[0].imageHash, 'image-1');
+  assert.equal(s.node.fills[2].sourceNodeId, result.refs.tile.id);
+});
+
+test('component property references are written, moved to another property and rolled back', async () => {
+  const fake = createFakeFigma(), {figma} = fake;
+  await figma.loadFontAsync({family: 'Inter', style: 'Regular'});
+  const card = figma.createComponent(), label = figma.createText();
+  card.appendChild(label);
+  const one = card.addComponentProperty('Label', 'TEXT', 'A'), two = card.addComponentProperty('Other', 'TEXT', 'B');
+  label.componentPropertyReferences = {characters: one};
+  const stop = await breaker(fake), before = fake.serialize(), op = {op: 'set', target: label.id, props: {componentPropertyReferences: {characters: 'Other'}}};
+  assert.equal((await runOps(fake, [op, stop])).status, 'rolled-back');
+  assert.deepEqual(fake.serialize(), before);
+  const done = await runOps(fake, [op]);
+  assert.equal(done.status, 'applied', JSON.stringify(done.failed));
+  assert.deepEqual(label.componentPropertyReferences, {characters: two});
+});

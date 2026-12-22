@@ -6,7 +6,7 @@
 
 Figma에는 **Figma Flow 하나**를 등록합니다. 사용자가 대상 Design 파일(여러 탭 동시 실행 지원)에서 플러그인을 실행 세션마다 한 번 직접 열면, Codex가 localhost 명령으로 문맥을 읽고 작업을 준비·실행·검증합니다. 프로필은 자동으로 확인합니다. 대화와 승인, 결과 해석은 Codex에서 합니다. Figma 패널은 현재 파일·페이지·선택과 연결·실행 상태·원인별 진단(`플러그인 ID·포트·세대`)을 보여 주는 수동 뷰어입니다. 공식 Figma MCP는 필요하지 않습니다. [1회 설정·세션 사용·멀티탭 요약](docs/guide.md#quickstart-lifecycle)
 
-일반 Figma Flow 작업은 [필수 시작 검사](docs/guide.md#automatic-startup)를 통과한 뒤 시작합니다. 검사는 원본 저장소의 최신 안정 태그와 출처·설치 파일을 대조합니다. [원본의 로컬 후보 검증](docs/guide.md#canonical-checkout)은 별도 개발 절차입니다. 등록된 작업공간에서 실제 Figma 실행본의 최신 인증 정보도 확인합니다. Figma 연결·조회 권한이 없는 요청이나 확인 실패 상태에서는 문서와 허용된 진단·복구를 사용할 수 있습니다.
+일반 Figma Flow 작업은 [필수 시작 검사](docs/guide.md#automatic-startup)를 통과한 뒤 시작합니다. 원본에서 설치했으면 원본의 최신 안정 태그와 설치 파일을 대조합니다. 포크나 다른 마켓플레이스에서 설치했으면 설치 파일의 손상만 막고 버전 차이는 알리기만 합니다. [원본의 로컬 후보 검증](docs/guide.md#canonical-checkout)은 별도 개발 절차입니다. 등록된 작업공간에서 실제 Figma 실행본의 최신 인증 정보도 확인합니다. Figma 연결·조회 권한이 없는 요청이나 확인 실패 상태에서는 문서와 허용된 진단·복구를 사용할 수 있습니다.
 
 “이 페이지를 지켜보고 내가 Figma에서 고치면 이 대화로 알려 줘”라고 요청할 수 있습니다. Codex는 변경된 노드의 현재 값을 다시 읽고, 연결된 그래프의 반영 후보와 충돌을 구분합니다. [실시간 역방향 동기화](docs/guide.md#live-change-sync)
 
@@ -15,6 +15,8 @@ Figma에는 **Figma Flow 하나**를 등록합니다. 사용자가 대상 Design
 Codex에 “문서 열어줘” 또는 “일본어 개발자 문서 열어줘”라고 요청하면 설치본의 내장 문서가 브라우저에서 열립니다. [내장 문서 안내](docs/site/README.md)
 
 설치·폰트·시안 검토·본제작·그래프 왕복·업데이트·복구·회사 배포는 통합 가이드 한 곳에서 확인합니다.
+
+포크하거나 ZIP으로 받아 이름을 바꾸고 고쳐서 자기 마켓플레이스에 올려도 됩니다. 허락은 필요 없고 라이선스 고지만 함께 배포하면 됩니다. [포크, ZIP, 다른 마켓플레이스에서 쓰기](CONTRIBUTING.md#forks)
 
 ```text
 원본 저장소에서 Figma Flow의 최신 안정 버전과 배포 출처를 확인한 후 현재 검증된 릴리스 태그를 설치하고 실제 Figma 연결 테스트까지 진행해 줘.
@@ -26,6 +28,7 @@ https://github.com/jonsoku-dev/figma-flow.git의 docs/guide.md를 따라.
 | 필요한 작업 | 가이드 위치 |
 |---|---|
 | API별 실행 경로·지원 근거·확인된 미구현 항목 | [공개 Plugin API 1,382개 멤버 대조](library/figma-api/audit/report.md) |
+| 화면·컴포넌트·변수·프로토타입을 캔버스에서 만들고 고치기 | [캔버스에 그리고 고치기](docs/guide.md#design-operations) · [Figma Design 기능 목록](docs/figma-capabilities.md) |
 | Figma 기능 찾기·로컬 예제 실행 | [기능별 경로](docs/guide.md#local-figma-features) · [`design-grid` 준비·실행](docs/figma-recipes.md#run-design-grid-through-figma-flow) |
 | 멀티 디바이스 디자인 검수 · 3계층 비교 · 스튜디오 | [멀티 디바이스 검수 가이드](docs/guide.md#device-design-verify) · [멀티 디바이스 검수 사양](specs/device-design-verify/spec.md) |
 | 처음 설치·고정 manifest 등록·첫 예제 | [설치부터 검토까지](docs/guide.md#2-클론하고-codex에-설치) |
@@ -52,7 +55,7 @@ https://github.com/jonsoku-dev/figma-flow.git의 docs/guide.md를 따라.
 
 ## 라이선스와 참고
 
-프로젝트 코드는 [MIT](LICENSE)입니다. 디자인 비평에는 Damir Sokolovsky([@heydamir](https://github.com/heydamir))의 [unslop](https://github.com/heydamir/unslop)을 각색해 사용합니다. 동봉 원문과 각색 문서는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이며 [출처](vendor/skills/unslop/CITATION.cff)·[라이선스](vendor/skills/unslop/LICENSE)·[변경 설명](skills/figma-flow/references/unslop.md)을 유지합니다. 제품의 작업·검증 계약에 맞게 적용했으며 원저자의 제품 보증을 뜻하지 않습니다.
+프로젝트 코드는 [MIT](LICENSE)입니다. 사용한 라이브러리와 동봉 자료의 라이선스는 [OSS 조사표](docs/oss-inventory.md)에 모두 정리했습니다. 디자인 비평에는 Damir Sokolovsky([@heydamir](https://github.com/heydamir))의 [unslop](https://github.com/heydamir/unslop)을 각색해 사용합니다. 동봉 원문과 각색 문서는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이며 [출처](vendor/skills/unslop/CITATION.cff)·[라이선스](vendor/skills/unslop/LICENSE)·[변경 설명](skills/figma-flow/references/unslop.md)을 유지합니다. 제품의 작업·검증 계약에 맞게 적용했으며 원저자의 제품 보증을 뜻하지 않습니다. 동봉한 디자인 지침 [Impeccable](vendor/skills/impeccable/LICENSE)(Apache-2.0, [고지](vendor/skills/impeccable/NOTICE.md))과 [design-taste-frontend](vendor/skills/design-taste-frontend/LICENSE)(MIT)도 각자의 라이선스를 따릅니다. 다시 배포할 때는 `vendor/` 아래의 라이선스와 고지 파일을 함께 두세요.
 
 UI 동작의 기준 자료는 [Figma 플러그인 실행 모델](https://developers.figma.com/docs/plugins/how-plugins-run/), [Figma 테마 변수](https://developers.figma.com/docs/plugins/css-variables/), [WAI-ARIA 탭 패턴](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)입니다.
 

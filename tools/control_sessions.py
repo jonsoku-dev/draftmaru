@@ -47,7 +47,36 @@ def _record_native_session(root_key, session_id, file_key, page_id, runtime, now
         _fc().NATIVE_CLIENTS[root_key] = {'runtime': runtime, 'session_id': session_id, 'seen_at': now}
 
 
+def _record_answering_session(root, payload):
+    """An accepted result is a sign of life too: the next command must find the session before its next poll."""
+    root_key = str(root.resolve())
+    expected_runtime = _fc().workspace.current(root, repair=False).get('runtime')
+    now_seen = time.time()
+    with _fc().NATIVE_SESSIONS_LOCK:
+        client = _fc().NATIVE_CLIENTS.get(root_key)
+        session_entry = _fc().NATIVE_SESSIONS.get((root_key, payload['session_id']))
+        if not (client and 'session_id' in client and expected_runtime):
+            return
+        if client.get('session_id') == payload['session_id'] and client.get('runtime') == expected_runtime:
+            client['seen_at'] = now_seen
+        if not (session_entry and session_entry.get('runtime') == expected_runtime
+                and session_entry.get('file_key') == payload['file_key']):
+            return
+        session_entry['seen_at'] = now_seen
+    with _fc().RELAY_LOCK:
+        relay_entry = _fc().RELAY_STATES.get(root_key, {}).get('sessions', {}).get(payload['session_id'])
+        if relay_entry and relay_entry.get('file_key') == payload['file_key']:
+            relay_entry['seen_at'] = now_seen
+
+
 def _native_client(root_key, *, session_id=None, file_key=None):
+    client = _stored_native_client(root_key, session_id=session_id, file_key=file_key)
+    if client and client.get('session_id') in _fc()._running_plans(root_key):
+        client['seen_at'] = time.time()
+    return client
+
+
+def _stored_native_client(root_key, *, session_id=None, file_key=None):
     with _fc().NATIVE_SESSIONS_LOCK:
         latest = _fc().NATIVE_CLIENTS.get(root_key)
         if latest is None:
@@ -134,8 +163,9 @@ def _relay_state(root):
     state.setdefault('active_by_session', {})
     state['touched_at'] = now
     sessions = state['sessions']
+    busy = _fc()._running_plans(key)
     for sid, entry in list(sessions.items()):
-        if now - entry.get('seen_at', 0) > _fc().SESSION_RETENTION_TTL:
+        if sid not in busy and now - entry.get('seen_at', 0) > _fc().SESSION_RETENTION_TTL:
             sessions.pop(sid, None)
             state['active_by_session'].pop(sid, None)
     if len(sessions) > _fc().MAX_TRACKED_SESSIONS:
@@ -306,8 +336,9 @@ def relay_mark_dispatched(root, request_id):
             request.setdefault('dispatched_at', time.time())
 
 
-def _live_relay_sessions(state, now):
-    live = [entry for entry in state.get('sessions', {}).values() if now - entry.get('seen_at', 0) <= _fc().RELAY_TTL]
+def _live_relay_sessions(state, now, busy=()):
+    live = [entry for sid, entry in state.get('sessions', {}).items()
+            if sid in busy or now - entry.get('seen_at', 0) <= _fc().RELAY_TTL]
     known_sids = {entry.get('session_id') for entry in live}
     fallback = state.get('context')
     if isinstance(fallback, dict) and now - fallback.get('seen_at', 0) <= _fc().RELAY_TTL and fallback.get('session_id') not in known_sids:
@@ -357,7 +388,8 @@ def _relay_command_unlocked(root, payload):
             if request.get('session_id') and state['active_by_session'].get(request['session_id']) == request['request_id']:
                 state['active_by_session'].pop(request['session_id'], None)
         return dict(request) if request else {'state': 'expired', 'request_id': payload.get('request_id')}
-    live = _fc()._live_relay_sessions(state, now)
+    busy = _fc()._running_plans(_fc()._relay_key(root))
+    live = _fc()._live_relay_sessions(state, now, busy)
     if action == 'sessions':
         active_by_file = {op['file_key']: op for op in _fc()._peek_active_operations(root)}
         sessions_out = []
@@ -370,7 +402,8 @@ def _relay_command_unlocked(root, payload):
             sid = ctx.get('session_id')
             with _fc().POLL_HOLDS_LOCK:
                 holding = sid in set(_fc().POLL_HOLD_SESSIONS.values())
-            active = holding or op is not None or (poll_age is not None and poll_age <= 2.5)
+            plan = busy.get(sid)
+            active = holding or op is not None or plan is not None or (poll_age is not None and poll_age <= 2.5)
             sessions_out.append({
                 **ctx,
                 'context_fingerprint': _fc().context_fingerprint(ctx),
@@ -378,6 +411,10 @@ def _relay_command_unlocked(root, payload):
                 'poll_holding': holding,
                 'activity_state': 'active' if active else 'lingering',
                 'active_operation': ({'id': op['id'], 'key': op['key'], 'operation': op['operation'], 'state': op['state']} if op else None),
+                'busy': plan is not None,
+                'running_plan': ({'plan_id': plan['plan_id'], 'kind': plan['envelope']['kind'],
+                                  'running_seconds': round(now - plan['claimed_at'], 3),
+                                  'deadline_seconds': round(plan['deadline'] - now, 3)} if plan else None),
             })
         return {'state': 'ok' if sessions_out else 'offline', 'count': len(sessions_out), 'sessions': sessions_out}
     filtered = [

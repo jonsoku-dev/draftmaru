@@ -137,7 +137,7 @@ def _configure(config_path, urls, *, auto_allow):
         server["host"] = local_endpoint.BIND_HOST
         server["allowedHosts"] = list(local_endpoint.IPV4_LOOPBACK_HOSTS)
         origins = []
-        network["blockedOrigins"] = []
+        network["blockedOrigins"] = blocked
     network["allowedOrigins"] = origins
 
     output = (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")

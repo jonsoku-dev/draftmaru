@@ -1,0 +1,272 @@
+"""Screen patterns: every composition compiles at every width and script, runs twice on the fake file, and takes other content."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import design_kit
+import design_ops_compile
+import design_pattern_content
+import design_patterns as patterns
+import design_preview
+from design_kit_core import Kit
+from design_pattern_base import Screen
+
+CONTENT = ROOT / 'library' / 'design-ops' / 'patterns'
+EXAMPLES = ROOT / 'examples' / 'design-ops' / 'showcase'
+RUN = """
+const {createFakeFigma, runOps} = require(process.argv[1]);
+(async () => {
+  const results = [];
+  for (const {ops, ...rest} of JSON.parse(require('fs').readFileSync(0))) {
+    const fonts = ops.map(op => op.props?.fontName).filter(font => font?.family);
+    const fake = createFakeFigma({fonts: [{family: 'Inter', style: 'Regular'}, ...fonts]});
+    for (const pass of [1, 2]) {
+      const done = await runOps(fake, ops, rest);
+      results.push({status: done.status, failed: done.failed ?? null, mismatches: done.mismatches ?? [], top: fake.figma.currentPage.children.length});
+    }
+  }
+  process.stdout.write(JSON.stringify(results));
+})();
+"""
+
+
+ONE_FILE = """
+const {createFakeFigma, runOps} = require(process.argv[1]);
+(async () => {
+  const {payloads, limit} = JSON.parse(require('fs').readFileSync(0)), fonts = payloads.flatMap(({ops}) => ops.map(op => op.props?.fontName).filter(font => font?.family));
+  const fake = createFakeFigma({fonts: [{family: 'Inter', style: 'Regular'}, ...fonts]}), results = [];
+  if (limit) fake.modeLimit = limit;
+  for (const {ops, ...rest} of payloads) {
+    const done = await runOps(fake, ops, rest), parents = {}, page = fake.figma.currentPage;
+    for (const node of page.findAll(() => true)) if (!node.id.startsWith('I')) parents[node.id + ' ' + node.name] = node.parent.id;
+    results.push({status: done.status, failed: done.failed ?? null, warnings: done.warnings ?? [], parents, top: page.children.map(node => [node.name, node.x, node.y, node.width, node.height]), renders: (done.renders ?? []).map(row => row.name)});
+    for (const stroke of page.findAll(node => node.name === 'Stroke' && node.parent.type === 'INSTANCE')) {
+      const color = await fake.figma.variables.getVariableByIdAsync(stroke.strokes[0].boundVariables.color.id);
+      ((results.at(-1).icons ??= {})[color.name] ??= []).push(stroke.parent.parent.name);
+    }
+  }
+  process.stdout.write(JSON.stringify(results));
+})();
+"""
+
+
+def run_in_one_file(documents, limit=None):
+    """Results of documents that run one after another in the same file; ``limit`` is the number of modes its plan allows."""
+    payloads = [design_ops_compile.compile_document(document, ROOT).payload for document in documents]
+    done = subprocess.run(['node', '-e', ONE_FILE, str(ROOT / 'tests/helpers/fake_design_figma.cjs')], input=json.dumps({'payloads': payloads, 'limit': limit}), capture_output=True, text=True, check=True, timeout=300)
+    return json.loads(done.stdout)
+
+
+def run_twice(documents):
+    payloads = [design_ops_compile.compile_document(document, ROOT).payload for document in documents]
+    done = subprocess.run(['node', '-e', RUN, str(ROOT / 'tests/helpers/fake_design_figma.cjs')], input=json.dumps(payloads), capture_output=True, text=True, check=True, timeout=300)
+    return json.loads(done.stdout)
+
+
+def shape(value):
+    if isinstance(value, dict):
+        return {key: shape(entry) for key, entry in value.items()}
+    return [shape(entry) for entry in value] if isinstance(value, list) else 'number' if type(value) in (int, float) else type(value).__name__
+
+
+def content(path):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+class PatternTest(unittest.TestCase):
+    def test_enough_screens_with_alternatives(self):
+        self.assertGreaterEqual(len(patterns.PATTERNS), 16)
+        for name, meta in patterns.PATTERNS.items():
+            self.assertGreaterEqual(len(meta['variants']), 2, name)
+
+    def test_every_composition_compiles_within_the_limits(self):
+        # Each script goes through every width; the pairs rotate so that the test stays short.
+        scripts = ('latin', 'ko', 'ja')
+        for index, (name, meta) in enumerate(patterns.PATTERNS.items()):
+            for step, variant in enumerate(meta['variants']):
+                for at, width in enumerate(patterns.WIDTHS):
+                    script = scripts[(index + step + at) % 3]
+                    with self.subTest(name=name, variant=variant, width=width, script=script):
+                        compiled = design_ops_compile.compile_document(patterns.build(name, variant=variant, width=width, script=script, mode='both'), ROOT)
+                        self.assertLessEqual(len(compiled.payload['ops']), 2000)
+                        self.assertEqual(compiled.warnings, [])
+
+    def test_a_large_document_leaves_out_unused_tokens(self):
+        document, notes = patterns.compose('table', variant='list', width=1440, mode='both')
+        self.assertIn('nothing here uses', ' '.join(notes))
+        self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
+        order = content(CONTENT / 'en.json')['orders'][0]
+        with self.assertRaisesRegex(ValueError, 'fewer rows'):
+            patterns.build('table', variant='list', content={'orders': [order] * 90})
+
+    def test_plans_with_few_modes(self):
+        # Starter files take one mode in a collection, Professional ones ten.
+        for limit, options in ((1, {'modes': ('light',)}), (1, {'modes': ('dark',), 'mode': 'dark'}), (4, {}), (10, {'mode': 'both'})):
+            with self.subTest(limit=limit, **options):
+                kit = {key: value for key, value in options.items() if key == 'modes'}
+                for done in run_in_one_file([design_kit.build('button', **kit), patterns.build('signin', **options), patterns.build('table', **options)], limit):
+                    self.assertEqual((done['status'], done['failed']), ('applied', None))
+
+    def test_runs_twice_without_mismatch_or_copies(self):
+        documents = [patterns.build('dashboard', width=1440), patterns.build('landing', width=390, script='ko'), patterns.build('article', width=768, script='ja'),
+                     patterns.build('signin', width=390, mode='both'), patterns.build('booking', variant='week', width=1440), patterns.build('booking', variant='week', width=768, script='ko'),
+                     patterns.build('search', width=1440), patterns.build('search', width=768), patterns.build('table', width=768, content=content(EXAMPLES / 'long-german-content.json')),
+                     patterns.build('landing', width=390, script='ko', content=content(CONTENT / 'sets/travel-ko.json'), voice='soft')]
+        results = run_twice(documents)
+        for at, result in enumerate(results):
+            with self.subTest(document=at // 2, run=at % 2 + 1):
+                self.assertEqual((result['status'], result['failed'], result['mismatches']), ('applied', None, []))
+        self.assertEqual([result['top'] for result in results[::2]], [result['top'] for result in results[1::2]])
+
+    def test_dates_and_numbers_are_never_cut(self):
+        # Also in a face that runs 6 percent wider than the measured one.
+        for script, words in (('latin', content(CONTENT / 'en.json')), ('ko', content(CONTENT / 'ko.json')), ('ja', content(CONTENT / 'ja.json')), ('latin', content(EXAMPLES / 'long-german-content.json'))):
+            screen = Screen(Kit(script=script), {'images': {}, 'art': {}, **words}, 1440, 'Orders')
+            for room in range(560, 1600, 40):
+                _, customer, *wide = screen.columns(screen.t['orders'], room, 44)
+                for (at, style), width in zip(((3, 'body/md'), (4, 'label/sm'), (5, 'body/md')), wide):
+                    values = [screen.t['status'][entry[at]][0] if at == 4 else entry[at] for entry in screen.t['orders']]
+                    needed = max(screen.kit.wide(value, style) for value in values) * 1.06 + 24
+                    with self.subTest(script=script, room=room, column=at):
+                        self.assertGreaterEqual(width, needed)
+
+    def test_pages_are_counted(self):
+        for script, last in (('latin', '28'), ('ko', '28'), ('ja', '28')):
+            self.assertIn(f'"Last page": "{last}"', json.dumps(patterns.build('table', script=script)))
+
+    def test_a_partial_translation_is_noted(self):
+        self.assertEqual(patterns.untranslated(content(EXAMPLES / 'long-german-content.json')), [])
+        self.assertIn('landing', patterns.untranslated({'brand': 'Bäckerei', 'orders': []}))
+
+    def test_locales_have_the_same_shape(self):
+        texts = {locale: json.loads((CONTENT / f'{locale}.json').read_text(encoding='utf-8')) for locale in ('en', 'ko', 'ja')}
+        self.assertEqual(shape(texts['en']), shape(texts['ko']))
+        self.assertEqual(shape(texts['en']), shape(texts['ja']))
+
+    def test_colours_and_text_come_from_tokens(self):
+        def walk(layer, drawn=False):
+            # The pots are drawings with their own colours, and so is the gradient behind them.
+            drawn = drawn or layer.get('type') == 'SVG'
+            for key in ('fill', 'stroke'):
+                if isinstance(layer.get(key), str) and not drawn:
+                    literal.append((layer.get('name'), key, layer[key]))
+            if layer.get('type') == 'TEXT':
+                texts.append(layer)
+            for child in layer.get('children', []):
+                walk(child, drawn)
+        literal, texts = [], []
+        for op in patterns.build('table', width=1440)['ops']:
+            if 'op' not in op:
+                walk(op)
+        self.assertEqual(literal, [])
+        self.assertGreater(len(texts), 20)
+        self.assertEqual([text['name'] if 'name' in text else text['text'] for text in texts if 'textStyle' not in text], [])
+
+    def test_content_replaces_parts_and_reports_mistakes(self):
+        document = json.dumps(patterns.build('landing', content={'brand': 'Fern Street Bakery', 'images': {'loaf': 'loaf.png', 'other': 'other.png'}, 'art': {'jar': 'loaf'}}))
+        self.assertIn('Fern Street Bakery', document)
+        self.assertNotIn('Wheel & Kiln', document)
+        self.assertEqual(json.loads(document)['images'], {'loaf': 'loaf.png'})
+        with self.assertRaisesRegex(ValueError, 'unknown content bramd'):
+            patterns.build('landing', content={'bramd': 'x'})
+        with self.assertRaisesRegex(ValueError, 'shape of en.json'):
+            patterns.build('search', content={'products': [{'name': 'No price'}]})
+
+    def test_empty_lists_and_sections_choose_the_parts_of_a_page(self):
+        def parts(name, content):
+            screen = next(op for op in patterns.build(name, content=content)['ops'] if op.get('as', '').startswith('screen/'))
+            return [layer['name'] for layer in screen['children']]
+        whole = ['Navigation band', 'Opening', 'Classes', 'How it works', 'A member', 'Next step', 'Footer band']
+        self.assertEqual(parts('landing', None), whole)
+        self.assertEqual(parts('landing', {'classes': []}), [name for name in whole if name != 'Classes'])
+        self.assertEqual(parts('landing', {'sections': {'landing': ['next step', 'Classes']}}), ['Navigation band', 'Next step', 'Classes', 'Footer band'])
+        # Every list that names a part can be empty at every width, and the sample rows of that part do not come back.
+        for name, lists in design_pattern_content.PARTS.items():
+            for path, names in lists.items():
+                content = [] if '.' not in path else {path.split('.')[1]: []}
+                for variant in patterns.PATTERNS[name]['variants']:
+                    for width in patterns.WIDTHS:
+                        with self.subTest(name=name, variant=variant, width=width, path=path):
+                            if (path, variant) == ('dashboard.kilns', 'plan') or (path, name) == ('orders', 'table'):
+                                continue
+                            document = patterns.build(name, variant=variant, width=width, content={path.split('.')[0]: content})
+                            self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
+        with self.assertRaisesRegex(ValueError, 'at least one row in orders'):
+            patterns.build('table', content={'orders': []})
+        with self.assertRaisesRegex(ValueError, 'no section Hero; this screen has Opening'):
+            patterns.build('landing', content={'sections': {'landing': ['Hero']}})
+        with self.assertRaisesRegex(ValueError, 'one piece'):
+            patterns.build('signin', content={'sections': {'signin': ['Form']}})
+
+    def test_sample_content_is_said(self):
+        note = lambda **options: [note for note in patterns.compose('landing', **options)[1] if 'sample' in note]
+        self.assertRegex(note()[0], r'landing \d+.* drawings')
+        self.assertIn('content key images', note(content={'brand': 'Nordlicht'})[0])
+        own = {key: value for key, value in content(CONTENT / 'sets/travel-ko.json').items() if key != 'art'}
+        self.assertNotIn('landing', (note(script='ko', content=own) or [''])[0])
+
+    def test_content_sets_fit_every_screen(self):
+        for file in (*sorted((CONTENT / 'sets').glob('*.json')), EXAMPLES / 'long-german-content.json'):
+            words, script = content(file), 'ko' if file.stem.endswith('-ko') else 'latin'
+            for index, (name, meta) in enumerate(patterns.PATTERNS.items()):
+                for step, variant in enumerate(meta['variants']):
+                    width = (320, 390, 768, 1440, 1920)[(index + step) % 5]
+                    with self.subTest(content=file.stem, name=name, variant=variant, width=width):
+                        self.assertLessEqual(len(design_ops_compile.compile_document(patterns.build(name, variant=variant, width=width, script=script, content=words), ROOT).payload['ops']), 2000)
+
+    def test_brands_of_every_lightness_compile(self):
+        for brand in ('#FFCC00', '#111111', '#D7003A', '#F5F5F5'):
+            for mode in ('light', 'dark'):
+                with self.subTest(brand=brand, mode=mode):
+                    self.assertTrue(design_ops_compile.compile_document(patterns.build('landing', brand=brand, mode=mode), ROOT).payload['ops'])
+
+    @unittest.skipUnless(design_preview.find_chrome(), 'needs Chrome')
+    def test_long_words_do_not_overlap(self):
+        words = content(EXAMPLES / 'long-german-content.json')
+        with tempfile.TemporaryDirectory() as folder:
+            for name, variant, width in (('dashboard', 'overview', 320), ('table', 'list', 768), ('checkout', 'split', 1120), ('pricing', 'compare', 1120), ('settings', 'tabs', 1100), ('landing', 'timetable', 320)):
+                with self.subTest(name=name, width=width):
+                    file = Path(folder) / f'{name}.json'
+                    file.write_text(json.dumps(patterns.build(name, variant=variant, width=width, content=words)), encoding='utf-8')
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        self.assertEqual(design_preview.main([str(file), '--out', folder, '--node', f'screen/{name}/{variant}/{width}/light', '--lint']), 0)
+                    wrong = [row for row in json.loads(out.getvalue())['lint']['findings'] if row['rule'] in ('text-overlap', 'text-clipped')]
+                    self.assertEqual(wrong, [])
+
+    def test_wrong_choices_are_named(self):
+        for options, message in (({'variant': 'no'}, 'overview, plan'), ({'width': 100}, 'between'), ({'mode': 'dim'}, 'light, dark or both')):
+            with self.assertRaisesRegex(ValueError, message):
+                patterns.build('dashboard', **options)
+
+    def test_command_line(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(patterns.main(['list']), 0)
+        self.assertEqual(len(json.loads(out.getvalue())['patterns']), len(patterns.PATTERNS))
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / 'content.json'
+            file.write_text(json.dumps({'images': {'mark': 'mark.png'}, 'art': {'mark': 'mark'}}), encoding='utf-8')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(patterns.main(['build', 'signin', '--width', '390', '--content', str(file)]), 0)
+            self.assertEqual(json.loads(out.getvalue())['images'], {'mark': str((Path(folder) / 'mark.png').resolve())})
+
+    def test_examples_compile(self):
+        self.assertTrue(design_ops_compile.compile_document(patterns.build('landing', content=json.loads((EXAMPLES / 'bakery-content.json').read_text(encoding='utf-8'))), ROOT))
+        for file in EXAMPLES.glob('*.json'):
+            if 'content' not in file.name:
+                with self.subTest(file=file.name):
+                    self.assertTrue(design_ops_compile.compile_document(json.loads(file.read_text(encoding='utf-8')), ROOT).payload['ops'])
+
+
+if __name__ == '__main__':
+    unittest.main()

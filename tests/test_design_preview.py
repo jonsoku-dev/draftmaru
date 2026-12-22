@@ -1,0 +1,166 @@
+"""Preview: Figma auto layout in HTML, a snapshot measured in the browser, and a clear answer without one."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import design_ops_compile
+import design_preview as preview
+import design_preview_model as design_model
+
+INK, PAPER = '#111111', '#ffffff'
+CARD = {'ops': [
+    {'op': 'collection-create', 'as': 'c', 'name': 'Color', 'modes': ['Light', 'Dark']},
+    {'op': 'variable-create', 'as': 'paper', 'collection': 'c', 'name': 'paper', 'type': 'COLOR', 'values': {'Light': PAPER, 'Dark': INK}},
+    {'type': 'COMPONENT', 'as': 'chip', 'name': 'Chip', 'layout': 'row', 'padding': 8, 'children': [{'type': 'RECTANGLE', 'size': [10, 10], 'fill': INK}]},
+    {'type': 'FRAME', 'as': 'card', 'name': 'Card', 'layout': 'row', 'gap': 12, 'padding': 20, 'w': 400, 'h': 100, 'align': 'center', 'fill': {'$var': 'paper'}, 'children': [
+        {'type': 'RECTANGLE', 'name': 'Left', 'size': [50, 40], 'fill': INK},
+        {'type': 'FRAME', 'name': 'Middle', 'w': 'fill', 'h': 'fill', 'fill': INK},
+        {'type': 'INSTANCE', 'name': 'Right', 'component': 'chip'}]}]}
+
+
+class PreviewTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def run_main(self, document, *flags):
+        file = self.folder / 'document.json'
+        file.write_text(json.dumps(document), encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as errors:
+            code = preview.main([str(file), '--out', str(self.folder / 'out'), *flags])
+        return code, out.getvalue(), errors.getvalue()
+
+    def test_without_a_browser_it_writes_html_and_says_so(self):
+        with mock.patch.object(preview, 'find_chrome', return_value=None):
+            code, out, _ = self.run_main(CARD, '--lint')
+        result = json.loads(out)
+        self.assertEqual((code, result['images']), (0, []))
+        self.assertIn('CHROME_BIN', result['notes'][0])
+        self.assertIn('approximate preview', Path(result['html']).read_text(encoding='utf-8').lower())
+
+    @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
+    def test_measures_auto_layout_as_figma_does(self):
+        code, out, errors = self.run_main(CARD, '--node', 'card', '--lint')
+        self.assertEqual(code, 0, errors)
+        result = json.loads(out)
+        rows = {row['name']: row for row in json.loads(Path(result['snapshot']).read_text(encoding='utf-8'))['nodes']}
+        box = lambda name: tuple(round(rows[name][key]) for key in ('x', 'y', 'w', 'h'))
+        self.assertEqual(box('Card')[2:], (400, 100))
+        self.assertEqual(box('Left'), (20, 30, 50, 40))
+        # 400 - 2 * 20 padding - 2 * 12 gap - 50 - 26 for the instance
+        self.assertEqual(box('Middle'), (82, 20, 260, 60))
+        self.assertEqual(box('Right'), (354, 37, 26, 26))
+        image = result['images'][0]
+        self.assertEqual((image['width'], image['height']), (400, 100))
+        self.assertTrue(Path(image['path']).read_bytes().startswith(b'\x89PNG'))
+        self.assertIn('lint', result)
+
+    @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
+    def test_constraints_hold_in_a_frame_that_fills_a_padded_stack(self):
+        pinned = {'type': 'FRAME', 'name': 'Picture', 'w': 'fill', 'h': 100, 'fill': INK, 'children': [
+            {'type': 'RECTANGLE', 'name': 'Corner', 'x': 310, 'y': 10, 'size': [40, 40], 'fill': PAPER, 'constraints': {'horizontal': 'MAX', 'vertical': 'MIN'}}]}
+        code, out, errors = self.run_main({'ops': [
+            {'op': 'collection-create', 'as': 'c', 'name': 'Space', 'modes': ['One']},
+            {'op': 'variable-create', 'as': 'pad', 'collection': 'c', 'name': 'pad', 'type': 'FLOAT', 'values': {'One': 20}},
+            {'type': 'COMPONENT', 'as': 'card', 'name': 'Card', 'layout': 'column', 'w': 400, 'padding': {'$var': 'pad'}, 'fill': PAPER, 'children': [pinned]},
+            {'type': 'INSTANCE', 'as': 'small', 'name': 'Small', 'component': 'card', 'w': 300}]}, '--node', 'small')
+        self.assertEqual(code, 0, out + errors)
+        rows = {row['name']: row for row in json.loads(Path(json.loads(out)['snapshot']).read_text(encoding='utf-8'))['nodes']}
+        # 10 from the right edge in the component (400 - 2 * 20 - 40 - 310), so 10 from it in the instance.
+        self.assertEqual((round(rows['Picture']['w']), round(rows['Corner']['x']), round(rows['Corner']['w'])), (260, 210, 40))
+
+    @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
+    def test_a_document_cannot_run_a_script_or_leave_the_page(self):
+        code = "document.title='TAKEN';document.body.textContent='TAKEN'"
+        svg = lambda body: {'type': 'SVG', 'name': 'Icon', 'svg': f'<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">{body}</svg>'}
+        for layer in (svg(f'<script>{code}</script>'), svg(f'<image href="data:," onerror="{code}"/>'), svg('<meta http-equiv="refresh" content="0;url=about:blank"/>'),
+                      {'type': 'TEXT', 'name': 'Words', 'text': 'x', 'fontName': {'family': f'</script><script>{code}</script>', 'style': 'Regular'}}):
+            with self.subTest(layer=layer):
+                result, out, errors = self.run_main({'ops': [layer]})
+                self.assertEqual(result, 0, out + errors)
+                dom = preview._chrome(preview.find_chrome(), Path(json.loads(out)['html']).as_uri() + '?measure', '--dump-dom')
+                self.assertNotIn('<title>TAKEN', dom)
+                self.assertIn('id="measured"', dom)
+
+    def test_mode_changes_the_resolved_colour(self):
+        light, dark = (preview.preview(CARD, mode=mode, node='card')[1][0][1] for mode in ('Light', 'Dark'))
+        self.assertNotEqual(light, dark)
+
+    @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
+    def test_rows_say_the_same_as_the_ones_of_the_bridge(self):
+        label = {'type': 'TEXT', 'text': 'Go', 'w': 80}
+        document = {'ops': [
+            {'type': 'COMPONENT', 'as': 'on', 'name': 'State=On', 'layout': 'row', 'children': [{**label, 'as': 'on/label'}]}, {'type': 'COMPONENT', 'as': 'off', 'name': 'State=Off', 'layout': 'row', 'children': [{**label, 'as': 'off/label'}]},
+            {'op': 'variants', 'targets': ['on', 'off'], 'as': 'set', 'props': {'name': 'Button'}},
+            {'op': 'prop-add', 'target': 'set', 'name': 'Label', 'type': 'TEXT', 'default': 'Go', 'apply': [{'target': 'on/label', 'field': 'characters'}, {'target': 'off/label', 'field': 'characters'}]},
+            {'type': 'FRAME', 'as': 'page', 'name': 'Page', 'layout': 'column', 'w': 300, 'overflowDirection': 'VERTICAL', 'fill': PAPER, 'children': [
+                {'type': 'INSTANCE', 'as': 'used', 'name': 'Used', 'component': 'off'},
+                {'type': 'TEXT', 'as': 'words', 'name': 'Words', 'text': '👋 Hello you', 'w': 200},
+                {'type': 'FRAME', 'name': 'Wrap', 'layout': 'row', 'layoutWrap': 'WRAP', 'gap': 12, 'w': 30, 'children': [{'type': 'RECTANGLE', 'name': f'Tile {at}', 'size': [20, 20], 'fill': INK} for at in (1, 2)]}]},
+            {'op': 'instance-props', 'target': 'used', 'values': {'Label': 'Stop'}},
+            {'op': 'text-range', 'target': 'words', 'ranges': [{'match': 'Hello', 'props': {'fontSize': 20}}]}], 'inspect': ['page'], 'render': False}
+        document['ops'][4]['as'] = document['inspect'][0] = 'screen'
+        code, out, errors = self.run_main(document, '--node', 'screen')
+        self.assertEqual(code, 0, out + errors)
+        drawn = json.loads(Path(json.loads(out)['snapshot']).read_text(encoding='utf-8'))['nodes']
+        script = "const {createFakeFigma, runOps} = require(process.argv[1]); const {ops, ...rest} = JSON.parse(require('fs').readFileSync(0)); runOps(createFakeFigma({fonts: [{family: 'Inter', style: 'Regular'}]}), ops, rest).then(done => process.stdout.write(JSON.stringify(done.inspect.nodes)));"
+        done = subprocess.run(['node', '-e', script, str(ROOT / 'tests/helpers/fake_design_figma.cjs')], input=json.dumps(design_ops_compile.compile_document(document).payload), capture_output=True, text=True, check=True, timeout=60)
+        row = lambda rows, name: next(row for row in rows if row['name'] == name)
+        for rows in (drawn, json.loads(done.stdout)):
+            self.assertEqual({key.split('#')[0]: value for key, value in row(rows, 'Used')['component']['props'].items()}, {'State': 'Off', 'Label': 'Stop'})
+            self.assertEqual([(part['start'], part['end']) for part in row(rows, 'Words')['text']['segments']], [(0, 3), (3, 8), (8, 12)])
+            self.assertEqual(row(rows, 'Page')['overflow'], 'VERTICAL')
+            self.assertEqual(row(rows, 'Tile 2')['y'], 32)
+        self.assertEqual(row(drawn, 'Wrap')['layout']['crossGap'], 12)
+
+    def test_a_wrapping_column_keeps_its_two_gaps_apart(self):
+        for layout, css in (('row', 'gap:30px 8px'), ('column', 'gap:8px 30px')):
+            html = preview.preview({'ops': [{'type': 'FRAME', 'name': 'Tags', 'layout': layout, 'layoutWrap': 'WRAP', 'gap': 8, 'counterAxisSpacing': 30, 'size': [90, 90]}]})[1][0][1]
+            self.assertIn(css, html)
+
+    def test_a_layer_inside_an_instance_keeps_its_own_colour(self):
+        def solid(color):
+            return [{'type': 'SOLID', 'color': color}]
+        icon = lambda name: {'type': 'COMPONENT', 'as': name, 'name': name, 'size': [24, 24], 'children': [{'type': 'RECTANGLE', 'name': 'Stroke', 'size': [24, 24], 'fill': INK}]}
+        document = design_model.Document(design_ops_compile.compile_document({'ops': [
+            icon('plus'), icon('minus'), {'type': 'COMPONENT', 'as': 'button', 'name': 'Button', 'layout': 'row', 'children': [{'type': 'INSTANCE', 'as': 'button/icon', 'name': 'Icon', 'component': 'plus'}]},
+            {'op': 'prop-add', 'target': 'button', 'name': 'Icon', 'type': 'INSTANCE_SWAP', 'default': 'plus', 'apply': [{'target': 'button/icon', 'field': 'mainComponent'}]},
+            {'op': 'set', 'targets': ['button/icon/Stroke'], 'props': {'fills': solid('#ff0000')}},
+            {'type': 'INSTANCE', 'as': 'one', 'component': 'button'}, {'type': 'INSTANCE', 'as': 'two', 'component': 'button'},
+            {'op': 'instance-props', 'target': 'one', 'values': {'Icon': 'minus'}}, {'op': 'set', 'target': 'two/Icon/Stroke', 'props': {'fills': solid('#0000ff')}}]}).payload)
+        inks = [document.expand(document.names[name]).children[0].children[0].paints('fills')[0]['color'] for name in ('one', 'two')]
+        self.assertEqual([[round(ink[part]) for part in 'rgb'] for ink in inks], [[1, 0, 0], [0, 0, 1]])
+
+    @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
+    def test_a_relative_folder_and_a_dark_drawing(self):
+        with contextlib.chdir(self.folder):
+            result, rows = preview.render(CARD, 'relative/out', node='card', mode='Dark')
+        self.assertTrue(Path(result['images'][0]['path']).is_file())
+        self.assertEqual(list(rows[0]['modes'].values()), ['Dark'])
+
+    def test_what_cannot_be_drawn_is_said(self):
+        listed = {'ops': [{'type': 'TEXT', 'as': 'list', 'text': 'One'}, {'op': 'text-range', 'target': 'list', 'ranges': [{'start': 0, 'end': 3, 'props': {'listOptions': {'type': 'UNORDERED'}}}]}]}
+        self.assertIn('bullets', json.loads(self.run_main(listed, '--html-only')[1])['notes'][0])
+
+    def test_mistakes_are_named(self):
+        with self.assertRaises(SystemExit):
+            self.run_main(CARD, '--html-only', '--lint')
+
+        self.assertIn('Card', self.run_main(CARD, '--node', 'nothing', '--html-only')[2])
+        self.assertIn('Dim', self.run_main(CARD, '--mode', 'Dim', '--html-only')[2])
+        code, out, _ = self.run_main({'ops': [{'type': 'FRAME', 'nmae': 'x'}]}, '--html-only')
+        self.assertEqual((code, json.loads(out)['status']), (1, 'invalid'))
+
+
+if __name__ == '__main__':
+    unittest.main()

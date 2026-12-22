@@ -6,6 +6,7 @@ import re
 import time
 
 
+ROOT = Path(__file__).resolve().parents[1]
 ASSET_DIR = Path('figma-bridge/assets')
 CONTRACT_PATH = Path('tools/maintenance-contract.json')
 OUTPUT_SUFFIXES = {'script': 'js', 'shellStyle': 'css', 'licenses': 'txt'}
@@ -14,6 +15,7 @@ _ARTIFACT_NAME_RES = {
     for role, suffix in OUTPUT_SUFFIXES.items()
 }
 _PANEL_ARTIFACT_CACHE = {}
+_DISPLAY_NAME_CACHE = None
 
 
 def artifact_paths(contract):
@@ -73,3 +75,30 @@ def read_panel_artifact(root, role):
                 text,
             )
     return text
+
+
+def display_name():
+    """Codex interface name. plugin.json is the manifest the runtime already reads for version."""
+    global _DISPLAY_NAME_CACHE
+    manifest_path = ROOT / 'plugin.json'
+    safe_cutoff = time.time_ns() - 2_000_000_000
+    try:
+        st = os.stat(manifest_path)
+    except OSError:
+        st = None
+    if st is not None:
+        sig = (os.fspath(manifest_path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        cacheable = st.st_mtime_ns < safe_cutoff and st.st_ctime_ns < safe_cutoff
+        cached = _DISPLAY_NAME_CACHE
+        if cacheable and cached is not None and cached[0] == sig:
+            return cached[1]
+    else:
+        sig = None
+        cacheable = False
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    name = manifest['extensions']['com.openai']['interface']['displayName']
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError('plugin.json interface.displayName required')
+    if cacheable:
+        _DISPLAY_NAME_CACHE = (sig, name)
+    return name

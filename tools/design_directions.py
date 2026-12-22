@@ -539,7 +539,11 @@ def review_draft(manifest, judgement):
     data = validate_draft(manifest, require_agent_review=False)['data']
     if State(data['workflow_state']) not in (State.SELECTION_READY, State.NATIVE_REVIEW_PENDING, State.WAIT_SELECTION):
         raise ValueError('Review cannot bypass the canonical candidate phase')
-    data['agent_review'] = pin(judgement)
+    record = pin(judgement)
+    if 'mode' in data and data.get('agent_review') != record:
+        import design_critique
+        design_critique.refuse_new_legacy(read(record))
+    data['agent_review'] = record
     # A gallery is an exploratory artifact, never production or approval.
     surface = manifest.parent / 'review.html'
     gallery = _gallery(data, manifest.parent)

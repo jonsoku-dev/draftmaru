@@ -9,6 +9,8 @@ before another write.
 import sys
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
+    # The split modules import figma_control; without this alias they get a second copy with empty plan and session state.
+    sys.modules.setdefault('figma_control', sys.modules['__main__'])
 
 import argparse
 import schema_ids
@@ -20,7 +22,9 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import shlex
+import socket
 import threading
 import time
 
@@ -105,6 +109,7 @@ def _compute_loaded_implementation():
         + b'\0' + (Path(__file__).resolve().parent / 'control_sessions.py').read_bytes()
         + b'\0' + (Path(__file__).resolve().parent / 'control_queue.py').read_bytes()
         + b'\0' + (Path(__file__).resolve().parent / 'control_operations.py').read_bytes()
+        + b'\0' + (Path(__file__).resolve().parent / 'control_plan_store.py').read_bytes()
         + b'\0' + (Path(__file__).resolve().parent / 'control_setup_cli.py').read_bytes()
         + b'\0' + (Path(__file__).resolve().parent / 'startup_host_adapter.py').read_bytes()
         + b'\0' + (Path(__file__).resolve().parent / 'workspace_compiler.py').read_bytes()
@@ -159,6 +164,8 @@ def __getattr__(name):
         import dynamic_plan as _dynamic_plan
         globals()['dynamic_plan'] = _dynamic_plan
         return _dynamic_plan
+    if name == '_DYNAMIC_PLAN_KINDS':
+        return tuple(_lazy_module('dynamic_plan').KIND_ACCESS)
     if name == 'metrics':
         import metrics as _metrics
         globals()['metrics'] = _metrics
@@ -239,13 +246,11 @@ DYNAMIC_PLANS = {}
 DYNAMIC_PLAN_SEQ = {}
 DYNAMIC_PLANS_LOCK = threading.RLock()
 _MAX_DYNAMIC_PLANS = 128
-_DYNAMIC_PLAN_KINDS = (
-    'fast-read',
-    'delta-read',
-    'selection-inspect',
-    'device-overlay',
-    'token-preview',
-)
+# A result can hold megabytes of renders. Older plans keep only their readback file.
+_MAX_DYNAMIC_PLAN_RESULTS = 16
+DYNAMIC_PLANS_ADOPTED = set()
+DYNAMIC_PLANS_SPENT = {}
+PROCESS_STARTED_AT = time.time()
 
 
 
@@ -259,7 +264,8 @@ class _HandlerMixin:
         pass
 
     def reply(self, code, value):
-        body = workspace.encode(value)
+        # Compact: indentation can triple a plan and push an admitted payload past the plugin's reply limit.
+        body = json.dumps(value, ensure_ascii=True, allow_nan=False, separators=(',', ':')).encode()
         self.send_response(code)
         origin = self.headers.get('Origin')
         if origin in ORIGINS:
@@ -310,6 +316,13 @@ class _HandlerMixin:
                 return False
             return bool(expected) and hmac.compare_digest(header, 'Bearer ' + expected)
         return False
+
+    def _caller_alive(self):
+        """Whether the waiting command still holds its connection. It sends nothing more, so readable means closed."""
+        try:
+            return not select.select([self.connection], [], [], 0)[0] or self.connection.recv(1, socket.MSG_PEEK) != b''
+        except (OSError, ValueError):
+            return False
 
     def allowed(self):
         return (self.path in {'/control/poll', '/control/result', '/control/result-large', '/control/readiness', '/control/native-started', '/control/history', '/control/history-detail', '/control/relay', '/control/changes', '/control/poll-wake', local_endpoint.DISCONNECT_ROUTE, local_endpoint.DYNAMIC_PLAN_ROUTE} and self.headers.get('Host') == local_endpoint.host_header(self.server.server_port)
@@ -426,7 +439,7 @@ class _HandlerMixin:
             elif self.path == local_endpoint.DISCONNECT_ROUTE:
                 value = disconnect(self.server.workspace, payload)
             elif self.path == local_endpoint.DYNAMIC_PLAN_ROUTE:
-                value = submit_dynamic_plan(self.server.workspace, payload)
+                value = submit_dynamic_plan(self.server.workspace, payload, caller_alive=self._caller_alive)
             elif self.path == '/control/changes':
                 if set(payload) - {'file_key', 'page_id', 'cursor', 'timeout'} or not {'file_key', 'page_id', 'timeout'} <= set(payload):
                     raise ValueError('Exact change query fields required')
@@ -466,7 +479,8 @@ SETUP_STEPS = (
      'guidance': 'Enable local control once and embed it into the existing workspace.'},
     {'action': 'refresh-workspace', 'blocked_by': 'manifest_synced',
      'command': 'python3 -B tools/figma_workspace.py refresh --workspace {workspace}',
-     'guidance': 'Refresh the existing workspace once so manifest.json includes the control endpoint.'},
+     'guidance': 'Refresh the existing workspace once: manifest.json lacks the control endpoint, or the plugin code is from another '
+                 'Figma Flow version. Then restart serve if it runs, close the plugin and open the same one again.'},
     {'action': 'restart-serve', 'blocked_by': 'server_current',
      'command': 'python3 -B tools/figma_control.py serve --workspace {workspace}',
      'guidance': 'A running control server uses an older code implementation; restart `figma_control.py serve` without re-initializing.'},
@@ -481,7 +495,8 @@ SETUP_STEPS = (
      'guidance': 'Workspace and server are ready; open the SAME registered Figma Flow plugin in Figma Desktop (do not create a new plugin or re-init).'},
     {'action': 'reconcile-uncertain', 'blocked_by': 'no_uncertain_operations',
      'command': 'python3 -B tools/figma_control.py status --workspace {workspace}',
-     'guidance': 'Run a scoped discover/read before mutating to reconcile uncertain operations.'},
+     'guidance': 'Run a scoped discover/read before mutating to reconcile uncertain operations. For an uncertain design-ops '
+                 'plan, run plan-run --kind design-look with payload {"reconcile": PLAN_ID} on the same page.'},
     {'action': 'inspect-profile', 'blocked_by': 'profile_confirmed',
      'command': 'python3 -B tools/figma_control.py profile get --workspace {workspace}{profile_target}',
      'guidance': 'Check the current Design account, file, page and client storage. Profile detection retries automatically.'},
@@ -509,6 +524,8 @@ def serve(root):
             workspace.fcntl.flock(lock, workspace.fcntl.LOCK_EX | workspace.fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise ControlDiagnostic('Another `figma_control.py serve` process already holds server.lock; stop it before restarting.') from error
+        with workspace.locked(root):
+            _adopt_dynamic_plans_unlocked(root)
         with local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, value['port']), __getattr__('Handler')) as server:
             server.workspace, server.token = root, value['token']
             hub = get_metrics_hub(root, start_workers=True)
@@ -526,6 +543,7 @@ def serve(root):
 from control_sessions import (
     context_fingerprint,
     _record_native_session,
+    _record_answering_session,
     _native_client,
     _cli_context,
     _validate_profile_projection,
@@ -600,12 +618,36 @@ from control_queue import (
     enable,
     enqueue,
 )
+from control_plan_store import (
+    _plan_claims,
+    _unreported_plans,
+    _note_unreported_unlocked,
+    _forget_unreported_unlocked,
+    _running_write,
+    _check_design_plan_unlocked,
+    _plans_on_deleted_pages,
+    _save_plan_entries,
+    _plan_entry,
+    _settle_plans_unlocked,
+    _record_dynamic_plan_uncertainties,
+    _adopt_dynamic_plans_unlocked,
+    _uncertain_plan_message,
+    _reconciled_plan,
+    _open_plan_ids,
+    _prune_plan_files,
+    _save_plan_readback,
+    _spend_plan_id,
+    _running_plans,
+    _direct_claim_id,
+    _claim_direct_plan,
+    _abandon_direct_plan,
+    _settle_direct_plan,
+)
 from control_operations import (
     _dynamic_plan_seq,
     _is_mutating_dynamic_plan,
     _dynamic_plan_phases,
     _dynamic_plan_summary,
-    _record_dynamic_plan_uncertainties,
     _expire_dynamic_plan_unlocked,
     _prune_dynamic_plans_unlocked,
     _claim_dynamic_plan_unlocked,
