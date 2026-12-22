@@ -496,16 +496,15 @@ def main(argv=None) -> int:
             port=args.port,
             daemon_socket=args.daemon_socket,
         )
-        info = server.start()
-        print(json.dumps(info, ensure_ascii=False), flush=True)
         stop_event = threading.Event()
-        prev_sigterm = signal.signal(signal.SIGTERM, lambda _signum, _frame: stop_event.set())
+        # Before the port is announced: a stop request right after it must also end cleanly.
+        previous = {number: signal.signal(number, lambda _signum, _frame: stop_event.set()) for number in (signal.SIGINT, signal.SIGTERM)}
         try:
+            print(json.dumps(server.start(), ensure_ascii=False), flush=True)
             stop_event.wait()
-        except KeyboardInterrupt:
-            pass
         finally:
-            signal.signal(signal.SIGTERM, prev_sigterm)
+            for number, handler in previous.items():
+                signal.signal(number, handler)
             server.stop()
         return 0
     except (OSError, ValueError, json.JSONDecodeError) as exc:
