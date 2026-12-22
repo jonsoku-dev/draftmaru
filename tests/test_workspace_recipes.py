@@ -60,7 +60,7 @@ class WorkspaceRecipeTest(unittest.TestCase):
             (root / 'tools/compiler.py').write_text('# generator\n')
             library = root / 'library/figma-api'
             library.mkdir(parents=True)
-            (library / 'package.json').write_text('{"devDependencies":{"typescript":"5.9.3"}}')
+            (library / 'package.json').write_text('{"devDependencies":{"typescript":"7.1.2"}}')
             generator = library / 'generate.cjs'
             generator.write_text('// AST generator\n')
             recipe = root / 'library/figma-recipes'
@@ -146,6 +146,14 @@ class WorkspaceRecipeTest(unittest.TestCase):
                 project = Path(temporary).resolve() / key
                 sdk.initialize(project, 'figma', recipe=key)
                 sdk.compile_project(project, build=True, typescript=os.environ['FIGMA_SDK_TEST_TYPESCRIPT'])
+                self.assertEqual((project / 'dist/code.js').read_bytes(),
+                                 (recipes.LIBRARY / 'bundled' / (key + '.js')).read_bytes())
+                # The documented npm script builds the same file without our CLI.
+                (project / 'dist/code.js').unlink()
+                script = json.loads((project / 'package.json').read_text())['scripts']['build']
+                self.assertTrue(script.startswith('tsc && '))
+                subprocess.run(['node', os.environ['FIGMA_SDK_TEST_TYPESCRIPT']], cwd=project, check=True)
+                subprocess.run(script.removeprefix('tsc && ').split(), cwd=project, check=True)
                 self.assertEqual((project / 'dist/code.js').read_bytes(),
                                  (recipes.LIBRARY / 'bundled' / (key + '.js')).read_bytes())
 

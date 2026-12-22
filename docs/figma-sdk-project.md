@@ -43,7 +43,7 @@ ID, 에디터, capability와 네트워크 선언은 [공식 manifest 문서](htt
 
 ## 설치와 오프라인 검사·빌드
 
-공개 API 선언은 API inventory와 동일한 `library/figma-api/source.json` 버전·커밋·SHA256 및 라이선스를 `vendor/`에 복사한다. TypeScript는 `5.9.3`으로 고정한다. `src/code.ts`가 실행 소스이며, 별도 번들러나 런타임 의존성은 없다.
+공개 API 선언은 API inventory와 동일한 `library/figma-api/source.json` 버전·커밋·SHA256 및 라이선스를 `vendor/`에 복사한다. TypeScript는 `7.1.2`로 고정한다. `src/code.ts`가 실행 소스이며, 별도 번들러나 런타임 의존성은 없다.
 
 생성한 프로젝트 폴더에서 실행한다. 첫 설치에는 npm 레지스트리 연결 또는 미리 채운 npm 캐시가 필요하다.
 
@@ -53,7 +53,7 @@ npm run check
 npm run build
 ```
 
-생성된 `package-lock.json`을 보존한다. 캐시를 준비한 다른 설치에서는 `npm ci --offline --ignore-scripts --no-audit --no-fund`를 사용할 수 있다. 설치 이후 검사와 빌드는 네트워크를 사용하지 않는다. 출력은 `dist/code.js`이다. 컴포넌트 속성 예제는 실제 제품에서 추출한 로컬 JavaScript helper를 함께 복사하고 TypeScript의 `allowJs`와 `outFile`로 합친다. 호출 소스의 타입을 검사하며 helper 본문은 JavaScript 구문 검사·출처 해시 검사 대상이다. 임의 원격 코드를 가져오지 않는다.
+생성된 `package-lock.json`을 보존한다. 캐시를 준비한 다른 설치에서는 `npm ci --offline --ignore-scripts --no-audit --no-fund`를 사용할 수 있다. 설치 이후 검사와 빌드는 네트워크를 사용하지 않는다. `tsc`가 `build/`에 쓴 파일을 `vendor/join.cjs`가 순서대로 합쳐 `dist/code.js`를 만든다. 컴포넌트 속성 예제는 실제 제품에서 추출한 로컬 JavaScript helper를 함께 복사하고 TypeScript의 `allowJs`로 컴파일한다. 호출 소스의 타입을 검사하며 helper 본문은 JavaScript 구문 검사·출처 해시 검사 대상이다. 임의 원격 코드를 가져오지 않는다.
 
 저장소에서도 같은 진입점으로 선언 해시와 컴파일러 버전을 검사한 뒤 컴파일할 수 있다.
 
@@ -62,7 +62,7 @@ python3 tools/figma_sdk_project.py check my-sdk-plugin
 python3 tools/figma_sdk_project.py build my-sdk-plugin
 ```
 
-이미 설치된 신뢰하는 TypeScript 5.9.3을 오프라인에서 재사용하려면 `--typescript /actual/path/to/typescript/lib/tsc.js`를 지정한다. 이 경로는 호출자가 선택한 **로컬 컴파일러 코드**이며 도구가 다운로드하거나 Figma에서 실행하지 않는다. 프로젝트 자체의 `npm run`은 작성자가 수정한 npm scripts와 tsconfig를 사용한다. 저장소 진입점은 고정된 입력·컴파일 옵션·출력 경로를 사용한다. ES 모듈 import가 필요한 확장은 작성자가 별도의 번들링을 설계해야 한다.
+이미 설치된 신뢰하는 TypeScript 7.1.2를 오프라인에서 재사용하려면 `--typescript /actual/path/to/typescript/lib/tsc.js`를 지정한다. 이 경로는 호출자가 선택한 **로컬 컴파일러 코드**이며 도구가 다운로드하거나 Figma에서 실행하지 않는다. 프로젝트 자체의 `npm run`은 작성자가 수정한 npm scripts와 tsconfig를 사용한다. 저장소 진입점은 고정된 입력·컴파일 옵션·출력 경로를 사용한다. ES 모듈 import가 필요한 확장은 작성자가 별도의 번들링을 설계해야 한다.
 
 선언의 타입 검사 성공은 API의 에디터·계정·권한·런타임 지원을 보장하지 않는다. [공식 API 문서](https://developers.figma.com/docs/plugins/api/)와 inventory의 개별 소스 링크를 확인한다.
 

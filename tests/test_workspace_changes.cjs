@@ -32,7 +32,7 @@ test('feed emits bounded, deduped metadata and never copies native values',()=>{
 
 test('property names cover the complete pinned Figma NodeChangeProperty union',()=>{
   const typings=fs.readFileSync(path.join(__dirname,'../library/figma-api/plugin-api.d.ts'),'utf8');
-  const declaration=typings.match(/type NodeChangeProperty =([\s\S]*?)\n\ninterface NodeChangeEvent/);
+  const declaration=typings.match(/type NodeChangeProperty =([\s\S]*?)\n\s*interface NodeChangeEvent/);
   assert.ok(declaration,'pinned Figma API types must retain the NodeChangeProperty declaration');
   const names=[...declaration[1].matchAll(/'([^']+)'/g)].map(match=>match[1]).sort();
   const e=load();const feed=e.createWorkspaceChangeFeed({randomEpoch:()=> 'e'.repeat(32)});feed.reset(scope);

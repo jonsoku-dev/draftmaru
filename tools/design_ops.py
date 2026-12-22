@@ -356,8 +356,8 @@ def _show_property(name):
         print('  also on text ranges')
     if (example := property_example(name, spec)) is not None:
         print('  example: ' + json.dumps({'props': {name: example}}, ensure_ascii=False))
-    if spec.get('beta') or spec.get('since'):
-        print(f"  beta; needs Plugin API {spec.get('since', '')}".rstrip())
+    if spec.get('beta'):
+        print('  beta: Figma can still change it')
 
 
 def property_example(name, spec):

@@ -52,8 +52,8 @@ def helper_sources(source, names):
 
 def bundled_actions():
     bundle = json.loads((LIBRARY / 'bundle.json').read_text())
-    if bundle.get('schemaVersion') != 1 or bundle.get('typescriptVersion') != '5.9.3':
-        raise ValueError('Recipe bundle must use pinned TypeScript 5.9.3')
+    if bundle.get('schemaVersion') != 1 or bundle.get('typescriptVersion') != '7.1.2':
+        raise ValueError('Recipe bundle must use pinned TypeScript 7.1.2')
     graph_pin = bundle.get('designGraph')
     graph_source = graph_pin.get('source') if isinstance(graph_pin, dict) else None
     if graph_source != 'design-examples.graph.json':

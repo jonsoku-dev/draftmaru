@@ -116,7 +116,7 @@ class FigmaAPIInventoryTests(unittest.TestCase):
     def test_regeneration_is_byte_identical_with_pinned_ast_parser(self):
         compiler = os.environ.get('FIGMA_API_TYPESCRIPT')
         if not compiler:
-            self.skipTest('Set FIGMA_API_TYPESCRIPT to TypeScript 5.9.3 module for regeneration check')
+            self.skipTest('Set FIGMA_API_TYPESCRIPT to TypeScript 7.1.2 lib/tsc.js for regeneration check')
         self.assertEqual(inventory.INDEX.read_text(), inventory.canonical(inventory.build(compiler)))
         self.assertGreater(len(self.catalog['declarations']), 350)
         self.assertGreater(len(self.catalog['members']), 1300)

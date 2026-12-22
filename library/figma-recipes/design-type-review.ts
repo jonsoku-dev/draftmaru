@@ -5,8 +5,8 @@ const RECIPE_VERSION = '1.0.0';
 const RECIPE_TITLE = 'Figma Flow typography specimen';
 const EXPECTED_GRAPH_ID = 'figma-flow-designer-developer-typography';
 const EXPECTED_AUDIT_SHA256 = '4e907bc440efbcbe8826927fdb6463222b5e9c86d2a9dd7137d5e4ee25c39db8';
-const EXPECTED_API_REF = 'dff4874ca083e18cd74835fd5afc5079d46866b7';
-const EXPECTED_API_VERSION = '1.142.0';
+const EXPECTED_API_REF = '6ae17129b72a124c5be23eec052b9d655dd7f05a';
+const EXPECTED_API_VERSION = '1.143.0';
 const FRAME_NAME_PREFIX = `${RECIPE_TITLE} · v${RECIPE_VERSION}`;
 
 type PriorityMember = {
