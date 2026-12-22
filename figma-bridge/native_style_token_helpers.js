@@ -375,27 +375,6 @@ function nativeFirstSolidHex(paints) {
   return c ? nativeRgbToHex(c) : null;
 }
 
-function nativeNodeBelongsToPage(node, page) {
-  if (!node || !page || !page.id) return false;
-  let cur = node;
-  const seen = new Set();
-  while (cur && !seen.has(cur)) {
-    seen.add(cur);
-    if (cur.type === 'PAGE') return cur.id === page.id;
-    cur = cur.parent;
-  }
-  return false;
-}
-
-function nativeSolidPaint(color, opacity = 1) {
-  return [{
-    type: 'SOLID',
-    visible: true,
-    opacity: typeof opacity === 'number' && Number.isFinite(opacity) ? opacity : 1,
-    color: { r: color.r, g: color.g, b: color.b },
-  }];
-}
-
 function nativeBindSolidPaint(figmaApi, paint, variable) {
   if (!paint || !variable) return paint;
   const vars = figmaApi?.variables;
@@ -447,11 +426,8 @@ if (typeof module !== 'undefined') {
     nativeRgbToHex,
     nativeFirstSolidColor,
     nativeFirstSolidHex,
-    nativeNodeBelongsToPage,
-    nativeSolidPaint,
     nativeBindSolidPaint,
     nativeLoadTextNodeFonts,
-    nativeNormalizeCssVarName,
     nativeApplyWebCodeSyntax,
     nativeInferVariableScopes,
     nativeSetupCollectionModes,

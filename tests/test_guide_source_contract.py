@@ -250,8 +250,7 @@ class GuideSourceContractTests(unittest.TestCase):
             self.assertTrue((guide.parent / target.split("#", 1)[0]).resolve().is_file(), target)
 
     def test_rd06_documented_native_read_witness_commands_run(self):
-        for script in ("rd06_fresh_read.cjs", "rd06_read_comparison.cjs",
-                       "rd06_reject_partial.cjs", "rd06_summary_coverage.cjs"):
+        for script in ("rd06_fresh_read.cjs", "rd06_reject_partial.cjs", "rd06_summary_coverage.cjs"):
             with self.subTest(script=script):
                 result = subprocess.run(["node", str(ROOT / "tests" / script)],
                                         cwd=ROOT, capture_output=True, text=True, timeout=30)

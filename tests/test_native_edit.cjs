@@ -1,5 +1,5 @@
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),{execFileSync}=require('node:child_process');
-const source=fs.readFileSync(path.join(__dirname,'../figma-bridge/native_edit.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),path=require('node:path'),{execFileSync}=require('node:child_process');
+const source=require('./helpers/load_bridge.cjs').combinedBridgeSource(['native_edit']);
 const {requireFullNativeRead}=require('../figma-bridge/native_semantic_read.js');
 const planSchema=JSON.parse(execFileSync('python3.13',['-B','-c','import json,sys; sys.path.insert(0, sys.argv[1]); from native_edit import PLAN_SCHEMA; sys.stdout.write(json.dumps(PLAN_SCHEMA))',path.join(__dirname,'../tools')],{encoding:'utf8'}));
 const clone=value=>JSON.parse(JSON.stringify(value));

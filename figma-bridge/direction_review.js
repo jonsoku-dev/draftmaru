@@ -65,7 +65,7 @@ function reviewStatus(state, key) {
   status(state,reviewNativeText(key,reviewPanelLocale),'review.native.' + key);
 }
 function tag(n,key){n.name=key;n.setPluginData('semanticKey',key);return n;}
-function rgb(hex){if(!/^#[0-9a-f]{6}$/i.test(hex))throw Error('Pinned six-digit color required');const parsed=typeof nativeHexToRgba==='function'?nativeHexToRgba(hex):{r:parseInt(hex.slice(1,3),16)/255,g:parseInt(hex.slice(3,5),16)/255,b:parseInt(hex.slice(5,7),16)/255};return {r:parsed.r,g:parsed.g,b:parsed.b};}
+function rgb(hex){if(!/^#[0-9a-f]{6}$/i.test(hex))throw Error('Pinned six-digit color required');const parsed=nativeHexToRgba(hex);return {r:parsed.r,g:parsed.g,b:parsed.b};}
 function noteLabel(note, locale) {
   const fields = ['purpose','journey','first_action','action','behavior','precondition','result','failure','design_choice','functional_states','visual_variant'];
   return fields.filter(field => note[field]).map(field => {
@@ -1363,8 +1363,6 @@ function placeDeclaredLayerParents(screen, containers, resolve, prefix = '') {
     for (const item of [...containers].reverse()) {
       if (item.kind !== 'auto-layout') continue;
       const node = nodes.get(item.key), ordered = item.children.map(key => nodes.get(key) || leaves.get(key));
-      node.setPluginData('containerFixedWidth', String(node.width));
-      node.setPluginData('containerFixedHeight', String(node.height));
       node.layoutMode = item.layout.direction;
       for (const child of ordered) child.layoutPositioning = 'AUTO';
       if (item.layout.direction === 'GRID') {
@@ -1407,47 +1405,6 @@ function placeDeclaredLayerParents(screen, containers, resolve, prefix = '') {
   } catch (error) {
     restore();
     throw error;
-  }
-}
-
-function refreshDeclaredContainerSizing(screen, containers, resolve, prefix = '') {
-  if (!screen || typeof screen.findAll !== 'function' || typeof resolve !== 'function' || !Array.isArray(containers)) {
-    throw Error('authored screen and leaf resolver required');
-  }
-  const byKey = new Map(containers.map(item => [item.key, item]));
-  const find = key => {
-    const matches = screen.findAll(node => node.getPluginData('semanticKey') === prefix + key);
-    if (matches.length !== 1) throw Error('container missing from sizing refresh: ' + key);
-    return matches[0];
-  };
-  for (const item of containers) {
-    if (item.kind !== 'auto-layout') continue;
-    const node = find(item.key);
-    let maxX = 1;
-    let maxY = 1;
-    for (const child of item.children) {
-      const target = byKey.has(child) ? find(child) : resolve(child);
-      if (!target) throw Error('missing target: ' + child);
-      maxX = Math.max(maxX, target.x + target.width + item.layout.padding[1]);
-      maxY = Math.max(maxY, target.y + target.height + item.layout.padding[2]);
-    }
-    const width = item.layout.width === 'fixed' ? node.width : item.layout.width === 'fill' ? node.parent.width - (node.parent.paddingLeft || 0) - (node.parent.paddingRight || 0) : maxX;
-    const height = item.layout.height === 'fixed' ? node.height : item.layout.height === 'fill' ? node.parent.height - (node.parent.paddingTop || 0) - (node.parent.paddingBottom || 0) : maxY;
-    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) throw Error('declared sizing is incomplete: ' + item.key);
-    node.resize(width, height);
-    const parentHasLayout = node.parent && node.parent.layoutMode && node.parent.layoutMode !== 'NONE';
-    node.layoutSizingHorizontal = item.layout.width === 'hug' ? 'HUG' : item.layout.width === 'fill' && parentHasLayout ? 'FILL' : 'FIXED';
-    node.layoutSizingVertical = item.layout.height === 'hug' ? 'HUG' : item.layout.height === 'fill' && parentHasLayout ? 'FILL' : 'FIXED';
-    if (item.layout.direction !== 'GRID') {
-      const primary = item.layout.direction === 'VERTICAL' ? item.layout.height : item.layout.width;
-      const counter = item.layout.direction === 'VERTICAL' ? item.layout.width : item.layout.height;
-      node.primaryAxisSizingMode = primary === 'hug' ? 'AUTO' : 'FIXED';
-      node.counterAxisSizingMode = counter === 'hug' ? 'AUTO' : 'FIXED';
-    }
-    if (Number.isFinite(item.layout.min_width)) node.minWidth = item.layout.min_width;
-    if (Number.isFinite(item.layout.max_width)) node.maxWidth = item.layout.max_width;
-    if (Number.isFinite(item.layout.min_height)) node.minHeight = item.layout.min_height;
-    if (Number.isFinite(item.layout.max_height)) node.maxHeight = item.layout.max_height;
   }
 }
 

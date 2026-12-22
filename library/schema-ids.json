@@ -25,10 +25,7 @@
       ]
     },
     "componentField": {
-      "id": "figma-flow-component-field-v1",
-      "mirrors": [
-        "figma-bridge/graph_token_sync.js"
-      ]
+      "id": "figma-flow-component-field-v1"
     },
     "control": {
       "id": "figma-flow-control-v1"
@@ -229,10 +226,7 @@
       "id": "figma-flow-selection-v2"
     },
     "selectiveSync": {
-      "id": "figma-flow-selective-sync-v1",
-      "mirrors": [
-        "figma-bridge/graph_token_sync.js"
-      ]
+      "id": "figma-flow-selective-sync-v1"
     },
     "semanticFamilyContract": {
       "id": "figma-flow-semantic-family-contract-v1",

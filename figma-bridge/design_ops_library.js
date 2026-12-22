@@ -142,7 +142,7 @@ async function designOpsBindStyle(ctx, style, field, value) {
 /* ---- variables ---- */
 function designOpsVariableValue(ctx, value) { return designOpsIsObject(value) ? designOpsResolve(ctx, value) : value; }
 
-function designOpsVariableModes(ctx, collection, values) {
+function designOpsVariableModes(collection, values) {
   const result = new Map();
   if (designOpsHas(values, '*')) for (const mode of collection.modes) result.set(mode.modeId, values['*']);
   for (const name of Object.keys(values)) if (name !== '*') result.set(name.includes(':') && !collection.modes.some(mode => mode.name === name) ? name : designOpsMode(collection, name), values[name]);
@@ -156,7 +156,7 @@ async function designOpsVariableProps(ctx, variable, op, made) {
   if (op.values) {
     const collection = await designOpsCollectionById(ctx, variable.variableCollectionId);
     const write = mode => next => designOpsRetryFonts(ctx, () => variable.setValueForMode(mode, next));
-    for (const [mode, value] of designOpsVariableModes(ctx, collection, op.values)) {
+    for (const [mode, value] of designOpsVariableModes(collection, op.values)) {
       const known = designOpsHas(variable.valuesByMode, mode);
       const extended = known ? null : [...ctx.collectionsById.values()].find(item => item && item.isExtension && item.modes.some(row => row.modeId === mode));
       if (extended && designOpsHolds(designOpsVariableValue(ctx, value), designOpsPlain(((extended.variableOverrides || {})[variable.id] || {})[mode]))) continue;
@@ -166,7 +166,7 @@ async function designOpsVariableProps(ctx, variable, op, made) {
       else await change('value ' + mode, () => variable.valuesByMode[mode], write(mode), designOpsVariableValue(ctx, value));
     }
     // Figma fills the other modes with white, 0 or an empty text, which breaks the screens that use them.
-    const given = made ? designOpsVariableModes(ctx, collection, op.values) : new Map(), [first] = given.values();
+    const given = made ? designOpsVariableModes(collection, op.values) : new Map(), [first] = given.values();
     if (given.size) for (const mode of collection.modes) if (!given.has(mode.modeId)) {
       await write(mode.modeId)(designOpsVariableValue(ctx, first));
       ctx.filled.set(`${id} ${mode.modeId}`, {collection: collection.name, variable: variable.name, mode: mode.name});

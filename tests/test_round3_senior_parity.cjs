@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const { combinedBridgeSource, loadBridgeContext } = require('./helpers/load_bridge.cjs');
 
-test('Phase 1: PetRoom focusCapabilities & localized inspector labels across ko/en/ja', () => {
+test('PetRoom focusCapabilities & localized inspector labels across ko/en/ja', () => {
   const petSrc = fs.readFileSync(path.join(ROOT, 'panel-ui/src/PetRoom.jsx'), 'utf8');
   assert.match(petSrc, /function focusCapabilities\(focus\)/);
   assert.match(petSrc, /componentPropertyCount/);
@@ -27,7 +27,7 @@ test('Phase 1: PetRoom focusCapabilities & localized inspector labels across ko/
   }
 });
 
-test('Phase 2: web_design multi-mode variables, STRING fontFamily TextStyles, explicit_mode & rollback', async () => {
+test('web_design multi-mode variables, STRING fontFamily TextStyles, explicit_mode & rollback', async () => {
   let seq = 0;
   const collections = [];
   const variables = [];
@@ -165,7 +165,7 @@ test('Phase 2: web_design multi-mode variables, STRING fontFamily TextStyles, ex
   assert.deepEqual(JSON.parse(JSON.stringify(blurEff)), [{ type: 'BACKGROUND_BLUR', blurType: 'NORMAL', radius: 12, visible: true }]);
 });
 
-test('Phase 2: graph_token_sync explicit multi-mode target, values_by_mode & pair migration scopes/hiding', async () => {
+test('graph_token_sync explicit multi-mode target, values_by_mode & pair migration scopes/hiding', async () => {
   vm.runInThisContext(execFileSync('python3.13', [
     '-B', '-c',
     'import json,sys; sys.path.insert(0, sys.argv[1]); import graph_sync; sys.stdout.write("var GRAPH_SYNC_SCHEMA = "+json.dumps(graph_sync.SCHEMA)+";")',
@@ -318,7 +318,7 @@ test('Phase 2: graph_token_sync explicit multi-mode target, values_by_mode & pai
   assert.equal(createdAlias.codeSyntax.WEB, 'var(--gap-card)');
 });
 
-test('Phase 3: direction_review generalized effects, multi-mode declareDraftToken merge & readDraft style readback', async () => {
+test('direction_review generalized effects, multi-mode declareDraftToken merge & readDraft style readback', async () => {
   let seq = 0;
   const effectStyles = [];
   const gridStyles = [];
@@ -384,7 +384,7 @@ test('Phase 3: direction_review generalized effects, multi-mode declareDraftToke
   assert.equal(rb.modeFallback, 'starter-single-mode');
 });
 
-test('Phase 4: native_refactor executes style promotions + componentProperties and rolls back styles completely on failure', async () => {
+test('native_refactor executes style promotions + componentProperties and rolls back styles completely on failure', async () => {
   const refactorSrc = combinedBridgeSource(['native_refactor.js']);
   function buildWorld({ failAutoLayout = false } = {}) {
     let seq = 0;
@@ -464,7 +464,7 @@ test('Phase 4: native_refactor executes style promotions + componentProperties a
       getLocalEffectStylesAsync: async () => effectStyles,
       getLocalGridStylesAsync: async () => gridStyles,
     };
-    const ctx = { Map, Set, Array, Object, Math, JSON, Error, NATIVE_EDIT_SHA256: 'b'.repeat(64), nativeEditScope() {}, nativeEditDiscovery: async () => ({ schema: 'd1', fileKey: 'fk', page_id: '0:1', nodes: [], variables: [] }) };
+    const ctx = { Map, Set, Array, Object, Math, JSON, Error, NATIVE_EDIT_SHA256: 'b'.repeat(64), nativeEditScope() {}, readNativeExpertReadback: async () => ({}), nativeEditDiscovery: async () => ({ schema: 'd1', fileKey: 'fk', page_id: '0:1', nodes: [], variables: [] }) };
     vm.runInNewContext(refactorSrc, ctx);
     return { ctx, figma, t1, t2, r1, fGrid, cardTpl, parentHolder, textStyles, effectStyles, gridStyles };
   }

@@ -10,7 +10,7 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const { combinedBridgeSource, loadBridgeContext } = require('./helpers/load_bridge.cjs');
 
-test('Round 4 JS: graph_token_sync consumerModeOf repair & explicit instanceSwap guards', async () => {
+test('graph_token_sync consumerModeOf repair & explicit instanceSwap guards', async () => {
   const ctx = vm.createContext({
     GRAPH_SYNC_SCHEMA: 'figma-flow-graph-token-sync-v1',
   });
@@ -152,7 +152,7 @@ test('Round 4 JS: graph_token_sync consumerModeOf repair & explicit instanceSwap
   assert.equal(report.components[0].consumers.find(c => c.node_id === 'comp-1').classification, 'canonical');
 });
 
-test('Round 4 JS: web_design binds TextStyle typography without detaching TEXT nodes & applies grid tracks', async () => {
+test('web_design binds TextStyle typography without detaching TEXT nodes & applies grid tracks', async () => {
   const ctx = loadBridgeContext(['web_design.js'], {});
   let styleSeq = 0;
   const textStyles = [];
@@ -269,7 +269,7 @@ test('Round 4 JS: web_design binds TextStyle typography without detaching TEXT n
   ]);
 });
 
-test('Round 4 JS: native_style_token_helpers isolates TextStyle cache keys & solid/page helpers', async () => {
+test('native_style_token_helpers isolates TextStyle cache keys & solid/page helpers', async () => {
   const helpers = require('../figma-bridge/native_style_token_helpers.js');
   let seq = 0;
   const styles = [];
@@ -323,20 +323,13 @@ test('Round 4 JS: native_style_token_helpers isolates TextStyle cache keys & sol
   ]);
   assert.deepEqual(solid, { r: 1, g: 0, b: 0, opacity: 0.5 });
   assert.equal(helpers.nativeFirstSolidHex([{ type: 'SOLID', visible: true, color: { r: 0, g: 1, b: 0 } }]), '#00FF00');
-
-  const page = { id: '0:1', type: 'PAGE' };
-  const child = { id: '2:1', parent: { id: '1:1', parent: page } };
-  const cycle = { id: '3:1' };
-  cycle.parent = cycle;
-  assert.equal(helpers.nativeNodeBelongsToPage(child, page), true);
-  assert.equal(helpers.nativeNodeBelongsToPage(cycle, page), false);
 });
 
-test('Round 4 JS: native_refactor copies Section/styles/boundVariables/INSTANCE_SWAP & restores Stage 4 GRID undo', async () => {
+test('native_refactor copies Section/styles/boundVariables/INSTANCE_SWAP & restores Stage 4 GRID undo', async () => {
   const ctx = loadBridgeContext(['native_refactor.js'], {
     NATIVE_EDIT_SHA256: 'b'.repeat(64),
     nativeEditScope() {},
-    nativeEditDiscovery: async () => ({ schema: 'figma-flow-graph-native-discovery-v1', fileKey: 'f-ref', page_id: '0:1', nodes: [], variables: [] }),
+    readNativeExpertReadback: async () => ({}), nativeEditDiscovery: async () => ({ schema: 'figma-flow-graph-native-discovery-v1', fileKey: 'f-ref', page_id: '0:1', nodes: [], variables: [] }),
   });
   const createdSections = [];
   let seq = 0;
@@ -570,7 +563,7 @@ test('Round 4 JS: native_refactor copies Section/styles/boundVariables/INSTANCE_
     },
   };
 
-  const res = await ctx.nativeRefactorRun(figma, plan, 'apply');
+  await ctx.nativeRefactorRun(figma, plan, 'apply');
   assert.equal(createdSections.length, 1);
   assert.equal(createdSections[0].type, 'SECTION');
   const setComp = createdSections[0].children[0].children[0];
@@ -609,7 +602,7 @@ test('Round 4 JS: native_refactor copies Section/styles/boundVariables/INSTANCE_
   assert.equal(gridChild.height, 40);
 });
 
-test('Round 4 JS: direction_review accepts strokes COLOR bindings and augments readDraft variables', async () => {
+test('direction_review accepts strokes COLOR bindings and augments readDraft variables', async () => {
   const drPage = {
     id: '0:1',
     type: 'PAGE',
@@ -692,7 +685,7 @@ test('Round 4 JS: direction_review accepts strokes COLOR bindings and augments r
   assert.equal(readback.variables[0].hiddenFromPublishing, true);
 });
 
-test('Round 4 JS: workspaceRelayCanvas dedups boundVariableCount, reads COMPONENT_SET & GRID focus', async () => {
+test('workspaceRelayCanvas dedups boundVariableCount, reads COMPONENT_SET & GRID focus', async () => {
   const host = fs.readFileSync(path.join(ROOT, 'figma-bridge/workspace_host.js'), 'utf8');
   const profilePolicy = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/figma-profile/policy.json'), 'utf8'));
   const panelContracts = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/panel-design/contracts.json'), 'utf8'));
@@ -769,7 +762,7 @@ test('Round 4 JS: workspaceRelayCanvas dedups boundVariableCount, reads COMPONEN
   assert.equal(canvas.focus.strokeWeight, 1.5);
 });
 
-test('Round 4 JS: relay_view summarizes non-SOLID paints & device_overlay delegates/inspects senior fields', () => {
+test('relay_view summarizes non-SOLID paints & device_overlay inspects senior fields', () => {
   const profilePolicy = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/figma-profile/policy.json'), 'utf8'));
   const relaySrc = fs.readFileSync(path.join(ROOT, 'figma-bridge/relay_view.js'), 'utf8');
   const relayCtx = vm.createContext({ WORKSPACE_PROFILE_POLICY: profilePolicy });
@@ -787,7 +780,7 @@ test('Round 4 JS: relay_view summarizes non-SOLID paints & device_overlay delega
     { type: 'GRADIENT_LINEAR', visible: true, opacity: 0.8 },
   ]);
 
-  const ovCtx = loadBridgeContext(['device_overlay.js'], {});
+  const ovCtx = loadBridgeContext(['device_overlay.js'], {}, { includeHelpers: false });
   const page = { id: '0:1', type: 'PAGE' };
   const frame = {
     id: '10:2',
@@ -818,7 +811,7 @@ test('Round 4 JS: relay_view summarizes non-SOLID paints & device_overlay delega
   assert.equal(ovCtx._pageOwnsNode(page, frame), true);
   assert.deepEqual(JSON.parse(JSON.stringify(ovCtx._colorSummary(frame.fills))), { r: 1, g: 0.5, b: 0, a: 0.9 });
 
-  const inspected = ovCtx.collectSelectionInspect({}, page);
+  const inspected = ovCtx.collectSelectionInspect(page);
   assert.equal(inspected.items.length, 1);
   assert.equal(inspected.items[0].strokeWeight, 2);
   assert.equal(inspected.items[0].layoutMode, 'VERTICAL');

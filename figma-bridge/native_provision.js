@@ -40,7 +40,7 @@ const NATIVE_PROVISION_FRAME = {width: 420, height: 280};
 const NATIVE_FAMILY_PROVISION_SCHEMA = 'figma-flow-component-families-provision-v1';
 const NATIVE_FAMILY_CONTRACT_SCHEMA = 'figma-flow-semantic-family-contract-v1';
 const NATIVE_ALLOWED_FAMILIES = new Set(STARTER_CTA.familyIds);
-const nativeProvisionClone = value => typeof nativeCloneJson === 'function' ? nativeCloneJson(value) : JSON.parse(JSON.stringify(value));
+const nativeProvisionClone = nativeCloneJson;
 
 function nativeFamilyProvisionValidate(plan) {
   const p = plan.provision;

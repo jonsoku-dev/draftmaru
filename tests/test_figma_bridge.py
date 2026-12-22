@@ -661,7 +661,7 @@ class FigmaBridgeTests(unittest.TestCase):
 const figma={variables:{setBoundVariableForPaint:(paint,field,v)=>({...paint,boundVariables:{color:{id:v.id}}})}};
 function node(){return {boundVariables:{},setBoundVariable(field,v){this.boundVariables[field]={id:v.id};}};}
 const n=node(),label=node(),variables=new Map(Object.keys(PAYLOAD.variable_values).map(k=>[k,{id:k}]));
-""" + 'function applyProps(' + function + '\napplyProps(n,label,' + json.dumps(props) + ',variables,new Set(),new Map([["font.body",{family:"Arial",style:"Regular"}]]));' + \
+""" + 'function applyProps(' + function + '\napplyProps(n,label,' + json.dumps(props) + ',variables,new Map([["font.body",{family:"Arial",style:"Regular"}]]));' + \
                 f'assert.equal(n.paddingLeft,{16 if uniform_last else 24});assert.equal(n.paddingTop,{16 if uniform_last else 14});assert.equal(n.itemSpacing,6);'
             result = subprocess.run(['node', '-e', script], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

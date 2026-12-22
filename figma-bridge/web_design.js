@@ -42,11 +42,6 @@ async function webResolveLayoutGrids(figma, root, screen, graph, styleCache, cre
   await nativeApplyLocalGridStyle(figma, root, grids, styleName, styleCache, createdAssets);
 }
 
-function webBoxesOverlap(a, b, tol = 1.5) {
-  return a.x + a.width - tol > b.x && b.x + b.width - tol > a.x
-    && a.y + a.height - tol > b.y && b.y + b.height - tol > a.y;
-}
-
 function webApplyAutoLayoutHints(root, screen, framesMap) {
   const hinted = (screen.elements || []).filter(el => el && el.kind === 'frame' && el.layoutHints && !el.mask && !el.paint?.alphaMask && !el.paint?.alphaMasks);
   if (!hinted.length) return;
@@ -159,9 +154,7 @@ function webApplyAutoLayoutHints(root, screen, framesMap) {
 
 function webColorBucketKey(color, alpha = 1) {
   if (!color || typeof color !== 'object') return null;
-  const hex = typeof nativeRgbToHex === 'function'
-    ? nativeRgbToHex(color)
-    : '#' + ['r', 'g', 'b'].map(k => Math.max(0, Math.min(255, Math.round(Number(color[k]) * 255))).toString(16).padStart(2, '0').toUpperCase()).join('');
+  const hex = nativeRgbToHex(color);
   if (!hex) return null;
   const a = Number.isFinite(alpha) ? Math.round(Math.max(0, Math.min(1, alpha)) * 1000) / 1000 : 1;
   return `${hex}@${a}`;
@@ -2413,8 +2406,7 @@ function webFitLineWrapper(row, element, node, frames, screen) {
 }
 
 function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, images, videos, imageMains,
-                         controls = webPrepareControls(figma, [screen], new Map(), fonts, created),
-                         _gridStyleCache = null) {
+                         controls = webPrepareControls(figma, [screen], new Map(), fonts, created)) {
   const fallbackReport = [];
   const layoutDrifts = [];
   const layoutAdjustments = [];
@@ -2838,7 +2830,7 @@ async function webApply(figma, plan) {
       const x = rightEdge > 0 ? rightEdge + 160 : 0;
       rightEdge = x + screen.layout.width;
       stage = "creating " + screen.id;
-      const receiptItem = webCreateScreen(figma, screen, plan.web_design, created, baselines, fonts, x, images, videos, imageMains, controls, gridStyleCache);
+      const receiptItem = webCreateScreen(figma, screen, plan.web_design, created, baselines, fonts, x, images, videos, imageMains, controls);
       const createdFrame = page.children.find(node => node.id === receiptItem.frame_id);
       if (createdFrame) {
         await webResolveLayoutGrids(figma, createdFrame, screen, plan.web_design, gridStyleCache, createdAssets);

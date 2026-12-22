@@ -210,13 +210,13 @@ function nativeNode(type,fields) {
 (async()=>{
   for(const radius of ['radius','cornerRadius','border-radius']) {
     const node=nativeNode('COMPONENT',[...corners,...padding]);
-    const label=nativeNode('TEXT',['fontSize']);node.children=[label];const warnings=new Set();
-    context.applyProps(node,label,{[radius]:'space.round',padding:'space.card','font-size':'size.body'},variables,warnings,new Map());
+    const label=nativeNode('TEXT',['fontSize']);node.children=[label];
+    context.applyProps(node,label,{[radius]:'space.round',padding:'space.card','font-size':'size.body'},variables,new Map());
     for(const field of corners) {assert.equal(node[field],12);assert.equal(node.boundVariables[field].id,'round');}
     for(const field of padding) {assert.equal(node[field],16);assert.equal(node.boundVariables[field].id,'padding');}
     assert.equal(node.boundVariables.cornerRadius,undefined);assert.equal(node.boundVariables.fontSize,undefined);
-    assert.equal(label.fontSize,22);assert.equal(label.boundVariables.fontSize.id,'size');assert.equal(warnings.size,0);
-    assert.throws(()=>context.applyProps(node,label,{width:'space.card'},variables,warnings,new Map()),/Unsupported reviewed native property: width/);
+    assert.equal(label.fontSize,22);assert.equal(label.boundVariables.fontSize.id,'size');
+    assert.throws(()=>context.applyProps(node,label,{width:'space.card'},variables,new Map()),/Unsupported reviewed native property: width/);
     variables.get('space.round').value=28;variables.get('space.card').value=24;variables.get('size.body').value=30;
     const saved=await context.snapshot(node);
     assert.equal(saved.cornerRadius,28);for(const field of corners)assert.equal(saved[field],28);

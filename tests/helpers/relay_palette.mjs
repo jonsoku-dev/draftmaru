@@ -1,4 +1,4 @@
-// Render the built relay at two widths and report actual browser geometry.
+// Render the built relay in the light and dark themes and report its computed colors and geometry.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
