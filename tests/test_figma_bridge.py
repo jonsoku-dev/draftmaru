@@ -848,7 +848,7 @@ const data=messages.findLast(m=>m.type==='readback').data;fs.writeFileSync(proce
             'url': 'http://localhost:43123/sync', 'preview_url': 'http://localhost:43123/',
             'file_key': 'test-file', 'page_id': '8:16', 'token': 'test-token'}, technical_existing=True)
         manifest = json.loads((out / 'manifest.json').read_text())
-        self.assertEqual(manifest['name'], 'Draftmaru · 앱에 반영 0.9')
+        self.assertEqual(manifest['name'], 'Draftmaru · 앱에 반영')
         self.assertEqual(manifest['networkAccess']['allowedDomains'], ['none'])
         self.assertEqual(manifest['networkAccess']['devAllowedDomains'], ['http://localhost:43123', 'http://localhost:43123'])
 

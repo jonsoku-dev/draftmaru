@@ -1,6 +1,6 @@
 {
   "import.bundleName": {"ko":"Draftmaru · 검토한 로컬 디자인","en":"Draftmaru — Reviewed local design","ja":"Draftmaru · レビュー済みのローカルデザイン"},
-  "import.pairedBundleName": {"ko":"Draftmaru · 앱에 반영 0.9","en":"Draftmaru · Apply to app 0.9","ja":"Draftmaru · アプリへ反映 0.9"},
+  "import.pairedBundleName": {"ko":"Draftmaru · 앱에 반영","en":"Draftmaru · Apply to app","ja":"Draftmaru · アプリへ反映"},
   "import.documentTitle": {
     "ko": "Draftmaru · 디자인 가져오기",
     "en": "Draftmaru · Import design",
