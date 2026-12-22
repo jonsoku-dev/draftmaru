@@ -1,6 +1,11 @@
+import contextlib
 import copy
+import io
+import json
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -74,6 +79,47 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(len(problems), 5, problems)
         for text in ('ChildrenMixin.teleport', 'opacity: also exists on FRAME', 'FrameNode has no pointCount', 'MULTIPLY', 'Efect'):
             self.assertTrue(any(text in problem for problem in problems), text)
+
+    def test_a_name_that_the_typings_do_not_have_is_a_problem(self):
+        self.table['ops']['ungroup']['on'].append('STICKER')
+        self.table['textRangeProps']['fills'] = 'setRangePaint'
+        self.table['props']['width'].pop('via')
+        with mock.patch.object(coverage, 'catalog', lambda: {**catalog(), 'groups': [*catalog()['groups'], {'ops': {'move': {}}, 'props': []}]}):
+            problems = coverage.contract_problems(self.table)
+        for text in ('operation ungroup: unknown node type', 'textRangeProps fills: setRangePaint', 'width: FrameNode.width is readonly', 'catalog.json: move is in 2 groups'):
+            self.assertTrue(any(text in problem for problem in problems), (text, problems))
+
+    def test_a_member_that_is_still_to_come_is_listed(self):
+        name = 'MeasurementsMixin.addMeasurement'
+        with mock.patch.object(coverage, 'MISSING', {name: 'needs a dialog'}):
+            data = coverage.build()[0]
+        self.assertEqual((data['members'][name], data['counts']['missing']), ({'class': 'missing', 'why': 'needs a dialog'}, 1))
+        self.assertIn(f'- `{name}`: needs a dialog', coverage.markdown(data))
+
+    def command(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = coverage.main([*argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_check_refuses_an_old_file_and_write_renews_it(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(coverage, 'COVERAGE_PATH', Path(folder) / 'coverage.json') as path:
+            code, out, err = self.command('check')
+            self.assertEqual((code, json.loads(out)['problems']), (1, 1))
+            self.assertIn('coverage.json is out of date', err)
+            self.assertEqual(self.command('write')[0], 0)
+            self.assertEqual(json.loads(path.read_text('utf-8'))['refused'], contract()['refusedProps'])
+            self.assertEqual(self.command('check')[0], 0)
+        self.assertEqual(self.command('markdown')[1], coverage.markdown(coverage.build()[0]) + '\n')
+
+    def test_observe_names_what_no_test_did(self):
+        every = {proof for proofs in coverage.required().values() for proof in proofs}
+        for records, wanted in ((every, (0, 0, '')), (every - {'op boolean.operation=UNION'}, (1, 1, 'no test did this: boolean: operation UNION\n'))):
+            with mock.patch.object(coverage, 'observe', return_value=records):
+                code, out, err = self.command('observe')
+            self.assertEqual((code, json.loads(out)['missed'], err), wanted)
+        with mock.patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, 'not ok 3', '')), self.assertRaisesRegex(RuntimeError, 'bridge tests fail: not ok 3'):
+            coverage.observe()
 
     def test_markdown_lists_every_operation_and_editor_only_feature(self):
         text = coverage.markdown(coverage.build()[0])
