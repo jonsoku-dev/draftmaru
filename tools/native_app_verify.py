@@ -359,14 +359,10 @@ def validate_spec(raw: dict, base_dir: Path) -> dict:
     }
 
 
-def _adb(*args: str, readiness: dict | None = None, timeout: int = 45) -> bytes:
-    env = platform_setup.android_environment()
-    port = str(readiness['port']) if readiness and 'port' in readiness else env['ANDROID_ADB_SERVER_PORT']
-    serial = str(readiness['serial']) if readiness and 'serial' in readiness else env.get('FIGMA_FLOW_ANDROID_SERIAL', platform_setup.SERIAL)
-    adb_bin = str(readiness['adb']) if readiness and 'adb' in readiness else 'adb'
+def _adb(*args: str, readiness: dict, timeout: int = 45) -> bytes:
     return subprocess.run(
-        [adb_bin, '-P', port, '-s', serial, *args],
-        env=env,
+        [readiness['adb'], '-P', str(readiness['port']), '-s', readiness['serial'], *args],
+        env=platform_setup.android_environment(),
         stdin=subprocess.DEVNULL,
         capture_output=True,
         check=True,
@@ -418,8 +414,6 @@ def _hash_ios_bundle(bundle_dir: Path, bundle_id: str) -> str:
 
 def inspect_app_identity(spec: dict, readiness: dict) -> dict:
     """Resolve and fingerprint the target simulator/emulator device and app binary."""
-    if readiness.get('state') != 'ready':
-        raise ValueError('Target simulator/emulator is not ready')
     app = spec['app']
     if spec['platform'] == 'android':
         avd_name = _adb('shell', 'getprop', 'ro.boot.qemu.avd_name', readiness=readiness).decode().strip()
@@ -547,12 +541,12 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
         if res.returncode:
             raise ValueError('Failed to install iOS .app bundle into simulator')
 
-    content_changed = False
+    previous_size = None
     if large:
+        previous_size = platform_setup.command('xcrun', 'simctl', 'ui', udid, 'content_size').stdout.strip()
         res = platform_setup.command('xcrun', 'simctl', 'ui', udid, 'content_size', 'accessibility-extra-large')
         if res.returncode:
             raise ValueError('Failed to set iOS Dynamic Type size')
-        content_changed = True
 
     try:
         if app['xctest']:
@@ -635,8 +629,9 @@ def _run_ios(spec: dict, readiness: dict, large: bool, capture) -> None:
                 raise ValueError('Failed to capture iOS Simulator screenshot')
             capture(index, None, shot.stdout, {'mode': 'direct', 'action': action})
     finally:
-        if content_changed:
-            platform_setup.command('xcrun', 'simctl', 'ui', udid, 'content_size', 'large')
+        if large:
+            restored = previous_size if previous_size not in ('', 'unknown', 'unsupported') else 'large'
+            platform_setup.command('xcrun', 'simctl', 'ui', udid, 'content_size', restored)
 
 
 def _build_request(spec: dict, spec_bytes: bytes, readiness: dict, identity: dict, large: bool) -> dict:
@@ -674,10 +669,8 @@ def _format_app_label(request: dict) -> str:
 
 def render_report(
     record: dict,
-    result_dir: Path,
     out_html: Path,
-    *,
-    png_cache: dict[str, bytes] | None = None,
+    pngs: dict[str, bytes],
 ) -> None:
     """Render an offline CSP-protected HTML verification report with inline step screenshots."""
     raw_out = Path(out_html).expanduser().absolute()
@@ -703,15 +696,6 @@ def render_report(
             if row['tree_status'] == 'unobserved'
             else f'<span class="badge ok">트리 관찰({row["node_count"]}개 노드)</span>'
         )
-        cached = png_cache.get(row['screenshot']) if png_cache is not None else None
-        if isinstance(cached, (bytes, bytearray)):
-            png_bytes = bytes(cached)
-        else:
-            img_path = Path(result_dir) / row['screenshot']
-            _reject_symlinks(img_path)
-            png_bytes = img_path.read_bytes()
-            if sha(png_bytes) != row['sha256']:
-                raise ValueError('Screenshot checksum changed while rendering report')
         failures_html = ', '.join(escape(item, quote=True) for item in row['failures']) or '없음'
         issues_html = ''.join(
             f'<li><code>{escape(str(issue.get("code", "")), quote=True)}</code>'
@@ -727,7 +711,7 @@ def render_report(
             f'<b>{step_label}</b></h2>'
             f'<p>{tree_badge} · 화면 {row["screen"][0]}×{row["screen"][1]}px · 실패: {failures_html}</p>'
             + (f'<ul>{issues_html}</ul>' if issues_html else '')
-            + f'<img alt="{escape(row["name"], quote=True)}" src="data:image/png;base64,{base64.b64encode(png_bytes).decode()}">'
+            + f'<img alt="{escape(row["name"], quote=True)}" src="data:image/png;base64,{base64.b64encode(pngs[row["screenshot"]]).decode()}">'
             f'</section>'
         )
 
@@ -809,8 +793,6 @@ def run_spec(
     captured_pngs: dict[str, bytes] = {}
 
     def capture(step_index: int, nodes: list[dict] | None, png: bytes, meta: dict) -> None:
-        if step_index != len(report['steps']) or step_index >= len(spec['steps']):
-            raise ValueError('Unexpected step capture sequence')
         width, height = native_app_tree.validate_png(png)
         step = spec['steps'][step_index]
         evaluation = native_app_tree.evaluate_step(nodes, (width, height), step)
@@ -839,15 +821,13 @@ def run_spec(
             _run_android(spec, readiness, large, identity['build'], capture)
         else:
             _run_ios(spec, readiness, large, capture)
-        if len(report['steps']) != len(spec['steps']):
-            raise ValueError('Step evidence missing')
         if (sha(spec_file.read_bytes()) != request['spec_sha256']
                 or inspect_app_identity(spec, readiness) != identity
                 or platform_setup.inspect(spec['platform']) != readiness):
             raise ValueError('Stale app spec, build, or device state')
         report['status'] = 'failed' if any(row['failures'] for row in report['steps']) else 'passed'
         report['ended'] = time.time()
-        render_report(report, out_dir, out_dir / 'report.html', png_cache=captured_pngs)
+        render_report(report, out_dir / 'report.html', captured_pngs)
     except Exception as exc:
         report['failure'] = type(exc).__name__
         raise
@@ -961,8 +941,6 @@ def init_spec(
     app_path: str | None = None,
 ) -> Path:
     """Create a starter native app verification spec JSON cleanly with exclusive write."""
-    if platform not in ('ios', 'android'):
-        raise ValueError('platform must be ios or android')
     if platform == 'android':
         app: dict = {
             'package': package or 'com.example.app',
@@ -1063,7 +1041,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         verified_pngs: dict[str, bytes] = {}
         record = verify_report(args.result, args.spec, png_out=verified_pngs)
-        render_report(record, args.result.parent, args.out, png_cache=verified_pngs)
+        render_report(record, args.out, verified_pngs)
         print(json.dumps({'status': 'rendered', 'out': str(args.out)}, ensure_ascii=False))
         return 0
     except (ImportError, OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.SubprocessError) as exc:

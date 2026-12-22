@@ -3,6 +3,7 @@ import base64
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler
 import json
+import os
 from pathlib import Path
 import re
 import select
@@ -48,8 +49,22 @@ def browser(directory):
         raise ValueError('Use the project browser_access.py --auto-allow configuration')
     server = browser_access.configure_auto_allow(CONFIG)['mcp_server']
     process = subprocess.Popen([server['command'], *server['args'], '--headless', '--output-dir', directory],
-                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     request_id = 0
+    received = b''
+
+    def reply_line():
+        # Read the pipe itself: a buffered reader hides the lines it already holds from select().
+        nonlocal received
+        while b'\n' not in received:
+            if not select.select([process.stdout], [], [], server['tool_timeout_sec'])[0]:
+                raise TimeoutError('Verification browser did not respond')
+            chunk = os.read(process.stdout.fileno(), 65536)
+            if not chunk:
+                raise ValueError('Verification browser stopped')
+            received += chunk
+        line, received = received.split(b'\n', 1)
+        return json.loads(line)
 
     def rpc(method, params):
         nonlocal request_id
@@ -57,17 +72,16 @@ def browser(directory):
         message = dict(jsonrpc='2.0', method=method, params=params)
         if method != 'notifications/initialized':
             message['id'] = request_id
-        process.stdin.write(json.dumps(message) + '\n')
+        process.stdin.write(json.dumps(message).encode() + b'\n')
         process.stdin.flush()
         if 'id' not in message:
             return
-        while select.select([process.stdout], [], [], server['tool_timeout_sec'])[0]:
-            reply = json.loads(process.stdout.readline())
+        while True:
+            reply = reply_line()
             if reply.get('id') == request_id:
                 if 'error' in reply or reply.get('result', {}).get('isError'):
                     raise ValueError('Browser command failed: ' + params.get('name', method))
                 return reply['result']
-        raise TimeoutError('Verification browser did not respond')
 
     def call(name, **arguments):
         return rpc('tools/call', dict(name=name, arguments=arguments))['content']
@@ -94,7 +108,7 @@ def browser(directory):
 def run(steps, fault, large, capture):
     with local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, 0), SamplePage) as server:
         server.content = PAGE.read_bytes()
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         thread.start()
         try:
             with tempfile.TemporaryDirectory() as directory, browser(directory) as call:

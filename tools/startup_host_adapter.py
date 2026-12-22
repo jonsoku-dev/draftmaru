@@ -13,29 +13,8 @@ import tarfile
 import other_host_install
 
 
-def _ps_for(mod_name=None):
-    if mod_name is not None and mod_name != __name__:
-        mod = sys.modules.get(mod_name)
-        if mod is not None:
-            return mod
-    mod = sys.modules.get('plugin_startup')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'plugin_startup.py':
-            return main
-    import plugin_startup as mod
-    return mod
-
-
-def _ps():
-    return _ps_for()
-
-
 class HostAdapter:
-    def _facade(self):
-        return _ps_for(type(self).__module__)
+    """plugin_startup.HostAdapter adds _facade(), which gives this class the names of its own module."""
 
     def __init__(self, *, authority_url=None, runner=subprocess.run, installed_root=None):
         ps = self._facade()
@@ -867,22 +846,21 @@ class HostAdapter:
             destination = self.verify_install(installed, candidate, inventory)
         except (OSError, ValueError, KeyError, TypeError) as error:
             diagnostic = error.diagnostic if isinstance(error, self._facade().ExceptionStatus) else None
-            if inventory.get('source_type') in {'local', 'git'}:
+            try:
                 try:
-                    try:
-                        self.command(['codex', 'plugin', 'marketplace', 'remove', inventory['marketplace'], '--json'], stage='codex-recovery-marketplace-remove')
-                    except (OSError, ValueError, KeyError, TypeError):
-                        pass
-                    self.command(['codex', 'plugin', 'marketplace', 'add', str(snapshot), '--json'], stage='codex-recovery-marketplace-add')
-                    restored = self.command(['codex', 'plugin', 'add', target, '--json'], stage='codex-recovery-plugin-add')
-                    if restored.get('pluginId') == target and self._facade().package(restored['installedPath'], self.name) == inventory['version'] and self._facade().source_bytes(restored['installedPath']) == old_bytes:
-                        self.recovery['restored_source_type'] = 'local'
-                        raise self._facade().ExceptionStatus('update-failed-restored-original', diagnostic) from None
-                except self._facade().ExceptionStatus as error:
-                    if str(error) == 'update-failed-restored-original':
-                        raise
+                    self.command(['codex', 'plugin', 'marketplace', 'remove', inventory['marketplace'], '--json'], stage='codex-recovery-marketplace-remove')
                 except (OSError, ValueError, KeyError, TypeError):
                     pass
+                self.command(['codex', 'plugin', 'marketplace', 'add', str(snapshot), '--json'], stage='codex-recovery-marketplace-add')
+                restored = self.command(['codex', 'plugin', 'add', target, '--json'], stage='codex-recovery-plugin-add')
+                if restored.get('pluginId') == target and self._facade().package(restored['installedPath'], self.name) == inventory['version'] and self._facade().source_bytes(restored['installedPath']) == old_bytes:
+                    self.recovery['restored_source_type'] = 'local'
+                    raise self._facade().ExceptionStatus('update-failed-restored-original', diagnostic) from None
+            except self._facade().ExceptionStatus as error:
+                if str(error) == 'update-failed-restored-original':
+                    raise
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
             raise self._facade().ExceptionStatus('update-failed-recovery-required', diagnostic) from None
         self.native_root = destination
         return {'status': 'updated', 'version': candidate['version'], 'installedPath': str(destination), 'source': str(release)}
@@ -985,7 +963,6 @@ class HostAdapter:
             'replayed_tasks':batch['replayed'],
             'action':'Reopen the SAME registered Figma Flow plugin; files do not prove the loaded runtime.'}
 
-    @staticmethod
-    def _probe_live_runtime(root):
+    def _probe_live_runtime(self, root):
         """Read-only probe of the local control server's readiness endpoint."""
-        return _ps().local_endpoint.probe_workspace(root)
+        return self._facade().local_endpoint.probe_workspace(root)

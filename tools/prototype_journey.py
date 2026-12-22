@@ -21,7 +21,9 @@ def _farm_limits():
 
 
 def _check_not_control_envelope(doc: dict, label: str = 'input') -> None:
-    if isinstance(doc, dict) and 'result' in doc and ('plan_id' in doc or 'operation_id' in doc) and 'nodes' not in doc:
+    if not isinstance(doc, dict):
+        raise ValueError('Figma prototype document must be an object')
+    if 'result' in doc and ('plan_id' in doc or 'operation_id' in doc) and 'nodes' not in doc:
         raise ValueError(
             f'Prototype journey {label} appears to be an outer CLI control envelope '
             '(contains result with plan_id/operation_id and no top-level nodes); '
@@ -176,8 +178,6 @@ def compile_journey(
     max_steps: int | None = None,
 ) -> dict:
     """Compile Figma prototype flows into a bounded deterministic verification journey."""
-    if not isinstance(figma_doc, dict):
-        raise ValueError('Figma prototype document must be an object')
     _check_not_control_envelope(figma_doc, 'input')
     limit_cap = int(_farm_limits()['maxStepsPerJourney'])
     step_limit = limit_cap if max_steps is None else min(limit_cap, max(1, int(max_steps)))
@@ -241,7 +241,7 @@ def compile_journey(
             if not isinstance(action_obj, dict):
                 continue
             atype = str(action_obj.get('type') or 'NODE')
-            nav = str(action_obj.get('navigation') or ('URL' if atype == 'URL' else 'NAVIGATE'))
+            nav = str(action_obj.get('navigation') or (atype if atype in ('URL', *_BACK_NAV_TYPES) else 'NAVIGATE'))
             dest_id = str(action_obj.get('destinationId') or '')
             if nav in _BACK_NAV_TYPES:
                 dest_id = stack_trail[-2] if len(stack_trail) > 1 else start_id
@@ -348,7 +348,7 @@ def preflight_journey(
     import device_farm
 
     _check_not_control_envelope(doc, 'input')
-    is_compiled = isinstance(doc, dict) and doc.get('schema') == schema_ids.ID['prototypeJourney']
+    is_compiled = doc.get('schema') == schema_ids.ID['prototypeJourney']
     issues: list[str] = []
     reaction_count = 0
     baseline_frames_present = False

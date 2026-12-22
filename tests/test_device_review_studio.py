@@ -3,15 +3,20 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from contextlib import redirect_stderr, redirect_stdout
+import hashlib
+import io
 import json
 from pathlib import Path
 import secrets
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -687,6 +692,91 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
                     proc.stdout.close()
                 if proc.stderr is not None:
                     proc.stderr.close()
+
+
+class StudioRequestTests(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (self.base / 'assigned.json').write_text('{"id": "12345"}')
+        self.ws = self.base / 'ws'
+        figma_workspace.init(self.ws, self.base / 'assigned.json')
+        self.sha = blob_store.put_blob(self.ws, _png_bytes(), media_type='image/png')['sha256']
+
+    def serve(self, report):
+        studio = device_review_studio.DeviceReviewStudioServer(self.ws, report, token='t' * 64)
+        self.port = studio.start()['port']
+        self.addCleanup(studio.stop)
+
+    def ask(self, method, path, body=None, **headers):
+        connection = local_endpoint.connect(self.port)
+        try:
+            connection.request(method, path, body, {'Host': local_endpoint.host_header(self.port), 'Authorization': 'Bearer ' + 't' * 64, **headers})
+            reply = connection.getresponse()
+            return reply.status, reply.read()
+        finally:
+            connection.close()
+
+    def test_requests_that_are_refused(self):
+        self.serve({'name': 'Checkout', 'issues': []})
+        limit = device_review_studio._studio_max_body_bytes()
+        for method, path, body, headers, status, error in (
+                ('GET', '/', None, {'Host': 'example.test'}, 403, 'forbidden-host'), ('POST', '/', None, {'Host': 'example.test'}, 403, 'forbidden-host'),
+                ('GET', '/other', None, {}, 404, 'not-found'), ('POST', '/other', b'{}', {}, 404, 'not-found'),
+                ('GET', '/api/blob/../x', None, {}, 400, 'invalid-blob-digest'), ('GET', '/api/blob/' + '0' * 64, None, {}, 404, 'blob-not-found'),
+                ('POST', '/api/jump', b'{}', {'Authorization': 'Bearer x'}, 401, 'unauthorized'),
+                ('POST', '/api/jump', None, {'Content-Length': str(limit + 1)}, 413, 'payload-too-large'),
+                ('POST', '/api/jump', b'{', {}, 400, 'invalid-json'), ('POST', '/api/jump', b'\xff', {}, 400, 'invalid-json'),
+                ('POST', '/api/jump', b'[]', {}, 400, 'invalid-json'), ('POST', '/api/verdict', b'', {'Content-Length': '-1'}, 400, "'fingerprint'"),
+                ('POST', '/api/signoff', b'{}', {}, 400, "'figma_file_key'")):
+            with self.subTest(method=method, path=path, error=error):
+                found, raw = self.ask(method, path, body, **headers)
+                self.assertEqual((found, json.loads(raw)), (status, {'error': error}))
+        self.assertEqual(self.ask('GET', '/api/blob/' + self.sha), (200, _png_bytes()))
+
+    def test_overlay_falls_back_and_explains_a_plan_that_did_not_run(self):
+        self.serve({'figma_file_key': 'designfile1', 'figma_page_id': '1:1'})
+        plan = {'state': 'expired'}
+        with patch.object(ff_rpc, 'resolve_socket_path', return_value=self.base), \
+                patch.object(ff_rpc, 'rpc_call', side_effect=ConnectionError('stopped')) as daemon, \
+                patch.object(figma_control, 'run_dynamic_plan', return_value=plan) as control:
+            status, raw = self.ask('POST', '/api/jump', b'{"node_id":"10:1"}')
+        self.assertEqual((status, json.loads(raw)), (400, {'error': 'Dynamic plan expired'}))
+        self.assertEqual(daemon.call_args.args[1], 'overlay.dispatch')
+        self.assertEqual(control.call_args.kwargs['payload'], {'action': 'jump', 'nodeId': '10:1'})
+
+    def main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = device_review_studio.main([str(arg) for arg in args])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_standalone_page_carries_its_pictures(self):
+        report, page = self.base / 'report.json', self.base / 'new/page.html'
+        gone = hashlib.sha256(b'gone').hexdigest()
+        report.write_text(json.dumps({'issues': [], 'platform': 'ios <!--<script>', 'device_screenshot_sha256': self.sha,
+                                      'visual': {'heatmap_sha256': gone}}))
+        picture = 'data:image/png;base64,' + base64.b64encode(_png_bytes()).decode()
+        for args, shown in ((('--workspace', self.ws), True), ((), False)):
+            code, out, _ = self.main('render', '--report', report, '--out', page, *args)
+            self.assertEqual((code, json.loads(out)), (0, {'status': 'rendered', 'out': str(page)}))
+            text = page.read_text()
+            self.assertEqual(picture in text, shown)
+            self.assertNotIn('/api/blob/', text)
+            self.assertNotIn('<!--<script>', text)
+        report.write_text('[]')
+        code, _, error = self.main('render', '--report', report, '--out', page)
+        self.assertEqual((code, error), (2, 'device-review-studio: Verification studio requires a report object\n'))
+
+    def test_serve_stops_on_keyboard_interrupt(self):
+        report = self.base / 'report.json'
+        report.write_text('{}')
+        with subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/device_review_studio.py'), 'serve', '--workspace', str(self.ws),
+                               '--report', str(report)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
+            port = json.loads(process.stdout.readline())['port']
+            process.send_signal(signal.SIGINT)
+            self.assertEqual((process.wait(10), process.stderr.read()), (0, ''))
+        with self.assertRaises(OSError):
+            local_endpoint.connect(port).request('GET', '/')
 
 
 if __name__ == '__main__':
