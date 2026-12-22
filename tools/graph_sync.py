@@ -208,10 +208,6 @@ def consumer_targets(node, descendants, field):
 
 def native_property(node, field):
     """Read one supported canonical property, rejecting lossy native projections."""
-    if not isinstance(node, dict):
-        raise ValueError('invalid native node')
-    if field not in SUPPORTED_PROPERTY_TYPES:
-        raise ValueError(f'unsupported native component property: {field}')
     if 'boundVariables' in node and not isinstance(node['boundVariables'], dict):
         raise ValueError(f'invalid native boundVariables: {node.get("id")}')
     bound = node.get('boundVariables', {})
