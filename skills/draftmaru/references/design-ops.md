@@ -45,7 +45,7 @@ Figma Design 캔버스에서 화면·컴포넌트·변수·스타일을 만들�
    python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --script ko --width 390 --mode both > ./run/settings.json
    ```
 
-   `theme`은 색·글자·간격·그림자 값이고 `ops`는 같은 값을 Figma 변수와 스타일로 만드는 문서다. 키트와 패턴은 필요한 변수·스타일을 문서 안에 함께 담는다. 색을 바꿔 다시 실행하면 같은 이름의 변수와 스타일이 새 값으로 바뀐다. 기본 이름은 `Kit Color/…`, `Kit/heading/lg`처럼 `Kit`로 시작한다. 한 파일에 디자인 시스템이 둘이면 `--prefix Shop`으로 이름을 나누고, 테마·키트·패턴에 같은 값을 준다.
+   `theme`은 색·글자·간격·그림자 값이고 `ops`는 같은 값을 Figma 변수와 스타일로 만드는 문서다. 키트와 패턴은 필요한 변수·스타일을 문서 안에 함께 담는다. 색을 바꿔 다시 실행하면 같은 이름의 변수와 스타일이 새 값으로 바뀐다. 기본 이름은 `Kit Color/…`, `Kit/heading/lg`처럼 `Kit`로 시작하고, 휴대폰 화면은 `Kit mobile Color/…`처럼 종류가 붙는다. 한 파일에 디자인 시스템이 둘이면 `--prefix Shop`으로 이름을 나누고, 테마·키트·패턴에 같은 값을 준다.
 
    | 옵션 | 쓰는 때 |
    | --- | --- |
