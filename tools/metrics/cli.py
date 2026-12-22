@@ -121,10 +121,9 @@ def register_metrics_subparser(subparsers: argparse._SubParsersAction) -> None:
     actions = metrics_parser.add_subparsers(dest='metrics_action', required=True)
     schema = load_schema()
 
-    def add_target_flags(p: argparse.ArgumentParser, *, allow_global: bool = True) -> None:
+    def add_target_flags(p: argparse.ArgumentParser) -> None:
         p.add_argument('--workspace', type=Path)
-        if allow_global:
-            p.add_argument('--global', dest='use_global', action='store_true', help='Target PC-wide user metrics config')
+        p.add_argument('--global', dest='use_global', action='store_true', help='Target PC-wide user metrics config')
 
     actions.add_parser('list-adapters', help='List registered source, pull, and push sink adapters')
 
@@ -511,18 +510,15 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
         exit_code = 0 if (not args.until_ready or ready_reached) else 2
         return exit_code, '\n'.join(lines) + '\n'
 
-    if action.startswith('feedback-'):
-        try:
-            return _run_feedback(args)
-        except ValueError as exc:  # messages are authored in feedback/config; redact anyway
-            message = _resolve('redact_value')(exc)[:300]
-        except OSError:
-            message = 'Cannot read or write the feedback file; check the path and its permissions'
-        except (KeyError, TypeError):
-            message = 'Unexpected local metrics data; restart serve and run feedback-start again'
-        return 2, json.dumps({'error': message}, ensure_ascii=True) + '\n'
-
-    raise ValueError(f'Unsupported metrics action: {action}')
+    try:
+        return _run_feedback(args)
+    except ValueError as exc:  # messages are authored in feedback/config; redact anyway
+        message = _resolve('redact_value')(exc)[:300]
+    except OSError:
+        message = 'Cannot read or write the feedback file; check the path and its permissions'
+    except (AttributeError, KeyError, TypeError):
+        message = 'Unexpected local metrics data; restart serve and run feedback-start again'
+    return 2, json.dumps({'error': message}, ensure_ascii=True) + '\n'
 
 
 def _run_improvement(args: argparse.Namespace) -> tuple[int, str]:

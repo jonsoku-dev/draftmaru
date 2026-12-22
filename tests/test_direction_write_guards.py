@@ -1,7 +1,9 @@
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -77,6 +79,46 @@ class WriteGuardTests(unittest.TestCase):
                 (out/batch['references'][0]['path']).write_bytes(b'changed while waiting')
                 with self.assertRaises(ValueError):
                     guard_production(selected.selection_path,event=Event.GENERATE,batch_path=out/'batch.json')
+
+    def test_a_batch_names_each_missing_or_unclear_input(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp).resolve()
+            concept, text, bad_reference = base/'concept.md', base/'notes.txt', base/'reference.png'
+            concept.write_text('One shared game world.')
+            text.write_text('not an image')
+            bad_reference.symlink_to(text)
+            graph = {'version': 1, 'game_id': 'aurora', 'edges': [], 'nodes': [{'id': 'S', 'type': 'screen', 'title': 'Reader', 'status': 'planned'}]}
+            roles = ['label:logo', 'key:key_art', 'cast:character', 'plate:section_title', 'frame:button_frame']
+            base_args = dict(batch_id='one', game_id='aurora', concept_id='world', version='1')
+            with selected_direction(base, graph) as selected:
+                for message, positional, options in (
+                        ('Unknown asset profile', {}, {'profile': 'poster'}), ('stable nonempty identifiers', {}, {'version': ' '}), ('smaller website role inventory', {}, {'profile': 'website'}),
+                        ('differs from the selected game', {}, {'game_id': 'other'}), ('regular concept file', {'concept': base/'gone.md'}, {}), ('ID:kind', {'roles': ['label:poster']}, {}),
+                        ('complete unique game role inventory', {'roles': roles[:2]}, {}), ('complete unique game role inventory', {'roles': [*roles, roles[0]]}, {}),
+                        ('regular image files', {'references': [bad_reference]}, {}), ('PNG or JPEG', {'references': [text]}, {})):
+                    with self.subTest(message=message, options=options), self.assertRaisesRegex(ValueError, message):
+                        args = {'concept': concept, 'references': [], 'roles': roles, **positional}
+                        asset_batch.freeze(args['concept'], args['references'], args['roles'], base/'pack', selection_path=selected.selection_path, **{**base_args, **options})
+                    self.assertFalse((base/'pack').exists())
+                argv = ['asset_batch.py', '--selection', str(selected.selection_path), '--concept', str(concept), '--batch-id', 'one', '--game-id', 'aurora', '--concept-id', 'world', '--version', '1', '--out', str(base/'pack'),
+                        *(part for role in roles for part in ('--role', role))]
+                stdout, stderr = StringIO(), StringIO()
+                with patch.object(sys, 'argv', argv), redirect_stdout(stdout):
+                    asset_batch.main()
+                self.assertEqual(json.loads(stdout.getvalue())['batch'], str(base/'pack/batch.json'))
+                self.assertEqual(len(json.loads((base/'pack/generation-requests.json').read_text())['requests']), 5)
+                with patch.object(sys, 'argv', argv), redirect_stderr(stderr), self.assertRaises(SystemExit) as stopped:
+                    asset_batch.main()
+                self.assertEqual(stopped.exception.code, 1)
+                self.assertIn('File exists', stderr.getvalue())
+                shutil.copy(base/'pack/generation-requests.json', base/'elsewhere.json')
+                with self.assertRaisesRegex(ValueError, 'next to the current frozen batch'):
+                    asset_batch.release_requests(selected.selection_path, base/'pack/batch.json', base/'elsewhere.json')
+                batch = json.loads((base/'pack/batch.json').read_text())
+                batch['concept']['path'] = str(base/'pack/concept.md')
+                (base/'pack/batch.json').write_text(json.dumps(batch))
+                with self.assertRaisesRegex(ValueError, 'inside the batch directory'):
+                    asset_batch.release_requests(selected.selection_path, base/'pack/batch.json', base/'pack/generation-requests.json')
 
     def test_returned_assets_of_the_frozen_batch_are_verified_against_the_tool_output(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -1,5 +1,7 @@
+import contextlib
 import copy
 import hashlib
+import io
 from itertools import product
 import json
 import re
@@ -13,7 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from graph_design_system import load_graph, update_graph_values, emit_web_module, resolve_design_system, _atomic_write
-from graph_sync import build_plan, normalize, receipt, export_bundle, import_values, merge_roots, verify_readback, main, verify_web_proof, recover_projection, discovery_bundle, graph_panel
+from graph_sync import bind_adopted_plan, build_adoption_plan, build_plan, native_property, normalize, receipt, export_bundle, import_values, merge_roots, verify_readback, main, verify_web_proof, recover_projection, discovery_bundle, graph_panel
 
 
 def fixture():
@@ -676,6 +678,206 @@ Promise.resolve(figma.ui.onmessage({type: 'read', session: token})).then(() => {
         self.focused['baseline']['graph_sha256'] = '0' * 64
         readback.write_text(json.dumps(self.focused))
         self.assertEqual(main(args), 2)
+
+    def assert_refused(self, cases, build):
+        for message, change in cases:
+            with self.subTest(message):
+                graph, native = self.adoption_graph() if build is not build_plan else copy.deepcopy(self.graph), copy.deepcopy(self.native)
+                change(graph['design_system'], native)
+                with self.assertRaisesRegex(ValueError, message):
+                    build(graph, native)
+
+    def test_pairing_refuses_malformed_or_differing_native_data(self):
+        alias = {'type': 'VARIABLE_ALIAS', 'id': 'loop'}
+
+        def node(**fields):
+            return lambda _design, native: native['nodes'].append({'id': 'extra', 'type': 'FRAME', 'parentId': 'page', **fields})
+        self.assert_refused((
+            ('invalid native nodes list', lambda _d, n: n.update(nodes={})), ('invalid native collection list', lambda _d, n: n.update(collections={})),
+            ('ambiguous collection', lambda _d, n: n['collections'].append(n['collections'][0])), ('ambiguous main: main', lambda _d, n: n['nodes'].append(n['nodes'][0])),
+            ('single native mode', lambda _d, n: n['collections'][0]['modes'].append({'modeId': 'dark'})), ('share one native collection', lambda _d, n: n['variables'][2].update(variableCollectionId='other')),
+            ('actual file/page identity', lambda _d, n: n.update(fileKey='')), ('token type mismatch: b/size', lambda _d, n: n['variables'][0].update(resolvedType='STRING')),
+            ('token value mismatch: b/size', lambda _d, n: n['variables'][0]['valuesByMode'].update(mode=19)), ('missing or ambiguous native token: b/size', lambda _d, n: n['variables'][0].update(name=None)),
+            ('invalid design system ID', lambda d, _n: d.update(id=7)), ('native namespace', lambda d, _n: d.update(namespace='other/name')),
+            ('allowed native page IDs', lambda d, _n: d.update(native={'allowed_page_ids': []})),
+            ('discovery allowed pages differ', lambda _d, n: n.update(schema='draftmaru-graph-native-discovery-v1', allowed_page_ids=['page', 'other'])),
+            ('node parent cycle', lambda _d, n: n['nodes'][0].update(parentId='main.text')),
+            ('native alias cycle', lambda _d, n: (n['variables'].append({'id': 'loop', 'name': 'loop', 'valuesByMode': {'mode': alias}, 'variableCollectionId': 'collection'}), node(boundVariables={'opacity': alias})(_d, n))),
+            ('invalid native boundVariables', node(boundVariables=[])), ('invalid native paints', node(fills={})), ('invalid native paint$', node(fills=[1])),
+            ('invalid native boundVariables', node(strokes=[{'boundVariables': 1}])),
+            ('undeclared consumer: extra.strokes', node(strokes=[{'boundVariables': {'color': {'type': 'VARIABLE_ALIAS', 'id': 'root'}}}])),
+        ), build_plan)
+        native = copy.deepcopy(self.native)
+        native['nodes'] += [{'id': 'plain', 'type': 'FRAME', 'fills': [{'type': 'SOLID', 'boundVariables': {}}]}, {'type': 'NOTE'}, {'id': 7}]
+        self.assertEqual(build_plan(self.graph, native)['components'], self.plan['components'])
+
+    def test_native_properties_reject_mixed_or_unsupported_values(self):
+        paint = {'type': 'SOLID', 'color': {'r': 0, 'g': 0, 'b': 0}}
+        corners = dict.fromkeys(('topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'), 4)
+        alias, other = {'type': 'VARIABLE_ALIAS', 'id': 'v'}, {'type': 'VARIABLE_ALIAS', 'id': 'w'}
+        swap = {'type': 'INSTANCE_SWAP', 'value': '1:2'}
+        for field, node, message in (
+                ('color', {'fillStyleId': 's'}, 'style-backed native paint'), ('color', {'fills': [{**paint, 'boundVariables': 1}]}, 'paint boundVariables'),
+                ('borderRadius', {**corners, 'boundVariables': {'topLeftRadius': alias}}, 'mixed native corner bindings'),
+                ('instanceSwap', {'componentProperties': []}, 'componentProperties'), ('instanceSwap', {'componentProperties': {'a': {**swap, 'boundVariables': []}}}, 'swap boundVariables'),
+                ('instanceSwap', {'componentProperties': {'a': swap, 'b': swap}}, 'ambiguous native instanceSwap'), ('instanceSwap', {}, 'missing native instanceSwap'),
+                ('width', {'width': 4}, 'width requires fixed'), ('fontFamily', {'fontName': 'Inter'}, 'invalid native fontName'),
+                ('gap', {'itemSpacing': 4, 'boundVariables': {'itemSpacing': [alias, other]}}, 'mixed native bindings'), ('gap', {'itemSpacing': 4, 'boundVariables': {'itemSpacing': {'id': 'v'}}}, 'unsupported native binding')):
+            with self.subTest(field=field, message=message), self.assertRaisesRegex(ValueError, message):
+                native_property({'id': 'n', 'type': 'FRAME', **node}, field)
+        for field, node, expected in (
+                ('instanceSwap', {'componentProperties': {'a': {**swap, 'boundVariables': {'value': alias}}}}, ('1:2', alias)), ('instanceSwap', {'type': 'INSTANCE', 'mainComponentId': '1:3'}, ('1:3', None)),
+                ('fontFamily', {'nativeFontFamily': 'Inter', 'fontName': 'mixed'}, ('Inter', None)), ('height', {'height': 5, 'layoutSizingVertical': 'FIXED'}, (5, None)), ('visible', {}, (True, None))):
+            with self.subTest(field=field):
+                self.assertEqual(native_property({'id': 'n', 'type': 'FRAME', **node}, field), expected)
+
+    def test_an_instance_swap_reads_the_component_or_its_nested_instances(self):
+        graph, native = copy.deepcopy(self.graph), copy.deepcopy(self.native)
+        graph['design_system']['tokens']['b/icon'] = {'type': 'STRING', 'value': '1:9'}
+        graph['design_system']['components']['button']['properties']['instanceSwap'] = 'b/icon'
+        native['variables'].append({'id': 'icon', 'name': 'b/icon', 'resolvedType': 'STRING', 'valuesByMode': {'mode': '1:9'}, 'variableCollectionId': 'collection'})
+        swap = {'componentProperties': {'Icon': {'type': 'INSTANCE_SWAP', 'value': '1:9', 'boundVariables': {'value': {'type': 'VARIABLE_ALIAS', 'id': 'icon'}}}}}
+        native['nodes'][0].update(swap)
+        native['nodes'].append({'id': 'instance.icon', 'type': 'INSTANCE', 'parentId': 'instance', **swap})
+        plan = build_plan(graph, native)
+        self.assertEqual([consumer['node_id'] for group in normalize(native, plan)['components'] for consumer in group['consumers'] if consumer['field'] == 'instanceSwap'], ['main', 'instance.icon'])
+        native['nodes'].pop()
+        with self.assertRaisesRegex(ValueError, 'binding/getter mismatch: instance.instanceSwap'):
+            build_plan(graph, native)
+
+    def test_adoption_refuses_ambiguous_scope_or_old_bindings(self):
+        def unbound(_design, native):
+            for node in native['nodes']:
+                node['boundVariables'] = {}
+
+        def rebind(value):
+            return lambda _d, n: n['nodes'][1]['boundVariables'].update(fontSize={'type': 'VARIABLE_ALIAS', 'id': value})
+
+        def variable(**fields):
+            row = {'id': 'odd', 'name': 'odd', 'resolvedType': 'FLOAT', 'valuesByMode': {'mode': 18}, 'variableCollectionId': 'collection', **fields}
+            return lambda d, n: (n['variables'].append(row), rebind('odd')(d, n))
+
+        def overlapping(design, _native):
+            design['components']['second'] = {**copy.deepcopy(design['components']['button']), 'web': {'selector': '#second'}}
+        self.assert_refused((
+            ('actual consumers', lambda _d, n: n['nodes'].pop()), ('actual existing binding variable', rebind('gone')), ('No binding found', unbound),
+            ('differs from graph scope', lambda d, _n: d.update(native={'collection_id': 'other'})), ('single native mode', lambda _d, n: n['collections'][0]['modes'].append({'modeId': 'dark'})),
+            ('wrong native file_key', lambda _d, n: n.update(fileKey='')), ('wrong native page_id', lambda d, _n: d.update(native={'page_id': 'other', 'allowed_page_ids': ['page']})),
+            ('marker scope mismatch', lambda _d, n: n.update(baseline={'page_id': 'other'})), ('undeclared instance consumer', lambda _d, n: n['nodes'].append({'id': 'copy', 'type': 'INSTANCE', 'mainComponentId': 'main', 'parentId': 'page'})),
+            ('source mismatch', lambda _d, n: n['nodes'][0].update(type='FRAME')), ('overlapping component field', overlapping),
+            ('ownership mismatch', lambda _d, n: n.update(schema='draftmaru-graph-native-discovery-v1', allowed_page_ids=['page'])),
+            ('alias chain', variable(valuesByMode={'mode': {'type': 'VARIABLE_ALIAS', 'id': 'odd'}})), ('scope/type mismatch', variable(resolvedType='STRING')),
+            ('binding/getter mismatch', variable(valuesByMode={'mode': 19})),
+        ), build_adoption_plan)
+
+    def test_adoption_covers_every_text_layer_and_a_first_binding_in_a_declared_collection(self):
+        graph, native = self.adoption_graph(), copy.deepcopy(self.native)
+        native['nodes'].append({'id': 'main.hint', 'type': 'TEXT', 'parentId': 'main', 'fontSize': 18})
+        plan = build_adoption_plan(graph, native)
+        self.assertEqual({(row['node_id'], row['before_variable_id']) for row in plan['migrations'] if row['field'] == 'fontSize'}, {('main.text', 'alias'), ('main.hint', None), ('instance.text', 'alias')})
+        for node in native['nodes']:
+            node['boundVariables'] = {}
+        graph['design_system']['native'] = {'collection_id': 'collection'}
+        native['collections'][0]['owner'] = {'pageId': 'page', 'collectionId': 'collection'}
+        native.update(schema='draftmaru-graph-native-discovery-v1', allowed_page_ids=['page'])
+        plan = build_adoption_plan(graph, native)
+        self.assertEqual(plan['collection_id'], 'collection')
+        self.assertEqual({row['before_variable_id'] for row in plan['migrations']}, {None})
+
+    def test_an_extension_keeps_every_paired_token_component_and_scope(self):
+        prefix = 'ssot/test-invite/'
+        base = copy.deepcopy(self.native)
+        for variable in base['variables']:
+            variable['name'] = prefix + variable['name'].removeprefix('b/')
+        graph = self.adoption_graph()
+        paired = receipt(graph, build_plan(graph, base), normalize(base, build_plan(graph, base)))
+        base['graphSSOT'] = {'page_id': 'page', 'collection_id': 'collection', 'graph_sha256': paired['graph_sha256']}
+
+        def rename_token(design, _native, _previous):
+            design['tokens']['space/other'] = design['tokens'].pop('space/padding-16')
+            design['components']['button']['properties'].update(paddingLeft='space/other', paddingRight='space/other')
+
+        def rename_component(design, _native, _previous):
+            design['components']['other'] = design['components'].pop('button')
+
+        def taken_name(design, native, _previous):
+            design['tokens']['new'] = {'type': 'FLOAT', 'value': 1}
+            native['variables'].append({**native['variables'][0], 'id': 'taken', 'name': prefix + 'new'})
+        for message, change in (('previous pairing receipt required', lambda _d, _n, p: p.update(schema='x')), ('cannot remove owned tokens', rename_token),
+                                ('cannot change native page', lambda d, _n, _p: d.update(native={'page_id': 'page'})), ('cannot remove existing components', rename_component),
+                                ('existing component mappings', lambda d, _n, _p: d['components']['button']['properties'].update(paddingLeft='size/button')), ('token name already exists', taken_name),
+                                ('exact current pairing marker', lambda _d, n, _p: n['graphSSOT'].update(graph_sha256='0' * 64)), ('new dedicated token', lambda d, _n, _p: d['components']['button']['properties'].update(paddingTop='size/button'))):
+            with self.subTest(message):
+                design, native, previous = copy.deepcopy(graph), copy.deepcopy(base), copy.deepcopy(paired)
+                for node in native['nodes']:
+                    node['paddingTop'] = 18
+                change(design['design_system'], native, previous)
+                with self.assertRaisesRegex(ValueError, message):
+                    build_adoption_plan(design, native, previous)
+
+    def test_adopted_ids_must_be_complete_and_unique(self):
+        plan = build_plan(self.adoption_graph(), self.native, adopt=True)
+        rows = [{'key': token['key'], 'variable_name': token['variable_name'], 'type': token['type'], 'variable_id': f'v{i}'} for i, token in enumerate(plan['tokens'])]
+        for message, data in (('failed or pending', {'migration_pending': True}), ('coverage mismatch', {'tokens': rows[:-1]}), ('ambiguous adopted token', {'tokens': [{**row, 'variable_id': 'same'} for row in rows]})):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                bind_adopted_plan(plan, data)
+        self.assertIs(bind_adopted_plan(self.plan, {}), self.plan)
+
+    def test_discovery_refuses_unclear_scope_and_unsafe_paths(self):
+        big, linked = self.directory / 'big.json', self.directory / 'linked'
+        big.write_bytes(b' ' * (256 * 1024 + 1))
+        linked.symlink_to(self.directory)
+        for message, args, options in (('page IDs required', ('file', '', []), {}), ('timing or getter-counts', ('file', 'page', []), {'read_measure': 'other'}),
+                                       ('current page', ('file', 'page', ['other']), {'api_probe_path': big}), ('bounded regular selection', ('file', 'page', []), {'api_probe_path': big})):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                discovery_bundle(*args, self.directory / f'out-{len(message)}', **options)
+        with self.assertRaisesRegex(ValueError, 'symbolic links'):
+            discovery_bundle('file', 'page', [], linked)
+
+    def run_main(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = main([str(arg) for arg in args])
+        return code, json.loads(stdout.getvalue()) if stdout.getvalue() else None, stderr.getvalue()
+
+    def test_commands_import_recover_and_report_status(self):
+        pairing, readback, out = self.directory / 'pairing.json', self.directory / 'readback.json', self.directory / 'import'
+        pairing.write_text(json.dumps(self.pairing))
+        readback.write_text(json.dumps(self.changed('b/size/button', 24)))
+        status = ('status', '--graph', self.path)
+        self.assertEqual(self.run_main(*status)[:2], (0, {'graph_sha256': self.plan['graph_sha256'], 'paired': False}))
+        code, before, _ = self.run_main(*status, '--pairing', pairing)
+        self.assertEqual((code, before), (0, {'graph_sha256': self.plan['graph_sha256'], 'paired': True, 'graph_matches_pairing': True}))
+        imported = ('import', '--graph', self.path, '--readback', readback, '--web-module', self.web, '--out', out)
+        self.assertEqual(self.run_main(*imported)[2], 'graph_sync: --pairing required\n')
+        code, result, _ = self.run_main(*imported, '--pairing', pairing, '--apply')
+        self.assertEqual((code, result['applied']), (0, True))
+        self.assertIn('24px', self.web.read_text())
+        self.assertTrue(self.run_main('recover', '--recovery', out / 'recovery.json')[1]['recovered'])
+        self.assertTrue(self.run_main(*status, '--pairing', pairing, '--readback', readback)[1]['native_matches_graph'])
+        self.assertEqual(self.run_main('export', '--graph', self.path, '--web-module', self.web, '--out', out)[2], 'graph_sync: provide --native-readback or --pairing\n')
+
+    def test_pair_command_names_the_stale_or_missing_evidence(self):
+        plan, readback = self.directory / 'native-plan.json', self.directory / 'readback.json'
+        self.graph['design_system']['components']['button'].pop('web')
+        self.path.write_text(json.dumps(self.graph))
+        plan_value = build_plan(load_graph(self.path), self.native)
+        self.focused['baseline']['graph_sha256'] = plan_value['graph_sha256']
+        command = ('pair', '--graph', self.path, '--readback', readback)
+        out = self.directory / 'paired.json'
+        readback.write_text(json.dumps(self.native))
+        self.assertIn('focused native getter readback', self.run_main(*command, '--out', out)[2])
+        readback.write_text(json.dumps(self.focused))
+        self.assertIn('requires native-plan.json', self.run_main(*command, '--out', out)[2])
+        plan.write_text(json.dumps({**plan_value, 'graph_sha256': '0' * 64}))
+        self.assertIn('export again before pairing', self.run_main(*command, '--out', out)[2])
+        plan.write_text(json.dumps(plan_value))
+        self.web.write_text('// edited by hand')
+        self.assertIn('web module differs from graph', self.run_main(*command, '--out', out, '--web-module', self.web)[2])
+        self.assertIn('must not overwrite', self.run_main(*command, '--out', readback)[2])
+        self.assertFalse(out.exists())
+        self.assertEqual(self.run_main(*command, '--out', out)[:2], (0, {'graph_sha256': plan_value['graph_sha256'], 'pairing': str(out), 'web_artifact_verified': False}))
+        self.assertEqual(json.loads(out.read_text())['graph_sha256'], plan_value['graph_sha256'])
 
 
 if __name__ == '__main__':

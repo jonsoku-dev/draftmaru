@@ -55,14 +55,14 @@ def validate(graph_path, declaration, base):
         exported = {}
         for item in declaration['exports']:
             path = (base / item['path']).resolve()
-            if not path.is_relative_to(base) or path.is_symlink() or path.read_text() != render(graph_path, item.get('format', 'esm')):
+            if not path.is_relative_to(base) or path.read_text() != render(graph_path, item.get('format', 'esm')):
                 raise ValueError('Generated state export drift: ' + str(path))
             exported[item['path']] = path
             report['exports'].append({'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
         symbols = {n.get('symbol') or re.sub(r'[^A-Za-z0-9_]', '_', n['id']).upper() for n in states}
         for item in declaration['consumers']:
             path = (base / item['path']).resolve()
-            if not path.is_relative_to(base) or path.is_symlink():
+            if not path.is_relative_to(base):
                 raise ValueError('Invalid current state consumer')
             source = path.read_text()
             target = exported.get(item.get('export'))

@@ -18,7 +18,7 @@ from .adapters.sink_jsonl import JsonlFileSinkAdapter
 from .config import config_fingerprint, load_effective_config
 from .journal import LocalJournalSink, owns_path
 from . import local_context as context_projection
-from .ports import MetricRecorder, PushSinkAdapter
+from .ports import PushSinkAdapter
 from .registry import AdapterRegistry, PrivacyFilter, load_schema
 from .secrets import SecretResolver, redact_value
 from .sources import register_builtin_sources
@@ -62,7 +62,6 @@ class _SinkWorker:
         self.sink_cfg = dict(sink_cfg)
         self.sink_id = str(sink_cfg['id'])
         self.sink_type = str(sink_cfg['type'])
-        self.enabled = bool(sink_cfg.get('enabled', True))
         self.hub = hub
         self.max_queue_size = max_queue_size
         self.batch_size = int(sink_cfg.get('batch_size', 50))
@@ -90,8 +89,6 @@ class _SinkWorker:
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        if not self.enabled or self._thread is not None:
-            return
         self._thread = threading.Thread(
             target=self._run_loop,
             name=f'draftmaru-metrics-{self.sink_id}',
@@ -100,8 +97,6 @@ class _SinkWorker:
         self._thread.start()
 
     def admits(self, source: str, metric_name: str) -> bool:
-        if not self.enabled:
-            return False
         if self.include_sources is not None and source not in self.include_sources:
             return False
         if metric_name in self.exclude_metrics:
@@ -181,7 +176,7 @@ class _SinkWorker:
             return SinkHealth(
                 sink_id=self.sink_id,
                 sink_type=self.sink_type,
-                enabled=self.enabled,
+                enabled=True,
                 queue_depth=len(self._queue),
                 sent_total=self.sent_total,
                 failed_total=self.failed_total,
@@ -204,7 +199,7 @@ class _SinkWorker:
             pass
 
 
-class MetricsHub(MetricRecorder):
+class MetricsHub:
     """Central thread-safe metrics aggregator, pull renderer, and async push dispatcher."""
 
     def __init__(

@@ -122,9 +122,12 @@ def _read_manifest(root):
         raise WorkspaceError([f'{MANIFEST} must be a regular file in the fixture'])
     raw = path.read_bytes()
     try:
-        return raw, json.loads(raw)
-    except json.JSONDecodeError as error:
+        manifest = json.loads(raw)
+    except ValueError as error:
         raise WorkspaceError([f'{MANIFEST} is not JSON: {error}']) from None
+    if not isinstance(manifest, dict):
+        raise WorkspaceError([f'{MANIFEST} must hold a JSON object'])
+    return raw, manifest
 
 
 def approved_entries(manifest):
@@ -170,7 +173,8 @@ def _manifest_problems(manifest):
     problems = []
     if manifest.get('schema') != SCHEMA:
         problems.append(f'manifest schema must be {SCHEMA}')
-    ownership = manifest.get('ownership') or {}
+    ownership = manifest.get('ownership')
+    ownership = ownership if isinstance(ownership, dict) else {}
     if ownership.get('license') != 'MIT' or ownership.get('license_path') != '../../LICENSE':
         problems.append('ownership must declare the repository MIT LICENSE')
     if ownership.get('authored_in_repo') is not True:
@@ -186,8 +190,9 @@ def _manifest_problems(manifest):
     outputs = manifest.get('private_generated_outputs')
     if not isinstance(outputs, list) or not outputs:
         problems.append('private_generated_outputs must list the untracked runtime outputs')
-    for index, entry in enumerate(outputs or []):
-        if (entry.get('layer'), entry.get('sharing_scope'), entry.get('retention'), entry.get('git_tracked')) != (
+        outputs = []
+    for index, entry in enumerate(outputs):
+        if not isinstance(entry, dict) or (entry.get('layer'), entry.get('sharing_scope'), entry.get('retention'), entry.get('git_tracked')) != (
                 'generated-private-output', 'private', PRIVATE_RETENTION, False):
             problems.append(f'private_generated_outputs[{index}] must be private, untracked, and {PRIVATE_RETENTION}')
     return problems
@@ -360,8 +365,10 @@ def _verified_snapshot(root):
         raise WorkspaceError(problems)
     try:
         graph = decode_json(contents[graph_rel])
-    except json.JSONDecodeError as error:
+    except ValueError as error:
         raise WorkspaceError(problems + [f'canonical graph is not JSON: {error}']) from None
+    if not isinstance(graph, dict):
+        raise WorkspaceError(problems + ['canonical graph must hold a JSON object'])
     if graph.get('id') != manifest.get('id'):
         problems.append('manifest id must equal the graph id')
     problems += _graph_problems(graph, entries)

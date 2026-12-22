@@ -19,8 +19,7 @@ EDITORS = ('figma',)
 MODES = ('default',)
 RECIPES = ROOT / 'library' / 'figma-recipes'
 JOIN = RECIPES / 'join.cjs'
-if str(RECIPES) not in sys.path:
-    sys.path.insert(0, str(RECIPES))
+sys.path.insert(0, str(RECIPES))
 import recipe_design_graph as design_graph
 FLAGS = ['--ignoreConfig', '--strict', '--target', 'ES2020', '--lib', 'ES2020',
          '--module', 'commonjs', '--verbatimModuleSyntax',  # Figma loads one plain script, so import and export are errors
@@ -43,9 +42,7 @@ def scripts(inputs, folder):
     return [f'{folder}/{Path(name).with_suffix(".js")}' for name in inputs if not name.endswith('.d.ts')]
 
 
-def example(editor, mode):
-    if editor != 'figma' or mode != 'default':
-        raise ValueError('The standalone SDK starter is limited to Figma Design default mode.')
+def example():
     guard = "if (figma.editorType !== 'figma' || figma.mode !== 'default') {\n  throw new Error('Open this plugin in Figma Design/default.');\n}\n\n"
     return guard + """// Read-only selection report. Select nodes, then run this plugin again.
 const selection = figma.currentPage.selection;
@@ -68,7 +65,7 @@ def initialize(path, editor, mode=None, plugin_id=None, recipe=None, review_grap
     if plugin_id is not None and not re.fullmatch(r'[0-9]+', plugin_id):
         raise ValueError('Supply the numeric ID issued by Figma; this tool cannot issue or authenticate an ID')
     source = verify_source()
-    code = example(editor, mode)
+    code = example()
     helper = None
     projection = None
     graph_pin = None
@@ -80,17 +77,12 @@ def initialize(path, editor, mode=None, plugin_id=None, recipe=None, review_grap
         if len(rows) != 1:
             raise ValueError('Unknown or ambiguous recipe')
         row = rows[0]
-        if row['editorType'] != editor or row.get('mode', 'default') != mode:
-            raise ValueError('Recipe editor/mode differs from the chosen editor/mode')
         entry = Path(row['entry'])
         if (entry.is_absolute() or '..' in entry.parts
                 or any(part.is_symlink() for part in [(RECIPES / entry), *(RECIPES / entry).parents])):
             raise ValueError('Unsafe recipe entry')
         code = (RECIPES / entry).read_text()
-        visual_graph_name = row.get('designGraph')
-        if not isinstance(visual_graph_name, str) or Path(visual_graph_name).name != visual_graph_name:
-            raise ValueError('Recipe requires a local visual values graph')
-        visual_graph_path = RECIPES / visual_graph_name
+        visual_graph_path = RECIPES / row['designGraph']
         if visual_graph_path.is_symlink():
             raise ValueError('Recipe visual graph cannot be a symlink')
         visual_graph_raw = visual_graph_path.read_bytes()

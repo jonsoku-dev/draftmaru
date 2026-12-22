@@ -113,9 +113,9 @@ def review(before_file, after_file, output, same_screen=False):
         rows = []
         details = []
         for a, b in zip(old['groups'], new['groups']):
-            details.append(target_details(a, b))
             status_a, delta_a, ids_a = metrics(a)
             status_b, delta_b, ids_b = metrics(b)
+            details.append(target_details(a, b))
             notes = ' · 대상 수 변경' if ids_a != ids_b else ''
             rows.append(f'<tr><th scope="row">{escape(b["id"])}</th><td>{status_a} · {delta_a}</td>'
                         f'<td>{status_b} · {delta_b}{notes}</td></tr>')

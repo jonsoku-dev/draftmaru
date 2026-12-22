@@ -1,4 +1,5 @@
 import base64
+import copy
 import hashlib
 from pathlib import Path
 import sys
@@ -100,6 +101,66 @@ class AssetPlaceTests(unittest.TestCase):
         plan['items'][0]['source'].pop('variant_key')
         with self.assertRaisesRegex(ValueError, 'variant key'):
             validate_place(plan)
+
+    def assert_refused(self, base, cases):
+        for message, change in cases:
+            with self.subTest(message=message):
+                plan = copy.deepcopy(base)
+                changed = change(plan['items'][0])
+                with self.assertRaisesRegex(ValueError, message):
+                    validate_place(changed if isinstance(changed, dict) and 'mode' in changed else plan)
+
+    def test_find_accepts_local_names_and_published_keys_only(self):
+        for item in ({'id': 'a', 'name': 'Button'}, {'id': 'a', 'kind': 'component', 'key': 'published', 'library': 'Core'}):
+            self.assertEqual(validate_place({'mode': 'find', 'items': [item]})['items'], [item])
+        for item, message in (({'id': 'a'}, 'local name, Figma node link'), ({'id': 'a', 'url': 'https://www.figma.com/design/x y'}, 'Design node link'), ({'id': 'a', 'url': 'https://www.figma.com/design/x?node-id=top'}, 'needs a node-id'),
+                              ({'id': 'a', 'kind': 'frame', 'key': 'k'}, 'exact published kind')):
+            with self.subTest(item=item), self.assertRaisesRegex(ValueError, message):
+                validate_place({'mode': 'find', 'items': [item]})
+
+    def test_inserts_need_exact_scope_snapshot_position_and_crop(self):
+        base = request('png', 'image.png', png())
+        cyclic = []
+        cyclic.append(cyclic)
+        item = base['items'][0]
+        self.assert_refused(base, (
+            ('one to thirty-two items', lambda i: {'mode': 'place', 'items': []}), ('unique stable IDs', lambda i: {'mode': 'place', 'items': [item, item]}), ('exact parent', lambda i: i.update(parent_id='parent')),
+            ('before snapshot', lambda i: i.update(before={'parent': {'id': '9:9'}, 'children': [], 'target': None})), ('before snapshot', lambda i: i['before'].update(target={'id': '1:3'})),
+            ('finite JSON', lambda i: i['before'].update(children=[float('nan')])), ('finite JSON', lambda i: i['before'].update(children=cyclic)),
+            ('supported component, set', lambda i: i['source'].update(kind='gif')), ('bounded parent-relative', lambda i: i['position'].update(width=0)), ('bounded parent-relative', lambda i: i['position'].update(x=True)),
+            ('non-singular', lambda i: i.update(crop=[[1, 0, 0], [1, 0, 0]])), ('non-singular', lambda i: i.update(crop=[[1, 0], [0, 1]])), ('property overrides', lambda i: i.update(properties={'Label': 'x'}))))
+        item['crop'] = [[1, 0, 0], [0, 1, 0]]
+        self.assertEqual(validate_place(base), base)
+        self.assertEqual(validate_place({'mode': 'place', 'items': [{'id': 'read', 'parent_id': '1:2'}]})['items'][0]['id'], 'read')
+
+    def test_replacements_keep_a_compatible_target_and_known_component(self):
+        fingerprint = {'width': 80, 'height': 20, 'variant_properties': {'State': 'Default'}}
+        base = {'mode': 'place', 'items': [{'id': 'swap', 'parent_id': '1:2', 'target_id': '1:3', 'before': {'parent': {'id': '1:2'}, 'children': [], 'target': {'id': '1:3', 'type': 'INSTANCE'}},
+                                            'source': {'kind': 'component', 'key': 'published', 'name': 'Button', 'fingerprint': fingerprint}, 'properties': {'Icon#1:4': True}}]}
+        self.assertEqual(validate_place(base), base)
+        self.assert_refused(base, (
+            ('compatible signed target', lambda i: i['before']['target'].update(type='FRAME')), ('compatible signed target', lambda i: i.update(position={'x': 0, 'y': 0, 'width': 1, 'height': 1})),
+            ('Component fingerprint', lambda i: i['source']['fingerprint'].update(width=-1)), ('Component fingerprint', lambda i: i['source']['fingerprint'].update(variant_properties={'State': 1})),
+            ('property overrides', lambda i: i['properties'].update({'Icon#1:4': 3})), ('One replacement per native target', lambda i: {'mode': 'place', 'items': [i, {**i, 'id': 'again'}]})))
+
+    def test_damaged_image_files_are_refused(self):
+        def jpeg(*segments, end=b'\xff\xd9'):
+            return b'\xff\xd8' + b''.join(segments) + end
+        size = b'\xff\xc0\x00\x09\x08' + (4).to_bytes(2, 'big') + (6).to_bytes(2, 'big') + b'\x01\x00'
+        scan = b'\xff\xda\x00\x02'
+        with tempfile.TemporaryDirectory() as directory:
+            def prepare(kind, data):
+                Path(directory, 'art.' + kind).write_bytes(data)
+                return prepare_place(request(kind, 'art.' + kind, data), directory)
+            good = jpeg(b'\xff\xe0\x00\x02', size, scan, b'pixels')
+            self.assertEqual(base64.b64decode(prepare('jpeg', good)['items'][0]['source']['bytes_base64']), good)
+            for data in (jpeg(size, scan, end=b''), jpeg(size), jpeg(size, b'\xff\xff\xff'), jpeg(size, b'\xff\xe0\x7f\xff'), jpeg(scan), jpeg(b'junk')):
+                with self.subTest(data=data), self.assertRaisesRegex(ValueError, 'Raster signature'):
+                    prepare('jpeg', data)
+            with self.assertRaisesRegex(ValueError, 'SVG asset must be UTF-8'):
+                prepare('svg', b'<svg>\xff</svg>')
+            with self.assertRaisesRegex(ValueError, 'bounded non-empty regular file'):
+                prepare('png', b'')
 
 
 if __name__ == '__main__':
