@@ -317,7 +317,7 @@ class Screen:
     def bar(self, width, style, high=None):
         """A bar in the line box of the text it stands for, so that nothing moves when the text arrives."""
         line = self.kit.line(style)
-        return row('Line', frame('Bar', w=round(width), h=high or round(line * .5), radius=self.d('radius/4'), fill=self.c('fill/neutral')), gap=0, h=line)
+        return row('Text line', frame('Bar', w=round(width), h=high or round(line * .5), radius=self.d('radius/4'), fill=self.c('fill/neutral')), gap=0, h=line)
 
     def busy_cell(self, name, width, bars, right=False):
         whole = 280 if width == 'fill' else width - 24

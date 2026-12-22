@@ -180,7 +180,7 @@ def group(kit, glaze, pots, w, h, gap=0, **props):
     else:
         h_fit = h
     tall = min(h, h_fit)
-    return row('Group', *(stand(kit, shape, name, round(tall * share)) for shape, name, share in pots), gap=gap, justify='center', align='end', w=w, h=h, padding=[0, 0, round(h * .13), 0], fill=scene(kit, glaze), **{'clipsContent': True, **props})
+    return row('Pots', *(stand(kit, shape, name, round(tall * share)) for shape, name, share in pots), gap=gap, justify='center', align='end', w=w, h=h, padding=[0, 0, round(h * .13), 0], fill=scene(kit, glaze), **{'clipsContent': True, **props})
 
 
 def paint(image, fit='FILL'):

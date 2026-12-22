@@ -430,6 +430,26 @@ class Rules(unittest.TestCase):
                     self.assertLessEqual(set(props.get('bind', {})), {*contract['bindable']['node'], *contract['bindable']['text']})
 
 
+class Pictures(unittest.TestCase):
+    """Rules for icons and layers leave the shapes of a drawing alone."""
+    def shapes(self, *colors, **extra):
+        return [box('Vector', 9.4, 9.4, type='VECTOR', fill=color, x=3.3 + at, y=4.1, **extra) for at, color in enumerate(colors)]
+
+    def test_the_shapes_of_a_picture_are_not_icons_or_layers(self):
+        for name, size, colors in (('large', 120, ('#dddddd',)), ('small with colours', 40, ('#dddddd', '#cccccc', '#bbbbbb'))):
+            with self.subTest(name):
+                group = box('Group', size - .5, size - .5, self.shapes(*colors), type='GROUP', x=.5, y=.5)
+                stand = auto('Vase', 'HORIZONTAL', 0, [0, 0, 43, 0], [box('Drawing', size, size, [group])], w=300, h=200, fill='#f4f4f4')
+                self.assertFalse({'contrast-ui', 'subpixel', 'default-name', 'spacing-scale'} & found(page(stand), 'marketing'))
+
+    def test_an_icon_is_still_checked(self):
+        self.assertIn('contrast-ui', found(page(box('Icon', 20, 20, self.shapes('#dddddd'), x=40, y=40))))
+
+    def test_a_hanging_bracket_is_not_cut_by_the_screen(self):
+        mark = text('「', 24, w=24, x=-4, y=40, line=34, track=.02)
+        self.assertFalse({'text-clipped', 'contrast-text', 'tracking'} & found(flat(box('Screen', 390, 300, [mark], fill='#ffffff', clips=True)), 'marketing'))
+
+
 class Backdrops(unittest.TestCase):
     def ratio(self, nodes):
         return [f['measured'] for f in run(nodes)['findings'] if f['rule'] == 'contrast-text']

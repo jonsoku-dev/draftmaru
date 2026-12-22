@@ -275,3 +275,17 @@ test('an instance that the batch made and detached leaves no trace of its old id
   const done = await runOps(fake, ops);
   assert.deepEqual([done.status, done.warnings, done.deleted], ['applied', [], []]);
 });
+
+test('a part keeps its colour when it is set to the component it already shows', async () => {
+  const fake = createFakeFigma(), red = {r: 1, g: 0, b: 0}, result = await runOps(fake, [
+    {op: 'create', type: 'COMPONENT', as: 'icon'}, {op: 'create', type: 'RECTANGLE', parent: 'icon', props: {name: 'Stroke'}},
+    {op: 'create', type: 'COMPONENT', as: 'button'}, {op: 'create', type: 'INSTANCE', component: 'icon', parent: 'button', as: 'part', props: {name: 'Icon'}},
+    {op: 'set', target: 'part/Stroke', props: {fills: [{type: 'SOLID', color: red}]}},
+    {op: 'prop-add', target: 'button', name: 'Icon', type: 'INSTANCE_SWAP', default: 'icon', apply: [{target: 'part', field: 'mainComponent'}]},
+    {op: 'create', type: 'INSTANCE', component: 'button', as: 'use'},
+    {op: 'instance-props', target: 'use', values: {Icon: 'icon'}},
+  ]);
+  assert.deepEqual([result.status, result.failed], ['applied', null]);
+  const [part] = (await fake.figma.getNodeByIdAsync(result.refs.use.id)).children;
+  assert.deepEqual([part.name, part.children[0].fills[0].color], ['Icon', red]);
+});

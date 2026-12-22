@@ -332,7 +332,7 @@ def product_card(kit):
     def make(size, state):
         ink, quiet = _inks(state)
         narrow = size == 'Small'
-        busy = lambda width, line: row('Line', frame('Bar', w=width, h=12, radius=kit.d('radius/4'), fill=kit.c('fill/neutral')), gap=0, h=line)
+        busy = lambda width, line: row('Text line', frame('Bar', w=width, h=12, radius=kit.d('radius/4'), fill=kit.c('fill/neutral')), gap=0, h=line)
         curve = min(kit.px('radius/card'), 12)
         if state == 'Loading':
             return col('', frame('Picture', w='fill', h=high[size], radius=curve, fill=kit.c('fill/neutral')), col('Words', busy(120, kit.line('body/md')), busy(80, kit.line('body/sm')), *([busy(64, kit.line('body/md'))] if narrow else []), gap=kit.d(2), w='fill'), gap=kit.d(12), w=240)
@@ -443,7 +443,7 @@ def kpi(kit):
 
     def make(direction, sentiment):
         if sentiment == 'Loading':
-            bar = lambda width, high, line: row('Line', frame('Bar', w=width, h=high, radius=kit.d('radius/4'), fill=kit.c('fill/neutral')), gap=0, h=line)
+            bar = lambda width, high, line: row('Text line', frame('Bar', w=width, h=high, radius=kit.d('radius/4'), fill=kit.c('fill/neutral')), gap=0, h=line)
             return col('', bar(96, 12, kit.line('body/md')), bar(128, 24, kit.line('metric/md')), bar(160, 10, kit.line('body/sm')), gap=kit.d(4), w=200)
         tone = {'Good': 'Success', 'Bad': 'Danger', 'Neutral': 'Muted'}[sentiment]
         number, unit = figure(value)

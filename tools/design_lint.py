@@ -37,6 +37,7 @@ CHROME = re.compile(r'\b(header|nav|navbar|navigation|toolbar|dialog|modal|sheet
 DISABLED = re.compile(r'disabled|inactive|비활성|無効', re.I)
 STATE_PROP = re.compile(r'\bstate\b|상태|状態', re.I)
 SWITCHED = re.compile(r'\b(?:disabled|enabled)\b|비활성|無効', re.I)
+OPENING = ('「', '『', '（', '【', '《', '〈')
 CHOSEN = re.compile(r'\b(?:selected|checked|current|active|today)\b|선택|選択', re.I)
 FIGURE = re.compile(r'[\d.,:%+\-−/$€£¥₩원円만억\s]')
 
@@ -149,7 +150,9 @@ class Lint:
         x, y, w, h = self.snap.box[node['id']]
         wide = min(w, max(text_em(line) for line in node['text']['characters'].split('\n')) * main_size(node))
         align = node['text'].get('align', 'LEFT')
-        return (x + (w - wide if align == 'RIGHT' else (w - wide) / 2 if align == 'CENTER' else 0), y, wide, h)
+        x += w - wide if align == 'RIGHT' else (w - wide) / 2 if align == 'CENTER' else 0
+        # The left half of a full-width opening bracket is empty.
+        return (x + wide / 2, y, wide / 2, h) if node['text']['characters'] in OPENING else (x, y, wide, h)
 
     def behind(self, node, box):
         layers = self.snap.rows(box, node)
@@ -248,7 +251,7 @@ class Lint:
         for node in self.snap.nodes:
             i = node['id']
             glyph = node['type'] in GLYPHS and max(node.get('w', 0), node.get('h', 0)) <= limit['iconMaxSize']
-            if not self.snap.shown[i] or not (glyph or self.snap.kind(node) == 'input') or self.disabled(node):
+            if not self.snap.shown[i] or i in self.snap.art or not (glyph or self.snap.kind(node) == 'input') or self.disabled(node):
                 continue
             inks = [c for field in ('strokes', 'fills') if (c := solid(node, field)) is not None]
             if not inks:
@@ -326,10 +329,7 @@ class Lint:
     def cut_art(self):
         """Icons and drawings that lose an edge to a frame. A drawing that runs far out of its frame is a bleed and stays quiet."""
         snap, limit = self.snap, self.value('art-cut')
-        drawing = {}
-        for node in reversed(snap.nodes):
-            kids = snap.kids(node)
-            drawing[node['id']] = node['type'] in GLYPHS or node['type'] in (FRAMES | {'GROUP'}) and bool(kids) and not paints(node) and all(drawing.get(k['id']) for k in kids)
+        drawing = snap.drawing
         for node in snap.nodes:
             parent = snap.parent(node)
             if not snap.shown[node['id']] or not drawing[node['id']] or node['type'] == 'LINE' or not parent or drawing[parent['id']] and not parent.get('clips') or not snap.cut[node['id']] or node.get('mask'):
@@ -408,7 +408,7 @@ class Lint:
         else:
             # Display text set at 0 is common and harmless next to loose or crushed tracking, so only the outer side warns.
             bad = em < limit['floor'] or em > max(want, 0) + limit['tolerance']
-        if bad:
+        if bad and len(text) > 1:
             value = {'unit': 'PERCENT', 'value': round(want * 100, 1)}
             self.add('tracking', node, {'em': round(em, 3), 'size': plain(size)}, {'em': round(want, 3)}, fix(letterSpacing=value))
 
@@ -460,7 +460,7 @@ class Lint:
                 continue
             pad = layout.get('pad') or [0, 0, 0, 0]
             between = str(layout.get('primary', '')).startswith('SPACE_')
-            fields = dict(zip(PADS, pad))
+            fields = {} if kids and all(k['id'] in self.snap.art for k in kids) else dict(zip(PADS, pad))  # a picture stands where it looks right
             if len(kids) > 1 and not between:
                 fields['itemSpacing'] = layout.get('gap', 0)
                 seen.append(layout.get('gap', 0))
@@ -565,7 +565,7 @@ class Lint:
             for k in kids:
                 fields = {f: k.get(p, 0) for f, p in (('x', 'x'), ('y', 'y'), *((('width', 'w'), ('height', 'h')) if k['type'] in BOXES else ()))}
                 off = {f: v for f, v in fields.items() if num(v) and abs(v - round(v)) > .01}
-                if off and k['id'] not in moved:
+                if off and k['id'] not in moved and k['id'] not in self.snap.art:
                     self.add('subpixel', k, {f: round(v, 3) for f, v in off.items()}, {f: round(v) for f, v in off.items()},
                              {'op': 'set', 'target': k['id'], 'props': {f: round(v) for f, v in off.items()}})
 
@@ -603,7 +603,7 @@ class Lint:
         weights = defaultdict(set)
         for node in self.own(*BOXES, *GLYPHS, 'ELLIPSE'):
             weight = node.get('strokeWeight')
-            if not paints(node, 'strokes') or not num(weight):
+            if not paints(node, 'strokes') or not num(weight) or node['id'] in self.snap.art:
                 continue
             weights[self.snap.screen[node['id']]].add(weight)
             color = solid(node, 'strokes')
@@ -733,7 +733,7 @@ class Lint:
     def names(self):
         for node in self.own(*FRAMES, 'GROUP', 'RECTANGLE', 'ELLIPSE', 'LINE', 'SECTION'):
             parent = self.snap.parent(node)
-            if DEFAULT_NAME.fullmatch(node.get('name', '')) and not (parent and max(parent.get('w', 0), parent.get('h', 0)) <= 48):
+            if node['id'] not in self.snap.art and DEFAULT_NAME.fullmatch(node.get('name', '')) and not (parent and max(parent.get('w', 0), parent.get('h', 0)) <= 48):
                 self.add('default-name', node, node['name'], 'a semantic name', {'op': 'set', 'target': node['id'], 'props': {'name': self.semantic_name(node)}})
 
     def semantic_name(self, node):
@@ -772,6 +772,8 @@ class Lint:
         if not local:
             return
         for node in self.own(*BOXES, 'ELLIPSE', 'TEXT', *GLYPHS):
+            if node['id'] in self.snap.art:
+                continue
             bound, styles = node.get('bound') or {}, node.get('styles') or {}
             measured, expected, props = {}, {}, {}
             for field, style in (('fills', 'fill'), ('strokes', 'stroke'), ('cornerRadius', None), ('itemSpacing', None), *((p, None) for p in PADS)):
