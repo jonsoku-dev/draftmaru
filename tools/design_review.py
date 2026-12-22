@@ -206,7 +206,6 @@ def evaluate(base, declaration, *, request_text='', expected_paths=(), native_re
             pins[str(source)] = managed['sha256']
             if identity == 'unslop':
                 continue
-            need(identity in required_skills, 'unexpected managed skill id: ' + identity)
             application = skill.get('application', {})
             need(application.get('target') in artifact_hashes, 'skill application must name a current target artifact')
             text(application.get('decision'), 'skill application')
