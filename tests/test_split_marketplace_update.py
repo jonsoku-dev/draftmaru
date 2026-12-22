@@ -41,7 +41,7 @@ class SplitMarketplaceUpdateTests(unittest.TestCase):
         codex('marketplace', 'add', str(fixture.catalog))
         markets_before = codex('marketplace', 'list')['marketplaces']
         self.assertEqual([row['name'] for row in markets_before], ['example-catalog'])
-        installed = codex('add', 'draftmaru@example-catalog')
+        installed = codex('add', split.startup.NAME + '@example-catalog')
         self.assertEqual(installed['version'], '0.9.0')
         old = Path(installed['installedPath'])
         old_bytes = split.startup.source_bytes(old)

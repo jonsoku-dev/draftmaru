@@ -14,6 +14,7 @@ import re
 import time
 from typing import TYPE_CHECKING, Any
 
+import local_endpoint
 import private_io
 import runtime_limits
 
@@ -49,7 +50,6 @@ MAX_REPORT_BYTES = 65536
 MAX_START_BYTES = 262144
 # Seconds form stays accepted; exports use exactly six fraction digits. Both are UTC.
 _TIME = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?Z')
-_VERSION = re.compile(r'\d{1,4}\.\d{1,4}\.\d{1,4}')
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _INSTANCE = re.compile(r'[0-9a-f]{32}')
 _START_KEYS = {'schema', 'instance', 'generated_at', 'plugin_version', 'live_changes_enabled',
@@ -174,7 +174,7 @@ def validate_report(payload: Any) -> dict:
     if payload['plugin_id'] != PLUGIN_ID:
         raise ValueError(f'report.plugin_id must be {PLUGIN_ID}')
     version = payload['plugin_version']
-    if not isinstance(version, str) or not _VERSION.fullmatch(version):
+    if not isinstance(version, str) or not local_endpoint.PACKAGE_VERSION_RE.fullmatch(version):
         raise ValueError('report.plugin_version must be MAJOR.MINOR.PATCH')
     report_id = payload['report_id']
     import uuid
@@ -258,7 +258,7 @@ def totals(snapshot: dict) -> dict:
         raise ValueError('Local metrics snapshot has an unexpected schema')
     instance, version, at_ns = snapshot.get('instance'), snapshot.get('plugin_version'), snapshot.get('generated_at_ns')
     if (not isinstance(instance, str) or not _INSTANCE.fullmatch(instance) or not isinstance(version, str)
-            or not _VERSION.fullmatch(version) or isinstance(at_ns, bool) or not isinstance(at_ns, int) or at_ns <= 0):
+            or not local_endpoint.PACKAGE_VERSION_RE.fullmatch(version) or isinstance(at_ns, bool) or not isinstance(at_ns, int) or at_ns <= 0):
         raise ValueError('The running serve started before this feedback version; restart serve, then run feedback-start again')
     ops: dict[str, dict] = {}
     changes: dict[str, int] = {}
@@ -398,7 +398,7 @@ def validate_start(value: Any) -> dict:
     """Return normalized cumulative totals (a start file or an end capture) or raise ValueError."""
     _keys(value, _START_KEYS, set(), 'start')
     if (value['schema'] != START_SCHEMA or not isinstance(value['instance'], str) or not _INSTANCE.fullmatch(value['instance'])
-            or not isinstance(value['plugin_version'], str) or not _VERSION.fullmatch(value['plugin_version'])
+            or not isinstance(value['plugin_version'], str) or not local_endpoint.PACKAGE_VERSION_RE.fullmatch(value['plugin_version'])
             or not isinstance(value['live_changes_enabled'], bool)):
         raise ValueError('start header is invalid')
     _time(value['generated_at'], 'start.generated_at')

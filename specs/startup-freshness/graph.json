@@ -227,6 +227,20 @@
       "source": "../../tests/test_startup_other_distributors.py"
     },
     {
+      "id": "CODE-UPDATE-05",
+      "type": "code",
+      "title": "Describe an install that Codex does not own from the records of its host",
+      "status": "unverified",
+      "source": "../../tools/other_host_install.py"
+    },
+    {
+      "id": "TEST-UPDATE-09",
+      "type": "test",
+      "title": "Installs by other hosts run without the Codex CLI and still block damage, a user pin stands, and a missing startup file names itself and its repair",
+      "status": "unverified",
+      "source": "../../tests/test_startup_other_hosts.py"
+    },
+    {
       "id": "REQ-STARTUP-QA-HARDENING",
       "type": "requirement",
       "status": "observed",
@@ -491,6 +505,21 @@
     {
       "from": "AC-UPDATE-03",
       "to": "TEST-UPDATE-08",
+      "type": "checked by"
+    },
+    {
+      "from": "ACT-UPDATE-01",
+      "to": "CODE-UPDATE-05",
+      "type": "implemented by"
+    },
+    {
+      "from": "CODE-UPDATE-05",
+      "to": "TEST-UPDATE-09",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-UPDATE-02",
+      "to": "TEST-UPDATE-09",
       "type": "checked by"
     },
     {
