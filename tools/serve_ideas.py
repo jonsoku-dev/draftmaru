@@ -386,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get('Host') == self.server.host
 
     def authorized(self):
-        return hmac.compare_digest(self.headers.get('X-Build-Token', ''), self.server.token)
+        return hmac.compare_digest(self.headers.get('X-Build-Token', '').encode(), self.server.token.encode())
 
     def do_GET(self):
         if not self.valid_host():

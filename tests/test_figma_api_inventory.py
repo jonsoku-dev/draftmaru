@@ -1,9 +1,13 @@
 """Declaration coverage and context routing are separate from Figma runtime acceptance."""
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -120,6 +124,63 @@ class FigmaAPIInventoryTests(unittest.TestCase):
         self.assertEqual(inventory.INDEX.read_text(), inventory.canonical(inventory.build(compiler)))
         self.assertGreater(len(self.catalog['declarations']), 350)
         self.assertGreater(len(self.catalog['members']), 1300)
+
+    def run_main(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                code = inventory.main(list(args)) or 0
+            except SystemExit as exc:
+                code = exc.code
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_offline_commands_list_the_catalog_and_refuse_unknown_names(self):
+        self.assertEqual(json.loads(self.run_main('summary')[1])['members'], len(self.catalog['members']))
+        self.assertEqual(json.loads(self.run_main('nodes')[1])['nodes'], self.catalog['nodes'])
+        found = json.loads(self.run_main('search', 'resize', '--owner', 'RectangleNode', '--kind', 'MethodSignature', '--limit', '1')[1])
+        self.assertEqual(found['rows'][0]['name'], 'resize')
+        for args, message in ((('search', '--limit', '-1'), 'limit must be nonnegative'), (('search', '--owner', 'Nothing'), 'Unknown interface: Nothing'), (('route', 'figma.nothing', '--editor', 'figma'), 'Unknown API symbol: figma.nothing')):
+            with self.subTest(args=args):
+                self.assertEqual(self.run_main(*args), (1, '', f'figma-api-inventory: {message}\n'))
+
+    def fake_parser(self, library, output, code=0):
+        tools = library.parent / 'bin'
+        tools.mkdir(exist_ok=True)
+        (library.parent / 'parser.json').write_text(json.dumps(output))
+        node = tools / 'node'
+        node.write_text(f'#!/bin/sh\ncase "$1" in *scan.cjs) cat >/dev/null ;; esac\necho "$@" > "{library.parent}/argv"\n[ {code} = 0 ] || echo "parser failed" >&2\ncat "{library.parent}/parser.json"\nexit {code}\n')
+        node.chmod(0o755)
+        return patch.dict(os.environ, PATH=f'{tools}:/usr/bin:/bin')
+
+    def test_the_index_is_derived_from_the_parser_output_and_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Path(tmp) / 'figma-api'
+            shutil.copytree(inventory.LIBRARY, library)
+            index = library / 'index.json'
+            derived = {'documented_editors', 'required_permissions', 'restricted_access', 'value_restrictions', 'source_url', 'routes', 'execution', 'context'}
+            parsed = {'declarations': self.catalog['declarations'], 'members': [{key: value for key, value in row.items() if key not in derived} for row in self.catalog['members']]}
+            with patch.object(inventory, 'LIBRARY', library), patch.object(inventory, 'INDEX', index), self.fake_parser(library, parsed):
+                self.assertEqual(self.run_main('verify')[:2], (0, 'Verified pinned sources and deterministic inventory\n'))
+                index.write_text('{"source": {}}')
+                self.assertIn('differs from deterministic regeneration', self.run_main('verify')[2])
+                self.assertIn('provenance does not match', self.run_main('nodes')[2])
+                self.assertEqual(self.run_main('generate', '--typescript', str(library / 'tsc.js'))[0], 0)
+                self.assertEqual((Path(tmp) / 'argv').read_text().split(), [str(library / 'generate.cjs'), str((library / 'tsc.js').resolve())])
+                self.assertEqual(json.loads(index.read_text()), self.catalog)
+                with self.fake_parser(library, {}, code=3):
+                    self.assertEqual(self.run_main('verify'), (1, '', 'figma-api-inventory: parser failed\n\n'))
+
+    def test_static_coverage_baseline_is_written_and_compared(self):
+        references = [{'qualified': 'figma.createRectangle', 'name': 'createRectangle', 'path': 'a.js', 'line': 1}, {'qualified': 'node.resize', 'name': 'resize', 'path': 'a.js', 'line': 2}]
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Path(tmp) / 'figma-api'
+            shutil.copytree(inventory.LIBRARY, library)
+            with patch.object(inventory, 'LIBRARY', library), self.fake_parser(library, references):
+                rows = {(row['owner'], row['name']): row['status'] for row in json.loads(self.run_main('coverage', '--typescript', 'tsc.js')[1])['members']}
+                self.assertEqual((rows['PluginAPI', 'createRectangle'], rows['LayoutMixin', 'resize'], rows['PluginAPI', 'createEllipse']), ('qualified-static-reference', 'unresolved-receiver-name-reference', 'no-static-reference'))
+                self.assertIn('regenerate and review coverage-baseline.json', self.run_main('coverage', '--check-baseline')[2])
+                self.assertEqual(json.loads(self.run_main('coverage', '--write-baseline')[1])['baseline'], 'written')
+                self.assertEqual(json.loads(self.run_main('coverage', '--check-baseline')[1])['baseline'], 'verified')
 
 
 if __name__ == '__main__':

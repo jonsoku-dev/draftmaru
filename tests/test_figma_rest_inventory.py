@@ -1,7 +1,10 @@
 """Offline declaration coverage and inert request drafts, not API acceptance."""
+import contextlib
+import io
 import json
 from pathlib import Path
 import re
+import shutil
 import shlex
 import subprocess
 import sys
@@ -148,6 +151,68 @@ class FigmaRESTInventoryTests(unittest.TestCase):
                 inventory.request_export(self.catalog, 'postComment', {'file_key': 'abc'})
             with self.assertRaisesRegex(ValueError, 'does not declare a request body'):
                 inventory.request_export(self.catalog, 'getFile', {'file_key': 'abc'}, body_file=path)
+
+    def run_main(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = inventory.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_commands_export_requests_and_refuse_incomplete_input(self):
+        code, out, _ = self.run_main('curl', 'getFileNodes', '--path', 'file_key=demo', '--query', 'ids=1:2')
+        self.assertEqual((code, json.loads(out)['url']), (0, 'https://api.figma.com/v1/files/demo/nodes?ids=1%3A2'))
+        self.assertEqual(json.loads(self.run_main('search', 'getFileNodes', '--method', 'GET', '--limit', '1')[1])['rows'][0]['operation_id'], 'getFileNodes')
+        self.assertEqual(json.loads(self.run_main('template', 'postComment')[1])['method'], 'POST')
+        for args, message in ((('search', '--limit', '-1'), '--limit must be nonnegative'), (('template', 'nothing'), 'Unknown operation: nothing'), (('curl', 'getFile'), 'Missing required path parameters: file_key'),
+                              (('curl', 'getFile', '--path', 'file_key'), 'unique NAME=VALUE')):
+            with self.subTest(args=args):
+                code, out, err = self.run_main(*args)
+                self.assertEqual((code, out), (1, ''))
+                self.assertIn(message, err)
+
+    def test_generate_and_verify_follow_the_pinned_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Path(tmp) / 'figma-rest'
+            shutil.copytree(inventory.LIBRARY, library)
+            index = library / 'index.json'
+            with patch.object(inventory, 'LIBRARY', library), patch.object(inventory, 'INDEX', index), patch.object(inventory, 'build', return_value=self.catalog):
+                self.assertEqual(self.run_main('verify')[0], 0)
+                index.write_text(json.dumps({'source': {}}))
+                self.assertIn('differs from deterministic regeneration', self.run_main('verify')[2])
+                self.assertIn('provenance does not match', self.run_main('search')[2])
+                self.assertEqual(json.loads(self.run_main('generate')[1]), {'status': 'ok', 'endpoints': 59, 'ref': self.catalog['source']['ref']})
+                self.assertEqual(index.read_text(), inventory.canonical(self.catalog))
+
+    def test_regeneration_needs_the_pinned_yaml_parser(self):
+        import yaml
+        with patch.dict(sys.modules, yaml=None), self.assertRaisesRegex(ValueError, 'Regeneration requires library/figma-rest/requirements.txt'):
+            inventory.build()
+        with patch.object(yaml, '__version__', '5.0'), self.assertRaisesRegex(ValueError, 'pinned PyYAML'):
+            inventory.build()
+
+    def test_schema_examples_cover_declared_values_and_merged_parts(self):
+        self.assertEqual(inventory.example({'example': 'shown', 'const': 1}), 'shown')
+        self.assertEqual(inventory.example({'const': 'fixed', 'enum': ['x']}), 'fixed')
+        self.assertEqual(inventory.example({'allOf': [{'type': 'object', 'properties': {'a': {'type': 'boolean'}}}, {'properties': {'b': {'type': 'integer', 'minimum': 3}}}]}), {'a': True, 'b': 3})
+        self.assertEqual(inventory.example({'allOf': [{'type': 'string'}, {'properties': {}}]}, 'id'), '<id>')
+        with self.assertRaisesRegex(ValueError, 'Nonlocal schema reference'):
+            inventory.resolve({'$ref': 'other.yaml#/x'}, {})
+
+    def test_unsupported_auth_parameters_and_bodies_need_a_custom_request(self):
+        row = {'operation_id': 'op', 'method': 'POST', 'path': '/v1/x', 'parameters': [], 'request_body': None, 'security': [{'token': []}], 'scopes': [], 'access_notes': [], 'docs_urls': [], 'source_url': ''}
+        header = {'in': 'header', 'name': 'X-Trace', 'required': True}
+        form = {'content': {'multipart/form-data': {}}, 'required': True}
+
+        def export(auth='token', body_file=None, **fields):
+            catalog = {**self.catalog, 'endpoints': [{**row, **fields}], 'security_schemes': {'token': {'type': 'apiKey'}, 'oauth': {'type': 'oauth2'}}}
+            return inventory.request_export(catalog, 'op', auth=auth, body_file=body_file)
+        self.assertIn('X-Figma-Token: ', export()['shell_command'])
+        catalog = {**self.catalog, 'endpoints': [{**row, 'parameters': [header]}]}
+        self.assertEqual(inventory.template(catalog, 'op')['headers'], {'X-Trace': '<X-Trace>'})
+        for message, options in (('header/cookie parameters', {'parameters': [header]}), ('use --auth oauth', {'security': [{'oauth': []}]}), ('does not declare OAuth', {'auth': 'oauth'}),
+                                 ('Unknown auth mode', {'auth': 'basic'}), ('Only JSON body', {'request_body': form, 'body_file': 'body.txt'})):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                export(**options)
 
 
 if __name__ == '__main__':
