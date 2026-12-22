@@ -374,13 +374,6 @@
       "status": "unverified"
     },
     {
-      "id": "TEST-CHAT-LOCALIZED-PREVIEW",
-      "type": "test",
-      "title": "Chat preview language, duplicate protection and exact queued text",
-      "source": "../../tests/locale_completion_oracle.cjs",
-      "status": "unverified"
-    },
-    {
       "id": "TEST-DIRECTION-OUTPUT-LOCALE",
       "type": "test",
       "title": "Native direction review output follows the signed specification locale",
@@ -824,11 +817,6 @@
       "from": "AC-RELAY-LOCALE",
       "type": "checked by",
       "to": "TEST-GRAPH-DIAGNOSTIC-LOCALE"
-    },
-    {
-      "from": "AC-RELAY-LOCALE",
-      "type": "checked by",
-      "to": "TEST-CHAT-LOCALIZED-PREVIEW"
     },
     {
       "from": "AC-RELAY-LOCALE",
