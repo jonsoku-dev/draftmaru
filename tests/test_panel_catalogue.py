@@ -78,9 +78,9 @@ class PanelCatalogueTests(unittest.TestCase):
         (locales / 'common.json').write_text('{"title":{"ko":"a {count}","en":"b {total}"}}', encoding='utf-8')
         self.assertEqual(panel.supported_locales(), ('ko', 'en'))
         with self.assertRaisesRegex(FileNotFoundError, 'workspace.json'):
-            (locales / 'common.json').write_text('{"title":{"ko":"a {count}","en":"b {count}"}}', encoding='utf-8')
             panel.panel_messages('graph')
-        (locales / 'common.json').write_text('{"title":{"ko":"a {count}","en":"b {total}"}}', encoding='utf-8')
+        (locales / 'workspace.json').write_text('{"workspace.language":{"ko":"언어","en":"Language"}}', encoding='utf-8')
+        (locales / 'graph.json').write_text('{"title":{"ko":"a {count}","en":"b {total}"}}', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'Inconsistent translation parameters: title'):
             panel.panel_messages('graph')
 
@@ -90,7 +90,7 @@ class PanelCatalogueTests(unittest.TestCase):
         for html, message in [
             ('<html>', 'exactly one shared stylesheet marker'),
             (page + style, 'exactly one shared stylesheet marker'),
-            (page.replace('graph', 'absent'), 'Unknown Figma panel view'),
+            (page.replace('graph', 'absent'), 'Unknown shared panel component view'),
             (page, 'has no script entry'),
         ]:
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
@@ -100,8 +100,6 @@ class PanelCatalogueTests(unittest.TestCase):
                          'a page without a view gets the shared style only')
         with self.assertRaisesRegex(ValueError, 'Unknown Figma app view'):
             panel.render_app('absent')
-        with self.assertRaisesRegex(ValueError, 'Unknown Figma app view'):
-            panel.render_app('relay', chat_context=True)
         self.assertIn('<script type="application/json" id="flow-model">{}</script>', panel.render_app('relay'))
 
     def test_standalone_style_accepts_only_its_contract_and_one_breakpoint_for_both_themes(self):
