@@ -16,7 +16,6 @@ node_modules/
 /.herdr/
 /.private/
 /private/
-/.local/
 /.references/
 /_references/
 /reference-zips/
@@ -31,10 +30,7 @@ node_modules/
 *.bak
 *.orig
 *.sha256
-release.tar
 draftmaru-plugin-*.zip
-magicuidesign-*.zip
-magicuidesign-*/
 
 # Internal records that never belong in the public repository (tools/publish_guard.py blocks them too).
 .local/
