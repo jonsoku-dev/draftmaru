@@ -21,6 +21,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
+import alignment_pixels
 import blob_store
 import design_device_diff
 import device_farm
@@ -126,11 +127,6 @@ def _validate_runtime(runtime) -> dict | None:
 
 
 def _compute_pixel_diff(params: dict) -> dict:
-    try:
-        from PIL import Image, ImageChops
-    except ImportError:
-        return {'reason': 'pillow-unavailable'}
-
     required = ('before_path', 'hidden_path', 'restored_path',
                 'width', 'height', 'crop_x', 'crop_y', 'crop_width', 'crop_height')
     if any(key not in params for key in required):
@@ -156,43 +152,7 @@ def _compute_pixel_diff(params: dict) -> dict:
         if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
             raise ValueError(f'Invalid crop parameter: {key}')
         crop_vals.append(float(val))
-    crop_x, crop_y, crop_width, crop_height = crop_vals
-
-    with Image.open(paths[0]) as b_im, Image.open(paths[1]) as h_im, Image.open(paths[2]) as r_im:
-        before, hidden, restored = b_im.convert('RGB'), h_im.convert('RGB'), r_im.convert('RGB')
-    if any(image.size != (width, height) for image in (before, hidden, restored)):
-        return {'reason': 'unexpected-screenshot-size'}
-
-    left = max(0, int(crop_x))
-    top = max(0, int(crop_y))
-    right = min(width, int(crop_x + crop_width + 0.999999))
-    bottom = min(height, int(crop_y + crop_height + 0.999999))
-    if right <= left or bottom <= top:
-        return {'reason': 'empty-crop'}
-
-    before_crop = before.crop((left, top, right, bottom))
-    hidden_crop = hidden.crop((left, top, right, bottom))
-    restored_crop = restored.crop((left, top, right, bottom))
-    if ImageChops.difference(before_crop, restored_crop).getbbox():
-        return {'reason': 'unstable-render'}
-
-    diff = ImageChops.difference(before_crop, hidden_crop)
-    largest = ImageChops.lighter(ImageChops.lighter(diff.getchannel('R'), diff.getchannel('G')), diff.getchannel('B'))
-    ink = largest.point(lambda value: 255 if value > 0 else 0).getbbox()
-    if not ink:
-        return {'reason': 'empty-ink'}
-
-    ink_left, ink_top, ink_right, ink_bottom = ink
-    if ink_left == 0 or ink_top == 0 or ink_right == right - left or ink_bottom == bottom - top:
-        return {'reason': 'ink-touches-crop-edge'}
-    return {
-        'paintedRect': {
-            'x': left + ink_left,
-            'y': top + ink_top,
-            'width': ink_right - ink_left,
-            'height': ink_bottom - ink_top,
-        }
-    }
+    return alignment_pixels.painted_rect(paths, (width, height), crop_vals)
 
 
 def _prepare_socket_path(sock_path: Path) -> None:
@@ -228,7 +188,6 @@ class DraftmaruDaemon:
         self._ws_clients: set[_WsClient] = set()
         self.ws_sessions: dict[str, _PluginSession] = {}
         self.pending_plans: dict[str, tuple[str, asyncio.Future]] = {}
-        self._event_subscribers: set[asyncio.Queue] = set()
         self._started_monotonic: float = 0.0
         self._running = False
 
@@ -324,13 +283,6 @@ class DraftmaruDaemon:
     async def _send_ws_json(self, client: _WsClient, data: dict) -> None:
         raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
         await self._send_ws_frame(client, 0x1, raw)
-
-    def _emit_event(self, event: dict) -> None:
-        for queue in list(self._event_subscribers):
-            try:
-                queue.put_nowait(event)
-            except asyncio.QueueFull:
-                pass
 
     async def _send_http_rejection(self, writer: asyncio.StreamWriter, status_line: str) -> None:
         raw = (
@@ -652,13 +604,6 @@ class DraftmaruDaemon:
             session.last_seen = time.time()
             if msg_type == 'selection:changed' and isinstance(msg.get('selection'), list):
                 session.selection = list(msg['selection'])
-            self._emit_event({
-                'type': msg_type,
-                'session_id': sid,
-                'file_key': session.file_key,
-                'page_id': session.page_id,
-                'payload': msg,
-            })
             return
 
         if msg_type == 'ping':
@@ -1106,16 +1051,14 @@ def main(argv=None) -> int:
     serve_cmd.add_argument('--port', type=int)
     serve_cmd.add_argument('--socket', type=Path)
     args = parser.parse_args(argv)
-    if args.command == 'serve':
-        try:
-            asyncio.run(_serve_forever(args.workspace, args.port, args.socket))
-            return 0
-        except KeyboardInterrupt:
-            return 0
-        except (OSError, ValueError, RuntimeError) as exc:
-            print(f'figma-daemon: {exc}', file=sys.stderr)
-            return 2
-    return 2
+    try:
+        asyncio.run(_serve_forever(args.workspace, args.port, args.socket))
+    except KeyboardInterrupt:
+        pass
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f'figma-daemon: {exc}', file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == '__main__':
