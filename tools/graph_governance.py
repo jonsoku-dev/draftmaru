@@ -443,10 +443,11 @@ def baseline_observation(root, base, old_graph, current_graph, current, changes)
         return current
     with graph_impact.panel_base_snapshot(root, base, paths) as checkout:
         report = observe(root, {'externalConsumers': external}, old_policy, checkout=checkout)
-        previous = read_json(checkout / 'panel-ui/package.json')
+        pins = [read_json(tree / 'panel-ui/package.json')['dependencies'] for tree in (checkout, root)]
     for package in report['packages']:
-        pin = previous['dependencies'].get(package['name'])
-        if pin and pin != package['version']:
+        pin = pins[0].get(package['name'])
+        # An upgrade in package.json explains the difference: the observer reads only a package's name and version.
+        if pin and package['version'] not in [row.get(package['name']) for row in pins]:
             report['findings'].append({'rule': 'baseline-package-version-unavailable', 'path': package['manifest'],
                                        'expected': pin, 'observed': package['version']})
     return report
