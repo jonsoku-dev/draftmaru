@@ -7,7 +7,7 @@ description: 버전의 정본, 릴리스 아카이브와 체크섬, 실제 설�
 
 게시 권한이 있는 유지보수자가 후보 버전의 Git 커밋, 아카이브, 설치된 런타임을 순서대로 확인합니다. 절차의 정본은 [개발과 릴리스](https://github.com/jonsoku-dev/figma-flow/blob/main/CONTRIBUTING.md)입니다.
 
-1. 루트 `plugin.json`에 버전을 반영하고 `python3 -B tools/plugin_manifest.py --write`로 Codex 매니페스트를 생성합니다. README 설치 태그와 CHANGELOG 항목을 대조합니다.
+1. 루트 `plugin.json`에 버전을 반영하고 `python3 -B tools/plugin_manifest.py --write`로 Codex 매니페스트를 생성합니다. CHANGELOG에 그 버전 항목이 있는지 확인합니다.
 2. 후보 트리에서 영향받는 검사와 클린 설치를 검증합니다.
 3. 통과한 `main` 커밋에 주석 태그를 붙입니다. 저장소 밖에서 `tools/release_archive.py`로 해당 태그의 릴리스 ZIP과 SHA-256 체크섬을 생성합니다. [공식 기여 안내](https://github.com/jonsoku-dev/figma-flow/blob/main/CONTRIBUTING.md#버전과-github-release)
 4. 이전 안정 태그 대비 변경 파일 목록(`.files`)과 통합 diff(`.diff`)를 만듭니다. Git 이력 없이 ZIP을 받은 다운스트림도 바뀐 내용을 읽고 골라 반영할 수 있습니다.

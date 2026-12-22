@@ -30,5 +30,5 @@ Web 画面を Figma に取り込んだ後は、適用時の受領記録 `layout_
 キャンバスへの書き込みが `uncertain` の場合は、再実行する前に現在のページを読み取り、反映された内容を確認します。該当する受領記録と作業 ID を残してください。
 :::
 
-## マルチデバイス実装比較とスタジオ (v2.0)
+## マルチデバイス実装比較とスタジオ
 iOS Simulator、Android Emulator、ループバック WebView CDP の実行結果を Figma Design フレームと直接照合するには、`figma_feature.py route "device farm"` または `"design device diff"` で手順を確認します。承認ハッシュでマトリックス実行を固定したうえで、3階層比較（トークン色差 CIEDE2000・フォント・タッチターゲット／キーボード遮蔽・OS クローム除外 SSIM）、非破壊キャンバスオーバーレイ（`[Figma Flow · Device Verify]`）、リリース署名レシートを生成できます。[マルチデバイス検証ガイド](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#device-design-verify) · [仕様とグラフ](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/specs/device-design-verify/spec.md)
