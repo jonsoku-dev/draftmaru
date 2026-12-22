@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import shlex
 import socket
 import struct
 import subprocess
@@ -149,10 +150,12 @@ def _validate_axes(axes: dict | None) -> list[dict]:
         return [{}]
     if not isinstance(axes, dict):
         raise ValueError('matrix axes must be an object')
+    unknown = axes.keys() - {'themes', 'font_scales', 'locales'}
+    if unknown:
+        raise ValueError('Unsupported matrix axes: ' + ', '.join(sorted(unknown)))
     themes = axes.get('themes') or [None]
     font_scales = axes.get('font_scales') or [None]
     locales = axes.get('locales') or [None]
-    orientations = axes.get('orientations') or [None]
     expanded: list[dict] = []
     for theme in themes:
         if theme is not None and theme not in ('light', 'dark'):
@@ -163,20 +166,15 @@ def _validate_axes(axes: dict | None) -> list[dict]:
             for locale in locales:
                 if locale is not None:
                     _require_str(locale, 'axes.locales', pattern=_LOCALE_RE)
-                for orientation in orientations:
-                    if orientation is not None and orientation not in ('portrait', 'landscape'):
-                        raise ValueError('Orientation axis supports only portrait or landscape')
-                    entry = {}
-                    if theme is not None:
-                        entry['theme'] = theme
-                    if font_scale is not None:
-                        entry['font_scale'] = font_scale
-                    if locale is not None:
-                        entry['locale'] = locale
-                    if orientation is not None:
-                        entry['orientation'] = orientation
-                    expanded.append(entry)
-    return expanded or [{}]
+                entry = {}
+                if theme is not None:
+                    entry['theme'] = theme
+                if font_scale is not None:
+                    entry['font_scale'] = font_scale
+                if locale is not None:
+                    entry['locale'] = locale
+                expanded.append(entry)
+    return expanded
 
 
 def _validate_steps(steps: list) -> list[dict]:
@@ -313,7 +311,7 @@ class BaseDeviceDriver:
         self._restorers: list = []
 
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
-        return {'action': action, 'status': 'noop'}
+        raise NotImplementedError
 
     def apply_axis(self, axis: dict) -> None:
         if axis.get('theme') in ('light', 'dark'):
@@ -369,6 +367,9 @@ class AndroidPersistentDriver(BaseDeviceDriver):
 
     def _adb(self, *args: str) -> bytes:
         timeout = local_endpoint.timeout_seconds('serverRead')
+        if args[0] == 'shell':
+            # adb hands these words to the device shell as one line.
+            args = ('shell', shlex.join(args[1:]))
         result = self.runner(
             ['adb', '-s', self._serial, *args],
             stdin=subprocess.DEVNULL,
@@ -394,7 +395,7 @@ class AndroidPersistentDriver(BaseDeviceDriver):
                 self._restorers.append(lambda: self._rpc('action', {'action': 'toggle_theme', 'theme': 'light'}))
             elif action == 'set_font_scale':
                 self._restorers.append(lambda: self._rpc('action', {'action': 'set_font_scale', 'font_scale': 1.0}))
-            return self._rpc('action', payload)
+            return self._rpc('action', {'action': action, **payload})
 
         if action == 'launch' and self._package and self._activity:
             self._adb('shell', 'am', 'force-stop', self._package)
@@ -425,17 +426,21 @@ class AndroidPersistentDriver(BaseDeviceDriver):
         elif action == 'back':
             self._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         elif action == 'toggle_theme':
-            night = 'yes' if step.get('theme') == 'dark' else 'no'
-            self._adb('shell', 'cmd', 'uimode', 'night', night)
-            self._restorers.append(lambda: self._adb('shell', 'cmd', 'uimode', 'night', 'no'))
+            prev = self._adb('shell', 'cmd', 'uimode', 'night').decode('utf-8', errors='replace').rpartition(':')[2].strip()
+            prev = prev if prev in ('yes', 'no', 'auto') else 'no'
+            self._adb('shell', 'cmd', 'uimode', 'night', 'yes' if step.get('theme') == 'dark' else 'no')
+            self._restorers.append(lambda: self._adb('shell', 'cmd', 'uimode', 'night', prev))
         elif action == 'set_font_scale':
             prev = self._adb('shell', 'settings', 'get', 'system', 'font_scale').decode('utf-8', errors='replace').strip()
             scale = str(step.get('font_scale', '1.0'))
             self._adb('shell', 'settings', 'put', 'system', 'font_scale', scale)
-            if re.fullmatch(r'\d+(?:\.\d+)?', prev):
-                self._restorers.append(lambda p=prev: self._adb('shell', 'settings', 'put', 'system', 'font_scale', p))
+            # A device that never changed its text size answers "null".
+            restore = ('put', 'system', 'font_scale', prev) if re.fullmatch(r'\d+(?:\.\d+)?', prev) else ('delete', 'system', 'font_scale')
+            self._restorers.append(lambda: self._adb('shell', 'settings', *restore))
         elif action == 'wait_idle':
             return self._wait_idle_loop()
+        elif action in ('set_locale', 'trigger_keyboard'):
+            raise ValueError(f'Android action {action} requires a persistent agent_port')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
 
     def _wait_idle_loop(self) -> dict:
@@ -507,7 +512,7 @@ class IosPersistentDriver(BaseDeviceDriver):
         finally:
             conn.close()
 
-    def _simctl(self, *args: str, binary: bool = False):
+    def _simctl(self, *args: str):
         timeout = local_endpoint.timeout_seconds('serverRead')
         env = platform_target.ios_environment()
         res = self.command(
@@ -538,19 +543,20 @@ class IosPersistentDriver(BaseDeviceDriver):
             return self._http_json('POST', '/action', {'action': action, **payload})
 
         if action == 'launch' and self._bundle_id:
-            self._simctl('terminate', self._udid, self._bundle_id)
-            self._simctl('launch', self._udid, self._bundle_id)
+            self._simctl('launch', '--terminate-running-process', self._udid, self._bundle_id)
         elif action == 'open_url':
             self._simctl('openurl', self._udid, step['url'])
         elif action == 'toggle_theme':
             appearance = 'dark' if step.get('theme') == 'dark' else 'light'
+            prev = self._simctl('ui', self._udid, 'appearance').decode('utf-8', errors='replace').strip()
             self._simctl('ui', self._udid, 'appearance', appearance)
-            self._restorers.append(lambda: self._simctl('ui', self._udid, 'appearance', 'light'))
+            self._restorers.append(lambda: self._simctl('ui', self._udid, 'appearance', prev if prev == 'dark' else 'light'))
         elif action == 'set_font_scale':
             size_name = str(step.get('font_scale') or 'large')
+            prev = self._simctl('ui', self._udid, 'content_size').decode('utf-8', errors='replace').strip()
             self._simctl('ui', self._udid, 'content_size', size_name)
-            self._restorers.append(lambda: self._simctl('ui', self._udid, 'content_size', 'large'))
-        elif action in ('tap', 'scroll', 'swipe', 'long_press', 'input_text', 'trigger_keyboard'):
+            self._restorers.append(lambda: self._simctl('ui', self._udid, 'content_size', prev if prev not in ('', 'unknown', 'unsupported') else 'large'))
+        elif action in ('tap', 'scroll', 'swipe', 'long_press', 'input_text', 'back', 'set_locale', 'trigger_keyboard'):
             raise ValueError(f'iOS action {action} requires a persistent XCUITest runner agent_port')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
 
@@ -567,7 +573,7 @@ class IosPersistentDriver(BaseDeviceDriver):
                 'safe_area_insets': state.get('safe_area_insets') or self.target.get('safe_area_insets') or {},
                 'meta': {'mode': self.driver_mode, 'agent_port': self.agent_port},
             }
-        shot = self._simctl('io', self._udid, 'screenshot', '--type=png', '-', binary=True)
+        shot = self._simctl('io', self._udid, 'screenshot', '--type=png', '-')
         png = bytes(shot)
         screen = native_app_tree.validate_png(png)
         return {
@@ -722,6 +728,8 @@ class WebViewCdpDriver(BaseDeviceDriver):
             return self._cdp_call('Runtime.evaluate', {'expression': f'window.scrollBy(0, {delta_y}); true', 'returnByValue': True})
         if action == 'wait_idle':
             return self._cdp_call('Runtime.evaluate', {'expression': 'document.readyState', 'returnByValue': True})
+        if action in ('back', 'set_locale', 'set_font_scale', 'trigger_keyboard'):
+            raise ValueError(f'Web action {action} is not supported over the DevTools connection')
         return {'action': action, 'status': 'ok', 'mode': self.driver_mode}
 
     _DOM_SNAPSHOT_EXPR = (
@@ -781,9 +789,7 @@ def default_driver_factory(target: dict) -> BaseDeviceDriver:
         return AndroidPersistentDriver(target)
     if platform == 'ios':
         return IosPersistentDriver(target)
-    if platform == 'web':
-        return WebViewCdpDriver(target)
-    raise ValueError(f'Unsupported platform for driver: {platform}')
+    return WebViewCdpDriver(target)
 
 
 def _execute_single_run(
