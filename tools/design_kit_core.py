@@ -157,6 +157,10 @@ class Kit:
     def px(self, name):
         return next(group[name] for group in (self.theme['space'], self.theme['size'], self.theme['radius']) if name in group)
 
+    def curve(self, name, most):
+        """A corner token, or a plain radius when a round theme would be too round for this shape."""
+        return self.d(name) if self.px(name) <= most else most
+
     def style(self, name):
         while name not in self.theme['type']:
             name = FALLBACK[name]

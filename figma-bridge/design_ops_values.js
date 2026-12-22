@@ -300,6 +300,8 @@ function designOpsEffect(ctx, effect, node) {
     holder[name] = fallback;
   };
   const copy = {...effect};
+  // The typings list a blend mode for noise, and Figma refuses it.
+  if (copy.type === 'NOISE') delete copy.blendMode;
   if (copy.offset) copy.offset = {...copy.offset};
   take(copy, 'color', 'color', designOpsVarRef(copy.color) ? designOpsVariableColor(ctx, designOpsVariable(ctx, copy.color), node) : null);
   take(copy, 'radius', 'radius', 0);
@@ -308,7 +310,7 @@ function designOpsEffect(ctx, effect, node) {
   take(copy.offset, 'y', 'offsetY', 0);
   const shadow = copy.type === 'DROP_SHADOW' || copy.type === 'INNER_SHADOW';
   const defaults = {visible: true, ...(shadow ? {blendMode: 'NORMAL', offset: {x: 0, y: 0}, spread: 0} : {}), ...(copy.type === 'DROP_SHADOW' ? {showShadowBehindNode: false} : {}),
-    ...(copy.type === 'NOISE' ? {blendMode: 'NORMAL'} : {}), ...(copy.type.endsWith('_BLUR') ? {blurType: 'NORMAL'} : {})};
+    ...(copy.type.endsWith('_BLUR') ? {blurType: 'NORMAL'} : {})};
   let result = {...defaults, ...designOpsResolve(ctx, copy)};
   if (result.color && result.color.a === undefined) result.color = {...result.color, a: 1};
   // The answer of Figma loses the spread and other fields that it was given, so only the bindings are taken from it.

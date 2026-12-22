@@ -445,6 +445,10 @@ class Pictures(unittest.TestCase):
     def test_an_icon_is_still_checked(self):
         self.assertIn('contrast-ui', found(page(box('Icon', 20, 20, self.shapes('#dddddd'), x=40, y=40))))
 
+    def test_initials_in_a_disc_need_no_text_padding(self):
+        disc = auto('Avatar', 'HORIZONTAL', 0, [8, 7, 8, 7], [text('MJ', 12, '#111111', w=18, line=16)], w=32, h=32, counter='CENTER', fill='#e2e8e5', radius=999)
+        self.assertNotIn('text-padding', found(page(disc)))
+
     def test_a_hanging_bracket_is_not_cut_by_the_screen(self):
         mark = text('「', 24, w=24, x=-4, y=40, line=34, track=.02)
         self.assertFalse({'text-clipped', 'contrast-text', 'tracking'} & found(flat(box('Screen', 390, 300, [mark], fill='#ffffff', clips=True)), 'marketing'))

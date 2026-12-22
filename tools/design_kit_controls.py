@@ -119,7 +119,7 @@ def _field(kit, state, words, inner, *, height, align='center', trailing=(), cou
     ring = {'shadow': {'x': 0, 'y': 0, 'blur': 0, 'spread': 3, 'color': kit.c('danger/border')}, 'clipsContent': True} if wrong and focused else {}
     tall = height is None
     box = row('Box', *inner, *trailing, gap=kit.d(8), align=align, w='fill', **({'h': 'hug'} if tall else {'h': kit.d(height)}), padding=[kit.d(12 if tall else 0), kit.d(12)],
-              radius=min(kit.px('radius/control'), 16) if tall else kit.d('radius/control'), fill=kit.c('fill/disabled' if off else 'fill/hover' if quiet else 'danger/subtle' if wrong else 'bg/surface'), stroke=stroke, **ring)
+              radius=kit.curve('radius/control', 16) if tall else kit.d('radius/control'), fill=kit.c('fill/disabled' if off else 'fill/hover' if quiet else 'danger/subtle' if wrong else 'bg/surface'), stroke=stroke, **ring)
     helper = row('Helper', kit.icon('alert', 16, 'Danger', name='Error icon') if wrong else None,
                  kit.text(words[3] if wrong else words[2], 'body/sm', 'danger/text' if wrong else 'text/disabled' if off else 'text/secondary', name='Helper text', link='Error text' if wrong else 'Helper text', w='fill'),
                  shown(kit.text('12 / 40', 'body/sm', 'text/disabled' if off else 'text/secondary', name='Counter', link='Counter'), 'Show counter') if counter else None, gap=kit.d(4), align='start', w='fill')
@@ -335,7 +335,7 @@ def nav_item(kit):
             return row('', icon, dot, gap=0, justify='center', size=[44, 40], radius=kit.d('radius/control'), **look)
         count = shown(kit.text(kit.words['count'], 'label/sm', 'text/disabled' if off else 'text/secondary', name='Count', link='Count'), 'Show count')
         return row('', icon if level == 'Top' else None, kit.text(kit.words['nav.item'], 'body/md-strong' if chosen else 'body/md', 'text/disabled' if off else 'text/primary' if chosen or state != 'Default' else 'text/secondary', name='Label', link='Label', w='fill', maxLines=1),
-                   count, gap=kit.d(12), padding=[0, kit.d(12), 0, kit.d(12) if level == 'Top' else 44], size=[224, 40], radius=min(kit.px('radius/control'), 20), **look)
+                   count, gap=kit.d(12), padding=[0, kit.d(12), 0, kit.d(12) if level == 'Top' else 44], size=[224, 40], radius=kit.curve('radius/control', 20), **look)
     kit.variants('nav-item', {'Level': ('Top', 'Nested', 'Collapsed'), 'State': ('Default', 'Hover', 'Focus', 'Pressed', 'Selected', 'Disabled')},
                  [('Label', 'TEXT', kit.words['nav.item']), ('Icon', 'INSTANCE_SWAP', 'icon/package'), ('Count', 'TEXT', kit.words['count']), ('Show count', 'BOOLEAN', False)], make, columns=6)
 
