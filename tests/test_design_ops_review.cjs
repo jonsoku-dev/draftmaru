@@ -173,6 +173,19 @@ test('an instance keeps the variant that someone chose', async () => {
   assert.equal((await instance.getMainComponentAsync()).name, 'S=Off');
 });
 
+test('a plan with one mode takes back the collection that needs two', async () => {
+  const f = await file(); f.fake.modeLimit = 1;
+  const make = modes => [{op: 'collection-create', as: 'c', name: 'Shop', modes}, {op: 'variable-create', as: 'v', collection: 'c', name: 'ink', type: 'COLOR', values: {Light: {r: 1, g: 0, b: 0}}}];
+  const failed = await runOps(f.fake, make(['Light', 'Dark']));
+  assert.deepEqual([failed.status, failed.rollback.conflicts], ['rolled-back', []]);
+  const later = await runOps(f.fake, [...make(['Light']), {op: 'variable-delete', variable: 'v'}, {op: 'mode-add', collection: 'c', name: 'Dark'}]);
+  assert.deepEqual([later.status, (await f.figma.variables.getLocalVariableCollectionsAsync()).some(row => row.name === 'Shop')], ['rolled-back', false], JSON.stringify(later.rollback));
+  const {v} = applied(await runOps(f.fake, make(['Light']))).refs;
+  applied(await runOps(f.fake, [{op: 'variable-delete', variable: v.id}]));
+  const gone = await runOps(f.fake, [{op: 'variable-set', variable: v.id, values: {Light: {r: 0, g: 1, b: 0}}}]);
+  assert.deepEqual([gone.status, gone.failed.code], ['rejected', 'unknown-ref']);
+});
+
 test('a new picture for an SVG brings its size and leaves the layers of others', async () => {
   const f = await file(), svg = (size, count) => `<svg width="${size}" height="${size}">${'<path d=""/>'.repeat(count)}</svg>`, icon = (size, count, props) => [{op: 'create', key: 'ic', as: 'ic', type: 'SVG', svg: svg(size, count), ...(props ? {props} : {})}];
   const node = await f.figma.getNodeByIdAsync(applied(await runOps(f.fake, icon(24, 2))).refs.ic.id), old = node.children.map(child => child.id);

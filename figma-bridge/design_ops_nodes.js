@@ -51,13 +51,26 @@ function designOpsReadField(node, field) {
   return designOpsPlain(node[field]);
 }
 
+/* Figma still answers for a removed variable or collection when asked by id. Only the lists tell that it is gone. */
+async function designOpsFindCollection({figma}, id) {
+  const item = await figma.variables.getVariableCollectionByIdAsync(id);
+  return !item || item.remote || (await figma.variables.getLocalVariableCollectionsAsync()).some(row => row.id === id) ? item : null;
+}
+
+async function designOpsFindVariable({figma}, id) {
+  const item = await figma.variables.getVariableByIdAsync(id);
+  if (!item || item.remote) return item;
+  const home = await figma.variables.getVariableCollectionByIdAsync(item.variableCollectionId);
+  return home && home.variableIds.includes(id) ? item : null;
+}
+
 async function designOpsVariableById(ctx, id) {
-  if (!ctx.variablesById.has(id)) ctx.variablesById.set(id, await ctx.figma.variables.getVariableByIdAsync(id));
+  if (!ctx.variablesById.has(id)) ctx.variablesById.set(id, await designOpsFindVariable(ctx, id));
   return ctx.variablesById.get(id);
 }
 
 async function designOpsCollectionById(ctx, id) {
-  if (!ctx.collectionsById.has(id)) ctx.collectionsById.set(id, await ctx.figma.variables.getVariableCollectionByIdAsync(id));
+  if (!ctx.collectionsById.has(id)) ctx.collectionsById.set(id, await designOpsFindCollection(ctx, id));
   return ctx.collectionsById.get(id);
 }
 
