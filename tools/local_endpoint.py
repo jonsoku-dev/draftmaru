@@ -51,7 +51,7 @@ PAGE_ID_RE = _PAGE_ID_RE
 _OP_ID_RE = re.compile(r'[a-f0-9]{32}')
 OP_ID_RE = _OP_ID_RE
 # A fork may add its own suffix, such as 2.4.0-acme.1.
-PACKAGE_VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]{1,64})?')
+PACKAGE_VERSION_RE = re.compile(r'[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(?:[-+][0-9A-Za-z.+-]{1,64})?')
 NODE_ID_RE = re.compile(r'(?:I?[0-9]+:[0-9]+)(?:;[0-9]+:[0-9]+)*')
 LIFECYCLE_FIELDS = ('lifecycle_version', 'operation_id', 'phase_events', 'recovery_of')
 PHASES = {'queued', 'claimed', 'native-started', 'result-received', 'reconciled', 'uncertain'}

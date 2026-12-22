@@ -231,6 +231,7 @@ class SnapshotDistributionTests(unittest.TestCase):
         self.addCleanup(self.assert_no_signing_calls)
         environment = patch.dict(os.environ, {
             'GITHUB_ACTIONS': 'false',
+            'CODEX_THREAD_ID': '12345678-abcd-4abc-9abc-123456789abc',
             'CODEX_HOME': str(self.root / 'codex-home'),  # keep the real Codex config and cache out
             'PATH': str(binaries) + os.pathsep + os.environ['PATH'],
             'SNAPSHOT_TEST_SIGNING_CALLS': str(self.signing_calls),
@@ -329,8 +330,8 @@ class SnapshotDistributionTests(unittest.TestCase):
     def host_command(self, args, **options):
         if args == ['codex', 'plugin', 'list', '--json']:
             response = {'installed': [{
-                'name': 'figma-flow', 'installed': True, 'enabled': True,
-                'pluginId': 'figma-flow@company-private', 'marketplaceName': 'company-private',
+                'name': startup.NAME, 'installed': True, 'enabled': True,
+                'pluginId': startup.NAME + '@company-private', 'marketplaceName': 'company-private',
                 'version': startup.package(self.installed), 'installedPath': str(self.installed),
             }]}
         elif args == ['codex', 'plugin', 'marketplace', 'list', '--json']:

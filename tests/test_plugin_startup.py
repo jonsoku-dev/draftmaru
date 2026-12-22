@@ -17,7 +17,7 @@ import plugin_startup as startup
 import figma_workspace as workspace
 
 
-def package(root, version='1.0.0', name='figma-flow'):
+def package(root, version='1.0.0', name=startup.NAME):
     root.mkdir(parents=True, exist_ok=True)
     (root / '.codex-plugin').mkdir(exist_ok=True)
     for path in (root / 'plugin.json', root / '.codex-plugin/plugin.json'):
@@ -35,8 +35,9 @@ class StartupTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        # The real Codex home's config and cache must not reach these fake hosts.
-        state_env = patch.dict(os.environ,{'XDG_STATE_HOME':str(self.root / 'state'), 'CODEX_HOME':str(self.root / 'codex-home')})
+        # The real Codex home's config and cache must not reach these fake hosts. The thread id is what a Codex session sets.
+        state_env = patch.dict(os.environ,{'XDG_STATE_HOME':str(self.root / 'state'), 'CODEX_HOME':str(self.root / 'codex-home'),
+                                           'CODEX_THREAD_ID':'12345678-abcd-4abc-9abc-123456789abc'})
         state_env.start()
         self.addCleanup(state_env.stop)
         self.old = package(self.root / 'old')
@@ -214,7 +215,7 @@ class StartupTests(unittest.TestCase):
         def command(args, **_kwargs):
             if args[:3] == ['codex','plugin','add']:
                 shutil.copytree(self.new,installed)
-                return {'pluginId':'figma-flow@company-private','name':'figma-flow','marketplaceName':'company-private',
+                return {'pluginId':startup.NAME + '@company-private','name':startup.NAME,'marketplaceName':'company-private',
                         'version':'1.1.0','installedPath':str(installed)}
             return {}
         host = startup.HostAdapter()
@@ -222,7 +223,7 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(host.upgrade(self.candidate,self.inventory)['status'],'updated')
         self.assertTrue((self.old / 'plugin.json').exists())
         (installed / '.codex-plugin/plugin.json').write_text('{"name":"wrong","version":"1.1.0"}')
-        host.command.side_effect = lambda args, **kwargs: {'pluginId':'figma-flow@company-private','name':'figma-flow',
+        host.command.side_effect = lambda args, **kwargs: {'pluginId':startup.NAME + '@company-private','name':startup.NAME,
             'marketplaceName':'company-private','version':'1.1.0','installedPath':str(installed)} if args[:3] == ['codex','plugin','add'] else {}
         with self.assertRaisesRegex(startup.ExceptionStatus,'update-failed-recovery-required'):
             host.upgrade(self.candidate,self.inventory)
@@ -254,7 +255,7 @@ class StartupTests(unittest.TestCase):
         descriptor = market / '.agents/plugins/marketplace.json'
         descriptor.parent.mkdir(parents=True)
         descriptor.write_text(json.dumps({'name':'company-private', 'plugins':[
-            {'name':'figma-flow', 'source':source}, {'name':'another-plugin'}]}))
+            {'name':startup.NAME, 'source':source}, {'name':'another-plugin'}]}))
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream, mode='w') as archive:
             for path in sorted(market.rglob('*')):
@@ -273,7 +274,7 @@ class StartupTests(unittest.TestCase):
         descriptor.parent.mkdir(parents=True)
         source = {'source':'local','path':'./plugins/flow'}
         descriptor.write_text(json.dumps({'name':'company-private','plugins':[
-            {'name':'figma-flow','source':source}, {'name':'unrelated'}]}))
+            {'name':startup.NAME,'source':source}, {'name':'unrelated'}]}))
         target = root / 'plugins/flow'
         shutil.copytree(self.new, target)
         inventory = {**self.inventory, 'marketplace_root':str(root), 'source_type':'git',
@@ -283,7 +284,7 @@ class StartupTests(unittest.TestCase):
         config.write_text('[marketplaces.company-private]\nsource_type = "git"\nsource = "'
                           + inventory['authority']+'"\n')
         refresh = ['codex','plugin','marketplace','upgrade','company-private','--json']
-        add = ['codex','plugin','add','figma-flow@company-private','--json']
+        add = ['codex','plugin','add',startup.NAME + '@company-private','--json']
         for scenario in ('success','bytes','descriptor','refresh-error','install-error','pin'):
             host = startup.HostAdapter(installed_root=self.old)
             commands = []
@@ -300,7 +301,7 @@ class StartupTests(unittest.TestCase):
                 commands.append(add)
                 if scenario == 'install-error':
                     raise startup.ExceptionStatus('offline-auth-or-host-unavailable')
-                return {'name':'figma-flow','pluginId':'figma-flow@company-private','marketplaceName':'company-private',
+                return {'name':startup.NAME,'pluginId':startup.NAME + '@company-private','marketplaceName':'company-private',
                         'version':'1.1.0','installedPath':str(self.new)}
             host.command = command
             expected = dict(candidate)
@@ -324,7 +325,7 @@ class StartupTests(unittest.TestCase):
         repo = self.root / 'git-market'
         market = repo / '.agents/plugins'
         market.mkdir(parents=True)
-        names = ('figma-flow','sibling')
+        names = (startup.NAME,'sibling')
         package(repo)
         for name in names:
             package(repo / 'plugins' / name, name=name)
@@ -356,8 +357,8 @@ class StartupTests(unittest.TestCase):
             old_bytes = startup.source_bytes(original)
             sibling_bytes = startup.source_bytes(sibling)
             for path in ('plugin.json','.codex-plugin/plugin.json'):
-                (repo/path).write_text(json.dumps({'name':'figma-flow','version':'1.1.0'}))
-            package(repo / 'plugins/figma-flow', '1.1.0')
+                (repo/path).write_text(json.dumps({'name':startup.NAME,'version':'1.1.0'}))
+            package(repo / 'plugins' / startup.NAME, '1.1.0')
             package(repo / 'plugins/sibling', '1.9.0', name='sibling')
             release('v1.1.0')
             host = startup.HostAdapter(installed_root=original)
@@ -370,13 +371,13 @@ class StartupTests(unittest.TestCase):
             self.assertEqual(receipt.get('reason'), 'restart-updated-package', receipt)
             result = receipt['codex']
             self.assertEqual(result['version'], '1.1.0')
-            self.assertEqual(startup.source_bytes(result['installedPath']), startup.source_bytes(repo/'plugins/figma-flow'))
+            self.assertEqual(startup.source_bytes(result['installedPath']), startup.source_bytes(repo/'plugins'/startup.NAME))
             self.assertEqual(startup.source_bytes(result['recovery']['recovery_source']), old_bytes)
             self.assertEqual(startup.source_bytes(sibling), sibling_bytes)
             self.assertEqual((home/'config.toml').read_bytes(), registered_config)
             current = json.loads(run('codex','plugin','list','--marketplace','company-test','--json'))
             self.assertEqual({row['name']:row['version'] for row in current['installed']},
-                             {'figma-flow':'1.1.0','sibling':'1.0.0'})
+                             {startup.NAME:'1.1.0','sibling':'1.0.0'})
 
             updated = startup.HostAdapter(installed_root=result['installedPath'])
             updated.native = Mock(return_value={'status':'files-current','loaded':'current-self-reported',
@@ -424,7 +425,7 @@ class StartupTests(unittest.TestCase):
                 count += 1
                 if count == 1:
                     raise startup.ExceptionStatus('offline-auth-or-host-unavailable')
-                return {'pluginId':'figma-flow@company-private','installedPath':str(self.old)}
+                return {'pluginId':startup.NAME + '@company-private','installedPath':str(self.old)}
             return {}
         host.command = Mock(side_effect=command)
         with self.assertRaisesRegex(startup.ExceptionStatus,'update-failed-restored-original'):
@@ -458,7 +459,7 @@ class StartupTests(unittest.TestCase):
                 adds += 1
                 if adds == 1:
                     raise startup.ExceptionStatus('offline-auth-or-host-unavailable')
-                return {'pluginId':'figma-flow@company-private','installedPath':str(restore_source)}
+                return {'pluginId':startup.NAME + '@company-private','installedPath':str(restore_source)}
             return {}
         host.command = Mock(side_effect=command)
         with self.assertRaisesRegex(startup.ExceptionStatus,'update-failed-restored-original'):
@@ -466,7 +467,7 @@ class StartupTests(unittest.TestCase):
         self.assertFalse(self.old.exists())
         self.assertEqual(startup.source_bytes(restore_source),old_bytes)
         record = workspace.read(restore_source.parent / 'recovery.json',private=True)
-        self.assertEqual(record['name'],'figma-flow')
+        self.assertEqual(record['name'],startup.NAME)
         self.assertEqual(record['authority'],self.inventory['authority'])
         self.assertEqual(record['source_sha256'],workspace.digest(workspace.encode(old_bytes)))
 
@@ -495,7 +496,7 @@ class StartupTests(unittest.TestCase):
                     if args[:3] == ['codex','plugin','add']:
                         if restore_source is None:
                             raise startup.ExceptionStatus('offline-auth-or-host-unavailable')
-                        return {'pluginId':'figma-flow@company-private','installedPath':str(restore_source)}
+                        return {'pluginId':startup.NAME + '@company-private','installedPath':str(restore_source)}
                     return {}
                 host.command = Mock(side_effect=command)
                 with self.assertRaisesRegex(startup.ExceptionStatus,'update-failed-restored-original'):
@@ -508,8 +509,8 @@ class StartupTests(unittest.TestCase):
                 self.assertEqual(record['original_ref'],'a'*40)
                 self.assertEqual(record['authority'],self.inventory['authority'])
                 inventory_reader = startup.HostAdapter(installed_root=restore_source)
-                inventory_reader.command = Mock(side_effect=[{'installed':[{'pluginId':'figma-flow@company-private',
-                    'name':'figma-flow','marketplaceName':'company-private','installed':True,'version':'1.0.0'}]},
+                inventory_reader.command = Mock(side_effect=[{'installed':[{'pluginId':startup.NAME + '@company-private',
+                    'name':startup.NAME,'marketplaceName':'company-private','installed':True,'version':'1.0.0'}]},
                     {'marketplaces':[{'name':'company-private','root':str(restore_source),
                         'marketplaceSource':{'sourceType':'local','source':str(restore_source)}}]}])
                 recovered = inventory_reader.inventory()
@@ -545,7 +546,7 @@ class StartupTests(unittest.TestCase):
                             shutil.copytree(state['source'],installed)
                             if corrupt:
                                 (installed / 'runtime.py').write_text('corrupted')
-                            return {'pluginId':'figma-flow@company-private','installedPath':str(installed)}
+                            return {'pluginId':startup.NAME + '@company-private','installedPath':str(installed)}
                         return {}
                     host.command = Mock(side_effect=command)
                     reason = 'update-failed-recovery-required' if corrupt else 'update-failed-restored-original'
@@ -577,7 +578,7 @@ class StartupTests(unittest.TestCase):
                 registered_source = Path(args[4])
             if args[:3] == ['codex','plugin','add']:
                 shutil.copytree(registered_source,installed)
-                return {'pluginId':'figma-flow@company-private','name':'figma-flow',
+                return {'pluginId':startup.NAME + '@company-private','name':startup.NAME,
                     'marketplaceName':'company-private','version':'1.1.0','installedPath':str(installed)}
             return {}
         host.command = Mock(side_effect=command)
@@ -715,7 +716,7 @@ class StartupTests(unittest.TestCase):
             host.upgrade(self.candidate,self.inventory)
         host.command.assert_not_called()
         manifests = self.root / 'company-fork/.codex-plugin/plugin.json'
-        manifests.write_text('{"name":"figma-flow","version":"1.0.0"}')
+        manifests.write_text(json.dumps({'name':startup.NAME,'version':'1.0.0'}))
         with self.assertRaisesRegex(module.ExceptionStatus,'package-identity-mismatch'):
             module.package_identity(self.root / 'company-fork')
 
@@ -737,12 +738,12 @@ class StartupTests(unittest.TestCase):
             host.command(['codex','plugin','list','--json'])
 
     def test_root_marketplace_git_metadata_requires_actual_install_path(self):
-        installed = self.root / 'plugins/cache/company-private/figma-flow/1.0.0'
+        installed = self.root / 'plugins/cache/company-private' / startup.NAME / '1.0.0'
         installed.parent.mkdir(parents=True)
         shutil.copytree(self.old, installed)
         (installed / '.git').mkdir()
         (self.old / '.git').mkdir()
-        row = {'pluginId':'figma-flow@company-private', 'name':'figma-flow', 'installed':True,
+        row = {'pluginId':startup.NAME + '@company-private', 'name':startup.NAME, 'installed':True,
                'marketplaceName':'company-private', 'version':'1.0.0'}
         market = {'name':'company-private', 'root':str(self.old), 'marketplaceSource':{
             'sourceType':'git', 'source':'https://company.example/market'}}
@@ -757,7 +758,7 @@ class StartupTests(unittest.TestCase):
                         host.inventory()
 
     def test_grounded_host_inventory_and_shared_marketplace_exception(self):
-        installed = [{'pluginId':'figma-flow@company-private','name':'figma-flow','marketplaceName':'company-private',
+        installed = [{'pluginId':startup.NAME + '@company-private','name':startup.NAME,'marketplaceName':'company-private',
             'version':'1.0.0','installed':True}]
         host = startup.HostAdapter(installed_root=self.old)
         host.command = Mock(side_effect=[{'installed':installed,'available':[]},{'marketplaces':[
