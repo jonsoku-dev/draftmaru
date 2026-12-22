@@ -1,10 +1,12 @@
 """Synthetic local evidence validates the gate, never proves a real visual review/generation."""
+import base64
 import copy
 import hashlib
 import importlib.util
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -25,6 +27,9 @@ def png(width, height, color):
         return struct.pack('>I', len(raw)) + kind + raw + struct.pack('>I', zlib.crc32(kind + raw) & 0xffffffff)
     return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) +
             chunk(b'IDAT', zlib.compress((b'\0' + bytes(color) * width) * height)) + chunk(b'IEND', b''))
+
+
+GENERATED_ROOT = design_review.generated_artifact_root
 
 
 class DesignReviewTests(unittest.TestCase):
@@ -251,7 +256,8 @@ class DesignReviewTests(unittest.TestCase):
         self.receipt['assets'][0]['usage'][0]['source_sha256'] = self.pin('logo.png')['sha256']
         self.assertFalse(self.evaluate()['passed'])
 
-    def test_game_skins_need_real_text_growth_corners_padding_and_visible_product_usage(self):
+    def add_game(self):
+        """Turn the single logo review into a complete game delivery and return its declaration."""
         self.add_asset()
         kinds = ['logo', 'character', 'key_art', 'section_title', 'button_frame']
         html = self.base / 'app.html'
@@ -299,7 +305,10 @@ class DesignReviewTests(unittest.TestCase):
             (self.base / (kind + '-probe.json')).write_text(json.dumps(evidence))
             self.receipt['responsive_skins'].append(dict(evidence, role_id=kind, target='app.html', model='nine-slice',
                 source=self.pin('app.html'), evidence=self.pin(kind + '-probe.json')))
-        declaration = dict(self.declaration, target_kind='game-campaign', game_id='fixture')
+        return dict(self.declaration, target_kind='game-campaign', game_id='fixture')
+
+    def test_game_skins_need_real_text_growth_corners_padding_and_visible_product_usage(self):
+        declaration = self.add_game()
         result = self.evaluate(declaration=declaration)
         self.assertTrue(result['passed'], result['errors'])
         for field, value in [('frame', [0, 0, 80, 60]), ('corners', [[12, 12]] * 4), ('label_bounds', [10, 10, 300, 40]),
@@ -314,6 +323,185 @@ class DesignReviewTests(unittest.TestCase):
         receipt = copy.deepcopy(self.receipt)
         receipt['assets'][0]['usage'][0]['capture'] = 'long-probe.png'
         self.assertFalse(self.evaluate(receipt, declaration=declaration)['passed'])
+
+    def assertBlocked(self, message, receipt=None, declaration=None, **options):
+        result = self.evaluate(receipt, declaration, **options)
+        self.assertFalse(result['passed'])
+        self.assertEqual(result['status'], 'blocked')
+        self.assertIn(message, result['errors'][0])
+
+    def write_skin(self, receipt, index, name, **changes):
+        """Save changed measurements with their evidence file, as a new measuring run would."""
+        skin = receipt['responsive_skins'][index]
+        skin.update(changes)
+        (self.base / name).write_text(json.dumps({key: skin[key] for key in ('surface', 'locator', 'observations', 'title_for') if key in skin}))
+        skin['evidence'] = self.pin(name)
+
+    def test_project_root_must_contain_the_bindings(self):
+        for root in ('absent', 'inner'):
+            (self.base / 'inner').mkdir(exist_ok=True)
+            result = design_review.evaluate(self.base, dict(self.declaration, project_root=root), inspection=True)
+            self.assertEqual((result['status'], result['errors']), ('blocked', ['explicit project_root must contain the bindings directory']))
+
+    def test_product_ui_needs_a_bounded_taste_scope_and_japanese_needs_its_own_specimen(self):
+        declaration = dict(self.declaration, target_kind='product-ui')
+        self.assertBlocked('record bounded applicability', declaration=declaration)
+        for skill in self.receipt['skills']:
+            skill['scope'] = 'limited-to-applicable-surfaces'
+        self.receipt['skills'].append({'id': 'unslop', **skill_dependencies.source_record('unslop'), 'source_scope': 'plugin'})
+        result = self.evaluate(declaration=declaration)
+        self.assertTrue(result['passed'], result['errors'])
+        self.assertBlocked('Japanese target requires', request='ノートのページ')
+
+    def test_jpeg_evidence_is_measured_and_a_broken_one_is_refused(self):
+        from PIL import Image
+        photo = self.base / 'photo.jpg'
+        Image.new('RGB', (1200, 700), (90, 20, 20)).save(photo, comment=b'camera note')
+        finding = self.receipt['critique']['findings'][0]
+        finding['before'] = self.pin('photo.jpg')
+        self.assertTrue(self.evaluate()['passed'])
+        capture = self.receipt['font_selection']['specimens'][0]
+        capture.update(self.pin('photo.jpg'), width=1200, height=600)
+        self.assertBlocked('capture dimensions differ from raster')
+        capture.update(height=700)
+        self.assertTrue(self.evaluate()['passed'])
+        for raw, message in ((b'GIF89a', 'invalid raster image'), (b'\xff\xd8' + b'\x00' * 20 + b'\xff\xd9', 'JPEG dimensions unavailable')):
+            photo.write_bytes(raw)
+            finding['before'] = self.pin('photo.jpg')
+            capture.update(self.pin('photo.jpg'))
+            with self.subTest(raw=raw):
+                self.assertBlocked(message)
+
+    def test_a_manifest_can_connect_an_asset_only_when_it_is_a_current_artifact(self):
+        self.add_asset()
+        html = self.base / 'app.html'
+        html.write_text(html.read_text().replace('src="logo.png"', 'data-asset="brand"'))
+        (self.base / 'assets.json').write_text(json.dumps({'assets': [{'role_id': 'brand', 'path': 'art/logo.png', 'sha256': self.pin('logo.png')['sha256']}]}))
+
+        def receipt(*artifacts, manifest=None):
+            changed = copy.deepcopy(self.receipt)
+            changed['artifacts'] = [self.pin(name) for name in artifacts]
+            for capture in changed['critique']['confirmation']['captures']:
+                capture['artifact_hashes'] = {row['path']: row['sha256'] for row in changed['artifacts']}
+            if manifest:
+                changed['assets'][0]['usage'][0]['manifest'] = self.pin(manifest)
+            return changed
+        self.assertBlocked('asset not connected to actual target', receipt('app.html', 'assets.json'))
+        self.assertBlocked('must be a pinned current visual artifact', receipt('app.html', manifest='assets.json'))
+        self.assertTrue(self.evaluate(receipt('app.html', 'assets.json', manifest='assets.json'))['passed'])
+        (self.base / 'assets.json').write_text(json.dumps({'roles': [{'id': 'other', 'path': 'art/logo.png', 'sha256': self.pin('logo.png')['sha256']}]}))
+        self.assertBlocked('asset not connected to actual target', receipt('app.html', 'assets.json', manifest='assets.json'))
+
+    def test_a_recorded_tool_payload_must_be_the_original_picture(self):
+        self.add_asset()
+        event = json.loads((self.base / 'generation.json').read_text())
+        original = (self.base / 'original.png').read_bytes()
+        for payload, passes in ((original, True), (original + b'x', False)):
+            event['output']['image_base64'] = base64.b64encode(payload).decode()
+            (self.base / 'generation.json').write_text(json.dumps(event))
+            self.receipt['assets'][0]['generation']['evidence'] = self.pin('generation.json')
+            with self.subTest(passes=passes):
+                self.assertEqual(self.evaluate()['passed'], passes)
+        self.assertBlocked('recorded tool payload differs from original')
+
+    def test_game_requests_and_shared_frames_need_their_own_decisions(self):
+        declaration = self.add_game()
+        for request in ('Add an ornament', 'Add a state stamp'):
+            self.assertBlocked('required logo/game roles absent from frozen batch', declaration=declaration, request=request)
+        frame = next(asset for asset in self.receipt['assets'] if asset['role_id'] == 'button_frame')
+        frame['usage'].append(dict(frame['usage'][0], semantic_role='open_settings'))
+        self.assertBlocked('explicit reviewed reuse decision', declaration=declaration)
+        decision = {'role_id': 'button_frame', 'semantic_roles': ['button_frame', 'open_settings'], 'review_capture': 'final-desktop.png',
+                    'rationale': 'Both commands belong to the same quiet secondary level.', 'observation': 'The frame reads the same at both places.'}
+        self.receipt['asset_role_decisions'] = [decision]
+        self.assertBlocked('reuse observation must identify the actual frame', declaration=declaration)
+        decision['observation'] = 'button_frame keeps its corners and padding at both places.'
+        result = self.evaluate(declaration=declaration)
+        self.assertTrue(result['passed'], result['errors'])
+
+    def test_a_growing_title_must_push_the_content_below_it(self):
+        declaration = self.add_game()
+        observations = copy.deepcopy(self.receipt['responsive_skins'][0]['observations'])
+        observations[1].update(frame=[0, 0, 180, 80], label_bounds=[10, 10, 160, 60])
+        self.write_skin(self.receipt, 0, 'fixed-flow.json', observations=observations)
+        self.assertBlocked('content/downstream flow stayed fixed', declaration=declaration)
+        observations[1].update(content_bounds=[0, 100, 300, 100], next_bounds=[0, 220, 300, 100])
+        self.write_skin(self.receipt, 0, 'moved-flow.json', observations=observations)
+        result = self.evaluate(declaration=declaration)
+        self.assertTrue(result['passed'], result['errors'])
+
+    def test_a_native_delivery_needs_hugging_native_skins(self):
+        declaration = self.add_game()
+        web = copy.deepcopy(self.receipt['responsive_skins'])
+        arguments = dict(request_text='', native_required=True, inspection=True)
+
+        def evaluate():
+            (self.base / 'review.json').write_text(json.dumps(self.receipt))
+            return design_review.evaluate(self.base, declaration, **arguments)
+        self.assertIn('responsive evidence missing', evaluate()['errors'][0])
+        for index, layout in ((2, {'layoutMode': 'HORIZONTAL', 'layoutSizingHorizontal': 'HUG', 'layoutSizingVertical': 'HUG'}),
+                              (3, {'layoutMode': 'VERTICAL', 'primaryAxisSizingMode': 'AUTO', 'counterAxisSizingMode': 'AUTO'})):
+            self.receipt['responsive_skins'].append(copy.deepcopy(web[index - 2]))
+            observations = [dict(row, source_layout=layout) for row in web[index - 2]['observations']]
+            self.write_skin(self.receipt, index, f'native-{index}.json', surface='figma', observations=observations)
+        result = evaluate()
+        self.assertTrue(result['passed'], result['errors'])
+        self.assertEqual(result['responsive_skin_surfaces'], ['figma', 'web'])
+        observations = [dict(row, source_layout={'layoutMode': 'NONE'}) for row in web[0]['observations']]
+        self.write_skin(self.receipt, 2, 'fixed-native.json', surface='figma', observations=observations)
+        self.assertIn('content-hug layout in both dimensions', evaluate()['errors'][0])
+
+    def test_production_review_needs_the_exact_selected_candidate(self):
+        from direction_fixture import selected_direction
+        self.add_asset()
+        for capture in [*self.receipt['font_selection']['specimens'], *self.receipt['critique']['confirmation']['captures']]:
+            capture['tool'] = 'manual-user-capture'
+
+        def evaluate(selection_path):
+            (self.base / 'review.json').write_text(json.dumps(self.receipt))
+            return design_review.evaluate(self.base, self.declaration, selection_path=selection_path)
+        with selected_direction(self.base) as admitted:
+            result = evaluate(admitted.selection_path)
+            self.assertIn('lacks the exact admitted human choice', result['errors'][0])
+            batch = json.loads((self.base / 'batch.json').read_text())
+            batch['design_selection'] = {key: result['direction_selection'][key] for key in ('selection_sha256', 'candidate_sha256')}
+            (self.base / 'batch.json').write_text(json.dumps(batch))
+            event = json.loads((self.base / 'generation.json').read_text())
+            event['input']['batch_sha256'] = self.pin('batch.json')['sha256']
+            (self.base / 'generation.json').write_text(json.dumps(event))
+            self.receipt['asset_batch'] = self.pin('batch.json')
+            self.receipt['assets'][0]['generation']['evidence'] = self.pin('generation.json')
+            result = evaluate(admitted.selection_path)
+            self.assertTrue(result['passed'], result['errors'])
+            self.assertTrue(result['production_admitted'])
+
+    def test_generated_originals_come_from_the_codex_folder(self):
+        with patch.object(Path, 'home', return_value=self.base):
+            self.assertEqual(GENERATED_ROOT(), self.base / '.codex/generated_images')
+
+    def test_command_writes_the_report_and_blocks_creation_without_a_choice(self):
+        (self.base / 'review.json').write_text(json.dumps(self.receipt))
+        bindings = self.base / 'bindings.json'
+        bindings.write_text(json.dumps({'design_review': self.declaration}))
+
+        def command(out, *options, project=self.base):
+            return subprocess.run([sys.executable, '-B', str(ROOT / 'tools/design_review.py'), '--project', project, '--bindings', bindings,
+                                   '--out', self.base / out, *options], capture_output=True, text=True)
+        passed = command('report', '--intent', 'inspect')
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertEqual(json.loads(passed.stdout), {'status': 'passed', 'passed': True, 'errors': []})
+        self.assertTrue(json.loads((self.base / 'report/design-review.json').read_text())['passed'])
+        (self.base / 'other').mkdir()
+        for name, options, project, reason in (('created', (), self.base, ''), ('other-report', ('--intent', 'inspect'), self.base / 'other', '--project must contain')):
+            with self.subTest(name):
+                blocked = command(name, *options, project=project)
+                self.assertEqual((blocked.returncode, blocked.stdout), (1, ''))
+                self.assertIn(reason, json.loads(blocked.stderr)['blocked_reason'])
+                self.assertFalse((self.base / name).exists())
+        (self.base / 'app.html').write_text('changed')
+        failed = command('stale', '--intent', 'inspect')
+        self.assertEqual((failed.returncode, json.loads(failed.stdout)['passed']), (1, False))
+        self.assertIn('hash mismatch', json.loads((self.base / 'stale/design-review.json').read_text())['errors'][0])
 
     def test_prepare_profile_pins_actual_observations_and_preserves_missing_evidence_as_blocked(self):
         (self.base / 'applications.json').write_text(json.dumps({s['id']: s['application'] for s in self.receipt['skills']}))
@@ -345,6 +533,55 @@ class DesignReviewTests(unittest.TestCase):
         receipt = json.loads(Path(prepared['receipt']).read_text())
         self.assertEqual({skill['id'] for skill in receipt['skills']}, design_review.SKILLS)
         self.assertNotIn('music_directed', json.loads(Path(prepared['declaration']).read_text())['design_review'])
+
+    def test_prepare_refuses_evidence_it_cannot_pin(self):
+        with tempfile.TemporaryDirectory() as elsewhere:
+            foreign = Path(elsewhere) / 'foreign.html'
+            foreign.write_text('<main>Other project</main>')
+            for name, message, call in (
+                    ('game', 'actual --game-id', dict(target_kind='game-campaign')),
+                    ('no-artifact', 'Select actual current', dict(artifacts=[])),
+                    ('missing', 'existing file inside project', dict(artifacts=['absent.html'])),
+                    ('foreign', 'existing file inside project', dict(artifacts=[str(foreign)]))):
+                with self.subTest(name), self.assertRaisesRegex(ValueError, message):
+                    options = {'artifacts': ['app.html'], **call}
+                    prepare_design_review.prepare(self.base, self.base / name, **options)
+                self.assertFalse((self.base / name).exists())
+            with self.assertRaisesRegex(ValueError, 'inside the selected project'):
+                prepare_design_review.prepare(self.base, Path(elsewhere) / 'out', ['app.html'])
+
+    def test_prepare_measures_captures_and_rebases_assets_from_their_own_folder(self):
+        from PIL import Image
+        delivery = self.base / 'delivery'
+        delivery.mkdir()
+        Image.new('RGB', (30, 40), 'red').save(delivery / 'phone.jpg')
+        (delivery / 'logo.png').write_bytes(png(8, 8, (1, 2, 3)))
+        (self.base / 'one.json').write_text(json.dumps({'path': 'delivery/phone.jpg', 'viewport': 'mobile', 'width': 1}))
+        (self.base / 'many.json').write_text(json.dumps([{'path': 'app.html', 'note': ['kept']}]))
+        (delivery / 'assets.json').write_text(json.dumps({'batch': {'path': 'logo.png'},
+            'assets': [{'role': 'logo:logo', 'file': {'path': 'logo.png'}, 'generation': {'tool': 'image_gen.imagegen'}}]}))
+        prepared = prepare_design_review.prepare(self.base, self.base / 'prepared', ['app.html'], target_kind='product-ui',
+            skins=[self.base / 'one.json', self.base / 'many.json'], assets=delivery / 'assets.json', batch_path_base=delivery)
+        receipt = json.loads(Path(prepared['receipt']).read_text())
+        phone, listed = receipt['responsive_skins']
+        self.assertEqual((phone['width'], phone['height'], phone['sha256']), (30, 40, self.pin('delivery/phone.jpg')['sha256']))
+        self.assertEqual(listed, {**self.pin('app.html'), 'note': ['kept']})
+        self.assertEqual(receipt['asset_batch'], {**self.pin('delivery/logo.png'), 'path_base': 'delivery'})
+        self.assertEqual(receipt['assets'][0]['file'], self.pin('delivery/logo.png'))
+        self.assertEqual(receipt['assets'][0]['generation']['path_base'], 'delivery')
+        self.assertEqual({skill['id'] for skill in receipt['skills'] if skill.get('scope') == 'limited-to-applicable-surfaces'},
+                         {'design-taste-frontend'})
+        self.assertEqual(json.loads(Path(prepared['declaration']).read_text())['design_review']['target_kind'], 'product-ui')
+
+    def test_prepare_command_reports_one_line(self):
+        command = [sys.executable, '-B', str(ROOT / 'tools/prepare_design_review.py'), '--project', self.base, '--artifact', 'app.html',
+                   '--out', self.base / 'cli']
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['status'], 'prepared-not-reviewed')
+        again = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual((again.returncode, again.stdout, again.stderr.count('\n')), (1, '', 1))
+        self.assertIn('File exists', again.stderr)
 
     def test_asset_batch_freezes_context_and_complete_inventory_before_generation(self):
         (self.base / 'concept.md').write_text('Exact common game context before any role production.')
