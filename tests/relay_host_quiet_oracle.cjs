@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const relayHost = require('./helpers/relay_host_env.cjs');
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 const control = read('figma-bridge/workspace_control.js');
@@ -34,11 +35,11 @@ function relay(server, policyOverride = policy) {
     Date:ClockDate, setTimeout:() => 0, clearTimeout() {}, Promise, JSON,
     figma:{fileKey:'file-1', pluginId:'554433', currentPage:{id:'0:1', name:'Page', selection:[]}, root:{name:'Doc'},
       currentUser:{id:'user-1'}, ui:{postMessage(message) { events.push(JSON.parse(JSON.stringify(message))); }}},
-    workspaceActive:null, workspaceHomeSession:'home', workspaceRelayViewer:true, workspaceRelayRequestId:'req-1',
+    workspaceActive:null, workspaceHomeSession:'home', workspaceRelayRequestId:'req-1',
     workspaceRelayStatus:'offline', workspaceRelayError:null, workspaceRelayLastResult:null, workspaceRelayLastOkAt:null,
     workspaceProfile:{declared:{plan:'unknown', seat:'unknown'}, needsSetup:false, storage:'local', capabilities:{}},
     WORKSPACE_PROFILE_POLICY:policyOverride, WORKSPACE_CONTROL_CONFIG:{url:'http://localhost:43180', token:'tok'},
-    workspaceState:{locale:'ko', history:[]}, workspaceServerHistory:[], workspaceJournalUnavailable:false, workspaceInputFreshness:[],
+    workspaceState:{locale:'ko', history:[]},
     workspaceRelaySelection:() => [], workspaceRelaySelectionTotal:() => 0, workspaceRelayIdentity:() => 'user-1',
     workspaceRelayProfile:() => null,
     workspaceRelayContext:() => ({session_id:env.controlRunSession, file_key:'file-1', page_id:'0:1',
@@ -54,7 +55,7 @@ function relay(server, policyOverride = policy) {
         headers:{get:name => (reply.headers || {})[name] ?? null}, json:async () => reply.body};
     },
   };
-  vm.runInNewContext(control + '\n' + transport + '\n' + hostViewer, env);
+  vm.runInNewContext(control + '\n' + transport + '\n' + hostViewer, relayHost(env));
   env.controlRunSession = vm.runInContext('controlRunSession', env);
   // A tick that hangs is abandoned after the microtask queue drains; a settling tick is awaited.
   const tick = async (advance = 1000) => {
@@ -90,10 +91,9 @@ async function hungNativePostsNothing() {
     if (route === 'poll' && !sent) { sent = true; return {status:200, body:{...live(body).body, operation:command(body)}}; }
     return live(body);
   });
-  r.env.workspaceTasks.set('asset', {key:'asset', revision:'r', kind:'native-edit', fileKey:'file-1', pageId:'0:1'});
-  r.env.workspaceOpen = async () => { const active = {inFlight:0,
-    html:'<script type="application/json" id="flow-model">{"session":"s","asset_receipt":{"schema":"x","mode":"export","plan_sha256":"p","items":[]}}</script>',
-    handler:never}; r.env.workspaceActive = active; return active; };
+  r.env.workspaceTasks.set('asset', {key:'asset', revision:'r', kind:'native-edit', fileKey:'file-1', pageId:'0:1',
+    model:{session:'s', asset_receipt:{schema:'x', mode:'export', plan_sha256:'p', items:[]}}});
+  r.env.workspaceOpen = async () => { const active = {handler:never}; r.env.workspaceActive = active; return active; };
   assert.equal((await r.tick()).at(-1)?.status, 'busy', 'a claimed command must post busy once');
   for (let second = 0; second < 12; second++) {
     const posted = await r.tick();
@@ -142,10 +142,10 @@ async function resultDetailOutlivesPollsAndFaults() {
     return {status:200, body:{...live(body).body, operation:receipt ? null : {session_id:body.session_id, id:'op', claim_id:'1'.repeat(32),
       key:'asset', revision:'r', file_key:'file-1', page_id:'0:1', deadline:Math.floor(Date.now() / 1000) + 3600 * 24 * 365 * 10, operation:'read'}}};
   });
-  r.env.workspaceTasks.set('asset', {key:'asset', revision:'r', kind:'native-edit', fileKey:'file-1', pageId:'0:1'});
+  r.env.workspaceTasks.set('asset', {key:'asset', revision:'r', kind:'native-edit', fileKey:'file-1', pageId:'0:1',
+    model:{session:'s', asset_receipt:{schema, mode:'export', plan_sha256:digest, items}}});
   r.env.workspaceOpen = async () => {
-    const model = {session:'s', asset_receipt:{schema, mode:'export', plan_sha256:digest, items}};
-    const active = {inFlight:0, html:`<script type="application/json" id="flow-model">${JSON.stringify(model)}</script>`};
+    const active = {};
     active.handler = m => active.onOutput({session:m.session, operation:m.type, readback:{schema, fileKey:'file-1', pageId:'0:1', mode:'export',
       plan_sha256:digest, items:items.map((item, i) => ({...item, status:i ? 'error' : 'ok', ...(i ? {stage:'export', reason:'x'} : {})})),
       native_edit:{operation:m.type, applied:false, plan_sha256:digest}}});

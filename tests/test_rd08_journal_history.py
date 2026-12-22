@@ -14,9 +14,6 @@ import figma_control as control
 import figma_workspace as workspace
 
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
 @unittest.skipUnless(os.name == 'posix', 'Private workspace requires POSIX')
 class JournalHistoryTests(unittest.TestCase):
     def setUp(self):
@@ -36,9 +33,6 @@ class JournalHistoryTests(unittest.TestCase):
     def test_history_reads_the_server_journal_without_inferring_phases(self):
         view = getattr(control, 'journal_history', None)
         self.assertTrue(callable(view), 'execution history must read the server journal')
-        host = (ROOT / 'figma-bridge' / 'workspace_host.js').read_text(encoding='utf-8')
-        self.assertIn('function workspaceJournalHistory', host)
-        self.assertLess(host.index('function workspaceRecord'), host.index('if (journal)'))
 
         request = control.enqueue(self.root, 'discovery', 'read', 'fixturefile', '12:1', self.prepared['revision'], 120)
         control.poll(self.root, {'session_id': 'plugin-session-1', 'file_key': 'fixturefile', 'page_id': '12:1', 'runtime': workspace.current(self.root)['runtime']})

@@ -62,8 +62,7 @@
     }
   },
   "workspace": {
-    "maxPreviewDataUrlChars": 600000,
-    "maxChangedPathChars": 2048
+    "maxPreviewDataUrlChars": 600000
   },
   "webDesign": {
     "maxDimension": 32768,
@@ -105,12 +104,9 @@
   "timersMs": {
     "changeRebindRetry": 1000,
     "changeFlushDebounce": 80,
-    "chatSubmitTimeout": 20000,
     "objectUrlRevoke": 1000,
     "reviewDownloadRelease": 250,
-    "importConnectTimeout": 5000,
-    "relaySnapshotTimeout": 5000,
-    "workspaceHeartbeat": 1000
+    "relaySnapshotTimeout": 5000
   },
   "blobStore": {
     "maxBlobBytes": 67108864,

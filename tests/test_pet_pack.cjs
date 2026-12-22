@@ -93,7 +93,7 @@ test('personalization requires a live scoped request and never writes document s
   const src=readFileSync(join(__dirname,'../figma-bridge/workspace_host.js'),'utf8')
   const packets=[],store=new Map()
   const state={
-    workspaceRelayViewer:true,workspaceHomeSession:'home',workspaceScope:{session:'home',fileKey:'design'},
+    workspaceHomeSession:'home',workspaceScope:{session:'home',fileKey:'design'},
     workspaceRelayRequestId:'req',workspaceActive:null,
     WORKSPACE_PET_LIMITS:require('../library/panel-design/pets/catalog.json').limits,
     figma:{fileKey:'design',ui:{postMessage:m=>packets.push(m)},clientStorage:{

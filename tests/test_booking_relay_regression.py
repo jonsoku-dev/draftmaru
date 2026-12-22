@@ -48,13 +48,9 @@ def require(condition, message):
 
 def assert_bounded_views(case, receipt, raw_bytes):
     status = control.status(case.root, receipt['id'])
-    history = control.history(case.root, {'session_id': receipt['session_id'],
-        'file_key': receipt['file_key'], 'page_id': receipt['page_id'],
-        'runtime': workspace.current(case.root)['runtime']})
-    detail = control.history_detail(case.root, {'session_id': receipt['session_id'],
-        'file_key': receipt['file_key'], 'page_id': receipt['page_id'],
-        'runtime': workspace.current(case.root)['runtime'], 'operation_id': receipt['id'],
-        'task_key': 'discovery', 'revision': receipt['revision']})
+    history = workspace.activity(case.root, receipt['file_key'], receipt['page_id'])
+    detail = workspace.history_detail(case.root, receipt['file_key'], receipt['page_id'], receipt['id'],
+                                      'discovery', receipt['revision'])
     for label, value in (('status', status), ('history', history), ('operation detail', detail)):
         encoded = workspace.encode(value)
         require(b'readback_json' not in encoded, label + ' must not return a raw result field')

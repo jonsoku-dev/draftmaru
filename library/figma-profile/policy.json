@@ -9,7 +9,6 @@
     "normal": {"bodyBytes": 41943040, "readbackBytes": 33554432},
     "largeRead": {"bodyBytes": 83886080, "readbackBytes": 67108864},
     "replyBytes": 16777216,
-    "historyDetailReplyBytes": 262144,
     "readinessReplyBytes": 65536,
     "relayReplyBytes": 65536,
     "changeReplyBytes": 2000000

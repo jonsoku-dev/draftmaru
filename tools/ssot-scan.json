@@ -59,27 +59,21 @@
       "source": "library/figma-profile/policy.json#/controlEndpoint/originHost",
       "paths": [
         "figma-bridge/code.js",
-        "figma-bridge/workspace_chat.js",
-        "figma-bridge/workspace_control.js",
-        "panel-ui/src/ImportPanel.jsx",
-        "panel-ui/src/reviewTransport.mjs"
+        "figma-bridge/workspace_control.js"
       ]
     },
     {"rule": "timer-literal", "key": "1000", "source": "library/runtime-limits.json#/timersMs/changeRebindRetry", "paths": ["figma-bridge/workspace_changes.js"]},
     {"rule": "timer-literal", "key": "80", "source": "library/runtime-limits.json#/timersMs/changeFlushDebounce", "paths": ["figma-bridge/workspace_changes.js"]},
-    {"rule": "timer-literal", "key": "20000", "source": "library/runtime-limits.json#/timersMs/chatSubmitTimeout", "paths": ["figma-bridge/workspace_chat.js"]},
     {"rule": "timer-literal", "key": "1000", "source": "library/runtime-limits.json#/timersMs/objectUrlRevoke", "paths": ["panel-ui/src/browserUtils.mjs"]},
     {"rule": "timer-literal", "key": "250", "source": "library/runtime-limits.json#/timersMs/reviewDownloadRelease", "paths": ["panel-ui/src/ReviewPanel.jsx"]},
-    {"rule": "timer-literal", "key": "5000", "source": "library/runtime-limits.json#/timersMs/importConnectTimeout", "paths": ["panel-ui/src/ImportPanel.jsx"]},
     {"rule": "timer-literal", "key": "5000", "source": "library/runtime-limits.json#/timersMs/relaySnapshotTimeout", "paths": ["panel-ui/src/useRelaySnapshot.js"]},
-    {"rule": "timer-literal", "key": "1000", "source": "library/runtime-limits.json#/timersMs/workspaceHeartbeat", "paths": ["panel-ui/src/Workspace.jsx"]},
     {"rule": "inline-limit", "key": "1000", "source": "library/runtime-limits.json#/designNoteBoard/maxNotes", "paths": ["figma-bridge/design_note_board.js"]},
     {"rule": "inline-limit", "key": "60000", "source": "library/runtime-limits.json#/directionReview/chunkBytes", "paths": ["figma-bridge/direction_review.js"]},
     {"rule": "inline-limit", "key": "2000", "source": "library/runtime-limits.json#/componentFields/maxTextLength", "paths": ["figma-bridge/semantic_components.js"]},
     {"rule": "inline-limit", "key": "90000", "source": "library/runtime-limits.json#/annotations/maxMetadataBytes", "paths": ["figma-bridge/native_annotations.js", "figma-bridge/native_semantic_read.js"]},
     {"rule": "inline-limit", "key": "9999", "source": "library/runtime-limits.json#/nativeApi/fixtureMaxFontSize", "paths": ["figma-bridge/native_api_fixture.js"]},
     {"rule": "inline-limit", "key": "4096", "source": "library/runtime-limits.json#/nativeApi/maxProbeArrayCount", "paths": ["figma-bridge/native_api_probe.js"]},
-    {"rule": "inline-limit", "key": "10000000", "source": "library/runtime-limits.json#/geometry/maxAbsCoordinate", "paths": ["figma-bridge/relay_view.js", "figma-bridge/workspace_chat.js"]},
+    {"rule": "inline-limit", "key": "10000000", "source": "library/runtime-limits.json#/geometry/maxAbsCoordinate", "paths": ["figma-bridge/relay_view.js"]},
     {"rule": "inline-limit", "key": "32768", "source": "library/runtime-limits.json#/webDesign/maxDimension", "paths": ["figma-bridge/web_design.js"]},
     {"rule": "inline-limit", "key": "100000", "source": "library/runtime-limits.json#/webDesign/maxAbsPosition", "paths": ["figma-bridge/web_design.js"]},
     {"rule": "inline-limit", "key": "1000000000", "source": "library/runtime-limits.json#/webDesign/maxBorderRadius", "paths": ["figma-bridge/web_design.js"]},
@@ -90,8 +84,7 @@
     {"rule": "inline-limit", "key": "20000", "source": "library/runtime-limits.json#/webDesign/maxFontRows", "paths": ["figma-bridge/web_design.js"]},
     {"rule": "inline-limit", "key": "1500", "source": "library/runtime-limits.json#/webDesign/maxElements", "paths": ["figma-bridge/web_design.js"]},
     {"rule": "inline-limit", "key": "8000000", "source": "library/runtime-limits.json#/webDesign/maxPreviewBytes", "paths": ["figma-bridge/web_design.js"]},
-    {"rule": "inline-limit", "key": "2048", "source": "library/runtime-limits.json#/workspace/maxChangedPathChars", "paths": ["figma-bridge/workspace_host.js"]},
-    {"rule": "inline-limit", "key": "600000", "source": "library/runtime-limits.json#/workspace/maxPreviewDataUrlChars", "paths": ["figma-bridge/workspace_host.js", "panel-ui/src/Workspace.jsx", "panel-ui/src/components.jsx"]},
+    {"rule": "inline-limit", "key": "600000", "source": "library/runtime-limits.json#/workspace/maxPreviewDataUrlChars", "paths": ["panel-ui/src/components.jsx"]},
     {"rule": "inline-limit", "key": "65535", "source": "library/runtime-limits.json#/network/maxTcpPort", "paths": ["figma-bridge/workspace_transport.js"]}
   ],
   "allow": []

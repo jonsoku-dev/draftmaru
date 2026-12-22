@@ -4,7 +4,7 @@ const terminal = new Set(workspaceActivityContract.recommendationProgressStatuse
 const historyOf = (model) => (Array.isArray(model.history) ? model.history : []);
 const tasksOf = (model) => (Array.isArray(model.tasks) ? model.tasks : []);
 
-export const latestFor = (model, task) =>
+const latestFor = (model, task) =>
   [...historyOf(model)]
     .reverse()
     .find(

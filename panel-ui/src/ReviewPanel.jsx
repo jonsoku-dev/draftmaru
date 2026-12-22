@@ -1,67 +1,41 @@
 import React, { useEffect, useReducer, useRef } from 'react';
 import { Download, Layers } from 'lucide-react';
-import { postDraftReceipt } from './reviewTransport.mjs';
 import { downloadJson } from './browserUtils.mjs';
-import { workspaceAllows, Action, Disclosure, Notice, PreviewStrip, Section } from './components.jsx';
+import { Action, Disclosure, Notice, PreviewStrip, Section } from './components.jsx';
 
 const initialState = {
   result: null,
   resultKind: null,
   nativeBusy: false,
-  receipt: null,
-  deliveryFailed: false,
-  notice: { state: 'ready', title: 'readyTitle', body: 'readyBody', details: '' },
+  notice: { state: 'ready', title: 'production.readyTitle', body: 'production.readyBody', details: '' },
 };
-
-function readbackNotice(receipt, paired, details = '') {
-  if (receipt === 'accepted' || receipt === 'rejected') {
-    const accepted = receipt === 'accepted';
-    return {
-      state: accepted ? 'success' : 'error',
-      title: accepted ? 'verifiedTitle' : 'rejectedTitle',
-      body: accepted ? 'verifiedBody' : 'rejectedBody',
-      details,
-    };
-  }
-  return {
-    state: paired ? 'busy' : 'success',
-    title: paired ? 'sendingTitle' : 'readTitle',
-    body: paired ? 'sendingBody' : 'readBody',
-    details,
-  };
-}
+const creating = { state: 'busy', title: 'production.creatingTitle', body: 'production.creatingBody', details: '' };
+const read = { state: 'success', title: 'production.readTitle', body: 'production.readBody', details: '' };
 
 function reducer(state, action) {
   switch (action.type) {
     case 'create':
-      return {
-        ...initialState,
-        nativeBusy: true,
-        notice: { state: 'busy', title: 'creatingTitle', body: 'creatingBody', details: '' },
-      };
+      return { ...initialState, nativeBusy: true, notice: creating };
     case 'status': {
-      const next = { ...state, nativeBusy: !!action.message.busy };
-      if (state.resultKind === 'failure' || state.deliveryFailed) return next;
-      const details = String(action.message.message || '');
-      const detailsKey = typeof action.message.messageKey === 'string' &&
-        action.message.messageKey.startsWith('review.native.') ? action.message.messageKey : '';
-      if (state.resultKind === 'readback' && ['accepted', 'rejected'].includes(state.receipt))
-        return next;
-      if (action.message.state === 'error') {
+      const { message } = action;
+      const next = { ...state, nativeBusy: !!message.busy };
+      if (state.resultKind === 'failure') return next;
+      const details = String(message.message || '');
+      const detailsKey = typeof message.messageKey === 'string' &&
+        message.messageKey.startsWith('review.native.') ? message.messageKey : '';
+      if (message.state === 'error') {
         next.notice = {
           state: 'error',
-          title: state.resultKind === 'readback' ? 'rejectedTitle' : 'generationFailed',
+          title: state.resultKind === 'readback' ? 'rejectedTitle' : 'production.generationFailed',
           body: 'errorBody',
           details,
           detailsKey,
         };
       } else if (state.resultKind === 'readback') {
-        next.notice = readbackNotice(state.receipt, action.paired);
+        next.notice = read;
       } else {
         next.notice = {
-          state: action.message.busy ? 'busy' : 'ready',
-          title: action.message.busy ? 'creatingTitle' : 'createdTitle',
-          body: action.message.busy ? 'creatingBody' : 'readyBody',
+          ...(message.busy ? creating : { state: 'ready', title: 'production.createdTitle', body: 'production.readyBody' }),
           details,
           detailsKey,
         };
@@ -73,7 +47,6 @@ function reducer(state, action) {
         ...state,
         result: action.data,
         resultKind: 'failure',
-        receipt: null,
         notice: {
           state: 'error',
           title: 'geometryTitle',
@@ -82,36 +55,14 @@ function reducer(state, action) {
         },
       };
     case 'readback':
-      return {
-        ...state,
-        result: action.data,
-        resultKind: 'readback',
-        receipt: action.paired ? 'pending' : null,
-        notice: readbackNotice(null, action.paired),
-      };
-    case 'receipt': {
-      const receipt = action.passed ? 'accepted' : 'rejected';
-      return { ...state, receipt, notice: readbackNotice(receipt, true, action.details) };
-    }
-    case 'delivery-failure':
-      return {
-        ...state,
-        receipt: 'failed',
-        deliveryFailed: true,
-        notice: {
-          state: 'error',
-          title: 'deliveryTitle',
-          body: 'deliveryBody',
-          details: action.details,
-        },
-      };
+      return { ...state, result: action.data, resultKind: 'readback', notice: read };
     case 'send-failure':
       return {
         ...state,
         nativeBusy: false,
         notice: {
           state: 'error',
-          title: 'generationFailed',
+          title: 'production.generationFailed',
           body: 'errorBody',
           details: action.details,
         },
@@ -121,112 +72,52 @@ function reducer(state, action) {
   }
 }
 
-const productionCopy = new Set([
-  'heading', 'createStep', 'createBody', 'make', 'makeBusy', 'reviewPage', 'previewAlt',
-  'readyTitle', 'readyBody', 'creatingTitle', 'creatingBody', 'createdTitle',
-  'generationFailed', 'readTitle', 'readBody', 'verifiedTitle', 'verifiedBody',
-  'boundary', 'mobilePreviews',
-]);
-
-export function reviewMessageKey(selectedProduction, key) {
-  return 'review.' + (selectedProduction && productionCopy.has(key) ? 'production.' : '') + key;
-}
-
+// The standalone plugin of one selected direction; tools/figma_draft.py renders the exploratory review itself.
 export default function ReviewPanel({ model, locale, t, send, Shell }) {
   const [state, dispatch] = useReducer(reducer, initialState);
-  const run = useRef({ id: 0, nativeBusy: false, pending: false, received: false, controller: null });
-  const download = useRef({ busy: false, timer: null, url: null });
-  const sendRef = useRef(send);
-  const localeRef = useRef(locale);
-  useEffect(() => {
-    sendRef.current = send;
-    localeRef.current = locale;
-  }, [send, locale]);
-  const paired = !!model.pair;
-  const candidates = model.candidates || [];
-  const selectedProduction = model.selectedProduction === true && model.scope === 'selected-production' && candidates.length === 1;
-  const busy = state.nativeBusy || state.receipt === 'pending';
-  const text = (key, params) => t(reviewMessageKey(selectedProduction, key), params);
+  const run = useRef({ nativeBusy: false, received: false });
+  const saving = useRef(false);
+  const { candidate } = model;
+  const busy = state.nativeBusy;
+  const text = (key, params) => t('review.' + key, params);
   const detailKey = state.notice.detailsKey;
   const localizedDetails = detailKey ? t(detailKey) : '';
   const noticeDetails = localizedDetails && localizedDetails !== detailKey ? localizedDetails : state.notice.details;
+  const previews = (viewport, caption) => candidate.previews
+    .filter((item) => item.viewport === viewport)
+    .map((item) => ({
+      title: candidate.title,
+      src: item.src,
+      alt: text('production.previewAlt', { name: candidate.title, viewport: text(viewport) }),
+      caption,
+    }));
+  const mobile = previews('mobile');
 
   useEffect(() => {
-    let mounted = true;
     const current = run.current;
-    async function receive(event) {
+    function receive(event) {
       const message = event.data?.pluginMessage;
       if (!message || typeof message !== 'object') return;
       if (message.type === 'status') {
         current.nativeBusy = !!message.busy;
-        dispatch({ type: 'status', message, paired });
+        dispatch({ type: 'status', message });
         return;
       }
-      if (message.type === 'geometry-failure') {
-        const data = message.data;
-        if (
-          !data ||
-          data.schema !== 'draftmaru-native-geometry-failure-v1' ||
-          data.passed !== false ||
-          current.received
-        )
-          return;
-        current.received = true;
-        dispatch({ type: 'geometry-failure', data });
-        return;
-      }
-      if (
-        message.type !== 'readback' ||
-        !message.data ||
-        typeof message.data !== 'object' ||
-        current.received
-      )
-        return;
+      const { type, data } = message;
+      const failure = type === 'geometry-failure' &&
+        data?.schema === 'draftmaru-native-geometry-failure-v1' && data.passed === false;
+      if (current.received || !(failure || (type === 'readback' && data && typeof data === 'object'))) return;
       current.received = true;
-      current.pending = paired;
-      dispatch({ type: 'readback', data: message.data, paired });
-      if (!paired) return;
-      const id = current.id;
-      const controller = new AbortController();
-      current.controller = controller;
-      try {
-        const { passed, receipt } = await postDraftReceipt(model.pair, message.data, controller.signal);
-        if (!mounted || current.id !== id) return;
-        current.pending = false;
-        dispatch({ type: 'receipt', passed, details: passed ? '' : JSON.stringify(receipt, null, 2) });
-        sendRef.current({ type: 'receipt', passed, locale: localeRef.current });
-      } catch (error) {
-        if (!mounted || current.id !== id || controller.signal.aborted) return;
-        current.pending = false;
-        dispatch({ type: 'delivery-failure', details: String(error) });
-      } finally {
-        if (current.controller === controller) current.controller = null;
-      }
+      dispatch({ type, data });
     }
     window.addEventListener('message', receive);
-    return () => {
-      mounted = false;
-      window.removeEventListener('message', receive);
-      current.controller?.abort();
-    };
-  }, [model.pair?.url, model.pair?.capability, paired]);
-
-  useEffect(
-    () => () => {
-      const current = download.current;
-      clearTimeout(current.timer);
-      if (current.url) URL.revokeObjectURL(current.url);
-    },
-    [],
-  );
+    return () => window.removeEventListener('message', receive);
+  }, []);
 
   function createDrafts() {
     const current = run.current;
-    if (!workspaceAllows('draft-review') || current.nativeBusy || current.pending) return;
-    current.controller?.abort();
-    current.id += 1;
+    if (current.nativeBusy) return;
     current.nativeBusy = true;
-    current.pending = false;
     current.received = false;
     dispatch({ type: 'create' });
     try {
@@ -238,70 +129,38 @@ export default function ReviewPanel({ model, locale, t, send, Shell }) {
   }
 
   function saveResult() {
-    const current = download.current;
-    if (!state.result || current.busy) return;
-    current.busy = true;
-    try {
-      const filename =
-        state.resultKind === 'failure'
-          ? 'figma-direction-review-failure.json'
-          : 'figma-direction-review-readback.json';
-      downloadJson(filename, state.result);
-    } finally {
-      current.timer = setTimeout(() => {
-        current.busy = false;
-      }, 250);
-    }
+    if (!state.result || saving.current) return;
+    saving.current = true;
+    setTimeout(() => {
+      saving.current = false;
+    }, 250);
+    downloadJson(
+      state.resultKind === 'failure'
+        ? 'figma-direction-review-failure.json'
+        : 'figma-direction-review-readback.json',
+      state.result,
+    );
   }
 
+  const makeLabel = text(busy ? 'production.makeBusy' : 'production.make');
   const saveLabel = text(state.resultKind === 'failure' ? 'saveFailure' : 'save');
   return (
-    <Shell
-      view="review"
-      title={text(candidates.length ? 'heading' : 'emptyHeading', { count: candidates.length })}
-      description={
-        candidates.length
-          ? candidates.map((candidate) => candidate.title).join(' · ')
-          : text('emptyNames')
-      }
-      busy={busy}
-    >
-      <PreviewStrip
-        items={candidates.flatMap((candidate) => {
-          const desktop = candidate.previews?.find((item) => item.viewport === 'desktop');
-          return desktop
-            ? [
-                {
-                  title: candidate.title,
-                  src: desktop.src,
-                  alt: text('previewAlt', { name: candidate.title, viewport: text('desktop') }),
-                  caption: candidate.title,
-                },
-              ]
-            : [];
-        })}
-      />
-      <Section title={text('createStep')} description={text('createBody')}>
+    <Shell view="review" title={text('production.heading')} description={candidate.title}>
+      <PreviewStrip items={previews('desktop', candidate.title)} />
+      <Section title={text('production.createStep')} description={text('production.createBody')}>
         <p className="metadata">
-          {text(model.filePinned ? 'exactFile' : 'currentFile')} /{' '}
-          {model.pageName ? (
-            <>
-              {text('pageLabel')}: <span>{model.pageName}</span>
-            </>
-          ) : (
-            text('reviewPage')
-          )}
+          {text(model.filePinned ? 'exactFile' : 'currentFile')} / {text('pageLabel')}: <span>{model.pageName}</span>
         </p>
         <div className="actions">
           <Action
             id="make"
             variant={state.result ? 'secondary' : 'primary'}
             icon={Layers}
-            disabled={busy || !workspaceAllows('draft-review')}
-            aria-label={text(busy ? 'makeBusy' : 'make')}
+            disabled={busy}
+            aria-label={makeLabel}
             onClick={createDrafts}
           >
-            {text(busy ? 'makeBusy' : 'make')}
+            {makeLabel}
           </Action>
         </div>
       </Section>
@@ -311,8 +170,6 @@ export default function ReviewPanel({ model, locale, t, send, Shell }) {
           state={state.notice.state}
           title={text(state.notice.title)}
           body={text(state.notice.body)}
-          aria-live="polite"
-          aria-atomic="true"
           aria-busy={busy}
         >
           {noticeDetails && (
@@ -322,10 +179,7 @@ export default function ReviewPanel({ model, locale, t, send, Shell }) {
           )}
         </Notice>
       </Section>
-      <Section
-        title={text('saveStep')}
-        description={text(paired ? 'saveBodyPaired' : 'saveBodyPortable')}
-      >
+      <Section title={text('saveStep')} description={text('saveBodyPortable')}>
         <div className="actions">
           <Action
             id="save"
@@ -339,27 +193,12 @@ export default function ReviewPanel({ model, locale, t, send, Shell }) {
           </Action>
         </div>
       </Section>
-      {candidates.some((candidate) =>
-        candidate.previews?.some((item) => item.viewport === 'mobile'),
-      ) && (
-        <Disclosure title={text('mobilePreviews')}>
-          <PreviewStrip
-            items={candidates.flatMap((candidate) => {
-              const mobile = candidate.previews?.find((item) => item.viewport === 'mobile');
-              return mobile
-                ? [
-                    {
-                      title: candidate.title,
-                      src: mobile.src,
-                      alt: text('previewAlt', { name: candidate.title, viewport: text('mobile') }),
-                    },
-                  ]
-                : [];
-            })}
-          />
+      {mobile.length > 0 && (
+        <Disclosure title={text('production.mobilePreviews')}>
+          <PreviewStrip items={mobile} />
         </Disclosure>
       )}
-      <p className="metadata">{text('boundary')}</p>
+      <p className="metadata">{text('production.boundary')}</p>
     </Shell>
   );
 }

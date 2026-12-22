@@ -1,9 +1,4 @@
 {
-  "review.context": {
-    "ko": "디자인 방향 검토",
-    "en": "Design direction review",
-    "ja": "デザイン案のレビュー"
-  },
   "review.heading": {
     "ko": "검토할 방향 {count}개",
     "en": "Review {count} directions",
@@ -18,11 +13,6 @@
     "ko": "준비된 패킷의 후보를 생성합니다.",
     "en": "Create the candidates in the prepared packet.",
     "ja": "準備済みパケットの候補を作成します。"
-  },
-  "review.language": {
-    "ko": "언어",
-    "en": "Language",
-    "ja": "言語"
   },
   "review.createStep": {
     "ko": "1. 검토 시안 생성",
@@ -224,11 +214,6 @@
     "en": "Page",
     "ja": "ページ"
   },
-  "review.mobilePreviews": {
-    "ko": "모바일 시안 보기",
-    "en": "Mobile previews",
-    "ja": "モバイル案を見る"
-  },
   "review.production.heading": {
     "ko": "선택한 방향 본제작",
     "en": "Selected direction production",
@@ -253,11 +238,6 @@
     "ko": "본제작 화면 준비 중…",
     "en": "Preparing production screens…",
     "ja": "本制作の画面を準備中…"
-  },
-  "review.production.reviewPage": {
-    "ko": "선택한 방향의 본제작 페이지",
-    "en": "Selected production page",
-    "ja": "選択した案の本制作ページ"
   },
   "review.production.previewAlt": {
     "ko": "선택한 {name} 방향의 본제작 참고 이미지 · {viewport}",
@@ -303,16 +283,6 @@
     "ko": "선택한 방향의 본제작 노드를 읽었습니다. 결과 JSON을 직접 저장할 수 있습니다. 로컬 수신기 검증은 아직 하지 않았습니다.",
     "en": "The selected production nodes were read. You can save the result JSON manually. Local receiver validation is still pending.",
     "ja": "選択した案の本制作ノードを読み取りました。結果JSONを手動で保存できます。ローカル受信先での検証はまだ行っていません。"
-  },
-  "review.production.verifiedTitle": {
-    "ko": "본제작 읽기 결과 검증 완료",
-    "en": "Production readback validated",
-    "ja": "本制作の読み取り結果の検証が完了"
-  },
-  "review.production.verifiedBody": {
-    "ko": "로컬 수신기가 선택한 방향의 본제작 노드 읽기 결과를 검증했습니다. 새로운 선택이나 승인 기록은 만들지 않습니다.",
-    "en": "The local receiver validated the selected production readback. This does not create a new selection or approval record.",
-    "ja": "ローカル受信先が選択した案の本制作の読み取り結果を検証しました。新たな選択や承認の記録は作成しません。"
   },
   "review.production.boundary": {
     "ko": "사용자의 기존 선택에 연결된 한 방향을 본제작합니다. 생성과 읽기 결과 검증은 새로운 선택이나 승인을 뜻하지 않습니다.",

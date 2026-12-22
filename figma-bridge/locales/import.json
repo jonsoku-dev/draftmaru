@@ -6,11 +6,6 @@
     "en": "Draftmaru · Import design",
     "ja": "Draftmaru · デザインを読み込む"
   },
-  "import.context": {
-    "ko": "Figma Design",
-    "en": "Figma Design",
-    "ja": "Figma Design"
-  },
   "import.title": {
     "ko": "디자인 가져오기",
     "en": "Import design",
@@ -90,16 +85,6 @@
     "ko": "레이어와 변수의 실제 상태를 읽어 검토용 파일로 저장합니다.",
     "en": "Read actual layers and variables and save them for review.",
     "ja": "実際のレイヤーと変数を読み取り、確認用ファイルに保存します。"
-  },
-  "import.partialReadSummary": {
-    "ko": "부분 읽기 · {fields}",
-    "en": "Partial read · {fields}",
-    "ja": "部分読み取り · {fields}"
-  },
-  "import.readDimensionsOnly": {
-    "ko": "너비와 높이만 읽기",
-    "en": "Read width and height only",
-    "ja": "幅と高さのみを読み取る"
   },
   "import.readButton": {
     "ko": "현재 디자인 읽기",

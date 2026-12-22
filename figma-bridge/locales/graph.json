@@ -169,20 +169,10 @@
     "en": "After",
     "ja": "変更後"
   },
-  "graph.sample": {
-    "ko": "미리보기",
-    "en": "Sample",
-    "ja": "サンプル"
-  },
   "graph.scale": {
     "ko": "길이 비교 (최대 96px 표시)",
     "en": "Length comparison (display capped at 96px)",
     "ja": "長さの比較（表示は最大 96px）"
-  },
-  "graph.raw": {
-    "ko": "원본 값과 진단",
-    "en": "Original values and diagnostics",
-    "ja": "元の値と診断"
   },
   "graph.evidence": {
     "ko": "실행 결과",
@@ -389,25 +379,10 @@
     "en": "Diagnostics",
     "ja": "診断記録"
   },
-  "graph.auditBoundary": {
-    "ko": "현재 전달된 근거만 요약합니다. 확인하지 않은 정보는 미관측으로 남기며 문서를 변경하지 않습니다.",
-    "en": "Summarizes only supplied evidence. Missing facts remain unobserved; the document is unchanged.",
-    "ja": "渡された根拠だけを要約します。不明な情報は未観測のまま残し、ドキュメントを変更しません。"
-  },
-  "graph.auditOpen": {
-    "ko": "진단 기록 내보내기",
-    "en": "Export diagnostics",
-    "ja": "診断記録を書き出す"
-  },
   "graph.auditText": {
     "ko": "복사할 진단 요약",
     "en": "Diagnostic summary to copy",
     "ja": "コピー用診断要約"
-  },
-  "graph.auditDownload": {
-    "ko": "진단 JSON 저장",
-    "en": "Save diagnostic JSON",
-    "ja": "診断 JSON を保存"
   },
   "graph.auditHelp": {
     "ko": "개발자가 문제를 이어서 고칠 수 있도록 진단 기록을 복사하거나 저장합니다. 문서를 바꾸지 않습니다. 네이티브 쓰기를 보내지 않습니다. 페어링을 바꾸지 않습니다.",

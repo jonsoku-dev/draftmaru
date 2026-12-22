@@ -13,6 +13,7 @@ export const panelViewRegistry = Object.freeze({
 const ROLE_LIFECYCLE = Object.freeze({
   'registered-home': 'active',
   task: 'active',
+  // No current view has this role; graph_governance.py also reads base commits that do.
   standalone: 'legacy',
 });
 

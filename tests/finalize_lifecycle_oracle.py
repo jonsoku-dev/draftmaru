@@ -9,8 +9,6 @@ import sys
 import tempfile
 import threading
 import unittest
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -40,48 +38,23 @@ class FinalizeLifecycle(unittest.TestCase):
         self.server.token = control.config(self.root)['token']
         threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.addCleanup(self.server.shutdown)
-        self.runtime = workspace.current(self.root)['runtime']
         self.request = control.enqueue(self.root, 'discovery', 'read', 'fixturefile', '12:1', prepared['revision'], 120)
-
-    def post(self, payload, token=None):
-        request = Request(f'http://localhost:{self.server.server_port}/control/history',
-                          data=json.dumps(payload).encode(), headers={
-                              'Authorization': 'Bearer ' + (self.server.token if token is None else token),
-                              'Content-Type': 'application/json'})
-        with urlopen(request, timeout=5) as response:
-            return json.load(response)
-
-    def scope(self):
-        return {'session_id': 'oracle-session', 'file_key': 'fixturefile', 'page_id': '12:1', 'runtime': self.runtime}
-
-    def test_authenticated_scope_bound_safe_history(self):
-        with self.assertRaises(HTTPError) as rejected:
-            self.post(self.scope(), token='wrong')
-        self.assertEqual(rejected.exception.code, 403)
-        rows = self.post(self.scope())['journalHistory']
-        row = next(row for row in rows if row['operationId'] == self.request['id'])
-        self.assertEqual((row['classification'], row['phase']), ('recorded', 'queued'))
-        self.assertEqual([event['phase'] for event in row['phases']], ['queued'])
-        self.assertLessEqual(len(rows), 80)
-        self.assertFalse({'claim_id', 'readback_json', 'token', 'session_id', 'file_key', 'page_id'} & row.keys())
-        self.assertNotIn(self.request['id'], json.dumps(self.post({**self.scope(), 'file_key': 'otherfile'})))
-        for changes in ({'runtime': {**self.runtime, 'generation': '0' * 32}}, {'unexpected': True}):
-            with self.assertRaises(HTTPError):
-                self.post({**self.scope(), **changes})
 
     def run_runtime(self, mode):
         manifest = workspace.read(self.root / 'manifest.json')
         helper = ROOT / 'tests/helpers/finalize_lifecycle_runtime.cjs'
-        result = subprocess.run(['node', str(helper), mode, str(self.root / manifest['main']), self.request['id']],
+        result = subprocess.run(['node', str(helper), mode, str(self.root / manifest['main'])],
                                 cwd=ROOT, text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_published_host_projects_server_history_to_ui(self):
-        self.run_runtime('history')
+    def test_report_projects_the_queued_operation_of_one_exact_file(self):
         from workspace_report import build_report
-        report=build_report(self.root,'fixturefile','12:1','discovery')
-        row=next(r for r in report['canonicalControlActivity']['operations'] if r['operationId']==self.request['id'])
-        self.assertEqual((row['classification'],row['phase']),('recorded','queued'))
+        report = build_report(self.root, 'fixturefile', '12:1', 'discovery')
+        row = next(r for r in report['canonicalControlActivity']['operations'] if r['operationId'] == self.request['id'])
+        self.assertEqual((row['classification'], row['phase']), ('recorded', 'queued'))
+        self.assertEqual([event['phase'] for event in row['phases']], ['queued'])
+        self.assertFalse({'claim_id', 'readback_json', 'token', 'session_id', 'file_key', 'page_id'} & row.keys())
+        self.assertEqual(workspace.activity(self.root, 'otherfile', '12:1')['operations'], [])
         self.assertFalse(report['evidence']['nativeHistoryAvailable'])
 
     def test_legacy_history_is_explicit_unknown_and_does_not_read_raw_payload(self):
@@ -90,8 +63,8 @@ class FinalizeLifecycle(unittest.TestCase):
             legacy.pop(key, None)
         legacy['readback_json'] = '{"private_node_text":"DO-NOT-PROJECT-ORACLE"}'
         control.save(self.root / '.control', legacy)
-        reply = self.post(self.scope())
-        row = next(row for row in reply['journalHistory'] if row['operationId'] == self.request['id'])
+        reply = workspace.activity(self.root, 'fixturefile', '12:1')
+        row = next(row for row in reply['operations'] if row['operationId'] == self.request['id'])
         self.assertEqual((row['classification'], row['phase'], row['phases']), ('legacy', 'unknown', []))
         self.assertNotIn('DO-NOT-PROJECT-ORACLE', json.dumps(reply))
 

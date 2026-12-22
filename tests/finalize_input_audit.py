@@ -58,10 +58,6 @@ class InputAuditBoundary(unittest.TestCase):
         self.assertNotIn('fixture-secret', run.stdout, 'diagnostic export must redact URL userinfo independently')
         self.assertNotIn('fixture-query', run.stdout)
 
-    def test_shipped_react_graph_has_diagnostic_export(self):
-        source = (ROOT / 'panel-ui/src/GraphPanel.jsx').read_text()
-        self.assertIn('DiagnosticExport', source, 'shipped React graph panel must expose diagnostic export')
-
 
 if __name__ == '__main__':
     unittest.main()

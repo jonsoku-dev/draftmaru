@@ -11,4 +11,4 @@
 
 When a dispatch path changes, update the row only after tracing the selector through task admission, signed request, host dispatch, native result, and user-visible outcome. Do not infer equivalence from matching operation names. Keep file/page scope, user confirmation, partial-vs-full behavior, and readback limits on the row.
 
-The inventory includes standalone legacy panel controls still present in source, the current task/history/Codex workspace controls, and Figma-only touchpoints. Retired or unavailable controls remain explicit rows so a migration cannot silently count their absence as a replacement.
+The inventory includes the controls of the published import, graph and review panels, the controls of the removed workspace and chat panels, and Figma-only touchpoints. Removed controls remain explicit rows so a migration cannot silently count their absence as a replacement.

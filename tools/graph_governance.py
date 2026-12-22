@@ -61,7 +61,9 @@ def parts_are_safe(path):
 def bind_graph(graph, policy):
     graph_impact.validate_graph(graph)
     panel = policy['panelBoundaries']
-    for key in ('entry', 'networkOwner', 'bridgeOwner'):
+    # The base commit may name an owner that this commit removed, so the policy itself says which owners exist.
+    owners = {'bridgeOwner', *(key for key in panel if key.endswith('Owner'))}
+    for key in ('entry', *sorted(owners)):
         if not parts_are_safe(panel[key]):
             raise ValueError(f'{POLICY}: specify a path under {SOURCE} for {key}')
     for key in ('networkApis', 'blockedPackages'):
@@ -83,7 +85,7 @@ def bind_graph(graph, policy):
         if node['action'] not in PROOF_FOR_ACTION:
             raise ValueError(f'No verification for action {node["action"]} on {node["id"]}')
         binding = node.get('binding')
-        if binding is not None and binding not in ('networkOwner', 'bridgeOwner'):
+        if binding is not None and binding not in owners:
             raise ValueError(f'Unknown panel policy binding on {node["id"]}: {binding}')
         paths = [SOURCE + panel[binding]] if binding else node['paths']
         nodes.append({**node, 'paths': paths})

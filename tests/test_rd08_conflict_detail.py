@@ -34,10 +34,9 @@ class ConflictDetailTests(unittest.TestCase):
         detail = getattr(control, 'conflict_detail', None)
         self.assertTrue(callable(detail), 'conflict detail must keep the observed value and plan hash')
         native = (ROOT / 'figma-bridge' / 'native_edit.js').read_text(encoding='utf-8')
-        panel = (ROOT / 'panel-ui' / 'src' / 'GraphPanel.jsx').read_text(encoding='utf-8')
+        panel = (ROOT / 'figma-bridge' / 'graph-panel.html').read_text(encoding='utf-8')
         self.assertIn('before:job.edit.before', native)
-        self.assertNotIn('conflict-rerun', panel)
-        self.assertNotIn('graph.rerun', panel)
+        self.assertNotIn('rerun', panel)
 
         original = receipt()
         view = detail(original)

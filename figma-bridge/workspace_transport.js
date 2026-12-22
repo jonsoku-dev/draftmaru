@@ -16,12 +16,12 @@ async function controlRequest(route, body, readResult = false) {
   const config = WORKSPACE_CONTROL_CONFIG;
   const origin = config && typeof config.url === 'string' && config.url.match(/^http:\/\/(?:localhost|127\.0\.0\.1):([0-9]{1,5})$/);
   if (!origin || Number(origin[1]) < 1 || Number(origin[1]) > 65535 || typeof config.token !== 'string' || !config.token ||
-      !['poll', 'poll-wake', 'result', 'readiness', 'native-started', 'history', 'history-detail'].includes(route) || !body || typeof body !== 'object' || Array.isArray(body))
+      !['poll', 'poll-wake', 'result', 'readiness', 'native-started'].includes(route) || !body || typeof body !== 'object' || Array.isArray(body))
     throw Error('Invalid local command endpoint or envelope');
   const limits = WORKSPACE_PROFILE_POLICY.controlTransport;
   const allowLargeRead = readResult && route === 'result' && body.status === 'ok' && typeof body.readback_json === 'string';
   const budget = allowLargeRead ? limits.largeRead : limits.normal;
-  const responseLimit = route === 'history-detail' ? limits.historyDetailReplyBytes : limits.replyBytes;
+  const responseLimit = limits.replyBytes;
   if (![budget.bodyBytes, budget.readbackBytes, responseLimit].every(n => Number.isSafeInteger(n) && n > 0)) {
     throw Error('Invalid local transport budget');
   }

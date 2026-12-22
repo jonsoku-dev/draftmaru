@@ -36,8 +36,7 @@ import workspace_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 _INSTALL_ROOT = ROOT
-PANEL_CONTRACT_GRAPH = json.loads((ROOT / 'library' / 'panel-design' / 'contracts.json').read_text(encoding='utf-8'))
-PANEL_CONTRACTS = {node['id']: node for node in PANEL_CONTRACT_GRAPH['nodes']}
+PANEL_CONTRACTS = {node['id']: node for node in json.loads((ROOT / 'library' / 'panel-design' / 'contracts.json').read_text(encoding='utf-8'))['nodes']}
 DEPENDENCY_ARTIFACTS = tuple(PANEL_CONTRACTS['dependency-artifacts']['values'])
 DEPENDENCY_RELATION = PANEL_CONTRACTS['dependency-artifacts']['relation']
 WORKSPACE_ACTIVITY_GRAPH = json.loads((ROOT / 'specs' / 'workspace-activity' / 'graph.json').read_text(encoding='utf-8'))
@@ -234,18 +233,15 @@ def network(manifest):
 
 
 def runtime_module_names():
-    return ('workspace_chat.js', 'workspace_transport.js', 'workspace_control.js', 'workspace_host.js')
+    return ('workspace_transport.js', 'workspace_control.js', 'workspace_host.js')
 
 
 _SHARED_RUNTIME_HEADER = (
-    'globalThis.WORKSPACE_PANEL_CONTRACTS = '
-    + json.dumps(PANEL_CONTRACT_GRAPH, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
-    + ';\nglobalThis.WORKSPACE_ACTIVITY_CONTRACT = '
+    'globalThis.WORKSPACE_ACTIVITY_CONTRACT = '
     + json.dumps(WORKSPACE_ACTIVITY_CONTRACT, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
     + ';\n'
 )
 _TRUSTED_IGNORED = frozenset(('node_modules', '__pycache__', '.cache', '.pytest_cache', '.mypy_cache', '.git'))
-_SCRIPT_CLOSE_RE = re.compile(r'</script', re.I)
 
 
 class _SuffixView:
@@ -496,11 +492,7 @@ _LAST_PUBLICATION_RETENTION = {}
 
 
 def assemble_shared_runtime(bridge):
-    from plugin_panel import panel_messages
-    chat_messages = panel_messages('chat')
-    copy = {key: chat_messages['chat.' + key] for key in ('defaultPrompt', 'redactedEmail')}
-    prefix = _SHARED_RUNTIME_HEADER + 'const FLOW_CHAT_COPY = ' + json.dumps(copy, ensure_ascii=True) + ';\n'
-    return prefix + '\n'.join((Path(bridge) / name).read_text(encoding='utf-8') for name in runtime_module_names())
+    return _SHARED_RUNTIME_HEADER + '\n'.join((Path(bridge) / name).read_text(encoding='utf-8') for name in runtime_module_names())
 
 
 # Documentation and compiler hints in library/design-ops/contract.json. The plugin never reads them.
@@ -541,8 +533,6 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
         task_artifacts(workspace, {key: value for key, value in row.items()
                                   if key not in ('generator_args', 'source_input_pins', 'input_root')})
     catalogue['dependency_artifacts'] = retained
-    active_keys = {row['key'] for row in catalogue['tasks']}
-    tombstones = [row for key, row in sorted(retired.items()) if key not in active_keys]
     require_idle_publication(workspace)
     generation = uuid.uuid4().hex
     runtime = runtime_info({'generation': generation})
@@ -554,11 +544,10 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
     for task in catalogue['tasks']:
         bundle = task_artifacts(workspace, task)
         domains.update(task['domains'])
-        metadata = public_task_metadata(task)
         code = regular(bundle / 'code.js', private=True).read_text()
-        facts, html = task_surface(task['kind'], code, regular(bundle / 'ui.html', private=True).read_text(), shared=True)
-        metadata.update(facts, paired=bool(task['domains']))
-        tasks.append(json.dumps(metadata, ensure_ascii=True)[:-1] + ',"run":function(){const figma=workspaceTaskFigma();const __html__=workspaceTaskHtml(workspaceAppHtml(' + json.dumps(html, ensure_ascii=True) + '));\n' + code + '\n}}')
+        metadata = {**{key: task[key] for key in ('key', 'kind', 'revision', 'fileKey', 'pageId')},
+                    **task_facts(task['kind'], code, regular(bundle / 'ui.html', private=True).read_text())}
+        tasks.append(json.dumps(metadata, ensure_ascii=True)[:-1] + ',"run":function(){const figma=workspaceTaskFigma();const __html__="";\n' + code + '\n}}')
     control = None
     if (workspace / 'control.json').exists():
         from figma_control import config
@@ -567,26 +556,18 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
         domains.add(control['url'])
     if len(domains) > 8:
         raise ValueError('Workspace exceeds its exact localhost origin limit')
-    from panel_artifacts import read_panel_artifact
-    from plugin_panel import display_name, registered_home_model, registered_home_view, render_app, supported_locales
+    from plugin_panel import registered_home_model, registered_home_view, render_app, supported_locales
     bridge = ROOT / 'figma-bridge'
     home_model = registered_home_model()
     static_key = (os.fspath(ROOT), runtime['implementation'])
     global _PUBLISH_STATIC_CACHE
     static_cached = _PUBLISH_STATIC_CACHE
     if static_cached is not None and static_cached[0] == static_key:
-        limits_locales_js, packaged_assets_js, runtime_footer_js = static_cached[1]
+        limits_locales_js, runtime_footer_js = static_cached[1]
     else:
         limits_locales_js = (
             'const WORKSPACE_READ_LIMITS = ' + json.dumps(read_limits(ROOT)) + ';\n'
-            'const WORKSPACE_RELAY_VIEWER = true;\n'
             'const FLOW_LOCALES = ' + json.dumps(list(supported_locales()), ensure_ascii=True) + ';\n'
-        )
-        react_js = _SCRIPT_CLOSE_RE.sub(lambda _match: r'<\/script', read_panel_artifact(bridge.parent, 'script'))
-        packaged_assets_js = (
-            'const packagedReact = ' + json.dumps(react_js) + ';\n'
-            'const packagedCSS = ' + json.dumps(read_panel_artifact(bridge.parent, 'bundleStyle')) + ';\n'
-            "function workspaceAppHtml(template){return template.replace('/* FLOW_SHARED_PANEL_STYLES */',()=>packagedCSS).replace('/* FLOW_SHARED_REACT_APPLICATION */',()=>packagedReact);}\n"
         )
         policy = read(ROOT / 'library' / 'figma-profile' / 'policy.json')
         control_transport(policy)
@@ -601,7 +582,7 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
             footer_parts.append((bridge / source).read_text(encoding='utf-8') + '\n')
         footer_parts.append(assemble_shared_runtime(bridge))
         runtime_footer_js = ''.join(footer_parts)
-        _PUBLISH_STATIC_CACHE = (static_key, (limits_locales_js, packaged_assets_js, runtime_footer_js))
+        _PUBLISH_STATIC_CACHE = (static_key, (limits_locales_js, runtime_footer_js))
     current_alias = _read_workspace_alias(workspace)
     if alias is None:
         alias = current_alias
@@ -611,8 +592,6 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
         'const WORKSPACE_PET_LIMITS = ', json.dumps(home_model['petRoom']['limits']), ';\n',
         limits_locales_js,
         'const FLOW_TASKS = [', ',\n'.join(tasks), '];\n',
-        'const FLOW_RETIRED = ', json.dumps(tombstones, ensure_ascii=True), ';\n',
-        packaged_assets_js,
         'const WORKSPACE_CONTROL_CONFIG = ', json.dumps(control, ensure_ascii=True), ';\n',
         runtime_footer_js,
     ))
@@ -676,7 +655,7 @@ def _add_prepare_input_args(parser):
     parser.add_argument('--input-root')
 
 
-def init(workspace, id_from, chat_port=None, alias=None):
+def init(workspace, id_from, alias=None):
     assigned = read(id_from, limit=1_000_000).get('id')
     if not isinstance(assigned, str) or not re.fullmatch(r'[0-9]+', assigned):
         raise ValueError('--id-from must contain a Figma-assigned numeric plugin ID')
@@ -686,7 +665,7 @@ def init(workspace, id_from, chat_port=None, alias=None):
         raise ValueError('Refusing to overwrite unrelated workspace files')
     workspace = private_dir(workspace, create=True)
     with locked(workspace):
-        if not (workspace / 'manifest.json').exists() or chat_port is not None or normalized_alias is not None:
+        if not (workspace / 'manifest.json').exists() or normalized_alias is not None:
             require_idle_publication(workspace)
         alias_changed = False
         if (workspace / 'identity.json').exists():
@@ -703,19 +682,12 @@ def init(workspace, id_from, chat_port=None, alias=None):
                 new_identity['alias'] = normalized_alias
             atomic(workspace / 'identity.json', encode(new_identity))
             active_alias = normalized_alias
-        if chat_port is not None:
-            checked_port(chat_port)
-            if (workspace / 'chat.json').exists():
-                if read(workspace / 'chat.json', private=True)['port'] != chat_port:
-                    raise ValueError('Workspace already owns a different chat endpoint')
-            else:
-                atomic(workspace / 'chat.json', encode({'schema': schema_ids.ID['workspaceChat'], 'port': chat_port, 'token': secrets.token_hex(32)}))
         if not (workspace / 'compiler.key').exists():
             atomic(workspace / 'compiler.key', secrets.token_bytes(32))
         for name in ('.tasks', '.generations'):
             private_dir(workspace / name, create=True)
         catalogue = current(workspace) if (workspace / 'manifest.json').exists() else {'schema': SCHEMA, 'plugin_id': assigned, 'tasks': []}
-        if not (workspace / 'manifest.json').exists() or chat_port is not None or alias_changed:
+        if not (workspace / 'manifest.json').exists() or alias_changed:
             catalogue = publish(workspace, catalogue, alias=active_alias)
         return {
             'manifest': str(workspace / 'manifest.json'),
@@ -926,7 +898,7 @@ from workspace_compiler import (
     task_artifacts,
     task_input_record,
     task_input_freshness,
-    task_surface,
+    task_facts,
     normalize_task_dependencies,
     dependency_history,
     public_task_metadata,

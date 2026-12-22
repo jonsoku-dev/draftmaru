@@ -14,7 +14,7 @@ class HistoryScopeTests(fixture.FinalizeLifecycle):
             other = copy.deepcopy(original)
             other.update(id=f'{index + 1:032x}', file_key='otherfile', page_id='90:1')
             fixture.workspace.atomic(requests / (other['id'] + '.json'), fixture.workspace.encode(other))
-        rows = self.post(self.scope())['journalHistory']
+        rows = fixture.workspace.activity(self.root, 'fixturefile', '12:1')['operations']
         self.assertIn(self.request['id'], [row['operationId'] for row in rows],
                       'scoped history must not discard a quiet page because other pages are busy')
         self.assertLessEqual(len(rows), 80)

@@ -51,7 +51,7 @@ class PublishGuardTests(unittest.TestCase):
         self.assertIn(message, error)
         self.assertEqual(self.snapshot(), before)
         with self.assertRaisesRegex(ValueError, message):
-            workspace.init(self.path, self.identity, chat_port=49199)
+            workspace.init(self.path, self.identity, alias='renamed')
         self.assertEqual(self.snapshot(), before)
 
     def test_claim_blocks_after_deadline_until_status_marks_uncertain(self):

@@ -23,16 +23,9 @@
       "source": "spec.md"
     },
     {
-      "id": "REQ-ACTIVITY-04",
-      "type": "requirement",
-      "title": "접근성과 제한된 motion",
-      "status": "observed",
-      "source": "spec.md"
-    },
-    {
       "id": "SCR-ACTIVITY-01",
       "type": "screen",
-      "title": "작업 목록과 실행 이력",
+      "title": "Codex 작업 보고서",
       "status": "planned",
       "source": "screen-spec.md"
     },
@@ -46,11 +39,11 @@
       "target_ids": []
     },
     {
-      "id": "CODE-ACTIVITY-01",
+      "id": "CODE-ACTIVITY-06",
       "type": "code",
-      "title": "작업 필터와 이력 탐색",
+      "title": "작업 선택과 이력 보고서",
       "status": "unverified",
-      "source": "../../panel-ui/src/Workspace.jsx"
+      "source": "../../tools/workspace_report.py"
     },
     {
       "id": "CODE-ACTIVITY-02",
@@ -58,13 +51,6 @@
       "title": "관측 상태와 실행 범위 집계",
       "status": "unverified",
       "source": "../../panel-ui/src/WorkspaceActivity.mjs"
-    },
-    {
-      "id": "CODE-ACTIVITY-03",
-      "type": "code",
-      "title": "차트와 실행 흐름 표시",
-      "status": "unverified",
-      "source": "../../panel-ui/src/WorkspaceActivity.jsx"
     },
     {
       "id": "CODE-ACTIVITY-04",
@@ -102,6 +88,13 @@
       "source": "../../tests/test_workspace_control.cjs"
     },
     {
+      "id": "TEST-ACTIVITY-04",
+      "type": "test",
+      "title": "보고서의 작업별 조회",
+      "status": "unverified",
+      "source": "../../tests/test_workspace_report.py"
+    },
+    {
       "id": "AC-ACTIVITY-01",
       "type": "acceptance",
       "title": "이력 시각화 인수 조건 1",
@@ -126,20 +119,6 @@
       "id": "AC-ACTIVITY-04",
       "type": "acceptance",
       "title": "이력 시각화 인수 조건 4",
-      "status": "unverified",
-      "source": "spec.md"
-    },
-    {
-      "id": "AC-ACTIVITY-05",
-      "type": "acceptance",
-      "title": "이력 시각화 인수 조건 5",
-      "status": "unverified",
-      "source": "spec.md"
-    },
-    {
-      "id": "AC-ACTIVITY-06",
-      "type": "acceptance",
-      "title": "이력 시각화 인수 조건 6",
       "status": "unverified",
       "source": "spec.md"
     },
@@ -219,11 +198,6 @@
       "type": "appears on"
     },
     {
-      "from": "REQ-ACTIVITY-04",
-      "to": "SCR-ACTIVITY-01",
-      "type": "appears on"
-    },
-    {
       "from": "REQ-ACTIVITY-01",
       "to": "AC-ACTIVITY-01",
       "type": "accepted by"
@@ -244,33 +218,18 @@
       "type": "accepted by"
     },
     {
-      "from": "REQ-ACTIVITY-04",
-      "to": "AC-ACTIVITY-05",
-      "type": "accepted by"
-    },
-    {
-      "from": "REQ-ACTIVITY-04",
-      "to": "AC-ACTIVITY-06",
-      "type": "accepted by"
-    },
-    {
       "from": "SCR-ACTIVITY-01",
       "to": "ACT-ACTIVITY-01",
       "type": "triggers"
     },
     {
       "from": "ACT-ACTIVITY-01",
-      "to": "CODE-ACTIVITY-01",
+      "to": "CODE-ACTIVITY-06",
       "type": "implemented by"
     },
     {
       "from": "ACT-ACTIVITY-01",
       "to": "CODE-ACTIVITY-02",
-      "type": "implemented by"
-    },
-    {
-      "from": "ACT-ACTIVITY-01",
-      "to": "CODE-ACTIVITY-03",
       "type": "implemented by"
     },
     {
@@ -315,17 +274,7 @@
     },
     {
       "from": "AC-ACTIVITY-04",
-      "to": "TEST-ACTIVITY-02",
-      "type": "checked by"
-    },
-    {
-      "from": "AC-ACTIVITY-05",
-      "to": "TEST-ACTIVITY-02",
-      "type": "checked by"
-    },
-    {
-      "from": "AC-ACTIVITY-06",
-      "to": "TEST-ACTIVITY-02",
+      "to": "TEST-ACTIVITY-04",
       "type": "checked by"
     },
     {

@@ -826,9 +826,8 @@ def ui_html(pair=None, night_demo=False, review=None):
         from plugin_panel import render_app
         candidate = review['candidates'][0]
         previews = [{'viewport':viewport,'src':'data:image/png;base64,'+data} for viewport,data in review_thumbnails(review,candidate)]
-        model = {'candidates':[{'title':candidate['title'],'previews':previews}], 'pair':None,
-                 'filePinned':bool(review.get('fileKey')), 'pageName':review_page_name(review),
-                 'selectedProduction':True,'scope':review['scope'],'sourceSelection':review['sourceSelection']}
+        model = {'candidate':{'title':candidate['title'],'previews':previews},
+                 'filePinned':bool(review.get('fileKey')), 'pageName':review_page_name(review)}
         return render_app('review',model).replace('</head>','<script>\nconst PAIR = null;\n</script></head>',1)
     messages = json.loads((PLUGIN / 'figma-bridge' / REVIEW_CATALOG).read_bytes())
 
