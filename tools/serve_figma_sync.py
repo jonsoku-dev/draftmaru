@@ -174,7 +174,7 @@ if __name__ == '__main__':
     parser.add_argument('--selection', type=Path, help='current user selection for UI import; omitted means existing-page sync only')
     parser.add_argument('--batch', type=Path, help='exact frozen asset batch for selected new-design import')
     parser.add_argument('--asset-receipts', type=Path, help='current returned generated assets for that batch')
-    parser.add_argument('--prior-sync', type=Path, help='existing 0.7.0 applied run, for the first setup')
+    parser.add_argument('--prior-sync', type=Path, help='folder of an earlier applied run, for the first setup')
     args = parser.parse_args()
     try:
         run(args.project, args.resolved, args.page_id, args.file_key, args.plugin_id, args.state_dir, args.prior_sync, selection_path=args.selection, batch_path=args.batch, asset_receipts=args.asset_receipts)
