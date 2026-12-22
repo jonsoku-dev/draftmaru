@@ -1,4 +1,4 @@
-"""Run the shipped app against an explicitly provisioned MySQL 8.4 test server."""
+"""Run the shipped app against an explicitly provisioned MySQL 9.7 test server."""
 import json
 import os
 from pathlib import Path
@@ -22,7 +22,7 @@ class BookingDatabaseReleaseTests(unittest.TestCase):
     def test_application_transactions_permissions_and_deployment_checks(self):
         host = os.environ.get('DRAFTMARU_MYSQL_TEST_HOST')
         if not host:
-            self.skipTest('Set DRAFTMARU_MYSQL_TEST_HOST for the dedicated MySQL 8.4 fixture server')
+            self.skipTest('Set DRAFTMARU_MYSQL_TEST_HOST for the dedicated MySQL 9.7 fixture server')
         import MySQLdb
 
         port = int(os.environ['DRAFTMARU_MYSQL_TEST_PORT'])
@@ -31,7 +31,7 @@ class BookingDatabaseReleaseTests(unittest.TestCase):
         admin = MySQLdb.connect(host=host, port=port, user=user, password=password, autocommit=True,
                                   connect_timeout=10)
         self.addCleanup(admin.close)
-        self.assertEqual(admin.get_server_info().split('.')[:2], ['8', '4'])
+        self.assertEqual(admin.get_server_info().split('.')[:2], ['9', '7'])
 
         suffix = os.environ.get('DRAFTMARU_MYSQL_TEST_RUN_ID') or secrets.token_hex(6)
         if not re.fullmatch(r'[0-9a-f]{12}', suffix):
