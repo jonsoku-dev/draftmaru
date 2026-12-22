@@ -34,7 +34,7 @@
       "disposablePassword": "disposable-ci-only",
       "deploymentSource": "apps/little-hands/config/deployment.json"
     },
-    "nativeValidationRunner": "macos-26",
+    "nativeValidationRunner": "macos-15",
     "nativeFontShapingFormula": "fribidi"
   },
   "workflows": {
