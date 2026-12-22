@@ -468,13 +468,29 @@ class ImagingTests(unittest.TestCase):
 
     def test_colours(self):
         red = {'r': 1, 'g': 0, 'b': 0}
+        white, black = ({'type': 'SOLID', 'color': dict.fromkeys('rgb', level)} for level in (1, 0))
+        photo = {'type': 'IMAGE', 'scaleMode': 'FILL'}
         for value, expected in (
                 (red, (255, 0, 0)), ({'r': 255, 'g': 16, 'b': 0}, (255, 16, 0)), ({'color': red}, (255, 0, 0)), ({}, None),
                 ([{'color': '#111'}, {'color': '#222'}, {'visible': False, 'color': '#333'}], (34, 34, 34)), ([{'visible': False, 'color': '#333'}], None),
+                ([white, {**black, 'opacity': .02}], (250, 250, 250)), ([white, {**black, 'opacity': 0}], (255, 255, 255)),
+                ([white, {'color': {**black['color'], 'a': .5}, 'opacity': .5}], (191, 191, 191)), ([white, {**black, 'opacity': .5}, {**white, 'opacity': .5}], (191, 191, 191)),
+                ([{**black, 'opacity': .02}], (0, 0, 0)), ([{**black, 'opacity': 0}], None), ({'r': 0, 'g': 0, 'b': 0, 'a': 0}, None),
+                ([photo, white], (255, 255, 255)), ([photo, {**white, 'opacity': .5}], None), ([white, photo], None), ([white, {**photo, 'opacity': 0}], (255, 255, 255)),
                 ([], None), ('#abc', (170, 187, 204)), ('#0a0b0cff', (10, 11, 12)), ('rgb(1, 2, 3)', (1, 2, 3)), ('rgba(1, 2, 3, 0.5)', (1, 2, 3)),
                 ('rgba(0, 0, 0, 0)', None), ('red', None), (7, None)):
             with self.subTest(value=value):
                 self.assertEqual(device_diff_imaging.parse_color(value), expected)
+
+    def test_a_faint_tint_over_a_solid_fill_is_not_drift(self):
+        fills = [{'type': 'SOLID', 'color': dict.fromkeys('rgb', 1)}, {'type': 'SOLID', 'color': dict.fromkeys('rgb', 0), 'opacity': .02}]
+        device = {'index': 0, 'text': 'Pay', 'computed_style': {'background_hex': '#fafafa', 'color_hex': '#fafafa'}}
+        pair = {'figma': {'id': '1:3', 'text': 'Pay', 'background': fills, 'fills': fills}, 'device': device}
+        self.assertEqual(design_device_diff.diff_tokens_and_styles([pair], platform='web'), [])
+
+    def test_png_helpers_stay_importable_from_the_module_that_had_them(self):
+        self.assertIs(design_device_diff.decode_png_rgba, device_diff_imaging.decode_png_rgba)
+        self.assertIs(design_device_diff.encode_png_rgba, device_diff_imaging.encode_png_rgba)
 
     def test_colour_distance_is_symmetric_across_hues(self):
         for first, second in (((0, 0, 0), (255, 255, 255)), ((255, 0, 80), (255, 80, 0)), ((255, 0, 0), (0, 255, 255)), ((0, 0, 255), (255, 200, 0)),

@@ -247,9 +247,23 @@ def _resize_rgba_nearest(src: bytearray, sw: int, sh: int, dw: int, dh: int) -> 
     return dst
 
 
+def _paint_alpha(paint: dict) -> float:
+    if paint.get('visible') is False:
+        return 0.0
+    color = paint['color'] if isinstance(paint.get('color'), dict) else paint
+    alpha = 1.0
+    for part in (paint.get('opacity'), color.get('a')):
+        if type(part) in (int, float):
+            alpha *= max(0.0, min(1.0, part))
+    return alpha
+
+
 def parse_color(value) -> tuple[int, int, int] | None:
     """Parse hex, css rgb()/rgba(), or Figma normalized ``{r, g, b}`` float colors."""
     if isinstance(value, dict):
+        # Figma reports a missing background as transparent black.
+        if _paint_alpha(value) == 0:
+            return None
         if all(k in value and type(value[k]) in (int, float) for k in ('r', 'g', 'b')):
             r, g, b = value['r'], value['g'], value['b']
             scale = 255.0 if max(r, g, b) <= 1.0 else 1.0
@@ -262,8 +276,20 @@ def parse_color(value) -> tuple[int, int, int] | None:
             return parse_color(value['color'])
         return None
     if isinstance(value, list):
-        # The last visible paint is the one on top.
-        return next((parse_color(paint) for paint in reversed(value) if isinstance(paint, dict) and paint.get('visible', True) is not False), None)
+        # The last paint is on top. Each one lets the paints below show through by its opacity.
+        mixed, uncovered = [0.0, 0.0, 0.0], 1.0
+        for paint in reversed(value):
+            alpha = _paint_alpha(paint) if isinstance(paint, dict) else 0.0
+            if alpha == 0:
+                continue
+            color = parse_color(paint)
+            if color is None:
+                return None  # A gradient or an image has no single colour.
+            mixed = [total + uncovered * alpha * channel for total, channel in zip(mixed, color)]
+            uncovered *= 1 - alpha
+            if uncovered == 0:
+                break
+        return tuple(round(channel / (1 - uncovered)) for channel in mixed) if uncovered < 1 else None
     if not isinstance(value, str):
         return None
     s = value.strip()
