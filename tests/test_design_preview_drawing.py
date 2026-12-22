@@ -132,6 +132,30 @@ class PlayTest(unittest.TestCase):
         composed = play(*base, {'op': 'variable-create', 'collection': 'c', 'name': 'veil', 'type': 'COLOR', 'values': '#00000080', 'as': 'veil'}, {**frame, 'fill': {'$var': 'veil'}})
         self.assertAlmostEqual(composed.expand(composed.names['f']).paints('fills')[0]['opacity'], .5, 2)
 
+    def test_an_alias_to_a_variable_of_the_open_file_is_named(self):
+        def sem(kind, target):
+            return [{'op': 'collection-create', 'name': 'Sem', 'modes': ['L'], 'as': 's'}, {'op': 'variable-create', 'collection': 's', 'name': 'v', 'type': kind, 'values': {'L': {'$var': target}}, 'as': 'v'}]
+
+        html, notes = draw(*sem('COLOR', 'Primitives/blue'), {'type': 'FRAME', 'size': [9, 9], 'fill': {'$var': 'v'}})
+        self.assertIn('rgb(255,0,255)', html)
+        self.assertEqual(notes, ["variable 'Primitives/blue' is not in this document; drawn in magenta"])
+        style = {'op': 'style-create', 'kind': 'TEXT', 'name': 'Body', 'as': 'body', 'props': {'fontSize': {'$var': 'v'}}}
+        card = {'type': 'FRAME', 'layout': 'row', 'w': 90, 'h': 40, 'padding': {'$var': 'v'}, 'children': [{'text': 'x', 'textStyle': 'body'}, {
+            'type': 'FRAME', 'w': 'fill', 'h': 'fill', 'children': [{**BOX, 'props': {'constraints': {'horizontal': 'MAX', 'vertical': 'MIN'}}}]}]}
+        html, notes = draw(*sem('FLOAT', 'Primitives/4'), style, card)
+        self.assertIn('font-size:12px', html)
+        self.assertIn("variable 'Primitives/4' is not in this document", notes)
+
+    def test_a_mode_of_the_open_file_is_named(self):
+        theme = {'op': 'collection-create', 'name': 'Theme', 'modes': ['Light'], 'ifExists': 'reuse', 'as': 't'}
+        done = play(theme, {'op': 'mode-rename', 'collection': 't', 'mode': 'Dim', 'name': 'Dark'}, {'op': 'mode-remove', 'collection': 't', 'mode': 'Old'})
+        self.assertEqual(done.notes, ["mode-rename needs 'Dim' from the open file; skipped", "mode-remove needs 'Old' from the open file; skipped"])
+
+    def test_a_text_style_of_the_open_file_is_named(self):
+        html, notes = draw({'text': 'Hi you', 'as': 't'}, {'op': 'text-range', 'target': 't', 'ranges': [{'match': 'Hi', 'props': {'textStyle': {'$style': 'Body'}, 'fontSize': 20}}]})
+        self.assertIn('font-size:20px', html)
+        self.assertEqual(notes, ["style 'Body' is not in this document"])
+
     def test_a_binding_can_be_removed(self):
         size = [{'op': 'collection-create', 'name': 'Size', 'modes': ['One'], 'as': 's'}, {'op': 'variable-create', 'collection': 's', 'name': 'w', 'type': 'FLOAT', 'values': 40, 'as': 'w'}]
         done = play(*size, {'type': 'RECTANGLE', 'as': 'r', 'h': 4, 'w': {'$var': 'w'}})
@@ -181,6 +205,28 @@ class ComponentPlayTest(unittest.TestCase):
         self.assertEqual(shown({'op': 'prop-add', 'target': 'set', 'name': 'Size', 'type': 'TEXT', 'default': 'x'}, {'op': 'instance-props', 'target': 'i', 'values': {'State': 'Off'}}), ('Switch', 'Off'))
         html, _ = draw(*family, node='set')
         self.assertIn('grid-template-columns:repeat(1,max-content);gap:24px 24px;padding:24px', html)
+
+    def test_an_instance_of_a_component_of_the_open_file_is_an_empty_box(self):
+        bar = {'type': 'FRAME', 'name': 'Bar', 'layout': 'row', 'children': [{'type': 'INSTANCE', 'as': 'i', 'component': '12:34', 'w': 40}, {'text': 'Next'}]}
+        note = "component '12:34' is not in this document; drawn as an empty box"
+        html, notes = draw(bar, {'op': 'instance-props', 'target': 'i', 'values': {'Label': 'Go'}}, {'op': 'set', 'target': 'i/Icon', 'opacity': .5}, {'op': 'set', 'target': 'i', 'h': 20})
+        self.assertEqual(notes, [note])
+        self.assertRegex(html, 'width:40px;flex:none;height:20px')
+        self.assertIn('Next', html)
+        self.assertEqual(draw(bar, {'op': 'instance-detach', 'target': 'i', 'as': 'free'})[1], [note])
+        done = play(*self.BUTTON, bar, {'op': 'instance-swap', 'target': 'i', 'component': 'button'})
+        self.assertEqual(len(done.expand(done.names['i']).children), 2)
+
+    def test_a_swap_to_a_component_of_the_open_file_keeps_the_current_one(self):
+        def shown(default, *ops):
+            done = play(*self.BUTTON, {'type': 'COMPONENT', 'as': 'card', 'name': 'Card', 'children': [{'type': 'INSTANCE', 'as': 'icon', 'name': 'Icon', 'component': 'button'}]},
+                        {'op': 'prop-add', 'target': 'card', 'name': 'Icon', 'type': 'INSTANCE_SWAP', 'default': default, 'apply': [{'target': 'icon', 'field': 'mainComponent'}]},
+                        {'type': 'INSTANCE', 'component': 'card', 'as': 'c'}, *ops)
+            return len(done.expand(done.names['c']).children[0].children), done.notes
+
+        note = ["component '12:34' is not in this document; the one it replaces is drawn"]
+        self.assertEqual(shown('12:34'), (2, note))
+        self.assertEqual(shown('button', {'op': 'instance-props', 'target': 'c', 'values': {'Icon': '12:34'}}), (2, note))
 
     def test_a_frame_becomes_a_component_and_takes_a_slot(self):
         done = play(row('a'), {'op': 'component-from', 'target': 'row', 'as': 'card', 'props': {'name': 'Card'}}, {'op': 'slot-create', 'target': 'card', 'as': 'body', 'props': {'name': 'Body'}},
@@ -288,6 +334,9 @@ class DrawTest(unittest.TestCase):
         icon = self.says('width:24px;height:12px', {'type': 'SVG', 'svg': SVG})
         self.assertIn(b'preserveAspectRatio="none"', base64.b64decode(re.search(r'base64,([^"]+)"', icon)[1]))
         bare = self.says('width:9px;height:100px', {'type': 'SVG', 'svg': '<svg width="9"/>'})
+        self.says('width:24px;height:20px', {'type': 'SVG', 'svg': '<svg viewBox="0 0 24 20" stroke-width="1.5"/>'})
+        self.says('width:48px;height:32px', {'type': 'SVG', 'svg': "<svg width='48' height='32px' viewBox='0 0 24 24'/>"})
+        self.says('width:24px;height:20px', {'type': 'SVG', 'svg': '<svg width="100%" height="50 %" viewBox="0\n0 24 20"/>'})
         self.assertIn(b'viewBox="0 0 9 100"', base64.b64decode(re.search(r'base64,([^"]+)"', bare)[1]))
 
     def test_text(self):
