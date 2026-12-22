@@ -1,6 +1,8 @@
+import contextlib
 import hashlib
 import copy
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
@@ -8,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from direction_fixture import selected_direction
@@ -590,6 +593,128 @@ class FigmaBridgeTests(unittest.TestCase):
         for candidate in invalid:
             with self.subTest(candidate=candidate), self.assertRaises(ValueError):
                 bridge.validate(candidate)
+
+    def refuse(self, cases, source=design):
+        for change, message in cases:
+            data = source()
+            change(data)
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                bridge.validate(data)
+
+    def test_each_part_of_the_resolved_source_is_checked(self):
+        def element(data):
+            return data['screens'][0]['elements'][1]
+
+        with self.assertRaisesRegex(ValueError, 'design-system version 1'):
+            bridge.validate([])
+        self.refuse([
+            (lambda d: d.update(version=2), 'design-system version 1'),
+            (lambda d: d.update(tokens={}), '1..500 resolved tokens'),
+            (lambda d: d.update(components=[]), '1..100 component definitions'),
+            (lambda d: d.update(screens=[]), '1..100 screens'),
+            (lambda d: d['tokens'].update({'color..bad': {'type': 'color', 'value': '#000000'}}), 'dot-separated identifiers'),
+            (lambda d: d['tokens']['palette.blue'].update(value='#000000'), 'Alias value differs'),
+            (lambda d: d['tokens'].update(flag={'type': 'boolean', 'value': 'yes'}), 'Unsupported token value'),
+            (lambda d: d['components'].update(empty={'variants': {}}), 'require named variants'),
+            (lambda d: d['components'].update(many={'variants': {f'v{n}': {} for n in range(201)}}), 'At most 200'),
+            (lambda d: d['screens'].append(d['screens'][0]), 'unique semantic IDs'),
+            (lambda d: d['screens'][0].update(title=None), 'require title and elements'),
+            (lambda d: d['screens'][0].update(annotation=1), 'Annotations must be plain text'),
+            (lambda d: d['screens'][0].update(explicit_mode=' '), 'invalid explicit_mode: SCR-ONE'),
+            (lambda d: d['screens'][0].update(layout_grids='grid'), 'grid'),
+            (lambda d: element(d).update(kind='video'), 'kind heading/text/component'),
+            (lambda d: element(d).update(annotation=1), 'Annotations must be plain text'),
+            (lambda d: element(d).update(action_id=1), 'Action IDs must be strings'),
+            (lambda d: element(d).update(variant='absent'), 'existing component variant'),
+            (lambda d: d['screens'][1].update(elements=[{'kind': 'text', 'text': 'x'}] * (bridge.MAX_TREE_NODES + 1)),
+             'screen elements are supported'),
+            (lambda d: d.update(componentFamilies=[]), 'nonempty list of at most 32'),
+            (lambda d: d.update(componentFamilies=[{'version': 1, 'id': 'absent'}]), 'Invalid or unsupported componentFamilies'),
+        ])
+        data = design()
+        data['tokens'].update(flag={'type': 'boolean', 'value': True}, ratio={'type': 'number', 'value': 1.5})
+        values = bridge.validate(data)
+        self.assertEqual((values['flag'], values['ratio']), (('BOOLEAN', True), ('FLOAT', 1.5)))
+
+    def test_values_by_mode_are_checked_and_converted(self):
+        def modes(path, **values):
+            return lambda d: d['tokens'][path].update(values_by_mode=values)
+
+        def source():
+            return {**design(), 'token_modes': ['light', 'dark']}
+
+        self.refuse([
+            (lambda d: d.update(token_modes=['light', 'light']), 'unique non-empty strings'),
+            (modes('palette.blue'), 'non-empty object for palette.blue'),
+            (modes('palette.blue', **{' ': '#000000'}), 'Invalid mode name'),
+            (modes('palette.blue', night='#000000'), "Unknown mode 'night'"),
+            (modes('palette.blue', dark={'alias': 'absent'}), 'Unknown alias target in values_by_mode: absent'),
+            (modes('palette.blue', dark={'alias': 'space.card'}), 'Alias type mismatch in values_by_mode: space.card'),
+            (modes('palette.blue', dark={'alias': 'color.brand'}), 'cyclic mode alias for palette.blue'),
+            (modes('palette.blue', dark={'r': 2, 'g': 0, 'b': 0}), 'Unsupported token value'),
+            (modes('space.card', dark=-1), 'Unsupported token value'),
+        ], source)
+        data = source()
+        data['tokens']['ink'] = {'type': 'color', 'value': '#000000', 'values_by_mode': {'dark': {'alias': 'accent'}}}
+        data['tokens']['accent'] = {'type': 'color', 'value': '#000000', 'values_by_mode': {
+            'dark': {'alias': 'palette.blue'}, 'light': {'r': 1, 'g': 0, 'b': 0}}}
+        data['tokens']['space.card']['values_by_mode'] = {'dark': 24}
+        bridge.validate(data)
+        tokens = data['tokens']
+        blue = bridge.variable_value(tokens['palette.blue'])[1]
+        for path, mode, expected in [
+            ('ink', 'dark', ('accent', blue)), ('ink', 'light', (None, {'r': 0, 'g': 0, 'b': 0, 'a': 1})),
+            ('accent', 'light', (None, {'r': 1, 'g': 0, 'b': 0, 'a': 1})),
+            ('type.body', 'dark', ('space.card', 24)), ('space.card', None, (None, 16)),
+        ]:
+            with self.subTest(path=path, mode=mode):
+                self.assertEqual(bridge._expected_mode_contract(path, mode, tokens), expected)
+
+    def test_dimension_and_json_helpers_refuse_what_they_cannot_convert(self):
+        self.assertEqual((bridge.dimension_px('1.5rem'), bridge.dimension_source(24, 'rem')), (24, '1.5rem'))
+        with self.assertRaisesRegex(ValueError, 'Unsupported dimension'):
+            bridge.dimension_px('1em')
+        with self.assertRaisesRegex(ValueError, 'Unsupported dimension unit'):
+            bridge.dimension_source(16, 'em')
+        with self.assertRaisesRegex(ValueError, 'regular JSON file'):
+            bridge.read_json(self.root)
+        path = self.root / 'number.json'
+        path.write_text('{"value": NaN}')
+        with self.assertRaisesRegex(ValueError, 'Non-finite'):
+            bridge.read_json(path)
+        for value, message in (('line\x00', 'Invalid text value in label'), (7, 'Invalid text value in label')):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, message):
+                bridge.reject_secret_like_text(value, 'label')
+
+    def test_observed_variable_is_resolved_only_inside_its_collection(self):
+        def variable(identity, value, collection='c'):
+            return {'id': identity, 'variableCollectionId': collection, 'valuesByMode': {'m': value}}
+
+        def alias(identity):
+            return {'type': 'VARIABLE_ALIAS', 'id': identity}
+
+        rows = [variable('plain', 4), variable('link', alias('plain')), variable('gone', alias('absent')),
+                variable('away', alias('foreign')), variable('foreign', 4, 'other'), variable('loop', alias('loop'))]
+        variables = {row['id']: row for row in rows}
+        for name, mode, expected in [('link', 'm', ('match', 4)), ('plain', 'absent', ('missing', None)),
+                                     ('gone', 'm', ('unsupported', None)), ('away', 'm', ('unsupported', None)),
+                                     ('loop', 'm', ('unsupported', None))]:
+            with self.subTest(name=name, mode=mode):
+                self.assertEqual(bridge.observed_token(variables[name], mode, variables, 'c'), expected)
+
+    def test_command_refuses_unclear_option_combinations(self):
+        source = str(self.source)
+        for arguments, message in [
+            (['--expected', source], '--expected requires --inspect-readback'),
+            (['--require-match'], '--require-match requires'),
+            (['--inspect-readback', source, '--plugin-id', '123'], 'separately from compilation'),
+            (['--input', source], 'Compilation requires --input, --reviewed-sha256'),
+        ]:
+            errors = io.StringIO()
+            with self.subTest(arguments=arguments), patch.object(sys, 'argv', ['figma_bridge.py', *arguments]), \
+                    contextlib.redirect_stderr(errors):
+                self.assertEqual(bridge.main(), 1)
+                self.assertIn(message, errors.getvalue())
 
     @unittest.skipUnless(shutil.which('node'), 'Node required for syntax and offline Plugin API lifecycle checks')
     def test_generated_js_and_realistic_api_lifecycle_readback(self):

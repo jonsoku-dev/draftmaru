@@ -93,49 +93,30 @@ def variable_value(token):
     raise ValueError(f'Unsupported token value/type: {kind!r}')
 
 
-def _native_mode_value(token_type, raw_val, tokens, owner_kind=None):
+def _native_mode_value(token_type, raw_val, tokens, *, owner_kind):
     """Convert a per-mode value or alias into a validated Figma variable mode entry."""
-    expected_kind = owner_kind or variable_value({'type': token_type, 'value': raw_val if not isinstance(raw_val, dict) else tokens_fallback_sample(token_type)})[0]
     if isinstance(raw_val, dict) and set(raw_val.keys()) == {'alias'} and isinstance(raw_val.get('alias'), str):
         target_path = raw_val['alias']
         if target_path not in tokens:
             raise ValueError(f'Unknown alias target in values_by_mode: {target_path}')
         target_kind, _ = variable_value(tokens[target_path])
-        if target_kind != expected_kind:
+        if target_kind != owner_kind:
             raise ValueError(f'Alias type mismatch in values_by_mode: {target_path}')
-        return expected_kind, {'alias': target_path}
+        return owner_kind, {'alias': target_path}
     if token_type == 'color' and isinstance(raw_val, dict) and {'r', 'g', 'b'} <= raw_val.keys() <= {'r', 'g', 'b', 'a'}:
         if all(isinstance(raw_val[k], (int, float)) and not isinstance(raw_val[k], bool) and math.isfinite(raw_val[k]) and 0 <= raw_val[k] <= 1 for k in raw_val):
             return 'COLOR', {'r': float(raw_val['r']), 'g': float(raw_val['g']), 'b': float(raw_val['b']), 'a': float(raw_val.get('a', 1))}
     if token_type == 'dimension' and isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(raw_val) and raw_val >= 0:
         return 'FLOAT', float(raw_val)
     kind, converted = variable_value({'type': token_type, 'value': raw_val})
-    if kind != expected_kind:
-        raise ValueError(f'Mode value kind mismatch: expected {expected_kind}, got {kind}')
     return kind, converted
-
-
-def tokens_fallback_sample(token_type):
-    if token_type == 'color':
-        return '#000000'
-    if token_type == 'dimension':
-        return '0px'
-    if token_type == 'boolean':
-        return False
-    if token_type == 'number':
-        return 0
-    return 'a'
 
 
 def _expected_mode_contract(path, mode_name, tokens):
     curr_path = path
     first_alias = None
-    seen = set()
-    while curr_path not in seen:
-        seen.add(curr_path)
-        tok = tokens.get(curr_path)
-        if not isinstance(tok, dict):
-            break
+    while True:  # validate() already refused unknown and cyclic aliases
+        tok = tokens[curr_path]
         vbm = tok.get('values_by_mode')
         has_mode = isinstance(vbm, dict) and isinstance(mode_name, str) and mode_name in vbm
         raw_entry = vbm[mode_name] if has_mode else None
@@ -157,7 +138,6 @@ def _expected_mode_contract(path, mode_name, tokens):
             continue
         _, base_val = variable_value(tok)
         return first_alias, base_val
-    return first_alias, variable_value(tokens[path])[1]
 
 
 def validate_component_properties(components, screens):
