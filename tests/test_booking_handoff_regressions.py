@@ -14,6 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 
+import design_preview
 import graph_sync
 from graph_design_system import emit_web_module, load_graph, resolve_design_system
 import native_handoff
@@ -224,41 +225,24 @@ const output=document.createElement('pre');output.id='browser-results';output.te
         shot = temp_root / 'viewport-probe.png'
         if hasattr(os, 'geteuid') and os.geteuid() == 0:
             raise unittest.SkipTest('real-browser layout proof must run as a normal user with the browser sandbox enabled')
-        cmd = [binary, '--headless=new', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--disable-background-networking',
-               '--disable-component-update', '--disable-sync', '--disable-default-apps',
-               '--disable-extensions', '--no-first-run', '--no-default-browser-check',
-               '--window-size=1365,900', f'--screenshot={shot}',
-               '--virtual-time-budget=10000', '--dump-dom', page.as_uri()]
-        # Chrome can hang or end in its own watchdog on a busy machine, as tools/design_preview.py describes; start it again.
-        for attempt in range(4):
-            try:
-                result = subprocess.run([*cmd[:-1], f"--user-data-dir={temp_root / f'profile-{attempt}'}", cmd[-1]],
-                                        capture_output=True, text=True, timeout=40)
-            except subprocess.TimeoutExpired as error:
-                result = subprocess.CompletedProcess(cmd, 1, '', f'no answer in {error.timeout} seconds')
-            if not result.returncode:
-                break
+        dom = design_preview._chrome(binary, page.as_uri(), '--window-size=1365,900', f'--screenshot={shot}', '--virtual-time-budget=10000', '--dump-dom', image=shot)
         if proof_root:
             proof_root.mkdir(parents=True, exist_ok=True)
             (proof_root / 'outer-probe.html').write_text(outer, encoding='utf-8')
-            (proof_root / 'chrome-dump.html').write_text(result.stdout, encoding='utf-8')
-            (proof_root / 'chrome-stderr.log').write_text(result.stderr, encoding='utf-8')
+            (proof_root / 'chrome-dump.html').write_text(dom, encoding='utf-8')
             if shot.is_file():
                 shutil.copy2(shot, proof_root / 'viewport-probe.png')
-        if result.returncode:
-            raise AssertionError(f'headless browser failed: {result.stderr[-2000:]}')
         marker = 'id="browser-results">'
-        start = result.stdout.find(marker)
+        start = dom.find(marker)
         if start < 0:
             raise AssertionError('headless browser did not produce viewport measurements')
         start += len(marker)
-        end = result.stdout.find('</pre>', start)
-        proofs = json.loads(result.stdout[start:end])
+        end = dom.find('</pre>', start)
+        proofs = json.loads(dom[start:end])
         if proof_root:
             proof_root.mkdir(parents=True, exist_ok=True)
             (proof_root / 'outer-probe.html').write_text(outer, encoding='utf-8')
             (proof_root / 'browser-layout.json').write_text(json.dumps(proofs, indent=2) + '\n', encoding='utf-8')
-            (proof_root / 'browser.log').write_text(result.stdout + result.stderr, encoding='utf-8')
             if shot.is_file():
                 shutil.copy2(shot, proof_root / 'viewport-probe.png')
     return proofs

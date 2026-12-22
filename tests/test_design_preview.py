@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -48,14 +49,35 @@ class PreviewTest(unittest.TestCase):
         self.assertIn('CHROME_BIN', result['notes'][0])
         self.assertIn('approximate preview', Path(result['html']).read_text(encoding='utf-8').lower())
 
+    def fake_chrome(self, *starts):
+        """An executable that plays one shell line per start and keeps its arguments."""
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        binary = folder / 'chrome'
+        lines = '\n'.join(f'{at}) {line};;' for at, line in enumerate(starts, 1))
+        binary.write_text(f'#!/bin/sh\necho "$@" >> "{folder}/starts"\ncase $(wc -l < "{folder}/starts" | tr -d " ") in\n{lines}\nesac\n')
+        binary.chmod(0o755)
+        return str(binary), folder
+
     def test_a_browser_that_hangs_is_started_again_with_a_new_profile(self):
-        hung, crashed, good = subprocess.TimeoutExpired('chrome', 1), subprocess.CompletedProcess([], 5, '', 'watchdog'), subprocess.CompletedProcess([], 0, 'dom', '')
-        with mock.patch.object(preview.subprocess, 'run', side_effect=[hung, crashed, good]) as run:
-            self.assertEqual(preview._chrome('chrome', 'about:blank'), 'dom')
-        profiles = {part for call in run.call_args_list for part in call.args[0] if part.startswith('--user-data-dir=')}
-        self.assertEqual(len(profiles), 3)
-        with mock.patch.object(preview.subprocess, 'run', side_effect=hung), self.assertRaisesRegex(OSError, 'gave no answer'):
-            preview._chrome('chrome', 'about:blank')
+        binary, folder = self.fake_chrome('exec sleep 60', 'echo watchdog >&2; exit 5', 'echo "<html>half"', 'echo "<html></html>"')
+        with mock.patch.object(preview, 'CHROME_SECONDS', .5):
+            self.assertEqual(preview._chrome(binary, 'about:blank', '--dump-dom'), '<html></html>\n')
+        starts = (folder / 'starts').read_text().splitlines()
+        self.assertEqual(len({part for line in starts for part in line.split() if part.startswith('--user-data-dir=')}), 4)
+        for line, reason in (('exec sleep 60', 'gave no answer in 0.1 seconds'), ('echo watchdog >&2; exit 5', 'stopped with code 5: watchdog')):
+            with self.subTest(reason), mock.patch.object(preview, 'CHROME_SECONDS', .1 if 'sleep' in line else 9), self.assertRaisesRegex(OSError, reason):
+                preview._chrome(self.fake_chrome(*[line] * 4)[0], 'about:blank', '--dump-dom')
+
+    def test_a_browser_that_delivers_and_then_hangs_is_not_waited_for(self):
+        started = time.monotonic()
+        binary, _ = self.fake_chrome('echo "<html></html>"; exec sleep 60')
+        self.assertEqual(preview._chrome(binary, 'about:blank', '--dump-dom'), '<html></html>\n')
+        binary, folder = self.fake_chrome('printf "IEND\\256B\\140\\202" > "$(dirname "$0")/shot.png"; exec sleep 60')
+        shot = folder / 'shot.png'
+        shot.write_bytes(b'old picture IEND\xaeB`\x82')
+        preview._chrome(binary, 'about:blank', image=shot)
+        self.assertEqual(shot.read_bytes(), b'IEND\xaeB`\x82')
+        self.assertLess(time.monotonic() - started, 20)
 
     @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
     def test_measures_auto_layout_as_figma_does(self):
