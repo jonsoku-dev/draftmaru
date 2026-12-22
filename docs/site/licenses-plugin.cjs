@@ -19,6 +19,7 @@ module.exports = () => {
   return {
     name: 'figma-flow-licenses',
     configureWebpack: (_config, isServer) => isServer ? {} : {
+      cache: false, // modules restored from the cache lose css-loader, so LICENSES.txt would depend on earlier builds
       plugins: [{
         apply: (compiler) => compiler.hooks.done.tap('figma-flow-licenses', ({compilation}) => {
           for (const module of compilation.modules) collect(module);
