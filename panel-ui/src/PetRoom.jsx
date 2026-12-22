@@ -2,6 +2,7 @@ import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
 import PetPack from '../../library/panel-design/petPack.js';
 import {LanguageSelect} from './components.jsx';
 import './styles/pets.css';
+import CodexPrompt from './CodexPrompt.jsx';
 
 const guest = 'guest';
 const ROAM_DELAY_MS = 6500;
@@ -590,7 +591,7 @@ function useActor({mode, moving, paused, greet, latestLog, focus, pageName, t}) 
   return {x,action,index,handlers,setAction,moveTo};
 }
 
-function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet,canvas,latestLog,stats,pageName,selectionLabel,logCount,onOpen}) {
+function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,guide,greet,canvas,latestLog,stats,pageName,selectionLabel,logCount,onOpen}) {
   const focus=canvas?.focus||null;
   const focusCaps=focusCapabilities(focus);
   const {x,index,action,handlers,setAction,moveTo}=useActor({mode,moving,paused,greet,latestLog,focus,pageName,t});
@@ -600,6 +601,7 @@ function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet,ca
   const urgentLog=Boolean((latestLog?.phase==='retry'||latestLog?.phase==='error'||latestLog?.phase==='partial')&&action.speech);
   const line=urgentLog?action.speech:(attention||action.speech||t('relay.pet.'+defaultKey,{name}));
   const anchor=clamp(x,30,70);
+  const bubbleStyle={left:anchor+'%',bottom:action.row===9?'46%':action.row===4?'68%':action.row===1||action.row===2?'59%':'65%'};
   const player=action.playUntil;
   const hasError=stats.errors>0||mode==='error';
   function inspectEasel() {
@@ -665,9 +667,11 @@ function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,greet,ca
     </button>
     {player>0&&<img className="pet-toy" alt="" src={art.yarn}
       style={{left:(action.ms?x+(action.goal>action.x?11:-11):action.left?13:87)+'%'}}/>}
-    {(speech||attention)&&<button type="button" className="pet-bubble" aria-live="polite"
-      aria-label={t('relay.pet.brief')} onClick={briefStatus}
-      style={{left:anchor+'%',bottom:action.row===9?'46%':action.row===4?'68%':action.row===1||action.row===2?'59%':'65%'}}>
+    {guide?<div className="pet-bubble pet-guide" style={{'--pet-guide-tail':anchor+'%'}}>
+      <p role="status">{guide.say}</p>
+      {guide.prompt&&<CodexPrompt hidden prompt={guide.prompt} t={t} onBlocked={()=>onOpen('laptop')}/>}
+    </div>:(speech||attention)&&<button type="button" className="pet-bubble" aria-live="polite"
+      aria-label={t('relay.pet.brief')} onClick={briefStatus} style={bubbleStyle}>
       {line}
     </button>}
   </>;
@@ -718,7 +722,7 @@ function useMotion() {
   return reduced;
 }
 
-export default function PetRoom({catalog,channel,t,locale,status,headline,attention,selection,children,renderDetails}) {
+export default function PetRoom({catalog,channel,t,locale,status,headline,attention,guide,suggestions,selection,children,renderDetails}) {
   const {shelf,unsaved,update}=useShelf(catalog,channel);
   const reduced=useMotion();
   const [page,setPage]=useState('');
@@ -850,7 +854,7 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
         aria-label={words('folder')} onClick={()=>open('folder')}/>
       {current?<Actor key={active+'-'+greetings} greet={greetings>0} pet={current} name={prefs.names[active]} t={t} art={art} skin={skin}
         paused={Boolean(page)} mode={mode} moving={prefs.motion&&!reduced} speech={prefs.speech}
-        attention={attention||(unavailable?headline:'')} canvas={canvas} latestLog={latestLog} stats={relayStats}
+        attention={attention||(unavailable?headline:'')} guide={guide} canvas={canvas} latestLog={latestLog} stats={relayStats}
         pageName={pageName} selectionLabel={selection} logCount={relayLog.length} onOpen={open} />
         :<span className="pet-bubble pet-loading">{headline}</span>}
       {unsaved&&<span role="alert" className="pet-unsaved">{words('unsaved')}</span>}
@@ -867,6 +871,10 @@ export default function PetRoom({catalog,channel,t,locale,status,headline,attent
           {(canvas.pageCount!==null||canvas.layerCount!==null)&&<span>{t('relay.pet.inspector.docSummary',{pages:canvas.pageCount??0,layers:canvas.layerCount??0})}</span>}
           {canvas.zoom!==null&&<span>{t('relay.pet.inspector.zoom',{zoom:canvas.zoom})}</span>}
         </div>}
+        {suggestions.length>0&&<section className="pet-suggest" aria-label={t('relay.suggest.title')}>
+          <h3>{t('relay.suggest.title')}</h3>
+          {suggestions.map(message=><CodexPrompt key={message} prompt={message} t={t}/>)}
+        </section>}
         {focus&&<section className="pet-inspector-card" aria-label={words('inspector.focus')}>
           <div className="pet-inspector-head">
             <strong>{focus.name||focus.type}</strong>

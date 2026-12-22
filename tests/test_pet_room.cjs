@@ -252,3 +252,80 @@ test('responsive 320x300 narrow iframe contract has no horizontal overflow acros
     await assertNoOverflow('laptop-relay-viewer')
   })
 })
+
+test('a disconnected pet says what to do and copies the matching Codex message',async t=>{
+  await withRoom(t,400,300,async({evaluate,probe,wait,click})=>{
+    const diagnose=(reason,extra={})=>evaluate(`window.relayState={...window.relayState,status:'offline',diagnostics:{reason:${JSON.stringify(reason)},port:'43180',pluginId:'1234567890',generation:'abcdef12'},...${JSON.stringify(extra)}};true`)
+    const bubble="document.querySelector('.pet-guide')?.innerText||''"
+    const inside=`(()=>{const w=document.querySelector('.pet-world').getBoundingClientRect();return [...document.querySelectorAll('.pet-guide,.pet-guide .codex-prompt-copy')].every(n=>{const b=n.getBoundingClientRect();return b.width>0&&b.left>=w.left&&b.right<=w.right&&b.top>=document.querySelector('.pet-topbar').getBoundingClientRect().bottom&&b.bottom<=w.bottom})})()`
+    assert.equal(await probe(bubble),'','a connected pet shows no connection guide')
+    await probe("window.copied=[];document.execCommand=()=>{window.copied.push(getSelection().toString());return true};true")
+
+    for(const [locale,say,sentence] of [
+      ['ko','Codex에 보내 주세요','제어 서버(serve)를 실행해'],
+      ['en','send it to Codex','run the control server (serve)'],
+      ['ja','Codex に送ってください','制御サーバー(serve)を起動して'],
+    ]){
+      await diagnose('server-unreachable',{locale,localePreference:locale})
+      await wait(`(${bubble}).includes(${JSON.stringify(say)})`)
+      assert.ok(await probe(inside),locale+' guide stays inside the room and below the top bar')
+      await click('.pet-guide .codex-prompt-copy')
+      const copied=await probe('window.copied.at(-1)')
+      assert.ok(copied.includes(sentence),copied)
+      assert.ok(copied.includes('43180')&&copied.includes('1234567890'),copied)
+      assert.ok(!/Sheet|Reserve CTA|token/i.test(copied),'the message carries no file, layer or credential: '+copied)
+    }
+
+    for(const reason of ['missing-control-config','control-auth-rejected','control-request-rejected','context-mismatch']){
+      await diagnose(reason,{locale:'ko',localePreference:'ko'})
+      const last=await probe('window.copied.at(-1)')
+      await wait(`((x)=>Boolean(x)&&x!==${JSON.stringify(last)})(document.querySelector('.pet-guide .codex-prompt-hidden')?.textContent)`)
+      await click('.pet-guide .codex-prompt-copy')
+      const copied=await probe('window.copied.at(-1)')
+      assert.ok(copied!==last&&copied.includes('1234567890'),reason+': '+copied)
+      assert.ok(await probe(inside),reason+' guide stays inside the room')
+    }
+
+    for(const reason of ['stale-runtime','file-key-unavailable']){
+      await diagnose(reason)
+      await wait(`(${bubble}).includes('다시 열어 주세요')&&!document.querySelector('.codex-prompt-copy')`)
+      assert.ok(await probe(inside),reason+' guide stays inside the room')
+    }
+
+    await diagnose('server-unreachable')
+    await wait("Boolean(document.querySelector('.pet-guide .codex-prompt-copy'))")
+    await probe("document.execCommand=()=>false;true")
+    await click('.pet-guide .codex-prompt-copy')
+    await wait("document.querySelector('.pet-modal .codex-prompt-text')?.innerText.includes('43180')")
+    await click('.pet-modal .codex-prompt-copy')
+    await wait("document.querySelector('.pet-modal .codex-prompt [role=status]')?.innerText.includes('직접 복사')")
+
+    await click('.pet-modal .pet-head button')
+
+    const show=extra=>evaluate(`window.relayState={...window.relayState,status:'live',diagnostics:{reason:null,port:'43180',pluginId:'1234567890'},lastResult:null,resultDetail:null,...${JSON.stringify(extra)}};true`)
+    await probe("document.execCommand=()=>{window.copied.push(getSelection().toString());return true};true")
+    for(const [extra,say,sentence] of [
+      [{lastResult:'error',resultDetail:{code:'native-task-failed',message:'secret layer'}},'마지막 작업이 실패했어요','Figma에 남은 변경'],
+      [{lastResult:'partial',resultDetail:{failed:2,total:5}},'5개 중 2개가 실패했어요','실패한 항목'],
+      [{lastResult:'uncertain'},'작업이 끝났는지 확실하지 않아요','다시 실행하지 말고'],
+      [{profile:{needsSetup:true,storage:'session'}},'편집이 제한돼요','profile get'],
+    ]){
+      await show(extra)
+      await wait(`(${bubble}).includes(${JSON.stringify(say)})`)
+      assert.ok(await probe(inside),say+' guide stays inside the room')
+      await click('.pet-guide .codex-prompt-copy')
+      const copied=await probe('window.copied.at(-1)')
+      assert.ok(copied.includes(sentence)&&copied.includes('43180')&&!copied.includes('secret layer'),copied)
+    }
+
+    await show({profile:null,lastResult:'ok'})
+    await wait("!document.querySelector('.pet-guide')&&!document.querySelector('.codex-prompt')")
+    await click('.pet-hud-chip')
+    await wait("document.querySelectorAll('.pet-suggest .codex-prompt').length===2")
+    await click('.pet-suggest .codex-prompt-copy')
+    assert.ok((await probe('window.copied.at(-1)')).includes('방금 바꾼 화면을 이미지로'))
+    await show({lastResult:null,selection:[],selectionTotal:0})
+    await wait("document.querySelectorAll('.pet-suggest .codex-prompt').length===1&&document.querySelector('.pet-suggest').innerText.includes('지금 열린 페이지')")
+    assert.ok(await probe('document.documentElement.scrollWidth<=document.documentElement.clientWidth'))
+  })
+})
