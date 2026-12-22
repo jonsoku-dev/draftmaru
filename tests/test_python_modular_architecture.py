@@ -59,6 +59,59 @@ class PythonModularArchitectureTests(unittest.TestCase):
             self.assertIn('top-level-import-cycle', codes)
             self.assertIn('missing-graph-decoding-def', codes)
 
+    def _repository(self, files):
+        repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name, text in files.items():
+            path = repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text if isinstance(text, bytes) else text.encode())
+        return repo
+
+    def test_unreadable_sources_are_reported_and_the_rest_is_still_audited(self):
+        repo = self._repository({
+            'tools/empty.py': '', 'tools/broken.py': 'def', 'tools/latin.py': b'# \xff\n',
+            'tools/wild.py': 'from json import *\n', 'tools/__pycache__/old.py': 'def',
+            'skills/one/scripts/helper.py': 'import wild\n', 'docs/bad.py': 'def', 'docs/latin.py': b'# \xff\n',
+            'docs/good.py': 'def load(): pass\n',
+            'tools/maintenance-contract.json': json.dumps({'graphDecoding': {
+                'docs/absent.py': ['load'], 'docs/bad.py': ['load'], 'docs/latin.py': ['load'], 'docs/good.py': ['load', 'save']}}),
+        })
+        report = json.loads(self._run_audit(repo).stdout)
+        self.assertEqual(sorted((row['code'], row['path']) for row in report['errors']), [
+            ('missing-graph-decoding-def', 'docs/good.py'), ('missing-graph-decoding-file', 'docs/absent.py'),
+            ('parse-error', 'tools/broken.py'), ('parse-error', 'tools/latin.py'),
+            ('syntax-error', 'docs/bad.py'), ('syntax-error', 'docs/latin.py'), ('wildcard-import', 'tools/wild.py')])
+        self.assertEqual(report['scanned_files'], 5, 'a cache folder is not source')
+        self.assertIn({'path': 'tools/empty.py', 'lines': 0}, report['largest_files'])
+
+    def test_cycles_are_found_through_every_top_level_import_form(self):
+        repo = self._repository({
+            'tools/a.py': 'from . import b\n',
+            'tools/b.py': 'try:\n    import c\nexcept* ValueError:\n    pass\n',
+            'tools/c.py': 'if True:\n    from .a import name\n',
+            'tools/d.py': 'import typing\nif typing.TYPE_CHECKING:\n    import e\n',
+            'tools/e.py': 'import d\nfrom . import unknown\n',
+        })
+        self.assertEqual(json.loads(self._run_audit(repo).stdout)['cycles'], [['a', 'b', 'c', 'a']])
+
+    def test_a_damaged_contract_is_an_error_and_one_without_graph_rules_is_not(self):
+        for contract, codes in (('{', ['invalid-maintenance-contract']), ('{}', [])):
+            with self.subTest(contract=contract):
+                repo = self._repository({'tools/maintenance-contract.json': contract})
+                report = json.loads(self._run_audit(repo).stdout)
+                self.assertEqual([row['code'] for row in report['errors']], codes)
+        self.assertEqual(json.loads(self._run_audit(self._repository({})).stdout)['scanned_files'], 0)
+
+    def test_text_report_separates_errors_from_warnings(self):
+        repo = self._repository({'tools/long.py': 'x = 1\n' * 12, 'tools/wild.py': 'from json import *\n'})
+        command = [sys.executable, '-B', str(AUDIT_SCRIPT), '--root', str(repo), '--warn-lines', '10']
+        result = subprocess.run([*command, '--check'], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('scanned=2 errors=1 warnings=1', result.stdout)
+        self.assertIn('WARN  [line-limit-warning] tools/long.py has 12 lines', result.stdout)
+        self.assertEqual(result.stderr, 'ERROR [wildcard-import] Wildcard import from json in tools/wild.py:1\n')
+        self.assertEqual(subprocess.run(command, capture_output=True, timeout=30).returncode, 0)
+
     def test_auditor_allows_function_local_imports_and_type_checking(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
