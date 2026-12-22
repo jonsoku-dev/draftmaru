@@ -927,6 +927,7 @@ function createFakeFigma(options = {}) {
         write('applyManualKeyframeTrack');
         if (!track.keyframes.length) fail('applyManualKeyframeTrack', 'needs a keyframe');
         checkAliases(track, 'applyManualKeyframeTrack');
+        if (field.type === 'PROPERTY' && field.name.startsWith('TRANSFORM_3D_') && (rec.f.transform3d || {}).type !== 'FIXED_ORDER') fail('applyManualKeyframeTrack', 'needs a FIXED_ORDER transform');
         const row = {id: track.id || `track:${nextId++}`, baseValue: clone(track.baseValue || track.keyframes[0].value), keyframes: track.keyframes.map(frame => ({id: frame.id || `frame:${nextId++}`, easing: {type: 'LINEAR'}, ...clone(frame)}))};
         rec.tracks = rec.tracks || {};
         if (field.type === 'PROPERTY') rec.tracks[field.name] = row;

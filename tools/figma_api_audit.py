@@ -3,6 +3,7 @@
 import argparse
 import schema_ids
 import hashlib
+import importlib.util
 import io
 import json
 from pathlib import Path, PurePosixPath
@@ -109,8 +110,9 @@ def scan_references(snapshot, typescript):
     sources = runtime_sources(snapshot)
     scanner = snapshot / 'library' / 'figma-api' / 'scan.cjs'
     if not scanner.is_file():
-        # The v0.27.1 tree predates the inventory. Reuse the candidate scanner, pinned in this repo.
-        scanner = ROOT / 'library' / 'figma-api' / 'scan.cjs'
+        # The v0.27.1 tree predates the inventory. Both snapshots use the scanner of the candidate.
+        scanner.parent.mkdir(parents=True, exist_ok=True)
+        scanner.write_bytes(read_blob(CANDIDATE_REF, 'library/figma-api/scan.cjs'))
     result = subprocess.run(['node', str(scanner), str(Path(typescript).resolve())],
         input=json.dumps(sources, ensure_ascii=False), text=True, capture_output=True, check=True)
     rows = json.loads(result.stdout)

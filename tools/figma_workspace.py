@@ -558,8 +558,8 @@ def assemble_shared_runtime(bridge):
 
 
 # Documentation and compiler hints in library/design-ops/contract.json. The plugin never reads them.
-_DESIGN_CONTRACT_DOCS = frozenset({'schema', 'description', 'excludedProps', 'newerTypes'})
-_DESIGN_CONTRACT_ROW_DOCS = frozenset({'api', 'makes', 'note', 'since', 'via', 'beta'})
+_DESIGN_CONTRACT_DOCS = frozenset({'schema', 'description', 'excludedProps'})
+_DESIGN_CONTRACT_ROW_DOCS = frozenset({'api', 'makes', 'note', 'via', 'beta'})
 
 
 def _plugin_design_contract():

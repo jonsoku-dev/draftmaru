@@ -220,16 +220,15 @@ SAFE_METHODS = {
 
 
 def _audit_rows(catalog, audit):
-    source = catalog['source']
+    # The audit describes an older API pin. Its rows count only while the current catalog still declares each one unchanged.
+    declared = {(row['owner'], row['name'], row['signature']) for row in catalog['members']}
     candidate = audit.get('comparison', {}).get('candidate', {})
     if (audit.get('schema') != schema_ids.ID['pluginApiMemberAudit']
             or len(audit.get('members', [])) != AUDIT_MEMBER_COUNT
             or audit.get('counts', {}).get('members') != AUDIT_MEMBER_COUNT
             or candidate.get('api_catalog_member_count') != AUDIT_MEMBER_COUNT
             or candidate.get('plugin_version') != AUDIT_CANDIDATE_RELEASE
-            or candidate.get('api_source_ref') != source.get('ref')
-            or candidate.get('api_source_version') != source.get('version')
-            or candidate.get('api_source_files') != source.get('files')):
+            or any((row.get('owner'), row.get('name'), row.get('signature')) not in declared for row in audit['members'])):
         raise ValueError('The unresolved-candidate audit does not match the pinned official API catalog.')
     result = {}
     for row in audit.get('members', []):
@@ -372,7 +371,6 @@ def prepare(selection, *, file_key, page_id, catalog=None, audit=None, previous_
         audit_sha = hashlib.sha256(raw_audit).hexdigest()
     else:
         audit_sha = canonical_sha256(audit)
-    audit_rows = _audit_rows(catalog, audit)
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', str(file_key)) or not re.fullmatch(r'\d+:\d+', str(page_id)):
         raise ValueError('A file key and page ID are required to bind the probe request.')
     if (not isinstance(selection, dict) or selection.get('schema') != SELECTION_SCHEMA
@@ -430,6 +428,7 @@ def prepare(selection, *, file_key, page_id, catalog=None, audit=None, previous_
         seen_semantic.add(row['semantic_id'])
         seen_native.add(row['observed_node_id'])
         if node_types is None:
+            audit_rows = _audit_rows(catalog, audit)
             node_types = _node_types(catalog)
         if row['observed_type'] not in eligible_by_type:
             candidates = _candidates(index, node_types, audit_rows, row['observed_type'],

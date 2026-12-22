@@ -215,10 +215,9 @@ def parse(text):
 
 
 class Typings:
-    """Structural checks over the declarations. ``extra`` adds types newer than the pinned file."""
+    """Structural checks over the declarations."""
 
-    def __init__(self, extra=None):
-        self.extra = {key: value for key, value in (extra or {}).items() if key != 'version'}
+    def __init__(self):
         self._resolved = {}
 
     @cached_property
@@ -247,9 +246,6 @@ class Typings:
                     members[None] = index
             index = members.pop(None, None)
             node = ('obj', name, members, index)
-        if name in self.extra:
-            added = parse(self.extra[name])
-            node = added if node is None else ('union', [node, added])
         return self._tag(node, name)
 
     def _tag(self, node, name):
@@ -503,4 +499,4 @@ def contract():
 
 @lru_cache(maxsize=1)
 def typings():
-    return Typings(contract().get('newerTypes'))
+    return Typings()

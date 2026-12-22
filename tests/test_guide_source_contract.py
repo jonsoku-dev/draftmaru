@@ -42,7 +42,7 @@ class GuideSourceContractTests(unittest.TestCase):
     def test_readme_current_product_summary_and_historical_release_label_match_authorities(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         constitution = (ROOT / "CONSTITUTION.md").read_text(encoding="utf-8")
-        api = json.loads((ROOT / "library/figma-api/index.json").read_text(encoding="utf-8"))
+        api = json.loads((ROOT / "library/figma-api/audit/members.json").read_text(encoding="utf-8"))
         self.assertIn("Figma에는 **Draftmaru 하나**를 등록합니다", readme)
         self.assertIn("프로필은 자동으로 확인합니다", readme)
         self.assertIn("수동 뷰어", readme)
