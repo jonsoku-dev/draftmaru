@@ -17,22 +17,22 @@ Codex が依頼を受け付け、同じコンピューターのローカルリ�
 ### ファイルの範囲と結果の状態
 実行できる操作は作業の種類ごとに決まります。たとえば `discover` は `read` に、`native-edit` は `read` と準備済み計画の `apply` に対応します。複数のファイルを開いている場合は、それぞれのセッションを指定できます。同じファイル内の処理は直列に実行されます。
 
-`run --no-wait` の応答は作業の受付を示します。`status` で最終結果を確認し、`readback` を開いて対象と値を照合します。実行の成功、個々の項目の結果、デザインの承認、Web との一致には、それぞれ確認できる記録が必要です。[Codex リレーの仕様](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/specs/codex-relay/spec.md)
+`run --no-wait` の応答は作業の受付を示します。`status` で最終結果を確認し、`readback` を開いて対象と値を照合します。実行の成功、個々の項目の結果、デザインの承認、Web との一致には、それぞれ確認できる記録が必要です。[Codex リレーの仕様](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/specs/codex-relay/spec.md)
 
 ### グラフを基準に変更する
 要件、画面、コード、検証を安定した ID でつなぎます。機能を変えるときは、実際の利用場面に結び付いた受け入れ条件と該当する正本グラフを先に確認します。グラフ、Figma の読み取り結果、Web の実測値を比較するときは、同じ対象範囲と入力を使います。
 
-逆同期は変更イベントを受け取り、Figma の現在値を再取得してグラフへの反映候補を作ります。受信できなかった区間、リスナーの停止、セッションやカーソルの不一致が見つかると、自動反映は確認待ちになります。Figma のバインディングを実際に変更するには、署名付きの作業を別途準備します。[ライブ変更同期の仕様](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/specs/live-change-sync/spec.md)
+逆同期は変更イベントを受け取り、Figma の現在値を再取得してグラフへの反映候補を作ります。受信できなかった区間、リスナーの停止、セッションやカーソルの不一致が見つかると、自動反映は確認待ちになります。Figma のバインディングを実際に変更するには、署名付きの作業を別途準備します。[ライブ変更同期の仕様](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/specs/live-change-sync/spec.md)
 
 ### 永続デーモンとマルチデバイスパイプライン
 - **永続デーモン・バイナリ保存** — `tools/figma_daemon.py` が WebSocket（`/control/ws`、`FFBL` バイナリフレーム）と UDS JSON-RPC（`tools/ff_rpc.py`）を処理し、`tools/blob_store.py` と `tools/dynamic_plan.py` が画像ブロブと署名付き再起動不要プランを管理します。`figma-bridge/native_fast_read.js` と `figma-bridge/device_overlay.js` はプラグインの `code.js` に同梱されます。
-- **マルチデバイスファーム・照合・スタジオ** — `tools/device_farm.py`・`framework_adapters.py` が並列デバイス観測を実行し、`tools/design_device_diff.py`・`prototype_journey.py`・`device_review_studio.py`・`live_token_bridge.py` が3階層差分比較、ジャーニー生成、HMAC-SHA256 署名レシート、CSP 保護レビュー UI を提供します。[マルチデバイス検証仕様](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/specs/device-design-verify/spec.md)
+- **マルチデバイスファーム・照合・スタジオ** — `tools/device_farm.py`・`framework_adapters.py` が並列デバイス観測を実行し、`tools/design_device_diff.py`・`prototype_journey.py`・`device_review_studio.py`・`live_token_bridge.py` が3階層差分比較、ジャーニー生成、HMAC-SHA256 署名レシート、CSP 保護レビュー UI を提供します。[マルチデバイス検証仕様](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/specs/device-design-verify/spec.md)
 
 ---
 
 ## 開発者ガイド
 
-Figma Flow の変更は、実際の Figma Design での利用場面と、正本となるグラフの受け入れ条件に結び付けます。初めて変更する機能では、リポジトリの[製品方針](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONSTITUTION.md)と[機能仕様一覧](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/specs/README.md)で該当する仕様を探します。
+Figma Flow の変更は、実際の Figma Design での利用場面と、正本となるグラフの受け入れ条件に結び付けます。初めて変更する機能では、リポジトリの[製品方針](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/CONSTITUTION.md)と[機能仕様一覧](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/specs/README.md)で該当する仕様を探します。
 
 - [構成と実行範囲](/ja/dev/architecture.md)で Codex、ローカルリレー、Figma ホスト、グラフの役割を確認します。
 - [ローカルで変更を検証する](/ja/dev/local-development.md)で影響範囲の分析、ビルド、実行による検証を始めます。
@@ -59,7 +59,7 @@ Figma Flow のドキュメントサイトは、韓国語と日本語のガイド
 
 ## ローカルで変更を検証する
 
-コマンドはリポジトリのルートで実行します。Node のバージョンは `.nvmrc` に合わせます。Python の依存関係はリポジトリ外の仮想環境にインストールします。Figma Flow パネルの npm プロジェクトは `panel-ui/` にあります。[コントリビューションガイド](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONTRIBUTING.md)
+コマンドはリポジトリのルートで実行します。Node のバージョンは `.nvmrc` に合わせます。Python の依存関係はリポジトリ外の仮想環境にインストールします。Figma Flow パネルの npm プロジェクトは `panel-ui/` にあります。[コントリビューションガイド](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/CONTRIBUTING.md)
 
 ### 流出チェックのフックと基本チェック
 ```sh
@@ -87,7 +87,7 @@ python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
 python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
 ```
 
-パネルのグラフ、実装、検証ポリシーを変更した場合は、`python3 -B tools/graph_governance.py verify --base origin/main` のように比較対象を指定して一括チェックを実行します。`origin/main` は実際に基準とするコミットやブランチに置き換えます。[保守時の検証手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/maintenance-verification.md)
+パネルのグラフ、実装、検証ポリシーを変更した場合は、`python3 -B tools/graph_governance.py verify --base origin/main` のように比較対象を指定して一括チェックを実行します。`origin/main` は実際に基準とするコミットやブランチに置き換えます。[保守時の検証手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/docs/maintenance-verification.md)
 
 ### 実際の Figma で受け入れ条件を確認する
 1. テスト専用の Design ファイルとワークスペースを使います。候補バージョンと、Figma が読み込んだ実装、世代を確認します。
@@ -98,18 +98,18 @@ python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-sui
 
 ## リリースの準備と配布物の検証
 
-公開権限を持つメンテナーが、候補バージョンの Git コミット、アーカイブ、インストール後の実行環境を順に確認します。正式な手順は[開発とリリース](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONTRIBUTING.md)を参照してください。
+公開権限を持つメンテナーが、候補バージョンの Git コミット、アーカイブ、インストール後の実行環境を順に確認します。正式な手順は[開発とリリース](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/CONTRIBUTING.md)を参照してください。
 
 1. ルートの `plugin.json` にバージョンを設定し、`python3 -B tools/plugin_manifest.py --write` で Codex 用のマニフェストを生成します。CHANGELOG にそのバージョンの項目があるか確認します。
 2. 候補ツリーで影響を受けるチェックと新規インストールを検証します。
-3. チェックを通過した `main` のコミットに注釈付きタグを付けます。`tools/release_archive.py` で対応するリリース ZIP と SHA-256 チェックサムをリポジトリの外に生成します。[コントリビューションガイド](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONTRIBUTING.md#버전과-github-release)
+3. チェックを通過した `main` のコミットに注釈付きタグを付けます。`tools/release_archive.py` で対応するリリース ZIP と SHA-256 チェックサムをリポジトリの外に生成します。[コントリビューションガイド](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/CONTRIBUTING.md#버전과-github-release)
 4. 前の安定版タグとの変更ファイル一覧（`.files`）と統合 diff（`.diff`）を作成します。Git の履歴なしで ZIP を受け取った派生版も、変更内容を読んで選んで反映できます。
 5. GitHub Actions の結果を確認します。ZIP・チェックサム・変更一覧・diff を GitHub Release に添付し、ZIP とチェックサムをダウンロードし直してハッシュを確認します。公開済みのタグとファイルは保持し、配布物を変更する場合は新しいバージョンを使います。
 
 ### 実際のインストールを確認する
 復元できる旧インストールのコピーとワークスペース全体を保管します。対象環境で置き換えが済んだインストールだけを解除します。Figma の固定登録は、同じ ID とパスで新しいビルドに更新します。
 
-サーバーを新しい `installedPath` から起動し、認証済みの Figma ランタイムが返す `version`、`implementation`、`generation` を候補の値と照合します。最後にレイヤーを 1 つ読み取り、Figma で開いているドキュメントと実際の読み取り値を比べます。[インストールの置き換えと実行環境の確認手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#install-replacement)
+サーバーを新しい `installedPath` から起動し、認証済みの Figma ランタイムが返す `version`、`implementation`、`generation` を候補の値と照合します。最後にレイヤーを 1 つ読み取り、Figma で開いているドキュメントと実際の読み取り値を比べます。[インストールの置き換えと実行環境の確認手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/docs/guide.md#install-replacement)
 
 ---
 
@@ -129,10 +129,10 @@ Figma Flow は Codex で依頼を受け付け、開いている Figma Design フ
 
 ## インストールと初回の読み取り
 
-初回は練習用の Design ファイルで、レイヤーを 1 つ選んで位置と大きさを読み取ります。Codex と Figma Desktop を同じコンピューターで実行し、編集できる Figma Design ファイルを用意してください。以下のワークスペース登録用 CLI は、macOS と Linux の POSIX ファイル保護を使用します。Windows で利用する場合は、[環境設定の案内](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#environment)で対応する手順を確認してください。
+初回は練習用の Design ファイルで、レイヤーを 1 つ選んで位置と大きさを読み取ります。Codex と Figma Desktop を同じコンピューターで実行し、編集できる Figma Design ファイルを用意してください。以下のワークスペース登録用 CLI は、macOS と Linux の POSIX ファイル保護を使用します。Windows で利用する場合は、[環境設定の案内](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/docs/guide.md#environment)で対応する手順を確認してください。
 
 ### Codex にインストールを依頼する
-公式のほか、組織やコミュニティが運営するどのマーケットプレイスからでもインストールできます。バージョンは配布元によって異なる場合がありますが、起動確認は違いを通知するだけで作業を止めません。変更した Figma Flow を自分のマーケットプレイスで公開する方法は[フォークと再配布の案内](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/CONTRIBUTING.md#forks)を参照してください。このガイドの対象は `v2.4.0` です。[公式リリース一覧](https://github.com/jonsoku-dev/figma-flow/releases)
+公式のほか、組織やコミュニティが運営するどのマーケットプレイスからでもインストールできます。バージョンは配布元によって異なる場合がありますが、起動確認は違いを通知するだけで作業を止めません。変更した Figma Flow を自分のマーケットプレイスで公開する方法は[フォークと再配布の案内](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/CONTRIBUTING.md#forks)を参照してください。このガイドの対象は `v2.5.0` です。[公式リリース一覧](https://github.com/jonsoku-dev/figma-flow/releases)
 
 Codex にインストールや復旧を依頼できます。
 
@@ -186,10 +186,10 @@ Web 画面を取り込む際、Figma の実際のフォント幅・行高がブ�
 
 - 適用時の受領記録 `layout_drifts` で `reason` と `element_id` を確認します。
 - 実際の `read` 結果で `inspect-flow --require-text-geometry` と HTML レポートを実行し、失敗種別（`text_misaligned`、`text_overlap`、`text_overflow`）と要素番号を確認します。
-- 元の Web 画面で列幅・余白・フォント（インストール済みフォントの使用、Figma に移行されない `font-feature-settings: "palt"` や負の `word-spacing` の見直し）を直して再キャプチャ・生成するか、Figma 上で直接調整して再 `read` します。手動編集したフレームは再適用時に保護されます。[生成時のテキスト配置の確認手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#generation-text-layout)
+- 元の Web 画面で列幅・余白・フォント（インストール済みフォントの使用、Figma に移行されない `font-feature-settings: "palt"` や負の `word-spacing` の見直し）を直して再キャプチャ・生成するか、Figma 上で直接調整して再 `read` します。手動編集したフレームは再適用時に保護されます。[生成時のテキスト配置の確認手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/docs/guide.md#generation-text-layout)
 
 ### 更新後に読み取りを確認する
-更新前に、進行中の作業や結果を確認できていない作業がないか確認します。Codex に復元用の旧インストールと登録済みワークスペースを保管してもらい、対象環境で置き換えが済んだ項目だけを解除します。新しいインストール先の実行環境と Figma パネルのバージョン、実装、世代を照合し、同じ登録から実際にレイヤーを 1 つ読み取ります。[インストールの置き換えと復元手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#install-replacement)
+更新前に、進行中の作業や結果を確認できていない作業がないか確認します。Codex に復元用の旧インストールと登録済みワークスペースを保管してもらい、対象環境で置き換えが済んだ項目だけを解除します。新しいインストール先の実行環境と Figma パネルのバージョン、実装、世代を照合し、同じ登録から実際にレイヤーを 1 つ読み取ります。[インストールの置き換えと復元手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/docs/guide.md#install-replacement)
 
 公開イシューにはバージョン、問題が起きた手順、期待した動作、実際のエラーを記載します。実際のファイルキー、招待リンク、ワークスペースの認証情報、受領記録の原本は非公開で保管します。
 
@@ -207,23 +207,23 @@ Design タブで **Figma Flow** を開き、対象のレイヤーを選びます
 | 複数の方向性を比較する | 「同じ要件で予約確認画面を 2 案作って比較してください。レビュー画面と候補 ID を見せてください。私が 1 案を選んだら、制作の準備を進めてください。」 |
 | デザインからアセットを書き出す | 「このページで選択したカードだけを PNG に書き出してください。ファイルごとの寸法と書き出し結果を確認してください。アプリの画像は比較結果を見てから置き換える対象を選びます。」 |
 
-方向性が明確なら 1 案で進めます。比較を依頼すると、Codex は現在の候補を提示し、選択を待ちます。作業中に変更の範囲を広げる場合は、新しい対象を指定してください。Figma ファイルの権限は引き続き適用されます。[アセット交換の詳しい手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/asset-exchange.md)
+方向性が明確なら 1 案で進めます。比較を依頼すると、Codex は現在の候補を提示し、選択を待ちます。作業中に変更の範囲を広げる場合は、新しい対象を指定してください。Figma ファイルの権限は引き続き適用されます。[アセット交換の詳しい手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/docs/asset-exchange.md)
 
 ### 現在のページの変更を監視する
 > 開いている Design ページの変更を監視してください。変更されたプロパティの現在値を読み取り、グラフのプレビューを見せてください。今の Codex の会話にも通知してください。ローカルファイルへの反映は別に依頼します。
 
 監視中は対象ページ、プラグインパネル、ローカルサーバー、監視プロセスを起動した状態にします。イベントには、変更されたノードとプロパティ名が記録されます。現在値は署名付きの読み取り作業で改めて確認します。Codex の会話への通知を依頼すると、変更件数、所定のプロパティ名、ローカル受領記録のパスがキューに入ります。`queued` はキューで通知を受け付けた状態です。
 
-接続が切れたりページが変わったりすると、イベントを受信できない区間が生じることがあります。現在値を読み直してプレビューを確認してください。監視を終えるときは Codex に停止を依頼し、状態が `stopped` になることを確認します。[変更監視の仕様](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/specs/live-change-sync/spec.md)
+接続が切れたりページが変わったりすると、イベントを受信できない区間が生じることがあります。現在値を読み直してプレビューを確認してください。監視を終えるときは Codex に停止を依頼し、状態が `stopped` になることを確認します。[変更監視の仕様](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/specs/live-change-sync/spec.md)
 
 ### 作業結果と受領記録を確認する
 Codex に**作業 ID、最終状態、実際の読み取りファイルの確認結果**を尋ねます。受付直後は実行結果がまだありません。アセットの作業では項目ごとの状態も確認します。デザインの承認と Web との一致は、該当する案と計測結果を見て別途判断します。
 
-Web 画面を Figma に取り込んだ後は、適用時の受領記録 `layout_drifts` に `reason` が残っていないか確認し、実際の `read` 結果で `inspect-flow --require-text-geometry` を実行してテキストの重なり・整列ずれ・はみ出しを点検します。[生成時のテキスト配置の確認手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#generation-text-layout)
+Web 画面を Figma に取り込んだ後は、適用時の受領記録 `layout_drifts` に `reason` が残っていないか確認し、実際の `read` 結果で `inspect-flow --require-text-geometry` を実行してテキストの重なり・整列ずれ・はみ出しを点検します。[生成時のテキスト配置の確認手順](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/docs/guide.md#generation-text-layout)
 
 :::caution
 キャンバスへの書き込みが `uncertain` の場合は、再実行する前に現在のページを読み取り、反映された内容を確認します。該当する受領記録と作業 ID を残してください。
 :::
 
 ### マルチデバイス実装比較とスタジオ
-iOS Simulator、Android Emulator、ループバック WebView CDP の実行結果を Figma Design フレームと直接照合するには、`figma_feature.py route "device farm"` または `"design device diff"` で手順を確認します。承認ハッシュでマトリックス実行を固定したうえで、3階層比較（トークン色差 CIEDE2000・フォント・タッチターゲット／キーボード遮蔽・OS クローム除外 SSIM）、非破壊キャンバスオーバーレイ（`[Figma Flow · Device Verify]`）、リリース署名レシートを生成できます。[マルチデバイス検証ガイド](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/docs/guide.md#device-design-verify) · [仕様とグラフ](https://github.com/jonsoku-dev/figma-flow/blob/v2.4.0/specs/device-design-verify/spec.md)
+iOS Simulator、Android Emulator、ループバック WebView CDP の実行結果を Figma Design フレームと直接照合するには、`figma_feature.py route "device farm"` または `"design device diff"` で手順を確認します。承認ハッシュでマトリックス実行を固定したうえで、3階層比較（トークン色差 CIEDE2000・フォント・タッチターゲット／キーボード遮蔽・OS クローム除外 SSIM）、非破壊キャンバスオーバーレイ（`[Figma Flow · Device Verify]`）、リリース署名レシートを生成できます。[マルチデバイス検証ガイド](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/docs/guide.md#device-design-verify) · [仕様とグラフ](https://github.com/jonsoku-dev/figma-flow/blob/v2.5.0/specs/device-design-verify/spec.md)

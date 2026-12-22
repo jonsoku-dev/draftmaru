@@ -2,33 +2,36 @@
 
 각 항목의 형식은 [변경 기록 형식](CONTRIBUTING.md#changelog-format)을 따릅니다.
 
-1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [2.4.0으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
+1.13.0에서 공개 저장소 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·PR·GitHub Release는 더 이상 공개되지 않습니다. 아래 1.9.1~1.12.0 항목은 그 기간의 변경을 커밋 없이 판단할 수 있도록 다시 정리한 것입니다. 1.12.0 이하 버전 위에 자기 패치를 얹어 쓰고 있다면 [최신 버전으로 옮기기](docs/migrating/1.13.md)를 먼저 읽으세요. 1.9.0 이하 항목은 포함하지 않습니다.
 
-## 다음 릴리스 (아직 배포하지 않음)
+## 2.5.0 · 2026-12-23
 
 Codex가 숙련된 디자이너처럼 Figma Design을 직접 그리고 고칩니다. Plugin API로 쓸 수 있는 작업과 속성을 모두 다루고, 결과를 스스로 검사하며, 실패하면 바꾼 것만 되돌립니다. 누구나 이 저장소를 가져다 자기 플러그인으로 쓸 수 있도록 조건도 낮췄습니다.
 
 - 영향 영역: 플러그인 본체 · 패널 · 시작 점검 · 스킬 · 도구 · 라이브러리 · 문서 · 테스트 · CI
 - 변경:
   - 캔버스 편집(`tools/design_ops*.py`, `figma-bridge/design_ops*.js`, `library/design-ops/**`): 화면, 컴포넌트와 베리언트, 변수와 스타일, 그리드, 프로토타입, 모션, 3D, 영상 내보내기를 한 묶음으로 실행합니다. 다루는 기능과 못 하는 기능은 [기능 목록](docs/figma-capabilities.md)에 있습니다. 묶음이 실패하면 묶음이 바꾼 값만 되돌리고, 그 사이 사람이 한 작업은 남깁니다.
-  - 디자인 키트와 화면 패턴(`tools/design_kit*.py`, `tools/design_pattern*.py`): 토큰, 글자 크기 체계, 컴포넌트, 한국어·일본어·영어 화면 패턴을 만듭니다. `tools/design_lint.py`가 대비, 정렬, 간격, 글자 넘침, 이름을 검사하고 고칠 값을 알려 줍니다. `tools/design_preview.py`는 Figma 없이 결과를 그려 보고, 새로 설치한 Chrome이 종료하다 멈춰도 나온 결과를 씁니다.
+  - 디자인 키트와 화면 패턴(`tools/design_kit*.py`, `tools/design_pattern*.py`): 토큰, 글자 크기 체계, 컴포넌트, 한국어·일본어·영어 화면 패턴을 만듭니다. `tools/design_lint.py`가 대비, 정렬, 간격, 글자 넘침, 이름을 검사하고 고칠 값을 알려 줍니다. `tools/design_preview.py`는 Figma 없이 결과를 그려 봅니다.
   - 상황별 안내(`panel-ui/src/codexGuide.mjs`, `panel-ui/src/CodexPrompt.jsx`): 연결이 끊기거나, 서버가 꺼지거나, 버전이 다르거나, 작업이 실패하면 패널의 펫이 할 일을 말하고 Codex에 보낼 문장을 복사하게 해 줍니다.
-  - 배포 조건(`CONTRIBUTING.md`, `CONSTITUTION.md`, `tools/plugin_startup.py`, `tools/startup_host_adapter.py`, `.claude-plugin/**`): 포크, 이름 변경, 판매, 다른 마켓플레이스 등록에 허락이나 계보 증명이 필요 없습니다. 라이선스 고지만 남기면 됩니다. 원본이 아닌 곳에서 설치하면 막지 않고 `ready-unverified-source`로 알립니다. Claude Code에서도 설치할 수 있습니다. 마켓플레이스에 `--ref 태그`로 고정한 설치본은 그 버전에 머뭅니다.
-  - 안전: 동봉한 Impeccable·Unslop에서 실행 스크립트를 빼고 글만 남겼습니다. 여럿이 쓰는 폴더의 소켓은 `--socket`이 거부하고, `--auto-allow`는 막힌 사이트를 열지 않습니다. 테스트와 웹 캡처용 브라우저는 다운로드 폴더에 파일을 남기지 않습니다.
+  - 배포 조건(`CONTRIBUTING.md`, `CONSTITUTION.md`, `tools/plugin_startup.py`, `tools/startup_host_adapter.py`, `.claude-plugin/**`): 포크, 이름 변경, 판매, 다른 마켓플레이스 등록에 허락이나 계보 증명이 필요 없습니다. 라이선스 고지만 남기면 됩니다. 원본이 아닌 곳에서 설치하면 막지 않고 `ready-unverified-source`로 알립니다. Claude Code에서도 설치할 수 있습니다. 2.5.0부터는 마켓플레이스에 `--ref 태그`로 고정한 설치본이 그 버전에 머뭅니다. 2.4.0 이하에서 고정한 설치본은 이번에 2.5.0으로 올라오고 고정이 풀립니다. [다시 고정하는 방법](docs/guide.md#updates)
+  - 안전: 동봉한 Impeccable·Unslop에서 실행 스크립트를 빼고 글만 남겼습니다. `--socket`은 소유자만 쓸 수 있는 폴더(권한 0700)의 소켓만 받습니다. 이전에는 폴더 권한을 대신 바꿨습니다. 거부되면 `chmod 700 폴더`를 실행합니다. `--auto-allow`는 막힌 사이트를 열지 않습니다. 테스트와 웹 캡처용 브라우저는 다운로드 폴더에 파일을 남기지 않습니다.
   - 라이브러리: npm, Python, 컨테이너, CI, 동봉 소스를 최신 안정 버전으로 올렸습니다. 버전, 라이선스, 알려진 취약점, 올리지 않은 이유는 [OSS 조사표](docs/oss-inventory.md)에 있습니다. `package-lock.json`을 저장소에 넣었습니다.
   - 기기 검토(`tools/device_farm.py`, `tools/design_device_diff.py`, `tools/device_review_studio.py`): 시험이 끝나면 바꾼 테마와 글자 크기를 기기의 원래 값으로 되돌립니다. 화면 방향 축과 지원하지 않는 동작은 완료로 적지 않고 거부합니다. 화면 비교는 투명 배경과 겹친 칠의 불투명도를 Figma처럼 읽습니다. 웹 페이지는 데이터를 다 받을 때까지 기다린 뒤 확인합니다. 제어 서버를 설정하기 전에 남긴 확인 서명도 계속 유효합니다. `device_review_studio.py render --workspace`는 저장된 스크린샷을 검토 페이지에 넣습니다.
   - 토큰 이름(`tools/live_token_bridge.py`): 이름 충돌을 출력 형식마다 따로 검사합니다. 쓸 수 없는 형식은 건너뛰고 이유를 알리며, 나머지는 만듭니다.
-  - 작업 공간 이름(`tools/figma_workspace.py`): `refresh --alias`와 `init --alias`로 기존 작업 공간의 이름을 바꿀 수 있습니다. 이전에는 실패하면서 작업 공간을 못 쓰게 만들었습니다.
+  - 작업 공간 이름(`tools/figma_workspace.py`): `refresh --alias`와 `init --alias`로 기존 작업 공간의 이름을 바꿀 수 있습니다. 이전에는 실패하면서 작업 공간을 못 쓰게 만들었습니다. 2.4.0에서 이미 그렇게 된 작업 공간은 자동으로 풀리지 않습니다. 작업 공간 `identity.json`의 `alias`를 바꾸기 전 이름으로 되돌리고(이름이 없었으면 `null`) `refresh --alias`를 다시 실행합니다.
   - 로컬 서버 시작(`tools/local_endpoint.py`를 쓰는 미리보기·검토·동기화·의견 수집 명령): 시작할 때 컴퓨터 이름을 조회하지 않습니다. 이름 조회가 느린 환경에서 30초 넘게 멈추던 문제를 없앴습니다.
-  - 디자인 미리보기(`tools/design_preview.py`): 아이콘처럼 높이가 수십 픽셀인 레이어의 그림을 찍을 때 Chrome이 멈추던 문제를 고쳤습니다. 사진이 많은 큰 화면을 `--scale 3`으로 찍을 때 아래쪽이 비던 문제도 고쳤습니다.
-  - 정리: 아무도 부르지 않는 함수·검사·문서를 지웠습니다. `tools/figma_api_audit.py`, 연결되지 않은 부분 동기화와 플러그인 메뉴 경로, 예전 패널 화면 설명, 버전별 `.files` 목록이 여기에 들어갑니다.
+  - 업데이트 뒤 안내(`tools/control_setup_cli.py`): 예전 버전의 제어 서버가 아직 켜져 있으면 포트 충돌이 아니라 서버를 다시 시작하라고 알립니다.
+  - 정리: 아무도 부르지 않는 함수·검사·문서를 지웠습니다. `tools/figma_api_audit.py`, 쓰이지 않던 예전 부분 동기화 함수와 플러그인 메뉴 경로, 예전 패널 화면 설명, 옮기기 안내에 적혀 있던 버전별 `.files` 이름 목록이 여기에 들어갑니다. 그래프 변경을 골라 적용하는 기능과 릴리스에 붙는 `.files`는 그대로입니다.
 - 직접 패치했다면 확인할 점:
-  - 예전 작업 목록·채팅 패널을 지웠습니다(`panel-ui/src/Workspace.jsx`, `panel-ui/src/ChatPanel.jsx`, `figma-bridge/workspace_chat.js`, `tools/workspace_chat.py`). 게시되는 패널은 이전에도 뷰어뿐이었습니다. `figma_workspace.py init --chat-port`와 `/control/history`·`/control/history-detail` 경로도 없습니다. 이력은 `figma_workspace.py activity`·`history-detail`로 읽습니다. 기존 작업 공간의 `chat.json`은 쓰지 않으며 지워도 됩니다.
+  - 포크, 사설 저장소, 다른 마켓플레이스에서 설치한 플러그인은 더 이상 자동으로 갱신되지 않습니다. 새 버전은 `latest_tag`로 알리기만 하므로 그 마켓플레이스에서 직접 갱신합니다. 버전이나 태그가 맞지 않을 때 막고 새 릴리스로 갱신하던 이전 동작이 필요하면 `require`에 `--strict-source`를 붙입니다. 이때는 원본 계보도 확인합니다.
+  - 예전 작업 목록·채팅 패널을 지웠습니다(`panel-ui/src/Workspace.jsx`, `panel-ui/src/ChatPanel.jsx`, `figma-bridge/workspace_chat.js`, `tools/workspace_chat.py`). `GraphPanel.jsx`, `ImportPanel.jsx`, `WorkspaceProfile.jsx`, `figma-bridge/workspace_home.html`과 이 화면만 쓰던 문구·스타일·`library/panel-design/tokens.json`의 토큰도 함께 지웠습니다. 게시되는 패널은 이전에도 뷰어뿐이었습니다. `figma_workspace.py init --chat-port`와 `/control/history`·`/control/history-detail` 경로도 없습니다. 이력은 `figma_workspace.py activity`·`history-detail`로 읽습니다. 기존 작업 공간의 `chat.json`은 쓰지 않으며 지워도 됩니다.
   - 플러그인 권한이 하나 늘었습니다(`teamlibrary`). 작업 공간을 새로 고친 뒤 Figma에서 플러그인을 닫고 다시 엽니다.
   - TypeScript 7.1.2로 바뀌었습니다. 이전 버전으로 만든 SDK·위젯 프로젝트는 `check`와 `build`가 거부하므로 새로 만들어 소스를 옮깁니다.
   - 회사 npm 레지스트리는 저장소 루트가 아니라 `panel-ui/.npmrc`에 설정합니다. 루트의 `.npmrc`는 없앴습니다.
-  - 초안의 컨트롤 아이콘은 SVG여야 합니다. PNG 아이콘을 쓴 초안은 바꿔야 합니다.
-  - 예약 예제(`apps/little-hands`)의 MySQL은 9.7로 올라갑니다. 기존 볼륨은 먼저 백업합니다. 한 번 올라간 볼륨은 8.4로 열 수 없습니다.
+  - 초안의 컨트롤 아이콘은 SVG여야 합니다. PNG 아이콘을 쓴 초안은 바꿔야 합니다. `asset_batch.py`도 `icon` 역할을 거부합니다. 명령에서 `--role 이름:icon`을 빼고 아이콘은 디자인에서 벡터로 그립니다.
+  - 새 시안의 `agent-review.json`은 `figma-flow-artifact-critique-v3`으로 씁니다. 품질 검사도 더 엄격합니다. 이미 기록한 v2 비평은 계속 유효합니다.
+  - 지표를 외부로 보낼 때 리디렉션을 따라가지 않습니다. `metrics.json`의 `url`에는 최종 주소를 적습니다.
+  - 예약 예제(`apps/little-hands`)는 Django 6.1과 MySQL 9.7로 올라갑니다. 메일 설정은 `EMAIL_BACKEND` 대신 `MAILERS`를 씁니다. 기존 볼륨은 먼저 백업합니다. 한 번 올라간 볼륨은 8.4로 열 수 없습니다.
 
 ## 2.4.0 · 2026-12-20
 
