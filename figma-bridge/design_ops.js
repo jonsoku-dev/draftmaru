@@ -176,7 +176,6 @@ function designOpsCollect(ctx, problems) {
       const spec = DESIGN_OPS_CONTRACT.props[name];
       if (spec && spec.value === 'styleRef') { if (values[name] !== null) ref('style', values[name], spec.style); }
       else if (name === 'modes' && designOpsIsObject(values.modes)) for (const collection of Object.keys(values.modes)) ref('collection', collection);
-      else if (name === 'textStyle' || name === 'fillStyle') { if (values[name] !== null) ref('style', values[name], name === 'textStyle' ? 'TEXT' : 'PAINT'); }
       else walk(values[name], name);
     }
   };
