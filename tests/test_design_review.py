@@ -221,6 +221,19 @@ class DesignReviewTests(unittest.TestCase):
         self.assertFalse(self.evaluate(receipt)['passed'])
         self.assertFalse(self.evaluate(declaration=dict(self.declaration, target_kind='game-campaign', game_id='fixture'))['passed'])
 
+    def test_icons_are_vectors_and_logos_are_generated(self):
+        page = (self.base / 'app.html').read_text()
+        for mark, refused in (('<button><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/></svg>Close icon</button>', None),
+                              ('<i class="icon">★</i>', 'font/emoji icon'), ('<svg class="logo"><path d="M0 0h9"/></svg>', 'hand-coded logo')):
+            with self.subTest(mark=mark):
+                (self.base / 'app.html').write_text(page + mark)
+                self.receipt['artifacts'] = [self.pin('app.html')]
+                for capture in self.receipt['critique']['confirmation']['captures']:
+                    capture['artifact_hashes'] = {'app.html': self.receipt['artifacts'][0]['sha256']}
+                result = self.evaluate()
+                self.assertEqual(result['passed'], refused is None, result['errors'])
+                self.assertIn(refused or '', str(result['errors']))
+
     @unittest.skipUnless(importlib.util.find_spec('PIL'), 'Pillow required for optional raster transform validation')
     def test_replayed_crop_resize_pixels_and_extra_content_rejection(self):
         from PIL import Image
@@ -239,7 +252,7 @@ class DesignReviewTests(unittest.TestCase):
 
     def test_game_skins_need_real_text_growth_corners_padding_and_visible_product_usage(self):
         self.add_asset()
-        kinds = ['logo', 'icon', 'character', 'key_art', 'section_title', 'button_frame']
+        kinds = ['logo', 'character', 'key_art', 'section_title', 'button_frame']
         html = self.base / 'app.html'
         html.write_text(html.read_text() + '<div id="chapter-content">Actual content wrapper</div><style>.skin{display:inline-flex;width:max-content;height:auto;border-image:url(logo.png) 8 fill/8px stretch}</style>' +
                         ''.join(f'<div id="slot-{kind}"><img src="logo.png"><span>PLAY</span></div>' for kind in kinds))
@@ -335,7 +348,7 @@ class DesignReviewTests(unittest.TestCase):
     def test_asset_batch_freezes_context_and_complete_inventory_before_generation(self):
         (self.base / 'concept.md').write_text('Exact common game context before any role production.')
         (self.base / 'reference.png').write_bytes(png(20, 20, (1, 2, 3)))
-        roles = [kind + ':' + kind for kind in ('logo', 'icon', 'character', 'key_art', 'section_title', 'button_frame')]
+        roles = [kind + ':' + kind for kind in ('logo', 'character', 'key_art', 'section_title', 'button_frame')]
         out = self.base / 'production'
         from direction_fixture import selected_direction
         from workflow import State
@@ -348,6 +361,9 @@ class DesignReviewTests(unittest.TestCase):
             for request in packet['requests']:
                 self.assertEqual(request['tool'], 'image_gen.imagegen')
                 self.assertEqual(request['evidence_input']['batch_sha256'], result['batch_sha256'])
+            with self.assertRaisesRegex(ValueError, 'editable vectors'):
+                asset_batch.freeze(self.base / 'concept.md', [self.base / 'reference.png'], [*roles, 'navigate:icon'], self.base / 'with-icon',
+                                   batch_id='v2', game_id='game', concept_id='concept', version='1', selection_path=admitted.selection_path)
                 self.assertIn((self.base / 'concept.md').read_text(), request['args']['prompt'])
             self.assertIn((self.base / 'concept.md').read_text(), (out / 'shared-prompt.txt').read_text())
             with self.assertRaises(FileExistsError):

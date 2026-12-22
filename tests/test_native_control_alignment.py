@@ -50,7 +50,7 @@ class ControlAlignment(unittest.TestCase):
         self.assertEqual(self.findings(values), [])
 
     def test_optional_enum_never_injects_defaults(self):
-        assets = {'arrow': {'path': 'arrow.png', 'sha256': 'a' * 64}}
+        assets = {'arrow': {'path': 'arrow.svg', 'sha256': 'a' * 64}}
         legacy = fixture()[-1]
         before = copy.deepcopy(legacy)
         draft.check_control_icon(legacy, assets, 'control')

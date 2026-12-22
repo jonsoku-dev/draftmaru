@@ -34,8 +34,8 @@ def _request_packet(batch, batch_hash, context_text, selection, out):
             role_prompt += 'Generate clean decorative bitmap skin art suitable for nine-slice corners and stretchable/repeating edges/center. No words or baked labels; actual labels remain live text in content-hug frames. '
         if role['kind'] == 'key_art':
             role_prompt += 'The locked reference sheets include review comps with live UI text, titles and buttons. Reproduce their world, character and palette only; never paint any letters, words, headings, buttons or interface elements into this artwork. '
-        if role['kind'] in ('logo', 'icon'):
-            role_prompt += 'This mark/icon must be genuinely image-generated original raster artwork, never code/font/library/vector substitutes. '
+        if role['kind'] == 'logo':
+            role_prompt += 'This mark must be genuinely image-generated original raster artwork, never code/font/library/vector substitutes. '
         references_absolute = [str((out / r['path']).resolve()) for r in refs]
         requests.append({'role_ids': [role['id']], 'tool': 'image_gen.imagegen',
                          'args': {'prompt': role_prompt, **({'referenced_image_paths': references_absolute} if references_absolute else {}),
@@ -72,10 +72,12 @@ def freeze(concept, references, roles, out, *, batch_id, game_id, concept_id, ve
     planned = []
     for role in roles:
         identity, kind = role.split(':', 1)
-        if not re.fullmatch(r'[\w./-]{1,160}', identity) or kind not in ('logo', 'icon', 'character', 'key_art', 'section_title', 'button_frame', 'state_stamp', 'ornament'):
+        if kind == 'icon':
+            raise ValueError('Icons are editable vectors, not generated images; draw them in the design and leave them out of the batch')
+        if not re.fullmatch(r'[\w./-]{1,160}', identity) or kind not in ('logo', 'character', 'key_art', 'section_title', 'button_frame', 'state_stamp', 'ornament'):
             raise ValueError('Roles use ID:kind with a supported generated production kind')
         planned.append({'id': identity, 'kind': kind})
-    if not planned or len({r['id'] for r in planned}) != len(planned) or (profile == 'game-campaign' and not {'logo', 'icon', 'character', 'key_art', 'section_title', 'button_frame'} <= {r['kind'] for r in planned}):
+    if not planned or len({r['id'] for r in planned}) != len(planned) or (profile == 'game-campaign' and not {'logo', 'character', 'key_art', 'section_title', 'button_frame'} <= {r['kind'] for r in planned}):
         raise ValueError('Declare the complete unique game role inventory, including titles and button frames')
     raw = concept.read_bytes()
     context_text = raw.decode('utf-8')

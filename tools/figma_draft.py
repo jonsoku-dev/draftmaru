@@ -39,7 +39,7 @@ from draft_layout_checks import (
     BASE_LAYER, EFFECT_ALLOWED_KEYS, EFFECT_TYPES, FIGMA_IMAGE_SIDE_LIMIT, IMAGE_FITS,
     LAYER_FIELDS, LAYER_ROLES, _box_target, _check_native_raster, _container_targets, _finite,
     _native_authored_image_findings, _native_box, _native_control_fill_findings,
-    _native_control_icon_findings, _native_effect_findings, _native_leading,
+    _check_icon_proportions, _native_control_icon_findings, _native_effect_findings, _native_leading,
     _native_palette_label_findings, _native_pixels, _native_readback_nodes,
     _native_shadow_findings, _native_single_line_allocation_ceil,
     _native_single_line_height_ceil, _native_text_findings, _native_visibility_findings,
@@ -596,7 +596,10 @@ def make_packet(manifest,layout_path=None,file_key=None,*,selection_path=None,pr
         if root not in path.parents or path.is_symlink()or not path.is_file():raise ValueError('Pinned owned draft asset required')
         raw=path.read_bytes()
         if sha(raw)!=record['sha256']:raise ValueError('Pinned owned draft asset required')
-        _check_native_raster(raw, name)
+        if path.suffix.lower()=='.svg':
+            _check_icon_proportions(raw, name, candidates)
+        else:
+            _check_native_raster(raw, name)
         assets[name]=base64.b64encode(raw).decode();pins.append({'path':str(path),'sha256':record['sha256']})
     importer_hash = review_renderer_hash(read_review_renderer_sources())
     instance_hash=canonical_sha({'packet':packet_hash,'layout':layout_hash,'fileKey':file_key,'importer':importer_hash})

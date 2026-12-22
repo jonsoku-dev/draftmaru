@@ -1,25 +1,28 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {combinedBridgeSource}=require('./helpers/load_bridge.cjs');
+const {vectorIcon,SVG}=require('./helpers/vector_icon.cjs');
 const source=combinedBridgeSource(['direction_review.js']);
-function host(){const context=vm.createContext({DRAFT:{assets:{arrow:'cGlubmVk'}},__html__:'',figma:{showUI(){},ui:{postMessage(){}},base64Decode:value=>value,createImage:()=>({hash:'pinned-hash'})}});vm.runInContext(source,context);return context;}
+function host(){const context=vm.createContext({DRAFT:{assets:{arrow:SVG}},__html__:'',figma:{showUI(){},ui:{postMessage(){}},base64Decode:value=>Buffer.from(value,'base64')}});vm.runInContext(source,context);return context;}
 const iconStyle=placement=>({icon:{asset:'arrow',placement,width:18,height:18,gap:18},paddingX:20,paddingY:12});
 function fixture(placement='after'){
  const parent={width:160,height:54,paddingLeft:20,paddingRight:20,paddingTop:12,paddingBottom:12,itemSpacing:18,children:[]};
  const label={type:'TEXT',parent,textAutoResize:'WIDTH_AND_HEIGHT',layoutSizingHorizontal:'HUG',x:placement==='after'?27:63,y:15,width:70,height:24,getPluginData:()=>''};
- const image={type:'RECTANGLE',parent,x:placement==='after'?115:27,y:18,width:18,height:18,visible:true,opacity:1,getPluginData:()=> 'arrow',fills:[{type:'IMAGE',imageHash:'pinned-hash',scaleMode:'FIT'}]};
+ const image={...vectorIcon(),parent,x:placement==='after'?115:27,y:18,width:18,height:18,visible:true,opacity:1};
  parent.children=placement==='after'?[label,image]:[image,label];return {parent,label,image};
 }
-test('before/after controls keep exact pinned image, gap and combined center',()=>{
+test('before/after controls keep the exact pinned vector, gap and combined center',()=>{
  const h=host();for(const placement of ['before','after']){const{parent,label}=fixture(placement),errors=[];h.validateDraftControlIcon(parent,iconStyle(placement),label,msg=>errors.push(msg));assert.deepEqual(errors,[]);}
 });
-test('correct label never admits wrong/missing/hidden/shifted raster icon',()=>{
- const h=host();for(const mutate of [f=>f.parent.children=[f.label],f=>f.image.fills[0].imageHash='wrong',f=>f.image.width=19,f=>f.image.x-=5,f=>f.image.y=10,f=>f.image.opacity=0,f=>f.parent.itemSpacing=0]){const f=fixture(),errors=[];mutate(f);h.validateDraftControlIcon(f.parent,iconStyle('after'),f.label,msg=>errors.push(msg));assert(errors.length);}
+test('correct label never admits wrong/missing/hidden/shifted/redrawn vector icon',()=>{
+ const h=host();for(const mutate of [f=>f.parent.children=[f.label],f=>f.image.data.controlIconSource='wrong',f=>f.image.paths[0].fills=[],f=>f.image.paths[0].vectorPaths=[],f=>f.image.paths.length=0,f=>f.image.type='RECTANGLE',f=>f.image.width=19,f=>f.image.x-=5,f=>f.image.y=10,f=>f.image.opacity=0,f=>f.parent.itemSpacing=0]){const f=fixture(),errors=[];mutate(f);h.validateDraftControlIcon(f.parent,iconStyle('after'),f.label,msg=>errors.push(msg));assert(errors.length);}
 });
-test('raster is a reusable main child and semantic label/icon keys preserve both placements and palettes',()=>{
- const h=host();for(const placement of ['before','after']){const main={children:[{type:'TEXT',getPluginData:()=>''}],insertChild(index,node){this.children=this.children.filter(n=>n!==node);this.children.splice(index,0,node);}};
-  const render=(parent,key,spec)=>{const data={};const n={type:'RECTANGLE',key,spec,setPluginData:(key,value)=>data[key]=value,getPluginData:key=>data[key]||''};parent.children.push(n);return n;};
-  h.addDraftControlIcon(main,'a.desktop.component.Primary',iconStyle(placement),render);
-  assert.equal(main.children.length,2);assert.equal(main.children[placement==='before'?0:1].spec.asset,'arrow');
+test('the vector is a reusable main child and semantic label/icon keys preserve both placements and palettes',()=>{
+ const h=host();for(const placement of ['before','after']){const main={children:[{type:'TEXT',getPluginData:()=>''}],appendChild(node){this.children.push(node);},insertChild(index,node){this.children=this.children.filter(n=>n!==node);this.children.splice(index,0,node);}};
+  const drawn=[];h.figma.createNodeFromSvg=svg=>{drawn.push(svg);return Object.assign(vectorIcon({}),{width:24,height:24,rescale(factor){this.width*=factor;this.height*=factor;}});};
+  h.addDraftControlIcon(main,'a.desktop.component.Primary',iconStyle(placement));
+  const icon=main.children[placement==='before'?0:1];
+  assert.equal(drawn[0],Buffer.from(SVG,'base64').toString('utf8'));
+  assert.deepEqual([main.children.length,icon.width,icon.height,icon.data.semanticKey,icon.data.controlIconAsset,icon.data.controlIconSource,icon.data.controlIconShape],[2,18,18,'a.desktop.component.Primary.icon','arrow',SVG,h.draftIconShape(icon)]);
   for(const key of ['a.desktop.idle.send','review.palette.a.Primary']){const mapping=JSON.parse(JSON.stringify(h.draftControlChildKeys(main,key)));assert.equal(mapping[placement==='before'?0:1].key,key+'.icon');assert.equal(mapping[placement==='before'?1:0].key,key+'.label');}
  }
 });
