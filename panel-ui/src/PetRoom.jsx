@@ -667,7 +667,8 @@ function Actor({pet,name,t,art,skin,mode,paused,moving,speech,attention,guide,gr
     </button>
     {player>0&&<img className="pet-toy" alt="" src={art.yarn}
       style={{left:(action.ms?x+(action.goal>action.x?11:-11):action.left?13:87)+'%'}}/>}
-    {guide?<div className="pet-bubble pet-guide" style={{'--pet-guide-tail':anchor+'%'}}>
+    {guide?<div className="pet-bubble pet-guide">
+      <i className="pet-guide-tail" aria-hidden="true" style={{left:anchor+'%'}}/>
       <p role="status">{guide.say}</p>
       {guide.prompt&&<CodexPrompt hidden prompt={guide.prompt} t={t} onBlocked={()=>onOpen('laptop')}/>}
     </div>:(speech||attention)&&<button type="button" className="pet-bubble" aria-live="polite"

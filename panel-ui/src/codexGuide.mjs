@@ -1,8 +1,8 @@
 // What the pet says in each observed state, and whether a message for the Codex conversation goes with it.
-// Reasons without a message are fixed by the user in Figma.
+// A reason without a message is fixed by the user in Figma.
 const reasons = {
   'missing-control-config': true, 'server-unreachable': true, 'control-auth-rejected': true, 'control-request-rejected': true,
-  'context-mismatch': true, 'stale-runtime': false, 'file-key-unavailable': false,
+  'context-mismatch': true, 'stale-runtime': true, 'file-key-unavailable': false,
 };
 const codes = new Set(['payload-limit-exceeded', 'relay-context-unavailable']);
 const profileFailures = new Set(['profile-save-failed', 'profile-storage-unavailable']);

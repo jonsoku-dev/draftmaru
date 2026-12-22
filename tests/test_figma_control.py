@@ -271,6 +271,19 @@ class ControlTests(unittest.TestCase):
             self.assertFalse(snapshot['offline'])
             self.assertEqual(snapshot['scope']['session_id'],'view-' + str(index))
 
+    def test_a_plugin_from_another_build_hears_its_status_and_its_changes_are_not_recorded(self):
+        runtime = {**workspace.current(self.root)['runtime'], 'implementation': 'f' * 64}
+        scope = {'file_key': 'fixturefile', 'page_id': '12:1', 'session_id': 'view-1'}
+        batch = {'scope': {**scope, 'generation': runtime['generation']}, 'status': 'available',
+                 'cursor': {'epoch': 'a' * 32, 'seq': 0}, 'gap': None, 'events': []}
+        poll = {**scope, 'relay': {'context': {**scope, 'user_id': None, 'selection': []}}, 'change_batch': batch}
+        reply = control.poll(self.root, {**poll, 'runtime': runtime})
+        self.assertEqual(reply['native_status'], 'unverified')
+        self.assertIsNone(reply.get('changes'))
+        self.assertTrue(control.change_query(self.root, 'fixturefile', '12:1')['offline'])
+        with self.assertRaisesRegex(ValueError, 'canonical runtime'):
+            control.poll(self.root, poll)
+
     def _track_hold_wait(self, target_hold_id):
         entered = threading.Event()
         real_hold_event = control._poll_hold_event

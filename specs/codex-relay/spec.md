@@ -57,10 +57,10 @@ AC-RELAY-CONNECT-GUIDE — 사용자의 조치가 필요하면 펫이 이유와 
 
 | 상황 | 복사할 문장 |
 |---|---|
-| `missing-control-config`, `server-unreachable`, `control-auth-rejected`, `control-request-rejected`, `context-mismatch`, `payload-limit-exceeded`, `relay-context-unavailable` | 있음 |
+| `missing-control-config`, `server-unreachable`, `control-auth-rejected`, `control-request-rejected`, `context-mismatch`, `stale-runtime`, `payload-limit-exceeded`, `relay-context-unavailable` | 있음 |
 | 마지막 작업의 실패, 일부 실패, 미확인. 실행 중 응답이 끊긴 경우도 미확인으로 본다 | 있음. 다시 실행하기 전에 실제 결과부터 확인하게 한다 |
 | 프로필 미확인, 프로필 저장 실패 | 있음 |
-| `stale-runtime`, `file-key-unavailable`, 실행 중이 아닐 때의 응답 없음 | 없음. 사용자가 Figma에서 해결한다 |
+| `file-key-unavailable`, 실행 중이 아닐 때의 응답 없음 | 없음. 사용자가 Figma에서 해결한다 |
 
 연결이 정상이고 조치할 일이 없으면 현재 작업 창에 선택 상태(없음, 하나, 여러 개)와 완료한 작업에 맞는 요청 예시를 보인다. 문장에는 플러그인 ID, 제어 포트, 실패 개수만 넣고 토큰, 파일·레이어 이름, 오류 원문, 로컬 경로는 넣지 않는다. 자동 복사가 막히면 전체 문장을 직접 선택할 수 있게 보인다. 버튼은 복사만 하며 패널에서 요청을 보내거나 실행하지 않는다.
 
