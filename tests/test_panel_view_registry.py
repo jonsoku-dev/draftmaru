@@ -1,3 +1,4 @@
+import copy
 import json
 from pathlib import Path
 import shutil
@@ -100,6 +101,44 @@ class PanelViewRegistryTests(unittest.TestCase):
                 plugin_panel.load_view_registry(root=root, graph_path=graph_path)
         finally:
             temporary.cleanup()
+
+    def test_each_invalid_graph_names_the_view_that_is_wrong(self):
+        original = json.loads(VIEW_GRAPH.read_text(encoding='utf-8'))
+        temporary, root, graph_path = isolated_registry(original)
+        self.addCleanup(temporary.cleanup)
+
+        def node(graph, name):
+            return next(row for row in graph['nodes'] if row['id'] == name)
+
+        def outside(graph):
+            node(graph, 'react-relay')['source'] = '../../tools/plugin_panel.py'
+
+        for change, message in [
+            (lambda graph: graph.update(version=2), 'Unsupported panel view graph'),
+            (lambda graph: graph.update(nodes={}), 'requires nodes and edges arrays'),
+            (lambda graph: graph['nodes'].append(node(graph, 'relay')), 'invalid or duplicate node ID'),
+            (lambda graph: graph['nodes'].append('relay'), 'invalid or duplicate node ID'),
+            (lambda graph: node(graph, 'relay').update(role='task', lifecycle='legacy'), 'Invalid panel view ID or role: relay'),
+            (lambda graph: node(graph, 'relay').update(locale=''), 'locale required: relay'),
+            (lambda graph: graph['edges'].append({'from': 'relay', 'type': 'implemented by', 'to': 'react-relay'}),
+             'exactly one React implementation edge: relay'),
+            (lambda graph: node(graph, 'react-relay').update(source=7), 'implementation is missing: relay'),
+            (outside, 'must stay under panel-ui/src: relay'),
+            (lambda graph: graph.update(nodes=[], edges=[]), 'no screen routes'),
+        ]:
+            graph = copy.deepcopy(original)
+            change(graph)
+            graph_path.write_text(json.dumps(graph), encoding='utf-8')
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                plugin_panel.load_view_registry(root=root)
+        graph_path.write_text('{', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'Panel view graph unavailable'):
+            plugin_panel.load_view_registry(root=root)
+
+        graph_path.write_text(json.dumps(original), encoding='utf-8')
+        shutil.rmtree(root / 'figma-bridge')
+        self.assertEqual(set(plugin_panel.load_view_registry(root=root)), set(plugin_panel.VIEW_REGISTRY),
+                         'an installation without the HTML folder still has its routes')
 
     def test_node_bundler_view_registry_suite(self):
         result = subprocess.run(

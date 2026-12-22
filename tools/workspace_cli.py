@@ -128,13 +128,8 @@ def refresh(workspace, alias=None):
     with _ws().locked(workspace) as root:
         cat = _ws().current(root)
         previous_generation = cat.get('generation')
-        if alias is not None:
-            normalized = _ws().validate_alias(alias)
-            identity = _ws().read(root / 'identity.json', private=True)
-            identity['alias'] = normalized
-            _ws().atomic(root / 'identity.json', _ws().encode(identity))
+        updated = _ws().publish(root, cat, alias=_ws().validate_alias(alias) if alias is not None else None)
         active_alias = _ws()._read_workspace_alias(root)
-        updated = _ws().publish(root, cat)
         ret = _ws()._LAST_PUBLICATION_RETENTION.get(str(root), {})
         return {
             'manifest': str(root / 'manifest.json'),
