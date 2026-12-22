@@ -23,7 +23,7 @@ class BrowserAccessTests(unittest.TestCase):
     def test_auto_allow_has_no_origin_or_port_filter_and_is_idempotent(self):
         result = browser_access.configure_auto_allow(self.path)
         config = self.read()
-        # @playwright/mcp@0.0.85 installs origin routes only for nonempty lists.
+        # @playwright/mcp@0.0.88 installs origin routes only for nonempty lists.
         self.assertEqual(config["network"], {"allowedOrigins": [], "blockedOrigins": []})
         self.assertEqual(result["network_policy"], "auto-allow")
         self.assertEqual(result["config"], config)
