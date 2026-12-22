@@ -520,7 +520,8 @@ def _plugin_design_contract():
     return {**{key: value for key, value in contract.items() if key not in _DESIGN_CONTRACT_DOCS}, **tables}
 
 
-def publish(workspace, catalogue, *, expected_implementation=None):
+def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
+    """Publish one generation. A new alias becomes the identity only together with its manifest."""
     if expected_implementation is not None and not re.fullmatch(r'[a-f0-9]{64}', expected_implementation):
         raise ValueError('Expected trusted implementation digest required for pinned publication')
     history, retired = dependency_history(workspace)
@@ -601,7 +602,9 @@ def publish(workspace, catalogue, *, expected_implementation=None):
         footer_parts.append(assemble_shared_runtime(bridge))
         runtime_footer_js = ''.join(footer_parts)
         _PUBLISH_STATIC_CACHE = (static_key, (limits_locales_js, packaged_assets_js, runtime_footer_js))
-    alias = _read_workspace_alias(workspace)
+    current_alias = _read_workspace_alias(workspace)
+    if alias is None:
+        alias = current_alias
     code = ''.join((
         'const WORKSPACE_RUNTIME = ', json.dumps(runtime), ';\n',
         'const WORKSPACE_ALIAS = ', json.dumps(alias, ensure_ascii=True), ';\n',
@@ -631,11 +634,17 @@ def publish(workspace, catalogue, *, expected_implementation=None):
     network(manifest)
     cat_path = workspace / 'catalogue.json'
     before_cat = regular(cat_path, private=True).read_bytes() if cat_path.exists() else None
+    identity_path = workspace / 'identity.json'
+    before_identity = regular(identity_path, private=True).read_bytes()
     atomic(cat_path, encode(result))
     try:
+        if alias != current_alias:
+            atomic(identity_path, encode({**graph_document.decode_json(before_identity), 'alias': alias}))
         atomic(workspace / 'manifest.json', encode(manifest))
     except Exception:
         try:
+            if alias != current_alias:
+                atomic(identity_path, before_identity)
             if before_cat is not None:
                 atomic(cat_path, before_cat)
             else:
@@ -686,13 +695,8 @@ def init(workspace, id_from, chat_port=None, alias=None):
             if not set(identity).issubset(allowed_keys) or identity.get('schema') != SCHEMA or identity.get('plugin_id') != assigned:
                 raise ValueError('Workspace already belongs to a different plugin identity')
             existing_alias = identity.get('alias')
-            if normalized_alias is not None and normalized_alias != existing_alias:
-                updated_identity = {'schema': SCHEMA, 'plugin_id': assigned, 'alias': normalized_alias}
-                atomic(workspace / 'identity.json', encode(updated_identity))
-                alias_changed = True
-                active_alias = normalized_alias
-            else:
-                active_alias = existing_alias
+            alias_changed = normalized_alias is not None and normalized_alias != existing_alias
+            active_alias = normalized_alias if alias_changed else existing_alias
         else:
             new_identity = {'schema': SCHEMA, 'plugin_id': assigned}
             if normalized_alias is not None:
@@ -710,11 +714,9 @@ def init(workspace, id_from, chat_port=None, alias=None):
             atomic(workspace / 'compiler.key', secrets.token_bytes(32))
         for name in ('.tasks', '.generations'):
             private_dir(workspace / name, create=True)
-        catalogue = current(workspace) if (workspace / 'manifest.json').exists() and not alias_changed else {'schema': SCHEMA, 'plugin_id': assigned, 'tasks': []}
-        if alias_changed and (workspace / 'catalogue.json').exists():
-            catalogue = read(workspace / 'catalogue.json', private=True)
+        catalogue = current(workspace) if (workspace / 'manifest.json').exists() else {'schema': SCHEMA, 'plugin_id': assigned, 'tasks': []}
         if not (workspace / 'manifest.json').exists() or chat_port is not None or alias_changed:
-            catalogue = publish(workspace, catalogue)
+            catalogue = publish(workspace, catalogue, alias=active_alias)
         return {
             'manifest': str(workspace / 'manifest.json'),
             'manifest_name': workspace_manifest_name(active_alias),
