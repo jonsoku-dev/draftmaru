@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
 CATALOG = '.agents/plugins/marketplace.json'
 
 
@@ -39,17 +40,19 @@ def check(root):
             if not (root / path).is_file() or json.loads((root / path).read_bytes()) != expected]
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true')
-    args = parser.parse_args()
-    repo = Path(__file__).resolve().parents[1]
-    if args.write:
+    if parser.parse_args().write:
         from private_io import atomic_write
-        for path, value in projections(repo).items():
-            (repo / path).parent.mkdir(exist_ok=True)
+        for path, value in projections(ROOT).items():
+            (ROOT / path).parent.mkdir(exist_ok=True)
             # These are tracked public files, so not the writer's owner-only mode.
-            atomic_write(repo / path, (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode(), mode=0o644)
-    findings = check(repo)
+            atomic_write(ROOT / path, (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode(), mode=0o644)
+    findings = check(ROOT)
     print(json.dumps(findings, ensure_ascii=False))
-    raise SystemExit(bool(findings))
+    return int(bool(findings))
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

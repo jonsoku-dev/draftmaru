@@ -1,10 +1,17 @@
 """docs/oss-inventory.md names every declared library, vendored source and CI action with its current version."""
+import contextlib
 import csv
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import io
 import json
 from pathlib import Path
 import re
+import tempfile
+from threading import Thread
 import unittest
+from unittest.mock import patch
 
+from tools import oss_packages
 from tools.oss_packages import NOTICES, PIP_FILES, notice_names, pip_names
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,6 +81,85 @@ class OssInventoryTests(unittest.TestCase):
             shipped = {row['name'] for row in rows if row['used_by'] == project and row['shipped'] == 'yes'}
             self.assertTrue(shipped)
             self.assertEqual(noticed, shipped, f'{path} and docs/oss-packages.csv differ; run tools/oss_packages.py')
+
+
+class PackageIndex(BaseHTTPRequestHandler):
+    """The two public services the tool asks, with one vulnerable package."""
+    packages = {
+        '/pypi/alpha/1.0/json': {'name': 'Alpha', 'version': '1.0', 'license_expression': 'MIT', 'classifiers': []},
+        '/pypi/beta/json': {'name': 'beta', 'version': '2.1', 'license': 'BSD text\nmore', 'classifiers': []},
+        '/pypi/gamma/3/json': {'name': 'gamma', 'version': '3', 'classifiers': ['License :: OSI Approved :: Apache Software License', 'Topic :: Text']},
+        '/pypi/delta/4/json': {'name': 'delta', 'version': '4', 'classifiers': []},
+    }
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, value):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps(value).encode())
+
+    def do_GET(self):
+        self.reply({'info': self.packages[self.path]})
+
+    def do_POST(self):
+        queries = json.loads(self.rfile.read(int(self.headers['Content-Length'])))['queries']
+        self.server.batches.append(queries)
+        self.reply({'results': [{'vulns': [{'id': 'OSV-1'}, {'id': 'OSV-2'}]} if row['package']['name'] in self.server.vulnerable else {}
+                                for row in queries]})
+
+
+class PackageListTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.server = self.enterContext(HTTPServer(('127.0.0.1', 0), PackageIndex))
+        self.server.batches, self.server.vulnerable = [], {'left'}
+        Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
+        self.addCleanup(self.server.shutdown)
+        base = f'http://127.0.0.1:{self.server.server_port}'
+        for path, text in {
+                'app/package-lock.json': json.dumps({'packages': {
+                    '': {'name': 'app'}, 'node_modules/left': {'version': '1.1.0', 'license': 'ISC'},
+                    'node_modules/left/node_modules/@scope/right': {'version': '2.0.0'},
+                    'node_modules/alias': {'name': 'real', 'version': '3.0.0', 'license': 'MIT'}}}),
+                'app/NOTICE': 'left\n\nreal 9.9.9 (MIT)\n',
+                'one.txt': 'alpha[extra]==1.0\n# note\nbeta\n', 'two.txt': 'gamma==3 ; python_version > "3"\ndelta==4\n'}.items():
+            (self.root / path).parent.mkdir(exist_ok=True)
+            (self.root / path).write_text(text)
+        self.enterContext(patch.multiple(
+            oss_packages, ROOT=self.root, OUTPUT=self.root / 'list.csv', NPM_PROJECTS=('app',), NOTICES={'app': 'app/NOTICE'},
+            PIP_FILES=('one.txt', 'two.txt'), PIP_EXTRA={'two.txt': ('beta',)}, PYPI=base + '/pypi/', OSV=base + '/osv', OSV_BATCH=3))
+
+    def run_main(self):
+        with patch('sys.argv', ['oss_packages.py']), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = oss_packages.main()
+        with (self.root / 'list.csv').open(encoding='utf-8', newline='') as stream:
+            return code, out.getvalue(), list(csv.DictReader(stream))
+
+    def test_list_has_every_package_with_licence_use_and_vulnerabilities(self):
+        code, printed, rows = self.run_main()
+        self.assertEqual(1, code)
+        self.assertEqual([
+            ('npm', '@scope/right', '2.0.0', '', 'app', 'no', ''),
+            ('npm', 'left', '1.1.0', 'ISC', 'app', 'yes', 'OSV-1 OSV-2'),
+            ('npm', 'real', '3.0.0', 'MIT', 'app', 'no', ''),
+            ('PyPI', 'Alpha', '1.0', 'MIT', 'one.txt', 'no', ''),
+            ('PyPI', 'beta', '2.1', 'BSD text', 'one.txt', 'no', ''),
+            ('PyPI', 'beta', '2.1', 'BSD text', 'two.txt', 'no', ''),
+            ('PyPI', 'delta', '4', '', 'two.txt', 'no', ''),
+            ('PyPI', 'gamma', '3', 'Apache Software License', 'two.txt', 'no', '')], [tuple(row.values()) for row in rows])
+        self.assertIn('8 packages written to list.csv; 1 with known vulnerabilities', printed)
+        self.assertIn('app: left 1.1.0 OSV-1 OSV-2', printed)
+        self.assertIn('two.txt: delta 4 declares no licence', printed)
+        self.assertEqual([3, 3, 2], [len(batch) for batch in self.server.batches])
+        self.assertEqual({'package': {'name': 'left', 'ecosystem': 'npm'}, 'version': '1.1.0'}, self.server.batches[0][0])
+
+    def test_no_known_vulnerability_succeeds(self):
+        self.server.vulnerable = set()
+        code, printed, rows = self.run_main()
+        self.assertEqual((0, {''}), (code, {row['vulnerabilities'] for row in rows}))
+        self.assertIn('; 0 with known vulnerabilities', printed)
 
 
 if __name__ == '__main__':
