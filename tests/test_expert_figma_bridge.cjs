@@ -304,7 +304,7 @@ test('design_adoption supports GRID layoutMode, scoped variables, and Starter si
 });
 
 test('code.js builds multi-axis cartesian ComponentSet, GridStyle, and SectionNode library while keeping screens on page', async () => {
-  const src = fs.readFileSync(path.join(ROOT, 'figma-bridge/code.js'), 'utf8');
+  const src = combinedBridgeSource(['code.js']);
   const compiled = {
     version: 1,
     tokens: {

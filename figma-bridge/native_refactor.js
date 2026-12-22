@@ -497,12 +497,10 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
     }
 
     const readback = await nativeEditDiscovery(figma, plan);
-    const expertReadback = typeof readNativeExpertReadback === 'function'
-      ? await readNativeExpertReadback(figma, page)
-      : null;
+    const expertReadback = await readNativeExpertReadback(figma, page);
     return {
       ...readback,
-      ...(expertReadback ? { expert_readback: expertReadback } : {}),
+      expert_readback: expertReadback,
       refactor: {
         schema: NATIVE_REFACTOR_SCHEMA,
         collection_id: collection ? collection.id : null,

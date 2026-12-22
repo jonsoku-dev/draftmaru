@@ -218,7 +218,7 @@ function DiffKindIcon({ kind }) {
   return <Icon size={panelDesignMetrics.iconSmall} strokeWidth={panelDesignMetrics.iconStrokeDense} aria-hidden="true" />;
 }
 
-function revisionBindingText(binding, _currentRevision, tr) {
+function revisionBindingText(binding, tr) {
   if (binding === 'current') return tr('journalRevisionCurrent');
   if (binding === 'pinned-historical') return tr('journalRevisionPast');
   if (binding === 'retired') return tr('journalRevisionRetired');
@@ -387,7 +387,7 @@ function OperationDetailPanel({
                     className="workspace-detail-badge"
                     data-state={detail.task.revisionBinding === 'current' ? 'current' : 'stale'}
                   >
-                    {revisionBindingText(detail.task.revisionBinding, detail.task.currentRevision, tr)}
+                    {revisionBindingText(detail.task.revisionBinding, tr)}
                   </span>
                 )}
               </dd>
@@ -879,7 +879,7 @@ export default function Workspace({
     onPresentCarousel:carouselRequest('workspace-carousel-present')};
   const busy = control?.busy === true;
   const hasError = Boolean(model.error || model.errorCode);
-  const noticeCode = ['wrong-file', 'chat-not-paired', 'profile-required', 'example-unavailable'].includes(model.errorCode)
+  const noticeCode = ['wrong-file', 'chat-not-paired', 'profile-required'].includes(model.errorCode)
     ? model.errorCode : 'open-failed';
   const recent = [...history]
     .reverse()

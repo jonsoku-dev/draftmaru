@@ -1,6 +1,6 @@
 {
   "import.bundleName": {"ko":"Figma Flow · 검토한 로컬 디자인","en":"Figma Flow — Reviewed local design","ja":"Figma Flow · レビュー済みのローカルデザイン"},
-  "import.pairedBundleName": {"ko":"Figma Flow · 앱에 반영 0.9","en":"Figma Flow · Apply to app 0.9","ja":"Figma Flow · アプリへ反映 0.9"},
+  "import.pairedBundleName": {"ko":"Figma Flow · 앱에 반영","en":"Figma Flow · Apply to app","ja":"Figma Flow · アプリへ反映"},
   "import.documentTitle": {
     "ko": "Figma Flow · 디자인 가져오기",
     "en": "Figma Flow · Import design",

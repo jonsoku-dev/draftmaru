@@ -123,9 +123,7 @@ test('semantic_tokens applies frameModes on Pro and gracefully degrades on Start
 });
 
 test('code.js applyExposedNestedInstances sets isExposedInstance on declared swap slots and readNativeExpertReadback reads it', async () => {
-  const src = combinedBridgeSource(['semantic_tokens.js']);
   const codeSrc = combinedBridgeSource(['code.js']);
-  const seqRef = { n: 0 };
   const exposedMatch = codeSrc.match(/function applyExposedNestedInstances\([^)]*\) \{[\s\S]*?\n\}/);
   assert.ok(exposedMatch, 'applyExposedNestedInstances helper must exist in code.js');
   const sandbox = { Map, Set, Array, Object, JSON };
@@ -201,9 +199,7 @@ test('native_fast_read resolves EFFECT/GRID styles, effects aliases, explicitVar
 });
 
 test('code.js authors wrap/minHeight/maxHeight, exports senior snapshot fields, and avoids cross-page TextStyle collision', () => {
-  const src = combinedBridgeSource(['semantic_tokens.js']);
   const codeSrc = combinedBridgeSource(['code.js']);
-  const seqRef = { n: 0 };
   assert.ok(codeSrc.includes('node.layoutWrap = "WRAP"'));
   assert.ok(codeSrc.includes('expectedFontSizeVarId'));
   assert.ok(codeSrc.includes('"effectStyleId", "textStyleId", "fillStyleId", "strokeStyleId", "explicitVariableModes", "isExposedInstance"'));

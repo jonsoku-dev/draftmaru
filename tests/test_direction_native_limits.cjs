@@ -1,8 +1,6 @@
 /* API-shaped storage regressions; the live importer trial remains separate evidence. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const {combinedBridgeSource} = require('./helpers/load_bridge.cjs');
 const runtime = combinedBridgeSource(['direction_review.js']);

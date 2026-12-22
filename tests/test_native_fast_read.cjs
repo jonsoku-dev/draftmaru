@@ -287,7 +287,6 @@ function createRichFixture() {
   const missing = JSON.parse(vm.runInContext(`JSON.stringify([${HOST_ONLY.map(name => `typeof ${name}`).join(',')}])`, guest));
   assert.deepEqual(missing, HOST_ONLY.map(() => 'undefined'));
   vm.runInContext(fastSource, guest);
-  assert.equal(vm.runInContext('nativeFastReadSessionSnapshot()', guest), null);
 
   // 2. projectNativeSummary default vs directLookup.
   const fx = createRichFixture();

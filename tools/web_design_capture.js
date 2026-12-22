@@ -481,7 +481,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     finish();
   }
-  function patternImages(el, id, path, b) {
+  function patternImages(el, id, path) {
     // Only an exact single-tile PNG fill (the Figma SVG export form) maps one-to-one onto a native image fill.
     const shapes=Array.from(el.querySelectorAll?.('circle,rect,ellipse,path,polygon,polyline')||[])
       .filter(shape=>/^url\(/.test(getComputedStyle(shape).fill||''));
@@ -591,7 +591,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         try{push({id,path,kind:'vector',box:b,svg:simpleVector(el)});}
         catch(error){
           if(String(error).includes('budget'))throw error;
-          const result=patternImages(el,id,path,b);
+          const result=patternImages(el,id,path);
           if(result?.reason){limitations.add('complex SVG');omit(id,result.reason);return;}
           const images=result?.images;
           if(images){

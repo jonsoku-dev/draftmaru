@@ -36,9 +36,6 @@ function _overlayMeta(node) {
 }
 
 function _pageOwnsNode(page, node) {
-  if (typeof nativeNodeBelongsToPage === 'function') {
-    return nativeNodeBelongsToPage(node, page);
-  }
   var cursor = node;
   while (cursor) {
     if (cursor === page || (page && cursor.id && cursor.id === page.id)) {
@@ -50,9 +47,6 @@ function _pageOwnsNode(page, node) {
 }
 
 function _solidFill(rgb, opacity) {
-  if (typeof nativeSolidPaint === 'function') {
-    return nativeSolidPaint(rgb, opacity);
-  }
   return [{
     type: 'SOLID',
     visible: true,
@@ -179,7 +173,7 @@ async function clearDeviceOverlay(figmaApi, page, targetFrameId) {
   };
 }
 
-function toggleDeviceOverlay(figmaApi, page, targetFrameId, visible) {
+function toggleDeviceOverlay(page, targetFrameId, visible) {
   var targetFrame = targetFrameId ? _findTargetOnPage(page, targetFrameId) : null;
   var beforeDigest = _frameDigest(targetFrame);
   var matches = _findOverlayNodes(page, targetFrameId);
@@ -347,10 +341,6 @@ async function jumpToDiscrepancy(figmaApi, page, nodeId) {
 }
 
 function _colorSummary(paints) {
-  if (typeof nativeFirstSolidColor === 'function') {
-    var c = nativeFirstSolidColor(paints);
-    return c ? { r: c.r, g: c.g, b: c.b, a: c.opacity } : null;
-  }
   if (!Array.isArray(paints)) {
     return null;
   }
@@ -363,7 +353,7 @@ function _colorSummary(paints) {
   return null;
 }
 
-function collectSelectionInspect(figmaApi, page) {
+function collectSelectionInspect(page) {
   var sel = page && Array.isArray(page.selection) ? page.selection : [];
   var count = Math.min(sel.length, MAX_SELECTION);
   var items = [];
@@ -450,7 +440,7 @@ async function dispatchDeviceOverlayPlan(figmaApi, page, plan) {
     return placeDeviceOverlay(figmaApi, page, plan);
   }
   if (action === 'toggle') {
-    return toggleDeviceOverlay(figmaApi, page, plan.targetFrameId, plan.visible !== false);
+    return toggleDeviceOverlay(page, plan.targetFrameId, plan.visible !== false);
   }
   if (action === 'clear') {
     return clearDeviceOverlay(figmaApi, page, plan.targetFrameId);
@@ -459,7 +449,7 @@ async function dispatchDeviceOverlayPlan(figmaApi, page, plan) {
     return jumpToDiscrepancy(figmaApi, page, plan.nodeId);
   }
   if (action === 'selection-inspect') {
-    return collectSelectionInspect(figmaApi, page);
+    return collectSelectionInspect(page);
   }
   if (action === 'read-modes') {
     return readVariableModes(figmaApi, page, plan.targetFrameId || plan.nodeId);
@@ -489,7 +479,7 @@ async function dispatchV2DynamicPlan(figmaApi, page, plan) {
     return dispatchDeviceOverlayPlan(figmaApi, page, payload);
   }
   if (kind === 'selection-inspect') {
-    return collectSelectionInspect(figmaApi, page);
+    return collectSelectionInspect(page);
   }
   if (kind === 'token-preview') {
     return readVariableModes(figmaApi, page, payload.targetFrameId || payload.nodeId);
@@ -513,10 +503,7 @@ async function dispatchV2DynamicPlan(figmaApi, page, plan) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     SCHEMA_DEVICE_OVERLAY: SCHEMA_DEVICE_OVERLAY,
-    PLUGIN_DATA_KEY: PLUGIN_DATA_KEY,
     placeDeviceOverlay: placeDeviceOverlay,
-    toggleDeviceOverlay: toggleDeviceOverlay,
-    clearDeviceOverlay: clearDeviceOverlay,
     jumpToDiscrepancy: jumpToDiscrepancy,
     collectSelectionInspect: collectSelectionInspect,
     readVariableModes: readVariableModes,

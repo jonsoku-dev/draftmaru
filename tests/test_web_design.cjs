@@ -1069,7 +1069,7 @@ test('browser control keys stay short and typography family is added natively', 
     getBoundingClientRect: () => ({x: 0, y: 0, width: 400, height: 800}),
     getClientRects: () => []};
   const document = {body, documentElement: {clientWidth: 400, scrollHeight: 800}, title: 'Buttons',
-    createRange() { let target; return {selectNodeContents(node) { target = node; },
+    createRange() { return {selectNodeContents() {},
       getBoundingClientRect() { return {x: rect.x + 12, y: rect.y + 6, width: 96, height: 20}; }}; }};
   const context = vm.createContext({document, location: {origin: 'http://localhost:3000', pathname: '/'},
     innerHeight: 600, innerWidth: 400, scrollX: 0, scrollY: 0, getComputedStyle: styleFor});

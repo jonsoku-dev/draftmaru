@@ -394,7 +394,7 @@ function graphReviewStatusSummary(nodes) {
   return Object.keys(counts).sort().map(key => key + ' ' + counts[key]).join('  ·  ') || 'No status data';
 }
 
-function graphReviewPosition(figma, page, width, height) {
+function graphReviewPosition(figma, page, height) {
   const right = page.children.reduce((max, node) => Math.max(max, node.x + node.width), 0);
   const centerY = Number.isFinite(figma.viewport?.center?.y) ? figma.viewport.center.y : GR.centerY;
   return {x:Math.max(GR.minOffset, right + GR.outerGap), y:Math.max(GR.minOffset, Math.round((centerY - height / 2) / GR.snap) * GR.snap)};
@@ -483,7 +483,7 @@ async function graphReviewApply(figma, plan) {
     try { graphReviewRemove(stage); } catch (cleanup) { error.rollback_conflicts = [String(cleanup.message || cleanup)]; }
     throw error;
   }
-  const position = previous ? {x:previous.x,y:previous.y} : graphReviewPosition(figma, figma.currentPage, stage.width, stage.height);
+  const position = previous ? {x:previous.x,y:previous.y} : graphReviewPosition(figma, figma.currentPage, stage.height);
   stage.x = position.x; stage.y = position.y;
   stage.setPluginData(GRAPH_REVIEW_SCENE_KEY, graphReviewSceneDigest(graphReviewScene(stage)));
   try { figma.viewport.scrollAndZoomIntoView([stage]); }

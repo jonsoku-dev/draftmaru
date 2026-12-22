@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../figma-bridge/native_edit.js'), 'utf8');
+const source = require('./helpers/load_bridge.cjs').combinedBridgeSource(['native_edit']);
 const { requireFullNativeRead } = require('../figma-bridge/native_semantic_read.js');
 const PLAN_SCHEMA = JSON.parse(fs.readFileSync(path.join(__dirname, '../library/schema-ids.json'), 'utf8')).ids.nativeEditPlan.id;
 const EDIT_CONTRACT = JSON.parse(fs.readFileSync(path.join(__dirname, '../figma-bridge/edit-contract.json'), 'utf8')).nodeEdits;

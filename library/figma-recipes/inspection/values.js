@@ -196,10 +196,6 @@ function createCollector(plan) {
     if (name === 'noiseType') return {value: api.collector.noteUnion('NoiseEffect', {noiseType: value}, 'noiseType', routeId)};
     if (name === 'pattern' && owner === 'RowsColsLayoutGrid') return {value: api.collector.noteUnion('LayoutGrid', {pattern: value}, 'pattern', routeId)};
     if (name === 'pattern' && owner === 'GridLayoutGrid') return {value: api.collector.noteUnion('LayoutGrid', {pattern: value}, 'pattern', routeId)};
-    if (name === 'type' && owner === 'SimpleTransition') return {value: value};
-    if (name === 'type' && owner === 'DirectionalTransition') return {value: value};
-    if (name === 'type' && owner === 'Easing') return {value: value};
-    if (name === 'type' && owner === 'VariableData') return {value: value};
     if (name === 'expressionFunction') return {value: enumValue(value, EXPRESSION_FUNCTIONS)};
     if (name === 'navigation') return {value: enumValue(value, NAVIGATION_TAGS)};
     if (name === 'direction') return {value: enumValue(value, ['BOTTOM', 'LEFT', 'RIGHT', 'TOP'])};
@@ -307,55 +303,6 @@ function projectConditionalBlock(value, routeId, api) {
   return {condition: projectVariableData(value.condition, routeId, api), actions: projectActionArray(value.actions, routeId, api)};
 }
 
-function summarizeVectorPath(value) {
-  if (typeof value !== 'string' || value.length > MAX_PATH_BYTES) return {state: 'UNAVAILABLE'};
-  const commandCounts = {C: 0, L: 0, M: 0, Q: 0, Z: 0};
-  for (const command of value.match(/[MLCQZ]/gi) || []) commandCounts[command.toUpperCase()]++;
-  const numbers = value.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi)?.map(Number) || [];
-  if (numbers.length > 4096 || numbers.some(number => !finite(number))) return {state: 'UNAVAILABLE'};
-  return {commandCounts, coordinateCount: numbers.length,
-    coordinateMinimum: numbers.length ? Math.min(...numbers) : null,
-    coordinateMaximum: numbers.length ? Math.max(...numbers) : null};
-}
-
-function projectField(owner, name, value, routeId, api) {
-  const absent = emptyState(value);
-  if (absent) return absent;
-  if (name === 'type') return {value: safeUnionTag(owner, value, routeId, api)};
-  if (name === 'blurType') return {value: api.collector.noteUnion('BlurEffect', {blurType: value}, 'blurType', routeId)};
-  if (name === 'noiseType') return {value: api.collector.noteUnion('NoiseEffect', {noiseType: value}, 'noiseType', routeId)};
-  if (name === 'pattern' && ['RowsColsLayoutGrid', 'GridLayoutGrid'].includes(owner)) {
-    return {value: api.collector.noteUnion('LayoutGrid', {pattern: value}, 'pattern', routeId)};
-  }
-  if (name === 'easing') return projectEasing(value, routeId, api);
-  if (name === 'action') return projectAction(value, routeId, api);
-  if (name === 'actions') return projectActionArray(value, routeId, api);
-  if (name === 'trigger') return projectTrigger(value, routeId, api);
-  if (name === 'transition') return projectTransition(value, routeId, api);
-  if (name === 'condition') return projectVariableData(value, routeId, api);
-  if (name === 'value') return projectVariableValue(value, routeId, api);
-  if (name === 'conditionalBlocks') {
-    const blocks = Array.isArray(value) ? value : [];
-    return {count: Math.min(blocks.length, MAX_ITEMS), samples: blocks.slice(0, MAX_ITEMS).map(item => projectConditionalBlock(item, routeId, api))};
-  }
-  if (name === 'expressionArguments') return {count: Array.isArray(value) ? Math.min(value.length, MAX_ITEMS) : 0};
-  if (name === 'data' && owner === 'VectorPath') return summarizeVectorPath(value);
-  if (name === 'boundVariables') return safeBoundState(value);
-  if (['color', 'secondaryColor'].includes(name)) return safeColor(value);
-  if (['offset', 'startOffset', 'endOffset', 'noiseSizeVector'].includes(name)) return safeVector(value);
-  if (name === 'direction') return enumValue(value, ['BOTTOM', 'LEFT', 'RIGHT', 'TOP']);
-  if (name === 'alignment') return enumValue(value, ['CENTER', 'MAX', 'MIN', 'STRETCH']);
-  if (name === 'windingRule') return enumValue(value, ['EVENODD', 'NONE', 'NONZERO']);
-  if (name === 'navigation') return enumValue(value, NAVIGATION_TAGS);
-  if (name === 'expressionFunction') return enumValue(value, EXPRESSION_FUNCTIONS);
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'number') return safeNumber(value);
-  if (typeof value === 'string') return 'OTHER';
-  if (Array.isArray(value)) return {count: Math.min(value.length, MAX_ITEMS)};
-  if (isObject(value)) return {state: 'PRESENT'};
-  return {state: 'UNAVAILABLE'};
-}
-
 function safeUnionTag(owner, value, routeId, api) {
   const route = api.collector.policy.routes.get(routeId);
   const tags = route?.unions?.[owner]?.branches?.map(branch => branch.tag) || OWNER_TAGS[owner] || [];
@@ -383,7 +330,7 @@ function _matchingChildren(parent, marker, type) {
   return (parent.children || []).filter(node => node.type === type && node.getPluginData(VALUE_MARK) === marker);
 }
 
-function _appendOwned(api, parent, plan, label, type, create) {
+function _appendOwned(parent, plan, label, type, create) {
   const marker = _fixtureMarker(plan, label);
   const matches = _matchingChildren(parent, marker, type);
   if (matches.length > 1) throw Error('Ambiguous owned value fixture node.');
@@ -397,7 +344,7 @@ function _appendOwned(api, parent, plan, label, type, create) {
 }
 
 function _newFrame(api, parent, plan, label, x, y, width, height) {
-  const result = _appendOwned(api, parent, plan, label, 'FRAME', () => api.createFrame());
+  const result = _appendOwned(parent, plan, label, 'FRAME', () => api.createFrame());
   if (result.created) {
     result.node.x = x; result.node.y = y; result.node.resize(width, height);
     result.node.layoutMode = 'NONE'; result.node.fills = [];
@@ -406,7 +353,7 @@ function _newFrame(api, parent, plan, label, x, y, width, height) {
 }
 
 function _newRect(api, parent, plan, label, x, y) {
-  const result = _appendOwned(api, parent, plan, label, 'RECTANGLE', () => api.createRectangle());
+  const result = _appendOwned(parent, plan, label, 'RECTANGLE', () => api.createRectangle());
   if (result.created) { result.node.x = x; result.node.y = y; result.node.resize(72, 48); }
   return result;
 }
@@ -437,7 +384,7 @@ async function _seedPrototype(api, root, plan, collector) {
   const route = 'prototype-reactions';
   try {
     const frame = _newFrame(api, root, plan, 'prototype-frame', 20, 20, 440, 300);
-    const destination = _appendOwned(api, api.currentPage, plan, 'prototype-navigation-target', 'FRAME', () => api.createFrame());
+    const destination = _appendOwned(api.currentPage, plan, 'prototype-navigation-target', 'FRAME', () => api.createFrame());
     if (destination.created) {
       destination.node.x = root.x + root.width + 96; destination.node.y = 0;
       destination.node.resize(96, 88); destination.node.layoutMode = 'NONE'; destination.node.fills = [];
@@ -583,7 +530,7 @@ function _projectEffect(effect, route, collector) {
   else if (effect.type === 'GLASS') collector.readOwner('GlassEffect', effect, route);
 }
 
-async function _seedVector(api, page, plan, collector) {
+async function _seedVector(page, plan, collector) {
   const route = 'vector-path-values';
   try {
     const serviceRoots = page.children.filter(node => node.type === 'FRAME'
@@ -637,7 +584,7 @@ async function runNativeValuePaths(api, plan = VALUE_PLAN) {
   await _seedPrototype(api, root, plan, collector);
   await _seedGrid(api, styleFrame, plan, variable, collector);
   await _seedEffects(api, styleFrame, plan, variable, collector);
-  await _seedVector(api, page, plan, collector);
+  await _seedVector(page, plan, collector);
   const report = collector.report();
   return {schema: plan.receipt_schema || 'figma-flow-native-value-observation-v1', graph_sha256: plan.graph_sha256,
     policy_sha256: plan.policy_sha256, api_source_ref: plan.api_source_ref,
@@ -652,7 +599,7 @@ function showNativeValuePathReceipt(api, receipt) {
   api.showUI(`<meta charset="utf-8"><h3>Native value path receipt</h3>${parts}<footer>Private local Figma value receipt · ${chunks.length} bounded parts</footer>`, {width: 700, height: 560});
 }
 
-if (typeof module !== 'undefined') module.exports = {runNativeValuePaths, safePathSummary: summarizeVectorPath};
+if (typeof module !== 'undefined') module.exports = {runNativeValuePaths, safePathSummary};
 
 if (typeof figma !== 'undefined' && typeof module === 'undefined') {
   runNativeValuePaths(figma, VALUE_PLAN).then(receipt => showNativeValuePathReceipt(figma, receipt))

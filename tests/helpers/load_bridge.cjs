@@ -29,7 +29,6 @@ function loadBridgeContext(names, globals = {}, options = {}) {
 }
 
 module.exports = {
-  BRIDGE_DIR,
   combinedBridgeSource,
   loadBridgeContext,
   readBridgeSource,

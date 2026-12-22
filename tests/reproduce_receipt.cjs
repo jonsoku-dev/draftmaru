@@ -1,13 +1,10 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const vm = require('node:vm');
-const {join}=require('node:path');
+const {loadBridgeContext} = require('./helpers/load_bridge.cjs');
 
 async function exercise(){
   const env=vm.createContext({NATIVE_EDIT_PLAN_SCHEMA:'plan', NATIVE_EDIT_SHA256:'pin'});
-  for(const name of ['native_edit','design_adoption']){
-    vm.runInContext(fs.readFileSync(join(__dirname,'../figma-bridge/'+name+'.js'),'utf8'), env);
-  }
+  loadBridgeContext(['native_edit', 'design_adoption'], env);
   for (const reject of [false,true]) {
     const page={id:'1:1',type:'PAGE',flowStartingPoints:[]};
     const start={id:'1:2',type:'FRAME',parent:page},end={id:'1:3',type:'FRAME',parent:page};

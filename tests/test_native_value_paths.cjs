@@ -113,7 +113,7 @@ test('native values use normalized getter return values, not assigned literals',
 
 test('vector path summaries never return the original path string', () => {
   const summary = safePathSummary('M 0 0 L 12 0 C 14 2 16 4 18 6 Z');
-  assert.deepEqual(summary.commandCounts, {C: 1, L: 1, M: 1, Q: 0, Z: 1});
+  assert.deepEqual({...summary.commands}, {C: 1, L: 1, M: 1, Z: 1});
   assert.equal(summary.coordinateCount, 10);
   assert.equal(JSON.stringify(summary).includes('M 0 0'), false);
 });

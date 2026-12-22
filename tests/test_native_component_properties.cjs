@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
-const {readNativeSemantics, nativeReadGetterLedger} = require('../figma-bridge/native_semantic_read.js');
+const {readNativeSemantics} = require('../figma-bridge/native_semantic_read.js');
+const {nativeReadGetterLedger} = require('./helpers/native_read_ledger.cjs');
 
 function node(id, type) {
   return {id, type, name: id, children: [], width: 10, getPluginData: () => '',
