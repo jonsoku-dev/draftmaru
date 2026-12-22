@@ -308,11 +308,6 @@ def type_scale(surface, script, platform, fonts=None):
     return out
 
 
-def nested_radius(outer, padding, fallback=0):
-    """Concentric inner radius: outer - padding, or the component's own radius when nothing is left."""
-    return outer - padding if outer > padding else min(outer, fallback)
-
-
 def shadow_effects(level, color=lambda layer: layer):
     layers = craft()['shadow']['levels'][level]
     return [{'type': 'DROP_SHADOW', 'color': color(layer), 'offset': {'x': x, 'y': y}, 'radius': blur, 'spread': 0,
