@@ -456,10 +456,12 @@ class DesignActionsGateTests(unittest.TestCase):
     def test_quality_subcommand_reads_manifest_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = instantiate_demo(tmp, make_low_contrast)
-            result = self.actions('quality', '--manifest', str(manifest))
+            kept = Path(tmp) / 'reports' / 'quality.json'
+            result = self.actions('quality', '--manifest', str(manifest), '--out', str(kept))
             self.assertEqual(result.returncode, 1)
             report = json.loads(result.stdout)
             self.assertIn('contrast', codes(report, 'error'))
+            self.assertEqual(json.loads(kept.read_text()), report)
 
     def test_quality_precedes_critique_without_admitting_native_preparation(self):
         with tempfile.TemporaryDirectory() as tmp:
