@@ -295,6 +295,7 @@ test('every mistake in a batch has its own code and says what is wrong', async (
     [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'create', type: 'FRAME', parent: 'size'}], 'wrong-ref-kind', /"size" is not a layer/],
     [edit({fillStyle: 4}), 'invalid-value', /A style reference must be a string/],
     [[{op: 'slot-create', target: holder.id, as: 'slot', props: {layoutMode: 'GRID'}}], 'invalid-value', /A slot cannot use grid layout/],
+    [edit({reactions: [{trigger: {type: 'ON_CLICK'}, actions: [{type: 'NODE', destinationId: {$ref: 'S:9'}, navigation: 'NAVIGATE', transition: null}]}]}), 'unknown-ref', /No style "S:9"/],
     [[{op: 'style-set', style: 'Brand', props: {fontSize: 4}}], 'wrong-receiver', /A PAINT style has no fontSize/],
     [[{op: 'style-set', style: 'Brand', props: {colour: 4}}], 'unknown-prop', /A PAINT style has no colour/],
     [[{op: 'text-range', target: f.title.id, ranges: [{match: 'and', props: {width: 4}}]}], 'unknown-prop', /A text range has no width/],
@@ -360,6 +361,7 @@ test('a mistake that only the write can show has its own code and changes nothin
     [[{op: 'collection-create', name: 'Size', as: 'size'}, {op: 'move', target: box, parent: 'page', before: 'size'}], 'wrong-ref-kind', /"size" is a collection, not a node/],
     [[{op: 'flatten', targets: [box, frame.id], as: 'flat'}, {op: 'set', target: box, props: {opacity: 1}}], 'removed-node', /was removed by an earlier operation/],
     [[{op: 'transform-group', targets: [box], as: 'turned', modifiers: []}], 'unsupported-in-this-figma', /has no transformGroup/],
+    [[{op: 'variable-create', collection: 'Theme', name: 'face', type: 'STRING', as: 'face', values: {'*': 'Nope'}}, {op: 'set', target: twice.id, props: {bind: {fontFamily: {$var: 'face'}}}}], 'font-unavailable', /Nope/],
     [[{op: 'outline-stroke', target: box, as: 'line'}], 'no-stroke', /no stroke to outline/],
   ];
   const wrong = [];
@@ -369,6 +371,27 @@ test('a mistake that only the write can show has its own code and changes nothin
   }
   assert.deepEqual(wrong, []);
   assert.deepEqual(differences(f.fake.serialize(), before), []);
+});
+
+test('a property can be tied to the selected layer, and to nothing else than one', async () => {
+  const f = await file(), [label] = f.button.children, ops = [{op: 'prop-add', target: f.button.id, name: 'Shown', type: 'BOOLEAN', default: true, apply: [{target: 'selection', field: 'visible'}]}];
+  f.page.selection = [label, f.box];
+  const several = await runOps(f.fake, ops);
+  assert.deepEqual([several.status, several.failed.code], ['rejected', 'several-selected']);
+  f.page.selection = [label];
+  assert.equal((await runOps(f.fake, ops)).status, 'applied');
+  assert.match(label.componentPropertyReferences.visible, /^Shown#/);
+});
+
+test('all overrides of a variable are cleared, and come back when the batch fails', async () => {
+  const f = await file(), child = f.theme.extend('Brand B'), [gap] = await f.figma.variables.getLocalVariablesAsync();
+  gap.setValueForMode(child.modes[0].modeId, 20);
+  const values = async () => (await f.figma.variables.getVariableCollectionByIdAsync(child.id)).variableOverrides, before = await values(), ops = [{op: 'variable-set', variable: 'Theme/gap', clearOverrides: true}];
+  assert.equal(Object.keys(before).length, 1);
+  assert.equal((await runOps(f.fake, [...ops, stop(f)])).status, 'rolled-back');
+  assert.deepEqual(await values(), before);
+  assert.equal((await runOps(f.fake, ops)).status, 'applied');
+  assert.deepEqual(await values(), {});
 });
 
 test('an empty asset is refused, and a dry run adds no picture to the file', async () => {
