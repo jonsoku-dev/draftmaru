@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from design_ops_sugar import EASINGS, easing, is_ref, is_var, number
+from design_ops_sugar import EASINGS, Skip, easing, is_ref, is_var, number, parse_color, variable_value
 from design_ops_types import check_number, listing, nearest, show
 from design_ops_values import KEY_REF, Node, Values, utf16
 import runtime_limits
@@ -707,7 +707,18 @@ class Rules(Values):
 
     def _op_variable_set(self, op, path, _nodes):
         ref = self.named(op['variable'], 'variable', f'{path}.variable')
-        self._variable_fields(op, path, ref and ref['type'], ref)
+        kind, values = ref and ref['type'], op['values'] if isinstance(op.get('values'), dict) else {}
+        try:
+            for mode, value in values.items():
+                values[mode] = variable_value(value, kind, f'{path}.values.{mode}', self.error)
+        except Skip:
+            return
+        self._variable_fields(op, path, kind, ref)
+        if not kind:
+            # Only Figma knows whether this variable holds a text or a colour, so a text that reads as a colour goes there in both forms.
+            for mode, value in values.items():
+                if isinstance(value, str) and (color := parse_color(value)):
+                    values[mode] = {'$text': value, '$color': color}
         if not set(op) - {'op', 'variable'}:
             self.error(path, 'changes nothing')
 

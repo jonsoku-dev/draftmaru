@@ -140,7 +140,11 @@ async function designOpsBindStyle(ctx, style, field, value) {
 }
 
 /* ---- variables ---- */
-function designOpsVariableValue(ctx, value) { return designOpsIsObject(value) ? designOpsResolve(ctx, value) : value; }
+/* A document that does not know the kind of the variable gives a text that reads as a colour in both forms. */
+function designOpsVariableValue(ctx, variable, value) {
+  if (designOpsIsObject(value) && designOpsHas(value, '$text')) return variable.resolvedType === 'COLOR' ? value.$color : value.$text;
+  return designOpsIsObject(value) ? designOpsResolve(ctx, value) : value;
+}
 
 function designOpsVariableModes(collection, values) {
   const result = new Map();
@@ -159,16 +163,16 @@ async function designOpsVariableProps(ctx, variable, op, made) {
     for (const [mode, value] of designOpsVariableModes(collection, op.values)) {
       const known = designOpsHas(variable.valuesByMode, mode);
       const extended = known ? null : [...ctx.collectionsById.values()].find(item => item && item.isExtension && item.modes.some(row => row.modeId === mode));
-      if (extended && designOpsHolds(designOpsVariableValue(ctx, value), designOpsPlain(((extended.variableOverrides || {})[variable.id] || {})[mode]))) continue;
+      if (extended && designOpsHolds(designOpsVariableValue(ctx, variable, value), designOpsPlain(((extended.variableOverrides || {})[variable.id] || {})[mode]))) continue;
       if (extended) designOpsSaveOverride(ctx, variable, extended, mode);
       ctx.filled.delete(`${id} ${mode}`);
-      if (extended) await write(mode)(designOpsVariableValue(ctx, value));
-      else await change('value ' + mode, () => variable.valuesByMode[mode], write(mode), designOpsVariableValue(ctx, value));
+      if (extended) await write(mode)(designOpsVariableValue(ctx, variable, value));
+      else await change('value ' + mode, () => variable.valuesByMode[mode], write(mode), designOpsVariableValue(ctx, variable, value));
     }
     // Figma fills the other modes with white, 0 or an empty text, which breaks the screens that use them.
     const given = made ? designOpsVariableModes(collection, op.values) : new Map(), [first] = given.values();
     if (given.size) for (const mode of collection.modes) if (!given.has(mode.modeId)) {
-      await write(mode.modeId)(designOpsVariableValue(ctx, first));
+      await write(mode.modeId)(designOpsVariableValue(ctx, variable, first));
       ctx.filled.set(`${id} ${mode.modeId}`, {collection: collection.name, variable: variable.name, mode: mode.name});
     }
   }

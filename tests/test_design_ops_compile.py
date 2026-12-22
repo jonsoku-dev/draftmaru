@@ -195,6 +195,16 @@ class CompileTest(unittest.TestCase):
             self.assertEqual(values(ifExists=kept), [{'*': 9}, {'*': 8}])
         self.assertEqual(values(), [{'Light': 9, 'Dark': 9}, {'Light': 8, 'Dark': 8}])
 
+    def test_a_text_that_reads_as_a_colour_follows_the_kind_of_the_variable(self):
+        red, words = {'r': 1, 'g': 0, 'b': 0, 'a': 1}, {'op': 'variable-set', 'values': '#FF0000'}
+        self.assertEqual(build({**words, 'variable': 'Brand/hex'})['ops'][0]['values'], {'*': {'$text': '#FF0000', '$color': red}})
+        for kind, wanted in (('STRING', '#FF0000'), ('COLOR', red)):
+            made = {'op': 'variable-create', 'collection': 'VariableCollectionId:1:2', 'name': 'x', 'type': kind, 'as': 'x'}
+            self.assertEqual(build(made, {**words, 'variable': 'x'})['ops'][1]['values'], {'*': wanted})
+        ease = {'op': 'variable-create', 'collection': 'VariableCollectionId:1:2', 'name': 'x', 'type': 'EASING', 'as': 'x'}
+        self.assertEqual(build(ease, {**words, 'variable': 'x', 'values': 'ease-out'})['ops'][1]['values'], {'*': {'type': 'EASE_OUT'}})
+        self.refuses('ops[1].values.*', 'not a colour', {**ease, 'type': 'COLOR'}, {**words, 'variable': 'x', 'values': 'redd'})
+
     # Values ------------------------------------------------------------------------------------------
 
     def test_ranges(self):
