@@ -278,19 +278,27 @@ test('every text range property is applied to its range only and rolled back', a
     textStyle: {$style: 'Body'}, fillStyle: {$style: 'Brand'}, textDecoration: 'STRIKETHROUGH', textDecorationStyle: 'WAVY', textDecorationOffset: {unit: 'PIXELS', value: 3}, textDecorationThickness: {unit: 'PIXELS', value: 2}, textDecorationColor: {value: RED}, textDecorationSkipInk: false,
     listOptions: {type: 'ORDERED'}, listSpacing: 4, indentation: 1, paragraphIndent: 6, paragraphSpacing: 7, textWrapStyle: 'PRETTY', bind: {fontSize: {$var: 'Theme/gap'}}};
   assert.deepEqual(Object.keys(values).sort(), Object.keys(CONTRACT.textRangeProps).sort());
-  for (const [name, value] of Object.entries(values)) {
+  const lacks = name => ['listOptions', 'indentation'].includes(name) || (CONTRACT.props[name] && !CONTRACT.props[name].on.includes('TEXT_PATH'));
+  for (const type of ['TEXT', 'TEXT_PATH']) for (const [name, value] of Object.entries(values).filter(([name]) => type === 'TEXT' || !lacks(name))) {
     const f = await file();
     f.figma.createTextStyle().name = 'Body';
+    if (type === 'TEXT_PATH') {
+      const path = f.figma.createVector();
+      await f.figma.loadFontAsync({family: 'Inter', style: 'Regular'});
+      path.vectorPaths = [{windingRule: 'NONZERO', data: 'M 0 0 L 80 40'}];
+      f.title = f.figma.createTextPath(path, 0, 0);
+      f.title.characters = 'Along the curve';
+    }
     f.fake.clearUndo();
     const before = f.fake.serialize(), props = /^textDecoration./.test(name) ? {textDecoration: 'UNDERLINE', [name]: value} : {[name]: value}, op = {op: 'text-range', target: f.title.id, ranges: [{start: 4, end: 10, props}]};
-    const read = {textStyle: 'textStyleId', fillStyle: 'fillStyleId', bind: 'boundVariables'}[name] || name, prior = JSON.stringify(f.title.getStyledTextSegments([read], 0, 4));
+    const read = {textStyle: 'textStyleId', fillStyle: 'fillStyleId', bind: 'boundVariables'}[name] || name, prior = f.title.getStyledTextSegments([read], 0, 4);
     f.fake.breakUndo = true;
     const failed = await runOps(f.fake, [op, stop(f)]);
     assert.deepEqual([failed.status, failed.rollback], ['rolled-back', {strategy: 'journal', conflicts: []}], name);
     assert.deepEqual(differences(f.fake.serialize(), before), [], name);
     const done = await runOps(f.fake, [op]);
     assert.equal(done.status, 'applied', `${name}: ${JSON.stringify(done.failed)}`);
-    assert.equal(JSON.stringify(f.title.getStyledTextSegments([read], 0, 4)), prior, name);
+    assert.deepEqual(f.title.getStyledTextSegments([read], 0, 4), prior, name);
     const [now] = f.title.getStyledTextSegments([read], 4, 10);
     if (typeof value !== 'object') assert.equal(now[read], value, name);
     else assert.ok(JSON.stringify(now[read]).length > 2, name);

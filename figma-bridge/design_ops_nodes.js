@@ -1112,6 +1112,8 @@ const DESIGN_OPS_NODE_HANDLERS = {
     const prior = read();
     let moves = [];
     if (!ctx.created.has(node.id)) {
+      // Links the sizes to those that an earlier operation of the batch wrote; the step below puts them back.
+      designOpsSaveNode(ctx, node, [sizes]);
       designOpsJournal(ctx, {
         target: node.id, what: 'track order', prior, read: () => ({value: read()}), check: () => !node.removed && designOpsSame(prior, read()),
         undo: async () => {
@@ -1123,6 +1125,8 @@ const DESIGN_OPS_NODE_HANDLERS = {
     }
     // "to" counts the tracks as they are before the move, like the API.
     moves = node[method]({fromIndices: Array.isArray(op.from) ? op.from : [op.from], insertionIndex: op.to});
+    // The sizes and cells that this batch asked for have moved with their tracks.
+    for (const [id, name] of [[node.id, sizes], ...node.children.map(child => [child.id, 'gridCell'])]) if (ctx.wanted.has(id)) ctx.wanted.get(id).props.delete(name);
     ctx.touched.set(node.id, node);
   },
   async 'text-range'(ctx, op) {

@@ -416,6 +416,17 @@ function designOpsStyleBefore(list, target, folder) {
   return !near ? null : folder ? home + near.rest.split('/')[0] : near.style;
 }
 
+/* The order of the styles and of the folders inside each folder. Moving one kind says nothing about its place among the other. */
+function designOpsStyleOrder(list) {
+  const levels = {};
+  for (const {id, name} of list) {
+    const parts = name.split('/').slice(0, -1);
+    parts.forEach((_, at) => { const level = levels[`folders of ${parts.slice(0, at).join('/')}`] ||= []; if (!level.includes(parts[at])) level.push(parts[at]); });
+    (levels[`styles of ${parts.join('/')}`] ||= []).push(id);
+  }
+  return levels;
+}
+
 const DESIGN_OPS_LIBRARY_HANDLERS = {
   async 'component-from'(ctx, op) {
     const source = designOpsNode(ctx, op.target);
@@ -469,7 +480,11 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     if (value === undefined && !old) throw designOpsError('missing-default', `A ${op.type} property needs a default`, op.target);
     if (op.type === 'TEXT' && op.apply) await designOpsNeedFonts(ctx, op.apply.flatMap(row => designOpsTextFonts(designOpsNode(ctx, row.target))), op.target);
     const options = op.options && designOpsResolve(ctx, op.options);
-    if (op.type === 'VARIANT' && !old) await designOpsWitness(ctx, node.id, 'variant properties', () => node.componentPropertyDefinitions);
+    if (op.type === 'VARIANT' && !old) {
+      await designOpsWitness(ctx, node.id, 'variant properties', () => node.componentPropertyDefinitions);
+      // Figma writes the new property into the name of every variant.
+      for (const child of node.children) if (!ctx.created.has(child.id)) designOpsSaveNode(ctx, child, ['name']);
+    }
     // Figma takes the default of a variant property from the variants.
     if (old && op.ifExists === 'update' && op.type !== 'VARIANT') await designOpsUpdateProperty(ctx, node, old, op.default === undefined ? undefined : value, options);
     const key = old || node.addComponentProperty(op.name, op.type, value, ...(options ? [options] : []));
@@ -610,11 +625,11 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
     const kind = DESIGN_OPS_STYLE_KINDS[op.kind], folder = op.folder !== undefined, method = `moveLocal${kind}${folder ? 'Folder' : 'Style'}After`;
     designOpsRequire(ctx.figma, method);
     const after = op.after === undefined || op.after === null ? null : folder ? op.after : designOpsStyle(ctx, op.after, op.kind);
-    const target = folder ? op.folder : designOpsStyle(ctx, op.style, op.kind), read = () => ctx.figma[`getLocal${kind}StylesAsync`](), list = await read(), prior = list.map(style => style.id), before = designOpsStyleBefore(list, target, folder);
+    const target = folder ? op.folder : designOpsStyle(ctx, op.style, op.kind), read = () => ctx.figma[`getLocal${kind}StylesAsync`](), list = await read(), prior = designOpsStyleOrder(list), before = designOpsStyleBefore(list, target, folder);
     designOpsJournal(ctx, {
-      target: folder ? op.folder : target.id, what: 'style order',
+      target: folder ? null : target.id, what: folder ? `order of the style folder "${op.folder}"` : 'style order',
       undo: async () => ctx.figma[method](target, before),
-      check: async () => designOpsSame(prior, (await read()).map(style => style.id)),
+      check: async () => designOpsSame(prior, designOpsStyleOrder(await read())),
     });
     ctx.figma[method](target, after);
   },
