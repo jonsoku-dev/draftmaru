@@ -1,0 +1,14 @@
+{
+  "name": "draftmaru-local",
+  "owner": {
+    "name": "Draftmaru"
+  },
+  "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
+  "plugins": [
+    {
+      "name": "draftmaru",
+      "source": "./",
+      "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation."
+    }
+  ]
+}

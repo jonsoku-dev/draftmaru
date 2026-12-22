@@ -52,9 +52,38 @@ def parse_options(argv=None):
     return options
 
 
+SCHEMA = 'draftmaru-startup-v1'
+
+
+def repair_action(package=None, host=None):
+    """How the user puts this package back, in the words of the tool that installed it."""
+    if package is None and ROOT.parts[-4:-3] == ('cache',):
+        # Codex and Claude Code both install to plugins/cache/MARKETPLACE/NAME/VERSION.
+        package = f'{ROOT.parts[-2]}@{ROOT.parts[-3]}'
+        host = None if ROOT.is_relative_to(Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex').resolve()) else 'claude'
+    if package is None:
+        return 'Reinstall the plugin with the tool that installed it, start a new session and rerun require.'
+    commands = (f'`claude plugin uninstall {package}` and `claude plugin install {package}`' if host == 'claude'
+                else f'`codex plugin add {package}`')
+    return f'Reinstall with {commands}, start a new session and rerun require.'
+
+
+def report_missing_file(kind, error, trace):
+    """One message in place of a traceback when this package lost a module or data file it needs to start."""
+    if isinstance(error, ModuleNotFoundError):
+        path = ROOT / 'tools' / (error.name.replace('.', os.sep) + '.py')
+    else:
+        path = Path(getattr(error, 'filename', None) or os.sep)
+    if not isinstance(error, (ModuleNotFoundError, FileNotFoundError)) or not path.is_relative_to(ROOT) or path.exists():
+        return sys.__excepthook__(kind, error, trace)
+    print(json.dumps({'schema':SCHEMA, 'status':'blocked', 'reason':'package-file-missing', 'missing':str(path),
+                      'action':f'This installation is incomplete: {path} is missing. ' + repair_action()}))
+
+
 if __name__ == '__main__':
     # Startup imports must not change the package whose bytes are verified below.
     sys.dont_write_bytecode = True
+    sys.excepthook = report_missing_file
     cli_options = parse_options()
 
 import fork_release_policy
@@ -63,7 +92,6 @@ import local_endpoint
 import runtime_limits
 
 
-SCHEMA = 'draftmaru-startup-v1'
 CATALOG = '.agents/plugins/marketplace.json'
 CATALOG_BYTES = 128 * 1024
 _SECRET_URL_RE = re.compile(r'gh[pousr]_|github_pat_|glpat-|\bsk-', re.I)
@@ -314,7 +342,7 @@ def source_unverifiable(error):
         return False
     stage, kind = diagnostic.get('stage', ''), diagnostic.get('kind')
     reachable = kind in {'command-failed', 'command-timeout'} and stage in {'git-release-tags', 'git-release-fetch', 'git-catalog-fetch'}
-    return (str(error) in {'unknown-source', 'canonical-release-unavailable', 'no-stable-release'} or
+    return (str(error) in {'unknown-source', 'canonical-release-unavailable', 'no-stable-release', 'installed-by-other-host'} or
             (str(error) == 'offline-auth-or-host-unavailable' and (reachable or (kind == 'executable-missing' and stage.startswith('git-')))))
 
 
@@ -340,6 +368,14 @@ def other_distributor(inventory):
 
 
 def distributor_notice(inventory, reason, **fields):
+    ref = inventory.get('user_ref')
+    if ref:
+        market = inventory['marketplace']
+        action = (f'You registered this marketplace at --ref {ref}, so the package stays there and was not updated. To update, run '
+                  f'`codex plugin marketplace remove {market}`, add the marketplace again without --ref or with a newer one, '
+                  f'and run `codex plugin add {NAME}@{market}`.')
+        return {'status':'source-unverified', 'version':inventory['version'], 'pinned_ref':ref,
+                'reason':'marketplace-ref-pin' if reason == 'distributor-version' else reason, **fields, 'action':action}
     return {'status':'source-unverified', 'version':inventory['version'], 'reason':reason, **fields,
             'action':'This package follows its own marketplace, so it runs as installed and was not updated. Update it '
                      'through that marketplace, or rerun with --strict-source to require its latest verified release.'}
@@ -403,7 +439,7 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                 adapter.review_file = file_hash
                 upstream = {**upstream, 'status':'review-only'}
         else:
-            distributor = not strict_source and other_distributor(inventory)
+            distributor = not strict_source and (other_distributor(inventory) or bool(inventory.get('user_ref')))
             try:
                 candidate = adapter.candidate(source, inventory)
             except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError) as error:
@@ -416,8 +452,9 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
                             and inventory['package_source'].get('source') in ('url', 'git-subdir')):
                         adapter.verify_own_copy(inventory)
                     result['codex'] = {'status':'source-unverified', 'version':inventory['version'], 'reason':str(error), **diagnostic,
-                                       'action':'This install runs without release verification. Rerun with --strict-source '
-                                                'where its Git source and release tags are reachable to verify it.'}
+                                       'action':'This install runs without release verification. ' + (
+                                           'Update it with the tool that installed it.' if inventory.get('host') else
+                                           'Rerun with --strict-source where its Git source and release tags are reachable to verify it.')}
                 elif distributor and str(error) not in _CALLER_ERRORS and not str(error).startswith('snapshot-'):
                     adapter.verify_own_copy(inventory)
                     result['codex'] = distributor_notice(inventory, str(error) if known else 'release-unreadable', **diagnostic)
