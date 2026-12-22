@@ -18,40 +18,13 @@ import secrets
 import sys
 import time
 
-try:
-    from PIL import Image, ImageChops
-except ImportError:
-    Image = None
-    ImageChops = None
-
 import blob_store
+from device_diff_imaging import ciede2000, diff_visual_frames, issue_fingerprint, parse_color
 import figma_workspace
 import local_endpoint
 import private_io
 import runtime_limits
 import schema_ids
-
-if __package__:
-    from .device_diff_imaging import (
-        _PIXEL_DELTA_THRESHOLD,
-        _SSIM_TILE,
-        _paeth,
-        _swar_has_exceeding_byte,
-        ciede2000,
-        decode_png_rgba,
-        diff_visual_frames,
-        encode_png_rgba,
-        parse_color,
-    )
-else:
-    from device_diff_imaging import (
-        _PIXEL_DELTA_THRESHOLD,
-        _SSIM_TILE,
-        _paeth,
-        _swar_has_exceeding_byte,
-        ciede2000, decode_png_rgba, diff_visual_frames, encode_png_rgba,
-        parse_color,
-    )
 
 _ALLOWED_VERDICTS = ('fix-required', 'platform-variance', 'approved')
 _KEY_BYTES = 32
@@ -72,14 +45,14 @@ def _node_bounds(node: dict) -> list[float] | None:
 
 
 def _node_semantic_key(node: dict) -> str:
-    for key in ('semantic_id', 'semanticKey', 'semanticId', 'testID', 'testTag', 'accessibilityIdentifier', 'data-testid', 'id'):
-        val = node.get(key)
+    name = node.get('name')
+    named = name[3:] if isinstance(name, str) and name.startswith('id:') else None
+    keys = ('semantic_id', 'semanticKey', 'semanticId', 'testID', 'testTag', 'accessibilityIdentifier', 'data-testid')
+    # Every Figma node has an id, so a layer named "id:..." must come first.
+    for val in (*(node.get(key) for key in keys), named, node.get('id')):
         if isinstance(val, str) and val.strip():
             s = val.strip()
             return s.split(':id/', 1)[1] if ':id/' in s else s
-    name = node.get('name')
-    if isinstance(name, str) and name.startswith('id:'):
-        return name[3:].strip()
     return ''
 
 
@@ -89,12 +62,6 @@ def _node_text(node: dict) -> str:
         if isinstance(val, str) and val.strip():
             return val.strip()
     return ''
-
-
-def _fingerprint(layer: str, code: str, platform: str, key: str, axis: dict | None) -> str:
-    axis_key = ','.join(f'{k}={axis[k]}' for k in sorted(axis or {}))
-    raw = json.dumps([layer, code, platform, key, axis_key], ensure_ascii=True, separators=(',', ':')).encode('utf-8')
-    return hashlib.sha256(raw).hexdigest()[:24]
 
 
 def match_nodes(
@@ -234,7 +201,7 @@ def diff_tokens_and_styles(
             'layer': 'tokens-style',
             'code': code,
             'severity': severity,
-            'fingerprint': _fingerprint('tokens-style', code, platform, semantic_id, axis),
+            'fingerprint': issue_fingerprint('tokens-style', code, platform, semantic_id, axis),
             'figma_node_id': fnode.get('id', ''),
             'semantic_id': semantic_id,
             'device_index': dnode.get('index'),
@@ -337,7 +304,7 @@ def diff_layout_and_a11y(
             'layer': 'layout-a11y',
             'code': code,
             'severity': 'error',
-            'fingerprint': _fingerprint('layout-a11y', code, platform, semantic_id, axis),
+            'fingerprint': issue_fingerprint('layout-a11y', code, platform, semantic_id, axis),
             'figma_node_id': figma_node_id,
             'semantic_id': semantic_id,
             'device_index': dev_idx,
@@ -601,7 +568,7 @@ def compare_design_and_device(
                 'layer': 'visual',
                 'code': 'viewport-aspect-mismatch',
                 'severity': 'warning',
-                'fingerprint': _fingerprint('visual', 'viewport-aspect-mismatch', platform, f'{int(figma_screen[0])}x{int(figma_screen[1])}', axis),
+                'fingerprint': issue_fingerprint('visual', 'viewport-aspect-mismatch', platform, f'{int(figma_screen[0])}x{int(figma_screen[1])}', axis),
                 'figma_node_id': '',
                 'semantic_id': 'screen',
                 'bounds': None,
@@ -627,7 +594,7 @@ def compare_design_and_device(
             'layer': 'layout-a11y',
             'code': 'tree-unobserved',
             'severity': 'warning',
-            'fingerprint': _fingerprint('layout-a11y', 'tree-unobserved', platform, 'screen', axis),
+            'fingerprint': issue_fingerprint('layout-a11y', 'tree-unobserved', platform, 'screen', axis),
             'figma_node_id': '',
             'semantic_id': 'screen',
             'bounds': None,
@@ -701,21 +668,23 @@ def compare_design_and_device(
     }
 
 
-def _signoff_hmac_key(workspace) -> bytes:
+def _signoff_hmac_keys(workspace) -> list[bytes]:
+    """The signing key first, then the one a receipt from before the control server was set up may carry."""
+    keys = []
     endpoint = local_endpoint.read_endpoint(workspace)
     if endpoint is not None:
-        return hashlib.sha256(('figma-flow-signoff:' + endpoint[1]).encode('ascii')).digest()
-    ws = figma_workspace.private_dir(workspace)
-    key_path = ws / '.control' / 'signoff.key'
+        keys.append(hashlib.sha256(('figma-flow-signoff:' + endpoint[1]).encode('ascii')).digest())
+    key_path = figma_workspace.private_dir(workspace) / '.control' / 'signoff.key'
+    if key_path.is_symlink():
+        raise ValueError('Refusing symlink signoff key')
     if key_path.exists():
-        if key_path.is_symlink():
-            raise ValueError('Refusing symlink signoff key')
-        text = key_path.read_text(encoding='ascii').strip()
-        return bytes.fromhex(text)
-    raw_hex = secrets.token_hex(_KEY_BYTES)
-    private_io.ensure_private_parent(key_path)
-    private_io.atomic_write(key_path, (raw_hex + '\n').encode('ascii'), create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
-    return bytes.fromhex(raw_hex)
+        keys.append(bytes.fromhex(key_path.read_text(encoding='ascii').strip()))
+    elif not keys:
+        raw_hex = secrets.token_hex(_KEY_BYTES)
+        private_io.ensure_private_parent(key_path)
+        private_io.atomic_write(key_path, (raw_hex + '\n').encode('ascii'), create_parent=True, mode=private_io.PRIVATE_FILE_MODE)
+        keys.append(bytes.fromhex(raw_hex))
+    return keys
 
 
 def create_signoff(
@@ -789,8 +758,7 @@ def create_signoff(
     }
     canonical = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(',', ':')).encode('utf-8')
     payload_sha256 = hashlib.sha256(canonical).hexdigest()
-    key = _signoff_hmac_key(workspace)
-    signature = hmac.new(key, canonical, hashlib.sha256).hexdigest()
+    signature = hmac.new(_signoff_hmac_keys(workspace)[0], canonical, hashlib.sha256).hexdigest()
     return {
         **payload,
         'payload_sha256': payload_sha256,
@@ -813,9 +781,8 @@ def verify_signoff(
     computed_sha = hashlib.sha256(canonical).hexdigest()
     if not hmac.compare_digest(computed_sha, str(receipt.get('payload_sha256') or '')):
         raise ValueError('Sign-off receipt payload digest mismatch')
-    key = _signoff_hmac_key(workspace)
-    expected_sig = hmac.new(key, canonical, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected_sig, str(receipt.get('signature_hmac_sha256') or '')):
+    signature = str(receipt.get('signature_hmac_sha256') or '')
+    if not any(hmac.compare_digest(hmac.new(key, canonical, hashlib.sha256).hexdigest(), signature) for key in _signoff_hmac_keys(workspace)):
         raise ValueError('Sign-off receipt HMAC signature invalid')
     if expected_figma_revision is not None and receipt.get('figma_revision') != expected_figma_revision:
         raise ValueError('Sign-off receipt Figma revision mismatch')
