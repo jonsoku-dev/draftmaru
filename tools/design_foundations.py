@@ -167,7 +167,9 @@ def validate_foundations(native, contract=None, *, stage='native'):
             return None
         return matches[0]
     for role in roles:
-        for binding in role.get('bindings', []):
+        if not isinstance(role.get('bindings'), list):
+            role['bindings'] = []
+        for binding in role['bindings']:
             if isinstance(binding, dict) and not binding.get('nodeId') and binding.get('key'):
                 binding['nodeId'] = resolve_key(binding['key'])
         if role.get('styleName') and not role.get('styleId'):
@@ -241,8 +243,6 @@ def validate_foundations(native, contract=None, *, stage='native'):
                 value = [node.get('boundVariables', {}).get(corner) for corner in FIELDS['radius'] - {'cornerRadius'}]
         return [_alias(v) for v in value] if isinstance(value, list) else [_alias(value)]
     for role in roles:
-        if not isinstance(role, dict):
-            continue
         kind, token = role.get('kind'), role.get('token')
         matches = [v for v in variables.values() if v.get('name') == token and
                    (not role.get('collection') or collections.get(v.get('variableCollectionId'), {}).get('name') == role['collection'])]
@@ -272,8 +272,8 @@ def validate_foundations(native, contract=None, *, stage='native'):
                         else (type(value) is bool) == (type(expected) is bool) and value == expected)
                 if not same:
                     fail('native-token-value-mismatch', token)
-        bindings = role.get('bindings', [])
-        if not isinstance(bindings, list) or not bindings:
+        bindings = role['bindings']
+        if not bindings:
             fail('missing-rendered-role-binding', token)
             continue
         for binding in bindings:
@@ -373,8 +373,6 @@ def validate_foundations(native, contract=None, *, stage='native'):
             boxes.append((node, box))
     rendered_samples = []
     for sample in samples:
-        if not isinstance(sample, dict):
-            continue
         instance = nodes.get(sample.get('instanceId'))
         main = nodes.get(sample.get('mainComponentId'))
         component_set = nodes.get(sample.get('componentSetId'))
@@ -395,7 +393,7 @@ def validate_foundations(native, contract=None, *, stage='native'):
         else:
             rendered_samples.append(instance)
             coverage['samples'].append({'instanceId': instance['id'], 'mainComponentId': main['id'], 'componentSetId': component_set['id']})
-    referenced_sets = {sample.get('componentSetId') for sample in samples if isinstance(sample, dict)}
+    referenced_sets = {sample.get('componentSetId') for sample in samples}
     sets = [n for n in rows if n.get('type') == 'COMPONENT_SET' and visible(n) and (n['id'] in referenced_sets or library_id and descendant(n, library_id))]
     overlaps(rendered_samples + sets)
     for component_set in sets:
