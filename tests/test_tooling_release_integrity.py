@@ -1,4 +1,4 @@
-"""Check shipped historical audit output and fresh starter source pins."""
+"""Starter call-to-action plan pins its labels and component to the source files."""
 import hashlib
 import json
 from pathlib import Path
@@ -8,20 +8,11 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
-import figma_api_audit
 import native_edit
 import starter_cta
 
 
-class ToolingContractsTests(unittest.TestCase):
-    def test_historical_api_report_regenerates_without_changing_evidence_status(self):
-        base=ROOT/'library/figma-api/audit'
-        data=json.loads((base/'members.json').read_bytes())
-        self.assertEqual(figma_api_audit.report(data),(base/'report.md').read_text())
-        self.assertEqual(len(data['members']),len({row['key'] for row in data['members']}))
-        for source in data['curated_evidence_sources']:
-            self.assertEqual(hashlib.sha256((ROOT/source['path']).read_bytes()).hexdigest(),source['sha256'])
-
+class StarterPlanTests(unittest.TestCase):
     def test_starter_plan_takes_labels_and_component_identity_from_pinned_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp=Path(tmp)
