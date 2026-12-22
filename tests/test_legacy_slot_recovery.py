@@ -1,4 +1,4 @@
-"""RC1 retained 64 pointer entries after admitting 65 requests."""
+"""Recovery of a workspace whose pointer map kept 64 entries after 65 requests were admitted."""
 import json
 from pathlib import Path
 import sys
@@ -37,7 +37,7 @@ class LegacySlotRecoveryTests(unittest.TestCase):
                 row['state'] = 'ok'
             c.save(self.q, row)
             mapping[key] = oid
-        # This is the RC1 writer's persisted 64-entry map, not a 65-entry pointer.
+        # What an older writer persisted: a 64-entry map, not a 65-entry pointer.
         ws.atomic(self.q/'active.json', ws.encode({'id':oid,'by_file':mapping}))
         return original, mapping
 

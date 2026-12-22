@@ -384,7 +384,7 @@ def aggregate(stages):
 
 def read_base(root, ref):
     if not git(root, 'ls-tree', '--name-only', ref, '--', GRAPH).strip():
-        # The first adoption deliberately has no prior governance declaration.
+        # A base commit without the governance graph declares nothing to compare.
         return EMPTY_GRAPH
     return bind_graph(decode_json(git(root, 'show', f'{ref}:{GRAPH}')),
                       decode_json(git(root, 'show', f'{ref}:{POLICY}')))
