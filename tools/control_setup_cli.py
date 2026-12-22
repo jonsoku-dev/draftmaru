@@ -133,6 +133,9 @@ def setup_status(root=None):
         expected = _fc().readiness()
         if listener_state == 'foreign-or-unauthorized':
             result['port_listener'] = 'foreign-or-unauthorized'
+        elif listener_state == 'outdated':
+            result['port_listener'] = 'stale-build'
+            result['server_stale'] = True
         elif r_data is not None:
             if all(r_data.get(k) == expected[k] for k in ('schema', 'protocol', 'version', 'implementation')):
                 result['port_listener'] = 'matching-workspace'

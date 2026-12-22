@@ -247,7 +247,7 @@ _DEFAULT_PROBE_READINESS = probe_readiness
 
 
 def probe_port_listener(port: int, token: str, *, timeout_kind: str = 'probe') -> tuple[str, dict | None]:
-    """Distinguish no listener vs matching readiness reply vs foreign/unauthorized listener."""
+    """Distinguish no listener vs matching readiness reply vs this workspace's outdated server vs foreign/unauthorized listener."""
     if probe_readiness is not _DEFAULT_PROBE_READINESS:
         mocked = probe_readiness(port, token, timeout_kind=timeout_kind)
         return ('ok', mocked) if isinstance(mocked, dict) else ('none', None)
@@ -260,6 +260,9 @@ def probe_port_listener(port: int, token: str, *, timeout_kind: str = 'probe') -
         return 'none', None
     if reply.status in (401, 403):
         return 'foreign-or-unauthorized', None
+    if reply.status == 409:
+        # The token was accepted, but the server's code no longer fits the workspace: it started before an update.
+        return 'outdated', None
     if reply.status != 200 or len(reply.body) > READINESS_LIMIT:
         return 'foreign-or-unauthorized', None
     try:

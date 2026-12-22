@@ -378,13 +378,13 @@ def _version_problem(root, settings):
     """Why a server or a plugin of another version refuses plans, or an empty string."""
     try:
         published = (_fc().workspace.current(root, repair=False).get('runtime') or {}).get('implementation')
-        _, live = _fc().local_endpoint.probe_port_listener(settings['port'], settings['token'])
+        listener, live = _fc().local_endpoint.probe_port_listener(settings['port'], settings['token'])
         expected = _fc().readiness()
     except (OSError, ValueError):
         return ''
     if published != _fc()._loaded_native_implementation():
         return UPGRADE_STEPS
-    if live and any(live.get(key) != expected[key] for key in ('schema', 'protocol', 'version', 'implementation')):
+    if listener == 'outdated' or live and any(live.get(key) != expected[key] for key in ('schema', 'protocol', 'version', 'implementation')):
         return 'The running control server has the code of another Draftmaru version. Restart figma_control.py serve.'
     return ''
 

@@ -36,7 +36,7 @@ description: Install, verify, recover, or update the Draftmaru plugin, workspace
 - 브라우저 검수: 요청 시에만 현재 프로젝트에 허용 오리진과 공식 Playwright MCP `--config`를 설정한다.
 
 ### 3. 최초 1회 등록 · 세션 사용 · 로컬 제어
-- **최초 1회**: Figma Desktop에서 ID 1회 발급 → `figma_workspace.py init` → `figma_control.py enable --workspace DIR --port 43180 --refresh` → 개발 목록에서 임시 `Custom UI` 템플릿 제거 후 고정 `WORKSPACE/manifest.json` 하나만 남긴다(필요 시 `--remember` / `--default`).
+- **최초 1회**: Figma Desktop에서 ID 1회 발급 → `figma_workspace.py init` → `figma_control.py enable --workspace DIR --port 43180 --refresh` → 개발 목록에서 임시 `Custom UI` 템플릿 제거 후 고정 `WORKSPACE/manifest.json` 하나만 남긴다(다음 대화에서 경로 없이 찾게 하려면 `figma_workspace.py remember --workspace DIR`, 기본값은 `--default` 추가).
 - **세션마다**: `setup-status` 확인 → `serve` 유지 → 사용자는 Figma 탭에서 `Draftmaru` 한 번 열기 → 에이전트가 `require`·`context`·`profile get` 확인 후 작업 실행(컴퓨터 유즈 없이도 동작).
 - **갱신 시**: `prepare`·`refresh` 후 실행 revision이 이전이면 창을 닫고 같은 플러그인을 한 번 다시 연다.
 

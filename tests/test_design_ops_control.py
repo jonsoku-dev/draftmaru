@@ -1,5 +1,6 @@
 """Control plane for design-ops and design-look: classification, durability, recovery, CLI input and bundling."""
 import contextlib
+import http.server
 import io
 import json
 import os
@@ -726,11 +727,37 @@ class UpgradeTests(PlanHarness):
         opaque = {'error': 'Control request rejected; inspect private operation status'}
         self.assertNotIn('another Draftmaru version', self.refused(opaque))
         self.assertIn('Restart figma_control.py serve', self.refused(opaque, ('ok', {**control.readiness(), 'implementation': '0' * 64})))
+        self.assertIn('Restart figma_control.py serve', self.refused(opaque, ('outdated', None)))
         with mock.patch.object(control, '_loaded_native_implementation', return_value='f' * 64):
             self.assertIn('figma_workspace.py refresh', self.refused(opaque))
             status = control.setup_status(self.root)
         self.assertEqual((status['runtime_current'], status['ready_for_work'], status['next_action']), (False, False, 'refresh-workspace'))
         self.assertTrue(control.setup_status(self.root)['runtime_current'])
+
+    def test_own_server_from_before_the_update_is_not_a_port_conflict(self):
+        class Old(http.server.BaseHTTPRequestHandler):
+            status = 409
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                self.send_response(self.status)
+                self.end_headers()
+                self.wfile.write(b'{"error": "Control request rejected; inspect private operation status"}')
+
+            def log_message(self, *args):
+                pass
+
+        with local_endpoint.LoopbackHTTPServer(('127.0.0.1', 0), Old) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            settings = {**control.config(self.root), 'port': server.server_port}
+            with mock.patch.object(control, 'config', return_value=settings), \
+                 mock.patch.object(control, 'control_embedded_in_manifest', return_value=True):
+                status = control.setup_status(self.root)
+                self.assertEqual((status['port_listener'], status['server_stale'], status['next_action']),
+                                 ('stale-build', True, 'restart-serve'))
+                Old.status = 401
+                self.assertEqual(control.setup_status(self.root)['next_action'], 'resolve-port-conflict')
+            server.shutdown()
 
     def test_wrong_timeout_is_explained(self):
         envelope = dynamic_plan.issue_plan(self.root, kind='design-ops', file_key=FILE, page_id=PAGE, payload=OPS,
