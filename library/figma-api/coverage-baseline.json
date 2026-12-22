@@ -8353,7 +8353,7 @@
     },
     {
       "path": "figma-bridge/graph_token_sync.js",
-      "sha256": "86612e3bc55252403f9e0e125c7da63207b82aa0f935dbd86ad5271c52df4f7c"
+      "sha256": "75702a99be263cd0f6117bc77419d79e431720b46cea64814aa0579702c848df"
     },
     {
       "path": "figma-bridge/native_annotations.js",
