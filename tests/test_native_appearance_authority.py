@@ -16,7 +16,7 @@ class NativeAppearanceTests(unittest.TestCase):
             root=Path(temp)
             files=('tools/native_appearance.py','tools/web-interaction-contract.json','figma-bridge/web_design.js','figma-bridge/presentation.json','figma-bridge/native_graph_review.js',
                    'figma-bridge/native_edit.js','figma-bridge/native_provision.js','figma-bridge/design_note_board.js',
-                   'tests/test_native_graph_review.cjs','apps/little-hands/static/littlehands/design-system.manifest.json','apps/little-hands/design/graph.json','apps/little-hands/design/tokens.json')
+                   'tests/test_native_graph_review.cjs','tests/helpers/load_bridge.cjs','figma-bridge/native_style_token_helpers.js','apps/little-hands/static/littlehands/design-system.manifest.json','apps/little-hands/design/graph.json','apps/little-hands/design/tokens.json')
             files += ('figma-bridge/edit-contract.json','figma-bridge/chat-input.json','library/component-families.json')
             modules=json.loads((ROOT/'figma-bridge/presentation.json').read_bytes())['modules']
             for name in {*files, *(m['source'] for m in modules.values())}:
@@ -42,7 +42,7 @@ class NativeAppearanceTests(unittest.TestCase):
             probe="""
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const ctx=vm.createContext({});
-vm.runInContext(fs.readFileSync('figma-bridge/native_provision.js','utf8'),ctx);
+for(const name of ['native_style_token_helpers.js','native_provision.js'])vm.runInContext(fs.readFileSync('figma-bridge/'+name,'utf8'),ctx);
 const validate=vm.runInContext('nativeProvisionValidate',ctx);
 const seed={schema:'draftmaru-starter-cta-provision-v1',graph_sha256:'a'.repeat(64),
  frame_key:'little-hands/booking-cta/starter-frame',main_key:'bookingCTA',instance_keys:['reserve-preview','reserve-login'],

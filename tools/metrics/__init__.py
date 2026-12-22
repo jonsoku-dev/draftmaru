@@ -4,7 +4,6 @@ from __future__ import annotations
 import importlib
 
 _EXPORTS: dict[str, tuple[str, str]] = {
-    'config_fingerprint': ('.config', 'config_fingerprint'),
     'default_config': ('.config', 'default_config'),
     'load_effective_config': ('.config', 'load_effective_config'),
     'save_config': ('.config', 'save_config'),
@@ -13,22 +12,9 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     'workspace_config_path': ('.config', 'workspace_config_path'),
     'MetricsHub': ('.hub', 'MetricsHub'),
     'default_registry': ('.hub', 'default_registry'),
-    'MetricRecorder': ('.ports', 'MetricRecorder'),
-    'NullRecorder': ('.ports', 'NullRecorder'),
-    'PullAdapter': ('.ports', 'PullAdapter'),
-    'PushSinkAdapter': ('.ports', 'PushSinkAdapter'),
-    'SourceAdapter': ('.ports', 'SourceAdapter'),
-    'AdapterRegistry': ('.registry', 'AdapterRegistry'),
     'PrivacyFilter': ('.registry', 'PrivacyFilter'),
     'load_schema': ('.registry', 'load_schema'),
-    'SecretResolver': ('.secrets', 'SecretResolver'),
-    'redact_value': ('.secrets', 'redact_value'),
     'emit_cli_source_event': ('.sources', 'emit_cli_source_event'),
-    'MetricEvent': ('.types', 'MetricEvent'),
-    'MetricSample': ('.types', 'MetricSample'),
-    'MetricSnapshot': ('.types', 'MetricSnapshot'),
-    'SendResult': ('.types', 'SendResult'),
-    'SinkHealth': ('.types', 'SinkHealth'),
 }
 
 __all__ = sorted(_EXPORTS)

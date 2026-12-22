@@ -1,6 +1,5 @@
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const reviewSource=fs.readFileSync(path.join(__dirname,'../figma-bridge/native_graph_review.js'),'utf8');
-const editSource=fs.readFileSync(path.join(__dirname,'../figma-bridge/native_edit.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
+const source=require('./helpers/load_bridge.cjs').combinedBridgeSource(['native_graph_review','native_edit']);
 
 class SceneNode {
   constructor(type,state){this.type=type;this.state=state;this.id=String(++state.nextId)+':1';this.name=type;this.x=0;this.y=0;this.width=0;this.height=0;this.children=[];this.parent=null;this.pluginData={};this.visible=true;this.removed=false;}
@@ -31,7 +30,7 @@ function world(){
   };
   const figma={fileKey:'file',currentPage:page,viewport:{center:{x:600,y:400},scrollAndZoomIntoView(){}},showUI(){},ui:{postMessage(){}},createFrame:frame,createComponent:component,createText:()=>new SceneNode('TEXT',state),async listAvailableFontsAsync(){return[{fontName:{family:'Inter',style:'Regular'}}];},async loadFontAsync(font){state.loaded.push(font);await state.onLoad?.();},async getNodeByIdAsync(id){return id==='1:1'?page:null;},variables:{async getVariableByIdAsync(){return null;},async getVariableCollectionByIdAsync(){return null;}}};
   const context=vm.createContext({figma,NATIVE_EDIT_PLAN_SCHEMA:'draftmaru-native-edit-plan-v1',NATIVE_EDIT_SHA256:'c'.repeat(64),readNativeSemantics:async p=>({nodes:[],variables:[],collections:[],fileKey:figma.fileKey,pageId:p.id}),requireFullNativeRead:value=>value});
-  vm.runInContext(reviewSource,context);vm.runInContext(editSource,context);
+  vm.runInContext(source,context);
   return {figma,page,state,context,run:(plan,operation='apply')=>context.runNativeEdit(figma,plan,operation)};
 }
 

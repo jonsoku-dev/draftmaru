@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 """Check each workflow's package and native files; apply only proven safe updates."""
 import argparse
-from contextlib import nullcontext
 import errno
 import hashlib
-import io
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import stat
 import subprocess
 import sys

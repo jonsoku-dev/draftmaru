@@ -420,27 +420,6 @@ class MetricsHub(MetricRecorder):
             for worker in workers:
                 worker.enqueue(event)
 
-    def emit_event(
-        self,
-        name: str,
-        value: float = 1.0,
-        labels: dict[str, str] | None = None,
-        *,
-        source: str = 'operations',
-        kind: str = 'event',
-        attributes: dict[str, Any] | None = None,
-    ) -> None:
-        self.maybe_reload()
-        with self._lock:
-            if not self._source_enabled_unlocked(source) or not self._provenance['export_sources'].get(source):
-                return
-            clean_labels = self._privacy.filter_labels(name, labels) if name in self.schema['metrics'] else {}
-            clean_attrs = self._privacy.filter_attributes(attributes)
-            workers = list(self._workers.values())
-        event = MetricEvent(name=name, source=source, kind=kind, value=float(value), labels=clean_labels, attributes=clean_attrs).to_dict()
-        for worker in workers:
-            worker.enqueue(event)
-
     def record_source(self, source_id: str, payload: dict[str, Any], *, local_context=None) -> int:
         if not self.source_enabled(source_id):
             return 0

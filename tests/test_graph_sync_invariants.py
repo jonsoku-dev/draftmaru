@@ -172,11 +172,11 @@ class GraphSyncInvariants(unittest.TestCase):
         self.assertFalse(same_value(a, c))
 
     def test_fractional_float_matches_its_figma_float32_readback(self):
-        """I6 (was a counterexample): Figma stores FLOAT variables at 32-bit precision.
+        """I6: Figma stores FLOAT variables at 32-bit precision.
 
-        A graph value such as 12.1 reads back as 12.100000381469727. Before the fix the sync
-        treated that as a different value, so readback verification failed and an unchanged
-        token kept showing as a pending change."""
+        A graph value such as 12.1 reads back as 12.100000381469727, which must count as
+        the same value: otherwise readback verification fails and an unchanged token keeps showing
+        as a pending change."""
         rng = random.Random(6)
         for _ in range(2000):
             value = round(rng.uniform(-4096, 4096), rng.randint(1, 4))

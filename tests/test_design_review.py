@@ -17,6 +17,7 @@ import design_review
 import asset_batch
 import check_project
 import prepare_design_review
+import skill_dependencies
 
 
 def png(width, height, color):
@@ -31,7 +32,7 @@ class DesignReviewTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
-        self.paths = {identity: design_review.resolve_skill(identity) for identity in design_review.SKILLS}
+        self.paths = {identity: skill_dependencies.resolve_skill(identity) for identity in design_review.SKILLS}
         managed = patch.object(design_review, 'generated_artifact_root', return_value=self.base / 'generated')
         managed.start()
         self.addCleanup(managed.stop)
@@ -369,7 +370,6 @@ class DesignReviewTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 asset_batch.freeze(self.base / 'concept.md', [self.base / 'reference.png'], roles, out,
                                    batch_id='v1', game_id='game', concept_id='concept', version='1', selection_path=admitted.selection_path)
-
 
 
 if __name__ == '__main__':

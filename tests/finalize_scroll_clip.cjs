@@ -1,8 +1,6 @@
 /* Frozen API-shaped scroll oracle; live Figma acceptance is separate. No production function is replaced. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const {readNativeSemantics, requireFullNativeRead} = require('../figma-bridge/native_semantic_read.js');
 const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');

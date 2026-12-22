@@ -127,14 +127,14 @@ React 패널을 수정할 때는 [프런트엔드 빌드와 상태 소유권](pa
 
 Node는 `.nvmrc`에 고정된 LTS를 사용합니다. `panel-ui/package-lock.json`과 `docs/site/package-lock.json`은 커밋합니다. 두 파일의 주소는 모두 `registry.npmjs.org`여야 합니다. 설치에는 `npm --prefix panel-ui ci --ignore-scripts`를 씁니다. pnpm·Yarn·Bun 잠금 파일은 올리지 않습니다. 회사 npm 레지스트리는 사용자가 제공한 실제 URL·적용 범위를 확인해 `panel-ui/.npmrc`에 설정하고, 인증값은 저장소에 넣지 않습니다. 루트에는 `package.json`이 없습니다. [회사 레지스트리와 잠금 파일 갱신](docs/guide.md#environment)
 
-저장소 밖의 가상환경에 `requirements-optional.txt`를 설치합니다. Python 3.13, Node.js 26, Codex CLI 0.179.0을 사용한 검사 명령입니다. 코드 실행 격리 테스트는 실제 `codex sandbox` 실행 파일을 필요로 합니다. 공개 CI는 macOS에서 공식 Codex 네이티브 바이너리의 SHA-256을 확인하고 읽기 전용 OS 샌드박스를 실행합니다. Ubuntu hosted runner에서는 bubblewrap의 루프백 설정이 거부됐습니다.
+저장소 밖의 가상환경에 `requirements-optional.txt`를 설치합니다. Python 3.13, Node.js 26, Codex CLI 0.179.0을 사용한 검사 명령입니다. Python 3.15에서도 전체 테스트가 통과하지만 CI와 컨테이너는 3.13을 씁니다. [이유](docs/oss-inventory.md#python-versions) 코드 실행 격리 테스트는 실제 `codex sandbox` 실행 파일을 필요로 합니다. 공개 CI는 macOS에서 공식 Codex 네이티브 바이너리의 SHA-256을 확인하고 읽기 전용 OS 샌드박스를 실행합니다. Ubuntu hosted runner에서는 bubblewrap의 루프백 설정이 거부됐습니다.
 
 Python 모듈은 [python-modular-architecture](skills/python-modular-architecture/SKILL.md) 규칙에 따라 `tools/` 아래 평탄한 sibling 모듈로 분리하고 파일당 `1,200`줄 이하·순환 import 0건·`graphDecoding` 최상위 함수 유지를 검사합니다.
 
 ```sh
 python3 -B skills/python-modular-architecture/scripts/audit_python_architecture.py --root . --max-lines 1200 --check
 python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
-python3 -B tools/test_env.py node --test tests/*.cjs
+python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
 python3 -B tools/test_env.py python3 -B -m unittest discover -s examples/native-direction-review -p test_demo.py
 ```
 
@@ -195,22 +195,22 @@ GitHub 작업의 실행 순서는 `library/delivery/*.yml.in`에, 공통 액션 
 
 원본 릴리스는 [원본 저장소 운영 헌법](GOVERNANCE.md)의 이력 보존과 기록 원칙을 따릅니다. 태그를 옮기거나 지우지 않고, 발행한 Release 자산을 바꾸지 않습니다.
 
-1. 호환되는 수정·문서는 패치, 호환되는 기능 추가는 마이너 버전을 올립니다. 호환성을 깨는 변경은 릴리스 노트에 영향과 이행 방법을 명시합니다. 범용 매니페스트와 Codex 파생본, README 설치 태그, CHANGELOG 릴리스 번호를 함께 확인합니다.
+1. 호환되는 수정·문서는 패치, 호환되는 기능 추가는 마이너 버전을 올립니다. 호환성을 깨는 변경은 릴리스 노트에 영향과 이행 방법을 명시합니다. `plugin.json`과 파생 매니페스트, CHANGELOG 릴리스 번호를 함께 확인합니다.
 2. 변경을 커밋하고 최종 트리에서 위 검사를 실행합니다. 처음 설치하는 경로는 깨끗한 클론에서 워크숍 예제를 만들어 Figma용 `manifest.json`까지 검증합니다. 원격의 대상 브랜치와 공개할 Git 사용자 이메일을 확인합니다.
 3. 통과한 `main` 커밋에 `vX.Y.Z`로 주석 태그를 만듭니다. `CHANGELOG.md`의 해당 항목을 Release 본문에 쓰고 테스트 범위와 남은 제한을 덧붙입니다. 기존 공개 태그와 파일은 보존하고 변경본에는 새 버전을 부여합니다.
-4. Release를 게시하기 전에 새 격리 클론(`--no-local`, 임시 폴더 자동 정리)에서 태그를 체크아웃해 릴리스 ZIP과 체크섬을 저장소 밖에서 만듭니다. 패키징 도구는 ZIP의 항목 시각을 UTC로 기록합니다. 같은 Git 커밋과 도구로 만든 ZIP은 빌드 시간대가 달라도 SHA-256이 같습니다. 다음은 태그가 `v1.13.0`인 예입니다.
+4. Release를 게시하기 전에 새 격리 클론(`--no-local`, 임시 폴더 자동 정리)에서 태그를 체크아웃해 릴리스 ZIP과 체크섬을 저장소 밖에서 만듭니다. 패키징 도구는 ZIP의 항목 시각을 UTC로 기록합니다. 같은 Git 커밋과 도구로 만든 ZIP은 빌드 시간대가 달라도 SHA-256이 같습니다.
 
 ```sh
-TAG=v1.13.0
+TAG=vX.Y.Z
 ASSET="draftmaru-plugin-${TAG#v}.zip"
 python3 -B tools/release_archive.py --ref "$TAG" --archive "../$ASSET"
 (cd .. && shasum -a 256 "$ASSET" > "$ASSET.sha256")
 ```
 
-5. 이전 안정 태그 대비 변경 파일 목록과 통합 diff를 만듭니다. Git 이력 없이 ZIP만 받은 다운스트림도 무엇이 바뀌었는지 읽고 골라 반영할 수 있게 하기 위해서입니다. 첫 버전(1.13.0)에는 이전 태그가 없으므로 이 단계를 건너뜁니다.
+5. 이전 안정 태그 대비 변경 파일 목록과 통합 diff를 만듭니다. Git 이력 없이 ZIP만 받은 다운스트림도 무엇이 바뀌었는지 읽고 골라 반영할 수 있게 하기 위해서입니다.
 
 ```sh
-PREV=v1.13.0
+PREV=$(git tag -l 'v*' | sort -V | grep -Fxv "$TAG" | tail -1)
 CHANGES="draftmaru-${PREV#v}-to-${TAG#v}"
 git diff --name-status "$PREV" "$TAG" > "../$CHANGES.files"
 git diff --binary "$PREV" "$TAG" > "../$CHANGES.diff"

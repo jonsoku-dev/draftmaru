@@ -1,5 +1,6 @@
 import atexit
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -477,7 +478,8 @@ class PromoteTests(unittest.TestCase):
             "test('wait for source drift',async()=>{"
             "assert.equal(fn(0),1);"
             "const before=fs.readFileSync(target,'utf8');"
-            "console.error('DRIFT_READY\\n'+' '.repeat(16384));"
+            # Longer than the runner's file buffer (128 KiB from Python 3.15), so the line is on disk while the test waits.
+            f"console.error('DRIFT_READY\\n'+' '.repeat({2 * io.DEFAULT_BUFFER_SIZE}));"
             "const end=Date.now()+10000;"
             "while(Date.now()<end&&fs.readFileSync(target,'utf8')===before){await new Promise(r=>setTimeout(r,25));}"
             "});")

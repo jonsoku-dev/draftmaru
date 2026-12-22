@@ -104,9 +104,9 @@ python3 -B tools/native_app_verify.py report --result NEW_RESULT_DIR/result.json
 
 <a id="device-design-verify"></a>
 
-### 멀티 디바이스 디자인 검수 · 3계층 비교 · 스튜디오 (v2.0)
+### 멀티 디바이스 디자인 검수 · 3계층 비교 · 스튜디오
 
-v2.0에서는 영속 WS/UDS 데몬(`tools/figma_daemon.py`)과 SHA-256 블롭 저장소(`tools/blob_store.py`) 위에서 여러 iOS Simulator, Android Emulator, 루프백 Web/WebView CDP 대상을 동시에 실행하고 Figma Design 원본과 3계층(토큰 색차 CIEDE2000·폰트·패딩 / 레이아웃·44pt·48dp·키보드 가림 / OS 크롬 마스킹 SSIM·히트맵)으로 대조할 수 있습니다. Computer Use와 호스트 hook은 사용하지 않습니다.
+영속 WS/UDS 데몬(`tools/figma_daemon.py`)과 SHA-256 블롭 저장소(`tools/blob_store.py`) 위에서 여러 iOS Simulator, Android Emulator, 루프백 Web/WebView CDP 대상을 동시에 실행하고 Figma Design 원본과 3계층(토큰 색차 CIEDE2000·폰트·패딩 / 레이아웃·44pt·48dp·키보드 가림 / OS 크롬 마스킹 SSIM·히트맵)으로 대조할 수 있습니다. Computer Use와 호스트 hook은 사용하지 않습니다.
 
 ```sh
 # 1. 영속 데몬 기동 (UDS RPC + WebSocket 브리지)
@@ -140,15 +140,15 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind token-pr
 - **비파괴 캔버스 오버레이**: `figma-bridge/device_overlay.js`는 원본 Design 프레임(`targetFrameId`)을 수정하지 않고 옆에 `[Draftmaru · Device Verify]` 형제 프레임을 생성·토글·정리하며, 선택 노드 검사(`selection-inspect`)와 변수 모드(`read-modes` 내부 액션, CLI의 `--kind token-preview`)·오차 노드로 바로 이동(`jump`)하는 경로를 제공합니다. `figma_control.py serve` 실행 중에는 `/control/poll`을 통해 별도 WebSocket 연결 없이도 `plan-run`과 검수 스튜디오의 이동·오버레이 버튼이 동작합니다. 위 예시의 노드 ID는 현재 읽기 결과의 실제 ID로 바꿉니다.
 - **실제 런타임 구분**: 루프백 모의 테스트 통과만으로 실제 Figma Desktop 세션·물리 디바이스 인수가 완료되지는 않으며, 최종 릴리스 게이트(`create_signoff`)는 실제 승인된 빌드와 현재 Figma Design 리비전을 함께 검증합니다. [멀티 디바이스 검수 사양](../specs/device-design-verify/spec.md)
 
-### 시니어 아키텍처 · Anti-Slop 미학 · 기존 파일 리팩토링 · 실환경 검증 (v2.2)
+### 화면 품질 검사 · 기존 파일 리팩토링 · 실환경 검증
 
 - **Anti-Slop 정량 미학 관문 (`tools/design_quality.py --aesthetic`)**: 기본·아키텍처 관문과 별도로 `weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy` 경고와 구조화된 `remediations`, 조회 전용 `aesthetic_metrics()`를 제공합니다(기본 출력 스키마 및 `--expert` 5종 아키텍처 지표 불변). 구성 규칙은 layout·candidate·state에 적은 `surface_kind`를 따릅니다. 제품·폼·표 화면에는 큰 히어로를 요구하지 않습니다. 적지 않으면 레이어로 추정하고, 단서가 없으면 marketing으로 봅니다. 자리 채움 문구는 기본 검사에서 `placeholder-copy` 경고로 나옵니다. 새 비평 기록은 `draftmaru-artifact-critique-v3`을 쓰고 `--expert --aesthetic` 경고마다 처리 이유를 적습니다. 새 v2 비평은 받지 않습니다. 기록해 둔 v2 비평은 그대로 유효합니다. [화면 종류별 기준](../skills/draftmaru/references/visual-quality.md)
-- **시니어 Figma 시스템 2.2**: `1..16`개 변수 모드(`setExplicitVariableModeForCollection` + Starter 1-mode 폴백), 중첩 인스턴스 노출(`exposed_instances` / `isExposedInstance`) 및 `component_properties`(`TEXT` · `BOOLEAN` · `INSTANCE_SWAP`), 로컬 `TextStyle` · `EffectStyle` · `GridStyle` 캐시 재사용 및 승격 리포트(`text_style_promotions` · `effect_style_promotions` · `grid_style_promotions`), `live-change-sync`의 `GridStyle` · 2D `GRID` 간격 · 비파괴 `css_diff_proposals`를 지원합니다.
+- **변수 모드·컴포넌트 속성·로컬 스타일**: `1..16`개 변수 모드(`setExplicitVariableModeForCollection` + Starter 1-mode 폴백), 중첩 인스턴스 노출(`exposed_instances` / `isExposedInstance`) 및 `component_properties`(`TEXT` · `BOOLEAN` · `INSTANCE_SWAP`), 로컬 `TextStyle` · `EffectStyle` · `GridStyle` 캐시 재사용 및 승격 리포트(`text_style_promotions` · `effect_style_promotions` · `grid_style_promotions`), `live-change-sync`의 `GridStyle` · 2D `GRID` 간격 · 비파괴 `css_diff_proposals`를 지원합니다.
 - **기존 Figma 파일 자동 리팩토링 (`tools/figma_refactor.py`)**: 기존 페이지의 discovery readback을 `diagnose --readback READBACK.json`·`plan --readback READBACK.json --file-key FILE_KEY --page-id PAGE_ID --out PLAN_JSON`으로 처리합니다. 동적 계획 응답이라면 `result`의 `nodes`를 포함한 실제 읽기 결과를 사용하고 파일·페이지 범위는 원본 응답과 대조합니다. `figma_workspace.py prepare --kind native-edit -- --plan PLAN_JSON`('`refactor`' 변형)과 undo 롤백 가드로 반복 리터럴 변수 승격·반복 블록 컴포넌트 추출·비중첩 프레임 Auto Layout 전환을 적용한 뒤 `verify`로 대조합니다.
 - **실환경 데스크톱 인수 (`tools/figma_live_accept.py`)**: `check-env`·`template`·`run`·`verify-evidence --report REPORT.json --require-all`로 실제 Figma Desktop 세션, v1 작업의 `native-started` 저널 단계 및 서명된 v2 `fast-read` 동적 계획의 `plan_id`·`claim_id`·`result_fingerprint`·디스크 readback(`.control/readbacks/dplan-<plan_id>.json`) SHA-256을 검증하며 미연결 시 `blocked`/`unverified`만 정직하게 보고합니다. `multi-mode-and-styles` 행의 `senior_readback.collection_mode_counts`·`multi_mode_observed`는 Starter 단일 모드(`[1]`, `false`)와 다중 모드(`>1`, `true`)를 구분해 기록합니다.
 - **`PetRoom` 세션 요약·아키텍처 마일스톤**: Figma 패널 트로피 선반 팝업에 현재 세션의 연결·구조 스캔·오토 레이아웃·컴포넌트·반영·무오류 완료 배지를 읽기 전용으로 표시합니다.
 
-### 실환경 QA 회고 반영 운영 규칙 (설치·별칭·세션·증거 가림)
+### 설치·별칭·세션·증거 가림 점검
 
 - **등록과 포트 충돌 확인**: Figma 매니페스트 등록 뒤 모달 표시·토스트·실제 등록 경로를 함께 확인합니다. `python3 -B tools/figma_control.py setup-status --workspace WORKSPACE`가 `manifest_path`·`manifest_name`·`port_listener`와 `resolve-port-conflict` 복구 단계를 함께 반환합니다.
 - **동명 후보 구분(`--alias`)**: 여러 후보를 함께 쓸 때는 `figma_workspace.py init --workspace WORKSPACE --id-from <MANIFEST> --alias qa-cand` 또는 `refresh --alias ...`로 개발 메뉴와 `RelayViewer` 별칭(`Draftmaru (<alias>)`)을 부여하고, `python3 -B tools/figma_live_accept.py check-env --workspace WORKSPACE --expect-alias qa-cand --expect-port PORT --expect-generation GEN`으로 의도한 후보를 확인합니다.
@@ -235,7 +235,7 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 - **결과 파일**: `--out-dir`에 이미지와 함께 `inspect.json`(값), `refs.json`(만든 레이어의 이름과 ID), `lists.json`(변수·스타일 목록)이 저장됩니다. 화면에는 개수와 요약만 나옵니다.
 - **미리 확인**: `run --dry-run`은 이름과 글꼴이 파일에 있는지 Figma에서 확인하고 아무것도 바꾸지 않습니다.
 - **팀 라이브러리**: `look --list library-variables`는 파일에 켜 둔 팀 라이브러리의 변수와 키를 보여 줍니다. 라이브러리는 Figma의 Assets 패널에서 직접 켭니다. 켜 둔 라이브러리에 변수가 없으면 `no-library-variables`로 알립니다.
-- **영상**: 움직이는 내용이 있고 페이지 바로 아래에 있는 프레임은 `look --render NODE_ID --format MP4`(`WEBM`, `GIF`)로 저장합니다. 응답은 8 MB까지입니다. 더 큰 영상은 Figma에서 내보냅니다.
+- **영상**: 움직이는 내용이 있고 페이지 바로 아래에 있는 프레임은 `look --render NODE_ID --format MP4`(`WEBM`, `GIF`)로 저장합니다. 응답은 8 MB까지입니다. 더 큰 영상은 Figma에서 내보냅니다. 영상을 저장하면 Figma가 “비디오 내보내기” 탭을 엽니다. 닫아도 됩니다.
 - **작은 수정**: 문구나 색처럼 이미 있는 레이어 몇 개의 값만 바꿨으면 결과가 `completion.scope: edit`입니다. 다시 읽은 값과 이미지를 확인하면 끝나며, 개발 전달용 검사와 문서는 만들지 않습니다. 화면과 컴포넌트를 전달할 때는 기존 검사를 모두 통과해야 합니다.
 - **종료 코드**: `0`은 완료, `1`은 문서 오류, `2`는 Figma가 적용하지 않았거나 결과를 모르는 상태입니다. `1`이면 Figma에 보내지 않았습니다.
 - **실패**: 중간에 실패하면 그 문서의 변경을 모두 되돌리고 원인이 된 위치를 `failed.at`에 적습니다. `rollback-conflict`이면 되돌리기가 끝나지 않은 것이므로 해당 레이어를 직접 확인합니다. 실행 중에 손으로 고친 것은 그대로 둡니다. 삭제나 합치기처럼 하나씩 되돌릴 수 없는 연산은 다른 변경이 없을 때만 Figma의 실행 취소로 되돌리고(`undo-used`), 아니면 남은 연산을 알립니다.
@@ -256,7 +256,7 @@ python3 -B tools/figma_control.py status --workspace WORKSPACE
 
 ### 직접 만든 계획 보내기
 
-`plan-run`은 위 명령이 쓰는 전송 경로입니다. 종류에 쓰기용 `design-ops`와 읽기용 `design-look`이 추가됐습니다. 긴 계획은 명령줄 대신 파일이나 표준 입력으로 넘깁니다. `--payload-json`과 함께 쓸 수 없습니다.
+`plan-run`은 위 명령이 쓰는 전송 경로입니다. 쓰기에는 `design-ops`, 읽기에는 `design-look` 종류를 씁니다. 긴 계획은 명령줄 대신 파일이나 표준 입력으로 넘깁니다. `--payload-json`과 함께 쓸 수 없습니다.
 
 ```sh
 python3 -B tools/design_ops.py compile SCREEN.json --out PAYLOAD.json
@@ -564,10 +564,9 @@ python3 -B "$PLUGIN_ROOT/tools/native_edit.py" web-design \
 
 ### 예약 CTA를 내보내고 오프라인으로 인계하기
 
-작은손의 예약 링크는 정본 그래프에서 생성한 CSS를 Django 정적 파일로 읽습니다. 기획자는 변경 전후의 요구사항과 직접 연결된 행동을 확인하고, 디자이너는 같은 페이지의 메인·인스턴스를 편집합니다. 개발자는 같은 graph SHA의 웹 모듈과 브라우저 계산값을 대조합니다. `0.35.0`에는 `v0.34.0` 이후 `main`에 통합된 **G1 소스 재생성**(`apps/little-hands/design/source.py`의 명시적 ID 이관, 채택 토큰·작성자 관계 보존, 차단된 CSS epoch와 재시도에 걸친 `retained_without_source` 고아 후보 유지)이 함께 배포 대상으로 연결됩니다. [실제 빌드 경로](../apps/little-hands/design/README.md) · [예약 CTA 검증](../apps/little-hands/design/VERIFICATION.md).
+작은손의 예약 링크는 정본 그래프에서 생성한 CSS를 Django 정적 파일로 읽습니다. 기획자는 변경 전후의 요구사항과 직접 연결된 행동을 확인하고, 디자이너는 같은 페이지의 메인·인스턴스를 편집합니다. 개발자는 같은 graph SHA의 웹 모듈과 브라우저 계산값을 대조합니다. `apps/little-hands/design/source.py`는 원본을 다시 만들 때 명시한 ID를 이관하고, 채택한 토큰과 작성자 관계를 보존하며, 원본에서 사라진 후보를 `retained_without_source`로 남깁니다. [실제 빌드 경로](../apps/little-hands/design/README.md) · [예약 CTA 검증](../apps/little-hands/design/VERIFICATION.md).
 
 ```sh
-python3 tools/policy_impact.py --help
 python3 apps/little-hands/design/publish_design_system.py
 python3 tools/starter_cta.py prepare --graph GRAPH_JSON --readback FULL_NATIVE_JSON \
   --file-key FILE_KEY --page-id EXISTING_PAGE_ID --out NEW_PLAN_JSON
@@ -628,7 +627,7 @@ python3 -B tools/check_project.py "$BASE/manifest-001.json" \
 | 어디에서 | 설치하거나 여는 것 | 역할 |
 |---|---|---|
 | Codex | 이 저장소의 `.agents/plugins/marketplace.json`을 통해 `draftmaru` 설치 | 브리프·자료를 읽고, 시안·그래프·Figma용 패키지를 생성하고 검증 |
-| Figma Desktop | 한 번 등록한 비공개 `WORKSPACE/manifest.json` | **준비된 작업**에서 프로젝트 작업을 열고, 명시적 실행 후 실제 결과를 저장 |
+| Figma Desktop | 한 번 등록한 비공개 `WORKSPACE/manifest.json` | 현재 파일·페이지·선택과 연결 상태를 보여 주고, Codex가 준비한 작업을 실행 |
 
 Figma 작업공간 CLI의 준비·갱신은 현재 macOS/Linux의 POSIX 파일 보호를 사용합니다. Windows 로컬 CLI는 이 경로를 지원하지 않으므로 기존 standalone 호환 절차를 유지하거나 지원되는 POSIX 환경에서 준비한 전체 폴더의 전달·실행 범위를 별도로 확인합니다.
 
@@ -675,17 +674,13 @@ Mac 또는 Windows용 Figma Desktop에서 편집할 수 있는 **Figma Design** 
 
 성공 결과의 `readback` 경로를 정상 읽기 자료로 검증합니다. 검토는 `verify-native-review`, 선택된 풍부한 본제작은 `verify-production`을 사용합니다. 구조화된 가져오기는 9절의 `--require-match`·`native_handoff.py`, 그래프는 실제 웹 자료와 `pair`로 대조합니다. `state: ok`와 이력 표시가 디자인 승인·웹 일치·독립적인 출처 인증을 대신하지 않습니다. `error`·`expired`·`uncertain`이면 영수증을 보관하고 현재 상태를 다시 읽으세요. 접수된 쓰기의 결과가 불확실할 때 자동 재시도하지 않습니다.
 
-0.26.2부터 같은 패킷의 준비 예약 또는 소유 보드가 남은 부분 생성 페이지를 발견하면 새 페이지 생성을 중단하고 기존 페이지 ID를 알려줍니다. 원래 graph·사진·노드와 현재 값을 먼저 대조한 뒤, 지원되는 명세 수정 계획으로 누락한 명세·주석·보드 연결만 복구합니다. 이 복구는 과거 영수증을 성공으로 바꾸거나 생성 완료 메타데이터를 대신 복원하지 않습니다. 기존 페이지·사용자 수정을 보존하세요.
+같은 패킷의 준비 예약 또는 소유 보드가 남은 부분 생성 페이지를 발견하면 새 페이지 생성을 중단하고 기존 페이지 ID를 알려줍니다. 원래 graph·사진·노드와 현재 값을 먼저 대조한 뒤, 지원되는 명세 수정 계획으로 누락한 명세·주석·보드 연결만 복구합니다. 이 복구는 과거 영수증을 성공으로 바꾸거나 생성 완료 메타데이터를 대신 복원하지 않습니다. 기존 페이지·사용자 수정을 보존하세요.
 
 Figma 플러그인은 사용자가 시작한 실행 모델이며 사용자가 닫을 수 있습니다([공식 실행 모델](https://developers.figma.com/docs/plugins/how-plugins-run/), [등록·실행 안내](https://developers.figma.com/docs/plugins/plugin-quickstart-guide/)). 닫힌 플러그인을 숨겨서 실행하거나 원격 코드를 평가하지 않습니다. 새 `prepare`/`refresh` 후 자동 재로드 여부는 Desktop 환경에 따라 다릅니다. 이전 revision이면 창을 닫고 **같은 고정 플러그인**을 다시 실행하며 영구 무재시작을 약속하지 않습니다.
 
 진행 중인 네이티브 `run`이 끝난 뒤 같은 작업공간의 작업 목록을 갱신합니다. 플러그인이 이미 가져간 `claimed` 요청이 있으면 `prepare`·`refresh`의 새 게시를 거절합니다. 생성 도중 Desktop의 자동 재로드가 실행을 끊는 일을 줄이기 위한 검사이며, 게시 후의 모든 재로드를 원자적으로 제어하지는 않습니다. 먼저 `status`에서 완료를 확인하고 다음 작업을 준비하세요. 불확실한 실행은 현재 파일을 다시 읽어 복구한 뒤 검증하며, 중단된 자료를 성공 결과로 사용하지 않습니다.
 
-![과거 인터랙티브 패널의 실제 Figma 작업공간 기록](images/panel-workspace.png)
-
-이 화면은 실제 Figma 안의 과거 인터랙티브 패널을 기록한 이미지입니다. 현재 패널은 상태 뷰어이며 Codex가 작업을 준비하고 실행합니다.
-
-0.24.1부터 run은 큐를 기록하기 전에 같은 작업공간의 실행 중인 서버 버전·구현 해시·지원 작업을 확인합니다. --no-wait도 준비된 서버에 요청을 넣은 뒤 즉시 반환하는 옵션입니다. 구버전·접속 실패·인증 문제 안내가 나오면 기존 작업공간의 서비스만 정상 종료하고 현재 설치본의 serve로 다시 시작하세요. 서버 확인과 실제 Figma 플러그인 실행·읽기 결과는 각각 검증합니다.
+`run`은 큐를 기록하기 전에 같은 작업공간의 실행 중인 서버 버전·구현 해시·지원 작업을 확인합니다. --no-wait도 준비된 서버에 요청을 넣은 뒤 즉시 반환하는 옵션입니다. 구버전·접속 실패·인증 문제 안내가 나오면 기존 작업공간의 서비스만 정상 종료하고 현재 설치본의 serve로 다시 시작하세요. 서버 확인과 실제 Figma 플러그인 실행·읽기 결과는 각각 검증합니다.
 
 ### Computer Use 없이 글꼴 적용하기
 
@@ -714,7 +709,9 @@ Draftmaru 패널은 수동 상태 뷰어입니다. 작업·대화·프로필을 
 
 요청·승인·선택·작업 준비·실행·JSON 검증은 Codex에서 진행합니다. 연결이 끊기면 [Codex의 문맥 확인과 작업 실행](#11-codex에서-대화-프로필-승인-결과-관리)을 사용합니다. 아래 4~11절은 등록, 준비, 실행과 복구 절차입니다.
 
-### 0.27에서 준비하고 확인할 범위
+<a id="task-inputs"></a>
+
+### 작업 의존성과 입력 자료 지정하기
 
 반복 컨트롤의 문구는 실제 TEXT property로 연결되고 같은 구조·지원된 너비 차이의 사용처는 main을 공유합니다. 선언한 variant만 유지합니다. Group은 정적 묶음, Frame은 크기·clip, Auto Layout은 선언한 행·열 관계를 맡습니다. 스크롤은 명시한 clipped Frame의 방향만 적용하고 실제 `overflowDirection` getter로 확인합니다. 입력·선택·표 전체를 자동 계열화하는 기능은 지원하지 않습니다.
 
@@ -736,17 +733,13 @@ Draftmaru 패널은 수동 상태 뷰어입니다. 작업·대화·프로필을 
 
 `INPUT_ROOT`는 record를 만든 실제 원본 root입니다. `--input-root`는 record 없이 사용할 수 없습니다. 기존 작업을 바꿀 때는 현재 revision을 `--replace-expected`로 추가합니다. pin·해시·출처가 바뀌면 record와 작업을 다시 준비합니다. 의존성은 현재·오래됨·은퇴·확인 불가를 구분하며 자동 실행하지 않습니다. 보존된 정확한 revision의 bundle은 재사용하고 발행 실패 때는 아직 admission되지 않은 새 산출물만 정리합니다.
 
-기존 문서의 **Figma 값 읽기**에서 **너비·높이 요약 읽기**를 선택하면 기본 페이지의 해당 필드만 읽습니다. 화면과 JSON에 부분 범위·제외 항목을 표시하며 동기화 근거로 사용할 수 없습니다. 전체 읽기는 모든 허용 페이지의 근거로 교체합니다. 진단 버전은 실제 빌드 매니페스트를 사용하고 전달되지 않은 작업 정보는 미관측으로 남깁니다.
+`run --operation native-summary`는 기본 페이지의 너비·높이만 읽습니다. 결과에 부분 범위와 제외 항목을 표시하며 동기화 근거로 사용할 수 없습니다. 동기화하기 전에 전체 읽기로 모든 허용 페이지의 값을 다시 확인합니다. 진단 버전은 실제 빌드 매니페스트를 사용하고 전달되지 않은 작업 정보는 미관측으로 남깁니다.
 
 입력 자산은 kind·status·모든 CSS 출처와 freshness로 확인합니다. `present`, `404`, `rejected`, `external-unverified`를 구분하며 목록은 실제 요청·렌더 성공을 뜻하지 않습니다. 여러 CSS gap 값 중 요청하지 않은 값은 `unresolved_facts`로 남기고 임의의 scalar를 만들지 않습니다. 요청한 fact가 모호하면 준비를 거절합니다.
 
 선택 동기화는 고정 selection manifest와 protocol을 확인합니다. alias·공유 consumer 묶음은 반만 적용할 수 없고 before 값·revision을 대조합니다. 부분 적용은 미선택 값·binding과 기존 marker를 보존합니다. 전체 pairing은 최신 full getter와 전체 범위 확인이 필요합니다. summary의 node/field coverage는 부분 관측이며 complete false를 전체 증거로 바꾸지 않습니다. 검증용 session snapshot cache는 없습니다.
 
 이력의 canonical 실행 단계는 exact file/page/runtime 범위의 서버 journal에서 읽습니다. 로컬 cache의 UI 관측·실행 ID는 그 단계를 대신하지 않습니다. 읽기 전용 진단 내보내기는 기존 관측을 표시·다운로드하며 native 쓰기를 추가하지 않습니다. URL 자격 정보·토큰·개인 홈 경로를 제거하고 알 수 없는 사실은 unknown/unobserved로 남깁니다. 진단 파일도 공유 전에 내용을 확인합니다.
-
-![Draftmaru 이력 탭의 스크롤 목록과 기록별 상태](images/panel-history.png)
-
-이미지는 목록 위쪽에 보이는 몇 개 항목만 보여 줍니다. 더 오래된 기록은 패널에서 스크롤해 확인합니다.
 
 ## 2. 클론하고 Codex에 설치
 
@@ -839,7 +832,7 @@ PROJECT="$(cd ../workshop-run && pwd)"
 "$PY" -B "$PLUGIN_ROOT/tools/figma_workspace.py" list --workspace "$WORKSPACE"
 ```
 
-Codex는 작업을 요청한 기본 채팅의 `CODEX_THREAD_ID`를 기록하며 하위 실행용 임의 ID로 바꾸지 않습니다. 일반 셸에서는 실제 채팅 UUID를 `prepare --thread-id UUID`로 지정할 수 있습니다. 둘 다 없으면 오프라인 작업으로 준비되고 **대화 미연결**로 표시됩니다. 잘못된 UUID는 거부하며 임의의 ID를 만들지 않습니다. 명령의 `--` 뒤에는 해당 종류의 생성기 **옵션만** 전달합니다. `--out`·`--plugin-id`·`--web-module`은 작업공간 도구가 관리합니다.
+Codex는 작업을 요청한 기본 채팅의 `CODEX_THREAD_ID`를 기록하며 하위 실행용 임의 ID로 바꾸지 않습니다. 일반 셸에서는 실제 채팅 UUID를 `prepare --thread-id UUID`로 지정할 수 있습니다. 둘 다 없으면 채팅과 연결하지 않은 오프라인 작업으로 준비됩니다. 잘못된 UUID는 거부하며 임의의 ID를 만들지 않습니다. 명령의 `--` 뒤에는 해당 종류의 생성기 **옵션만** 전달합니다. `--out`·`--plugin-id`·`--web-module`은 작업공간 도구가 관리합니다.
 
 같은 작업 키의 입력이 같으면 재시도는 같은 작업을 유지합니다. 바뀐 원본으로 교체할 때는 `list`가 표시한 현재 revision을 **`--replace-expected REVISION`**에 전달합니다. 작업공간 manifest와 Figma ID는 유지하고 열린 이전 창을 닫아 다시 실행합니다.
 
@@ -851,9 +844,7 @@ Codex는 작업을 요청한 기본 채팅의 `CODEX_THREAD_ID`를 기록하며 
 
 Codex는 검토 패킷을 준비하고 같은 workspace의 `review` 작업으로 실행합니다. Figma 패널에서 작업을 선택하거나 JSON을 내려받지 않습니다.
 
-![검토 작업에 연결된 두 후보와 검토 시안 생성 단계](images/panel-review.png)
-
-패널은 준비된 후보와 검토 단계를 보여 줍니다. 본제작 방향은 Codex 대화에서 사용자가 선택합니다.
+본제작 방향은 Codex 대화에서 사용자가 선택합니다.
 
 ```sh
 "$PY" -B "$PLUGIN_ROOT/tools/figma_control.py" run --workspace "$WORKSPACE" \
@@ -943,7 +934,7 @@ Codex는 실제 적용 버전·테마·컴포넌트 경로와 상태를 확인�
 
 ### 구조화된 `design.json` 가져오기
 
-본제작은 **검토와 별도 작업**이며 같은 Draftmaru 작업 목록에서 엽니다. Codex가 선택 기록과 정확히 같은 제품 그래프, 디자인 원본을 읽습니다. 생성 에셋이 필요한 기획은 먼저 배치를 고정해 실제 생성 결과와 영수증을 연결합니다. 아래 예시에서 파일명은 해당 프로젝트의 실제 출력으로 바꿉니다.
+본제작은 **검토와 별도 작업**이며 같은 작업공간에서 준비합니다. Codex가 선택 기록과 정확히 같은 제품 그래프, 디자인 원본을 읽습니다. 생성 에셋이 필요한 기획은 먼저 배치를 고정해 실제 생성 결과와 영수증을 연결합니다. 아래 예시에서 파일명은 해당 프로젝트의 실제 출력으로 바꿉니다.
 
 ```sh
 "$PY" -B "$PLUGIN_ROOT/tools/design_bundle.py" --design production/design.json \
@@ -963,7 +954,7 @@ Codex는 실제 적용 버전·테마·컴포넌트 경로와 상태를 확인�
   --selection reviews/r1/selection.json --product-graph selected/graph.json
 ```
 
-2. Codex runs the prepared `import` task with the exact current file, page and revision. The operation reuses an owned page when the same source was already imported. It does not replace authored edits. A distinct copy requires a reviewed task that pins that destination.
+2. Codex가 준비한 `import` 작업을 현재 파일·페이지·revision으로 실행합니다. 같은 원본을 이미 가져왔으면 기존 페이지를 다시 사용하고 사용자가 고친 값은 바꾸지 않습니다. 별도 복사본이 필요하면 `--fresh`를 추가합니다.
 
 ```sh
 "$PY" -B "$PLUGIN_ROOT/tools/figma_control.py" run --workspace "$WORKSPACE" \
@@ -974,13 +965,9 @@ Codex는 실제 적용 버전·테마·컴포넌트 경로와 상태를 확인�
   --expected-revision CURRENT_REVISION --timeout 120
 ```
 
-3. Codex checks the actual readback and reports the imported screens and components. Reused pages retain authored changes. Repeated component text can use instance properties and differ across screen instances.
+3. Codex가 실제 읽기 결과를 확인하고 가져온 화면과 컴포넌트를 알려 줍니다. 반복 컴포넌트의 문구는 인스턴스 속성으로 화면마다 다르게 쓸 수 있습니다.
 
-![이전 버전의 가져오기 패널: 기존 페이지 열기와 별도 복사본 선택](images/panel-import.png)
-
-위 이미지는 이전 interactive panel의 HTML 미리보기입니다. 현재 Figma viewer나 본제작의 실제 실행 결과를 보여 주지 않습니다.
-
-![과거 캠페인의 실제 Figma 결과 예시: 별씨 정원의 데스크톱과 모바일 화면](images/finished-preview.jpg)
+![캠페인의 실제 Figma 결과 예시: 별씨 정원의 데스크톱과 모바일 화면](images/finished-preview.jpg)
 
 4. `prepare` 출력의 실제 `artifacts` 경로를 `IMPORT_ARTIFACTS`로 보관합니다. 현재 작업이 생성한 기대 계약과 같은 읽기 결과로 두 검사를 실행합니다. 예시 JSON은 프로젝트의 `production/production-readback.json`에 저장했다고 가정합니다.
 
@@ -1004,20 +991,10 @@ Codex는 실제 적용 버전·테마·컴포넌트 경로와 상태를 확인�
 
 1. 아래 [Graph SSOT 가이드](../examples/graph-ssot/README.md)의 `figma_workspace.py prepare --kind discover` 예제로 읽기 작업을 준비하고 `figma_control.py run --operation read`로 실행합니다. Codex는 반환된 `readback`의 페이지 범위와 실제 값을 검토합니다. 이 작업은 생성·이관·값 변경을 하지 않습니다.
 
-![읽기 전용 Figma 값 읽기 패널](images/panel-discovery.png)
-
-위 이미지는 생성된 읽기 전용 패키지의 HTML 미리보기입니다.
-
 2. 실제 읽기 자료로 `prepare --kind sync --` 뒤에 `--adopt` 또는 기존 `--pairing` 옵션을 전달합니다. 요청한 변경 범위와 영향을 받는 main·instance를 Codex에서 검토합니다.
 3. 사용자가 Codex 대화에서 적용을 승인한 뒤, Codex가 현재 revision으로 `figma_control.py run --operation apply`를 실행합니다. 이어서 `read`를 실행해 실제 값을 확인합니다.
 4. 보존된 readback과 실패·복구 정보를 사용합니다. 이전 성공 자료를 현재 실행 성공으로 사용하지 않습니다. 충돌은 현재 값을 다시 읽고 새 계획으로 해결합니다. 불확실한 쓰기를 자동으로 다시 적용하지 않습니다.
 5. 실제 웹 화면의 값을 읽고 `graph_sync.py pair`로 현재 네이티브·웹 결과를 대조합니다. Figma 완료 메시지만으로 웹 반영이나 디자인 승인을 판단하지 않습니다.
-
-![이전 버전의 Figma graph sync panel](images/panel-graph-sync.png)
-
-![이전 버전의 graph diff confirmation panel](images/panel-graph-diff.png)
-
-위 이미지는 이전 interactive panel의 기록입니다. 현재 작업은 Codex 명령으로 준비·승인·실행하며, 현재 Figma viewer는 상태만 표시합니다.
 
 작업이 갱신되지 않으면 Codex 설치 버전만 확인하지 말고, 같은 작업 키의 revision과 고정 등록 경로를 대조하고 [작업을 재생성한 뒤 플러그인을 다시 실행](#updates)했는지 확인하세요.
 
@@ -1025,7 +1002,7 @@ Codex는 실제 적용 버전·테마·컴포넌트 경로와 상태를 확인�
 
 ### 화면을 전환하며 웹 값 확인하기
 
-0.25.0부터 현재 화면에 존재하는 컴포넌트만 지정해 읽고, 여러 화면의 실제 측정 파일을 합칠 수 있습니다. 확인 화면으로 이동해 입력 양식이 사라지는 앱이나 뷰포트별 컴포넌트에 사용합니다. 각 화면의 실제 상태를 만든 뒤 해당 컴포넌트의 probe를 실행하세요.
+현재 화면에 존재하는 컴포넌트만 지정해 읽고, 여러 화면의 실제 측정 파일을 합칠 수 있습니다. 확인 화면으로 이동해 입력 양식이 사라지는 앱이나 뷰포트별 컴포넌트에 사용합니다. 각 화면의 실제 상태를 만든 뒤 해당 컴포넌트의 probe를 실행하세요.
 
 ```sh
 python3 tools/graph_sync.py probe --graph PROJECT/graph.json \
@@ -1057,7 +1034,7 @@ python3 tools/graph_sync.py combine-web --graph PROJECT/graph.json \
 
 새 `direct`/`compare` 작성 경로에서는 실제 화면·버튼에 짧은 사람용 네이티브 어노테이션을 붙이고 **전체 스펙 보기**로 해당 설명 보드 항목을 연결합니다. 화면 밖의 Design 설명 보드는 목적·사용 조건·동작·결과·예외와 복구·사용 순서·Figma와 웹의 지원 범위를 원본에 있는 항목만 구분해 보여 줍니다. 보드에서 화면·버튼으로 돌아가는 링크도 함께 검증합니다. graph의 `summary`는 짧은 어노테이션, `platform_scope`는 매체별 차이를 설명하며, `specification_locale`은 `ko`·`en`·`ja` 중 브리프의 언어를 지정합니다. 요약을 전체 본문에 반복하거나 서로 다른 동작에 같은 제한 문구를 복사하지 않습니다.
 
-0.26.0에서는 Figma에서 실행하지 않는 웹 버튼에도 같은 graph 스펙을 연결할 수 있습니다. `product_buttons`의 `specification_id`로 해당 화면의 action을 지정하고 실제 버튼 ID는 유지합니다. 읽기 검사는 연결된 설명과 컴포넌트 인스턴스를 확인하며, 이런 정적 버튼에는 실제 반응이 없어야 합니다. 여러 URL에서 시작하는 앱은 `draft_prototype.entry_states`에 실제 진입 상태를 선언할 수 있습니다. 두 뷰포트의 진입점·도달·복귀를 검사하며 화면 이동을 새로 만들어 주지는 않습니다. [작성 계약](../skills/draftmaru/references/graph-contract.md#native-draft-entries-and-static-controls)
+Figma에서 실행하지 않는 웹 버튼에도 같은 graph 스펙을 연결할 수 있습니다. `product_buttons`의 `specification_id`로 해당 화면의 action을 지정하고 실제 버튼 ID는 유지합니다. 읽기 검사는 연결된 설명과 컴포넌트 인스턴스를 확인하며, 이런 정적 버튼에는 실제 반응이 없어야 합니다. 여러 URL에서 시작하는 앱은 `draft_prototype.entry_states`에 실제 진입 상태를 선언할 수 있습니다. 두 뷰포트의 진입점·도달·복귀를 검사하며 화면 이동을 새로 만들어 주지는 않습니다. [작성 계약](../skills/draftmaru/references/graph-contract.md#native-draft-entries-and-static-controls)
 
 `[draftmaru:…]`, 의미 ID·해시·소유권과 원래 주석 슬롯은 private 메타데이터에 보존합니다. 사용자 주석은 그대로 둡니다. private plugin data는 비밀 저장소가 아닙니다. 기존 prefix 문서는 정확한 소유권·변경 전 자료를 확인한 뒤 같은 노드와 보드 항목을 갱신합니다. 추적 prefix를 지우기만 하거나 전체 주석을 덮어쓰지 않습니다. 사람이 편집한 소유 어노테이션이나 중복 연결은 덮어쓰지 않고 충돌로 남깁니다.
 
@@ -1131,7 +1108,6 @@ python3 tools/graph_sync.py combine-web --graph PROJECT/graph.json \
 | 확인한 다국어 범위 | 언어를 결정하는 방식 |
 |---|---|
 | 릴레이 오류·프로필 안내, 작업공간 오류 | 화면이 상태 코드를 읽어 현재 표시 언어의 안내를 표시합니다. 기술 진단은 연결 정보에서 확인할 수 있습니다. |
-| 채팅 요청 미리보기 | 기본 요청 문구와 이메일 생략 표시는 미리보기를 만든 언어를 사용합니다. 전송 문구는 검토한 미리보기와 같습니다. |
 | 가져오기·동기화·읽기 | 화면 안내와 치수 레이블은 패널에서 선택한 언어를 사용합니다. |
 | 방향 검토·사양 보드 | 새로 생성되는 페이지, 안내, 검토 HTML과 보드는 원본 사양에 지정된 언어를 사용합니다. |
 | 그래프 진단 | 미리보기와 Markdown의 상태·단계·범위는 패널 언어를 따릅니다. JSON은 도구가 읽는 증거로 제공됩니다. |
@@ -1186,7 +1162,7 @@ Codex는 승인된 요청을 고정된 작업 키와 현재 revision으로 준�
   --expected-revision CURRENT_REVISION --timeout 120
 ```
 
-Codex는 실행 결과의 실제 `readback`을 확인하고 성공·실패·불확실한 결과를 대화에 보고합니다. 쓰기 결과가 불확실하면 같은 적용을 재시도하지 않습니다. 현재 Figma 값을 다시 읽은 뒤 복구 여부를 판단합니다. 이 절의 채팅 thread 연결·메시지 복사·대기열 전송은 이전 UI에 관한 역사적 설명이며 현재 작업 경로가 아닙니다.
+Codex는 실행 결과의 실제 `readback`을 확인하고 성공·실패·불확실한 결과를 대화에 보고합니다. 쓰기 결과가 불확실하면 같은 적용을 재시도하지 않습니다. 현재 Figma 값을 다시 읽은 뒤 복구 여부를 판단합니다.
 
 디자인 비평의 출처와 각색 범위는 [Unslop attribution](../README.md#라이선스와-참고)을 참고하세요.
 
@@ -1201,12 +1177,9 @@ Codex는 실행 결과의 실제 `readback`을 확인하고 성공·실패·불�
 | 패널이 오프라인·세대 불일치이거나 중복 플러그인이 열림 | 패널 상단 진단 문구(제어 설정 미반영 / 인증 거절 / 요청 거절 / 포트 서버 미연결 / 중계 중 문맥 변경 / 작업공간 갱신 후 재실행 필요 / 파일 키 없음)와 **연결 정보**의 `플러그인 ID · 제어 포트 · 세대`를 확인합니다. ID 발급용 임시 템플릿을 열었으면 닫고, Codex `setup-status`가 가리키는 고정 `WORKSPACE/manifest.json` 하나만 등록해 실행했는지 확인합니다. |
 | 여러 Figma 탭에서 다른 파일이 선택되거나 동시 실행할 때 | `figma_control.py sessions --workspace "$WORKSPACE"`로 열린 탭 목록과 `context_fingerprint`를 확인하고, `context`·`profile`·`status`·`run`에 대상 파일의 `--file-key`(또는 `--session-id`)를 지정합니다. 서로 다른 파일 탭은 동시에 실행되며 같은 파일 탭 안에서는 순서대로 실행됩니다. |
 | 열기 대신 다른 파일로 표시됨 | 홈에 표시된 지정 Design 파일에서 같은 Draftmaru를 다시 엽니다. 파일 범위를 임의로 바꾸지 않습니다. |
-| 대화 미연결 또는 전송 비활성 | 실제 원래 thread ID와 선택적 relay 연결을 확인합니다. thread가 없는 오프라인 작업은 그대로 사용할 수 있고, 자동 추정하지 않습니다. |
 | 업데이트했는데 예전 작업이 보임 | 새 설치본으로 같은 작업 키를 갱신하고 `list`의 revision·고정 등록 경로를 확인합니다. 열린 플러그인 창을 닫고 다시 실행합니다. |
 | 페이지 부족, 끊긴 연결 | 편집 가능한 여유 페이지와 연결 상태를 확인한 다음 대상에 맞게 다시 실행합니다. 기존 페이지·파일을 삭제할 필요는 없습니다. |
 | 검사 결과가 stale 또는 blocked | `freshness_unverified`의 노드·사유·누락 파일과 개별 검사 영수증을 확인합니다. 실제 원본·근거를 보완하고 새 출력 폴더에서 다시 검사합니다. |
-
-<a id="browser-access"></a>
 
 <a id="alignment-audit"></a>
 
@@ -1304,6 +1277,8 @@ python3 -B tools/figma_follow.py status --state-dir "$FOLLOW_STATE"
 ```
 
 이벤트 receipt, native detail, 전체 readback, graph preview와 `latest.json`은 서로 다른 근거입니다. gap 또는 listener outage가 있으면 최신 읽기와 검토를 거칩니다. [기능 요구사항과 한계](../specs/live-change-sync/spec.md)
+
+<a id="browser-access"></a>
 
 ## Draftmaru 브라우저 접근
 
@@ -1445,7 +1420,7 @@ codex plugin list --marketplace "$MARKETPLACE" --json
 
 같은 ID의 기존 paired state가 있으면 작업공간에 `prepare --kind import -- --input ORIGINAL_RESOLVED --reviewed-sha256 ACTUAL_SHA --paired-state PRIVATE_STATE`로 준비할 수 있습니다. 해당 서버는 실행 중이어야 하며 파일·페이지·원본 해시·ID가 정확히 같아야 합니다. 다른 ID의 상태는 거부하며 ID만 바꾸지 않습니다. 사용자가 Codex 대화에서 sync를 승인하면 Codex가 현재 revision으로 `figma_control.py run --operation sync`를 실행하고 실제 결과를 검증합니다. 기존 standalone 컴패니언 등록은 호환 경로로 유지합니다. Codex는 같은 파일/page/원본·인증·저널 검증을 수행합니다. 일반 검토 플러그인 업데이트만을 위해 로컬 서버나 네트워크 권한을 추가하지 않습니다.
 
-**Historical receiver workflow:** existing projects that use the signed `/draft-readback` receiver can keep that isolated compatibility path. It is not the current Draftmaru viewer workflow. The current panel cannot run a review or save JSON manually. For the legacy receiver, prepare a user-owned 0700 `REVIEW_PAIR` directory and pin the same port and actual target file:
+**기존 검토 수신기:** 서명된 `/draft-readback` 수신기를 이미 쓰는 프로젝트는 이 별도 경로를 유지할 수 있습니다. 새 작업은 앞의 `run` 명령을 사용합니다. 본인만 읽을 수 있는 0700 권한의 `REVIEW_PAIR` 폴더를 준비하고 같은 포트와 실제 대상 파일을 지정합니다.
 
 ```sh
 REVIEW_PAIR="/내/비공개/검토수신기"
@@ -1497,8 +1472,6 @@ capability는 비공개 폴더에서 생성·재사용되며 공개하지 않습
 
    - 준비한 읽기 작업을 `run --operation read`로 한 번 실행합니다. 반환된 `readback` 경로의 파일을 열어 그 안의 파일·페이지·노드 값을 실제 Figma 문서와 비교합니다. 경로나 `state: ok`만으로 읽기를 확인했다고 보지 않습니다.
 5. **기록:** 정리 전후의 설치 경로·버전, 해제한 항목과 보관 위치, 실행본의 버전·구현·generation, 읽기 작업 키와 결과 요약을 남깁니다. 실패하면 새 진단을 보관하고 [업데이트와 되돌리기](#updates) 8단계로 이전 설치와 작업공간 전체를 복원합니다.
-
-<a id="private-distribution"></a>
 
 ## 로컬 메트릭, 재작업 진단과 외부 API 연계
 
@@ -1567,7 +1540,7 @@ Pull과 Push 싱크는 기본으로 꺼져 있습니다. 비공개 설정 파일
 
 버전은 회사가 정하고 원본의 최신 릴리스를 따를 필요가 없습니다. 원본 URL·태그·커밋을 기록해 두면 나중에 업데이트를 가져오기 쉽습니다. MIT `LICENSE`와 동봉한 제3자 고지는 함께 배포합니다. 플러그인 저장소를 마켓플레이스로 쓰는 방법과 기존 카탈로그에 항목으로 넣는 방법은 [포크, ZIP, 다른 마켓플레이스에서 쓰기](../CONTRIBUTING.md#forks)에 있습니다. 설치 선택자는 `플러그인이름@회사-마켓플레이스`입니다.
 
-회사 npm 범위를 확인하고 인증값, 실제 Figma 읽기 결과·선택 대화·비공개 workspace·로컬 참고 ZIP이나 추출 파일·비공개 인용 목록이 포함되지 않도록 검사합니다. 배포 전에는 `python3 -B tools/reference_distribution_guard.py --ref HEAD --reference-zip /path/to/reference.zip --reference-literals /path/to/literals.json`으로 오프라인 대조를 실행하세요(선택 입력 생략 시 경로만 확인하는 `paths-only` 모드). 이력이 필요하면 별도 클론에서 필요한 브랜치/태그와 과거 비밀값·LFS·배포 권리를 검토합니다. 기본 배포에 전체 mirror push는 필요하지 않습니다.
+회사 npm 범위를 확인하고 인증값, 실제 Figma 읽기 결과·선택 대화·비공개 workspace·로컬 참고 ZIP이나 추출 파일·비공개 인용 목록이 포함되지 않도록 검사합니다. 배포 전에는 `python3 -B tools/publish_guard.py tree`로 추적 파일을 검사하세요. 이력이 필요하면 별도 클론에서 필요한 브랜치/태그와 과거 비밀값·LFS·배포 권리를 검토합니다. 기본 배포에 전체 mirror push는 필요하지 않습니다.
 
 원격 생성·push는 현재 사용자에게 실제 소유자/저장소와 업로드 권한이 있을 때 수행합니다. `gh repo view OWNER/REPO --json nameWithOwner,visibility,url`의 `PRIVATE`와 `git remote -v`의 정확한 목적지를 확인합니다. 기존 원격을 강제 덮어쓰지 않습니다. 설치 머신에서는 회사 소스를 새 전용 클론에 받아 위 설치 절차의 실제 marketplace 이름으로 설치합니다. 직접 Git 등록을 지원하는 CLI는 `codex plugin marketplace add URL --ref TAG --json`도 사용할 수 있습니다.
 
@@ -1581,7 +1554,7 @@ Compare the version published where you installed from (the original, a fork or 
 
 Every Draftmaru workflow, including local and text-only delivery, requires a successful startup check of the installed files and the running Figma plugin’s fresh authenticated response. An install from the original repository must also match its latest published stable release. An install from a fork, a private repository or another marketplace, including one that pins an older original release, runs with the notice `ready-unverified-source` when versions, tags or names differ, and is never updated for you. The same holds when you registered the original with `--ref TAG`: it stays at that tag and the notice names the newer release. A ZIP copy, an offline install or an install by another host such as Claude Code runs with the same notice. Installing and the startup check were tested with Claude Code 2.1.348 and Antigravity CLI 1.6.1; complete Figma work in those hosts, GitHub Copilot CLI and Cursor were not tested. [Tested hosts](../CONTRIBUTING.md#other-hosts). Damaged files, two enabled copies and a different running Figma build block everywhere. Add `--strict-source` to require the latest release and its lineage. With permission to connect and check the runtime, run `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` from the actual installed path. If access is forbidden or the check fails, use documentation and authorized diagnostics, update or repair. Rerun the check before starting work. Anyone may fork, rename, change and redistribute Draftmaru in any marketplace without asking, as long as the license notices stay with it. [Publishing steps](../CONTRIBUTING.md#forks). A concrete direction uses one `direct` draft; `compare` is for requested alternatives. Human specifications come from graph meaning and appear outside artwork, with technical ownership retained separately. [Startup](#automatic-startup) · [Readable specifications](#readable-specifications) · [Direction contract](../skills/draftmaru/references/direction-selection.md).
 
-Version 0.24.1 checks the running local server before queueing every run, including --no-wait. Restart only this workspace's service with the current installed tools if the version, implementation or capability check fails. Full native discovery imports must match the pairing marker before writing graph or web files.
+`run` checks the running local server before queueing, also with `--no-wait`. Restart only this workspace's service with the current installed tools if the version, implementation or capability check fails. Full native discovery imports must match the pairing marker before writing graph or web files.
 
 Wait for native runs to finish before preparing or refreshing that workspace. A claimed request blocks new publication so an automatic Desktop reload cannot interrupt that known active run. Uncertain operations require a current read before retrying. This does not make all reload timing atomic.
 
@@ -1693,7 +1666,7 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 - **Overwritten values**: when a document changes a variable or style that was already there, `updated-existing` lists the old value. `style-detached` and `binding-removed` say that a raw value replaced a style or a variable.
 - **Run a document again**: put a `key` on every layer, children included, and use `ifExists` for styles, variables and properties. The document then updates the same items. A child without a `key` is added again. Layers that are missing from the document stay and are listed. Copies made by hand are left alone.
 - **Team libraries**: `look --list library-variables` shows the variables and keys of the team libraries that are enabled in the file. You enable a library yourself in the Assets panel of Figma. `no-library-variables` says that no enabled library has variables.
-- **Film**: `look --render NODE_ID --format MP4` (or `WEBM`, `GIF`) saves a frame that lies directly on a page and has animated content. A reply holds at most 8 MB; export a larger film in Figma.
+- **Film**: `look --render NODE_ID --format MP4` (or `WEBM`, `GIF`) saves a frame that lies directly on a page and has animated content. A reply holds at most 8 MB; export a larger film in Figma. Figma opens its own video export tab when a film is saved; you can close it.
 - **Small edits**: when only values of a few existing layers changed, such as a label or a color, the result says `completion.scope: edit`. It is done when the values that were read back and the image are right, without the checks and files of a developer handoff. Screens and components still need all of those checks before delivery.
 - **Exit codes**: `0` done, `1` the document has errors and nothing was sent, `2` Figma did not apply it or the outcome is unknown.
 - **Failure**: a batch that fails part way is rolled back, and `failed.at` names the operation. `rollback-conflict` means that the rollback did not finish, so inspect those layers. Edits made by hand during the batch stay. Operations that cannot be reversed one by one, such as a delete or a flatten, are taken back with the undo of Figma (`undo-used`) only when nothing else changed; otherwise the result names the operations that stay.
@@ -1735,7 +1708,7 @@ Run local control `--operation create` with the exact current file/page/revision
 
 ## Measure components on different screens
 
-Version 0.25.0 adds scoped `graph_sync.py probe --component ID` and `combine-web --proof ACTUAL.json` for components mounted on different screens or viewports. Collect actual measurements for every declared web component before pairing. Combined evidence pins and rechecks the unchanged source files, graph hash, selectors, values, timestamps, URLs and viewports. Conflicting rows and incomplete coverage fail. Default probes and final pairing still require full coverage. Keep the original JSON files. [Commands and native icon alignment](#multi-screen-web-proof).
+Use `graph_sync.py probe --component ID` and `combine-web --proof ACTUAL.json` for components mounted on different screens or viewports. Collect actual measurements for every declared web component before pairing. Combined evidence pins and rechecks the unchanged source files, graph hash, selectors, values, timestamps, URLs and viewports. Conflicting rows and incomplete coverage fail. Default probes and final pairing still require full coverage. Keep the original JSON files. [Commands and native icon alignment](#multi-screen-web-proof).
 
 Declared local HTML input evidence follows nested/inline CSS `@import` and image/font `url()` dependencies, including missing files. It stays inside the explicit root and does not follow symlinks. Install the CSS parser from `requirements-optional.txt`; regenerate v1/v2 results as v3. This is not full CSS cascade evaluation, dynamic script execution or remote asset collection. [CSS fixture](../examples/regression-program/html/css-assets/README.md).
 
@@ -1806,6 +1779,7 @@ node "$PLUGIN_ROOT/tools/web_disclosure_capture.mjs" \
 ```
 
 Both the compiler and the Figma bridge require every state to be reachable from `initialState` by directed traversal across observed transitions and reject disconnected cycles. In Figma, transparent top-level `Open · <item>`, `Close · <item>`, and `Switch · <item>` hotspots hold instant `ON_CLICK` navigation while question text, answer text, and chevron vectors remain editable. Plan, prepare, Apply, Read, and **Present** match the steps above. [Input format](web-disclosure-input.md) · [SaaS FAQ acceptance record](../specs/interactive-web/disclosure.md)
+
 ## Prepared native edits
 
 `native-edit` is a separate task kind with `read` and `apply` operations. Prepare `draftmaru-native-edit-plan-v1` JSON containing the exact file/page, admitted node or local variable/mode, and before/after values with `prepare --kind native-edit -- --plan PLAN.json`. The plugin executes the plan through the actual Figma API, without arbitrary JavaScript. Stale values/revisions stop the write. Preserve rollback conflicts and read current state before retrying an uncertain write. Import native edits into the graph and verify the real web separately. [Plan example and limits](#prepared-native-edit).
@@ -1856,24 +1830,29 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-rea
 
 `figma-bridge/device_overlay.js` places `[Draftmaru · Device Verify]` overlays beside target frames without modifying original design layers, and `figma_control.py serve` automatically bridges signed v2 dynamic plans (`fast-read`, `delta-read`, `device-overlay`, `selection-inspect`, `token-preview`, `design-ops`, `design-look`) over `/control/poll` even when no direct WebSocket client is attached. Loopback/Node VM tests do not substitute for visual sign-off in physical Figma Desktop and target simulators. [Multi-device spec](../specs/device-design-verify/spec.md)
 
-## Read the UI
+## Read the panel
 
-**Historical UI reference:** the task navigation and action controls described below belong to the earlier panel. The current Draftmaru panel is a passive viewer. Use [Codex context, profile and task commands](#11-codex에서-대화-프로필-승인-결과-관리) for current work.
+The panel is a status viewer. It does not edit or run tasks, chats or profiles.
 
-Version 0.27 supports pinned `prepare --depends-on FILE --input-record FILE --input-root ROOT` before `--`. Dependency JSON uses `task_key`, exact `revision`, `relation: uses-output`, registered `artifact` and `artifact_sha256`; copy actual 64-hex values from prepared artifacts. See the [complete example](#027에서-준비하고-확인할-범위). Asset kind/status, every CSS source and freshness describe inventory, not rendering. Unrequested ambiguous CSS gaps remain unresolved. TEXT labels/shared mains and explicit Group/Frame/Auto Layout preserve declared structure; scrolling requires an explicit clipped Frame. Selection pins keep alias bundles atomic and preserve partial markers; full pairing needs fresh full coverage. Discovery also offers a primary-page width/height summary with explicit omissions; full reads replace that evidence. Diagnostics use the build manifest version. Summary is partial. Scoped server journal phases differ from local UI history. Redacted diagnostic export is read-only and adds no native write. [Standalone Django/PostgreSQL app](../apps/little-hands/README.md).
+| What it shows | Meaning |
+|---|---|
+| Current file, page and selection | Values read from the open Figma file. A selection above the read limit shows its total count and what was left out. |
+| Connection state | The link to the local control server. After 5 seconds without a reply it shows **No response** and the time of the last reply. If that happens during a run, check the result in Codex before running it again. |
+| Last task result | Shown apart from the connection state. Failed, partly failed and unconfirmed results stay visible without opening **Connection details**. |
+| Pet guidance and **Copy message** | Names the cause and the next step. Paste the copied sentence into Codex to continue the recovery there. |
+| **Connection details** | Plugin ID, control port, generation, saved file limits, the last check and the selected layers. |
 
+Choose Korean, English, Japanese or Auto at the bottom of the panel. The choice is kept per file. File, page and layer names, JSON and native errors are not translated. [Commands for context, profile and tasks](#11-codex에서-대화-프로필-승인-결과-관리).
 
-The task-state chart counts the last observation for each current task revision. It is not an overall acceptance percentage. Expand an execution to follow its request and results, or filter by task. Legacy events remain unlinked. Reduced motion removes the short expansion feedback.
+### Several open files
 
-Use **Language** to choose **한국어 / English / 日本語**. Source names, actual values, raw JSON and native diagnostics stay unchanged. **Next action** suggests the next prepared step; **History** distinguishes requests, execution, readback, verification and failures. Older revision records do not prove the current revision. Local history can be unavailable; retain actual result artifacts.
+Open Draftmaru in each Design tab. `figma_control.py sessions` lists the open tabs; pass `--file-key` or `--session-id` to choose one. Different files run at the same time and one file runs its tasks in order. For the first connection run `figma_control.py first-read`; it names the next step and reads the position and size of one selected layer without its text. [First read](#처음-연결하고-선택-노드-읽기).
 
-![Historical screenshot of the earlier interactive Draftmaru panel](images/panel-workspace.png)
+## Pin task inputs
 
-The buttons in this screenshot show the earlier interactive panel. They are retained as historical product evidence and are not current task controls.
+Put `--depends-on FILE --input-record FILE --input-root ROOT` before `--` in `prepare`. Dependency JSON uses `task_key`, exact `revision`, `relation: uses-output`, registered `artifact` and `artifact_sha256`; copy actual 64-hex values from prepared artifacts. See the [complete example](#task-inputs). Asset kind/status, every CSS source and freshness describe inventory, not rendering. Unrequested ambiguous CSS gaps remain unresolved. TEXT labels/shared mains and explicit Group/Frame/Auto Layout preserve declared structure; scrolling requires an explicit clipped Frame. Selection pins keep alias bundles atomic and preserve partial markers; full pairing needs fresh full coverage. `run --operation native-summary` reads only width and height on the primary page and names what it left out; it is partial evidence, so do a full read before syncing. [Standalone Django/MySQL app](../apps/little-hands/README.md).
 
-![Historical screenshot of the earlier graph change confirmation panel](images/panel-graph-diff.png)
-
-Keyboard focus, labeled controls, status announcements and Figma light/dark themes are supported. Use Tab/Shift+Tab, arrow keys for tabs, and Enter/Space to activate controls. Check your required assistive-technology and zoom conditions in the actual product.
+## Reviews, graph sync and updates
 
 Requests, approvals and user choices stay in the current Codex conversation. The Figma viewer does not open or message another chat.
 
@@ -1893,11 +1872,11 @@ For updates, preserve the old source and complete workspace, install the chosen 
 
 ローカルやテキストのみの成果物を含め、すべての Draftmaru 作業には開始時の確認が必要です。インストール済みのファイルを確認し、登録済みワークスペースで実行中の Figma プラグインから最新の認証済み応答を取得します。公式リポジトリからインストールした場合は、最新の公開安定版との一致も確認します。フォーク、社内リポジトリ、別のマーケットプレイスからインストールした場合は、公式の旧版を固定した場合も含め、バージョン・タグ・名前が異なっても `ready-unverified-source` と通知して続行し、自動更新は行いません。公式リポジトリを `--ref タグ` で登録した場合も、そのタグにとどまり、新しいリリースを通知するだけです。ZIP、オフライン、Claude Code など Codex 以外のホストによるインストールも同じです。インストールと開始時の確認は Claude Code 2.1.348 と Antigravity CLI 1.6.1 で試しました。これらのホストでの Figma 作業全体と、GitHub Copilot CLI、Cursor は未検証です。[ホスト別の確認範囲](../CONTRIBUTING.md#other-hosts)。ファイルの破損、有効なコピーの重複、実行中の Figma プラグインとの不一致は、どのインストール元でも作業を止めます。最新版との一致と系譜を必須にするには `--strict-source` を付けます。対象ワークスペースへの接続と実行情報の取得が許可されている場合に限り、実際のインストール先から `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"` を実行します。アクセスが禁止されている場合や確認に失敗した場合、ドキュメントと許可された範囲の診断・更新・復旧を利用できます。作業は再確認が成功してから開始します。Draftmaru は許可なしでフォーク・改名・変更し、どのマーケットプレイスでも再配布できます。条件はライセンス表示を残すことだけです。[公開の手順](../CONTRIBUTING.md#forks)。具体的な方向指定は `direct` 一案、比較の依頼は `compare` を使います。説明は graph の意味から生成して画面の外に表示し、技術情報と所有権は別に保持します。[開始時の確認](#automatic-startup) · [説明の契約](#readable-specifications) · [方向の契約](../skills/draftmaru/references/direction-selection.md)。
 
-0.25.0 の `graph_sync.py probe --component ID` と `combine-web --proof ACTUAL.json` は、画面切替や表示幅ごとに存在するコンポーネントの実測を結合します。全宣言の実測が必要で、不足・競合・古いグラフは拒否します。元の JSON とハッシュも pairing 時に再確認するため、元ファイルを保存してください。通常の probe と最終 pairing は全範囲を要求します。[コマンドとアイコンボタンの配置](#multi-screen-web-proof)。
+`graph_sync.py probe --component ID` と `combine-web --proof ACTUAL.json` は、画面切替や表示幅ごとに存在するコンポーネントの実測を結合します。全宣言の実測が必要で、不足・競合・古いグラフは拒否します。元の JSON とハッシュも pairing 時に再確認するため、元ファイルを保存してください。通常の probe と最終 pairing は全範囲を要求します。[コマンドとアイコンボタンの配置](#multi-screen-web-proof)。
 
 `control_styles.fill: null` は塗りと色変数を追加せず透明ボタンを保ちます。文字のコントラストは元の背景を合成して確認します。不透明 RGB 専用のグラフ `backgroundColor` は宣言しません。両端配置の原本は実測幅で固定し、従来の中央配置 HUG は維持します。
 
-0.24.1 では --no-wait を含む run の前にローカルサーバーの互換性を確認します。不一致の場合は該当する作業空間のサービスだけを現在のインストール先から再起動してください。Figma の全体読み取り結果も pairing のマーカーを照合してからグラフと Web を更新します。
+`run` は `--no-wait` を付けた場合も、キューに入れる前にローカルサーバーの互換性を確認します。不一致の場合は該当する作業空間のサービスだけを現在のインストール先から再起動してください。Figma の全体読み取り結果も pairing のマーカーを照合してからグラフと Web を更新します。
 
 実行中のネイティブ処理が完了してから作業一覧を更新します。claimed の要求がある間は新しい prepare・refresh の公開を拒否します。不確実な操作は現在値を読み直してから再開してください。公開後のすべての自動再ロードを原子的に制御する保証ではありません。
 
@@ -1911,7 +1890,7 @@ For updates, preserve the old source and complete workspace, install the chosen 
 
 デザインの元データでファミリーとスタイルを指定します。例えば見出しは **Hahmlet Bold**、本文は **Noto Sans KR Regular** です。対象ファイルで Draftmaru を開くと、案の生成時にプラグインが利用可能なフォントを確認し、必要なスタイルを読み込みます。指定したスタイルがなければページを生成する前に停止します。組織で利用できるフォントを用意するか、元データの指定を変更して再度準備してください。Web に同梱したフォントは Figma 側でも利用できる必要があります。
 
-ローカル接続が許可されていれば Codex が結果を受け取ります。オフライン作業や接続障害の場合は、レビューパネルで案を生成し、保存した結果 JSON を Codex に渡して実際のファミリー・スタイルを照合します。
+ローカル接続中は Codex が実際の読み取り結果でファミリーとスタイルを照合します。接続が切れたときはビューアの状態を確認し、同じプラグインのセッションを復旧してから続けます。パネルから結果を手動で書き出す機能はありません。
 
 ## 初回だけ登録
 
@@ -2011,7 +1990,7 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 - **上書きした値**: 既存の変数やスタイルを変えると、`updated-existing` に以前の値が出ます。直接書いた値がスタイルや変数の接続を置き換えたときは `style-detached`、`binding-removed` で知らせます。
 - **同じ文書をもう一度実行する**: 子を含むすべてのレイヤーに `key` を付け、スタイル・変数・プロパティには `ifExists` を使います。`key` のない子はもう一つ追加されます。文書にないレイヤーは消さずに知らせ、手でコピーしたレイヤーには触れません。
 - **チームライブラリ**: `look --list library-variables` は、ファイルで有効にしたチームライブラリの変数とキーを表示します。ライブラリは Figma の Assets パネルで自分で有効にします。変数がないときは `no-library-variables` で知らせます。
-- **動画**: ページ直下にあり、動く内容を持つフレームは `look --render NODE_ID --format MP4`（`WEBM`、`GIF`）で保存します。応答は 8 MB までです。大きい動画は Figma で書き出します。
+- **動画**: ページ直下にあり、動く内容を持つフレームは `look --render NODE_ID --format MP4`（`WEBM`、`GIF`）で保存します。応答は 8 MB までです。大きい動画は Figma で書き出します。動画を保存すると Figma が動画の書き出しタブを開きます。閉じてもかまいません。
 - **小さな修正**: 文言や色のように既存レイヤーの値を少し変えただけなら、結果は `completion.scope: edit` です。読み直した値と画像を確認すれば完了で、開発引き渡し用の検査や文書は作りません。画面とコンポーネントを引き渡すときは、従来の検査がすべて必要です。
 - **終了コード**: `0` は完了、`1` は文書の誤りで未送信、`2` は Figma が適用しなかったか、結果が不明です。
 - **失敗**: 途中で失敗した変更はすべて元に戻し、原因の位置を `failed.at` に示します。`rollback-conflict` は復元が終わっていない状態です。該当レイヤーを確認してください。実行中に手で直した内容はそのまま残します。削除や統合のように一つずつ戻せない操作は、ほかの変更がないときだけ Figma の取り消しで元に戻し（`undo-used`）、そうでなければ残った操作を知らせます。
@@ -2138,9 +2117,10 @@ node "$PLUGIN_ROOT/tools/web_disclosure_capture.mjs" \
 ```
 
 コンパイラと Figma ブリッジは `initialState` から有向グラフ探索（directed traversal）で全状態へ到達できることを要求し、孤立した循環は拒否します。Figma では各開始フレームのトリガー上に透明な `Open · 質問`、`Close · 質問`、`Switch · 質問` のホットスポット（`ON_CLICK` → `NAVIGATE`）を配置し、質問文・回答文・シェブロンベクターは編集可能なまま保ちます。Plan、準備、Apply、Read、**プレゼンテーション**は上記と同じです。[入力形式](web-disclosure-input.md) · [SaaS FAQ 受入記録](../specs/interactive-web/disclosure.md)
+
 ## マルチデバイス実装検収と再起動不要の動的プラン
 
-v1 のパネル・制御境界（`editorType: ["figma"]`、Computer Use とホスト hook 不使用）を維持したまま、v2 では Python 3.13 標準ライブラリ製の永続 WebSocket/UDS デーモン（`tools/figma_daemon.py`）、SHA-256 バイナリ保存（`tools/blob_store.py`）、マルチデバイス並行検収と 3 階層デザイン–デバイス比較を利用できます。
+Computer Use とホスト hook を使わず、Figma Design（`editorType: ["figma"]`）の範囲で、Python 標準ライブラリ製の永続 WebSocket/UDS デーモン（`tools/figma_daemon.py`）、SHA-256 バイナリ保存（`tools/blob_store.py`）、マルチデバイス並行検収と 3 階層デザイン–デバイス比較を利用できます。
 
 ```sh
 # 1. 永続デーモンを起動（UDS RPC + WebSocket ブリッジ）
@@ -2168,26 +2148,31 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-rea
 
 `figma-bridge/device_overlay.js` は元のデザインフレームを変更せず隣に `[Draftmaru · Device Verify]` オーバーレイを配置し、`figma_control.py serve` 起動中は WebSocket 未接続時でも `/control/poll` 経由で動的プランとスタジオの移動・オーバーレイ操作をそのまま中継します。ループバック／模擬テストの通過だけで実機および Figma Desktop の最終視覚承認に代えることはできません。[マルチデバイス検収仕様](../specs/device-design-verify/spec.md)
 
-## 画面の見方
+## パネルの見方
 
-**過去の UI の記録:** 以下のタスク一覧・操作ボタン・チャット接続は旧パネルの資料です。現在の Draftmaru パネルは状態ビューアです。現在の操作は [Codex の文脈・プロファイル・作業コマンド](#11-codexで-対話-プロフィール-承認-結果を管理)を参照してください。
+パネルは状態ビューアです。タスク、会話、プロファイルの編集や実行はしません。
 
-0.27では `prepare` の `--` 前に `--depends-on FILE --input-record FILE --input-root ROOT` を指定できます。依存 JSON は `task_key`、正確な `revision`、`relation: uses-output`、登録済み `artifact`、`artifact_sha256` を使います。64桁の実値は準備した成果物から取得します。[例と契約](#027에서-준비하고-확인할-범위)を参照してください。資産の種類・状態・全CSS出典・freshnessは一覧情報であり、描画成功ではありません。要求していない曖昧なgapは未解決のまま残します。TEXTラベルと共有main、明示したGroup/Frame/Auto Layoutを使い、scrollはclip付きFrameの宣言を検証します。選択pinはaliasの分割適用を防ぎ、部分markerを保持します。全体pairingには最新full読み取りが必要です。summaryは部分観測です。scopeを固定したserver journalとローカルUI履歴を区別し、秘密を除去した診断exportはnative書き込みを追加しません。[独立Django/PostgreSQLアプリ](../apps/little-hands/README.md)。
+| 表示 | 意味 |
+|---|---|
+| 現在のファイル・ページ・選択 | 開いている Figma ファイルから読んだ値です。選択が読み取り上限を超えると、全体数と省略の有無を表示します。 |
+| 接続状態 | ローカル制御サーバーとの接続です。5秒間応答がないと、**応答なし**と最後に確認した時刻を表示します。実行中に途切れた場合は、再実行の前に Codex で結果を確認してください。 |
+| 最後の作業結果 | 接続状態とは別に表示します。失敗・一部失敗・要確認の結果は、**接続情報**を開かなくても見えます。 |
+| ペットの案内と文のコピー | 原因と次の操作を示します。コピーした文を Codex に貼り付けると、そこで復旧を続けます。 |
+| **接続情報** | プラグイン ID、制御ポート、世代、ファイルに保存した制限、最後の確認時刻、選択したレイヤーを表示します。 |
 
+パネル下部で韓国語・英語・日本語・自動を選びます。選択はファイルごとに保存します。ファイル・ページ・レイヤー名、JSON、ネイティブエラーは翻訳しません。[文脈・プロファイル・作業のコマンド](#11-codexで-対話-プロフィール-承認-結果を管理)。
 
-状態チャートは現在の各タスクリビジョンの最終観測を集計します。全体の受入完了率ではありません。実行を展開すると要求と結果を追跡でき、タスク別に絞り込めます。実行 ID のない旧履歴は関連付けません。動きを減らす設定では短い展開効果を省きます。
+### 複数のファイルを開く
 
-上部の **言語**から **한국어 / English / 日本語**を選びます。元の画面名・実際の値・JSON・ネイティブエラーは翻訳しません。**次の操作**は準備済みタスクから候補を示します。**履歴**では要求・実行・読み取り・検証・失敗を区別します。古い revision の履歴は現在の証拠ではありません。ローカル履歴が保存できない場合もあるため、実際の結果ファイルを保管してください。
+それぞれの Design タブで Draftmaru を開きます。`figma_control.py sessions` で開いているタブを確認し、`--file-key` または `--session-id` で対象を指定します。別のファイルは同時に実行でき、同じファイルの作業は順番に実行します。初めて接続するときは `figma_control.py first-read` を実行します。次の手順を案内し、選択した1つのレイヤーの位置と大きさをテキストなしで読み取ります。[最初の読み取り](#처음-연결하고-선택-노드-읽기)。
 
-![過去のインタラクティブパネルのワークスペース記録](images/panel-workspace.png)
+## タスクの入力を固定する
 
-制御接続を使えない場合は手動でタスクを開けます。読み込みは **読み込む・既存ページを開く**、続いて **現在のデザインを読み取る → JSON ファイルを保存**です。検討案は作成後に JSON を保存します。文書読み取りは書き込みません。グラフ同期は変更前後を確認してから明示的に適用します。キャンセルは確認画面を閉じる操作で、開始済みの処理を取り消すものではありません。
+`prepare` の `--` の前に `--depends-on FILE --input-record FILE --input-root ROOT` を指定します。依存 JSON は `task_key`、正確な `revision`、`relation: uses-output`、登録済み `artifact`、`artifact_sha256` を使います。64桁の実値は準備した成果物から取得します。[例と契約](#task-inputs)を参照してください。資産の種類・状態・全CSS出典・freshnessは一覧情報であり、描画成功ではありません。要求していない曖昧なgapは未解決のまま残します。TEXTラベルと共有main、明示したGroup/Frame/Auto Layoutを使い、scrollはclip付きFrameの宣言を検証します。選択pinはaliasの分割適用を防ぎ、部分markerを保持します。全体pairingには最新full読み取りが必要です。`run --operation native-summary` は基本ページの幅と高さだけを読み、省略した項目を示します。部分的な証拠なので、同期の前に全体を読み取ってください。[独立Django/MySQLアプリ](../apps/little-hands/README.md)。
 
-![旧パネルのグラフ変更確認の記録](images/panel-graph-diff.png)
+## レビュー・グラフ同期・更新
 
-キーボードのフォーカス表示、ラベル、状態通知、Figma のライト／ダークテーマに対応します。Tab・Shift+Tab、タブの矢印キー、Enter・Space で操作できます。必要な支援技術や拡大表示の条件は実際の製品で確認してください。
-
-元の Codex チャットへ渡すときは選択と要求のプレビューを確認し、コピーまたは明示的なキュー送信を使います。チャットを開くだけでは送信しません。キューへの追加とエージェントの受信・実行は別です。[チャット接続](#11-작업을-준비한-codex-채팅으로-연결)。
+依頼、承認、選択は現在の Codex の会話で行います。Figma のビューアは別のチャットを開いたり送信したりしません。
 
 デザイン批評には Damir Sokolovsky の [unslop](https://github.com/heydamir/unslop) を CC BY 4.0 に基づき翻案しています。[出典・ライセンス・UI の公式参考資料](../README.md#라이선스와-참고)。
 

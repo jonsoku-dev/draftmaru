@@ -13,8 +13,6 @@ import local_endpoint
 import relay_view
 import runtime_limits
 import schema_ids
-import figma_workspace as workspace
-import workspace_registry
 
 def _fc():
     mod = sys.modules.get('figma_control')

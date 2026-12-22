@@ -1,4 +1,4 @@
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {combinedBridgeSource}=require('./helpers/load_bridge.cjs');
 const {vectorIcon,SVG}=require('./helpers/vector_icon.cjs');
 const source=combinedBridgeSource(['direction_review.js']);

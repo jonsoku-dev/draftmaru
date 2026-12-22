@@ -32,7 +32,7 @@ git diff -- figma-bridge/assets
 ```sh
 python -m pip install -r requirements-optional.txt
 python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
-python3 -B tools/test_env.py node --test tests/*.cjs
+python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
 ```
 
 패널 그래프나 구현·검증 정책을 변경했다면, 실제 비교 기준을 지정해 `python3 -B tools/graph_governance.py verify --base origin/main`처럼 집계 검사를 실행합니다. 기준에 따라 `origin/main`을 해당 커밋이나 브랜치로 바꾸세요. [유지보수 검증 절차](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/maintenance-verification.md)

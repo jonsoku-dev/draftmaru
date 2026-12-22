@@ -8,9 +8,7 @@ import time
 import hmac
 import re
 import change_journal
-import local_endpoint
 import relay_view
-import figma_workspace as workspace
 
 def _fc():
     mod = sys.modules.get('figma_control')

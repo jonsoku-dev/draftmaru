@@ -10,7 +10,7 @@ python3 tools/figma_sdk_project.py init my-sdk-plugin --editor figma
 
 `--editor figma`는 Design/default 프로젝트를 생성한다. 생성한 manifest와 검토한 코드를 대상 Design 파일에서 실행한다.
 
-기본 예제는 현재 페이지의 선택 노드 이름·타입·ID를 플러그인 종료 메시지로 표시한다. Dev Mode 예제는 요청받은 노드의 이름·타입·ID를 JSON 코드 생성 결과로 반환한다. 둘 다 문서를 변경하지 않는다. 작성한 소스는 이후 문서 변경 API도 호출할 수 있으므로 실행 전에 실제 소스를 검토한다. TypeScript는 읽기 전용 보안 경계가 아니다.
+기본 예제는 현재 페이지의 선택 노드 이름·타입·ID를 플러그인 종료 메시지로 표시한다. 문서를 변경하지 않는다. 작성한 소스는 이후 문서 변경 API도 호출할 수 있으므로 실행 전에 실제 소스를 검토한다. TypeScript는 읽기 전용 보안 경계가 아니다.
 
 공식 API 타입으로 검사한 예제를 선택하려면 레시피 카탈로그의 ID를 사용한다. 레시피의 editor/mode와 선택한 editor/mode가 일치해야 한다. 예제에 문서 변경이 포함될 수 있으므로 파일과 레시피 설명을 확인한다.
 
@@ -20,15 +20,9 @@ python3 tools/figma_sdk_project.py init my-shapes-plugin --editor figma --recipe
 
 ## 등록된 Draftmaru에서 Design 예제 실행
 
-Design의 도형·마스크, Auto layout grid, Smart Animate, 컴포넌트 속성·인스턴스 교체 예제는 별도 ID 없이 등록된 Draftmaru 플러그인의 메뉴에서 실행할 수 있다. 기존 작업 공간을 갱신한 뒤 Figma 데스크톱에서 같은 개발 플러그인을 다시 연다.
+도형·마스크, Auto layout grid, Smart Animate, 컴포넌트 속성 예제는 새 플러그인 ID 없이 등록된 Draftmaru로 실행할 수 있다. Codex가 `prepare --kind native-edit -- --recipe RECIPE_ID`로 작업을 준비하고 대상 파일·페이지에 적용한다. [명령](figma-recipes.md)
 
-```sh
-python3 tools/figma_workspace.py refresh --workspace WORKSPACE
-```
-
-개발 플러그인의 `Draftmaru → Examples · add to current page`에서 예제를 선택한다. 확인 창의 `Add example to current page`를 직접 눌러야 현재 Design 페이지에 이름 붙인 새 프레임·섹션을 만든다. `Cancel`은 문서를 바꾸지 않는다. 기존 페이지·노드를 수정하지 않지만 현재 페이지를 유지하며 새 컨테이너로 선택이 바뀐다. UI는 준비된 Codex 작업과 분리되어 있으며 이 실행에서 채팅·로컬 제어 서비스를 시작하지 않는다. 메뉴가 갱신되지 않으면 같은 `manifest.json`의 개발 플러그인 등록을 다시 불러온다. 새 ID나 다른 manifest로 바꾸지 않는다.
-
-메뉴 명령은 `flow-recipe:design-shapes`, `flow-recipe:design-grid`, `flow-recipe:design-motion`, `flow-recipe:design-component-properties`로 고정한다. 작성 가능한 명령 문자열이나 JavaScript를 받아 실행하는 브리지가 아니다. 배포된 네 예제의 소스·컴파일 결과 해시를 검사하고 Design/default 문맥을 확인한다. 기존 manifest의 editor·네트워크·권한 범위를 늘리지 않는다. 컴파일 검사와 실제 Figma API·화면 결과 인수는 별개다.
+배포된 네 예제의 소스와 컴파일 결과 해시를 검사하고 Design/default 문맥을 확인한다. 컴파일 검사와 실제 Figma 화면 결과 인수는 별개다.
 
 ## 실제 ID와 Figma 가져오기
 
@@ -36,7 +30,7 @@ Figma에서 발급받은 개발 플러그인 ID가 있으면 `--plugin-id`로 �
 
 1. Figma의 새 개발 플러그인 생성 기능에서 **새로운** ID를 발급받는다.
 2. 해당 ID를 템플릿의 `id`에 넣고 `manifest.json`으로 저장한다. 기존 Draftmaru manifest나 등록 작업 공간을 덮어쓰지 않는다.
-3. 아래 설치·검사·빌드를 수행하고 해당 에디터의 개발 플러그인 메뉴에서 새 `manifest.json`을 가져온다. Dev Mode에서는 코드 생성 위치에서 실행한다.
+3. 아래 설치·검사·빌드를 수행하고 해당 에디터의 개발 플러그인 메뉴에서 새 `manifest.json`을 가져온다.
 4. 실제 결과·문서 변경 여부·에디터별 API 지원은 Figma에서 따로 검증한다. 생성 및 컴파일 성공은 실제 인수가 아니다.
 
 ID, 에디터, capability와 네트워크 선언은 [공식 manifest 문서](https://developers.figma.com/docs/plugins/manifest/)를 따른다. 기본 네트워크는 `allowedDomains: ["none"]`이며 추가 permissions, 원격 코드 가져오기, 자동 실행·게시·계정 변경은 생성하지 않는다. 필요한 네트워크와 권한은 작성자가 목적에 맞게 manifest와 소스를 검토해 직접 변경한다.

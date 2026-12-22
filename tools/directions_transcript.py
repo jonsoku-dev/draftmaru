@@ -287,7 +287,7 @@ def _persist_admission(path, result, *, replace_identity=None, replace_bytes=Non
 
 
 def _app_human(draft, path, expected, *, request=None):
-    """Only the _facade().current, visible native presentation can authorize app work."""
+    """Only the current, visible native presentation can authorize app work."""
     from design_intent import authoring_excluded, authoring_held, native_excluded
     data, manifest = draft['data'], draft['draft']
     report = _facade()._native_review(manifest['path'], data)

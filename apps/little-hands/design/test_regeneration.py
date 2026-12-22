@@ -212,7 +212,7 @@ class RegenerationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root, design = self._copy_design_workspace(temporary)
             cmd = [sys.executable, '-B', str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
-            run1 = subprocess.run(cmd, check=True, capture_output=True, text=True)
+            subprocess.run(cmd, check=True, capture_output=True, text=True)
             status1 = json.loads((design / 'source-status.json').read_bytes())
             self.assertEqual(status1['orphan_candidates'], [])
 

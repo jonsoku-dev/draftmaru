@@ -16,6 +16,7 @@ Codex가 숙련된 디자이너처럼 Figma Design을 직접 그리고 고칩니
   - 배포 조건(`CONTRIBUTING.md`, `CONSTITUTION.md`, `tools/plugin_startup.py`, `tools/startup_host_adapter.py`, `.claude-plugin/**`): 포크, 이름 변경, 판매, 다른 마켓플레이스 등록에 허락이나 계보 증명이 필요 없습니다. 라이선스 고지만 남기면 됩니다. 원본이 아닌 곳에서 설치하면 막지 않고 `ready-unverified-source`로 알립니다. Claude Code에서도 설치할 수 있습니다. 마켓플레이스에 `--ref 태그`로 고정한 설치본은 그 버전에 머뭅니다.
   - 안전: 동봉한 Impeccable·Unslop에서 실행 스크립트를 빼고 글만 남겼습니다. 여럿이 쓰는 폴더의 소켓은 `--socket`이 거부하고, `--auto-allow`는 막힌 사이트를 열지 않습니다. 테스트와 웹 캡처용 브라우저는 다운로드 폴더에 파일을 남기지 않습니다.
   - 라이브러리: npm, Python, 컨테이너, CI, 동봉 소스를 최신 안정 버전으로 올렸습니다. 버전, 라이선스, 알려진 취약점, 올리지 않은 이유는 [OSS 조사표](docs/oss-inventory.md)에 있습니다. `package-lock.json`을 저장소에 넣었습니다.
+  - 정리: 아무도 부르지 않는 함수·검사·문서를 지웠습니다. `tools/figma_api_audit.py`, 연결되지 않은 부분 동기화와 플러그인 메뉴 경로, 예전 패널 화면 설명, 버전별 `.files` 목록이 여기에 들어갑니다.
 - 직접 패치했다면 확인할 점:
   - 플러그인 권한이 하나 늘었습니다(`teamlibrary`). 작업 공간을 새로 고친 뒤 Figma에서 플러그인을 닫고 다시 엽니다.
   - TypeScript 7.1.2로 바뀌었습니다. 이전 버전으로 만든 SDK·위젯 프로젝트는 `check`와 `build`가 거부하므로 새로 만들어 소스를 옮깁니다.

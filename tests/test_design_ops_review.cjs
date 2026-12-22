@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const {createFakeFigma, differences, runOps, runtime, look} = require('./helpers/fake_design_figma.cjs');
+const {createFakeFigma, differences, runOps, look} = require('./helpers/fake_design_figma.cjs');
 
 const ROOT = path.resolve(__dirname, '..'), INTER = {family: 'Inter', style: 'Regular'}, BOLD = {family: 'Inter', style: 'Bold'}, RED = {type: 'SOLID', color: {r: 1, g: 0, b: 0}};
 const BROKEN = target => ({op: 'text-edit', target, edits: [{replace: 'never in the text', with: ''}]});

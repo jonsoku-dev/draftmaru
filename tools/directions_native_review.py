@@ -16,7 +16,7 @@ else:
 import native_schema
 import runtime_limits
 import workflow
-from workflow import Event, State
+from workflow import Event, Guard, State
 
 
 def _facade():
@@ -147,7 +147,6 @@ def _candidate(candidate, content):
             'note_report': note_report, 'foundations': foundation, 'foundation_report': foundation_report}
 
 
-
 def _figma_scope(data):
     declared = data.get('review_destination')
     if declared not in ('local', 'figma'):
@@ -179,7 +178,6 @@ def _native_review(manifest, data, readback_path=None):
     if not report.get('file_key') or not report.get('page_id'):
         raise ValueError('Actual native review file/page identity required')
     return report
-
 
 
 def _no_assets(selected):
@@ -264,7 +262,6 @@ def verify_native(selection_path, readback_path, contract_path):
     return {'readback': _facade().pin(readback_path), 'contract': _facade().pin(contract_path), 'semantic': semantic, 'foundations': foundations}
 
 
-
 def admit_native_draft(manifest_path):
     _facade().assert_workflow_sync()
     result = _facade().validate_draft(manifest_path, require_native_review=False)
@@ -309,7 +306,6 @@ def verify_native_review(manifest_path, readback_path):
         workspace_note='Manifest pin updated by verify_native_review; pass --replace-expected when updating an existing workspace build task key.',
     )
     return reviewed
-
 
 
 def normalize_layer_containers(fixture):
@@ -507,10 +503,6 @@ def normalize_layer_containers(fixture):
 
 
 _finite_number = color_values.is_finite_number
-
-
-DESKTOP_GRID_MIN_WIDTH = native_schema.DESKTOP_GRID_MIN_WIDTH
-TABLET_GRID_MIN_WIDTH = native_schema.TABLET_GRID_MIN_WIDTH
 
 
 def default_layout_grids(width):

@@ -27,7 +27,7 @@ async function main() {
     // A queued request is a canonical fact even before this host polls it.
     let initial = messages.find(message => message.type === 'workspace-tasks');
     if (!initial) {
-      // The registered home is now a relay. Its signed history is consumed by
+      // The registered home is a relay. Its signed history is consumed by
       // Codex and can still render in the standalone compatibility workbench.
       const viewer = messages.find(m => m.type==='workspace-relay-viewer-state' && m.requestId==='history-oracle');
       assert.ok(viewer, 'registered home must return its request-bound viewer snapshot');

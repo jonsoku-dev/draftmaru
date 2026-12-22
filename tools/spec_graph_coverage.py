@@ -183,7 +183,7 @@ def check(root: str | Path) -> list[dict[str, Any]]:
         if not any(target == feature_dir or feature_dir in target.parents for _, target in index_links):
             findings.append(_finding("root-not-indexed", "specs/README.md", f"Canonical graph root has no feature entry in the README: {key}", identity=key))
 
-    for key, registration in sorted(registered.items()):
+    for key in sorted(registered):
         graph_path = root / key
         if not graph_path.is_file():
             continue

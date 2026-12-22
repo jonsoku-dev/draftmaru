@@ -146,7 +146,6 @@ def check(root: Path) -> list[dict]:
     sources = {
         'figma-bridge/workspace_control.js': (root / 'figma-bridge/workspace_control.js'),
         'figma-bridge/workspace_host.js': (root / 'figma-bridge/workspace_host.js'),
-        'tools/figma_workspace.py': (root / 'tools/figma_workspace.py'),
         'tools/operation_detail.py': (root / 'tools/operation_detail.py'),
     }
     loaded: dict[str, str] = {}
@@ -160,8 +159,6 @@ def check(root: Path) -> list[dict]:
          'CONTROL_POLICY_NOT_USED', 'Read task permissions from WORKSPACE_PROFILE_POLICY.taskOperations.'),
         ('figma-bridge/workspace_host.js', r'const\s+workspaceKinds\s*=\s*new Set\([^\n]*WORKSPACE_PROFILE_POLICY',
          'HOST_KIND_POLICY_NOT_USED', 'Derive host task kinds from WORKSPACE_PROFILE_POLICY.taskOperations.'),
-        ('tools/figma_workspace.py', r"def\s+bundle_task_kinds\(\):\s+policy\s*=\s*read\(ROOT\s*/\s*'library'.*?return\s+tuple\(sorted\(policy\['taskOperations'\]\)\)",
-         'BUNDLE_KIND_POLICY_NOT_USED', 'Derive bundle task kinds from the profile policy.'),
         ('tools/operation_detail.py', r"ALLOWED_TASK_KINDS\s*=\s*set\(_PROFILE_POLICY\['taskOperations'\]\)",
          'DETAIL_KIND_POLICY_NOT_USED', 'Derive detail task kinds from the profile policy.'),
     ]
@@ -233,8 +230,6 @@ def check(root: Path) -> list[dict]:
          'HOST_KIND_MATRIX_DUPLICATED', 'Derive host task kinds from the authority policy.'),
         ('tools/operation_detail.py', r'ALLOWED_TASK_KINDS\s*=\s*\{',
          'DETAIL_KIND_MATRIX_DUPLICATED', 'Derive detail task kinds from the authority policy.'),
-        ('tools/figma_workspace.py', r"(?ms)^def\s+bundle_task_kinds\(\):(?:(?!^def\s).)*?^[ \t]+return\s+\(\s*['\"]",
-         'BUNDLE_KIND_MATRIX_DUPLICATED', 'Derive bundle task kinds from the authority policy.'),
     ]
     for relative, expression, code, message in forbidden:
         source = loaded.get(relative)

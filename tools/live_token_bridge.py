@@ -4,18 +4,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import hmac
-import http.server
 import json
 from pathlib import Path
 import re
-import secrets
 import sys
-import threading
 import time
 
 import figma_workspace
-import local_endpoint
 import private_io
 import runtime_limits
 import schema_ids
@@ -23,15 +18,10 @@ import schema_ids
 SUPPORTED_FORMATS = ('css', 'react-native', 'swiftui', 'compose', 'flutter')
 _TOKEN_NAME_RE = re.compile(r'[A-Za-z0-9._/-]{1,128}')
 _VALUE_RE = re.compile(r'[#A-Za-z0-9.,()% _-]{1,128}')
-_TOKEN_BYTES = 32
 
 
 def _token_limit() -> int:
     return int(runtime_limits.LIMITS['designDeviceDiff']['maxTokenKeys'])
-
-
-def _body_limit() -> int:
-    return int(runtime_limits.LIMITS['designDeviceDiff']['maxStudioBodyBytes'])
 
 
 def _sanitize_key(name: str) -> str:
@@ -187,85 +177,6 @@ def emit_preview(
         'artifacts': artifacts,
         'updated_at': time.time(),
     }
-
-
-class LiveTokenBridgeServer:
-    """Authenticated loopback HTTP hot-preview server for dev clients (zero rebuild)."""
-
-    def __init__(self, workspace, *, port: int = 0, token: str | None = None) -> None:
-        self.workspace = workspace
-        self._token = token or secrets.token_hex(_TOKEN_BYTES)
-        self._latest: dict = {'schema': schema_ids.ID['liveTokenPreview'], 'tokens': {}, 'changed_count': 0}
-        self._server: http.server.HTTPServer | None = None
-        self._thread: threading.Thread | None = None
-        self._requested_port = port
-        self.port: int = 0
-
-    def start(self) -> dict:
-        bridge = self
-        max_bytes = _body_limit()
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def log_message(self, format, *args):
-                return
-
-            def _check_host(self) -> bool:
-                host = (self.headers.get('Host') or '').strip()
-                return host in local_endpoint.accepted_host_headers(bridge.port)
-
-            def _check_auth(self) -> bool:
-                auth = self.headers.get('Authorization') or ''
-                if not auth.startswith('Bearer '):
-                    return False
-                return hmac.compare_digest(auth[7:].strip(), bridge._token)
-
-            def _send(self, status: int, payload: dict) -> None:
-                local_endpoint.send_json_reply(self, status, payload, origins=(), ensure_ascii=True, close=True)
-
-            def do_GET(self):
-                if not self._check_host():
-                    self._send(403, {'error': 'forbidden-host'})
-                    return
-                if not self._check_auth():
-                    self._send(401, {'error': 'unauthorized'})
-                    return
-                if self.path == '/tokens/latest':
-                    self._send(200, bridge._latest)
-                    return
-                self._send(404, {'error': 'not-found'})
-
-            def do_POST(self):
-                if not self._check_host():
-                    self._send(403, {'error': 'forbidden-host'})
-                    return
-                if not self._check_auth():
-                    self._send(401, {'error': 'unauthorized'})
-                    return
-                if self.path != '/tokens/push':
-                    self._send(404, {'error': 'not-found'})
-                    return
-                raw_len = int(self.headers.get('Content-Length') or '0')
-                if raw_len > max_bytes:
-                    self._send(413, {'error': 'payload-too-large'})
-                    return
-                body = json.loads(self.rfile.read(raw_len).decode('utf-8')) if raw_len else {}
-                patch = extract_token_patch(bridge._latest.get('tokens', {}), body.get('tokens', {}))
-                emitted = emit_preview(bridge.workspace, patch)
-                bridge._latest = {**patch, 'artifacts': emitted['artifacts']}
-                self._send(200, bridge._latest)
-
-        srv = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, int(self._requested_port)), Handler)
-        self._server = srv
-        self.port = int(srv.server_port)
-        self._thread = threading.Thread(target=srv.serve_forever, daemon=True)
-        self._thread.start()
-        return {'url': f'{local_endpoint.origin(self.port)}/tokens/latest', 'port': self.port, 'token': self._token}
-
-    def stop(self) -> None:
-        if self._server is not None:
-            self._server.shutdown()
-            self._server.server_close()
-            self._server = None
 
 
 def main(argv=None) -> int:

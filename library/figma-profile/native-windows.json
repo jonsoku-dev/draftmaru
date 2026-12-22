@@ -35,11 +35,6 @@
       "height": 390,
       "themeColors": true
     },
-    "recipe": {
-      "width": 460,
-      "height": 320,
-      "themeColors": true
-    },
     "relay": {
       "width": 400,
       "height": 300,
@@ -72,9 +67,6 @@
     },
     "tools/graph_sync.py": {
       "discovery": 2
-    },
-    "tools/workspace_recipes.py": {
-      "recipe": 1
     },
     "figma-bridge/workspace_host.js": {
       "relay": 1,

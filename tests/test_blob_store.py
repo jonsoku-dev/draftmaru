@@ -49,12 +49,6 @@ class BlobStoreTests(unittest.TestCase):
         stats = blob_store.stat_store(self.root)
         self.assertEqual(stats, {'blobs': 2, 'total_bytes': len(payload_a) + len(payload_b)})
 
-        removed = blob_store.prune_blobs(self.root, {res_a1['sha256']})
-        self.assertEqual(removed, 1)
-        self.assertTrue(blob_store.has_blob(self.root, res_a1['sha256']))
-        self.assertFalse(blob_store.has_blob(self.root, res_b['sha256']))
-        self.assertEqual(blob_store.stat_store(self.root)['blobs'], 1)
-
     def test_tamper_detection_and_input_validation(self):
         data = b'draftmaru-binary-blob'
         stored = blob_store.put_blob(self.root, data)

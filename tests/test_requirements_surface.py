@@ -1,6 +1,5 @@
 """Behavioral checks for the shipped requirements and evidence inventories."""
 import json
-import re
 import unittest
 from pathlib import Path
 from urllib.parse import urlparse

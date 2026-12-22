@@ -343,22 +343,3 @@ def load_plan(root, plan_id: str) -> dict:
     if verified['plan_id'] != plan_id:
         raise ValueError('Dynamic plan ID does not match filename')
     return verified
-
-
-def list_plans(root) -> list[dict]:
-    """List persisted verified dynamic plans sorted newest first."""
-    directory = _existing_plans_dir(root)
-    if directory is None:
-        return []
-    limit = _limits()['maxPayloadBytes'] + _ENVELOPE_OVERHEAD_BYTES
-    rows = []
-    for entry in directory.iterdir():
-        if entry.is_symlink():
-            raise ValueError('Refusing symlink in dynamic plan store')
-        if not entry.is_file() or not entry.name.endswith('.json') or not _PLAN_ID_RE.fullmatch(entry.stem):
-            continue
-        data = private_io.read_private_json(entry, limit=limit, label='Dynamic plan')
-        verified = verify_plan(root, data, check_expiry=False)
-        rows.append(verified)
-    rows.sort(key=lambda item: (item['issued_at'], item['plan_id']), reverse=True)
-    return rows

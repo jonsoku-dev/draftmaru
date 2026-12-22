@@ -292,4 +292,4 @@ async function assetExport(figma, plan) {
   return rows;
 }
 
-if (typeof module !== 'undefined') module.exports = {assetExport, assetExportValidate};
+if (typeof module !== 'undefined') module.exports = {assetExport};

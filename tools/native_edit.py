@@ -25,7 +25,6 @@ import runtime_limits
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB_LIMITS = runtime_limits.WEB_DESIGN
-NATIVE_EDIT_LIMITS = runtime_limits.LIMITS['nativeEdit']
 PLAN_SCHEMA = schema_ids.ID['nativeEditPlan']
 NODE_EDIT_POLICY = json.loads((ROOT/'figma-bridge/edit-contract.json').read_bytes())['nodeEdits']
 DESIGN_OPERATIONS = {'component_lab', 'platform_review', 'adoption', 'theme', 'prototype_flow'}

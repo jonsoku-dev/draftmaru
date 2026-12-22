@@ -1,6 +1,5 @@
 """Synthetic getter contracts for optional pinned control icons; no Figma writes."""
 import base64
-import copy
 from pathlib import Path
 import sys
 import unittest

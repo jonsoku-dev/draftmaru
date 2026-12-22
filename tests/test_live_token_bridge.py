@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import live_token_bridge
-import local_endpoint
 import schema_ids
 
 
@@ -42,42 +41,6 @@ class LiveTokenBridgeTest(unittest.TestCase):
             self.assertEqual(set(res['artifacts']), set(live_token_bridge.SUPPORTED_FORMATS))
             for item in res['artifacts'].values():
                 self.assertTrue(Path(item['path']).is_file())
-
-    def test_loopback_token_server_auth_and_push_fetch(self):
-        with tempfile.TemporaryDirectory() as ws:
-            srv = live_token_bridge.LiveTokenBridgeServer(ws)
-            info = srv.start()
-            try:
-                conn = local_endpoint.connect(info['port'])
-                conn.request('GET', '/tokens/latest', None, {'Host': local_endpoint.host_header(info['port'])})
-                unauth = conn.getresponse()
-                unauth.read()
-                conn.close()
-                self.assertEqual(unauth.status, 401)
-
-                conn = local_endpoint.connect(info['port'])
-                headers = {
-                    'Host': local_endpoint.host_header(info['port']),
-                    'Authorization': 'Bearer ' + info['token'],
-                    'Content-Type': 'application/json',
-                }
-                body = json.dumps({'tokens': {'color.cta': '#2563EB', 'space.sm': 8}}).encode('utf-8')
-                conn.request('POST', '/tokens/push', body, headers)
-                pushed = json.loads(conn.getresponse().read().decode('utf-8'))
-                conn.close()
-                self.assertEqual(pushed['changed_count'], 2)
-                self.assertIn('swiftui', pushed['artifacts'])
-
-                conn = local_endpoint.connect(info['port'])
-                conn.request('GET', '/tokens/latest', None, {
-                    'Host': local_endpoint.host_header(info['port']),
-                    'Authorization': 'Bearer ' + info['token'],
-                })
-                latest = json.loads(conn.getresponse().read().decode('utf-8'))
-                conn.close()
-                self.assertEqual(latest['tokens']['color.cta'], '#2563EB')
-            finally:
-                srv.stop()
 
 
 if __name__ == '__main__':

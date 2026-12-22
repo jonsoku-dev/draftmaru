@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,8 +43,6 @@ def _plan_generation_retention(workspace, new_generation=None, keep_previous=Non
         'preserved_generations': preserved,
         'pruned_generations': pruned,
     }
-
-
 
 
 def paired_compile(options, output, plugin_id):
@@ -224,8 +221,6 @@ def generate(kind, args, options, output, plugin_id):
     else:
         identity = _ws().read(output / 'reviewed-payload.json')
     return bundle, file_key, page_id, domains, _ws().digest(_ws().encode(identity))
-
-
 
 
 def replay_batch(workspace, expected_catalogue, expected_implementation):
@@ -605,16 +600,6 @@ def dependency_history(workspace):
                 history.append(row)
                 retired[row['key']] = {'key': row['key'], 'revision': row['revision']}
     return history, retired
-
-
-def load_task_dependency_fixtures(root):
-    """Load the pinned legacy catalogue and the one declared uses-output edge."""
-    root = Path(root)
-    legacy = json.loads((root / 'tests/fixtures/rd03/legacy-tasks.json').read_text(encoding='utf-8'))
-    declared = json.loads((root / 'tests/fixtures/rd03/declared-edges.json').read_text(encoding='utf-8'))
-    if legacy.get('schema') != 'draftmaru-task-fixture-v1' or declared.get('schema') != 'draftmaru-task-fixture-v1':
-        raise ValueError('Invalid task dependency fixture')
-    return {'legacy': _ws().normalize_task_dependencies(legacy['tasks']), 'declared': _ws().normalize_task_dependencies(declared['tasks'])}
 
 
 def public_task_metadata(task):

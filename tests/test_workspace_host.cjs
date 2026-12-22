@@ -539,7 +539,7 @@ test('carousel start selection requires the current task readback and exact nati
   const values={'draftmaru-web-design-id':'graph/WEB-one','draftmaru-web-design-sha256':'a'.repeat(64)};
   const frame={id:'1:3',type:'FRAME',parent:page,getPluginData:key=>values[key]||''};
   page.children=[frame];
-  const h=harness(false,{kind:'native-edit',page,nodes:[frame]});const session=await h.open('a');
+  const h=harness(false,{kind:'native-edit',page,nodes:[frame]});await h.open('a');
   const summary=h.context.workspaceStoredCarousel({schema:'draftmaru-carousel-summary-v1',graph_sha256:'a'.repeat(64),
     graph_id:'graph',file_key:'file-a',page_id:'1:2',frame_key:'slides',status:'current',initial_state:'one',flow_start_node_id:'1:3',
     states:[{state_id:'one',screen_id:'WEB-one',frame_id:'1:3',status:'current'},

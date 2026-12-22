@@ -1,8 +1,6 @@
-"""Source-pinned Design examples for Codex tasks and legacy menu generation."""
-from report_appearance import report_css
+"""Source-pinned Design examples and their registered workspace actions for Codex tasks."""
 import argparse
 import hashlib
-import html
 import json
 import re
 from pathlib import Path
@@ -34,7 +32,8 @@ def registered_actions():
 
 
 ACTIONS = registered_actions()
-PREFIX = 'flow-recipe:'
+
+
 def helper_sources(source, names):
     starts = list(re.finditer(r'^(?:async )?function ([A-Za-z0-9_]+)\(', source, re.M))
     result = {}
@@ -155,62 +154,6 @@ def prepare_relay_example(options, output, plugin_id):
     (output/'manifest.json').write_text(json.dumps(manifest))
     (output/'native-edit-plan.json').write_text(json.dumps(plan))
     return output
-
-
-def confirmation(key, title):
-    return '''<!doctype html><html lang="en"><meta charset="utf-8"><title>Draftmaru example</title>
-<style>''' + report_css("recipeConfirmation") + '''</style>
-<h1 style="font-size:20px">''' + html.escape(title) + '''</h1>
-<p>Add this example in a new named container on the current Design page. Existing nodes are preserved. The new container becomes selected.</p>
-<p>This is a bundled example, separate from your prepared Codex tasks. No chat or local control service is started.</p>
-<button id="create">Add example to current page</button><button id="cancel">Cancel</button>
-<script>const recipe=''' + json.dumps(key) + ''';
-document.getElementById('create').onclick=()=>{document.getElementById('create').disabled=true;parent.postMessage({pluginMessage:{type:'workspace-recipe-run',recipe}},'*');};
-document.getElementById('cancel').onclick=()=>parent.postMessage({pluginMessage:{type:'workspace-recipe-cancel'}},'*');
-</script></html>'''
-
-
-def dispatch_source():
-    functions = []
-    for key, source in bundled_actions().items():
-        functions.append(json.dumps(key) + ': function(){\n' + source + '\n}')
-    confirmations = {key: confirmation(key, title) for key, title in ACTIONS.items()}
-    return '''// Bundled examples never enter the signed task, chat or control dispatch.
-function workspaceRecipeDispatch() {
-  const prefix = ''' + json.dumps(PREFIX) + ''';
-  if (typeof figma.command !== 'string' || !figma.command.startsWith(prefix)) return false;
-  const key = figma.command.slice(prefix.length);
-  const actions = {''' + ',\n'.join(functions) + '''};
-  const confirmations = ''' + json.dumps(confirmations) + ''';
-  if (!Object.prototype.hasOwnProperty.call(actions, key) || figma.editorType !== 'figma' || figma.mode !== 'default') {
-    figma.closePlugin('This bundled example requires Figma Design in default mode.');
-    return true;
-  }
-  let used = false;
-  figma.showUI(confirmations[key], /* flow-window recipe */ {width: 460, height: 320, themeColors: true});
-  figma.ui.onmessage = message => {
-    if (used || !message || typeof message !== 'object') return;
-    if (message.type === 'workspace-recipe-cancel') {used = true; figma.closePlugin(); return;}
-    if (message.type !== 'workspace-recipe-run' || message.recipe !== key) return;
-    used = true;
-    if (figma.editorType !== 'figma' || figma.mode !== 'default') {figma.closePlugin('Editor context changed.'); return;}
-    const file = figma.fileKey, pageId = figma.currentPage && figma.currentPage.id;
-    const run = allowed => {
-      if (!allowed || figma.fileKey !== file || (figma.currentPage && figma.currentPage.id) !== pageId ||
-          figma.editorType !== 'figma' || figma.mode !== 'default') {
-        figma.closePlugin('Open Draftmaru workspace to review the current file and authoring settings.');
-        return;
-      }
-      try {actions[key]();} catch (error) {figma.closePlugin(String(error));}
-    };
-    if (typeof workspaceProfileAdmit === 'function') {
-      return workspaceProfileAdmit('workspace-recipe-run').then(run, () => run(false));
-    }
-    run(true);
-  };
-  return true;
-}
-'''
 
 
 if __name__ == '__main__':
