@@ -12,54 +12,13 @@ IDs and annotations are declared semantic metadata, not proof that the applicati
 
 ## Main route: one registered Draftmaru workspace
 
-Use the [install-once guide](../docs/guide.md#5-고정-작업공간-등록과-검토-작업-준비). Initialize a private workspace with your own existing Figma-issued manifest ID, then register only its stable manifest:
+Set up one private workspace with the [install-once guide](../docs/guide.md#5-고정-작업공간-등록과-검토-작업-준비), register only its `manifest.json`, and let Codex [prepare and run tasks](../docs/guide.md#기본-흐름-한-번-실행하고-codex에-맡기기). The plugin panel is a status viewer: it does not open tasks, chat or save JSON. Workspace preparation uses POSIX protected files on macOS/Linux; elsewhere use the standalone kits below.
 
-```sh
-python3 tools/figma_workspace.py init --workspace PRIVATE_DIR --id-from OWN_MANIFEST.json
-python3 tools/figma_workspace.py prepare --workspace PRIVATE_DIR \
-  --key workshop-review --title "Workshop review" --project "Workshop" --kind review -- \
-  --manifest PROJECT/review/directions.json
-python3 tools/figma_workspace.py list --workspace PRIVATE_DIR
-```
+`PRIVATE_DIR/manifest.json` references immutable code/UI generations; copy the whole private workspace, including hidden directories, when transferring machines.
 
-The arguments after `--` are generator flags only; the workspace owns output paths and plugin
-identity. Workspace preparation uses POSIX protected files on macOS and Linux; other hosts use a
-standalone kit.
+Private plugin data belongs to the Figma plugin ID that wrote it. Foreign-ID packages and paired state cannot be relabeled into ownership. Preserve the original plugin/ID or prepare an explicit migration from actual old readback. Do not share the private workspace or any relay credentials as a public bundle.
 
-Keep `PRIVATE_DIR/manifest.json` registered. It references immutable code and UI generations; copy
-the whole private workspace, including hidden directories, when you move to another machine. A
-changed task key requires the current `list` revision as `prepare --replace-expected REVISION`; an
-unchanged retry is idempotent.
-
-Private plugin data belongs to the Figma plugin ID that wrote it. Packages and paired state of
-another ID cannot be relabeled into ownership. Preserve the original plugin and ID, or prepare an
-explicit migration from an actual readback. Do not share the private workspace or any relay
-credentials.
-
-The panel is a viewer: it shows the open file, page, selection, connection state and last result.
-Requests, approvals and execution stay in Codex. The user opens Draftmaru in the target Design file
-once per plugin session, and Codex then runs prepared tasks:
-
-```sh
-python3 tools/figma_control.py enable --workspace PRIVATE_DIR --port 43180
-python3 tools/figma_workspace.py refresh --workspace PRIVATE_DIR
-python3 tools/figma_control.py serve --workspace PRIVATE_DIR
-# From another Codex execution, with actual scope/revision from the prepared task:
-python3 tools/figma_control.py run --workspace PRIVATE_DIR --key workshop-review \
-  --operation create --file-key FILE --page-id PAGE --expected-revision REVISION --timeout 120
-```
-
-`review/create`, `discover/read`, `sync/read|apply` and `import/import|read` are bounded operations;
-an admitted paired import can also `sync`. The returned actual `readback` must pass the normal
-checker. Inspect `status --workspace PRIVATE_DIR --id OPERATION_ID` after asynchronous or uncertain
-results. The service cannot evaluate arbitrary remote code, launch a closed plugin or choose another
-file. `--focus-page` requires exact signed task file and page pins. [What Codex runs and what the
-panel shows](../docs/guide.md#11-대화-프로필-승인과-결과는-codex에서-관리).
-
-For an existing private loopback workflow, workspace `import` accepts `--paired-state PRIVATE_STATE`
-only when its plugin ID, file, page, source hash and running endpoint match. Paired direction review
-uses `--pair-dir` plus `--receiver-port` on a `review` task. See the
-[private receiver commands](../docs/guide.md#paired-receivers).
+For existing private loopback workflows, workspace `import` may use `--paired-state PRIVATE_STATE` only when its plugin ID, file/page, source hash and running endpoint match. Paired direction review uses explicit `--pair-dir` plus `--receiver-port` on a `review` task and the original receiver receipt/download contract. See the [private receiver commands](../docs/guide.md#paired-receivers); these do not send a chat message.
 
 ## Standalone kits
 
@@ -74,7 +33,7 @@ Figma file key and your Figma-assigned numeric development plugin ID. Keep the
 private state directory outside the app project.
 
 ```sh
-python3 tools/serve_figma_sync.py --project PROJECT --resolved ORIGINAL_RESOLVED --page-id 2:77 --file-key FILE_KEY --plugin-id FIGMA_ID --state-dir PRIVATE_DIR [--prior-sync PRIOR_0_7_APPLIED]
+python3 tools/serve_figma_sync.py --project PROJECT --resolved ORIGINAL_RESOLVED --page-id 2:77 --file-key FILE_KEY --plugin-id FIGMA_ID --state-dir PRIVATE_DIR [--prior-sync PRIOR_APPLIED]
 ```
 
 Import the printed `PRIVATE_DIR/plugin/manifest.json` in Figma Desktop under
@@ -83,7 +42,7 @@ identity so it can read that plugin's private metadata. Open the paired file and
 import page, then run the plugin. Without prior applied history, click **앱에 반영**
 on the unchanged imported design first to save its baseline. After that, edit
 supported token values and click the same button to read only the paired current
-page and apply its changes to the app. If migrating from 0.7.0, provide the exact
+page and apply its changes to the app. To continue an earlier sync chain, provide the exact
 previous successfully applied outer wrapper directory with `--prior-sync` during
 initial setup; a preview-only plan cannot seed the chain.
 

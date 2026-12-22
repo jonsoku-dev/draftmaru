@@ -21,7 +21,7 @@ python3 -B "$TOOLS/design_actions.py" admit-implementation --selection reviews/r
 
 제안한 제품과 콘텐츠, 대상 언어, 방문 목적과 주 행동을 고정한다. `compare`의 2~3개 시안은 구성·서체 역할·첫 행동 또는 다음 장면이 분명하게 달라야 한다. `direct`는 요청에 맞는 한 안에 같은 품질 검토를 적용한다. 기존 허가된 원화나 임시 이미지를 비교에 사용할 수 있다. 실제 원화 제작과 시안용 참조 이미지의 비용과 증거를 구분한다. 미리보기에는 실서비스 예약·공유 같은 부작용을 연결하지 않는다.
 
-`candidate-spec.json`은 공통 콘텐츠 파일과 후보별 `id, title, source, review, graph, composition, typography, interaction, previews`를 담는다. source는 시안 HTML, review는 설명·팔레트를 보여주는 HTML이다. previews의 두 행은 `path, viewport, width, height`로 모바일과 데스크톱의 실제 비교 이미지를 지정한다. 공통 콘텐츠의 `required_text`에는 비교할 고정 문구를 둔다. 각 후보의 그래프에 화면·행동·기능 상태와 사람이 읽을 주석, 토큰·샘플 계획을 선언한다. 주석 링크는 시안의 실제 요소를 가리켜야 하고 토큰과 컴포넌트는 검토 문서에서 볼 수 있어야 한다. 팔레트 샘플(`design_foundations.palette.samples`)은 주·보조 사용 예로 후보마다 2개 이상 둔다. 0.17.0부터 1개뿐이면 Figma에 쓰기 전에 거부된다(이전에는 원본 읽기 단계에서야 실패했다).
+`candidate-spec.json`은 공통 콘텐츠 파일과 후보별 `id, title, source, review, graph, composition, typography, interaction, previews`를 담는다. source는 시안 HTML, review는 설명·팔레트를 보여주는 HTML이다. previews의 두 행은 `path, viewport, width, height`로 모바일과 데스크톱의 실제 비교 이미지를 지정한다. 공통 콘텐츠의 `required_text`에는 비교할 고정 문구를 둔다. 각 후보의 그래프에 화면·행동·기능 상태와 사람이 읽을 주석, 토큰·샘플 계획을 선언한다. 주석 링크는 시안의 실제 요소를 가리켜야 하고 토큰과 컴포넌트는 검토 문서에서 볼 수 있어야 한다. 팔레트 샘플(`design_foundations.palette.samples`)은 주·보조 사용 예로 후보마다 2개 이상 둔다. 1개뿐이면 Figma에 쓰기 전에 거부된다.
 
 ## 실행과 판단
 
@@ -55,9 +55,9 @@ python3 "$TOOLS/figma_control.py" run --workspace "$WORKSPACE" --key direction-r
 python3 "$TOOLS/design_actions.py" verify-native-review --manifest reviews/r1/directions.json --readback ACTUAL_FIGMA_READBACK.json
 ```
 
-Computer Use와 공식 Figma MCP는 소비자 실행에 필요하지 않다. 로컬 명령을 쓸 수 없으면 같은 작업 패널의 생성·JSON 저장을 사용한다. [최초 등록·재시작·실제 검증](../../../docs/guide.md)을 따르며, 패키지 생성 자체를 실행 결과로 기록하지 않는다.
+Computer Use와 공식 Figma MCP는 소비자 실행에 필요하지 않다. [최초 등록·재시작·실제 검증](../../../docs/guide.md)을 따르며, 패키지 생성 자체를 실행 결과로 기록하지 않는다.
 
-### 0.15.0 의미 역할과 실제 값
+### 의미 역할과 실제 값
 
 역할 이름은 사용 목적이고 실제 네이티브 타입·값·사용처는 별도 계약이다. `design_foundations.roles[].native`에 `type: "FLOAT" | "STRING"`, `value`, `bindings: [{key, field}]`를 선언한다. `key`는 후보·뷰포트·상태·레이어 또는 실제 컴포넌트/인스턴스의 의미 키다. 선언한 대상과 속성이 실제 배치에 없거나 값·타입이 다르면 가져오기 전에 차단한다. 글꼴 크기를 가족 이름 문자열로 대체하거나 모든 본문에 임의의 대표 크기를 바인딩하지 않는다. 서로 다른 크기·가족은 별도 역할로 나눈다.
 

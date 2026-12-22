@@ -18,7 +18,7 @@ UI 제작·리디자인은 [시안 검토 단계](direction-selection.md)에서 
 3. `verify-native-review`로 실제 읽기 결과를 검증한다. 사용자에게 페이지와 기획도, 프로토타입 시작 링크를 함께 보여주고 해당 버전의 승인을 기다린다.
 4. 검토 후 사용자가 승인한 기록으로 단일안은 `admit-direct`, 비교안은 `select`를 실행한다. 앱 프로젝트 생성이나 코드 수정 전에 `python3 tools/design_actions.py admit-implementation --selection SELECTION --graph GRAPH --brief BRIEF`가 통과해야 한다.
 
-Figma 경로가 선택되면 시안 생성 명령에 `--review-destination figma`를 전달한다. 선택 요청 전에 `figma_direction_review`에서 실제 후보 페이지의 주석, 팔레트, 변수, 프로토타입 전환 및 복귀를 검증한다. 선택 후의 `native_semantic_handoff`는 `SSOT` 문구나 로컬/MCP 전송 방식과 무관하게 필수다. 일반 번들과 맞춤 제작 모두 [필수 네이티브 캡처·기대 계약·bindings 선언·검사 명령](local-design-audit.md#필수-네이티브-전달-검사-0130)을 수행하고 생성된 화면 명세와 영수증을 전달한다. 순수 로컬 경로에는 이 Figma 게이트를 적용하지 않는다.
+Figma 경로가 선택되면 시안 생성 명령에 `--review-destination figma`를 전달한다. 선택 요청 전에 `figma_direction_review`에서 실제 후보 페이지의 주석, 팔레트, 변수, 프로토타입 전환 및 복귀를 검증한다. 선택 후의 `native_semantic_handoff`는 `SSOT` 문구나 로컬/MCP 전송 방식과 무관하게 필수다. 일반 번들과 맞춤 제작 모두 [필수 네이티브 캡처·기대 계약·bindings 선언·검사 명령](local-design-audit.md#필수-네이티브-전달-검사)을 수행하고 생성된 화면 명세와 영수증을 전달한다. 순수 로컬 경로에는 이 Figma 게이트를 적용하지 않는다.
 
 `--out`에 새 디렉터리를 지정하면 라우팅 결과와 요청에 맞는 카테고리별 캠페인 검사 계획을 보존한다. CLI는 문구 단서를 해석해 작업 순서·참고 자료·검사를 선택한다. 에이전트는 현재 기획의 의미와 사용 가능한 스킬을 대조한 뒤 선택 경로를 실행한다. 조사만 요청한 경우에는 추천 자료를 반환한다.
 
@@ -37,7 +37,6 @@ Figma 경로가 선택되면 시안 생성 명령에 `--review-destination figma
 ## 입력을 브라우저에서 비교하기
 
 플러그인 루트에서 `python3 tools/serve_design_routes.py`를 실행하고 출력된 로컬 주소를 연다. 같은 입력으로 CLI와 같은 라우터를 호출한다. 이 페이지는 배정 결과를 확인하는 화면이며 실제 제작은 에이전트에 보낸 `$draftmaru` 요청에서 선택된 경로로 진행한다. `--port`로 원하는 로컬 포트를 정할 수 있다.
-
 
 ## 캠페인 형태를 각각 또는 함께 선택하기
 

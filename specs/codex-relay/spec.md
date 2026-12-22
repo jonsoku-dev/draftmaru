@@ -86,7 +86,7 @@ AC-ASSET-APPLY-HASHES — Each target reports `before_sha256` (read before the c
 
 AC-ASSET-OUTCOME — Every command returns `summary.items {total, ok, error, outcome}` and `summary.targets {total, succeeded, conflict, error, outcome}`; with `--mapping` it also returns `summary.inputs {total, available, error, absent}`. `outcome` is `none`, `complete`, `partial` or `failed`. A target that has no bytes keeps the export item's `stage` and `reason`; an OS error while writing uses stage `publish`. Exit status 2 means a refused run or a target conflict or error. `index` and `diff` without `--select` only read and still exit 0, so read `summary.items.outcome` for completeness. [Usage and format boundaries](../../docs/asset-exchange.md).
 
-## 실환경 QA 회고 반영 계약 (별칭 · 포트 충돌 · 잔존 세션 · 모듈 분리)
+## 별칭 · 포트 충돌 · 잔존 세션 · 모듈 분리 계약
 
 - `REQ-RELAY-QA-HARDENING` — 동명 후보 구분용 작업공간 별칭(`--alias`), `setup-status`의 `manifest_path`/`port_listener`/`resolve-port-conflict`, v1 재실행 필요(`reopen_required`)와 v2 동적 계획 구분, `active`/`lingering` 세션 구분 및 `/control/disconnect`를 제공하며, 제어 서버 코드는 평탄한 sibling 모듈로 분리한다.
 - `AC-RELAY-QA-HARDENING` — 제어 plane 단위 회귀와 런타임 구현 해시 검증이 모든 분리 모듈에서 통과한다.

@@ -27,7 +27,7 @@ git diff -- figma-bridge/assets
 ```sh
 python -m pip install -r requirements-optional.txt
 python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
-python3 -B tools/test_env.py node --test tests/*.cjs
+python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
 ```
 
 パネルのグラフ、実装、検証ポリシーを変更した場合は、`python3 -B tools/graph_governance.py verify --base origin/main` のように比較対象を指定して一括チェックを実行します。`origin/main` は実際に基準とするコミットやブランチに置き換えます。[保守時の検証手順](https://github.com/jonsoku-dev/draftmaru/blob/v2.4.0/docs/maintenance-verification.md)

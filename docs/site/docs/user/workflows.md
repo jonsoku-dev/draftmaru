@@ -36,6 +36,6 @@ Codex에 **작업 ID, 최종 상태, 실제 읽기 파일을 확인한 결과**�
 캔버스 쓰기가 `uncertain`이라면 같은 작업을 다시 보내기 전에 현재 페이지를 읽어 무엇이 반영됐는지 확인하세요. 결과가 불확실한 요청의 영수증과 작업 ID를 보관합니다.
 :::
 
-## 멀티 디바이스 구현 비교와 스튜디오 (v2.0) {#multi-device-verify}
+## 멀티 디바이스 구현 비교와 스튜디오 {#multi-device-verify}
 
 iOS Simulator, Android Emulator, 루프백 WebView CDP 실행 결과를 Figma Design 프레임과 직접 대조할 때는 `figma_feature.py route "device farm"` 또는 `"design device diff"`로 절차를 확인하세요. 승인 해시로 매트릭스 실행을 고정한 뒤 3계층 비교(토큰 색차·타이포·터치 타겟/키보드 가림·OS 크롬 마스킹 SSIM)와 비파괴 캔버스 오버레이(`[Draftmaru · Device Verify]`), 릴리스 사인오프 영수증을 생성할 수 있습니다. [멀티 디바이스 검수 가이드](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/guide.md#device-design-verify) · [사양 및 그래프](https://github.com/jonsoku-dev/draftmaru/blob/main/specs/device-design-verify/spec.md)

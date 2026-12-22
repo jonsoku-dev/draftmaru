@@ -2,7 +2,7 @@
 
 [제품 헌법](CONSTITUTION.md) · [원본 저장소 운영 헌법](GOVERNANCE.md) · [Design 전용 설계서](specs/design-specialization/spec.md)
 
-> **1.12.0 이하를 쓰던 분께**: 원본 저장소를 정리하면서 1.13.0에서 이력을 새로 시작했습니다(최신 2.4.0). 1.12.0 이하의 커밋·태그·Release는 없으므로 기존 클론·포크에서 `git pull`이나 Sync fork로 받을 수 없습니다. 자기 패치를 옮기는 방법은 [2.4.0으로 옮기기](docs/migrating/1.13.md)(코딩 에이전트용 [프롬프트](docs/migrating/1.13-agent-prompt.md)), 버전별 변경은 [변경 기록](CHANGELOG.md)에 있습니다.
+> **1.12.0 이하를 쓰던 분께**: 원본 저장소를 정리하면서 1.13.0에서 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·Release는 없으므로 기존 클론·포크에서 `git pull`이나 Sync fork로 받을 수 없습니다. 자기 패치를 옮기는 방법은 [1.12.0 이하에서 옮기기](docs/migrating/1.13.md)(코딩 에이전트용 [프롬프트](docs/migrating/1.13-agent-prompt.md)), 버전별 변경은 [변경 기록](CHANGELOG.md)에 있습니다.
 
 Figma에는 **Draftmaru 하나**를 등록합니다. 사용자가 대상 Design 파일(여러 탭 동시 실행 지원)에서 플러그인을 실행 세션마다 한 번 직접 열면, Codex가 localhost 명령으로 문맥을 읽고 작업을 준비·실행·검증합니다. 프로필은 자동으로 확인합니다. 대화와 승인, 결과 해석은 Codex에서 합니다. Figma 패널은 현재 파일·페이지·선택과 연결·실행 상태·원인별 진단(`플러그인 ID·포트·세대`)을 보여 주는 수동 뷰어입니다. 공식 Figma MCP는 필요하지 않습니다. [1회 설정·세션 사용·멀티탭 요약](docs/guide.md#quickstart-lifecycle)
 
@@ -27,17 +27,17 @@ https://github.com/jonsoku-dev/draftmaru.git의 docs/guide.md를 따라.
 
 | 필요한 작업 | 가이드 위치 |
 |---|---|
-| API별 실행 경로·지원 근거·확인된 미구현 항목 | [공개 Plugin API 1,382개 멤버 대조(typings 1.142.0)](library/figma-api/audit/report.md) |
+| API별 실행 경로·지원 근거·확인된 미구현 항목 | [공개 Plugin API 1,382개 멤버 대조](library/figma-api/audit/report.md) |
 | 화면·컴포넌트·변수·프로토타입을 캔버스에서 만들고 고치기 | [캔버스에 그리고 고치기](docs/guide.md#design-operations) · [Figma Design 기능 목록](docs/figma-capabilities.md) |
 | Figma 기능 찾기·로컬 예제 실행 | [기능별 경로](docs/guide.md#local-figma-features) · [`design-grid` 준비·실행](docs/figma-recipes.md#run-design-grid-through-draftmaru) |
 | 멀티 디바이스 디자인 검수 · 3계층 비교 · 스튜디오 | [멀티 디바이스 검수 가이드](docs/guide.md#device-design-verify) · [멀티 디바이스 검수 사양](specs/device-design-verify/spec.md) |
 | 처음 설치·고정 manifest 등록·첫 예제 | [설치부터 검토까지](docs/guide.md#2-클론하고-codex에-설치) |
 | 한 번 실행한 뒤 Codex에서 관리 | [로컬 제어](docs/guide.md#기본-흐름-한-번-실행하고-codex에-맡기기) · [문맥·프로필·승인·결과](docs/guide.md#11-codex에서-대화-프로필-승인-결과-관리) |
-| 선택한 원화·배치를 유지한 0.25.0 본제작 | [입력 핀과 verify-production](docs/guide.md#selected-rich-production) |
+| 선택한 원화·배치를 유지한 본제작 | [입력 핀과 verify-production](docs/guide.md#selected-rich-production) |
 | 실제 Figma 값을 준비된 JSON으로 편집 | [native-edit 범위](docs/guide.md#prepared-native-edit) |
 | 이미지·그라디언트 위 글자 대비 | [전체 배경 픽셀의 최소값과 판정 불가](docs/guide.md#contrast-evidence) |
-| Figma·그래프·웹 왕복 | [동기화와 실제 증거](docs/guide.md#10-그래프와-figma-컴포넌트-동기화) · [G1 소스 재생성(0.35.0)](docs/guide.md#g1-source-regeneration) |
-| 웹 캐러셀·탭·FAQ 프로토타입 | [캐러셀](docs/guide.md#web-carousel-quickstart) · [탭](docs/guide.md#web-tabs-quickstart) · [SaaS FAQ 아코디언(0.35.0)](docs/guide.md#web-disclosure-quickstart) |
+| Figma·그래프·웹 왕복 | [동기화와 실제 증거](docs/guide.md#10-그래프와-figma-컴포넌트-동기화) · [소스 재생성](docs/guide.md#g1-source-regeneration) |
+| 웹 캐러셀·탭·FAQ 프로토타입 | [캐러셀](docs/guide.md#web-carousel-quickstart) · [탭](docs/guide.md#web-tabs-quickstart) · [SaaS FAQ 아코디언](docs/guide.md#web-disclosure-quickstart) |
 | 시작 시 두 플러그인 최신화 | [자동 확인과 업데이트](docs/guide.md#automatic-startup) |
 | graph 기반 사람용 스펙 설명 | [설명 보드와 기술 정보 분리](docs/guide.md#readable-specifications) |
 | 새 릴리스·서비스 교체·복구 | [업데이트](docs/guide.md#updates) |
