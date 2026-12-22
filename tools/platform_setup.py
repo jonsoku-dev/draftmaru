@@ -91,7 +91,6 @@ def terminate_state(line):
     return 'unknown'
 
 
-
 def runtime_download():
     if shutil.which('pgrep') and command('pgrep', '-f', r'(^|/)xcodebuild .*-downloadPlatform iOS').returncode == 0:
         return 'downloading'
@@ -157,15 +156,8 @@ def ios(prepare):
             return status('downloading', '기존 iOS 다운로드가 끝나면 다시 확인합니다.', **info)
         if download_state == 'unknown':
             return status('download-unconfirmed', 'Xcode 설정의 Components에서 iOS 다운로드 여부를 확인하세요.', **info)
-        if download_state in ('completed','failed'):
-            return status('download-' + download_state,
-                          '이전 다운로드가 끝났지만 설치된 런타임이 없습니다. Components에서 결과를 확인하세요.', **info)
-        if prepare is True:
-            download = command('xcodebuild', '-downloadPlatform', 'iOS', timeout=3600)
-            if not download.returncode:
-                return ios(False)
-            return status('download-failed', 'Xcode 설정의 Components에서 iOS Simulator 다운로드 상태를 확인하세요.')
-        return status('missing-runtime', 'Xcode 설정의 Components에서 iOS Simulator를 확인하세요.', **info)
+        return status('download-' + download_state,
+                      '이전 다운로드가 끝났지만 설치된 런타임이 없습니다. Components에서 결과를 확인하세요.', **info)
     requested = selection.get('FIGMA_FLOW_SIMULATOR_ID')
     owned = Path('.figma-flow/review-simulator.json')
     if not requested and owned.is_file() and not owned.is_symlink():
@@ -185,9 +177,7 @@ def ios(prepare):
             if not compatible:
                 return status('missing-device-type', '호환되는 iPhone 기기 유형을 확인하세요.', **info)
             runtime = max(compatible,key=lambda r:release_order(r.get('version',r['identifier'])))
-            phones = [d['identifier'] for d in runtime.get('supportedDeviceTypes', []) if d.get('productFamily') == 'iPhone']
-            if not phones:
-                return status('missing-device-type', '선택한 런타임에 맞는 기기 유형이 필요합니다.', **info)
+            phones = [d['identifier'] for d in runtime['supportedDeviceTypes'] if d.get('productFamily') == 'iPhone']
             result = command('xcrun', 'simctl', 'create', IOS_DEVICE, phones[0], runtime['identifier'])
             if not result.returncode:
                 private_io.atomic_write_json(owned, {'device': result.stdout.strip()})
@@ -359,7 +349,7 @@ def inspect(target, prepare=False):
         with private_io.locked_update(marker):
             state = check(False)
             for _ in range(3):
-                if state['state'] not in ('missing-config','missing-runtime','missing-device','stopped','missing-tool'):
+                if state['state'] not in ('missing-config','missing-device','stopped','missing-tool'):
                     break
                 observed = check(prepare)
                 if observed == state:
