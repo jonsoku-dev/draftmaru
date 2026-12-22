@@ -178,6 +178,7 @@ class RefusalTest(unittest.TestCase):
             ('ops[1].parent', 'cannot move into itself', ({**FRAME, 'children': [{'type': 'FRAME', 'as': 'b'}]}, on('a', 'move', parent='b'))),
             ('ops[1].parent', 'sealed', ({'type': 'INSTANCE', 'component': '1:2', 'as': 'i'}, on('1:3', 'move', parent='i'))),
             ('ops[2].before', "'x' is not a child of 'a'", [FRAME, {'type': 'FRAME', 'as': 'b', 'children': [{'type': 'FRAME', 'as': 'x'}]}, on('1:3', 'move', parent='a', before='x')]),
+            ('ops[1].before', 'names a layer that moves', [{**FRAME, 'children': [{'type': 'FRAME', 'as': 'b'}, {'type': 'FRAME', 'as': 'c'}]}, {'op': 'move', 'targets': ['b', 'c'], 'parent': 'a', 'before': 'b'}]),
             ('ops[0]', 'takes only one of index, before and after', [on('1:3', 'move', parent='1:2', index=0, after='1:4')]),
             ('ops[0].after', 'names the page that moves', [on('0:2', 'page-move', after='0:2')]),
             ('ops[0]', "the plan's own page", [on('page', 'delete')]),

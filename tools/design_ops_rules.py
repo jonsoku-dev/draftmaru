@@ -321,6 +321,8 @@ class Rules(Values):
                 sibling = self.node(op[field], f'{path}.{field}') if field in op else None
                 if sibling and sibling.parent and sibling.parent is not parent:
                     self.error(f'{path}.{field}', f"'{op[field]}' is not a child of '{op['parent']}'")
+                elif sibling is node:
+                    self.error(f'{path}.{field}', 'names a layer that moves')
             if node.parent is not parent:
                 self._leave_grid(node.parent)
                 node.parent = parent
