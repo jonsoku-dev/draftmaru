@@ -714,7 +714,7 @@ function designOpsCheckExpect(ctx, node, expect, skip) {
     let wanted = expect[name];
     if (spec.value === 'styleRef') wanted = wanted === null ? null : designOpsStyle(ctx, wanted, spec.style).id;
     else if (['fills', 'strokes', 'backgrounds'].includes(name)) wanted = designOpsPaints(ctx, wanted, node);
-    else if (name === 'effects') wanted = wanted.map(effect => designOpsEffect(ctx, effect));
+    else if (name === 'effects') wanted = wanted.map(effect => designOpsEffect(ctx, effect, node));
     else if (name === 'bind') wanted = Object.fromEntries(Object.keys(wanted).map(field => [field, wanted[field] === null ? null : designOpsVariable(ctx, wanted[field]).id]));
     else wanted = designOpsResolve(ctx, wanted);
     const actual = designOpsActual(node, name, wanted);

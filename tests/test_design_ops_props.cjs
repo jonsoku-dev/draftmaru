@@ -191,7 +191,7 @@ test('component property references are written, moved to another property and r
   assert.deepEqual(label.componentPropertyReferences, {characters: two});
 });
 
-/* The three tests below repeat what the real Figma did to a settings screen. */
+/* The tests below repeat what the real Figma did to a settings screen. */
 test('a shadow keeps its spread when a variable colours it', async () => {
   const fake = createFakeFigma(), shade = fake.figma.variables.createVariable('shade', fake.figma.variables.createVariableCollection('Colours'), 'COLOR');
   const result = await runOps(fake, [{op: 'create', type: 'FRAME', as: 'box', props: {effects: [{type: 'DROP_SHADOW', color: {$var: 'Colours/shade'}, offset: {x: 2, y: 4}, radius: 5, spread: 3}]}}]);
@@ -225,4 +225,16 @@ test('a swapped part of fixed size that keeps the old size is reported, and one 
   assert.deepEqual(fixed.warnings.map(row => row.code), ['swap-kept-size']);
   const hugs = await run({layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG', minWidth: 40, minHeight: 24});
   assert.deepEqual([hugs.status, hugs.warnings || []], ['applied', []]);
+});
+
+test('a paint with a variable keeps its opacity and carries the colour of the variable', async () => {
+  const fake = createFakeFigma(), {variables} = fake.figma, home = variables.createVariableCollection('Colours'), mode = home.modes[0].modeId;
+  const raw = variables.createVariable('raw', home, 'COLOR'), role = variables.createVariable('role', home, 'COLOR');
+  raw.setValueForMode(mode, {r: 1, g: 1, b: 1, a: 1});
+  role.setValueForMode(mode, variables.createVariableAlias(raw));
+  const paint = [{type: 'SOLID', color: {$var: 'Colours/role'}, opacity: .4}];
+  const result = await runOps(fake, [{op: 'create', type: 'FRAME', as: 'box', props: {fills: paint, strokes: paint}}, {op: 'style-create', kind: 'PAINT', name: 'Veil', as: 'veil', props: {paints: paint}}]);
+  assert.deepEqual([result.status, result.mismatches], ['applied', []]);
+  const box = await fake.figma.getNodeByIdAsync(result.refs.box.id), style = await fake.figma.getStyleByIdAsync(result.refs.veil.id);
+  for (const [stored] of [box.fills, box.strokes, style.paints]) assert.deepEqual([stored.opacity, stored.color], [.4, {r: 1, g: 1, b: 1}]);
 });

@@ -204,7 +204,7 @@ def settle(layer, room, kit, values=None, holder=None):
             done = wrap(text, kit.theme['type'][style], wide, kit.script, style.startswith(('display', 'heading')))
             if done != text and holder is None:
                 layer['text'] = done
-            elif done != text and name:
+            elif name and holder is not None and done != holder.get('_values', {}).get(name, kit.broken.get(holder['component'], {}).get(name, text)):
                 holder.setdefault('_values', {})[name] = done
         return
     if layer['type'] == 'INSTANCE':

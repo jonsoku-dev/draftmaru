@@ -339,9 +339,10 @@ function createFakeFigma(options = {}) {
     if (['$var', '$ref', '$style', '$image', '$video'].some(key => Object.hasOwn(value, key))) fail(where, `Unrecognized key(s) in object: '${Object.keys(value)[0]}'`);
     Object.values(value).forEach(item => checkAliases(item, where));
   }
-  function paintsIn(value, where, asynchronous) {
+  /* A paint loses its blend mode with a variable, and its opacity unless the paint before it had a variable already. */
+  function paintsIn(value, where, asynchronous, before = []) {
     if (!Array.isArray(value)) fail(where, 'Expected array');
-    return value.map(paint => {
+    return value.map((paint, index) => {
       const kind = String(paint.type).startsWith('GRADIENT_') ? 'GRADIENT' : paint.type;
       if (!PAINT_KEYS[kind]) fail(where, `Invalid discriminator value ${paint.type}`);
       for (const key of Object.keys(paint)) if (!PAINT_KEYS[kind].includes(key)) fail(where, `Unrecognized key(s) in object: '${key}'`);
@@ -354,7 +355,8 @@ function createFakeFigma(options = {}) {
       if (kind === 'VIDEO' && !videos.has(paint.videoHash)) fail(where, 'Invalid video hash');
       if (kind === 'PATTERN') { if (!asynchronous) fail(where, 'Pattern paints need setFillsAsync or setStrokesAsync'); get(paint.sourceNodeId, where); }
       if (kind === 'SHADER' && !shaders.has(paint.id)) fail(where, 'The shader is not imported');
-      return {visible: true, opacity: 1, blendMode: 'NORMAL', ...clone(paint), ...(kind === 'SOLID' ? {boundVariables: clone(paint.boundVariables || {})} : {})};
+      return {visible: true, opacity: 1, blendMode: 'NORMAL', ...clone(paint), ...(kind === 'SOLID' ? {boundVariables: clone(paint.boundVariables || {})} : {}),
+        ...(kind === 'SOLID' && (paint.boundVariables || {}).color ? {blendMode: 'NORMAL', ...(((before[index] || {}).boundVariables || {}).color ? {} : {opacity: 1})} : {})};
     });
   }
   function effectsIn(value, where) {
@@ -492,8 +494,8 @@ function createFakeFigma(options = {}) {
     rotation(rec, value) { const m = box(rec).m, turn = -value * Math.PI / 180; place(rec, [[Math.cos(turn), -Math.sin(turn), m[0][2]], [Math.sin(turn), Math.cos(turn), m[1][2]]]); },
     relativeTransform(rec, value) { place(rec, clone(value)); },
     characters(rec, value) { needText(rec, 'set_characters'); const style = clone(styleRow(rec, 0)); rec.chars = value; rec.cs = Array.from({length: value.length}, () => clone(style)); rec.base = style; delete rec.bound.characters; textChanged(rec); },
-    fills(rec, value) { charsOrField(rec, 'fills', paintsIn(value, 'set_fills')); if (!isText(rec)) rec.f.fillStyleId = ''; },
-    strokes(rec, value) { rec.f.strokes = paintsIn(value, 'set_strokes'); rec.f.strokeStyleId = ''; },
+    fills(rec, value) { charsOrField(rec, 'fills', paintsIn(value, 'set_fills', false, isText(rec) ? rec.base.fills : rec.f.fills)); if (!isText(rec)) rec.f.fillStyleId = ''; },
+    strokes(rec, value) { rec.f.strokes = paintsIn(value, 'set_strokes', false, rec.f.strokes); rec.f.strokeStyleId = ''; },
     backgrounds(rec, value) { const list = paintsIn(value, 'set_backgrounds'); if (has(rec.type, 'fills')) { rec.f.fills = list; rec.f.fillStyleId = ''; } else rec.f.backgrounds = list; },
     prototypeBackgrounds(rec, value) { const list = paintsIn(value, 'set_prototypeBackgrounds'); if (list.some(paint => paint.type !== 'SOLID')) fail('set_prototypeBackgrounds', 'Only solid paints'); rec.f.prototypeBackgrounds = list; },
     effects(rec, value) { rec.f.effects = effectsIn(value, 'set_effects'); rec.f.effectStyleId = ''; },
@@ -1042,8 +1044,8 @@ function createFakeFigma(options = {}) {
       finish(rec, idField);
     };
     for (const [prop, spec] of Object.entries(props)) if (spec.value === 'styleRef' && has(rec.type, prop)) self[spec.setter] = setStyleId(spec.reads, spec.style);
-    if (has(rec.type, 'fills')) self.setFillsAsync = async value => { write('setFillsAsync'); charsOrField(rec, 'fills', paintsIn(value, 'setFillsAsync', true)); if (!isText(rec)) rec.f.fillStyleId = ''; mark(rec, 'fills'); };
-    if (has(rec.type, 'strokes')) self.setStrokesAsync = async value => { write('setStrokesAsync'); rec.f.strokes = paintsIn(value, 'setStrokesAsync', true); rec.f.strokeStyleId = ''; mark(rec, 'strokes'); };
+    if (has(rec.type, 'fills')) self.setFillsAsync = async value => { write('setFillsAsync'); charsOrField(rec, 'fills', paintsIn(value, 'setFillsAsync', true, isText(rec) ? rec.base.fills : rec.f.fills)); if (!isText(rec)) rec.f.fillStyleId = ''; mark(rec, 'fills'); };
+    if (has(rec.type, 'strokes')) self.setStrokesAsync = async value => { write('setStrokesAsync'); rec.f.strokes = paintsIn(value, 'setStrokesAsync', true, rec.f.strokes); rec.f.strokeStyleId = ''; mark(rec, 'strokes'); };
     if (has(rec.type, 'reactions')) self.setReactionsAsync = async value => { write('setReactionsAsync'); rec.f.reactions = reactionsIn(value, 'setReactionsAsync'); mark(rec, 'reactions'); };
     if (rec.type === 'VECTOR') self.setVectorNetworkAsync = async value => { write('setVectorNetworkAsync'); network(rec, value); settle(rec); };
     if (has(rec.type, 'strokeCap')) {
@@ -1253,7 +1255,7 @@ function createFakeFigma(options = {}) {
       if (name === 'name') { item.name = value; return; }
       if (name === 'description') item.f.descriptionMarkdown = value;
       if (name === 'descriptionMarkdown') item.f.description = value.replace(/[*_`]/g, '');
-      item.f[name] = name === 'paints' ? paintsIn(value, where) : name === 'effects' ? effectsIn(value, where) : name === 'layoutGrids' ? gridsIn(value, where) : clone(value);
+      item.f[name] = name === 'paints' ? paintsIn(value, where, false, item.f.paints) : name === 'effects' ? effectsIn(value, where) : name === 'layoutGrids' ? gridsIn(value, where) : clone(value);
       if (item.kind === 'TEXT') for (const field of name === 'fontName' ? ['fontFamily', 'fontStyle', 'fontWeight'] : [name]) delete item.bound[field];
       pushStyle(item);
     }, item => ({

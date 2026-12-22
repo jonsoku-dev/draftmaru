@@ -249,12 +249,10 @@ function designOpsVariableOf(ctx, value, type) {
   return variable;
 }
 
-/* Literal shown until Figma resolves the bound colour. */
-function designOpsVariableColor(variable, node) {
-  let value = Object.values(variable.valuesByMode || {})[0];
-  if ((!value || value.r === undefined) && node && typeof variable.resolveForConsumer === 'function') {
-    try { value = variable.resolveForConsumer(node).value; } catch (_) { value = null; }
-  }
+/* The colour the variable has here. Figma can draw the literal of a bound paint when the document is drawn again, so it must be the right one. */
+function designOpsVariableColor(ctx, variable, node) {
+  let value = null;
+  try { value = variable.resolveForConsumer(node || ctx.page).value; } catch (_) { [value] = Object.values(variable.valuesByMode || {}); }
   return value && value.r !== undefined ? {r: value.r, g: value.g, b: value.b, a: value.a === undefined ? 1 : value.a} : {r: 0, g: 0, b: 0, a: 1};
 }
 
@@ -265,7 +263,7 @@ function designOpsPaint(ctx, paint, node) {
     const result = designOpsResolve(ctx, rest);
     if (designOpsVarRef(color)) {
       const variable = designOpsVariableOf(ctx, color, 'COLOR');
-      const {r, g, b} = designOpsVariableColor(variable, null);
+      const {r, g, b} = designOpsVariableColor(ctx, variable, node);
       return ctx.figma.variables.setBoundVariableForPaint({...result, color: {r, g, b}}, 'color', variable);
     }
     const {a, ...rgb} = color || {};
@@ -279,7 +277,7 @@ function designOpsPaint(ctx, paint, node) {
       gradientStops: (gradientStops || []).map(stop => {
         if (!designOpsVarRef(stop.color)) return {...stop, color: {a: 1, ...stop.color}};
         const variable = designOpsVariableOf(ctx, stop.color, 'COLOR');
-        return {position: stop.position, color: designOpsVariableColor(variable, node), boundVariables: {color: ctx.figma.variables.createVariableAlias(variable)}};
+        return {position: stop.position, color: designOpsVariableColor(ctx, variable, node), boundVariables: {color: ctx.figma.variables.createVariableAlias(variable)}};
       }),
     };
   }
@@ -290,7 +288,10 @@ function designOpsPaint(ctx, paint, node) {
 
 const designOpsPaints = (ctx, paints, node) => paints.map(paint => designOpsPaint(ctx, paint, node));
 
-function designOpsEffect(ctx, effect) {
+/* Figma drops the opacity of a paint that gets its variable with this write, and keeps it when the same paints are written again. */
+const designOpsWriteTwice = paints => paints.some(paint => paint.type === 'SOLID' && (paint.boundVariables || {}).color && paint.opacity !== undefined && paint.opacity !== 1);
+
+function designOpsEffect(ctx, effect, node) {
   const bound = [];
   const take = (holder, name, field, fallback) => {
     if (!holder || !designOpsVarRef(holder[name])) return;
@@ -299,7 +300,7 @@ function designOpsEffect(ctx, effect) {
   };
   const copy = {...effect};
   if (copy.offset) copy.offset = {...copy.offset};
-  take(copy, 'color', 'color', {r: 0, g: 0, b: 0, a: 1});
+  take(copy, 'color', 'color', designOpsVarRef(copy.color) ? designOpsVariableColor(ctx, designOpsVariable(ctx, copy.color), node) : null);
   take(copy, 'radius', 'radius', 0);
   take(copy, 'spread', 'spread', 0);
   take(copy.offset, 'x', 'offsetX', 0);

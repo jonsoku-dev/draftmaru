@@ -136,7 +136,7 @@ class Kit:
         # Icon and name of what people come back for: a bag in a shop, saved trips elsewhere.
         self.basket = ('bag', 'Bag')
         # Component layers and property defaults by path, for measuring instances before they exist.
-        self.made, self.defaults = {}, {}
+        self.made, self.defaults, self.broken = {}, {}, {}
 
     # Token references --------------------------------------------------------------------------------
 
@@ -309,11 +309,11 @@ class Kit:
         self._properties(name, props, links)
 
     def _default(self, name, props):
-        self.defaults[name] = {title: default for title, _, default in props}
+        self.defaults[name], self.broken[name] = {title: default for title, _, default in props}, {}
 
     def _add(self, name, chosen, layer, links):
         path = self.path(name, chosen)
-        self.made[path], self.defaults[path] = layer, self.defaults[name]
+        self.made[path], self.defaults[path], self.broken[path] = layer, self.defaults[name], self.broken[name]
         design_kit_text.settle(layer, design_kit_text.natural(layer, self), self)
         layer = {**layer, 'type': 'COMPONENT', '_as': self.path(name, chosen), 'parent': f'kit.home/{name}',
                  'name': ', '.join(f'{axis}={value}' for axis, value in chosen.items()) or FAMILIES[name]['title']}
@@ -327,9 +327,24 @@ class Kit:
         for title, kind, default in props:
             if title not in links:
                 raise ValueError(f'{name}: no layer uses the property {title!r}')
+            if kind == 'TEXT':
+                default = self.broken[name][title] = self._shared_text(name, default, {row['target'] for row in links[title]})
             self.library.append({'op': 'prop-add', 'target': f'kit/{name}', 'name': title, 'type': kind, 'default': default, 'ifExists': 'update', 'apply': links.pop(title)})
         if links:
             raise ValueError(f'{name}: undeclared properties {sorted(links)}')
+
+    def _shared_text(self, name, default, targets):
+        """A text property shows its default in every layer it drives, so its line breaks are the ones of the first layer that needs them."""
+        layers, queue = [], [item for item in self.library if str(item.get('as', '')).startswith(f'kit/{name}')]
+        while queue:
+            layer = queue.pop(0)
+            queue += layer.get('children', [])
+            if layer.get('as') in targets:
+                layers.append(layer)
+        text = next((layer['text'] for layer in layers if '\n' in layer['text']), default)
+        for layer in layers:
+            layer['text'] = text
+        return text
 
     # Output ------------------------------------------------------------------------------------------
 
