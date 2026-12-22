@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 468,
+    "no-static-reference": 466,
     "qualified-static-reference": 97,
-    "unresolved-receiver-name-reference": 827
+    "unresolved-receiver-name-reference": 829
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -1187,13 +1187,13 @@
       "id": "TeamLibraryAPI.getAvailableLibraryVariableCollectionsAsync#0",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "TeamLibraryAPI.getVariablesInLibraryCollectionAsync#1",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "PaymentStatus.type#0",
@@ -8401,19 +8401,23 @@
     },
     {
       "path": "figma-bridge/design_ops.js",
-      "sha256": "7689cd3c0281e7715fd836426c7f2d2674493bed59ccf427533eecc1cb33d846"
+      "sha256": "b1ca2faabb22e5ee4244cd1948667e8f6c45656b5ac5f1f62600535b0d2944dd"
     },
     {
       "path": "figma-bridge/design_ops_library.js",
-      "sha256": "15f82b358f415cd28a8af4ec46669600492d5e696de59e2a72e123b1471a7bb9"
+      "sha256": "294eff62d8adab35d12206758c07ee986a0e1320fbc09e85879d005e548ce467"
     },
     {
       "path": "figma-bridge/design_ops_look.js",
-      "sha256": "ea1d5b0eea66c4ab88128d4f59158440805f28e2c3c69cbd00307f38f9fd64e9"
+      "sha256": "c3006acc0d6e40ce86806744b36f2f888ffa38aebc67e153e7224e0fa7b7f275"
     },
     {
       "path": "figma-bridge/design_ops_nodes.js",
-      "sha256": "a06f2efd66921c8d5edecb73600b9d32f6b74810ae95f4ada6a090a498778fec"
+      "sha256": "085d1d8b5f251e9db665ee59db3fd0c07c4016f0e50fe5a9534012d10fcd1537"
+    },
+    {
+      "path": "figma-bridge/design_ops_rollback.js",
+      "sha256": "bfff9c8d18c63af217d63464000384f683e3a99ced8309e02484c67c273a9962"
     },
     {
       "path": "figma-bridge/design_ops_values.js",
@@ -8425,7 +8429,7 @@
     },
     {
       "path": "figma-bridge/direction_review.js",
-      "sha256": "9b2fe5b8d296ebdcdfdb7c7e59ef1c8990e2518dbe25b59b7bd0c770650283f5"
+      "sha256": "a920380e4cc05b21c4c848803f54cdf4846984a127bfb1e210c989613b16970e"
     },
     {
       "path": "figma-bridge/foundation_palette.js",

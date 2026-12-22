@@ -22,7 +22,7 @@ async function scene(type, layout) {
   else if (type === 'BOOLEAN_OPERATION') { const a = figma.createRectangle(), b = figma.createEllipse(); wall.appendChild(a); wall.appendChild(b); node = figma.union([a, b], wall); }
   else if (type === 'COMPONENT_SET') { const a = figma.createComponent(), b = figma.createComponent(); a.name = 'State=Off'; b.name = 'State=On'; node = figma.combineAsVariants([a, b], page); }
   else if (type === 'INSTANCE') { const main = figma.createComponent(), inner = figma.createRectangle(); main.appendChild(inner); node = main.createInstance(); }
-  else if (type === 'SLOT') { const main = figma.createComponent(); node = main.createSlot(); }
+  else if (type === 'SLOT') { const main = figma.createComponent(); node = main.createSlot(); if (layout === 'flow') main.layoutMode = 'HORIZONTAL'; if (layout === 'grid') { main.layoutMode = 'GRID'; main.gridRowCount = 3; main.gridColumnCount = 3; main.resize(400, 300); } }
   else if (type === 'TEXT_PATH') { const path = figma.createVector(); path.vectorPaths = [{windingRule: 'NONZERO', data: 'M 0 0 L 80 40'}]; node = figma.createTextPath(path, 0, 0); node.characters = 'Along'; }
   else node = figma[{TEXT: 'createText', RECTANGLE: 'createRectangle', ELLIPSE: 'createEllipse', LINE: 'createLine', POLYGON: 'createPolygon', STAR: 'createStar', VECTOR: 'createVector', SLICE: 'createSlice', FRAME: 'createFrame', SECTION: 'createSection', COMPONENT: 'createComponent'}[type]]();
   if (type === 'TEXT') node.characters = 'Hello world';
@@ -74,12 +74,9 @@ const GRID_CHILD = ['gridCell', 'gridRowSpan', 'gridColumnSpan', 'gridChildHoriz
 
 function layoutFor(name) { return FLOW_CHILD.includes(name) ? 'flow' : GRID_CHILD.includes(name) ? 'grid' : 'none'; }
 
-// The fixture puts a slot into its component, which is not a grid.
-const OUT_OF_REACH = (type, name) => type === 'SLOT' && GRID_CHILD.includes(name);
-
 /* Properties that only mean something together with another one. */
 function propsFor(name, type, value, s) {
-  if (OUT_OF_REACH(type, name) || (type === 'SLOT' && value === 'GRID')) return null;
+  if (type === 'SLOT' && value === 'GRID') return null;
   if (name === 'layoutWrap' && value === 'WRAP') return {layoutMode: 'HORIZONTAL', layoutWrap: value};
   if (name === 'counterAxisAlignItems') return {layoutMode: 'HORIZONTAL', counterAxisAlignItems: value};
   if (/^grid(Row|Column)(Count|Sizes)$/.test(name)) return {layoutMode: 'GRID', [name]: value};
@@ -144,7 +141,7 @@ for (const type of TYPES) {
       }
     }
     assert.deepEqual(problems, []);
-    const missed = Object.keys(CONTRACT.props).filter(name => CONTRACT.props[name].on.includes(type) && !SKIPPED.includes(name) && !seen.has(name) && !OUT_OF_REACH(type, name));
+    const missed = Object.keys(CONTRACT.props).filter(name => CONTRACT.props[name].on.includes(type) && !SKIPPED.includes(name) && !seen.has(name));
     assert.deepEqual(missed, []);
   });
 }
@@ -155,7 +152,6 @@ test('every bindable field is bound, unbound and rolled back on each node type t
     const text = type === 'TEXT' || type === 'TEXT_PATH';
     for (const field of [...CONTRACT.bindable.node, ...(text ? CONTRACT.bindable.text : [])]) {
       if (!CONTRACT.props[field] ? !text : !CONTRACT.props[field].on.includes(type)) continue;
-      if (/^(min|max)/.test(field) && type === 'SLOT') continue;
       const s = await scene(type, /^(min|max)/.test(field) ? 'flow' : 'none'), where = `${type} bind ${field}`;
       await check(s, {op: 'set', target: s.id, props: {bind: {[field]: {$var: `Theme/${names[field] || 'size/m'}`}}}}, where, problems);
       if (!Object.keys(s.node.boundVariables).length) problems.push(`${where}: nothing is bound`);
@@ -176,17 +172,19 @@ test('image, video, pattern and shader paints get their media before the first w
   assert.equal(s.node.fills[2].sourceNodeId, result.refs.tile.id);
 });
 
-test('component property references are written, moved to another property and rolled back', async () => {
-  const fake = createFakeFigma(), {figma} = fake;
-  await figma.loadFontAsync({family: 'Inter', style: 'Regular'});
-  const card = figma.createComponent(), label = figma.createText();
-  card.appendChild(label);
-  const one = card.addComponentProperty('Label', 'TEXT', 'A'), two = card.addComponentProperty('Other', 'TEXT', 'B');
-  label.componentPropertyReferences = {characters: one};
-  const stop = await breaker(fake), before = fake.serialize(), op = {op: 'set', target: label.id, props: {componentPropertyReferences: {characters: 'Other'}}};
-  assert.equal((await runOps(fake, [op, stop])).status, 'rolled-back');
-  assert.deepEqual(fake.serialize(), before);
-  const done = await runOps(fake, [op]);
-  assert.equal(done.status, 'applied', JSON.stringify(done.failed));
-  assert.deepEqual(label.componentPropertyReferences, {characters: two});
+test('component property references are written, moved to another property and rolled back on each node type that has them', async () => {
+  const problems = [];
+  for (const type of CONTRACT.props.componentPropertyReferences.on) {
+    const s = await scene(type, 'none'), text = type === 'TEXT' || type === 'TEXT_PATH', instance = type === 'INSTANCE';
+    let card = s.node.parent;
+    await s.fake.figma.loadFontAsync({family: 'Inter', style: 'Regular'});
+    if (type !== 'SLOT') { card = s.fake.figma.createComponent(); card.appendChild(s.wall); }
+    const field = text ? 'characters' : instance ? 'mainComponent' : 'visible', kind = {characters: 'TEXT', mainComponent: 'INSTANCE_SWAP', visible: 'BOOLEAN'}[field];
+    const first = {TEXT: 'A', INSTANCE_SWAP: instance && (await s.node.getMainComponentAsync()).id, BOOLEAN: true}[kind];
+    const one = card.addComponentProperty('One', kind, first), two = card.addComponentProperty('Two', kind, first);
+    s.node.componentPropertyReferences = {[field]: one};
+    await check(s, {op: 'set', target: s.id, props: {componentPropertyReferences: {[field]: 'Two'}}}, `${type}.${field}`, problems);
+    if (s.node.componentPropertyReferences[field] !== two) problems.push(`${type}.${field} reads ${JSON.stringify(s.node.componentPropertyReferences)}`);
+  }
+  assert.deepEqual(problems, []);
 });

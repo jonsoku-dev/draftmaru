@@ -51,10 +51,10 @@ concrete creative critique (or substantiated clean review), fix actual findings 
 capture final desktop/mobile evidence pinned to current artifacts. Create the full
 bindings.design_review receipt using references/design-review.md in the installed
 skill. Missing evidence blocks design completion; hashes do not prove skill use.
-All logo/icon originals require genuine platform image generation, never SVG paths,
-font/emoji marks or library icons. Freeze all game roles under one exact concept,
+Logo originals require genuine platform image generation, never SVG paths or
+font/emoji marks. Icons are editable vectors, never rasters, fonts or emoji. Freeze all game roles under one exact concept,
 reference and complete batch before generation with tools/asset_batch.py; include
-characters, key art, logo, icons, title plates, button frames and planned ornaments.
+characters, key art, logo, title plates, button frames and planned ornaments.
 Use generated raster crops/resizes only and retain actual visible labels as text.
 Preserve genuine tool-result/originals and observed usage evidence; never fabricate.
 Retain every draft semantic node ID/type and every draft edge. The exact draft

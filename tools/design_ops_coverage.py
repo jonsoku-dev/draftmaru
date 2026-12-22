@@ -4,6 +4,7 @@
   check      exit 1 on a member without a class, or a contract entry that the typings do not have
   write      refresh library/design-ops/coverage.json
   markdown   the same facts grouped by designer task, for the docs
+  observe    run the bridge tests and exit 1 on an operation, field or property that no finished batch used on the fake Figma
 
 Every interface of the pinned typings needs a class, so a typings update that adds one fails the check.
 """
@@ -16,7 +17,11 @@ if __name__ == '__main__':
 import argparse
 from collections import Counter
 import json
+import os
 import re
+import subprocess
+import tempfile
+from pathlib import Path
 
 from design_ops_types import CONTRACT_PATH, catalog, contract, parse, typings
 
@@ -62,8 +67,6 @@ SAME_ANSWER = {
 }
 # Reads that no command gives. Each needs its reason, so that the docs do not promise it.
 NOT_EXPOSED = {
-    'needs the "teamlibrary" permission in the plugin manifest; a published variable is reached by its "key:"':
-        'getAvailableLibraryVariableCollectionsAsync getVariablesInLibraryCollectionAsync',
     'no command lists the uses of a component or style': 'getInstancesAsync getStyleConsumersAsync',
     'no command tells whether an item is published': 'getPublishStatusAsync',
     'look gives the values themselves; Dev Mode shows the CSS': 'getCSSAsync',
@@ -290,6 +293,78 @@ def build():
     }, problems + contract_problems()
 
 
+# A property that the bridge writes through another member.
+WRITTEN_BY = {'width': 'resize resizeWithoutConstraints', 'height': 'resize resizeWithoutConstraints', 'gridCell': 'setGridChildPosition',
+              'modes': 'setExplicitVariableModeForCollection'}
+# A member that an operation covers through another one -> the record that proves it.
+SAME_EFFECT = {'InstanceNode.mainComponent': {'INSTANCE.swapComponent'}, 'SectionNode.resizeWithoutConstraints': {'SECTION.resize'},
+               'VariablesAPI.createVariableAliasByIdAsync': {'VariablesAPI.createVariableAlias'},
+               'ExtendedVariableCollection.removeOverridesForVariable': {'variable.removeOverrideForMode'}}
+# Owner in the typings -> the kinds of object that tests/helpers/observed_api.cjs names.
+OWNERS = {'Variable': ('variable',), 'VariableCollection': ('collection', 'extended collection'), 'ExtendedVariableCollection': ('extended collection',),
+          'AnnotationCategory': ('category',), 'BaseStyleMixin': tuple(f'{kind} style' for kind in STYLES), **{name: (f'{kind} style',) for kind, name in STYLES.items()}}
+
+
+def required(table=None):
+    """``{what a test must have done: the records that prove it}`` for the operations, their fields and values, and every property on every kind."""
+    table = table or contract()
+    index = typings().index
+    kinds = {interface(kind): kind for spec in table['props'].values() for kind in spec['on']} | {'DocumentNode': 'DOCUMENT'}
+    result = {f'create {kind}': {f'op create.type={kind}'} for kind in table['nodeTypes']['creatable']}
+    for name, spec in table['ops'].items():
+        for field in [part for item in spec['req'] for part in item.split('|')] + spec['opt']:
+            result[f'{name}: {field}'] = {f'op {name}.{field}'}
+        for field, values in spec.get('enum', {}).items():
+            result.update({f'{name}: {field} {value}': {f'op {name}.{field}={value}'} for value in values})
+        for member in spec['api']:
+            owner, method = member.split('.')
+            holders = OWNERS.get(owner) or (tuple(kinds.values()) if owner == '*' else [kind for node, kind in kinds.items() if any(
+                row['name'] == method for row in index.inherited(node)) and (owner == node or owner in _ancestors(node))] or (owner,))
+            result[f'{name}: {member}'] = {f'{holder}.{method}' for holder in holders} | SAME_EFFECT.get(member, set())
+    result['create: children'] = {'op create.parent'}  # the compiler turns nested children into operations
+    for name, spec in table['props'].items():
+        for kind in spec['on']:
+            if spec['value'] != 'bindings':
+                result[f'{kind} {name}'] = {f'{kind}.{member}' for member in (name, spec.get('setter'), *WRITTEN_BY.get(name, '').split()) if member}
+    for name, spec in table['styleProps'].items():
+        result.update({f'{kind} style {name}': {f'{kind} style.{name}'} for kind in spec['on']})
+    for name, setter in table['textRangeProps'].items():
+        # The same rule as in design_ops_rules: TEXT_PATH has no lists.
+        on = ['TEXT'] if name in ('listOptions', 'indentation') else table['props'].get(name, {'on': ('TEXT', 'TEXT_PATH')})['on']
+        result.update({f'{kind} text range {name}': {f'{kind}.{setter}'} for kind in ('TEXT', 'TEXT_PATH') if kind in on})
+    for name in [*table['bindable']['node'], *table['bindable']['text']]:
+        for kind in table['props']['bind']['on']:
+            on = table['props'][name]['on'] if name in table['props'] else ('TEXT', 'TEXT_PATH')
+            if kind in on:
+                result[f'{kind} bind {name}'] = {f'{kind}.setBoundVariable:{name}'}
+    return result
+
+
+def _ancestors(name):
+    index, seen, todo = typings().index, set(), [name]
+    while todo:
+        for base in index.bases(todo.pop()):
+            if base not in seen:
+                seen.add(base)
+                todo.append(base)
+    return seen
+
+
+def observe():
+    """Run the bridge tests and return what their finished batches did to the fake Figma."""
+    root = CONTRACT_PATH.parents[2]
+    with tempfile.TemporaryDirectory(prefix='design-ops-observed-') as folder:
+        done = subprocess.run(['node', '--test', *map(str, sorted((root / 'tests').glob('test_design_ops*.cjs')))], cwd=root,
+                              env={**os.environ, 'DESIGN_OPS_OBSERVED': folder}, capture_output=True, text=True, encoding='utf-8')
+        if done.returncode:
+            raise RuntimeError('the bridge tests fail: ' + done.stdout[-2000:] + done.stderr[-2000:])
+        return {row for path in Path(folder).glob('*.json') for row in json.loads(path.read_bytes())}
+
+
+def missed(records, table=None):
+    return sorted(name for name, proofs in required(table).items() if not proofs & records)
+
+
 def markdown(data):
     table = contract()
     lines = ['# Figma Design coverage / Figma Design 지원 범위', '',
@@ -316,7 +391,7 @@ def markdown(data):
         if row['class'] == 'not-exposed':
             silent.setdefault(row['why'], []).append(f'`{name}`')
     lines += ['## Readable in the Plugin API, but not through a command / Plugin API로 읽을 수 있지만 명령이 없는 정보', '',
-              '- `ExportMixin.exportAsync`: a render gives PNG, JPG, SVG or PDF. MP4, GIF and WebM are not offered.',
+              '- `ExportMixin.exportAsync`: a render gives PNG, JPG, SVG or PDF, and MP4, WebM or GIF of an animated frame that lies directly on a page.',
               *(f"- {', '.join(names)}: {why}" for why, names in silent.items()), '']
     missing = [(name, row['why']) for name, row in data['members'].items() if row['class'] == 'missing']
     if missing:
@@ -326,8 +401,14 @@ def markdown(data):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='design_ops_coverage.py', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('check', 'write', 'markdown'))
+    parser.add_argument('command', choices=('check', 'write', 'markdown', 'observe'))
     args = parser.parse_args(argv)
+    if args.command == 'observe':
+        rows = missed(observe())
+        for name in rows:
+            print(f'no test did this: {name}', file=sys.stderr)
+        print(json.dumps({'required': len(required()), 'missed': len(rows)}))
+        return 1 if rows else 0
     data, problems = build()
     if args.command == 'markdown':
         print(markdown(data))

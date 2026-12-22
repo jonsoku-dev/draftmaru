@@ -649,7 +649,7 @@ def publish(workspace, catalogue, *, expected_implementation=None):
             'const DESIGN_OPS_LIMITS = ' + json.dumps(dict(runtime_limits.LIMITS['designOps'])) + ';\n',
         ]
         for source in ('profile_policy.js', 'workspace_profile.js', 'relay_view.js', 'workspace_changes.js', 'native_fast_read.js',
-                       'design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops.js',
+                       'design_ops_values.js', 'design_ops_nodes.js', 'design_ops_library.js', 'design_ops_look.js', 'design_ops_rollback.js', 'design_ops.js',
                        'device_overlay.js'):
             footer_parts.append((bridge / source).read_text(encoding='utf-8') + '\n')
         footer_parts.append(assemble_shared_runtime(bridge))
@@ -678,7 +678,7 @@ def publish(workspace, catalogue, *, expected_implementation=None):
     manifest = {'name': manifest_name, 'id': catalogue['plugin_id'], 'api': '1.0.0',
         'main': f'.generations/{generation}/code.js', 'ui': f'.generations/{generation}/ui.html',
         'editorType': ['figma'], 'documentAccess': 'dynamic-page', 'enablePrivatePluginApi': True,
-        'permissions': ['currentuser'],
+        'permissions': ['currentuser', 'teamlibrary'],
         'networkAccess': {'allowedDomains': ['none']}}
     if domains:
         manifest['networkAccess']['devAllowedDomains'] = sorted(domains)

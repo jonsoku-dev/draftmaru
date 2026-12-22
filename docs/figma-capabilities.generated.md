@@ -1,6 +1,6 @@
 # Figma Design coverage / Figma Design 지원 범위
 
-Plugin API typings 1.143.0: 168 op, 158 prop, 62 read, 29 not-exposed, 82 excluded, 0 missing.
+Plugin API typings 1.143.0: 168 op, 158 prop, 64 read, 27 not-exposed, 82 excluded, 0 missing.
 
 ## Layers and structure / 레이어와 구조
 
@@ -181,13 +181,12 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 
 ## Readable in the Plugin API, but not through a command / Plugin API로 읽을 수 있지만 명령이 없는 정보
 
-- `ExportMixin.exportAsync`: a render gives PNG, JPG, SVG or PDF. MP4, GIF and WebM are not offered.
+- `ExportMixin.exportAsync`: a render gives PNG, JPG, SVG or PDF, and MP4, WebM or GIF of an animated frame that lies directly on a page.
 - `PluginAPI.getSelectionColors`: look gives the colours of each layer
 - `PluginAPI.getFontFamilyVariationAxes`: the list of fonts names the styles, not the axes of a variable font
 - `PluginAPI.getImageByHash`: images are read through a render
 - `PluginAPI.getFileThumbnailNode`: the thumbnail can be set, not read
 - `PluginAPI.getSlideGrid`, `PluginAPI.getCanvasGrid`: Figma Slides or Buzz only
-- `TeamLibraryAPI.getAvailableLibraryVariableCollectionsAsync`, `TeamLibraryAPI.getVariablesInLibraryCollectionAsync`: needs the "teamlibrary" permission in the plugin manifest; a published variable is reached by its "key:"
 - `BaseNodeMixin.getRelaunchData`, `PluginDataMixin.getPluginDataKeys`, `PluginDataMixin.getSharedPluginDataKeys`: data of plugins, not design content
 - `BaseNodeMixin.getCSSAsync`: look gives the values themselves; Dev Mode shows the CSS
 - `BaseNodeMixin.getTopLevelFrame`, `ChildrenMixin.findChildren`, `ChildrenMixin.findChild`, `ChildrenMixin.findAll`, `ChildrenMixin.findOne`, `DocumentNode.findChildren`, `DocumentNode.findChild`, `DocumentNode.findAll`, `DocumentNode.findOne`: the bridge finds layers by id, key and name path

@@ -203,6 +203,15 @@ function designOpsScreens(ctx, renders) {
   });
 }
 
+/* SVG and PDF take no size. A film has its own scales, and Figma makes it only of an animated frame that lies directly on a page. */
+function designOpsMovingSettings(render, format) {
+  const side = ['width', 'height', 'scale'].find(name => render[name] !== undefined), settings = {format};
+  if (!['MP4', 'WEBM', 'GIF'].includes(format)) return settings;
+  if (side) settings.constraint = {type: side.toUpperCase(), value: render[side]};
+  for (const name of ['fps', 'quality', 'loopCount']) if (render[name] !== undefined) settings[name] = render[name];
+  return settings;
+}
+
 async function designOpsRender(ctx, wanted) {
   let total = 0;
   const renders = designOpsScreens(ctx, wanted), seconds = designOpsSecondsLeft(ctx);
@@ -212,8 +221,9 @@ async function designOpsRender(ctx, wanted) {
       node = render.node || designOpsNode(ctx, render.target);
       const format = render.format || 'PNG', raster = format === 'PNG' || format === 'JPG';
       if (typeof node.exportAsync !== 'function') throw Error('this node cannot be exported');
-      const {scale, wide, high} = raster ? designOpsRenderScale(ctx, node, render) : {scale: 1, wide: node.width, high: node.height};
-      const bytes = await designOpsWithin(node.exportAsync(raster ? {format, constraint: {type: 'SCALE', value: scale}} : {format}), seconds);
+      const {scale, wide, high} = raster ? designOpsRenderScale(ctx, node, render) : {scale: render.width ? render.width / node.width : render.height ? render.height / node.height : render.scale || 1, wide: node.width, high: node.height};
+      const settings = raster ? {format, constraint: {type: 'SCALE', value: scale}} : designOpsMovingSettings(render, format);
+      const bytes = await designOpsWithin(node.exportAsync(settings), seconds);
       const size = (format === 'PNG' && designOpsPngSize(bytes)) || {width: Math.round(wide * scale), height: Math.round(high * scale)};
       return {name: render.name || node.name, id: node.id, format, ...size, bytes: bytes.length, data: bytes};
     } catch (error) {
@@ -226,7 +236,7 @@ async function designOpsRender(ctx, wanted) {
     if (!row) continue;
     const {data, ...rest} = row;
     if (total + rest.bytes > DESIGN_OPS_LIMITS.maxRenderBytes) {
-      designOpsWarn(ctx, 'render-too-large', rest.id, `The image has ${rest.bytes} bytes and does not fit in the reply; ask for a smaller scale`);
+      designOpsWarn(ctx, 'render-too-large', rest.id, `The image has ${rest.bytes} bytes and does not fit in the reply; ask for a smaller scale${['MP4', 'WEBM', 'GIF'].includes(rest.format) ? ', fewer frames per second or a lower quality, or export it in Figma' : ''}`);
       continue;
     }
     total += rest.bytes;
@@ -290,6 +300,17 @@ const DESIGN_OPS_LISTS = {
       row.variables.push(item);
     }
     return rows;
+  },
+  async 'library-variables'(ctx) {
+    const {teamLibrary} = ctx.figma, within = work => designOpsWithin(work, Math.min(DESIGN_OPS_FETCH_SECONDS, designOpsSecondsLeft(ctx)));
+    if (!teamLibrary || typeof teamLibrary.getAvailableLibraryVariableCollectionsAsync !== 'function') throw designOpsError('unsupported-in-this-figma', 'The running plugin cannot read team libraries; publish the plugin again and reopen it, because this needs the permission "teamlibrary" of its manifest', 'library-variables');
+    const collections = await within(teamLibrary.getAvailableLibraryVariableCollectionsAsync());
+    if (!collections.length) designOpsWarn(ctx, 'no-library-variables', null, 'No library that is enabled for this file has variables. A person enables libraries in Figma, in the Assets panel; a plugin cannot');
+    // One library that the user may not read does not hide the others.
+    return (await Promise.all(collections.map(async ({key, name, libraryName}) => {
+      try { return {library: libraryName, name, key, variables: (await within(teamLibrary.getVariablesInLibraryCollectionAsync(key))).map(item => ({name: item.name, type: item.resolvedType, key: item.key}))}; }
+      catch (error) { designOpsWarn(ctx, 'library-unreadable', key, `"${name}" of library "${libraryName}" could not be read: ${String(error && error.message || error)}`); return null; }
+    }))).filter(Boolean);
   },
   async components(ctx) {
     return designOpsComponentRows(ctx.page);

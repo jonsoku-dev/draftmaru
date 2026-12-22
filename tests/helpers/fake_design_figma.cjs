@@ -8,6 +8,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const {note, observe, recorded, watched} = require('./observed_api.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/design-ops/contract.json'), 'utf8'));
@@ -71,14 +72,14 @@ function createFakeFigma(options = {}) {
   const fonts = options.fonts || ['Regular', 'Medium', 'Semi Bold', 'Bold', 'Italic'].map(style => ({family: 'Inter', style})).concat([{family: 'Roboto Mono', style: 'Regular'}]);
   const loadedFonts = new Set(), loadedPages = new Set(), images = new Set(), videos = new Set(), brushes = new Set(), shaders = new Set();
   const shipped = [{styleId: 'figma:fade-in', name: 'Fade in', props: {direction: 'string'}}, {styleId: 'figma:bounce', name: 'Bounce'}];
-  const calls = {writes: 0, commitUndo: 0, triggerUndo: 0, loads: 0, versions: [], finds: 0, zoomed: [], exports: 0, imports: []};
-  const fake = {calls, mixed, contract: CONTRACT, limits: LIMITS, failAtWrite: null, failFrom: Infinity, modeLimit: 40, breakUndo: false, undoKeepsPluginData: false, breakPages: false, beforeWrite: null, renewInSlots: false, library: {}};
+  const calls = {writes: 0, commitUndo: 0, triggerUndo: 0, loads: 0, versions: [], finds: 0, zoomed: [], exports: 0, states: 0, films: [], imports: []};
+  const fake = {calls, mixed, contract: CONTRACT, limits: LIMITS, failAtWrite: null, failFrom: Infinity, modeLimit: 40, breakUndo: false, undoKeepsPluginData: false, breakPages: false, breakState: false, beforeWrite: null, renewInSlots: false, library: {}, libraryCollections: []};
   let doc = {
     nodes: new Map(), styles: new Map(), order: {PAINT: [], TEXT: [], EFFECT: [], GRID: [], ANIMATION: []}, collections: new Map(), variables: new Map(),
     categories: new Map([['cat:dev', {id: 'cat:dev', label: 'Development', color: 'blue', isPreset: true}]]), thumbnail: null,
   };
   let nextId = 1, undoStack = [];
-  const session = {page: null, selection: new Map(), range: null};
+  const listeners = new Set(), session = {page: null, selection: new Map(), range: null};
 
   /* Every change passes here, so that a test can break any single write. */
   const write = where => {
@@ -793,6 +794,7 @@ function createFakeFigma(options = {}) {
   /* A strict object over a record that may disappear and come back with undo. */
   function strict(kind, id, store, read, assign, methods) {
     const live = where => store().get(id) || fail(where, `The ${kind} with id "${id}" does not exist`);
+    const label = item => kind === 'node' ? item.type : kind === 'style' ? `${item.kind} style` : item.parent ? 'extended collection' : kind;
     const build = item => { if (!built.has(item)) built.set(item, methods(item)); return built.get(item); };
     return new Proxy({}, {
       get(_, name) {
@@ -802,14 +804,15 @@ function createFakeFigma(options = {}) {
         if (name === 'toJSON') return () => ({fake: kind, id});
         if (name === 'then') return undefined;
         const item = live(`get_${name}`);
-        if (DATA_METHODS.includes(name)) return holderData(item, name);
-        if (build(item)[name]) return build(item)[name];
+        if (DATA_METHODS.includes(name)) return recorded(label(item), name, holderData(item, name));
+        if (build(item)[name]) return recorded(label(item), name, build(item)[name]);
         const value = read(item, name);
         return typeof value === 'object' && value !== null && !isHandle(value) ? freeze(value) : value;
       },
       set(_, name, value) {
         const item = live(`set_${String(name)}`);
         assign(item, name, value);
+        note(label(item), name);
         return true;
       },
       has(_, name) { return ['id', 'removed'].includes(name) || (store().has(id) && (!!build(live('has'))[name] || read(live('has'), name) !== undefined)); },
@@ -1207,10 +1210,25 @@ function createFakeFigma(options = {}) {
     };
   }
 
+  /* The REST shape of a layer: every field that a person can set, and where the layer is drawn. */
+  function restOf(rec) {
+    const {parent: _, children: __, w: ___, h: ____, m, turn, data, shared, f, bound, modes, values, base: _____, ...rest} = rec, at = absolute(rec), {w, h} = box(rec), corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => apply(at, x, y));
+    const xs = corners.map(item => item[0]), ys = corners.map(item => item[1]), left = Math.min(...xs), top = Math.min(...ys);
+    return {...clone(rest), ...clone(f), boundVariables: clone(bound), explicitVariableModes: clone(modes), componentProperties: clone(values), type: rec.type === 'PAGE' ? 'CANVAS' : rec.type, rotation: angle(at), children: kids(rec).map(restOf),
+      ...(rec.type === 'PAGE' ? {} : {absoluteBoundingBox: {x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top}, layoutSizingHorizontal: sizing(rec, 'H'), layoutSizingVertical: sizing(rec, 'V')})};
+  }
+
   function bytesOf(rec, settings = {}) {
+    if (settings.format === 'JSON_REST_V1') { calls.states += 1; if (fake.breakState) fail('exportAsync', 'Failed to export node'); return {document: restOf(rec)}; }
     calls.exports += 1;
     if (rec.f.exportBroken || fake.breakExport) fail('exportAsync', 'Failed to export node. This node may not have any visible layers.');
     if (settings.format === 'SVG') return new TextEncoder().encode(`<svg width="${box(rec).w}" height="${box(rec).h}"/>`);
+    if (['MP4', 'WEBM', 'GIF'].includes(settings.format)) {
+      const animated = item => readOnly.timelines(item).length > 0 || kids(item).some(animated);
+      if (rec.type !== 'FRAME' || parentOf(rec).type !== 'PAGE' || !animated(rec)) fail('exportAsync', 'Video export needs a top-level frame with animated content');
+      calls.films.push(clone(settings));
+      return new Uint8Array(fake.filmBytes || 64);
+    }
     const scale = settings.constraint ? settings.constraint.value : 1, bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
     bytes.set(settings.format === 'JPG' ? [0xff, 0xd8, 0xff] : settings.format === 'PDF' ? [0x25, 0x50, 0x44, 0x46] : [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
     if (!settings.format || settings.format === 'PNG') { view.setUint32(16, Math.round(box(rec).w * scale)); view.setUint32(20, Math.round(box(rec).h * scale)); }
@@ -1350,7 +1368,14 @@ function createFakeFigma(options = {}) {
     mixed, variables, skipInvisibleInstanceChildren: false,
     get root() { return handle(root.id); },
     get currentPage() { return handle(session.page.id); },
+    teamLibrary: {
+      async getAvailableLibraryVariableCollectionsAsync() { return fake.libraryCollections.map(({key, name, libraryName}) => ({key, name, libraryName})); },
+      async getVariablesInLibraryCollectionAsync(key) { return clone(fake.libraryCollections.find(item => item.key === key).variables || fail('getVariablesInLibraryCollectionAsync', 'No access to this library')); },
+    },
     set currentPage(_) { fail('set_currentPage', 'Use figma.setCurrentPageAsync'); },
+    async setCurrentPageAsync(page) { session.page = get(page.id); loadedPages.add(page.id); [...listeners].forEach(run => run()); },
+    on(name, run) { if (name === 'currentpagechange') listeners.add(run); },
+    off(name, run) { if (name === 'currentpagechange') listeners.delete(run); },
     viewport: {scrollAndZoomIntoView(nodes) { calls.zoomed.push(nodes.map(node => node.id)); }},
     async getNodeByIdAsync(id) { return doc.nodes.has(id) ? handle(id) : null; },
     getNodeById() { fail('getNodeById', 'Cannot call with documentAccess: dynamic-page. Use figma.getNodeByIdAsync instead.'); },
@@ -1500,7 +1525,7 @@ function createFakeFigma(options = {}) {
 }
 
 const {loadBridgeContext} = require('./load_bridge.cjs');
-const FILES = ['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops'];
+const FILES = ['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops_rollback', 'design_ops'];
 // The Figma sandbox has timers and Date but no Buffer, TextEncoder, performance or process.
 const runtime = loadBridgeContext(FILES, {DESIGN_OPS_CONTRACT: CONTRACT, DESIGN_OPS_LIMITS: LIMITS, setTimeout, clearTimeout}, {includeHelpers: false});
 let plans = 0;
@@ -1508,10 +1533,10 @@ let plans = 0;
 /* Runs one batch the way the bridge does: JSON in, JSON out. */
 async function runOps(fake, ops, extra = {}) {
   const {plan, ...payload} = extra, envelope = {plan_id: `plan-${plans += 1}`, expires_at: Date.now() / 1000 + 90, payload: JSON.parse(JSON.stringify({ops, ...payload})), ...plan};
-  return JSON.parse(JSON.stringify(await runtime.runDesignOps(fake.figma, fake.page, envelope)));
+  return JSON.parse(JSON.stringify(await observe(() => runtime.runDesignOps(watched(fake.figma), fake.page, envelope), envelope.payload.ops)));
 }
 async function look(fake, payload) {
-  return JSON.parse(JSON.stringify(await runtime.runDesignLook(fake.figma, fake.page, {plan_id: `look-${plans += 1}`, payload: JSON.parse(JSON.stringify(payload))})));
+  return JSON.parse(JSON.stringify(await observe(() => runtime.runDesignLook(watched(fake.figma), fake.page, {plan_id: `look-${plans += 1}`, payload: JSON.parse(JSON.stringify(payload))}))));
 }
 
 /* The paths at which two documents differ; short enough to read in a test report. */
