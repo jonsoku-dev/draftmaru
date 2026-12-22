@@ -95,9 +95,8 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/figma-api-tools" --ignore-scripts --no-package-lock --no-audit --no-fund typescript@{{delivery.typescript}}
           python -m pip install -r library/figma-rest/requirements.txt
-          parser="$RUNNER_TEMP/figma-api-tools/node_modules/typescript/lib/typescript.js"
           compiler="$RUNNER_TEMP/figma-api-tools/node_modules/typescript/lib/tsc.js"
-          echo "FIGMA_API_TYPESCRIPT=$parser" >> "$GITHUB_ENV"
+          echo "FIGMA_API_TYPESCRIPT=$compiler" >> "$GITHUB_ENV"
           echo "FIGMA_SDK_TEST_TYPESCRIPT=$compiler" >> "$GITHUB_ENV"
       - name: Install the offline panel dependencies for product tests
         if: steps.pull_request.outputs.passed != 'true'

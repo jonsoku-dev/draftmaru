@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,11 +24,23 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def copied(source, folder):
+    return Path(shutil.copy(source, folder))
+
+
+def compile_scripts(compiler, folder, output, declarations, sources, *flags):
+    subprocess.run(['node', str(compiler), '--ignoreConfig', '--strict', '--target', 'ES2020', '--lib', 'ES2020',
+        '--module', 'commonjs', '--verbatimModuleSyntax', '--noEmitOnError', '--rootDir', str(folder), '--outDir', str(folder / 'out'), *flags,
+        *map(str, declarations), *map(str, sources)], check=True)
+    subprocess.run(['node', str(LIBRARY / 'join.cjs'), str(output),
+        *(str(folder / 'out' / (source.stem + '.js')) for source in sources)], check=True)
+
+
 def build(compiler):
     compiler = Path(compiler).resolve()
     package = json.loads((compiler.parent.parent / 'package.json').read_text())
-    if package.get('name') != 'typescript' or package.get('version') != '5.9.3' or compiler.name != 'tsc.js':
-        raise ValueError('Use the pinned TypeScript 5.9.3 lib/tsc.js')
+    if package.get('name') != 'typescript' or package.get('version') != '7.1.2' or compiler.name != 'tsc.js':
+        raise ValueError('Use the pinned TypeScript 7.1.2 lib/tsc.js')
     runtime = (ROOT / 'figma-bridge/code.js').read_text()
     visual_graph_path = design_graph.GRAPH_PATH
     visual_graph_raw = visual_graph_path.read_bytes()
@@ -65,9 +78,10 @@ def build(compiler):
                    and row.get('reviewGraph') is True and row.get('requiresFileKey') is True
                    and row.get('id') not in ids]
     with tempfile.TemporaryDirectory() as directory:
-        temp = Path(directory)
+        temp = Path(directory).resolve()
         globals = temp / 'globals.d.ts'
         globals.write_text('declare const figma: PluginAPI;\n')
+        declarations = [ROOT / 'library/figma-api/plugin-api.d.ts', globals]
         for recipe in sdk_entries:
             if recipe.get('entry') != 'design-type-review.ts':
                 raise ValueError('Unexpected file-scoped graph recipe; add an explicit reviewed build adapter.')
@@ -83,10 +97,7 @@ def build(compiler):
             visuals = temp / 'design-type-review-visuals.ts'
             visual_projection = design_graph.typescript_projection(visual_graph, {recipe['id']})
             visuals.write_text(visual_projection, encoding='utf-8')
-            subprocess.run(['node', str(compiler), '--strict', '--target', 'ES2020', '--lib', 'ES2020',
-                '--module', 'none', '--noEmitOnError', '--outFile', str(output),
-                str(ROOT / 'library/figma-api/plugin-api.d.ts'), str(globals),
-                str(graph_types), str(visuals), str(source)], check=True)
+            compile_scripts(compiler, temp, output, declarations, [graph_types, visuals, copied(source, temp)])
             code = output.read_bytes()
             scope = json.loads(next(node['detail'] for node in graph['nodes'] if node['id'] == 'scope:lab'))
             sdk_graph_recipes.append({'id': recipe['id'], 'source': source.name,
@@ -104,11 +115,9 @@ def build(compiler):
             visual_projection = design_graph.typescript_projection(visual_graph, {recipe})
             visuals.write_text(visual_projection, encoding='utf-8')
             shared = recipe == 'design-component-properties'
-            subprocess.run(['node', str(compiler), '--strict', '--target', 'ES2020', '--lib', 'ES2020',
-                '--module', 'none', '--noEmitOnError', '--outFile', str(output),
-                *(['--allowJs'] if shared else []),
-                str(ROOT / 'library/figma-api/plugin-api.d.ts'), str(globals),
-                *([str(helpers_path)] if shared else []), str(visuals), str(source)], check=True)
+            compile_scripts(compiler, temp, output, declarations,
+                            [*([copied(helpers_path, temp)] if shared else []), visuals, copied(source, temp)],
+                            *(['--allowJs'] if shared else []))
             code = output.read_text()
             row = {'id': recipe, 'source': source.name, 'sourceSha256': digest(source.read_bytes()),
                    'entry': 'bundled/' + recipe + '.js',
@@ -126,7 +135,7 @@ def build(compiler):
             subprocess.run(['node', '--check', str(target)], check=True)
             row['jsSha256'] = digest(target.read_bytes())
             rows.append(row)
-    bundle = {'schemaVersion': 1, 'typescriptVersion': '5.9.3',
+    bundle = {'schemaVersion': 1, 'typescriptVersion': '7.1.2',
         'designGraph': {'source': visual_graph_path.name, 'sourceSha256': digest(visual_graph_raw),
                         'projectionSha256': digest(complete_visual_projection.encode()),
                         'componentPayloadSource': 'tests/fixtures/declared-component-properties.json',
@@ -138,5 +147,5 @@ def build(compiler):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--typescript', required=True, help='Trusted TypeScript 5.9.3 lib/tsc.js')
+    parser.add_argument('--typescript', required=True, help='Trusted TypeScript 7.1.2 lib/tsc.js')
     build(parser.parse_args().typescript)

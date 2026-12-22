@@ -722,7 +722,22 @@ class Rules(Values):
                 self.error(f'{path}.track.keyframes', 'positions are seconds and must increase')
             if times and all(map(number, times)) and times[-1] > 60:
                 self.warn('long-timeline', f'{path}.track.keyframes', 'positions are seconds, not milliseconds')
+            self._animated_3d(nodes, op['field'], frames, path)
         self._animated(nodes, op['field'], path)
+
+    def _animated_3d(self, nodes, field, frames, path):
+        """The fields of a 3D transform and its scene take plain numbers, and a transform must be there to turn."""
+        name = field.get('name') if isinstance(field, dict) else None
+        if not isinstance(name, str) or not name.startswith(('TRANSFORM_3D_', 'SCENE_3D_')):
+            return
+        for index, frame in enumerate(frames):
+            value = frame.get('value') if isinstance(frame, dict) else None
+            if isinstance(value, dict) and value.get('type') != 'FLOAT':
+                self.error(f'{path}.track.keyframes[{index}].value', f'{name} needs a number')
+            elif isinstance(value, dict) and name == 'SCENE_3D_PERSPECTIVE' and number(value.get('value')):
+                check_number(value['value'], 0, None, False, f'{path}.track.keyframes[{index}].value', self.error)
+        if name.startswith('TRANSFORM_3D_') and any(node.fresh and not node.keyed and (node.props.get('transform3d') or {}).get('type') != 'FIXED_ORDER' for node in nodes):
+            self.error(f'{path}.field', f'{name} needs a layer with "transform3d" of type FIXED_ORDER')
 
     def _animated(self, nodes, field, path):
         """An indexed field needs a paint or effect at that index."""

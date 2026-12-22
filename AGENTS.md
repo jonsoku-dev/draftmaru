@@ -13,7 +13,7 @@ Draftmaru는 Figma Design 전용 Codex 플러그인이다. [제품 헌법](CONST
 
 ## 테스트 실행
 
-Python 3.13과 `.nvmrc`의 Node를 사용한다. 저장소 밖 가상환경에 `requirements-optional.txt`를 설치하고, 패널 의존성은 `npm --prefix panel-ui install --ignore-scripts --no-package-lock --no-audit --no-fund`로 설치한다.
+Python 3.13과 `.nvmrc`의 Node를 사용한다. 저장소 밖 가상환경에 `requirements-optional.txt`를 설치하고, 패널 의존성은 `npm --prefix panel-ui ci --ignore-scripts --no-audit --no-fund`로 설치한다.
 
 ```sh
 python3 -B tools/test_env.py python3 -B -m unittest discover -s tests

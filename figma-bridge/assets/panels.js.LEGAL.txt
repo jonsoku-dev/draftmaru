@@ -77,56 +77,9 @@ use-sync-external-store/cjs/use-sync-external-store-shim/with-selector.productio
    * LICENSE file in the root directory of this source tree.
    */
 
-lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs:
-lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs:
-lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs:
-lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs:
-lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs:
-lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs:
-lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs:
-lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs:
-lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs:
-lucide-react/dist/esm/context.mjs:
 lucide-react/dist/esm/Icon.mjs:
-lucide-react/dist/esm/createLucideIcon.mjs:
-lucide-react/dist/esm/icons/arrow-down.mjs:
-lucide-react/dist/esm/icons/arrow-left.mjs:
-lucide-react/dist/esm/icons/arrow-right.mjs:
-lucide-react/dist/esm/icons/check.mjs:
-lucide-react/dist/esm/icons/chevron-down.mjs:
-lucide-react/dist/esm/icons/chevron-right.mjs:
-lucide-react/dist/esm/icons/circle-check.mjs:
-lucide-react/dist/esm/icons/circle-exclamation-point.mjs:
-lucide-react/dist/esm/icons/circle.mjs:
-lucide-react/dist/esm/icons/clock-3.mjs:
-lucide-react/dist/esm/icons/copy.mjs:
-lucide-react/dist/esm/icons/download.mjs:
-lucide-react/dist/esm/icons/external-link.mjs:
-lucide-react/dist/esm/icons/eye.mjs:
-lucide-react/dist/esm/icons/file-plus.mjs:
-lucide-react/dist/esm/icons/file-text.mjs:
-lucide-react/dist/esm/icons/files.mjs:
-lucide-react/dist/esm/icons/folder-open.mjs:
-lucide-react/dist/esm/icons/info.mjs:
-lucide-react/dist/esm/icons/layers.mjs:
-lucide-react/dist/esm/icons/list-todo.mjs:
-lucide-react/dist/esm/icons/loader-circle.mjs:
-lucide-react/dist/esm/icons/message-square.mjs:
-lucide-react/dist/esm/icons/messages-square.mjs:
-lucide-react/dist/esm/icons/minus.mjs:
-lucide-react/dist/esm/icons/plus.mjs:
-lucide-react/dist/esm/icons/radio.mjs:
-lucide-react/dist/esm/icons/refresh-cw.mjs:
-lucide-react/dist/esm/icons/rotate-ccw-clock.mjs:
-lucide-react/dist/esm/icons/scan-search.mjs:
-lucide-react/dist/esm/icons/scan-text.mjs:
-lucide-react/dist/esm/icons/send.mjs:
-lucide-react/dist/esm/icons/triangle-exclamation-point.mjs:
-lucide-react/dist/esm/icons/user-round.mjs:
-lucide-react/dist/esm/icons/x.mjs:
-lucide-react/dist/esm/lucide-react.mjs:
   /**
-   * @license lucide-react v1.71.0 - ISC
+   * @license lucide-react v1.95.0 - ISC
    *
    * This source code is licensed under the ISC license.
    * See the LICENSE file in the root directory of this source tree.

@@ -1329,23 +1329,28 @@ CLI·파일 작업은 네가 하고 Draftmaru 최초 등록과 실행은 내가 
 
 ## Node·Python·회사 npm 환경
 
-Node는 저장소 `.nvmrc`의 정확한 버전을 사용합니다. macOS/Linux의 nvm에서는 `nvm install` → `nvm use` → `node --version`으로 확인합니다. Windows의 설치 프로그램이나 nvm-windows에는 `.nvmrc` 값을 직접 지정합니다. Python 가상환경과 의존성은 위 첫 예제 절차를 사용합니다. 저장소 루트에는 `package.json`이 없으므로 루트에서 `npm install`·`npm ci`를 실행하지 않습니다. 패널 개발은 [전용 개발 안내](../panel-ui/README.md)를 따릅니다.
+Node는 저장소 `.nvmrc`의 정확한 버전을 사용합니다. macOS/Linux의 nvm에서는 `nvm install` → `nvm use` → `node --version`으로 확인합니다. Windows의 설치 프로그램이나 nvm-windows에는 `.nvmrc` 값을 직접 지정합니다. Python 가상환경과 의존성은 위 첫 예제 절차를 사용합니다. 저장소 루트에는 `package.json`이 없으므로 루트에서 `npm install`·`npm ci`를 실행하지 않습니다. 패널 의존성은 `npm --prefix panel-ui ci --ignore-scripts`로 설치합니다. 패널 개발은 [전용 개발 안내](../panel-ui/README.md)를 따릅니다.
 
-회사 레지스트리가 필요 없으면 기존 설정을 유지합니다. 필요하면 관리자가 제공한 **전체 HTTPS URL(서비스 경로 포함)**과 전체 패키지 미러인지 특정 `@scope`인지 확인합니다. 도메인에서 경로를 추측하지 않습니다. URL에 사용자 정보·쿼리·프래그먼트·공백·제어 문자를 넣지 않습니다. 기존 프로젝트 `.npmrc`를 비공개 위치에 백업하고 다른 키·주석을 보존한 뒤 필요한 키만 설정합니다.
+회사 레지스트리가 필요 없으면 기존 설정을 유지합니다. 필요하면 관리자가 제공한 **전체 HTTPS URL(서비스 경로 포함)**과 전체 패키지 미러인지 특정 `@scope`인지 확인합니다. 도메인에서 경로를 추측하지 않습니다. URL에 사용자 정보·쿼리·프래그먼트·공백·제어 문자를 넣지 않습니다. npm은 `--prefix`로 지정한 폴더의 `.npmrc`를 읽으므로 설정은 저장소 루트가 아니라 `panel-ui/.npmrc`에 둡니다. 이 파일이 이미 있으면 비공개 위치에 백업하고 다른 키·주석을 보존한 뒤 필요한 키만 설정합니다.
 
 ```sh
-# 전체 미러일 때만
-npm config set --location=project registry "$REGISTRY_URL"
+# 전체 미러일 때만. 문서 사이트도 빌드하면 docs/site에도 같은 설정을 합니다.
+npm --prefix panel-ui config set --location=project registry "$REGISTRY_URL"
 # 특정 스코프일 때만. 전체 미러 설정과 임의로 함께 실행하지 않습니다.
-npm config set --location=project "$REGISTRY_SCOPE:registry" "$REGISTRY_URL"
-npm config get registry
-npm config get package-lock
+npm --prefix panel-ui config set --location=project "$REGISTRY_SCOPE:registry" "$REGISTRY_URL"
+npm --prefix panel-ui config get registry
 npm ping --registry="$REGISTRY_URL"
 ```
 
 인증은 `npm login --registry="$REGISTRY_URL"`로 사용자 설정이나 회사 승인 자격 증명 도구에 저장합니다. 스코프가 있으면 `--scope="$REGISTRY_SCOPE"`를 추가합니다. 토큰·비밀번호를 프롬프트·명령 인자·프로젝트 `.npmrc`·Git에 넣지 않습니다. 회사 CA는 승인된 파일을 `npm config set cafile "/absolute/path/company-ca.pem" --location=user`로 설정하며 TLS 검증을 끄지 않습니다. 사용자 `.npmrc` 전체를 로그에 출력하지 않습니다.
 
-프로젝트 `.npmrc`의 `package-lock=false`와 `.gitignore`의 lockfile 제외를 유지합니다. `git ls-files '*lock*'`와 `git diff --cached --name-only`로 실제 패키지 매니저 잠금 파일을 확인합니다. `blocks.py` 같은 일반 소스를 혼동하지 않습니다. 이미 추적 중이면 정확한 lockfile 경로만 `git rm --cached -- PATH`로 로컬 파일을 보존하며 제외합니다. 과거 이력은 그대로 남으므로 배포할 이력에 인증값이나 민감 정보가 있는지 별도로 검토합니다. pnpm·Yarn·Bun 생성 옵션은 npm 설정과 별도입니다. 잠금 파일을 제외하면 간접 의존성 해석이 달라질 수 있으므로 실제 도구 버전과 검증 결과를 남깁니다. [npm 설정·인증 범위](https://docs.npmjs.com/files/npmrc/)
+`panel-ui/package-lock.json`과 `docs/site/package-lock.json`은 저장소에 커밋합니다. `npm ci`는 여기에 적힌 버전과 해시를 그대로 설치하고 파일을 고치지 않습니다. 적힌 주소는 모두 `https://registry.npmjs.org`입니다. 전체 미러를 설정하면 npm이 내려받을 때 이 주소를 미러 주소로 바꾸므로(`replace-registry-host` 기본값) 잠금 파일을 고칠 필요가 없습니다. 스코프 설정은 잠금 파일에 적힌 공개 패키지의 주소를 바꾸지 않습니다.
+
+패키지를 더하거나 올릴 때는 `package.json`을 고친 뒤 다음 명령으로 잠금 파일을 갱신하고 둘을 함께 커밋합니다. `--registry`를 붙여 회사 주소가 파일에 남지 않게 합니다. 다른 주소가 들어가면 `tests/test_delivery_review.py`가 실패합니다. pnpm·Yarn·Bun 잠금 파일은 `.gitignore`가 제외합니다. [npm 설정·인증 범위](https://docs.npmjs.com/files/npmrc/)
+
+```sh
+npm --prefix panel-ui install --package-lock-only --ignore-scripts --registry=https://registry.npmjs.org
+```
 
 <a id="automatic-startup"></a>
 
@@ -1553,7 +1558,7 @@ Pull과 Push 싱크는 기본으로 꺼져 있습니다. 비공개 설정 파일
 
 버전은 회사가 정하고 원본의 최신 릴리스를 따를 필요가 없습니다. 원본 URL·태그·커밋을 기록해 두면 나중에 업데이트를 가져오기 쉽습니다. MIT `LICENSE`와 동봉한 제3자 고지는 함께 배포합니다. 플러그인 저장소를 마켓플레이스로 쓰는 방법과 기존 카탈로그에 항목으로 넣는 방법은 [포크, ZIP, 다른 마켓플레이스에서 쓰기](../CONTRIBUTING.md#forks)에 있습니다. 설치 선택자는 `플러그인이름@회사-마켓플레이스`입니다.
 
-회사 npm 범위·lockfile 제외를 확인하고 인증값, 실제 Figma 읽기 결과·선택 대화·비공개 workspace·로컬 참고 ZIP이나 추출 파일·비공개 인용 목록이 포함되지 않도록 검사합니다. 배포 전에는 `python3 -B tools/reference_distribution_guard.py --ref HEAD --reference-zip /path/to/reference.zip --reference-literals /path/to/literals.json`으로 오프라인 대조를 실행하세요(선택 입력 생략 시 경로만 확인하는 `paths-only` 모드). 이력이 필요하면 별도 클론에서 필요한 브랜치/태그와 과거 비밀값·lockfile·LFS·배포 권리를 검토합니다. 기본 배포에 전체 mirror push는 필요하지 않습니다.
+회사 npm 범위를 확인하고 인증값, 실제 Figma 읽기 결과·선택 대화·비공개 workspace·로컬 참고 ZIP이나 추출 파일·비공개 인용 목록이 포함되지 않도록 검사합니다. 배포 전에는 `python3 -B tools/reference_distribution_guard.py --ref HEAD --reference-zip /path/to/reference.zip --reference-literals /path/to/literals.json`으로 오프라인 대조를 실행하세요(선택 입력 생략 시 경로만 확인하는 `paths-only` 모드). 이력이 필요하면 별도 클론에서 필요한 브랜치/태그와 과거 비밀값·LFS·배포 권리를 검토합니다. 기본 배포에 전체 mirror push는 필요하지 않습니다.
 
 원격 생성·push는 현재 사용자에게 실제 소유자/저장소와 업로드 권한이 있을 때 수행합니다. `gh repo view OWNER/REPO --json nameWithOwner,visibility,url`의 `PRIVATE`와 `git remote -v`의 정확한 목적지를 확인합니다. 기존 원격을 강제 덮어쓰지 않습니다. 설치 머신에서는 회사 소스를 새 전용 클론에 받아 위 설치 절차의 실제 marketplace 이름으로 설치합니다. 직접 Git 등록을 지원하는 CLI는 `codex plugin marketplace add URL --ref TAG --json`도 사용할 수 있습니다.
 
@@ -1866,7 +1871,7 @@ For the first review, generate the bundled demo with `examples/native-direction-
 
 Graph round trips cover supported tokens/component properties and declared consumers, not arbitrary artwork or whole-page redesign. Import direct native edits into the canonical graph, regenerate the web projection and pair actual native/web evidence. Draftmaru’s isolated browser allows localhost/127.0.0.1 and automatically approves external pages used for its work; this does not change other browser policies.
 
-For updates, preserve the old source and complete workspace, install the chosen release, stop the old control `serve` normally and start it from the **new installedPath**, re-prepare changed tasks with `--replace-expected`, refresh the workspace and reopen the same plugin if its revision is stale. Validate new actual readback. Recovery preserves native edits and conflicts. Before further work, remove only identified superseded installs and duplicate development registrations, then confirm the loaded runtime version, implementation and generation. [Update and recovery details](#updates) · [Replacement checks](#install-replacement). Use `.nvmrc`, a private Python environment and the actual marketplace name. Never place credentials or workspace data in Git; configure corporate npm only from its exact HTTPS URL and scope. [Environment](#environment) · [Private distribution](#private-distribution) · [Copyable setup request](#setup-prompt).
+For updates, preserve the old source and complete workspace, install the chosen release, stop the old control `serve` normally and start it from the **new installedPath**, re-prepare changed tasks with `--replace-expected`, refresh the workspace and reopen the same plugin if its revision is stale. Validate new actual readback. Recovery preserves native edits and conflicts. Before further work, remove only identified superseded installs and duplicate development registrations, then confirm the loaded runtime version, implementation and generation. [Update and recovery details](#updates) · [Replacement checks](#install-replacement). Use `.nvmrc`, a private Python environment and the actual marketplace name. Never place credentials or workspace data in Git; configure corporate npm only from its exact HTTPS URL and scope. The npm lockfiles are committed; install with `npm --prefix panel-ui ci --ignore-scripts`, and npm fetches the same versions from a corporate mirror. [Environment](#environment) · [Private distribution](#private-distribution) · [Copyable setup request](#setup-prompt).
 
 <a id="japanese"></a>
 
@@ -2175,4 +2180,4 @@ python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-rea
 
 グラフの往復は対応するトークン・コンポーネント属性と宣言された接続の範囲です。任意の画像や全画面の再設計は含みません。直接編集はグラフへ逆取り込みし、Web を再生成・計測して実際の値を pair します。Draftmaru の隔離ブラウザーは localhost/127.0.0.1 と作業で使う外部ページを自動承認します。他のブラウザーポリシーは変更しません。
 
-更新は旧ソースと作業空間全体を保管してから行います。旧 control `serve` を正常終了し、**新しい installedPath** から起動します。変更タスクを `--replace-expected` で再準備し、workspace を refresh して、古い revision なら同じプラグインを開き直します。新しい実際の JSON で検証し、復元の衝突と利用者の編集を保管します。次の作業の前に、確認した旧インストールと重複した開発登録だけを解除し、実際に読み込まれた runtime の version・implementation・generation を確認します。[更新と復元](#updates) · [置き換えの確認](#install-replacement)。`.nvmrc` と専用 Python 環境を使い、会社 npm は正確な HTTPS URL と scope だけを設定します。認証値や非公開 workspace は Git に入れません。[環境](#environment) · [private 配布](#private-distribution) · [コピー用セットアップ依頼](#setup-prompt)。
+更新は旧ソースと作業空間全体を保管してから行います。旧 control `serve` を正常終了し、**新しい installedPath** から起動します。変更タスクを `--replace-expected` で再準備し、workspace を refresh して、古い revision なら同じプラグインを開き直します。新しい実際の JSON で検証し、復元の衝突と利用者の編集を保管します。次の作業の前に、確認した旧インストールと重複した開発登録だけを解除し、実際に読み込まれた runtime の version・implementation・generation を確認します。[更新と復元](#updates) · [置き換えの確認](#install-replacement)。`.nvmrc` と専用 Python 環境を使い、会社 npm は正確な HTTPS URL と scope だけを設定します。npm のロックファイルはコミット済みです。`npm --prefix panel-ui ci --ignore-scripts` で入れると、会社のミラーからも同じバージョンを取得します。認証値や非公開 workspace は Git に入れません。[環境](#environment) · [private 配布](#private-distribution) · [コピー用セットアップ依頼](#setup-prompt)。

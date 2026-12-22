@@ -27,7 +27,7 @@ https://github.com/jonsoku-dev/draftmaru.git의 docs/guide.md를 따라.
 
 | 필요한 작업 | 가이드 위치 |
 |---|---|
-| API별 실행 경로·지원 근거·확인된 미구현 항목 | [공개 Plugin API 1,382개 멤버 대조](library/figma-api/audit/report.md) |
+| API별 실행 경로·지원 근거·확인된 미구현 항목 | [공개 Plugin API 1,382개 멤버 대조(typings 1.142.0)](library/figma-api/audit/report.md) |
 | 화면·컴포넌트·변수·프로토타입을 캔버스에서 만들고 고치기 | [캔버스에 그리고 고치기](docs/guide.md#design-operations) · [Figma Design 기능 목록](docs/figma-capabilities.md) |
 | Figma 기능 찾기·로컬 예제 실행 | [기능별 경로](docs/guide.md#local-figma-features) · [`design-grid` 준비·실행](docs/figma-recipes.md#run-design-grid-through-draftmaru) |
 | 멀티 디바이스 디자인 검수 · 3계층 비교 · 스튜디오 | [멀티 디바이스 검수 가이드](docs/guide.md#device-design-verify) · [멀티 디바이스 검수 사양](specs/device-design-verify/spec.md) |

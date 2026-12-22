@@ -1,6 +1,6 @@
 # Figma Design coverage / Figma Design 지원 범위
 
-Plugin API typings 1.142.0: 168 op, 155 prop, 62 read, 29 not-exposed, 82 excluded, 0 missing.
+Plugin API typings 1.143.0: 168 op, 158 prop, 62 read, 29 not-exposed, 82 excluded, 0 missing.
 
 ## Layers and structure / 레이어와 구조
 
