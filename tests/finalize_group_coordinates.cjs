@@ -1,8 +1,6 @@
 /* Captured native getters plus synthetic translated/nested regressions. Live acceptance is separate. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 const fixture = require('./fixtures/rd02/native-group-coordinates.json');
 const { combinedBridgeSource } = require('./helpers/load_bridge.cjs');

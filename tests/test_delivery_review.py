@@ -97,12 +97,12 @@ class DeliveryReviewTests(unittest.TestCase):
         run(self.tmp,'git','init','-q',check=True)
         for path in ('.draftmaru/workspace/control.json','.codex/config.toml','app/.env.production',
                      'node_modules/p/index.js','.references/input.zip',
-                     'evidence/raw.json','draftmaru-plugin-1.0.0.zip','magicuidesign-source.zip','tmp/scratch',
+                     'evidence/raw.json','draftmaru-plugin-1.0.0.zip','tmp/scratch',
                      'pkg/__pycache__/cache','pkg/a.pyc','.DS_Store','env/.venv/bin/tool',
                      'pkg/npm-shrinkwrap.json','pkg/pnpm-lock.yaml','pkg/yarn.lock','pkg/bun.lock','pkg/bun.lockb',
                      '.env','.herdr/a','.private/a','private/a','.local/a','_references/a','reference-zips/a',
                      'local-reference/a','scratch/a','.tmp/a','captures/a','receipts/a','a.tmp','a.bak','a.orig',
-                     'a.sha256','release.tar','magicuidesign-sample/a'):
+                     'a.sha256'):
             self.assertEqual(run(self.tmp,'git','check-ignore','-q','--no-index',path).returncode,0,path)
         for path in ('app/.env.example','tools/plugin_startup.py','specs/codex-relay/graph.json',
                      'panel-ui/package-lock.json','docs/site/package-lock.json'):

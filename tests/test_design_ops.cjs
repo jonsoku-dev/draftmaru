@@ -1,11 +1,10 @@
 /* Behaviour of runDesignOps: one case per operation, rollback from every point of a batch, idempotence, limits and speed. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {createFakeFigma, differences, runOps, CONTRACT, LIMITS} = require('./helpers/fake_design_figma.cjs');
+const {createFakeFigma, differences, runOps, CONTRACT} = require('./helpers/fake_design_figma.cjs');
 
 const RED = {type: 'SOLID', color: {r: 1, g: 0, b: 0}};
 const REPEAT = [{type: 'REPEAT', repeatType: 'LINEAR', count: 3, unitType: 'RELATIVE', offset: 1, axis: 'HORIZONTAL'}];
-const LINKS = [{trigger: {type: 'ON_CLICK'}, actions: [{type: 'BACK'}]}];
 const INTER = {family: 'Inter', style: 'Regular'};
 
 /* A small file with one of everything the operations work on. */

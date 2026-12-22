@@ -759,10 +759,6 @@ function workspaceRelaySolidHex(paints) {
     if (!Array.isArray(paints)) return null;
     for (const paint of paints) {
       if (!paint || paint.type !== 'SOLID' || paint.visible === false || !paint.color) continue;
-      if (typeof nativeRgbToHex === 'function') {
-        const direct = nativeRgbToHex(paint.color);
-        if (direct) return direct;
-      }
       const hex = value => Math.max(0, Math.min(255, Math.round(Number(value) * 255))).toString(16).padStart(2, '0').toUpperCase();
       if (['r', 'g', 'b'].every(channel => Number.isFinite(paint.color[channel]))) {
         return '#' + hex(paint.color.r) + hex(paint.color.g) + hex(paint.color.b);
@@ -1514,24 +1510,6 @@ function workspaceInstallHomeListener() {
     }
   }
 }
-let workspaceLoaded;
-const workspaceRecipeCommand = typeof figma.command === 'string' && figma.command.startsWith('flow-recipe:');
-if (!workspaceRelayViewer && workspaceProfileManager && workspaceRecipeCommand) {
-  workspaceLoaded = workspaceLoadState().then(async () => {
-    try { workspaceProfile = await workspaceProfileManager.load(workspaceState.locale); }
-    catch (_) { workspaceProfile = null; }
-    const canRun = !!workspaceProfile && !workspaceProfile.needsSetup && await workspaceProfileAdmit('workspace-recipe-run');
-    if (!canRun) {
-      workspaceInstallHomeListener();
-      workspaceHome({code:workspaceProfile?.needsSetup ? 'profile-required' : 'example-unavailable'});
-      return;
-    }
-    workspaceRecipeDispatch();
-  });
-} else if (!workspaceProfileManager && typeof workspaceRecipeDispatch === 'function' && workspaceRecipeDispatch()) {
-  // Legacy mocked hosts retain their synchronous recipe launcher behavior.
-} else {
-  workspaceLoaded = workspaceLoadState();
-  workspaceInstallHomeListener();
-  workspaceHome();
-}
+const workspaceLoaded = workspaceLoadState();
+workspaceInstallHomeListener();
+workspaceHome();

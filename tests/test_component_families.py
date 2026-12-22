@@ -450,25 +450,7 @@ class ComponentFamiliesCompileTests(unittest.TestCase):
             "showSecondCell": True,
         }
 
-        # Python vs JS commitComponentFields parity on selective TEXT + BOOLEAN + INSTANCE_SWAP
         py_field = commit_component_fields(field_spec, ["label", "showHelp", "control"], field_observed)
-        js_runner = (
-            "const {commitComponentFields} = require('./figma-bridge/graph_token_sync.js');"
-            "const input = JSON.parse(process.argv[1]);"
-            "process.stdout.write(JSON.stringify(commitComponentFields(input.spec, input.selection, input.observed)));"
-        )
-        completed = subprocess.run(
-            ["node", "--eval", js_runner, json.dumps({
-                "spec": field_spec,
-                "selection": ["control", "label", "showHelp"],
-                "observed": field_observed,
-            })],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        self.assertEqual(json.loads(completed.stdout), py_field)
         self.assertEqual(py_field["values"]["helpText"], "As shown on roster")
         self.assertNotIn("helpText", py_field["baseline"])
         self.assertFalse(py_field["full_apply"])

@@ -9,7 +9,7 @@ const {execFileSync} = require('node:child_process');
 // The Figma plugin sandbox is not Node or a browser page: TextEncoder, TextDecoder, Buffer, performance,
 // process and require are absent there. Guests run in a bare vm context; the byte oracle stays on the host.
 const HOST_ONLY = ['TextEncoder', 'TextDecoder', 'Buffer', 'performance', 'process', 'require'];
-const READER_TEXT_SHA256 = '8d4f0e5f883a1b46d8b919320b094d0fb0ee209442df1f424c5dc33c5999bb22';
+const READER_TEXT_SHA256 = '2fa40354bd65319062d46564cc375d2663c6f621e86f3b3add0c6cffe738f368';
 const root = path.resolve(__dirname, '..');
 const readerPath = path.join(root, 'figma-bridge/native_semantic_read.js');
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -63,7 +63,7 @@ const content = ({observed_at, read_measurement, ...rest}) => rest;
 
 (async () => {
   const source = fs.readFileSync(readerPath, 'utf8');
-  const reader = source.slice(source.indexOf('async function readNativeSemantics(figma, page) {'), source.indexOf('async function nativeReadGetterLedger'));
+  const reader = source.slice(source.indexOf('async function readNativeSemantics(figma, page) {'), source.indexOf('function requireFullNativeRead'));
   assert.equal(crypto.createHash('sha256').update(reader).digest('hex'), READER_TEXT_SHA256, 'readNativeSemantics text must stay unchanged');
 
   const plainRead = await discover(bundle());

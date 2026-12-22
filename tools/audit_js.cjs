@@ -9,7 +9,7 @@ process.stdin.on('end', () => {
   const result = files.map(({path, text}) => {
     let ast;
     try { ast = acorn.parse(text, {ecmaVersion: 'latest', sourceType: 'module', locations: true, allowHashBang: true}); }
-    catch (first) {
+    catch {
       try { ast = acorn.parse(text, {ecmaVersion: 'latest', sourceType: 'script', locations: true, allowHashBang: true, allowReturnOutsideFunction: true}); }
       catch (error) { return {path, refs: [], unknown: [{line: error.loc?.line || 1, reason: 'JavaScript parse error: ' + error.message}]}; }
     }

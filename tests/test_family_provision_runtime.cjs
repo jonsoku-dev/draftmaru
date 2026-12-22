@@ -1,10 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const vm = require('node:vm');
-const path = require('node:path');
 
-const provisionSource = fs.readFileSync(path.join(__dirname, '../figma-bridge/native_provision.js'), 'utf8');
+const provisionSource = require('./helpers/load_bridge.cjs').combinedBridgeSource(['native_provision']);
 
 function buildRuntimePlan() {
   return {
@@ -481,7 +479,7 @@ test('delegates read and apply to core semantic helpers, enriches owner declared
   const inst2 = wb.findAll(n => n.getPluginData('semanticKey') === 'nf01.component-families/instance:field-2')[0];
   const checkboxComp = wb.findAll(n => n.getPluginData('semanticKey') === 'nf01.component-families/variant:checkbox/unchecked')[0];
 
-  for (const [k, v] of Object.entries(inst1.componentProperties)) {
+  for (const v of Object.values(inst1.componentProperties)) {
     if (v.type === 'TEXT') v.value = 'Edited sample label';
     if (v.type === 'BOOLEAN') v.value = false;
     if (v.type === 'INSTANCE_SWAP') v.value = checkboxComp.id;

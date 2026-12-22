@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {readNativeSemantics, nativeReadSessionSnapshot} = require('../figma-bridge/native_semantic_read.js');
+const {readNativeSemantics} = require('../figma-bridge/native_semantic_read.js');
 
 // Supplemental native API fixture, not a Figma event/cache integration test.
 // The caller owns file/page scope and supplies the matching API and selected page;
@@ -104,7 +104,6 @@ function world(fileKey, value) {
       assert.notStrictEqual(full.nodes, previous.full.nodes);
       assert.notStrictEqual(full.variables, previous.full.variables);
     }
-    assert.equal(nativeReadSessionSnapshot(), null);
     saved.push([full, JSON.stringify(full)], [summary, JSON.stringify(summary)]);
     for (const [snapshot, serialized] of saved) assert.ok(JSON.stringify(snapshot) === serialized, 'earlier raw snapshots must remain unchanged');
     previous = {full, summary};

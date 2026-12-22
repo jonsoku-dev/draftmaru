@@ -1,11 +1,8 @@
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
 const vm=require('node:vm');
+const {loadBridgeContext} = require('./helpers/load_bridge.cjs');
 const host=vm.createContext({});
-for(const file of ['native_edit','design_adoption']) {
-  vm.runInContext(fs.readFileSync(path.join(__dirname,'../figma-bridge',file+'.js'),'utf8'),host);
-}
+loadBridgeContext(['native_edit', 'design_adoption'], host);
 const go=id=>({type:'NODE',navigation:'NAVIGATE',destinationId:id,transition:null});
 const conditional={type:'CONDITIONAL',conditionalBlocks:[
   {condition:{type:'EXPRESSION',resolvedType:'BOOLEAN',value:{expressionFunction:'EQUALS',expressionArguments:[

@@ -5,11 +5,9 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const sourcePath = path.join(root, 'figma-bridge', 'native_semantic_read.js');
 const source = fs.readFileSync(sourcePath, 'utf8');
-assert.ok(source.includes('native read keeps no session snapshot'), 'native read must not serve a stored snapshot');
-assert.ok(source.includes('function nativeReadSessionSnapshot'));
 assert.ok(!source.includes('clientStorage'));
 assert.ok(source.includes('async function readNativeSemantics(figma, page)'));
-const {readNativeSemantics, nativeReadSessionSnapshot} = require(sourcePath);
+const {readNativeSemantics} = require(sourcePath);
 
 function node(id) {
   return {
@@ -21,7 +19,6 @@ function node(id) {
 }
 
 (async () => {
-  assert.equal(nativeReadSessionSnapshot(), null);
   const rect = node('rect');
   const page = node('page');
   page.type = 'PAGE';

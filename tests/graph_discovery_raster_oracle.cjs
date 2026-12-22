@@ -18,7 +18,7 @@ try {
   ].join('\n');
   const generated = spawnSync(process.env.PYTHON || 'python3', ['-c', python], { cwd: root, encoding: 'utf8' });
   assert.equal(generated.status, 0, generated.stderr || generated.stdout);
-  const bundle = JSON.parse(generated.stdout);
+  JSON.parse(generated.stdout);
   const code = fs.readFileSync(path.join(output, 'code.js'), 'utf8');
   const bytes = Buffer.from([1, 2, 3, 4]);
   const hash = 'shared-image-hash';

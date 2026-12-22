@@ -436,7 +436,7 @@ const input = JSON.parse(fs.readFileSync(0, 'utf8'));
   const out = [];
   if (input.mode === 'validate') {
     // "Accepted by the executor's validator" is observed as: the run gets as far as the file/page scope check.
-    const source = fs.readFileSync(path.join(input.root, 'figma-bridge/native_edit.js'), 'utf8');
+    const source = require(path.join(input.root, 'tests/helpers/load_bridge.cjs')).combinedBridgeSource(['native_edit']);
     for (const text of input.plans) {
       let calls = 0;
       const figma = { fileKey: 'another-file', currentPage: { id: '0:0' },

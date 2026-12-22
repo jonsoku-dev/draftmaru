@@ -1,15 +1,16 @@
 # Local Figma Design bridge
 
-The unpaired development plugin imports reviewed local design data without MCP,
-API keys, network requests or model calls. The optional 0.9.0 paired companion
-connects only to its local loopback helper as described below. The design compiler's `resolved.json` is the
-bounded input format: resolved tokens, component variants and screen elements of
-kind heading, text or component. It does not parse HTML or implement arbitrary
-application behavior. Optional `target_screen` becomes native click navigation;
-`action_id`, trace IDs and annotations are declared semantic metadata, not proof
-that the application action ran.
+This folder holds the code that runs inside Figma. The registered workspace plugin uses it, and
+so do the standalone import kits that `tools/figma_bridge.py` builds. A copy of this file is in each kit.
 
-## Primary route: one registered Draftmaru workspace
+A standalone kit imports reviewed local design data without MCP, API keys, network requests or
+model calls. The optional paired companion connects only to its own loopback helper. The design
+compiler's `resolved.json` is the bounded input format: resolved tokens, component variants and
+screen elements of kind heading, text or component. It does not parse HTML or implement arbitrary
+application behavior. Optional `target_screen` becomes native click navigation; `action_id`, trace
+IDs and annotations are declared semantic metadata, not proof that the application action ran.
+
+## Main route: one registered Draftmaru workspace
 
 Use the [install-once guide](../docs/guide.md#5-고정-작업공간-등록과-검토-작업-준비). Initialize a private workspace with your own existing Figma-issued manifest ID, then register only its stable manifest:
 
@@ -21,17 +22,23 @@ python3 tools/figma_workspace.py prepare --workspace PRIVATE_DIR \
 python3 tools/figma_workspace.py list --workspace PRIVATE_DIR
 ```
 
-`prepare` records the originating `CODEX_THREAD_ID`, or an explicit validated `--thread-id UUID`. If neither exists, preparation remains offline and chat is disabled; malformed explicit UUIDs are rejected. Workspace preparation currently uses POSIX protected files on macOS/Linux; Windows-local preparation retains the standalone compatibility route. The arguments after `--` are generator flags only; the workspace owns output paths and plugin identity. `import`, `review`, `discover` and `sync` tasks appear under **준비된 작업**. **열기** opens the chosen task UI without writing; its original explicit action starts the operation. **작업 목록으로** returns home after completion.
+The arguments after `--` are generator flags only; the workspace owns output paths and plugin
+identity. Workspace preparation uses POSIX protected files on macOS and Linux; other hosts use a
+standalone kit.
 
-Keep `PRIVATE_DIR/manifest.json` registered. It references immutable code/UI generations; copy the whole private workspace, including hidden directories, when transferring machines. A changed task key requires the current `list` revision as `prepare --replace-expected REVISION`; an unchanged retry is idempotent. Close the older running window and reopen the same plugin to load the new task list.
+Keep `PRIVATE_DIR/manifest.json` registered. It references immutable code and UI generations; copy
+the whole private workspace, including hidden directories, when you move to another machine. A
+changed task key requires the current `list` revision as `prepare --replace-expected REVISION`; an
+unchanged retry is idempotent.
 
-Private plugin data belongs to the Figma plugin ID that wrote it. Foreign-ID packages and paired state cannot be relabeled into ownership. Preserve the original plugin/ID or prepare an explicit migration from actual old readback. Do not share the private workspace or any relay credentials as a public bundle. [Chat handoff](../docs/guide.md#11-작업을-준비한-codex-채팅으로-연결) opens the task's recorded thread and previews selection/request content before an explicit copy or optional queue action.
+Private plugin data belongs to the Figma plugin ID that wrote it. Packages and paired state of
+another ID cannot be relabeled into ownership. Preserve the original plugin and ID, or prepare an
+explicit migration from an actual readback. Do not share the private workspace or any relay
+credentials.
 
-For existing private loopback workflows, workspace `import` may use `--paired-state PRIVATE_STATE` only when its plugin ID, file/page, source hash and running endpoint match. Paired direction review uses explicit `--pair-dir` plus `--receiver-port` on a `review` task and the original receiver receipt/download contract. See the [private receiver commands](../docs/guide.md#paired-receivers); these do not send a chat message.
-
-## Default local control after manual launch
-
-The user manually runs Draftmaru in the target Design file once per plugin session. Codex may then use the explicit local controller instead of repeating UI clicks:
+The panel is a viewer: it shows the open file, page, selection, connection state and last result.
+Requests, approvals and execution stay in Codex. The user opens Draftmaru in the target Design file
+once per plugin session, and Codex then runs prepared tasks:
 
 ```sh
 python3 tools/figma_control.py enable --workspace PRIVATE_DIR --port 43180
@@ -42,15 +49,24 @@ python3 tools/figma_control.py run --workspace PRIVATE_DIR --key workshop-review
   --operation create --file-key FILE --page-id PAGE --expected-revision REVISION --timeout 120
 ```
 
-`review/create`, `discover/read`, `sync/read|apply` and `import/import|read` are bounded operations; an admitted paired import can also `sync`. The returned actual `readback` must pass the normal checker. Inspect `status --workspace PRIVATE_DIR --id OPERATION_ID` after asynchronous or uncertain results. The service cannot evaluate arbitrary remote code, launch a closed plugin in secret, or choose another file. `--focus-page` requires exact signed task file/page pins.
+`review/create`, `discover/read`, `sync/read|apply` and `import/import|read` are bounded operations;
+an admitted paired import can also `sync`. The returned actual `readback` must pass the normal
+checker. Inspect `status --workspace PRIVATE_DIR --id OPERATION_ID` after asynchronous or uncertain
+results. The service cannot evaluate arbitrary remote code, launch a closed plugin or choose another
+file. `--focus-page` requires exact signed task file and page pins. [What Codex runs and what the
+panel shows](../docs/guide.md#11-대화-프로필-승인과-결과는-codex에서-관리).
 
-Prepare/refresh updates the stable manifest and metadata. Desktop auto-reload behavior varies, so verify the running revision and manually reopen the same plugin if necessary. Manual panels remain supported. Choose **한국어 / English / 日本語** from the home language selector; user-authored names, raw JSON and native diagnostics remain unchanged. **History / 이력 / 履歴** distinguishes requests, completion, readback and reported verification; actual artifacts remain the evidence.
+For an existing private loopback workflow, workspace `import` accepts `--paired-state PRIVATE_STATE`
+only when its plugin ID, file, page, source hash and running endpoint match. Paired direction review
+uses `--pair-dir` plus `--receiver-port` on a `review` task. See the
+[private receiver commands](../docs/guide.md#paired-receivers).
 
-## Standalone compatibility
+## Standalone kits
 
-The commands below describe legacy standalone packages and the optional paired companion. They are not the default registration path for new workspace tasks. Their existing ID, private-data scope and native evidence checks remain in force.
+The rest of this file describes standalone kits and the optional paired companion. They are not the
+default route for new work. Their ID, private-data scope and native evidence checks stay in force.
 
-## One-button local app sync (0.9.0; same 0.8.0 setup)
+## Paired app sync
 
 Start the helper once from the plugin root. Use the original imported
 `resolved.json`, the actual native import page ID (`2:77` is an example), the
@@ -77,13 +93,12 @@ original source stamp and protected apply chain. Token topology or variable-bind
 changes require a newly imported bundle/page and baseline; preserve the old chain. The generated plugin and state contain
 a secret pairing key: keep them private, outside the app, and never share or
 publish them. The paired companion uses an authenticated loopback write API;
-remote Figma MCP is unnecessary. Legacy unpaired kits remain network-disabled.
+remote Figma MCP is unnecessary. Unpaired kits have no network access.
 
 A separate read-only loopback server serves the real app comparison. Expected
 colors and dimensions come from native Figma measurements, rather than generated
-CSS. Version 0.9.0 adds all four padding sides, all four corner radii and the
-font size of a variable-bound button label, compared with actual browser styles
-in CSS px. During a live sync click with paired prior state available, capture
+CSS. They include all four padding sides, all four corner radii and the font size
+of a variable-bound button label, compared with actual browser styles in CSS px. During a live sync click with paired prior state available, capture
 the real app before and after application and compare each with its native values.
 Missing or mixed native values, ambiguous labels/bindings and absent historical
 app capture remain `unknown`; generated CSS cannot supply historical measurements.
@@ -209,22 +224,12 @@ changed-payload protection, variable aliases/bindings, native variant-set creati
 native annotations and unavailable-host rejection, instances, navigation,
 current readback and failure rollback. Explicit simulated readback fixtures test
 current value/alias/text/reaction drift and prevent cross-page coverage unions.
-The automated lifecycle cases are mocked API tests. In the separate 0.6.1 local
-Figma Desktop rehearsal, a Figma-assigned development ID was used to import the
-review-cards design. The file contained two editable screens per import, a
-component set and instances, 13 variables per collection, annotations and four
-click reactions. The generated card-to-question reaction played in Figma.
-Re-import preserved an edited frame name and did not create a duplicate.
-Exporting after a palette and screen-name change made the strict inspector fail;
-restoring them made it pass. UI messages use a session handshake. The frame
-layout sets its size before enabling vertical auto-sizing. The inspector covers
-declared bindings and values; actual frame fit and prototype playback are checked
-separately in the editor.
+They do not run Figma; check frame fit and prototype playback separately in the
+editor. UI messages use a session handshake.
 
 ## API references
 
-API shapes were checked against Figma's first-party documentation and plugin
-typings (retrieved 2026-11-08):
+API shapes follow Figma's own documentation and the plugin typings pinned in `library/figma-api`:
 
 - [Manifest and network policy](https://developers.figma.com/docs/plugins/manifest/)
 - [Variables and bindings](https://developers.figma.com/docs/plugins/working-with-variables/)

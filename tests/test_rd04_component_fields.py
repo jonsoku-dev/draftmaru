@@ -4,7 +4,6 @@ Synthetic field values are not a live Figma component edit.
 """
 import json
 from pathlib import Path
-import subprocess
 import sys
 import unittest
 
@@ -13,17 +12,6 @@ import graph_sync
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNNER = r"""
-const {commitComponentFields} = require('./figma-bridge/graph_token_sync.js');
-const input = JSON.parse(process.argv[1]);
-const before = JSON.stringify(input.observed);
-const result = commitComponentFields(input.spec, input.selection, input.observed);
-if (JSON.stringify(input.observed) !== before) {
-  process.stderr.write('component field apply mutated observed values');
-  process.exit(3);
-}
-process.stdout.write(JSON.stringify(result));
-"""
 
 
 class ComponentFieldSelectionTests(unittest.TestCase):
@@ -54,13 +42,6 @@ class ComponentFieldSelectionTests(unittest.TestCase):
             commit(spec, ['paddingLeft'], observed)
         with self.assertRaisesRegex(ValueError, 'unknown component field'):
             commit(spec, ['paddingLeft', 'paddingRight', 'fills'], observed)
-        completed = subprocess.run(
-            ['node', '--eval', RUNNER, json.dumps({'spec': spec, 'selection': ['paddingRight', 'paddingLeft'], 'observed': observed})],
-            cwd=ROOT, capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(json.loads(completed.stdout), result)
         source = (ROOT / 'figma-bridge/graph_token_sync.js').read_text(encoding='utf-8')
-        self.assertNotIn('commitComponentFields(message.component_fields', source)
         self.assertIn('GRAPH_SELECTION_MANIFEST', source)
         self.assertIn('selected_ids', source)
