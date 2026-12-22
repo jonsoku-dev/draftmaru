@@ -267,12 +267,13 @@ def radio(kit):
 @family('switch', 'Switch', cell=88, group='Choices')
 def switch(kit):
     """Turns one setting on or off at once, without a save button. The knob is light in both modes."""
+    # HUG with a minimum size: only such a part brings its own size when a swap property puts it into a row.
     def make(on, state):
         active, off = on == 'On', state == 'Disabled'
         track = 'fill/neutral-hover' if off else {'Hover': 'check/fill-hover', 'Pressed': 'check/fill-pressed', 'Loading': 'accent/border'}.get(state, 'check/fill') if active else {'Hover': 'text/secondary', 'Pressed': 'text/secondary', 'Loading': 'border/default'}.get(state, 'border/control')
         thumb = row('Thumb', kit.icon('loader', 12, 'Muted', name='Spinner') if state == 'Loading' else None, gap=0, justify='center', size=[20, 20], radius=kit.d('radius/full'),
                     fill=kit.c('check/on-fill' if active and state in STATES[:4] else 'control/thumb'), **({'opacity': .5} if off else {'effectStyle': 'craft.e/xs'}))
-        return row('', thumb, gap=0, justify='end' if active else 'start', padding=kit.d(2), size=[40, 24], radius=kit.d('radius/full'), fill=kit.c(track), **(kit.focus() if state == 'Focus' else {'stroke': {'color': kit.c('check/edge'), 'width': 1, 'align': 'inside'}} if active and state in STATES[:4] else {}))
+        return row('', thumb, gap=0, justify='end' if active else 'start', padding=kit.d(2), minWidth=40, minHeight=24, radius=kit.d('radius/full'), fill=kit.c(track), **(kit.focus() if state == 'Focus' else {'stroke': {'color': kit.c('check/edge'), 'width': 1, 'align': 'inside'}} if active and state in STATES[:4] else {}))
     kit.variants('switch', {'On': ('Off', 'On'), 'State': STATES}, [], make)
 
 

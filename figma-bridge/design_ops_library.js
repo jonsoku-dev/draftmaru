@@ -289,6 +289,17 @@ function designOpsRestoreValues(node, values) {
 }
 
 /* A component id for an INSTANCE_SWAP value: a name of this batch, a node id or a library key. */
+/* A part inside an instance keeps its size when a swap property puts a part of fixed size there, and nothing can resize it. */
+async function designOpsWarnSwaps(ctx, node, keys) {
+  if (!keys.length) return;
+  for (const part of node.findAll(child => child.type === 'INSTANCE' && keys.includes((child.componentPropertyReferences || {}).mainComponent))) {
+    const main = await part.getMainComponentAsync();
+    if (main && part.layoutSizingHorizontal !== 'HUG' && part.layoutSizingHorizontal !== 'FILL' && Math.abs(part.width * main.height - part.height * main.width) > main.width) {
+      designOpsWarn(ctx, 'swap-kept-size', part.id, `"${main.name}" is ${main.width} by ${main.height} but keeps the ${part.width} by ${part.height} of the part it replaced; give the component HUG sizing with minWidth and minHeight, so that it brings its own size`);
+    }
+  }
+}
+
 function designOpsSwapValue(ctx, value) {
   const text = designOpsRefText(value);
   return ctx.components.has(text) || ctx.names.has(text) || ctx.nodes.has(text) ? designOpsMain(ctx, text).id : designOpsResolve(ctx, value);
@@ -514,13 +525,14 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
   },
   async 'instance-props'(ctx, op) {
     for (const node of designOpsTargets(ctx, op)) {
-      const current = node.componentProperties, values = {};
+      const current = node.componentProperties, values = {}, swaps = [];
       let text = false;
       for (const name of Object.keys(op.values)) {
         const entry = ctx.names.get(name);
         const key = entry && entry.kind === 'property' ? entry.value : designOpsPropertyKey(current, name), type = current[key] && current[key].type;
         if (type === 'SLOT') throw designOpsError('slot-property', `"${name}" is a slot; put layers into the slot instead`, node.id);
         text = text || type === 'TEXT';
+        if (type === 'INSTANCE_SWAP') swaps.push(key);
         values[key] = type === 'INSTANCE_SWAP' ? designOpsSwapValue(ctx, op.values[name]) : designOpsResolve(ctx, op.values[name]);
       }
       if (text) await designOpsNeedFonts(ctx, designOpsSubtreeFonts(node), node.id);
@@ -533,6 +545,7 @@ const DESIGN_OPS_LIBRARY_HANDLERS = {
         });
       }
       node.setProperties(values);
+      await designOpsWarnSwaps(ctx, node, swaps);
       ctx.touched.set(node.id, node);
     }
   },

@@ -190,3 +190,39 @@ test('component property references are written, moved to another property and r
   assert.equal(done.status, 'applied', JSON.stringify(done.failed));
   assert.deepEqual(label.componentPropertyReferences, {characters: two});
 });
+
+/* The three tests below repeat what the real Figma did to a settings screen. */
+test('a shadow keeps its spread when a variable colours it', async () => {
+  const fake = createFakeFigma(), shade = fake.figma.variables.createVariable('shade', fake.figma.variables.createVariableCollection('Colours'), 'COLOR');
+  const result = await runOps(fake, [{op: 'create', type: 'FRAME', as: 'box', props: {effects: [{type: 'DROP_SHADOW', color: {$var: 'Colours/shade'}, offset: {x: 2, y: 4}, radius: 5, spread: 3}]}}]);
+  assert.deepEqual([result.status, result.mismatches], ['applied', []]);
+  const [effect] = (await fake.figma.getNodeByIdAsync(result.refs.box.id)).effects;
+  assert.deepEqual([effect.spread, effect.radius, effect.offset, effect.showShadowBehindNode, effect.boundVariables.color.id], [3, 5, {x: 2, y: 4}, false, shade.id]);
+});
+
+test('paths are written before the size and before the caps and joins of their points', async () => {
+  const fake = createFakeFigma(), props = {strokeCap: 'ROUND', strokeJoin: 'ROUND', width: 40, height: 40, vectorPaths: [{windingRule: 'NONE', data: 'M 0 0 L 12 12 M 12 0 L 0 12'}]};
+  const result = await runOps(fake, [{op: 'create', type: 'VECTOR', as: 'cross', props}]);
+  assert.deepEqual([result.status, result.mismatches], ['applied', []]);
+  const node = await fake.figma.getNodeByIdAsync(result.refs.cross.id);
+  assert.deepEqual([node.strokeCap, node.strokeJoin, node.width, node.height], ['ROUND', 'ROUND', 40, 40]);
+});
+
+test('a swapped part of fixed size that keeps the old size is reported, and one that hugs is not', async () => {
+  const part = (as, props) => ({op: 'create', type: 'COMPONENT', as, props: {name: as, ...props}});
+  const run = async wide => {
+    const fake = createFakeFigma();
+    return runOps(fake, [
+      part('small', {width: 24, height: 24}), part('wide', wide), part('row', {layoutMode: 'HORIZONTAL', width: 200, height: 40}),
+      {op: 'create', type: 'INSTANCE', as: 'end', parent: 'row', component: 'small'},
+      {op: 'prop-add', target: 'row', name: 'End', type: 'INSTANCE_SWAP', default: 'small', apply: [{target: 'end', field: 'mainComponent'}]},
+      {op: 'create', type: 'INSTANCE', as: 'use', component: 'row'},
+      {op: 'instance-props', target: 'use', values: {End: 'wide'}},
+    ]);
+  };
+  const fixed = await run({width: 40, height: 24});
+  assert.equal(fixed.status, 'applied', JSON.stringify(fixed.failed));
+  assert.deepEqual(fixed.warnings.map(row => row.code), ['swap-kept-size']);
+  const hugs = await run({layoutMode: 'HORIZONTAL', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG', minWidth: 40, minHeight: 24});
+  assert.deepEqual([hugs.status, hugs.warnings || []], ['applied', []]);
+});

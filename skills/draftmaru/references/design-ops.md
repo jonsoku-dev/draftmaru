@@ -191,6 +191,7 @@ Figma Design 캔버스에서 화면·컴포넌트·변수·스타일을 만들�
 | `style-detached`, `binding-removed` | 직접 적은 값이 스타일이나 변수 연결을 대신했다. 의도가 아니면 이름으로 다시 연결한다 |
 | `mode-value-copied` | 값을 주지 않은 모드에 첫 값을 넣었다. 다크 값을 정한다 |
 | `undo-used` | 하나씩 되돌릴 수 없는 연산이 있어 Figma의 실행 취소로 되돌렸다. 먼저 페이지·스타일·변수를 실행 전과 비교했고 다른 사람의 변경이 없었다 |
+| `swap-kept-size` | 교체 속성으로 넣은 부품이 옛 부품의 크기를 유지해 모양이 찌그러졌다. Figma가 인스턴스 안의 크기를 바꾸지 못하게 하므로, 넣은 컴포넌트를 HUG와 `minWidth`·`minHeight`로 바꾼다 |
 | `used-from-other-page` | 다른 페이지에 있는 컴포넌트를 다시 썼다. 고친 값은 그 페이지에도 보인다 |
 | `render-failed` | 적용은 됐고 이미지만 없다. `look --node`로 다시 읽는다 |
 | `font-unavailable` | 그 글꼴을 쓸 수 없다. 쓸 수 있는 글꼴을 `look --list fonts:FAMILY`로 찾는다 |
