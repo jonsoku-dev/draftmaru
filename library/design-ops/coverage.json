@@ -4,8 +4,8 @@
  "counts": {
   "op": 168,
   "prop": 155,
-  "read": 62,
-  "not-exposed": 29,
+  "read": 64,
+  "not-exposed": 27,
   "excluded": 82,
   "missing": 0
  },
@@ -496,12 +496,10 @@
    "by": "annotation-category"
   },
   "TeamLibraryAPI.getAvailableLibraryVariableCollectionsAsync": {
-   "class": "not-exposed",
-   "why": "needs the \"teamlibrary\" permission in the plugin manifest; a published variable is reached by its \"key:\""
+   "class": "read"
   },
   "TeamLibraryAPI.getVariablesInLibraryCollectionAsync": {
-   "class": "not-exposed",
-   "why": "needs the \"teamlibrary\" permission in the plugin manifest; a published variable is reached by its \"key:\""
+   "class": "read"
   },
   "MotionAPI.figmaAnimationStyles": {
    "class": "read"

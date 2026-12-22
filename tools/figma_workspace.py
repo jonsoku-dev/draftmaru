@@ -678,7 +678,7 @@ def publish(workspace, catalogue, *, expected_implementation=None):
     manifest = {'name': manifest_name, 'id': catalogue['plugin_id'], 'api': '1.0.0',
         'main': f'.generations/{generation}/code.js', 'ui': f'.generations/{generation}/ui.html',
         'editorType': ['figma'], 'documentAccess': 'dynamic-page', 'enablePrivatePluginApi': True,
-        'permissions': ['currentuser'],
+        'permissions': ['currentuser', 'teamlibrary'],
         'networkAccess': {'allowedDomains': ['none']}}
     if domains:
         manifest['networkAccess']['devAllowedDomains'] = sorted(domains)

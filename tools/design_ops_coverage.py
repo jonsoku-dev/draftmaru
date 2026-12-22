@@ -62,8 +62,6 @@ SAME_ANSWER = {
 }
 # Reads that no command gives. Each needs its reason, so that the docs do not promise it.
 NOT_EXPOSED = {
-    'needs the "teamlibrary" permission in the plugin manifest; a published variable is reached by its "key:"':
-        'getAvailableLibraryVariableCollectionsAsync getVariablesInLibraryCollectionAsync',
     'no command lists the uses of a component or style': 'getInstancesAsync getStyleConsumersAsync',
     'no command tells whether an item is published': 'getPublishStatusAsync',
     'look gives the values themselves; Dev Mode shows the CSS': 'getCSSAsync',
@@ -317,7 +315,7 @@ def markdown(data):
         if row['class'] == 'not-exposed':
             silent.setdefault(row['why'], []).append(f'`{name}`')
     lines += ['## Readable in the Plugin API, but not through a command / Plugin API로 읽을 수 있지만 명령이 없는 정보', '',
-              '- `ExportMixin.exportAsync`: a render gives PNG, JPG, SVG or PDF. MP4, GIF and WebM are not offered.',
+              '- `ExportMixin.exportAsync`: a render gives PNG, JPG, SVG or PDF, and MP4, WebM or GIF of an animated frame that lies directly on a page.',
               *(f"- {', '.join(names)}: {why}" for why, names in silent.items()), '']
     missing = [(name, row['why']) for name, row in data['members'].items() if row['class'] == 'missing']
     if missing:

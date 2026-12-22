@@ -139,6 +139,7 @@ class Rules(Values):
 
     def _made(self, op, path, node):
         node.keyed = 'key' in op
+        self._enter_grid(node, op['op'] == 'create')
         self.props(op, path, [node])
         if node.kind == 'TEXT' and node.fresh and not node.keyed and 'characters' not in {**node.props, **(node.props.get('bind') or {})}:
             node.props['characters'] = ''
@@ -178,7 +179,7 @@ class Rules(Values):
                     break
                 above = above.parent
             made.props, made.fresh = dict(nodes[0].props), nodes[0].fresh
-            made.cells, made.source = nodes[0].cells, nodes[0].source
+            made.cells, made.whole, made.source = nodes[0].cells, nodes[0].whole, nodes[0].source
         self._made(op, path, made)
         for node in nodes:
             if name in ('group', 'boolean', 'transform-group', 'variants'):
@@ -325,7 +326,15 @@ class Rules(Values):
                 sibling = self.node(op[field], f'{path}.{field}') if field in op else None
                 if sibling and sibling.parent and sibling.parent is not parent:
                     self.error(f'{path}.{field}', f"'{op[field]}' is not a child of '{op['parent']}'")
-            node.parent = parent
+            if node.parent is not parent:
+                self._leave_grid(node.parent)
+                node.parent = parent
+                self._enter_grid(node, node.fresh and {node.props.get(name, 1) for name in ('gridRowSpan', 'gridColumnSpan')} == {1})
+
+    @staticmethod
+    def _leave_grid(grid):
+        if grid is not None and grid.props.get('gridAutoTracks') == 'ROWS':
+            Values._forget_cells(grid)  # an empty row goes, and the rows below it move up
 
     def _op_page_move(self, op, path, nodes):
         for field in ('before', 'after'):
@@ -339,6 +348,7 @@ class Rules(Values):
         parent = self._parent(op, path, kind) if 'parent' in op else source.parent
         made = Node(kind, parent, source.fresh, dict(source.props))
         made.source, made.properties = source.source, source.properties and dict(source.properties)
+        made.whole = False
         self._made(op, path, made)
 
     def _op_delete(self, op, path, nodes):
@@ -373,6 +383,7 @@ class Rules(Values):
         count = nodes[0].props.get('gridRowCount' if op['axis'] == 'ROWS' else 'gridColumnCount')
         if type(count) is int and (max(indices) >= count or to > count):
             self.error(path, f'the grid has {count} {op["axis"].lower()}')
+        self._forget_cells(nodes[0])
 
     def _range_props(self, props, path, node, whole):
         table = {**self.contract['props'], 'listOptions': {'value': 'json', 'shape': 'TextListOptions'}, 'indentation': {'value': 'number'}}

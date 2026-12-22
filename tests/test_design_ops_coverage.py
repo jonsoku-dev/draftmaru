@@ -40,7 +40,8 @@ class CoverageTest(unittest.TestCase):
     def test_a_getter_without_a_command_is_not_called_covered(self):
         members = coverage.build()[0]['members']
         self.assertEqual((members['PageNode.selection']['class'], members['ExportMixin.exportAsync']['class']), ('op', 'read'))
-        for name in ('TeamLibraryAPI.getAvailableLibraryVariableCollectionsAsync', 'PluginAPI.getSelectionColors', 'BaseNodeMixin.getCSSAsync', 'ComponentNode.getInstancesAsync'):
+        self.assertEqual(members['TeamLibraryAPI.getVariablesInLibraryCollectionAsync']['class'], 'read')
+        for name in ('PluginAPI.getSelectionColors', 'BaseNodeMixin.getCSSAsync', 'ComponentNode.getInstancesAsync'):
             self.assertEqual(members[name]['class'], 'not-exposed', name)
             self.assertIn(members[name]['why'], coverage.markdown(coverage.build()[0]))
         with mock.patch.object(coverage, 'NOT_EXPOSED', {}):

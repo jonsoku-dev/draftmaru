@@ -71,8 +71,8 @@ function createFakeFigma(options = {}) {
   const fonts = options.fonts || ['Regular', 'Medium', 'Semi Bold', 'Bold', 'Italic'].map(style => ({family: 'Inter', style})).concat([{family: 'Roboto Mono', style: 'Regular'}]);
   const loadedFonts = new Set(), loadedPages = new Set(), images = new Set(), videos = new Set(), brushes = new Set(), shaders = new Set();
   const shipped = [{styleId: 'figma:fade-in', name: 'Fade in', props: {direction: 'string'}}, {styleId: 'figma:bounce', name: 'Bounce'}];
-  const calls = {writes: 0, commitUndo: 0, triggerUndo: 0, loads: 0, versions: [], finds: 0, zoomed: [], exports: 0, states: 0, imports: []};
-  const fake = {calls, mixed, contract: CONTRACT, limits: LIMITS, failAtWrite: null, failFrom: Infinity, modeLimit: 40, breakUndo: false, undoKeepsPluginData: false, breakPages: false, breakState: false, beforeWrite: null, renewInSlots: false, library: {}};
+  const calls = {writes: 0, commitUndo: 0, triggerUndo: 0, loads: 0, versions: [], finds: 0, zoomed: [], exports: 0, states: 0, films: [], imports: []};
+  const fake = {calls, mixed, contract: CONTRACT, limits: LIMITS, failAtWrite: null, failFrom: Infinity, modeLimit: 40, breakUndo: false, undoKeepsPluginData: false, breakPages: false, breakState: false, beforeWrite: null, renewInSlots: false, library: {}, libraryCollections: []};
   let doc = {
     nodes: new Map(), styles: new Map(), order: {PAINT: [], TEXT: [], EFFECT: [], GRID: [], ANIMATION: []}, collections: new Map(), variables: new Map(),
     categories: new Map([['cat:dev', {id: 'cat:dev', label: 'Development', color: 'blue', isPreset: true}]]), thumbnail: null,
@@ -1219,6 +1219,12 @@ function createFakeFigma(options = {}) {
     calls.exports += 1;
     if (rec.f.exportBroken || fake.breakExport) fail('exportAsync', 'Failed to export node. This node may not have any visible layers.');
     if (settings.format === 'SVG') return new TextEncoder().encode(`<svg width="${box(rec).w}" height="${box(rec).h}"/>`);
+    if (['MP4', 'WEBM', 'GIF'].includes(settings.format)) {
+      const animated = item => readOnly.timelines(item).length > 0 || kids(item).some(animated);
+      if (rec.type !== 'FRAME' || parentOf(rec).type !== 'PAGE' || !animated(rec)) fail('exportAsync', 'Video export needs a top-level frame with animated content');
+      calls.films.push(clone(settings));
+      return new Uint8Array(fake.filmBytes || 64);
+    }
     const scale = settings.constraint ? settings.constraint.value : 1, bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
     bytes.set(settings.format === 'JPG' ? [0xff, 0xd8, 0xff] : settings.format === 'PDF' ? [0x25, 0x50, 0x44, 0x46] : [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
     if (!settings.format || settings.format === 'PNG') { view.setUint32(16, Math.round(box(rec).w * scale)); view.setUint32(20, Math.round(box(rec).h * scale)); }
@@ -1358,6 +1364,10 @@ function createFakeFigma(options = {}) {
     mixed, variables, skipInvisibleInstanceChildren: false,
     get root() { return handle(root.id); },
     get currentPage() { return handle(session.page.id); },
+    teamLibrary: {
+      async getAvailableLibraryVariableCollectionsAsync() { return fake.libraryCollections.map(({key, name, libraryName}) => ({key, name, libraryName})); },
+      async getVariablesInLibraryCollectionAsync(key) { return clone(fake.libraryCollections.find(item => item.key === key).variables || fail('getVariablesInLibraryCollectionAsync', 'No access to this library')); },
+    },
     set currentPage(_) { fail('set_currentPage', 'Use figma.setCurrentPageAsync'); },
     async setCurrentPageAsync(page) { session.page = get(page.id); loadedPages.add(page.id); [...listeners].forEach(run => run()); },
     on(name, run) { if (name === 'currentpagechange') listeners.add(run); },

@@ -321,6 +321,11 @@ class CompileTest(unittest.TestCase):
     def test_limits(self):
         with mock.patch.object(compiler, 'LIMITS', {**compiler.LIMITS, 'maxOps': 2}):
             self.assertIn('limit is 2', self.errors({'type': 'FRAME', 'children': [{'text': 'a'}, {'text': 'b'}]})[0]['message'])
+        scene = {'type': 'FRAME', 'as': 'a', 'children': [{'type': 'FRAME', 'as': 'b'}]}
+        self.assertEqual(build(scene, render=[{'target': 'a', 'format': 'GIF', 'fps': 15, 'loopCount': 0}])['render'], [{'target': 'a', 'format': 'GIF', 'fps': 15, 'loopCount': 0}])
+        for where, words, row in (('fps', '12, 24, 30', {'format': 'MP4', 'fps': 25}), ('loopCount', 'does not apply to WEBM', {'format': 'WEBM', 'loopCount': 1}), ('loopCount', '1000', {'format': 'GIF', 'loopCount': 2000}),
+                                  ('quality', 'does not apply to PNG', {'quality': 'LOW'}), ('scale', 'or give a width', {'format': 'MP4', 'scale': 1.2}), ('target', 'directly on a page', {'target': 'b', 'format': 'MP4'}), ('format', 'MP4', {'format': 'AVI'})):
+            self.refuses(f'render[0].{where}', words, scene, render=[{'target': 'a', **row}])
         self.refuses('render[0]', 'pixels', {'type': 'FRAME', 'as': 'a', 'size': [4000, 4000]}, render=[{'target': 'a', 'scale': 4}])
 
     # What the bridge or Figma would refuse later -------------------------------------------------------
@@ -376,6 +381,50 @@ class CompileTest(unittest.TestCase):
         make = [{'type': 'COMPONENT', 'as': name, 'name': f'State={name}'} for name in ('a', 'b')]
         self.refuses('ops[3].name', 'already a VARIANT property', *make, {'op': 'variants', 'targets': ['a', 'b'], 'as': 's'},
                      {'op': 'prop-add', 'target': 's', 'name': 'State', 'type': 'BOOLEAN'})
+
+    def test_a_grid_knows_its_tracks(self):
+        def grid(**props):
+            return {'type': 'FRAME', 'as': 'g', 'layout': 'grid', 'w': 300, 'h': 300, 'gridRowCount': 2, 'gridColumnCount': 2, **props}
+
+        fixed = [{'type': 'FIXED', 'value': 10}]
+        self.refuses('ops[0].props.gridColumnSizes', 'has 1 tracks, and gridColumnCount is 2', grid(gridColumnSizes=fixed))
+        self.refuses('ops[1].props.gridRowSizes', 'has 3 tracks', grid(), {'op': 'set', 'target': 'g', 'gridRowSizes': fixed * 3})
+        self.refuses('ops[1].props.layoutSizingHorizontal', 'cannot HUG its width', grid(), {'op': 'set', 'target': 'g', 'w': 'hug'})
+        self.refuses('ops[1].props.gridColumnCount', 'cannot HUG its width', grid(w='hug', gridColumnSizes=fixed * 2), {'op': 'set', 'target': 'g', 'gridColumnCount': 3})
+        self.refuses('ops[1].props.gridRowCount', 'leaves out cell [1, 1]', grid(children=[{'type': 'RECTANGLE', 'gridCell': [1, 1]}]), {'op': 'set', 'target': 'g', 'gridRowCount': 1})
+        # The sizes say how many tracks there are; Figma counts the rows of an automatic grid.
+        self.assertEqual(props({'type': 'FRAME', 'layout': 'grid', 'w': 300, 'h': 300, 'gridColumnSizes': fixed * 3})['gridColumnCount'], 3)
+        self.assertNotIn('gridRowCount', props({'type': 'FRAME', 'layout': 'grid', 'w': 300, 'h': 300, 'gridAutoTracks': 'ROWS', 'gridRowSizes': fixed}))
+
+    def test_a_layer_without_a_cell_takes_the_first_free_one(self):
+        def grid(*children, **props):
+            return {'type': 'FRAME', 'as': 'g', 'layout': 'grid', 'w': 300, 'h': 300, 'gridRowCount': 2, 'gridColumnCount': 2, **props,
+                    'children': [{'type': 'RECTANGLE', 'as': f'r{index}', **child} for index, child in enumerate(children)]}
+
+        self.refuses('ops[0].children[1].props.gridCell', 'give every layer of this grid one', grid({}, {'gridCell': [0, 0]}))
+        self.refuses('ops[0].children[1].props.gridColumnSpan', 'cell [0, 1] with span [1, 2]', grid({}, {'gridColumnSpan': 2}))
+        self.refuses('ops[0].children[0].props.gridRowSpan', 'taller than the grid', grid({'gridRowSpan': 3}))
+        self.refuses('ops[0].children[0].props.gridCell', 'ABSOLUTE', grid({'gridCell': [0, 0], 'layoutPositioning': 'ABSOLUTE'}))
+        # A layer that moves away frees its cell, and after a reorder nobody knows the cells.
+        build(grid({'gridCell': [0, 0]}), {'op': 'set', 'target': 'r0', 'gridCell': [1, 1]}, {'type': 'RECTANGLE', 'parent': 'g', 'gridCell': [0, 0]})
+        build(grid({'gridCell': [0, 0]}), {'op': 'reorder-tracks', 'target': 'g', 'axis': 'ROWS', 'from': [0], 'to': 2}, {'type': 'RECTANGLE', 'parent': 'g', 'gridCell': [0, 0]})
+        build({'type': 'FRAME', 'as': 'g', 'layout': 'grid', 'w': 300, 'h': 300, 'gridColumnCount': 1, 'gridAutoTracks': 'ROWS', 'children': [{'type': 'RECTANGLE', 'as': f'r{index}'} for index in range(2)]},
+              {'op': 'move', 'target': 'r0', 'parent': 'page'}, {'type': 'RECTANGLE', 'parent': 'g', 'gridCell': [1, 0]})
+        # A grid with a key can be in the file already, with its layers in other cells.
+        done = compiler.compile_document({'ops': [{**grid({}, {'gridCell': [0, 0]}), 'key': 'board'}]})
+        self.assertEqual([row['code'] for row in done.warnings], ['grid-cell-conflict'])
+
+    def test_layout_guides_that_figma_ignores_or_cannot_show(self):
+        def codes(side='COLUMNS', **grid):
+            return [row['message'] for row in compiler.compile_document({'ops': [{'type': 'FRAME', 'size': [390, 844], 'layoutGrids': [{'pattern': side, 'count': 4, 'gutterSize': 16, **grid}]}]}).warnings]
+
+        self.assertEqual((codes(alignment='STRETCH', offset=24), codes(alignment='CENTER', sectionSize=60), codes(alignment='MIN', sectionSize=60, offset=24)), ([], [], []))
+        self.assertRegex(codes(alignment='STRETCH', sectionSize=60)[0], 'no effect')
+        self.assertRegex(codes(alignment='CENTER', sectionSize=60, offset=8)[0], 'no effect')
+        self.assertRegex(codes(alignment='STRETCH', gutterSize=120, offset=20)[0], 'no room')
+        self.assertRegex(codes(alignment='MIN', sectionSize=100, offset=24)[0], 'needs 472 and the layer has a width of 390')
+        self.assertEqual(codes('ROWS', alignment='MIN', sectionSize=100, offset=24), [])
+        self.assertRegex(compiler.compile_document({'ops': [{'type': 'FRAME', 'size': [90, 90], 'gridStyle': 'Columns', 'layoutGrids': [{'pattern': 'GRID', 'sectionSize': 8}]}]}).warnings[0]['message'], 'detaches the style')
 
     def test_a_grid_child_fits_its_grid(self):
         self.refuses('ops[0].children[0].props.gridColumnSpan', 'wider than the grid', {'type': 'FRAME', 'layout': 'grid', 'w': 200, 'h': 200, 'gridColumnCount': 2, 'children': [{'type': 'RECTANGLE', 'gridColumnSpan': 3}]})
@@ -442,7 +491,7 @@ class CompileTest(unittest.TestCase):
 @unittest.skipUnless(shutil.which('node'), 'needs node')
 class ExecutorTest(unittest.TestCase):
     def test_what_the_check_accepts_the_bridge_accepts(self):
-        """Random documents without grids: where Figma puts a grid child that names no cell is only known in Figma."""
+        """Random documents without grids, which the next test covers."""
         chance, table = random.Random(5), {name: spec for name, spec in contract()['props'].items() if not name.startswith('grid') and spec['value'] in ('number', 'boolean', 'enum')
                                            and not spec.get('since')}
 
@@ -486,6 +535,37 @@ class ExecutorTest(unittest.TestCase):
         done = subprocess.run(['node', '-e', script], input=json.dumps(batches), capture_output=True, text=True, cwd=ROOT, timeout=120, check=True)
         for document, failed in zip(documents, json.loads(done.stdout), strict=True):
             self.assertIsNone(failed, json.dumps(document))
+
+    def test_the_check_and_the_bridge_agree_about_the_cells_of_a_grid(self):
+        chance = random.Random(11)
+        batches, refused = [], []
+        for _ in range(400):
+            grid = {'layoutMode': 'GRID', 'width': 300, 'height': 300, 'gridRowCount': chance.randint(2, 3), 'gridColumnCount': chance.randint(2, 3)}
+            count = chance.randint(1, 4)
+            ops = [{'op': 'create', 'type': 'FRAME', 'as': 'g', 'props': grid}, {'op': 'create', 'type': 'RECTANGLE', 'as': 'spare', 'props': {'name': 'Spare'}}]
+
+            def cell():
+                props = {'gridCell': [chance.randint(0, 2), chance.randint(0, 2)]} if chance.random() < .5 else {}
+                return {**props, **{name: 2 for name in ('gridRowSpan', 'gridColumnSpan') if chance.random() < .15}}
+
+            for index in range(count):
+                ops.append({'op': 'create', 'type': 'RECTANGLE', 'as': f'r{index}', 'parent': 'g', 'props': {'name': f'R{index}', **cell()}})
+            for _ in range(chance.randint(0, 3)):
+                target = f'r{chance.randrange(count)}'
+                ops.append(chance.choice([{'op': 'set', 'target': target, 'props': {'opacity': .5, **cell()}}, {'op': 'move', 'target': target, 'parent': 'page'}, {'op': 'move', 'target': 'spare', 'parent': 'g'},
+                                          {'op': 'set', 'target': 'g', 'props': {chance.choice(('gridRowCount', 'gridColumnCount')): chance.randint(1, 4)}}]))
+            try:
+                compiler.compile_document({'ops': json.loads(json.dumps(ops))})
+                refused.append(None)
+            except compiler.DesignOpsError as problem:
+                refused.append(str(problem))
+            batches.append(ops)
+        script = '''const {createFakeFigma, runOps} = require('./tests/helpers/fake_design_figma.cjs');
+            (async () => { const out = []; for (const ops of JSON.parse(require('fs').readFileSync(0))) out.push((await runOps(createFakeFigma(), ops)).failed); console.log(JSON.stringify(out)); })();'''
+        done = subprocess.run(['node', '-e', script], input=json.dumps(batches), capture_output=True, text=True, cwd=ROOT, timeout=120, check=True)
+        for ops, problem, failed in zip(batches, refused, json.loads(done.stdout), strict=True):
+            self.assertEqual(problem is None, failed is None, json.dumps([ops, problem, failed]))
+        self.assertGreater(min(sum(item is None for item in refused), sum(item is not None for item in refused)), 60)
 
     def test_compiled_documents_run_in_the_bridge(self):
         """The compiler and the bridge read the same contract; this proves it on a simulated file."""
@@ -661,6 +741,9 @@ class CommandTest(unittest.TestCase):
                                                                                         {'id': 'V:2', 'name': 'bg', 'type': 'COLOR', 'values': {'Light': alias, 'Dark': alias}, 'scopes': []}]}],
                  'styles': [{'id': 'S:1', 'name': 'Body', 'kind': 'TEXT', 'fontName': {'family': 'Inter', 'style': 'Regular'}, 'fontSize': 16, 'lineHeight': {'unit': 'PIXELS', 'value': 24}},
                             {'id': 'S:2', 'name': 'Red', 'kind': 'PAINT', 'paints': [{'type': 'SOLID', 'color': {'r': 1, 'g': 0, 'b': 0}}]}]}
+        library = [{'library': 'Brand', 'name': 'Tokens', 'key': 'c', 'variables': [{'name': 'space/16', 'type': 'FLOAT', 'key': 'a' * 40}]}]
+        value = self.live('look', '--list', 'library-variables', reply=self.result('looked', lists={'library-variables': library}))[1]['lists']
+        self.assertEqual(value['library-variables'], ['Brand / Tokens/space/16: FLOAT key:' + 'a' * 40])
         value = self.live('look', '--list', 'variables,styles', reply=self.result('looked', lists=lists))[1]['lists']
         self.assertEqual(value['variables'], ['Color/white: Light #FFFFFF80, Dark #FFFFFF', 'Color/bg: -> Color/white'])
         self.assertEqual(value['styles'], ['TEXT Body: Inter Regular 16/24', 'PAINT Red: #FF0000'])
