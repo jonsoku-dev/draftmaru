@@ -153,6 +153,16 @@ def _lint(result, profile, theme, fix_out=None):
     return result
 
 
+def _completion(result):
+    """What is still open before the author may call the work done."""
+    steps = [f"open {'the PNG' if result.get('renders') else 'a PNG of the changed layer (look --render)'} and look at the change"]
+    if result.get('mismatches'):
+        steps.insert(0, 'correct the values under mismatches')
+    if result['scope'] == 'screen':
+        steps.append('before you call it delivered: the native handoff check in references/local-design-audit.md')
+    return {'scope': result['scope'], 'before_done': steps}
+
+
 def _command(args, *extra, page=None):
     return shlex.join(['python3', '-B', str(Path(__file__).resolve()), 'look', '--workspace', str(args.workspace.resolve()),
                        '--file-key', args.file_key, '--page-id', page or args.page_id, *extra])
@@ -183,6 +193,8 @@ def _report(reply, args, *, paths=(), theme=None, lint=True, profile='product', 
     for key in ('mismatches', 'warnings', 'rollback', 'deleted', 'receipt'):
         if result.get(key):
             out[key] = result[key]
+    if status == 'applied' and result.get('scope'):
+        out['completion'] = _completion(result)
     refs, reused = result.get('refs') or {}, result.get('reused') or []
     if named := _own_names(refs):
         out['refs'] = {name: refs[name] for name in named}

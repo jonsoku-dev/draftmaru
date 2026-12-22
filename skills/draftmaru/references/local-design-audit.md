@@ -54,7 +54,7 @@ python3 tools/figma_bridge.py --inspect-readback /프로젝트/evidence/figma-re
 
 ## 필수 네이티브 전달 검사 (0.13.0)
 
-Figma 포함 여부는 그래프의 Figma 노드·URL, 시각 원본 또는 `native_handoff` 선언으로 판정한다. 등록 Flow·맞춤 로컬 SDK 모두 같은 조건을 적용한다. `strict-local`과 `ssot.py --scope local-only` 통과는 이 검사를 면제하지 않는다. 순수 로컬 출력은 Figma 원본을 선언하지 않고 기존 흐름을 유지한다.
+Figma 포함 여부는 그래프의 Figma 노드·URL, 시각 원본 또는 `native_handoff` 선언으로 판정한다. 등록 Flow·맞춤 로컬 SDK 모두 같은 조건을 적용한다. 화면이나 컴포넌트를 전달할 때의 검사다. 이미 있는 레이어 몇 개의 값만 바꾼 [작은 수정](design-ops.md#완료-기준)에는 실행하지 않는다. `strict-local`과 `ssot.py --scope local-only` 통과는 이 검사를 면제하지 않는다. 순수 로컬 출력은 Figma 원본을 선언하지 않고 기존 흐름을 유지한다.
 
 1. 현재 기획에서 화면과 중요한 조작마다 실제 액션·상태·토큰·컴포넌트 관계를 정한다. 화면 및 조작 노드의 네이티브 `annotations`에 설명을 작성한다. 조작은 실제 로컬 컴포넌트 세트의 인스턴스로 배치하고 중요한 속성은 실제 변수에 연결한다. 미사용 라이브러리·정적 값·메타데이터 주석은 전달 조건을 채우지 않는다.
 2. 실제 선택 파일/페이지를 다시 읽는다. 일반 플러그인은 **현재 디자인 읽기**로 저장한다. 맞춤 Plugin API 제작자는 동봉된 `figma-bridge/native_semantic_read.js`의 `readNativeSemantics(figma, page)`를 실행해 반환값을 저장한다. 반환값에 현재 선택한 실제 Figma 파일 URL의 파일 키를 `fileKey`로 포함하고, 파일 키·페이지 ID·관측 시각·실행 기록·캡처 경로를 함께 기록한다. 맞춤 SDK도 같은 네이티브 노드·컬렉션·변수 필드를 읽어 이 형식에 맞춘다. 공급한 JSON의 검사는 원격 출처 인증이 아니므로 실제 호스트 캡처 기록을 별도로 유지한다.

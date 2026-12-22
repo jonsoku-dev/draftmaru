@@ -6,7 +6,9 @@
 
 Figma가 포함된 작업에서 이 문서를 읽는다. `python3 tools/figma_feature.py route FEATURE`로 [기능별 실행 경로](figma-feature-routes.md)를 찾고 현재 등록 Flow의 작업·schema·실행 revision을 확인한다. 추가 기능은 검토한 별도 로컬 SDK를 사용하고, 파일 외 작업은 해당 REST 또는 제품 UI로 진행한다. Figma MCP 연결 확인이나 호출을 시작·대체 경로로 사용하지 않는다.
 
-## Required native handoff for every Figma destination
+## Required native handoff for screens and components
+
+A small edit that only changes values of a few existing layers ends with the [completion rule for small edits](design-ops.md#완료-기준), not with this gate.
 
 Apply the [native capture, contract, bindings declaration and commands](local-design-audit.md#필수-네이티브-전달-검사-0130) to registered Flow imports and reviewed local SDK writes. Read back the selected actual file/page after writing, then run native_handoff.py and the project check_project.py entry. Missing native annotations, real local component-set instances, important variable bindings or expected action/state coverage block acceptance. Pin both capture and expected contract under bindings.native_handoff. Deliver the generated native screen specification and receipt; metadata or a screenshot cannot pass this gate.
 

@@ -368,6 +368,18 @@ test('a failed picture is a warning and the drawing stays', async () => {
   assert.deepEqual([result.status, result.renders, result.warnings[0].code], ['applied', [], 'render-failed']);
 });
 
+test('a label or a color is a small edit; new, shared, linked or many layers are the work of a screen', async () => {
+  const f = await file(), {figma} = f.fake, title = {op: 'text-edit', target: f.title.id, edits: [{replace: f.title.characters, with: 'Open'}]};
+  const scope = async rows => { const result = await runOps(f.fake, rows); assert.equal(result.status, 'applied', JSON.stringify(result.failed)); return result.scope; };
+  const inner = f.button.children[0], six = Array.from({length: 6}, () => figma.createRectangle().id);
+  assert.equal(await scope([title]), 'edit');
+  assert.equal(await scope([{op: 'set', targets: six.slice(1), props: {opacity: 0.5}}]), 'edit');
+  assert.equal(await scope([{op: 'set', targets: six, props: {opacity: 0.4}}]), 'screen');
+  assert.equal(await scope([{op: 'set', target: inner.id, props: {opacity: 0.5}}]), 'screen');
+  assert.equal(await scope([{op: 'set', target: six[0], props: {reactions: []}}]), 'screen');
+  assert.equal(await scope([{op: 'create', type: 'RECTANGLE', as: 'new'}]), 'screen');
+});
+
 test('an animated frame is exported as a film, and anything else is refused with the reason of Figma', async () => {
   const f = await file(), frame = {op: 'create', type: 'FRAME', as: 'scene', props: {width: 200, height: 100}}, dot = {op: 'create', type: 'RECTANGLE', as: 'dot', parent: 'scene'};
   const track = {op: 'motion-track', target: 'dot', field: 'OPACITY', track: {baseValue: {type: 'FLOAT', value: 0}, keyframes: [{timelinePosition: 0, value: {type: 'FLOAT', value: 0}}, {timelinePosition: 1, value: {type: 'FLOAT', value: 1}}]}};
