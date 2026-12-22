@@ -6,6 +6,8 @@ import { Circle, FileText, Layers3, Radio } from 'lucide-react';
 import './styles/relay.css';
 import { panelDesignMetrics } from './panelContracts.mjs';
 import PetRoom from './PetRoom.jsx';
+import CodexPrompt from './CodexPrompt.jsx';
+import { codexGuide, codexSuggestions } from './codexGuide.mjs';
 import { nonempty as text } from './browserUtils.mjs';
 const diagReasons = new Set(['missing-control-config', 'server-unreachable', 'stale-runtime', 'file-key-unavailable',
   'control-auth-rejected', 'control-request-rejected', 'context-mismatch']);
@@ -27,6 +29,11 @@ export default function RelayViewer({ locale, t, send, model }) {
   const captionText = diagReason
     ? t(`relay.diag.${diagReason}`, diagReason === 'server-unreachable' ? { port: text(diag.port) || t('relay.unknown') } : undefined)
     : t(`relay.caption.${unconfirmed ? 'unconfirmed' : statusKey}`);
+  const target = { port: text(diag?.port) || t('relay.unknown'), pluginId: text(diag?.pluginId) || t('relay.unknown'),
+    failed: state.resultDetail?.failed, total: state.resultDetail?.total };
+  const found = codexGuide(state);
+  const guide = found && { say: t(`relay.guide.${found.key}`, target), prompt: found.prompt ? t(`relay.prompt.${found.key}`, target) : '' };
+  const suggestions = codexSuggestions(state).map((key) => t(`relay.suggest.${key}`));
   const result = attentionResults.has(state.lastResult) ? state.lastResult : null;
   const detail = state.resultDetail;
   const recorded = detail?.code === 'platform-review' && /^[01-]{3}$/.test(detail.message) ? detail.message : null;
@@ -67,6 +74,7 @@ export default function RelayViewer({ locale, t, send, model }) {
             </span>
           </div>
           <p className="relay-caption">{captionText}</p>
+          {guide?.prompt && <CodexPrompt prompt={guide.prompt} t={t} />}
           {/* Always mounted so identical polls never re-announce it; empty means nothing needs attention.
               The inset lives on the child, so an empty region has no box even under a stale [data-result] style. */}
           <p className="relay-result" role="status" data-result={result || undefined}>
@@ -116,6 +124,6 @@ export default function RelayViewer({ locale, t, send, model }) {
   if (!model?.petRoom) return renderDetails();
   return <PetRoom catalog={model.petRoom} channel={channel} t={t} locale={locale}
     status={t(`relay.status.${stale ? 'stale' : statusKey}`)}
-    headline={t(`relay.headline.${headlineKey}`)} attention={result && t(`relay.result.${result}`)}
+    headline={t(`relay.headline.${headlineKey}`)} attention={result && t(`relay.result.${result}`)} guide={guide} suggestions={suggestions}
     selection={displayedSelection} renderDetails={renderDetails} />;
 }
