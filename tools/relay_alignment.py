@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Render a synthetic host around the built relay and run the shared alignment audit."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import json
 from http.server import BaseHTTPRequestHandler

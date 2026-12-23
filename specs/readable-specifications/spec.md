@@ -1,46 +1,46 @@
-# Readable Specifications
+# Readable specifications
 
-## Source
+Draftmaru adds readable intent and behavior to the screens and actions of the graph and shows them beside the Figma design. The requirements come from the original request. The graph marks them `observed` as source facts, not as proof of implementation.
 
-Requirements are derived from the original request and are marked `observed` in the feature graph as source facts, not implementation proof.
+`spec.md` owns requirements and acceptance text. `graph.json` owns relationships and status. `screen-spec.md` is a projection keyed by graph IDs, not another store of relationships.
 
 ## Requirements
 
-- **REQ-SPEC-01** — Keep stable graph screen/action meaning canonical and record source authority by fact. Annotations extend existing meaning; they do not replace graph relationships or impose one global authority for every fact.
+- **REQ-SPEC-01** — Keep the meaning of stable graph screens and actions canonical, and record the source authority of each fact. Annotations extend the existing meaning. They do not replace graph relationships or impose one authority on every fact.
 - **REQ-SPEC-02** — Human-readable purpose, journey, first action, behavior, precondition, result, and failure/limits may be recorded only when supported by the source. Do not invent missing conditions or outcomes.
-- **REQ-SPEC-03** — Keep technical prefixes, hashes, target ownership, and verification state separate from human-readable body copy and artwork, with no overlap.
-- **REQ-SPEC-04** — Trace each graph specification through display update to actual target readback, pinning graph hash/revision, target identity, and freshness. Stale getters cannot count as current.
-- **REQ-SPEC-05** — Preserve semantic IDs, paths, design/user annotations, replay inputs, legacy-prefix identity, idempotent updates, conflict handling, and rollback behavior.
+- **REQ-SPEC-03** — Keep technical prefixes, hashes, target ownership and verification state apart from the readable text and the artwork, with no overlap.
+- **REQ-SPEC-04** — Trace each graph specification from the display update to the actual target readback. Pin the graph hash and revision, the target identity and freshness. Stale getters cannot count as current.
+- **REQ-SPEC-05** — Preserve semantic IDs, paths, design and user annotations, replay inputs, legacy prefix identity, idempotent updates, conflict handling and rollback.
 
-## Scope and behavior
+## How it works
 
-The existing graph remains the canonical relationship inventory for each run. This feature annotates its stable screen and action nodes with readable intent and behavior, then presents that meaning in a specification view. `spec.md` owns requirements and acceptance prose; `graph.json` owns relationships and status; `screen-spec.md` is a projection keyed by graph IDs, not another relationship store.
-
-The annotation fields may describe purpose, journey, first action, behavior, precondition, result, and failure/limits when those facts are present in the source. Omit unsupported or unknown conditions instead of making them up. Preserve technical identifiers and hashes in a separate technical record. Full human body copy carries meaning without requiring those identifiers and remains outside Figma artwork. A concise native annotation stays attached to the actual screen/control and links to its exact full-spec text node. That text links back to the exact target. The graph `summary` and `platform_scope` fields supply source-grounded summaries and medium-specific limits; `specification_locale` follows the actual brief. Full text uses labeled sections rather than a repeated generic paragraph. Legacy compiled v1 documents remain readable; the additive `connected-spec-v2` presentation retains the existing schema, semantic IDs and ownership archives.
-
-A successful update requires a fresh readback from the exact target, pinned to the graph hash/revision and target identity, and evidence that the target still represents the intended meaning. A text-only match, a generated proposal, or a local unit test is not target proof. When the graph behavior changes, update the intended target, preserve unrelated targets, and mark old getters stale until fresh readback. Updates must be repeatable without duplicates; conflicts and rollback outcomes must be explicit.
-
-Static native controls may reference their same-screen graph action with `product_buttons[].specification_id` while retaining an independent control ID. They receive the connected specification and must have an actually observed empty reactions array. This extends AC-SPEC-01/02/06 to web-only actions; it does not implement those actions in Figma. Explicit multi-entry prototypes preserve the default entry and verify each declared start in both viewports. The [graph contract](../../skills/draftmaru/references/graph-contract.md#native-draft-entries-and-static-controls) defines these additive fields; focused regressions are `tests/test_multipage_native_contract.py` and `.cjs`. Execution evidence remains separate.
-
-## Acceptance status
-
-Acceptance criteria below are derived from the supplied request. Implementation and test files are registered in the graph. Local tests are separate from native acceptance. In a real Figma file, an existing page was updated across 16 native targets with graph-change freshness checks, repeat no-op, overlap rollback and annotations switched on and off; three new apps and a focused synchronization copy covered graph updates, repeat/no-op and the readable Design board. Unrelated user-note coverage and gated Dev Mode click-through remain unverified.
+- Leave out unknown or unsupported conditions. Keep technical identifiers and hashes in a separate technical record.
+- The full text makes sense without those identifiers and stays outside the Figma artwork. It uses labeled sections, not one repeated generic paragraph.
+- A concise native annotation stays on the actual screen or control and links to its exact full-text node. That text links back to the exact target.
+- The graph fields `summary` and `platform_scope` provide the summary and the limits of each medium. `specification_locale` follows the actual brief.
+- Compiled v1 documents stay readable. The `connected-spec-v2` presentation is additive and keeps the schema, semantic IDs and ownership archives.
+- An update succeeds only after a fresh readback from the exact target, pinned to the graph hash, revision and target identity, shows the intended meaning. Matching text, a generated proposal or a local unit test is not proof.
+- When the graph behavior changes, update the intended target, keep the others and mark old getters stale until a fresh readback. A repeated update adds no duplicates. Report conflicts and rollback results.
+- A static native control may refer to a graph action on the same screen with `product_buttons[].specification_id` and keep its own control ID. It gets the connected specification and must have an observed empty reactions array. This extends AC-SPEC-01, AC-SPEC-02 and AC-SPEC-06 to web-only actions but does not implement them in Figma.
+- A prototype with several entries keeps its default entry, and each declared start is checked in both viewports. The [graph contract](../../skills/draftmaru/references/graph-contract.md#native-draft-entries-and-static-controls) defines these fields. The regressions are `tests/test_multipage_native_contract.py` and `.cjs`.
 
 ## Acceptance criteria
 
-- **AC-SPEC-01** — Trace requirement through actual screen/action, acceptance, and evidence.
-- **AC-SPEC-02** — Keep the full human-readable body outside Figma artwork, with source-backed conditions/results/recovery and a concise native annotation linked to the exact full-spec entry; verify the reciprocal target link.
-- **AC-SPEC-03** — On graph behavior change, update and read back the exact target while preserving other targets; mark old getters stale.
-- **AC-SPEC-04** — Retain technical/user notes for old and new prefixes.
-- **AC-SPEC-05** — Repeated updates add no duplicates; rollback and conflicts are explicit.
-- **AC-SPEC-06** — Missing target, wrong target, changed meaning, or stale readback fails or stays unverified.
-- **AC-SPEC-07** — Verify annotations both enabled and disabled in the actual UI.
+- **AC-SPEC-01** — Trace a requirement through the actual screen or action, acceptance and evidence.
+- **AC-SPEC-02** — Keep the full readable text outside the Figma artwork, with source-backed conditions, results and recovery. Link a concise native annotation to its exact full-text entry, and check the link back.
+- **AC-SPEC-03** — When graph behavior changes, update and read back the exact target, keep other targets and mark old getters stale.
+- **AC-SPEC-04** — Keep technical and user notes with old and new prefixes.
+- **AC-SPEC-05** — Repeated updates add no duplicates. Rollback and conflicts are explicit.
+- **AC-SPEC-06** — A missing or wrong target, a changed meaning or a stale readback fails or stays unverified.
+- **AC-SPEC-07** — Check annotations switched on and off in the actual UI.
 
-## Evidence boundary
+## Staged preflight and resource audit
 
-The graph registers the local [specification rendering test](../../tests/test_specification_rendering.py). Registration alone is not execution proof. Graph relationships are registered in [graph.json](graph.json). Screen/action prose is keyed by those graph IDs in [screen-spec.md](screen-spec.md). A graph registration or prose excerpt is not evidence that the requested capability has been implemented.
+- `REQ-SPEC-QA-STAGING` — Provide `web_design.py preflight --stage`, the separate validation module `web_design_validation.py`, reuse of the `Web Components` section in `figma-bridge/web_design.js` and a file-wide `resource_audit`.
+- `AC-SPEC-QA-STAGING` — `tests/test_specification_rendering.py` and `tests/test_web_design.py` check the staged validation and the section and resource audit.
 
-## 단계별 사전 점검 및 섹션·자원 감사 계약
+## Evidence
 
-- `REQ-SPEC-QA-STAGING` — `web_design.py preflight --stage`와 `web_design_validation.py` 분리 검증 모듈, `figma-bridge/web_design.js`의 `Web Components` 섹션 재사용 및 파일 전역 `resource_audit`를 제공한다.
-- `AC-SPEC-QA-STAGING` — `tests/test_specification_rendering.py`와 `tests/test_web_design.py`가 단계별 검증 및 섹션·자원 감사 계약을 확인한다.
+In a real Figma file, an existing page was updated across 16 native targets with graph-change freshness checks, a repeated run without changes, overlap rollback and annotations switched on and off. Three new apps and a focused synchronization copy covered graph updates, repeated runs and the readable Design board. Unrelated user notes and clicks in gated Dev Mode remain unverified.
+
+The graph registers the [rendering test](../../tests/test_specification_rendering.py) and other local tests. Registration does not prove a run or an implementation, and local tests are separate from native acceptance. [Graph](graph.json) · [screens and actions](screen-spec.md)

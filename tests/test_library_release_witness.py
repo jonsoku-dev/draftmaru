@@ -67,8 +67,7 @@ class LibraryReleaseWitnessTests(unittest.TestCase):
         try:
             import yaml
         except ImportError as exc:
-            raise unittest.SkipTest("Install the pinned PyYAML 6.0.5 toolchain to regenerate REST inventory") from exc
-        self.assertEqual(yaml.__version__, "6.0.5")
+            raise unittest.SkipTest("Install library/figma-rest/requirements.txt to regenerate the REST inventory") from exc
         plugin = figma_api_inventory.verify_source()
         widget = figma_widget_project.verify_source()
         rest_source, raw_rest = figma_rest_inventory.verify_source()
@@ -80,9 +79,9 @@ class LibraryReleaseWitnessTests(unittest.TestCase):
                          ("0.47.0", "af027cd20aca8326a41115e4d15bbdf875158e81"))
         self.assertEqual(hashlib.sha256(raw_rest).hexdigest(), rest_source["source_sha256"])
         self.assertEqual(figma_rest_inventory.canonical(figma_rest_inventory.build()),
-                         figma_rest_inventory.INDEX.read_text(encoding="utf-8"))
+                         figma_rest_inventory.INDEX.read_text(encoding="utf-8"), f"PyYAML {yaml.__version__}")
         rest_requirements = (ROOT / "library/figma-rest/requirements.txt").read_text(encoding="utf-8")
-        self.assertEqual("PyYAML==6.0.5\n", rest_requirements)
+        self.assertEqual("PyYAML>=6.0.2,<7\n", rest_requirements)
         self.assertEqual(gzip.decompress((ROOT / "library/figma-rest/openapi.yaml.gz").read_bytes()), raw_rest)
 
     def test_plugin_api_index_and_static_status_snapshot_rebuild_from_pinned_typescript(self):
@@ -325,9 +324,9 @@ setImmediate(()=>{const frame=page.selection[0];assert.equal(frame.width,517);as
         self.assertIn("never read credentials or send HTTP requests.", rest_readme)
         self.assertIn("Nothing evaluates or runs the returned command automatically.", rest_readme)
         self.assertIn("Neither file is an implementation", widget_readme)
-        self.assertIn("예제는 Figma 공식 샘플이 아니다.", recipes_readme)
-        self.assertIn("실제 에디터 삽입·협업 동기화는 별도 인수 검증이 필요하다.", widget_guide)
-        self.assertIn("정적 번들 생성은 Figma 문서에 접근하지 않는다.", recipes_readme)
+        self.assertIn("These examples are not official Figma samples.", recipes_readme)
+        self.assertIn("Inserting the widget in the editor and syncing it between collaborators have not been verified.", widget_guide)
+        self.assertIn("Building the bundle does not open a Figma document.", recipes_readme)
 
     def test_historical_api_audit_pins_all_stored_evidence_without_claiming_currentness(self):
         audit_path = ROOT / "library/figma-api/audit/members.json"

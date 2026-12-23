@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Pin actual creative observations into a review receipt; never fabricate missing observations."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import schema_ids
 import copy

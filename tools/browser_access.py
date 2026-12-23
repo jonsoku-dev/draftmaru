@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Configure Draftmaru browser network access in an @playwright/mcp config file."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import ipaddress
 import json

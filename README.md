@@ -1,64 +1,83 @@
 # Draftmaru
 
-[제품 헌법](CONSTITUTION.md) · [원본 저장소 운영 헌법](GOVERNANCE.md) · [Design 전용 설계서](specs/design-specialization/spec.md)
+Draftmaru is a Codex plugin for **Figma Design**. You describe a screen in Codex. Codex drafts it, builds it in your Figma file as editable layers, and reads the real values back to check the result. It also writes screen specifications and keeps Figma, a design graph and web code in step.
 
-> **1.12.0 이하를 쓰던 분께**: 원본 저장소를 정리하면서 1.13.0에서 이력을 새로 시작했습니다. 1.12.0 이하의 커밋·태그·Release는 없으므로 기존 클론·포크에서 `git pull`이나 Sync fork로 받을 수 없습니다. 자기 패치를 옮기는 방법은 [1.12.0 이하에서 옮기기](docs/migrating/1.13.md)(코딩 에이전트용 [프롬프트](docs/migrating/1.13-agent-prompt.md)), 버전별 변경은 [변경 기록](CHANGELOG.md)에 있습니다.
+- You talk, choose and approve in Codex.
+- In Figma you register **one Draftmaru plugin** and open it once per session. Its panel is a **passive viewer**: it shows the current file, page, selection and connection state.
+- Computer Use and the official Figma MCP server are not needed. Codex works through a private connection on your own computer.
 
-Figma에는 **Draftmaru 하나**를 등록합니다. 사용자가 대상 Design 파일(여러 탭 동시 실행 지원)에서 플러그인을 실행 세션마다 한 번 직접 열면, Codex가 localhost 명령으로 문맥을 읽고 작업을 준비·실행·검증합니다. 프로필은 자동으로 확인합니다. 대화와 승인, 결과 해석은 Codex에서 합니다. Figma 패널은 현재 파일·페이지·선택과 연결·실행 상태·원인별 진단(`플러그인 ID·포트·세대`)을 보여 주는 수동 뷰어입니다. 공식 Figma MCP는 필요하지 않습니다. [1회 설정·세션 사용·멀티탭 요약](docs/guide.md#quickstart-lifecycle)
+## Quick start
 
-일반 Draftmaru 작업은 [필수 시작 검사](docs/guide.md#automatic-startup)를 통과한 뒤 시작합니다. 원본에서 설치했으면 원본의 최신 안정 태그와 설치 파일을 대조합니다. 포크나 다른 마켓플레이스에서 설치했으면 설치 파일의 손상만 막고 버전 차이는 알리기만 합니다. [원본의 로컬 후보 검증](docs/guide.md#canonical-checkout)은 별도 개발 절차입니다. 등록된 작업공간에서 실제 Figma 실행본의 최신 인증 정보도 확인합니다. Figma 연결·조회 권한이 없는 요청이나 확인 실패 상태에서는 문서와 허용된 진단·복구를 사용할 수 있습니다.
+You need Codex, Figma Desktop, Python 3.13 or newer, and macOS or Linux. [Windows works through WSL2](docs/installation.md#windows), which nobody has confirmed on a real computer yet.
 
-“이 페이지를 지켜보고 내가 Figma에서 고치면 이 대화로 알려 줘”라고 요청할 수 있습니다. Codex는 변경된 노드의 현재 값을 다시 읽고, 연결된 그래프의 반영 후보와 충돌을 구분합니다. [실시간 역방향 동기화](docs/guide.md#live-change-sync)
+1. Run the [setup command](docs/installation.md#quick-setup) in a terminal:
 
-**[통합 사용 가이드](docs/guide.md)** · [English](docs/guide.md#english) · [日本語](docs/guide.md#japanese)
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh
+   ```
 
-Codex에 “문서 열어줘” 또는 “일본어 개발자 문서 열어줘”라고 요청하면 설치본의 내장 문서가 브라우저에서 열립니다. [내장 문서 안내](docs/site/README.md)
+   It installs the plugin, prepares your workspace and starts the local server. A page in your browser shows what is connected, what to do next, and prompts for Codex if something is stuck.
+2. When the page asks for it, import the plugin in Figma Desktop and open it. You do this once.
+3. Start a new Codex chat, open **Draftmaru** in your Figma file, and ask for a screen. For example:
 
-설치·폰트·시안 검토·본제작·그래프 왕복·업데이트·복구·회사 배포는 통합 가이드 한 곳에서 확인합니다.
+   ```text
+   $draftmaru Design a sign-up screen for a weekend pottery workshop, for desktop and mobile.
+   Use the text styles and colors that already exist in this file.
+   ```
 
-포크하거나 ZIP으로 받아 이름을 바꾸고 고쳐서 자기 마켓플레이스에 올려도 됩니다. 허락은 필요 없고 라이선스 고지만 함께 배포하면 됩니다. [포크, ZIP, 다른 마켓플레이스에서 쓰기](CONTRIBUTING.md#forks)
+You can also hand the whole setup to Codex with the [setup prompt](docs/installation.md#setup-prompt).
 
-```text
-원본 저장소에서 Draftmaru의 최신 안정 버전과 배포 출처를 확인한 후 현재 검증된 릴리스 태그를 설치하고 실제 Figma 연결 테스트까지 진행해 줘.
-https://github.com/jonsoku-dev/draftmaru.git의 docs/guide.md를 따라.
-기존 작업과 작업공간 ID를 보존해. Draftmaru 최초 등록과 세션별 실행은 내가 할게.
-그 뒤 localhost 제어와 실제 JSON으로 검증해. 구체적인 요청은 한 안으로 진행하고, 비교를 요청하면 내 선택을 기다려.
-```
+### All ways to install
 
-| 필요한 작업 | 가이드 위치 |
+| Method | Guide |
 |---|---|
-| API별 실행 경로·지원 근거·확인된 미구현 항목 | [공개 Plugin API 1,382개 멤버 대조](library/figma-api/audit/report.md) |
-| 화면·컴포넌트·변수·프로토타입을 캔버스에서 만들고 고치기 | [캔버스에 그리고 고치기](docs/guide.md#design-operations) · [Figma Design 기능 목록](docs/figma-capabilities.md) |
-| Figma 기능 찾기·로컬 예제 실행 | [기능별 경로](docs/guide.md#local-figma-features) · [`design-grid` 준비·실행](docs/figma-recipes.md#run-design-grid-through-draftmaru) |
-| 멀티 디바이스 디자인 검수 · 3계층 비교 · 스튜디오 | [멀티 디바이스 검수 가이드](docs/guide.md#device-design-verify) · [멀티 디바이스 검수 사양](specs/device-design-verify/spec.md) |
-| 처음 설치·고정 manifest 등록·첫 예제 | [설치부터 검토까지](docs/guide.md#2-클론하고-codex에-설치) |
-| 한 번 실행한 뒤 Codex에서 관리 | [로컬 제어](docs/guide.md#기본-흐름-한-번-실행하고-codex에-맡기기) · [문맥·프로필·승인·결과](docs/guide.md#11-codex에서-대화-프로필-승인-결과-관리) |
-| 선택한 원화·배치를 유지한 본제작 | [입력 핀과 verify-production](docs/guide.md#selected-rich-production) |
-| 실제 Figma 값을 준비된 JSON으로 편집 | [native-edit 범위](docs/guide.md#prepared-native-edit) |
-| 이미지·그라디언트 위 글자 대비 | [전체 배경 픽셀의 최소값과 판정 불가](docs/guide.md#contrast-evidence) |
-| Figma·그래프·웹 왕복 | [동기화와 실제 증거](docs/guide.md#10-그래프와-figma-컴포넌트-동기화) · [소스 재생성](docs/guide.md#g1-source-regeneration) |
-| 웹 캐러셀·탭·FAQ 프로토타입 | [캐러셀](docs/guide.md#web-carousel-quickstart) · [탭](docs/guide.md#web-tabs-quickstart) · [SaaS FAQ 아코디언](docs/guide.md#web-disclosure-quickstart) |
-| 시작 시 두 플러그인 최신화 | [자동 확인과 업데이트](docs/guide.md#automatic-startup) |
-| graph 기반 사람용 스펙 설명 | [설명 보드와 기술 정보 분리](docs/guide.md#readable-specifications) |
-| 새 릴리스·서비스 교체·복구 | [업데이트](docs/guide.md#updates) |
-| 회사 Node/npm·private 배포 | [환경](docs/guide.md#environment) · [배포](docs/guide.md#private-distribution) |
+| Setup command, all steps in one | [Setup in one command](docs/installation.md#quick-setup) |
+| GitHub marketplace | [Method A](docs/installation.md#method-marketplace) |
+| GitHub marketplace with a fixed version | [Method B](docs/installation.md#method-pinned) |
+| Local clone of this repository | [Method C](docs/installation.md#method-clone) |
+| ZIP file | [Method D](docs/installation.md#method-zip) |
+| Personal marketplace file | [Method E](docs/installation.md#method-personal) |
+| Team catalog | [Method F](docs/installation.md#method-catalog) |
+| Claude Code or Antigravity | [Method G](docs/installation.md#method-other-hosts) |
 
-`figma_control.py context`와 `profile get`으로 계정과 파일에 맞는 실행 문맥을 확인합니다. 플랜과 좌석은 묻지 않습니다. 요청·승인·작업·읽기·검증 결과는 Codex에서 관리합니다. 실제 Figma 관찰·읽기·검증과 사용자 선택은 각각 별도 근거이며, 과거 화면이나 오프라인 테스트는 현재 실행 성공을 증명하지 않습니다.
+After methods A to G, [connect Figma](docs/installation.md#register-workspace): with the same setup command, or step by step. To update everything later, see [updates](docs/installation.md#updates).
 
-개발·계약·전문 예제는 각각의 목적에 맞게 유지합니다.
+## Documentation
 
-- [개발 및 검사](CONTRIBUTING.md)와 [패널 개발](panel-ui/README.md).
-- [디자인 실행 스킬](skills/draftmaru/SKILL.md), [연결 스킬](skills/figma-plugin-setup/SKILL.md), [그래프 계약](skills/draftmaru/references/graph-contract.md).
-- [Graph SSOT 명령·지원 속성](examples/graph-ssot/README.md).
-- [기능 스펙·요구사항·인수 조건](specs/README.md).
-- [변경 기록](CHANGELOG.md)과 [동봉 외부 스킬 계약](skills/draftmaru/references/skill-dependencies.md).
+| Document | Read it to |
+|---|---|
+| [Installation](docs/installation.md) | Install, connect Figma, update, roll back, and fix setup problems |
+| [Usage guide](docs/guide.md) | Create, review, edit, inspect and sync designs |
+| [Changelog](CHANGELOG.md) | See what changed in each version |
+| [Contributing](CONTRIBUTING.md) | Change the code, run the tests, or publish your own copy |
+| [Specifications](specs/README.md) | Look up requirements and acceptance criteria |
+| [Figma API coverage](library/figma-api/audit/report.md) | See how all 1,382 public Plugin API members are supported |
+| [Product constitution](CONSTITUTION.md) | See the product's scope and fixed rules |
 
-## 라이선스와 참고
+The plugin also contains this documentation as a website. Ask Codex to "open the Draftmaru docs". It works offline.
 
-프로젝트 코드는 [MIT](LICENSE)입니다. 사용한 라이브러리와 동봉 자료의 라이선스는 [OSS 조사표](docs/oss-inventory.md)에 모두 정리했습니다. 디자인 비평에는 Damir Sokolovsky([@heydamir](https://github.com/heydamir))의 [unslop](https://github.com/heydamir/unslop)을 각색해 사용합니다. 동봉 원문과 각색 문서는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)이며 [출처](vendor/skills/unslop/CITATION.cff)·[라이선스](vendor/skills/unslop/LICENSE)·[변경 설명](skills/draftmaru/references/unslop.md)을 유지합니다. 제품의 작업·검증 계약에 맞게 적용했으며 원저자의 제품 보증을 뜻하지 않습니다. 동봉한 디자인 지침 [Impeccable](vendor/skills/impeccable/LICENSE)(Apache-2.0, [고지](vendor/skills/impeccable/NOTICE.md))과 [design-taste-frontend](vendor/skills/design-taste-frontend/LICENSE)(MIT)도 각자의 라이선스를 따릅니다. 다시 배포할 때는 `vendor/` 아래의 라이선스와 고지 파일을 함께 두세요.
+## Before each task
 
-UI 동작의 기준 자료는 [Figma 플러그인 실행 모델](https://developers.figma.com/docs/plugins/how-plugins-run/), [Figma 테마 변수](https://developers.figma.com/docs/plugins/css-variables/), [WAI-ARIA 탭 패턴](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)입니다.
+Codex runs a [startup check](docs/installation.md#automatic-startup) before it works in Figma. An install from this repository must match the latest stable release. Copies from anywhere else are not compared with this repository, so you can change them freely.
 
-## 예제 운영 앱
+The plugin **detects your profile automatically** from the current account, file and page. It does not ask for your plan or seat.
 
-[작은손 커피공방](apps/little-hands/README.md)은 Django·MySQL 기반의 독립 운영 앱입니다. 실제 인증·예약 트랜잭션·운영 화면과 Docker 패키지를 다루며 Draftmaru 자체의 런타임 의존성은 아닙니다. 22개 상태의 desktop/mobile 원본 캡처와 Figma의 전체 제작·편집·getter 인수는 구분합니다. 설치·공개 배포·실서비스 인수 상태는 해당 실행 근거를 확인합니다.
+## Use it in your own project or marketplace
+
+You may fork, rename, change, bundle and redistribute Draftmaru. You need no permission. Keep the license notices. See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
+
+## Example app
+
+[Little Hands Coffee Workshop](apps/little-hands/README.md) is a separate Django and MySQL booking app that was designed with Draftmaru. The plugin does not depend on it.
+
+## License
+
+The project code is under the [MIT license](LICENSE). The [OSS inventory](docs/oss-inventory.md) lists every library and bundled work with its license.
+
+Draftmaru includes three design skills by other authors:
+
+- [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://github.com/heydamir)), adapted, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [citation](vendor/skills/unslop/CITATION.cff), [license](vendor/skills/unslop/LICENSE) and [changes](skills/draftmaru/references/unslop.md).
+- [Impeccable](vendor/skills/impeccable/LICENSE), under Apache-2.0. See the [notice](vendor/skills/impeccable/NOTICE.md).
+- [design-taste-frontend](vendor/skills/design-taste-frontend/LICENSE), under MIT.
+
+If you redistribute Draftmaru, keep the license and notice files under `vendor/`.

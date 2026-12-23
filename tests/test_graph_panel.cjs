@@ -7,7 +7,7 @@ const os = require('node:os');
 const {execFileSync} = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
-const graphSyncSchema = JSON.parse(execFileSync('python3.13', ['-B', '-c',
+const graphSyncSchema = JSON.parse(execFileSync(process.env.PYTHON || 'python3', ['-B', '-c',
   'import json,sys; sys.path.insert(0, sys.argv[1]); import graph_sync; sys.stdout.write(json.dumps(graph_sync.SCHEMA))',
   path.join(root, 'tools')], {encoding: 'utf8'}));
 const {template, translations} = JSON.parse(execFileSync(process.env.PYTHON || 'python3', ['-B', '-c', 'import json,sys;from pathlib import Path;sys.path.insert(0,str(Path(sys.argv[1])/"tools"));from panel_components import render_components;from plugin_panel import panel_messages;print(json.dumps(dict(template=render_components((Path(sys.argv[1])/"figma-bridge/graph-panel.html").read_text(),"graph"), translations=panel_messages("graph"))))', root], {encoding: 'utf8'}));

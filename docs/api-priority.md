@@ -1,10 +1,6 @@
 # Plugin API evidence priority
 
-This queue ranks API members by missing runtime evidence. For what Codex can create and edit on the canvas, see the [Figma Design capability list](figma-capabilities.md).
-
-The ranked graph connects each audited API member to its exact owner, compatible receivers, user roles, feasibility, Design scope and evidence. The default command joins the pinned audit with the committed observations. A property can be readable even when the SDK also allows writes. Only explicitly mapped methods enter the read-only or owned-write queues. Methods needing a scenario, declaration-only types, unresolved receivers, editor-only rows and permission gates retain distinct classifications.
-
-The score is a work-order hint, not evidence that a method or getter works. Graph status is copied only from a validated `observed member` edge to the exact `member:<hash>` audit key. An unlinked graph node with status `observed` contributes nothing. The builder never converts audit references, declarations, or queue membership into successful runtime observations.
+This queue ranks Plugin API members that nobody has yet observed running in Figma. Use it to choose what to probe next. To see what Codex can create and edit on the canvas, read the [Figma Design capability list](figma-capabilities.md).
 
 ```sh
 python3 tools/api_priority.py build --out .draftmaru/api-priority.json
@@ -16,16 +12,45 @@ python3 tools/api_priority.py build --observations specs/graph-review/api-observ
   --overlay .draftmaru/new-sanitized-api-observations.json --out .draftmaru/api-priority-updated.json
 ```
 
-The CLI joins receipt-validated overlays for editable web, responsive web, Design scene inspection, Design service inspection, and Design value inspection. [`design_api_inspect.py`](../tools/design_api_inspect.py) and [`native_value_paths.py`](../tools/native_value_paths.py) `prepare` build the file-scoped developer plugins that collect new service and value observations; run each with `--help` for its inputs. The overlays cover 557 of the 1,382 members, so the queue has 825 unobserved rows. The Design-only feasible queue keeps 12 rows: eight service/API properties, two variant getters that threw on the owned fixtures, and two `TRANSFORM_GROUP` properties without a public factory. Pass `--baseline-only` for the queue of the pinned audit alone, with 1,255 unobserved rows. Direct `build()` library calls retain the baseline-only behavior for existing callers. The full queue keeps receiver-unknown, type-only, and editor or permission limited rows so their blockers stay visible. `--feasible-only` filters to readable properties, explicitly approved read-only methods, and purpose-approved owned-write methods.
+## Current size
 
-Every row includes role term matches, a short reason for its feasibility rank, catalogued node receiver types, editor and permission requirements, Design scope, and any validated evidence links. `design_scope` distinguishes `design-node`, `shared-node`, and `design-api` rows from `figjam-only`, `slides-only`, type-only, unresolved runtime objects, and other editor-specific rows. The complete inventory keeps out-of-scope rows for denominator and audit history. `--design-only` filters the work queue to the three Design-compatible scope classes.
+By default, `build` joins the pinned audit with the committed observations for editable web, responsive web, and Design scene, service, and value inspection. The overlays cover 557 of the 1,382 members, so the queue has 825 unobserved rows. `--baseline-only` gives the queue of the pinned audit alone, with 1,255 unobserved rows. Code that calls `build()` directly also gets the baseline.
 
-The inventory classifies `InstanceNode.mainComponent` as `write-only-in-dynamic-page`. Use the bounded `getMainComponentAsync()` read route for an owned instance. It classifies `ComponentNode.instances` as `unavailable-in-dynamic-page`. Use `getInstancesAsync()` on the owned fixture component, where the result is reduced to a count.
+The Design-only feasible queue has 12 rows:
 
-The inventory classifies `UIAPI.onmessage` and `CodegenAPI.refresh` as function-valued properties. It does not invoke or serialize them through the property probe.
+- eight service or API properties
+- two variant getters that threw on the owned fixtures
+- two `TRANSFORM_GROUP` properties without a public factory
 
-Observation graphs count only when a test evidence node connects to the exact official member node with an `observed member` edge. Graph structure, unique IDs, and all edge endpoints are checked. Each `--overlay` must also carry a timezone-aware non-future `observed_at`, a SHA-256 receipt reference, and at least one successful getter call. Repeat `--overlay` to join more sanitized graphs. This checks the supplied graph record; it does not verify the receipt hash against a raw receipt file or prove that the overlay was produced by the plugin.
+## Filters
 
-The native probe sorts eligible candidates by the same queue score used here, attaches each item's role matches and feasibility reason, and excludes keys already linked to successful observations. It requires exact node IDs and types from a saved native readback, then runs bounded getter batches against those receivers. The Design recipe uses scalar layout, grid, appearance, text-style, page, component, and document reads. It uses static method calls for CSS, text ranges, and async instance relationships. Opaque style identities become assigned/unassigned state. Collection values become bounded counts or small enum summaries. Raw vector paths, text contents, names, style identities, nested variable maps and arbitrary method invocation stay outside the probe. The sanitized Design overlays retain timestamps, aggregate getter counts and receipt hashes, but omit file/page/node IDs and raw readbacks.
+| Option | Rows that stay |
+| --- | --- |
+| None | Every unobserved row, so blockers stay visible: unknown receivers, type-only declarations, and editor or permission limits. |
+| `--feasible-only` | Readable properties, approved read-only methods, and approved methods that write to owned layers. |
+| `--design-only` | Rows whose `design_scope` is `design-node`, `shared-node`, or `design-api`. |
+| `--receiver TEXT` | Rows for one exact receiver type. |
 
-For an installed-version regression check, a private API probe selection can add `recheck_member_ids` with 1–16 exact audit member keys already linked to evidence. Use offset zero and select actual nodes that support those members. The read still uses the same static receiver and output allowlists. Omitting this field continues exploration of the unobserved queue.
+`--limit` defaults to 50 rows for JSON and to the whole queue for `--format graph`.
+
+Each row lists its receiver node types, matching user roles, editor and permission requirements, Design scope, evidence links, and the reason for its feasibility rank. A property can be readable even when the SDK also allows writes. Only methods that the tool maps explicitly enter the read-only or owned-write queue.
+
+Four members need special handling:
+
+- `InstanceNode.mainComponent` is `write-only-in-dynamic-page`. Read it with `getMainComponentAsync()` on an owned instance.
+- `ComponentNode.instances` is `unavailable-in-dynamic-page`. Call `getInstancesAsync()` on the owned fixture component. The probe stores only a count.
+- `UIAPI.onmessage` and `CodegenAPI.refresh` are functions. The property probe neither calls nor serializes them.
+
+## What counts as evidence
+
+The score orders the work. It does not show that a member works. A member counts as observed only when a test evidence node has an `observed member` edge to its exact `member:<hash>` audit key. An unlinked node with status `observed` adds nothing.
+
+Each `--overlay` must have a timezone-aware `observed_at` that is not in the future, a SHA-256 receipt reference, and at least one successful getter call. Repeat `--overlay` to join more graphs. The tool checks unique IDs and edge endpoints. It does not compare the receipt hash with a raw receipt file, and it cannot prove that the plugin produced the overlay.
+
+## Collect more observations
+
+The [native API probe](native-api-probe.md) takes candidates from this queue and skips members that already have evidence. For service and value observations, build a file-scoped developer plugin with the `prepare` command of [`design_api_inspect.py`](../tools/design_api_inspect.py) or [`native_value_paths.py`](../tools/native_value_paths.py). Run either tool with `--help` to see its inputs.
+
+To check known members again on a newly installed version, add `recheck_member_ids` to the private probe selection, with 1–16 exact member keys that already have evidence. Set the candidate offset to zero and select nodes that support those members. Without this field, the probe continues with unobserved members.
+
+Committed overlays keep timestamps, total getter counts, and receipt hashes. They omit file, page, and node IDs and raw readbacks.

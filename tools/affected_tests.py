@@ -4,6 +4,10 @@
 Mapping: {"version":1,"tests":{"TEST-001":["tests/example.test.js"]}}.
 Output directory must not exist. A plan is content evidence, not semantic proof.
 """
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import json
 from collections import deque

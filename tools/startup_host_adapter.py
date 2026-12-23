@@ -5,11 +5,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tarfile
 
+import host_versions
 import other_host_install
 
 
@@ -55,7 +57,9 @@ class HostAdapter:
             elif stage.startswith('codex-') and self._facade()._is_auth_failure_stderr(reply.stderr):
                 action = 'Codex CLI authentication or account access failed for this plugin operation. Sign in and rerun check.'
             elif stage.startswith('codex-'):
-                action = 'Codex CLI plugin operation failed. Run from the installed Codex plugin root or inspect configured marketplaces, then rerun check.'
+                note = host_versions.codex_note()
+                action = note if 'too old' in note else (
+                    'Codex CLI plugin operation failed. Run from the installed Codex plugin root or inspect configured marketplaces, then rerun check.')
             else:
                 action = 'Verify the local inputs and permissions for this stage, then rerun check.'
             raise failure('command-failed', action, stderr=reply.stderr, exit_code=reply.returncode)
@@ -412,8 +416,8 @@ class HostAdapter:
         return repo, release
 
     def own_copy(self, inventory):
-        """Files this install should hold: the commit its catalog pins, else the copy in its own marketplace.
-        None when that is another version, a moving branch, out of reach, or a folder the user is editing."""
+        """File names this install should hold: the commit its catalog pins, else the copy in its own marketplace.
+        None when that is another version, a moving branch or out of reach."""
         entry = inventory.get('package_source')
         try:
             if isinstance(entry, dict) and entry.get('source') in ('url', 'git-subdir'):
@@ -430,39 +434,24 @@ class HostAdapter:
                 folder = self.release_tree(url, ref, subpath=subpath)[1] / subpath
             else:
                 folder = Path(inventory['marketplace_root']) / (entry.get('path') if isinstance(entry, dict) else entry)
-                if inventory.get('source_type') == 'local' and self.edited_since_install(inventory, folder):
-                    return None
-            return self._facade().source_bytes(folder) if self._facade().package(folder, self.name) == inventory['version'] else None
+            if self._facade().package(folder, self.name) != inventory['version']:
+                return None
+            names = self._facade().source_names(folder)
+            if inventory.get('source_type') == 'local':
+                # A file the user added to the folder after installing was never part of the install.
+                copied = (Path(inventory['installedPath']) / '.codex-plugin/plugin.json').stat().st_ctime_ns
+                names = {name for name in names if (folder / name).stat().st_ctime_ns <= copied}
+            return names
         except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError):
             return None
 
-    def edited_since_install(self, inventory, folder):
-        """True when the user changed a local folder after installing from it, so it no longer shows what was installed."""
-        root = Path(inventory['installedPath'])
-        installed, current = self._facade().source_bytes(root), self._facade().source_bytes(folder)
-        copied = (root / '.codex-plugin/plugin.json').stat().st_ctime_ns
-        for name in installed.keys() | current.keys():
-            if installed.get(name) != current.get(name):
-                path = folder / name
-                while not path.exists():
-                    path = path.parent
-                if max(path.stat().st_ctime_ns, path.stat().st_mtime_ns) > copied:
-                    return True
-        return False
-
     def verify_own_copy(self, inventory):
-        """Block a damaged or incomplete install of another distributor's package, whatever its releases say."""
-        expected = self.own_copy(inventory)
-        if expected is None:
-            return
-        installed = self._facade().source_bytes(inventory['installedPath'])
-        if inventory.get('host') == 'claude':
-            installed = {name: digest for name, digest in installed.items()
-                         if Path(name).parts[0] not in other_host_install.CLAUDE_MARKERS}
-        if installed != expected:
-            raise self._facade().ExceptionStatus('installed-bytes-unverified', {
-                **self._facade().install_difference(installed, expected),
-                'action': 'The installed files differ from the package its marketplace provides. '
+        """Block an incomplete install of another distributor's package. Changed contents are the distributor's choice."""
+        missing = sorted((self.own_copy(inventory) or set()) - self._facade().source_names(inventory['installedPath']))
+        if missing:
+            raise self._facade().ExceptionStatus('installed-files-missing', {
+                'stage': 'installed-files', 'kind': 'files-missing', 'count': len(missing), 'files': missing[:5],
+                'action': 'The installed package is incomplete. '
                           + self._facade().repair_action(f'{self.name}@{inventory["marketplace"]}', inventory.get('host'))})
 
     def candidate(self, source, inventory):
@@ -911,54 +900,72 @@ class HostAdapter:
             if file_key is None:
                 self._facade().workspace.require_idle_publication(root)
             catalogue = self._facade().workspace.current(root, repair=apply)
+            expected_runtime = self._facade().workspace.runtime_info(catalogue)
+            kept = []
             for row in catalogue['tasks']:
                 if self.review_file and self._facade().workspace.digest(row['fileKey'].encode()) != self.review_file:
                     raise self._facade().ExceptionStatus('review-task-outside-approved-file')
+                if row.get('kept_for') == expected_runtime['implementation']:
+                    kept.append(row['key'])  # The server refuses to run it, and other work does not depend on it.
+                    continue
                 if 'generator_args' not in row or 'input_pins' not in row:
                     raise self._facade().ExceptionStatus('legacy-task-requires-admission')
                 try:
                     self._facade().workspace.task_artifacts(root, row)
                 except self._facade().workspace.StaleTaskInputsError as err:
                     raise self._facade().ExceptionStatus('stale-prepared-task-inputs', err.diagnostic) from None
-            expected_runtime = self._facade().workspace.runtime_info(catalogue)
-            if catalogue.get('runtime') == expected_runtime and all(row.get('generator_sha256') == expected_runtime['implementation'] for row in catalogue['tasks']):
+            stale = {'stale_tasks': kept} if kept else {}
+            if catalogue.get('runtime') == expected_runtime and all(row.get('generator_sha256') == expected_runtime['implementation']
+                                                                    for row in catalogue['tasks'] if row['key'] not in kept):
                 live = self._probe_live_runtime(root)
                 if live is None:
                     return {
                         'status': 'files-current',
                         'loaded': 'unverified',
                         'server_online': False,
+                        **stale,
                         'expected_generation': expected_runtime['generation'],
                         'action': 'Start local control serve if needed; do not re-register the existing workspace manifest.',
                     }
+                from figma_control import readiness
+                server = readiness()
+                verified = (live.get('expected_native') == expected_runtime and
+                            all(live.get(key) == server[key] for key in ('schema', 'protocol', 'version', 'implementation')))
+                restart = None if verified else ('The control server is from another version. Restart it: python3 -B tools/quick_setup.py '
+                                                 f'--skip-install --no-wait --workspace {shlex.quote(str(root))}')
                 if live.get('native_status') == 'current-self-reported' and live.get('observed_native') == expected_runtime:
-                    from figma_control import readiness
-                    server = readiness()
-                    verified = (live.get('expected_native') == expected_runtime and
-                                all(live.get(key) == server[key] for key in ('schema', 'protocol', 'version', 'implementation')))
                     return {
                         **({'runtime': expected_runtime} if verified else
                            {'reason': 'control-server-build-unverified'}),
+                        **stale,
                         'status': 'files-current',
                         'loaded': 'current-self-reported',
                         'server_online': True,
                         'server_version': live.get('version'),
                         'server_implementation': live.get('implementation'),
                         'expected_generation': expected_runtime['generation'],
-                        'action': None if verified else 'Restart local control serve from the verified installed package.',
+                        'action': restart,
                     }
                 return {
+                    **stale,
                     'status': 'files-current',
                     'loaded': 'unverified',
                     'server_online': True,
                     'server_version': live.get('version'),
                     'server_implementation': live.get('implementation'),
                     'expected_generation': expected_runtime['generation'],
-                    'action': 'Reopen the SAME registered Draftmaru plugin to verify its loaded runtime.',
+                    # An old server calls every plugin outdated, so opening the plugin again would not help.
+                    'action': restart or 'Reopen the SAME registered Draftmaru plugin to verify its loaded runtime.',
                 }
         if not apply:
             return {'status':'update-available', 'loaded':'unverified'}
-        batch = self._facade().workspace.replay_batch(path, catalogue, expected_runtime['implementation'])
+        try:
+            batch = self._facade().workspace.replay_batch(path, catalogue, expected_runtime['implementation'])
+        except ValueError as error:
+            raise self._facade().ExceptionStatus('prepared-tasks-need-refresh', {
+                'stage': 'native', 'kind': 'prepared-tasks-need-refresh', 'cause': str(error),
+                'action': 'Run python3 -B tools/figma_workspace.py refresh --workspace ' + shlex.quote(str(path)) +
+                          '. It updates the plugin code and names each prepared task that cannot be made again.'}) from None
         return {'status':'files-updated', 'loaded':'unverified', 'generation':batch['generation'],
             'replayed_tasks':batch['replayed'],
             'action':'Reopen the SAME registered Draftmaru plugin; files do not prove the loaded runtime.'}

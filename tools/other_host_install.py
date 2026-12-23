@@ -3,9 +3,6 @@ import json
 import os
 from pathlib import Path
 
-# Claude Code writes these into an installed version folder while it is in use or retired.
-CLAUDE_MARKERS = ('.in_use', '.orphaned_at')
-
 
 def _json(path):
     try:

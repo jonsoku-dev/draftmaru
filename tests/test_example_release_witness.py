@@ -83,7 +83,7 @@ class ExampleReleaseWitnessTests(unittest.TestCase):
         self.assertEqual([screen["id"] for screen in json.loads(design.read_text(encoding="utf-8"))["screens"]],
                          ["SCR-CARDS-LIST", "SCR-CARDS-REVIEW"])
         docs = (ROOT / "examples/review-design/README.md").read_text(encoding="utf-8")
-        self.assertIn("화면 배치와 예시 문구는 디자인 제안입니다.", docs)
+        self.assertIn("The layout and sample text are design proposals.", docs)
         self.assertIn("--draft-only", docs)
 
     def test_component_family_css_has_no_copied_token_fallbacks(self):
@@ -158,7 +158,7 @@ class ExampleReleaseWitnessTests(unittest.TestCase):
         self.assertIn("visual-tokens.json", code["detail"])
         self.assertTrue((root / "brief.md").read_text(encoding="utf-8").strip())
         self.assertIn("현재 코드 인수로 보지 않는다", (root / "screen-spec.md").read_text(encoding="utf-8"))
-        self.assertIn("Figma 인수는 주장하지 않는다", (root / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("other browsers, and Figma are not tested", (root / "README.md").read_text(encoding="utf-8"))
         snapshot = json.loads((root / "evidence/browser.json").read_text(encoding="utf-8"))
         self.assertEqual(set(snapshot["app_sha256"]), {"app/app.js", "app/index.html", "app/style.css"})
         self.assertTrue(snapshot["date"].startswith("2026-11-07"))

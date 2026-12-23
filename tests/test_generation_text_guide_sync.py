@@ -57,8 +57,6 @@ class GenerationTextGuideSyncTests(unittest.TestCase):
             'skills/draftmaru/SKILL.md',
             'docs/site/docs/user/workflows.md',
             'docs/site/docs/user/troubleshooting.md',
-            'docs/site/i18n/ja/docusaurus-plugin-content-docs/current/user/workflows.md',
-            'docs/site/i18n/ja/docusaurus-plugin-content-docs/current/user/troubleshooting.md',
         )
         for relative in linked_files:
             with self.subTest(path=relative):

@@ -1,34 +1,36 @@
-# Owned Component Families Baseline (MIT)
+# Component families example
 
-Self-contained public canonical example for NF-01 reusable component families (`field`, `input`, `checkbox`, `radio`, `table-cell`, `table-row`) alongside an undeclared control (`action-button`), built with zero external requests, zero private paths, and one shared JSON specification (`design.json`).
+This MIT-licensed example shows six reusable component families: `field`, `input`, `checkbox`, `radio`, `table-cell`, and `table-row`. It also has an `action-button` that no family declares. The files make no external requests and contain no private paths.
 
-## Single Source of Truth & Three Layers
+`design.json` is the single source. It owns the tokens, the `componentFamilies` with their `TEXT`, `BOOLEAN`, and `INSTANCE_SWAP` properties, the components, and the screen instances. The other files read it:
 
-1. **Contract Policy**: the core compiler `tools/design_system.py` (`draftmaru-component-families-v1`).
-2. **Owned Public Source**:
-   - `design.json`: canonical tokens, `componentFamilies` (`TEXT` / `BOOLEAN` / `INSTANCE_SWAP` with `targetKey`), `components`, and screen instances with `dom_source` metadata.
-   - `graph.json`: requirements/acceptance/screen provenance linking to `design.json`.
-   - `manifest.json`: three-layer provenance (`MIT`).
-   - `index.html`, `styles.css`, `renderer.js`: zero-literal accessibility web demo rendering `<label for>`, `<fieldset>/<legend>`, keyboard-navigable `<table class="data-table">` (`<caption>`, `<th scope="col|row">`), and interactive sibling overrides directly from `design.json`.
-   - `prepare.py`: CLI helper validating NF-01 rules and delegating compilation/plugin packaging directly to `tools/design_system.py` and `tools/figma_bridge.py`.
-3. **Private Runtime Verification**: runtime screenshots, browser accessibility checks, and native plugin artifacts stay outside Git (for example `$EVIDENCE_DIR`).
+| File | Purpose |
+| --- | --- |
+| `graph.json` | Links requirements, acceptance criteria, and screens to `design.json` |
+| `index.html`, `styles.css`, `renderer.js` | A web demo with labels, fieldsets, and a table you can use with the keyboard. It has no copied token values. |
+| `prepare.py` | Checks the families (`draftmaru-component-families-v1`) and calls `tools/design_system.py` and `tools/figma_bridge.py` |
+| `manifest.json` | Ownership, license, and sharing scope of the files |
 
-## CLI & Localhost Verification
+## Build and view
 
-Compile `design.json` via `tools/design_system.py` and prepare a draft or reviewed plugin bundle via `tools/figma_bridge.py`:
+Run these commands from the repository root. Set `EVIDENCE_DIR` to a folder outside Git.
+
+Create a draft bundle:
 
 ```sh
 python3 -B examples/owned-component-families/prepare.py --draft-only --out "$EVIDENCE_DIR/nf01-bundle"
 ```
 
-Or run the underlying core tools directly:
+Create only the preview:
 
 ```sh
 python3 -B tools/design_system.py --input examples/owned-component-families/design.json --out "$EVIDENCE_DIR/nf01-preview"
 ```
 
-Serve locally for browser `label`, `keyboard`, and `table` verification:
+Start the web demo, then open port 4173 of `127.0.0.1` in a browser:
 
 ```sh
-python3 -m http.server --directory examples/owned-component-families 4173
+python3 -m http.server 4173 --bind 127.0.0.1 --directory examples/owned-component-families
 ```
+
+Keep screenshots, accessibility results, and plugin output outside Git.

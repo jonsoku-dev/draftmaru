@@ -249,7 +249,9 @@ class SplitMarketplaceTests(unittest.TestCase):
                 self.assertEqual((result['codex']['version'], result['codex']['diagnostic']['latest_tag']), ('1.0.0', 'v1.1.0'))
                 original = (self.installed / 'runtime.py').read_bytes()
                 (self.installed / 'runtime.py').write_text('not the pinned release')
-                self.assert_blocked('installed-bytes-unverified')
+                self.assertEqual(self.run_require()[1]['status'], 'ready-unverified-source')
+                (self.installed / 'runtime.py').unlink()
+                self.assert_blocked('installed-files-missing')
                 (self.installed / 'runtime.py').write_bytes(original)
         self.assertNotEqual(self.run_require('--strict-source')[0], 0)
 

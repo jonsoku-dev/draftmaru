@@ -9,11 +9,12 @@ before another write.
 import sys
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
+    import host_versions
+    host_versions.use_environment()
     # The split modules import figma_control; without this alias they get a second copy with empty plan and session state.
     sys.modules.setdefault('figma_control', sys.modules['__main__'])
 
 import schema_ids
-import hashlib
 import hmac
 import json
 import os
@@ -69,47 +70,9 @@ MAX_LARGE_READBACK = TRANSPORT['largeRead']['readbackBytes']
 MAX_READINESS = TRANSPORT['readinessReplyBytes']
 OPERATIONS = {kind: set(actions) for kind, actions in PROFILE_POLICY['taskOperations'].items()}
 METRICS_SCHEMA_PATH = Path(__file__).resolve().parents[1] / 'library' / 'metrics' / 'schema.json'
-METRICS_PACKAGE_DIR = Path(__file__).resolve().parent / 'metrics'
 METRICS_INGEST_LIMIT = json.loads(METRICS_SCHEMA_PATH.read_bytes())['limits']['maxIngestBodyBytes']
 RELAY_REPLY_LIMIT = TRANSPORT['relayReplyBytes']
 CHANGE_REPLY_LIMIT = TRANSPORT['changeReplyBytes']
-
-
-def _metrics_implementation_bytes():
-    chunks = [METRICS_SCHEMA_PATH.read_bytes()]
-    for path in sorted(METRICS_PACKAGE_DIR.rglob('*.py')):
-        if '__pycache__' not in path.parts:
-            chunks.append(path.read_bytes())
-    return b'\0'.join(chunks)
-
-
-def _compute_loaded_implementation():
-    return hashlib.sha256(
-        Path(__file__).read_bytes()
-        + b'\0' + Path(workspace.__file__).read_bytes()
-        + b'\0' + Path(relay_view.__file__).read_bytes()
-        + b'\0' + Path(change_journal.__file__).read_bytes()
-        + b'\0' + PROFILE_POLICY_PATH.read_bytes()
-        + b'\0' + Path(relay_limits.__file__).read_bytes()
-        + b'\0' + (relay_limits.ROOT / relay_limits.LIMITS_FILE).read_bytes()
-        + b'\0' + Path(workspace_registry.__file__).read_bytes()
-        + b'\0' + Path(local_endpoint.__file__).read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'plugin_startup.py').read_bytes()
-        + b'\0' + Path(private_io.__file__).read_bytes()
-        + b'\0' + Path(schema_ids.__file__).read_bytes()
-        + b'\0' + schema_ids.REGISTRY_PATH.read_bytes()
-        + b'\0' + Path(runtime_limits.__file__).read_bytes()
-        + b'\0' + runtime_limits.LIMITS_PATH.read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'control_sessions.py').read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'control_queue.py').read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'control_operations.py').read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'control_plan_store.py').read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'control_setup_cli.py').read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'startup_host_adapter.py').read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'workspace_compiler.py').read_bytes()
-        + b'\0' + (Path(__file__).resolve().parent / 'workspace_cli.py').read_bytes()
-        + b'\0' + _metrics_implementation_bytes()
-    ).hexdigest()
 
 
 def _loaded_native_implementation():
@@ -121,16 +84,12 @@ def _loaded_native_implementation():
 
 
 def _loaded_implementation():
-    value = globals().get('LOADED_IMPLEMENTATION')
-    if value is None:
-        value = _compute_loaded_implementation()
-        globals()['LOADED_IMPLEMENTATION'] = value
-    return value
+    """The code this process loaded, for the readiness check. Every file of the plugin counts, so no list can miss one."""
+    return _loaded_native_implementation()
 
 
 if __name__ != '__main__':
     LOADED_NATIVE_IMPLEMENTATION = workspace.trusted_sources()
-    LOADED_IMPLEMENTATION = _compute_loaded_implementation()
 
 
 def _http_exception():
@@ -235,6 +194,8 @@ _MAX_OP_DONE_EVENTS = 256
 DYNAMIC_PLANS = {}
 DYNAMIC_PLAN_SEQ = {}
 DYNAMIC_PLANS_LOCK = threading.RLock()
+# Workspaces whose server agreed to stop. Changed under the workspace lock and DYNAMIC_PLANS_LOCK, so nothing slips in between.
+STOPPING = set()
 _MAX_DYNAMIC_PLANS = 128
 # A result can hold megabytes of renders. Older plans keep only their readback file.
 _MAX_DYNAMIC_PLAN_RESULTS = 16
@@ -309,7 +270,9 @@ class _HandlerMixin:
             return False
 
     def allowed(self):
-        return (self.path in {'/control/poll', '/control/result', '/control/result-large', '/control/readiness', '/control/native-started', '/control/relay', '/control/changes', '/control/poll-wake', local_endpoint.DISCONNECT_ROUTE, local_endpoint.DYNAMIC_PLAN_ROUTE} and self.headers.get('Host') == local_endpoint.host_header(self.server.server_port)
+        if self.path == local_endpoint.STOP_ROUTE and self.headers.get('Origin') is not None:
+            return False  # Only a command on this computer stops the server, never a page.
+        return (self.path in {local_endpoint.STOP_ROUTE, '/control/poll', '/control/result', '/control/result-large', '/control/readiness', '/control/native-started', '/control/relay', '/control/changes', '/control/poll-wake', local_endpoint.DISCONNECT_ROUTE, local_endpoint.DYNAMIC_PLAN_ROUTE} and self.headers.get('Host') == local_endpoint.host_header(self.server.server_port)
                 and self.headers.get('Origin') in ORIGINS | {None})
 
     def do_OPTIONS(self):
@@ -403,6 +366,18 @@ class _HandlerMixin:
             del body
             if not isinstance(payload, dict):
                 raise ValueError('Object required')
+            if self.path == local_endpoint.STOP_ROUTE:
+                value = accept_stop(self.server, payload)
+                try:
+                    self.reply(200, value)
+                finally:
+                    # Also when the caller is gone: a server that refuses work must not stay.
+                    if value['stopping']:
+                        # `shutdown` waits for the serving loop, so it must not run on the loop's own thread.
+                        threading.Thread(target=self.server.shutdown).start()
+                return None
+            if _relay_key(self.server.workspace) in STOPPING:
+                raise ValueError('The control server is stopping')
             if self.path == '/control/readiness':
                 if payload:
                     if set(payload) != {'file_key', 'page_id', 'focus_page'} or type(payload['focus_page']) is not bool:
@@ -443,7 +418,7 @@ class _HandlerMixin:
 SETUP_STEPS = (
     {'action': 'init-workspace', 'blocked_by': 'workspace_available',
      'command': 'python3 -B tools/figma_workspace.py init --workspace {workspace} --id-from <MANIFEST>',
-     'guidance': 'Initialize the private workspace once with your Figma plugin manifest ID.'},
+     'guidance': 'Initialize the private workspace once with your Figma plugin manifest ID, or run tools/quick_setup.py to do the whole setup.'},
     {'action': 'select-workspace', 'blocked_by': 'workspace_choice_resolved',
      'command': 'python3 -B tools/figma_control.py setup-status --workspace {workspace}',
      'guidance': 'Choose a registered path with --workspace. To select a PC default, run '
@@ -456,8 +431,9 @@ SETUP_STEPS = (
      'guidance': 'Refresh the existing workspace once: manifest.json lacks the control endpoint, or the plugin code is from another '
                  'Draftmaru version. Then restart serve if it runs, close the plugin and open the same one again.'},
     {'action': 'restart-serve', 'blocked_by': 'server_current',
-     'command': 'python3 -B tools/figma_control.py serve --workspace {workspace}',
-     'guidance': 'A running control server uses an older code implementation; restart `figma_control.py serve` without re-initializing.'},
+     'command': 'python3 -B tools/quick_setup.py --skip-install --no-wait --workspace {workspace}',
+     'guidance': 'The running control server is from another version of Draftmaru. The command stops it when no task runs, and starts the '
+                 'current one. A server of 2.5.0 or earlier must be stopped with Ctrl+C in its terminal first. The plugin in Figma reconnects by itself.'},
     {'action': 'resolve-port-conflict', 'blocked_by': 'port_available',
      'command': 'python3 -B tools/figma_control.py setup-status --workspace {workspace}',
      'guidance': 'Another process or workspace already listens on this control port; stop the conflicting listener or assign a unique port before starting serve.'},
@@ -481,7 +457,6 @@ SETUP_STEPS = (
 
 def serve(root):
     _loaded_native_implementation()
-    _loaded_implementation()
     root = workspace.private_dir(root)
     with workspace.locked(root):
         workspace.current(root)
@@ -495,6 +470,7 @@ def serve(root):
             workspace.fcntl.flock(lock, workspace.fcntl.LOCK_EX | workspace.fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise ControlDiagnostic('Another `figma_control.py serve` process already holds server.lock; stop it before restarting.') from error
+        STOPPING.discard(_relay_key(root))
         with workspace.locked(root):
             _adopt_dynamic_plans_unlocked(root)
         with local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, value['port']), __getattr__('Handler')) as server:
@@ -533,6 +509,9 @@ from control_sessions import (
     native_state,
     readiness,
     disconnect,
+    accept_stop,
+    server_lock,
+    stop_server,
 )
 from control_queue import (
     require_ready,

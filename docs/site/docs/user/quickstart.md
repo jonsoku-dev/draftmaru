@@ -1,45 +1,76 @@
 ---
-title: 설치와 첫 읽기
+title: Quickstart
 slug: /user/quickstart
 sidebar_position: 2
-description: Draftmaru를 설치하고 등록된 Design 파일에서 선택한 레이어를 실제로 읽습니다.
+description: Install Draftmaru, register it in Figma once and read one selected layer.
 ---
 
-첫 연결에서는 연습용 Design 파일에서 레이어 하나의 위치와 크기를 읽습니다. 같은 컴퓨터에서 Codex와 Figma Desktop을 실행하고 편집할 수 있는 Figma Design 파일을 준비하세요. 아래 등록 작업공간 CLI는 macOS와 Linux의 POSIX 파일 보호를 사용합니다. Windows에서는 [설치 환경 안내](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/guide.md#environment)에서 지원되는 경로를 확인하세요.
+At the end of this page, Codex has read the position and size of one layer in your own practice file.
 
-## Codex에 설치 맡기기 {#install-with-codex}
+You need Codex and Figma Desktop on the same computer, and a Figma Design file that you can edit. You also need Python 3.13 or newer, and macOS or Linux. For Windows, see [Windows](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows).
 
-원본이나 조직·커뮤니티가 운영하는 마켓플레이스 중 아무 곳에서나 설치할 수 있습니다. 배포처마다 버전이 다를 수 있고, 시작 검사는 그 차이를 알리기만 하고 작업을 막지 않습니다. 직접 고친 Draftmaru를 자기 마켓플레이스에 올리는 방법은 [포크와 재배포 안내](https://github.com/jonsoku-dev/draftmaru/blob/main/CONTRIBUTING.md#forks)에 있습니다. 이 문서의 버전은 `v{{PLUGIN_VERSION}}`입니다. [공식 릴리스 목록](https://github.com/jonsoku-dev/draftmaru/releases)
+This page describes v{{PLUGIN_VERSION}}. [All releases](https://github.com/jonsoku-dev/draftmaru/releases)
 
-Codex에 설치나 기존 설치의 복구를 다음처럼 요청할 수 있습니다.
+## Set up in one command {#quick-setup}
 
-> 이 호스트에 등록된 Draftmaru 마켓플레이스를 확인하고 그곳의 최신 버전을 설치해 줘. 실제 설치 경로와 기존 작업공간을 확인하고, Figma에서 내가 할 등록·실행 단계를 알려 줘.
+```sh
+curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh
+```
 
-설치 후 Codex 새 대화에서 **$figma-plugin-setup**으로 이어갈 수 있습니다. 등록된 작업공간은 같은 ID와 등록 경로를 사용합니다. 각 작업에 앞서 Codex는 승인된 Figma 연결과 실제 실행 정보로 필수 시작 검사(`plugin_startup.py require`)를 통과해야 합니다. 로컬 결과만 만드는 작업에도 적용되며, 차단 시 문서와 허용된 진단·업데이트·복구 안내를 사용할 수 있습니다.
+The command installs the plugin, prepares your workspace and starts the local server. A page in your browser shows what is connected. It tells you when to import and open the plugin in Figma, and gives you prompts for Codex if a step is stuck. Then continue with **Read the selected layer** below. [Options and details](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#quick-setup)
 
-## 처음 한 번만 등록하기 {#register-once}
+To do the steps one by one, continue here.
 
-1. Figma Desktop의 Design 파일에서 **플러그인 → 개발 → 새 플러그인…**을 엽니다. **Figma Design**과 **사용자 정의 UI**를 선택하고 `Draftmaru ID 발급용`처럼 구분할 수 있는 이름으로 임시 폴더에 저장합니다.
-2. 임시 폴더의 `manifest.json` 경로를 Codex에 전달합니다. Codex는 Figma에서 발급한 ID를 사용해 비공개 작업공간을 구성하고, 그 안에 등록할 `manifest.json`을 생성합니다.
-3. Figma에서 **플러그인 → 개발 → 매니페스트에서 플러그인 가져오기…**를 열어 비공개 작업공간의 `manifest.json`을 가져옵니다. 개발 메뉴에서 ID 발급용 임시 등록을 해제합니다. 앞으로는 이 작업공간의 고정 등록을 사용합니다.
+## Install from a marketplace {#install-with-codex}
 
-:::tip
-매 작업 세션에는 Codex가 같은 컴퓨터에서 로컬 서버를 유지하고, 사용자는 작업할 Design 탭에서 등록된 **Draftmaru**를 한 번 엽니다. Computer Use와 공식 Figma MCP 연결은 필수 설치 항목에 포함되지 않습니다.
-:::
+1. Register the marketplace and install the plugin.
 
-## 선택한 레이어 읽기 {#first-read}
+   ```sh
+   codex plugin marketplace add jonsoku-dev/draftmaru
+   codex plugin add draftmaru@draftmaru-local --json
+   ```
 
-1. 대상 페이지에서 **Draftmaru**를 열고 레이어 하나를 선택합니다. 패널에 표시된 파일·페이지·선택이 맞는지 확인합니다.
-2. Codex에 첫 읽기를 요청합니다. Codex가 새 읽기 작업을 준비한 뒤 안내하면, 같은 페이지에서 패널을 닫고 같은 **Draftmaru**를 다시 엽니다.
-3. Codex가 `first-read`를 다시 실행해 `state: ok`와 실제 읽기 파일을 확인할 때까지 기다립니다. 결과에 있는 `node_id`와 `absolute_bounding_box`를 선택한 레이어와 대조합니다. 첫 읽기의 범위는 레이어의 위치와 크기입니다.
+2. Note the `installedPath` in the output. This is the copy that Codex runs.
+3. Start a new Codex conversation and call **$figma-plugin-setup**. Codex prepares the workspace and tells you which steps to do in Figma.
 
-다른 페이지나 파일이 잡히면 Codex에 대상 파일과 페이지를 알려 주세요. 연결 상태가 정상으로 바뀌지 않으면 [연결과 실행 문제 해결](./troubleshooting.md)을 확인하세요.
+You can also ask Codex to do steps 1 and 2:
 
-## 고양이와 함께 작업하기 {#work-with-cats}
+> Install the latest Draftmaru from the marketplace registered on this computer. Check the installed path and my existing workspace, then tell me what to do in Figma.
 
-등록한 Draftmaru 하나를 열면 도트 작업실이 나타납니다. 왼쪽 위의 상태 표시나 노트북을 누르면 연결 정보가 열립니다. 오른쪽 서류함에서 파일·페이지·선택을 확인합니다. 요청과 승인은 Codex에서 진행하세요.
+To install from a clone, a ZIP file, a fork or your company's marketplace, see the [installation guide](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#install). To publish your own version, see [forks](https://github.com/jonsoku-dev/draftmaru/blob/main/CONTRIBUTING.md#forks).
 
-- 발바닥 메뉴에서 고양이를 고릅니다. 위 두 마리와 아래 세 마리가 기본입니다. 이름을 바꾸거나 다시 뽑은 뒤 저장하면 이 기기에서 유지됩니다.
-- 설정의 **배경과 스킨**에서 여섯 곳 중 하나를 고릅니다. **불러오기**로 펫과 배경, 이벤트 스킨 ZIP을 바로 적용합니다. 스킨을 해제하면 원래 배경으로 돌아갑니다.
-- 고양이를 쓰다듬거나 실뭉치와 쿠션을 누르세요. 움직임과 말풍선은 설정에서 조절할 수 있습니다. 소리는 나지 않습니다.
-- Codex에 `$draftmaru-pet` 또는 `$draftmaru-skin`을 직접 요청해 개인용 에셋을 만듭니다. 다른 기기로 옮길 때는 ZIP을 보관하세요.
+## Register the plugin once {#register-once}
+
+You do these steps yourself. They do not need Computer Use or the official Figma MCP server.
+
+1. Get a plugin ID. In a Design file in Figma Desktop, choose **Plugins → Development → New plugin…**. Select **Figma Design** and **Custom UI**. Use a name such as `Draftmaru ID` and save it in a temporary folder.
+2. Give Codex the path of the `manifest.json` in that folder. Codex creates your private workspace with that ID. The workspace has its own `manifest.json`.
+3. Choose **Plugins → Development → Import plugin from manifest…** and select the `manifest.json` in the private workspace. Remove the temporary plugin from the development menu.
+
+Keep this one registration. Updates use the same ID and path. To update the plugin, the workspace and the server together, see [updates](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#updates).
+
+For the full steps, see [register your workspace](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#register-workspace).
+
+## Read the selected layer {#first-read}
+
+In each session, Codex keeps the control server running and you open **Draftmaru** once in the Design tab.
+
+1. Open **Draftmaru** on the page and select one layer. Check the file, page and selection in the panel.
+2. Ask Codex for the first read. When Codex tells you that the read is prepared, close the panel and open the same **Draftmaru** again on the same page.
+3. Codex runs `first-read` again. Wait for `state: ok` and a readback file. Compare `node_id` and `absolute_bounding_box` with your layer.
+
+The first read covers only the position and size of the layer.
+
+If Codex finds another file or page, name the one you want. If the connection does not become normal, see [Troubleshooting](./troubleshooting.md).
+
+Codex runs a [startup check](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#automatic-startup) before each job. An install from the original repository must match its latest stable release. A fork, a ZIP copy or another marketplace is not compared with a release. The check stops work only when an installed file is missing, two copies are enabled, or the plugin running in Figma does not match the installed version. The docs always open.
+
+## The pixel studio {#work-with-cats}
+
+The panel shows a pixel studio with a cat. It reports the connection and the work. You still ask and approve in Codex.
+
+- Select the laptop or the status at the top left to see the connection details. The folder on the right shows the current file, page and selection.
+- Open the paw menu to choose a cat. You can rename it. The name stays on this device.
+- Under **Settings → Rooms & skins**, choose one of six rooms. **Import** loads a pet, room or skin ZIP. **Remove skin** brings the room back.
+- Pet the cat, or select the yarn ball or the cushion. Turn motion and speech bubbles off in **Settings**. There is no sound.
+- To make your own pet or room, call `$draftmaru-pet` or `$draftmaru-skin` in Codex. Keep the ZIP to move it to another device.

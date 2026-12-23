@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Prepare a bounded read-only probe from pinned Figma node property declarations."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 from collections import deque

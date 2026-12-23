@@ -54,7 +54,7 @@ jobs:
       - uses: actions/setup-node@{{delivery.actions.setup-node}}
         if: steps.pull_request.outputs.passed != 'true'
         with:
-          node-version-file: {{delivery.nodeVersionFile}}
+          node-version: '{{delivery.node}}'
       - name: Report leaks with the publish guard
         if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
         # Notifies only: the pre-push hook is the blocking check.

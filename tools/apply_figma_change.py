@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Trace selected native Figma token changes to a local app. Default is plan-only."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 from report_appearance import report_css
 import argparse
 import hashlib

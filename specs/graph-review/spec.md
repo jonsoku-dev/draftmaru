@@ -1,10 +1,10 @@
-# Figma Design 그래프 검토
+# Review a graph in Figma Design
 
-기획자·디자이너·개발자는 같은 Design 페이지에서 선택한 요구사항, 화면, 컴포넌트와 인수 근거를 검토한다. 제품 graph가 정본이며 검토 보드의 카드와 관계는 선택한 노드 ID와 원본 SHA를 보존한다.
+Planners, designers and developers review the chosen requirements, screens, components and acceptance evidence on the same Design page. The product graph is canonical. Cards and links on the review board keep the selected node IDs and the source SHA.
 
-1. [기능 그래프](graph.json)에서 필요한 노드 ID를 고른다. 관계 양끝을 모두 선택해야 보드에 나타난다.
-2. 대상 파일과 페이지를 고정해 새 계획을 생성한다.
-3. 등록한 Design 작업공간의 `native-edit` 작업에서 적용하고 실제 보드·연결·재실행 결과를 확인한다.
+1. Pick the node IDs you need from the [feature graph](graph.json). A link appears on the board only when both of its ends are selected.
+2. Create a plan for a fixed file and page.
+3. Apply it with a `native-edit` task in the registered Design workspace. Check the actual board, its links and the result of a second run.
 
 ```sh
 python3 tools/native_edit.py graph-review --graph specs/graph-review/graph.json \
@@ -12,62 +12,64 @@ python3 tools/native_edit.py graph-review --graph specs/graph-review/graph.json 
   --file-key FILE_KEY --page-id PAGE_ID --out reviewed-plan.json
 ```
 
-기획자는 인수 조건에 누락된 근거를 확인한다. 디자이너는 같은 입력의 재실행에서 프레임과 main·instance를 대조한다. 개발자는 선언된 API와 실제 getter 영수증을 대조한다. 각 항목의 소스와 검증 근거는 [인수 그래프](graph.json)에서 추적한다.
+The planner looks for acceptance criteria without evidence. The designer compares frames, main components and instances after a second run with the same input. The developer compares declared APIs with actual getter receipts. The [graph](graph.json) links each item to its source and evidence. For API records, see the [responsive web observations](../responsive-web/api-observations.json) and [API priority](../../docs/api-priority.md).
 
-## 오프라인 추적 뷰어
+## Offline trace viewer
 
-**REQ-trace-node-label** — 유효한 graph의 모든 노드 종류를 선택 상세에 한국어 이름과 원래 `type`으로 표시한다. 특히 관측 근거인 `reference` 노드에 존재하지 않는 속성이나 `undefined`를 표시하지 않고 관측 상태와 SSOT 신선도는 그대로 유지한다.
+**REQ-trace-node-label** — For every node type of a valid graph, the selection detail shows a display name and the original `type`. A `reference` node, which holds observed evidence, never shows a missing property or `undefined`. The observed state and SSOT freshness stay as they are.
 
-**AC-trace-node-label** — [회귀 테스트](../../tests/test_trace_report.py)는 graph 스키마의 모든 허용 종류를 선택하고 상세 이름을 대조한다. 실제 관측 그래프로 생성한 오프라인 HTML에서도 `reference` 노드 선택 시 `참조 · reference`가 보여야 하며, 로컬 검증은 Figma 네이티브 적용 증거가 아니다.
+**AC-trace-node-label** — The [regression test](../../tests/test_trace_report.py) selects every type the graph schema allows and compares its display name. In the offline HTML made from a real observation graph, selecting a `reference` node shows its Korean label `참조 · reference`. A local check is not evidence of a native apply in Figma.
+
+- `REQ-TRACE-QA-LABELS` — `trace_report.py` shows an unknown type with the fallback label `미정 유형` ("undetermined type") and offers `--serve`, which serves the report over loopback HTTP.
+- `AC-TRACE-QA-LABELS` — `tests/test_trace_report.py` checks every label fallback and the loopback `--serve` mode.
 
 <a id="traceable-project-handoff"></a>
 
-## 단일 프로젝트의 개발 인계
+## Handoff inside one project
 
-디자이너가 Design에서 Idea Notes 목록 프레임을 선택하면 개발자는 같은 프로젝트의 구성요소를 구현하는 `app/app.js#render`를 찾을 수 있다. `REQ-dev-handoff`는 그래프와 코드 기준본을 묶은 서명된 선택 읽기와 대상별 상태를 요구한다.
+When the designer selects the Idea Notes list frame in Design, the developer can find `app/app.js#render`, which implements it in the same project. `REQ-dev-handoff` requires a signed selection read that binds the graph and a code baseline, and a state for each target.
 
-`AC-dev-handoff`는 실제 Design 선택을 읽어 목록 화면의 파일·페이지·노드 ID와 코드 심볼이 보고서에서 일치하는지 확인한다. 기준본과 다른 소스 또는 오래된 작업은 `stale`이다. 필요한 관계와 심볼의 누락은 `missing-binding`이다. 서명, 읽기 바이트 또는 선택 노드가 일치하지 않으면 `missing-getter`이다. 이 표시는 원래 프로젝트 검사 결과를 덮어쓰지 않는다. [재현 절차](../../docs/guide.md#traceable-handoff) · [검사 코드](../../tests/test_traceable_handoff.py)
+`AC-dev-handoff` reads a real Design selection and checks that the file, page and node ID of the list screen and the code symbol agree in the report.
 
-[반응형 웹 API 관측](../responsive-web/api-observations.json) · [API 우선순위와 관측](../../docs/api-priority.md)
+- `stale`: the source differs from the baseline, or the task is old.
+- `missing-binding`: a required relationship or symbol is missing.
+- `missing-getter`: the signature, read bytes or selected node do not match.
+
+These marks never overwrite the original project check. [Steps](../../docs/guide.md#traceable-handoff) · [Test](../../tests/test_traceable_handoff.py)
 
 ## FR-001
 
-기존 프로젝트를 검토할 때 `inspect`는 작성 화면의 취소 동작, 구현 보류 문구 또는 디자인과 구현을 함께 요청한 원문이 있어도 그래프와 근거를 검사할 수 있어야 한다. 검토 모드로 저장한 매니페스트를 재검사할 때도 같은 기준을 적용한다.
+When a user reviews an existing project, `inspect` must check the graph and evidence even if the brief contains a cancel action on a form, a note that implementation is on hold, or a request for both design and implementation. A saved review manifest is rechecked by the same rules.
 
-`summary.json`에는 `design_completion`을 `not-claimed`로 기록한다. 검토 결과로 디자인 승인을 대신하거나 앱 생성 권한을 얻을 수 없다. 그래프와 바인딩에 선언한 Design 입력의 네이티브 근거와 코드 인계 검사는 유지한다. macOS에서 시스템 임시 경로의 별칭과 물리 경로가 섞여 있어도 재검사에서 같은 기획서와 그래프를 찾아야 한다.
+`summary.json` records `design_completion` as `not-claimed`. A review result does not approve a design and gives no permission to create an app. Native evidence for declared Design inputs and the code handoff check stay required. On macOS, a recheck must find the same brief and graph even when an alias and the physical path of the system temporary folder are mixed.
 
 ## FR-002
 
-기획자와 디자이너가 웹 화면을 Figma로 가져온 뒤에는 클릭 연결과 실제 텍스트 배치를 따로 검토한다. 색상 코드, 가운데 숫자, 수량과 긴 설명은 읽을 수 있는 여백을 남긴다. 원문에 없던 공백을 삽입하거나 글자 크기를 임의로 줄여 끼워 넣지 않는다.
+After a web screen is imported into Figma, click links and actual text layout are reviewed separately. Color codes, centered numbers, quantities and long descriptions keep readable margins. Do not insert spaces that the source does not have, and do not shrink text to make it fit.
 
-캡처에서 같은 문단의 줄이 나뉜 원인을 확인할 수 있을 때만 공백 경계에서 다시 줄을 나눈다. 폰트가 달라졌다면 실제 스타일을 기록한다. 이미 편집된 프레임을 덮어쓰지 않는다. 누락된 측정을 해결된 오류로 세지 않는다. [실행 및 판정 기준](../../docs/guide.md#inspect-flow)
+Break a line again at a space only when the capture shows why lines of the same paragraph were split. If the font changed, record the actual style. Do not overwrite a frame that was already edited. Do not count a missing measurement as a fixed error. [How to run and judge](../../docs/guide.md#inspect-flow)
 
-같은 간격의 차트 눈금은 양쪽 글자의 실제 폭이 달라져도 각각의 중심을 유지한다. 올림으로 1px 미만 차이가 난 한 줄은 부모 안의 빈 공간을 확인한 뒤에만 투명 행을 늘린다. 배경이 있거나 자르기가 설정된 행과 인접 요소는 보존한다. 원본에서 이미 경계를 넘은 글자는 각 변의 실제 돌출량을 기준으로 추가 넘침을 검사한다.
+Evenly spaced chart ticks keep their centers even when the real text widths differ. When rounding makes one line differ by less than 1 px, extend its transparent row only after checking for free space in the parent. Keep rows with a background or clipping and neighboring elements. For text that already crossed a boundary in the source, check extra overflow against the actual overhang on each side.
 
 ## FR-003
 
-사용자가 새 화면을 만들 때 통화 기호나 여러 언어가 섞인 문구의 글리프를 배치 전에 렌더링한다. 기존 화면만 읽거나 재사용할 때 측정용 레이어를 만들지 않는다. 서체 이름과 굵기를 함께 확인하고 Hiragino Sans의 W 번호를 다른 서체에 적용하지 않는다. 표본이 변경되면 보존하고 중단한다. 내보내기 중 사용자가 수정한 화면은 이전처럼 보호한다.
+When the user creates a new screen, render the glyphs of text that mixes currency symbols or several languages before layout. Do not create measuring layers when only reading or reusing a screen. Check the font name and weight together. Do not apply the W numbers of Hiragino Sans to another font. If the sample changed, keep it and stop. Screens the user edits during an export stay protected.
 
 ## FR-004
 
-Figma에서 두 문구가 각각 부모 경계와 정렬 기준을 지켜도 서로 겹치면 검토자가 그 쌍을 찾을 수 있어야 한다. 원본과 읽기 결과에서 각각 같은 부모에 속한 일반 텍스트 상자를 비교한다. 가로와 세로 교차 길이가 모두 0.5px를 초과하면 겹침으로 판단한다. 원본에도 있던 겹침은 새 문제로 세지 않는다.
+Reviewers can find two texts that overlap in Figma even when each keeps its parent bounds and alignment. Compare ordinary text boxes with the same parent, in the source and in the readback. Text overlaps when both the horizontal and the vertical intersection exceed 0.5 px. An overlap that the source already has is not a new problem.
 
-새 겹침이 있는 화면은 엄격 검사를 통과할 수 없다. 보고서에는 화면별로 원본 요소 번호순으로 최대 50쌍의 번호와 가로·세로 교차 길이를 표시하고 나머지 쌍의 수를 알린다. 측정 누락으로 이전 문제의 해소를 판정하지 않는다. 연결 상태와 사용자가 편집한 레이어는 보존한다.
+A screen with a new overlap fails the strict check. The report lists at most 50 pairs per screen in source element order, with their numbers and horizontal and vertical intersection, and states how many more there are. A missing measurement never counts as a resolved problem. Links and layers the user edited stay as they are.
 
 ## FR-005
 
-웹 화면을 Figma Design 네이티브 레이어로 생성할 때 폰트와 문구 길이가 원본과 달라져도, 원본의 정렬과 여백을 허용 오차 범위 안에서 유지하며 같은 부모 안의 이웃 문구와 새 겹침이 생기지 않고 부모 경계(원본 돌출량 포함)를 추가로 넘지 않도록 배치한다.
+When a web screen becomes native Figma Design layers, fonts and text length can differ from the source. Keep the source alignment and spacing within tolerance, create no new overlap with sibling text, and do not cross the parent bounds further than the source does.
 
-왼쪽 정렬 문구가 측정된 이웃 문구 쪽으로 넓어질 때는 이웃을 밀기 전에 자신의 원본 슬롯 여백으로 물러난다. 가운데·오른쪽 정렬 문구와 네이티브 줄 상자가 높아진 세로·대각선 이웃 문구는 허용 오차와 부모·비텍스트 경계 안에서 양쪽 위치를 함께 보정한다. 원본에 이미 있던 겹침, 부모가 다른 문구, 원본에서 이미 경계를 넘은 글자의 기존 돌출량과 입력 screen 객체는 보존한다.
+When left-aligned text grows toward a measured neighbor, it first uses the spare space in its own source slot before it moves the neighbor. For centered or right-aligned text, and for vertical or diagonal neighbors whose native line boxes grew taller, adjust both positions within tolerance, the parent bounds and non-text boundaries. Keep overlaps that the source already has, text with a different parent, existing overhang and the input screen object.
 
-여유 공간이 부족해 허용 오차(±4px) 안에서 새 겹침을 피할 수 없을 때는 다음 우선순위를 따른다.
+When there is not enough room to avoid a new overlap within tolerance (±4 px), follow this order:
 
-1. 글자, 글자 크기, 줄 나눔과 입력 `screen` 객체는 바꾸지 않으며 말줄임·클리핑·숨김으로 통과시키지 않는다.
-2. 부모 경계(원본 돌출량 포함)와 비텍스트 벽을 추가로 넘지 않는다.
-3. 2번 범위 안에 자리가 있으면 정렬 허용 오차를 넘겨서라도 새 겹침을 없앤다. 검토는 `text_misaligned`로 계속 실패하며 움직인 요소의 `layout_drifts`에 `reason`을 남긴다.
-4. 2번 범위 안에 자리가 없을 때만 겹침이 남는다. 이때도 겹침 폭이 가장 작은 배치를 고르고 검토 실패와 `layout_drifts`의 `reason`을 남긴다.
-
-## 추적 리포트 루프백 서빙 및 미정 유형 라벨 계약
-
-- `REQ-TRACE-QA-LABELS` — `trace_report.py`는 미정 유형을 `'미정 유형'`으로 안전하게 표시하고 `--serve` 루프백 HTTP 서빙 모드를 제공한다.
-- `AC-TRACE-QA-LABELS` — `tests/test_trace_report.py`가 모든 유형 라벨 폴백과 `--serve` 루프백 동작을 검증한다.
+1. Do not change the text, text size, line breaks or the input `screen` object. Do not pass by ellipsis, clipping or hiding.
+2. Do not cross the parent bounds, including the source overhang, or a non-text wall any further.
+3. If there is room within rule 2, remove the new overlap even beyond the alignment tolerance. The review still fails with `text_misaligned`, and `layout_drifts` of the moved element records a `reason`.
+4. An overlap remains only when there is no room within rule 2. Choose the placement with the narrowest overlap, keep the review failure and record the `reason` in `layout_drifts`.

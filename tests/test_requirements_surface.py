@@ -94,25 +94,25 @@ class RequirementsSurfaceTests(unittest.TestCase):
     def test_agent_instructions_retain_codex_and_design_acceptance_boundaries(self):
         instructions = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("git config core.hooksPath .githooks", instructions.split("\n## ", 1)[0])
-        scope = instructions.split("## 제품 범위", 1)[1].split("## 테스트 실행", 1)[0]
+        scope = instructions.split("## Product scope", 1)[1].split("## Run the tests", 1)[0]
         for claim in (
-            "Figma 패널에 별도 대화 입력, 작업 관리, 프로필 작성 또는 중복 승인을 추가하지 않는다.",
-            "정본 graph의 인수 조건에 연결한다.",
-            "다른 편집기용 코드·메뉴·SDK 생성기·테스트 앱을 추가하지 않는다.",
-            "Computer Use와 호스트 hook 없이",
+            "Do not add chat input, task management, profile forms or a second approval to the Figma panel.",
+            "to acceptance criteria in the canonical graph.",
+            "Do not add code, menus, SDK generators or test apps for other editors.",
+            "must work without Computer Use and host hooks",
         ):
             self.assertIn(claim, scope)
-        self.assertIn("tools/test_env.py", instructions.split("## 테스트 실행", 1)[1])
+        self.assertIn("tools/test_env.py", instructions.split("## Run the tests", 1)[1])
         self.assertTrue((ROOT / "specs/codex-relay/spec.md").is_file())
         self.assertTrue((ROOT / "specs/design-specialization/spec.md").is_file())
 
     def test_product_constitution_retains_admission_and_runtime_claims(self):
         constitution = (ROOT / "CONSTITUTION.md").read_text(encoding="utf-8")
-        self.assertIn("제품 범위는 Figma Design이다.", constitution)
-        self.assertIn("관계를 정본 그래프에 기록한다", constitution)
-        self.assertIn("플러그인은 계정·파일·페이지와 실행 모드를 자동으로 확인한다.", constitution)
+        self.assertIn("The product scope of Draftmaru is Figma Design.", constitution)
+        self.assertIn("Record the relations between requirements, screens, components, states, code and observations in the canonical graph.", constitution)
+        self.assertIn("The plugin detects the account, file, page and run mode automatically.", constitution)
         self.assertIn('editorType: ["figma"]', constitution)
-        self.assertIn("공식 Figma MCP를 필수 의존성이나 실행 경로로 추가하지 않는다.", constitution)
+        self.assertIn("Do not add the official Figma MCP as a required dependency or an execution path.", constitution)
 
     def test_alignment_example_rules_match_the_written_measurement_contract(self):
         rules = json.loads((ROOT / "specs/alignment-audit/owned-workspace.rules.json").read_text(encoding="utf-8"))
@@ -122,28 +122,28 @@ class RequirementsSurfaceTests(unittest.TestCase):
         self.assertEqual(("x", "start", ".data-table thead th:first-child", [".data-table tbody tr > :first-child"], 0.5),
                          (table["axis"], table["edge"], table["anchor"], table["targets"], table["tolerance"]))
         contract = (ROOT / "specs/alignment-audit/spec.md").read_text(encoding="utf-8")
-        self.assertIn("320px와 400px에서 기준선 편차 0.5px 이하", contract)
+        self.assertIn("At 320px and 400px, the baseline deviation is at most 0.5px", contract)
 
     def test_live_change_contract_preserves_no_write_and_no_sla_limits(self):
         spec = (ROOT / "specs/live-change-sync/spec.md").read_text(encoding="utf-8")
-        self.assertIn("event는 이전 값이나 변경 수행자를 입증하지 않는다.", spec)
-        self.assertIn("적용 대상은 로컬 graph와 web module이며 Figma에는 쓰지 않는다.", spec)
-        self.assertIn("subsecond 알림 또는 지속 실행 SLA가 아니다.", spec)
-        self.assertIn("불확실하면 같은 batch를 자동 재전송하지 않는다.", spec)
+        self.assertIn("An event does not prove the previous value or who made the change.", spec)
+        self.assertIn("It applies to the local graph and web module and never writes to Figma.", spec)
+        self.assertIn("It is not a subsecond notice or a continuous-running SLA.", spec)
+        self.assertIn("If the queue result is uncertain, the same batch is not sent again automatically.", spec)
 
     def test_codex_relay_spec_keeps_dialogue_approval_and_task_authority_in_codex(self):
         spec = (ROOT / "specs/codex-relay/spec.md").read_text(encoding="utf-8")
-        self.assertIn("현재 Codex 대화가 요청, 방향 선택, 승인, 배경 설명, 결과 보고의 창이다.", spec)
-        self.assertIn("플러그인 홈은 대화·설정 폼·작업 버튼 없이 상태를 표시한다.", spec)
-        self.assertIn("사용자와의 대화나 자체 승인 기록을 만들지 않는다.", spec)
-        self.assertIn("[요구사항 연결](graph.json)", spec)
+        self.assertIn("The current Codex conversation is where the user makes requests, chooses a direction, approves, asks for background and receives results.", spec)
+        self.assertIn("The plugin home shows status and has no chat, settings form or task buttons.", spec)
+        self.assertIn("The relay keeps no conversation with the user and no approval record of its own.", spec)
+        self.assertIn("[Linked requirements](graph.json)", spec)
 
     def test_profile_contract_keeps_plan_declaration_distinct_from_capability(self):
         spec = (ROOT / "specs/local-profile-init/spec.md").read_text(encoding="utf-8")
-        self.assertIn("플랜·좌석을 입력하지 않고 작업을 요청한다.", spec)
-        self.assertIn("Figma가 공개한 User 객체에는 플랜, 청구 상태, 좌석과 파일 쓰기 권한 필드가 없다.", spec)
-        self.assertIn("사용자 입력과 자동 관측은 각각 별도 키에 저장", spec)
-        self.assertIn("실제 `dev/inspect`에서만 활성화한다.", spec)
+        self.assertIn("The user asks for work without entering a plan or seat", spec)
+        self.assertIn("The User object that Figma exposes has no field for plan, billing state, seat or file write permission.", spec)
+        self.assertIn("User input and automatic observations are stored under separate keys.", spec)
+        self.assertIn("`devInspect` turns on only in actual `dev/inspect`.", spec)
 
     def test_pre_figma_review_contract_does_not_claim_visual_acceptance(self):
         spec = (ROOT / "specs/pre-figma-quality/spec.md").read_text(encoding="utf-8")
@@ -153,10 +153,10 @@ class RequirementsSurfaceTests(unittest.TestCase):
 
     def test_design_specialization_requires_a_real_design_use_path(self):
         spec = (ROOT / "specs/design-specialization/spec.md").read_text(encoding="utf-8")
-        self.assertIn("요구사항 → Design 사용 장면 → 구현 → 인수 근거 경로", spec)
-        self.assertIn("Design/default만 허용한다.", spec)
-        self.assertIn("공식 선언 수집이나 컴파일 통과를 실측으로 승격하지 않는다.", spec)
-        self.assertIn("실제 Design 파일에서 재실행해 그래프에 근거를 연결한다.", spec)
+        self.assertIn("a path from requirement to Design use, implementation and acceptance evidence", spec)
+        self.assertIn("allows only Design/default.", spec)
+        self.assertIn("Collecting official declarations or passing compilation is never recorded as a real observation.", spec)
+        self.assertIn("rerun the feature in a real Design file and link the evidence in the graph.", spec)
 
     def test_readable_spec_contract_keeps_graph_canonical_and_copy_source_bound(self):
         spec = (ROOT / "specs/readable-specifications/spec.md").read_text(encoding="utf-8")
@@ -174,23 +174,23 @@ class RequirementsSurfaceTests(unittest.TestCase):
 
     def test_activity_contract_separates_history_from_acceptance_and_authority(self):
         spec = (ROOT / "specs/workspace-activity/spec.md").read_text(encoding="utf-8")
-        self.assertIn("현재 등록된 뷰어에서 실행 이력과 검증 결과는 Codex가 전달한다.", spec)
-        self.assertIn("상태별 수는 전체 제품 인수 완료율이 아니다.", spec)
-        self.assertIn("Python control journal의 권한·현재 native 값·클라우드 저장을 인증하지 않는다.", spec)
-        self.assertIn("graph 노드의 등록만으로 실행 성공을 주장하지 않는다.", spec)
+        self.assertIn("Codex delivers the history and check results; the registered viewer shows only the current status.", spec)
+        self.assertIn("State counts are not an acceptance rate for the whole product.", spec)
+        self.assertIn("It does not certify the authority of the Python control journal, current native values or cloud storage.", spec)
+        self.assertIn("Registering a graph node does not claim a successful run.", spec)
 
     def test_interactive_web_specs_keep_observed_transitions_and_exclusions(self):
         carousel = (ROOT / "specs/interactive-web/carousel.md").read_text(encoding="utf-8")
-        self.assertIn("5,000 ms 타이머", carousel)
-        self.assertIn("해당 레일 밖의 페이지를 드래그해 페이지를 바꾸지는 않는다.", carousel)
-        self.assertIn("동적 진행 막대와 네이티브 스크롤 관성은 같은 시간·궤적으로 복원되지 않는다.", carousel)
+        self.assertIn("5,000 ms timer", carousel)
+        self.assertIn("Dragging the page outside the rail does not change the page.", carousel)
+        self.assertIn("dynamic progress bar and native scroll inertia are not reproduced with the same timing or path.", carousel)
         tabs = (ROOT / "specs/interactive-web/tabs.md").read_text(encoding="utf-8")
-        self.assertIn("관찰하지 않은 전이", tabs)
-        self.assertIn("세 번째 미관찰 탭 클릭", tabs)
+        self.assertIn("an unobserved transition", tabs)
+        self.assertIn("Click the unobserved third tab", tabs)
         disclosure = (ROOT / "specs/interactive-web/disclosure.md").read_text(encoding="utf-8")
         self.assertIn("single-collapsible", disclosure)
-        self.assertIn("initialState`에서 directed traversal", disclosure)
-        self.assertIn("나머지 3개 질문 조합", disclosure)
+        self.assertIn("directed traversal cannot reach from `initialState`", disclosure)
+        self.assertIn("combinations of the other 3 questions", disclosure)
 
     def test_feature_index_resolves_local_links_and_lists_registered_graphs(self):
         findings = check_spec_graphs(ROOT)

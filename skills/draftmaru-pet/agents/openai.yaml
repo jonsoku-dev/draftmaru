@@ -1,7 +1,7 @@
 interface:
-  display_name: "Draftmaru 펫 만들기"
-  short_description: "사진이나 설명으로 나만의 도트 펫을 제작하고 동작을 확인합니다"
-  default_prompt: "$draftmaru-pet 내 반려동물의 사진이나 설명으로 개인용 도트 펫을 만들어 줘."
+  display_name: "Draftmaru pet maker"
+  short_description: "Make a personal pixel pet from a photo or description and check its motions"
+  default_prompt: "$draftmaru-pet Make a personal pixel pet from a photo or description of my pet."
 
 policy:
   allow_implicit_invocation: false

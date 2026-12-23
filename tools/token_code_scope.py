@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Bounded static token-consumer report and guarded generated CSS update."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 from html.parser import HTMLParser

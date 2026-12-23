@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Create and compile a standalone local Figma developer plugin; never runs it."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 import json

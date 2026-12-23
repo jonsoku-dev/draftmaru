@@ -155,6 +155,14 @@ test('relay viewer exposes only bounded native selection context', async () => {
   assert.equal(h.probe.events.currentpagechange.length,2);
 });
 
+test('the local server learns the language of the panel, and only a known one', async () => {
+  for (const [locale, expected] of [['ja', 'ja'], ['xx', null]]) {
+    const h = harness({page:{id:'1:1',name:'Canvas',type:'PAGE',selection:[]}});
+    await h.send({type:'workspace-home-ready',locale,requestId:'ui-request-1'});
+    assert.equal(vm.runInContext('workspaceRelayContext().locale', h.context), expected);
+  }
+});
+
 test('messages of the removed panels change nothing, with or without a running task', async () => {
   const h = harness();
   const {workspaceSession} = await h.home();

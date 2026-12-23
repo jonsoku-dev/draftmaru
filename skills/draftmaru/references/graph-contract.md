@@ -17,11 +17,21 @@ Maintain one canonical JSON graph per run and carry stable semantic IDs forward 
 }
 ```
 
-Node types: `reference`, `design-token`, `component`, `requirement`, `screen`, `state`, `action`, `acceptance`, `figma`, `code`, `test`. Use `acceptance` for a product acceptance criterion and `test` for an actual test or verification activity; connect them when a test checks that criterion. `id`, `type`, `title`, and `status` are required; `source` and `detail` are optional strings. Status is `planned`, `observed`, `verified`, `blocked`, or `unverified`. `verified` requires a nonempty `source` reference; the reference still needs human/agent interpretation and is not automatically checked. Each edge requires nonempty `from`, `to`, and `type`, and both IDs must exist. Edge direction should follow the trace: requirement → screen → Figma/code → test when applicable; separate state and action nodes can sit between them.
+- **Node types:** `reference`, `design-token`, `component`, `requirement`, `screen`, `state`, `action`, `acceptance`, `figma`, `code`, `test`. Use `acceptance` for a product acceptance criterion and `test` for an actual test or verification activity. Connect them when a test checks that criterion.
+- **Node fields:** `id`, `type`, `title` and `status` are required. `source` and `detail` are optional strings.
+- **Status:** `planned`, `observed`, `verified`, `blocked` or `unverified`. `verified` requires a nonempty `source`. A person or agent must still interpret that reference; it is not checked automatically.
+- **Edges:** each needs nonempty `from`, `to` and `type`, and both IDs must exist. Follow the trace: requirement → screen → Figma or code → test. State and action nodes can sit between them.
 
 A `reference` uses the same required fields as other nodes, with no new mandatory metadata. Put the official URL in `source`; put a short supporting excerpt, original context (in-game or browser), source locator and narrow adopted principle in `detail`. Its `informs` edge points toward the precise requirement. Source observation and product runtime verification remain separate.
 
-For an action node, record `source_screen` as its triggering screen ID and `target_ids` as an array of represented destination screen/state/other node IDs when they exist. Connect `source_screen → action` and `action → target` with actual directed edges. When `source_screen` is present, no other screen may point to that action; model separate actions for distinct source screens. When `target_ids` is present, include every outgoing screen/state destination. Other outgoing edges such as implementation or test evidence need not be destinations. Multiple targets are valid. An action with no represented destination node (for example, back or external URL) may use `target_ids: []`. Older graphs without `source_screen` or `target_ids` remain valid but produce warnings. The validator checks consistency with supplied fields, not whether those fields truthfully reflect the brief or Figma; compare each action against the source or observed reaction.
+For an action node, record `source_screen` as its triggering screen ID and `target_ids` as an array of the destination screen, state or other node IDs that the graph represents. Connect `source_screen → action` and `action → target` with actual directed edges.
+
+- With `source_screen`, no other screen may point to that action. Model separate actions for distinct source screens.
+- With `target_ids`, include every outgoing screen or state destination. Several targets are valid. Other outgoing edges, such as implementation or test evidence, need not be destinations.
+- An action without a represented destination, for example back or an external URL, may use `target_ids: []`.
+- Older graphs without these fields remain valid but produce warnings.
+
+The validator checks that the fields are consistent, not that they reflect the brief or Figma. Compare each action with the source or the observed reaction.
 
 Record assumptions and the scope of each observation in `detail` or a linked screen specification. A `verified` screenshot proves only the visual state actually inspected. A test result, a Figma metadata response, and prototype playback are separate evidence. The graph helper does not inspect Figma, run a browser, validate evidence links, or decide whether the product is done.
 
@@ -110,7 +120,13 @@ python3 "$SKILL_DIR/scripts/ssot.py" snapshot --brief ./run/brief.md --graph ./r
 
 For a Figma-free run, use `snapshot ... --scope local-only`. Scope defaults to `full`, is inherited with `--previous`, and cannot change within a chain. A local-only check permits an absent or remote-unchecked visual authority; a present missing local visual file still blocks. Remote or missing node evidence still blocks. Optional visual authority is a scope choice, not proof of remote parity.
 
-Snapshot outputs refuse overwrite and retain an integer revision plus a parent hash chain when `--previous` is used. Keep chained manifests in the same output directory. The helper hashes local brief, graph, bindings, authority/evidence files, graph nodes, their adjacent edges and graph metadata. Brief changes conservatively affect requirement nodes; authority/bindings changes affect all nodes. Explicit dependency edges propagate candidates downstream. `snapshot` exits `0` for a successful write, even if its content is stale/unavailable. `check` emits JSON and exits `0` only when every node is `content-current`, required authority refs are current in the declared scope, and inputs are unchanged; `2` means stale/unavailable/changed input. Invalid input or unreadable critical brief/graph/bindings produces exit `1`. Inspect every reported reason. Nodes without evidence remain `unverified`. Remote references are `remote-unchecked`: the helper performs no network read and never proves a live Figma version. Missing local files are also unavailable. A local-only manifest cannot certify remote design parity.
+Snapshot outputs refuse overwrite. With `--previous` they keep an integer revision and a parent hash chain; keep chained manifests in the same output directory.
+
+- **What is hashed:** the local brief, graph, bindings, authority and evidence files, graph nodes, their adjacent edges and graph metadata.
+- **What a change affects:** a brief change affects all requirement nodes; an authority or bindings change affects all nodes. Explicit dependency edges propagate candidates downstream.
+- **`snapshot`** exits `0` for a successful write, even if its content is stale or unavailable.
+- **`check`** emits JSON. `0` means that every node is `content-current`, the required authority references are current in the declared scope, and the inputs are unchanged. `2` means stale, unavailable or changed input. `1` means invalid input, or an unreadable brief, graph or bindings file. Inspect every reported reason.
+- **What it cannot prove:** nodes without evidence stay `unverified`, and missing local files are unavailable. Remote references are `remote-unchecked`: the helper reads no network and never proves a live Figma version. A local-only manifest cannot certify remote design parity.
 
 ### Project registration and inspection
 
@@ -125,7 +141,9 @@ Initialization requires an explicit `--init` plus brief, graph and bindings; it 
 
 Inspection follows input paths recorded in the manifest and emits `summary.json`, `check.json` and `trace.html` into a new directory. Coverage and freshness are separate outcomes. It reads recorded evidence; it does not run project commands. Exit `0` means declared coverage and registered content checks passed; `2` means stale/unavailable content; `1` means invalid inputs, coverage or report generation. Output directories must be new and separate from declared inputs.
 
-`--previous-graph` compares actual old and current graph content only after checking the old file bytes against the selected manifest's graph hash. Preserve whitespace and encoding too: semantic JSON equivalence alone is insufficient. A mismatching old graph is an input error. Verified comparisons emit `graph-diff.json` and `graph-diff.html` with added/removed nodes, field changes and edge changes. `summary.json` records `graph_diff_status` as `verified` or `not-requested`. Without that file, exact graph changes remain unavailable; manifest content/evidence hashes and explicitly declared dependency propagation still support a bounded explanation. An inherited stale state cannot establish the original historical cause. Dependency explanations follow selected dependency edge types across old/current inventories; a displayed shortest path is one declared review route, not proof of semantic impact or test failure.
+`--previous-graph` compares the old and current graph only after it checks the old file bytes against the graph hash of the selected manifest. Keep whitespace and encoding too: equal JSON meaning is not enough, and a mismatch is an input error. A verified comparison emits `graph-diff.json` and `graph-diff.html` with added and removed nodes, field changes and edge changes. `summary.json` records `graph_diff_status` as `verified` or `not-requested`.
+
+Without that file, exact graph changes are unavailable; content and evidence hashes and declared dependency propagation still support a bounded explanation. An inherited stale state cannot establish the original historical cause. Dependency explanations follow selected dependency edge types across old/current inventories; a displayed shortest path is one declared review route, not proof of semantic impact or test failure.
 
 ### Cross-project idea catalog
 
@@ -136,7 +154,7 @@ python3 tools/idea_catalog.py --idea Draft ./draft/graph.json --project Personal
 
 Repeat `--project LABEL MANIFEST` for implemented projects and `--idea LABEL GRAPH_JSON` for proposed graphs without manifests. Labels must be unique. `index.html` supports search by label and requirement/screen ID/title, project filtering and type filtering. Requirements form the feature inventory; screens form the screen inventory. Identity remains `(project label, semantic ID)` so separate projects may reuse IDs. Each source retains its own graph declaration, coverage and freshness; proposed graphs have no manifest-backed freshness or verified implementation merely because they render.
 
-The catalog writes `catalog.json` and manifest-backed per-project reports beneath `projects/001/`, `projects/002/`, and so on. Inspect each project's status and limitations, including invalid or stale sources. For manifest-backed checks the exit is `0` when all are current, `2` when any is stale and none invalid, `1` when any is invalid. Structurally valid ideas have status `draft`, display `기획 초안 · 구현/증거 미검증`, and exit `0` without SSOT checks or a trace report. Their projected nodes are unverified. Idea-only browsing is separate from project acceptance. New textual briefs first need agent-authored structural graphs with proposed requirements/screens; this tool does not extract meaning from prose or fabricate evidence.
+The catalog writes `catalog.json` and manifest-backed per-project reports beneath `projects/001/`, `projects/002/`, and so on. Inspect each project's status and limitations, including invalid or stale sources. For manifest-backed checks the exit is `0` when all are current, `2` when any is stale and none invalid, `1` when any is invalid. Structurally valid ideas have status `draft`, display `기획 초안 · 구현/증거 미검증` (planning draft; implementation and evidence unverified), and exit `0` without SSOT checks or a trace report. Their projected nodes are unverified. Idea-only browsing is separate from project acceptance. New textual briefs first need agent-authored structural graphs with proposed requirements/screens; this tool does not extract meaning from prose or fabricate evidence.
 
 ### Reviewed resumption
 
@@ -179,12 +197,16 @@ Use relative paths or durable links appropriate for the receiving project. Track
 
 ## Optional impact analysis
 
-When NetworkX is available in the chosen Python environment, use its directed-graph algorithms to inspect downstream nodes and reachable cycles after a change:
+With NetworkX in the chosen Python environment, inspect downstream nodes and reachable cycles after a change:
 
 ```sh
 python3 "$SKILL_DIR/scripts/graph.py" impact ./run/graph.json --from REQ-001
 ```
 
-The JSON result follows existing directed edges and lists **candidate impacts** with shortest graph paths. It does not infer reverse dependencies, prove a node needs changes, or prove a test has passed. Navigation edges can broaden the candidates: inspect edge meaning and evidence before updating any status. For example, if a screen points separately to a Figma node and code node, starting at the Figma node will not infer a path back through the screen to the code; record explicit justified dependencies or inspect the owning screen as well. Interaction graphs can contain legitimate return/retry loops. `cyclic_components` lists reachable strongly connected component members in sorted order; it does not claim that the list itself is a traversable cycle path. Cycles are reported, not rejected. The base `validate` and `render` commands use only Python's standard library and continue to work without NetworkX. If `impact` reports the optional dependency missing, use an existing compatible Python environment or install `requirements-optional.txt` into a task-specific isolated environment when within the requested scope. Never silently modify a global Python environment.
+The JSON result follows existing directed edges and lists **candidate impacts** with shortest graph paths. It does not infer reverse dependencies, prove a node needs changes, or prove a test has passed. Navigation edges can broaden the candidates: inspect edge meaning and evidence before you update a status. For example, if a screen points separately to a Figma node and a code node, starting at the Figma node does not find a path back through the screen to the code. Record explicit justified dependencies, or inspect the owning screen as well.
+
+Interaction graphs can contain legitimate return and retry loops. `cyclic_components` lists the members of reachable strongly connected components in sorted order; the list itself is not a cycle path. Cycles are reported, not rejected.
+
+The base `validate` and `render` commands use only Python's standard library and continue to work without NetworkX. If `impact` reports the optional dependency missing, use an existing compatible Python environment or install `requirements-optional.txt` into a task-specific isolated environment when within the requested scope. Never silently modify a global Python environment.
 
 Use `graph.py render graph.json --strict-local --out-dir NEW_DIR` for a completed local graph. It applies the same coverage checks as strict local validation before writing the views.

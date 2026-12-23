@@ -227,7 +227,7 @@ REFUTING = {'gate': EVIDENCE['gate'][1:], 'access': EVIDENCE['access'][1:], 'nat
 
 
 def reference_status(e):
-    """CONSTITUTION.md, release verification rule 2, as a decision list."""
+    """The startup rules in CONSTITUTION.md#canonical-release-lineage, as a decision list. No file is missing here."""
     if e['gate'] != 'open' or e['access'] != 'workspace' or e['native'] != 'current':
         return 'blocked'
     unverified = 'blocked' if e['strict_source'] else 'ready-unverified-source'
@@ -443,16 +443,23 @@ class StartupDecisionInvariants(Isolated):
         self.assertEqual(self.require(unreadable)['status'], 'blocked')
 
     def test_counterexample_snapshot_marker_hides_a_refuted_install_when_the_original_is_unreachable(self):
-        """S5: demanding more proof never raises the status. Input: a damaged install of a fork, so it differs from
-        both the fork's release and the copy in its marketplace, while the original cannot be reached for lineage.
-        The install is refuted with and without the snapshot marker, so both are blocked."""
+        """S5: demanding more proof never raises the status. Input: a fork install that differs from the fork's
+        release, while the original cannot be reached for lineage. A changed file runs with a notice. A file that is
+        missing next to the copy in its marketplace blocks, with and without the snapshot marker."""
         facts = {'origin': 'fork', 'source': 'bytes-differ', 'lineage': 'unreachable'}
+        (self.installed / 'extra.py').write_text('shipped\n')
         market = shutil.copytree(self.installed, self.tmp / 'market')
-        (self.installed / 'plugin.json').write_text(json.dumps({'name': startup.NAME, 'version': '1.0.0', 'damaged': True}))
-        plain = self.require(Evidence(self.installed, release_source(), {**facts, 'marked': False}, market))['status']
-        marked = self.require(Evidence(self.installed, release_source(), {**facts, 'marked': True}, market))['status']
-        self.assertEqual(plain, 'blocked')
-        self.assertLessEqual(RANK[marked], RANK[plain])
+
+        def statuses():
+            plain, marked = (self.require(Evidence(self.installed, release_source(), {**facts, 'marked': value}, market))
+                             for value in (False, True))
+            self.assertLessEqual(RANK[marked['status']], RANK[plain['status']])
+            return plain['status'], plain['codex'].get('reason')
+
+        (self.installed / 'extra.py').write_text('patched\n')
+        self.assertEqual(statuses()[0], 'ready-unverified-source')
+        (self.installed / 'extra.py').unlink()
+        self.assertEqual(statuses(), ('blocked', 'installed-files-missing'))
 
     def test_counterexample_clone_with_own_files_is_blocked_while_its_install_matches_the_release(self):
         """S6: a local clone of the original that holds its own changes runs as ready-unverified-source with

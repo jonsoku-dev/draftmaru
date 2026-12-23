@@ -4,21 +4,21 @@
     {
       "id": "REQ-DOC-01",
       "type": "requirement",
-      "title": "Open the installed local documentation for the chosen audience and language",
+      "title": "Open the installed local documentation for the chosen audience",
       "status": "observed",
       "source": "spec.md"
     },
     {
       "id": "REQ-DOC-02",
       "type": "requirement",
-      "title": "Provide bilingual guides with offline navigation, search and LINE Seed",
+      "title": "Provide user and developer pages with offline navigation, search and LINE Seed",
       "status": "observed",
       "source": "spec.md"
     },
     {
       "id": "REQ-DOC-03",
       "type": "requirement",
-      "title": "Publish language-specific LLM indexes and raw Markdown in the bundle",
+      "title": "Publish the LLM index and raw Markdown in the bundle",
       "status": "observed",
       "source": "spec.md"
     },
@@ -32,35 +32,35 @@
     {
       "id": "CODE-DOC-SITE",
       "type": "code",
-      "title": "Configure docs navigation and build both locales through Docusaurus",
+      "title": "Configure docs navigation and build the site through Docusaurus",
       "status": "unverified",
       "source": "../../docs/site/docusaurus.config.js"
     },
     {
       "id": "CODE-DOC-RELEASE-LINKS",
       "type": "code",
-      "title": "Pin repository blob links and quickstart version tags to plugin.json version during docs build",
+      "title": "Pin repository links and the quickstart version to the newest CHANGELOG.md release during the docs build",
       "status": "unverified",
       "source": "../../docs/site/release-links.cjs"
     },
     {
       "id": "AC-DOC-01",
       "type": "acceptance",
-      "title": "Open a complete static bundle via the requested locale and audience",
+      "title": "Open a complete static bundle at the requested audience",
       "status": "unverified",
       "source": "spec.md"
     },
     {
       "id": "AC-DOC-02",
       "type": "acceptance",
-      "title": "Keep both locales, audience routes, and bundled fonts complete",
+      "title": "Keep audience routes, search and bundled fonts complete",
       "status": "unverified",
       "source": "spec.md"
     },
     {
       "id": "AC-DOC-03",
       "type": "acceptance",
-      "title": "Serve local language-specific LLM text and linked Markdown pages",
+      "title": "Serve local LLM text and linked Markdown pages",
       "status": "unverified",
       "source": "spec.md"
     },
@@ -74,14 +74,14 @@
     {
       "id": "TEST-DOC-SEARCH",
       "type": "test",
-      "title": "Restore bilingual search state across reload and history navigation",
+      "title": "Restore search state across reload and history navigation, and show a notice for a missing section",
       "status": "observed",
       "source": "../../tests/test_docs_search_browser.cjs"
     },
     {
       "id": "TEST-DOC-SITE",
       "type": "test",
-      "title": "Check locale coverage, fonts and LLM links in the packaged site",
+      "title": "Check page coverage, fonts and LLM links in the packaged site",
       "status": "unverified",
       "source": "../../tests/test_docs_bundle.py"
     },
@@ -89,28 +89,28 @@
       "id": "REQ-DOC-QA-ANCHORS",
       "type": "requirement",
       "status": "observed",
-      "title": "KO/JA 공유 앵커 정합 및 패키지 버전 빠른 시작 치환",
+      "title": "Keep section links working and put the release version in the quickstart",
       "source": "spec.md"
     },
     {
       "id": "AC-DOC-QA-ANCHORS",
       "type": "acceptance",
       "status": "verified",
-      "title": "번들 문서 앵커·버전 일치 검사 통과",
+      "title": "The bundle passes the section ID and version checks",
       "source": "spec.md"
     },
     {
       "id": "CODE-DOC-ANCHOR-FALLBACK",
       "type": "code",
       "status": "verified",
-      "title": "문서 언어 전환 앵커 폴백 스크립트",
+      "title": "Show a notice when a page has no section for the link",
       "source": "../../docs/site/src/anchor-fallback.js"
     },
     {
       "id": "TEST-DOC-BUNDLE",
       "type": "test",
       "status": "verified",
-      "title": "문서 번들 버전·언어 정합 테스트",
+      "title": "Check section IDs and the version in the bundle",
       "source": "../../tests/test_docs_bundle.py"
     }
   ],

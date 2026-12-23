@@ -1,63 +1,66 @@
-# 제품에 맞춘 Unslop 비평
+# Unslop critique for this product
 
-이 문서는 Damir Sokolovsky의 [unslop](https://github.com/heydamir/unslop/tree/7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd/skills/unslop)을 Draftmaru의 시안 선택·검토에 맞게 각색했다. 원문의 방향 다섯 항목, 결함 정도에 따른 수정 범위, 아홉 단계 비평을 사용한다. 격자·서체·색·아이콘·모션과 승인 절차는 아래 프로젝트 기준으로 변경했다. 이 문서는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공하며, 복사·각색할 때 Damir Sokolovsky와 원본 링크, 변경 사실을 유지한다.
+This document adapts [unslop](https://github.com/heydamir/unslop/tree/7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd/skills/unslop) by Damir Sokolovsky for choosing and reviewing directions in Draftmaru. From the original it uses the five direction items, the rule that the scope of a fix follows the size of the defect, and the nine-step critique. It was modified: the rules for grid, type, color, icons, motion and approval are the project rules below, and the text was rewritten in English for Draftmaru. This document is available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). When you copy or adapt it, keep the name Damir Sokolovsky, the link to the original and a note about the changes.
 
-[동봉한 원문 지침](../../../vendor/skills/unslop/SKILL.md)와 이 각색 문서는 별개다. 원문의 참조 문서·이미지·라이선스도 고정된 커밋으로 보존하며 [의존성 검사](skill-dependencies.md)로 확인한다. 원본 패키지 보존이 원본 도구의 실행이나 현재 작업에 대한 적용 승인을 뜻하지 않는다.
+The [bundled original](../../../vendor/skills/unslop/SKILL.md) is a separate document. Its references, images and license are kept at a pinned commit and checked by the [dependency check](skill-dependencies.md). Keeping the original does not mean that its tools ran or that its rules are approved for the current work.
 
-## 적용 범위와 우선순위
+## Scope and priority
 
-새 UI·캠페인의 후보를 작성할 때, 기존 화면을 리디자인할 때, 완성 화면을 검토할 때 읽는다. 단순 기술 수정·소스 대조에는 디자인 변경을 추가하지 않는다. 기존 Impeccable·적용 가능한 design-taste-frontend와 [디자인 검토](design-review.md)를 함께 사용한다.
+Read this when you write drafts for a new UI or campaign, redesign an existing screen, or review a finished screen. Do not add design changes to a simple technical fix or a source comparison. Use it together with Impeccable, design-taste-frontend where it applies, and the [design review](design-review.md).
 
-사용자의 요청·선택한 시안·지정한 디자인 시스템·프로젝트의 접근성 및 자산 계약을 우선한다. 원문의 예시 수치를 새 디자인 토큰으로 일괄 덮어쓰지 않는다.
+The user's request, the selected draft, the given design system and the project's accessibility and asset rules come first. Do not overwrite design tokens with example numbers from the original.
 
-- 격자는 기존 프로젝트 토큰과 [시안 시각 품질 요구사항](visual-quality.md)을 따른다. 캠페인의 8px 격자를 원문의 4px 기본값으로 바꾸지 않는다.
-- 서체는 실제 대상 언어의 제목·본문·조작 표본으로 선택한다. 라틴 서체 추천이 한국어·일본어 표본을 대체하지 않는다. 한국어·일본어·중국어 화면은 원문의 [CJK 규칙](../../../vendor/skills/unslop/references/cjk.md)을, 아랍어·히브리어 화면은 [오른쪽에서 왼쪽 규칙](../../../vendor/skills/unslop/references/rtl.md)을 먼저 읽는다.
-- 단일 강조색·중립 배경·가벼운 글자 굵기를 모든 제품에 강제하지 않는다. 게임·브랜드의 의미 있는 색, 굵은 제목, 그라디언트와 모션은 선택한 방향에 맞게 유지하고 가독성·초점을 확인한다.
-- 아이콘은 편집 가능한 벡터, 로고는 실제 이미지 생성 원본이다. 사용자가 지정한 기존 자산이 있으면 그 자산을 유지한다.
-- 지정한 시스템이 있을 때 시안 간 차이는 그 시스템이 허용하는 구성·동선·위계에서 만든다. 색과 서체를 임의로 바꿔 차이를 만들지 않는다.
+- **Grid:** follow the project tokens and [visual quality](visual-quality.md). Do not replace the 8px grid of a campaign with the 4px default of the original.
+- **Type:** choose a typeface with real samples of heading, body and controls in the target language. A Latin recommendation does not replace a Korean or Japanese sample. For Korean, Japanese and Chinese screens read the original [CJK rules](../../../vendor/skills/unslop/references/cjk.md) first. For Arabic and Hebrew read the [right-to-left rules](../../../vendor/skills/unslop/references/rtl.md).
+- **Color:** do not force one accent, a neutral background or light font weights on every product. Keep meaningful colors, heavy headings, gradients and motion of a game or brand as the selected direction needs, and check readability and focus.
+- **Icons and logos:** an icon is an editable vector, a logo is an actual generated image. Keep existing assets that the user specified.
+- **Differences between drafts:** with a given design system, make them in the composition, flow and hierarchy that it allows. Do not change color or type just to create a difference.
 
-## 1. 방향을 다섯 항목으로 기록하기
+## 1. Write the direction in five items
 
-브리프·기존 브랜드·분석 자료를 읽고 후보별 계획 또는 `research.md`에 기록한다. 새 승인 문서나 별도 점수를 만들지 않는다.
+Read the brief, the existing brand and the research. Record these for each candidate in its plan or in `research.md`. Do not add an approval document or a score.
 
-| 항목 | 기록할 내용 |
+| Item | Record |
 | --- | --- |
-| 제품 | 누구의 어떤 행동을 돕는 화면인지 한 문장 |
-| 성격 | 제품에 맞는 구체적 성질 2–3개와 근거 |
-| 세계관 | 색·재료·이미지가 제품과 연결되는 장소나 맥락 |
-| 강조할 장면 | 주목해야 하는 콘텐츠 1–2곳과 그 이유 |
-| 고유 디테일 | 해당 제품에 속하는 작은 표현 한 가지와 실제 사용 위치 |
+| Product | One sentence: whose action does this screen help? |
+| Character | 2 or 3 concrete qualities that suit the product, with the reason |
+| World | The place or context that ties color, material and images to the product |
+| Moment | 1 or 2 pieces of content that deserve attention, and why |
+| Signature detail | One small expression that belongs to this product, and where it is used |
 
-시안 단계에서는 이 방향으로 비교 후보를 만들고 기존 사용자 선택을 기다린다. 본제작에서는 선택한 방향을 유지한다. 원문의 방향 확인을 이유로 같은 선택을 다시 요구하지 않는다. 승인 후 방향 자체를 바꾸는 제안은 현재 선택을 조용히 덮어쓰지 않고 변경 범위로 제시한다.
+For drafts, make the candidates from this and wait for the user's selection as usual. In production, keep the selected direction. Do not ask for the same selection again because the original asks to confirm a direction. A proposal to change the direction after approval is a change of scope; never overwrite the current selection silently.
 
-## 2. 실제 화면으로 수정 범위 정하기
+## 2. Set the scope from the real screen
 
-먼저 데스크톱·모바일과 필요한 상태를 실제로 본다. 브라우저를 사용하면 [접근 등록](browser-access.md)을 먼저 마친다. Figma 납품에서는 실제 Figma 내보내기와 네이티브 읽기 결과도 확인한다. HTML 캡처가 Figma 확인을 대체하지 않는다.
+First look at the real screen on desktop and mobile and in the states that matter. If you use a browser, finish [browser access](browser-access.md) first. For a Figma delivery, also check an actual Figma export and native readback. An HTML capture does not replace the check in Figma.
 
-발견한 문제마다 실제 요소·노드, 관찰값과 사용자에게 생기는 영향을 적는다. 문제가 여러 영역에 걸치면 전체 비평을 수행한다. 일부만 문제이면 그 부분만 수정한다. 결함이 없으면 구체적인 관찰과 최종 캡처를 남기고 현재 디자인을 보존한다. 비평 기록을 채우기 위한 가짜 결함이나 불필요한 리디자인은 만들지 않는다.
+For each problem, record the actual element or node, the observed value and the effect on the user. If the problems spread over several areas, do the whole critique. If only a part is wrong, fix only that part. If there is no defect, record concrete observations and the final capture, and keep the design. Do not invent a defect or redesign anything to fill the record.
 
-## 3. 아홉 항목 순서로 비평·수정하기
+<a id="nine-steps"></a>
 
-각 항목을 화면 전체에서 확인한 뒤 다음 항목으로 넘어간다. 실제 변경이 없는 항목은 관찰·유지 이유를 남긴다.
+## 3. Critique and fix in nine steps
 
-| 순서 | 확인할 것 |
+Check each item across the whole screen before the next one. For an item without a change, record the observation and why it stays.
+
+| Step | Check |
 | --- | --- |
-| 간격 | 프로젝트 격자, 그룹 안팎의 간격, 같은 역할의 크기, 정렬 |
-| 색 | 콘텐츠와 조작의 위계, 의미 있는 강조, 대비, 장식의 경쟁 |
-| 아이콘 | 실제 의미, 일관된 표현, 자산 원본과 최종 사용 위치 |
-| 문구 | 사용자의 행동·결과가 읽히는지, 검증되지 않은 주장, 불필요한 감탄·배지 |
-| 서체 | 대상 문자 로딩, 역할별 위계, 실제 줄바꿈·획 밀도·숫자 정렬 |
-| 구성 | 읽기·조작 순서, 시각적 중심, 제품에 맞는 밀도와 모바일 재배치 |
-| 디테일 | 모서리·패딩 관계, 입력·오류·선택·포커스 상태, 클릭 영역 |
-| 이미지 | 제품·세계관과 연결되는 내용, 실제 크롭·가독성, 의미 없는 채움 여부 |
-| 모션 | 행동·상태를 설명하는지, 주의 분산, reduced-motion 대응 |
+| Spacing | Project grid, space inside and between groups, equal size for equal roles, alignment |
+| Color | Hierarchy of content and controls, meaningful emphasis, contrast, competing decoration |
+| Icons | Real meaning, one consistent style, source of the asset and its final place |
+| Text | The user's action and result are clear; no unverified claims, needless exclamations or badges |
+| Type | Glyphs of the target language load, hierarchy of roles, real line breaks, stroke density, aligned numbers |
+| Composition | Order of reading and use, visual anchor, density that suits the product, mobile rearrangement |
+| Detail | Relation of corners and padding; input, error, selected and focus states; click areas |
+| Images | Content tied to the product and its world, real crop and readability, no meaningless filler |
+| Motion | Explains an action or state, does not distract, respects reduced motion |
 
-표현을 제거한 뒤 화면이 어떤 제품에나 맞는 템플릿처럼 보이는지도 확인한다. 제품명·내용·동작을 임의로 바꾸거나 새로운 기능·주장·데이터를 만들어 해결하지 않는다.
+After you remove something, check that the screen does not now look like a template for any product. Do not solve that by changing the product name, content or behavior, or by inventing features, claims or data.
 
-## 4. 기존 검토에 연결하기
+## 4. Connect to the existing review
 
-선택 전에는 기존 미리보기 → `design_quality.py` → 수정 루프와 후보별 검토 메모에 연결한다. 정량적 미학 신호(`weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance`, `weak-cta-hierarchy`)는 `python3 -B tools/design_quality.py --layout ... --aesthetic`로 함께 점검할 수 있으며, 이 수치는 자기 비평의 보조 근거일 뿐 실제 시각 검토와 사용자 인수를 대체하지 않는다. 선택 후에는 기존 `critique.findings` 또는 실제 기준별 `critique.checks`에 요소 위치·관찰·수정값·전후 캡처를 남긴다. 실제로 하지 않은 검사를 `pass`로 채우지 않는다.
+- **Before the selection:** use the loop of preview → `design_quality.py` → fix, and the review note of each candidate. `python3 -B tools/design_quality.py --layout ... --aesthetic` also measures `weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance` and `weak-cta-hierarchy`. These numbers support the self-critique. They do not replace looking at the screen or the user's acceptance.
+- **After the selection:** record the place of the element, the observation, the changed value and the captures before and after in `critique.findings` or in the matching `critique.checks`. Do not enter `pass` for a check that you did not do.
 
-수정 후 현재 산출물의 데스크톱·모바일과 영향받은 상태를 다시 확인하고 기존 `prepare_design_review.py`·`check_project.py`를 실행한다. 문서·해시·체크리스트는 미적 완성도나 사용자 인수를 인증하지 않는다. 내장 참조는 외부 설치 스킬로 위장해 receipt의 `skills` 목록에 넣지 않는다.
+After a fix, look again at the current output on desktop, mobile and in the affected states, then run `prepare_design_review.py` and `check_project.py`. Documents, hashes and checklists do not certify aesthetic quality or user acceptance. Do not list a bundled reference in `skills` of the receipt as if it were an installed skill.
 
-원문의 `snapshot.mjs`·`story.mjs`는 [동봉하지 않으며](skill-dependencies.md#원문과-적용-범위) 실행하지 않는다. 실제 브라우저 검수는 허용 목록을 적용한 호스트 도구를 사용한다. 설명 영상이 요청되면 별도 범위에서 도구·접근 권한과 결과를 확인한다.
+`snapshot.mjs` and `story.mjs` of the original are [not bundled](skill-dependencies.md#sources-and-scope); do not run them. For a real browser review, use the host tool with its allowlist. If the user asks for an explainer video, treat it as separate scope and check the tool, access and result there.

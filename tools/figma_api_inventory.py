@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Search pinned official Plugin API declarations, without executing Figma code."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 from functools import cached_property
 import hashlib

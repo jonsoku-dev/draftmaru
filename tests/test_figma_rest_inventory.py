@@ -183,11 +183,11 @@ class FigmaRESTInventoryTests(unittest.TestCase):
                 self.assertEqual(json.loads(self.run_main('generate')[1]), {'status': 'ok', 'endpoints': 59, 'ref': self.catalog['source']['ref']})
                 self.assertEqual(index.read_text(), inventory.canonical(self.catalog))
 
-    def test_regeneration_needs_the_pinned_yaml_parser(self):
+    def test_regeneration_needs_a_known_yaml_parser(self):
         import yaml
         with patch.dict(sys.modules, yaml=None), self.assertRaisesRegex(ValueError, 'Regeneration requires library/figma-rest/requirements.txt'):
             inventory.build()
-        with patch.object(yaml, '__version__', '5.0'), self.assertRaisesRegex(ValueError, 'pinned PyYAML'):
+        with patch.object(yaml, '__version__', '5.0'), self.assertRaisesRegex(ValueError, 'requires PyYAML 6'):
             inventory.build()
 
     def test_schema_examples_cover_declared_values_and_merged_parts(self):

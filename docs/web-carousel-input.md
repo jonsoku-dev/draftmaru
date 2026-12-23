@@ -1,10 +1,10 @@
 # Web carousel observation input
 
-Use this format to join browser screenshots and observed transitions to an existing canonical web graph. The graph must contain one `WEB-...` screen node for each carousel state. Each screen keeps its captured layout and elements.
+This format adds browser screenshots and observed transitions of a carousel to an existing canonical web graph. The graph must have one `WEB-...` screen node for each carousel state. Each screen keeps its captured layout and elements.
 
 ## Run the compiler
 
-Put the graph, the observation JSON, and every referenced PNG in one directory. The compiler writes a new graph beside the observation JSON and refuses to overwrite files.
+Put the graph, the observation JSON, and every referenced PNG in one directory. Write the new graph to the same directory, because the evidence paths are relative. The compiler does not overwrite files.
 
 ```sh
 python3 -B tools/native_edit.py web-carousel \
@@ -18,13 +18,13 @@ python3 -B tools/native_edit.py web-design \
   --out PLAN.json
 ```
 
-Both commands use Python's standard library. They do not call a browser service or Figma. The second command prepares a pinned plan; the existing native-edit flow applies that plan in the selected Figma file.
+Neither command calls a browser or Figma. The second command writes a plan that you apply with the native-edit task.
 
 ## Observation JSON
 
-The input is a UTF-8 JSON object with `schemaVersion: 1`, `source`, `carousel`, `states`, and `transitions` fields.
+The file is a UTF-8 JSON object with `schemaVersion: 1`, `source`, `carousel`, `states`, and `transitions`.
 
-`source` records the page and capture environment:
+`source` records the page and the capture environment:
 
 ```json
 {
@@ -37,7 +37,7 @@ The input is a UTF-8 JSON object with `schemaVersion: 1`, `source`, `carousel`, 
 }
 ```
 
-`carousel` defines the measured rail and finite state order:
+`carousel` defines the measured rail and the order of the states:
 
 ```json
 {
@@ -50,15 +50,15 @@ The input is a UTF-8 JSON object with `schemaVersion: 1`, `source`, `carousel`, 
 }
 ```
 
-State IDs must match the order of the screen nodes in the captured graph. Use two to sixteen states. `frameKey` identifies the observed rail. The compiler copies the rail rectangle to each state's `railBounds`, in viewport-relative CSS pixels.
+List 2–16 state IDs in the order of the screen nodes in the graph. `frameKey` identifies the rail. The compiler copies the rail rectangle to `railBounds` of each state, in CSS pixels relative to the viewport.
 
-Each `states` item includes its state ID and a pinned screenshot. The array order must match `carousel.stateIds`. If an item includes `index`, the value must match its zero-based array position.
+Each item in `states` has the state ID and a pinned screenshot, in the order of `carousel.stateIds`. An optional `index` must equal the zero-based position.
 
 ```json
 {"id": "WEB-pricing-feature-1", "capture": {"path": "state-1.png", "sha256": "<64 lowercase hex characters>"}}
 ```
 
-Each transition names a source state, destination state, and input. Supported inputs are `swipe-left`, `swipe-right`, `next`, `previous`, and `autoplay`. An observed transition has `observed: true` and a screenshot evidence reference. A derived edge has `observed: false` and no evidence field.
+Each transition has a source state, a destination state, and an input: `swipe-left`, `swipe-right`, `next`, `previous`, or `autoplay`. An observed transition has `observed: true` and a screenshot. A derived transition has `observed: false` and no `evidence`.
 
 ```json
 {
@@ -70,10 +70,11 @@ Each transition names a source state, destination state, and input. Supported in
 }
 ```
 
-List one edge for every state and each declared input. Keep destinations consistent with state order and the separate manual and autoplay wrap settings. A clamped manual end points back to the same state. A wrapping autoplay end points to the first state.
+List one transition for every state and every input that you use. Destinations must follow the state order and the `wrap` settings. Without wrapping, the last state points to itself. With wrapping, it points to the first state.
 
-## Evidence checks
+## Checks
 
-The compiler checks every state and transition PNG against its SHA-256 value. Each PNG must be at most 8 MB, and all unique PNGs together must stay under 8 MB. Evidence paths must be relative, stay in the observation directory, and contain no symbolic links. Keep the output graph in that directory so the relative evidence paths remain valid.
-
-The compiler checks transition endpoints, duplicate edges, trigger coverage, wrap destinations, the initial state, viewport bounds, and autoplay interval. It does not infer browser behavior from CSS classes or fill in missing observations. The signed native plan binds the resulting canonical graph hash and rechecks its evidence pins before use.
+- Every PNG must match its SHA-256. One PNG and all unique PNGs together can have at most 8 MB.
+- Evidence paths must be relative, stay in the directory, and contain no symbolic link.
+- The compiler checks transition endpoints, duplicate transitions, missing inputs, wrap destinations, the initial state, viewport bounds, and the autoplay interval.
+- It does not guess behavior from CSS classes or fill in a missing observation.

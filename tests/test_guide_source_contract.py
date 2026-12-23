@@ -17,7 +17,7 @@ class GuideSourceContractTests(unittest.TestCase):
         # The same instructions remain correct for the real major candidate.
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp)
-            for relative in ("plugin.json", ".codex-plugin/plugin.json", "README.md", "docs/guide.md"):
+            for relative in ("plugin.json", ".codex-plugin/plugin.json", "README.md", "docs/installation.md"):
                 target = fixture / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((ROOT / relative).read_bytes())
@@ -32,25 +32,25 @@ class GuideSourceContractTests(unittest.TestCase):
         primary = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
         codex = json.loads((root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(codex["version"], primary["version"])
-        self.assertIn("docs/guide.md", (root / "README.md").read_text(encoding="utf-8"))
-        guide = (root / "docs/guide.md").read_text(encoding="utf-8")
-        self.assertIn("RELEASE_TAG=vX.Y.Z", guide)
-        self.assertIn("both plugin manifests", guide)
-        self.assertNotRegex(guide, r"git clone --branch v\d+\.\d+\.\d+")
-        self.assertNotIn("0.36.0을 설치", guide)
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        self.assertIn("docs/guide.md", readme)
+        self.assertIn("docs/installation.md", readme)
+        installation = (root / "docs/installation.md").read_text(encoding="utf-8")
+        self.assertIn("RELEASE_TAG=vX.Y.Z", installation)
+        self.assertNotRegex(installation, r"(?:--branch|--ref|checkout) v\d+\.\d+\.\d+")
 
     def test_readme_current_product_summary_and_historical_release_label_match_authorities(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         constitution = (ROOT / "CONSTITUTION.md").read_text(encoding="utf-8")
         api = json.loads((ROOT / "library/figma-api/audit/members.json").read_text(encoding="utf-8"))
-        self.assertIn("Figma에는 **Draftmaru 하나**를 등록합니다", readme)
-        self.assertIn("프로필은 자동으로 확인합니다", readme)
-        self.assertIn("수동 뷰어", readme)
-        self.assertIn("현재 검증된 릴리스 태그", readme)
+        self.assertIn("register **one Draftmaru plugin**", readme)
+        self.assertIn("**detects your profile automatically**", readme)
+        self.assertIn("**passive viewer**", readme)
+        self.assertIn("must match the latest stable release", readme)
         self.assertNotRegex(readme, r"git clone --branch v\d+\.\d+\.\d+")
-        self.assertIn("API 1,382개 멤버 대조", readme)
+        self.assertIn("all 1,382 public Plugin API members", readme)
         self.assertEqual(len(api["members"]), 1382)
-        self.assertIn("Draftmaru의 제품 범위는 Figma Design이다", constitution)
+        self.assertIn("The product scope of Draftmaru is Figma Design.", constitution)
 
     def test_api_priority_snapshot_numbers_match_the_pinned_inventory_report(self):
         sys.path.insert(0, str(ROOT / "tools"))
@@ -228,12 +228,21 @@ class GuideSourceContractTests(unittest.TestCase):
             self.assertIn(option, result.stdout)
 
     def test_guide_procedure_assets_resolve(self):
-        guide = ROOT / "docs/guide.md"
-        text = guide.read_text(encoding="utf-8")
-        for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", text):
-            if target.startswith(("http:", "https:")):
-                continue
-            self.assertTrue((guide.parent / target.split("#", 1)[0]).resolve().is_file(), target)
+        for guide in (ROOT / "docs/guide.md", ROOT / "docs/installation.md"):
+            text = guide.read_text(encoding="utf-8")
+            for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", text):
+                if target.startswith(("http:", "https:")):
+                    continue
+                self.assertTrue((guide.parent / target.split("#", 1)[0]).resolve().is_file(), target)
+
+    def test_installation_covers_every_method_and_the_setup_without_computer_use(self):
+        text = (ROOT / "docs/installation.md").read_text(encoding="utf-8")
+        for anchor in ("method-marketplace", "method-pinned", "method-clone", "method-zip", "method-personal",
+                       "method-catalog", "method-other-hosts", "register-workspace", "automatic-startup", "updates"):
+            self.assertIn(f'<a id="{anchor}"></a>', text)
+        marketplace = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
+        self.assertIn(f"codex plugin add {marketplace['plugins'][0]['name']}@{marketplace['name']}", text)
+        self.assertIn("## Connect Figma without Computer Use", text)
 
     def test_rd06_documented_native_read_witness_commands_run(self):
         for script in ("rd06_fresh_read.cjs", "rd06_reject_partial.cjs", "rd06_summary_coverage.cjs"):

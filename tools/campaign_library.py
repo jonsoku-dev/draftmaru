@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Query curated campaign evidence and build an offline Korean catalog."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 from report_appearance import report_css
 import argparse
 from datetime import date

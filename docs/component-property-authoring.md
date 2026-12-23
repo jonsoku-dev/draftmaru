@@ -1,17 +1,10 @@
-# Declared component properties
+# Declare component properties
 
-The ordinary design-system source can declare native `BOOLEAN` visibility and
-`INSTANCE_SWAP` properties. `tools/design_system.py` preserves them in
-`resolved.json`; the ordinary reviewed `tools/figma_bridge.py` import creates
-them on the owning component set (or main component when sets are unavailable).
-Existing text properties and declared variant axes retain their existing path.
+A design-system source file can declare native `BOOLEAN` visibility and `INSTANCE_SWAP` properties. `tools/design_system.py` keeps them in `resolved.json`. The reviewed `tools/figma_bridge.py` import then creates them on the component set, or on the main component when there is no set. Text properties and variant axes work as before.
 
-The generated HTML and static SVG previews use each instance's `property_values`
-or the component defaults. They hide BOOLEAN-disabled labels and slots, show the
-selected swap component with its variant styles, and use the instance text for
-the root label. Designs without declared properties keep the existing preview
-markup. Preview expansion is capped at 512 component nodes per screen; oversized
-acyclic swap graphs fail before the output directory is created.
+## Declare the properties
+
+Put `properties` beside the component's `variants`:
 
 ```json
 {
@@ -31,11 +24,13 @@ acyclic swap graphs fail before the output directory is created.
 }
 ```
 
-Put `properties` beside a component's `variants`. A swap declaration creates a
-real nested instance named `slot:<target>` in every authored main variant.
-`BOOLEAN.target` names `label` or one of that component's declared swap targets.
-There is one native binding per target field. Defaults apply to every main
-variant; individual screen instances can override them:
+- A swap property creates a nested instance named `slot:<target>` in every main variant.
+- `BOOLEAN.target` is `label` or one of the component's swap targets.
+- Each target field has one binding.
+- Defaults apply to every main variant.
+- `preferred_values` guides Figma's picker. It does not limit which local component an instance can use.
+
+A screen instance overrides the defaults with `property_values`:
 
 ```json
 {
@@ -48,33 +43,21 @@ variant; individual screen instances can override them:
 }
 ```
 
-Property names cannot contain `#`, reuse the owned text name `문구`, or collide
-with a variant axis. Swap references must name local source component variants.
-Recursive swap dependencies, including preferred targets and instance overrides,
-are rejected. Remote keys, arbitrary descendant selectors, and undeclared
-property overrides are unsupported. Preferred values guide Figma's picker; they
-do not restrict a valid local override to that list.
+## Limits
 
-The importer uses the returned suffixed native property key for references and
-instance overrides. A swap default and override use the local main's node ID;
-preferred values use its component key. Missing native APIs or retained values
-fail the import and use the existing page/variable/style rollback. Preflight
-runs before page creation. Source-hash reuse and explicit fresh-page rules are
-unchanged. Fresh handoff verification checks source defaults and overrides against
-actual definitions, references, preferred keys, instance values, visibility and
-nested main IDs. Reusing the same imported page preserves valid user instance
-overrides and verifies their live consistency without rewriting them. Explicit
-readback comparison to the supplied source reports those edits as `changed` in
-`component_property_checks`. Missing observed fields cannot pass from metadata
-alone. These semantics follow the [Figma component-property API](https://developers.figma.com/docs/plugins/working-with-component-properties/).
+- A property name cannot contain `#`, match a variant axis, or be `문구`, which is the name of the built-in text property.
+- A swap reference must name a component variant in the same source file. Remote keys are not supported.
+- Swap references cannot be recursive. This rule includes preferred values and instance overrides.
+- An instance cannot override an undeclared property or select an arbitrary descendant.
+- A preview expands to at most 512 component nodes per screen. A larger design fails before the tool creates the output directory.
 
-## Reproduce
+## Previews
 
-The minimal real source fixture is
-[`tests/fixtures/declared-component-properties.json`](../tests/fixtures/declared-component-properties.json).
-It contains one button, two local symbol variants, defaults, preferred swaps,
-a hidden-label override, and a hidden-symbol override. Compile it through the
-normal source path with a new output directory:
+The HTML and SVG previews use the instance's `property_values`, or the component defaults. They hide disabled labels and slots, draw the selected swap component with its variant styles, and use the instance text for the label.
+
+## Import and check
+
+The minimal fixture is [`tests/fixtures/declared-component-properties.json`](../tests/fixtures/declared-component-properties.json). It has one button, two symbol variants, and instances with a hidden label and a hidden symbol. Compile it into a new directory:
 
 ```sh
 python3 tools/design_system.py \
@@ -82,20 +65,18 @@ python3 tools/design_system.py \
   --out /tmp/figma-component-properties-source
 ```
 
-Pass that output's `resolved.json`, its exact SHA256, and matching selected
-product graph/selection to the normal reviewed bridge compile command described
-in [`docs/guide.md`](guide.md). The normal selection, graph, palette coverage,
-and native-write admission checks still apply; the fixture does not bypass them.
-Run the resulting local plugin's ordinary import, then read back the page.
-Verify property definitions and defaults on the main/set, `visible` and
-`mainComponent` references on actual sublayers, preferred component keys, and
-per-instance values plus actual nested main IDs and visibility. Import the same
-source again to check page reuse. Automated API fixtures alone do not establish
-live Figma acceptance.
+1. Compile the bridge plugin from that directory's `resolved.json`, its SHA-256, and the matching product graph and selection. Follow [the design JSON import](guide.md#design-json-import). The fixture gets no exception from the selection, graph, palette, or write checks.
+2. Run the import in Figma and read the page back.
+3. Check the property definitions and defaults on the main component or set, the `visible` and `mainComponent` references on the sublayers, the preferred keys, and each instance's values.
+4. Import the same source again. The importer must reuse the page.
 
-Focused checks:
+If Figma lacks a required API or does not keep a value, the import fails and rolls back its page, variables, and styles. A second import keeps valid overrides that a designer made on the page. When you compare a readback with the source, those edits appear as `changed` in `component_property_checks`.
+
+Offline checks use a mock Plugin API, so they do not show that the import works in Figma:
 
 ```sh
 python3 -B -m unittest discover -s tests -p 'test_declared_component_properties*.py'
 node --test tests/test_declared_component_properties.cjs tests/rd01_import_axes_acceptance.cjs
 ```
+
+Figma documents the underlying behavior in [Working with component properties](https://developers.figma.com/docs/plugins/working-with-component-properties/).

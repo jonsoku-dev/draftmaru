@@ -1,18 +1,17 @@
-# 명시적으로 호출하는 펫 제작실
+# Pet studio
 
-Figma Design의 읽기 전용 패널을 검토하는 사용자가 자신만의 캐릭터를 준비한다. 제작실은 독립적으로 동작한다. 개인화는 등록 작업공간의 승인 상태, 프로필과 문서를 바꾸지 않는다.
+A user who reviews with the read-only panel in Figma Design can prepare their own character. The studio works on its own and runs only when the user calls it. Personal settings do not change the approval state, profile or documents of the registered workspace. [Graph](graph.json)
 
-- FR-001 · 명시적 호출로 3×3 PNG 시트 세 장을 받아 27개 포즈, 12개 동작, 1개 파일을 제공한다. 도구를 쥔 앞발의 중복, 꼬리와 발바닥 색, 착지선을 각 포즈에서 검토한다.
-- FR-002 · 이름을 무작위로 제안하고 재추천과 직접 입력을 지원한다. 원본 사진, 이름, 품종은 파일에 내보내지 않는다. 제작실은 브라우저에만 이름을 저장한다.
-- FR-003 · 사용자 파일을 데이터로 읽는다. 허용한 형식과 크기, 투명 여백, 활성 칸을 검사한다. 네트워크와 문서 API에 접근하지 않는다.
+- FR-001 · On an explicit call, take three 3×3 PNG sheets and produce 27 poses, 12 actions and one file. Review each pose for duplicate paws that hold a tool, the color of the tail and paw pads, and the ground line.
+- FR-002 · Suggest a random name, and let the user ask for another or type one. Do not export the original photo, name or breed to the file. The studio stores the name only in the browser.
+- FR-003 · Read user files as data. Check the allowed format, size, transparent margin and active cells. Access no network and no document API.
+- FR-004 · The registered Design home opens with the status display and the pet room. By default the top row has two models and the bottom row has three. The remaining place is only for a pet imported from this computer. Read the values saved on the device first and restore the choice and name. The existing relay owns the connection, errors, current document and selection.
+- FR-005 · Provide six rooms, background import and skin ZIPs. Event decorations follow the head of the current pet, and removing them restores the previous background. Reduced motion and speech bubble settings do not affect warnings or real connection details.
+- FR-006 · Compare messages about pet settings with the current session, request and file context. Do not export personal settings to the profile, task history, remote control payload, Git or user documents.
+- FR-007 · The registered studio shows read-only facts in a collapsible bar at the top and in the easel and inspector of the room: current page, number of layers, zoom, and the type, size, position, solid fill and stroke, auto layout and font of the selected layer. The viewer state never contains the text of a layer (`characters`) or a private path.
+- FR-008 · Show the history of polls, requests, responses and errors with Codex as a session logbook, speech bubbles, actions that work with the 27 poses, pixel effects and props (easel, snack bowl, task trophy and logbook). The trophy shelf shows read-only badges for the milestones of the session (connection, structure scan, auto layout, component, apply, error-free completion) and a session summary. Every line, motion and display is read-only, with no chat input or second approval, and follows the reduced motion setting.
 
-- FR-004 · 등록된 Design 홈은 상태 표시와 펫 방을 기본으로 연다. 윗줄 두 모델과 아랫줄 세 모델이 기본이다. 나머지 한 자리는 로컬에서 가져온 펫 전용이다. 기기 저장값을 먼저 읽고 선택과 이름을 복원한다. 연결, 오류, 현재 문서와 선택 정보는 기존 릴레이가 소유한다.
-- FR-005 · 기본 방 여섯 곳, 배경 가져오기와 스킨 ZIP 적용을 지원한다. 이벤트 장식은 현재 펫의 머리 위치를 따르며 해제 시 이전 배경을 복원한다. 동작 줄이기와 말풍선 설정은 경고와 실제 연결 정보에 영향을 주지 않는다.
-- FR-006 · 애플리케이션은 펫 설정 전용 메시지를 현재 세션, 요청, 파일 문맥과 대조한다. 프로필, 작업 이력, 원격 제어 페이로드, Git과 사용자 문서에 개인 설정을 내보내지 않는다.
-- FR-007 · 등록된 작업실은 접을 수 있는 상단 HUD 막대와 방 안 이젤·상세 인스펙터를 통해 현재 페이지·레이어 수·확대 배율·선택 레이어의 유형·크기·위치·단색 채우기/선·오토 레이아웃·폰트 속성을 읽기 전용으로 표시한다. 레이어 텍스트 원문(`characters`)과 비공개 경로는 뷰어 상태에 싣지 않는다.
-- FR-008 · Codex와의 폴링·요청·응답·오류 이력은 세션 범위 통신 로그북과 말풍선 대사 및 기존 27개 포즈 호환 액션·픽셀 이펙트·상호작용 소품(이젤·간식 그릇·작업 트로피·로그북)으로 시각화한다. 작업 트로피 선반 팝업은 현재 세션의 아키텍처·작업 마일스톤(연결·구조 스캔·오토 레이아웃·컴포넌트·반영·무오류 완료)과 세션 요약을 읽기 전용 배지로 표시한다. 모든 대사·모션·HUD 상태는 대화 입력이나 중복 승인 UI 없이 읽기 전용으로 동작하며 동작 줄이기 설정을 따른다.
+## Desktop window and iframe checks
 
-## Desktop 창 크기 vs iframe 검사 분리 계약
-
-- `REQ-PET-QA-SEPARATION` — 400×300 고정 Desktop 패널과 320px Chromium iframe 검사를 분리하고 클릭·상태 변화·말풍선·설정 원복을 각각 검증한다.
-- `AC-PET-QA-SEPARATION` — `tests/test_pet_room.cjs`가 분리된 `400x300` vs `320px` Chromium 계약 테스트를 통과한다(실제 Figma Desktop 고정 창 실측과는 구분한다).
+- `REQ-PET-QA-SEPARATION` — Test the fixed 400×300 Desktop panel and the 320px Chromium iframe separately. In each, check clicks, state changes, speech bubbles and restoring settings.
+- `AC-PET-QA-SEPARATION` — `tests/test_pet_room.cjs` passes the separate `400x300` and `320px` Chromium contract tests. This is not a measurement of the real Figma Desktop window.

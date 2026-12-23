@@ -214,7 +214,7 @@ export function useRelaySnapshot(send) {
       signal.addEventListener('abort', abort, {once:true});
       channel.complete = () => finish();
       send(channel.session ? {type:'workspace-control-tick', workspaceSession:channel.session, fileKey:channel.fileKey}
-        : {type:'workspace-home-ready', locale:window.FlowUI.locale, requestId:channel.nonce});
+        : {type:'workspace-home-ready', locale:window.FlowUI.automaticLocale, requestId:channel.nonce});
     }),
     retry:false, refetchInterval:1000, refetchIntervalInBackground:true, refetchOnWindowFocus:false,
     refetchOnReconnect:false, networkMode:'always', gcTime:0,

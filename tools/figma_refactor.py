@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Diagnose existing Figma Design files and plan rollback-safe senior refactors."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 import json

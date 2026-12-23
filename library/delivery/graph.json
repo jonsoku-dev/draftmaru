@@ -8,7 +8,7 @@
       "setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
     },
     "python": "3.13",
-    "nodeVersionFile": ".nvmrc",
+    "node": "26.15.1",
     "typescript": {
       "source": "library/figma-api/package.json",
       "dependency": "typescript"
@@ -49,6 +49,10 @@
     "test": {
       "source": "library/delivery/test.yml.in",
       "output": ".github/workflows/test.yml"
+    },
+    "windows-wsl": {
+      "source": "library/delivery/windows-wsl.yml.in",
+      "output": ".github/workflows/windows-wsl.yml"
     }
   },
   "native": {
@@ -76,7 +80,7 @@
     },
     "node": {
       "source": ".nvmrc",
-      "role": "The supported Node runtime for the panel and verification jobs."
+      "role": "The Node version line that `nvm use` selects for contributors. CI uses the exact `node` input."
     },
     "optionalPython": {
       "source": "requirements-optional.txt",

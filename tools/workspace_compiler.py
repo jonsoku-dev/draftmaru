@@ -223,8 +223,19 @@ def generate(kind, args, options, output, plugin_id):
     return bundle, file_key, page_id, domains, _ws().digest(_ws().encode(identity))
 
 
-def replay_batch(workspace, expected_catalogue, expected_implementation):
-    """Regenerate stale task bundles in one private batch and publish one generation."""
+def _kept_reason(task, error):
+    """Name the input that is gone. The error of a missing file does not say which one."""
+    gone = [value for value in task.get('generator_args', []) if isinstance(value, str) and os.path.isabs(value) and not os.path.exists(value)]
+    if gone:
+        return 'An input is missing: ' + ', '.join(gone)
+    return 'Its inputs changed' if isinstance(error, _ws().StaleTaskInputsError) else str(error)
+
+
+def replay_batch(workspace, expected_catalogue, expected_implementation, *, keep_failed=False):
+    """Regenerate stale task bundles in one private batch and publish one generation.
+
+    With keep_failed, a task that cannot be made again stays as it was, and the result names it. Otherwise it stops the batch.
+    """
     import input_effect
     if not isinstance(expected_catalogue, dict) or not re.fullmatch(r'[a-f0-9]{64}', str(expected_implementation)):
         raise ValueError('A signed workspace snapshot and trusted implementation digest are required')
@@ -247,8 +258,18 @@ def replay_batch(workspace, expected_catalogue, expected_implementation):
         if normalized != original_tasks:
             raise ValueError('Task dependencies changed during native batch preflight')
 
-        admissions = {}
-        for task in original_tasks:
+        kept = {}
+
+        def attempt(step, task, *values):
+            try:
+                return step(task, *values)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                if not keep_failed:
+                    raise
+                kept[task['key']] = _kept_reason(task, error)
+                return None
+
+        def admit(task):
             if 'generator_args' not in task or 'input_pins' not in task:
                 raise ValueError('Legacy task has no replay arguments; prepare with original admission')
             _ws().task_artifacts(root, task)
@@ -272,16 +293,13 @@ def replay_batch(workspace, expected_catalogue, expected_implementation):
             request_sha = _ws().digest(_ws().encode(payload))
             if task.get('request_sha256') is not None and task['request_sha256'] != request_sha:
                 raise ValueError('Task admission request changed; prepare a fresh admitted task')
-            admissions[task['key']] = (args, options, pins, request_sha, record, pinned)
+            return args, options, pins, request_sha, record, pinned
+
+        admissions = {task['key']: attempt(admit, task) for task in original_tasks}
 
         with tempfile.TemporaryDirectory(prefix='.replay-batch-', dir=root) as temporary:
             batch = Path(temporary)
-            next_tasks, staged, replayed_count = [], [], 0
-            for index, task in enumerate(original_tasks):
-                if task.get('generator_sha256') == expected_implementation:
-                    next_tasks.append(task)
-                    continue
-                replayed_count += 1
+            def regenerate(task, index):
                 args, options, pins, request_sha, record, pinned = admissions[task['key']]
                 task_stage = batch / f'task-{index:04d}'
                 bundle, file_key, page_id, domains, source_sha = _ws().generate(
@@ -300,8 +318,7 @@ def replay_batch(workspace, expected_catalogue, expected_implementation):
                 revision = _ws().digest(_ws().encode({'request': request_sha, 'source': source_sha,
                     'generators': expected_implementation, 'source_inputs': nested_pins}))
                 if revision == task['revision']:
-                    next_tasks.append({**task, 'generator_sha256': expected_implementation})
-                    continue
+                    return {**task, 'generator_sha256': expected_implementation}, None
                 _ws().private_tree(task_stage)
                 relative = '.tasks/' + uuid.uuid4().hex
                 bundle_relative = str(bundle.relative_to(task_stage)) or '.'
@@ -312,8 +329,20 @@ def replay_batch(workspace, expected_catalogue, expected_implementation):
                     'bundle_relative': bundle_relative, 'domains': domains,
                         'artifact_hashes': {name: _ws().digest(_ws().regular(bundle / name, private=True).read_bytes())
                         for name in _ws().DEPENDENCY_ARTIFACTS}}
-                next_tasks.append(replayed)
-                staged.append((task_stage, relative))
+                return replayed, (task_stage, relative)
+
+            next_tasks, staged, replayed_count = [], [], 0
+            for index, task in enumerate(original_tasks):
+                task = {key: value for key, value in task.items() if key != 'kept_for'}
+                current = task.get('generator_sha256') == expected_implementation
+                made = (task, None) if current else attempt(regenerate, task, index) if task['key'] not in kept else None
+                if task['key'] in kept:
+                    next_tasks.append({**task, 'kept_for': expected_implementation})
+                    continue
+                replayed_count += not current
+                next_tasks.append(made[0])
+                if made[1]:
+                    staged.append(made[1])
 
             if _ws().trusted_sources() != expected_implementation:
                 raise ValueError('Trusted implementation changed during native batch replay')
@@ -369,7 +398,7 @@ def replay_batch(workspace, expected_catalogue, expected_implementation):
                     or committed.get('runtime', {}).get('implementation') != expected_implementation):
                 raise ValueError('Native batch publication did not match the validated task snapshot')
             return {'generation': committed['generation'], 'replayed': replayed_count,
-                'tasks': len(normalized)}
+                'tasks': len(normalized), **({'kept': kept} if keep_failed else {})}
 
 
 def replay(workspace, key, expected_revision):

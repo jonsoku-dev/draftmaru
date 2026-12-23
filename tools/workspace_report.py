@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Build a read-only local evidence report for a signed Draftmaru workspace."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import schema_ids
 import json

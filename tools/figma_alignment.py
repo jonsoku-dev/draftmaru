@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Compare explicit Design node edges using a signed viewer readback receipt."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import schema_ids
 import hashlib

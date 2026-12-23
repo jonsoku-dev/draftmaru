@@ -109,7 +109,7 @@ class SelectedDirectionTest(unittest.TestCase):
         with mock.patch.dict(sys.modules, {'PIL': None}):
             code, blocked = run('review', '--manifest', self.fixture.manifest, '--judgement', self.fixture.manifest)
         self.assertEqual((code, blocked['cause']), (1, 'missing-dependency'), blocked)
-        self.assertIn('-m pip install Pillow', blocked['next_action'])
+        self.assertIn('tools/quick_setup.py', blocked['next_action'])
 
     def test_a_changed_input_is_named_and_never_repaired(self):
         f = self.fixture

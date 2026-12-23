@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Finite, scoped graph/native token exchange. Readbacks are evidence, not authority."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 from collections import defaultdict
 import schema_ids

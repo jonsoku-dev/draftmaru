@@ -1,45 +1,49 @@
-# Draftmaru 제품 헌법
+# Draftmaru product constitution
 
-**Draftmaru의 제품 범위는 Figma Design이다.** 이 플러그인은 디자이너가 실제로 편집하고 재사용할 수 있는 화면과 컴포넌트를 만들고, 기획자와 개발자가 같은 디자인의 요구사항·구현·검증 근거를 따라갈 수 있게 한다.
+**The product scope of Draftmaru is Figma Design.** The plugin makes screens and components that designers can edit and reuse. Planners and developers can trace the requirements, implementation and evidence of the same design.
 
-이 문서는 원본 저장소가 만드는 제품에만 적용한다. 포크나 ZIP 사본은 따를 필요가 없고, 자기 규칙으로 바꾸거나 지워도 된다.
+This document applies only to the product that the original repository builds. A fork or ZIP copy may replace or delete it.
 
-## 기능을 채택하는 기준
+## When a feature is accepted
 
-1. 설계서에 대상 Design 파일 또는 로컬 디자인 산출물, 사용자가 수행할 편집·검토 작업, 인수 조건을 명시한다. 예를 들어 디자이너는 버튼 인스턴스의 텍스트를 바꾸고, 기획자는 상태 전이를 확인하고, 개발자는 같은 컴포넌트의 토큰과 실제 속성을 대조할 수 있어야 한다.
-2. 요구사항, 화면, 컴포넌트, 상태, 코드와 관측 결과 사이의 관계를 정본 그래프에 기록한다. 브라우저, Design 캔버스, 내보내기와 보고서는 이 그래프에서 파생한다.
-3. 반복 요소는 편집 가능한 main·instance와 적절한 레이아웃으로 구현한다. 원본에서 지원할 수 있는 벡터·텍스트·변수·스타일을 보존한다. 필요한 래스터 대체에는 원본, 적용 사유, 실제 픽셀 비교를 기록한다.
-4. 웹 캡처, 로컬 생성기·검사기, 프로토타입과 개발자 인계는 명시된 Design 작업의 입력·출력·근거일 때 채택한다. 관측되지 않은 SDK 선언의 수 자체는 제품 기능을 추가할 근거가 되지 않는다.
-5. 새 기능은 해당 경로의 실제 사용 장면에서 검증한다. 파일 권한·에디터·요금제에 따른 제한을 기록하고 사용자가 편집한 레이어와 원본을 보존한다.
+1. The specification names the target Design file or local design output, the editing or review task, and the acceptance criteria. For example, a designer changes the text of a button instance, a planner checks a state transition, and a developer compares the tokens and actual properties of the same component.
+2. Record the relations between requirements, screens, components, states, code and observations in the canonical graph. The browser view, Design canvas, exports and reports derive from this graph.
+3. Build repeated elements as editable main components and instances with a suitable layout. Keep the vectors, text, variables and styles that the source supports. When a raster image must replace something, record the source, the reason and an actual pixel comparison.
+4. Accept web capture, local generators and checkers, prototypes and developer handoff when they are the input, output or evidence of a named Design task. The number of SDK declarations that nobody has observed is no reason to add a feature.
+5. Verify a new feature in real use on its own path. Record the limits set by file permissions, the editor and the plan. Keep the source and the layers that the user edited.
 
-## 기본 사용 환경
+## How the product works
 
-플러그인은 계정·파일·페이지와 실행 모드를 자동으로 확인한다. 사용자에게 플랜과 좌석 입력을 요청하지 않는다. 대화, 작업 선택, 수정 승인, 결과 설명과 오류 복구는 Codex에서 진행한다. 등록한 Figma Design 플러그인은 현재 파일에서 요청을 중계하고 파일·페이지·선택·실행 상태를 표시한다. Codex는 정확한 파일·페이지·작업 버전으로 범위를 고정하고 실제 읽기 결과를 대조한다. 사용자는 해당 파일을 열고 등록된 플러그인을 실행한다. 웹 관찰과 로컬 제어는 Computer Use 및 호스트 hook 권한 없이 사용할 수 있어야 한다. 개발 중 실제 화면을 검수한 근거는 사용자 설치 요건과 구분한다.
+The plugin detects the account, file, page and run mode automatically. It does not ask for the plan or seat.
+
+Conversation, choice of work, approval of edits, results and error recovery happen in Codex. The registered Figma Design plugin relays requests in the current file and shows the file, page, selection and run state. Codex fixes the scope to an exact file, page and work version, and compares the actual readback. The user opens the file and runs the registered plugin.
+
+Web observation and local control must work without Computer Use and host hook permissions. Evidence from inspecting a screen during development is separate from what a user must install.
 
 <a id="canonical-release-lineage"></a>
 
-## 원본 저장소와 릴리스 검증
+## Original repository and release checks
 
-누구나 Draftmaru를 포크·복사·ZIP으로 가져가 이름과 버전을 바꾸고, 고치고, 묶어 팔고, 공개든 비공개든 어떤 마켓플레이스에나 올릴 수 있다. 허락을 받거나 원본의 버전·최신 릴리스를 따르거나 계보를 증명할 필요가 없다. 지킬 조건은 라이선스뿐이다. MIT 고지와 동봉한 제3자 고지를 함께 배포한다. [포크, ZIP, 다른 마켓플레이스에서 쓰기](CONTRIBUTING.md#forks)
+Anyone may take Draftmaru as a fork, copy or ZIP, rename it, change it, bundle it, sell it and publish it in any marketplace. This needs no permission, no matching version and no proof of origin. The only condition is the license: ship the MIT notice and the included third-party notices. See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
 
-[필수 시작 검사](docs/guide.md#automatic-startup)는 설치한 곳에 따라 다음과 같이 동작한다.
+The [startup check](docs/installation.md#automatic-startup) follows these rules:
 
-1. **어디서 설치했든 사용자를 보호한다.** 깨지거나 빠진 설치 파일, 동시에 켜진 두 설치본, 지금 설치와 다른 Figma 실행본, 특정 원본 릴리스를 고정했는데 그 릴리스와 다른 설치 바이트는 차단한다. 원본이 아닌 곳에서 온 설치는 그 배포처가 제공한 사본과 비교해 손상 여부를 판단한다.
-2. **원본이 아닌 곳에서 설치했으면 버전과 릴리스 정보는 알리기만 한다.** 태그가 없거나 버전·이름이 다르거나 배포처나 원본에 더 새로운 릴리스가 있어도 `ready-unverified-source`로 진행하고, 설치를 다른 버전으로 바꾸지 않는다. ZIP·사설망·오프라인처럼 출처를 확인할 수 없는 설치와 Codex가 아닌 호스트가 설치한 사본도 같다.
-3. **원본에서 설치했으면 원본의 최신 공개 안정 릴리스를 따른다.** 안정 태그의 세 숫자 버전으로 최신을 정하고 태그 커밋과 설치 파일을 대조한다. 안전하면 새 릴리스로 갱신하고, 직접 고친 파일이 있으면 덮어쓰지 않고 알린다. 사용자가 `--ref`로 고정해 등록했으면 그 버전에 두고 새 릴리스를 알린다.
-4. **더 엄격한 확인은 선택이다.** `--strict-source`를 주거나 배포처가 스냅샷 표식을 넣었을 때만 2번의 알림이 차단으로 바뀌고 원본 계보까지 확인한다. [원본 릴리스와 맞춘 배포 검증](docs/release-lineage.md)
-5. **원본의 미출시 후보**는 원본 유지관리자가 고정한 커밋을 격리된 Codex와 개발 작업공간에서만 실행한다. 안정판 설치나 릴리스 승인으로 인정하지 않는다. [원본 체크아웃과 미출시 후보](docs/guide.md#canonical-checkout)
+1. **Every install.** Two enabled copies block. A Figma plugin that does not match the installed version blocks.
+2. **Installed from anywhere other than the original.** This covers forks, ZIP copies, private repositories, other marketplaces, catalogs, the original registered with `--ref`, and hosts other than Codex. Files are not compared. Changed or added files, other versions, names and tags, and newer releases do not block. The result is `ready-unverified-source`, and nothing is updated. Only a missing file blocks, with `installed-files-missing`. Reinstall to fix it.
+3. **Installed from the original.** The install must match the latest stable release. The highest three-number stable tag is the latest, and the files are compared with its commit. The check updates the install when that is safe. A local clone with its own changes is not overwritten. It runs with a notice. If the release source cannot be reached, rule 2 applies.
+4. **The full release check is optional.** `--strict-source` or a snapshot marker from the distributor turns the notices of rule 2 into blocks and checks the lineage to the original. See [optional release verification](docs/release-lineage.md).
+5. **Unreleased candidates of the original** run only from a commit fixed by a maintainer, in an isolated Codex and a development workspace. They do not count as a stable install or a release approval. See [original checkout and unreleased candidates](docs/installation.md#canonical-checkout).
 
-차단된 상태에서도 문서와 허용된 진단·업데이트·복구는 쓸 수 있다. 원본 유지관리자만 지키는 규칙은 [원본 저장소 운영 헌법](GOVERNANCE.md)에, 검사 상세는 [시작 검증 명세](specs/startup-freshness/spec.md)에 있다.
+While the check blocks, documentation and the allowed diagnosis, update and recovery commands still work. The [operating rules](GOVERNANCE.md) hold what only the maintainers of the original follow. The [startup specification](specs/startup-freshness/spec.md) holds the details of the check.
 
-## Graph SSoT와 코드 품질
+## Graph as single source of truth and code quality
 
-[Graph SSoT and Code Quality Constitution 1.0.0](docs/graph-governance-constitution.md)을 2026-11-23 채택한다. 적용 정책과 자동 검사 범위의 변경은 [패널 Graph](library/panel-design/governance.json)와 [검증 절차](docs/maintenance-verification.md#figma-패널-graph-검증)에 기록한다. 제품 기능의 인수, Graph 검사 실행과 GitHub의 병합 제한은 각각 해당 환경의 근거로 확인한다.
+[Graph SSoT and Code Quality Constitution 1.0.0](docs/graph-governance-constitution.md) was adopted on 2026-11-23. Record changes to its policy and automatic checks in the [panel graph](library/panel-design/governance.json) and the [verification procedure](docs/maintenance-verification.md#verify-the-figma-panel-graph). Acceptance of a feature, a run of the graph checks and a merge restriction on GitHub each need evidence from their own environment.
 
-## 개발 경계
+## Development limits
 
-배포하는 Figma 플러그인과 위젯의 편집기 대상은 `editorType: ["figma"]`다. 별도 FigJam 보드, Slides 덱, Buzz 문서, Make 프로젝트, Weave 작업 또는 Sites 게시 기능을 신규 개발하거나 메뉴·별칭·생성기·우회 경로로 제공하지 않는다. 디자인 파일 안의 프로토타입 프레젠테이션과 재생 검증은 Design 범위에 속한다. 공식 Figma MCP를 필수 의존성이나 실행 경로로 추가하지 않는다.
+Shipped Figma plugins and widgets target `editorType: ["figma"]`. Do not build FigJam boards, Slides decks, Buzz documents, Make projects, Weave work or Sites publishing, and do not offer them through menus, aliases, generators or workarounds. Prototype presentation and playback checks inside a Design file are in scope. Do not add the official Figma MCP as a required dependency or an execution path.
 
-공식 타입·라이선스 및 버전이 고정된 과거 릴리스 근거에는 다른 에디터 이름이 남을 수 있다. 이 자료로 활성 제작 대상이나 권한을 확대하지 않는다. 범위 밖 요청은 기존 로드맵에 자동 편입하지 않는다. 제품 범위를 바꾸려면 소유자의 명시적 새 방향과 함께 이 헌법, 계약 그래프, 관련 실행 검사와 설계서를 같은 변경에서 갱신한다.
+Official types, licenses and pinned evidence of past releases may name other editors. They do not widen the scope or permissions. Do not add an out-of-scope request to the roadmap automatically. A change of product scope needs an explicit new direction from the owner. Update this constitution, the contract graph, the related checks and the specification in the same change.
 
-[설계서와 인수 기준](specs/design-specialization/spec.md) · [설계 계약 그래프](specs/design-specialization/graph.json)
+[Specification and acceptance criteria](specs/design-specialization/spec.md) · [Contract graph](specs/design-specialization/graph.json)

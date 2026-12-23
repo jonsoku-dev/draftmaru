@@ -1,34 +1,32 @@
-# 멀티 디바이스 디자인 검수 및 고속 양방향 브리지
+# Multi-device design checks
 
-## 개요
+Draftmaru compares a Figma Design source with its implementation on an iOS Simulator, an Android Emulator and a WebView over CDP. The parts are a persistent daemon (`draftmarud`), signed dynamic plans that run without restarting the plugin, a content-addressed binary store (`blob_store`), a three-layer comparison engine (`design_device_diff`), a canvas overlay that leaves the design untouched (`device_overlay.js`) and a review studio (`device_review_studio`).
 
-Figma Design 원본과 멀티 디바이스(iOS Simulator, Android Emulator, WebView CDP) 구현 결과를 고속 영속 데몬(`draftmarud`), 서명된 무재실행 동적 계획, 콘텐츠 주소 바이너리 저장소(`blob_store`), 3계층 비교 엔진(`design_device_diff`), 비파괴 캔버스 오버레이(`device_overlay.js`), 검수 컴패니언 스튜디오(`device_review_studio`)로 검증합니다.
+Every run stays in Figma Design (`editorType: ["figma"]`, `mode: "default"`). It uses only local loopback sockets, `xcrun simctl`, `adb` and loopback CDP. It needs no Computer Use and no host hook.
 
-모든 실행은 Figma Design(`editorType: ["figma"]`, `mode: "default"`) 범위를 유지하며, Computer Use 및 호스트 hook 없이 로컬 루프백 소켓·`xcrun simctl`·`adb`·루프백 CDP만 사용합니다.
+## Requirements
 
-## 요구사항
+- **REQ-V2-01** — Provide the persistent daemon `draftmarud` over WebSocket and Unix domain sockets, a SHA-256 binary blob store, dispatch of signed dynamic plans without restarting the plugin, and fast Figma readers that work in one pass or incrementally in $O(K)$.
+- **REQ-V2-02** — Provide a device matrix (`targets × theme × font_scale × locale`) gated by a two-step approval hash, persistent loopback drivers for Android, iOS and WebView CDP, UI adapters for SwiftUI, Compose, React Native, Flutter and Web, and checks for 44pt/48dp touch targets, content hidden by the keyboard and the safe area.
+- **REQ-V2-03** — Provide a three-layer comparison engine. Layer 1 compares CIEDE2000 color, font, padding, radius and size. Layer 2 compares layout and accessibility. Layer 3 computes SSIM with OS chrome masked and stores a heatmap PNG blob.
+- **REQ-V2-04** — Provide a policy for allowed OS differences (`variance-policy`), one-click approval or waiver per item saved in `verdicts.json`, and an HMAC-SHA256 release sign-off receipt (`create_signoff`, `verify_signoff`) that binds the Figma revision, the SHA-256 of the canonical graph and the device diffs.
+- **REQ-V2-05** — Compile Figma `flowStartingPoints` and `reactions` with a cycle-safe BFS, and export a multi-platform journey (`prototype_journey`) and a `device_farm` run manifest.
+- **REQ-V2-06** — Connect the canvas overlay that does not change the user's layers (`device_overlay.js`), the local live token preview bridge (`live_token_bridge`), the review studio with a CSP (`device_review_studio`) and the `figma_feature` routing.
 
-- **REQ-V2-01** — WebSocket·Unix 도메인 소켓 영속 데몬(`draftmarud`), SHA-256 바이너리 블롭 저장소, 플러그인 재시작 없는 서명된 동적 계획 디스패치, 1-pass 및 증분 $O(K)$ Figma 고속 리더를 제공한다.
-- **REQ-V2-02** — 2단계 승인 해시로 제어되는 멀티 디바이스 매트릭스(`targets × theme × font_scale × locale`), 영속 루프백 드라이버(Android/iOS/WebView CDP), 크로스 플랫폼 UI 어댑터(SwiftUI·Compose·React Native·Flutter·Web), 44pt/48dp 터치 타겟·키보드 가림·Safe Area 검사를 제공한다.
-- **REQ-V2-03** — 3계층 디자인-디바이스 비교 엔진(Layer 1 CIEDE2000 색상·폰트·패딩·반경·크기, Layer 2 레이아웃·접근성, Layer 3 OS 크롬 마스킹 기반 SSIM 및 히트맵 PNG 블롭)을 제공한다.
-- **REQ-V2-04** — 허용 가능한 OS 차이 정책(`variance-policy`), 항목별 1-click 승인/면제(`verdicts.json`) 영속화, Figma 리비전·정본 그래프 SHA-256·디바이스 diffs를 결합한 HMAC-SHA256 릴리스 사인오프 영수증(`create_signoff`/`verify_signoff`)을 제공한다.
-- **REQ-V2-05** — Figma `flowStartingPoints`와 `reactions`를 순환 안전 BFS로 컴파일해 멀티 플랫폼 여정(`prototype_journey`)과 `device_farm` 실행 매니페스트로 내보낸다.
-- **REQ-V2-06** — 사용자 원본 레이어를 변경하지 않는 Figma 캔버스 검증 오버레이(`device_overlay.js`), 로컬 라이브 토큰 프리뷰 브리지(`live_token_bridge`), CSP가 적용된 검수 컴패니언 스튜디오(`device_review_studio`) 및 `figma_feature` 라우팅을 연결한다.
+## Acceptance criteria
 
-## 인수 조건
+- **AC-V2-01** — Unit and mock integration tests check the WS/UDS daemon handshake, the round trip and tamper rejection of `FFBL` binary blobs, the integrity, expiry and reuse rejection of signed dynamic plans, and the improved latency of the incremental reader and relay at 2,000 Figma nodes.
+- **AC-V2-02** — Tests against a loopback mock Android TCP agent, an iOS HTTP XCUITest runner and a WebView CDP server check that unapproved runs are blocked, that the matrix runs concurrently, that theme and font size are restored after an error, and that `44pt`/`48dp` and keyboard failures are detected.
+- **AC-V2-03** — Tests check the PNG round trip in pure Python and optional Pillow, CIEDE2000 precision, zero false positives for changes inside the OS chrome mask, detection of real content regressions and token or style drift, and heatmap blob storage.
+- **AC-V2-04** — Tests check the default classification of OS differences, a passing comparison after a fingerprint-based waiver, and the signature and tamper rejection of the sign-off receipt (`payload digest mismatch`).
+- **AC-V2-05** — Tests check that a prototype graph with cyclic reactions (`NAVIGATE`, `BACK`, `ON_DRAG`, `URL`) compiles and converts to a spec that `device_farm.plan_matrix` accepts.
+- **AC-V2-06** — A mock Figma sandbox run checks that source frames do not change (place, toggle, clear), that `jumpToDiscrepancy` respects page ownership, that output has a CSP and XSS escaping, that five live token outputs are produced, and that the studio and daemon complete a round trip.
 
-- **AC-V2-01** — 단위·모의 통합 테스트에서 WS/UDS 데몬 핸드셰이크, `FFBL` 바이너리 블롭 왕복 및 변조 차단, 서명된 동적 계획 무결성/만료/재사용 거부, Figma 2,000노드 기준 증분 리더와 릴레이 지연 개선이 검증된다.
-- **AC-V2-02** — 루프백 모의 Android TCP 에이전트, iOS HTTP XCUITest 러너, WebView CDP 서버에 대해 미승인 실행 차단, 동시 매트릭스 실행, 오류 시 축(테마·글꼴 크기) 복구, `44pt`/`48dp` 및 키보드 가림 실패 검출이 검증된다.
-- **AC-V2-03** — 순수 Python/선택적 Pillow PNG 라운드트립과 CIEDE2000 정밀도, OS 크롬 마스크 내부 변경 시 오탐 0건, 실제 콘텐츠 회귀 및 토큰/스타일 드리프트 검출, 히트맵 블롭 저장이 검증된다.
-- **AC-V2-04** — 기본 OS 차이 정책 분류, 핑거프린트 기반 면제 후 재비교 통과, 사인오프 영수증 서명·변조 거부(`payload digest mismatch`)가 검증된다.
-- **AC-V2-05** — 순환 반응(`NAVIGATE`, `BACK`, `ON_DRAG`, `URL`)이 포함된 프로토타입 그래프 컴파일 및 `device_farm.plan_matrix` 호환 스펙 변환이 검증된다.
-- **AC-V2-06** — Figma 샌드박스 모의 실행에서 원본 프레임 무변경(place/toggle/clear)과 페이지 소유권 기반 점프(`jumpToDiscrepancy`), CSP/XSS 이스케이프, 라이브 토큰 5종 출력 및 스튜디오–데몬 왕복이 검증된다.
+## Preflight, observation and studio
 
-## 근거 경계
+- `REQ-V2-QA-HARDENING` — Provide `prototype_journey.py preflight`, the `execution_state` of `device_farm.py`, separate `capture_state` and `dom_observation_state`, and a report of the selection, viewport and zoom change around `jump`. Reject a dynamic `asset-export` and point to the static native export path. `device_review_studio.py serve` stops cleanly on `SIGTERM`. The image codecs are a separate module.
+- `AC-V2-QA-HARDENING` — The unit regression tests `test_device_review_studio`, `test_design_device_diff`, `test_prototype_journey` and `test_device_farm` all pass.
 
-이 디렉터리의 단위·모의 통합 테스트는 로컬 루프백 서버, 모의 UI 트리, 합성 PNG 프레임에 대한 계약과 성능 지표를 검증합니다. 실제 Figma Desktop 세션과 물리/로컬 시뮬레이터·에뮬레이터 환경에서의 시각·동작 인수는 사용자가 직접 승인·실행해 확보한 리비전 및 사인오프 영수증으로 별도 확인합니다. [정본 그래프](graph.json)
+## Evidence
 
-## 사전 점검 · 관측 분리 · 루프백 스튜디오 · 이미지 모듈 분리 계약
-
-- `REQ-V2-QA-HARDENING` — `prototype_journey.py preflight` 및 `device_farm.py` `execution_state`, `capture_state`와 `dom_observation_state` 분리, `jump` 전후 선택·뷰포트·배율 델타 보고, 동적 `asset-export` 거부 및 정적 네이티브 export 경로 안내, `device_review_studio.py serve` 루프백 종료 안정화(`SIGTERM`) 및 이미지 코덱 모듈 분리를 제공한다.
-- `AC-V2-QA-HARDENING` — 단위 회귀 테스트(`test_device_review_studio`, `test_design_device_diff`, `test_prototype_journey`, `test_device_farm`)가 모두 통과한다.
+The unit and mock integration tests check the contracts and performance numbers against loopback servers, mock UI trees and synthetic PNG frames. Visual and behavioral acceptance in a real Figma Desktop session with physical devices, simulators or emulators needs its own revision and sign-off receipt from a run the user approved. [Canonical graph](graph.json)

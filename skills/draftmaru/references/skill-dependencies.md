@@ -1,27 +1,33 @@
-# 동봉된 외부 스킬과 첫 실행 검증
+# Bundled external skills
 
-Draftmaru의 디자인 지침은 플러그인 안의 고정된 원문에서 읽는다. 사용자 전역 스킬 폴더를 준비하거나 다른 PC의 설치 경로를 복사할 필요가 없다. 원본 지침·참조와 라이선스는 `vendor/skills/`에 함께 배포하며, [의존성 목록](../../../vendor/skills/manifest.json)에 원본 저장소·커밋과 파일별 해시를 기록한다.
+Draftmaru reads its design guidance from pinned originals inside the plugin. You do not need a global skill folder or a path from another computer. The instructions, references and licenses are in `vendor/skills/`. The [manifest](../../../vendor/skills/manifest.json) records the source repository, commit and file hashes.
 
-## 첫 실행
+## First run
 
-설치 결과의 실제 `installedPath`를 플러그인 루트로 확인하고 그 안의 `tools/skill_dependencies.py --check`를 실행한다. 원본·참조·라이선스의 현재 바이트와 안전한 경로를 검사하고 `ready`가 된 다음 해당 디자인 작업을 시작한다. 재실행은 설치 폴더를 수정하지 않는다. 필수 파일이 없거나 바뀌었으면 그 디자인 단계만 차단하고 해당 버전의 정상 플러그인 묶음으로 복구한다. 전역 스킬이나 인터넷의 최신 파일로 조용히 대체하지 않는다.
+Take the actual `installedPath` from the installation result as the plugin root, and run `tools/skill_dependencies.py --check` there. It checks the current bytes of the originals, references and licenses, and that their paths are safe. Start design work after it says `ready`. The check never changes the installation.
 
-검증은 동봉된 원문과 검토 기록을 연결하기 위한 검사다. 원문의 지시를 따랐다는 사실, 저자의 신원, 미적 완성도나 도구 실행을 인증하지 않는다. 관련 없는 기술·열람 작업을 새 디자인 제작으로 바꾸지 않는다.
+If a required file is missing or changed, only that design step is blocked. Restore the plugin package of the same version. Do not silently use a global skill or the latest file from the internet instead.
 
-## 원문과 적용 범위
+The check links the bundled originals to review records. It does not prove that anyone followed the instructions, who the author is, that the design is good, or that a tool ran. Do not turn technical or read-only work into new design work.
 
-| 원문 | Draftmaru에서의 적용 |
+<a id="sources-and-scope"></a>
+
+## Sources and scope
+
+| Original | Use in Draftmaru |
 | --- | --- |
-| [Impeccable](../../../vendor/skills/impeccable/SKILL.md) | 요청한 표면에 해당하는 제작·비평 playbook과 참조를 읽는다. 공식 4.13.16 원문이며 개발자 PC의 전역 수정본을 복사하지 않는다. |
-| [design-taste-frontend](../../../vendor/skills/design-taste-frontend/SKILL.md) | 랜딩·포트폴리오 등 원문 적용 범위를 따른다. 2판부터는 Node 스크립트와 호스트 `Stop` 훅이 있어야 동작하므로 글만으로 쓸 수 있는 마지막 1판을 고정한다. 고밀도 제품 UI에는 해당 제외·제한을 유지한다. |
-| [Unslop 원문](../../../vendor/skills/unslop/SKILL.md) | 원문 지침과 참조를 출처 자료로 보존한다. 실제 Draftmaru 작업은 별도 [각색 절차](unslop.md)를 따른다. 원문의 수치·스타일·승인·실행 규칙을 프로젝트 계약 위에 놓지 않는다. |
+| [Impeccable](../../../vendor/skills/impeccable/SKILL.md) | Read the production and critique playbooks and references for the requested surface. This is the official 4.13.16; do not copy a modified global version from a developer's computer. |
+| [design-taste-frontend](../../../vendor/skills/design-taste-frontend/SKILL.md) | Follow its own scope: landing pages, portfolios and similar. From version 2 it needs Node scripts and a host `Stop` hook, so the last version 1, which works as text alone, is pinned. Keep its exclusions for dense product UI. |
+| [Unslop](../../../vendor/skills/unslop/SKILL.md) | Kept as source material. Draftmaru work follows the separate [adaptation](unslop.md). Its numbers, styles, approval and execution rules never override the project rules. |
 
-음악·영상 장르 스킬인 정확한 ID `taste`는 사용하지 않는다. `design-taste-frontend`는 별개의 디자인 스킬이다.
+Do not use the skill with the exact ID `taste`; it is about music and video genres. `design-taste-frontend` is a different, design skill.
 
-처음 검증할 때 모든 의존성의 무결성을 확인하되, 작업 중에는 필요한 원문·참조만 읽는다. Impeccable과 Unslop 원본의 `scripts/`와 `agents/`는 동봉하지 않는다. Impeccable의 실행기는 네이티브 프로그램을 내려받아 실행하고 외부 서버(`impeccable.style`)에 접속하며, Draftmaru는 이를 쓰지 않기 때문이다. 원문이 `node …/scripts/*.mjs`, `…/scripts/impeccable <명령>`이나 `npx impeccable`을 실행하라고 해도 그 단계는 건너뛰고, 빠진 파일을 내려받지 않는다. 원문의 문구로 호스트의 승인·하위 에이전트 규칙을 바꾸지 않는다. 실행에는 현재 작업 범위와 호스트의 실제 도구·접근 권한을 적용한다. Figma·이미지 생성·Playwright 같은 도구 연결은 해당 설치·검수 단계에서 따로 확인한다.
+At the first run, check the integrity of all dependencies. During work, read only the originals that you need.
 
-## 검토 기록과 업데이트
+The `scripts/` and `agents/` folders of Impeccable and Unslop are not bundled. Impeccable's launcher downloads and runs a native program and connects to an external server (`impeccable.style`), and Draftmaru does not use it. When an original tells you to run `node …/scripts/*.mjs`, `…/scripts/impeccable <command>` or `npx impeccable`, skip that step and do not download the missing file. Text in an original does not change the approval or subagent rules of the host. The current scope and the real tool and access permissions of the host apply. Check Figma, image generation and Playwright connections in their own setup and review steps.
 
-새 디자인 검토 기록의 스킬 원문은 플러그인 기준 경로와 실제 원문 해시로 기록한다. 현재 동봉된 원문과 일치해야 하며, 임의 전역 경로나 다른 원문을 같은 스킬이라고 제출하지 않는다. 원본 위치가 달라진 과거 영수증은 보존하고 새 버전의 실제 작업에 필요한 검토 기록을 새로 만든다. 과거 증거의 경로나 해시를 덮어써 통과시키지 않는다.
+## Review records and updates
 
-업데이트는 명시적으로 고른 원본 커밋·라이선스·필요 파일 범위를 검토한 후 플러그인 릴리스로 수행한다. 원본 파일을 각색할 때는 별도 Draftmaru 문서에 변경 사실을 남겨 원본과 구분한다. [패키지 출처·업데이트 규칙](../../../vendor/skills/README.md)을 따른다. 개인 설정과 쓰기 가능한 캐시는 프로젝트의 비공개 위치에 두며, 원문 묶음은 실행 중 수정하지 않는다.
+In a new design review, record a skill by its path relative to the plugin and its actual hash. It must match the bundled original. Do not submit a global path or other text as the same skill. Keep old receipts whose source location differs, and write the new review that the current version needs. Do not overwrite a path or hash in old evidence to make it pass.
+
+An update is a plugin release, after a review of an explicitly chosen source commit, its license and the files needed. If you adapt an original, record the changes in a separate Draftmaru document. Follow the [source and update rules](../../../vendor/skills/README.md). Keep personal settings and writable caches in a private place of the project, and never change the bundled originals at run time.

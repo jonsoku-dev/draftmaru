@@ -1,45 +1,41 @@
-# 편집 가능한 플랫폼별 시안과 실행 검수
+# Editable drafts per platform and run checks
 
-2026-12-15 · 검토 중 · [정본 그래프](graph.json) · [항목별 판정](acceptance.md)
+2026-12-15 · In review · [Canonical graph](graph.json) · [Results per item](acceptance.md)
 
-## 사용자 시나리오와 검사
+## User scenarios
 
-### 1. 기존 Design 페이지에 변수를 도입한다 (P1)
+### 1. Introduce variables on an existing Design page (P1)
 
-디자이너는 읽은 메인과 인스턴스를 확인하고 한 번 승인한다. 별칭이 가리키는 색상을 바꾸고 복구할 때 세 번 읽어 같은 ID와 값을 확인한다. 두 번째 적용에서 새 변수가 생기거나 다른 인스턴스의 예외가 사라지면 실패다.
+The designer checks the main component and instances that were read, and approves once. Change and restore the color an alias points to, and read three times to confirm the same IDs and values. It fails if a second apply creates new variables or removes an override of another instance.
 
-### 2. 시안을 고치고 동작을 검토한다 (P1)
+### 2. Edit a draft and review its behavior (P1)
 
-기획자는 웹, iOS, Android에서 같은 행동의 결과를 나란히 검토한다. 공통 색상은 상속하고 iOS 큰 글씨만 변경한다. 마지막 승인 뒤 사람이 편집한 곳은 세 값을 보여 주고 보류한다. 클릭과 드래그는 선언한 곳에만 둔다.
+The planner reviews the result of the same action on web, iOS and Android side by side. Shared colors are inherited, and only the large text on iOS changes. If a person edited something after the last approval, show all three values and hold. Clicks and drags exist only where they are declared.
 
-### 3. 예약을 취소하고 직전 확정값을 확인한다 (P1)
+### 3. Cancel a booking change and see the last confirmed value (P1)
 
-검수자는 2박 300,000원을 1박 160,000원으로 확정한 뒤 다시 진입해 날짜를 바꾸고 취소한다. 큰 글씨에서도 확정 날짜와 총액이 유지되어야 한다.
+The reviewer changes a confirmed 2-night stay of 300,000 KRW to 1 night at 160,000 KRW and confirms it. Then the reviewer opens it again, changes the date and cancels. The confirmed date and total must stay, also with large text.
 
-### 경계
+### Limits
 
-권한이나 세대가 다르거나 응답을 잃으면 다시 읽기 전까지 쓰지 않는다. 승인된 대상과 입력이 바뀌거나 실행 근거가 빠지면 성공 판정을 내리지 않는다.
+If the permission or generation differs, or a response is lost, nothing is written until the values are read again. If an approved target or input changed, or run evidence is missing, the result is not a success.
 
-## 요구사항
+## Requirements
 
-- FR-001 등록한 한 플러그인의 서명 작업으로 편집, 토큰, 전이와 재실행을 확인하고 같은 기획의 플랫폼별 결과를 구분한다.
-- FR-002 플랫폼 공통 역할, 상태, 행동과 기획 출처를 고정하고 예외와 수동 편집을 보존한다.
-- FR-003 독립 검수는 허용한 로컬 샘플과 빌드에서만 실행한다. 요청·버전·단계·실제값·화면·실패를 대조한다. 패널은 결과만 표시한다.
+- FR-001 Use the signed tasks of one registered plugin to check edits, tokens, transitions and repeated runs. Keep the results per platform apart for the same brief.
+- FR-002 Fix the roles, states, actions and brief source shared by the platforms. Preserve overrides and manual edits.
+- FR-003 The independent check runs only allowed local samples and builds. It compares the request, version, steps, actual values, screens and failures. The panel only shows results.
+- FR-004 Ordinary design and document work needs no mobile tools. Check only the platform chosen in an actual check request. Lookups are read-only. Prepare missing parts in the dedicated environment only when this request grants that permission, then read again. A failure of the tools, license, first-time setup, runtime, virtual device or boot each gives its own next step. If an existing registration is lost, do not initialize again. A prepared environment alone does not complete acceptance.
+- FR-005 Keep the version and path of the Xcode or Android Studio that the user chose. Check the SDK, device, command and build features needed for each task separately. If a standalone Android SDK works, do not require an IDE. Prefer compatible existing tools, and do not claim a minimum version without evidence that a version is unsupported.
 
-### 핵심 데이터
+### Key data
 
-페이지와 메인 ID, 인스턴스와 예외, 모드별 토큰, 상태별 전이, 기획과 빌드의 지문, 읽기와 실행의 개별 판정이다.
+Page and main IDs, instances and overrides, tokens per mode, transitions per state, fingerprints of the brief and builds, and separate verdicts for reads and runs.
 
-## 성공 기준
+## Success criteria
 
-[검사표](acceptance.md)의 29개 행과 세 실행 환경을 따로 판정한다. 140,000원과 잘림은 서로 다른 사유로 실패하고 복구 뒤 통과한다. 실제 Design과 Present는 해당 실행에서 관찰한 경우에만 완료한다.
+Judge the 29 rows of the [results](acceptance.md) and the three run environments separately. 140,000 KRW and clipped text fail for different reasons, and both pass after the fix. Real Design and Present are complete only when they were observed in that run.
 
-## 가정
+## Assumptions
 
-시험용 화면과 합성 숙박 데이터만 사용한다. 결제, 실제 고객 앱, 원격 배포, 권한 변경과 자동 코드 역수정은 범위 밖이다.
-
-## 실행 준비 추가 조건
-
-- FR-004 일반 디자인과 문서에는 모바일 도구를 요구하지 않는다. 실제 검수 요청에서 고른 플랫폼만 확인한다. 조회는 읽기 전용으로 유지한다. 이번 요청에서 준비 권한이 확인된 경우에만 전용 환경에 누락된 구성 요소를 준비하고 다시 읽는다. 도구, 약관, 초기 구성, 런타임, 가상 기기와 부팅 실패는 각각 다음 행동을 안내한다. 기존 등록 유실 시 다시 초기화하지 않는다. 환경 준비만으로 인수를 닫지 않는다.
-
-- FR-005 사용자가 선택한 Xcode 또는 Android Studio의 버전과 경로를 보존한다. 각 작업에 필요한 SDK, 기기, 명령과 빌드 기능을 별도로 확인한다. 독립 Android SDK가 동작하면 IDE를 요구하지 않는다. 호환되는 기존 도구를 우선하고 지원 불가 근거 없이 최소 버전을 단정하지 않는다.
+Use only test screens and synthetic stay data. Payment, real customer apps, remote deployment, permission changes and automatic edits back to code are out of scope.

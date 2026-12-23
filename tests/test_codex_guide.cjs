@@ -14,6 +14,7 @@ const states=[
   [{status:'offline',diagnostics:{reason:'',code:'relay-context-unavailable'}},'relay-context-unavailable',true],
   [{status:'uncertain',diagnostics:{reason:'context-mismatch'}},'context-mismatch',true],
   [{status:'uncertain',diagnostics:{reason:'stale-runtime'}},'stale-runtime',true],
+  [{status:'uncertain',diagnostics:{reason:'stale-server'}},'stale-server',true],
   [{status:'offline',diagnostics:{reason:'file-key-unavailable'}},'file-key-unavailable',false],
   [{staleSince:1},'figma-silent',false],
   [{staleSince:1,status:'busy'},'result-unconfirmed',true],
@@ -30,6 +31,12 @@ test('each observed problem has one guide, and a lost connection comes before an
   for(const [change,key,prompt] of states)assert.deepEqual(codexGuide({...live,...change}),{key,prompt},JSON.stringify(change))
   assert.equal(codexGuide({...live,status:'offline',lastResult:'error',diagnostics:{reason:'server-unreachable'}}).key,'server-unreachable')
   for(const change of [{},{status:'busy',lastResult:'error'},{status:'offline'},{diagnostics:{reason:'toString'}}])assert.equal(codexGuide({...live,...change}),null,JSON.stringify(change))
+})
+
+test('a message about a broken connection says to check an interrupted task before running it again',()=>{
+  for(const reason of ['server-unreachable','control-auth-rejected','control-request-rejected'])
+    for(const [locale,words] of [['ko',/다시 실행하지 (말고|마세요)/],['en',/before running it again|Do not run the same task again/],['ja',/再実行(せずに|しないで)/]])
+      assert.match(catalogue['relay.prompt.'+reason][locale],words,reason+' '+locale)
 })
 
 test('suggestions follow the selection and appear only on a healthy connection',async()=>{

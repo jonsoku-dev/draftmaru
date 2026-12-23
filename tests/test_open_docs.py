@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 SOURCE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE / 'tools'))
 import open_docs
-PAGES = ('/', '/user/', '/dev/', '/ja/', '/ja/user/', '/ja/dev/')
+PAGES = ('/', '/user/', '/dev/')
 
 
 class OpenDocsTest(unittest.TestCase):
@@ -26,7 +26,7 @@ class OpenDocsTest(unittest.TestCase):
         self.addCleanup(self.temp_dir.cleanup)
         root = Path(self.temp_dir.name) / 'installed plugin'
         launcher = root / 'tools' / 'open_docs.py'
-        for path in ('tools/open_docs.py', 'tools/local_endpoint.py', 'tools/schema_ids.py',
+        for path in ('tools/open_docs.py', 'tools/host_versions.py', 'tools/local_endpoint.py', 'tools/schema_ids.py',
                      'tools/relay_limits.py', 'tools/runtime_limits.py', 'library/schema-ids.json',
                      'library/runtime-limits.json', 'library/figma-profile/policy.json',
                      'library/figma-profile/read-limits.json'):
@@ -41,8 +41,8 @@ class OpenDocsTest(unittest.TestCase):
             index.write_text(f'<h1>{route}</h1>', encoding='utf-8')
 
     def test_installed_site_serves_all_routes_and_only_bundled_files(self):
-        (self.docs / 'llms.txt').write_text('사용자 문서', encoding='utf-8')
-        (self.docs / 'ja' / 'llms-full.txt').write_text('開発者向け文書', encoding='utf-8')
+        (self.docs / 'llms.txt').write_text('User guide · ñ', encoding='utf-8')
+        (self.docs / 'llms-full.txt').write_text('Developer docs', encoding='utf-8')
         (self.docs / 'assets').mkdir()
         (self.docs / 'assets' / 'guide.css').write_text('h1 { margin: 0 }', encoding='utf-8')
         (self.docs.parent / 'outside.txt').write_text('outside', encoding='utf-8')
@@ -62,7 +62,7 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
     runpy.run_path(str(script), run_name='__main__')
 """
         argv = [*self.command[:-1], '-c', worker, self.command[-1],
-                '--locale', 'ja', '--audience', 'dev', '--no-open']
+                '--audience', 'dev', '--no-open']
         with subprocess.Popen(argv, cwd=self.temp_dir.name, stdout=subprocess.PIPE,
                               text=True) as process:
             try:
@@ -71,14 +71,14 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
                 line = ready.get(timeout=5).strip()
                 self.assertTrue(line, 'documentation must serve without reverse DNS')
                 url = urlsplit(line)
-                self.assertEqual(('http', '127.0.0.1', '/ja/dev/'), (url.scheme, url.hostname, url.path))
+                self.assertEqual(('http', '127.0.0.1', '/dev/'), (url.scheme, url.hostname, url.path))
                 with self.subTest('published pages and assets'):
                     for route in PAGES:
                         self.assertEqual((200, f'<h1>{route}</h1>'), self.request(url.port, route))
-                    self.assertEqual((200, '사용자 문서'), self.request(url.port, '/llms.txt'))
-                    self.assertEqual((200, '開発者向け文書'), self.request(url.port, '/ja/llms-full.txt'))
+                    self.assertEqual((200, 'User guide · ñ'), self.request(url.port, '/llms.txt'))
+                    self.assertEqual((200, 'Developer docs'), self.request(url.port, '/llms-full.txt'))
                     self.assertEqual((200, 'h1 { margin: 0 }'), self.request(url.port, '/assets/guide.css?v=1'))
-                    self.assertEqual((200, ''), self.request(url.port, '/ja/dev/', method='HEAD'))
+                    self.assertEqual((200, ''), self.request(url.port, '/dev/', method='HEAD'))
                 for route in blocked:
                     with self.subTest(route=route):
                         self.assertEqual(404, self.request(url.port, route)[0])
@@ -87,13 +87,13 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
                 process.terminate()
                 process.wait(timeout=5)
 
-    def test_missing_route_in_other_locale_blocks_launch(self):
-        (self.docs / 'ja' / 'dev' / 'index.html').unlink()
-        result = subprocess.run([*self.command, '--locale', 'ko', '--no-open'], cwd=self.temp_dir.name,
+    def test_missing_page_for_another_audience_blocks_launch(self):
+        (self.docs / 'dev' / 'index.html').unlink()
+        result = subprocess.run([*self.command, '--audience', 'user', '--no-open'], cwd=self.temp_dir.name,
                                 capture_output=True, text=True, timeout=5)
         self.assertEqual(1, result.returncode)
         self.assertEqual('', result.stdout)
-        self.assertIn('Bundled documentation is incomplete at /ja/dev/', result.stderr)
+        self.assertIn('Bundled documentation is incomplete at /dev/', result.stderr)
 
     def run_main(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -131,13 +131,13 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
             return started[-1]
         # The first start of a new script can take macOS longer than the product waits.
         with patch.object(open_docs, 'START_TIMEOUT', 60), patch.object(open_docs.subprocess, 'Popen', side_effect=start):
-            code, out, err = self.run_main('--locale', 'ja', '--audience', 'user')
+            code, out, err = self.run_main('--audience', 'user')
         self.addCleanup(started[0].wait)
         self.addCleanup(started[0].kill)
         self.assertEqual((0, ''), (code, err))
         url = out.strip()
         self.assertEqual(url, opened.read_text())
-        self.assertEqual((200, '<h1>/ja/user/</h1>'), self.request(urlsplit(url).port, urlsplit(url).path))
+        self.assertEqual((200, '<h1>/user/</h1>'), self.request(urlsplit(url).port, urlsplit(url).path))
 
     @unittest.skipIf(os.name == 'nt', 'uses POSIX executables')
     def test_launch_failures_are_reported_and_leave_no_server(self):
@@ -162,8 +162,8 @@ with patch.object(socket, 'getfqdn', side_effect=RuntimeError('unexpected revers
 
     def test_incomplete_bundle_and_interrupt_exit_codes(self):
         with patch.object(open_docs, 'serve', side_effect=KeyboardInterrupt) as serve:
-            self.assertEqual((0, '', ''), self.run_main('--no-open', '--locale', 'ja', '--audience', 'dev'))
-        serve.assert_called_once_with('/ja/dev/')
+            self.assertEqual((0, '', ''), self.run_main('--no-open', '--audience', 'dev'))
+        serve.assert_called_once_with('/dev/')
         (self.docs / 'dev/index.html').unlink()
         code, out, err = self.run_main('--no-open')
         self.assertEqual((1, ''), (code, out))

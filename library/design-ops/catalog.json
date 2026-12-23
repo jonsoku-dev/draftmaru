@@ -4,7 +4,6 @@
   {
    "id": "structure",
    "title": "Layers and structure",
-   "titleKo": "레이어와 구조",
    "ops": {
     "create": {
      "summary": "Make a layer. Nest layers with \"children\"; \"key\" makes a rerun update the same layer instead of adding a copy.",
@@ -131,7 +130,6 @@
   {
    "id": "layout",
    "title": "Auto layout and grid",
-   "titleKo": "오토 레이아웃과 그리드",
    "ops": {
     "reorder-tracks": {
      "summary": "Move grid rows or columns. \"to\" counts in the original order.",
@@ -188,7 +186,6 @@
   {
    "id": "appearance",
    "title": "Fill, stroke, effects and shape",
-   "titleKo": "채우기, 선, 효과, 모양",
    "ops": {},
    "props": [
     "fills",
@@ -232,7 +229,6 @@
   {
    "id": "type",
    "title": "Typography",
-   "titleKo": "타이포그래피",
    "ops": {
     "text-range": {
      "summary": "Style part of a text layer, by position or by matching text.",
@@ -298,7 +294,6 @@
   {
    "id": "vector",
    "title": "Vector and boolean",
-   "titleKo": "벡터와 불리언",
    "ops": {
     "boolean": {
      "summary": "Combine shapes and keep them editable.",
@@ -362,7 +357,6 @@
   {
    "id": "components",
    "title": "Components, variants and slots",
-   "titleKo": "컴포넌트, 베리언트, 슬롯",
    "ops": {
     "component-from": {
      "summary": "Turn a frame into a component in place. With \"key\", or on a frame made with \"key\", a rerun keeps the component.",
@@ -493,7 +487,6 @@
   {
    "id": "styles",
    "title": "Styles",
-   "titleKo": "스타일",
    "ops": {
     "style-create": {
      "summary": "Create a colour, text, effect, grid or animation style. \"ifExists\": \"update\" brings a style of the same name and kind to these values, \"reuse\" keeps it, \"error\" (default) stops.",
@@ -541,7 +534,6 @@
   {
    "id": "variables",
    "title": "Variables, modes and tokens",
-   "titleKo": "변수, 모드, 토큰",
    "ops": {
     "collection-create": {
      "summary": "Create a collection with its modes. \"ifExists\": \"update\" adds missing modes to a collection of that name and never removes one.",
@@ -650,7 +642,6 @@
   {
    "id": "prototype",
    "title": "Prototype",
-   "titleKo": "프로토타입",
    "ops": {},
    "props": [
     "reactions",
@@ -663,7 +654,6 @@
   {
    "id": "motion",
    "title": "Motion",
-   "titleKo": "모션",
    "ops": {
     "motion-track": {
      "summary": "Animate one field with keyframes [[seconds, value, easing]].",
@@ -740,7 +730,6 @@
   {
    "id": "handoff",
    "title": "Handoff and file",
-   "titleKo": "전달과 파일",
    "ops": {
     "annotation-category": {
      "summary": "Create an annotation category, or edit one given in \"category\".",

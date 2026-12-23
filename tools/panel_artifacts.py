@@ -16,6 +16,7 @@ _ARTIFACT_NAME_RES = {
 }
 _PANEL_ARTIFACT_CACHE = {}
 _DISPLAY_NAME_CACHE = None
+_DISPLAY_NAME_READ = None
 
 
 def artifact_paths(contract):
@@ -79,7 +80,7 @@ def read_panel_artifact(root, role):
 
 def display_name():
     """Codex interface name. plugin.json is the manifest the runtime already reads for version."""
-    global _DISPLAY_NAME_CACHE
+    global _DISPLAY_NAME_CACHE, _DISPLAY_NAME_READ
     manifest_path = ROOT / 'plugin.json'
     safe_cutoff = time.time_ns() - 2_000_000_000
     try:
@@ -92,6 +93,8 @@ def display_name():
         cached = _DISPLAY_NAME_CACHE
         if cacheable and cached is not None and cached[0] == sig:
             return cached[1]
+    elif _DISPLAY_NAME_READ and _DISPLAY_NAME_READ[0] == manifest_path:
+        return _DISPLAY_NAME_READ[1]  # An update removed the folder of this running server. It can still say that it is the old part.
     else:
         sig = None
         cacheable = False
@@ -99,6 +102,7 @@ def display_name():
     name = manifest['extensions']['com.openai']['interface']['displayName']
     if not isinstance(name, str) or not name.strip():
         raise ValueError('plugin.json interface.displayName required')
+    _DISPLAY_NAME_READ = (manifest_path, name)
     if cacheable:
         _DISPLAY_NAME_CACHE = (sig, name)
     return name

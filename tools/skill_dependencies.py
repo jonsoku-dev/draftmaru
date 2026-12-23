@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Verify and resolve the immutable skill sources packaged with this plugin."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 import json

@@ -7,6 +7,10 @@ weight, no visual anchor, monotone centering, type scale, density, placeholder c
 Composition rules depend on the surface kind (SURFACE_RULES): a form or dashboard needs no hero.
 Reads JSON and optional local font files; never writes to Figma or the layout.
 """
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 import io

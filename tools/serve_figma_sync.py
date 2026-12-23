@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Run the paired Figma Desktop button and review-cards preview on loopback."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 from contextlib import ExitStack
 import fcntl

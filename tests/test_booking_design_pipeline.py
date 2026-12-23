@@ -55,7 +55,8 @@ class BookingDesignPipelineTests(unittest.TestCase):
             if req['test'] is None:
                 test_id = req['id'].replace('REQ-', 'TEST-')
                 self.assertEqual(nodes[test_id]['source'], 'README.md#실제-검증')
-                self.assertIn('## 실제 검증', (DESIGN/'README.md').read_text())
+                guide = (DESIGN/'README.md').read_text()
+                self.assertRegex(guide, r'<a id="실제-검증"></a>\s+## Live verification')
                 self.assertTrue(read(DESIGN/'native-qa-summary.json')['prototype_ui_observed'])
             else:
                 self.assertIn(req['test'],checks)

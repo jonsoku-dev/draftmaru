@@ -1,22 +1,22 @@
-# 사용자 제출 리포트 수집
+# Collecting user-submitted reports
 
-Figma Design에서 관찰한 로컬 작업을 사용자가 진단 리포트로 내보내고 내용을 본 뒤 직접 제출한다. 메인테이너는 승인된 프로젝트와 플러그인의 주간 집계에서 재현할 문제를 고른다. [로컬 리포트](../metrics-export/spec.md) · [요구사항 그래프](graph.json)
+A user exports local work observed in Figma Design as a diagnostic report, looks at it and submits it. From the weekly summary of approved projects and plugins, a maintainer picks problems to reproduce. [Local report](../metrics-export/spec.md) · [Graph](graph.json)
 
-## 요구사항
+## Requirements
 
-- `REQ-FEEDBACK-01` — 등록된 스키마와 허용 필드만 입수하며 제출·조회 권한은 각각 프로젝트와 플러그인에 묶는다.
-- `REQ-FEEDBACK-02` — 동일 리포트 재시도를 저장이 끝난 뒤 확인하고 집계에는 한 번만 반영한다. 동일한 ID와 다른 내용은 충돌로 기록한다.
-- `REQ-FEEDBACK-03` — 버전·작업·결과별 주간 집계에서 보고서 수, 완료 건수와 분모, 지연 분포, 감지 공백, 전송 결과를 확인한다. 불완전 기간, 겹치는 관측 기간, 서로 다른 버킷, 표본 부족을 표시한다.
+- `REQ-FEEDBACK-01` — Accept only registered schemas and allowed fields. Bind submit and read permission to a project and plugin.
+- `REQ-FEEDBACK-02` — Acknowledge a retried report only after it is stored, and count it once. Record the same ID with different content as a conflict.
+- `REQ-FEEDBACK-03` — In weekly summaries by version, task and result, show the number of reports, completed count and denominator, latency distribution, detection gaps and delivery results. Mark incomplete periods, overlapping observation periods, different buckets and small samples.
 
-## 인수 조건
+## Acceptance criteria
 
-- `AC-FEEDBACK-01` — 실제 로컬 HTTP에서 두 생산자의 스키마를 각각 검증한다. 다른 플러그인이나 프로젝트의 데이터와 역할을 넘은 제출·조회를 차단하고 경로나 자유 텍스트 필드를 거절한다.
-- `AC-FEEDBACK-02` — 응답을 사용하지 않은 제출을 재시작 뒤 다시 보내도 하나만 남고, 같은 내용에 새 ID를 발급한 보고서는 두 번째로 남는다. ID 충돌은 두 번째 보고서로 저장되지 않는다.
-- `AC-FEEDBACK-03` — 같은 입력과 조회 구간에서 주간 JSON이 동일하다. 관측 기간이 겹치면 보고서 수를 표시하고 그 관측값을 지연·완료 집계에서 제외한다. 경계가 다른 버킷은 병합하지 않는다.
+- `AC-FEEDBACK-01` — Over real local HTTP, validate the schemas of two producers separately. Block data of another plugin or project and any submit or read beyond the role. Reject path and free-text fields.
+- `AC-FEEDBACK-02` — A submission whose response was lost is kept once even when it is sent again after a restart. The same content with a new ID is kept as a second report. An ID conflict is not stored as a second report.
+- `AC-FEEDBACK-03` — The same input and query range give the same weekly JSON. When observation periods overlap, show the number of reports and exclude those observations from latency and completion totals. Buckets with different boundaries are not merged.
 
-## 로컬 실행
+## Run it locally
 
-1. 전용 디렉터리에 두 개의 무작위 bearer 토큰을 발급한다. 원문은 제출자와 메인테이너에게 각각 전달한다. 소유자 전용 JSON 파일에는 다음 형식의 SHA-256 값만 저장한다. 실제 토큰의 지문으로 예시 값을 바꾼다.
+1. Create two random bearer tokens in a dedicated folder. Give one to the submitter and one to the maintainer. Store only their SHA-256 values in an owner-only JSON file. Replace the example values with the fingerprints of the real tokens.
 
    ```json
    [
@@ -25,22 +25,32 @@ Figma Design에서 관찰한 로컬 작업을 사용자가 진단 리포트로 �
    ]
    ```
 
-2. 부모 디렉터리 권한을 0700, 권한 파일을 0600으로 준비한 뒤 수집기를 실행한다.
+2. Set the parent folder to mode 0700 and the grants file to 0600, then start the collector.
 
    ```sh
    python3 -B tools/feedback_collector.py --database "$STATE/reports.db" --grants "$STATE/grants.json"
    ```
 
-   수집기는 127.0.0.1에만 연결되고 시작과 함께 포트를 표시한다. 저장 기간은 기본 30일이다. `--retention-days`로 바꿀 수 있다. 원본 리포트와 재시도 판정의 유효 기간은 같다. 만료는 수집기가 실행 중일 때 적용된다.
+   The collector listens only on 127.0.0.1 and prints its port when it starts. Reports are kept for 30 days by default; change this with `--retention-days`. Original reports and retry detection expire together. Expiry is applied while the collector runs.
 
-3. [로컬 리포트 CLI](../metrics-export/spec.md)로 파일을 미리 보고 수집기 포트의 `POST /v1/plugin-reports`에 제출한다. 제출 권한과 보고서의 플러그인이 일치해야 한다. 성공은 201, 동일 리포트 재시도는 200, 내용 충돌은 409다. 스키마 오류는 422로 반환한다. 기존 HTTP JSON 이벤트는 리포트와 의미가 다르므로 기간·ID·허용 집계를 확정한 리포트로 변환한 뒤 이 API에 넣는다.
+3. Preview a file with the [local report CLI](../metrics-export/spec.md), then submit it to `POST /v1/plugin-reports` on the collector's port. The submit permission must match the plugin in the report.
 
-4. 조회 권한으로 `GET /v1/plugin-reports/weekly?plugin_id=draftmaru&start=2026-12-01`을 호출한다. 시작일은 UTC이고 7일을 조회한다. 조회 프로젝트는 bearer 토큰에서 결정된다.
+   | Response | Meaning |
+   | --- | --- |
+   | 201 | Stored |
+   | 200 | The same report was already stored |
+   | 409 | Same ID, different content |
+   | 422 | Schema error |
 
-## 집계와 확장 경계
+   HTTP JSON events have a different meaning. Convert them into a report with a fixed period, ID and allowed totals before you send them to this API.
 
-- 보고서 수는 고유 제출 건수다. 설치나 유저 수를 측정하지 않는다. 같은 스키마와 버전의 관측 구간이 겹치면 설치 식별자 없이 중복 관측과 서로 다른 사용자의 관측을 구별할 수 없다. 해당 보고서와 주간 경계를 넘는 보고서를 각각 세고 합계에서는 제외한다.
-- 결과 비율의 분모는 같은 작업의 포함된 완료 건수다. 지연 P50/P95는 버킷 상한으로 표시한다. 같은 경계의 누적 버킷만 합하고 표본이 20개 미만인 분포에는 백분위를 표시하지 않는다. 열린 마지막 버킷에 속하는 백분위는 null이다.
-- 감지 공백과 전송 상태가 별도로 수집된 보고서 수를 함께 표시한다. 거절·중복·충돌 카운터는 관측 기간이 아니라 **수신일** 기준이다. 다른 범위를 추측해 익명 요청에 프로젝트를 부여하지 않는다.
-- 메인테이너는 `review_candidates`의 실패 또는 공백을 공개·합성 테스트로 재현한 뒤 회귀 테스트로 고정한다. 이 목록이 패치나 릴리스 채택을 결정하지 않는다.
-- 별도 생산자를 추가할 때 로컬 서버 구성 코드에서 `create_server(..., adapters={(plugin_id, schema): validate})`로 고유 스키마의 검증기를 등록한다. 검증기는 허용 필드만 포함하는 표준 리포트 구조를 반환하고 오류는 `ValueError`로 거절한다. 운영자가 승인한 코드만 등록하며, 전송 본문으로 검증기나 접근 범위를 정할 수 없다.
+4. With the read permission, call `GET /v1/plugin-reports/weekly?plugin_id=draftmaru&start=2026-12-01`. The start date is in UTC and the query covers seven days. The bearer token decides the project.
+
+## Reading the summary
+
+- The number of reports counts unique submissions, not installs or users. When periods of the same schema and version overlap, duplicate observations and observations from different users cannot be told apart without an install identifier. These reports, and reports that cross the week boundary, are counted separately and left out of totals.
+- The denominator of a result rate is the included completed count of the same task. P50 and P95 latency show the upper bound of a bucket. Only cumulative buckets with the same boundaries are added. A distribution with fewer than 20 samples shows no percentile. A percentile in the open last bucket is null.
+- The summary also shows how many reports carry detection gaps and delivery state. Rejection, duplicate and conflict counters use the **received date**, not the observation period. An anonymous request is never assigned to a guessed project.
+- A maintainer reproduces a failure or gap in `review_candidates` with a public, synthetic test and then keeps it as a regression test. The list does not decide patches or releases.
+
+To add another producer, register a validator for its schema in the code that sets up the local server: `create_server(..., adapters={(plugin_id, schema): validate})`. The validator returns the standard report structure with only allowed fields and rejects errors with `ValueError`. Register only code that the operator approved. A request body cannot choose a validator or an access scope.

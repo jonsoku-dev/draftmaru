@@ -75,6 +75,8 @@ async function workspaceHandleScopeChange() {
 }
 let workspaceWrites = Promise.resolve();
 let workspaceStorageError = false;
+// The language the panel shows while the user has not picked one.
+let workspaceAutomaticLocale = null;
 async function workspaceLoadState() {
   if (!workspaceStorageKey || !figma.clientStorage) return;
   try {
@@ -572,7 +574,7 @@ function workspaceRelayContext() {
   return {session_id:controlRunSession, file_key:figma.fileKey || null,
     page_id:figma.currentPage?.id || null, user_id:workspaceRelayIdentity(), selection,
     selection_total:selectionTotal, selection_truncated:selectionTotal > selection.length,
-    profile:workspaceRelayProfile()};
+    profile:workspaceRelayProfile(), locale:workspaceState.locale || workspaceAutomaticLocale};
 }
 function workspaceTaskFigma() {
   const current = workspaceActive;
@@ -736,6 +738,7 @@ async function workspaceOnMessage(message) {
   if (message.type !== 'workspace-home-ready' || workspaceActive) return;
   const fileKey = figma.fileKey || null, pageId = figma.currentPage?.id || null;
   workspaceScope = {session: workspaceHomeSession, fileKey, pageId};
+  workspaceAutomaticLocale = workspaceLocales.has(message.locale) ? message.locale : null;
   let profile = null;
   if (workspaceProfileManager) {
     try {profile = await workspaceProfileManager.load(workspaceState.locale);} catch (_) {profile = null;}

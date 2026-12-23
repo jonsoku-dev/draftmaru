@@ -1,17 +1,17 @@
-## 실행 결과
+## Results
 
-| 변경된 사용자 경로 | 실행한 명령과 결과 | 근거 |
+| Changed user path | Command and result | Evidence |
 | --- | --- | --- |
 |  |  |  |
 
-## 실행하지 못한 검사
+## Checks that did not run
 
-기능, 차단 원인, 필요한 실제 환경을 기록합니다.
+Name the feature, what blocked the check, and the real environment it needs.
 
-## 변경과 회귀 검사
+## Change and regression check
 
-바꾼 책임 경계와 같은 실수를 거절하는 검사 이름을 기록합니다. UI는 같은 화면과 폭의 전후 관측과 검증 결과를 연결합니다. 검증용 임시 산출물 정리가 끝났는지 확인합니다.
+Name the responsibility boundary you changed and the check that rejects the same mistake. For UI, link the before and after observations of the same screen at the same width, and their result. State whether you removed the temporary verification files.
 
-패널 Graph를 변경했다면 비교 기준 커밋, 영향 대상과 필요한 조치, 미사용 후보 판단, 실제 GitHub 체크 상태를 적습니다.
+If you changed the panel graph, give the base commit, the affected targets and their required actions, your decision on unused candidates, and the actual state of the GitHub checks.
 
-[검증 프로필과 기록 형식](../docs/maintenance-verification.md)
+[Verification profiles and evidence format](../docs/maintenance-verification.md)

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Check a project's existing SSOT manifest without running project code."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import json
 import os

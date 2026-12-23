@@ -1,21 +1,21 @@
 # Figma workflow and evidence
 
-실행 환경과 탐색 단계의 검증 범위는 [디자인 검토](design-review.md)의 첫 문단을 따른다. 새 방향이 필요한 제작은 [방향 선택 계약](direction-selection.md)의 실제 시안과 사용자 선택이 먼저다. 선택 전에는 탐색 시안과 읽기·감사만 수행하며, 과거의 네이티브 검사 통과를 새 제작 승인으로 사용하지 않는다.
+The first paragraphs of [design review](design-review.md) define the environment and the scope of verification for an exploration. Work that needs a new direction starts with real drafts and the user's selection under [the direction contract](direction-selection.md). Before the selection, make only exploratory drafts, reads and audits. A native check that passed earlier is no approval for new production.
 
-Figma가 포함된 작업에서 이 문서를 읽는다. `python3 tools/figma_feature.py route FEATURE`로 [기능별 실행 경로](figma-feature-routes.md)를 찾고 현재 등록 Flow의 작업·schema·실행 revision을 확인한다. 추가 기능은 검토한 별도 로컬 SDK를 사용하고, 파일 외 작업은 해당 REST 또는 제품 UI로 진행한다. Figma MCP 연결 확인이나 호출을 시작·대체 경로로 사용하지 않는다.
+Read this document for work that includes Figma. Find the [feature route](figma-feature-routes.md) with `python3 tools/figma_feature.py route FEATURE`, and check the task, schema and runtime revision of the registered Flow. For an additional feature use a reviewed separate local SDK plugin, and for work outside the file the matching REST or product UI. Do not check or call the Figma MCP as a start or fallback.
 
 ## Required native handoff for screens and components
 
-A small edit that only changes values of a few existing layers ends with the [completion rule for small edits](design-ops.md#완료-기준), not with this gate.
+A small edit that only changes values of a few existing layers ends with the [completion rule for small edits](design-ops.md#done-criteria), not with this gate.
 
-Apply the [native capture, contract, bindings declaration and commands](local-design-audit.md#필수-네이티브-전달-검사) to registered Flow imports and reviewed local SDK writes. Read back the selected actual file/page after writing, then run native_handoff.py and the project check_project.py entry. Missing native annotations, real local component-set instances, important variable bindings or expected action/state coverage block acceptance. Pin both capture and expected contract under bindings.native_handoff. Deliver the generated native screen specification and receipt; metadata or a screenshot cannot pass this gate.
+Apply the [native capture, contract, bindings declaration and commands](local-design-audit.md#required-native-handoff-check) to registered Flow imports and reviewed local SDK writes. Read back the selected actual file/page after writing, then run native_handoff.py and the project check_project.py entry. Missing native annotations, real local component-set instances, important variable bindings or expected action/state coverage block acceptance. Pin both capture and expected contract under bindings.native_handoff. Deliver the generated native screen specification and receipt; metadata or a screenshot cannot pass this gate.
 
 ## Choose the right surface
 
-- 캔버스에서 화면·레이어·컴포넌트·변수·스타일·프로토타입·모션을 만들거나 고치는 일은 [design-ops](design-ops.md)로 한다. 준비된 작업(`prepare`)과 플러그인 다시 열기가 필요 없다. 새 방향의 승인과 아래 네이티브 전달 검사는 그대로 적용한다.
-- 그 밖에 등록 Flow에서 지원되는 기능(동기화·가져오기·고정 수정)은 작업공간에 준비한 작업으로 실행한다. 닫힌 플러그인은 사용자가 대상 파일에서 다시 열어야 한다. 현재 task/revision과 실제 file/page 범위를 확인한다.
-- [기능 목록](../../../docs/figma-capabilities.md)에도 없는 Plugin API는 [SDK 프로젝트](../../../docs/figma-sdk-project.md)에서 편집기·모드에 맞게 별도 구현한다. 소스 검토 → check/build → 대상 편집기에서 수동 등록·실행 → 실제 getter와 렌더 검증 순서를 따른다. SDK는 등록 Flow controller의 임의 JS 실행 통로가 아니다.
-- Plugin API 밖의 발행·발표·브랜치·계정 작업은 [기능별 실행 경로](figma-feature-routes.md)의 제품 UI/REST와 현재 사용자 권한을 따른다. 사용할 수 없는 기능만 pending/blocked로 남기고 독립 작업을 계속한다. 로컬 빌드 성공은 플랜·좌석·편집권을 보증하지 않는다.
+- Make and change screens, layers, components, variables, styles, prototypes and motion on the canvas with [design-ops](design-ops.md). It needs no prepared task (`prepare`) and no reopening of the plugin. The approval of a new direction and the native handoff check below still apply.
+- Run other features that the registered Flow supports (sync, import, pinned edits) as a task prepared in the workspace. If the plugin is closed, the user reopens it in the target file. Check the current task and revision and the actual file and page scope.
+- Implement a Plugin API that is not in the [capability list](../../../docs/figma-capabilities.md) separately in an [SDK project](../../../docs/figma-sdk-project.md) for the editor and mode. The order is source review → check and build → manual registration and run in the target editor → verification with real getters and renders. The SDK is not a way to run arbitrary JavaScript in the registered Flow controller.
+- For publishing, presenting, branches and accounts, which the Plugin API does not cover, follow the product UI or REST in [feature routes](figma-feature-routes.md) with the user's current permission. Leave only the unavailable feature pending or blocked and continue independent work. A successful local build does not guarantee a plan, seat or edit right.
 
 ## Source planning and native Specs
 

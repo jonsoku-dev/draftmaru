@@ -66,7 +66,7 @@ def world(seed):
                      **({'provenanceMode': 'canonical-review'} if rng.random() < 0.3 else {})},
         'snapshot_install_error': maybe(0.1),
         'registered_target_error': maybe(0.1),
-        'own_copy_error': maybe(0.1, ['installed-bytes-unverified']),
+        'own_copy_error': maybe(0.1, ['installed-files-missing']),
         'local_changes': rng.choice([[], [], ['uncommitted-or-untracked'], ['local-commits'], ['local-state-unreadable']]),
         'upgrade': rng.choice(['updated', 'updated', 'returned-exception', 'raise']),
         'native_error': maybe(0.15, ['active-or-uncertain-native-operation', 'native-inputs-unverified']),

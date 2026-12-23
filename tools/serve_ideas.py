@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Serve one explicitly selected catalog draft with a single local build."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 import hmac

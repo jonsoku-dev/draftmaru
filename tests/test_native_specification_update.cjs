@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),vm=require('node:vm'),test=require('node:test'),{execFileSync}=require('node:child_process'),path=require('node:path');
-const prelude=execFileSync('python3.13',['-B','-c','import sys; sys.path.insert(0, sys.argv[1]); from specification_contract import spec_label_prelude; from native_edit import PLAN_SCHEMA; sys.stdout.write(spec_label_prelude()+"var NATIVE_EDIT_PLAN_SCHEMA = "+__import__("json").dumps(PLAN_SCHEMA)+";\\n")',path.join(__dirname,'../tools')],{encoding:'utf8'});
+const prelude=execFileSync(process.env.PYTHON || 'python3',['-B','-c','import sys; sys.path.insert(0, sys.argv[1]); from specification_contract import spec_label_prelude; from native_edit import PLAN_SCHEMA; sys.stdout.write(spec_label_prelude()+"var NATIVE_EDIT_PLAN_SCHEMA = "+__import__("json").dumps(PLAN_SCHEMA)+";\\n")',path.join(__dirname,'../tools')],{encoding:'utf8'});
 const source=prelude+require('./helpers/load_bridge.cjs').combinedBridgeSource(['native_semantic_read','native_annotations','design_note_board','native_specifications','native_edit']);
 const clone=value=>JSON.parse(JSON.stringify(value));
 let sequence=0;

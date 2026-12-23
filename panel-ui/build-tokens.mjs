@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -52,7 +53,8 @@ ${darkAliases}
 ${declarations('dark')}
 }
 `;
-if (import.meta.main) {
+// `import.meta.main` is undefined in older Node versions, where the check would then pass without checking.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes('--check');
   if (check) {
     const current = await readFile(cssPath, 'utf8').catch(() => '');

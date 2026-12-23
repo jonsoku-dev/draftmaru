@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Build a standalone Korean before/after review from two browser alignment reports."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 from report_appearance import report_css
 import argparse
 import base64

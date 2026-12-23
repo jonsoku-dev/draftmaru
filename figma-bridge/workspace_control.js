@@ -3,6 +3,8 @@ let controlPolling = false;
 let controlRetryAt = 0;
 // A server that advertises poll_hold may keep an idle poll open for a newly queued task.
 let controlHoldSupported = false;
+// A server of 2.5.0 or earlier refuses a poll that names the panel's language. Without it, that server still says which part is old.
+let controlSendLocale = true;
 let controlHold = null;
 let controlTickAgain = false;
 let controlRelayProfileResult = null;
@@ -348,6 +350,7 @@ async function workspaceControlTick() {
       }
     }
     const relayContext = workspaceRelayContext();
+    if (!controlSendLocale) delete relayContext.locale;
     if (controlRelayProfileBinding && (controlRelayProfileBinding.session_id !== relayContext.session_id ||
         controlRelayProfileBinding.file_key !== relayContext.file_key || controlRelayProfileBinding.page_id !== relayContext.page_id ||
         controlRelayProfileBinding.user_id !== relayContext.user_id)) {
@@ -373,6 +376,7 @@ async function workspaceControlTick() {
     if (controlHoldSupported) controlTickAgain = true;
     if (reply?.changes && changeBatch) changeFeed.acknowledge(reply.changes,changeScope);
     workspaceRelayRuntimeStatus = reply?.native_status || null;
+    if (workspaceRelayRuntimeStatus === 'current-self-reported') controlSendLocale = true;
     const wasLive = workspaceRelayStatus === 'live';
     if (controlRelayProfileResult && relay.profile_result === controlRelayProfileResult) {
       controlRelayProfileResult = null; controlRelayProfileBinding = null;
@@ -382,9 +386,14 @@ async function workspaceControlTick() {
     const matches = value => value && value.session_id === controlRunSession && value.file_key === figma.fileKey &&
       value.page_id === figma.currentPage.id && value.user_id === (typeof workspaceRelayIdentity === 'function' ? workspaceRelayIdentity() : null);
     if (reply?.native_status === 'unverified') {
-      workspaceRelayDiagReason = 'stale-runtime';
+      // This plugin is what the workspace holds now, so the server is the part that differs and opening the plugin again cannot help.
+      const expected = reply.expected_native;
+      const serverDiffers = typeof WORKSPACE_RUNTIME !== 'undefined' && !!WORKSPACE_RUNTIME && !!expected &&
+        ['version', 'implementation', 'generation'].every(key => expected[key] === WORKSPACE_RUNTIME[key]);
+      workspaceRelayDiagReason = serverDiffers ? 'stale-server' : 'stale-runtime';
       workspaceRelayStatus = 'uncertain';
-      workspaceRelayError = 'Loaded Figma plugin runtime differs from workspace; reopen the same Draftmaru plugin';
+      workspaceRelayError = serverDiffers ? 'The control server is from another Draftmaru version than this plugin'
+        : 'Loaded Figma plugin runtime differs from workspace; reopen the same Draftmaru plugin';
     } else if (context && matches(context)) {
       workspaceRelayDiagReason = null;
       workspaceRelayStatus = 'live';
@@ -586,6 +595,7 @@ async function workspaceControlTick() {
     const auth = error?.status === 401 || error?.status === 403;
     const oversize = error?.code === 'payload-limit-exceeded';
     const rejected = Number.isInteger(error?.status) || oversize;
+    controlSendLocale = cmd || error?.status !== 409 || !controlSendLocale;
     workspaceRelayDiagnosticCode = oversize ? 'payload-limit-exceeded' : null;
     workspaceRelayStatus = cmd ? 'uncertain' : 'offline';
     workspaceRelayDiagReason = auth ? 'control-auth-rejected' : rejected ? 'control-request-rejected' : 'server-unreachable';

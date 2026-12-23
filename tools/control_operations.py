@@ -213,6 +213,8 @@ def submit_dynamic_plan(root, payload, *, caller_alive=lambda: True):
         expired_mutating = []
         try:
             with _fc().DYNAMIC_PLANS_LOCK:
+                if root_key in _fc().STOPPING:
+                    raise _fc().ControlDiagnostic('The control server is stopping')
                 plans = _fc().DYNAMIC_PLANS.setdefault(root_key, {})
                 if plan_id in plans:
                     raise ValueError('Dynamic plan ID already submitted')
@@ -593,6 +595,9 @@ def _poll_once(root, payload):
                 raise ValueError('Relay context differs from authenticated plugin poll')
         relay = _fc().relay_poll(root, relay_payload)
     with _fc().workspace.locked(root) as root:
+        if _fc()._relay_key(root) in _fc().STOPPING:
+            # A poll that was already waiting must not take work that arrives after the stop.
+            raise ValueError('The control server is stopping')
         _fc()._record_native_session(str(root.resolve()), session, payload['file_key'], payload['page_id'], runtime, time.time())
         native = _fc().native_state(root, session_id=session, file_key=payload['file_key'])
         directory = _fc().state_dir(root)

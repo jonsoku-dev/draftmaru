@@ -1,92 +1,128 @@
-# Codex에서 지시하고 Figma에서 확인하기
+# Direct in Codex, check in Figma
 
-현재 Codex 대화가 요청, 방향 선택, 승인, 배경 설명, 결과 보고의 창이다. Figma에서 열어 둔 플러그인은 문서의 실제 값을 읽고 범위가 고정된 작업을 실행한다. 연결 상태, 현재 파일·페이지, 선택한 레이어, 마지막 처리 상태와 연결 정보를 표시하며 패널에서 표시 언어를 바꿀 수 있다.
+The current Codex conversation is where the user makes requests, chooses a direction, approves, asks for background and receives results. The plugin open in Figma reads the real values of the document and runs tasks with a fixed scope. It shows the connection, the current file, page and selection, the last result and connection details. The display language can be changed in the panel.
 
-| 사용자 행동 | 담당 | 인수 조건 |
+| User action | What happens | Acceptance criterion |
 |---|---|---|
-| “방금 선택한 버튼 확인해 줘” | Codex가 `sessions`/`context`를 조회하고 준비한 read 작업을 실행 | 열린 파일 탭별 `session_id`로 인증된 Figma 세션의 파일·페이지와 선택 범위를 확인한다. 선택한 항목이 많으면 총수와 반환 범위를 표시한다. 실제 결과 JSON을 읽어 답한다. |
-| 처음 연 파일에서 제작 요청 | 플러그인이 [프로필을 자동으로 확인](../local-profile-init/spec.md)하고 Codex가 대상 세션의 상태를 조회 | 플랜·좌석 입력 없이 작업을 준비한다. 기존 읽기 전용 제한을 유지하고 계정·파일·페이지나 저장소를 확인할 수 없으면 편집을 보류한다. |
-| 변경 요청이나 디자인 승인 | Codex에서 실제 지시를 확인하고 파일별 작업 슬롯에서 검사·실행 | 읽기 전용 선언, 잘못된 파일·페이지·버전, 파일별 `uncertain` 쓰기 보호 및 실제 Figma 권한을 기존 실행 경계에서 검사한다. 서로 다른 파일 탭은 동시 실행할 수 있으며 같은 파일 안에서는 직렬화한다. |
-| 파일 확인·필요한 경우 캔버스에서 대상 선택 | Figma에서 같은 개발 플러그인을 탭마다 한 번 실행 | 플러그인 홈은 대화·설정 폼·작업 버튼 없이 상태를 표시한다. 제어 설정 누락, 서버 포트 미연결, 세대 불일치, 파일 키 없음은 원인별 진단 안내로 표시하며 `연결 정보`에 `플러그인 ID·포트·세대`를 제공한다. |
-| 예제 생성 요청 | Codex에서 고정된 레시피를 native-edit로 준비하고 apply | 허용된 네 예제만 정확한 파일·페이지로 실행한다. 같은 레시피·소스·범위의 재적용 결과에는 기존 컨테이너 ID를 반환한다. |
+| "Check the button I just selected" | Codex looks up `sessions` and `context` and runs a prepared read task. | The `session_id` of each open file tab confirms the file, page and selection of an authenticated Figma session. For a large selection, show the total and the returned range. Codex answers from the actual result JSON. |
+| Request work in a file opened for the first time | The plugin [detects the profile](../local-profile-init/spec.md) and Codex checks the state of the target session. | Prepare the task without asking for plan or seat. Keep an existing read-only limit. Hold edits when the account, file, page or storage cannot be confirmed. |
+| Request a change or approve a design | Codex confirms the actual instruction, then checks and runs it in the task slot of that file. | The existing execution boundary checks read-only declarations, wrong file, page or version, per-file `uncertain` write protection and real Figma permissions. Different file tabs can run at the same time. Tasks in one file run one after another. |
+| Check the file or select a target on the canvas | The user runs the same development plugin once in each tab. | The plugin home shows status and has no chat, settings form or task buttons. A missing control setup, an unreachable server port, a generation mismatch and a missing file key each get their own diagnosis. `Connection details` shows the plugin ID, port and generation. |
+| Request an example | Codex prepares a pinned recipe as a native-edit and applies it. | Only the four allowed examples run, on the exact file and page. Applying the same recipe, source and scope again returns the existing container ID. |
 
-준비 작업 목록·결과 영수증과 프로필의 사용 조건은 각 정본이 계속 소유한다. 릴레이는 사용자와의 대화나 자체 승인 기록을 만들지 않는다. 선택 이름·ID·유형과 프로필 상태은 인증된 로컬 제어에만 사용한다. 실시간 맥락은 시간과 세션에 따라 만료되며 과거 영수증은 별도다. 신규 작업 준비로 등록된 런타임 세대가 바뀌면 같은 플러그인을 다시 열어 새 세대를 확인한다.
+Prepared tasks, result receipts and profile conditions stay with their own canonical owners. The relay keeps no conversation with the user and no approval record of its own. Selection names, IDs and types and the profile state are used only for authenticated local control. Live context expires with time and session; past receipts are separate. When preparing a new task changes the registered runtime generation, reopen the same plugin and confirm the new generation.
 
-400 × 300 뷰어의 제품명은 Figma 창 상단에 표시한다. 등록된 뷰어의 기본 화면은 [펫 작업실](../pet-studio/spec.md)이다. 노트북이나 상태 표시에서 `Codex 요청 대기` 등의 상태 제목과 연결 상태, 파일·페이지·선택 세 줄과 상세 정보를 확인한다. 펫 리소스가 없는 구형 호스트는 연결 정보를 바로 연다. 밝고 어두운 Figma 테마를 따르며 연결 상태는 색, 텍스트, 스크린 리더용 상태 영역으로 전달한다. HTML 문서 제목과 뷰어 영역의 접근 가능한 이름에는 제품명을 유지한다.
+## Viewer
 
-열린 Figma 탭마다 독립 `session_id`와 파일별 작업 슬롯·프로필 요청 사서함을 유지한다. 여러 파일이 동시에 열려 있을 때 Codex는 `figma_control.py sessions`로 전체 열린 탭을 확인하고 `--file-key`(또는 `--session-id`)로 대상을 지정해 병렬 작업한다. 프로필 선언은 해당 세션·파일·사용자 및 발행 세대에 묶인다.
+- The viewer is 400 × 300. The Figma window title shows the product name. The document title and the accessible name of the viewer keep the product name too.
+- The default screen of a registered viewer is the [pet studio](../pet-studio/spec.md). The laptop or the status display opens the status title (for example `Waiting for Codex`), the connection state, the file, page and selection rows, and the details. An older host without pet resources opens the connection details directly.
+- The viewer follows the light or dark Figma theme. Color, text and a live region for screen readers all carry the connection state.
 
-로컬 제어 서버는 고정된 루프백 주소에 바인딩한 뒤 호스트 이름의 역방향 DNS 응답을 기다리지 않고 준비 상태를 표시한다. 준비 상태 확인에는 기존 인증과 포트 검사를 적용한다.
+## Sessions
 
-### PC 작업공간 기억과 선택
+Each open Figma tab has its own `session_id`, and each file has its own task slot and profile request mailbox. With several files open, Codex lists the tabs with `figma_control.py sessions` and picks a target with `--file-key` or `--session-id`, so work can run in parallel. A profile declaration is bound to its session, file, user and published generation.
 
-기본 workspace 생성·제어·서비스 시작은 명시된 로컬 경로만 사용한다. 영구 목록에 추가하거나 저장된 메타데이터를 갱신하려면 `figma_workspace.py remember --workspace PATH`를 사용한다. `--default`가 있으면 해당 경로를 기본값으로 선택한다. 기존 파일의 형식이나 권한을 확인할 수 없으면 등록은 실패하며 기존 바이트를 보존한다.
+The local control server binds to a fixed loopback address and reports ready without waiting for a reverse DNS answer for the host name. The readiness check uses the existing authentication and port checks.
 
-`setup-status`는 명시한 경로, 유효한 PC 기본값, 유일한 유효 후보 순서로 선택한다. 여러 후보 중 선택이 필요하면 경로 지정과 기본값 설정 방법을 표시한다. 자동 조회는 영구 선택을 변경하지 않는다.
+### Remembered workspaces on this computer
 
-AC-FIRST-READ — `figma_control.py first-read`는 기존 설정 상태에서 다음 단계를 안내한다. 제어 서버에 현재 세대로 연결된 단일 세션의 선택 노드 하나를 대상으로 한다. 연결 대상이 여러 개면 파일 키와 페이지 ID를 받는다. 같은 대상에 현재 세션이 둘 이상이면 추가 패널을 닫도록 안내한다.
+Creating, controlling or starting a default workspace uses only the local path you give. To add a workspace to the permanent list or refresh its stored metadata, run `figma_workspace.py remember --workspace PATH`. Add `--default` to make it the default. If the format or permissions of the existing file cannot be verified, registration fails and the existing bytes stay unchanged.
 
-처음에는 정확한 파일과 페이지에 서명된 `discover` 작업을 발행하고 같은 등록 플러그인을 다시 열도록 안내한다. 재실행은 해당 작업의 revision과 관찰한 선택 노드 ID를 `selection-info` 요청에 고정한다. 현재 세대의 실행 시작 기록과 해당 세션, 파일, 페이지 및 노드의 좌표 응답을 검사한 경우에만 성공으로 표시한다. 같은 범위의 후속 읽기는 기존 작업을 재사용한다. 응답에 텍스트를 요청하지 않는다. [첫 연결과 읽기](../../docs/guide.md#처음-연결하고-선택-노드-읽기)
+`setup-status` chooses the explicit path first, then a valid default for this computer, then the only valid candidate. When there are several candidates, it explains how to give a path or set a default. A lookup never changes the permanent selection.
 
-### 파일별 작업 포인터와 혼잡 복구
+### First connection and read
 
-한 등록 작업공간은 최대 64개 파일의 최신 작업 ID를 보관한다. 1~128자 영숫자 파일 키를 지원하며 이전 단일 ID 포인터도 원래 파일에 연결한다. 같은 파일의 진행 중인 작업은 직렬화한다. 새 파일이 빈자리를 필요로 하면 가장 오래된 종결 작업의 포인터만 정리하고 원본 요청과 영수증은 ID로 계속 조회할 수 있다.
+AC-FIRST-READ — `figma_control.py first-read` starts from the existing setup and tells the user the next step. Its target is one selected node in a single session that is connected to the control server with the current generation. If several targets are connected, it takes the file key and page ID. If one target has two or more current sessions, it asks the user to close the extra panels.
 
-모든 슬롯이 진행 중이면 새 요청을 저장하기 전에 종료 코드 2와 상태 조회 방법을 반환한다. 명시적 `figma_control.py status`는 기한이 지난 작업을 종결하고, 인수된 쓰기의 결과가 불확실하면 보호 기록과 영수증을 보존한다. 메트릭스와 세션 조회는 저장된 상태를 변경하지 않고 기한 안에 있는 진행 작업만 보고한다.
+The first run issues a signed `discover` task for the exact file and page and asks the user to reopen the same registered plugin. The next run pins that task's revision and the observed node ID in a `selection-info` request. It succeeds only when the start record of the current generation and the coordinates returned for that session, file, page and node all check out. Later reads in the same scope reuse the task. The request never asks for text. See [Read a selection](../../docs/guide.md#first-read).
 
-이전 버전의 포화 인덱스에서 진행 중인 파일이 보이지 않으면 `figma_control.py status --workspace WORKSPACE --file-key FILE_KEY`로 확인한다. status와 새 요청 접수는 기존 요청을 대조해 누락된 원래 ID와 claim을 되찾는다. 모두 64개 슬롯에 들어가면 새 형식으로 저장한다. 진행 요청이 더 많거나 같은 파일의 작업이 겹치면 상태 응답에 원래 작업과 복구 안내를 표시하고 추가 접수를 보류한다. 기존 작업이 끝나거나 기한이 지나면 상태를 다시 확인한다. 보류 중에는 누락된 ID 목록만 재조회하며, 유휴 플러그인 폴링은 과거 요청 디렉터리를 순회하지 않는다. 이미 인수된 쓰기의 결과는 원래 claim으로 확인하고, 기한이 지난 쓰기는 기존 uncertain 읽기 복구 절차를 따른다.
+### Setup in one command
 
-### 이전 패널의 작업 보존
+A designer who has never used Draftmaru must be able to reach the first edit of a Figma Design file without Computer Use, without a host hook, and without knowing which of the three parts is missing.
 
-Codex가 같은 입력과 범위를 전달하고 실제 결과를 돌려받는지를 [기능별 대조표](parity-inventory.json)에 기록한다. 읽기와 쓰기, 일부 변경 선택, 기존 페이지 재사용과 새 복사본, 선택 레이어 메타데이터와 요청한 텍스트를 각각 구분한다. 연결·선택 표는 열린 뷰어의 메모리에만 유지한다. 서명된 작업 요청에 대한 결과 파일과 기존 파일별 기기 이력은 Codex에서 조회할 수 있다.
+AC-QUICK-SETUP — `tools/quick_setup.py` installs the plugin, prepares the Python packages, creates the workspace, starts the control server and runs the startup check. It takes the next step from `setup-status` and reuses everything that exists. An existing workspace keeps its plugin ID. A new workspace gets an ID made on this computer, or with `--id-from` the one that Figma assigned. With `--update` it first installs the newest version from the same marketplace. Then the installed plugin, the code of every registered workspace and their running servers have the same version, and the user is asked to reopen the panel if it shows an earlier one. `--no-wait` makes one pass and returns 0 for ready, 2 when the user must act in Figma, and 1 for a problem.
 
-### 연결 실패와 마지막 결과
+AC-HOST-VERSIONS — Python and Codex are accepted in a range without an upper limit. A command that is started with a Python that is too old or has no packages goes on once with the environment of the setup. This includes the setup command. Without a usable environment, a Python that is too old gets one message with the next step. The setup makes its environment again when it does not work. When a Codex command fails, the message names the version and place of that Codex, and the version that is needed if it is too old. On Windows the commands name the way through WSL2.
 
-AC-RELAY-RETRY-STATE — 호스트가 결과 전송에 실패하면 8초 동안 재시도를 기다린다. 그동안 뷰어 요청마다 마지막 연결 상태, 마지막 결과, 진단 사유와 포트를 그대로 돌려주고 파일·페이지·선택만 새로 읽는다. 잃은 결과를 다시 보내지 않는다. 응답을 기다리는 폴링이나 실행 중인 작업이 있을 때는 상태를 다시 보내지 않는다. 그래서 뷰어는 마지막 응답 5초 뒤 스스로 응답 끊김을 표시한다. 호스트의 폴링 제한 시간은 15초다. 다시 연결되면 연결 상태는 live가 되고 사유는 지워지지만, `uncertain` 결과는 다음 명령 결과가 올 때까지 남는다. 뷰어는 응답이 끊겨도 마지막 문맥을 비우지 않고 `응답 없음`과 마지막으로 확인한 시각을 표시한다. 실행 중에 응답이 끊기면 `실행 중`을 계속 표시하지 않는다. 작업 결과를 확인하지 못했다는 제목과 함께, 다시 실행하기 전에 Codex에서 결과를 확인하라고 안내한다.
+AC-VERSION-SKEW — The parts of Draftmaru are compared exactly, and the message names the part to change. `refresh` makes prepared tasks again in the same step, so one update needs one reopening of the panel. A task that cannot be made again, for example because its input is gone, is named with the reason and kept. It does not run, and it does not stop the update or other work. If the panel has the version of the workspace but the server does not accept it, the reason is `stale-server` and the message asks Codex for the next step of `setup-status`, not to reopen the panel. A server whose folder was removed by an update can still answer this. A server that refuses the panel's language gets the next poll without it. `setup-status` gives a command that restarts the server only while no task is in progress.
 
-AC-RELAY-FAILURE-REASONS — 연결 진단 사유는 원인에 따라 나눈다. 정상 폴링이 같은 문맥으로 돌아오면 사유를 지운다.
+AC-SETUP-PAGE — The command opens a page on the loopback address. The page shows the steps, the three parts and how they are connected, from the observed state. When a step stops, it shows the reason, what to do, and messages for Codex that can be copied. It changes when the state changes. Its language is the one of the connected panel, and before that the one of the browser: English, Japanese or Korean. Only requests with the page's own secret path and address are answered, and its buttons need its own origin. The page approves nothing and takes no design request. Those stay in Codex.
 
-| 사유 | 조건 | 뷰어 안내 |
+AC-SERVER-STOP — The stop button of the page and `figma_control.py stop` end the server of one workspace. The server refuses while an operation or plan waits or runs, and reports how many. After it agrees, it takes no new work. Requests from a web page are refused. Workspace, settings, records and Figma files stay unchanged. A server that the user stopped is started again only when the user asks.
+
+### Task pointers per file and recovery from congestion
+
+A registered workspace keeps the latest task ID for at most 64 files. File keys are 1 to 128 alphanumeric characters. An older single-ID pointer is still linked to its original file. Tasks in progress for the same file run one after another. When a new file needs a slot, only the pointer of the oldest finished task is removed. Its request and receipt stay available by ID.
+
+When every slot is in progress, a new request is refused before it is stored, with exit code 2 and the way to check the status. An explicit `figma_control.py status` closes tasks past their deadline. If the result of an accepted write is uncertain, it keeps the protection record and the receipt. Metrics and session lookups do not change stored state and report only tasks still within their deadline.
+
+If a saturated index from an earlier version hides a file that is in progress, run `figma_control.py status --workspace WORKSPACE --file-key FILE_KEY`. `status` and new requests compare the existing requests and recover missing task IDs and claims. If all of them fit in 64 slots, the index is saved in the new format. If there are more, or tasks of one file overlap, the status shows the original tasks and how to recover, and new requests wait. Check the status again after a task finishes or expires. While waiting, only the list of missing IDs is read again, and polling by an idle plugin does not scan the folder of past requests. Confirm an accepted write with its original claim. A write past its deadline follows the existing `uncertain` read recovery.
+
+### Tasks from the earlier panels
+
+The [parity inventory](parity-inventory.json) records, per feature, whether Codex passes the same input and scope and returns the actual result. It keeps these apart: read and write, a partial choice of changes, reuse of an existing page and a new copy, layer metadata and requested text. The connection and selection table lives only in the memory of the open viewer. Codex can look up the result files of signed tasks and the existing device history of each file.
+
+## Connection failures and the last result
+
+AC-RELAY-RETRY-STATE — After the host fails to send a result, it waits 8 seconds to retry. Meanwhile each viewer request returns the last connection state, last result, diagnostic reason and port unchanged, and only the file, page and selection are read again. A lost result is not sent again. The host sends no status while a poll waits for an answer or a task runs, so the viewer shows the lost response by itself 5 seconds after the last answer. The host's poll timeout is 15 seconds. After reconnecting, the state becomes live and the reason is cleared, but an `uncertain` result stays until the next command result arrives. When the response stops, the viewer keeps the last context and shows `No response` with the time of the last check. If this happens during a run, the viewer stops showing `Running`. Its title says that the result could not be confirmed and tells the user to check the result in Codex before running the task again.
+
+AC-RELAY-FAILURE-REASONS — The diagnostic reason depends on the cause. It is cleared when a normal poll returns with the same context.
+
+| Reason | Condition | What the viewer says |
 |---|---|---|
-| `control-auth-rejected` | HTTP 401·403 | `setup-status` 또는 `enable --refresh` 후 플러그인 다시 열기 |
-| `control-request-rejected` | HTTP 409와 그 밖의 실패 응답(2xx 외). 메시지 크기 한도를 넘어 보내지 않은 요청이나 받은 뒤 거절한 응답도 이 사유를 쓰지만 오류 문구가 다르다 | 원인은 `연결 정보`에서 보고, 다시 실행하기 전에 Codex에서 이 요청의 결과와 오류 확인 |
-| `server-unreachable` | 네트워크 실패와 시간 초과 | 포트를 표시하고 `serve` 실행 여부 확인 |
-| `context-mismatch` | 응답이 다른 세션·파일·페이지·사용자의 문맥 | Codex에서 대상 확인 |
+| `control-auth-rejected` | HTTP 401 or 403 | Run `setup-status` or `enable --refresh`, then reopen the plugin. |
+| `control-request-rejected` | HTTP 409 and any other failure response (not 2xx). A request that was not sent because it exceeds the message size limit, and a response rejected after it arrived, also use this reason with a different error text. | See the cause in `Connection details`. Check the result and error of this request in Codex before running it again. |
+| `server-unreachable` | Network failure or timeout | Shows the port and asks whether `serve` is running. |
+| `stale-runtime` | The panel differs from the workspace | Close the panel and open the same plugin again. |
+| `stale-server` | The panel is what the workspace expects, but the server is from another version | Carry out the next step of `setup-status`: restart the server, or refresh. The panel stays open until Codex says otherwise. |
+| `context-mismatch` | The response has the context of another session, file, page or user | Check the target in Codex. |
 
-AC-RELAY-CONNECT-GUIDE — 사용자의 조치가 필요하면 펫이 이유와 할 일을 한 문장으로 말한다. Codex가 처리할 상황에는 Codex 대화에 붙여 넣을 문장과 `문장 복사` 버튼을 함께 둔다. 한 번에 한 가지만 안내하며 응답 없음, 연결 문제, 마지막 작업 결과, 프로필 순으로 고른다.
+AC-RELAY-CONNECT-GUIDE — When the user has to act, the pet says why and what to do in one sentence. When Codex can handle the situation, the viewer also shows a message to paste into the Codex conversation and a `Copy message` button. It shows one guide at a time, chosen in this order: no response, connection problem, last task result, profile.
 
-| 상황 | 복사할 문장 |
+| Situation | Message to copy |
 |---|---|
-| `missing-control-config`, `server-unreachable`, `control-auth-rejected`, `control-request-rejected`, `context-mismatch`, `stale-runtime`, `payload-limit-exceeded`, `relay-context-unavailable` | 있음 |
-| 마지막 작업의 실패, 일부 실패, 미확인. 실행 중 응답이 끊긴 경우도 미확인으로 본다 | 있음. 다시 실행하기 전에 실제 결과부터 확인하게 한다 |
-| 프로필 미확인, 프로필 저장 실패 | 있음 |
-| `file-key-unavailable`, 실행 중이 아닐 때의 응답 없음 | 없음. 사용자가 Figma에서 해결한다 |
+| `missing-control-config`, `server-unreachable`, `control-auth-rejected`, `control-request-rejected`, `context-mismatch`, `stale-runtime`, `stale-server`, `payload-limit-exceeded`, `relay-context-unavailable` | Yes |
+| The last task failed, partly failed or is unconfirmed. A response lost during a run also counts as unconfirmed. | Yes. It asks to check the actual result before running the task again. |
+| Profile not confirmed, or profile not saved | Yes |
+| `file-key-unavailable`, or no response while nothing is running | No. The user fixes it in Figma. |
 
-연결이 정상이고 조치할 일이 없으면 현재 작업 창에 선택 상태(없음, 하나, 여러 개)와 완료한 작업에 맞는 요청 예시를 보인다. 문장에는 플러그인 ID, 제어 포트, 실패 개수만 넣고 토큰, 파일·레이어 이름, 오류 원문, 로컬 경로는 넣지 않는다. 자동 복사가 막히면 전체 문장을 직접 선택할 수 있게 보인다. 버튼은 복사만 하며 패널에서 요청을 보내거나 실행하지 않는다.
+If the last result is unconfirmed while another problem comes first, the guide says that too. When the connection is healthy and nothing needs attention, the current task window shows example requests that fit the selection (none, one or several) and the finished task. A message contains only the plugin ID, the control port and the number of failures. It never contains a token, a file or layer name, an original error or a local path. If automatic copying is blocked, the full message is shown so that the user can select it. The button only copies. The panel sends and runs nothing.
 
-호스트의 영어 대체 문구는 `Local relay rejected authentication`, `Local relay rejected the request`, `Local relay message exceeded its size limit`, `Local relay is unavailable`, `Figma context changed during relay`이며 Figma 원문 오류를 그대로 싣지 않는다.
+The host's English fallback messages are `Local relay rejected authentication`, `Local relay rejected the request`, `Local relay message exceeded its size limit`, `Local relay is unavailable` and `Figma context changed during relay`. They never include the original Figma error.
 
-AC-RELAY-RESULT-OUTCOME — 연결 상태와 마지막 작업 결과는 따로 표시한다. 전송이 성공한 에셋 영수증에서 일부 항목이 `error`이면 마지막 결과는 `partial`, 모든 항목이 `error`이면 `error`이다. 실패 수는 `resultDetail: {failed, total}`, 작업 실패와 프로필 저장 안내는 `resultDetail: {code, message?}`로 보낸다. 뷰어는 코드를 번역하고, 원문 메시지는 최대 240자까지 기술 진단에 표시한다. 호스트는 상태를 보낼 때 `resultDetail`을 항상 포함하고, 세부 정보가 없으면 `null`을 보낸다. 뷰어는 `error`를 연결 문제의 진단에 사용한다. 이후 폴링과 연결 오류는 `lastResult`와 `resultDetail`을 바꾸지 않는다. 영수증을 잃으면 `lastResult`는 `uncertain`, `resultDetail`은 `null`이 된다. 뷰어는 실패 수를 `2개 중 1개 항목 실패`처럼 현지화해 결과 줄에 붙인다. 영수증 자체는 `status: ok`와 모든 항목을 유지한다. 실패·일부 실패·확인 필요 결과는 `연결 정보`를 펼치지 않아도 보이는 상태 영역에 표시한다. 성공 결과와 마지막 확인 시각은 `연결 정보` 안에 남는다. 실패가 있어도 연결 표시는 `연결됨`으로 남는다. 같은 내용의 폴링은 화면을 다시 그리지 않는다.
+AC-RELAY-RESULT-OUTCOME — The connection state and the last task result are shown separately.
 
-AC-PANEL-STANDALONE-TITLE — 가져오기·방향 검토·그래프 등 따로 실행하는 패널의 머리글에는 제품명을 반복하지 않고 언어 도구만 끝쪽에 둔다. 작업 이름은 바로 아래 화면 제목(예: `디자인 가져오기`)이 맡는다. 문서 제목과 머리글의 접근 가능한 이름에는 제품명을 유지한다. 선택 상세 표의 이름은 `레이어 상세`이다. 결과가 불확실할 때 상태 표시는 `미확인`, 제목은 `Codex에서 최신 상태를 확인하세요`로 역할을 나눈다.
+- When an asset receipt was delivered and some items are `error`, the last result is `partial`. When every item is `error`, it is `error`.
+- The host sends the number of failures as `resultDetail: {failed, total}`, and a task failure or profile save notice as `resultDetail: {code, message?}`. It always includes `resultDetail`, with `null` when there is no detail.
+- The viewer translates the code and shows at most 240 characters of the original message in the technical diagnosis. It uses `error` to diagnose connection problems.
+- Later polls and connection errors do not change `lastResult` or `resultDetail`. If a receipt is lost, `lastResult` becomes `uncertain` and `resultDetail` becomes `null`.
+- The viewer adds a localized failure count to the result row, such as `1 of 2 items failed`. The receipt keeps `status: ok` and every item.
+- Failed, partly failed and unconfirmed results appear in the status area without opening `Connection details`. Successful results and the last check time stay inside it. The connection still shows `Connected` after a task failure. A poll with the same content does not redraw the screen.
 
-AC-RELAY-LOCALE — 등록 패널 하단에서 한국어, 일본어, 영어와 자동을 선택할 수 있다. 로컬 제어 서버에 연결하지 않아도 바뀐 언어가 현재 화면에 반영된다. 현재 iframe과 파일에 대한 요청만 받아들이며, 저장할 수 있는 환경에서는 같은 파일을 다시 열었을 때 마지막 선택을 복원한다. 자동은 지원되는 기기 언어를 사용하고, 지원 언어를 찾을 수 없으면 영어로 표시한다. 파일·페이지·레이어의 원본 이름을 그대로 표시한다. 그래프 패널의 진단 UI와 사용자가 여는 Markdown은 선택 언어를 따르며 기계용 JSON의 구조와 값은 유지한다.
+## Panel text and language
 
-릴레이, 가져오기와 작업공간에 표시하는 오류 안내는 호스트의 상태 코드를 사용한다. 실제 기술 진단은 별도로 열어 볼 수 있다. 방향 검토와 사양 보드의 생성 문구는 리비전에 고정된 원본 언어를 따른다. 기존 패킷과 생성 코드의 재현 근거를 보존한다.
+AC-PANEL-STANDALONE-TITLE — The header of a panel that runs on its own, such as import, direction review and graph, does not repeat the product name. It shows only the language control at its end. The screen title below names the task, for example `Import design`. The document title and the accessible name of the header keep the product name. The selection detail table is named `Layer details`. For an uncertain result, the status says `Unconfirmed` and the title says `Check the latest state in Codex`.
 
-[요구사항 연결](graph.json) · [기능 정책](../../library/figma-profile/policy.json) · [로컬 사용 안내](../../docs/guide.md)
+AC-RELAY-LOCALE — At the bottom of the registered panel, the user can choose Korean, Japanese, English or automatic. The change shows on the current screen even without a connection to the local control server. Only requests from the current iframe and file are accepted. Where storage is available, reopening the same file restores the last choice. Automatic uses the device language when it is supported, and English otherwise. File, page and layer names appear as they are. The diagnosis UI of the graph panel and the Markdown a user opens follow the chosen language. The structure and values of machine-readable JSON do not change.
+
+Error guidance in the relay, import and workspace comes from the host's status code. The technical diagnosis opens separately. Text generated for direction review and specification boards follows the source language pinned to the revision. Existing packets and generated code stay reproducible.
 
 ## Registered asset exchange
 
-A signed native-edit task fixes its file, page and input digest; the caller supplies the exact task revision. AC-ASSET-ADMISSION covers the public workspace compiler. AC-ASSET-EXPORT requires per-item native bytes, actual output dimensions and separate layer dimensions. AC-ASSET-LIBRARY covers exact published keys, variants, pinned local sources, observed slot preconditions and post-write getters. AC-ASSET-LOCAL binds every selected consumer update to the terminal export and reviewed local bytes. AC-ASSET-REST separates optional network stages and redacts credentials.
+A signed native-edit task fixes its file, page and input digest. The caller supplies the exact task revision. See [use and format limits](../../docs/asset-exchange.md).
 
-AC-ASSET-SELECTED-INPUTS — Every consumer mapping row is checked: a safe unique id, a unique safe path, a safe basename whose extension matches the export row's format (or the filename's format when that file is absent from the export). Only the rows chosen with `--select` need their file in the current export. A missing selected file becomes a target error at stage `select-input`.
+- AC-ASSET-ADMISSION — The public workspace compiler prepares the exchange.
+- AC-ASSET-EXPORT — Each item has its native bytes, its actual output dimensions and separate layer dimensions.
+- AC-ASSET-LIBRARY — Covers exact published keys, variants, pinned local sources, observed slot preconditions and getters after the write.
+- AC-ASSET-LOCAL — Every selected consumer update is bound to the finished export and the reviewed local bytes.
+- AC-ASSET-REST — Optional network stages are separate, and credentials are redacted.
+- AC-ASSET-SELECTED-INPUTS — Every mapping row is checked: a safe unique ID, a unique safe path, and a safe basename whose extension matches the format of the export row. When the export does not contain the file, the extension must match the format in the filename. Only rows chosen with `--select` need their file in the current export. A missing selected file becomes a target error at stage `select-input`.
+- AC-ASSET-APPLY-HASHES — Each target reports `before_sha256` (read before the call), `after_sha256` (read again after it) and `current_sha256`, which equals `after_sha256`. A `written` target must read back the desired bytes. Otherwise it is a `conflict`. Every conflict has a `reason`, including a hard-linked target whose replacement would detach the other links.
+- AC-ASSET-OUTCOME — Every command returns `summary.items {total, ok, error, outcome}` and `summary.targets {total, succeeded, conflict, error, outcome}`. With `--mapping` it also returns `summary.inputs {total, available, error, absent}`. `outcome` is `none`, `complete`, `partial` or `failed`. A target without bytes keeps the `stage` and `reason` of its export item. An OS error while writing uses stage `publish`. Exit code 2 means a refused run, a target conflict or a target error. `index`, and `diff` without `--select`, only read and exit with 0, so check `summary.items.outcome` for completeness.
 
-AC-ASSET-APPLY-HASHES — Each target reports `before_sha256` (read before the call), `after_sha256` (read again after it) and `current_sha256`, which equals `after_sha256`. A `written` target must read back the desired bytes, otherwise it is a `conflict`. Every conflict has a `reason`, including a hard-linked target whose replacement would detach the other links.
+## Aliases, port conflicts and leftover sessions
 
-AC-ASSET-OUTCOME — Every command returns `summary.items {total, ok, error, outcome}` and `summary.targets {total, succeeded, conflict, error, outcome}`; with `--mapping` it also returns `summary.inputs {total, available, error, absent}`. `outcome` is `none`, `complete`, `partial` or `failed`. A target that has no bytes keeps the export item's `stage` and `reason`; an OS error while writing uses stage `publish`. Exit status 2 means a refused run or a target conflict or error. `index` and `diff` without `--select` only read and still exit 0, so read `summary.items.outcome` for completeness. [Usage and format boundaries](../../docs/asset-exchange.md).
+- `REQ-RELAY-QA-HARDENING` — Provide a workspace alias (`--alias`) to tell candidates with the same name apart, `manifest_path`, `port_listener` and `resolve-port-conflict` in `setup-status`, a distinction between v1 tasks that need a reopen (`reopen_required`) and v2 dynamic plans, `active` and `lingering` sessions, and `/control/disconnect`. The control server code is split into flat sibling modules.
+- `AC-RELAY-QA-HARDENING` — The unit regression tests of the control plane and the hash check of the runtime implementation pass for every split module.
 
-## 별칭 · 포트 충돌 · 잔존 세션 · 모듈 분리 계약
-
-- `REQ-RELAY-QA-HARDENING` — 동명 후보 구분용 작업공간 별칭(`--alias`), `setup-status`의 `manifest_path`/`port_listener`/`resolve-port-conflict`, v1 재실행 필요(`reopen_required`)와 v2 동적 계획 구분, `active`/`lingering` 세션 구분 및 `/control/disconnect`를 제공하며, 제어 서버 코드는 평탄한 sibling 모듈로 분리한다.
-- `AC-RELAY-QA-HARDENING` — 제어 plane 단위 회귀와 런타임 구현 해시 검증이 모든 분리 모듈에서 통과한다.
+[Linked requirements](graph.json) · [feature policy](../../library/figma-profile/policy.json) · [guide](../../docs/guide.md)

@@ -4,7 +4,7 @@
     {
       "id": "REQ-UPDATE-01",
       "type": "requirement",
-      "title": "Check both plugin installations at workflow start",
+      "title": "Check the installed package and the running Figma plugin at workflow start",
       "status": "observed",
       "source": "spec.md",
       "detail": "Every supported product workflow, including local-only work, starts only after require verifies the current package and actually loaded Figma runtime."
@@ -12,10 +12,10 @@
     {
       "id": "REQ-UPDATE-02",
       "type": "requirement",
-      "title": "Hold the original to its release, report other distributors’ release differences, block damage everywhere",
+      "title": "Hold the original to its release, let every other install run with a notice, and block missing files and duplicate installs everywhere",
       "status": "observed",
       "source": "spec.md",
-      "detail": "Check the first-party stable tag and installed bytes or restrict a pinned descendant to an isolated candidate. For any other distributor compare the install with its own copy or pinned commit and only report release differences, unless --strict-source or a snapshot marker asks for lineage."
+      "detail": "Check the first-party stable tag and installed bytes or restrict a pinned descendant to an isolated candidate. For any other distributor compare no hashes or bytes: report release differences and block only files missing from the install, unless --strict-source or a snapshot marker asks for lineage."
     },
     {
       "id": "REQ-UPDATE-03",
@@ -116,7 +116,7 @@
     {
       "id": "AC-UPDATE-03",
       "type": "acceptance",
-      "title": "Require the latest original release and matching bytes for installs from the original. Limit explicit candidates to an isolated workspace. Admit other distributors’ versions with a notice, block damaged installs, and never change the install source.",
+      "title": "Require the latest original release and matching bytes for installs from the original. Limit explicit candidates to an isolated workspace. Admit other distributors’ contents and versions with a notice, block missing files, and never change the install source.",
       "status": "unverified",
       "source": "spec.md",
       "detail": "Acceptance source is registered. No Figma runtime/server/cache/install/deploy inspection was performed; actual native proof remains blocked/unverified."
@@ -215,14 +215,14 @@
     {
       "id": "TEST-UPDATE-07",
       "type": "test",
-      "title": "Require admits a split Git catalog at any release, reports a stale or missing pin, and blocks an install that differs from its pinned commit",
+      "title": "Require admits a split Git catalog at any release, reports a stale or missing pin and changed files, and blocks a file missing from its pinned commit",
       "status": "unverified",
       "source": "../../tests/test_split_marketplace.py"
     },
     {
       "id": "TEST-UPDATE-08",
       "type": "test",
-      "title": "A fork runs with its own patches, name, version and tags, a damaged install of it blocks, and --strict-source or a snapshot marker restores the release checks",
+      "title": "A fork runs with its own patches, name, version, tags and changed files, a missing file blocks, and --strict-source or a snapshot marker restores the release checks",
       "status": "unverified",
       "source": "../../tests/test_startup_other_distributors.py"
     },
@@ -236,7 +236,7 @@
     {
       "id": "TEST-UPDATE-09",
       "type": "test",
-      "title": "Installs by other hosts run without the Codex CLI and still block damage, a user pin stands, and a missing startup file names itself and its repair",
+      "title": "Installs by other hosts run without the Codex CLI and still block a missing file, a user pin stands, and a missing startup file names itself and its repair",
       "status": "unverified",
       "source": "../../tests/test_startup_other_hosts.py"
     },
@@ -244,35 +244,35 @@
       "id": "REQ-STARTUP-QA-HARDENING",
       "type": "requirement",
       "status": "observed",
-      "title": "범위 지정 패키지 조회, 계보 요약, 세대 미리보기 및 입력 핀 변경 복구",
+      "title": "Scoped package lookup, lineage summary, generation preview and recovery from changed input pins",
       "source": "spec.md"
     },
     {
       "id": "AC-STARTUP-QA-HARDENING",
       "type": "acceptance",
       "status": "verified",
-      "title": "범위 조회·계보·세대 미리보기·StaleTaskInputsError 단위 회귀 통과",
+      "title": "Unit regressions pass for scoped lookup, lineage, generation preview and StaleTaskInputsError",
       "source": "spec.md"
     },
     {
       "id": "CODE-STARTUP-HOST-ADAPTER",
       "type": "code",
       "status": "verified",
-      "title": "plugin_startup 호스트 어댑터 분리 모듈",
+      "title": "Host adapter module of plugin_startup",
       "source": "../../tools/startup_host_adapter.py"
     },
     {
       "id": "CODE-WORKSPACE-COMPILER",
       "type": "code",
       "status": "verified",
-      "title": "workspace 컴파일러 및 세대 보존 계획 모듈",
+      "title": "Workspace compiler and generation-keeping plan module",
       "source": "../../tools/workspace_compiler.py"
     },
     {
       "id": "TEST-STARTUP-SCOPE",
       "type": "test",
       "status": "verified",
-      "title": "마켓플레이스 범위 지정 및 계보 요약 회귀 테스트",
+      "title": "Regression tests for marketplace scope and lineage summary",
       "source": "../../tests/test_startup_marketplace_scope.py"
     }
   ],

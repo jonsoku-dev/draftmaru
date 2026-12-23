@@ -125,10 +125,19 @@ def history_detail(workspace, file_key, page_id, operation_id, task_key, revisio
 
 
 def refresh(workspace, alias=None):
+    """Publish the plugin code of this version, with the prepared tasks made again for it, so one reopening in Figma is enough."""
+    alias = _ws().validate_alias(alias) if alias is not None else None
     with _ws().locked(workspace) as root:
-        cat = _ws().current(root)
-        previous_generation = cat.get('generation')
-        updated = _ws().publish(root, cat, alias=_ws().validate_alias(alias) if alias is not None else None)
+        before = _ws().current(root)
+        implementation = _ws().trusted_sources()
+    previous_generation = before.get('generation')
+    kept = {}
+    if before['tasks']:
+        kept = _ws().replay_batch(workspace, before, implementation, keep_failed=True)['kept']
+    with _ws().locked(workspace) as root:
+        updated = cat = _ws().current(root)
+        if not before['tasks'] or alias is not None:
+            updated = _ws().publish(root, cat, alias=alias)
         active_alias = _ws()._read_workspace_alias(root)
         ret = _ws()._LAST_PUBLICATION_RETENTION.get(str(root), {})
         return {
@@ -143,6 +152,9 @@ def refresh(workspace, alias=None):
             'preserved_generations': ret.get('preserved_generations', []),
             'pruned_generations': ret.get('pruned_generations', []),
             'tasks': len(updated['tasks']),
+            **({'stale_tasks': kept,
+                'action': 'These prepared tasks could not be made for this version and do not run. Everything else works. Prepare them '
+                          'again from their inputs, or remove them with figma_workspace.py retire.'} if kept else {}),
         }
 
 
@@ -182,7 +194,7 @@ def retire(workspace, tasks):
             raise ValueError('Retirement blocked: native mutation remains uncertain; re-read the native state')
         remaining = [row for row in catalogue['tasks'] if row['key'] not in expected]
         for row in remaining:
-            _ws().task_artifacts(root, row)
+            _ws().published_artifacts(root, row, _ws().trusted_sources())
         record = {'schema': _ws().RETIREMENT_RECORD_SCHEMA,
             'created_at': datetime.now(timezone.utc).isoformat(), 'before_generation': catalogue['generation'],
             'catalogue_before': catalogue, 'retired_tasks': [rows[key] for key in expected]}
@@ -215,7 +227,9 @@ def main(argv=None):
     commands = parser.add_subparsers(dest='command', required=True)
     create = commands.add_parser('init', allow_abbrev=False)
     create.add_argument('--workspace', required=True)
-    create.add_argument('--id-from', required=True)
+    identity = create.add_mutually_exclusive_group(required=True)
+    identity.add_argument('--id-from', help='manifest.json that Figma made with its New plugin dialog')
+    identity.add_argument('--new-id', action='store_true', help='make an ID here; an existing workspace keeps its own')
     create.add_argument('--alias')
     remember = commands.add_parser('remember', allow_abbrev=False, help='Remember this workspace on this PC')
     remember.add_argument('--workspace', type=Path, required=True)
@@ -256,7 +270,7 @@ def main(argv=None):
     separator = values.index('--') if '--' in values else len(values)
     args = parser.parse_args(values[:separator])
     if os.name != 'posix' or fcntl is None:
-        print('figma-workspace: private workspaces currently require POSIX owner-only permissions; use the standalone generators on this platform', file=sys.stderr)
+        print('figma-workspace: private workspaces need macOS or Linux. On Windows, use WSL2: docs/installation.md#windows', file=sys.stderr)
         return 2
     try:
         if args.command == 'init':

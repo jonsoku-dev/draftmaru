@@ -102,6 +102,7 @@ if (probe) execArgv.push('--allow-fs-read=' + file);
     } else if (type === 'test:pass' || type === 'test:fail') {
       if (++count > 10000) throw Error('Test result count exceeded 10000');
       const ok = type === 'test:pass';
+      if (!('entryFile' in data)) throw Error('Node ' + process.version + ' is too old: it does not say which file a test ran in. Use Node 24.20 or later in 24.x, or 26.6 or later');
       if (ok && data.entryFile === file && data.details.type === 'test' && !data.skip && !data.todo) real++;
       const name = JSON.stringify(String(data.name).slice(0, 512));
       console.log((ok ? 'ok ' : 'not ok ') + count + ' - ' + name);
@@ -191,7 +192,8 @@ def run_tests(project, files, receipt_dir, *, timeout=60):
         results['sandbox'].update(isolation='process', controller_sha256=_digest(runner), probe_exit_code=code, probe_stdout='sandbox.stdout.log', probe_stderr='sandbox.stderr.log')
         if code or forbidden.exists():
             results['error_kind'] = 'sandbox'
-            raise TestRunError('Confinement probe failed; no generated tests executed', results)
+            found = re.search(r'Node v\S+ is too old.*', (receipt_dir / 'sandbox.stderr.log').read_text(encoding='utf-8', errors='replace'))
+            raise TestRunError('Confinement probe failed; no generated tests executed' + (f'. {found.group()}' if found else ''), results)
         return _run_files(project, receipt_dir, targets, snapshots, base, runner, results, timeout)
 
 

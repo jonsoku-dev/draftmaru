@@ -3,7 +3,7 @@ const {execFileSync} = require('node:child_process');
 const vm = require('node:vm');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
-vm.runInThisContext(execFileSync('python3.13', ['-B', '-c',
+vm.runInThisContext(execFileSync(process.env.PYTHON || 'python3', ['-B', '-c',
   'import sys; sys.path.insert(0, sys.argv[1]); from specification_contract import spec_label_prelude; sys.stdout.write(spec_label_prelude())',
   path.join(root, 'tools')], {encoding: 'utf8'}));
 const {ensureNativeAnnotations} = require('../figma-bridge/native_annotations.js');

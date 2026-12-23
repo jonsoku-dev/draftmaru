@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Prepare and verify exploratory Figma directions. Never selects or approves one."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import copy
 import base64

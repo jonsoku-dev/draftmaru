@@ -7,6 +7,10 @@ Layer 3: Platform-aware visual diff (OS chrome masking, block-wise SSIM, diff bo
 """
 from __future__ import annotations
 
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import fnmatch
 import hashlib
