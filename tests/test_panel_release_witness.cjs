@@ -65,7 +65,7 @@ test('relay snapshot accepts only request and session bound host state', async (
   const signal = { addEventListener() {}, removeEventListener() {} };
   const maxNodes = json('library/figma-profile/read-limits.json').maxNodes;
   const window = {
-    FlowUI: { locale: 'en', locales: ['en', 'ja'], setLocale(code) { this.locale = code; } },
+    FlowUI: { locale: 'en', automaticLocale: 'ja', locales: ['en', 'ja'], setLocale(code) { this.locale = code; } },
     addEventListener(name, handler) { if (name === 'message') receive = handler; },
     removeEventListener() {},
   };
@@ -88,7 +88,7 @@ test('relay snapshot accepts only request and session bound host state', async (
   const firstPoll = queryOptions.queryFn({ signal });
   const request = sent[0];
   assert.equal(request.type, 'workspace-home-ready');
-  assert.equal(request.locale, 'en');
+  assert.equal(request.locale, 'ja');
   assert.equal(typeof request.requestId, 'string');
 
   const base = {

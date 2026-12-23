@@ -1,14 +1,16 @@
 ---
 name: figma-flow-skin
-description: "Create or check a custom Figma Flow pixel room or seasonal accessory skin ZIP. Use only on an explicit room, background or event skin creation request."
+description: "Create or check a custom Figma Flow pixel room or seasonal accessory skin ZIP. Use only on an explicit room, background or event skin creation request, in any language."
 ---
 
-# 배경과 이벤트 스킨
+# Make a background or an event skin
 
-명시적으로 요청받은 경우에만 사용한다. 제품 사용 시 [시작 확인](../../docs/guide.md#automatic-startup)을 적용한다. 요청한 그림과 로컬 파일만 사용하며 사진, 이름, 메타데이터를 다른 사람에게 전달하거나 게시하지 않는다.
+Use this only when the user asks for it explicitly. For product use, apply the [startup check](../../docs/installation.md#automatic-startup). Use only the requested image and local files. Do not send or publish photos, names or metadata. Answer in the user's language.
 
-1. 사용자가 원하는 장소와 계절을 반영한다. 배경만 바꾸는 파일과 고양이 장식까지 입히는 스킨을 구분한다. 새 동물이 필요하면 [펫 제작실](../figma-flow-pet/SKILL.md)을 사용한다.
-2. 사용 가능한 내장 이미지 생성 기능이나 사용자가 제공한 그림으로 가로세로 4 대 3의 불투명 PNG를 준비한다. 기준은 400 × 300이다. 글자나 인터페이스를 그림에 넣지 않는다. 하단 중앙에 밝고 비어 있는 바닥을 남긴다. 노트북은 (42, 86), 서류함은 (362, 100), 실뭉치는 (30, 263), 쿠션은 (360, 260)에 맞춘다. [기준 배경](../../library/panel-design/pets/room.png)을 참고한다.
-3. 이벤트용이면 64 × 40 투명 PNG 한 장에 머리 장식을 그린다. 같은 비율의 큰 이미지도 가능하다. 중앙 아래를 정수리에 맞추고 아래쪽 약 18%는 여백으로 둔다. 고양이, 발, 꼬리, 글자를 그리지 않는다. 스킨은 선택한 펫의 실루엣 위에 얹힌다.
-4. 동봉된 [배경 제작실](studio.html)에서 배경과 선택 장식을 열어 겹침을 확인한다. 저장한 ZIP을 다시 열어 같은 그림과 종류가 복원되는지 확인한다. 독립 HTML을 전달할 때는 [공통 검사기](../../library/panel-design/petPack.js)와 studio.js를 스크립트 태그에 순서대로 내장한다.
-5. ZIP을 전달하고 **설정 → 배경과 스킨 → 불러오기**를 안내한다. 고양이와 기존 이름이 유지되는지, 달리기와 낮잠 때 장식이 눈을 가리지 않는지, 해제하면 원래 배경으로 돌아오는지 확인한다. 실제 실행한 환경만 보고한다. 훅이나 추가 플러그인을 설치하지 않는다.
+1. **Choose the kind.** Follow the place and season that the user wants. A background file changes only the room. A skin also puts an accessory on the cat. For a new animal, use the [pet studio](../figma-flow-pet/SKILL.md).
+2. **Prepare the background.** Use the available built-in image generation or an image from the user. It is an opaque 4:3 PNG, with 400 × 300 as the reference size.
+   - Do not draw text or interface elements. Leave a bright, empty floor at the bottom center.
+   - Place the laptop at (42, 86), the filing cabinet at (362, 100), the ball of yarn at (30, 263) and the cushion at (360, 260). See the [reference background](../../library/panel-design/pets/room.png).
+3. **For an event skin, draw one head accessory** on a transparent 64 × 40 PNG. A larger image with the same ratio also works. Align the bottom center with the top of the head and leave about 18% empty at the bottom. Do not draw a cat, paws, a tail or text. The skin sits on the silhouette of the chosen pet.
+4. **Check in the [background studio](studio.html).** Open the background and the optional accessory, and look at the overlap. Open the saved ZIP again and confirm that the same image and kind come back. For a standalone HTML file, inline the [shared checker](../../library/panel-design/petPack.js) and studio.js into the script tags, in that order.
+5. **Hand over the ZIP** and tell the user to open **Settings → Rooms & skins → Import**. Check that the cat and its name stay, that the accessory does not cover the eyes while running or napping, and that removing it restores the original background. Report only the environment that you really ran. Do not install a hook or another plugin.

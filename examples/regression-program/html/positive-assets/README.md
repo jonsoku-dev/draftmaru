@@ -1,11 +1,18 @@
-# 정상 사진·글꼴 입력
+# Page with a real photo and font
 
-커피 사진과 Hahmlet 한글 가변 글꼴을 실제 파일로 연결한 로컬 회귀 fixture다. 원래 `atlas/linked`의 누락 자산 사례는 그대로 유지한다.
+This test page links a real coffee photo and the variable font Hahmlet. Compare it with `atlas/linked`, where the assets are missing on purpose.
 
-회귀 서버에서 `/html/positive-assets/index.html#read`를 연다. **사진과 서체 살펴보기 → 에세이로 돌아가기**로 왕복하며 `#credits` 직접 링크도 지원한다. 결제·로그인·전송은 없다.
+Start the [regression server](../../README.md#run-the-apps) and open `/html/positive-assets/index.html#read`. Use the links to go to the sources screen and back to the essay. `#credits` opens the sources screen directly. There is no payment, sign-in, or upload.
 
-`@font-face`와 font preload는 같은 WOFF2를 사용한다. 사진·CSS·JS·글꼴에는 버전 쿼리를 사용하므로 정상 로딩과 로컬 참조 추적을 함께 확인할 수 있다. 네이티브 제작은 실제 브라우저에서 관찰한 배치와 같은 사진/선언된 글꼴을 기존 authored-layout 경로에 연결한다. 임의 HTML/CSS importer나 Figma 글꼴 파일 업로드 기능은 아니다.
+- `@font-face` and the font preload use the same WOFF2 file.
+- The photo, CSS, JavaScript, and font have a version query, so the page tests both loading and the tracking of local references.
+- To bring the design into Figma, use the layout you see in the browser with the same photo and font. This example does not import arbitrary HTML or CSS, and it does not upload the font file to Figma.
 
-사진은 [Coffee cup seen from above](https://commons.wikimedia.org/wiki/File:Coffee_cup_seen_from_above.jpg), Pixel.la의 CC0 사진이다. Figma의 4,096px 제한 안에서 사용할 1,600×900 JPEG 축소본이다. 원본 해시·크기와 축소 방법을 `sources.json`에 보존한다. Hahmlet은 [Google Fonts의 원본](https://github.com/google/fonts/tree/main/ofl/hahmlet)을 WOFF2로 인코딩했다. [OFL 라이선스](fonts/OFL.txt)를 함께 보존한다. URL·원본 blob·파일 해시는 `sources.json`에 있다.
+The page alone does not show that a browser or Figma run succeeded. Keep those results with each run.
 
-이 입력 자체는 브라우저/Figma 성공을 증명하지 않는다. 실제 실행 결과와 getter는 각 검증 run에서 별도로 보존한다.
+## Sources
+
+- The photo is [Coffee cup seen from above](https://commons.wikimedia.org/wiki/File:Coffee_cup_seen_from_above.jpg) by Pixel.la, CC0. It was reduced to a 1,600×900 JPEG, within Figma's limit of 4,096 px.
+- The font is [Hahmlet from Google Fonts](https://github.com/google/fonts/tree/main/ofl/hahmlet), encoded as WOFF2 under the [OFL license](fonts/OFL.txt).
+
+`sources.json` records the URLs, original hashes and sizes, and how the photo was reduced.

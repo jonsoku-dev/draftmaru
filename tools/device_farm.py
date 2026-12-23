@@ -7,6 +7,10 @@ concurrent execution, and content-addressable PNG storage in ``tools/blob_store.
 """
 from __future__ import annotations
 
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import asyncio
 import base64

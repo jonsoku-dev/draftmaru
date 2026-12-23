@@ -1,26 +1,25 @@
-# 작업 이력과 실행 흐름
+# Task history and run flow
 
-관계 inventory는 [graph.json](graph.json), 화면 설명은 [screen-spec.md](screen-spec.md)다.
+The Figma host records task history, and a `viewer-history` task exports it. `tools/workspace_report.py` turns the export into a report per task. Codex delivers the history and check results; the registered viewer shows only the current status. See the [relay contract](../codex-relay/spec.md), the [graph](graph.json) and the [report description](screen-spec.md).
 
-현재 등록된 뷰어에서 실행 이력과 검증 결과는 Codex가 전달한다. Figma 호스트가 이력을 기록하고 `viewer-history` 작업이 그 기록을 내보내면 `tools/workspace_report.py`가 작업별 보고서를 만든다. [현재 중계 계약](../codex-relay/spec.md)
+## Requirements
 
-## 요구사항
+- `REQ-ACTIVITY-01` — Show exact counts of the last observed state for each current task revision.
+- `REQ-ACTIVITY-02` — Use the run ID created at the actual dispatch to connect the request, result and verification of the same task and revision.
+- `REQ-ACTIVITY-03` — Tell old history apart from current runs. Make the history of a task and the original chronological record findable.
 
-- `REQ-ACTIVITY-01` — 현재 task revision별 마지막 관측 상태를 정확한 수로 보여준다.
-- `REQ-ACTIVITY-02` — 실제 dispatch에서 만든 실행 ID로 같은 task·revision의 요청·결과·검증을 연결한다.
-- `REQ-ACTIVITY-03` — 옛 이력과 현재 실행을 구분하고 작업별 이력·시간순 원본을 찾을 수 있게 한다.
+## Acceptance criteria
 
-## 인수 조건
+- `AC-ACTIVITY-01` — The counts of pending, requested, running, finished, readback, baseline, verified and failed match the last observation of the current task and revision. Chat, downloads, earlier revisions and deleted tasks are not in the current completion count.
+- `AC-ACTIVITY-02` — Every actual run gets a new ID. The request and result of one run use the same ID. A different task or revision is never merged under the same stored ID. An ID sent from outside grants no authority.
+- `AC-ACTIVITY-03` — Old history without a run ID appears as unconnected chronological data. Existing summaries and failures are not deleted. The limit of the latest 80 entries and file-scoped storage stay in place.
+- `AC-ACTIVITY-04` — The report can be narrowed by task, project and kind, and shows the current and old history of the selected task together. A query never requests a native change.
 
-- `AC-ACTIVITY-01` — pending/requested/running/finished/readback/baseline/verified/failed의 수가 현재 task·revision의 마지막 관측과 일치한다. chat·download·이전 revision·삭제 task는 현재 완료 수에 포함하지 않는다.
-- `AC-ACTIVITY-02` — 실제 실행마다 새 ID가 생성된다. 같은 실행의 요청·결과는 같은 ID를 사용하며 task·revision이 다르면 같은 저장 ID로 합치지 않는다. 외부가 보낸 ID를 권한으로 사용하지 않는다.
-- `AC-ACTIVITY-03` — 실행 ID 없는 옛 이력은 연결되지 않은 시간순 자료로 표시한다. 기존 이력 요약과 실패를 지우지 않고 최근80건의 제한과 file-scoped 저장을 유지한다.
-- `AC-ACTIVITY-04` — 보고서는 작업·프로젝트·종류로 범위를 좁히고 선택한 작업의 현재·옛 이력을 함께 보여준다. 조회는 native mutation을 요청하지 않는다.
+## Meaning and limits
 
-## 의미와 권한 경계
-
-실행 완료, 실제 읽기 완료, 읽기 검증 완료는 다른 상태다. 상태별 수는 전체 제품 인수 완료율이 아니다. 이력은 clientStorage의 관측 요약이며 Python control journal의 권한·현재 native 값·클라우드 저장을 인증하지 않는다. 시간순·같은 project·task kind에서 작업 간 인과관계를 추정하지 않는다.
-
-기존80건 저장 형식을 유지하고 실행 ID를 선택적으로 보존한다. 잘못된 ID는 제거하되 안전한 기존 event 요약은 유지한다. download에는 앞선 실행 ID를 물려주지 않는다. private readback이나 control 값은 보고서·history에 복사하지 않는다.
-
-graph 노드의 등록만으로 실행 성공을 주장하지 않는다.
+- Finished, read back and verified are different states. State counts are not an acceptance rate for the whole product.
+- History is a summary of observations in clientStorage. It does not certify the authority of the Python control journal, current native values or cloud storage.
+- Do not infer that one task caused another from their order, project or kind.
+- The 80-entry storage format keeps the run ID as an optional field. An invalid ID is removed, but its safe event summary stays. A download does not inherit an earlier run ID.
+- Private readbacks and control values are not copied into the report or the history.
+- Registering a graph node does not claim a successful run.

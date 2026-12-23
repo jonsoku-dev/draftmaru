@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Join sanitized real-editor observations to the pinned per-member audit graph."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 from datetime import datetime, timezone
 import re

@@ -434,7 +434,7 @@ def impact_report(graph, start):
     except ImportError as exc:
         requirements = Path(__file__).resolve().parents[3] / "requirements-optional.txt"
         raise RuntimeError(
-            "NetworkX is required for impact analysis. Create and activate a virtual environment in the task workspace, then install the optional dependency with: python -m pip install -r \""
+            "NetworkX is required for impact analysis. Run the setup command tools/quick_setup.py once, which installs it. Or create and activate a virtual environment in the task workspace, then install the optional dependency with: python -m pip install -r \""
             f"{requirements}\". The managed plugin cache remains unchanged."
         ) from exc
 
@@ -558,4 +558,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    if (tools / "host_versions.py").is_file():
+        sys.path.append(str(tools))
+        import host_versions
+        host_versions.use_environment()
     raise SystemExit(main())

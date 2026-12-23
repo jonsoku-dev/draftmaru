@@ -39,7 +39,7 @@ def main(argv):
         print('Usage: test_env.py COMMAND [ARG ...]', file=sys.stderr)
         return 2
     with private_test_config() as xdg:
-        env = {**os.environ, 'XDG_CONFIG_HOME': xdg}
+        env = {'PYTHON': sys.executable, **os.environ, 'XDG_CONFIG_HOME': xdg}  # Node tests start this Python.
         try:
             process = subprocess.Popen(argv, env=env, start_new_session=os.name == 'posix')
         except OSError as error:

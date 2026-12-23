@@ -1,10 +1,10 @@
 # Web disclosure observation input
 
-Use this format to join observed single-collapsible disclosure clicks (such as FAQ or accordion items) to an existing canonical web graph. `tools/web_disclosure_capture.mjs` writes it. You can also write it from another browser recorder. The graph must contain one `WEB-...` screen node for each observed state.
+This format adds observed clicks on an FAQ or accordion to an existing canonical web graph. At most one item can be open at a time. `tools/web_disclosure_capture.mjs` writes the format, and you can also write it with another browser recorder. The graph must have one `WEB-...` screen node for each observed state.
 
 ## Run the compiler
 
-Put the graph, the observation JSON, and every referenced PNG in one directory. The compiler writes a new graph beside the observation JSON and refuses to overwrite files.
+Put the graph, the observation JSON, and every referenced PNG in one directory. The compiler writes a new graph there and does not overwrite files.
 
 ```sh
 python3 -B tools/native_edit.py web-disclosure \
@@ -16,11 +16,11 @@ python3 -B tools/native_edit.py web-design \
   --readback-scope screens --out PLAN.json
 ```
 
-Neither command calls a browser or Figma. The plan pins the graph hash. The existing native-edit flow applies it in the selected Figma file.
+Neither command calls a browser or Figma. The second command writes a plan that you apply with the native-edit task.
 
 ## Observation JSON
 
-The input is a UTF-8 JSON object with `schemaVersion: 1`, `source`, `disclosure`, `states`, and `transitions`. `source` has the same fields as the [carousel input](web-carousel-input.md#observation-json).
+The file is a UTF-8 JSON object with `schemaVersion: 1`, `source`, `disclosure`, `states`, and `transitions`. `source` has the same fields as the [carousel input](web-carousel-input.md#observation-json).
 
 ```json
 {
@@ -73,18 +73,29 @@ The input is a UTF-8 JSON object with `schemaVersion: 1`, `source`, `disclosure`
 }
 ```
 
-`disclosure.items` lists 2–16 unique bounded question labels. In `single-collapsible` mode, at most one item is expanded in each state: `expandedItem` is `null` (with `answerSha256: null`) when all items are closed, or one of `disclosure.items` (with `label == expandedItem` and a 64-character lowercase hex `answerSha256` of the visible answer text) when that item is open.
+`disclosure.items` lists the question labels. In a state where all items are closed, `expandedItem` and `answerSha256` are `null`. In a state with an open item, `label` and `expandedItem` are its question, and `answerSha256` is the hash of the visible answer.
 
-Each transition records one observed click (`input: "click"`, `observed: true`) on `itemLabel`:
+Each transition is one observed click on `itemLabel`:
 
-- `open`: `expandedItem` moves from `null` to `itemLabel`, with `autoClosedItem: null`.
-- `close`: `expandedItem` moves from `itemLabel` to `null`, with `autoClosedItem: null`.
-- `switch`: `expandedItem` moves from a different open item to `itemLabel`, with `autoClosedItem` naming the previously open item that closed automatically.
+| `action` | `expandedItem` changes | `autoClosedItem` |
+| --- | --- | --- |
+| `open` | from `null` to `itemLabel` | `null` |
+| `close` | from `itemLabel` to `null` | `null` |
+| `switch` | from another item to `itemLabel` | the item that closed |
 
-`controlElementId` is the captured `frame` element in the source screen whose box matches the local trigger header (not the expanded item container). Element IDs can shift between states as answers mount or unmount, so each source screen resolves its own `controlElementId`. Repeating an already observed click is listed once in `transitions` while every click stays in `inputs.json`.
+`controlElementId` is the captured `frame` element whose box matches the header you click, not the whole open item. IDs can change when an answer appears, so look up the ID in each source screen. List a repeated click only once. `inputs.json` keeps every click.
 
 ## Checks
 
-The compiler accepts 2–16 items, 2–16 distinct states, and 1–80 transitions. It refuses unobserved edges, self-loops, duplicate `expandedItem` states, missing or unexpected `answerSha256` digests, `action` or `autoClosedItem` mismatches, clicks on non-frame elements, trigger frames outside the captured screen bounds, duplicate `(from, controlElementId)` or `(from, itemLabel)` edges, and states not reachable from `initialState` by directed traversal across `transitions` (for example, disconnected cycles are rejected). Each screen height must equal the viewport height, and width may be up to 24 px narrower for a scrollbar. Screenshot pins use the same PNG, path, symlink, and 8 MB limits as the carousel and tabs inputs.
+- 2–16 unique items, 2–16 different states, and 1–80 transitions.
+- Every transition is observed and changes the state. `action` and `autoClosedItem` match the states.
+- Each `expandedItem` appears in one state, and `answerSha256` is present exactly when an item is open.
+- The clicked element is a frame inside the captured screen.
+- Each source state has at most one transition per control and per item.
+- Transitions reach every state from `initialState`.
+- The screen height equals the viewport height. The width can be up to 24 px smaller because of a scrollbar.
+- Screenshots follow the PNG, path, symbolic link, and 8 MB rules of the carousel input.
 
-In Figma, each transition becomes a transparent top-level hotspot frame over the local trigger header (`Open · <item>`, `Close · <item>`, or `Switch · <item>`) with an instant `ON_CLICK` `NAVIGATE` reaction, while question text, answer text, and chevron vectors remain editable layers.
+## Result in Figma
+
+Each transition becomes a transparent frame over the clicked header, named `Open · <item>`, `Close · <item>`, or `Switch · <item>`. It is at the top level of the screen and has an instant `ON_CLICK` reaction with `NAVIGATE`. Questions, answers, and chevrons stay editable layers.

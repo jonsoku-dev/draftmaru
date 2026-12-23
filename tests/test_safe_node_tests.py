@@ -60,6 +60,12 @@ class SafeNodeTests(unittest.TestCase):
             self.execute("require('node:test')('slow',()=>new Promise(r=>setTimeout(r,10000)))", timeout=1)
         self.assertEqual(exc.exception.results['error_kind'], 'timeout')
 
+    def test_a_node_that_cannot_name_the_file_of_a_test_is_reported(self):
+        old = safe_node_tests.RUNNER.replace("!('entryFile' in data)", 'true')
+        self.assertNotEqual(old, safe_node_tests.RUNNER)
+        with patch.object(safe_node_tests, 'RUNNER', old), self.assertRaisesRegex(safe_node_tests.TestRunError, r'Node v\S+ is too old.*24\.20'):
+            self.execute("require('node:test')('x', () => {})")
+
     def test_diagnostic_limit(self):
         with self.assertRaises(safe_node_tests.TestRunError):
             self.execute("console.log('a'.repeat(1100000));require('node:test')('works',()=>{})")

@@ -40,15 +40,19 @@ def check(root):
             if not (root / path).is_file() or json.loads((root / path).read_bytes()) != expected]
 
 
+def write(root):
+    from private_io import atomic_write
+    for path, value in projections(root).items():
+        (Path(root) / path).parent.mkdir(exist_ok=True)
+        # These are tracked public files, so not the writer's owner-only mode.
+        atomic_write(Path(root) / path, (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode(), mode=0o644)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true')
     if parser.parse_args().write:
-        from private_io import atomic_write
-        for path, value in projections(ROOT).items():
-            (ROOT / path).parent.mkdir(exist_ok=True)
-            # These are tracked public files, so not the writer's owner-only mode.
-            atomic_write(ROOT / path, (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode(), mode=0o644)
+        write(ROOT)
     findings = check(ROOT)
     print(json.dumps(findings, ensure_ascii=False))
     return int(bool(findings))

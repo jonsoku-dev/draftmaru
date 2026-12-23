@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Execute bounded normal design actions; no eval, shell handlers, hooks or GUI automation."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import json
 from pathlib import Path
@@ -226,7 +230,7 @@ def main(argv=None):
             blocked['next_action'] = ('앱 작업을 중단하고 현재 검토본을 다시 제시하세요. 단일안은 “시안 확정”, 비교안은 후보 선택을 받은 뒤 '
                                       'admit-direct 또는 select로 기록하고 앱 구현 직전에 admit-implementation을 다시 실행하세요.')
         if blocked['cause'] == 'missing-dependency':
-            blocked['next_action'] = f'{sys.executable} -m pip install Pillow  (README의 실행 환경 확인 절차 참고)'
+            blocked['next_action'] = 'python3 -B tools/quick_setup.py 를 한 번 실행하면 필요한 패키지가 설치됩니다. 그런 다음 같은 명령을 다시 실행하세요.'
         elif blocked['cause'] == 'workflow-drift':
             blocked['next_action'] = 'python3 tools/sync_workflow.py --check 로 차이를 확인한 뒤 다시 실행하세요.'
         elif blocked['cause'] == 'stale-input':

@@ -312,12 +312,13 @@ test('relay diagnostics distinguish missing-config, file-key-unavailable, server
 
   // 4. Stale runtime -> stale-runtime, then recovery clears reason
   events.length = 0;
-  let nativeStatus = 'unverified';
+  let nativeStatus = 'unverified', expectedNative = {version:'1.2.0', implementation:'b'.repeat(64), generation:'f'.repeat(32)};
   const envStale = makeEnv({
     WORKSPACE_CONTROL_CONFIG: {url:'http://localhost:43180', token:'tok'},
     async controlRequest(_route, body){
       return {
         native_status: nativeStatus,
+        expected_native: expectedNative,
         relay: {context: {session_id: body.session_id, file_key: 'file-1', page_id: '0:1', user_id: 'user-1'}},
         operation: null,
       };
@@ -328,10 +329,29 @@ test('relay diagnostics distinguish missing-config, file-key-unavailable, server
   assert.equal(events.at(-1).diagnostics.reason, 'stale-runtime');
   assert.equal(events.at(-1).diagnostics.generation, '12345678');
 
+  // The plugin is what the workspace expects, so only the server can be the old part.
+  expectedNative = {generation:'1234567890abcdef1234567890abcdef', implementation:'a'.repeat(64), version:'1.1.0'};
+  await envStale.workspaceControlTick();
+  assert.equal(events.at(-1).diagnostics.reason, 'stale-server');
+
   nativeStatus = 'current-self-reported';
   await envStale.workspaceControlTick();
   assert.equal(events.at(-1).status, 'live');
   assert.equal(events.at(-1).diagnostics.reason, null);
+
+  // 5. A server of 2.5.0 refuses the panel's language. The next poll leaves it out, so that server can say which part is old.
+  const seen = [];
+  const envLocale = makeEnv({
+    WORKSPACE_CONTROL_CONFIG: {url:'http://localhost:43180', token:'tok'},
+    workspaceRelayContext: () => ({session_id:'s', file_key:'file-1', page_id:'0:1', user_id:'user-1', selection:[], locale:'ko'}),
+    async controlRequest(_route, body){
+      seen.push('locale' in body.relay.context);
+      if (seen.at(-1) && seen.length < 3) throw Object.assign(new Error('refused'), {status:409});
+      return {native_status: seen.length < 3 ? 'unverified' : 'current-self-reported', expected_native: envLocale.WORKSPACE_RUNTIME, relay:{context:null}, operation:null};
+    },
+  });
+  for (let i = 0; i < 4; i++) { vm.runInContext('controlRetryAt = 0', envLocale); await envLocale.workspaceControlTick(); }
+  assert.deepEqual(seen, [true, false, false, true]);
 });
 
 test('asset readback accepts ordered partial results and rejects a different signed target', async () => {

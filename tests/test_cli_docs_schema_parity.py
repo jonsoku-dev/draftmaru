@@ -40,7 +40,7 @@ class CliDocsAndSchemaParityTests(unittest.TestCase):
         checks = {
             ('tools/figma_control.py', 'setup-status'): ('--workspace',),
             ('tools/figma_control.py', 'plan-run'): ('--workspace', '--kind', '--file-key', '--page-id', '--payload-json', '--payload-file', '--timeout', '--persist'),
-            ('tools/figma_workspace.py', 'init'): ('--workspace', '--id-from', '--alias'),
+            ('tools/figma_workspace.py', 'init'): ('--workspace', '--id-from', '--new-id', '--alias'),
             ('tools/figma_workspace.py', 'refresh'): ('--workspace', '--alias'),
             ('tools/figma_workspace.py', 'prepare'): ('--preview', '--replace-expected', '--input-record'),
             ('tools/figma_refactor.py', 'diagnose'): ('--readback',),

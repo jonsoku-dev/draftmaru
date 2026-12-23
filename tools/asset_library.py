@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Opt-in Figma REST lookup for published Design assets and SVG diagnostics."""
 
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import http.client
 import json

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Validate supplied creative evidence and current bytes; never attest tool execution or taste."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import schema_ids
 import base64

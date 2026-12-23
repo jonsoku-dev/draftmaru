@@ -13,6 +13,8 @@ from __future__ import annotations
 import sys
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
+    import host_versions
+    host_versions.use_environment()
 
 import argparse
 from collections import Counter
@@ -367,10 +369,10 @@ def missed(records, table=None):
 
 def markdown(data):
     table = contract()
-    lines = ['# Figma Design coverage / Figma Design 지원 범위', '',
+    lines = ['# Figma Design coverage', '',
              f"Plugin API typings {data['typings']}: " + ', '.join(f'{count} {name}' for name, count in data['counts'].items()) + '.', '']
     for group in catalog()['groups']:
-        lines += [f"## {group['title']} / {group['titleKo']}", '']
+        lines += [f"## {group['title']}", '']
         if group['ops']:
             lines += ['| Operation | What it does | Plugin API |', '| --- | --- | --- |']
             for name, row in group['ops'].items():
@@ -384,18 +386,18 @@ def markdown(data):
             lines += ['Properties: ' + ', '.join(f'`{name}`' for name in group['props']) + '.', '']
         manual = [row for row in catalog()['uiOnly'] if row['group'] == group['id']]
         if manual:
-            lines += ['Only in the Figma editor / Figma 편집기에서만 가능:', '']
+            lines += ['Only in the Figma editor:', '']
             lines += [f"- {row['feature']}. {row['reason']}" for row in manual] + ['']
     silent = {}
     for name, row in data['members'].items():
         if row['class'] == 'not-exposed':
             silent.setdefault(row['why'], []).append(f'`{name}`')
-    lines += ['## Readable in the Plugin API, but not through a command / Plugin API로 읽을 수 있지만 명령이 없는 정보', '',
+    lines += ['## Readable in the Plugin API, but not through a command', '',
               '- `ExportMixin.exportAsync`: a render gives PNG, JPG, SVG or PDF, and MP4, WebM or GIF of an animated frame that lies directly on a page.',
               *(f"- {', '.join(names)}: {why}" for why, names in silent.items()), '']
     missing = [(name, row['why']) for name, row in data['members'].items() if row['class'] == 'missing']
     if missing:
-        lines += ['## Not covered yet / 아직 지원하지 않음', '', *(f'- `{name}`: {why}' for name, why in missing), '']
+        lines += ['## Not covered yet', '', *(f'- `{name}`: {why}' for name, why in missing), '']
     return '\n'.join(lines)
 
 

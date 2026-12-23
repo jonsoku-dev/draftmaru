@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Save, inspect and selectively apply a receipt-bound Figma asset export."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import base64
 import fcntl

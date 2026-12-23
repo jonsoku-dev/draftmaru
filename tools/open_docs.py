@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Open the documentation shipped with Figma Flow."""
 
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 from http.server import BaseHTTPRequestHandler
 import mimetypes
@@ -18,7 +22,6 @@ import local_endpoint
 
 
 ROOT = Path(__file__).resolve().parents[1] / 'library' / 'docs-site'
-LOCALES = {'ko': '', 'ja': '/ja'}
 AUDIENCES = {'home': '/', 'user': '/user/', 'dev': '/dev/'}
 IDLE_SECONDS = 900
 START_TIMEOUT = 5
@@ -43,11 +46,10 @@ def bundled_file(root, request_path):
 
 
 def check_bundle():
-    for prefix in LOCALES.values():
-        for page in AUDIENCES.values():
-            if bundled_file(ROOT, prefix + page) is None:
-                raise ValueError(f'Bundled documentation is incomplete at {prefix + page}. '
-                                 'Use an install containing the prebuilt library/docs-site/ directory.')
+    for page in AUDIENCES.values():
+        if bundled_file(ROOT, page) is None:
+            raise ValueError(f'Bundled documentation is incomplete at {page}. '
+                             'Use an install containing the prebuilt library/docs-site/ directory.')
 
 
 class DocsHandler(BaseHTTPRequestHandler):
@@ -136,14 +138,13 @@ def open_browser(url):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument('--locale', choices=LOCALES, default='ko')
     parser.add_argument('--audience', choices=('user', 'dev'), default='home')
     parser.add_argument('--no-open', action='store_true', help='print the URL and serve in the foreground')
     args = parser.parse_args()
     try:
         check_bundle()
         if args.no_open:
-            serve(LOCALES[args.locale] + AUDIENCES[args.audience])
+            serve(AUDIENCES[args.audience])
             return 0
         url = start_detached()
         print(url, flush=True)

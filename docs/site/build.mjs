@@ -1,13 +1,12 @@
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
-  rmdirSync,
   rmSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -23,10 +22,7 @@ const bundle = join(library, "docs-site");
 const stage = join(site, ".bundle-build");
 const pages = ["index.html", "search/index.html"];
 const textFiles = ["llms.txt", "llms-full.txt"];
-const locales = ["", "ja"];
 const fonts = [
-  "LINESeedKR-Rg.woff2",
-  "LINESeedKR-Bd.woff2",
   "LINESeedJP-Regular.woff2",
   "LINESeedJP-Bold.woff2",
   "OFL.txt",
@@ -54,12 +50,12 @@ function assertPlainTree(directory) {
   }
 }
 
-function documentationSlugs(locale, sourceFiles) {
-  const source = locale
-    ? join(site, "i18n", locale, "docusaurus-plugin-content-docs", "current")
-    : join(site, "docs");
+function documentationSlugs() {
+  const source = join(site, "docs");
+  const files = readdirSync(source, { recursive: true }).filter((path) => /\.mdx?$/.test(path));
+  if (!files.length) throw new Error("No documentation sources found");
   const slugs = new Set();
-  for (const file of sourceFiles) {
+  for (const file of files) {
     const path = join(source, file);
     const markdown = readFileSync(path, "utf8");
     const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown)?.[1];
@@ -79,23 +75,17 @@ function assertNonemptyFile(path) {
   }
 }
 
-function validateIndex(directory, locale, text, slugs) {
-  const prefix = locale ? `/${locale}/` : "/";
+function validateIndex(directory, text, slugs) {
   const links = new Set();
   for (const [, href] of text.matchAll(/^- \[(?:\\.|[^\]])+\]\(([^)\s]+)\)/gm)) {
-    if (!href.startsWith(prefix) ||
-        (!locale && locales.slice(1).some((other) => href.startsWith(`/${other}/`)))) {
-      throw new Error(`Documentation index links outside its locale: ${href}`);
-    }
-    const path = href.slice(prefix.length);
-    if (!/^(?:[\w-]+\/)*[\w-]+\.md$/.test(path)) {
+    if (!/^\/(?:[\w-]+\/)*[\w-]+\.md$/.test(href)) {
       throw new Error(`Unexpected documentation index link: ${href}`);
     }
-    assertNonemptyFile(join(directory, locale, path));
+    assertNonemptyFile(join(directory, href));
     links.add(href);
   }
   for (const slug of slugs) {
-    const href = `${prefix}${slug}.md`;
+    const href = `/${slug}.md`;
     if (!links.has(href)) {
       throw new Error(`Missing documentation index link: ${href}`);
     }
@@ -104,71 +94,42 @@ function validateIndex(directory, locale, text, slugs) {
 
 function validate(directory, normalize = false) {
   assertPlainTree(directory);
-  const sourceFiles = readdirSync(join(site, "docs"), { recursive: true })
-    .filter((path) => /\.mdx?$/.test(path));
-  if (!sourceFiles.length) throw new Error("No documentation sources found");
-  const headingIdsByLocale = new Map();
-  let defaultSlugs = null;
-  for (const locale of locales) {
-    const slugs = documentationSlugs(locale, sourceFiles);
-    if (!defaultSlugs) defaultSlugs = slugs;
-    const headingIds = new Map();
-    headingIdsByLocale.set(locale, headingIds);
-    for (const page of pages) assertNonemptyFile(join(directory, locale, page));
-    for (const slug of slugs) {
-      const htmlPath = join(directory, locale, slug, "index.html");
-      assertNonemptyFile(htmlPath);
-      const html = readFileSync(htmlPath, "utf8");
-      if (html.includes("{#")) {
-        throw new Error(`Raw heading ID syntax leaked into HTML: ${htmlPath}`);
-      }
-      headingIds.set(
-        slug,
-        [...html.matchAll(/<h[2-6][^>]*\bid="([^"]+)"/g)].map((match) => match[1]),
-      );
-      const path = join(directory, locale, `${slug}.md`);
-      assertNonemptyFile(path);
-      const markdown = readFileSync(path, "utf8");
-      const normalized = stripHeadingIds(pinReleaseLinks(markdown));
-      if (normalized !== markdown) {
-        if (!normalize) throw new Error(`Unnormalized link or heading ID: ${path}`);
-        writeFileSync(path, normalized);
-      }
-      if (normalized.includes("{#")) {
-        throw new Error(`Raw heading ID syntax leaked into markdown: ${path}`);
-      }
+  const slugs = documentationSlugs();
+  for (const page of pages) assertNonemptyFile(join(directory, page));
+  for (const slug of slugs) {
+    const htmlPath = join(directory, slug, "index.html");
+    assertNonemptyFile(htmlPath);
+    if (readFileSync(htmlPath, "utf8").includes("{#")) {
+      throw new Error(`Raw heading ID syntax leaked into HTML: ${htmlPath}`);
     }
-    for (const textFile of textFiles) {
-      const path = join(directory, locale, textFile);
-      const text = readFileSync(path, "utf8");
-      const normalized = stripHeadingIds(pinReleaseLinks(text)).replaceAll(`${buildOrigin}/`, "/");
-      if (!normalized.trim()) {
-        throw new Error(`Empty documentation text: ${path}`);
-      }
-      if (normalize) {
-        writeFileSync(path, normalized);
-      } else if (normalized !== text) {
-        throw new Error(`Documentation text contains an unnormalized link or heading ID: ${path}`);
-      }
-      if (normalized.includes("{#")) {
-        throw new Error(`Raw heading ID syntax leaked into text: ${path}`);
-      }
-      if (textFile === "llms.txt") validateIndex(directory, locale, normalized, slugs);
+    const path = join(directory, `${slug}.md`);
+    assertNonemptyFile(path);
+    const markdown = readFileSync(path, "utf8");
+    const normalized = stripHeadingIds(pinReleaseLinks(markdown));
+    if (normalized !== markdown) {
+      if (!normalize) throw new Error(`Unnormalized link or heading ID: ${path}`);
+      writeFileSync(path, normalized);
+    }
+    if (normalized.includes("{#")) {
+      throw new Error(`Raw heading ID syntax leaked into markdown: ${path}`);
     }
   }
-  const baseHeadingIds = headingIdsByLocale.get(locales[0]);
-  for (const locale of locales.slice(1)) {
-    const localeHeadingIds = headingIdsByLocale.get(locale);
-    for (const slug of defaultSlugs) {
-      const expected = baseHeadingIds.get(slug) || [];
-      const actual = localeHeadingIds.get(slug) || [];
-      if (expected.length !== actual.length || expected.some((id, index) => id !== actual[index])) {
-        throw new Error(
-          `Heading ID parity mismatch for ${slug} (${locales[0] || "ko"} vs ${locale}): ` +
-          `${JSON.stringify(expected)} !== ${JSON.stringify(actual)}`,
-        );
-      }
+  for (const textFile of textFiles) {
+    const path = join(directory, textFile);
+    const text = readFileSync(path, "utf8");
+    const normalized = stripHeadingIds(pinReleaseLinks(text)).replaceAll(`${buildOrigin}/`, "/");
+    if (!normalized.trim()) {
+      throw new Error(`Empty documentation text: ${path}`);
     }
+    if (normalize) {
+      writeFileSync(path, normalized);
+    } else if (normalized !== text) {
+      throw new Error(`Documentation text contains an unnormalized link or heading ID: ${path}`);
+    }
+    if (normalized.includes("{#")) {
+      throw new Error(`Raw heading ID syntax leaked into text: ${path}`);
+    }
+    if (textFile === "llms.txt") validateIndex(directory, normalized, slugs);
   }
   for (const name of fonts) {
     const original = readFileSync(join(site, "static", "fonts", name));
@@ -179,42 +140,13 @@ function validate(directory, normalize = false) {
   }
 }
 
-function removeDuplicateFonts(directory) {
-  const duplicate = join(directory, "ja", "fonts");
-  if (!lstatSync(duplicate, { throwIfNoEntry: false })?.isDirectory()) return;
-  const entries = readdirSync(duplicate, { withFileTypes: true });
-  if (entries.length !== fonts.length ||
-      !entries.every((entry) => entry.isFile() && fonts.includes(entry.name))) return;
-  if (!fonts.every((name) => readFileSync(join(duplicate, name)).equals(
-    readFileSync(join(directory, "fonts", name)),
-  ))) return;
-
-  const woff2 = fonts.filter((name) => name.endsWith(".woff2"));
-  for (const locale of locales) {
-    const cssDirectory = join(directory, locale, "assets", "css");
-    if (!lstatSync(cssDirectory, { throwIfNoEntry: false })?.isDirectory()) return;
-    const prefix = locale ? `${locale}/` : "";
-    const cssBase = new URL(`/${prefix}assets/css/`, buildOrigin);
-    const paths = new Set();
-    for (const file of readdirSync(cssDirectory).filter((name) => name.endsWith(".css"))) {
-      const css = readFileSync(join(cssDirectory, file), "utf8");
-      for (const [, url] of css.matchAll(/url\(\s*["']?([^"'\s)]+)["']?\s*\)/gi)) {
-        const target = new URL(url, cssBase);
-        if (target.origin === cssBase.origin) paths.add(target.pathname);
-      }
-    }
-    if ([...paths].some((path) => path.startsWith("/ja/fonts/"))) return;
-    if (!woff2.every((name) => paths.has(`/fonts/${name}`))) return;
-  }
-
-  for (const name of fonts) unlinkSync(join(duplicate, name));
-  rmdirSync(duplicate);
-}
-
 function build() {
-  mkdirSync(stage);
   const output = join(stage, "site");
   const backup = join(stage, "previous");
+  // An interrupted build leaves this folder. It holds the only copy of the old bundle if the swap did not finish.
+  if (existsSync(backup) && !existsSync(bundle)) renameSync(backup, bundle);
+  rmSync(stage, { recursive: true, force: true });
+  mkdirSync(stage);
   let restoreFailed = false;
   try {
     const packageRoot = join(site, "node_modules", "@docusaurus", "core");
@@ -230,7 +162,6 @@ function build() {
       throw new Error(`Docusaurus failed (${result.signal ?? result.status})`);
     }
     validate(output, true);
-    removeDuplicateFonts(output);
 
     const existing = lstatSync(bundle, { throwIfNoEntry: false });
     if (existing) {

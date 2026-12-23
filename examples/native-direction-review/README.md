@@ -1,40 +1,62 @@
-# Two directions for a community workshop
+# Compare two directions for a community workshop
 
-This is a self-contained **test/demo**, not a game or finished design. It compares a welcome bulletin with a session agenda. Each has an overview, details, and a real return action in desktop/mobile layouts. All paths are relative. `previews/*.png` are deterministic Pillow drawings, **not browser captures, generated final artwork, or live Figma evidence**.
+This demo compares a welcome bulletin with a session agenda. Each direction has an overview, details, and a return action in desktop and mobile layouts. It is a test example, not a finished design.
 
-Run from the plugin package root with Python, Pillow and Node.js available:
+## Create a review
+
+You need Python, Pillow, and Node.js. Run these commands from the plugin root.
+
+1. Copy the example to a new folder and check it:
+
+   ```sh
+   python3 examples/native-direction-review/demo.py --out ./workshop-review
+   ```
+
+   The command stops at `NATIVE_REVIEW_PENDING`. Nothing is selected, approved, or registered in Figma.
+
+2. Prepare a review plugin with the ID of a development plugin you already have:
+
+   ```sh
+   python3 tools/design_actions.py prepare-native-review \
+     --manifest workshop-review/review/directions.json \
+     --out workshop-review/reviewer \
+     --plugin-id YOUR_EXISTING_LOCAL_PLUGIN_ID
+   ```
+
+3. Open your own Design file and run that plugin from the returned `plugin/manifest.json`. Click **Create review drafts**, then **Save result JSON**. Read the notes and their links in Design mode. You do not need a paid Dev Mode, hooks, Computer Use, or the remote Figma API.
+
+4. Check the saved result before you ask a person to choose:
+
+   ```sh
+   python3 tools/design_actions.py verify-native-review \
+     --manifest workshop-review/review/directions.json \
+     --readback PATH_TO_YOUR_SAVED_READBACK.json
+   ```
+
+A person must still choose a direction before production. The example contains no such choice.
+
+## What the example contains
+
+Both directions follow the [visual quality rules](../../skills/figma-flow/references/visual-quality.md). They differ in composition, type scale, and color. The bulletin has a sun made of `ellipse` layers. The agenda has a clock and a dotted timeline.
+
+`python3 tools/design_quality.py --layout examples/native-direction-review/native-layout.json` reports 0 errors and two `no-visual-anchor` warnings. The agenda clock covers 24% of the short side on desktop and 29% on mobile, below the 30% limit.
+
+- `native-layout.json` declares fonts, colors, layers, and preview hashes. `candidate-spec.json` pins the source files. Edit them in your copy, not here.
+- `previews/*.png` are Pillow drawings. The Pillow previews show the same radius, stroke, ellipse, and opacity values, but they are not Figma rendering, browser captures, or finished artwork.
+- The graph also pins these bindings on desktop and mobile. The button's vertical padding stays 14, and headings and notes are not part of the bindings.
+
+| Token | Value | Used on |
+| --- | --- | --- |
+| `type/body → size/body` | FLOAT 16 | Body text and component labels |
+| `type/family/body → font/family/body` | STRING Inter | The same text |
+| `space/content → space/base` | FLOAT 24 | Left and right padding of controls |
+| `radius/control → radius/base` | FLOAT 6 | Main components and instances |
+
+## Rebuild and test the example
 
 ```sh
-python3 examples/native-direction-review/demo.py --out ./workshop-review
+python3 examples/native-direction-review/demo.py --regenerate-fixture
+python3 -B -m unittest discover -s examples/native-direction-review -p test_demo.py
 ```
 
-The command copies this example to a **new** directory, checks its source/Pillow proposals, and records an explicitly limited fixture-source agent review. It supplies **no `--review-destination`**. The normal default must stop at `NATIVE_REVIEW_PENDING`; no direction is selected or approved and nothing is registered in Figma.
-
-Use **your existing local development plugin ID** to prepare a portable reviewer:
-
-```sh
-python3 tools/design_actions.py prepare-native-review \
-  --manifest workshop-review/review/directions.json \
-  --out workshop-review/reviewer \
-  --plugin-id YOUR_EXISTING_LOCAL_PLUGIN_ID
-```
-
-Use the returned `plugin/manifest.json` with that local plugin in your own currently open Design file. Click **검토 시안 만들기**, then **결과 JSON 저장**. Read the ordinary **주석 읽기** boards and their links in **Design mode**. Paid Dev Mode, hooks, Computer Use, a remote Figma API, and any other project's private setup are unnecessary.
-
-Validate the actual saved getter result before asking a person to choose:
-
-```sh
-python3 tools/design_actions.py verify-native-review \
-  --manifest workshop-review/review/directions.json \
-  --readback PATH_TO_YOUR_SAVED_READBACK.json
-```
-
-Preparing a package is not evidence of a Figma run. The example includes no managed human transcript or selection certificate. Human selection and all production remain separate gates. Source HTML is runnable locally; actual browser/font rendering and live Figma behavior are not certified by the demo.
-
-Both directions follow [the visual quality requirements](../../skills/figma-flow/references/visual-quality.md): every entry screen has a visual anchor (a sun illustration made of `ellipse` layers for the bulletin, a clock and dotted timeline for the agenda), every shape declares a `role`, cards use `radius` and `stroke`, and the two directions differ in composition, type scale and color. `python3 tools/design_quality.py --layout examples/native-direction-review/native-layout.json` reports 0 errors and two `no-visual-anchor` warnings: the agenda clock covers 24% of the short side on desktop and 29% on mobile, just under the 30% limit. The Pillow previews draw the same radius, stroke, ellipse and opacity values, but they remain approximations, not Figma rendering.
-
-`candidate-spec.json` pins the sources and `native-layout.json` declares fonts, colors, per-state editable layers/control boxes, and preview asset hashes. Edit these in your copied project, not in the installed example. To reproduce the shipped demo inputs only: `python3 examples/native-direction-review/demo.py --regenerate-fixture`.
-
-The source graph also pins actual native role bindings: `type/body → size/body` is FLOAT 16 on body text and component/instance labels; `type/family/body → font/family/body` is STRING Inter on the same text. `space/content → space/base` is FLOAT 24 on actual control left/right padding, and `radius/control → radius/base` is FLOAT 6 on mains and screen instances. Desktop and mobile are both explicit. Headings, note boards and explanatory palette typography remain auxiliary uses, separate from these role claims; the button's vertical padding stays 14.
-
-The generator rejects missing role targets and mismatched actual field values before writing graph pins. Run `python3 -B -m unittest discover -s examples/native-direction-review -p test_demo.py` from the plugin root for byte parity and source preflight checks. These checks produce no native, browser or user-choice evidence.
+The generator stops when a binding target is missing or its value differs. These tests check files only. They say nothing about Figma, a browser, or a person's choice.

@@ -2,6 +2,10 @@
 """Compile Figma Design prototype flows (flowStartingPoints & reactions) into multi-device journeys."""
 from __future__ import annotations
 
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 from collections import deque
 import json

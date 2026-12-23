@@ -103,10 +103,10 @@ def check(root: Path) -> list[dict[str, str]]:
     except (OSError, subprocess.TimeoutExpired) as error:
         return findings + [{'code': 'PANEL_TOKEN_CHECK_UNAVAILABLE', 'path': 'panel-ui/build-tokens.mjs',
                             'message': f'Cannot verify graph-backed panel tokens: {error}'}]
-    if result.returncode:
+    if result.returncode or 'panel token CSS matches' not in result.stdout:
         findings.append({
             'code': 'PANEL_TOKEN_PROJECTION_INVALID',
             'path': 'library/panel-design/tokens.json',
-            'message': _failure_message(result.stderr or result.stdout),
+            'message': _failure_message(result.stderr or result.stdout or 'The token check ended without a result.'),
         })
     return findings

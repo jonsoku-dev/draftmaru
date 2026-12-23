@@ -804,7 +804,12 @@ def enable(root, port, *, refresh=False):
         if (root / 'control.json').exists():
             value = _fc().config(root)
             if value['port'] != port:
-                raise ValueError('Control is already enabled on another port')
+                with _fc().server_lock(root) as free:
+                    if not free:
+                        raise _fc().ControlDiagnostic(f'The server of this workspace runs on port {value["port"]}. '
+                                                      'Stop it with figma_control.py stop, then set the new port.')
+                    value = {**value, 'port': port}
+                    _fc().workspace.atomic(root / 'control.json', _fc().workspace.encode(value))
         else:
             value = {'schema': _fc().SCHEMA, 'port': port, 'token': secrets.token_hex(32)}
             _fc().workspace.atomic(root / 'control.json', _fc().workspace.encode(value))

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Check repository maintenance contracts and retain locally executed evidence."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import ast
 import hashlib

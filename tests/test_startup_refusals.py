@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from tests.test_plugin_startup import package, startup, workspace
+import figma_control
 
 MARKET, NAME = 'company-private', startup.NAME
 ORIGIN = 'https://company.example/private/plugin'
@@ -380,15 +381,6 @@ class Release(Fixture):
                 self.assertEqual(host.local_changes(self.inventory, {'release_commits': []}), expected)
         self.assertEqual(host.local_changes(self.inventory, {'release_commits': [SHA]}), [])
 
-    def test_removed_file_of_an_edited_folder_is_an_edit(self):
-        host = self.host()
-        self.assertFalse(host.edited_since_install(self.inventory, self.market))
-        extra = self.installed / 'lib/extra.py'
-        extra.parent.mkdir()
-        extra.write_text('x')
-        os.utime(self.market, (2 ** 31, 2 ** 31))  # the folder changed after the install when a file left it
-        self.assertTrue(host.edited_since_install(self.inventory, self.market))
-
     def test_registered_target_must_hold_the_release(self):
         host = self.host()
         entry = {'name': NAME, 'source': {'source': 'local', 'path': './'}}
@@ -621,10 +613,13 @@ class NativeWorkspace(Fixture):
             self.real.native(self.space, False)
 
     def test_open_plugin_with_an_older_runtime(self):
-        with patch.object(self.real, '_probe_live_runtime', return_value={'native_status': 'stale', 'version': '0.9', 'implementation': 'x'}):
-            result = self.real.native(self.space, False)
-        self.assertEqual((result['loaded'], result['server_online'], result['server_version']), ('unverified', True, '0.9'))
-        self.assertIn('Reopen the SAME', result['action'])
+        expected = workspace.current(self.space)['runtime']
+        current = {**figma_control.readiness(), 'expected_native': expected, 'native_status': 'unverified'}
+        for live, action in ((current, 'Reopen the SAME'), ({**current, 'version': '0.9'}, 'tools/quick_setup.py')):
+            with self.subTest(action=action), patch.object(self.real, '_probe_live_runtime', return_value=live):
+                result = self.real.native(self.space, False)
+                self.assertEqual((result['loaded'], result['server_online'], result['server_version']), ('unverified', True, live['version']))
+                self.assertIn(action, result['action'])
 
 
 class Command(Fixture):

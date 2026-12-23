@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Figma Flow</title>
+<link rel="icon" href="yarn.png">
+<style>
+/* The colors, frames and pictures are those of the pet room in the Figma Flow panel (library/panel-design). */
+:root{color-scheme:light;--page:#fff1ce;--card:#fff9ec;--ink:#4b2e45;--muted:#75546a;--frame:#4b2e45;--shadow:#48273a8c;--rest:#c9a98a;--yarn:#bb4434;--go:#205e52;--on-go:#fff9ec;--wait:#bb4434;--busy:#4053b8;--lamp:#ffdf92}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#2b1c2d;--card:#372439;--ink:#fff1ce;--muted:#d6b9a4;--frame:#b68d69;--shadow:#0000008c;--rest:#7d6070;--yarn:#e0705c;--go:#8fd0bd;--on-go:#1c2f29;--wait:#ff9d8a;--busy:#aab6ff;--lamp:#6b4a52}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Apple SD Gothic Neo","Segoe UI",sans-serif;line-break:strict}
+:lang(ko) body,body:lang(ko){word-break:keep-all}
+body:lang(ja){word-break:auto-phrase}
+h1,h2,p,ol,pre{margin:0;padding:0}
+ol{list-style:none}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:56px;align-items:start;max-width:1080px;margin:0 auto;padding:48px 32px 72px}
+.place{display:grid;gap:24px}
+#start-area:empty{display:none}
+.talk{display:grid;gap:32px}
+.room{position:relative;aspect-ratio:4/3;border:3px solid var(--frame);border-radius:8px;background:url(room.png) center/cover;box-shadow:0 5px var(--shadow);image-rendering:pixelated;overflow:hidden}
+.sign{position:absolute;top:12px;left:12px;display:flex;align-items:center;gap:8px;padding:3px 12px;border:2px solid #4b2e45;border-radius:6px;background:#fff1ce;box-shadow:0 3px #48273a8c;color:#4b2e45;font-size:14px;font-weight:650}
+.sign::before{content:"";width:10px;height:10px;border:1px solid #4b2e45;background:#5165ce}
+[data-mood=ready] .sign::before{background:#205e52}
+:is([data-mood=stuck],[data-mood=asleep]) .sign::before{background:#bb4434}
+[data-mood=turn] .sign::before{background:#ffdf92}
+.cat{position:absolute;left:50%;bottom:7%;width:39%;aspect-ratio:144/156;translate:-50%;background-size:300% 300%;filter:drop-shadow(0 4px 0 #48273a40);image-rendering:auto}
+h1{font-size:clamp(26px,3.4vw,36px);font-weight:750;line-height:1.28;letter-spacing:-.02em;text-wrap:balance}
+:lang(ja) h1,:lang(ko) h1{letter-spacing:-.01em}
+.lead{max-width:36em;margin-top:10px;color:var(--muted);font-size:17px}
+#steps{padding:0 4px}
+#steps li{position:relative;display:flex;align-items:center;gap:14px;min-height:52px}
+#steps li:not(:last-child)::after{content:"";position:absolute;z-index:0;left:14px;top:50%;height:100%;border-left:4px dotted var(--rest)}
+#steps li.done:not(:last-child)::after{border-left:4px solid var(--yarn)}
+.knot{position:relative;z-index:1;flex:none;display:grid;place-items:center;width:32px;height:32px}
+.knot::before{content:"";width:16px;height:16px;border:3px solid var(--rest);border-radius:50%;background:var(--page)}
+.done .knot::before{border-color:var(--yarn);background:var(--yarn)}
+:is(.now,.turn,.stuck,.last) .knot::before{width:32px;height:32px;border:0;border-radius:0;background:url(yarn.png) center/contain;image-rendering:pixelated}
+.now .knot::before{animation:roll 1.6s steps(8) infinite}
+@keyframes roll{to{rotate:1turn}}
+.name{font-weight:600}
+.waiting .name{color:var(--muted);font-weight:400}
+.state{margin-left:auto;color:var(--muted);font-size:14px;white-space:nowrap}
+.done .state{color:var(--go)}
+.now .state{color:var(--busy);font-weight:650}
+.turn .state{color:var(--ink);font-weight:650}
+.stuck .state{color:var(--wait);font-weight:650}
+h2{font-size:18px;font-weight:700;line-height:1.4}
+.hint{margin-top:2px;color:var(--muted);font-size:15px}
+#todo{display:grid;gap:12px;margin-top:14px;counter-reset:todo}
+#todo li{position:relative;padding-left:40px;counter-increment:todo}
+#todo li::before{content:counter(todo);position:absolute;left:0;top:0;width:27px;height:27px;border:2px solid var(--frame);border-radius:6px;background:var(--lamp);font-size:14px;font-weight:750;line-height:23px;text-align:center}
+.copy{margin-top:14px;border:2px solid var(--frame);border-radius:8px;background:var(--card);box-shadow:0 3px var(--shadow)}
+.copy p{padding:14px 16px 4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.copy.code p{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+.copy footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px 10px 16px;color:var(--muted);font-size:14px}
+button{flex:none;min-width:88px;min-height:38px;padding:0 16px;border:2px solid var(--go);border-radius:6px;background:var(--go);color:var(--on-go);font:650 15px/1 inherit;font-family:inherit;cursor:pointer}
+.copy + .copy button{background:transparent;color:var(--go)}
+button:active{translate:0 2px}
+:is(button,summary,select):focus-visible{outline:2px dashed var(--ink);outline-offset:3px}
+details{color:var(--muted);font-size:14px}
+summary{width:fit-content;cursor:pointer}
+details pre{margin-top:8px;padding:12px 14px;border:1px solid var(--rest);border-radius:6px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.language{justify-self:start;display:flex;align-items:center;gap:8px;padding-left:4px;color:var(--muted);font-size:14px}
+select{min-height:32px;padding:0 6px;border:1px solid var(--rest);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
+.map{grid-column:1/-1;padding-top:40px;border-top:2px dashed var(--rest)}
+.nodes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:48px;margin-top:22px}
+.node{position:relative;display:flex;flex-direction:column;gap:6px;padding:18px 18px 16px;border:2px solid var(--frame);border-radius:8px;background:var(--card);box-shadow:0 3px var(--shadow)}
+.node:not(:last-child)::after{content:"";position:absolute;left:calc(100% + 2px);top:42px;width:48px;border-top:4px dotted var(--rest)}
+.node.linked:not(:last-child)::after{border-top:4px solid var(--yarn)}
+.node h3{margin:0;font-size:17px;line-height:1.35}
+.part{color:var(--muted);font-size:14px;font-weight:600}
+.node p:not(.part){font-size:15px;line-height:1.6}
+.live{display:flex;align-items:center;gap:8px;min-height:38px;margin-top:auto;padding-top:8px;color:var(--muted);font-size:14px;font-weight:650}
+.live::before{content:"";flex:none;width:11px;height:11px;border:2px solid var(--rest);border-radius:2px}
+.up .live{color:var(--go)}
+.up .live::before{border-color:var(--go);background:var(--go)}
+.live button{margin-left:auto}
+button.plain{border-color:var(--frame);background:transparent;color:var(--ink)}
+button[aria-disabled=true]{opacity:.6;cursor:default}
+#said{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#notice{color:var(--wait);font-weight:600}
+.answers{display:grid;gap:4px;margin-top:28px}
+.answers details{padding:10px 0;border-bottom:1px solid var(--rest);color:var(--ink);font-size:16px}
+.answers summary{width:auto;font-weight:600}
+.answers p{max-width:46em;margin-top:6px;color:var(--muted);overflow-wrap:anywhere}
+dialog{max-width:420px;padding:24px;border:3px solid var(--frame);border-radius:8px;background:var(--card);color:var(--ink);box-shadow:0 5px var(--shadow)}
+dialog::backdrop{background:#2b1c2d99}
+dialog p{margin-top:8px;color:var(--muted)}
+dialog form{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:20px}
+@media (max-width:820px){main{grid-template-columns:minmax(0,1fr);gap:26px;max-width:560px;padding:20px 18px 48px}.place,.talk{display:contents}.room{order:1;aspect-ratio:16/10;background-position:center 80%}.cat{width:32%}.talk>*{order:3}.talk>.status{order:2}#steps{order:4}.map{order:5;padding-top:28px}.language{order:6}.nodes{grid-template-columns:minmax(0,1fr);gap:28px}.node:not(:last-child)::after,.node.linked:not(:last-child)::after{left:30px;top:calc(100% + 2px);width:0;height:28px;border-top:0;border-left:4px dotted var(--rest)}.node.linked:not(:last-child)::after{border-left:4px solid var(--yarn)}}
+@media (prefers-reduced-motion:reduce){.now .knot::before{animation:none}}
+</style>
+<main id="page" data-mood="work" hidden>
+  <div class="place">
+    <div class="room"><span class="sign" id="sign"></span><div class="cat" id="cat"></div></div>
+    <ol id="steps"></ol>
+    <label class="language"><span id="language-title"></span><select id="language"><option value="ko">한국어<option value="ja">日本語<option value="en">English</select></label>
+  </div>
+  <div class="talk">
+    <div class="status" role="status"><h1 id="title"></h1><p class="lead" id="lead"></p></div>
+    <div id="start-area"></div>
+    <section id="todo-area"><h2 id="todo-title"></h2><ol id="todo"></ol><div id="path"></div></section>
+    <section id="prompt-area"><h2 id="prompt-title"></h2><p class="hint" id="prompt-lead"></p><div id="prompts"></div></section>
+    <details id="detail-area"><summary id="detail-title"></summary><pre id="detail"></pre></details>
+  </div>
+  <section class="map">
+    <h2 id="map-title"></h2><p class="hint" id="map-lead"></p>
+    <div class="nodes" id="nodes"></div>
+    <div class="answers" id="answers"></div>
+  </section>
+</main>
+<p id="said" role="status"></p>
+<dialog id="ask" aria-labelledby="ask-title"><h2 id="ask-title"></h2><p id="ask-text"></p>
+  <form method="dialog"><button class="plain" value="" id="ask-no"></button><button value="stop" id="ask-yes"></button></form></dialog>
+<script>
+// Two poses for each mood: [sheet, cell]. A sheet has three rows of three cells.
+const FACE = 'bronze-01-face.png', ACT = 'bronze-03-act.png';
+const POSES = {work: [[ACT, 3], [ACT, 4]], check: [[ACT, 5], [ACT, 5]], turn: [[FACE, 8], [FACE, 5]], stuck: [[FACE, 4], [FACE, 4]],
+  ready: [[ACT, 1], [FACE, 6]], asleep: [[ACT, 8], [ACT, 8]]};
+const POSE_MS = 900, POLL_MS = 1000, COPIED_MS = 1600;
+const $ = id => document.getElementById(id);
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let TEXT = null, chosen = null, last = null, shown = '', running = true, pose = 0, asked = null;
+
+// The same rule as the panel in Figma: the language picked there, or the first supported one of this browser.
+const language = () => chosen || (TEXT[last?.locale] ? last.locale : null)
+  || navigator.languages.map(name => name.slice(0, 2).toLowerCase()).find(name => TEXT[name]) || 'en';
+const fill = (text, facts) => text.replace(/\{(\w+)\}/g, (_, key) => facts[key] ?? '');
+const element = (tag, text, className) => Object.assign(document.createElement(tag), {textContent: text ?? '', className: className ?? ''});
+
+// The accessible name follows the text of the button, and the result is spoken.
+function nameCopy(button, name, text) {
+  button.textContent = name;
+  button.setAttribute('aria-label', `${name}: ${text.slice(0, 60)}`);
+}
+
+// `draw` replaces the controls. The control with the same key takes over the focus.
+const keyed = (control, key) => { control.dataset.key = key; return control; };
+
+function copyBox(text, label, code) {
+  const t = TEXT[language()], box = element('div', '', code ? 'copy code' : 'copy'), body = element('p', text);
+  const footer = element('footer'), button = keyed(element('button'), `copy ${text}`);
+  button.type = 'button';
+  nameCopy(button, t.copy, text);
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      nameCopy(button, t.copied, text);
+      $('said').textContent = t.copied;
+      setTimeout(() => { nameCopy(button, t.copy, text); $('said').textContent = ''; }, COPIED_MS);
+    } catch {
+      getSelection().selectAllChildren(body);
+    }
+  };
+  footer.append(element('span', label), button);
+  box.append(body, footer);
+  return box;
+}
+
+function drawCat() {
+  const [sheet, cell] = POSES[$('page').dataset.mood][still.matches ? 0 : pose];
+  $('cat').style.backgroundImage = `url(${sheet})`;
+  $('cat').style.backgroundPosition = `${cell % 3 * 50}% ${Math.floor(cell / 3) * 50}%`;
+}
+
+// The server does the work of both buttons. The page shows the result when the state changes.
+function powerButton(action, key) {
+  const t = TEXT[language()].power, button = element('button', asked === action ? t[action === 'stop' ? 'stopping' : 'starting'] : t[action], action === 'stop' ? 'plain' : '');
+  button.type = 'button';
+  // Not `disabled`: that would take the focus away.
+  button.setAttribute('aria-disabled', asked === action);
+  button.onclick = () => { if (asked !== action) action === 'stop' ? $('ask').showModal() : send(action); };
+  return keyed(button, key);
+}
+
+async function send(action) {
+  asked = action;
+  draw();
+  await fetch(action, {method: 'POST'}).catch(() => {});
+}
+
+function drawMap(t, facts) {
+  const works = last.problem?.works;
+  const up = {codex: last.steps.plugin === 'done' || works === 'codex', server: running && (last.server === 'on' || works === 'server'),
+    figma: running && (last.steps.figma === 'done' || works === 'figma')};
+  $('map-title').textContent = t.map.title;
+  $('map-lead').textContent = t.map.lead;
+  $('nodes').replaceChildren(...['codex', 'server', 'figma'].map((name, index, all) => {
+    const node = t.map[name], card = element('article', '', `node${up[name] ? ' up' : ''}${up[name] && up[all[index + 1]] ? ' linked' : ''}`);
+    const live = element('div', up[name] ? fill(node.on, facts) : running || name === 'codex' ? node.off : t.map.unknown, 'live');
+    card.append(element('h3', node.name), element('p', node.part, 'part'), element('p', node.text));
+    if (name === 'server') {
+      if (running && last.notice) {
+        const notice = element('p', fill(t.power[last.notice.code], last.notice));
+        notice.id = 'notice';
+        notice.setAttribute('role', 'alert');
+        card.append(notice);
+      }
+      if (running && ['on', 'off'].includes(last.server)) live.append(powerButton(last.server === 'on' ? 'stop' : 'start', 'power'));
+    }
+    card.append(live);
+    return card;
+  }));
+  const open = [...$('answers').children].map(item => item.open);
+  $('answers').replaceChildren(...t.answers.filter(([, answer]) => facts.workspace || !answer.includes('{workspace}')).map(([question, answer], index) => {
+    const item = element('details');
+    item.open = open[index] ?? false;
+    item.append(keyed(element('summary', question), question), element('p', fill(answer, facts)));
+    return item;
+  }));
+  $('ask-title').textContent = t.power.ask;
+  $('ask-text').textContent = t.power.askText;
+  $('ask-no').textContent = t.power.cancel;
+  $('ask-yes').textContent = t.power.stop;
+}
+
+function draw() {
+  const focused = document.activeElement?.dataset.key;
+  const t = TEXT[language()], problem = last.problem && (t.problems[last.problem.code] || t.problems.failed);
+  const facts = {...last.facts, detail: last.problem?.detail ?? ''};
+  facts.title = fill(problem?.title ?? '', facts);
+  const stopped = !running, off = running && last.server === 'off', state = last.problem && last.steps[last.problem.step];
+  const mood = stopped || off ? 'asleep' : last.ready ? 'ready' : !problem ? 'work' : state === 'now' ? 'check' : state;
+  const [title, lead] = stopped ? t.stopped : off ? t.off : last.ready ? t.ready : problem ? [problem.title, problem.why] : t.working;
+  document.documentElement.lang = $('language').value = language();
+  document.title = `${off ? '' : {ready: '✓ ', stuck: '! ', asleep: '! ', turn: '→ '}[mood] ?? ''}${fill(title, facts)}`;
+  $('page').dataset.mood = mood;
+  $('sign').textContent = facts.version ? `Figma Flow ${facts.version}` : 'Figma Flow';
+  $('title').textContent = fill(title, facts);
+  $('lead').textContent = fill(lead, facts);
+  $('steps').replaceChildren(...Object.entries(last.steps).map(([name, value], index, all) => {
+    // Without the setup command, nobody knows the state now.
+    const row = element('li', '', stopped ? 'waiting' : value + (last.ready && index === all.length - 1 ? ' last' : ''));
+    row.append(element('span', '', 'knot'), element('span', t.steps[name], 'name'), element('span', stopped ? '' : t.states[value], 'state'));
+    return row;
+  }));
+  const todo = stopped || last.ready || !problem ? [] : problem.todo;
+  $('todo-area').hidden = !todo.length;
+  $('todo-title').textContent = t.todo;
+  $('todo').replaceChildren(...todo.map(text => element('li', fill(text, facts))));
+  $('path').replaceChildren(...(todo.length && problem.path
+    ? [copyBox(facts.manifest, navigator.platform.startsWith('Mac') ? t.pathHint : t.path, true)] : []));
+  const prompts = stopped ? [facts.command] : last.ready ? t.starters : problem?.prompts.length ? [...problem.prompts, t.explain] : [];
+  $('prompt-area').hidden = !prompts.length;
+  $('prompt-title').textContent = stopped ? t.command : last.ready ? t.tryIt : t.prompts;
+  $('prompt-lead').textContent = stopped ? '' : last.ready ? t.tryLead : t.promptsLead;
+  $('prompts').replaceChildren(...prompts.map(text => copyBox(fill(text, facts).trim(), stopped ? '' : 'Codex', stopped)));
+  $('detail-area').hidden = mood !== 'stuck' || !facts.detail || prompts.some(text => text.includes('{detail}'));
+  $('detail-title').textContent = t.detail;
+  $('detail').textContent = facts.detail;
+  $('language-title').textContent = t.language;
+  $('start-area').replaceChildren(...(off ? [powerButton('start', 'power top')] : []));
+  drawMap(t, facts);
+  $('page').hidden = false;
+  drawCat();
+  if (focused) [...document.querySelectorAll('[data-key]')].find(control => control.dataset.key === focused)?.focus({preventScroll: true});
+}
+
+async function poll() {
+  try {
+    const reply = await fetch('state', {cache: 'no-store'});
+    if (!reply.ok) throw new Error(reply.status);
+    const next = await reply.json();
+    // The setup went on with another version, which has its own page.
+    if (last?.facts.version && next.facts.version && next.facts.version !== last.facts.version) return location.reload();
+    last = next;
+    running = true;
+  } catch {
+    running = false;
+  }
+  const now = JSON.stringify([last, running]);
+  if (last && now !== shown) {
+    shown = now;
+    asked = null;
+    draw();
+  }
+  setTimeout(poll, POLL_MS);
+}
+
+$('ask').onclose = () => { if ($('ask').returnValue === 'stop') send('stop'); $('ask').returnValue = ''; };
+$('language').onchange = event => { chosen = event.target.value; draw(); };
+setInterval(() => { pose = 1 - pose; if (last) drawCat(); }, POSE_MS);
+fetch('text').then(reply => reply.json()).then(text => { TEXT = text; return poll(); });
+</script>
+</html>

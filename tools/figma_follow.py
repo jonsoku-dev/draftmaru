@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Follow changes on one Design page from Codex, optionally reading a paired task."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 from contextlib import contextmanager
 import hashlib
@@ -29,6 +33,8 @@ def __getattr__(name):
         import shutil as _mod
     elif name == 'subprocess':
         import subprocess as _mod
+    elif name == 'host_versions':
+        import host_versions as _mod
     elif name == 'runtime_limits':
         import runtime_limits as _mod
     elif name in ('UUID', 'uuid4'):
@@ -396,7 +402,8 @@ def notify(thread, packet_path, count, gap, resume, properties=()):
     except (OSError, sub.TimeoutExpired):
         return {'state':'uncertain','consumed':False}
     if proc.returncode:
-        return {'state':'uncertain','consumed':False}
+        note = _lazy('host_versions').codex_note('resume' if resume else 'queue')
+        return {'state':'uncertain','consumed':False,**({'note':note} if note else {})}
     detail = proc.stderr.lower()
     if not resume:
         resume_state = 'not-requested'

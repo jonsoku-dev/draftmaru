@@ -4,6 +4,10 @@
 Explicit paths may be absolute or relative to --project. Output must be new.
 Exit 1 means a finding, 2 means limited/unknown coverage, 0 means checked scope clear.
 """
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import re
 if __package__:

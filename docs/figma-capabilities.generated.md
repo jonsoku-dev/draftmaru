@@ -1,8 +1,8 @@
-# Figma Design coverage / Figma Design 지원 범위
+# Figma Design coverage
 
 Plugin API typings 1.143.0: 168 op, 158 prop, 66 read, 25 not-exposed, 82 excluded, 0 missing.
 
-## Layers and structure / 레이어와 구조
+## Layers and structure
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -19,12 +19,12 @@ Plugin API typings 1.143.0: 168 op, 158 prop, 66 read, 25 not-exposed, 82 exclud
 
 Properties: `name`, `visible`, `locked`, `x`, `y`, `width`, `height`, `rotation`, `relativeTransform`, `constraints`, `expanded`, `sectionContentsHidden`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - Sticky notes, code layers and specs in a Design file. createSticky works in FigJam only; code layers and specs have no node type.
 - Check designs, compare changes, rulers, snapping and nudge settings. Figma panels and preferences, not document content.
 
-## Auto layout and grid / 오토 레이아웃과 그리드
+## Auto layout and grid
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -32,20 +32,20 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 
 Properties: `layoutMode`, `layoutWrap`, `paddingTop`, `paddingRight`, `paddingBottom`, `paddingLeft`, `itemSpacing`, `counterAxisSpacing`, `primaryAxisAlignItems`, `counterAxisAlignItems`, `counterAxisAlignContent`, `itemReverseZIndex`, `strokesIncludedInLayout`, `layoutSizingHorizontal`, `layoutSizingVertical`, `layoutPositioning`, `layoutGrow`, `layoutAlign`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`, `gridRowCount`, `gridColumnCount`, `gridRowGap`, `gridColumnGap`, `gridRowSizes`, `gridColumnSizes`, `gridAutoTracks`, `gridItemsPositioning`, `gridCell`, `gridRowSpan`, `gridColumnSpan`, `gridChildHorizontalAlign`, `gridChildVerticalAlign`, `layoutGrids`, `gridStyle`, `guides`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - Switch the auto layout version. Not in the Plugin API.
 
-## Fill, stroke, effects and shape / 채우기, 선, 효과, 모양
+## Fill, stroke, effects and shape
 
 Properties: `fills`, `fillStyle`, `strokes`, `strokeStyle`, `strokeWeight`, `strokeTopWeight`, `strokeRightWeight`, `strokeBottomWeight`, `strokeLeftWeight`, `strokeAlign`, `strokeJoin`, `strokeCap`, `strokeMiterLimit`, `dashPattern`, `complexStrokeProperties`, `variableWidthStrokeProperties`, `effects`, `effectStyle`, `opacity`, `blendMode`, `isMask`, `maskType`, `cornerRadius`, `topLeftRadius`, `topRightRadius`, `bottomLeftRadius`, `bottomRightRadius`, `cornerSmoothing`, `clipsContent`, `backgrounds`, `arcData`, `pointCount`, `innerRadius`, `transform3d`, `transformOrigin`, `scene3d`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - File colour profile and eyedropper. documentColorProfile is readonly.
 - Make, edit, expand or vectorise images; remove a background. Figma AI only. Bring finished images through "images".
 
-## Typography / 타이포그래피
+## Typography
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -54,13 +54,13 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 
 Properties: `characters`, `fontName`, `fontSize`, `lineHeight`, `letterSpacing`, `textStyle`, `textAlignHorizontal`, `textAlignVertical`, `textAutoResize`, `textTruncation`, `maxLines`, `textCase`, `textDecoration`, `textDecorationStyle`, `textDecorationOffset`, `textDecorationThickness`, `textDecorationColor`, `textDecorationSkipInk`, `textWrapStyle`, `paragraphSpacing`, `paragraphIndent`, `listSpacing`, `hangingPunctuation`, `hangingList`, `leadingTrim`, `hyperlink`, `autoRename`, `textPathStartData`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - OpenType feature toggles. openTypeFeatures is readonly in the Plugin API.
 - Right-to-left text direction. Not in the Plugin API.
 - Font upload. Not in the Plugin API.
 
-## Vector and boolean / 벡터와 불리언
+## Vector and boolean
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -71,11 +71,11 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 
 Properties: `vectorNetwork`, `vectorPaths`, `handleMirroring`, `booleanOperation`, `transformModifiers`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - Shape builder, cut, eraser, lasso, offset path, simplify, custom brushes. No Plugin API member. Compute the geometry and write vectorNetwork.
 
-## Components, variants and slots / 컴포넌트, 베리언트, 슬롯
+## Components, variants and slots
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -93,11 +93,11 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 
 Properties: `componentPropertyReferences`, `isExposedInstance`, `scaleFactor`, `description`, `descriptionMarkdown`, `documentationLinks`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - Publish, unpublish, enable or update a library; one-step library swap. No Plugin API member. Use the Assets panel.
 
-## Styles / 스타일
+## Styles
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 | `style-delete` | Delete a style. Runs last. | `remove` |
 | `style-move` | Reorder a style or a style folder. "after": null moves it to the top. | `moveLocalPaintStyleAfter`, `moveLocalTextStyleAfter`, `moveLocalEffectStyleAfter`, `moveLocalGridStyleAfter` and 6 more |
 
-## Variables, modes and tokens / 변수, 모드, 토큰
+## Variables, modes and tokens
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -123,23 +123,23 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 
 Properties: `bind`, `modes`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - Reorder modes or collections, set the default mode. Not in the Plugin API. Create modes in the order you need.
 - Reorder or group variables by hand. Not in the Plugin API. Variables keep creation order; "/" in the name makes groups.
 
-## Prototype / 프로토타입
+## Prototype
 
 Properties: `reactions`, `flowStartingPoints`, `overflowDirection`, `numberOfFixedChildren`, `prototypeBackgrounds`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - Overlay position, backdrop and close on outside click. Readonly in the Plugin API. A reaction can give a relative "offset".
 - Sticky scroll position. No Plugin API member. numberOfFixedChildren fixes layers instead.
 - Prototype device, playback and screen-reader mode. No Plugin API member.
 - Easing or timing variables on interactions, video autoplay and loop. No Plugin API member.
 
-## Motion / 모션
+## Motion
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -151,11 +151,11 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 | `motion-entry-add` | Add a Figma animation to a custom animation style. | `addAnimationEntryAsync` |
 | `motion-entry-remove` | Remove an animation from a custom animation style. | `removeAnimationEntry` |
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - Loop mode, audio, curved paths, motion origin, Lottie and animated SVG export. No Plugin API member.
 
-## Handoff and file / 전달과 파일
+## Handoff and file
 
 | Operation | What it does | Plugin API |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 
 Properties: `annotations`, `devStatus`, `exportSettings`.
 
-Only in the Figma editor / Figma 편집기에서만 가능:
+Only in the Figma editor:
 
 - Measurements. Can only be written in Dev Mode; this plugin runs in Design mode.
 - Comments. REST API or Figma only; not in the Plugin API.
@@ -179,7 +179,7 @@ Only in the Figma editor / Figma 편집기에서만 가능:
 - Share settings and permissions. Not in the Plugin API.
 - Restore a version. Not in the Plugin API. version-save makes a restore point.
 
-## Readable in the Plugin API, but not through a command / Plugin API로 읽을 수 있지만 명령이 없는 정보
+## Readable in the Plugin API, but not through a command
 
 - `ExportMixin.exportAsync`: a render gives PNG, JPG, SVG or PDF, and MP4, WebM or GIF of an animated frame that lies directly on a page.
 - `PluginAPI.getSelectionColors`: look gives the colours of each layer

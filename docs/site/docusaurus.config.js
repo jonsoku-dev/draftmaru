@@ -4,7 +4,7 @@ const {controlEndpoint} = require('../../library/figma-profile/policy.json');
 
 module.exports = {
   title: 'Figma Flow',
-  tagline: '사용자 안내와 개발자 문서',
+  tagline: 'User guide and developer docs',
   url: 'http://' + controlEndpoint.bindHost,
   favicon: 'favicon.svg',
   baseUrl: '/',
@@ -13,11 +13,6 @@ module.exports = {
   markdown: {
     preprocessor: ({fileContent}) => pinReleaseLinks(fileContent),
     hooks: {onBrokenMarkdownLinks: 'throw'},
-  },
-  i18n: {
-    defaultLocale: 'ko',
-    locales: ['ko', 'ja'],
-    localeConfigs: {ko: {label: '한국어'}, ja: {label: '日本語'}},
   },
   presets: [
     ['classic', {
@@ -45,10 +40,9 @@ module.exports = {
     navbar: {
       title: 'Figma Flow',
       items: [
-        {type: 'docSidebar', sidebarId: 'user', label: '사용자 안내', position: 'left'},
-        {type: 'docSidebar', sidebarId: 'dev', label: '개발자 문서', position: 'left'},
-        {to: '/search/', label: '검색', position: 'right'},
-        {type: 'localeDropdown', position: 'right'},
+        {type: 'docSidebar', sidebarId: 'user', label: 'User guide', position: 'left'},
+        {type: 'docSidebar', sidebarId: 'dev', label: 'Developer docs', position: 'left'},
+        {to: '/search/', label: 'Search', position: 'right'},
       ],
     },
     docs: {sidebar: {hideable: true, autoCollapseCategories: true}},

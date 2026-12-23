@@ -1,62 +1,60 @@
-# Figma Design 캔버스 만들기와 고치기
+# Create and edit on the Figma Design canvas
 
-## 개요
+The user tells Codex which screen to make or what to change. Codex makes the change on the open Figma Design page: it checks a JSON document, sends it as a signed plan, then checks the values and images it reads back. The plugin does not have to be reopened for each document.
 
-사용자가 Codex에 원하는 화면이나 수정할 부분을 말하면, 열린 Figma Design 페이지에서 바로 만들고 고칩니다. Codex는 JSON 문서를 검사하고, 서명된 계획으로 보내고, 다시 읽은 값과 이미지를 확인합니다. 플러그인을 문서마다 다시 열지 않습니다.
+The scope is Figma Design (`editorType: ["figma"]`). The feature uses no Computer Use and no host hook. The panel stays a viewer, with no chat, approval or task buttons.
 
-Figma Design(`editorType: ["figma"]`) 범위를 유지합니다. Computer Use와 호스트 hook을 쓰지 않습니다. Figma 패널은 뷰어로 남으며 대화·승인·작업 버튼을 추가하지 않습니다.
+See the [guide](../../docs/guide.md#design-operations) for use, the [capability list](../../docs/figma-capabilities.md) for coverage and the [skill reference](../../skills/figma-flow/references/design-ops.md) for the steps Codex follows.
 
-사용법은 [통합 가이드](../../docs/guide.md#design-operations), 기능 범위는 [기능 목록](../../docs/figma-capabilities.md), Codex의 작업 순서는 [스킬 참조](../../skills/figma-flow/references/design-ops.md)에 있습니다.
+## Requirements
 
-## 요구사항
+- **REQ-OPS-01** — From one JSON document, Codex creates and edits layers, auto layout, fills and effects, text, vectors, components, styles, variables, prototypes, motion and handoff information in Figma Design. Operations and values follow a closed contract. Arbitrary JavaScript is not accepted.
+- **REQ-OPS-02** — Every writable member of the pinned Plugin API declaration is classified as an operation, a property, a read, or an exclusion with a reason. Work that only the Figma editor can do is listed with its reason.
+- **REQ-OPS-03** — One document is applied as one unit. After a failure partway, restore the previous values and report anything that could not be restored. Do not overwrite a value the user changed in the meantime. When operations cannot be reverted one by one, use Figma's undo only after confirming that nothing else changed. Otherwise report the operations that remain.
+- **REQ-OPS-04** — A repeated run keeps exactly one copy of each layer, component, variant and slot that has a `key`, and of each style, variable and property that has `ifExists`. A component stays single in the file even when the run is on another page.
+- **REQ-OPS-05** — Read the page structure, selected layers, values, images, and the styles, variables and components of the file. Reads do not change the file. An apply result contains the path of its image file.
+- **REQ-OPS-06** — `design-ops` and `design-look` plans keep their signature, file and page scope, expiry and single run. A write with no answer stays `uncertain` and blocks the next write to that file until its receipt is read.
+- **REQ-OPS-07** — From a brand color, create readable color, type and spacing systems, components with their states, and screen documents. Check the results against rules. Turn fixes that can be computed into documents.
+- **REQ-OPS-08** — Composition rules follow `surface_kind`. Report placeholder text. New critique records use v3 and give a disposition reason for every warning. Recorded v2 critiques are checked with the rules of their time.
+- **REQ-OPS-09** — Handle canvas requests in this order: look, decide, gather material, check, run, check the image, fix, report. Fix at most three times. Canonical sync, pinned edits and developer handoff keep their existing paths and checks. A small edit that changes only values of a few existing layers ends after the readback and image check. Screens and components still need the handoff check. `completion` in the result says which case applies.
+- **REQ-OPS-10** — Commands do not change the installation folder, and do not create or run stored Python bytecode outside it.
 
-- **REQ-OPS-01** — Codex는 JSON 문서 하나로 Figma Design의 레이어, 오토 레이아웃, 채우기와 효과, 글자, 벡터, 컴포넌트, 스타일, 변수, 프로토타입, 모션, 전달 정보를 만들고 고친다. 연산과 값은 닫힌 계약을 따르며 임의 JavaScript를 받지 않는다.
-- **REQ-OPS-02** — 고정한 Plugin API 선언의 모든 쓰기 가능한 멤버는 연산, 속성, 읽기 또는 이유가 있는 제외로 분류한다. Figma 편집기에서만 되는 일은 이유와 함께 보여 준다.
-- **REQ-OPS-03** — 문서 하나는 한 단위로 적용한다. 중간에 실패하면 이전 값을 되돌리고, 되돌리지 못한 것은 숨기지 않는다. 사용자가 그 사이 바꾼 값은 덮어쓰지 않는다. 하나씩 되돌릴 수 없는 연산은 다른 변경이 없음을 확인했을 때만 Figma의 실행 취소로 되돌리고, 아니면 남은 연산을 알린다.
-- **REQ-OPS-04** — `key`가 있는 레이어·컴포넌트·베리언트·슬롯과 `ifExists`가 있는 스타일·변수·속성은 다시 실행해도 한 벌만 남는다. 컴포넌트는 다른 페이지에서 실행해도 파일에 한 벌이다.
-- **REQ-OPS-05** — 페이지 구조, 선택 레이어, 값, 이미지, 파일의 스타일·변수·컴포넌트를 읽는다. 읽기는 파일을 바꾸지 않는다. 적용 결과에는 이미지 파일 경로가 들어 있다.
-- **REQ-OPS-06** — `design-ops`와 `design-look` 계획은 서명, 파일·페이지 범위, 만료, 한 번 실행을 지킨다. 답이 오지 않은 쓰기는 `uncertain`으로 남고, 영수증을 읽기 전까지 그 파일의 다음 쓰기를 막는다.
-- **REQ-OPS-07** — 브랜드 색에서 읽을 수 있는 색·글자·간격 체계를 만들고, 상태를 갖춘 컴포넌트와 화면 문서를 만든다. 결과는 규칙으로 검사하고, 계산으로 정해지는 수정은 문서로 만든다.
-- **REQ-OPS-08** — 구성 규칙은 `surface_kind`를 따른다. 자리 채움 문구를 알린다. 새 비평 기록은 v3을 쓰고 모든 경고의 처리 이유를 적는다. 기록된 v2 비평은 당시 규칙으로 검증한다.
-- **REQ-OPS-09** — 캔버스에서 만들고 고치는 요청은 보기, 정하기, 재료, 검사, 실행, 이미지 확인, 수정, 보고 순서로 처리한다. 수정은 최대 3회다. 정본 동기화, 고정 수정, 개발 전달은 기존 경로와 검사를 유지한다. 이미 있는 레이어 몇 개의 값만 바꾼 작은 수정은 다시 읽은 값과 이미지 확인으로 끝나고, 화면과 컴포넌트에는 전달 검사가 남는다. 결과의 `completion`이 어느 쪽인지 알린다.
-- **REQ-OPS-10** — 명령은 설치 폴더를 바꾸지 않고, 설치 폴더 밖에 저장된 Python 바이트코드를 만들거나 실행하지 않는다.
+## Acceptance criteria
 
-## 인수 조건
+These criteria are checked with a fake Figma and local commands.
 
-모의 Figma와 로컬 명령으로 확인하는 조건입니다.
+- **AC-OPS-01** — Every operation and property in the contract runs, and the value read back equals the request. A difference is reported in `mismatches`. The record of calls received by the fake Figma decides whether an operation ran.
+- **AC-OPS-02** — Without Figma, `check` reports every error in document order with its location. It warns about overlapping grid cells and layout guides that do not fit the frame. A document with errors is not sent.
+- **AC-OPS-03** — No member is unclassified, and the readable capability list equals the generated result.
+- **AC-OPS-04** — A failure at any operation returns the document to its previous state, and `failed.at` points to the location in the source document.
+- **AC-OPS-05** — A different `expect` value stops the run before any write. A value another person changes during the run is kept and reported.
+- **AC-OPS-06** — Running theme, kit and screen documents twice creates no copies and no value differences.
+- **AC-OPS-07** — `look --outline`, `--node` and `--list` return results. `run` saves images of the changed layers to `--out-dir`. The output never contains image data.
+- **AC-OPS-08** — A plan runs only once. An altered or expired plan, and a plan for another file or source, is rejected.
+- **AC-OPS-09** — A write that timed out blocks the next write. `look --reconcile`, read on the page where the plan ran, releases only that plan. `absent` and `running` are accepted only in the same session or after the plan expires. If the page was deleted, the page list releases the plan. A write applied after its command was cut off stays in the status, and the same document is not accepted again. Only one write runs at a time in a file.
+- **AC-OPS-10** — `--payload-file` rejects symbolic links, pipes, world-writable files and files over the limit. Stored plans and results keep to their count and size limits.
+- **AC-OPS-11** — For brand colors of different lightness, text contrast meets WCAG, and every component and screen document converts without errors.
+- **AC-OPS-12** — A good example always scores higher than a bad one. Applying a fix document removes its finding.
+- **AC-OPS-13** — The preview measures sizes with Figma's auto layout rules. Without a browser it creates only HTML and says so.
+- **AC-OPS-14** — Product, form and table screens get no campaign findings. A discarded draft scores lower than the adopted one. Hashes of v2 critiques still match.
+- **AC-OPS-15** — Canvas edits and design system requests route here, and the example documents in the skill convert without errors.
+- **AC-OPS-16** — Commands run without `-B` also leave no `.pyc` files and do not look for bytecode in the temporary folder.
 
-- **AC-OPS-01** — 계약에 있는 모든 연산과 속성이 실행되고 다시 읽은 값이 요청과 같다. 다르면 `mismatches`로 알린다. 실행 여부는 모의 Figma가 받은 호출의 기록으로 판정한다.
-- **AC-OPS-02** — `check`는 Figma 없이 문서의 오류를 문서 순서와 위치로 모두 알리고, 겹친 그리드 칸과 프레임에 맞지 않는 레이아웃 가이드를 경고하고, 오류가 있는 문서는 보내지 않는다.
-- **AC-OPS-03** — 분류되지 않은 멤버가 0개이고, 사람이 읽는 기능 목록이 생성 결과와 같다.
-- **AC-OPS-04** — 어느 연산에서 실패해도 문서가 이전 상태로 돌아오고, `failed.at`이 원본 문서의 위치를 가리킨다.
-- **AC-OPS-05** — `expect` 값이 다르면 쓰기 전에 멈추고, 실행 중 다른 사람이 바꾼 값은 유지하고 알린다.
-- **AC-OPS-06** — 테마, 키트, 화면 문서를 두 번 실행해도 복사본과 값 차이가 생기지 않는다.
-- **AC-OPS-07** — `look --outline`·`--node`·`--list`가 결과를 돌려주고, `run`은 바뀐 레이어의 이미지를 `--out-dir`에 저장한다. 출력에 이미지 원문을 넣지 않는다.
-- **AC-OPS-08** — 같은 계획은 한 번만 실행되고, 변조·만료·다른 파일·다른 소스의 계획은 거부된다.
-- **AC-OPS-09** — 시간 초과한 쓰기는 다음 쓰기를 막고, 계획을 실행한 페이지에서 읽은 `look --reconcile`이 그 계획만 푼다. `absent`와 `running`은 같은 세션이거나 계획이 만료된 뒤에만 인정한다. 페이지가 지워졌으면 페이지 목록으로 푼다. 명령이 끊긴 뒤 적용된 쓰기는 상태에 남고 같은 문서를 다시 받지 않는다. 한 파일에서 쓰기는 한 번에 하나만 실행된다.
-- **AC-OPS-10** — `--payload-file`은 심볼릭 링크, 파이프, 누구나 쓸 수 있는 파일, 한도를 넘는 파일을 거부한다. 보관한 계획과 결과는 개수와 크기 한도를 지킨다.
-- **AC-OPS-11** — 여러 밝기의 브랜드 색에서 글자 대비가 WCAG 기준을 넘고, 모든 컴포넌트와 화면 문서가 오류 없이 변환된다.
-- **AC-OPS-12** — 좋은 예제가 나쁜 예제보다 항상 높은 점수를 받고, 수정 문서를 적용하면 해당 지적이 사라진다.
-- **AC-OPS-13** — 미리보기는 Figma의 오토 레이아웃 규칙대로 치수를 재고, 브라우저가 없으면 HTML만 만들고 그렇다고 알린다.
-- **AC-OPS-14** — 제품·폼·표 화면에 캠페인용 지적이 나오지 않고, 버린 시안이 채택한 시안보다 낮게 평가되며, v2 비평의 해시가 그대로 맞는다.
-- **AC-OPS-15** — 캔버스 편집과 디자인 시스템 요청이 이 경로로 연결되고, 스킬 문서의 예제 문서가 오류 없이 변환된다.
-- **AC-OPS-16** — `-B` 없이 실행한 명령도 `.pyc` 파일을 남기지 않고, 임시 폴더에서 바이트코드를 찾지 않는다.
+## Acceptance in real Figma
 
-## 실제 Figma 인수 조건
+These criteria are not verified yet. The linked tests check the same behavior with a fake Figma and do not replace real acceptance.
 
-아래 조건은 아직 확인하지 않았습니다. 연결된 테스트는 같은 동작을 모의 Figma로 검사할 뿐이며 실제 인수를 대신하지 않습니다.
+- **AC-OPS-LIVE-01** — Run representative operations of each group in a real Figma Design file, and check the values read back and the render.
+- **AC-OPS-LIVE-02** — In real Figma, a failure partway returns the document to its previous state and does not disturb the user's undo history.
+- **AC-OPS-LIVE-03** — On a real plugin connection, read the receipt of a write whose connection dropped and confirm the result. Do not reopen the plugin between documents.
+- **AC-OPS-LIVE-04** — A designer looks at the image of a screen drawn by real Figma and judges its quality.
 
-- **AC-OPS-LIVE-01** — 실제 Figma Design 파일에서 각 묶음의 대표 연산을 실행하고, 다시 읽은 값과 렌더를 확인한다.
-- **AC-OPS-LIVE-02** — 실제 Figma에서 중간 실패 뒤 문서가 이전 상태로 돌아오고 사용자의 실행 취소 기록이 어긋나지 않는다.
-- **AC-OPS-LIVE-03** — 실제 플러그인 연결에서 연결이 끊긴 쓰기의 영수증을 읽어 결과를 확인하고, 문서 사이에 플러그인을 다시 열지 않는다.
-- **AC-OPS-LIVE-04** — 실제 Figma가 그린 화면을 디자이너가 이미지로 보고 품질을 판단한다.
+## Out of scope
 
-## 하지 않는 일
+- Work the Plugin API does not offer, such as publishing a library, setting an overlay position and switching OpenType features. The [capability list](../../docs/figma-capabilities.md) gives each reason.
+- `applied` means that the values were applied. It does not replace user approval, the native handoff check or a design review.
+- Previews and check scores support a decision. They do not replace a real Figma render or a designer's judgment.
 
-- 라이브러리 발행, 오버레이 위치 설정, OpenType 전환처럼 Plugin API에 없는 일은 하지 않습니다. 목록과 이유는 [기능 목록](../../docs/figma-capabilities.md)에 있습니다.
-- `applied`는 값이 적용됐다는 뜻입니다. 사용자 승인, 네이티브 전달 검사, 디자인 검토를 대신하지 않습니다.
-- 미리보기와 검사 점수는 판단 자료입니다. 실제 Figma 렌더나 디자이너의 판단을 대신하지 않습니다.
+## Evidence
 
-## 근거 경계
-
-정본 그래프의 인수 조건, 코드, 테스트는 모두 `unverified`입니다. 로컬 테스트가 통과해도 상태를 올리지 않습니다. 실제 파일에서 실행한 영수증과 이미지를 연결할 때만 해당 조건을 바꿉니다. [정본 그래프](graph.json)
+Every acceptance criterion, code and test in the canonical graph is `unverified`. Passing local tests do not raise a status. A status changes only when a receipt and an image from a run in a real file are linked. [Canonical graph](graph.json)

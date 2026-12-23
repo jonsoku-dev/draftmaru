@@ -1,0 +1,40 @@
+name: Check Windows with WSL2
+# Started by hand. It checks everything except Figma Desktop: the setup in Linux, the server from Windows, and the files from Windows.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wsl:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@{{delivery.actions.checkout}}
+      - name: Install Ubuntu
+        run: |
+          wsl --install --distribution Ubuntu-26.04 --no-launch --web-download
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl --distribution Ubuntu-26.04 --user root -- sh -c "apt-get update && apt-get install -y python3-venv && python3 --version && uname -r"
+          exit $LASTEXITCODE
+      - name: Set up Figma Flow in Linux and use it from Windows
+        run: |
+          # An open session keeps Linux running, as an open terminal does for a user.
+          Start-Process -NoNewWindow wsl -ArgumentList '--distribution Ubuntu-26.04 --user root -- sleep 900'
+          wsl --distribution Ubuntu-26.04 --user root -- sh -c 'cp -r . ~/figma-flow && cd ~/figma-flow && python3 -B tools/quick_setup.py --skip-install --no-wait'
+          # 2 means that only Figma is missing.
+          if ($LASTEXITCODE -ne 2) { exit 1 }
+          $port = 43180
+          $answer = Invoke-WebRequest -Method Post -SkipHttpErrorCheck -Uri "http://localhost:$port/control/readiness" -Body '{}' -ContentType 'application/json'
+          "The server answers Windows with $($answer.StatusCode)"
+          # Without the token of the workspace, a refusal shows that the right server answered.
+          if ($answer.StatusCode -notin 401, 403) { exit 1 }
+          $folder = '\\wsl.localhost\Ubuntu-26.04\root\FigmaFlowWorkspace'
+          $manifest = Get-Content -Raw "$folder\manifest.json" | ConvertFrom-Json
+          foreach ($file in @($manifest.main, $manifest.ui)) {
+            if (-not (Test-Path "$folder\$file")) { "Windows cannot read $file"; exit 1 }
+          }
+          "Windows reads the manifest, the code and the panel"
+          exit 0

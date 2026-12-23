@@ -6,6 +6,10 @@ screens [{id/key, controls [{id/key, action, states, component_id/component_key,
 [{property: 'fills.0.color' or 'cornerRadius', variable_id/variable}]}]}].
 All IDs refer to actual native objects, never declared plugin metadata.
 """
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 from report_appearance import report_css
 import schema_ids
 import argparse

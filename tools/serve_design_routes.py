@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Serve a read-only, offline design-routing planner on IPv4 loopback."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 from http.server import BaseHTTPRequestHandler
 import json

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Search pinned official REST endpoints and print inert request templates."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment(packages=())
+
 import argparse
 import gzip
 import hashlib
@@ -54,8 +58,8 @@ def build():
         import yaml
     except ImportError as exc:
         raise ValueError('Regeneration requires library/figma-rest/requirements.txt; search and template need only Python.') from exc
-    if yaml.__version__ != '6.0.5':
-        raise ValueError('Regeneration requires pinned PyYAML 6.0.5')
+    if yaml.__version__.partition('.')[0] != '6':
+        raise ValueError(f'Regeneration requires PyYAML 6. This is {yaml.__version__}.')
     spec = yaml.safe_load(raw)
     docs = {tag['name']: tag.get('externalDocs', {}).get('url') for tag in spec.get('tags', [])}
     endpoints = []

@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 _HERE = Path(__file__).resolve().parent
 for _directory in (_HERE.parent / 'tools', _HERE):
@@ -768,15 +768,31 @@ class ControlTests(unittest.TestCase):
                 self.assertEqual(control.NATIVE_CLIENTS.get(client_key), before)
                 self.assertEqual(control.native_state(self.root)['native_status'], 'unverified')
 
-    def test_enable_is_private_idempotent_and_rejects_rotation(self):
+    def test_enable_is_private_idempotent_and_keeps_its_token_on_another_port(self):
         before = (self.root / 'control.json').read_bytes()
         control.enable(self.root, 49198)
         self.assertEqual(before, (self.root / 'control.json').read_bytes())
         self.assertEqual((self.root / 'control.json').stat().st_mode & 0o777, 0o600)
         with self.assertRaises(ValueError):
-            control.enable(self.root, 49199)
-        with self.assertRaises(ValueError):
             control.enable(self.root, 80)
+        lock = self.root / '.control/server.lock'
+        with open(os.open(lock, os.O_RDWR | os.O_CREAT, 0o600), 'r+b') as held:
+            workspace.fcntl.flock(held, workspace.fcntl.LOCK_EX)
+            with self.assertRaisesRegex(control.ControlDiagnostic, 'runs on port'):
+                control.enable(self.root, 49199)
+        self.assertEqual(before, (self.root / 'control.json').read_bytes())
+        self.assertTrue(control.enable(self.root, 49199, refresh=True)['refreshed'])
+        self.assertEqual(control.config(self.root), {**json.loads(before), 'port': 49199})
+
+    def test_nothing_is_queued_or_handed_out_after_the_server_agreed_to_stop(self):
+        self.enqueue()
+        with patch.object(control, '_peek_active_operations', lambda _root: []):
+            self.assertTrue(control.accept_stop(Mock(workspace=self.root), {})['stopping'])
+        self.addCleanup(control.STOPPING.clear)
+        with self.assertRaisesRegex(ValueError, 'stopping'):
+            self.claim()
+        control.STOPPING.clear()
+        self.assertIsNotNone(self.claim())
 
     def test_revision_kind_scope_and_single_active_admission(self):
         self.assertEqual(control.OPERATIONS['review'], {'create'})

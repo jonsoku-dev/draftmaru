@@ -65,6 +65,7 @@ def setup_status(root=None):
         'control_enabled': False,
         'manifest_synced': False,
         'runtime_current': False,
+        'stale_tasks': [],
         'server_running': False,
         'server_stale': False,
         'plugin_connected': False,
@@ -85,7 +86,7 @@ def setup_status(root=None):
             result['guidance'] = 'No registered Figma Flow workspace was found on this PC.'
             if _fc().workspace_registry.load_registry()['workspaces']:
                 result.update(next_action='recover-registration', next_command=None,
-                              guidance='등록 이력은 있지만 유효한 작업공간이 없습니다. 기존 ID와 원본 manifest를 확인하고 전체 복구 사본을 찾으세요.')
+                              guidance='A workspace was registered here, but no valid one is left. Check the original plugin ID and manifest, and look for a full backup of the folder.')
         return result
 
     info = next((row for row in discovered if row['path'] == str(target)), None)
@@ -103,17 +104,22 @@ def setup_status(root=None):
         except (OSError, ValueError):
             result['manifest_name'] = None
         try:
-            published = _fc().workspace.current(Path(info['path']), repair=False).get('runtime') or {}
+            catalogue = _fc().workspace.current(Path(info['path']), repair=False)
+            published = catalogue.get('runtime') or {}
+            # Tasks that the last refresh could not make again. They do not run, and nothing else waits for them.
+            result['stale_tasks'] = [row['key'] for row in catalogue['tasks'] if row.get('kept_for') == published.get('implementation')]
             result['expected_generation'] = published.get('generation')
-            # Plans and prepared tasks are pinned to the plugin code, so an update of Figma Flow needs one refresh.
-            result['runtime_current'] = published.get('implementation') == _fc()._loaded_native_implementation()
+            # Plans and prepared tasks are pinned to the plugin code, so an update of Figma Flow needs one refresh. A release that
+            # changes no code needs it too, because the server compares the version as well.
+            result['runtime_current'] = (published.get('version'), published.get('implementation')) == (
+                _fc().LOADED_VERSION, _fc()._loaded_native_implementation())
         except (OSError, ValueError):
             result['expected_generation'] = None
 
     if not result['workspace_initialized'] and ((target / 'identity.json').exists() or any(
             row['path'] == str(target) for row in _fc().workspace_registry.load_registry()['workspaces'])):
         result.update(next_action='recover-registration', next_command=None,
-                      guidance='등록한 폴더의 매니페스트와 소유 ID를 확인하세요. 기존 등록과 자료를 보존하세요.')
+                      guidance='Check the manifest and the plugin ID in the registered folder. Keep the registration and the files.')
         return result
     ctrl_val = None
     if result['workspace_initialized']:
@@ -184,6 +190,7 @@ def setup_status(root=None):
                         'selection_total': row.get('selection_total'),
                         'profile_confirmed': bool(isinstance(row.get('profile'), dict) and row['profile'].get('needsSetup') is False),
                         'active_operation': row.get('active_operation'),
+                        'locale': row.get('locale'),
                     }
                     for row in sessions_list
                 ]
@@ -425,7 +432,7 @@ def main(argv=None):
     first_cmd.add_argument('--file-key', help='Exact Figma file key when more than one page is connected')
     first_cmd.add_argument('--page-id', help='Exact Figma page ID to use with --file-key')
     first_cmd.add_argument('--timeout', type=float, default=30, help='Seconds to wait for the live read (default: 30)')
-    for name in ('enable', 'serve', 'run', 'plan-run', 'status', 'sessions', 'context', 'profile', 'changes'):
+    for name in ('enable', 'serve', 'stop', 'run', 'plan-run', 'status', 'sessions', 'context', 'profile', 'changes'):
         command = commands.add_parser(name)
         command.add_argument('--workspace', type=Path, required=True)
         if name == 'enable':
@@ -501,6 +508,10 @@ def main(argv=None):
         elif args.command == 'serve':
             _fc().serve(args.workspace)
             return 0
+        elif args.command == 'stop':
+            value = _fc().stop_server(args.workspace)
+            print(json.dumps(value, ensure_ascii=True, allow_nan=False))
+            return 2 if value['state'] == 'busy' else 0
         elif args.command == 'plan-run':
             plan_payload = _plan_payload(args.kind, args.payload_json, args.payload_file)
             target_file = args.file_key

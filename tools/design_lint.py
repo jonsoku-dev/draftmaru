@@ -8,6 +8,8 @@ value and, when the repair is deterministic, a design-ops operation. Reads JSON 
 import sys
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
+    import host_versions
+    host_versions.use_environment()
 
 import argparse
 from collections import Counter, defaultdict

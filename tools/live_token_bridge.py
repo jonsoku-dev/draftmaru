@@ -2,6 +2,10 @@
 """Live Design-to-Device token hot-preview bridge for Figma Flow v2."""
 from __future__ import annotations
 
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 import json

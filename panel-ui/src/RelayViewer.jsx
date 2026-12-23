@@ -9,7 +9,7 @@ import PetRoom from './PetRoom.jsx';
 import CodexPrompt from './CodexPrompt.jsx';
 import { codexGuide, codexSuggestions } from './codexGuide.mjs';
 import { nonempty as text } from './browserUtils.mjs';
-const diagReasons = new Set(['missing-control-config', 'server-unreachable', 'stale-runtime', 'file-key-unavailable',
+const diagReasons = new Set(['missing-control-config', 'server-unreachable', 'stale-runtime', 'stale-server', 'file-key-unavailable',
   'control-auth-rejected', 'control-request-rejected', 'context-mismatch']);
 const attentionResults = new Set(['partial', 'error', 'uncertain']);
 const resultCodes = new Set(['profile-save-failed', 'profile-storage-unavailable', 'native-task-failed']);
@@ -32,7 +32,9 @@ export default function RelayViewer({ locale, t, send, model }) {
   const target = { port: text(diag?.port) || t('relay.unknown'), pluginId: text(diag?.pluginId) || t('relay.unknown'),
     failed: state.resultDetail?.failed, total: state.resultDetail?.total };
   const found = codexGuide(state);
-  const guide = found && { say: t(`relay.guide.${found.key}`, target), prompt: found.prompt ? t(`relay.prompt.${found.key}`, target) : '' };
+  // A connection problem is explained first, but it must not hide that the last result is unconfirmed.
+  const alsoUnconfirmed = state.lastResult === 'uncertain' && found?.key !== 'result-unconfirmed';
+  const guide = found && { say: t(`relay.guide.${found.key}`, target) + (alsoUnconfirmed ? ` ${t('relay.result.uncertain')}.` : ''), prompt: found.prompt ? t(`relay.prompt.${found.key}`, target) : '' };
   const suggestions = codexSuggestions(state).map((key) => t(`relay.suggest.${key}`));
   const result = attentionResults.has(state.lastResult) ? state.lastResult : null;
   const detail = state.resultDetail;

@@ -22,7 +22,8 @@ class SkillDependencyTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / 'Figma Flow 插件'
         (self.root / 'tools').mkdir(parents=True)
-        shutil.copy2(ROOT / 'tools/skill_dependencies.py', self.root / 'tools/skill_dependencies.py')
+        for name in ('skill_dependencies.py', 'host_versions.py'):
+            shutil.copy2(ROOT / 'tools' / name, self.root / 'tools' / name)
         shutil.copytree(ROOT / 'vendor/skills', self.root / 'vendor/skills')
         self.module = skill_dependencies
         self.enterContext(patch.multiple(skill_dependencies, PLUGIN_ROOT=self.root,

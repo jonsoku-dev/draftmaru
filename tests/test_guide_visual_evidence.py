@@ -8,6 +8,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/guide.md"
+INSTALLATION = ROOT / "docs/installation.md"
 
 
 def image_links(path):
@@ -17,13 +18,16 @@ def image_links(path):
 
 class GuideVisualEvidenceTests(unittest.TestCase):
     def test_setup_images_show_the_selected_template_and_manifest_row(self):
-        links = image_links(GUIDE)
+        links = image_links(INSTALLATION)
         expected = {
-            "images/development-menu.png": ("개발 메뉴", (324, 85)),
-            "images/new-plugin-dialog.png": ("Figma Design", (695, 429)),
-            "images/custom-ui-template.png": ("사용자 정의 UI", (695, 429)),
-            "images/manifest-picker.png": ("manifest", (716, 448)),
+            "images/development-menu-ko.png": ("Development menu", (324, 85)),
+            "images/development-menu-ja.png": ("Development menu", (545, 128)),
+            "images/development-menu-en.png": ("Development menu", (445, 128)),
+            "images/manifest-picker-ko.png": ("manifest", (716, 448)),
         }
+        for language, size in (("ko", (695, 429)), ("ja", (1366, 857)), ("en", (1366, 857))):
+            expected[f"images/new-plugin-dialog-{language}.png"] = ("Figma Design", size)
+            expected[f"images/custom-ui-template-{language}.png"] = ("Custom UI", size)
         for target, (phrase, size) in expected.items():
             with self.subTest(target=target):
                 self.assertIn(target, links)
@@ -32,27 +36,30 @@ class GuideVisualEvidenceTests(unittest.TestCase):
                     self.assertEqual(image.size, size)
 
         # The selected Custom UI template has a green selection mark in its third card.
-        with Image.open(ROOT / "docs/images/custom-ui-template.png") as image:
-            selected = image.crop((470, 105, 515, 140)).convert("RGB")
-            green = sum(1 for r, g, b in selected.get_flattened_data()
-                        if g > 140 and g > r * 1.35 and g > b * 1.15)
-            self.assertGreater(green, 40)
+        for language in ("ko", "ja", "en"):
+            with Image.open(ROOT / f"docs/images/custom-ui-template-{language}.png") as image:
+                mark = [round(value * image.width / 695) for value in (470, 105, 515, 140)]
+                selected = image.crop(mark).convert("RGB")
+                green = sum(1 for r, g, b in selected.get_flattened_data()
+                            if g > 140 and g > r * 1.35 and g > b * 1.15)
+                self.assertGreater(green, 40, language)
 
         # The manifest picker frames the selected file row across the dialog.
-        with Image.open(ROOT / "docs/images/manifest-picker.png") as image:
+        with Image.open(ROOT / "docs/images/manifest-picker-ko.png") as image:
             row = image.crop((8, 94, 706, 119)).convert("RGB")
             blue = sum(1 for r, g, b in row.get_flattened_data()
                        if b > 160 and b > g * 1.1 and b > r * 1.2)
             self.assertGreater(blue, 5000)
 
         # The new-plugin dialog presents Figma Design as a choice; it does not show it selected.
-        with Image.open(ROOT / "docs/images/new-plugin-dialog.png") as image:
-            green = sum(1 for r, g, b in image.convert("RGB").get_flattened_data()
-                        if g > 140 and g > r * 1.35 and g > b * 1.15)
-            self.assertEqual(green, 0)
+        for language in ("ko", "ja", "en"):
+            with Image.open(ROOT / f"docs/images/new-plugin-dialog-{language}.png") as image:
+                green = sum(1 for r, g, b in image.convert("RGB").get_flattened_data()
+                            if g > 140 and g > r * 1.35 and g > b * 1.15)
+                self.assertEqual(green, 0, language)
 
-    def test_guide_references_every_retained_documentation_image(self):
-        referenced = set(image_links(GUIDE))
+    def test_guides_reference_every_retained_documentation_image(self):
+        referenced = set(image_links(GUIDE)) | set(image_links(INSTALLATION))
         assets = {
             p.relative_to(ROOT / "docs").as_posix()
             for p in (ROOT / "docs/images").iterdir()
@@ -89,7 +96,7 @@ class GuideVisualEvidenceTests(unittest.TestCase):
         self.assertIn("owns-design-payload", guide)
         self.assertIn("src/recipe-visuals.ts", guide)
         self.assertIn("sdk-project.json", guide)
-        self.assertIn("전체 projection SHA-256", guide)
+        self.assertIn("SHA-256 of the full projection", guide)
 
     def test_distributed_guide_markdown_local_targets_resolve(self):
         markdown = [ROOT / "README.md", ROOT / "CONTRIBUTING.md"]

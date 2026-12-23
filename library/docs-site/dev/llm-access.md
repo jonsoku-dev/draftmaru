@@ -1,15 +1,15 @@
-# 문서를 AI 도구에 제공하기
+# Docs for AI tools
 
-> 언어별 llms.txt 인덱스와 llms-full.txt를 이용해 필요한 문서를 AI 도구에 전달합니다.
+> Give an AI tool the page it needs with llms.txt, or all pages with llms-full.txt.
 
-Figma Flow 문서 사이트는 한국어와 일본어 문서를 텍스트로도 제공합니다.
+The site also serves its pages as plain text.
 
-- **한국어** — `/llms.txt` 인덱스, `/llms-full.txt` 전체 텍스트
-- **일본어** — `/ja/llms.txt` 인덱스, `/ja/llms-full.txt` 전체 텍스트
+- `/llms.txt`: an index with a link to the Markdown of each page.
+- `/llms-full.txt`: all pages in one file.
 
-## 도구에 필요한 페이지 전달하기
-1. 문서 사이트 주소에 사용할 언어의 `llms.txt` 경로를 붙입니다.
-2. 연결 문제처럼 범위가 좁은 질문은 인덱스에서 관련 페이지를 골라 전달합니다. 릴리스 절차 전체를 읽어야 할 때는 `llms-full.txt`를 사용합니다.
-3. 답변이나 실행 절차에는 사용 중인 플러그인 버전을 함께 알려 주세요. 버전별 설치·검증 명령은 선택한 Git 태그의 `docs/guide.md`와 `CONTRIBUTING.md`에서 확인합니다.
+## Pass pages to a tool
+1. Add `/llms.txt` or `/llms-full.txt` to the address of the open docs site.
+2. For a narrow question, such as a connection problem, pick a page from the index. For a whole procedure, such as a release, use `llms-full.txt`.
+3. Tell the tool which plugin version you use. For the commands of another version, read `docs/installation.md`, `docs/guide.md` and `CONTRIBUTING.md` at that Git tag. Versions up to 2.5.0 have the installation steps in `docs/guide.md`.
 
-문서 인덱스는 사용자 가이드와 개발자 가이드의 공개 텍스트를 담습니다. 현재 Figma 연결과 작업 결과는 승인된 로컬 작업공간의 상태와 영수증에서 확인하세요.
+These files contain only the user guide and the developer docs. For the current Figma connection and task results, read the status and receipts in your workspace.

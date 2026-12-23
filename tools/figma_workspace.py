@@ -4,6 +4,8 @@ import sys
 
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
+    import host_versions
+    host_versions.use_environment()
 
 import schema_ids
 from contextlib import contextmanager
@@ -512,6 +514,16 @@ def _plugin_design_contract():
     return {**{key: value for key, value in contract.items() if key not in _DESIGN_CONTRACT_DOCS}, **tables}
 
 
+def output_only(task):
+    """The task without its source inputs, which may have changed since. Only its output is checked then."""
+    return {key: value for key, value in task.items() if key not in ('generator_args', 'source_input_pins', 'input_root')}
+
+
+def published_artifacts(workspace, task, implementation):
+    """A task that `refresh` had to keep as it was does not stop a publication. The server refuses to run it."""
+    return task_artifacts(workspace, output_only(task) if task.get('kept_for') == implementation else task)
+
+
 def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
     """Publish one generation. A new alias becomes the identity only together with its manifest."""
     if expected_implementation is not None and not re.fullmatch(r'[a-f0-9]{64}', expected_implementation):
@@ -530,8 +542,7 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
     retained = [pins[identity] for identity in sorted(required)]
     for row in retained:
         # Historical source inputs can change; only the immutable output remains pinned.
-        task_artifacts(workspace, {key: value for key, value in row.items()
-                                  if key not in ('generator_args', 'source_input_pins', 'input_root')})
+        task_artifacts(workspace, output_only(row))
     catalogue['dependency_artifacts'] = retained
     require_idle_publication(workspace)
     generation = uuid.uuid4().hex
@@ -542,7 +553,7 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
     folder.mkdir(mode=0o700)
     tasks, domains = [], set()
     for task in catalogue['tasks']:
-        bundle = task_artifacts(workspace, task)
+        bundle = published_artifacts(workspace, task, runtime['implementation'])
         domains.update(task['domains'])
         code = regular(bundle / 'code.js', private=True).read_text()
         metadata = {**{key: task[key] for key in ('key', 'kind', 'revision', 'fileKey', 'pageId')},
@@ -655,10 +666,18 @@ def _add_prepare_input_args(parser):
     parser.add_argument('--input-root')
 
 
-def init(workspace, id_from, alias=None):
-    assigned = read(id_from, limit=1_000_000).get('id')
-    if not isinstance(assigned, str) or not re.fullmatch(r'[0-9]+', assigned):
-        raise ValueError('--id-from must contain a Figma-assigned numeric plugin ID')
+def generate_plugin_id():
+    """A development plugin only needs an ID of its own. Figma assigns one for publishing, which this plugin never does."""
+    return '8' + ''.join(secrets.choice('0123456789') for _ in range(18))
+
+
+def init(workspace, id_from=None, alias=None):
+    """Create the workspace with the ID in `id_from`, or with its own new ID. An existing workspace keeps its ID."""
+    assigned = None
+    if id_from is not None:
+        assigned = read(id_from, limit=1_000_000).get('id')
+        if not isinstance(assigned, str) or not re.fullmatch(r'[0-9]+', assigned):
+            raise ValueError('--id-from must contain a Figma-assigned numeric plugin ID')
     normalized_alias = validate_alias(alias) if alias is not None else None
     workspace = Path(workspace).expanduser().absolute()
     if workspace.exists() and not (workspace / 'identity.json').exists() and any(workspace.iterdir()):
@@ -670,6 +689,8 @@ def init(workspace, id_from, alias=None):
         alias_changed = False
         if (workspace / 'identity.json').exists():
             identity = read(workspace / 'identity.json', private=True)
+            if assigned is None and re.fullmatch(r'[0-9]+', str(identity.get('plugin_id', ''))):
+                assigned = identity['plugin_id']
             allowed_keys = {'schema', 'plugin_id', 'alias'}
             if not set(identity).issubset(allowed_keys) or identity.get('schema') != SCHEMA or identity.get('plugin_id') != assigned:
                 raise ValueError('Workspace already belongs to a different plugin identity')
@@ -677,6 +698,7 @@ def init(workspace, id_from, alias=None):
             alias_changed = normalized_alias is not None and normalized_alias != existing_alias
             active_alias = normalized_alias if alias_changed else existing_alias
         else:
+            assigned = assigned or generate_plugin_id()
             new_identity = {'schema': SCHEMA, 'plugin_id': assigned}
             if normalized_alias is not None:
                 new_identity['alias'] = normalized_alias
@@ -793,7 +815,7 @@ def prepare(workspace, key, title, kind, generator_args, project=None, thread_id
                                 'file_key': file_key, 'page_id': page_id,
                                 'manifest': str(workspace / 'manifest.json')}
                     require_idle_publication(workspace)
-                    repaired = {**previous, 'generator_sha256': before}
+                    repaired = {**{name: value for name, value in previous.items() if name != 'kept_for'}, 'generator_sha256': before}
                     updated_tasks = [repaired if item['key'] == key else item for item in catalogue['tasks']]
                     result = publish(workspace, {**catalogue, 'tasks': updated_tasks})
                     ret = _LAST_PUBLICATION_RETENTION.get(str(workspace), {})

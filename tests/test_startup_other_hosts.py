@@ -80,17 +80,15 @@ class OtherHostTests(HostCase):
         market, _installed = self.claude_install('directory')
         self.assertEqual(self.require(market)['status'], 'ready-unverified-source')
 
-    def test_damage_to_a_claude_code_install_blocks_with_its_own_repair(self):
+    def test_a_missing_file_of_a_claude_code_install_blocks_with_its_own_repair(self):
         market, installed = self.claude_install()
         (installed / 'runtime.py').unlink()
         result = self.require(installed)
-        self.assertEqual((result['status'], result['codex']['reason']), ('blocked', 'installed-bytes-unverified'))
+        self.assertEqual((result['status'], result['codex']['reason']), ('blocked', 'installed-files-missing'))
         action = result['codex']['diagnostic']['action']
         self.assertIn(f'claude plugin install {startup.NAME}@company', action)
         self.assertNotIn('codex', action)
-        # The marketplace moved on under the same version, so it no longer shows what was installed.
-        (market / 'runtime.py').write_text('newer')
-        self.git(market, 'commit', '-qam', 'newer')
+        (installed / 'runtime.py').write_text('edited in place')
         self.assertEqual(self.require(installed)['status'], 'ready-unverified-source')
 
     def test_unknown_host_runs_and_a_stale_figma_runtime_still_blocks(self):

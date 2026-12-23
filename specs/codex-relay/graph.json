@@ -171,6 +171,97 @@
       "status": "unverified"
     },
     {
+      "id": "AC-QUICK-SETUP",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "One command sets up everything except the clicks in Figma, and brings all parts to one version",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-SETUP-PAGE",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "The setup page shows the real connection, the reason for a stop and prompts for Codex",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-SERVER-STOP",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "The local server stops on request and only when no task is in progress",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-QUICK-SETUP",
+      "type": "code",
+      "source": "../../tools/quick_setup.py",
+      "title": "Setup command and its page",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-SERVER-STOP",
+      "type": "code",
+      "source": "../../tools/control_sessions.py",
+      "title": "Stop request of the local server",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-QUICK-SETUP",
+      "type": "test",
+      "source": "../../tests/test_quick_setup.py",
+      "title": "Setup, update, page access and server stop on a real local server with a stand-in Figma plugin",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-HOST-VERSIONS",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "Commands accept a range of Python and Codex versions and find the environment of the setup",
+      "status": "unverified"
+    },
+    {
+      "id": "AC-VERSION-SKEW",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "The old part is named, and one update needs one reopening of the panel",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-HOST-VERSIONS",
+      "type": "code",
+      "source": "../../tools/host_versions.py",
+      "title": "Accepted Python and Codex versions",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-VERSION-SKEW",
+      "type": "code",
+      "source": "../../tools/workspace_cli.py",
+      "title": "Refresh of the plugin code and the prepared tasks",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-HOST-VERSIONS",
+      "type": "test",
+      "source": "../../tests/test_host_versions.py",
+      "title": "Restart in the environment of the setup, version messages and command coverage",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-VERSION-SKEW",
+      "type": "test",
+      "source": "../../tests/test_plugin_startup.py",
+      "title": "Refresh leaves no task of an earlier version",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-STALE-SERVER",
+      "type": "test",
+      "source": "../../tests/test_workspace_control.cjs",
+      "title": "The panel tells an old server from an old panel",
+      "status": "unverified"
+    },
+    {
       "id": "PC-REGISTRY",
       "type": "code",
       "title": "PC workspace registry",
@@ -677,6 +768,91 @@
       "from": "AC-FIRST-READ",
       "type": "checked by",
       "to": "TEST-FIRST-READ"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-QUICK-SETUP"
+    },
+    {
+      "from": "AC-QUICK-SETUP",
+      "type": "exercised through",
+      "to": "CODE-QUICK-SETUP"
+    },
+    {
+      "from": "AC-QUICK-SETUP",
+      "type": "checked by",
+      "to": "TEST-QUICK-SETUP"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-SETUP-PAGE"
+    },
+    {
+      "from": "AC-SETUP-PAGE",
+      "type": "exercised through",
+      "to": "CODE-QUICK-SETUP"
+    },
+    {
+      "from": "AC-SETUP-PAGE",
+      "type": "checked by",
+      "to": "TEST-QUICK-SETUP"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-SERVER-STOP"
+    },
+    {
+      "from": "AC-SERVER-STOP",
+      "type": "exercised through",
+      "to": "CODE-SERVER-STOP"
+    },
+    {
+      "from": "AC-SERVER-STOP",
+      "type": "checked by",
+      "to": "TEST-QUICK-SETUP"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-HOST-VERSIONS"
+    },
+    {
+      "from": "AC-HOST-VERSIONS",
+      "type": "exercised through",
+      "to": "CODE-HOST-VERSIONS"
+    },
+    {
+      "from": "AC-HOST-VERSIONS",
+      "type": "checked by",
+      "to": "TEST-HOST-VERSIONS"
+    },
+    {
+      "from": "AC-HOST-VERSIONS",
+      "type": "checked by",
+      "to": "TEST-QUICK-SETUP"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-VERSION-SKEW"
+    },
+    {
+      "from": "AC-VERSION-SKEW",
+      "type": "exercised through",
+      "to": "CODE-VERSION-SKEW"
+    },
+    {
+      "from": "AC-VERSION-SKEW",
+      "type": "checked by",
+      "to": "TEST-VERSION-SKEW"
+    },
+    {
+      "from": "AC-VERSION-SKEW",
+      "type": "checked by",
+      "to": "TEST-STALE-SERVER"
     },
     {
       "from": "REQ-CODEX",

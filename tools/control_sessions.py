@@ -1,6 +1,8 @@
 """Native session tracking, relay state machine, change requests, and disconnect handling."""
+import contextlib
 import hashlib
 import json
+import os
 from pathlib import Path
 import secrets
 import time
@@ -8,6 +10,10 @@ import hmac
 import re
 import change_journal
 import relay_view
+
+# The server may still send its last metrics before it ends.
+STOP_SECONDS = 30
+
 
 def _fc():
     import figma_control  # registers itself under this name even when it runs as the command
@@ -181,7 +187,7 @@ def _relay_state(root):
 
 
 def _validate_relay_context(value):
-    if not isinstance(value, dict) or set(value) - {'session_id', 'file_key', 'page_id', 'user_id', 'selection', 'selection_total', 'selection_truncated', 'profile'} or not {'session_id', 'file_key', 'page_id', 'user_id', 'selection'} <= set(value):
+    if not isinstance(value, dict) or set(value) - {'session_id', 'file_key', 'page_id', 'user_id', 'selection', 'selection_total', 'selection_truncated', 'profile', 'locale'} or not {'session_id', 'file_key', 'page_id', 'user_id', 'selection'} <= set(value):
         raise ValueError('Invalid relay context')
     _fc().identity(value['session_id'], 'plugin session')
     _fc().scope(value['file_key'], value['page_id'], '0' * 64)
@@ -202,6 +208,8 @@ def _validate_relay_context(value):
                for key, limit in (('id', 200), ('name', 200), ('type', 80))):
             raise ValueError('Invalid selection metadata')
         selection.append(dict(row))
+    if value.get('locale') is not None and (not isinstance(value['locale'], str) or not re.fullmatch(r'[a-z]{2}', value['locale'])):
+        raise ValueError('Invalid panel language')
     _fc()._validate_profile_projection(value.get('profile'))
     return {**value, 'selection': selection, 'selection_total': total, 'selection_truncated': truncated}
 
@@ -615,3 +623,63 @@ def disconnect(root, payload):
                 if ev is not None:
                     ev.set()
     return {'disconnected': True, 'session_id': sid, 'removed': removed}
+
+
+def accept_stop(server, payload):
+    """Agree to stop only when no operation waits or runs. From then on the server takes no new work."""
+    if payload:
+        raise ValueError('Exact empty stop object required')
+    root = server.workspace
+    now = time.time()
+    with _fc().workspace.locked(root):
+        with _fc().DYNAMIC_PLANS_LOCK:
+            plans = [plan for plan in _fc().DYNAMIC_PLANS.get(str(Path(root).resolve()), {}).values()
+                     if plan['state'] in {'pending', 'claimed'} and now < plan['deadline']]
+            running = len(plans) + len(_fc()._peek_active_operations(root))
+            if not running:
+                _fc().STOPPING.add(_fc()._relay_key(root))
+    return {'stopping': not running, 'running_operations': running}
+
+
+@contextlib.contextmanager
+def server_lock(root):
+    """True when no server of this workspace runs. A server holds this lock until its process ends."""
+    try:
+        fd = os.open(root / '.control/server.lock', os.O_RDWR | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        yield True
+        return
+    with os.fdopen(fd, 'r+b') as lock:
+        try:
+            _fc().workspace.fcntl.flock(lock, _fc().workspace.fcntl.LOCK_EX | _fc().workspace.fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+
+
+def stop_server(root):
+    """Ask the workspace's server to stop, and wait until it is gone. The workspace and its files stay."""
+    local_endpoint = _fc().local_endpoint
+    settings = _fc().config(root)
+    listener, _ = local_endpoint.probe_port_listener(settings['port'], settings['token'])
+    if listener == 'none':
+        with server_lock(root) as free:
+            if free:
+                return {'state': 'not-running', 'port': settings['port']}
+        raise _fc().ControlDiagnostic('The server runs but does not answer. Try again in a few seconds. If it stays like this, stop it with '
+                                      'Ctrl+C in the terminal where it runs.')
+    reply = local_endpoint.post_json(settings['port'], settings['token'], local_endpoint.STOP_ROUTE, {}, limit=local_endpoint.READINESS_LIMIT)
+    if reply.status != 200:
+        raise _fc().ControlDiagnostic('The server on this port cannot be stopped from here. It is an older version or belongs to another '
+                                      'workspace. Stop it with Ctrl+C in the terminal where it runs.')
+    value = json.loads(reply.body)
+    if not value['stopping']:
+        return {'state': 'busy', 'port': settings['port'], 'running_operations': value['running_operations']}
+    end = time.monotonic() + STOP_SECONDS
+    while time.monotonic() < end:
+        with server_lock(root) as free:
+            if free:
+                return {'state': 'stopped', 'port': settings['port']}
+        time.sleep(0.1)
+    raise _fc().ControlDiagnostic('The server agreed to stop but still runs. Check it with setup-status.')

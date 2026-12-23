@@ -302,9 +302,11 @@ class FollowerCommandTests(unittest.TestCase):
                 (True, SimpleNamespace(returncode=0, stderr='Thread already has an active writer'), ('queued', 'already-active')),
                 (True, SimpleNamespace(returncode=0, stderr='failed to resume'), ('queued', 'not-resumed')),
                 (False, SimpleNamespace(returncode=1, stderr=''), ('uncertain', None)), (False, OSError('gone'), ('uncertain', None))):
-            with self.subTest(expected=expected), patch.object(run, 'run', side_effect=[outcome]) as called:
+            with self.subTest(expected=expected), patch.object(run, 'run', side_effect=[outcome]) as called, \
+                    patch.object(follow._lazy('host_versions'), 'codex_note', lambda feature: feature):
                 result = follow.notify('thread', 'event.json', 1, True, resume, ['fills', 'private-name'])
                 self.assertEqual((result['state'], result.get('resume_state')), expected)
+                self.assertEqual(result.get('note'), 'queue' if getattr(outcome, 'returncode', 0) else None)
                 command = called.call_args.args[0]
                 self.assertEqual('--resume' in command, resume)
                 self.assertIn('변경 속성: fills.', command[4])

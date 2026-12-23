@@ -10,6 +10,8 @@ Reads JSON only; never talks to Figma.
 import sys
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
+    import host_versions
+    host_versions.use_environment()
 
 import argparse
 import difflib

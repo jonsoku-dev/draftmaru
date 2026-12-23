@@ -1,20 +1,4 @@
 @font-face {
-  font-family: 'LINE Seed KR';
-  src: /* webpackIgnore: true */ url('/fonts/LINESeedKR-Rg.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'LINE Seed KR';
-  src: /* webpackIgnore: true */ url('/fonts/LINESeedKR-Bd.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-}
-
-@font-face {
   font-family: 'LINE Seed JP';
   src: /* webpackIgnore: true */ url('/fonts/LINESeedJP-Regular.woff2') format('woff2');
   font-style: normal;
@@ -31,7 +15,7 @@
 }
 
 :root {
-  --ifm-font-family-base: 'LINE Seed KR', system-ui, sans-serif;
+  --ifm-font-family-base: 'LINE Seed JP', system-ui, sans-serif;
   --ifm-line-height-base: 1.65;
   --ifm-color-primary: #21594e;
   --ifm-color-primary-dark: #1b4b42;
@@ -44,10 +28,6 @@
   --portal-border: #cedcd6;
   --portal-subtle: #465f56;
   --portal-surface: #f1f7f3;
-}
-
-html[lang='ja'] {
-  --ifm-font-family-base: 'LINE Seed JP', system-ui, sans-serif;
 }
 
 [data-theme='dark'] {
@@ -125,7 +105,7 @@ html[lang='ja'] {
   border: 0;
   border-radius: .4rem;
   background: var(--ifm-color-primary);
-  color: var(--ifm-background-color);
+  color: var(--ifm-background-surface-color);
   cursor: pointer;
   font: inherit;
   font-weight: 700;

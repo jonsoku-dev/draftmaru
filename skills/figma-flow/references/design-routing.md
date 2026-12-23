@@ -1,49 +1,55 @@
-# 프롬프트로 디자인 작업 배정하기
+# Assign design work from a prompt
 
-플러그인 루트에서 현재 요청을 입력한다. 이어지는 채팅에서는 앞서 지정된 디자인 원본·언어·매체·금지 조건을 `--context`로 함께 넘긴다. 파일 입력은 `--prompt-file`·`--context-file`로 받는다.
+Run the router on the current request from the plugin root. In a continued chat, pass the design source, languages, media and prohibitions that were set earlier with `--context`. `--prompt-file` and `--context-file` read from files.
 
 ```sh
-python3 tools/route_design.py --prompt '빙고 캠페인을 디자인하고 그 디자인을 기반으로 앱을 개발해줘. 티켓을 모아 추첨에 참여할 수 있어.'
-python3 tools/route_design.py --prompt '일본 모바일 게임 캠페인용 시네마틱 키아트, 전용 로고, 항구 인장과 수집용 승선증을 만들어줘' --context '한국어·일본어 지원. Figma 디자인 원본 그대로 구현. Figma MCP 없이 로컬.'
-python3 tools/route_design.py --prompt '기존 이미지를 재사용하고 폰트는 유지해줘. 모션만 검토해줘'
-python3 tools/route_design.py --prompt '로고·아이콘 제작 스킬의 원출처를 조사만 해줘'
+python3 tools/route_design.py --prompt 'Design a bingo campaign and build an app from that design. Players collect tickets to enter a draw.'
+python3 tools/route_design.py --prompt 'Create cinematic key art, a custom logo, harbor stamps and a collectible boarding pass for a Japanese mobile game campaign.' --context 'Support Korean and Japanese. Implement the Figma design exactly. Work locally without the Figma MCP.'
+python3 tools/route_design.py --prompt 'Reuse the existing images and keep the font. Review only the motion.'
+python3 tools/route_design.py --prompt 'Only research the original sources of logo and icon skills.'
 ```
 
-UI 제작·리디자인은 [시안 검토 단계](direction-selection.md)에서 시작한다. 한 방향이 구체적이면 `direct`, 비교 요청이면 `compare`를 쓴다. 방향이 모호하면 기존 디자인과 요청을 먼저 확인한다. 이어서 [폰트 우선 제작·실제 검토](design-review.md)를 실행한다. Impeccable과 적용 가능한 웹 tasteskill 원문을 읽고, 필요한 게임 역할은 실제 이미지 생성 후 제작한다. 같은 행동의 폭별 재사용과 서로 다른 행동/섹션의 고유한 그림 목적을 구분한다. 생성된 제목/버튼은 실제 문구가 늘면 감싸는 프레임과 다음 내용도 흘러가야 한다. 라우팅만으로 실행 권한이나 검증 근거가 생기지 않는다.
+New UI and redesigns start at the [direction and review step](direction-selection.md): `direct` if one direction is concrete, `compare` if the user asked for a comparison. If the direction is unclear, look at the existing design and the request first. Then follow [fonts first and real review](design-review.md). Read the originals of Impeccable and of the web taste skill where it applies. Create the needed game roles only after real image generation. Reusing one image across widths for the same action is fine; different actions or sections each need their own purpose. If the text of a generated title or button grows, the frame around it and the content below must move with it. Routing alone gives no permission to run anything and is no evidence.
 
-디자인과 앱 개발을 함께 요청하면 `figma_approval_before_app`을 확인한다. 비교를 요청하지 않았다면 Figma에서 단일안을 만든다. 명시적인 로컬 전용, 조사, 보류 요청이 있으면 해당 범위를 지킨다.
+If the request includes both design and app development, check `figma_approval_before_app` and follow [design and development together](direction-selection.md#design-and-development-together). Without a request for a comparison, make one draft in Figma. Keep an explicit local-only, research or hold request within its scope. For that draft also check:
 
-1. 기존 디자인 시스템을 확인한 뒤 색·서체·간격과 공용 컴포넌트를 먼저 정한다. 각 상태 화면은 실제 컴포넌트 인스턴스와 연결된 변수를 사용한다.
-2. 같은 Design 페이지에 주석, 화면기획도, 프로토타입을 연결한다. 빙고라면 참여, 티켓 획득, 추첨 가능·부족, 추첨 결과, 복귀까지 확인한다. 스크롤과 애니메이션의 조건을 기획도에 쓰고 실제 재생 결과를 기록한다.
-3. `verify-native-review`로 실제 읽기 결과를 검증한다. 사용자에게 페이지와 기획도, 프로토타입 시작 링크를 함께 보여주고 해당 버전의 승인을 기다린다.
-4. 검토 후 사용자가 승인한 기록으로 단일안은 `admit-direct`, 비교안은 `select`를 실행한다. 앱 프로젝트 생성이나 코드 수정 전에 `python3 tools/design_actions.py admit-implementation --selection SELECTION --graph GRAPH --brief BRIEF`가 통과해야 한다.
+- After reading the existing design system, define colors, type, spacing and shared components first. Each state screen uses real component instances and linked variables.
+- Connect annotations, the screen plan and the prototype on the same Design page. For the bingo example, check joining, getting a ticket, draw available or not enough tickets, the draw result and the return. Write the conditions for scrolling and animation in the plan and record the real playback.
+- Verify the actual read with `verify-native-review`. Show the user the page, the plan and the prototype start link together, and wait for approval of that version.
+- With the record of that later approval, run `admit-direct` for one draft or `select` for a comparison. `python3 tools/design_actions.py admit-implementation --selection SELECTION --graph GRAPH --brief BRIEF` must pass before you create the app project or change code.
 
-Figma 경로가 선택되면 시안 생성 명령에 `--review-destination figma`를 전달한다. 선택 요청 전에 `figma_direction_review`에서 실제 후보 페이지의 주석, 팔레트, 변수, 프로토타입 전환 및 복귀를 검증한다. 선택 후의 `native_semantic_handoff`는 `SSOT` 문구나 로컬/MCP 전송 방식과 무관하게 필수다. 일반 번들과 맞춤 제작 모두 [필수 네이티브 캡처·기대 계약·bindings 선언·검사 명령](local-design-audit.md#필수-네이티브-전달-검사)을 수행하고 생성된 화면 명세와 영수증을 전달한다. 순수 로컬 경로에는 이 Figma 게이트를 적용하지 않는다.
+If the Figma route is selected, pass `--review-destination figma` to the draft command. Before you ask for a selection, `figma_direction_review` verifies the annotations, palette, variables, prototype transitions and returns on the real candidate pages. After the selection, `native_semantic_handoff` is required, whatever the wording (`SSOT` or not) and transport (local or MCP). For both the standard bundle and custom work, do the [native capture, expected contract, bindings declaration and check commands](local-design-audit.md#required-native-handoff-check), and deliver the generated screen specification and receipt. This Figma gate does not apply to a purely local path.
 
-`--out`에 새 디렉터리를 지정하면 라우팅 결과와 요청에 맞는 카테고리별 캠페인 검사 계획을 보존한다. CLI는 문구 단서를 해석해 작업 순서·참고 자료·검사를 선택한다. 에이전트는 현재 기획의 의미와 사용 가능한 스킬을 대조한 뒤 선택 경로를 실행한다. 조사만 요청한 경우에는 추천 자료를 반환한다.
+With `--out NEW_DIRECTORY`, the router keeps its result and the campaign check plans of the matching categories. The CLI reads cues in the text to choose the order of work, references and checks. The agent compares that with the meaning of the current brief and the available skills, then runs the chosen path. For a research-only request, return the recommended material.
 
-| 요청 | 적용 방식 |
+| Request | Apply |
 | --- | --- |
-| 시네마틱한 게임 소개 | 키아트 크롭과 제목의 대비, 첫 화면의 행동을 결정한다. |
-| 강한 로고·심볼 | 전용 글자형과 작은 단색 심볼을 설계한다. 선택 후 고정한 같은 게임 콘셉트로 실제 이미지 생성 원본을 만들고, 출처와 실제 사용 크기를 확인한다. |
-| 조작용 아이콘 | 편집 가능한 벡터 컴포넌트로 만든다. 격자·선 굵기, 역할별 사용처·크기·터치 영역을 확인한다. 래스터 이미지·아이콘 폰트·이모지는 쓰지 않는다. |
-| 수집형 인장·승선증 | 소재가 다른 인장을 만들고 선택 조합과 실제 출력물을 대조한다. |
-| KO/JA 타이포그래피 | 제목·UI·인쇄 숫자를 나누고 실제 지역별 자형과 줄바꿈을 측정한다. |
-| 모든 Figma 디자인 | 실제 화면·조작의 네이티브 주석, 사용 중인 컴포넌트 인스턴스와 변수 바인딩을 재읽고 기대 계약으로 검증해야 완료한다. `SSOT` 문구와 로컬/MCP 방식에 관계없이 적용한다. |
-| Figma 그대로 구현 | 해당 문서의 실제 네이티브 노드와 내보내기를 읽은 뒤 웹 작업을 시작한다. |
+| Cinematic game introduction | Decide the key art crop, the contrast of the title and the action of the first screen. |
+| Strong logo or symbol | Design a custom letterform and a small one-color symbol. After the selection, generate real source images from the same pinned game concept, and check the origin and the actual size in use. |
+| Icons for controls | Make editable vector components. Check the grid, stroke width, and the use, size and touch area of each role. Do not use raster images, icon fonts or emoji. |
+| Collectible stamps, boarding pass | Make stamps of different materials, and compare the chosen combination with the real output. |
+| KO/JA typography | Separate headings, UI and printed numbers. Measure the real regional glyphs and line breaks. |
+| Every Figma design | Complete only after native annotations on real screens and controls, component instances in use and variable bindings are read back and verified against the expected contract. This holds with or without `SSOT` wording, for local and MCP. |
+| Implement Figma exactly | Read the real native nodes and exports of that document before web work starts. |
 
-근거 목록은 [design-routes.json](../../../library/design-routes.json)에 있다. 제작자 공개 스킬, 공식 플랫폼·디자인 지침, 실제 사례의 종류와 한계가 각각 기록돼 있다. 다운로드·이미지 생성, 로고와 UI 아이콘, 유지·변경의 차이가 요청에 있으면 그대로 유지한다. 여러 방향이 맞으면 한 페이지 전체를 섞지 않고 각 표면에 필요한 방향을 배정한다.
+The evidence list is in [design-routes.json](../../../library/design-routes.json), with the kind and limits of each source: public skills by their authors, official platform and design guidelines, and real cases. Keep the distinctions that the request makes between download and image generation, logo and UI icon, keep and change. If several directions fit, assign to each surface the one it needs; do not mix them all on one page.
 
-## 입력을 브라우저에서 비교하기
+## Compare inputs in the browser
 
-플러그인 루트에서 `python3 tools/serve_design_routes.py`를 실행하고 출력된 로컬 주소를 연다. 같은 입력으로 CLI와 같은 라우터를 호출한다. 이 페이지는 배정 결과를 확인하는 화면이며 실제 제작은 에이전트에 보낸 `$figma-flow` 요청에서 선택된 경로로 진행한다. `--port`로 원하는 로컬 포트를 정할 수 있다.
+Run `python3 tools/serve_design_routes.py` from the plugin root and open the printed local address. It calls the same router as the CLI. The page only shows the assignment; the work itself runs on the chosen path from the `$figma-flow` request to the agent. `--port` sets the local port.
 
-## 캠페인 형태를 각각 또는 함께 선택하기
+## Choose campaign forms, one or several
 
 ```sh
 python3 tools/campaign_forms.py
-python3 tools/route_design.py --prompt '1,2,3 모두' --context '게임 웹 캠페인 제작: 1 기념·행사형, 2 출시·공개형, 3 참여·프로모션형'
-python3 tools/route_design.py --prompt '출시·공개형만 만들어줘'
+python3 tools/route_design.py --prompt 'All of 1, 2 and 3' --context 'Make a game web campaign: 1 anniversary event, 2 launch reveal, 3 participation promotion'
+python3 tools/route_design.py --prompt 'Make only the launch reveal campaign'
 ```
 
-세 형식은 정보 구조와 목표 행동을 정한다. 비교 요청이 있을 때만 시안 선택을 기다린다. `campaign_forms`의 세 행은 각각 섹션 순서, 콘텐츠, 자산 범위, 주요 CTA와 실제 검사를 제공한다. 기념·행사형은 히어로→프로그램/음악/갤러리→행사 행동, 출시·공개형은 세계/캐릭터→진짜 티저→사전등록/설치, 참여·프로모션형은 혜택·보상/규칙을 먼저 보여준 뒤 참여→획득 결과→공유/저장으로 만든다. 요청한 형태를 모두 유지하고 각 형태의 목적·자산·행동을 독립적으로 검증한다. 정적 재생 그림을 진짜 티저라고 하거나 모든 형태를 작은 게임 하나로 줄이지 않는다.
+The three forms set the information structure and the target action. Wait for a selection between drafts only if the user asked for a comparison. Each row of `campaign_forms` has the section order, content, asset scope, main CTA and real checks.
+
+- **Anniversary or event:** hero → program, music, gallery → event action.
+- **Launch or reveal:** world and characters → a real teaser → pre-registration or install.
+- **Participation or promotion:** benefits, rewards and rules first → participation → earned result → share or save.
+
+Keep every form that was requested, and verify the purpose, assets and actions of each separately. Do not call a still picture with a play button a real teaser, and do not reduce all forms to one small game.

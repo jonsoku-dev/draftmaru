@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Bind reviewed browser observations and pinned local images to a canonical graph."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import base64
 import binascii

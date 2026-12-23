@@ -415,7 +415,7 @@
       "type": "acceptance",
       "title": "Reuse matching controls across screens without detaching preserved instances",
       "status": "unverified",
-      "source": "../../docs/web-design-capture.md#화면-사이의-공용-버튼",
+      "source": "../../docs/web-design-capture.md#shared-buttons-across-screens",
       "detail": "On a new multi-screen import, build each compatible control main before screen frames. Separate height, paint, effect or typography variants. Preserve a modified consumer and its main during rollback. Confirm these relationships again on a live import."
     },
     {
@@ -423,7 +423,7 @@
       "type": "acceptance",
       "title": "Keep a measured label inside its card without covering neighboring controls",
       "status": "unverified",
-      "source": "../../docs/web-design-capture.md#문자-위치-확인",
+      "source": "../../docs/web-design-capture.md#text-position-check",
       "detail": "Replay measured native line boxes against local capture bounds. Verify text, weight, spacing and placement on a fresh native screen."
     },
     {

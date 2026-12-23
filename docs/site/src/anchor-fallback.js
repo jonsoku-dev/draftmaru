@@ -1,28 +1,9 @@
 const BANNER_ATTR = 'data-anchor-fallback';
-const messages = {
-  ko: {
-    text: (id) => `이 언어 문서에서 해당 절(#${id})을 찾을 수 없어 문서 맨 위를 표시합니다.`,
-    dismiss: '알림 닫기',
-  },
-  ja: {
-    text: (id) => `この言語のページには該当するセクション（#${id}）がないため、ページの先頭を表示しています。`,
-    dismiss: '通知を閉じる',
-  },
-};
-
 let pendingFrame = 0;
 
 function removeBanner() {
   const existing = document.querySelector(`[${BANNER_ATTR}]`);
   if (existing) existing.remove();
-}
-
-function currentLocale() {
-  const lang = (document.documentElement.lang || '').toLowerCase();
-  if (lang.startsWith('ja') || window.location.pathname.startsWith('/ja/')) {
-    return 'ja';
-  }
-  return 'ko';
 }
 
 function decodeHash() {
@@ -38,7 +19,6 @@ function decodeHash() {
 function renderBanner(id) {
   const container = document.querySelector('article') || document.querySelector('main');
   if (!container) return;
-  const copy = messages[currentLocale()] || messages.ko;
 
   let banner = document.querySelector(`[${BANNER_ATTR}]`);
   if (!banner) {
@@ -54,15 +34,14 @@ function renderBanner(id) {
     button.type = 'button';
     button.className = 'anchor-fallback-dismiss';
     button.textContent = '×';
+    button.setAttribute('aria-label', 'Dismiss');
     button.addEventListener('click', removeBanner);
 
     banner.append(message, button);
   }
 
   const message = banner.querySelector('.anchor-fallback-message');
-  const button = banner.querySelector('.anchor-fallback-dismiss');
-  if (message) message.textContent = copy.text(id);
-  if (button) button.setAttribute('aria-label', copy.dismiss);
+  if (message) message.textContent = `This page has no section #${id}. Showing the top of the page.`;
 
   if (banner.parentElement !== container || container.firstElementChild !== banner) {
     container.prepend(banner);

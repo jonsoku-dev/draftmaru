@@ -275,6 +275,7 @@ def probe_port_listener(port: int, token: str, *, timeout_kind: str = 'probe') -
 
 
 DISCONNECT_ROUTE = '/control/disconnect'
+STOP_ROUTE = '/control/stop'
 
 
 def probe_workspace(root, *, timeout_kind: str = 'probe') -> dict | None:

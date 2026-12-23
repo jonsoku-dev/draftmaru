@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Bind the public typography recipe graph to an operator-selected Design file/page."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 import json

@@ -3,47 +3,49 @@ name: graph-ssot
 description: Use graph.design_system.tokens as the single source of truth across Figma read/sync, generated web modules, live change watching, and visual acceptance checks.
 ---
 
-# Graph-owned Component Design (Graph SSOT)
+# Components owned by the graph
 
-## Core Invariants
+Answer the user in the language that the user writes in.
 
-1. **Startup Gate First**: Before graph, Figma, or web-export work (when Figma access and registered workspace are permitted), pass `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"`. Pass package-relative scripts after `--` so they run only after admission ([Startup gate](../../docs/guide.md#automatic-startup)).
-2. **Canonical Ownership**: Tokens live in `graph.design_system.tokens`; component properties hold token references; emitted web modules/stylesheets carry `graphSha256`.
-3. **Preserve Authorities**: Never overwrite user files or foreign-ID plugin data, claim pairing from generated files alone, or report unverified checks as passed.
-4. **External Verification**: See [the command and schema guide](../../examples/graph-ssot/README.md) for CLI contracts; before creating/critiquing UI, run `tools/skill_dependencies.py --check` ([skill dependencies](../figma-flow/references/skill-dependencies.md)) and register origins ([browser access](../figma-flow/references/browser-access.md)).
+## Core rules
 
-## Establish the Source
+1. **Startup check first.** Before graph, Figma or web export work, with Figma access allowed and a registered workspace, pass `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"`. Pass package-relative scripts after `--` so that they run only after the check passes ([startup check](../../docs/installation.md#automatic-startup)).
+2. **The graph owns the values.** Tokens live in `graph.design_system.tokens`. Component properties hold token references. Generated web modules and stylesheets carry `graphSha256`.
+3. **Keep what others own.** Never overwrite user files or plugin data of another ID. Never claim a pairing from generated files alone, or report an unverified check as passed.
+4. **Read the contracts.** The [command and schema guide](../../examples/graph-ssot/README.md) has the CLI contracts. Before you create or critique UI, run `tools/skill_dependencies.py --check` ([dependencies](../figma-flow/references/skill-dependencies.md)) and register origins ([browser access](../figma-flow/references/browser-access.md)).
 
-1. Read the graph, native/web references, and user edits while preserving existing getter evidence.
-2. Run `discover` (`figma_workspace.py prepare --kind discover` → control `enable`/`refresh`/`serve` + manual plugin launch → `read`) to pin file, source/instance pages, and current revision.
-3. Run `prepare --kind sync -- --adopt` to migrate target components into graph-owned tokens without touching shared outside variables; keep each normal/disabled variant scoped.
-4. Emit the web module (`graphStylesheet` / `muiComponents`, CSS px for MUI lengths, `data-graph-sha=graphSha256`) and capture real browser proof via `web-probe.js`.
-5. Run `sync` (`read`/`apply`) with exact scope and current revision, confirm in the conversation, and pair native readback + plan + web module + browser proof.
+## Set up the source
 
-## Change & Reconcile Branch Table
+1. Read the graph, the native and web references, and the user's edits. Keep existing getter evidence.
+2. Run `discover` to pin the file, the source and instance pages, and the current revision: `figma_workspace.py prepare --kind discover` → control `enable`, `refresh`, `serve` → the user opens the plugin → `read`.
+3. Run `prepare --kind sync -- --adopt` to move the target components to graph-owned tokens. Do not touch shared variables outside them. Keep each normal and disabled variant scoped.
+4. Generate the web module (`graphStylesheet` / `muiComponents`, CSS px for MUI lengths, `data-graph-sha=graphSha256`) and capture real browser proof with `web-probe.js`.
+5. Run `sync` (`read` or `apply`) with the exact scope and current revision. Confirm in the conversation. Pair the native readback, plan, web module and browser proof.
 
-| Change Path | Flow & Guardrails | Reference |
+## Change and reconcile
+
+| Change | Flow and limits | Reference |
 |---|---|---|
-| **Graph token edit** | `graph_design_system.update_graph_values` (expected hash) → `sync` apply in Figma → re-read web → re-pair | `examples/graph-ssot/README.md` |
-| **Native variable edit** | Native `read` → preview `graph_sync.py import` → `--apply` (updates graph & web) → reconcile `sync` task | `examples/graph-ssot/README.md` |
-| **Prepared `native-edit`** | Separate `native-edit` task (`--plan`, `figma-flow-native-edit-plan-v1`) → `read`/`apply` → import & web pair | `examples/graph-ssot/README.md` |
-| **Direct main/instance edit** | Preview `import --node-edit-scope component` (stop on shared-token conflicts) → `--apply` → repair bindings & verify | `examples/graph-ssot/README.md` |
-| **Continuous page watch** | `figma_follow.py` paired to file/page/task; `--inspect-task` / `--read-task`; `--apply-clean` writes local files only | [live change sync](../../specs/live-change-sync/spec.md) |
-| **Interrupted publication** | Keep recovery journal while graph hash matches; retain current & error copy on conflict; run formal checks on edits | [bounded model & replay](../../specs/live-change-sync/formal/README.md) |
+| **Token in the graph** | `graph_design_system.update_graph_values` (expected hash) → `sync` apply in Figma → read the web again → pair again | [guide](../../examples/graph-ssot/README.md) |
+| **Variable in Figma** | Native `read` → preview `graph_sync.py import` → `--apply` (updates graph and web) → reconcile the `sync` task | [guide](../../examples/graph-ssot/README.md) |
+| **Prepared `native-edit`** | Separate `native-edit` task (`--plan`, `figma-flow-native-edit-plan-v1`) → `read` or `apply` → import and pair the web | [guide](../../examples/graph-ssot/README.md) |
+| **Direct edit of a main component or instance** | Preview `import --node-edit-scope component` (stop on shared-token conflicts) → `--apply` → repair bindings and verify | [guide](../../examples/graph-ssot/README.md) |
+| **Continuous page watch** | `figma_follow.py` paired to file, page and task; `--inspect-task` / `--read-task`; `--apply-clean` writes local files only | [live change sync](../../specs/live-change-sync/spec.md) |
+| **Interrupted publication** | Keep the recovery journal while the graph hash matches. On conflict keep the current and the error copy. Run the formal checks after edits | [bounded model and replay](../../specs/live-change-sync/formal/README.md) |
 
-## Examples (Few-shot)
+## Command examples
 
 ```sh
-# 1. Startup-gated discover preparation on registered workspace
+# 1. Prepare discover on the registered workspace, after the startup check
 python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE" -- tools/figma_workspace.py prepare --kind discover
 
-# 2. Read up to 256 latest changed nodes locally (non-historical snapshot)
+# 2. Read up to 256 of the latest changed nodes locally (not a history)
 python3 -B tools/figma_follow.py latest --state-dir STATE_DIR [--node-id NODE_ID]
 ```
 
-## Acceptance & Stop Checklist
+## Checklist before you stop
 
-- [ ] Verify typography (`fontSize`/`fontFamily`), spacing, and >=1 visual property bidirectionally across real main/instance nodes and rendered CSS.
-- [ ] Check normal, error, loading, success, mobile, and one untouched neighbor component (`FIXED` sizing for fixed dimensions).
-- [ ] For selected rich production ([production contract](../../docs/guide.md#selected-rich-production)), resolve `contrast-unknown` via real renders instead of opaque backing fills.
-- [ ] Report actual PNGs, command exit codes, failure conflicts, and explicit unverified boundaries.
+- [ ] Verify type (`fontSize`, `fontFamily`), spacing and at least one visual property in both directions, across real main and instance nodes and rendered CSS.
+- [ ] Check normal, error, loading, success and mobile, and one neighbor component that was not touched. Use `FIXED` sizing for fixed dimensions.
+- [ ] For selected rich production ([contract](../../docs/guide.md#selected-rich-production)), resolve `contrast-unknown` with real renders, not with an opaque backing fill.
+- [ ] Report the actual PNGs, command exit codes, conflicts and what stays unverified.

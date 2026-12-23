@@ -166,7 +166,7 @@ test('web_design multi-mode variables, STRING fontFamily TextStyles, explicit_mo
 });
 
 test('graph_token_sync explicit multi-mode target, values_by_mode & pair migration scopes/hiding', async () => {
-  vm.runInThisContext(execFileSync('python3.13', [
+  vm.runInThisContext(execFileSync(process.env.PYTHON || 'python3', [
     '-B', '-c',
     'import json,sys; sys.path.insert(0, sys.argv[1]); import graph_sync; sys.stdout.write("var GRAPH_SYNC_SCHEMA = "+json.dumps(graph_sync.SCHEMA)+";")',
     path.join(ROOT, 'tools'),

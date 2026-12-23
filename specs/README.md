@@ -1,49 +1,53 @@
 # Feature specifications
 
-[플랫폼별 시안과 실행 검수](002-platform-design/spec.md) · [정본 그래프](002-platform-design/graph.json) · [인수 결과](002-platform-design/acceptance.md)
+Each feature has a specification with requirements and acceptance criteria, and a canonical graph that links them to code and tests. The product scope comes from the [product constitution](../CONSTITUTION.md).
 
-[Codex 화면 정렬 검사와 인수 기준](alignment-audit/spec.md)
+## Features
 
-[현재 Design 변경을 정본 그래프에 반영하는 live sync](live-change-sync/spec.md)
-
-[Figma Flow 내장 문서](plugin-docs/spec.md) · [문서 인수 그래프](plugin-docs/graph.json)
-
-[개인용 펫 제작실](pet-studio/spec.md) · [펫 파일·이름 인수 그래프](pet-studio/graph.json)
-
-[Codex 중심 중계·뷰어](codex-relay/spec.md) · [첫 실행과 로컬 환경 프로필](local-profile-init/spec.md) · [기능 판정 정책 그래프](../library/figma-profile/policy.json)
-
-[제품 헌법](../CONSTITUTION.md) · [Figma Design 전용 설계 및 인수 계약](design-specialization/spec.md)
-
-Canonical feature graph roots are listed in [graph-roots.json](graph-roots.json). That registry, rather than every directory beneath `specs/`, defines which graph roots are required and lets the checker detect a deleted registered graph. Evidence collections such as `design-inspection/` and the case inventory in `regression-program/` have different roles and do not require fictional duplicate graphs. Each registered graph remains the relationship inventory; prose and screens refer to its stable IDs where applicable.
-
-| Feature | Requirements | Acceptance criteria | Status boundary |
+| Feature | Requirements | Acceptance criteria | What is verified |
 | --- | --- | --- | --- |
-| [Design native inspection](design-inspection/service-observations.json) | Scoped Design operations, CSS and canvas fidelity | Real browser, Figma and independent cloud evidence | [Runtime observations](design-inspection/service-observations.json) |
-| [Responsive route imports](responsive-web/graph.json) | Each route and measured viewport | Editable native frames, CSS/media fidelity and ranked API observations | [API observations](responsive-web/api-observations.json) |
-| [Editable web screens](editable-web/graph.json) | Browser observation, graph-bound local assets and native import | Four captured templates, edit preservation and stable reapply | [API observations](editable-web/api-observations.json) |
-| [Graph review surfaces](graph-review/spec.md) | Planner, designer and developer review from one source | Design review board and Plugin API evidence | Actual sample and limits in linked graph |
-| [Design API observations](design-inspection/scene-observations.json) | Figma Design scene, page, and document receivers | Sanitized exact-member getter and owned-write evidence | Owned fixture receipts: 265 read attempts, 8 restored writes, 79 successful-member edges, 9 deduplicated edges, and 5 attempt-only edges |
-| [Readable Specifications](readable-specifications/spec.md) | `REQ-SPEC-01`–`REQ-SPEC-05` | `AC-SPEC-01`–`AC-SPEC-07` | Existing-page 16-target migration plus three new apps and a focused copy cover 636 connected targets; unrelated user-note and gated Dev Mode click cases remain unverified. |
-| [Pre-Figma Quality Review](pre-figma-quality/spec.md) | `REQ-QUALITY-01`–`REQ-QUALITY-05` | `AC-QUALITY-01`–`AC-QUALITY-06` | Three controlled fixture apps passed source/native geometry checks; utility warnings were reviewed and aesthetic production approval remains separate. |
-| [Workspace Activity](workspace-activity/spec.md) | `REQ-ACTIVITY-01`–`REQ-ACTIVITY-03` | `AC-ACTIVITY-01`–`AC-ACTIVITY-04` | Execution-linked history. The registered viewer reports status and Codex presents the history. |
-| [Startup Freshness and Safe Update](startup-freshness/spec.md) | `REQ-UPDATE-01`–`REQ-UPDATE-06` | `AC-UPDATE-01`–`AC-UPDATE-08` | Loaded-runtime identity and explicit revision-checked retirement are covered separately from package installation/update/recovery. |
-| [Live Design change sync](live-change-sync/spec.md) | `REQ-LIVE-01`–`REQ-LIVE-05` | `AC-LIVE-01`–`AC-LIVE-12` | Source contract and one private event/queue observation are recorded. Figma actor attribution and continuous delivery guarantees remain unavailable. |
-| [Local Metrics and Headless Observability](metrics-export/spec.md) | `REQ-METRIC-01`–`REQ-METRIC-08` | `AC-METRIC-01`–`AC-METRIC-11` | Default private local history and design context, rework evidence and opt-in Pull, Push, Slack and REST. |
-| [Generic Native Mobile App Verification](native-app-verify/spec.md) | `REQ-APP-01`–`REQ-APP-05` | `AC-APP-01`–`AC-APP-05` | Approval-gated verification on dedicated iOS Simulator and Android Emulator with PNG + view-tree checks; real device runs and WebViews stay outside scope. |
-| [Multi-Device Design Verification](device-design-verify/spec.md) | `REQ-V2-01`–`REQ-V2-06` | `AC-V2-01`–`AC-V2-06` | Persistent WS/UDS daemon, binary blob store, multi-device matrix farm, tri-layer Design-vs-Device diff, prototype journey compiler, non-destructive canvas overlay, live token preview, and studio. |
-| [Design canvas operations](design-operations/spec.md) | `REQ-OPS-01`–`REQ-OPS-10` | `AC-OPS-01`–`AC-OPS-16`, `AC-OPS-LIVE-01`–`AC-OPS-LIVE-04` | Create and edit Figma Design content from a checked JSON document, with rollback, receipts, renders, kit, patterns and lint. Checked with a fake Figma only; the live criteria are open. |
+| [Figma Design specialization](design-specialization/spec.md) | Design-only scope and automated refactoring | Contract checks and real Design runs | Live criteria need a rerun in a real file. |
+| [Codex relay and Figma viewer](codex-relay/spec.md) · [control parity](codex-relay/parity.md) | Requests and approval in Codex, status in Figma | `AC-FIRST-READ`, `AC-QUICK-SETUP`, `AC-SETUP-PAGE`, `AC-SERVER-STOP`, `AC-RELAY-*`, `AC-ASSET-*` | See the linked graph. |
+| [Automatic profile](local-profile-init/spec.md) · [policy](../library/figma-profile/policy.json) | Account, file and mode detection without questions | `PROFILE-01`–`PROFILE-04` | See the linked graph. |
+| [Design canvas operations](design-operations/spec.md) | `REQ-OPS-01`–`REQ-OPS-10` | `AC-OPS-01`–`AC-OPS-16`, `AC-OPS-LIVE-01`–`AC-OPS-LIVE-04` | Checked with a fake Figma only. The live criteria are open. |
+| [Pre-Figma quality review](pre-figma-quality/spec.md) | `REQ-QUALITY-01`–`REQ-QUALITY-05` | `AC-QUALITY-01`–`AC-QUALITY-06` | Three controlled fixture apps passed source and native geometry checks. Aesthetic approval is separate. |
+| [Readable specifications](readable-specifications/spec.md) | `REQ-SPEC-01`–`REQ-SPEC-05` | `AC-SPEC-01`–`AC-SPEC-07` | An existing page with 16 targets, three new apps and a focused copy cover 636 connected targets. Unrelated user notes and Dev Mode clicks are unverified. |
+| [Alignment audit](alignment-audit/spec.md) | Measured alignment on web screens and Design nodes | 0.5 px baseline deviation in the viewer | See the linked graph. |
+| [Graph review](graph-review/spec.md) | Planner, designer and developer review from one source | Design review board and Plugin API evidence | The linked graph lists the actual sample and its limits. |
+| [Live Design change sync](live-change-sync/spec.md) · [formal models](live-change-sync/formal/README.md) | `REQ-LIVE-01`–`REQ-LIVE-05` | `AC-LIVE-01`–`AC-LIVE-12` | One private event and queue observation is recorded. Who made a change and continuous delivery are not guaranteed. |
+| [Workspace activity](workspace-activity/spec.md) | `REQ-ACTIVITY-01`–`REQ-ACTIVITY-03` | `AC-ACTIVITY-01`–`AC-ACTIVITY-04` | The viewer reports status. Codex presents the history. |
+| [Startup check and safe update](startup-freshness/spec.md) | `REQ-UPDATE-01`–`REQ-UPDATE-06` | `AC-UPDATE-01`–`AC-UPDATE-08` | Loaded-runtime identity and task retirement are covered separately from package installation, update and recovery. |
+| [Metrics and reports](metrics-export/spec.md) | `REQ-METRIC-01`–`REQ-METRIC-08` | `AC-METRIC-01`–`AC-METRIC-11` | Private local history by default. Pull, Push, Slack and REST are opt-in. |
 | [User-submitted diagnostic reports](feedback-collection/spec.md) | `REQ-FEEDBACK-01`–`REQ-FEEDBACK-03` | `AC-FEEDBACK-01`–`AC-FEEDBACK-03` | Explicit submission, scoped collection and weekly review of opt-in samples. |
+| [Platform-specific drafts and run checks](002-platform-design/spec.md) · [results](002-platform-design/acceptance.md) | `FR-001`–`FR-005` | 29 measured rows and three run environments | 28 rows are measured and one is blocked. |
+| [Native mobile app checks](native-app-verify/spec.md) | `REQ-APP-01`–`REQ-APP-05` | `AC-APP-01`–`AC-APP-05` | Approval-gated checks on a dedicated iOS Simulator and Android Emulator. Physical devices and WebViews are out of scope. |
+| [Multi-device design checks](device-design-verify/spec.md) | `REQ-V2-01`–`REQ-V2-06` | `AC-V2-01`–`AC-V2-06` | Checked with loopback servers and synthetic frames. Real sessions need their own evidence. |
+| [Built-in documentation](plugin-docs/spec.md) | Documentation served by the plugin | See the linked specification | See the [graph](plugin-docs/graph.json). |
+| [Pet studio](pet-studio/spec.md) | `FR-001`–`FR-008` | `AC-PET-QA-SEPARATION` | See the linked graph. |
 
-The graphs follow the repository’s [evidence graph contract](../skills/figma-flow/references/graph-contract.md). The supplied request is the source for observed requirement nodes. No implementation, local test, browser, or Figma result is asserted by registration alone.
+### Web conversions
 
-Feature acceptance statuses are not promoted by mock checks.
+| Feature | Covers | Evidence |
+| --- | --- | --- |
+| [Web carousel](interactive-web/carousel.md) | Swipe, autoplay and edge behavior as a Design prototype | [Graph](interactive-web/graph.json) |
+| [Web tabs](interactive-web/tabs.md) | Observed tab clicks as a Design prototype | [Graph](interactive-web/graph.json) |
+| [Web FAQ accordion](interactive-web/disclosure.md) | Open, close and switch as a Design prototype | [Graph](interactive-web/graph.json) |
+| [Responsive route imports](responsive-web/graph.json) | Each route and measured viewport as editable native frames | [API observations](responsive-web/api-observations.json) |
+| [Editable web screens](editable-web/graph.json) | Four captured templates, preserved edits and stable reapply | [API observations](editable-web/api-observations.json) |
 
-## Test execution plans
+### Observed Figma APIs
 
-The [regression case inventory](regression-program/cases.json) for the multi-page app and input regression program records planned coverage and scoped execution witnesses. Complete-case status stays unverified until all applicable requirements are met; owner-local receipts are not shipped proof for a new fork. It is not a product relationship graph.
+| Record | Covers |
+| --- | --- |
+| [Service observations](design-inspection/service-observations.json) | Design operations, CSS and canvas fidelity |
+| [Scene, page and document observations](design-inspection/scene-observations.json) | Getter reads and writes on an owned fixture: 265 read attempts, 8 restored writes, 79 successful-member edges, 9 deduplicated edges and 5 attempt-only edges |
 
-## Interactive web conversions
+## Canonical graphs
 
-- [웹 캐러셀의 Design 프로토타입 변환](interactive-web/carousel.md) · [정본 그래프](interactive-web/graph.json)
-- [웹 탭 전환의 Design 프로토타입 변환](interactive-web/tabs.md) · [정본 그래프](interactive-web/graph.json)
-- [웹 SaaS FAQ 아코디언의 Design 프로토타입 변환](interactive-web/disclosure.md) · [정본 그래프](interactive-web/graph.json)
+[graph-roots.json](graph-roots.json) lists the canonical feature graphs. That registry, rather than every directory beneath `specs/`, defines which graph roots are required, so the checker can detect a deleted graph. Evidence collections such as `design-inspection/` and the case inventory in `regression-program/` have different roles and need no graph of their own.
+
+Graphs follow the [evidence graph contract](../skills/figma-flow/references/graph-contract.md). The original request is the source of `observed` requirement nodes. Registering a node does not claim an implementation, a test run or a Figma result. Mock checks never raise an acceptance status.
+
+## Regression cases
+
+The [regression case inventory](regression-program/cases.json) records planned coverage and scoped run evidence for multi-page apps and input regression. It is not a product relationship graph. A case stays unverified until it meets every applicable requirement. Receipts kept only on the owner's machine are not proof for a fork.

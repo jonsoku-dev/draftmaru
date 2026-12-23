@@ -1,28 +1,18 @@
-# Graph SSOT for a component
+# Keep a component in sync between graph, Figma, and web
 
-The graph owns token values once. Figma variables and generated web styles are projections. A pairing receipt pins native identities, alias topology, component consumers, baseline values and graph hash. Use the current installed tools with one registered Figma Flow workspace. Codex prepares project tasks under its stable manifest; upgrading Codex alone does not refresh an already running Figma task.
+The graph owns token values once. Figma variables and generated web styles are projections. This guide connects one component, then moves a change in each direction. A pairing file records that all three agree: it holds the Figma IDs, aliases, component uses, baseline values, and graph hash.
 
-## Run prepared work
+You need macOS or Linux and a [registered workspace](../../docs/installation.md#register-workspace). Preparing a workspace on Windows is not supported. Run every command from the plugin root. `FILE`, `PAGE`, and the paths are placeholders.
 
-Codex runs the prepared tasks below through the local control server while the registered plugin is open. [Setup and commands](../../docs/guide.md#기본-흐름-한-번-실행하고-codex에-맡기기). For graph tasks, use `--operation read` or `--operation apply` with the current `list` revision. `--focus-page` is allowed only for the task's exact signed file/page within the current file. Verify the returned `readback` artifact with normal native/web checks and pairing. An `ok` receipt is not design approval or independent origin authentication. Preserve `error`/`expired`/`uncertain` receipts, and re-read native state before retrying an uncertain write.
+For each prepared task:
 
-## Selected rich production and scoped native edits
+1. Take the current revision from `figma_workspace.py list`.
+2. Run it with `figma_control.py run --operation read` or `--operation apply` while Figma Flow is open in the file.
+3. Check the returned `readback` file.
 
-A reviewed rich direction can enter selected production with its original artwork and layout. Prepare a `review` task with `--selection`, the separate `--layout`, `--product-graph` and `--change-request`. The layout schema is `figma-flow-authored-native-production-v1` with one candidate and exact `sourceSelection`; the change request schema is `figma-flow-selected-production-change-v1` with source hashes, the actual managed user directive and each authorized contrast/sync delta. Run `create`, then use `figma_draft.py verify-production --packet ARTIFACTS/packet.json --readback ACTUAL.json`. This is distinct from exploratory review and does not create a new approval. [Input contract and command example](../../docs/guide.md#selected-rich-production).
+An `ok` receipt is not design approval or independent origin authentication. After `error`, `expired`, or `uncertain`, keep the receipt and read the current state before you retry. [Run prepared tasks](../../docs/guide.md#run-work) has the details.
 
-To exercise a real native-to-graph edit without Computer Use, prepare a separate `native-edit` task from `figma-flow-native-edit-plan-v1` JSON. The plan names the exact file/page and either 1–32 admitted node edits or one local variable/mode edit with actual `before` and proposed `after` values. Preparation has no native side effect; `apply` performs the admitted Figma API transaction. It is not arbitrary JavaScript, graph export or a human selection record.
-
-```sh
-python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
-  --key invite-native-edit --title "Invite native edit" --project "Invite" --kind native-edit -- \
-  --plan ACTUAL_EDIT_PLAN.json
-python3 tools/figma_control.py run --workspace WORKSPACE --key invite-native-edit \
-  --operation apply --file-key FILE --page-id PAGE --expected-revision CURRENT_TASK_REVISION
-```
-
-Check the returned `native_edit.plan_sha256`, actual before/after values and `applied` state. Preserve rollback conflicts and uncertain receipts, re-read before retry, and keep the exact file/page/revision throughout. Import the real native result with the existing component-scope procedure below, then render and pair actual web evidence. Native mutation alone does not update the canonical graph or web. [Supported fields and plan example](../../docs/guide.md#prepared-native-edit).
-
-## Minimal graph shape
+## Declare the component in the graph
 
 ```json
 {
@@ -56,112 +46,145 @@ Check the returned `native_edit.plan_sha256`, actual before/after values and `ap
 }
 ```
 
-Use actual existing semantic keys or exact native IDs. Multiple declared pages require design_system.native.allowed_page_ids; Figma IDs belong to your project and private pairing data. Keys can use aliases instead of values. Referenced token types must agree. Existing graphs without design_system retain their existing tools.
+- Use the semantic keys or exact Figma IDs that already exist in your file. Keep Figma IDs in your own project.
+- If the component is used on several pages, list them in `design_system.native.allowed_page_ids`.
+- A token can be an alias of another token. Both must have the same type.
+- A graph without `design_system` works with the other tools as before.
+
+These properties can sync: `fontFamily`, `fontSize`, padding on each side, `backgroundColor`, `color`, `borderColor`, `borderWidth`, `borderRadius`, `gap`, `width`, `height`, and minimum sizes. Colors must be opaque solid RGB. `width` and `height` need FIXED sizing in Figma. With HUG, use minimum sizes. Declare normal and disabled variants as separate components with their own selector. Mixed fills, fills from a style, and changes to structure or vectors do not sync.
 
 ## Discover and adopt
 
-Run from the installed plugin root on a supported POSIX host (macOS/Linux). Windows-local workspace preparation is currently unsupported; retain the standalone compatibility route there. First initialize your private workspace once with your own Figma-issued manifest, and register only `WORKSPACE/manifest.json` in Figma Desktop:
+1. Read the declared pages. This step changes nothing in Figma. `ACTUAL_DISCOVERY.json` below is the `readback` file it returns.
 
-```sh
-python3 tools/figma_workspace.py init --workspace WORKSPACE --id-from OWN_MANIFEST.json
-python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
-  --key invite-discovery --title "Invite native baseline" --project "Invite" --kind discover -- \
-  --file-key FILE --page-id PAGE --include-page-id ADDITIONAL_INSTANCE_PAGE
-```
+   ```sh
+   python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+     --key invite-discovery --title "Invite native baseline" --project "Invite" --kind discover -- \
+     --file-key FILE --page-id PAGE --include-page-id ADDITIONAL_INSTANCE_PAGE
+   python3 tools/figma_control.py run --workspace WORKSPACE --key invite-discovery \
+     --operation read --file-key FILE --page-id PAGE --expected-revision CURRENT_TASK_REVISION --timeout 120
+   ```
 
-`FILE`, page IDs and paths are placeholders for your actual scope. Codex supplies the originating `CODEX_THREAD_ID`; outside that session, optionally add the actual `prepare --thread-id UUID`. With neither, the task remains usable; malformed explicit UUIDs are rejected. The arguments after `--` are generator flags only. `prepare` owns `--out`, `--plugin-id` and `--web-module`; do not override them.
+2. Prepare the adoption and review the change scope that it returns.
 
-Run the read with the current `list` revision. Discovery reads only the declared pages; it does not create variables or apply values. The returned `readback` file is `ACTUAL_DISCOVERY.json` below.
+   ```sh
+   python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+     --key invite-sync --title "Invite component sync" --project "Invite" --kind sync -- \
+     --adopt --graph PROJECT/graph.json --native-readback ACTUAL_DISCOVERY.json
+   python3 tools/figma_workspace.py list --workspace WORKSPACE
+   ```
 
-```sh
-python3 tools/figma_control.py run --workspace WORKSPACE --key invite-discovery \
-  --operation read --file-key FILE --page-id PAGE --expected-revision CURRENT_TASK_REVISION --timeout 120
-```
+   Adoption creates variables for the graph tokens and connects only the declared components. You must declare every instance of a main component you control. Other shared variables stay unchanged. To add fields or tokens later, also pass `--pairing PREVIOUS_RECEIPT`.
 
-```sh
-python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
-  --key invite-sync --title "Invite component sync" --project "Invite" --kind sync -- \
-  --adopt --graph PROJECT/graph.json --native-readback ACTUAL_DISCOVERY.json
-python3 tools/figma_workspace.py list --workspace WORKSPACE
-```
+3. Run the `invite-sync` task with `--operation apply`, then with `--operation read`.
+4. Copy the file at the returned `web_module` path to `PROJECT/web/graph-tokens.mjs` without changes. The plan for pairing is `native-plan.json` in the returned `artifacts` folder.
 
-Adoption creates graph-owned variables and rebinds only declared consumers. Every existing instance of a controlled main must be declared; unrelated shared variables stay unchanged. Review the change scope that `prepare` returned, then run the sync task with `--operation apply` and read it back with `--operation read`.
+The arguments after `--` go to the generator. `prepare` sets `--out`, `--plugin-id`, and `--web-module` itself, so do not pass them.
 
-`prepare` returns `artifacts` (the task output folder) and `web_module` (the generated module path); the native plan is `artifacts/native-plan.json`. Preserve these returned paths with the preparation result. Use those returned paths rather than guessing internal directories. Copy the module's exact bytes to the app-owned `PROJECT/web/graph-tokens.mjs`; reverse import later updates this app copy rather than workspace generation files. Incremental adoption also takes `--pairing PREVIOUS_RECEIPT`, admitting new fields/tokens while retaining existing owned identities.
+If a label uses a local Figma style, adoption creates a new style from it, keeps the other text settings, and applies it to the declared labels. Labels with mixed text styles, or instances that already override the style, need a manual check first.
 
-The web imports the generated module. Render graphStylesheet in a style element, or consume muiComponents in MUI sx. Never pass raw numeric padding through MUI spacing conversion. Stamp graphSha256 in data-graph-sha on each mapped element. export writes web-probe.js; execute its read-only DOM probe through the authorized browser and save the actual result.
+## Connect the web and pair
 
-```sh
-python3 tools/graph_sync.py pair --graph PROJECT/graph.json \
-  --plan ACTUAL_PREPARED_NATIVE_PLAN.json --readback ACTUAL_NATIVE.json \
-  --web-module PROJECT/web/graph-tokens.mjs --web-proof ACTUAL_WEB.json \
-  --out PAIRING.json
-```
+1. Import the generated module in the app. Render `graphStylesheet` in a `style` element, or use `muiComponents` in MUI `sx`. Do not pass raw padding numbers through the MUI spacing function.
+2. Set `data-graph-sha` to `graphSha256` on each mapped element.
+3. Run the generated `web-probe.js` in the browser and save its result. The probe only reads. A value must equal the declared number or its float32 form, so do not round it.
+4. Pair the three sides:
 
-A generated module's bytes alone cannot prove that the actual app consumed it.
+   ```sh
+   python3 tools/graph_sync.py pair --graph PROJECT/graph.json \
+     --plan ACTUAL_PREPARED_NATIVE_PLAN.json --readback ACTUAL_NATIVE.json \
+     --web-module PROJECT/web/graph-tokens.mjs --web-proof ACTUAL_WEB.json \
+     --out PAIRING.json
+   ```
 
-Use the current generated probe for fractional pixels. It reads finite Typed OM pixel values where supported, preserving resolved width/height measurements and the existing fallback. The verifier accepts the exact declared number or its exact float32 representation; it does not use a general pixel tolerance. Preserve real browser output rather than replacing rounded values with expectations.
-
-## Replacing a task and recovering
-
-Keep the same private workspace ID and registered manifest. New tasks use new keys; changed tasks use their current `list` value `tasks[].revision` as `--replace-expected REVISION`. Close the running plugin and reopen the same Figma Flow when it still runs an older generation. Transfer the complete workspace, including hidden `.generations`, when moving machines.
-
-Private plugin data is ID-bound. Keep an original legacy plugin/ID when continuing its pages, or explicitly migrate from its actual readback. A foreign manifest or paired-state ID is not accepted as an ownership transfer.
-
-On failure, preserve the latest JSON and any rollback conflicts, read the actual current state, and generate a fresh plan. A retained older success JSON is not evidence for the failed run, and a rollback report cannot be paired as success.
+The generated module alone does not show that the app uses it. The browser result does. For components on different screens, see [Measure components on different screens](../../docs/guide.md#multi-screen-web-proof).
 
 ## Graph to Figma and web
 
-Edit canonical values with load_graph/update_graph_values or the source editor. The prepared sync task resolves aliases and emits the next web module. Copy its exact returned module into the app, and retain the returned native plan for pairing. Apply in Figma performs exact scope/baseline checks and compensates its own partial writes; concurrent edits are preserved as conflicts.
+1. Change the value in the graph, in your editor or with `update_graph_values`.
+2. Prepare the sync task again:
 
-```sh
-python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
-  --key invite-sync --title "Invite component sync" --project "Invite" --kind sync \
-  --replace-expected CURRENT_TASK_REVISION -- \
-  --graph PROJECT/graph.json --pairing PAIRING.json
-# Run it with --operation apply, then --operation read.
-# Run the actual web probe and pair the resulting current graph.
-```
+   ```sh
+   python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+     --key invite-sync --title "Invite component sync" --project "Invite" --kind sync \
+     --replace-expected CURRENT_TASK_REVISION -- \
+     --graph PROJECT/graph.json --pairing PAIRING.json
+   ```
+
+3. Run it with `--operation apply`, then with `--operation read`.
+4. Copy the new web module into the app, run the probe, and pair again.
+
+Apply checks the scope and the baseline first. If it fails part way, it undoes its own changes. Edits that someone made at the same time stay and are reported as conflicts.
 
 ## Designer edits to graph
 
-A variable edit imports normally. Direct component/instance edits require component-wide promotion with --node-edit-scope component. Preview records affected native instances and web selectors. Divergent direct edits or simultaneous edits to the same token are conflicts.
+1. Read the page in Figma. If someone edited a variable, omit `--node-edit-scope`. A direct edit of a component or instance needs `--node-edit-scope component`, because it changes the whole component.
+2. Preview the import. It lists the affected instances and web selectors. Different direct edits, or two edits of the same token, are conflicts.
 
-```sh
-python3 tools/graph_sync.py import --graph PROJECT/graph.json --pairing PAIRING.json \
-  --readback ACTUAL_DESIGNER_EDIT.json --node-edit-scope component \
-  --web-module PROJECT/web/graph-tokens.mjs --out PREVIEW
-python3 tools/graph_sync.py import --graph PROJECT/graph.json --pairing PAIRING.json \
-  --readback ACTUAL_DESIGNER_EDIT.json --node-edit-scope component \
-  --web-module PROJECT/web/graph-tokens.mjs --out ACCEPTED --apply
-python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
-  --key invite-sync --title "Invite accepted repair" --project "Invite" --kind sync \
-  --replace-expected CURRENT_TASK_REVISION -- \
-  --graph PROJECT/graph.json --pairing PAIRING.json \
-  --native-readback ACTUAL_DESIGNER_EDIT.json --import-report ACCEPTED/import-report.json
-# Apply the accepted repair; actual native/web verification and pair finish the transaction.
-```
+   ```sh
+   python3 tools/graph_sync.py import --graph PROJECT/graph.json --pairing PAIRING.json \
+     --readback ACTUAL_DESIGNER_EDIT.json --node-edit-scope component \
+     --web-module PROJECT/web/graph-tokens.mjs --out PREVIEW
+   ```
 
-The importer updates graph roots and derived foundations, then publishes the web module under the same graph lock. Interruption between file replacements leaves a recovery journal. Pairing remains the original comparison baseline.
+3. Accept it. This command updates the graph and the web module.
+
+   ```sh
+   python3 tools/graph_sync.py import --graph PROJECT/graph.json --pairing PAIRING.json \
+     --readback ACTUAL_DESIGNER_EDIT.json --node-edit-scope component \
+     --web-module PROJECT/web/graph-tokens.mjs --out ACCEPTED --apply
+   ```
+
+4. Prepare the repair of the Figma bindings:
+
+   ```sh
+   python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+     --key invite-sync --title "Invite accepted repair" --project "Invite" --kind sync \
+     --replace-expected CURRENT_TASK_REVISION -- \
+     --graph PROJECT/graph.json --pairing PAIRING.json \
+     --native-readback ACTUAL_DESIGNER_EDIT.json --import-report ACCEPTED/import-report.json
+   ```
+
+5. Apply the repair, read Figma and the web, and pair again. The old pairing stays the baseline until then.
+
+### Recover an interrupted import
 
 ```sh
 python3 tools/graph_sync.py recover --recovery ACCEPTED/recovery.json
 ```
 
-Recover while the graph still matches the journal. The web module must match the recorded input file, be absent when originally absent, or already match the generated result. Keep any changed file and inspect it before retrying. If a save races with the final atomic exchange, the error includes the retained file's location beside the web module. Preserve that directory until you reconcile the files. [Recovery checks](../../specs/live-change-sync/formal/README.md)
+Recovery works while the graph still matches the journal. The web module must equal the recorded input, equal the generated result, or be absent if it was absent before. Keep `import-report.json` next to the journal. After a recovery that includes the graph update, use the same readback and pairing for step 4. If an older journal restores only the web module, read Figma again and start a new import.
 
-Keep the original `import-report.json` beside its recovery journal. When the journal proves that the original import accepted the graph update, a successful recovery restores the applied report for the repair preparation command above. Use the same native readback and pairing when preparing the repair. For an older journal that restores the web module only, take a fresh native read and prepare the repair from a new accepted import.
+If another program saved the module at the same moment, the error names the folder that keeps that version. Keep the folder until you have compared the files. The rules are checked in the [recovery model](../../specs/live-change-sync/formal/README.md).
 
-Supported design properties are fontFamily/fontSize, padding sides, backgroundColor/color/borderColor, borderWidth/borderRadius, gap, and supported width/height/minimum dimensions. Colors are opaque solid RGB. Normal/disabled variants can have separate graph components/selectors with nonoverlapping property scopes. Width/height require existing FIXED sizing; HUG uses minimum constraints. Complex structural/vector redesign, mixed paints and style-backed paints require explicit modeling/migration and are not silently inferred.
+## Edit values in Figma from a plan
 
-This route is an explicit export/read/import workflow. It does not run an unauthenticated background writer, and it does not create human selection or production design acceptance records.
+A `native-edit` task changes exact values with a plan. It needs no Computer Use and runs no arbitrary JavaScript. The plan names the file and page, and holds 1–32 node edits or one variable or mode edit with the actual `before` and the new `after` values. Preparing the task changes nothing. [Supported fields and an example plan](../../docs/guide.md#prepared-native-edit)
 
-## Standalone compatibility
+```sh
+python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+  --key invite-native-edit --title "Invite native edit" --project "Invite" --kind native-edit -- \
+  --plan ACTUAL_EDIT_PLAN.json
+python3 tools/figma_control.py run --workspace WORKSPACE --key invite-native-edit \
+  --operation apply --file-key FILE --page-id PAGE --expected-revision CURRENT_TASK_REVISION
+```
 
-Existing separately registered discovery/export plugins remain supported with `graph_sync.py discover` / `graph_sync.py export`, explicit `--plugin-id` and a fresh `--out`. Keep their original private-data identity. New work uses `figma_workspace.py prepare` in the registered workspace. Neither route changes actual user-selection, native/web proof or pairing requirements.
+Check `native_edit.plan_sha256`, the before and after values, and `applied`. Native mutation alone does not update the canonical graph or web. Import the result with [Designer edits to graph](#designer-edits-to-graph), then render the web page and pair.
 
-When adopting uniform text linked to a local Figma style, the plugin derives a scoped style, preserves its other typography properties and variable bindings, and applies it to the declared labels. Instances can inherit the new style. Mixed runs or pre-existing style overrides require explicit inspection. If a write fails, rollback checks the original style ID, effective values and bindings for both mains and inherited labels.
+To build production screens from a design that a person selected, see [Selected production](../../docs/guide.md#selected-rich-production).
 
-## Contrast evidence
+## Replace a task or move the workspace
 
-`contrast-unknown` is an inability to determine contrast, not a measured low ratio. The quality checker resolves SHA-pinned source images and supported gradients, composites the original layers and measures the minimum over all background pixels under the text bounds. Unsupported transforms or unresolved sources retain a reason and `min_ratio: null`. Do not add opaque backings by default to silence this warning. Preserve selected art, use authorized changes and keep actual native/browser evidence separate from the conservative authored-raster calculation.
+- Use a new key for new work. To change a task, pass its current `list` revision as `--replace-expected REVISION`.
+- If the open plugin runs an older generation, close it and reopen the same Figma Flow.
+- To move to another computer, copy the whole workspace, including the hidden `.generations` folder.
+- Figma stores plugin data under the plugin ID. To continue pages that an older plugin created, keep that plugin and its ID. Pairings from another ID are not accepted.
+- After a failed run, make a new plan from a new read. An older success file does not cover the failed run, and a rollback report cannot be paired.
+
+Discovery and export plugins that you registered separately still work with `graph_sync.py discover` and `graph_sync.py export`, an explicit `--plugin-id`, and a new `--out`.
+
+## Limits
+
+This route is an explicit export/read/import workflow. Nothing syncs in the background, and it does not record a person's selection or approve a production design.
+
+`contrast-unknown` means that the contrast could not be measured, not that it is low. [Contrast evidence](../../docs/guide.md#contrast-evidence) explains how it is measured. Do not add an opaque background only to remove the warning.

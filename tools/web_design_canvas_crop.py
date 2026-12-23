@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Create a new capture using an exact canvas-bounds crop from a supplied screenshot."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import base64
 import hashlib

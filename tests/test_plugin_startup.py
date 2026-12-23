@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import plugin_startup as startup
+import figma_control as control
 import figma_workspace as workspace
 
 
@@ -147,6 +148,14 @@ class StartupTests(unittest.TestCase):
         adapter.candidate.return_value = {**self.candidate, 'version':'1.0.0','bytes':startup.source_bytes(self.old)}
         self.assertEqual(startup.ensure(adapter)['codex']['status'], 'current')
         adapter.upgrade.assert_not_called()
+
+    def test_upgrade_record_that_codex_adds_does_not_make_the_install_differ(self):
+        adapter = self.adapter()
+        adapter.candidate.return_value = {**self.candidate, 'version':'1.0.0', 'canonical':True, 'bytes':startup.source_bytes(self.old)}
+        (self.old / '.codex-marketplace-install.json').write_text('{"source_type":"git"}')
+        self.assertEqual(startup.ensure(adapter, apply=False)['codex']['status'], 'current')
+        (self.old / 'runtime.py').write_text('changed')
+        self.assertNotEqual(startup.ensure(adapter, apply=False)['codex']['status'], 'current')
 
     def test_pins_shared_source_offline_and_install_failure_are_honest_exceptions(self):
         adapter = self.adapter()
@@ -896,6 +905,74 @@ class StartupTests(unittest.TestCase):
         workspace.publish(root, {**catalogue, 'tasks': stale})
         return root
 
+    def test_a_refresh_after_an_update_leaves_nothing_for_a_second_reopening(self):
+        root = self.batch_workspace('refresh')
+        result = workspace.refresh(root, alias='Team')
+        self.assertEqual((result['alias'], result['tasks']), ('Team', 3))
+        self.assertNotIn('stale_tasks', result)
+        self.assertEqual({row['generator_sha256'] for row in workspace.current(root)['tasks']}, {workspace.trusted_sources()})
+        with patch.object(startup.HostAdapter, '_probe_live_runtime', return_value=None):
+            self.assertEqual(startup.HostAdapter().native(root, True)['status'], 'files-current')
+        self.assertEqual(workspace.current(root)['generation'], result['generation'])
+
+    def edit_workspace(self, name, keys):
+        root, assigned = self.root / name, self.root / f'{name}-assigned.json'
+        assigned.write_text('{"id":"12345"}')
+        workspace.init(root, assigned)
+        plans = {}
+        for number, key in enumerate(keys, 1):
+            plans[key] = self.root / f'{name}-{key}.json'
+            plans[key].write_text(json.dumps({'schema': 'figma-flow-native-edit-plan-v1', 'file_key': 'fixturefile', 'page_id': '12:1',
+                                              'edits': [{'node_id': f'13:{number}', 'field': 'paddingLeft', 'before': 12, 'after': 20}]}))
+            workspace.prepare(root, key, key, 'native-edit', ['--plan', str(plans[key])], infer_thread=False)
+        catalogue = workspace.current(root)
+        workspace.publish(root, {**catalogue, 'tasks': [{**row, 'generator_sha256': '0' * 64} for row in catalogue['tasks']]})
+        return root, plans
+
+    def test_a_refresh_goes_on_when_the_input_of_a_task_changed_or_is_gone(self):
+        root, plans = self.edit_workspace('refresh-kept', ('edited', 'deleted', 'same'))
+        plans['edited'].write_text(plans['edited'].read_text().replace('20', '24'))
+        plans['deleted'].unlink()
+        result = workspace.refresh(root)
+        self.assertEqual(result['stale_tasks'], {'edited': 'Its inputs changed', 'deleted': f'An input is missing: {plans["deleted"].resolve()}'})
+        self.assertIn('retire', result['action'])
+        rows = {row['key']: row for row in workspace.current(root)['tasks']}
+        self.assertEqual({key: row['generator_sha256'] == workspace.trusted_sources() for key, row in rows.items()},
+                         {'edited': False, 'deleted': False, 'same': True})
+        # Other work goes on, and the startup check names the tasks without another reopening.
+        with patch.object(startup.HostAdapter, '_probe_live_runtime', return_value=None):
+            native = startup.HostAdapter().native(root, True)
+        self.assertEqual((native['status'], sorted(native['stale_tasks'])), ('files-current', ['deleted', 'edited']))
+        self.assertEqual(workspace.current(root)['generation'], result['generation'])
+        self.assertEqual(sorted(control.setup_status(root)['stale_tasks']), ['deleted', 'edited'])
+        # A task that was kept cannot be started.
+        control.enable(root, 49198)
+        with self.assertRaisesRegex(control.ControlDiagnostic, 'Source inputs changed'):
+            control.enqueue(root, 'edited', 'apply', 'fixturefile', '12:1', rows['edited']['revision'], 5)
+        # A later refresh takes it up again when its input is back, and the other one can be removed.
+        plans['edited'].write_text(plans['edited'].read_text().replace('24', '20'))
+        self.assertEqual(list(workspace.refresh(root)['stale_tasks']), ['deleted'])
+        selection = self.root / 'retire.json'
+        selection.write_text(json.dumps({'schema': 'figma-flow-workspace-retirement-v1', 'tasks': [{'key': 'deleted', 'revision': rows['deleted']['revision']}]}))
+        workspace.retire(root, selection)
+        self.assertNotIn('stale_tasks', workspace.refresh(root))
+
+    def test_a_refresh_keeps_only_the_task_that_this_version_refuses(self):
+        root, plans = self.edit_workspace('refresh-refused', ('fine', 'refused'))
+        generate = workspace.generate
+
+        def refuse(kind, args, *rest):
+            if str(plans['refused'].resolve()) in args:
+                raise ValueError('Trusted generator rejected the task')
+            return generate(kind, args, *rest)
+        with patch.object(workspace, 'generate', side_effect=refuse):
+            with self.assertRaisesRegex(startup.ExceptionStatus, '^prepared-tasks-need-refresh$') as raised:
+                startup.HostAdapter().native(root, True)
+            self.assertIn('refresh --workspace', raised.exception.diagnostic['action'])
+            self.assertEqual(workspace.refresh(root)['stale_tasks'], {'refused': 'Trusted generator rejected the task'})
+        with patch.object(startup.HostAdapter, '_probe_live_runtime', return_value=None):
+            self.assertEqual(startup.HostAdapter().native(root, True)['stale_tasks'], ['refused'])
+
     @staticmethod
     def workspace_snapshot(root):
         return {str(path.relative_to(root)): ('dir', path.stat().st_mode & 0o777) if path.is_dir()
@@ -954,8 +1031,9 @@ class StartupTests(unittest.TestCase):
         with patch.object(workspace, 'trusted_sources', return_value='f' * 64), \
                 patch.object(workspace, 'generate', side_effect=fail_second), \
                 patch.object(workspace, 'publish', side_effect=AssertionError('failed batch must not publish')):
-            with self.assertRaisesRegex(ValueError, 'injected middle task failure'):
+            with self.assertRaisesRegex(startup.ExceptionStatus, 'prepared-tasks-need-refresh') as raised:
                 startup.HostAdapter().native(root, True)
+        self.assertEqual(raised.exception.diagnostic['cause'], 'injected middle task failure')
         self.assertEqual(calls, 2)
         self.assertEqual(self.workspace_snapshot(root), before)
 

@@ -1,24 +1,21 @@
-# Figma Flow 내장 문서
+# Bundled documentation
 
-새 사용자는 Codex에서 한국어 또는 일본어 사용자 문서를 열어 Figma 연결과 첫 읽기 작업을 확인한다. 개발자는 같은 사이트의 개발자 문서에서 릴레이 계약, 검증과 배포 절차를 찾는다. [인수 그래프](graph.json)
+A new user opens the user guide from Codex, connects Figma and does the first read. A developer uses the same site to find the relay contract, the tests and the release steps. The site is in English. [Acceptance graph](graph.json)
 
-## 요구사항
+## Requirements
 
-- `REQ-DOC-01` — 설치된 플러그인에서 언어와 독자에 맞는 로컬 문서를 연다.
-- `REQ-DOC-02` — 한 Docusaurus 사이트에서 한국어·일본어와 사용자·개발자 문서를 구분하고, 오프라인 검색과 LINE Seed를 제공한다.
-- `REQ-DOC-03` — Docusaurus 플러그인이 언어별 LLM 인덱스와 전체 문서를 생성한다.
+- `REQ-DOC-01`: The installed plugin opens local documentation for the chosen audience.
+- `REQ-DOC-02`: One Docusaurus site separates user and developer pages, and provides offline search and the LINE Seed font.
+- `REQ-DOC-03`: A Docusaurus plugin creates the LLM index and the full text.
+- `REQ-DOC-QA-ANCHORS`: Section links keep working. A link to a missing section shows a notice. The build replaces `v{{PLUGIN_VERSION}}` with the release version.
 
-## 인수 조건
+## Acceptance criteria
 
-- `AC-DOC-01` — 실행기는 배포에 포함된 완성 사이트를 루프백으로 제공한다. 사용자·개발자·홈으로 바로 열 수 있고 다른 작업공간이나 임의 경로를 서비스하지 않는다. Figma 편집과 별도 Node 런타임이 필요하지 않다.
-- `AC-DOC-02` — 두 언어의 같은 상대 문서가 해당 언어의 제목과 탐색 메뉴를 가진다. 브라우저에서 언어를 바꾸고 검색한 결과를 열 수 있다. 검색어를 편집한 뒤 주소를 다시 열거나 결과 페이지에서 뒤로 이동하면 같은 검색이 복원된다. 한국어와 일본어 LINE Seed 원본을 오프라인에서 읽는다.
-- `AC-DOC-03` — 언어별 `llms.txt`의 링크를 열면 같은 언어의 로컬 Markdown을 받는다. 두 언어 모두 `llms-full.txt`를 제공한다. 원문마다 번역과 HTML·Markdown이 있어야 배포 검사를 통과한다. 설치·개발 절차의 저장소 링크와 한국어·일본어 빠른 시작의 문서 버전 표기는 빌드 시 `plugin.json`의 플러그인 버전 태그(`v<version>`)로 고정한다.
+- `AC-DOC-01`: The launcher serves the complete site from the package on a loopback address. It opens the home, user or developer page directly. It does not serve other workspaces or other paths. It needs neither Figma nor a separate Node runtime.
+- `AC-DOC-02`: Each page has its title and navigation. A search result opens in the browser. After the user edits a search, a reload or Back restores that search. The original LINE Seed font files load offline.
+- `AC-DOC-03`: Each link in `llms.txt` returns local Markdown, and `llms-full.txt` is available. The build check fails if a source page has no HTML or Markdown. Repository links and the version in the quickstart use the tag (`v<version>`) of the newest release in `CHANGELOG.md`.
+- `AC-DOC-QA-ANCHORS`: `node docs/site/build.mjs --check` and `tests/test_docs_bundle.py` check that every section ID in a source page is in the built page, that no raw ID syntax remains, and that the version is replaced.
 
-## FR-001 · 안정 버전의 설치 문서
+## FR-001 · Installation docs for a stable release
 
-사용자가 한국어와 일본어 빠른 시작을 열면 설치한 버전의 태그를 확인할 수 있어야 한다. 범용 매니페스트를 기준으로 Codex 매니페스트, 번들에 포함된 문서와 릴리스 링크, 변경 기록을 대조한다. 조직 배포 예시는 별도의 조직 저장소 주소와 해당 태그에서 해석한 커밋을 사용한다.
-
-## 한·일 앵커 정합 및 버전 치환 계약
-
-- `REQ-DOC-QA-ANCHORS` — 한국어·일본어 문서의 공유 `{#anchor-id}` 앵커 정합과 언어 전환 폴백, `v{{PLUGIN_VERSION}}` 패키지 버전 치환을 빌드 시 검사한다.
-- `AC-DOC-QA-ANCHORS` — `node docs/site/build.mjs --check`와 `tests/test_docs_bundle.py`가 앵커·버전 정합을 확인한다.
+The quickstart shows the release tag that it describes. A release check compares the Codex manifest, the bundled docs, the release links and the change log with `plugin.json`. Examples for an organization use its own repository address and a commit resolved from the matching tag there.

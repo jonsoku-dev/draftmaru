@@ -31,7 +31,7 @@ class DesignOpsDocsTest(unittest.TestCase):
             if line.startswith('| ') and len(cells) == 4 and '(`' in cells[0]:
                 name, identity = re.fullmatch(r' (.+) \(`([\w-]+)`\) ', cells[0]).groups()
                 rows[identity] = (name, set(re.findall(r'\(`([\w-]+)`\)', cells[3])))
-        self.assertEqual(rows, {group['id']: (group['titleKo'], {row['id'] for row in catalog()['uiOnly'] if row['group'] == group['id']})
+        self.assertEqual(rows, {group['id']: (group['title'], {row['id'] for row in catalog()['uiOnly'] if row['group'] == group['id']})
                                 for group in catalog()['groups']})
 
     def test_examples_in_the_skill_reference_compile(self):
@@ -41,15 +41,12 @@ class DesignOpsDocsTest(unittest.TestCase):
         for block in blocks:
             self.assertEqual(compiler.compile_document(json.loads(block), ROOT).warnings, [])
 
-    def test_the_guide_says_the_same_in_its_three_languages(self):
+    def test_the_guide_names_the_options_and_results_of_canvas_work(self):
         text = (ROOT / 'docs/guide.md').read_text(encoding='utf-8')
-        korean, rest = text.split('## English quick start')
-        english, japanese = rest.split('## 日本語クイックスタート')
         for term in ('surface_kind', 'placeholder-copy', 'figma-flow-artifact-critique-v3', '--prefix Shop', '--single-mode light', '--voice', 'updated-existing', 'undo-used',
                      'if_that_page_was_deleted', 'unreported_plans', 'runtime_current', 'refs.json', '--profile graphic'):
-            for language, part in (('ko', korean), ('en', english), ('ja', japanese)):
-                with self.subTest(term, language=language):
-                    self.assertIn(term, part)
+            with self.subTest(term):
+                self.assertIn(term, text)
 
 
 if __name__ == '__main__':

@@ -1,14 +1,16 @@
 # Panel and Codex parity inventory
 
-`parity-inventory.json` is the source inventory for selectable panel actions and their Codex or Figma routes. It records checked-out source evidence, not a claim that an old screenshot or a CLI parser option proves a live native operation.
+`parity-inventory.json` is the source inventory of panel actions and the way to reach the same result in Codex or Figma. It covers the published import, graph and review panels, the removed workspace and chat panels, and actions that exist only in Figma. Removed controls keep their rows, so their absence is never counted as a replacement.
+
+The inventory records evidence from the checked-out source. It is not a claim that an old screenshot or a CLI parser option proves a live native operation.
 
 ## Status meanings
 
-- `codex_route`: the exact user outcome has a documented Codex path, with limits stated on the row.
-- `figma_runtime_or_direct_interaction`: the outcome requires the actual Figma plugin/runtime, canvas, or Present interaction. A readback or command receipt may support but does not replace it.
-- `retained_panel_control`: the current panel still exposes this control; a Codex path may also exist, but does not recreate the same UI interaction.
-- `no_equivalent`: there is no complete outcome-equivalent path in the current source. A parser option or partial protocol is recorded in `codexPath` only as evidence of an incomplete route.
+- `codex_route`: Codex has a documented path to the same user outcome. The row states its limits.
+- `figma_runtime_or_direct_interaction`: the outcome needs the actual Figma plugin, canvas or Present. A readback or command receipt can support it but does not replace it.
+- `retained_panel_control`: the panel still shows this control. A Codex path may also exist but does not recreate the same interaction.
+- `no_equivalent`: no path in the current source reaches the whole outcome. `codexPath` may record a parser option or partial protocol as evidence of an incomplete route.
 
-When a dispatch path changes, update the row only after tracing the selector through task admission, signed request, host dispatch, native result, and user-visible outcome. Do not infer equivalence from matching operation names. Keep file/page scope, user confirmation, partial-vs-full behavior, and readback limits on the row.
+## Updating a row
 
-The inventory includes the controls of the published import, graph and review panels, the controls of the removed workspace and chat panels, and Figma-only touchpoints. Removed controls remain explicit rows so a migration cannot silently count their absence as a replacement.
+Update a row only after you trace the selector through task admission, signed request, host dispatch, native result and user-visible outcome. Matching operation names do not prove equivalence. Keep the file and page scope, user confirmation, partial or full behavior, and readback limits on the row.

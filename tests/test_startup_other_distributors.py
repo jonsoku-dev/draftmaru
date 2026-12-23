@@ -1,4 +1,4 @@
-"""Forks, copies and other marketplaces run as installed: their versions and tags inform, only damage blocks."""
+"""Forks, copies and other marketplaces run as installed: their versions, tags and changed files inform, only missing files block."""
 import json
 import os
 from pathlib import Path
@@ -90,20 +90,25 @@ class OtherDistributorTests(unittest.TestCase):
                     self.assertEqual(self.require(), ('ready-unverified-source', reason))
                     self.assertEqual(self.require(strict_source=True)[0], 'blocked')
 
-    def test_a_damaged_install_of_a_fork_still_blocks(self):
+    def test_changed_files_run_and_only_a_missing_file_blocks(self):
         for source_type in ('git', 'local'):
-            for damage in ('changed', 'missing'):
-                with self.subTest(source_type=source_type, damage=damage):
-                    self.git(self.fork, 'reset', '-q', '--hard', 'v1.1.0')
-                    self.release('1.1.0', patched='mine')
-                    self.install('1.1.0', source_type=source_type)
-                    (self.installed / 'patch.py').write_text('broken') if damage == 'changed' else (self.installed / 'patch.py').unlink()
-                    self.assertEqual(self.require(), ('blocked', 'installed-bytes-unverified'))
-        # The user is editing a local clone, so the folder says nothing about the installed copy.
+            with self.subTest(source_type=source_type):
+                self.git(self.fork, 'reset', '-q', '--hard', 'v1.1.0')
+                self.release('1.1.0', patched='mine')
+                self.install('1.1.0', source_type=source_type)
+                (self.installed / 'patch.py').write_text('edited in place')
+                (self.installed / 'own.py').write_text('added in place')
+                self.assertEqual(self.require()[0], 'ready-unverified-source')
+                (self.installed / 'patch.py').unlink()
+                self.assertEqual(self.require(), ('blocked', 'installed-files-missing'))
+
+    def test_a_file_added_to_a_local_folder_after_installing_is_not_missing(self):
+        self.release('1.1.0', patched='mine')
+        self.install('1.1.0', source_type='local')
         (self.market / 'next.py').write_text('work in progress')
         self.assertEqual(self.require()[0], 'ready-unverified-source')
 
-    def test_a_damaged_install_blocks_when_the_release_source_is_out_of_reach(self):
+    def test_a_missing_file_blocks_when_the_release_source_is_out_of_reach(self):
         self.release('1.1.0', patched='mine')
         for form, source_type in (('ZIP folder', 'local'), ('offline Git marketplace', 'git')):
             with self.subTest(form=form):
@@ -114,10 +119,7 @@ class OtherDistributorTests(unittest.TestCase):
                 with patch.dict(os.environ, {'GIT_CONFIG_COUNT': '0'}):
                     self.assertEqual(self.require()[0], 'ready-unverified-source')
                     (self.installed / 'patch.py').unlink()
-                    self.assertEqual(self.require(), ('blocked', 'installed-bytes-unverified'))
-                    if source_type == 'local':  # the user moved the folder on, so it no longer shows what was installed
-                        (self.market / 'patch.py').write_text('next')
-                        self.assertEqual(self.require()[0], 'ready-unverified-source')
+                    self.assertEqual(self.require(), ('blocked', 'installed-files-missing'))
 
     def test_a_snapshot_marker_opts_back_in_to_strict_checks(self):
         self.release('1.1.0', patched='mine', market='acme')

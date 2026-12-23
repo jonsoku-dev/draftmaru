@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Mechanically derive runtime constants and documentation from the only workflow graph."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import json
 from pathlib import Path

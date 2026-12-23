@@ -80,6 +80,10 @@ class PlanHarness(unittest.TestCase):
         self.assertEqual(plan['plan_id'], plan_id)
         return plan
 
+    def stop(self):
+        self.addCleanup(control.STOPPING.clear)
+        return control.accept_stop(mock.Mock(workspace=self.root), {})
+
     def answer(self, plan, readback, status='ok'):
         return control.result(self.root, {
             'dynamic_plan_id': plan['plan_id'], 'status': status, 'readback_json': json.dumps(readback),
@@ -99,6 +103,14 @@ class PlanHarness(unittest.TestCase):
 
 class ReproducedBugTests(PlanHarness):
     """Each of these failed on 2.4.0."""
+
+    def test_a_stop_waits_for_a_plan_and_then_refuses_new_ones(self):
+        plan = self.claim()
+        self.assertEqual(self.stop(), {'stopping': False, 'running_operations': 1})
+        self.answer(plan, {'ok': True})
+        self.assertEqual(self.stop(), {'stopping': True, 'running_operations': 0})
+        with self.assertRaisesRegex(control.ControlDiagnostic, 'stopping'):
+            self.submit('device-overlay', OVERLAY)
 
     def test_uncertain_plan_is_listed_and_a_scoped_read_recovers_the_file(self):
         prepared = workspace.prepare(self.root, 'discovery', 'Discovery', 'discover', ['--file-key', FILE, '--page-id', PAGE])
@@ -733,6 +745,9 @@ class UpgradeTests(PlanHarness):
             status = control.setup_status(self.root)
         self.assertEqual((status['runtime_current'], status['ready_for_work'], status['next_action']), (False, False, 'refresh-workspace'))
         self.assertTrue(control.setup_status(self.root)['runtime_current'])
+        # A release that changes only its number needs the refresh as well.
+        with mock.patch.object(control, 'LOADED_VERSION', '99.0.0'):
+            self.assertEqual(control.setup_status(self.root)['next_action'], 'refresh-workspace')
 
     def test_own_server_from_before_the_update_is_not_a_port_conflict(self):
         class Old(http.server.BaseHTTPRequestHandler):

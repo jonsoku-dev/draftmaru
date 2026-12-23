@@ -233,8 +233,8 @@ class DeliveryReviewTests(unittest.TestCase):
     def test_ci_pins_and_node_selection_follow_their_declared_sources(self):
         self.copy_graph()
         self.assertFalse(delivery.check(self.tmp))
-        node_file=self.graph['inputs']['nodeVersionFile']
-        self.assertRegex((ROOT/node_file).read_text().strip(),r'^\d+\.\d+\.\d+$')
+        self.assertRegex(self.graph['inputs']['node'],r'^\d+\.\d+\.\d+$')
+        self.assertEqual((ROOT/'.nvmrc').read_text().strip(),self.graph['inputs']['node'].split('.')[0])
         config_path=self.tmp/delivery.GRAPH
         self.graph['inputs']['actions']['checkout']='1'*40
         self.graph['inputs']['python']='3.99'
@@ -248,9 +248,10 @@ class DeliveryReviewTests(unittest.TestCase):
         self.assertEqual(set(delivery.check(self.tmp)),set(str(p) for p in rendered))
         for content in rendered.values():
             self.assertIn('actions/checkout@'+'1'*40,content)
-            self.assertIn("python-version: '3.99'",content)
+            if 'actions/setup-python@' in content:
+                self.assertIn("python-version: '3.99'",content)
             if 'actions/setup-node@' in content:
-                self.assertEqual(content.count('node-version-file: '+node_file),content.count('actions/setup-node@'))
+                self.assertEqual(content.count("node-version: '"+self.graph['inputs']['node']+"'"),content.count('actions/setup-node@'))
         self.assertIn('runs-on: fixture-native-runner',rendered[Path('.github/workflows/test.yml')])
         ci=rendered[Path('.github/workflows/test.yml')]
         self.assertEqual(ci.count('typescript@99.9.9'),1)

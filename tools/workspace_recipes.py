@@ -1,4 +1,8 @@
 """Source-pinned Design examples and their registered workspace actions for Codex tasks."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 import json

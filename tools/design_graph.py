@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Add exact local design dependencies to a product graph without changing inputs."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import copy
 import hashlib

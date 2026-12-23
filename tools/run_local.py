@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Run the bundled idea-notes example in a fresh directory."""
+if __name__ == '__main__' and not __package__:
+    import host_versions
+    host_versions.use_environment()
+
 import argparse
 import hashlib
 if __package__:
