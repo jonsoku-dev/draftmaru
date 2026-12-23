@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """List or plan the three independent campaign forms without executing production."""
 if __name__ == '__main__' and not __package__:
+    import sys
+    sys.dont_write_bytecode = True  # Adds no file to the installed folder, also without -B.
     import host_versions
     host_versions.use_environment()
 

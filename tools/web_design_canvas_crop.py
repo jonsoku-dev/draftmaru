@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Create a new capture using an exact canvas-bounds crop from a supplied screenshot."""
 if __name__ == '__main__' and not __package__:
+    import sys
+    sys.dont_write_bytecode = True  # Adds no file to the installed folder, also without -B.
     import host_versions
     host_versions.use_environment()
 
