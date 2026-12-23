@@ -1,5 +1,7 @@
 """Source-pinned Design examples and their registered workspace actions for Codex tasks."""
 if __name__ == '__main__' and not __package__:
+    import sys
+    sys.dont_write_bytecode = True  # Adds no file to the installed folder, also without -B.
     import host_versions
     host_versions.use_environment()
 

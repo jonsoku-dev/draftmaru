@@ -3,6 +3,7 @@ import ast
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,6 +52,20 @@ class PythonTests(unittest.TestCase):
             with self.subTest(**broken):
                 self.assertEqual(self.start(version=(3, 13), **broken).stdout, 'here\n')
                 self.assertIn('Python 3.13 or newer is needed', self.start(**broken).stderr)
+
+    def test_finding_the_python_adds_no_file_to_the_installed_folder(self):
+        tools = self.home / 'tools'
+        shutil.copytree(ROOT / 'tools', tools, ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copy2(ROOT / 'plugin.json', self.home)
+        for name in ('library', 'figma-bridge', 'vendor'):
+            (self.home / name).symlink_to(ROOT / name)
+        env = {key: value for key, value in os.environ.items() if key not in ('PYTHONDONTWRITEBYTECODE', 'PYTHONPYCACHEPREFIX')}
+        # These load no other module of the plugin at their start, so before this block they left nothing.
+        for name in ('campaign_forms', 'figma_api_inventory', 'figma_follow', 'figma_rest_inventory', 'review_api_coverage',
+                     'skill_dependencies', 'web_design_canvas_crop', 'workspace_recipes'):
+            with self.subTest(name=name):
+                result = subprocess.run([sys.executable, str(tools / f'{name}.py'), '--help'], capture_output=True, text=True, env=env)
+                self.assertEqual((result.returncode, list(tools.glob('__pycache__/*'))), (0, []), result.stderr)
 
     def test_without_an_environment_only_the_version_matters(self):
         self.assertEqual(self.start(environment=None, version=(3, 13)).stdout, 'here\n')

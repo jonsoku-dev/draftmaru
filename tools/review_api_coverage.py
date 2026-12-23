@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Join sanitized real-editor observations to the pinned per-member audit graph."""
 if __name__ == '__main__' and not __package__:
+    import sys
+    sys.dont_write_bytecode = True  # Adds no file to the installed folder, also without -B.
     import host_versions
     host_versions.use_environment()
 
