@@ -32,7 +32,7 @@ from pathlib import Path
 import design_pattern_product  # noqa: F401  (registers its patterns)
 import design_pattern_public  # noqa: F401  (registers its patterns)
 from design_craft import default_prefix
-from design_kit import SURFACES, chosen_options, placed, shared_options
+from design_kit import SURFACES, chosen_options, command_words, placed, shared_options
 from design_kit_core import LOCALES, Kit
 from design_pattern_base import PATTERNS, PHONE, Screen
 from design_pattern_content import left_out, merge, sample_note, without
@@ -137,7 +137,7 @@ def main(argv=None):
     make.add_argument('--mode', choices=('light', 'dark', 'both'), help='colour mode of the screen (default: light)')
     make.add_argument('--heading', metavar='FAMILY', help='font family for headings')
     make.add_argument('--content', metavar='SET|FILE', help='content set from "list", or JSON that replaces parts of the content')
-    args = parser.parse_args(argv)
+    args = parser.parse_args(command_words(argv))
     if args.command == 'list':
         rows = [{'pattern': name, 'title': meta['title'], 'surface': meta['surface'], 'variants': list(meta['variants']), 'width': meta['width']} for name, meta in PATTERNS.items()]
         print(json.dumps({'patterns': rows, 'widths': WIDTHS, 'content': [f'library/design-ops/patterns/{locale}.json' for locale in LOCALES.values()], 'sets': content_sets()}, ensure_ascii=False, indent=1))

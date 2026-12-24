@@ -93,8 +93,22 @@ def build(name, *, at=None, kit=None, **options):
 
 
 def _place(text):
-    x, y = (float(part) for part in text.split(','))
+    try:
+        x, y = (float(part) for part in text.split(','))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'expected X,Y such as -100,0, got {text!r}') from None
     return x, y
+
+
+def command_words(argv=None):
+    """The command line with ``--at -100,0`` as one word: argparse takes a value that starts with a minus for an option."""
+    result = []
+    for word in sys.argv[1:] if argv is None else argv:
+        if result and result[-1] == '--at':
+            result[-1] = f'--at={word}'
+        else:
+            result.append(word)
+    return result
 
 
 def shared_options(parser):
@@ -121,7 +135,7 @@ def main(argv=None):
     make.add_argument('--surface', default='product', choices=SURFACES)
     shared_options(make)
     make.add_argument('--out', type=Path, metavar='DIR', help='write FAMILY.json into this folder')
-    args = parser.parse_args(argv)
+    args = parser.parse_args(command_words(argv))
     if args.command == 'list':
         print(json.dumps([{'family': name, 'title': meta['title'], 'group': meta['group'], 'about': meta['about']} for name, meta in FAMILIES.items()], ensure_ascii=False, indent=1))
         return 0
