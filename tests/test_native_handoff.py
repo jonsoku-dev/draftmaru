@@ -151,7 +151,7 @@ class NativeHandoffTest(unittest.TestCase):
 
     def test_offline_html_is_self_contained_escapes_content_and_shows_actual_constraints(self):
         data, expected = fixture()
-        data['nodes'][0].update(name='</script><img src=x onerror=alert(1)>', width=390, height=720)
+        data['nodes'][0].update(name='</script><img src=x onerror=alert(1)><!-- embed <script src="x.js">', width=390, height=720)
         data['nodes'][1].update(constraints={'horizontal':'MIN','vertical':'MAX'}, layoutSizingHorizontal='FILL',
             boundVariables={'paddingLeft':{'type':'VARIABLE_ALIAS','id':'v:semantic'}})
         report=handoff.evaluate(data,expected)
@@ -167,6 +167,9 @@ class NativeHandoffTest(unittest.TestCase):
         self.assertIn('image bytes omitted',document);self.assertIn('paired-current-at-export',document)
         self.assertNotIn('</script><img',document);self.assertNotIn('<script src=',document);self.assertNotIn('<link rel="stylesheet" href=',document)
         self.assertIn('이후 변경',document);self.assertIn('handoff-data',document)
+        # No markup character is left that could end the data early or keep it open past its closing tag.
+        embedded=document.split('id="handoff-data">',1)[1].split('</script>',1)[0]
+        self.assertNotIn('<',embedded);self.assertEqual(json.loads(embedded),pack)
 
     def test_little_hands_template_copy_comparison_does_not_claim_browser_text(self):
         graph=json.loads((ROOT/'apps/little-hands/design/graph.json').read_text())
