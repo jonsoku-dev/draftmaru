@@ -4,6 +4,11 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+- Changes:
+  - Startup check (`tools/startup_host_adapter.py`): a remote marketplace that does not answer no longer holds up each start for two minutes. It is waited for 5 seconds when nothing points to a copy of Figma Flow in it.
+
 ## 2.6.0 · 2026-12-24
 
 You can now set up and update Figma Flow with one command. A page in your browser shows what is connected and what to do next. All documentation is in English.

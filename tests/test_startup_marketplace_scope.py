@@ -265,6 +265,23 @@ class MarketplaceFactTests(MarketplaceScopeTests):
         self.assertEqual(self.inventory(installed), healthy)
         self.assertIn(LIST + ['--marketplace', 'unrelated-local', '--json'], self.host.calls)
 
+    def test_marketplace_that_does_not_answer_is_waited_for_only_when_it_may_hold_a_copy(self):
+        installed = self.host.add('company-local')
+        self.host.add('second-local')
+        self.host.markets['second-local']['installed'] = False
+        self.break_unrelated()
+        waited = {}
+
+        def silent(args, **options):
+            if '--marketplace' in args:
+                waited[args[4]] = options['timeout']
+                if args[4] == 'unrelated-local':
+                    raise subprocess.TimeoutExpired(args, options['timeout'])
+            return self.host(args, **options)
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):  # Codex still loads the second copy.
+            startup.HostAdapter(runner=silent, installed_root=installed).inventory()
+        self.assertEqual(waited, {'company-local': 120, 'second-local': 120, 'unrelated-local': 5})
+
     def test_git_marketplace_root_comes_from_the_plugin_path_codex_reports(self):
         snapshot = self.home / 'snapshots/company-git'
         installed = self.host.add('company-git', 'git', root=snapshot, plugin='./plugins/figma-flow')
