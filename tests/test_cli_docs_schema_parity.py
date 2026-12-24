@@ -96,6 +96,13 @@ class CliDocsAndSchemaParityTests(unittest.TestCase):
         self.assertNotRegex(guide, r'--kind\s+read-modes\b')
         self.assertNotRegex(guide, r'--kind\s+asset-export\b')
 
+    def test_the_update_steps_by_hand_name_the_way_out_of_a_fixed_release(self):
+        """Every version of the startup check fixes a GitHub install to the release that it installed."""
+        lines = (ROOT / 'docs' / 'installation.md').read_text(encoding='utf-8').splitlines()
+        row, = [line for line in lines if line.startswith('| A. GitHub marketplace | `codex plugin marketplace upgrade')]
+        self.assertNotRegex(row, r'startup check of \d')
+        self.assertIn('(#updates)', row)
+
     def test_dynamic_plan_payload_schema_contracts(self):
         self.assertEqual(
             dynamic_plan.ALLOWED_KINDS,

@@ -613,7 +613,7 @@ To do the steps yourself, continue here.
 
 | Method | Commands |
 |---|---|
-| A. GitHub marketplace | `codex plugin marketplace upgrade draftmaru-local`, then `codex plugin add draftmaru@draftmaru-local --json`. If you still get the earlier version, the startup check of 2.5.0 or earlier has fixed your install to that release: [uninstall](#uninstall) it and install again. |
+| A. GitHub marketplace | `codex plugin marketplace upgrade draftmaru-local`, then `codex plugin add draftmaru@draftmaru-local --json`. If you still get the earlier version, the startup check has updated this install before and fixed it to that release: use the [one command](#updates). It follows new releases again. |
 | B. Fixed version | [Uninstall](#uninstall), then install again with the new `--ref` |
 | C. Local clone | `git fetch --tags`, `git checkout vX.Y.Z`, then `codex plugin add draftmaru@draftmaru-local --json`. If you still get the earlier version, the startup check has updated this install before: use the [one command](#updates). |
 | D or E. ZIP or personal file | Replace the folder with the new one, then run the same `codex plugin add` command |
