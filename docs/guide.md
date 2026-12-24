@@ -1265,7 +1265,7 @@ The comparison has three layers:
 - Replace the node IDs in the example with IDs from a current read.
 - The kinds of `plan-run` are `fast-read`, `delta-read`, `selection-inspect`, `token-preview`, `device-overlay`, `design-ops` and `design-look`. None of them needs a reopen. To export assets, use the [asset exchange](asset-exchange.md).
 - The overlay is a separate frame, `[Draftmaru · Device Verify]`, next to your frame. Your frame does not change. The jump and overlay buttons of the review page work while `serve` runs.
-- Open the review page with `device_review_studio.py serve --workspace WORKSPACE --report DIFF.json`.
+- Open the review page with `device_review_studio.py serve --workspace WORKSPACE --report DIFF.json`. Use the full `url` that it prints. The path in it is new each time and keeps other accounts on the computer away from the report and the screenshots.
 - Tests with a simulated Figma do not replace a check in the real Figma Desktop and on real devices. The release sign-off needs the approved build and the current design revision.
 
 [Specification](../specs/device-design-verify/spec.md)
