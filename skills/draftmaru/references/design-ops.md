@@ -197,7 +197,7 @@ Examples: [screen and components](../../../examples/design-ops/settings-screen.j
 - Give a `key` to layers, components, variants and slots. A layer with the same `key` is updated, not made again. **Each child needs its own `key`.** If only the parent has one, the children are made a second time. Kit and pattern documents have all keys.
 - For styles, collections, variables, modes and properties use `ifExists`: `error` (default) stops, `reuse` keeps the existing one, `update` takes the values of the document.
 - A `clone` can have a `key` too.
-- Children follow the order of the document. A layer that is not in the document keeps its place. A layer with a `key` that is missing from the document is not deleted; the run reports `not-in-document`.
+- Children follow the order of the document. A layer that is not in the document keeps its place. A layer with a `key` that is missing from the document is not deleted; the run reports `not-in-document`. It does not report a component that has instances, because another screen uses it.
 - A layer that the user copied by hand is not touched (`copied-key`). If the original is gone and there are several copies, the run stops with `ambiguous-key`.
 - A screen or component that was moved to another page is updated on that page (`moved-to-other-page`).
 - A file keeps one copy of each component. If you run the same kit or screen document on another page, the first components and the frame that holds them are updated on their own page, and the new page gets only instances (`used-from-other-page`). Variables and styles are reused by name. Screens and component sheets are made on each page. For a separate copy, use another `--prefix`.

@@ -111,6 +111,21 @@ test('a document that runs again keeps its order, and names what it no longer ha
   assert.equal(letters(list), 'CmZAB');
 });
 
+test('a second screen does not call the components of the first one unwanted', async () => {
+  const f = await file(), part = name => [{op: 'create', key: name, as: name, parent: 'parts', type: 'COMPONENT', props: {name}}];
+  const screen = (name, parts) => [{op: 'create', key: 'parts', as: 'parts', type: 'FRAME', props: {name: 'Components'}}, ...parts.flatMap(part), {op: 'create', key: name, as: name, type: 'FRAME', props: {name}},
+    ...parts.map(item => ({op: 'create', key: `${name}/${item}`, parent: name, type: 'INSTANCE', component: item}))];
+  applied(await runOps(f.fake, screen('first', ['Button', 'Switch'])));
+  assert.deepEqual(codes(applied(await runOps(f.fake, screen('second', ['Button', 'Cell'])))), []);
+  // Without its last instance, a component is left over like any other layer.
+  const uses = f.page.findAll(node => node.type === 'INSTANCE' && node.name === 'Switch');
+  assert.equal(uses.length, 1);
+  uses[0].remove();
+  const result = applied(await runOps(f.fake, screen('second', ['Button', 'Cell'])));
+  assert.deepEqual(codes(result), ['not-in-document']);
+  assert.match(result.warnings[0].message, /^1 layers .*"Switch"/);
+});
+
 test('a new variable has a value in every mode, and another collection of the same name is not taken over', async () => {
   const f = await file(), color = (name, r) => ({op: 'variable-create', collection: 'Color', name, type: 'COLOR', values: {Light: {r, g: 0, b: 0, a: 1}}});
   const result = applied(await runOps(f.fake, [{op: 'collection-create', name: 'Color', modes: ['Light', 'Dark']}, color('a', 0.5), color('b', 0.25), {op: 'variable-set', variable: 'Color/b', values: {Dark: {r: 1, g: 1, b: 1, a: 1}}}]));
