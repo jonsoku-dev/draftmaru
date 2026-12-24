@@ -8409,7 +8409,7 @@
     },
     {
       "path": "figma-bridge/design_ops_look.js",
-      "sha256": "d5a0e0773469ed13cc8c4e306b30ce287a29dd720072f3658765b75e41d61df9"
+      "sha256": "b9f731d2a2a251c119885dba41203c2c313f698e2137fa316f1168ee5bf21a06"
     },
     {
       "path": "figma-bridge/design_ops_nodes.js",

@@ -225,14 +225,25 @@ async function designOpsFontsArrive(ctx, sources = null) {
   if (typeof setTimeout !== 'function') return;
   const redraws = ({op}) => op.op !== 'move' && !(op.op === 'set' && Object.keys(op.props || {}).every(name => DESIGN_OPS_PAINT_ONLY.includes(name)));
   if (!sources && !ctx.rows.some(redraws)) return;
-  const texts = [];
-  for (const node of sources || ctx.touched.values()) {
+  let texts = [];
+  const blankNow = node => Array.isArray(node.fillGeometry) && !node.fillGeometry.some(shape => shape.data);
+  for (const node of new Set([...sources || [], ...ctx.touched.values()])) {
     if (node.removed) continue;
     if (designOpsIsText(node)) texts.push(node);
-    else if ((sources || node.type === 'INSTANCE') && typeof node.findAllWithCriteria === 'function') texts.push(...node.findAllWithCriteria({types: ['TEXT']}));
+    else if ((node.type === 'INSTANCE' || (sources && sources.includes(node))) && typeof node.findAllWithCriteria === 'function') texts.push(...node.findAllWithCriteria({types: ['TEXT']}));
+  }
+  if (sources) {
+    // Inside an operation only a text that this batch wrote, or that is blank, can lack letters. One wait covers all of them.
+    const waited = ctx.waitedTexts ||= new Map(), due = node => DESIGN_OPS_LATE_LETTERS.test(node.characters) &&
+      waited.get(node.id) !== node.characters && (ctx.touched.has(node.id) || blankNow(node));
+    const inside = new Set(sources.flatMap(node => [node.id, ...designOpsInside(node)]));
+    texts = texts.filter(due);
+    if (!texts.some(node => inside.has(node.id))) return;
+    for (const node of texts) waited.set(node.id, node.characters);
   }
   // A text that is not looked at, because it is too long or changed from afar, still gets the time in which fonts usually arrive.
-  let letters = 0, unseen = !sources && ctx.rows.some(({op}) => DESIGN_OPS_TEXT_FROM_AFAR.includes(op.op) || (op.props && op.props.modes));
+  let letters = 0, unseen = !sources && ctx.rows.some(({op}) => DESIGN_OPS_TEXT_FROM_AFAR.includes(op.op) ||
+    (['style-create', 'variable-create'].includes(op.op) && op.ifExists === 'update') || (op.props && op.props.modes));
   const fits = node => {
     const fit = letters + node.characters.length <= DESIGN_OPS_FONT_WAIT.letters;
     if (fit) letters += node.characters.length; else unseen = true;
