@@ -16,7 +16,7 @@ When something is wrong, the pet in the panel tells you what to do. Select **Cop
 | The file or page changed during the work | Check the file, page and selection in the panel. Tell Codex the right target. Close extra panels for the same page. |
 | Some items failed, or the result is not confirmed | Check the final state and the receipt by task ID. If a write is not confirmed, read the current page before you repeat it. |
 
-For problems with the installation, see the [installation guide](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md).
+For problems with the installation, see the [installation guide](https://github.com/jonsoku-dev/draftmaru/blob/v3.1.0/docs/installation.md).
 
 ## Text overlaps or is misaligned
 Fonts in Figma can be wider or taller than in the browser. When you import a web page, Draftmaru moves text to make room. It changes positions, not letters or font size. If 4 px is not enough, it removes the overlap inside the parent frame and reports `text_misaligned`. If there is no room, it keeps the overlap as small as possible and reports `text_overlap`. Both cases leave a `reason` in `layout_drifts`.
@@ -25,7 +25,7 @@ Fonts in Figma can be wider or taller than in the browser. When you import a web
 2. Run `inspect-flow --require-text-geometry` and the HTML report on the readback. They name the elements and the failure: `text_misaligned`, `text_overlap` or `text_overflow`.
 3. Fix the web source and capture it again. Change the column width or spacing, use an installed font, or remove `font-feature-settings: "palt"` and negative `word-spacing`, which Figma does not apply. Or fix the text in Figma and run `read` again. A frame that you edited by hand stays as it is when you apply again.
 
-[Text layout during generation](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/guide.md#generation-text-layout)
+[Text layout during generation](https://github.com/jonsoku-dev/draftmaru/blob/v3.1.0/docs/guide.md#generation-text-layout)
 
 ## Check the first read after an update
 1. Before you update, check for work that still runs or has no confirmed result.
@@ -33,6 +33,6 @@ Fonts in Figma can be wider or taller than in the browser. When you import a web
 3. Start the control server from the new install and open the same registered plugin.
 4. Check that the version, implementation and generation in the panel match the new install. Then read one layer.
 
-[Replace an install or roll back](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#install-replacement)
+[Replace an install or roll back](https://github.com/jonsoku-dev/draftmaru/blob/v3.1.0/docs/installation.md#install-replacement)
 
 In a public issue, give the version, the step that failed, what you expected and the error. Do not post file keys, invitation links, workspace credentials or receipts.
