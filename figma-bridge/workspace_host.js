@@ -571,8 +571,8 @@ function workspaceRelayContext() {
   const rawSelection = workspaceReadPageSelection(page);
   const selection = workspaceRelaySelection(rawSelection);
   const selectionTotal = workspaceRelaySelectionTotal(rawSelection);
-  return {session_id:controlRunSession, file_key:figma.fileKey || null,
-    page_id:figma.currentPage?.id || null, user_id:workspaceRelayIdentity(), selection,
+  return {session_id:controlRunSession, file_key:figma.fileKey || null, file_name:String(figma.root?.name || '').slice(0, 200),
+    page_id:figma.currentPage?.id || null, page_name:String(page?.name || '').slice(0, 200), user_id:workspaceRelayIdentity(), selection,
     selection_total:selectionTotal, selection_truncated:selectionTotal > selection.length,
     profile:workspaceRelayProfile(), locale:workspaceState.locale || workspaceAutomaticLocale};
 }

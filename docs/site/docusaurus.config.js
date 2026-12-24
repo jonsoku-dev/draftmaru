@@ -27,7 +27,7 @@ module.exports = {
   ],
   plugins: [
     ['docusaurus-plugin-llms', {
-      description: 'Figma Design + Codex',
+      description: 'Figma Design + Codex and Claude Code',
       useRelativeUrls: true,
       generateMarkdownFiles: true,
     }],

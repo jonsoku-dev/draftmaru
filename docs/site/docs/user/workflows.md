@@ -24,7 +24,7 @@ If your direction is clear, Codex makes one design. If you ask for a comparison,
 
 Keep the page, the panel, the control server and the watcher open. An event records which layer and which properties changed, not the new values. Codex reads the values again with a signed read.
 
-Notices in the conversation contain the number of changes, a limited list of property names and the path of a local receipt. `queued` means that the queue accepted the notice, not that Codex read it.
+Notices in the conversation contain the number of changes, a limited list of property names and the path of a local receipt. `queued` means that the queue accepted the notice, not that Codex read it. In Claude Code, the state is `printed`.
 
 Changes can be missed when the connection drops or the page changes. Read the current values again and check the preview. When you finish, ask Codex to stop and check that the state is `stopped`. [Live change contract](https://github.com/jonsoku-dev/draftmaru/blob/main/specs/live-change-sync/spec.md)
 

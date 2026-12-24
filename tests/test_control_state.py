@@ -83,6 +83,7 @@ class RelayMailboxTests(ControlStateCase):
                 ({'context': self.context(selection_total=-1)}, 'selection coverage'), ({'context': self.context(selection_total=3, selection_truncated=False)}, 'selection coverage'),
                 ({'context': self.context(selection=[{'id': '1:2'}])}, 'selection metadata'),
                 ({'context': self.context(locale='<b>')}, 'panel language'), ({'context': self.context(locale=['ko'])}, 'panel language'),
+                ({'context': self.context(file_name='x' * 201)}, 'file or page name'), ({'context': self.context(page_name=None)}, 'file or page name'),
                 ({'context': self.context(selection=[{'id': '', 'name': 'Card', 'type': 'FRAME'}])}, 'selection metadata'),
                 ({'context': self.context(profile={**good, 'storage': 'cloud'})}, 'Invalid profile projection'),
                 ({'context': self.context(profile={**good, 'capabilities': {'designRead': True}})}, 'Invalid profile capabilities'),

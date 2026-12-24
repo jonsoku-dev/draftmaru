@@ -188,7 +188,7 @@ def _selected_production_inputs(selected, reviewed, authored, layout_path, graph
         raise ValueError('Only explicitly authorized contrast/sync categories are supported')
     user = request.get('user', {})
     user_path = Path(user.get('path', '')).resolve()
-    if not user_path.is_relative_to(directions.user_record_root().resolve()) or user_path.is_symlink() or not user_path.is_file():
+    if not user_path.is_relative_to(directions.user_record_root(user_path).resolve()) or user_path.is_symlink() or not user_path.is_file():
         raise ValueError('Actual managed user turn required for production revision')
     message = next((row for row in directions._messages(user_path) if row['prefix_length'] == user.get('prefix_length')), None)
     directive = user.get('directive')

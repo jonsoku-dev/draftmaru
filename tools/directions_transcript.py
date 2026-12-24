@@ -9,6 +9,7 @@ import sys
 import tempfile
 from urllib.parse import parse_qs, urlsplit
 
+import claude_transcript
 import workflow
 from workflow import Event, Guard, State, VerifiedFact
 
@@ -109,10 +110,12 @@ _DIRECT_POLICY_RE = re.compile(
 )
 
 
-def _messages(path, *, app_review=False, include_question_replies=False, check_thread=False):
+def _records(path, strict):
+    """Each record in Codex form, with the length and the hash of the file up to its end."""
     hasher, offset = hashlib.sha256(), 0
-    calls_by_id = {}
-    all_questions_by_id = {}
+    live = claude_transcript.live_turns(path)
+    if live is not None:
+        yield {'type': 'session_meta', 'payload': {'id': Path(path).stem}}, offset, hasher
     with Path(path).open('rb') as stream:
         for line in stream:
             offset += len(line)
@@ -120,64 +123,73 @@ def _messages(path, *, app_review=False, include_question_replies=False, check_t
             try:
                 record = json.loads(line)
             except ValueError:
-                if app_review:
+                if strict:
                     raise ValueError('Incomplete app review history')
                 continue
-            payload = record.get('payload', {})
-            if (app_review or check_thread) and record.get('type') == 'session_meta' and os.environ.get('CODEX_THREAD_ID'):
-                if payload.get('id') != os.environ['CODEX_THREAD_ID']:
-                    raise ValueError('App approval must belong to this conversation' if app_review else 'Direct authority must belong to this conversation')
-            role, text, extra = None, '', {}
-            if record.get('type') == 'response_item' and payload.get('type') == 'message':
-                role = payload.get('role')
-                text = '\n'.join(c.get('text', '') for c in payload.get('content', []) if isinstance(c, dict))
-            elif record.get('type') == 'response_item' and payload.get('type') == 'function_call' and payload.get('name', '').split('.')[-1] in ('request_user_input', 'request_user_input_async'):
-                role, text = 'assistant', payload.get('arguments', '')
-                try:
-                    arguments = json.loads(text)
-                except (TypeError, ValueError):
-                    arguments = {}
-                questions = arguments.get('questions') if isinstance(arguments, dict) and isinstance(arguments.get('questions'), list) else []
-                qmap = {}
-                for item in questions:
-                    if isinstance(item, dict) and isinstance(item.get('id'), str) and item['id']:
-                        qmap[item['id']] = item
-                        all_questions_by_id[item['id']] = item
-                call_id = payload.get('call_id')
-                if isinstance(call_id, str) and call_id and qmap:
-                    calls_by_id[call_id] = qmap
-            elif include_question_replies and record.get('type') == 'response_item' and payload.get('type') == 'function_call_output':
-                call_id = payload.get('call_id')
-                if isinstance(call_id, str) and call_id in calls_by_id:
-                    pairs = _parse_question_output(payload.get('output'))
-                    matched, qids = _correlate_question_answers(calls_by_id[call_id], pairs)
-                    if matched:
-                        role = 'user'
-                        text = payload.get('output') if isinstance(payload.get('output'), str) else json.dumps(payload.get('output'), ensure_ascii=False)
-                        extra = {'authority_kind': 'request-user-input-reply', 'question_reply_matches': matched,
-                                 'question_call_id': call_id, 'question_ids': qids}
-            elif record.get('type') == 'event_msg' and payload.get('type') in ('user_message', 'agent_message'):
-                role = 'user' if payload['type'] == 'user_message' else 'assistant'
-                text = payload.get('message', '')
-            if include_question_replies and role == 'user' and not extra:
-                wrapped = re.fullmatch(r'<send_user_message_question_reply>\s*(.*?)\s*</send_user_message_question_reply>', text.strip(), re.S)
-                if wrapped:
-                    pairs = _parse_question_output(wrapped.group(1))
-                    matched, qids = _correlate_question_answers(all_questions_by_id, pairs, check_question_text=True)
-                    if matched:
-                        extra = {'authority_kind': 'request-user-input-reply', 'question_reply_matches': matched,
-                                 'question_ids': qids}
-                    else:
-                        role = None
-            if role in ('user', 'assistant'):
-                item = {'role': role, 'text': text, 'prefix_length': offset, 'prefix_sha256': hasher.hexdigest(),
-                        'timestamp': record.get('timestamp'),
-                        'tool_call': record.get('type') == 'response_item' and payload.get('type') == 'function_call',
-                        'visible_final': record.get('type') == 'response_item' and payload.get('type') == 'message'
-                        and role == 'assistant' and payload.get('phase') == 'final_answer'}
-                if extra:
-                    item.update(extra)
-                yield item
+            for item in [record] if live is None else claude_transcript.codex_records(record, live):
+                yield item, offset, hasher
+
+
+def _messages(path, *, app_review=False, include_question_replies=False, check_thread=False):
+    calls_by_id = {}
+    all_questions_by_id = {}
+    thread = os.environ.get('CODEX_THREAD_ID') or os.environ.get('CLAUDE_CODE_SESSION_ID')
+    for record, offset, hasher in _records(path, app_review):
+        payload = record.get('payload', {})
+        if (app_review or check_thread) and record.get('type') == 'session_meta' and thread:
+            if payload.get('id') != thread:
+                raise ValueError('App approval must belong to this conversation' if app_review else 'Direct authority must belong to this conversation')
+        role, text, extra = None, '', {}
+        if record.get('type') == 'response_item' and payload.get('type') == 'message':
+            role = payload.get('role')
+            text = '\n'.join(c.get('text', '') for c in payload.get('content', []) if isinstance(c, dict))
+        elif record.get('type') == 'response_item' and payload.get('type') == 'function_call' and payload.get('name', '').split('.')[-1] in ('request_user_input', 'request_user_input_async'):
+            role, text = 'assistant', payload.get('arguments', '')
+            try:
+                arguments = json.loads(text)
+            except (TypeError, ValueError):
+                arguments = {}
+            questions = arguments.get('questions') if isinstance(arguments, dict) and isinstance(arguments.get('questions'), list) else []
+            qmap = {}
+            for item in questions:
+                if isinstance(item, dict) and isinstance(item.get('id'), str) and item['id']:
+                    qmap[item['id']] = item
+                    all_questions_by_id[item['id']] = item
+            call_id = payload.get('call_id')
+            if isinstance(call_id, str) and call_id and qmap:
+                calls_by_id[call_id] = qmap
+        elif include_question_replies and record.get('type') == 'response_item' and payload.get('type') == 'function_call_output':
+            call_id = payload.get('call_id')
+            if isinstance(call_id, str) and call_id in calls_by_id:
+                pairs = _parse_question_output(payload.get('output'))
+                matched, qids = _correlate_question_answers(calls_by_id[call_id], pairs)
+                if matched:
+                    role = 'user'
+                    text = payload.get('output') if isinstance(payload.get('output'), str) else json.dumps(payload.get('output'), ensure_ascii=False)
+                    extra = {'authority_kind': 'request-user-input-reply', 'question_reply_matches': matched,
+                             'question_call_id': call_id, 'question_ids': qids}
+        elif record.get('type') == 'event_msg' and payload.get('type') in ('user_message', 'agent_message'):
+            role = 'user' if payload['type'] == 'user_message' else 'assistant'
+            text = payload.get('message', '')
+        if include_question_replies and role == 'user' and not extra:
+            wrapped = re.fullmatch(r'<send_user_message_question_reply>\s*(.*?)\s*</send_user_message_question_reply>', text.strip(), re.S)
+            if wrapped:
+                pairs = _parse_question_output(wrapped.group(1))
+                matched, qids = _correlate_question_answers(all_questions_by_id, pairs, check_question_text=True)
+                if matched:
+                    extra = {'authority_kind': 'request-user-input-reply', 'question_reply_matches': matched,
+                             'question_ids': qids}
+                else:
+                    role = None
+        if role in ('user', 'assistant'):
+            item = {'role': role, 'text': text, 'prefix_length': offset, 'prefix_sha256': hasher.hexdigest(),
+                    'timestamp': record.get('timestamp'),
+                    'tool_call': record.get('type') == 'response_item' and payload.get('type') == 'function_call',
+                    'visible_final': record.get('type') == 'response_item' and payload.get('type') == 'message'
+                    and role == 'assistant' and payload.get('phase') == 'final_answer'}
+            if extra:
+                item.update(extra)
+            yield item
 
 
 def _title_choice(candidates, text, *, exact=False):
@@ -362,7 +374,7 @@ def _app_human(draft, path, expected, *, request=None):
 
 def _human(draft, source, *, expected=None):
     path = Path(source).absolute()
-    if not path.resolve().is_relative_to(_facade().user_record_root().resolve()) or path.is_symlink() or not path.is_file():
+    if not path.resolve().is_relative_to(_facade().user_record_root(path).resolve()) or path.is_symlink() or not path.is_file():
         raise ValueError('Actual managed user-turn evidence required; self-written approval declarations are not admitted')
     data, draft_pin = draft['data'], draft['draft']
     if data.get('mode') == 'direct':
@@ -470,7 +482,7 @@ def precheck_direct_authority(brief_path, user_event, *, request_text=None, revi
             raise ValueError('Brief file not found: ' + str(brief))
         brief_text = brief.read_text()
         path = Path(user_event).absolute()
-        if not path.resolve().is_relative_to(_facade().user_record_root().resolve()) or path.is_symlink() or not path.is_file():
+        if not path.resolve().is_relative_to(_facade().user_record_root(path).resolve()) or path.is_symlink() or not path.is_file():
             raise ValueError('Actual managed user-turn evidence required; self-written approval declarations are not admitted')
         messages = list(_messages(path, include_question_replies=True, check_thread=True))
         user_messages = [m for m in messages if m['role'] == 'user']
@@ -561,7 +573,7 @@ def _direct_human(draft, source, *, expected=None):
         if role == 'brief' and request not in excerpt:
             raise ValueError('Brief anchor must include the literal actual design request')
     path = Path(source).absolute()
-    if not path.resolve().is_relative_to(_facade().user_record_root().resolve()) or path.is_symlink() or not path.is_file():
+    if not path.resolve().is_relative_to(_facade().user_record_root(path).resolve()) or path.is_symlink() or not path.is_file():
         raise ValueError('Actual managed user-turn evidence required; self-written approval declarations are not admitted')
     if _facade()._app_review(data):
         return _app_human(draft, path, expected, request=request)

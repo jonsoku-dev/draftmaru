@@ -4,9 +4,9 @@ Before you push, turn on the hooks: `git config core.hooksPath .githooks`. They 
 
 ## Product scope
 
-Draftmaru is a Codex plugin for Figma Design only. Follow the [product constitution](CONSTITUTION.md) and the [Design specification](specs/design-specialization/spec.md).
+Draftmaru is a Codex and Claude Code plugin for Figma Design only. Follow the [product constitution](CONSTITUTION.md) and the [Design specification](specs/design-specialization/spec.md).
 
-- Conversation, selection, approval and results happen in Codex. The Figma panel is a viewer that shows the current file, page, selection and run state. Do not add chat input, task management, profile forms or a second approval to the Figma panel.
+- Conversation, selection, approval and results happen in Codex or Claude Code. Both hosts have equal standing: test a feature that depends on the host in both. The Figma panel is a viewer that shows the current file, page, selection and run state. Do not add chat input, task management, profile forms or a second approval to the Figma panel or to the status pane in `claude-status/`.
 - Do not add code, menus, SDK generators or test apps for other editors. Check the scope with `python3 -B -m unittest tests.test_design_specialization`.
 - A new feature must work without Computer Use and host hooks. Connect it to a real Figma Design editing or review scenario and to acceptance criteria in the canonical graph. Requirements and acceptance criteria are in [specs/README.md](specs/README.md).
 - Write all documentation in English. Installation goes in [docs/installation.md](docs/installation.md) and usage in [docs/guide.md](docs/guide.md). Do not put user home paths, real Figma file keys or account data in shared documents, examples or tests.
@@ -17,7 +17,7 @@ Use Python and Node from the [supported versions](docs/installation.md#versions)
 
 ```sh
 python3 -B tools/run_tests.py            # tests/test_*, the same as CI
-python3 -B tools/run_tests.py --e2e      # tests/e2e_*, with a real Chrome and Codex; the pre-push hook runs these
+python3 -B tools/run_tests.py --e2e      # tests/e2e_*, with a real Chrome, Codex and Claude Code; the pre-push hook runs these
 python3 -B tools/maintenance.py check
 python3 -B tools/delivery_config.py
 python3 -B tools/publish_guard.py tree

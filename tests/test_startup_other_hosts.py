@@ -192,6 +192,15 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(plugin_manifest.check(ROOT), [])
         claude = json.loads((ROOT / '.claude-plugin/plugin.json').read_bytes())
         self.assertEqual((claude['name'], claude['version']), (manifest['name'], manifest['version']))
+        # Anthropic's directory reads the listing from these fields, and the icon must be a square PNG of 512 to 2048 px.
+        icon = (ROOT / claude['icon']).read_bytes()
+        self.assertEqual(icon[:8], b'\x89PNG\r\n\x1a\n')
+        width, height = (int.from_bytes(icon[at:at + 4]) for at in (16, 20))
+        self.assertTrue(width == height and 512 <= width <= 2048 and len(icon) < 2_000_000, (width, height, len(icon)))
+        for key in ('documentationUrl', 'supportUrl', 'privacyPolicyUrl'):
+            self.assertTrue(claude[key].startswith(manifest['repository'] + '/'), claude[key])
+        with self.assertRaisesRegex(ValueError, 'com.anthropic extension cannot override'):
+            plugin_manifest.projection({**manifest, 'extensions': {'com.anthropic': {'version': '9.9.9'}}}, 'com.anthropic')
         catalog = json.loads((ROOT / '.claude-plugin/marketplace.json').read_bytes())
         self.assertEqual((catalog['name'], [(row['name'], row['source']) for row in catalog['plugins']]),
                          (market, [(manifest['name'], './')]))

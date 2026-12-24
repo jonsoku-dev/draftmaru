@@ -82,17 +82,18 @@ Add one entry to the catalog's `plugins` array. The URL may be your fork or the 
 
 ### Hosts other than Codex
 
-Draftmaru is built and tested for Codex. On the hosts below, only installation and the startup check were tested. Editing a real Figma file was not tested on any of them.
+Draftmaru supports Codex and Claude Code. The table names what was checked on each host other than Codex. Editing a real Figma file was not tested on any of them.
 
 | Host | Install | Checked |
 |---|---|---|
-| Claude Code 2.1.348 | `claude plugin marketplace add OWNER/REPO`, then `claude plugin install PLUGIN@MARKETPLACE` | `claude plugin validate --strict` passes; installs from a Git repository and a local folder; 8 skills load; the startup check runs without `codex`; a missing file blocks and a reinstall fixes it |
+| Claude Code 2.1.348 | `claude plugin marketplace add OWNER/REPO`, then `claude plugin install PLUGIN@MARKETPLACE` | `claude plugin validate --profile directory --strict` passes; installs from a Git repository and a local folder; 8 skills load; the startup check runs without `codex`; a missing file blocks and a reinstall fixes it; one app was generated from a draft without `codex`, and its tests ran confined; the status pane passes its tests |
 | Antigravity CLI 1.6.1 | `agy plugin install FOLDER` | `agy plugin validate` passes; 8 skills install; the startup check runs without `codex`; a missing startup module is reported |
 | GitHub Copilot CLI, Cursor | Not tested | Their documentation says that both read the root `plugin.json`. The `.cursor-plugin/` files that the Cursor marketplace needs are not included. |
 
 - These installs report `ready-unverified-source` and are not updated automatically. `--strict-source` blocks them.
 - Antigravity does not record where a plugin came from. There the check finds a missing startup module, but no other missing file.
-- Two features need the Codex CLI: [automatic draft generation with isolated tests](skills/draftmaru/references/draft-build.md), and Figma change notifications sent to the current conversation.
+- [Automatic draft generation](skills/draftmaru/references/draft-build.md) and Figma change notices need Codex or Claude Code. [What differs in Claude Code](docs/guide.md#claude-code)
+- `extensions.com.anthropic` in `plugin.json` holds what only Claude Code and its [plugin directory](https://claude.com/docs/plugins/submit) read: icon, links, version range, hosts and the status pane. In a fork, change its links to your own.
 
 <a id="fork-checklist"></a>
 
@@ -134,7 +135,7 @@ Install the environment first:
 
 - Python 3.13 or newer, with `requirements-optional.txt` and `library/figma-rest/requirements.txt` in a virtual environment outside the repository. [CI and the containers use 3.13](docs/oss-inventory.md#python-versions).
 - Node.js 24.20 or newer in version 24, or 26.6 or newer. `.nvmrc` selects version 26. Install panel packages with `npm --prefix panel-ui ci --ignore-scripts`.
-- For the end-to-end tests: Google Chrome (or another Chromium in `CHROME_BIN`) and Codex CLI 0.140.0 or newer. They run on your computer only, not in CI.
+- For the end-to-end tests: Google Chrome (or another Chromium in `CHROME_BIN`), Codex CLI 0.140.0 or newer and Claude Code 2.1.287 or newer. They run on your computer only, not in CI.
 
 Use ranges for everything that runs on another person's computer: the first version that works, without those that are known to fail, and no upper limit for Python or Codex. The [supported versions](docs/installation.md#versions) and `tools/host_versions.py` hold them. Use fixed versions for CI (`library/delivery/graph.json`), lockfiles and generated files, where the result must be the same each time. A command that a skill or the user documentation names starts with `host_versions.use_environment()`, and a test checks this.
 
@@ -239,6 +240,18 @@ CI does not start a browser or Codex, so the `pre-push` hook does. For each bran
 - A failed test stops the push. A test that cannot run, because Chrome or Codex is missing, stops it too.
 - Content that passed is not tested again, for example when you push the same commit to `main` after a PR. Tags and deleted branches need no run.
 - `git push --no-verify`, a clone without the hooks and an edit on the GitHub website skip the hook. For this reason, a [release](#versions-and-github-releases) needs its own run.
+
+<a id="claude-evals"></a>
+
+### Claude Code: evals and the plugin directory
+
+`evals/` checks whether the skills change what Claude does. Each case runs with and without the plugin. The runs use your Claude plan, so no hook or CI job starts them. Run them after you change a skill description or a core rule:
+
+```sh
+claude plugin eval . --no-publish --runs 3 -j 5 --max-cost-usd 10
+```
+
+Before you submit to Anthropic's plugin directory, `python3 -B tools/run_tests.py e2e_claude_plugin.py` runs its local checks on the files that Git would hold. The directory also [holds a version for a reviewer](https://claude.com/docs/plugins/pre-submission-checklist) when it has more than 512 files or a text file over 256 KiB. This repository has both, so expect that hold.
 
 <a id="manifests-and-ci"></a>
 

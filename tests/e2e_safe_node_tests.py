@@ -1,6 +1,8 @@
 import hashlib
 import os
+import shutil
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -69,6 +71,32 @@ class SafeNodeTests(unittest.TestCase):
     def test_diagnostic_limit(self):
         with self.assertRaises(safe_node_tests.TestRunError):
             self.execute("console.log('a'.repeat(1100000));require('node:test')('works',()=>{})")
+
+    def test_each_installed_sandbox_blocks_writes_and_network_without_the_limits_of_node(self):
+        source = """const fs=require('node:fs'),net=require('node:net');let blocked=0;
+            try{fs.writeFileSync(process.argv[1],'x')}catch{blocked++}
+            net.connect({host:'1.1.1.1',port:443}).on('connect',()=>process.exit(9))
+              .on('error',e=>process.exit(blocked&&['EPERM','EACCES','ENETUNREACH'].includes(e.code)?0:8))"""
+        target = self.root.resolve() / 'forbidden'
+        for name, arguments in safe_node_tests.CONFINEMENT.items():
+            if shutil.which(name):
+                with self.subTest(name):
+                    done = subprocess.run([shutil.which(name), *arguments(str(self.root.resolve())), shutil.which('node'), '-e', source, str(target)],
+                                          cwd=self.root, capture_output=True, text=True, timeout=20)
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertFalse(target.exists())
+
+    def test_the_tests_run_without_codex(self):
+        native = {name: value for name, value in safe_node_tests.CONFINEMENT.items() if name != 'codex' and shutil.which(name)}
+        if native:
+            with patch.object(safe_node_tests, 'CONFINEMENT', native):
+                result = self.execute("require('node:test')('works',()=>{})")
+                self.assertTrue(result['tests'][0]['passed'])
+                self.assertIn(result['sandbox']['tool'], native)
+                self.test_denied_writes_and_timeout()
+        with patch.object(safe_node_tests, 'CONFINEMENT', {'missing-sandbox': list}), self.assertRaisesRegex(ValueError, 'missing-sandbox'):
+            self.execute("require('node:test')('works',()=>{})")
+        self.assertFalse(self.receipts.exists())
 
 
 if __name__ == '__main__':

@@ -182,7 +182,9 @@ def setup_status(root=None):
                     {
                         'session_id': row.get('session_id'),
                         'file_key': row.get('file_key'),
+                        'file_name': row.get('file_name'),
                         'page_id': row.get('page_id'),
+                        'page_name': row.get('page_name'),
                         'native_status': row.get('native_status'),
                         'native_generation': row.get('native_generation') or row.get('generation'),
                         'activity_state': row.get('activity_state'),

@@ -1,6 +1,6 @@
 # Draftmaru user guide
 
-This guide shows how to use Draftmaru after it is installed. You ask for work in Codex. Codex reads and changes the open Figma Design file through the Draftmaru plugin.
+This guide shows how to use Draftmaru after it is installed. You ask for work in Codex. Codex reads and changes the open Figma Design file through the Draftmaru plugin. In Claude Code the same steps apply: read "Claude" where this guide says "Codex". [What differs in Claude Code](#claude-code)
 
 To install, update or remove Draftmaru, see the [installation guide](installation.md).
 
@@ -9,6 +9,7 @@ To install, update or remove Draftmaru, see the [installation guide](installatio
 - [Before you start](#quickstart-lifecycle)
 - [Read a selection](#first-read)
 - [Draw and edit on the canvas](#design-operations)
+- [Use Claude Code](#claude-code)
 - [Run prepared tasks](#run-work)
 - [Make drafts and choose a direction](#directions)
 - [Produce the chosen design](#production)
@@ -297,6 +298,23 @@ python3 -B tools/figma_widget_project.py build NEW_WIDGET_DIR
 
 More: [recipes](figma-recipes.md), [component properties](component-property-authoring.md), [routes for each feature](../skills/draftmaru/references/figma-feature-routes.md).
 
+<a id="claude-code"></a>
+
+## Use Claude Code
+
+Draftmaru works in Claude Code as in Codex. These points differ:
+
+| Topic | In Claude Code |
+|---|---|
+| Your choices and approvals | State a choice in an ordinary message, or answer a question card. Text that you type after a slash command, such as `/draftmaru I choose B`, does not count, because Claude Code does not record it as your own message. |
+| Where choices are read | In `~/.claude/projects`. If you moved that folder with `CLAUDE_CONFIG_DIR`, a choice cannot be confirmed. |
+| Build an app from a draft | Uses `claude -p` in the sandbox of Claude Code. It can write only in the output folder and has no network. Your Claude account pays for this run. |
+| Tests of generated apps | Run without write access and network: with `codex` if it is installed, else with `sandbox-exec` on macOS or `bwrap` on Linux. If none is there, the run is blocked. |
+| Change notices | Ask Claude to watch your changes. Claude starts `figma_follow.py --notify-current-chat` with its Monitor tool, and each printed line wakes the conversation. A monitor ends after at most 30 minutes, so Claude has to start it again. |
+| Updates | The startup check does not update the plugin. See [method G](installation.md#method-claude-code). |
+
+`/draftmaru-status` opens a read-only pane with the open file, the page, the number of selected layers, the running task and the connection. While the pane is open, it reads the local status every 5 seconds. It changes nothing, and Draftmaru works the same without it. If an old version of Claude Code or a setting turns mods off, only the pane is missing.
+
 <a id="run-work"></a>
 
 ## Run prepared tasks
@@ -343,7 +361,7 @@ This example makes a 2 by 2 Auto Layout grid.
 - The same key with the same input keeps the same task. To change the input, pass the current revision from `list` as `--replace-expected REVISION`.
 - `prepare --preview` shows which versions would be added, kept or removed, and publishes nothing.
 - Wait until a run ends before you prepare or refresh in that workspace. A request that the plugin has claimed blocks a new publication, so that a reload does not cut it off.
-- Codex links a task to the conversation in `CODEX_THREAD_ID`. In a plain shell, pass `prepare --thread-id UUID`. Without either, the task has no conversation.
+- Codex links a task to the conversation in `CODEX_THREAD_ID`, and Claude Code to the one in `CLAUDE_CODE_SESSION_ID`. In a plain shell, pass `prepare --thread-id UUID`. Without either, the task has no conversation.
 - If an outdated task blocks a new publication, retire it. Put its exact key and revision in a file:
 
 ```json
@@ -1028,7 +1046,7 @@ python3 -B tools/figma_follow.py stop --state-dir STATE_DIR
 - Figma does not say who made a change.
 - Grid styles, gaps of two-dimensional grids and CSS suggestions (`css_diff_proposals`) are reported too. The suggestions change nothing.
 - `--apply-clean` writes to the local graph and web module. Add it only if you want that. It applies a change only when the session, the event record and the base values all match. If it says `review-required`, read the current values again. The pairing is not updated.
-- `--notify-current-chat` puts a message in the Codex conversation that started the watcher. The message holds a count, property names and the path of a private receipt. `queued` means that the message waits, not that Codex has read it. `--resume-chat` also asks an idle conversation to continue.
+- `--notify-current-chat` puts a message in the Codex conversation that started the watcher. The message holds a count, property names and the path of a private receipt. `queued` means that the message waits, not that Codex has read it. `--resume-chat` also asks an idle conversation to continue. In Claude Code, the watcher prints this message as one line instead. See [change notices in Claude Code](#claude-code).
 
 The plugin sends events after about 80 ms, and the watcher waits about 350 ms to group edits. One test run recorded two opacity changes in about 0.56 seconds each. This is not a guaranteed speed. [Requirements and limits](../specs/live-change-sync/spec.md)
 

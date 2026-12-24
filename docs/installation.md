@@ -4,7 +4,7 @@ Draftmaru has three parts that run on your computer:
 
 | Part | Where it runs | What it does |
 |---|---|---|
-| Codex plugin | Codex | Turns what you ask for into exact steps for Figma |
+| Plugin for the AI host | Codex or Claude Code | Turns what you ask for into exact steps for Figma |
 | Local server | Your computer | Hands the steps to Figma and brings the results back. It accepts connections from this computer only. |
 | Figma plugin | Figma Desktop | Changes the open file and reads the real values back. Its panel only shows the state. |
 
@@ -23,7 +23,7 @@ After that, each work session takes one action from you: open **Draftmaru** in t
 
 | Item | Detail |
 |---|---|
-| Codex | Codex CLI, or Codex in the ChatGPT desktop app. The Codex IDE extension does not support plugins. |
+| Codex or Claude Code | Codex CLI, or Codex in the ChatGPT desktop app. The Codex IDE extension does not support plugins. Or [Claude Code](#method-claude-code) 2.1.287 or newer. |
 | Figma Desktop | The browser version of Figma cannot import a development plugin. |
 | A Figma Design file | You need edit access. Use a practice file the first time. |
 | macOS or Linux | On Windows, use Linux inside Windows. See [Windows](#windows). |
@@ -31,11 +31,13 @@ After that, each work session takes one action from you: open **Draftmaru** in t
 | Git | Needed for the GitHub methods. The ZIP methods work without it. |
 | Node.js | Needed only for work that builds or tests web code. See [supported versions](#versions). |
 
-Codex and Figma Desktop must run on the same computer, because they talk over `localhost`.
+The AI host and Figma Desktop must run on the same computer, because they talk over `localhost`.
 
 <a id="quick-setup"></a>
 
 ## Setup in one command
+
+This is the way for Codex. For Claude Code, see [method G](#method-claude-code).
 
 Run this in a terminal. It needs the Codex CLI and Python 3.13 or newer. On Windows, read [Windows](#windows) first.
 
@@ -88,7 +90,7 @@ The page then says that everything is connected.
 | `--all-workspaces` | Also bring your other registered workspaces to this version. `--update` does this too. |
 | `--ref TAG` | Stay on one release. Put it first: `sh install.sh --ref vX.Y.Z`. The release must be 3.0.0 or later. |
 | `--source SOURCE` | Install from another folder, `OWNER/REPO` or Git URL. For `install.sh`, set `DRAFTMARU_SOURCE` instead. |
-| `--skip-install` | Use this folder as the installed plugin, for [another host](#method-other-hosts) |
+| `--skip-install` | Use this folder as the installed plugin, for [Claude Code](#method-claude-code) or [another host](#method-other-hosts) |
 | `--no-page` | Show the progress in the terminal only |
 | `--no-wait` | Make one pass and stop. Exit code 0 means ready, 2 means that Figma needs you, 1 means a problem. Codex uses this one. |
 
@@ -139,7 +141,8 @@ The setup command uses method A. Choose another one if it fits you better, and r
 | [D. ZIP file](#method-zip) | You have no Git or no access to GitHub | You replace the folder, then reinstall |
 | [E. Personal marketplace file](#method-personal) | You keep all your own plugins in one list | You replace the folder, then reinstall |
 | [F. Team catalog](#method-catalog) | Your team already has a marketplace repository | You change the catalog entry |
-| [G. Another host](#method-other-hosts) | You use Claude Code or Antigravity | Through that host |
+| [G. Claude Code](#method-claude-code) | You use Claude Code | Through Claude Code |
+| [H. Another host](#method-other-hosts) | You use Antigravity | Through that host |
 
 Methods A to F were run with Codex CLI 0.177.4 and version 2.5.0, when the plugin was called Draftmaru.
 
@@ -293,16 +296,39 @@ codex plugin add draftmaru@CATALOG-NAME --json
 
 To publish a renamed or changed copy, see [use Draftmaru in your own fork, copy or marketplace](../CONTRIBUTING.md#forks).
 
+<a id="method-claude-code"></a>
+
+### G. Claude Code
+
+You need Claude Code 2.1.287 or newer, in the terminal or in the desktop app. Figma Desktop must run on the same computer, so a cloud session cannot edit a Figma file.
+
+1. Install the plugin in a Claude Code session. In a terminal, `claude plugin marketplace add jonsoku-dev/draftmaru` and `claude plugin install draftmaru@draftmaru-local` do the same.
+
+   ```text
+   /plugin install draftmaru --marketplace jonsoku-dev/draftmaru
+   ```
+
+2. Connect Figma. `claude plugin list --json` prints the `installPath`.
+
+   ```sh
+   python3 -B INSTALL_PATH/tools/quick_setup.py --skip-install
+   ```
+
+   Or start a new session and write: "Set up Draftmaru and connect it to my Figma file." Do [your part in Figma](#quick-setup) when the page asks for it.
+
+3. Optional: `/draftmaru-status` opens a pane that shows the open file, the page, the selection count and the connection.
+
+To update, run `claude plugin update draftmaru@draftmaru-local`, and then the command of step 2 again. The startup check reports `ready-unverified-source` here, which is normal. See [what differs in Claude Code](guide.md#claude-code).
+
 <a id="method-other-hosts"></a>
 
-### G. Another host
+### H. Another host
 
 | Host | Commands |
 |---|---|
-| Claude Code | `claude plugin marketplace add jonsoku-dev/draftmaru`, then `claude plugin install draftmaru@draftmaru-local` |
 | Antigravity CLI | `agy plugin install FOLDER`, where `FOLDER` is the folder from method C or D |
 
-Only installation and the startup check were tested on these hosts, not work on a real Figma file. See [tested hosts](../CONTRIBUTING.md#other-hosts).
+Only installation and the startup check were tested on this host, not work on a real Figma file. See [tested hosts](../CONTRIBUTING.md#other-hosts).
 
 <a id="after-install"></a>
 
@@ -666,7 +692,7 @@ Version 3.0.0 has a new name, a new repository and new install commands. Codex s
 
 If you install by hand, remove the earlier plugin with `codex plugin remove draftmaru@MARKETPLACE`. In Codex, the startup check stops while both are on and shows this command. The earlier marketplace may stay in Codex. To remove it as well, use `codex plugin marketplace remove draftmaru-local`.
 
-In Claude Code, remove the earlier plugin yourself, because no check does it: `claude plugin uninstall draftmaru@draftmaru-local`. Then install Draftmaru with [method G](#method-other-hosts) and run `quick_setup.py --skip-install --all-workspaces`. In another host, use its own command to remove the earlier plugin.
+In Claude Code, remove the earlier plugin yourself, because no check does it: `claude plugin uninstall draftmaru@draftmaru-local`. Then install Draftmaru with [method G](#method-claude-code) and run `quick_setup.py --skip-install --all-workspaces`. In another host, use its own command to remove the earlier plugin.
 
 These names stay the same, so that saved work keeps working: the folders `~/.config/draftmaru` and `~/.local/share/draftmaru`, the environment variables that start with `DRAFTMARU_`, the names of metrics, and the identifiers inside saved files and Figma layers.
 

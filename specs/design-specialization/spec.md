@@ -30,6 +30,14 @@ To run the live check:
 
 The result of the general live acceptance runner alone does not pass this check.
 
+## Equal hosts
+
+- `REQ-DESIGN-HOSTS` — A designer chooses a draft in Codex or Claude Code and gets the same result: the choice is confirmed from the user's own words, the draft becomes a tested app, and changes in Figma are reported to the conversation. `tools/claude_transcript.py` turns the records of Claude Code into the form that the choice check reads.
+- `AC-HOST-CHOICE` — Only an ordinary user message, a queued user message or an answered question card in the live branch of the conversation counts as a choice. Text of the model, tool results, system text, slash commands and messages that the user rewound do not. Checked by `tests/test_claude_transcript.py`.
+- `AC-HOST-BUILD` — Without `codex`, `tools/promote_idea.py` generates with `claude -p` in its sandbox, and `tools/safe_node_tests.py` runs project tests without writes and network. If no confinement is available, the run is blocked. Checked by `tests/e2e_promote_idea.py` and `tests/e2e_safe_node_tests.py`.
+- `AC-HOST-PANE` — The tracked files pass the directory profile of `claude plugin validate`. The status pane shows the file, page, selection count, running task and connection, has no control, and stops reading when it closes. Every other feature works without it. Checked by `tests/e2e_claude_plugin.py`.
+- `AC-HOST-LIVE` — In a real Figma file, a choice, an edit with readback and a change notice work from a Claude Code session. The status stays `planned` until someone runs it.
+
 ## Live reads and review bindings
 
 - `REQ-DESIGN-LIVE-FASTREAD-PROOF` — The `multi-mode-and-styles` scenario of `tools/figma_live_accept.py` checks the server proof of a signed v2 `fast-read` dynamic plan: `plan_id`, `claim_id`, `result_fingerprint`, the SHA-256 of `.control/readbacks/dplan-<plan_id>.json` and the `queued/claimed/result-received` stages. It records a Starter single mode (`multi_mode_observed: false`) apart from multiple modes (`multi_mode_observed: true`).

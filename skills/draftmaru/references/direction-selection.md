@@ -104,7 +104,7 @@ This path needs no Dev Mode, paid upgrade, hook or Computer Use. The user only r
 
 ## Selection and next steps
 
-For `compare`, the real user's answer must name a candidate. If the answer asks for new drafts, or says that they are not visible, the state stays unselected. A helper must not write a test approval file, or treat an earlier type choice, a delegation or elapsed time as approval. Run the command below only on a host where you can confirm a real managed user turn after the current presentation. Checking a local record is not cryptographic identity.
+For `compare`, the real user's answer must name a candidate. If the answer asks for new drafts, or says that they are not visible, the state stays unselected. A helper must not write a test approval file, or treat an earlier type choice, a delegation or elapsed time as approval. Run the command below only on a host where you can confirm a real managed user turn after the current presentation. Checking a local record is not cryptographic identity. In Claude Code, only an ordinary message of the user or an answered question card counts. Text typed after a slash command does not; ask the user to repeat the choice as a message.
 
 ```sh
 python3 -B "$TOOLS/design_actions.py" select --manifest reviews/r1/directions.json --user-event ACTUAL_MANAGED_USER_EVENT --out reviews/r1/selection.json
