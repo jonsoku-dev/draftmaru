@@ -8533,7 +8533,7 @@
     },
     {
       "path": "figma-bridge/workspace_host.js",
-      "sha256": "50ea22f22e481e7aacf840194fb3b84c60a73af9e343f1d842ffcc40e58c5afc"
+      "sha256": "277f54c4fef9ab4a8fac1cb43412f7f670cbbfba641224aa0fcd21e6b813b719"
     },
     {
       "path": "figma-bridge/workspace_profile.js",

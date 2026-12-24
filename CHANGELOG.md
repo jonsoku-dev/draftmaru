@@ -22,7 +22,7 @@ Claude Code is now a host with the same standing as Codex. For contributors, the
   - Push (`.githooks/pre-push`): runs the end-to-end tests on the commit that you push, and stops the push when one fails.
   - CI (`test.yml`): one job on Linux instead of five on macOS, which waited up to two hours for a computer.
   - Docs site (`docs/site/build.mjs`): a build after a version change no longer keeps the links of the old version.
-- If you patched your copy: refresh the workspace once, because the panel code changed. Set the links under `extensions.com.anthropic` in `plugin.json` to your own. The `sandboxCli`, `panelGovernanceCheck`, `nativeValidationRunner` and `nativeFontShapingFormula` inputs of `library/delivery/graph.json` are gone. `testRunner` names the runner.
+- If you patched your copy: refresh the workspace once, because the panel code changed. The hash of `figma-bridge/workspace_host.js` in `library/figma-api/coverage-baseline.json` changed with it. Set the links under `extensions.com.anthropic` in `plugin.json` to your own. The `sandboxCli`, `panelGovernanceCheck`, `nativeValidationRunner` and `nativeFontShapingFormula` inputs of `library/delivery/graph.json` are gone. `testRunner` names the runner.
 
 ## 3.0.1 · 2026-12-24
 
