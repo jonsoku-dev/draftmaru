@@ -1304,9 +1304,10 @@ test('a delayed currency glyph is rendered before committing frame geometry, onc
       assert.match(node.characters, /₩/);
       assert.equal(node.fontName.family, 'Inter');
       passes++;
-      cold = false;
+      setTimeout(() => { cold = false; }, 140); // Figma returns the picture before the font has arrived.
       return new Uint8Array([1]);
     };
+    Object.defineProperty(node, 'fillGeometry', {get: () => [{windingRule: 'NONZERO', data: cold ? '' : 'M0 0Z'}]});
     Object.defineProperty(node, 'width', {
       configurable: true, get: () => node.textAutoResize === 'WIDTH_AND_HEIGHT' ? (cold ? 227 : 235) : node.fixedWidth,
       set: value => { node.fixedWidth = value; },
@@ -1316,7 +1317,7 @@ test('a delayed currency glyph is rendered before committing frame geometry, onc
   const frame = h.figma.createFrame;
   h.figma.createFrame = () => {
     const node = frame();
-    node.exportAsync = async () => { cold = false; return new Uint8Array([1]); };
+    node.exportAsync = async () => { assert.equal(cold, false); return new Uint8Array([1]); };
     return node;
   };
   const input = coldTextPlan();

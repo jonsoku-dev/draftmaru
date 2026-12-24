@@ -60,7 +60,7 @@ class GuideSourceContractTests(unittest.TestCase):
         for name in ("docs/installation.md", "docs/site/docs/dev/llm-access.md", "library/docs-site/dev/llm-access.md", "install.sh", "CONTRIBUTING.md"):
             text = moving.sub("", (ROOT / name).read_text(encoding="utf-8"))
             for line in text.splitlines():
-                line = re.sub(r"such as `2\.5\.0`|\"(?:since|tested with) 2\.5\.0\"|Claude Code [\d.]+", "", line)  # Examples and another program.
+                line = re.sub(r"such as `2\.5\.0`|\"(?:since|tested with) 2\.5\.0\"|(?:Claude Code|Antigravity CLI) [\d.]+", "", line)  # Examples and other programs.
                 if re.search(r"(?<![\d.])v?[12]\.\d+\.\d+(?!\.?\d)", line):  # The first release here is 3.0.0.
                     self.assertIn("Draftmaru", line, name)
 

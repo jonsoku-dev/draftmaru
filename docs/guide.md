@@ -1396,6 +1396,7 @@ For problems with the installation, registration, startup check or an update, se
 | Control settings are not embedded | Codex runs `enable --refresh`. Reopen the plugin. If you opened the temporary template from the ID setup, close it and open the registered **Draftmaru**. |
 | Authentication was rejected | Codex runs `setup-status`, or `enable --refresh`. Reopen the plugin. |
 | The server on the port cannot be reached | Codex starts `serve` on this computer. `setup-status` shows which program uses the port and has a `resolve-port-conflict` step. |
+| An error happened inside the plugin | Close the window and open Draftmaru again. The error text is under **Connection details**. If the message stays, send the copied message to Codex. |
 | The request was not accepted | The server refused it, or it was too large to send. Read the cause under **Connection details**. Check the result in Codex before you run it again. |
 | The file, page or user changed during the relay | Check the target in Codex. Do not write until the page name and ID match the signed target. |
 | The workspace was refreshed | Close the window and open the same registered plugin. |

@@ -17,6 +17,7 @@
     {"id":"panel-boundary-policy","kind":"policy","paths":["tools/maintenance-contract.json"],"action":"verify-structure","status":"active"},
     {"id":"panel-runtime","kind":"implementation","paths":["panel-ui/src/**"],"action":"verify-usage","status":"active"},
     {"id":"panel-host-bridge","kind":"implementation","binding":"bridgeOwner","paths":[],"action":"verify-structure","status":"active"},
+    {"id":"panel-control-relay","kind":"implementation","binding":"networkOwner","paths":[],"action":"verify-structure","status":"active"},
     {"id":"panel-review-export","kind":"implementation","paths":["panel-ui/src/browserUtils.mjs"],"action":"verify-structure","status":"active"},
     {"id":"panel-review-view","kind":"implementation","paths":["panel-ui/src/ReviewPanel.jsx"],"action":"verify-structure","status":"active"},
     {"id":"panel-design-inputs","kind":"configuration","paths":["library/panel-design/views.json","library/panel-design/tokens.json","library/panel-design/contracts.json","library/figma-profile/read-limits.json","figma-bridge/locales/workspace.json","specs/workspace-activity/graph.json","plugin.json"],"action":"verify-contract","status":"active"},

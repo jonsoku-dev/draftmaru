@@ -90,7 +90,7 @@ python3 -B tools/graph_governance.py verify --base origin/main --json
 
 | Check | Tool and scope |
 | --- | --- |
-| Panel dependencies and boundaries | esbuild 0.28.2 and the bundled Acorn 8.19.2. Blocks network access and ways around the host. Reports bindings, imports and reachability from the entry point separately. |
+| Panel dependencies and boundaries | esbuild 0.28.2 and the bundled Acorn 8.19.2. Blocks network access outside the control relay (`controlRelay.mjs`), and ways around the host. Reports bindings, imports and reachability from the entry point separately. |
 | Contracts and types | Node tests of the panel boundary and design contracts. TypeScript 7.1.2 checks the SDK declarations and compilation. There is no type check or typed lint of the whole panel. |
 | Generated files and CI | A production build in a clean folder and the workflow templates are compared with the submitted files. The `Panel Graph Governance` step in `other suites` runs the same command as you do locally, with a fixed commit and base. |
 | Format, CSS and JSON | Biome 2.6.11. Sorting imports is a separate local command. |

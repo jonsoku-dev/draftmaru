@@ -892,12 +892,13 @@ async function runDesignOps(figmaApi, page, plan) {
   // Everything below only reads: a failure here must not be mistaken for a failed batch.
   const read = async (code, work) => { try { await work(); } catch (error) { designOpsWarn(ctx, code, null, String(error.message || error)); } };
   await read('verify-failed', () => designOpsNoteLeft(ctx));
-  await read('fonts-failed', () => designOpsFontsArrive(ctx));
   await read('verify-failed', async () => {
     result.touched = [...ctx.touched.values()].filter(node => !node.removed).map(node => node.id);
     result.mismatches = designOpsVerify(ctx);
     result.scope = designOpsScope(ctx);
   });
+  // After the verification, so that an edit of a person during the wait is not taken for a wrong result.
+  await read('fonts-failed', () => designOpsFontsArrive(ctx));
   clock('verify_ms');
   if (payload.inspect) {
     await read('inspect-failed', async () => {

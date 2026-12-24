@@ -34,7 +34,7 @@ const env = {
   WORKSPACE_PROFILE_POLICY: policy, WORKSPACE_RUNTIME: config.runtime, WORKSPACE_READ_LIMITS: {maxNodes: 20},
   WORKSPACE_CONTROL_CONFIG: {url: config.url, token: config.token},
   figma: {fileKey: config.fileKey, currentPage: page, ui: {postMessage() {}}, on() {}},
-  workspaceActive: null, workspaceHomeSession: 'home',
+  workspaceActive: null, workspaceHomeSession: 'home', workspaceRelayRequestId: 'panel',
   workspaceState: {history: [], locale: 'en'}, workspaceProfile: null, workspaceProfileManager: null,
   workspaceRelayIdentity: () => null, workspaceRelayViewerState: () => {viewerPosts++;},
   workspaceReadNodeField: () => ({unavailable: true}),

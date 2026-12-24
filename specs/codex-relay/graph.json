@@ -605,6 +605,13 @@
       "status": "unverified"
     },
     {
+      "id": "CODE-RELAY-TRANSPORT",
+      "type": "code",
+      "title": "workspace_transport.js",
+      "source": "../../figma-bridge/workspace_transport.js",
+      "status": "unverified"
+    },
+    {
       "id": "CODE-PANEL-CONTROL-RELAY",
       "type": "code",
       "title": "controlRelay.mjs",
@@ -1248,7 +1255,7 @@
     {
       "from": "AC-RELAY-PANEL-REQUESTS",
       "type": "exercised through",
-      "to": "CODE-RELAY-CONTROL"
+      "to": "CODE-RELAY-TRANSPORT"
     },
     {
       "from": "AC-RELAY-PANEL-REQUESTS",

@@ -1373,6 +1373,17 @@ async function webPrimeGlyphs(figma, plan, screens, fonts) {
         sample.locked = true;
         baseline = webSceneHash(sample);
         await webBounded(sample.exportAsync({format:'PNG', constraint:{type:'SCALE', value:0.25}}), remaining, timeout);
+        // The export does not wait for the font of letters that this font lacks. It usually arrives within 140 ms, sometimes in steps.
+        if (Array.isArray(sample.fillGeometry) && /[^\u0000-\u024f\u2000-\u206f\u20ac\u2122]/.test(sample.characters)) {
+          const drawn = () => sample.fillGeometry.map(shape => shape.data.length).join();
+          const start = Date.now();
+          for (let last = drawn(), changed = start; Date.now() - changed < 250 || Date.now() - start < 400;) {
+            if (Date.now() >= deadline) throw Error(timeout);
+            await new Promise(resolve => setTimeout(resolve, 50));
+            const next = drawn();
+            if (next !== last) {last = next; changed = Date.now();}
+          }
+        }
       } finally {
         if (baseline && (sample.removed || sample.parent !== page || webSceneHash(sample) !== baseline)) {
           throw Error('Font sample changed during measurement. Aborted without overwriting it.');
