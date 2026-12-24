@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const panelFetch = require('./panel_fetch.cjs');
 const [mode, filename] = process.argv.slice(2);
 
 async function main() {
@@ -19,7 +20,7 @@ async function main() {
       if (body.operation) body.operation.deadline = Date.now()/1000 - 1;
       return {ok:response.ok,status:response.status,json:async()=>body};
     }});
-  vm.runInContext(fs.readFileSync(filename, 'utf8'), context);
+  vm.runInContext(fs.readFileSync(filename, 'utf8'), panelFetch(context));
   await figma.ui.onmessage({type:'workspace-home-ready',locale:'ko',requestId:'history-oracle'});
   if (mode === 'stale') vm.runInContext("workspaceTasks.get('discovery').revision = 'stale-oracle'", context);
   try {

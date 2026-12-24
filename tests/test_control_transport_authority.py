@@ -34,8 +34,8 @@ function postLoopback(url, options) {
     request.end(options.body);
   });
 }
-const ctx=vm.createContext({WORKSPACE_PROFILE_POLICY:d.policy,WORKSPACE_CONTROL_CONFIG:d.config,setTimeout,clearTimeout,
-  fetch:postLoopback});
+const ctx=require('./tests/helpers/panel_fetch.cjs')(vm.createContext({WORKSPACE_PROFILE_POLICY:d.policy,WORKSPACE_CONTROL_CONFIG:d.config,setTimeout,clearTimeout,
+  fetch:postLoopback}));
 vm.runInContext(fs.readFileSync('figma-bridge/workspace_transport.js','utf8'),ctx);
 (async()=>{
   const body={...d.claim,status:'ok',readback_json:d.raw};
@@ -96,6 +96,7 @@ class TransportAuthorityTests(unittest.TestCase):
             shutil.copyfile(ROOT/'LICENSE',root/'LICENSE')
             shutil.copytree(ROOT/'.codex-plugin',root/'.codex-plugin')
             shutil.copyfile(ROOT/'tests/test_figma_control.py',root/'tests/test_figma_control.py')
+            shutil.copytree(ROOT/'tests/helpers',root/'tests/helpers',ignore=shutil.ignore_patterns('__pycache__'))
             p=root/'library/figma-profile/policy.json'
             policy=json.loads(p.read_bytes())
             policy['controlTransport'].update(normal={'bodyBytes':2048,'readbackBytes':32},largeRead={'bodyBytes':4096,'readbackBytes':512})

@@ -10,7 +10,7 @@ import CodexPrompt from './CodexPrompt.jsx';
 import { codexGuide, codexSuggestions } from './codexGuide.mjs';
 import { nonempty as text } from './browserUtils.mjs';
 const diagReasons = new Set(['missing-control-config', 'server-unreachable', 'stale-runtime', 'stale-server', 'file-key-unavailable',
-  'control-auth-rejected', 'control-request-rejected', 'context-mismatch']);
+  'control-auth-rejected', 'control-request-rejected', 'context-mismatch', 'plugin-error']);
 const attentionResults = new Set(['partial', 'error', 'uncertain']);
 const resultCodes = new Set(['profile-save-failed', 'profile-storage-unavailable', 'native-task-failed']);
 const connectionCodes = new Set(['payload-limit-exceeded', 'relay-context-unavailable']);
@@ -45,7 +45,8 @@ export default function RelayViewer({ locale, t, send, model }) {
     : resultKey ? t(resultKey) : text(detail?.message);
   // A live result post can repeat its detail in the error field.
   const detailError = state.status === 'live' ? '' : state.error;
-  const connectionDetail = connectionCodes.has(diag?.code) ? t(`relay.detail.${diag.code}`) : diagReason ? '' : detailError;
+  const connectionDetail = connectionCodes.has(diag?.code) ? t(`relay.detail.${diag.code}`)
+    : diagReason && diagReason !== 'plugin-error' ? '' : detailError;
   const resultDiagnostic = resultKey && text(detail?.message);
   const observedAt = Date.parse(state.lastOkAt);
   const detected = state.profile?.needsSetup === false &&

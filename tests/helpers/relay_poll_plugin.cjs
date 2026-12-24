@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const vm = require('node:vm');
+const panelFetch = require('./panel_fetch.cjs');
 
 const [repo, configJson] = process.argv.slice(2);
 const config = JSON.parse(configJson);
@@ -39,7 +40,7 @@ const env = {
   workspaceReadNodeField: () => ({unavailable: true}),
   workspaceTasks: new Map([[config.key, {key: config.key, kind: 'discover', revision: config.revision}]]),
 };
-vm.createContext(env);
+vm.createContext(panelFetch(env));
 for (const name of ['workspace_transport.js', 'workspace_changes.js', 'workspace_control.js']) {
   vm.runInContext(fs.readFileSync(path.join(repo, 'figma-bridge', name), 'utf8'), env, {filename: name});
 }

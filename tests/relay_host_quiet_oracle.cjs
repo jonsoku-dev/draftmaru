@@ -8,6 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const relayHost = require('./helpers/relay_host_env.cjs');
+const panelFetch = require('./helpers/panel_fetch.cjs');
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 const control = read('figma-bridge/workspace_control.js');
@@ -55,7 +56,7 @@ function relay(server, policyOverride = policy) {
         headers:{get:name => (reply.headers || {})[name] ?? null}, json:async () => reply.body};
     },
   };
-  vm.runInNewContext(control + '\n' + transport + '\n' + hostViewer, relayHost(env));
+  vm.runInNewContext(control + '\n' + transport + '\n' + hostViewer, panelFetch(relayHost(env)));
   env.controlRunSession = vm.runInContext('controlRunSession', env);
   // A tick that hangs is abandoned after the microtask queue drains; a settling tick is awaited.
   const tick = async (advance = 1000) => {
@@ -169,6 +170,7 @@ async function resultDetailOutlivesPollsAndFaults() {
 }
 
 (async () => {
+  await panelFetch.ready;
   let failed = 0;
   for (const check of [hungPollPostsNothing, hungNativePostsNothing, backoffKeepsDiagnostic, sizeRefusalNamesTheLimit,
     resultDetailOutlivesPollsAndFaults]) {

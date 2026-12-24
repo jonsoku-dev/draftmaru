@@ -66,6 +66,8 @@ The [parity inventory](parity-inventory.json) records, per feature, whether Code
 
 AC-RELAY-RETRY-STATE — After the host fails to send a result, it waits 8 seconds to retry. Meanwhile each viewer request returns the last connection state, last result, diagnostic reason and port unchanged, and only the file, page and selection are read again. A lost result is not sent again. The host sends no status while a poll waits for an answer or a task runs, so the viewer shows the lost response by itself 5 seconds after the last answer. The host's poll timeout is 15 seconds. After reconnecting, the state becomes live and the reason is cleared, but an `uncertain` result stays until the next command result arrives. When the response stops, the viewer keeps the last context and shows `No response` with the time of the last check. If this happens during a run, the viewer stops showing `Running`. Its title says that the result could not be confirmed and tells the user to check the result in Codex before running the task again.
 
+AC-RELAY-PANEL-REQUESTS — The panel sends the control requests, and the plugin code only prepares them and reads the replies. Figma gives every reply of the plugin's own `fetch` three 16-bit numbers and never frees them. After about 8,800 replies, reading a reply fails or calls another Figma function until the plugin is reopened. With one poll per second this happened after two and a half hours. The panel has no such limit. It sends only the requests that the plugin hands over, only to `/control/` addresses of the local control server, and returns the status and text of each reply. A design change or a poll therefore never shortens the time that the plugin can stay open.
+
 AC-RELAY-FAILURE-REASONS — The diagnostic reason depends on the cause. It is cleared when a normal poll returns with the same context.
 
 | Reason | Condition | What the viewer says |
@@ -75,20 +77,21 @@ AC-RELAY-FAILURE-REASONS — The diagnostic reason depends on the cause. It is c
 | `server-unreachable` | Network failure or timeout | Shows the port and asks whether `serve` is running. |
 | `stale-runtime` | The panel differs from the workspace | Close the panel and open the same plugin again. |
 | `stale-server` | The panel is what the workspace expects, but the server is from another version | Carry out the next step of `setup-status`: restart the server, or refresh. The panel stays open until Codex says otherwise. |
+| `plugin-error` | Any other error in the plugin, for example a reply that it cannot read | Close Draftmaru and open it again. `Connection details` shows the error text. |
 | `context-mismatch` | The response has the context of another session, file, page or user | Check the target in Codex. |
 
 AC-RELAY-CONNECT-GUIDE — When the user has to act, the pet says why and what to do in one sentence. When Codex can handle the situation, the viewer also shows a message to paste into the Codex conversation and a `Copy message` button. It shows one guide at a time, chosen in this order: no response, connection problem, last task result, profile.
 
 | Situation | Message to copy |
 |---|---|
-| `missing-control-config`, `server-unreachable`, `control-auth-rejected`, `control-request-rejected`, `context-mismatch`, `stale-runtime`, `stale-server`, `payload-limit-exceeded`, `relay-context-unavailable` | Yes |
+| `missing-control-config`, `server-unreachable`, `control-auth-rejected`, `control-request-rejected`, `context-mismatch`, `stale-runtime`, `stale-server`, `plugin-error`, `payload-limit-exceeded`, `relay-context-unavailable` | Yes |
 | The last task failed, partly failed or is unconfirmed. A response lost during a run also counts as unconfirmed. | Yes. It asks to check the actual result before running the task again. |
 | Profile not confirmed, or profile not saved | Yes |
 | `file-key-unavailable`, or no response while nothing is running | No. The user fixes it in Figma. |
 
 If the last result is unconfirmed while another problem comes first, the guide says that too. When the connection is healthy and nothing needs attention, the current task window shows example requests that fit the selection (none, one or several) and the finished task. A message contains only the plugin ID, the control port and the number of failures. It never contains a token, a file or layer name, an original error or a local path. If automatic copying is blocked, the full message is shown so that the user can select it. The button only copies. The panel sends and runs nothing.
 
-The host's English fallback messages are `Local relay rejected authentication`, `Local relay rejected the request`, `Local relay message exceeded its size limit`, `Local relay is unavailable` and `Figma context changed during relay`. They never include the original Figma error.
+The host's English fallback messages are `Local relay rejected authentication`, `Local relay rejected the request`, `Local relay message exceeded its size limit`, `Local relay is unavailable` and `Figma context changed during relay`. They never include the original Figma error. Only `plugin-error` keeps it, as `Draftmaru plugin error: …`, because nothing else names the cause. It stays in `Connection details` and is not part of the copied message.
 
 AC-RELAY-RESULT-OUTCOME — The connection state and the last task result are shown separately.
 

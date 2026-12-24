@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const relayHost = require('./helpers/relay_host_env.cjs');
+const panelFetch = require('./helpers/panel_fetch.cjs');
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 const control = read('figma-bridge/workspace_control.js');
@@ -56,7 +57,7 @@ function relay(server) {
         headers:{get:() => null}, json:async () => reply.body};
     },
   };
-  vm.runInNewContext(control + '\n' + transport + '\n' + hostViewer, relayHost(env));
+  vm.runInNewContext(control + '\n' + transport + '\n' + hostViewer, panelFetch(relayHost(env)));
   env.controlRunSession = vm.runInContext('controlRunSession', env);
   const tick = async (advance = 1000) => { clock += advance; const before = events.length; await env.workspaceControlTick(); return events.slice(before); };
   return {env, events, calls, tick};
@@ -106,6 +107,14 @@ async function httpRejectionsAreNotUnreachable() {
   }
   const down = relay(networkDown);
   assert.equal((await down.tick()).at(-1).diagnostics.reason, 'server-unreachable', 'a network failure stays server-unreachable');
+}
+
+async function pluginFaultsDoNotBlameTheServer() {
+  const r = relay(() => ({status:200, body:null}));
+  const state = (await r.tick()).at(-1);
+  assert.equal(state.status, 'offline');
+  assert.equal(state.diagnostics.reason, 'plugin-error', 'a fault after the reply arrived is not a stopped server');
+  assert.match(state.error, /^Draftmaru plugin error: \S/, 'the connection details keep the cause');
 }
 
 async function mismatchedContextClearsStaleReason() {

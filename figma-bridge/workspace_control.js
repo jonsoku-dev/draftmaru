@@ -591,18 +591,21 @@ async function workspaceControlTick() {
     controlRetryAt = Date.now() + 8000;
     // Relearn the hold capability from the next reply; a replaced older server rejects hold_id.
     controlHoldSupported = false; controlTickAgain = false;
-    // workspace_transport.js sets status only for an HTTP reply; anything else never reached the server.
+    // workspace_transport.js sets status for an HTTP reply and a code when none came. Any other error is a fault in this plugin.
     const auth = error?.status === 401 || error?.status === 403;
     const oversize = error?.code === 'payload-limit-exceeded';
     const rejected = Number.isInteger(error?.status) || oversize;
+    const unreachable = error?.code === 'server-unreachable' || error?.code === 'request-timeout';
     controlSendLocale = cmd || error?.status !== 409 || !controlSendLocale;
     workspaceRelayDiagnosticCode = oversize ? 'payload-limit-exceeded' : null;
     workspaceRelayStatus = cmd ? 'uncertain' : 'offline';
-    workspaceRelayDiagReason = auth ? 'control-auth-rejected' : rejected ? 'control-request-rejected' : 'server-unreachable';
+    workspaceRelayDiagReason = auth ? 'control-auth-rejected' : rejected ? 'control-request-rejected'
+      : unreachable ? 'server-unreachable' : 'plugin-error';
     if (cmd) {workspaceRelayLastResult = 'uncertain'; workspaceRelayResultDetail = null;}
     // A size refusal may happen before the request leaves, so it never claims the relay rejected it.
     workspaceRelayError = auth ? 'Local relay rejected authentication' : oversize ? 'Local relay message exceeded its size limit'
-      : rejected ? 'Local relay rejected the request' : 'Local relay is unavailable';
+      : rejected ? 'Local relay rejected the request' : unreachable ? 'Local relay is unavailable'
+      : 'Draftmaru plugin error: ' + String(error?.message || error);
     workspaceRelayPushLog({phase:cmd ? 'error' : 'retry', category:'relay',
       operation:workspaceRelayDiagReason || 'offline', code:workspaceRelayDiagnosticCode || workspaceRelayDiagReason || 'offline'});
     workspaceRelayViewerState(workspaceRelayStatus, workspaceRelayError);

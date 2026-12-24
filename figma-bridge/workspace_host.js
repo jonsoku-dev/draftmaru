@@ -718,6 +718,7 @@ function workspacePetRequest(message) {
 }
 async function workspaceOnMessage(message) {
   if (!message || typeof message !== 'object') return;
+  if (message.type === 'workspace-control-response') return controlPanelReply(message);
   await workspaceLoaded;
   if (message.type === 'workspace-pet') return workspacePetRequest(message);
   if (message.type === 'workspace-locale') {
