@@ -30,7 +30,7 @@ Take the scope of screens from the screen IDs in the chosen graph. Do not add an
 ## 2. Create it with a click
 
 ```sh
-python3 tools/serve_ideas.py --catalog "$CATALOG_JSON" --idea "$IDEA_LABEL" --graph "$IDEA_GRAPH" --brief "$BRIEF_PATH" --selection "$SELECTION_PATH" --out "$BUILD_OUT"
+python3 -B tools/serve_ideas.py --catalog "$CATALOG_JSON" --idea "$IDEA_LABEL" --graph "$IDEA_GRAPH" --brief "$BRIEF_PATH" --selection "$SELECTION_PATH" --out "$BUILD_OUT"
 ```
 
 `--selection` is the selection record of the draft that the real user chose ([direction and approval](direction-selection.md)). If it is missing, or its brief or graph differs, **`앱 만들기`** (Build app) stops with `409 WAIT_SELECTION`. Open the printed `http://127.0.0.1:PORT/` and press that button on the chosen draft. Unlike the static catalog, this server starts local Codex and test runs. One server run creates only the one given output. The page shows the initial, running, success or failure state; confirm the real result in the state, logs and check report of the output folder. If the input changes after the start or the output already exists, find the cause; do not hide the state under a new name. To only read, use the static `index.html` that `idea_catalog.py` makes.
@@ -52,7 +52,7 @@ paths = {
     'graph': Path(os.environ['IDEA_GRAPH']),
     'brief': Path(os.environ['BRIEF_PATH']),
 }
-argv = [sys.executable, 'tools/promote_idea.py', '--idea', os.environ['IDEA_LABEL'],
+argv = [sys.executable, '-B', 'tools/promote_idea.py', '--idea', os.environ['IDEA_LABEL'],
         '--out', os.environ['PREPARED_OUT'], '--prepare-only']
 for key, path in paths.items():
     argv += ['--' + key, str(path), '--' + key + '-sha256',
@@ -64,7 +64,7 @@ PY
 `--prepare-only` also writes instructions to build the app. If the user asked only for a design, or put the work on hold, it makes no output folder. If the user asked for both design and development, pass the verified record with `--selection` after [the design is approved](direction-selection.md#design-and-development-together). When allowed, it leaves copies of the brief, draft and catalog, plus the request and prompt. It does not mean that an app or test passed. The agent of the current session reads `promotion-prompt.md` and the pinned request in this new folder, completes the permitted app, specification, graph, bindings and tests, and then runs:
 
 ```sh
-python3 tools/promote_idea.py --finish --out "$PREPARED_OUT" --selection "$SELECTION_PATH"
+python3 -B tools/promote_idea.py --finish --out "$PREPARED_OUT" --selection "$SELECTION_PATH"
 ```
 
 To check a new project that `--finish` accepted, set these values for that output.
@@ -95,9 +95,9 @@ Project tests run in the read-only Codex sandbox and the Node permission model, 
 Set the **baseline of the current review chain** of the project that the user chose. For a new output it is `$PREPARED_OUT/admission/manifest-001.json`. For an existing project, set `MANIFEST_PATH` to the manifest that the user chose. Do not assume that it is current or approved: check it with `check_project.py`, and see whether the chain continues after it. Do not erase a stale history with a new `--init`.
 
 ```sh
-python3 tools/check_project.py "$MANIFEST_PATH" --previous-graph "$PREVIOUS_GRAPH" --out "$INSPECTION_OUT"
-python3 tools/affected_tests.py "$MANIFEST_PATH" --project "$PROJECT_ROOT" --mapping "$TEST_MAPPING" --out "$PLAN_OUT"
-python3 tools/affected_tests.py "$MANIFEST_PATH" --project "$PROJECT_ROOT" --mapping "$TEST_MAPPING" --out "$TEST_RUN_OUT" --run
+python3 -B tools/check_project.py "$MANIFEST_PATH" --previous-graph "$PREVIOUS_GRAPH" --out "$INSPECTION_OUT"
+python3 -B tools/affected_tests.py "$MANIFEST_PATH" --project "$PROJECT_ROOT" --mapping "$TEST_MAPPING" --out "$PLAN_OUT"
+python3 -B tools/affected_tests.py "$MANIFEST_PATH" --project "$PROJECT_ROOT" --mapping "$TEST_MAPPING" --out "$TEST_RUN_OUT" --run
 ```
 
 These commands show the procedure and promise no success. If there is no mapping file, write it first from the real graph and test files of step 4. The form is below; the test IDs must match the real graph exactly.

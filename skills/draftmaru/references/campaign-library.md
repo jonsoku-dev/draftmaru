@@ -3,11 +3,11 @@
 `tools/campaign_library.py` reads public Korean and Japanese sources in `library/campaigns.json` by category, and makes reusable check plans and an offline HTML catalog. Run it from the plugin root. It uses only the Python standard library and makes no external requests. The names of campaigns, games and companies belong to their owners, are cited only as sources, and imply no affiliation.
 
 ```sh
-python3 tools/campaign_library.py list
-python3 tools/campaign_library.py list --market KR --category prelaunch
-python3 tools/campaign_library.py plan --category participation --market JP
-python3 tools/campaign_library.py report --out /tmp/campaign-catalog-new.html
-python3 tools/campaign_library.py --data /path/to/library.json list
+python3 -B tools/campaign_library.py list
+python3 -B tools/campaign_library.py list --market KR --category prelaunch
+python3 -B tools/campaign_library.py plan --category participation --market JP
+python3 -B tools/campaign_library.py report --out /tmp/campaign-catalog-new.html
+python3 -B tools/campaign_library.py --data /path/to/library.json list
 ```
 
 Choose a category ID from `categories` in the output of `list`. `--data` also works after the subcommand.
@@ -37,5 +37,5 @@ A pattern can cite a source tagged with another category. The full list shows th
 `observation` in a plan is the synthesis of the whole original pattern, not a sentence rewritten for the market or category filter. `synthesis_scope` in the plan and in each pattern says so. The scope object of a pattern has the original category, all markets, all `source_ids` and `filtered: false`. `supporting_sources` keeps the ID, URL, market, category and evidence of every source of the synthesis, and `relationship` tells a same-category observation from `cross_category_analogy`. `evidence` contains only what matches the chosen category and market. For example, if the observation in a KR plan mentions a Japanese case, find that source in `supporting_sources` and do not read it as evidence for KR.
 
 ```sh
-python3 -m unittest discover -s tests -p 'test_campaign_library.py'
+python3 -B -m unittest discover -s tests -p 'test_campaign_library.py'
 ```

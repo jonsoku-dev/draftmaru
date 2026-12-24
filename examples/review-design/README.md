@@ -5,7 +5,7 @@
 ## Create the previews
 
 ```sh
-python3 tools/design_system.py --input examples/review-design/design.json --out /tmp/review-design-new
+python3 -B tools/design_system.py --input examples/review-design/design.json --out /tmp/review-design-new
 ```
 
 Use a new output folder each time. The command does not overwrite one. `preview/` holds the output for this example.
@@ -30,7 +30,7 @@ Composite tokens are not supported. A component style can use only the allowed p
 ## Create a full bundle without the Figma MCP
 
 ```sh
-python3 tools/design_bundle.py --design examples/review-design/design.json --graph examples/review-design/product-graph.json --draft-only --out /tmp/review-design-bundle-001
+python3 -B tools/design_bundle.py --design examples/review-design/design.json --graph examples/review-design/product-graph.json --draft-only --out /tmp/review-design-bundle-001
 ```
 
 Open `index.html` in the output to see where each token is used. The SVG files need no plugin ID.

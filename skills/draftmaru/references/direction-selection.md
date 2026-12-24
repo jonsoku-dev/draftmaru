@@ -41,9 +41,9 @@ Keep the proposed product and content, target language, purpose of the visit and
 Run these from the project directory. `TOOLS` is the `tools` directory of the installed plugin.
 
 ```sh
-python3 "$TOOLS/design_actions.py" graph --format mermaid
-python3 "$TOOLS/design_actions.py" draft --project . --brief brief.md --research research.md --from-existing candidate-spec.json --mode compare --out reviews/r1
-python3 "$TOOLS/design_actions.py" review --manifest reviews/r1/directions.json --judgement agent-review.json
+python3 -B "$TOOLS/design_actions.py" graph --format mermaid
+python3 -B "$TOOLS/design_actions.py" draft --project . --brief brief.md --research research.md --from-existing candidate-spec.json --mode compare --out reviews/r1
+python3 -B "$TOOLS/design_actions.py" review --manifest reviews/r1/directions.json --judgement agent-review.json
 ```
 
 - The first command prints the canonical state transitions.
@@ -70,13 +70,13 @@ The default destination of a new design is ordinary Figma Design. This path is u
 6. **Present** the Figma page, the annotation board and the prototype start link to the user. Do not show only an HTML link, and do not treat a prepared plugin package as a result.
 
 ```sh
-python3 "$TOOLS/figma_workspace.py" prepare --workspace "$WORKSPACE" \
+python3 -B "$TOOLS/figma_workspace.py" prepare --workspace "$WORKSPACE" \
   --key direction-review --title "Design direction review" --project "My project" --kind review -- \
   --manifest reviews/r1/directions.json --file-key "$FILE_KEY"
 # Run this after the user opened Draftmaru from the fixed WORKSPACE/manifest.json once.
-python3 "$TOOLS/figma_control.py" run --workspace "$WORKSPACE" --key direction-review \
+python3 -B "$TOOLS/figma_control.py" run --workspace "$WORKSPACE" --key direction-review \
   --operation create --file-key "$FILE_KEY" --page-id "$PAGE_ID" --expected-revision "$REVISION"
-python3 "$TOOLS/design_actions.py" verify-native-review --manifest reviews/r1/directions.json --readback ACTUAL_FIGMA_READBACK.json
+python3 -B "$TOOLS/design_actions.py" verify-native-review --manifest reviews/r1/directions.json --readback ACTUAL_FIGMA_READBACK.json
 ```
 
 Users need neither Computer Use nor the official Figma MCP. For first registration, restart and real verification follow [installation](../../../docs/installation.md#register-workspace) and the [guide](../../../docs/guide.md).
@@ -107,15 +107,15 @@ This path needs no Dev Mode, paid upgrade, hook or Computer Use. The user only r
 For `compare`, the real user's answer must name a candidate. If the answer asks for new drafts, or says that they are not visible, the state stays unselected. A helper must not write a test approval file, or treat an earlier type choice, a delegation or elapsed time as approval. Run the command below only on a host where you can confirm a real managed user turn after the current presentation. Checking a local record is not cryptographic identity.
 
 ```sh
-python3 "$TOOLS/design_actions.py" select --manifest reviews/r1/directions.json --user-event ACTUAL_MANAGED_USER_EVENT --out reviews/r1/selection.json
-python3 "$TOOLS/design_actions.py" validate-selection --selection reviews/r1/selection.json
+python3 -B "$TOOLS/design_actions.py" select --manifest reviews/r1/directions.json --user-event ACTUAL_MANAGED_USER_EVENT --out reviews/r1/selection.json
+python3 -B "$TOOLS/design_actions.py" validate-selection --selection reviews/r1/selection.json
 ```
 
 For `direct`, do not invent a comparison. Check the scope and current pins of the real request. A managed record of a user request from before production is valid too. A conditional policy, research, a hold or a withdrawal is not permission.
 
 ```sh
-python3 "$TOOLS/design_actions.py" admit-direct --manifest reviews/r1/directions.json --user-event ACTUAL_MANAGED_USER_EVENT --out reviews/r1/selection.json
-python3 "$TOOLS/design_actions.py" validate-selection --selection reviews/r1/selection.json
+python3 -B "$TOOLS/design_actions.py" admit-direct --manifest reviews/r1/directions.json --user-event ACTUAL_MANAGED_USER_EVENT --out reviews/r1/selection.json
+python3 -B "$TOOLS/design_actions.py" validate-selection --selection reviews/r1/selection.json
 ```
 
 Then:

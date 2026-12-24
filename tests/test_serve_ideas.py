@@ -244,6 +244,7 @@ class ServerTest(unittest.TestCase):
         data['projects'][0]['trace'] = 'projects/001/trace.html'
         catalog.write_text(json.dumps(data))
         with IdeaServer(self.root, 'idea', self.root / 'graph.json', self.root / 'brief.md', self.root / 'new', selection_path=self.root / 'choice.json') as other:
+            self.assertEqual(other.command[1], '-B')  # The build must add no cache file to the installed plugin.
             self.assertEqual(other.command[-2:], ['--selection', str(self.root / 'choice.json')])
             self.server.artifacts = other.artifacts
         self.assertEqual(self.request('GET', '/projects/001/trace.html'), (200, b'<p>trace</p>'))

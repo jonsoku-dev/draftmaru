@@ -147,8 +147,8 @@ def build(design, graph, out, plugin_id=None, *, selection_path=None, draft_only
         (out / 'index.html').write_text(landing(links, sorted(preview.glob('*.svg'))), encoding='utf-8')
         record.update(status='pending_native_handoff', design_completion='pending_design_review', resolved_sha256=sha,
                       native_handoff_contract='figma-plugin/expected-native-handoff.json',
-                      native_handoff_command=f'python3 tools/native_handoff.py --readback READBACK.json --contract {shell_quote(str(out / "figma-plugin/expected-native-handoff.json"))} --out NEW_HANDOFF_DIRECTORY',
-                      acceptance_command='python3 tools/figma_bridge.py --inspect-readback READBACK.json --input preview/resolved.json --expected figma-plugin/expected-native-handoff.json --require-match',
+                      native_handoff_command=f'python3 -B tools/native_handoff.py --readback READBACK.json --contract {shell_quote(str(out / "figma-plugin/expected-native-handoff.json"))} --out NEW_HANDOFF_DIRECTORY',
+                      acceptance_command='python3 -B tools/figma_bridge.py --inspect-readback READBACK.json --input preview/resolved.json --expected figma-plugin/expected-native-handoff.json --require-match',
                       limitation='Local artifacts generated; native Figma import requires a separate editor run.')
     except (OSError,ValueError) as exc:
         record['error']=str(exc)

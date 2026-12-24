@@ -7,7 +7,7 @@ This tool creates a widget project that is separate from the Draftmaru plugin. T
 The destination must be a new folder. Symbolic links in the project or output path are refused.
 
 ```sh
-python3 tools/figma_widget_project.py init ../my-widget
+python3 -B tools/figma_widget_project.py init ../my-widget
 cd ../my-widget
 npm install --ignore-scripts --no-audit --no-fund
 npm run check
@@ -19,8 +19,8 @@ npm run build
 If you already have TypeScript 7.1.2, you can skip the install. Run these commands from the Draftmaru repository root. They also check the hashes of the declarations, licenses, and source records:
 
 ```sh
-python3 tools/figma_widget_project.py check ../my-widget --typescript /path/to/typescript/lib/tsc.js
-python3 tools/figma_widget_project.py build ../my-widget --typescript /path/to/typescript/lib/tsc.js
+python3 -B tools/figma_widget_project.py check ../my-widget --typescript /path/to/typescript/lib/tsc.js
+python3 -B tools/figma_widget_project.py build ../my-widget --typescript /path/to/typescript/lib/tsc.js
 ```
 
 A build writes local files. It does not insert the widget in Figma.
@@ -41,9 +41,9 @@ The manifest sets `containsWidget: true`, `widgetApi: "1.0.0"`, `documentAccess:
 ## Search the API offline
 
 ```sh
-python3 tools/figma_widget_project.py search useSyncedState --limit 0
-python3 tools/figma_widget_project.py search AutoLayout
-python3 tools/figma_widget_project.py verify
+python3 -B tools/figma_widget_project.py search useSyncedState --limit 0
+python3 -B tools/figma_widget_project.py search AutoLayout
+python3 -B tools/figma_widget_project.py verify
 ```
 
 `search` returns matching source lines with their context and a link to the pinned commit. It searches text, so results can include examples from comments. A result does not show that an API works at runtime. `verify` checks the pinned files. Neither command uses the network.

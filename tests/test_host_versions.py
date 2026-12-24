@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import host_versions
+import publish_guard
 
 RECORD = '#!/bin/sh\necho "$@"\nexit 7\n'
 
@@ -66,6 +67,18 @@ class PythonTests(unittest.TestCase):
             with self.subTest(name=name):
                 result = subprocess.run([sys.executable, str(tools / f'{name}.py'), '--help'], capture_output=True, text=True, env=env)
                 self.assertEqual((result.returncode, list(tools.glob('__pycache__/*'))), (0, []), result.stderr)
+
+    def test_no_command_that_the_documentation_names_adds_a_file_to_the_installed_folder(self):
+        # Most commands load other modules of the plugin. Without -B that leaves __pycache__ in the install, and the startup check blocks.
+        plain = re.compile(r"""(?:\bpython3|\$PY") (?:[^\s`-]\S*\.py\b|-m unittest\b)|sys\.executable, ['"]tools/""")
+        for command in ('python3 tools/graph_sync.py', 'python3 "$TOOLS/design_actions.py" graph', '"$PY" "$PLUGIN_ROOT/tools/graph_sync.py"', 'python3 -m unittest tests.test_graph'):
+            self.assertRegex(command, plain)
+            self.assertNotRegex(command.replace(' ', ' -B ', 1), plain)
+        # The changelog is a record, and vendor/ holds the text of others. The tools print the next command.
+        found = [f'{path}: {command}' for path, data in publish_guard.disk_files(ROOT)
+                 if path.endswith('.md') and path != 'CHANGELOG.md' and not path.startswith('vendor/') or path.startswith('tools/') and path.endswith('.py')
+                 for command in plain.findall(data.decode('utf-8'))]
+        self.assertEqual(found, [])
 
     def test_without_an_environment_only_the_version_matters(self):
         self.assertEqual(self.start(environment=None, version=(3, 13)).stdout, 'here\n')

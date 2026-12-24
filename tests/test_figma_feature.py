@@ -75,7 +75,7 @@ class FeatureRoutesTests(unittest.TestCase):
         result = request_export(load(), 'getComments', path_values={'file_key': 'file-key'})
         self.assertIn('api.figma.com', json.dumps(result))
         self.assertEqual(feature.route('comments')['routes'][0]['next_steps'][-1],
-                         'python3 tools/figma_rest_inventory.py curl getComments --path file_key=FILE_KEY')
+                         'python3 -B tools/figma_rest_inventory.py curl getComments --path file_key=FILE_KEY')
         self.assertIn('figma_rest_inventory.py', ' '.join(feature.route('rest')['routes'][0]['next_steps']))
 
     def test_ambiguous_does_not_choose_a_write(self):
@@ -114,10 +114,10 @@ class FeatureRoutesTests(unittest.TestCase):
         self.assertEqual(route['kind'], 'widget-project')
         self.assertIn('Figma Design', ' '.join(route['prerequisites']))
         self.assertEqual(route['next_steps'], [
-            'python3 tools/figma_widget_project.py init NEW_WIDGET_DIR',
+            'python3 -B tools/figma_widget_project.py init NEW_WIDGET_DIR',
             'npm --prefix NEW_WIDGET_DIR install --ignore-scripts --no-audit --no-fund',
-            'python3 tools/figma_widget_project.py check NEW_WIDGET_DIR',
-            'python3 tools/figma_widget_project.py build NEW_WIDGET_DIR',
+            'python3 -B tools/figma_widget_project.py check NEW_WIDGET_DIR',
+            'python3 -B tools/figma_widget_project.py build NEW_WIDGET_DIR',
         ])
         self.assertIn('docs/figma-widget.md', ' '.join(route['prerequisites']))
 

@@ -30,11 +30,11 @@ One screen can have at most 1,500 layers. Split a larger page into several captu
 2. Create the graph, the plan, and the task. Every `--out` file must be new.
 
    ```sh
-   python3 tools/web_design_source.py --capture capture.json --assets images.json \
+   python3 -B tools/web_design_source.py --capture capture.json --assets images.json \
      --id account-app --title "Account app" --out account-graph.json
-   python3 tools/native_edit.py web-design --graph account-graph.json \
+   python3 -B tools/native_edit.py web-design --graph account-graph.json \
      --file-key FILE_KEY --page-id PAGE_ID --preview-width 460 --out account-plan.json
-   python3 tools/figma_workspace.py prepare --workspace WORKSPACE --kind native-edit \
+   python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --kind native-edit \
      --key account-signup --title "Account signup" --project "Account app" -- --plan account-plan.json
    ```
 
@@ -88,10 +88,10 @@ The capture records the size, CSS box, device pixel ratio, and PNG of each `<can
 If the browser refuses to read the canvas, for example because it contains cross-origin images, take a screenshot with the same route, viewport, and scroll position. This command cuts out the canvas area and writes a new capture:
 
 ```sh
-python3 tools/web_design_canvas_crop.py \
+python3 -B tools/web_design_canvas_crop.py \
   --capture capture.json --screenshot page.png --canvas-id el-128 \
   --screenshot-extent viewport --out capture-with-canvas.png.json
-python3 tools/web_design_source.py --capture capture-with-canvas.png.json \
+python3 -B tools/web_design_source.py --capture capture-with-canvas.png.json \
   --id account-app --title "Account app" --out account-graph.json
 ```
 
@@ -108,10 +108,10 @@ A preview is a picture for review. It does not show that text is editable or tha
 Capture each address in each size with its own `screenId`, then join the captures with `--responsive`:
 
 ```sh
-python3 tools/web_design_source.py --responsive \
+python3 -B tools/web_design_source.py --responsive \
   --capture blog-mobile.json --capture blog-desktop.json --assets media-index.json \
   --id publication --title "Publication" --out publication.json
-python3 tools/native_edit.py web-design --graph publication.json \
+python3 -B tools/native_edit.py web-design --graph publication.json \
   --screen WEB-blog-mobile --screen WEB-blog-desktop --readback-scope screens \
   --file-key FILE_KEY --page-id PAGE_ID --preview-width 420 --out blog-plan.json
 ```

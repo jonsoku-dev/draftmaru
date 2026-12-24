@@ -232,7 +232,7 @@ def main(argv=None):
         if blocked['cause'] == 'missing-dependency':
             blocked['next_action'] = 'python3 -B tools/quick_setup.py 를 한 번 실행하면 필요한 패키지가 설치됩니다. 그런 다음 같은 명령을 다시 실행하세요.'
         elif blocked['cause'] == 'workflow-drift':
-            blocked['next_action'] = 'python3 tools/sync_workflow.py --check 로 차이를 확인한 뒤 다시 실행하세요.'
+            blocked['next_action'] = 'python3 -B tools/sync_workflow.py --check 로 차이를 확인한 뒤 다시 실행하세요.'
         elif blocked['cause'] == 'stale-input':
             blocked['next_action'] = '바뀐 입력 파일을 확인하고, 의도한 변경이면 검토를 다시 준비하세요. 해시를 손으로 고치지 마세요.'
         if isinstance(exc, QualityBlocked):

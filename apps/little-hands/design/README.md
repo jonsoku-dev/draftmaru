@@ -6,8 +6,8 @@ Run the commands in this guide from the repository root, except where it says "a
 
 ## Change styles or text
 
-- **Styles:** Edit the [design tokens](tokens.json) or the [style graph](stylesheet.json). Then run `python3 design/publish_styles.py --write` in the app folder. It updates the CSS and the theme color. The [UI contract](UI_CONTRACT.md) describes the rules.
-- **Service name, payment note, or the [session detail template](session-detail.html.in):** Run `python3 design/publish_copy.py --write` in the app folder. Without `--write`, it only checks the output. The exact bytes of this template are an input of prepared Figma tasks, so prepare those tasks again after a change.
+- **Styles:** Edit the [design tokens](tokens.json) or the [style graph](stylesheet.json). Then run `python3 -B design/publish_styles.py --write` in the app folder. It updates the CSS and the theme color. The [UI contract](UI_CONTRACT.md) describes the rules.
+- **Service name, payment note, or the [session detail template](session-detail.html.in):** Run `python3 -B design/publish_copy.py --write` in the app folder. Without `--write`, it only checks the output. The exact bytes of this template are an input of prepared Figma tasks, so prepare those tasks again after a change.
 
 ## Capture the screens
 
@@ -23,10 +23,10 @@ The measurement covers the whole page, not only the first screen. It leaves out 
 ## Build the design files
 
 ```sh
-python3 apps/little-hands/design/source.py --static-root "$LH_STATIC_ROOT"
-python3 skills/draftmaru/scripts/graph.py validate apps/little-hands/design/graph.json
-python3 apps/little-hands/design/prepare_fonts.py
-python3 tools/design_quality.py --layout apps/little-hands/design/native-layout.json --out apps/little-hands/design/quality.json
+python3 -B apps/little-hands/design/source.py --static-root "$LH_STATIC_ROOT"
+python3 -B skills/draftmaru/scripts/graph.py validate apps/little-hands/design/graph.json
+python3 -B apps/little-hands/design/prepare_fonts.py
+python3 -B tools/design_quality.py --layout apps/little-hands/design/native-layout.json --out apps/little-hands/design/quality.json
 ```
 
 `LH_STATIC_ROOT` is the folder where Django collected the static files. All 44 measurements must exist and match its current CSS.
@@ -51,7 +51,7 @@ Add an optional `prototype-targets.json` to choose where a control leads. The ke
 After the build, create a draft in a new folder:
 
 ```sh
-python3 tools/design_actions.py draft --project apps/little-hands --brief design/brief.md --research design/research.md --from-existing design/candidate-spec.json --mode direct --out apps/little-hands/design/reviews/r1
+python3 -B tools/design_actions.py draft --project apps/little-hands --brief design/brief.md --research design/research.md --from-existing design/candidate-spec.json --mode direct --out apps/little-hands/design/reviews/r1
 ```
 
 Look at the screens and previews, write a specific critique, and run `design_actions.py review`. Then use `prepare-native-review` or a registered workspace. A prepared bundle does not show that anything ran in Figma. A person provides the final approval.
@@ -59,7 +59,7 @@ Look at the screens and previews, write a specific critique, and run `design_act
 ## Export pages without a browser
 
 ```sh
-python3 apps/little-hands/design/export.py --out apps/little-hands/design/exports/ssr-001
+python3 -B apps/little-hands/design/export.py --out apps/little-hands/design/exports/ssr-001
 ```
 
 Run it with the Python environment and settings of your private staging app. It signs in as the existing `member-a` and `operator` accounts and saves only GET pages. It refuses production and development, and it reports missing states as pending. The HTML has no measured positions, so it cannot replace the captures, and it is no evidence that sign-in or bookings work.
@@ -76,8 +76,8 @@ Test the database, the browser behavior, the look of the screens, and Figma sepa
 [family-targets.json](family-targets.json) gives stable semantic IDs to chosen page elements: the forms in `state-sessionavailable`, `state-reschedule`, and `state-staffedit`, and the table in `state-staffsessions`. The families are `field`, `input`, `checkbox`, `radio`, `table-row`, and `table-cell`.
 
 ```sh
-python3 apps/little-hands/design/source.py --family-targets apps/little-hands/design/family-targets.json --static-root apps/little-hands/design/source_assets
-python3 apps/little-hands/design/source.py --family-design-out /tmp/little-hands-families.json
+python3 -B apps/little-hands/design/source.py --family-targets apps/little-hands/design/family-targets.json --static-root apps/little-hands/design/source_assets
+python3 -B apps/little-hands/design/source.py --family-design-out /tmp/little-hands-families.json
 ```
 
 Run the first command in a temporary copy, because it writes the design files. The second one writes only the `figma-flow-component-families-v1` design file.

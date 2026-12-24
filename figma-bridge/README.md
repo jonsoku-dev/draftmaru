@@ -21,7 +21,7 @@ The rest of this file describes the standalone kits and the optional paired comp
 Start the helper once from the plugin root. Use the `resolved.json` of the original import, the native ID of the import page (`2:77` is an example), the Figma file key and your numeric development plugin ID from Figma. Keep the private state directory outside the app project.
 
 ```sh
-python3 tools/serve_figma_sync.py --project PROJECT --resolved ORIGINAL_RESOLVED --page-id 2:77 --file-key FILE_KEY --plugin-id FIGMA_ID --state-dir PRIVATE_DIR [--prior-sync PRIOR_APPLIED]
+python3 -B tools/serve_figma_sync.py --project PROJECT --resolved ORIGINAL_RESOLVED --page-id 2:77 --file-key FILE_KEY --plugin-id FIGMA_ID --state-dir PRIVATE_DIR [--prior-sync PRIOR_APPLIED]
 ```
 
 1. In Figma Desktop, import the printed `PRIVATE_DIR/plugin/manifest.json` with **Plugins → Development → Import plugin from manifest**. Keep the original plugin ID, so that the plugin can read its private metadata.
@@ -43,7 +43,7 @@ Selector support covers only the review-cards example. Unsupported fields and am
 2. In Figma Desktop, use **Plugins → Development → Create new plugin** to get your numeric plugin ID. This one-time setup uses no MCP or model tokens. Compute the SHA-256 of the exact reviewed `resolved.json` bytes, then run:
 
    ```sh
-   python3 tools/figma_bridge.py --input PATH/resolved.json --reviewed-sha256 REVIEWED_SHA256 --out NEW_DIRECTORY --plugin-id YOUR_FIGMA_ID \
+   python3 -B tools/figma_bridge.py --input PATH/resolved.json --reviewed-sha256 REVIEWED_SHA256 --out NEW_DIRECTORY --plugin-id YOUR_FIGMA_ID \
      --selection PROJECT/reviews/rN/selection.json --product-graph PROJECT/graph.json
    ```
 
@@ -77,7 +77,7 @@ The file covers **the open page that this plugin generated**, including children
 Inspect a saved readback locally:
 
 ```sh
-python3 tools/figma_bridge.py --check-readback PATH/figma-flow-readback.json --input PATH/resolved.json
+python3 -B tools/figma_bridge.py --check-readback PATH/figma-flow-readback.json --input PATH/resolved.json
 ```
 
 - The command checks the export shape, unique native IDs, and reaction and variable references.
@@ -90,7 +90,7 @@ For an acceptance gate, add `--require-match`. A mismatch or missing required na
 Generate the observed screen specification from the saved readback and the compiled contract:
 
 ```sh
-python3 tools/native_handoff.py --readback PATH/figma-flow-readback.json --contract NEW_DIRECTORY/expected-native-handoff.json --out NEW_HANDOFF_DIRECTORY
+python3 -B tools/native_handoff.py --readback PATH/figma-flow-readback.json --contract NEW_DIRECTORY/expected-native-handoff.json --out NEW_HANDOFF_DIRECTORY
 ```
 
 A single exported page is selected automatically. For several imports, give the observed page ID with `--page-id`. The output has `report.json`, `screen-spec.json` and `screen-spec.md`. Bind the same readback and contract in `bindings.native_handoff` of the project and run `tools/check_project.py` to pin their hashes to the project gate. A static screen may have no controls, but its reusable instances still need native annotations and bindings.

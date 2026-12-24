@@ -5,7 +5,7 @@ Use this tool when you need a public Figma API that Draftmaru does not offer. It
 ## Create a project
 
 ```sh
-python3 tools/figma_sdk_project.py init my-sdk-plugin --editor figma
+python3 -B tools/figma_sdk_project.py init my-sdk-plugin --editor figma
 ```
 
 - The destination must be a new folder in an existing parent folder.
@@ -17,7 +17,7 @@ The default example shows the name, type, and ID of the selected nodes in the cl
 To start from a tested example, pass a [recipe ID](figma-recipes.md). Some recipes add layers to the document.
 
 ```sh
-python3 tools/figma_sdk_project.py init my-shapes-plugin --editor figma --recipe design-shapes
+python3 -B tools/figma_sdk_project.py init my-shapes-plugin --editor figma --recipe design-shapes
 ```
 
 The shapes, grid, motion, and component property recipes also run through the registered Draftmaru without a new plugin ID. See [Run design-grid through Draftmaru](figma-recipes.md#run-design-grid-through-draftmaru).
@@ -41,8 +41,8 @@ Keep the generated `package-lock.json`. With a filled cache, `npm ci --offline -
 From the repository root you can run the same steps with fixed compiler options. These commands also check the declaration hashes and the compiler version:
 
 ```sh
-python3 tools/figma_sdk_project.py check my-sdk-plugin
-python3 tools/figma_sdk_project.py build my-sdk-plugin
+python3 -B tools/figma_sdk_project.py check my-sdk-plugin
+python3 -B tools/figma_sdk_project.py build my-sdk-plugin
 ```
 
 To use a copy of TypeScript 7.1.2 that is already installed, add `--typescript /path/to/typescript/lib/tsc.js`. That file runs on your computer, so choose one you trust. `npm run` uses the npm scripts and `tsconfig` in the project, including your changes.
@@ -72,8 +72,8 @@ A successful compile does not show that an API works in your editor, plan, or ac
 Updating a workspace checks the pinned hashes of the recipe sources, helpers, and compiled output. Changes elsewhere in the importer do not block it. CI compares the functions that the recipes share with production:
 
 ```sh
-python3 tools/workspace_recipes.py verify-helpers
-FIGMA_SDK_TEST_TYPESCRIPT=/trusted/typescript/lib/tsc.js python3 -m unittest discover -s tests -p test_workspace_recipes.py
+python3 -B tools/workspace_recipes.py verify-helpers
+FIGMA_SDK_TEST_TYPESCRIPT=/trusted/typescript/lib/tsc.js python3 -B -m unittest discover -s tests -p test_workspace_recipes.py
 ```
 
 `verify-helpers` compares the function bodies. The test also compares the compiled output with the committed bundle, byte for byte. If a shared function changed, review it and [rebuild the bundle](figma-recipes.md#where-the-values-live).

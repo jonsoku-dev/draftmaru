@@ -3,12 +3,12 @@
 This queue ranks Plugin API members that nobody has yet observed running in Figma. Use it to choose what to probe next. To see what Codex can create and edit on the canvas, read the [Figma Design capability list](figma-capabilities.md).
 
 ```sh
-python3 tools/api_priority.py build --out .figma-flow/api-priority.json
-python3 tools/api_priority.py queue --inventory .figma-flow/api-priority.json --format graph > .figma-flow/ranked-graph.json
-python3 tools/api_priority.py queue --inventory .figma-flow/api-priority.json --receiver TEXT --limit 30 --feasible-only
-python3 tools/api_priority.py queue --inventory .figma-flow/api-priority.json --design-only --feasible-only
-python3 tools/api_priority.py build --baseline-only --out .figma-flow/api-priority-baseline.json
-python3 tools/api_priority.py build --observations specs/graph-review/api-observations.json \
+python3 -B tools/api_priority.py build --out .figma-flow/api-priority.json
+python3 -B tools/api_priority.py queue --inventory .figma-flow/api-priority.json --format graph > .figma-flow/ranked-graph.json
+python3 -B tools/api_priority.py queue --inventory .figma-flow/api-priority.json --receiver TEXT --limit 30 --feasible-only
+python3 -B tools/api_priority.py queue --inventory .figma-flow/api-priority.json --design-only --feasible-only
+python3 -B tools/api_priority.py build --baseline-only --out .figma-flow/api-priority-baseline.json
+python3 -B tools/api_priority.py build --observations specs/graph-review/api-observations.json \
   --overlay .figma-flow/new-sanitized-api-observations.json --out .figma-flow/api-priority-updated.json
 ```
 

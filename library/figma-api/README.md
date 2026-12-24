@@ -11,11 +11,11 @@ This is an offline declaration catalog, not an executor or a runtime support cla
 Run from the repository root. Only Python is needed.
 
 ```sh
-python3 tools/figma_api_inventory.py summary
-python3 tools/figma_api_inventory.py search 'createVariable' --limit 10
-python3 tools/figma_api_inventory.py search --owner RectangleNode --limit 0
-python3 tools/figma_api_inventory.py nodes
-python3 tools/figma_api_inventory.py route figma.currentUser --editor figma --permission currentuser
+python3 -B tools/figma_api_inventory.py summary
+python3 -B tools/figma_api_inventory.py search 'createVariable' --limit 10
+python3 -B tools/figma_api_inventory.py search --owner RectangleNode --limit 0
+python3 -B tools/figma_api_inventory.py nodes
+python3 -B tools/figma_api_inventory.py route figma.currentUser --editor figma --permission currentuser
 ```
 
 - `search` covers declarations, method overloads, properties, original JSDoc and source links. `--owner` resolves inherited mixins, including utility inheritance such as `Omit`.
@@ -30,9 +30,9 @@ This needs the development-only compiler dependency. The output is deterministic
 
 ```sh
 npm install --prefix library/figma-api --ignore-scripts --package-lock=false
-python3 tools/figma_api_inventory.py generate
-python3 tools/figma_api_inventory.py verify
-FIGMA_API_TYPESCRIPT="$PWD/library/figma-api/node_modules/typescript/lib/tsc.js" python3 -m unittest discover -s tests -p test_figma_api_inventory.py -v
+python3 -B tools/figma_api_inventory.py generate
+python3 -B tools/figma_api_inventory.py verify
+FIGMA_API_TYPESCRIPT="$PWD/library/figma-api/node_modules/typescript/lib/tsc.js" python3 -B -m unittest discover -s tests -p test_figma_api_inventory.py -v
 ```
 
 `--typescript /path/to/typescript/lib/tsc.js` uses an existing compiler. Any version other than 7.1.2 is rejected. Without `FIGMA_API_TYPESCRIPT`, the tests skip regeneration; all other catalog and CLI tests stay offline.
@@ -42,8 +42,8 @@ To update the pin, fetch the official declaration, license and package metadata 
 ## Static coverage of the implementation
 
 ```sh
-python3 tools/figma_api_inventory.py coverage > api-static-coverage.json
-python3 tools/figma_api_inventory.py coverage --check-baseline
+python3 -B tools/figma_api_inventory.py coverage > api-static-coverage.json
+python3 -B tools/figma_api_inventory.py coverage --check-baseline
 ```
 
 These commands use the same exact compiler. The baseline records source hashes and one status for every declaration member. CI runs `coverage --check-baseline`, which fails if a source hash or a member status changed. After an intended change to the bridge or recipes, read the full report, refresh it with `coverage --write-baseline`, and review `coverage-baseline.json` in the same diff.

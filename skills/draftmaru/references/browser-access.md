@@ -9,7 +9,7 @@ The default setting **allows all network origins in the isolated browser that on
 Run the plugin's `tools/browser_access.py` **from the root of the current work project**. Read `PLUGIN_ROOT` from the installation result (`installedPath` in Codex, `installPath` in Claude Code). Do not copy a path from another computer.
 
 ```sh
-python3 "$PLUGIN_ROOT/tools/browser_access.py" --config .figma-flow/playwright-mcp.json --auto-allow
+python3 -B "$PLUGIN_ROOT/tools/browser_access.py" --config .figma-flow/playwright-mcp.json --auto-allow
 ```
 
 This mode writes the policy below and empties the list of allowed origins in the dedicated configuration. It sets isolated mode, the loopback binding and the Host limit to the values shown. It keeps the user's blocked origins, other context and launch options, the server port and unrelated settings. A new context blocks service workers; the options of an existing context stay.
@@ -61,8 +61,8 @@ The origin filter of the official MCP is not a security boundary and does not ap
 For a separate configuration with a restricted list, use `--url` or the Python function `register(config_path, urls)`. Do not combine it with `--auto-allow`.
 
 ```sh
-python3 "$PLUGIN_ROOT/tools/browser_access.py" --config .figma-flow/restricted-mcp.json --url http://127.0.0.1:8000/
-python3 "$PLUGIN_ROOT/tools/browser_access.py" --config .figma-flow/restricted-mcp.json --url https://example.com/needed-page
+python3 -B "$PLUGIN_ROOT/tools/browser_access.py" --config .figma-flow/restricted-mcp.json --url http://127.0.0.1:8000/
+python3 -B "$PLUGIN_ROOT/tools/browser_access.py" --config .figma-flow/restricted-mcp.json --url https://example.com/needed-page
 ```
 
 This mode keeps the existing list and block policy and adds `scheme://host:port` entries, without duplicates. It does not store a path, query or fragment. It refuses credentials, wildcards, invalid ports or hosts, and URLs that are not HTTP(S). Enter an international domain as ASCII (punycode). Another port, protocol or subdomain is another origin. If you run it on an automatic configuration, that configuration changes to an exact filter, so use `--auto-allow` for the default Draftmaru browser.

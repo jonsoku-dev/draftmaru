@@ -16,12 +16,12 @@ Rate limit tiers are `null` because this source declares none. Access notes are 
 Run from the repository root:
 
 ```sh
-python3 tools/figma_rest_inventory.py search variables --method GET --limit 0
-python3 tools/figma_rest_inventory.py search getFileNodes
-python3 tools/figma_rest_inventory.py template getFileNodes
-python3 tools/figma_rest_inventory.py template postComment
-python3 tools/figma_rest_inventory.py curl getFileNodes --path file_key=YOUR_FILE_KEY --query ids=1:2,3:4
-python3 tools/figma_rest_inventory.py curl postComment --path file_key=YOUR_FILE_KEY --body-file reviewed-comment.json --auth oauth
+python3 -B tools/figma_rest_inventory.py search variables --method GET --limit 0
+python3 -B tools/figma_rest_inventory.py search getFileNodes
+python3 -B tools/figma_rest_inventory.py template getFileNodes
+python3 -B tools/figma_rest_inventory.py template postComment
+python3 -B tools/figma_rest_inventory.py curl getFileNodes --path file_key=YOUR_FILE_KEY --query ids=1:2,3:4
+python3 -B tools/figma_rest_inventory.py curl postComment --path file_key=YOUR_FILE_KEY --body-file reviewed-comment.json --auth oauth
 ```
 
 `search` and `template` need only the Python standard library, work offline, and
@@ -39,9 +39,9 @@ This needs PyYAML 6. After it is installed, no network is needed.
 
 ```sh
 python3 -m pip install -r library/figma-rest/requirements.txt
-python3 tools/figma_rest_inventory.py generate
-python3 tools/figma_rest_inventory.py verify
-python3 -m unittest discover -s tests -p test_figma_rest_inventory.py
+python3 -B tools/figma_rest_inventory.py generate
+python3 -B tools/figma_rest_inventory.py verify
+python3 -B -m unittest discover -s tests -p test_figma_rest_inventory.py
 ```
 
 `verify` checks the source and license hashes and that the regenerated index is byte-identical. These commands never download or update the source; change the pin deliberately as maintenance.

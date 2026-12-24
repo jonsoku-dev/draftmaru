@@ -2,7 +2,7 @@
 
 The first paragraphs of [design review](design-review.md) define the environment and the scope of verification for an exploration. Work that needs a new direction starts with real drafts and the user's selection under [the direction contract](direction-selection.md). Before the selection, make only exploratory drafts, reads and audits. A native check that passed earlier is no approval for new production.
 
-This document adds a local design source and audit results to the flow of brief, graph, app and selected tests. Even when Figma is requested, the default is the local output and development plugin described here. Find a route with `python3 tools/figma_feature.py route FEATURE` and in [feature routes](figma-feature-routes.md). Prefer tasks that the registered Draftmaru supports; write and review an additional feature as a separate local development plugin with the SDK. Follow the [native workflow and evidence](figma-workflow.md). Do not call the Figma MCP as a first check or a fallback.
+This document adds a local design source and audit results to the flow of brief, graph, app and selected tests. Even when Figma is requested, the default is the local output and development plugin described here. Find a route with `python3 -B tools/figma_feature.py route FEATURE` and in [feature routes](figma-feature-routes.md). Prefer tasks that the registered Draftmaru supports; write and review an additional feature as a separate local development plugin with the SDK. Follow the [native workflow and evidence](figma-workflow.md). Do not call the Figma MCP as a first check or a fallback.
 
 ## Sources and evidence
 
@@ -26,7 +26,7 @@ New UI and redesigns also follow the [design review](design-review.md). A local-
 3. Give a new output folder, from the plugin root.
 
 ```sh
-python3 tools/design_bundle.py --design /path/to/project/design.json --graph /path/to/project/graph.json --out /path/to/work/design-001
+python3 -B tools/design_bundle.py --design /path/to/project/design.json --graph /path/to/project/graph.json --out /path/to/work/design-001
 ```
 
 4. The new bundle is `pending_native_handoff`. From `index.html`, review `preview/wireframe.html`, `preview/styled.html` and the SVG of each screen. `preview/tokens.css` and `preview/resolved.json` are the resolved design values, and `figma-plugin/` is the import kit. Read the inputs and scope in `bundle.json` and `design-graph.json` too. If an input byte changes, generate again. Do not overwrite an existing source or output folder.
@@ -39,13 +39,13 @@ The preview is a static draft of limited declarations. A visible button, a gener
 Follow `figma-plugin/README.md` in the kit. In Figma Desktop, register the generated `manifest.json` as a development plugin. If the app asks for an ID, create a new development plugin in Figma and use the numeric ID that it issues.
 
 ```sh
-python3 tools/design_bundle.py --design /path/to/project/design.json --graph /path/to/project/graph.json --plugin-id 123456789 --out /path/to/project/design-bundle-002
+python3 -B tools/design_bundle.py --design /path/to/project/design.json --graph /path/to/project/graph.json --plugin-id 123456789 --out /path/to/project/design-bundle-002
 ```
 
 The number is an example. In the edit target that the user allowed, check the reviewed payload in the plugin and run the import. Observe the variables, components, screens and prototype reactions in the document, then export the readback JSON of the plugin. Record a direct SVG import as a visual alternative only; it does not keep variables, components or reactions.
 
 ```sh
-python3 tools/figma_bridge.py --inspect-readback /path/to/project/evidence/figma-readback.json --input /path/to/project/design-bundle-002/preview/resolved.json --expected /path/to/project/design-bundle-002/figma-plugin/expected-native-handoff.json --require-match
+python3 -B tools/figma_bridge.py --inspect-readback /path/to/project/evidence/figma-readback.json --input /path/to/project/design-bundle-002/preview/resolved.json --expected /path/to/project/design-bundle-002/figma-plugin/expected-native-handoff.json --require-match
 ```
 
 This check compares the current native annotations, real instance links, variable bindings and supported source fields. It also runs the shared native handoff check with the contract generated from the reviewed source. The generated `figma-plugin/expected-native-handoff.json` works with the same validator; you do not write a contract or native IDs. `generated_expected_contract` and the `native_handoff` of each page in the report have the observed screen specification. Add the declaration below to the project bindings and pass `check_project.py` too. The check does not prove that the file came from Figma, and does not compare every visual or behavior property. Record the readback export together with the observation of the real file. Making a local kit and simulated Plugin API tests are not a successful import or readback. If the app does not open or permission is missing, leave the step unverified and deliver the local output.
@@ -104,10 +104,10 @@ For custom work, `contract` points to the `evidence/native-contract.json` that y
 5. **Run** from the plugin root into a new output folder. If the readback has one page it is chosen automatically; with several, add `--page-id 12:34` with the real page ID. The first command is a standalone check. The second or third is the required acceptance path, which also links the current inputs of the project and the hashes of capture and contract.
 
 ```sh
-python3 tools/native_handoff.py --readback /path/to/project/evidence/figma-readback.json --contract /path/to/project/design-bundle-002/figma-plugin/expected-native-handoff.json --out /path/to/work/native-001
-python3 tools/check_project.py --init --brief /path/to/project/brief.md --graph /path/to/project/graph.json --bindings /path/to/project/bindings.json --out /path/to/work/check-001
+python3 -B tools/native_handoff.py --readback /path/to/project/evidence/figma-readback.json --contract /path/to/project/design-bundle-002/figma-plugin/expected-native-handoff.json --out /path/to/work/native-001
+python3 -B tools/check_project.py --init --brief /path/to/project/brief.md --graph /path/to/project/graph.json --bindings /path/to/project/bindings.json --out /path/to/work/check-001
 # With an existing baseline, check the current manifest, in which the review and resume procedure pinned the changed bindings and capture.
-python3 tools/check_project.py /path/to/project/admission/manifest-001.json --out /path/to/work/check-002
+python3 -B tools/check_project.py /path/to/project/admission/manifest-001.json --out /path/to/work/check-002
 ```
 
 The standalone command writes `report.json`, `screen-spec.json` and `screen-spec.md`. The project check writes `native-handoff.json` with the current brief, graph and bindings and the paths and SHA-256 of capture and contract, and generates `screen-spec.json` and `screen-spec.md` from the observed nodes, annotations, components, bindings and variable modes. `summary.json` then has these fields. This is an example, not evidence of a run.
@@ -125,7 +125,7 @@ Writing a **Figma Specs** document of the Figma product is optional and separate
 From the plugin root, give the sources of the chosen project and a new output folder. Inputs must be files inside the project. Repeat `--spec` for more active specifications.
 
 ```sh
-python3 tools/audit_project.py --project /path/to/project --graph graph.json --bindings bindings.json --brief brief.md --spec screen-spec.md --out /path/to/work/audit-001
+python3 -B tools/audit_project.py --project /path/to/project --graph graph.json --bindings bindings.json --brief brief.md --spec screen-spec.md --out /path/to/work/audit-001
 ```
 
 Read the two judgments in `audit.json` and `audit.md` separately.
@@ -152,7 +152,7 @@ If you created a development plugin for this purpose in Figma Desktop, add `--id
 
 Name the active documents for this judgment, as in `audit_project.py --spec specs/retry.md`. If `unsupported` items remain, an agent or a person reads the sentences and checks whether subject, condition and target are the same. Submit a concrete contradiction with `--review REVIEW.json`. The review file has `version` 1, `reviewer` and a `findings` array. Each finding needs `topic`, `scope`, `condition`, `rationale` and two `evidence` entries with `file`, `line`, `quote` and `sha256`. Only two quotes that match the current hash and the real line of a named document are accepted. A finding is reported as pending; a matching quote does not prove that the judgment of meaning is right.
 
-To check against an existing baseline in one run, use `python3 tools/check_project.py MANIFEST --audit --project PROJECT --spec specs/retry.md --out NEW_DIRECTORY`. Compare the token links of a screen design graph with `python3 tools/design_graph.py --audit --graph AUGMENTED.json --design DESIGN.json`.
+To check against an existing baseline in one run, use `python3 -B tools/check_project.py MANIFEST --audit --project PROJECT --spec specs/retry.md --out NEW_DIRECTORY`. Compare the token links of a screen design graph with `python3 -B tools/design_graph.py --audit --graph AUGMENTED.json --design DESIGN.json`.
 
 ## Check again in real Figma Desktop
 

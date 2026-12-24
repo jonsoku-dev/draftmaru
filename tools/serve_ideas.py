@@ -268,7 +268,7 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
         self.out = out
         self.preview = None
         self.closed = False
-        self.command = [sys.executable, str(Path(__file__).with_name('promote_idea.py')),
+        self.command = [sys.executable, '-B', str(Path(__file__).with_name('promote_idea.py')),
                         '--catalog', str(catalog), '--idea', idea, '--graph', str(graph),
                         '--brief', str(brief), '--out', str(out),
                         '--catalog-sha256', digest(raw_catalog), '--graph-sha256', digest(raw_graph),

@@ -8,12 +8,12 @@ The recipe runs as a separate development plugin, not from the Draftmaru panel. 
 
 ```sh
 mkdir -p .figma-flow
-python3 tools/design_type_review_graph.py --file-key FILE_KEY --page-id PAGE_ID \
+python3 -B tools/design_type_review_graph.py --file-key FILE_KEY --page-id PAGE_ID \
   --out .figma-flow/type-review-graph.json
-python3 tools/figma_sdk_project.py init .figma-flow/type-review-sdk \
+python3 -B tools/figma_sdk_project.py init .figma-flow/type-review-sdk \
   --editor figma --recipe design-type-review --review-graph .figma-flow/type-review-graph.json
 npm --prefix .figma-flow/type-review-sdk install --ignore-scripts --no-audit --no-fund
-python3 tools/figma_sdk_project.py build .figma-flow/type-review-sdk
+python3 -B tools/figma_sdk_project.py build .figma-flow/type-review-sdk
 ```
 
 Put the plugin ID that Figma issued in the generated manifest, as described in [Get a plugin ID and import](figma-sdk-project.md#get-a-plugin-id-and-import). Open the selected file and page, then run the plugin. It reads the file key and stops when the destination does not match. To use the ranking of the pinned audit alone, add `--baseline-only` to the first command.

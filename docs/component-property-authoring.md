@@ -60,7 +60,7 @@ The HTML and SVG previews use the instance's `property_values`, or the component
 The minimal fixture is [`tests/fixtures/declared-component-properties.json`](../tests/fixtures/declared-component-properties.json). It has one button, two symbol variants, and instances with a hidden label and a hidden symbol. Compile it into a new directory:
 
 ```sh
-python3 tools/design_system.py \
+python3 -B tools/design_system.py \
   --input tests/fixtures/declared-component-properties.json \
   --out /tmp/figma-component-properties-source
 ```
