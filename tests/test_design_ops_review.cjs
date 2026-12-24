@@ -104,6 +104,15 @@ test('the wait for late fonts takes no edit for a wrong result, and covers long,
   f.figma.flatten = (nodes, ...rest) => { drawn = nodes[0].fillGeometry[0].data; return flatten(nodes, ...rest); };
   await timed(f, [{op: 'create', as: 'mark', type: 'TEXT', props: {characters: '\u7de8\u96c6'}}, {op: 'flatten', targets: ['mark'], as: 'shape'}]);
   assert.notEqual(drawn, '');
+  // Texts that were drawn long ago cost no wait, and new ones share a single wait.
+  f = await file(); f.fake.lateFont = () => true; f.title.characters = '\u2192';
+  assert.ok((await timed(f, [{op: 'flatten', targets: [f.title.id], as: 'icon'}]))[0] < 200);
+  const names = ['a', 'b', 'c', 'd', 'e'];
+  assert.ok((await timed(f, [...names.map(as => ({op: 'create', as, type: 'TEXT', props: {characters: '\u2192'}})), ...names.map(as => ({op: 'flatten', targets: [as], as: as + '2'}))]))[0] < 1000);
+  // A style that is created again with other values redraws the texts that use it.
+  const style = {op: 'style-create', kind: 'TEXT', name: 'Body', props: {fontSize: 16}, ifExists: 'update'};
+  await timed(f, [style]);
+  assert.ok((await timed(f, [{...style, props: {fontSize: 18}}]))[0] >= 250);
 });
 
 test('an answer that Figma never gives does not hold the plugin', {timeout: 20000}, async () => {
