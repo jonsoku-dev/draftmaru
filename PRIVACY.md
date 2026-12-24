@@ -15,7 +15,7 @@ Everything stays on your computer. Workspaces, task records and settings are rea
 | Your workspace folder | Plugin code, prepared tasks, results read from Figma, and [records of runs](docs/guide.md#metrics) |
 | `~/.config/draftmaru` | Where your workspaces are, and settings |
 | `~/.local/share/draftmaru` | The Python packages |
-| `~/.local/state/draftmaru` | Copies of the plugin that updates need |
+| `~/.local/state/draftmaru`, and `~/.local/state/draftmaru` if you used 2.x and removed its marketplace from Codex | Copies of the plugin that updates need |
 
 The panel also keeps small markers and settings in your Figma file and in the plugin storage of Figma. To delete the rest, delete these folders.
 

@@ -300,7 +300,8 @@ async function main(): Promise<void> {
   const identity = `graph:${FLOW_REVIEW_GRAPH_SHA256}|selection:${FLOW_REVIEW_SELECTION_SHA256}|audit:${scope.auditSha256}`;
   const name = `${FRAME_NAME_PREFIX} · ${FLOW_REVIEW_GRAPH_SHA256.slice(0, 8)} · ${FLOW_REVIEW_SELECTION_SHA256.slice(0, 8)}`;
   const page = figma.currentPage;
-  const matching = page.children.filter(node => node.name === name);
+  // A specimen that 2.x made keeps its earlier name.
+  const matching = page.children.filter(node => [name, name.replace('Draftmaru', 'Draftmaru')].includes(node.name));
   if (matching.length > 1) throw new Error('Duplicate typography specimen names exist on the selected page.');
   if (matching.length === 1) {
     const existing = matching[0];

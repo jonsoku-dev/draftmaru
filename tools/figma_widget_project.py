@@ -104,7 +104,7 @@ Create a NEW widget through Figma desktop > Widgets > Development > New widget.
 Use its Figma-issued manifest id here. If needed, copy manifest.template.json to
 manifest.json and add that id. Import manifest.json through Widgets > Development
 > Import widget from manifest, then insert this widget in a Figma Design file.
-This tool cannot issue IDs or verify their ownership. Do not reuse the Flow plugin ID.
+This tool cannot issue IDs or verify their ownership. Do not reuse the Draftmaru plugin ID.
 Clicks update this widget's synced count. No network or private APIs are enabled.
 Compilation proves typing compatibility only; native and collaborative behavior remain unverified.
 Official setup: https://developers.figma.com/docs/widgets/setup-guide/

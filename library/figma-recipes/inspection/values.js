@@ -365,7 +365,7 @@ function _writeStatus(collector, route, result) {
 async function _ownedRoot(api, page, plan) {
   const marker = _fixtureMarker(plan, 'root');
   const matches = page.children.filter(node => node.type === 'FRAME' && node.getPluginData(VALUE_MARK) === marker);
-  if (matches.length > 1 || matches.some(node => node.name !== LAB_NAME)) throw Error('Ambiguous owned native value path fixture root.');
+  if (matches.length > 1) throw Error('Ambiguous owned native value path fixture root.');
   if (matches.length) return {node: matches[0], created: false};
   const node = api.createFrame();
   node.name = LAB_NAME;

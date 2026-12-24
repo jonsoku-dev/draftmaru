@@ -321,6 +321,22 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual([(self.path / name).read_bytes() for name in kept], before)
         self.assertEqual(workspace.refresh(self.path)['alias'], 'Shop')
 
+    def test_a_workspace_of_the_earlier_name_opens_and_takes_the_new_name(self):
+        task = self.prepare()
+        for alias, earlier, current in ((None, 'Draftmaru', 'Draftmaru'), ('Shop', 'Draftmaru (Shop)', 'Draftmaru (Shop)')):
+            with self.subTest(alias=alias):
+                if alias:
+                    workspace.refresh(self.path, alias=alias)
+                manifest = json.loads((self.path / 'manifest.json').read_text())
+                workspace.atomic(self.path / 'manifest.json', workspace.encode({**manifest, 'name': earlier}))
+                self.assertEqual(workspace.current(self.path)['tasks'][0]['revision'], task['revision'])
+                workspace.refresh(self.path)
+                renewed = json.loads((self.path / 'manifest.json').read_text())
+                self.assertEqual((renewed['name'], renewed['id']), (current, manifest['id']))
+        workspace.atomic(self.path / 'manifest.json', workspace.encode({**renewed, 'name': 'Another plugin'}))
+        with self.assertRaisesRegex(ValueError, 'Foreign plugin identity'):
+            workspace.current(self.path)
+
     def test_unreadable_selection_is_reported_without_its_private_path(self):
         unreadable = self.root / 'private-name.json'
         unreadable.write_text('{}')

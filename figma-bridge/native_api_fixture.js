@@ -1,6 +1,8 @@
 const NATIVE_API_LAB_MARKER = 'draftmaruNativeApiLab';
 const NATIVE_API_LAB_VERSION = '0.31-scene-v1';
 const NATIVE_API_LAB_PAGE = 'Draftmaru API Probe Lab';
+// A page that 2.x made keeps its earlier name.
+const NATIVE_API_LAB_PAGES = [NATIVE_API_LAB_PAGE, 'Draftmaru API Probe Lab'];
 
 function markNativeApiLabNode(node, semanticId) {
   node.setPluginData(NATIVE_API_LAB_MARKER, JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId}));
@@ -39,7 +41,7 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
   const originalSelection = [...originalPage.selection];
   let page = null;
   for (const candidate of figma.root.children) {
-    if (candidate.type !== 'PAGE' || candidate.name !== NATIVE_API_LAB_PAGE) continue;
+    if (candidate.type !== 'PAGE' || !NATIVE_API_LAB_PAGES.includes(candidate.name)) continue;
     await candidate.loadAsync();
     if (candidate.getPluginData(NATIVE_API_LAB_MARKER)
         === JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId: 'page'})) {
@@ -218,11 +220,16 @@ function showNativeApiLabReceipt(figma, result) {
   figma.ui.onmessage = () => figma.closePlugin();
 }
 
+function nativeApiLabPage(figma) {
+  const pages = figma.root.children.filter(node => node.type === 'PAGE' && NATIVE_API_LAB_PAGES.includes(node.name));
+  return pages.find(page => page.id === figma.currentPage.id) || pages[0];
+}
+
 async function runNativeApiLabOwnedWrites(figma, expectedFileKey) {
   if (figma.editorType !== 'figma' || figma.mode !== 'default') throw Error('Open this lab in Figma Design default mode.');
   if (expectedFileKey && figma.fileKey !== expectedFileKey) throw Error('The lab file key does not match the pinned fixture scope.');
   const expectedPage = JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId: 'page'});
-  const page = figma.root.children.find(node => node.type === 'PAGE' && node.name === NATIVE_API_LAB_PAGE);
+  const page = nativeApiLabPage(figma);
   if (!page) throw Error('Create the owned API fixture page before running write scenarios.');
   await page.loadAsync();
   if (page.getPluginData(NATIVE_API_LAB_MARKER) !== expectedPage) throw Error('The API fixture page is not owned by this lab.');
@@ -374,7 +381,7 @@ async function runNativeApiLabOwnedReads(figma, expectedFileKey) {
   if (figma.editorType !== 'figma' || figma.mode !== 'default') throw Error('Open this lab in Figma Design default mode.');
   if (expectedFileKey && figma.fileKey !== expectedFileKey) throw Error('The lab file key does not match the pinned fixture scope.');
   const expectedPage = JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId: 'page'});
-  const page = figma.root.children.find(node => node.type === 'PAGE' && node.name === NATIVE_API_LAB_PAGE);
+  const page = nativeApiLabPage(figma);
   if (!page) throw Error('Create the owned API fixture page before running API read scenarios.');
   await page.loadAsync();
   if (page.getPluginData(NATIVE_API_LAB_MARKER) !== expectedPage) throw Error('The API fixture page is not owned by this lab.');

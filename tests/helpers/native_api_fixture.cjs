@@ -124,6 +124,8 @@ async function main() {
   assert.equal(firstCount, secondCount);
   assert.equal(calls.createPage, 1);
   const fixturePage = root.children.find(page => page.name === 'Draftmaru API Probe Lab');
+  fixturePage.name = 'Draftmaru API Probe Lab'; // A page of 2.x is used again.
+  assert.equal((await create(figma, 'fixture-file')).createdCount, 0);
   currentPage = fixturePage;
   const text = fixturePage.findAll(node => node.type === 'TEXT')[0];
   const originalStyles = {fontName: text._rangeFontName, fontSize: text._rangeFontSize,

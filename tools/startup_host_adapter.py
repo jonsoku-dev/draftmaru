@@ -12,6 +12,7 @@ import sys
 import tarfile
 
 import host_versions
+import former_name
 import other_host_install
 
 
@@ -156,9 +157,9 @@ class HostAdapter:
         names = (self._facade().CATALOG, '.agents/plugins/api_marketplace.json', '.claude-plugin/marketplace.json', '.cursor-plugin/marketplace.json')
         return Path(root) / next((name for name in names if (Path(root) / name).is_file()), names[0])
 
-    def cached_copy(self, folder):
+    def cached_copy(self, folder, plugin=None):
         try:
-            os.lstat(folder / self.name)
+            os.lstat(folder / (plugin or self.name))
         except FileNotFoundError:
             return False
         except OSError:
@@ -202,14 +203,14 @@ class HostAdapter:
             f'Codex did not report a marketplace folder whose catalog lists {self.name}. Repair the broken marketplaces '
             'so `codex plugin marketplace list --json` succeeds, then rerun check.'})
 
-    def loaded_copies(self, home, config):
+    def loaded_copies(self, home, config, plugin=None):
         """Marketplaces whose copy Codex 0.177.4 loads: an enabled config entry and a cache folder.
         Codex keeps loading such a copy after its marketplace is removed, when no plugin list reports it."""
-        copies = set()
+        copies, plugin = set(), plugin or self.name
         for key, entry in config.get('plugins', {}).items():
-            market = key.removeprefix(self.name + '@')
+            market = key.removeprefix(plugin + '@')
             if (market != key and not (isinstance(entry, dict) and entry.get('enabled') is False)
-                    and self.cached_copy(home / 'plugins/cache' / market)):
+                    and self.cached_copy(home / 'plugins/cache' / market, plugin)):
                 copies.add(market)
         return copies
 
@@ -218,6 +219,12 @@ class HostAdapter:
         config = self.codex_config(home)
         if (other := other_host_install.find(self, home, config)) is not None:
             return other
+        former = former_name.plugin_of(self.name)
+        if former and (copies := sorted(self.loaded_copies(home, config, former))):
+            raise self._facade().ExceptionStatus('ambiguous-installed-package', {
+                'stage': 'codex-plugin-config', 'kind': 'earlier-name', 'marketplaces': copies,
+                'action': f'Codex also loads {former}, the earlier name of this plugin. Remove it with '
+                          f'`codex plugin remove {former}@{copies[0]}`, then rerun check. Workspaces and Figma files stay.'})
         try:
             listings = self.command(['codex', 'plugin', 'list', '--json'], stage='codex-plugin-list', timeout=15)
             markets = self.command(['codex', 'plugin', 'marketplace', 'list', '--json'], stage='codex-marketplace-list', timeout=15)

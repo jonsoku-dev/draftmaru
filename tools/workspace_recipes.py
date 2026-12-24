@@ -152,7 +152,7 @@ def prepare_relay_example(options, output, plugin_id):
               + source.rstrip().removesuffix(entry) + '\nawait main();\n}\n')
     code = ('const RECIPE_PLAN = ' + json.dumps(plan) + ';\nconst RECIPE_SESSION = ' + json.dumps(plan['pin']) +
             ';\n' + runner + (ROOT/'figma-bridge/relay_recipe.js').read_text())
-    manifest = {'name':'Flow scoped example','id':plugin_id,'api':'1.0.0','main':'code.js','ui':'ui.html',
+    manifest = {'name':'Draftmaru scoped example','id':plugin_id,'api':'1.0.0','main':'code.js','ui':'ui.html',
                 'editorType':['figma'],'documentAccess':'dynamic-page','networkAccess':{'allowedDomains':['none']}}
     output.mkdir()
     (output/'code.js').write_text(code)

@@ -4,6 +4,28 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## 3.0.0 · 2026-12-24
+
+Draftmaru is now called Draftmaru. The earlier name contained a trademark of Figma, whose brand rules do not allow that in a product name.
+
+- Areas: all
+- Changes:
+  - Name: the product, the Codex plugin (`draftmaru`), the skills (`$draftmaru`, `$draftmaru-docs`, `$draftmaru-pet`, `$draftmaru-skin`), the marketplace (`draftmaru-local`), the repository and the ZIP have the new name.
+  - Setup command (`tools/quick_setup.py`): removes the plugin under its earlier name from Codex after Draftmaru is installed, and brings your workspace to the new version. `--all-workspaces` does this for every registered workspace.
+  - Setup command (`tools/quick_setup.py`): makes the state folder readable only by you. Before, after a setup with 2.6.0 or 2.7.0, the startup check could not install the next release and stopped with `package-check-unverified`.
+  - Startup check (`tools/startup_host_adapter.py`): stops while the plugin under its earlier name is still on, and shows the command that removes it.
+  - Lineage check (`tools/snapshot_provenance.py`): the reusable workflow no longer stops with a missing module for copies that use a release snapshot. The error came with 2.3.0.
+  - Workspace (`tools/figma_workspace.py`): a workspace of 2.x opens as before. The next refresh gives its Figma entry the new name. The plugin ID stays.
+- Breaking changes:
+  - 2.x does not update to 3.0.0 by itself. Run the setup command once. [Move from Draftmaru](docs/installation.md#from-draftmaru)
+  - After the refresh, 2.x no longer opens the workspace. To go back, restore a copy of the folder. [Go back to 2.x](docs/installation.md#back-to-2x)
+  - New workspaces are in `~/DraftmaruWorkspace` unless you name a folder. Registered workspaces stay where they are.
+- If you patched your copy:
+  - `skills/draftmaru*` is now `skills/draftmaru*`.
+  - The schema IDs, plugin data keys, `DRAFTMARU_` variables, metric names and the folders `~/.config/draftmaru` and `~/.local/share/draftmaru` have not changed.
+  - Records of updates are now in `~/.local/state/draftmaru`. When the move works, run `codex plugin marketplace remove draftmaru-local`. After that you can delete `~/.local/state/draftmaru`.
+  - If you use the optional [lineage check](docs/release-lineage.md), pin the workflow and `VERIFIER` to a reviewed commit of `jonsoku-dev/draftmaru`. The verifier of 2.x reads the old repository and blocks 3.0.0 with `upstream-version-mismatch`.
+
 ## 2.7.0 · 2026-12-24
 
 This version is easier for companies to use, change, sell and pass on. Third-party parts that had a stricter license or no record of their source are replaced or removed.

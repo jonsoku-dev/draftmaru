@@ -1,10 +1,12 @@
-# Draftmaru
+# Draftmaru for Figma Design
 
-Draftmaru is a Codex plugin for **Figma Design**. You describe a screen in Codex. Codex drafts it, builds it in your Figma file as editable layers, and reads the real values back to check the result. It also writes screen specifications and keeps Figma, a design graph and web code in step.
+Draftmaru (드래프트마루, ドラフトマル) is a Codex plugin for **Figma Design**. You describe a screen in Codex. Codex drafts it, builds it in your Figma file as editable layers, and reads the real values back to check the result. It also writes screen specifications and keeps Figma, a design graph and web code in step.
 
 - You talk, choose and approve in Codex.
 - In Figma you register **one Draftmaru plugin** and open it once per session. Its panel is a **passive viewer**: it shows the current file, page, selection and connection state.
 - Computer Use and the official Figma MCP server are not needed. Codex works through a private connection on your own computer.
+
+Up to version 2.x this project was called Draftmaru. [Move from Draftmaru](docs/installation.md#from-draftmaru)
 
 ## Quick start
 

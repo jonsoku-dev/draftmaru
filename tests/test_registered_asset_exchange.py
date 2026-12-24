@@ -30,7 +30,7 @@ class RegisteredAssetTests(unittest.TestCase):
             args = [*cli, 'prepare', '--workspace', str(ws), '--key', 'markers', '--title', 'Trail',
                     '--kind', 'native-edit', '--', '--plan', str(plan)]
             result = subprocess.run(args, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, 'registered Flow must prepare pinned asset exports')
+            self.assertEqual(result.returncode, 0, 'registered Draftmaru must prepare pinned asset exports')
             task, = json.loads((ws / 'catalogue.json').read_text())['tasks']
             self.assertEqual((task['fileKey'], task['pageId']), ('AssetLab', '0:1'))
             bundle = ws / task['artifact_dir'] / task['bundle_relative']

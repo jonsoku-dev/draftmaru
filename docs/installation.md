@@ -603,7 +603,7 @@ It installs the newest version from the marketplace you used, updates the Python
 - With a fixed version (method B), the command stays on that version.
 - With a clone, ZIP or personal file (methods C, D and E), bring the folder to the new version first. The command then installs it from that folder.
 - The startup check can update a method A install on its own. Run `quick_setup.py --all-workspaces` afterwards to bring the other three places to the same version. If the check does this while the setup page is open, the setup goes on with the new version by itself.
-- 2.5.0 and earlier do not have this command. [Uninstall](#uninstall) the plugin once and run [`install.sh`](#quick-setup), or do the steps below. Your workspace and your plugin in Figma stay. Stop the server of the earlier version with Ctrl+C first.
+- Draftmaru 2.x is the same product under its earlier name. [Move from Draftmaru](#from-draftmaru)
 - If a prepared task cannot be made again, for example because its input file is gone, the command names it and goes on. That task does not run until you prepare it again. Everything else works.
 
 To do the steps yourself, continue here.
@@ -638,13 +638,45 @@ Your plugin ID, workspace and registration in Figma stay the same. To replace a 
 ### Roll back
 
 1. Copy the whole workspace folder, including hidden files, **before** you update. That copy is your way back.
-2. If the new version fails, stop `serve` and install the old version with method B, C or D.
+2. If the new version fails, stop `serve` and install the old version with method B, C or D. To go back to 2.x, use [these steps](#back-to-2x) instead.
 3. Put the workspace copy back, and start `serve` from the old install.
 4. Reopen Draftmaru and run the startup check.
 
 Rolling back does not change your Figma pages. If a write ended with an uncertain result, read the page again before you repeat it.
 
 If the startup check updated a method A install and you now want to stay on one version, move the folder `~/.local/state/draftmaru/plugin-updates` elsewhere before you register the tag with `--ref`. If you set `XDG_STATE_HOME`, the folder is under that path. Otherwise the check treats the version as its own choice and keeps updating it.
+
+<a id="from-draftmaru"></a>
+
+### Move from Draftmaru 2.x
+
+Version 3.0.0 has a new name, a new repository and new install commands. Codex sees it as another plugin, so 2.x does not update to it by itself. Your workspace, plugin ID, settings and Figma files stay.
+
+1. Finish running work. Copy your workspace folder if you may want to go back.
+2. Run the setup command. It installs Draftmaru, removes the plugin `draftmaru` from Codex, brings your registered workspaces to the new version and restarts their servers. Your default workspace gets a server if it has none.
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh -s -- --all-workspaces
+   ```
+
+   A workspace in another folder that is not registered needs `--workspace FOLDER`. The server of 2.5.0 or earlier does not stop by itself: stop it first with Ctrl+C in its terminal.
+3. In Figma, close the panel. Open the entry again. It is now named **Draftmaru**. If the menu still shows the earlier name, restart Figma Desktop.
+4. In Codex, start a new chat and write `$draftmaru` where you wrote `$draftmaru`.
+
+If you install by hand, remove the earlier plugin with `codex plugin remove draftmaru@MARKETPLACE`. In Codex, the startup check stops while both are on and shows this command. The earlier marketplace may stay in Codex. To remove it as well, use `codex plugin marketplace remove draftmaru-local`.
+
+In Claude Code, remove the earlier plugin yourself, because no check does it: `claude plugin uninstall draftmaru@draftmaru-local`. Then install Draftmaru with [method G](#method-other-hosts) and run `quick_setup.py --skip-install --all-workspaces`. In another host, use its own command to remove the earlier plugin.
+
+These names stay the same, so that saved work keeps working: the folders `~/.config/draftmaru` and `~/.local/share/draftmaru`, the environment variables that start with `DRAFTMARU_`, the names of metrics, and the identifiers inside saved files and Figma layers.
+
+<a id="back-to-2x"></a>
+
+#### Go back to 2.x
+
+1. Stop the local server with `python3 -B PLUGIN_ROOT/tools/figma_control.py stop --workspace WORKSPACE`.
+2. Remove Draftmaru: `codex plugin remove draftmaru@draftmaru-local`. If `codex plugin marketplace list` still shows `draftmaru-local`, remove it too: `codex plugin marketplace remove draftmaru-local`.
+3. Put the copy of your workspace back in the same place. 2.x does not open a workspace that Draftmaru has refreshed.
+4. Install 2.x from [the earlier repository](https://github.com/jonsoku-dev/draftmaru) with the instructions there.
 
 <a id="retire-tasks"></a>
 

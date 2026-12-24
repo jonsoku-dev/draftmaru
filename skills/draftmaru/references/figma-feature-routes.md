@@ -1,6 +1,6 @@
 # Feature routes
 
-Official documentation was checked on 2026-11-13. This page helps you choose a real path for a product feature. It does not promise that every Figma feature can be automated, round-tripped or accepted. Check three things separately: what the official documentation supports, what Flow implements now, and what the target account may do. Choose in this order: registered Flow → a separate local SDK plugin if needed → REST or the product UI. Plans, seats, betas and rate limits can change.
+Official documentation was checked on 2026-11-13. This page helps you choose a real path for a product feature. It does not promise that every Figma feature can be automated, round-tripped or accepted. Check three things separately: what the official documentation supports, what Draftmaru implements now, and what the target account may do. Choose in this order: registered Draftmaru → a separate local SDK plugin if needed → REST or the product UI. Plans, seats, betas and rate limits can change.
 
 ## Choose the path
 
@@ -10,11 +10,11 @@ Make or change layers on a Design canvas with [design-ops](design-ops.md) first.
 | --- | --- | --- |
 | **Draftmaru local control** | Design import, review, discover, limited edits, token sync and registered recipes of this repository | A task prepared in the fixed workspace, the running plugin, and the exact file, page and revision. The agent handles `context`, `profile`, `prepare`, `run` and the readback check. The panel only shows the context and state. [Local bridge](../../../figma-bridge/README.md) |
 | **Draftmaru design-ops** | Make, change and view screens, layers, components, variables, styles, prototypes and motion | The plugin is open on the target page and the control server runs. No preparation or reopening for each document. Proof: values read back, saved PNGs and the receipt. [How to use it](design-ops.md) |
-| **Separate local SDK plugin** | A public Plugin API that is not registered in Flow | Its own manifest and Figma ID, the permissions it needs, and a real run in the target editor. It is not the Draftmaru viewer. Do not present it as a path for requests, approvals or tasks. [Plugin API](https://developers.figma.com/docs/plugins/api/figma/) |
+| **Separate local SDK plugin** | A public Plugin API that is not registered in Draftmaru | Its own manifest and Figma ID, the permissions it needs, and a real run in the target editor. It is not the Draftmaru viewer. Do not present it as a path for requests, approvals or tasks. [Plugin API](https://developers.figma.com/docs/plugins/api/figma/) |
 | **REST** | File JSON, renders, comments, versions, events, admin data, permitted variable changes | Token scope, file access, plan and rate limit. Not a path for ordinary edits of canvas nodes. [REST](https://developers.figma.com/docs/rest-api/) |
 | **Product UI** | Enable or publish a library, merge a branch, present, publish a site, manage an account | Open it with the right product and permission. Follow the repository's browser and Computer Use rules and the user's scope. |
 
-**Record before you run:** the feature, product and editor, target URL and node ID, chosen path, read or write, the permission and cost limits that the user confirmed, and the real value to check afterward. The plan and seat in the profile are what the user declared, not a measured subscription. An API in the documentation does not become a Flow input format by itself. Run `design-grid` with the [workspace recipe](../../../docs/figma-recipes.md#run-design-grid-through-draftmaru).
+**Record before you run:** the feature, product and editor, target URL and node ID, chosen path, read or write, the permission and cost limits that the user confirmed, and the real value to check afterward. The plan and seat in the profile are what the user declared, not a measured subscription. An API in the documentation does not become a Draftmaru input format by itself. Run `design-grid` with the [workspace recipe](../../../docs/figma-recipes.md#run-design-grid-through-draftmaru).
 
 "Check the alignment" is the `alignment-audit` route. Use a viewer preset, a local screen rule or a read of named Figma nodes from the [guide](../../../docs/guide.md#alignment-audit). Give the result in the conversation.
 
@@ -45,7 +45,7 @@ Prototypes, annotations, screen planning boards, and requests for app developmen
 
 ## Development handoff, Dev Mode, Code Connect
 
-Build the implementation input from Flow's actual native readback, the screen specification, the export, and the variable and component data. A separate SDK can also use getters, `getCSSAsync` and `exportAsync`. Generated code does not prove product behavior, accessibility or responsiveness. First check the exact node ID, the real library mapping and the existing components in the target code. [Node API](https://developers.figma.com/docs/plugins/api/FrameNode/)
+Build the implementation input from Draftmaru's actual native readback, the screen specification, the export, and the variable and component data. A separate SDK can also use getters, `getCSSAsync` and `exportAsync`. Generated code does not prove product behavior, accessibility or responsiveness. First check the exact node ID, the real library mapping and the existing components in the target code. [Node API](https://developers.figma.com/docs/plugins/api/FrameNode/)
 
 - **Code Connect** links a design component to a component or snippet in a repository. Map it in the Code Connect UI or with a CLI template, and check the snippet in Dev Mode. It currently needs a Full or Dev seat on Professional, Organization or Enterprise; Professional allows one active library and one framework. Publishing the CLI mapping and publishing the component library are separate steps. [Code Connect](https://developers.figma.com/docs/code-connect/)
 - **Ordinary design review** gives readable screens and annotation boards on the Design canvas. Do not make Dev Mode annotations, measurements or codegen a requirement for it. [Native review](design-review.md)
@@ -54,7 +54,7 @@ Build the implementation input from Flow's actual native readback, the screen sp
 
 | Product | Path | Boundary |
 | --- | --- | --- |
-| **Widget**, a shared interactive object in a file | JSX and synced state of the Widget API, with a widget manifest for Design | Its lifetime and shared state differ from a plugin. Do not call the Flow panel a widget. It needs its own implementation and state checks. [Widget API](https://developers.figma.com/docs/widgets/) |
+| **Widget**, a shared interactive object in a file | JSX and synced state of the Widget API, with a widget manifest for Design | Its lifetime and shared state differ from a plugin. Do not call the Draftmaru panel a widget. It needs its own implementation and state checks. [Widget API](https://developers.figma.com/docs/widgets/) |
 
 ## Versions, branches, comments, administration, REST
 
@@ -71,13 +71,13 @@ For REST, choose a supported authentication (OAuth, PAT, plan access token) with
 
 ## Decide on a local SDK plugin
 
-1. First check whether a prepared Flow task solves it. Do not send unsupported fields to the existing controller.
+1. First check whether a prepared Draftmaru task solves it. Do not send unsupported fields to the existing controller.
 2. If a separate Design plugin is needed, create it with `python3 tools/figma_sdk_project.py init NEW_DIR --editor figma`.
 3. Implement it with the pinned API declarations and recipes, then run the SDK's `check` and `build`. The generated manifest has no network. Declare only the permissions that you need and register it with the plugin ID that Figma issued. Generating, type checking and building are not a run in the editor.
-4. The user registers and runs the plugin in the target editor. Verify getters, images and behavior on the real file, page and node. An SDK project is a separate plugin and does not connect to the Flow localhost controller.
+4. The user registers and runs the plugin in the target editor. Verify getters, images and behavior on the real file, page and node. An SDK project is a separate plugin and does not connect to the Draftmaru localhost controller.
 5. If the API is missing, or a plan, seat, edit right or beta blocks it, tell `gated`, `unsupported-by-flow` and `unverified` apart, and offer the REST or product UI path. "Unverified" does not mean that the product lacks it. An API specification does not mean that the whole product UI can be automated.
 
-## What Flow implements now
+## What Draftmaru implements now
 
 This table describes **the implementation in this repository**, not the availability in the products above. Compare again after the implementation changes.
 

@@ -30,6 +30,7 @@ import uuid
 from relay_limits import control_transport, read_limits
 import local_endpoint
 import stat
+import former_name
 import graph_document
 import private_io
 import runtime_limits
@@ -98,14 +99,14 @@ class StaleTaskInputsError(ValueError):
 def validate_alias(value):
     if not isinstance(value, str) or not _ALIAS_RE.fullmatch(value):
         raise ValueError('Workspace alias must match [A-Za-z0-9][A-Za-z0-9._-]{0,31}')
-    if value.strip().lower() == 'draftmaru':
+    if value.strip().lower() in ('draftmaru', former_name.DISPLAY.lower()):
         raise ValueError('Workspace alias cannot duplicate the base product name')
     return value
 
 
-def workspace_manifest_name(alias=None):
+def workspace_manifest_name(alias=None, base=None):
     from panel_artifacts import display_name  # plugin_panel validates every panel view on import
-    base = display_name()
+    base = base or display_name()
     return f'{base} ({alias})' if alias else base
 
 
@@ -442,7 +443,8 @@ def current(workspace, *, repair=True):
         raise ValueError('Unknown workspace identity')
     alias = validate_alias(identity['alias']) if identity.get('alias') is not None else None
     manifest = read(workspace / 'manifest.json', private=True)
-    if manifest.get('name') != workspace_manifest_name(alias) or manifest.get('id') != identity['plugin_id']:
+    # A workspace of 2.x keeps its earlier name until the next publication writes the current one.
+    if manifest.get('name') not in (workspace_manifest_name(alias), workspace_manifest_name(alias, former_name.DISPLAY)) or manifest.get('id') != identity['plugin_id']:
         raise ValueError('Foreign plugin identity cannot be replaced')
     match = re.fullmatch(r'\.generations/([a-f0-9]{32})/code.js', str(manifest.get('main', '')))
     if not match or manifest.get('ui') != f'.generations/{match[1]}/ui.html':

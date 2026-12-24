@@ -12,8 +12,6 @@ from urllib import request
 import tempfile
 import zipfile
 
-import graph_document
-
 META = ".draftmaru-provenance"
 RELEASE_REQUEST_TIMEOUT_SECONDS = 60
 REPOSITORY = "jonsoku-dev/draftmaru"
@@ -35,7 +33,8 @@ class UnsupportedArchiveMemberError(ValueError):
 
 
 def encoded(value):
-    return graph_document.canonical_json_bytes(value, ensure_ascii=True)
+    # Same bytes as graph_document.canonical_json_bytes. The reusable workflow downloads only this module and fork_release_policy.
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('utf-8')
 
 
 def digest(data):

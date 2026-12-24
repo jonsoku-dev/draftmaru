@@ -124,7 +124,7 @@ class RouteDesignTests(unittest.TestCase):
                 self.assertIs(plan['constraints']['figma_mcp_allowed'], False)
                 action = self.lanes(plan)['figma']['actions'][0]
                 self.assertIn('tools/figma_feature.py route FEATURE', action)
-                self.assertIn('registered Flow', action)
+                self.assertIn('registered Draftmaru', action)
                 self.assertIn('local SDK', action)
                 self.assertNotIn('only when explicitly requested', action)
 
