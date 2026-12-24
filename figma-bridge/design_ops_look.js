@@ -213,25 +213,40 @@ function designOpsMovingSettings(render, format) {
 }
 
 /* Figma draws letters that a font lacks with another font, and fetches that font only after the text is written. Until it
- * arrives those letters stay blank and one em wide, so sizes and pictures would be wrong. When measured, fonts for Chinese,
- * Japanese and Korean arrived within 40 to 140 ms, one text can need several, and a look at 900 letters took 50 ms. */
+ * arrives those letters stay blank and one em wide, so sizes and pictures would be wrong, and an export does not wait for it.
+ * When measured, fonts for Chinese, Japanese and Korean arrived within 40 to 140 ms, one text can need several, and a look at
+ * 900 letters took 50 ms. */
 const DESIGN_OPS_FONT_WAIT = {step: 50, calm: 250, arrive: 400, blank: 5000, letters: 2000};
-async function designOpsFontsArrive(ctx) {
+// Latin letters and punctuation are in nearly every font, so most batches do not wait at all. Many fonts lack arrows, stars and the won sign.
+const DESIGN_OPS_LATE_LETTERS = /[^\s\u0000-\u024f\u2000-\u206f\u20ac\u2122]/;
+// These change what a text shows without touching the text.
+const DESIGN_OPS_TEXT_FROM_AFAR = ['prop-add', 'prop-edit', 'style-set', 'variable-set', 'instance-detach'];
+async function designOpsFontsArrive(ctx, sources = null) {
+  if (typeof setTimeout !== 'function') return;
+  const redraws = ({op}) => op.op !== 'move' && !(op.op === 'set' && Object.keys(op.props || {}).every(name => DESIGN_OPS_PAINT_ONLY.includes(name)));
+  if (!sources && !ctx.rows.some(redraws)) return;
   const texts = [];
-  for (const node of ctx.touched.values()) {
+  for (const node of sources || ctx.touched.values()) {
     if (node.removed) continue;
-    texts.push(...(node.type === 'TEXT' ? [node] : node.type === 'INSTANCE' ? node.findAllWithCriteria({types: ['TEXT']}) : []));
+    if (designOpsIsText(node)) texts.push(node);
+    else if ((sources || node.type === 'INSTANCE') && typeof node.findAllWithCriteria === 'function') texts.push(...node.findAllWithCriteria({types: ['TEXT']}));
   }
-  // Latin letters, punctuation and symbols are in nearly every font, so most batches do not wait at all.
-  let letters = 0;
-  const waiting = texts.filter(node => /[^\s\u0000-\u024f\u2000-\u2bff]/.test(node.characters) && Array.isArray(node.fillGeometry) &&
-    (!Array.isArray(node.fills) || node.fills.some(fill => fill.visible !== false)) && (letters += node.characters.length) <= DESIGN_OPS_FONT_WAIT.letters)
+  // A text that is not looked at, because it is too long or changed from afar, still gets the time in which fonts usually arrive.
+  let letters = 0, unseen = !sources && ctx.rows.some(({op}) => DESIGN_OPS_TEXT_FROM_AFAR.includes(op.op) || (op.props && op.props.modes));
+  const fits = node => {
+    const fit = letters + node.characters.length <= DESIGN_OPS_FONT_WAIT.letters;
+    if (fit) letters += node.characters.length; else unseen = true;
+    return fit;
+  };
+  let waiting = texts.filter(node => DESIGN_OPS_LATE_LETTERS.test(node.characters) && fits(node) && Array.isArray(node.fillGeometry))
     .map(node => ({node, first: null, drawn: null}));
-  if (!waiting.length || typeof setTimeout !== 'function') return;
-  const start = Date.now(), end = Math.min(DESIGN_OPS_FONT_WAIT.blank, designOpsSecondsLeft(ctx) * 1e3);
+  if (!waiting.length && !unseen) return;
+  // The answer still has to leave before the plan ends, so the seconds that every read may take are not used here.
+  const start = Date.now(), end = Math.min(DESIGN_OPS_FONT_WAIT.blank, (designOpsSecondsLeft(ctx) - 3) * 1e3);
   let changed = start;
   for (;;) {
     const now = Date.now();
+    waiting = waiting.filter(row => !row.node.removed);
     for (const row of waiting) {
       const drawn = row.node.fillGeometry.map(shape => shape.data.length).join();
       if (row.first === null) row.first = drawn;

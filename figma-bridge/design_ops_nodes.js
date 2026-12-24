@@ -1074,7 +1074,10 @@ const DESIGN_OPS_NODE_HANDLERS = {
     }
   },
   async group(ctx, op) { return designOpsCombine(ctx, op, (nodes, parent, index) => ctx.figma.group(nodes, parent, index)); },
-  async flatten(ctx, op) { return designOpsCombine(ctx, op, (nodes, parent, index) => ctx.figma.flatten(nodes, parent, index)); },
+  async flatten(ctx, op) {
+    await designOpsFontsArrive(ctx, designOpsTargets(ctx, op)); // Letters that are still blank would be lost.
+    return designOpsCombine(ctx, op, (nodes, parent, index) => ctx.figma.flatten(nodes, parent, index));
+  },
   async boolean(ctx, op) { return designOpsCombine(ctx, op, (nodes, parent, index) => ctx.figma[op.operation.toLowerCase()](nodes, parent, index)); },
   async 'transform-group'(ctx, op) {
     designOpsRequire(ctx.figma, 'transformGroup');
@@ -1086,7 +1089,9 @@ const DESIGN_OPS_NODE_HANDLERS = {
     designOpsGone(ctx, id);
   },
   async 'outline-stroke'(ctx, op) {
-    const source = designOpsNode(ctx, op.target), node = source.outlineStroke();
+    const source = designOpsNode(ctx, op.target);
+    await designOpsFontsArrive(ctx, [source]);
+    const node = source.outlineStroke();
     if (!node) throw designOpsError('no-stroke', 'The node has no stroke to outline', source.id);
     designOpsMade(ctx, op, node);
     designOpsAdopt(ctx, node, source.parent, source.parent.children.filter(child => child.id !== node.id).findIndex(child => child.id === source.id) + 1);

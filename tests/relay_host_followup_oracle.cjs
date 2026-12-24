@@ -160,6 +160,7 @@ async function assetItemFailuresSurfaceInLastResult() {
 (async () => {
   await backoffKeepsUncertainResult();
   await httpRejectionsAreNotUnreachable();
+  await pluginFaultsDoNotBlameTheServer();
   await mismatchedContextClearsStaleReason();
   await assetItemFailuresSurfaceInLastResult();
   console.log('relay host follow-up oracle passed');

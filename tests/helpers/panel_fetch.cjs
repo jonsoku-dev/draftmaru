@@ -13,7 +13,9 @@ module.exports = env => {
       text: async () => typeof response.text === 'function' ? response.text() : JSON.stringify(await response.json())};
   };
   const panel = new EventTarget();
-  const open = relay.then(({relayControlRequests}) => relayControlRequests(reply => env.controlPanelReply(reply), panel, request));
+  const open = relay.then(({relayControlRequests}) => relayControlRequests(
+    // With the host script the reply takes the same way as in Figma.
+    reply => env.figma.ui.onmessage ? env.figma.ui.onmessage(reply) : env.controlPanelReply(reply), panel, request));
   ui.postMessage = message => {
     if (message?.type !== 'workspace-control-request') return post?.call(ui, message);
     open.then(() => panel.dispatchEvent(Object.assign(new Event('message'), {data:{pluginMessage:message}})));

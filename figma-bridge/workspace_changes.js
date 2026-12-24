@@ -209,7 +209,8 @@ function workspaceBindChangePage() {
       workspaceChangeFlushTimer = setTimeout(() => {
         workspaceChangeFlushTimer = null;
         if (typeof workspaceControlWake === 'function' && workspaceControlWake()) return;
-        if (typeof workspaceControlTick === 'function') workspaceControlTick();
+        // The panel sends the requests, so a request before it has reported in would be lost.
+        if (workspaceRelayRequestId && typeof workspaceControlTick === 'function') workspaceControlTick();
       },80);
     };
     try {

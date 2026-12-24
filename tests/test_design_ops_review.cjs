@@ -76,9 +76,34 @@ test('sizes and pictures wait for the font that Figma fetches for other scripts'
   assert.ok(late >= 250 && late < 2000, `${late} ms`);
   assert.deepEqual(warnings, []);
   assert.ok((await run('A \u7de8\u96c6 B', () => true))[0] < 1000, 'a font that has the letters costs one short wait');
-  assert.ok((await run('Save \u2192 done', () => false))[0] < 200, 'Latin text does not wait');
+  assert.ok((await run('Save \u2014 \u20ac5', () => false))[0] < 200, 'Latin text does not wait');
+  assert.ok((await run('\u2605\u2605\u2606 \u20a95', ms => ms > 250))[0] >= 250, 'many fonts lack stars and the won sign');
   // A font that never comes is named, and the change stays applied.
   assert.deepEqual((await run('\u7de8\u96c6', () => false, {expires_at: Date.now() / 1000 + 6}))[1], ['font-late']);
+});
+
+test('the wait for late fonts takes no edit for a wrong result, and covers long, indirect and flattened text', {timeout: 30000}, async () => {
+  const timed = async (f, ops, options) => { const start = Date.now(), result = applied(await runOps(f.fake, ops, options)); return [Date.now() - start, codes(result), result]; };
+  // A person edits one text and deletes another one during the wait.
+  let f = await file(), start = Date.now();
+  f.fake.lateFont = () => Date.now() - start > 300;
+  const second = f.figma.createText(); f.box.parent.appendChild(second);
+  setTimeout(() => { f.box.opacity = 0.9; second.remove(); }, 120);
+  let [ms, warnings, result] = await timed(f, [{op: 'set', target: f.box.id, props: {opacity: 0.2}}, ...[f.title, second].map(node => ({op: 'set', target: node.id, props: {characters: '\u7de8\u96c6'}}))], {inspect: false});
+  assert.ok(ms >= 300, `${ms} ms`);
+  assert.deepEqual([warnings, result.mismatches, typeof result.scope], [[], [], 'string']);
+  // Opacity redraws no letter.
+  f = await file(); f.title.characters = '\u7de8\u96c6'; f.fake.lateFont = () => false;
+  assert.ok((await timed(f, [{op: 'set', target: f.title.id, props: {opacity: 0.5}}]))[0] < 200);
+  // A text that is too long to look at still gets the usual time.
+  f = await file(); f.fake.lateFont = () => true;
+  assert.ok((await timed(f, [{op: 'set', target: f.title.id, props: {characters: '\u7de8'.repeat(2002)}}]))[0] >= 250);
+  // Figma flattens what it has drawn.
+  f = await file(); start = Date.now(); f.fake.lateFont = () => Date.now() - start > 300;
+  const flatten = f.figma.flatten; let drawn = '';
+  f.figma.flatten = (nodes, ...rest) => { drawn = nodes[0].fillGeometry[0].data; return flatten(nodes, ...rest); };
+  await timed(f, [{op: 'create', as: 'mark', type: 'TEXT', props: {characters: '\u7de8\u96c6'}}, {op: 'flatten', targets: ['mark'], as: 'shape'}]);
+  assert.notEqual(drawn, '');
 });
 
 test('an answer that Figma never gives does not hold the plugin', {timeout: 20000}, async () => {

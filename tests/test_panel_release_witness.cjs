@@ -81,10 +81,13 @@ test('relay snapshot accepts only request and session bound host state', async (
   };
   const useEffect = (effect) => effect();
   const useQuery = (options) => { queryOptions = options; return { data: undefined }; };
-  const useRelaySnapshot = new Function('useEffect', 'useState', 'QueryClient', 'useQuery', 'navigator', 'window', 'setTimeout', 'clearTimeout', '__FLOW_MAX_NODES__',
+  const relays = [];
+  const useRelaySnapshot = new Function('useEffect', 'useState', 'QueryClient', 'useQuery', 'navigator', 'window', 'setTimeout', 'clearTimeout', '__FLOW_MAX_NODES__', 'relayControlRequests',
     `${source}\nreturn useRelaySnapshot;`)(useEffect, useState, QueryClient, useQuery,
-      { languages: ['ja-JP'] }, window, () => 1, () => {}, maxNodes);
-  useRelaySnapshot((message) => sent.push(message));
+      { languages: ['ja-JP'] }, window, () => 1, () => {}, maxNodes, (sendReply) => { relays.push(sendReply); return () => {}; });
+  const send = (message) => sent.push(message);
+  useRelaySnapshot(send);
+  assert.deepEqual(relays, [send], 'the panel answers the control requests of the plugin');
   const firstPoll = queryOptions.queryFn({ signal });
   const request = sent[0];
   assert.equal(request.type, 'workspace-home-ready');

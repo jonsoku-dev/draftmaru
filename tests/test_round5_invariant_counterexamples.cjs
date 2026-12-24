@@ -255,7 +255,7 @@ test('native_style_token_helpers, device_overlay, relay_view, direction_review, 
 
   const hookSrc = fs.readFileSync(path.join(ROOT, 'panel-ui/src/useRelaySnapshot.js'), 'utf8');
   const importLines = hookSrc.split('\n').filter((line) => /^\s*import\s+/.test(line));
-  assert.equal(importLines.length, 2, 'useRelaySnapshot must keep exactly 2 imports');
+  assert.equal(importLines.length, 3, 'useRelaySnapshot must keep exactly 3 imports');
   assert.match(hookSrc, /key !== '__proto__' && key !== 'constructor' && key !== 'prototype'/);
 
   const petSrc = fs.readFileSync(path.join(ROOT, 'panel-ui/src/PetRoom.jsx'), 'utf8');

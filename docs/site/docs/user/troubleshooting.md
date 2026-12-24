@@ -13,6 +13,7 @@ When something is wrong, the pet in the panel tells you what to do. Select **Cop
 | --- | --- |
 | The connection is not set up yet | Check that you did not open the temporary plugin that only gave you an ID. Open the plugin registered from your private workspace. If the message stays, ask Codex to check its settings. |
 | The connection server is not running | Ask Codex whether `serve` runs for this workspace on the computer that runs Figma Desktop, and whether its port matches the panel. |
+| An error happened inside the plugin | Close the window and open Draftmaru again. The error text is under **Connection details**. If the message stays, send the copied message to Codex. |
 | The connection details do not match | Ask Codex to find the right workspace with `setup-status`. Run `enable --refresh` only if the settings are out of date. Then reopen the same plugin. |
 | Draftmaru was updated | Close the plugin and open the same one again on the same page. |
 | The file or page changed during the work | Check the file, page and selection in the panel. Tell Codex the right target. Close extra panels for the same page. |
