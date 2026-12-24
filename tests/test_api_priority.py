@@ -230,6 +230,15 @@ class ApiPriorityTest(unittest.TestCase):
                              if row['evidence_status'] == 'observed-in-observation-graph'}
             self.assertGreater(len(default_keys - baseline_keys), 0)
 
+    def test_the_first_documented_command_works_in_a_fresh_clone(self):
+        guide = (ROOT / 'docs/api-priority.md').read_text(encoding='utf-8')
+        command = guide.split('```sh\n')[1].splitlines()[0].split()
+        self.assertEqual(command[:3], ['python3', '-B', 'tools/api_priority.py'])
+        with tempfile.TemporaryDirectory() as temporary:
+            result = subprocess.run([sys.executable, '-B', str(ROOT / command[2]), *command[3:]], cwd=temporary, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((Path(temporary) / command[-1]).is_file())
+
     def test_group_and_vector_targets_are_exact_receiver_candidates(self):
         selection = {'schema': native_api_probe.SELECTION_SCHEMA,
             'fileKey': 'SampleDesignFile', 'pageId': '1:1', 'nodes': [
