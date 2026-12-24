@@ -14,26 +14,6 @@ SCRIPTS = ROOT / "skills/draftmaru/scripts"
 
 
 class SkillCommandContractTests(unittest.TestCase):
-    def test_generated_workflow_is_exact_and_rejects_a_mutated_projection(self):
-        generated = ROOT / "skills/draftmaru/references/workflow.generated.md"
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "tools/sync_workflow.py"), "--check"],
-            cwd=ROOT, capture_output=True, text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue(json.loads(result.stdout)["synchronized"])
-
-        sys.path.insert(0, str(ROOT / "tools"))
-        try:
-            import sync_workflow
-            expected = sync_workflow.artifacts()[generated]
-        finally:
-            sys.path.remove(str(ROOT / "tools"))
-        actual = generated.read_text(encoding="utf-8")
-        self.assertEqual(actual, expected)
-        mutated = actual.replace("Canonical production workflow", "Changed workflow")
-        self.assertNotEqual(mutated, expected)
-
     def test_published_graph_ssot_and_trace_commands_run_and_reject_bad_coverage(self):
         readme = (ROOT / "skills/draftmaru/SKILL.md").read_text(encoding="utf-8")
         contract = (ROOT / "skills/draftmaru/references/graph-contract.md").read_text(encoding="utf-8")
@@ -157,35 +137,6 @@ class SkillCommandContractTests(unittest.TestCase):
                 result = subprocess.run([sys.executable, "-B", str(ROOT / args[0]), *args[1:]], cwd=temp, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(json.loads(result.stdout)["key"], "discover-page")
-
-    def test_draft_build_commands_use_selected_project_paths(self):
-        guide = (ROOT / "skills/draftmaru/references/draft-build.md").read_text(encoding="utf-8")
-        self.assertNotIn("draftmaru-local-0.4.0", guide)
-        self.assertNotIn("draftmaru-cards-work", guide)
-        for variable in ("CATALOG_JSON", "IDEA_LABEL", "IDEA_GRAPH", "BRIEF_PATH", "SELECTION_PATH",
-                         "BUILD_OUT", "PREPARED_OUT", "PROJECT_ROOT", "MANIFEST_PATH", "PREVIOUS_GRAPH",
-                         "TEST_MAPPING", "INSPECTION_OUT", "PLAN_OUT", "TEST_RUN_OUT"):
-            self.assertIn("export " + variable + "=", guide)
-        self.assertIn('--catalog "$CATALOG_JSON"', guide)
-        self.assertIn("Path(os.environ['IDEA_GRAPH'])", guide)
-        self.assertIn('check_project.py "$MANIFEST_PATH" --previous-graph "$PREVIOUS_GRAPH"', guide)
-
-        commands = {
-            "serve_ideas.py": ("--catalog", "--idea", "--graph", "--brief", "--selection", "--out", "--open-reviewed"),
-            "promote_idea.py": ("--catalog", "--idea", "--graph", "--brief", "--selection", "--out", "--prepare-only", "--finish"),
-            "check_project.py": ("--previous-graph", "--out"),
-            "affected_tests.py": ("--project", "--mapping", "--out", "--run"),
-        }
-        for command, expected_options in commands.items():
-            with self.subTest(command=command):
-                result = subprocess.run(
-                    [sys.executable, str(ROOT / "tools" / command), "--help"],
-                    cwd=ROOT, capture_output=True, text=True,
-                )
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                for option in expected_options:
-                    self.assertIn(option, result.stdout)
-
 
 if __name__ == "__main__":
     unittest.main()

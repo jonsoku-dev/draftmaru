@@ -137,6 +137,11 @@ class RunTests(unittest.TestCase):
         folders = {name: str(self.home / name) for name in ('XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'CODEX_HOME')}
         for folder in folders.values():
             Path(folder).mkdir(mode=0o700)
+        codex = self.home / 'bin/codex'  # These runs only ask whether a codex command exists.
+        codex.parent.mkdir()
+        codex.write_text('#!/bin/sh\nexit 1\n')
+        codex.chmod(0o755)
+        folders['PATH'] = f'{codex.parent}{os.pathsep}{os.environ["PATH"]}'
         for patch in (mock.patch.dict(os.environ, folders), mock.patch.object(quick_setup, 'python_environment', lambda _plugin: Path(sys.executable)),
                       mock.patch.object(quick_setup, 'figma_is_open', lambda: True)):
             patch.start()

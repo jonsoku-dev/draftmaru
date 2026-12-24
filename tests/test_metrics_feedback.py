@@ -53,11 +53,8 @@ class _RawCollector:
         threading.Thread(target=self.serve, daemon=True).start()
 
     def serve(self):
-        while True:
-            try:
-                conn, _ = self.sock.accept()
-            except OSError:
-                return
+        while len(self.bodies) < 2:  # On Linux, a socket does not close while a thread waits in accept.
+            conn, _ = self.sock.accept()
             with conn:
                 data = b''
                 while b'\r\n\r\n' not in data:

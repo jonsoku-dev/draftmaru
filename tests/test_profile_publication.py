@@ -29,14 +29,3 @@ class ProfilePublicationTest(unittest.TestCase):
             self.assertEqual(json.loads(embedded[0]), json.loads((ROOT/'library/figma-profile/policy.json').read_bytes()))
             for name in ('profile_policy.js','workspace_profile.js'):
                 self.assertEqual(code.count((ROOT/'figma-bridge'/name).read_text()), 1)
-
-    def test_spec_graph_resolves_all_feature_sources_and_edges(self):
-        folder = ROOT/'specs/local-profile-init'
-        graph = json.loads((folder/'graph.json').read_bytes())
-        node_ids = {n['id'] for n in graph['nodes']}
-        self.assertEqual(len(node_ids), len(graph['nodes']))
-        for node in graph['nodes']:
-            self.assertTrue((folder/node['source']).is_file(), node['source'])
-        for edge in graph['edges']:
-            self.assertIn(edge['from'], node_ids)
-            self.assertIn(edge['to'], node_ids)

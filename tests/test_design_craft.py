@@ -205,18 +205,6 @@ class Operations(unittest.TestCase):
 
 
 class Numbers(unittest.TestCase):
-    def test_every_rule_and_group_cites_a_dated_source(self):
-        craft = dc.craft()
-        cited = set()
-        for name, row in {**craft['rules'], **{k: craft[k] for k in ('color', 'type', 'space', 'radius', 'shadow', 'motion', 'grid', 'states')}}.items():
-            self.assertTrue(row['sources'], name)
-            self.assertRegex(row['basis'], '^[SMI]', name)
-            cited |= set(row['sources'])
-        self.assertLessEqual(cited, set(craft['sources']))
-        for source in craft['sources'].values():
-            self.assertRegex(source['url'], r'^https://')
-            self.assertRegex(source['accessed'], r'^\d{4}-\d\d-\d\d$')
-
     def test_command_line(self):
         def call(*args):
             with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):

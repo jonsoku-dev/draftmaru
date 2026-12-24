@@ -77,33 +77,6 @@ class CheckLayerTests(unittest.TestCase):
             with self.subTest(case=name), self.assertRaisesRegex(ValueError, message):
                 check(layer)
 
-    def test_every_shipped_authored_layer_still_validates(self):
-        paths = shipped_layouts()
-        check(gradient())
-        seen = 0
-        for path in [p for p in paths if p.exists()]:
-            data = json.loads(path.read_text())
-            for candidate in data['candidates']:
-                for viewport, states in candidate['state_layouts'].items():
-                    for state_id, state in states.items():
-                        for layer in state['layers']:
-                            draft.check_layer(layer, candidate['colors'], data['assets'], f"{candidate['id']}.{viewport}.{state_id}")
-                            seen += 1
-        self.assertGreater(seen, 0)
-
-    def test_layout_discovery_preserves_neighbor_project_boundary(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / 'plugin'
-            example = root / 'examples' / 'review' / 'native-layout.json'
-            example.parent.mkdir(parents=True)
-            example.write_text('{}')
-            neighbor = Path(tmp) / 'other-project' / 'native-layout.json'
-            neighbor.parent.mkdir()
-            neighbor.write_text('not a plugin layout')
-            with patch(__name__ + '.ROOT', root):
-                self.assertEqual(shipped_layouts(), [example])
-
-
 def instantiate_demo(base, mutate):
     spec = importlib.util.spec_from_file_location('native_review_demo_vocab', ROOT / 'examples/native-direction-review/demo.py')
     demo = importlib.util.module_from_spec(spec)

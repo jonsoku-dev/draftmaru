@@ -489,10 +489,6 @@ class ImagingTests(unittest.TestCase):
         pair = {'figma': {'id': '1:3', 'text': 'Pay', 'background': fills, 'fills': fills}, 'device': device}
         self.assertEqual(design_device_diff.diff_tokens_and_styles([pair], platform='web'), [])
 
-    def test_png_helpers_stay_importable_from_the_module_that_had_them(self):
-        for name in ('decode_png_rgba', 'encode_png_rgba', 'rgb_to_lab'):
-            self.assertIs(getattr(design_device_diff, name), getattr(device_diff_imaging, name))
-
     def test_colour_distance_is_symmetric_across_hues(self):
         for first, second in (((0, 0, 0), (255, 255, 255)), ((255, 0, 80), (255, 80, 0)), ((255, 0, 0), (0, 255, 255)), ((0, 0, 255), (255, 200, 0)),
                               ((255, 0, 200), (200, 255, 0))):

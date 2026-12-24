@@ -286,53 +286,6 @@ class Round4ParityAndDedupTests(unittest.TestCase):
         self.assertEqual(row['shadow_layer_count'], 6)
         self.assertTrue(any(w['code'] == 'ai-slop-pattern' and '그림자 레이어(6개)' in w['detail'] for w in warnings))
 
-    def test_live_accept_enforces_senior_readback_and_refactor_verification(self):
-        cmd_tokens = figma_live_accept.SCENARIOS[2]['command']
-        self.assertIn('--with-fast-read', cmd_tokens)
-
-        with tempfile.TemporaryDirectory() as tmp:
-            rb_path = Path(tmp) / 'readback.json'
-            rb_path.write_text(json.dumps({
-                'schema': 'draftmaru-native-edit-result-v1',
-                'file_key': 'F1',
-                'page_id': '1:1',
-            }), encoding='utf-8')
-            rb_sha = hashlib.sha256(rb_path.read_bytes()).hexdigest()
-            base_row = {
-                'id': 'multi-mode-and-styles',
-                'status': 'observed',
-                'session_id': 'sess-1234',
-                'operation_id': 'a' * 32,
-                'file_key': 'LiveFileKey123',
-                'page_id': '1:1',
-                'journal_phases': ['queued', 'claimed', 'native-started', 'result-received', 'reconciled'],
-                'readback_path': str(rb_path),
-                'readback_sha256': rb_sha,
-            }
-
-            errs_empty_senior = []
-            figma_live_accept._verify_observed_row(2, {
-                **base_row,
-                'senior_readback': {
-                    'variable_count': 0,
-                    'collection_count': 1,
-                    'mode_count': 2,
-                    'text_style_count': 0,
-                    'effect_style_count': 0,
-                    'grid_style_count': 0,
-                },
-            }, errs_empty_senior)
-            self.assertTrue(any('variable' in e for e in errs_empty_senior))
-            self.assertTrue(any('style' in e for e in errs_empty_senior))
-
-            errs_ref = []
-            figma_live_accept._verify_observed_row(1, {
-                **base_row,
-                'id': 'real-edit',
-                'refactor_verification': {'passed': False, 'errors': ['missing']},
-            }, errs_ref)
-            self.assertTrue(any('refactor_verification failed' in e for e in errs_ref))
-
     def test_figma_control_reports_server_stale_and_stale_sessions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

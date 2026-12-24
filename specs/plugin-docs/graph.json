@@ -76,7 +76,7 @@
       "type": "test",
       "title": "Restore search state across reload and history navigation, and show a notice for a missing section",
       "status": "observed",
-      "source": "../../tests/test_docs_search_browser.cjs"
+      "source": "../../tests/e2e_docs_search_browser.cjs"
     },
     {
       "id": "TEST-DOC-SITE",

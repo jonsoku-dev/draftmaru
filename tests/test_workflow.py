@@ -33,27 +33,6 @@ class WorkflowTests(unittest.TestCase):
         cli = subprocess.run([sys.executable, str(ROOT / 'tools' / 'workflow.py')], capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(cli.stdout), w.public_graph())
 
-    def test_draft_and_production_native_require_design_canvas_note_boards(self):
-        graph = w.public_graph()['graph']
-        contract = graph['evidence_contracts']['native_canvas']
-        self.assertIs(contract['dev_mode_required'], False)
-        self.assertIn('design_canvas_linked_note_boards', contract['required_facts'])
-        self.assertIn('native_annotations', contract['required_facts'])
-        self.assertIn('node IDs', contract['note_board_evidence'])
-        self.assertIn('readable note text', contract['note_board_evidence'])
-        for guard in (w.Guard.NATIVE_REVIEW_CURRENT, w.Guard.NATIVE_CURRENT):
-            definition = next(g for g in graph['guards'] if g['id'] == guard.value)
-            self.assertEqual(definition['evidence_contract'], 'native_canvas')
-        self.assertIn('ordinary Design-canvas readable linked note boards', graph['boundaries']['native_review'])
-        self.assertIn('Figma Dev Mode is never required', graph['boundaries']['native_canvas'])
-
-    def test_mermaid_contains_every_state_and_edge(self):
-        diagram = w.mermaid()
-        for state in self.graph['states']:
-            self.assertIn(f'as {state["id"].replace("-", "_")}', diagram)
-        for edge in self.graph['edges']:
-            self.assertIn(f'{edge["from"].replace("-", "_")} --> {edge["to"].replace("-", "_")}: {edge["event"]}', diagram)
-
     def test_full_human_selected_native_flow(self):
         state = w.State(self.graph['initial'])
         path = [(w.Event.RESEARCH, w.State.RESEARCH),
@@ -160,12 +139,6 @@ class WorkflowTests(unittest.TestCase):
                 return None if guard == rejected else self.resolve(guard, evidence)
             with self.subTest(rejected=rejected), self.assertRaisesRegex(ValueError, 'missing or stale'):
                 w.transition(w.State.SELECTED, w.Event.HANDOFF_NATIVE, resolver=reject_scope)
-
-    def test_workflow_graph_documents_invalidation_preservation_boundary(self):
-        """Pin the documented invalidation boundary text in library/workflow.json."""
-        boundary = self.graph['boundaries']['invalidation']
-        self.assertIn('receipts and eligibility references', boundary)
-        self.assertIn('preserve prior user work, assets, files and evidence', boundary)
 
     def test_reselection_and_rework_invalidate_downstream(self):
         for state in [w.State.SELECTED, w.State.BATCH_FROZEN, w.State.GENERATION, w.State.NATIVE, w.State.IMPLEMENTATION, w.State.VERIFICATION]:

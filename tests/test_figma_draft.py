@@ -416,20 +416,4 @@ class CopiedPackageTests(unittest.TestCase):
             self.assertNotIn('skipped',result.stderr)
 
 
-class OptionalLiveReadbackTests(unittest.TestCase):
-    """Opt-in operator evidence only; never a package/example prerequisite."""
-    @unittest.skipUnless(os.getenv('FIGMA_DRAFT_LIVE_MANIFEST')and os.getenv('FIGMA_DRAFT_LIVE_READBACK'),'Optional operator evidence not supplied')
-    def test_supplied_native_evidence_and_tampering(self):
-        manifest=Path(os.environ['FIGMA_DRAFT_LIVE_MANIFEST']);current=Path(os.environ['FIGMA_DRAFT_LIVE_READBACK'])
-        self.assertTrue(draft.verify_native_review(manifest,current)['passed'])
-        for mutation in('reaction','design-link'):
-            raw=json.loads(current.read_text())
-            if mutation=='reaction':next(n for n in raw['nodes']if n.get('type')=='INSTANCE'and n.get('reactions'))['reactions'][0]['actions'][0]['destinationId']='missing-target'
-            else:
-                entry=next(iter(raw['noteFrames'].values()))['entries'][0]
-                next(n for n in raw['nodes']if n['id']==entry['textNodeId'])['hyperlink']={'type':'NODE','value':'unrelated-target'}
-            with self.subTest(mutation=mutation),tempfile.NamedTemporaryFile(suffix='.json',mode='w')as file:
-                json.dump(raw,file);file.flush();self.assertFalse(draft.verify_native_review(manifest,file.name)['passed'])
-
-
 if __name__=='__main__':unittest.main()

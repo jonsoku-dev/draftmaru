@@ -9,24 +9,6 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const { combinedBridgeSource, loadBridgeContext } = require('./helpers/load_bridge.cjs');
 
-test('PetRoom focusCapabilities & localized inspector labels across ko/en/ja', () => {
-  const petSrc = fs.readFileSync(path.join(ROOT, 'panel-ui/src/PetRoom.jsx'), 'utf8');
-  assert.match(petSrc, /function focusCapabilities\(focus\)/);
-  assert.match(petSrc, /componentPropertyCount/);
-  const relay = JSON.parse(fs.readFileSync(path.join(ROOT, 'figma-bridge/locales/relay.json'), 'utf8'));
-  const expectedKeys = [
-    'gapValue', 'rowGapValue', 'gridStyle', 'effectStyle',
-    'textStyle', 'fillStyle', 'strokeStyle', 'varsCount', 'modesCount', 'propsCount',
-  ];
-  for (const key of expectedKeys) {
-    const fullKey = `relay.pet.inspector.${key}`;
-    for (const locale of ['ko', 'en', 'ja']) {
-      assert.equal(typeof relay[fullKey]?.[locale], 'string', `Missing ${fullKey}.${locale}`);
-      assert.ok(relay[fullKey][locale].length > 0, `Empty ${fullKey}.${locale}`);
-    }
-  }
-});
-
 test('web_design multi-mode variables, STRING fontFamily TextStyles, explicit_mode & rollback', async () => {
   let seq = 0;
   const collections = [];

@@ -14,4 +14,4 @@ A user who reviews with the read-only panel in Figma Design can prepare their ow
 ## Desktop window and iframe checks
 
 - `REQ-PET-QA-SEPARATION` — Test the fixed 400×300 Desktop panel and the 320px Chromium iframe separately. In each, check clicks, state changes, speech bubbles and restoring settings.
-- `AC-PET-QA-SEPARATION` — `tests/test_pet_room.cjs` passes the separate `400x300` and `320px` Chromium contract tests. This is not a measurement of the real Figma Desktop window.
+- `AC-PET-QA-SEPARATION` — `tests/e2e_pet_room.cjs` passes the separate `400x300` and `320px` Chromium contract tests. This is not a measurement of the real Figma Desktop window.

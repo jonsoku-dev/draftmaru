@@ -17,7 +17,7 @@ python3 -B tools/maintenance.py verify --profile ui --base "$BASE_CHECKOUT" --ou
 
 - The output folder must not exist before the run.
 - Each profile works in its own temporary folder and leaves one file, `evidence.json`. It holds the results, the command to run again, a fingerprint of the source, and the size and SHA-256 of each output. Raw captures are deleted after the result.
-- Each step gets its own temporary XDG configuration folder. So do the Node contract checks of `graph_governance.py verify` and the suites of `graph_governance.py test-other-suites`. Run other tests and reproductions with `python3 -B tools/test_env.py COMMAND [ARG ...]`.
+- Each step gets its own temporary XDG configuration folder. So do the Node contract checks of `graph_governance.py verify` and the tests of `run_tests.py`. Run other tests and reproductions with `python3 -B tools/test_env.py COMMAND [ARG ...]`.
 - `python3 -B tools/maintenance.py audit` lists the headings of the contribution rules and skills, comments in tracked Python files, and candidates for raw JSON decoding, with path and line.
 
 In a PR, first state the screens you checked, the before and after result, and why anything failed or could not run.
@@ -59,7 +59,7 @@ Use `baseline --write --allow-growth` only for the first baseline or a reviewed 
 
 ## Reproduce a mutation failure
 
-The `other suites` job of `test.yml` runs the `release` profile: 6,000 graph cases and 4,000 journal cases. The journal check confirms that refused input leaves the file unchanged, that a repeated submission has no second effect, that cursors keep their order, and that pages stay separate. The evidence of a failure holds the command with its seed. Run it again to see the failing JSON and case number.
+The `release` profile runs 6,000 graph cases and 4,000 journal cases. CI runs fewer. Run the profile after you change the graph or the journal. The journal check confirms that refused input leaves the file unchanged, that a repeated submission has no second effect, that cursors keep their order, and that pages stay separate. The evidence of a failure holds the command with its seed. Run it again to see the failing JSON and case number.
 
 ```sh
 python3 -B tests/test_graph_properties.py --seed 92821 --trials 6000
@@ -92,7 +92,7 @@ python3 -B tools/graph_governance.py verify --base origin/main --json
 | --- | --- |
 | Panel dependencies and boundaries | esbuild 0.28.2 and the bundled Acorn 8.19.2. Blocks network access outside the control relay (`controlRelay.mjs`), and ways around the host. Reports bindings, imports and reachability from the entry point separately. |
 | Contracts and types | Node tests of the panel boundary and design contracts. TypeScript 7.1.2 checks the SDK declarations and compilation. There is no type check or typed lint of the whole panel. |
-| Generated files and CI | A production build in a clean folder and the workflow templates are compared with the submitted files. The `Panel Graph Governance` step in `other suites` runs the same command as you do locally, with a fixed commit and base. |
+| Generated files and CI | A production build in a clean folder and the workflow templates are compared with the submitted files. CI runs the same command as you do locally, with a fixed commit and base. |
 | Format, CSS and JSON | Biome 2.6.11. Sorting imports is a separate local command. |
 | JavaScript and React | Oxlint 1.99.0: correctness, unused local names, order of Hook calls, JSX keys and properties |
 | Unused code | Knip 6.57.0, from the real entry point and the screen registry. Its default mode also covers development files and dependencies. |

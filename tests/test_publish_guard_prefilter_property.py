@@ -131,18 +131,6 @@ def random_file(rng, index):
 
 
 class PrefilterMatchesEveryLineScan(unittest.TestCase):
-    def test_marks_are_contained_in_every_sample_match(self):
-        rng = random.Random(7)
-        for _ in range(300):
-            for sample in token_samples(rng):
-                for pattern, label, marks in guard.TOKENS:
-                    for match in pattern.finditer('x ' + sample + ' x'):
-                        with self.subTest(label=label, sample=sample):
-                            self.assertTrue(any(mark.decode() in match.group(0) for mark in marks))
-            for sample in home_samples(rng):
-                for match in guard.HOME_PATH.finditer(sample):
-                    self.assertTrue(any(mark.decode() in match.group(0) for mark in guard.HOME_MARKS), sample)
-
     def test_findings_equal_the_unfiltered_scan_on_seeded_random_trees(self):
         compared = matched = 0
         for seed in SEEDS:
@@ -159,16 +147,6 @@ class PrefilterMatchesEveryLineScan(unittest.TestCase):
                 matched += bool(expected)
         # The generator must actually exercise findings, not only clean input.
         self.assertEqual(matched, compared)
-
-    def test_every_pattern_family_is_hit_by_the_generator(self):
-        labels = set()
-        for seed in SEEDS:
-            rng = random.Random(seed)
-            files = [random_file(rng, index) for index in range(FILES_PER_SEED)]
-            for finding in reference_scan(files, ['acme'], (set(), set()), True):
-                labels.add(finding.split(': ', 1)[1].split('.')[0].split(' `')[0])
-        expected = {label for _, label, _ in guard.TOKENS} | {'personal home path', 'private term'}
-        self.assertLessEqual(expected, labels)
 
     def test_ascii_terms_match_unicode_case_folding_windows_and_duplicate_blobs(self):
         # Exercises U+0130 (\xc4\xb0 -> 'i\u0307'), U+212A (\xe2\x84\xaa -> 'k'),

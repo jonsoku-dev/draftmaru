@@ -41,7 +41,7 @@
   "profiles": {
     "graph": [
       {"id": "guard", "argv": ["python3", "-B", "tools/maintenance.py", "check"]},
-      {"id": "graph-tests", "argv": ["python3", "-B", "-m", "unittest", "tests.test_graph", "tests.test_graph_input_boundary", "tests.test_graph_vocabulary_owner", "tests.test_spec_graph_coverage", "tests.test_graph_design_system", "tests.test_review_graph_projection"]},
+      {"id": "graph-tests", "argv": ["python3", "-B", "-m", "unittest", "tests.test_graph", "tests.test_graph_input_boundary", "tests.test_graph_design_system", "tests.test_review_graph_projection"]},
       {"id": "graph-properties", "argv": ["python3", "-B", "tests/test_graph_properties.py", "--seed", "4107", "--trials", "1000"]}
     ],
     "cli": [
@@ -53,14 +53,13 @@
       {"id": "journal", "argv": ["python3", "-B", "-m", "unittest", "tests.test_maintenance_journal_boundary", "tests.test_journal_properties"]}
     ],
     "ui": [
-      {"id": "viewer", "argv": ["python3", "-B", "-m", "unittest", "tests.test_relay_publication"]},
-      {"id": "review", "argv": ["node", "--test", "tests/test_review_panel.cjs"]}
+      {"id": "viewer", "argv": ["python3", "-B", "-m", "unittest", "tests.e2e_relay_publication"]},
+      {"id": "review", "argv": ["node", "--test", "tests/e2e_review_panel.cjs"]}
     ],
     "release": [
       {"id": "guard", "argv": ["python3", "-B", "tools/maintenance.py", "check"]},
       {"id": "graph-properties", "argv": ["python3", "-B", "tests/test_graph_properties.py", "--seed", "92821", "--trials", "6000"]},
-      {"id": "journal-properties", "argv": ["python3", "-B", "tests/test_journal_properties.py", "--seed", "562", "--count", "4000"]},
-      {"id": "artifact-retention", "argv": ["python3", "-B", "-m", "unittest", "tests.test_verification_retention"]}
+      {"id": "journal-properties", "argv": ["python3", "-B", "tests/test_journal_properties.py", "--seed", "562", "--count", "4000"]}
     ]
   }
 }

@@ -391,7 +391,7 @@
       "type": "acceptance",
       "title": "Bring each long tab's last text into Figma by default",
       "status": "unverified",
-      "source": "../../tests/test_web_design_feedback_fidelity.cjs",
+      "source": "../../tests/e2e_web_design_feedback_fidelity.cjs",
       "detail": "On a synthetic page and two long tabs measured in Chromium, the default capture keeps the bottom text of the page and of each tab at its own height, the viewport control stays at 720 px and names the excluded document, and a mocked plugin reports the last text as verified. Figma Desktop readback is pending."
     },
     {
@@ -399,7 +399,7 @@
       "type": "acceptance",
       "title": "Show reported borders, icon order, pattern image, placeholder and label case in Figma",
       "status": "unverified",
-      "source": "../../tests/test_web_design_feedback_fidelity.cjs",
+      "source": "../../tests/e2e_web_design_feedback_fidelity.cjs",
       "detail": "A synthetic page measured in Chromium and applied through a mocked plugin keeps left, bottom, right and top-only borders, four separate edge colors, the search icon above its input, the pattern PNG bytes with a circular radius, the placeholder color and size, and uppercase labels. Figma Desktop readback is pending."
     },
     {
@@ -407,7 +407,7 @@
       "type": "test",
       "title": "Chromium capture and mocked native apply of the reported fidelity cases",
       "status": "verified",
-      "source": "../../tests/test_web_design_feedback_fidelity.cjs",
+      "source": "../../tests/e2e_web_design_feedback_fidelity.cjs",
       "detail": "Runs the capture in local headless Chromium against the synthetic fixture, builds the graph and native plan, and applies it to a mocked plugin to assert per-side strokes and edge fills, child order, image bytes, text style and coverage readback. It skips when Chromium is unavailable."
     },
     {

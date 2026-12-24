@@ -94,7 +94,7 @@ The bundled `examples/native-direction-review` has these roles. The candidate pr
 | Content gap | `space/content` → `space/base` | `FLOAT: 24` | `paddingLeft` and `paddingRight` of the main component and screen instances in both viewports |
 | Control radius | `radius/control` → `radius/base` | `FLOAT: 6` | `cornerRadius` of the same controls |
 
-For example, a binding of Reading size is `{"key":"bulletin.desktop.component.Primary.label","field":"fontSize"}`. The sample generator first compares the declared uses with the real layout and control values, and updates the graph and layout pins together. `python3 -B -m unittest discover -s examples/native-direction-review -p test_demo.py` checks only that the generated source is byte-identical and that missing targets and wrong values are refused. A real Figma result needs its own read check.
+For example, a binding of Reading size is `{"key":"bulletin.desktop.component.Primary.label","field":"fontSize"}`. The sample generator first compares the declared uses with the real layout and control values, and updates the graph and layout pins together. `python3 -B tools/run_tests.py test_native_direction_demo.py` checks only that the generated source is byte-identical and that missing targets and wrong values are refused. A real Figma result needs its own read check.
 
 The table is the full scope of these roles. Do not report that headings, the annotation board or the small text and spacing of the explanatory palette use the body role. Even if such a value is linked to a real token, it is not a verified use in the role contract. The 14px vertical padding of the sample button is no evidence for the 24px Content gap.
 

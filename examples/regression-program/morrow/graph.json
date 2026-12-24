@@ -10,14 +10,6 @@
       "detail": "로컬 모델. Figma 실행 증거가 아니다."
     },
     {
-      "id": "TEST-MORROW",
-      "type": "test",
-      "title": "Morrow Market 모델 검사",
-      "status": "planned",
-      "source": "tests/test_regression_program_apps.cjs",
-      "detail": "Node 모델 검사. 브라우저·Figma 합격이 아니다."
-    },
-    {
       "id": "REQ-MORROW-01",
       "type": "requirement",
       "title": "주간 식탁 이야기를 연다.",
@@ -922,11 +914,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-MORROW-01",
-      "to": "TEST-MORROW",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-MORROW-01",
       "to": "CODE-MORROW",
       "type": "implemented by"
@@ -970,11 +957,6 @@
       "from": "SCR-MORROW-02",
       "to": "ACT-MORROW-02",
       "type": "triggers"
-    },
-    {
-      "from": "AC-MORROW-02",
-      "to": "TEST-MORROW",
-      "type": "checked by"
     },
     {
       "from": "SCR-MORROW-02",
@@ -1022,11 +1004,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-MORROW-03",
-      "to": "TEST-MORROW",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-MORROW-03",
       "to": "CODE-MORROW",
       "type": "implemented by"
@@ -1070,11 +1047,6 @@
       "from": "SCR-MORROW-04",
       "to": "ACT-MORROW-04",
       "type": "triggers"
-    },
-    {
-      "from": "AC-MORROW-04",
-      "to": "TEST-MORROW",
-      "type": "checked by"
     },
     {
       "from": "SCR-MORROW-04",
@@ -1122,11 +1094,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-MORROW-05",
-      "to": "TEST-MORROW",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-MORROW-05",
       "to": "CODE-MORROW",
       "type": "implemented by"
@@ -1170,11 +1137,6 @@
       "from": "SCR-MORROW-06",
       "to": "ACT-MORROW-06",
       "type": "triggers"
-    },
-    {
-      "from": "AC-MORROW-06",
-      "to": "TEST-MORROW",
-      "type": "checked by"
     },
     {
       "from": "SCR-MORROW-06",
@@ -1222,11 +1184,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-MORROW-07",
-      "to": "TEST-MORROW",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-MORROW-07",
       "to": "CODE-MORROW",
       "type": "implemented by"
@@ -1255,11 +1212,6 @@
       "from": "SCR-MORROW-08",
       "to": "ACT-MORROW-08",
       "type": "triggers"
-    },
-    {
-      "from": "AC-MORROW-08",
-      "to": "TEST-MORROW",
-      "type": "checked by"
     },
     {
       "from": "SCR-MORROW-08",
@@ -1292,11 +1244,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-MORROW-09",
-      "to": "TEST-MORROW",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-MORROW-09",
       "to": "CODE-MORROW",
       "type": "implemented by"
@@ -1325,11 +1272,6 @@
       "from": "SCR-MORROW-10",
       "to": "ACT-MORROW-10",
       "type": "triggers"
-    },
-    {
-      "from": "AC-MORROW-10",
-      "to": "TEST-MORROW",
-      "type": "checked by"
     },
     {
       "from": "SCR-MORROW-10",
@@ -1377,11 +1319,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-MORROW-11",
-      "to": "TEST-MORROW",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-MORROW-11",
       "to": "CODE-MORROW",
       "type": "implemented by"
@@ -1425,11 +1362,6 @@
       "from": "SCR-MORROW-12",
       "to": "ACT-MORROW-12",
       "type": "triggers"
-    },
-    {
-      "from": "AC-MORROW-12",
-      "to": "TEST-MORROW",
-      "type": "checked by"
     },
     {
       "from": "SCR-MORROW-12",
@@ -1477,11 +1409,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-MORROW-13",
-      "to": "TEST-MORROW",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-MORROW-13",
       "to": "CODE-MORROW",
       "type": "implemented by"
@@ -1512,11 +1439,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-MORROW-14",
-      "to": "TEST-MORROW",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-MORROW-14",
       "to": "CODE-MORROW",
       "type": "implemented by"
@@ -1535,11 +1457,6 @@
       "from": "REQ-TC-F03",
       "to": "AC-TC-F03",
       "type": "accepted by"
-    },
-    {
-      "from": "AC-TC-F03",
-      "to": "TEST-MORROW",
-      "type": "checked by"
     },
     {
       "from": "REQ-TC-F03",
@@ -1575,11 +1492,6 @@
       "from": "REQ-TC-F04",
       "to": "AC-TC-F04",
       "type": "accepted by"
-    },
-    {
-      "from": "AC-TC-F04",
-      "to": "TEST-MORROW",
-      "type": "checked by"
     },
     {
       "from": "REQ-TC-F04",

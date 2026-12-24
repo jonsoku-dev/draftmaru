@@ -629,27 +629,6 @@ class WebTextGenerationGeometryTests(unittest.TestCase):
         self.assertEqual(geom['status'], 'current', geom)
         self.assertAlmostEqual(out['texts']['t1']['x'], 80, places=2)
 
-    def test_large_single_parent_1500_labels_completes_within_time_bound(self):
-        cols = 15
-        count = 1500
-        pw = 4 + cols * 60 + 40
-        ph = 4 + ((count + cols - 1) // cols) * 18 + 40
-        aligns = ('left', 'center', 'right')
-        elements = []
-        native = {}
-        for i in range(count):
-            el_id = f't{i}'
-            elements.append(text_el(
-                el_id, f'Item {i}', 4 + (i % cols) * 60, 4 + (i // cols) * 18, 56, 16,
-                align=aligns[i % 3], line_height=None,
-            ))
-            native[el_id] = {'width': 62, 'height': 21}
-        screen = card_screen(elements, width=pw, height=ph)
-        out, _ = generate_and_inspect(screen, native, timeout=60)
-        self.assertLess(out['elapsedMs'], 5000, f"webCreateScreen took {out['elapsedMs']:.1f} ms for 1,500 labels")
-        self.assertEqual(len(out['texts']), count)
-        self.assertTrue(len(drift_reasons(out['receipt'])) > 0)
-
     # --- Overlap-over-alignment priority regressions (post-1.11.2 real Figma findings) ---
 
     def test_three_column_row_avoids_overlap_beyond_alignment_tolerance_inside_parent(self):

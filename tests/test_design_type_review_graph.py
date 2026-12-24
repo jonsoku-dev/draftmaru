@@ -136,15 +136,6 @@ class BuildTest(unittest.TestCase):
         self.assertTrue(err.startswith('design-type-review-graph: '), err)
         self.assertEqual(target.read_bytes(), before)
 
-    def test_the_baseline_replay_names_its_own_commands(self):
-        target = self.folder / 'baseline.json'
-        self.assertEqual(self.run_main('--out', target, '--baseline-only')[0], 0)
-        self.build.assert_called_once_with(include_public_overlays=False)
-        scope = json.loads(next(node['detail'] for node in json.loads(target.read_text())['nodes']
-                                if node['id'] == 'scope:lab'))
-        self.assertTrue(scope['baselineOnly'])
-        self.assertIn('build --baseline-only --out', scope['queueCommands'][0])
-
     def test_an_invalid_graph_is_not_written(self):
         target = self.folder / 'review.graph.json'
         broken = self.template(lambda data: data['graph']['edges'].append(

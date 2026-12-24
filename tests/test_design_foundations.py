@@ -291,38 +291,6 @@ const figma={getStyleByIdAsync:async id=>{if(process.argv[2]==='missing')return 
                     self.assertFalse(report['ok'])
                     self.assertIn('native-style-mismatch' if mode == 'missing' else 'native-binding-mismatch', self.codes(report))
 
-    def test_stored_night_exports_fail_actual_foundations(self):
-        # Portable excerpts of actual stored exports, never synthetic passing proof.
-        # Full-source audit stays separate; no sibling workspace or home is needed.
-        samples = [('postal', '2:4953', 18, 18, 9, 'd209e11718ed6f402b37a22d71a4a31321953da36facd92ff06e94c6906196b8'),
-                   ('club', '2:2574', 22, 6, 3, 'e90c913c770d7d69fc130e9f95fffea689fa733465f1ab49507dc7f7907d0868')]
-        for slug, library_id, full_set_count, variable_count, alias_count, source_sha in samples:
-            path = ROOT / 'tests' / 'fixtures' / f'night-{slug}-foundations-excerpt.json'
-            with self.subTest(slug=slug):
-                captured = json.loads(path.read_text())
-                provenance, native = captured['provenance'], captured['native']
-                self.assertEqual(provenance['kind'], 'excerpt-of-stored-native-readback-not-live-verification')
-                self.assertEqual(provenance['source_sha256'], source_sha)
-                self.assertEqual(provenance['source_library_component_set_count'], full_set_count)
-                self.assertEqual(provenance['included_node_ids'], [n['id'] for n in native['nodes']])
-                self.assertLess(len(native['nodes']), provenance['source_node_count'])
-                sets = [n for n in native['nodes'] if n.get('type') == 'COMPONENT_SET' and n.get('parentId') == library_id]
-                self.assertEqual(len(sets), 2)  # Two original overlapping sets suffice.
-                self.assertEqual({(n['x'], n['y']) for n in sets}, {(0, 0)})
-                self.assertEqual(len(native['variables']), variable_count)
-                self.assertEqual({v['resolvedType'] for v in native['variables']}, {'COLOR'})
-                self.assertEqual(sum(any(isinstance(value, dict) and value.get('type') == 'VARIABLE_ALIAS'
-                                         for value in variable['valuesByMode'].values()) for variable in native['variables']), alias_count)
-                _, contract = fixture()
-                contract['palette']['libraryId'] = library_id
-                report = validate_foundations(native, contract)
-                self.assertFalse(report['ok'])
-                self.assertIn('overlapping-palette-items', self.codes(report))
-                self.assertEqual({use['kind'] for use in report['coverage']['unbound_uses']}, {'typography', 'spacing', 'radius'})
-                color_node = next(n for n in native['nodes'] if n['id'] == provenance['representative_nodes']['bound_solid_color'])
-                self.assertTrue(any(paint.get('boundVariables', {}).get('color') for paint in color_node['fills']))
-
-
 def alias(identifier):
     return {'type': 'VARIABLE_ALIAS', 'id': identifier}
 

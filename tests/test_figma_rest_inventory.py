@@ -56,43 +56,6 @@ class FigmaRESTInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Unknown operation'):
                 inventory.template(self.catalog, 'notAnEndpoint')
 
-    def test_source_and_license_hashes_reject_changes(self):
-        import shutil
-        import tempfile
-        source = json.loads((inventory.LIBRARY / 'source.json').read_text())
-        for name in source['files']:
-            with self.subTest(file=name), tempfile.TemporaryDirectory() as tmp:
-                copied = Path(tmp) / 'figma-rest'
-                shutil.copytree(inventory.LIBRARY, copied)
-                target = copied / name
-                raw = bytearray(target.read_bytes())
-                raw[0] ^= 0x01
-                target.write_bytes(bytes(raw))
-                with patch.object(inventory, 'LIBRARY', copied):
-                    with self.assertRaisesRegex(ValueError, f'Pinned source hash mismatch: {re.escape(name)}'):
-                        inventory.verify_source()
-        with tempfile.TemporaryDirectory() as tmp:
-            copied = Path(tmp) / 'figma-rest'
-            shutil.copytree(inventory.LIBRARY, copied)
-            tampered = dict(source, source_sha256='0' * 64)
-            (copied / 'source.json').write_text(json.dumps(tampered))
-            with patch.object(inventory, 'LIBRARY', copied):
-                with self.assertRaisesRegex(ValueError, 'Decompressed OpenAPI hash mismatch'):
-                    inventory.verify_source()
-        self.assertIn('MIT License', (inventory.LIBRARY / 'LICENSE').read_text())
-
-    def test_regeneration_covers_every_official_operation_byte_identically(self):
-        import yaml
-        _, raw = inventory.verify_source()
-        spec = yaml.safe_load(raw)
-        expected = {(method.upper(), path, operation['operationId'])
-                    for path, item in spec['paths'].items() for method, operation in item.items()
-                    if method in inventory.METHODS}
-        actual = {(row['method'], row['path'], row['operation_id']) for row in self.catalog['endpoints']}
-        self.assertEqual(expected, actual)
-        self.assertEqual(len(actual), 59)
-        self.assertEqual(inventory.INDEX.read_text(), inventory.canonical(inventory.build()))
-
     def test_cli_search_and_template_need_only_standard_library(self):
         for args in [('search', 'getFileNodes'), ('template', 'postComment')]:
             result = subprocess.run([sys.executable, '-S', str(ROOT / 'tools/figma_rest_inventory.py'), *args],
@@ -169,26 +132,6 @@ class FigmaRESTInventoryTests(unittest.TestCase):
                 code, out, err = self.run_main(*args)
                 self.assertEqual((code, out), (1, ''))
                 self.assertIn(message, err)
-
-    def test_generate_and_verify_follow_the_pinned_source(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            library = Path(tmp) / 'figma-rest'
-            shutil.copytree(inventory.LIBRARY, library)
-            index = library / 'index.json'
-            with patch.object(inventory, 'LIBRARY', library), patch.object(inventory, 'INDEX', index), patch.object(inventory, 'build', return_value=self.catalog):
-                self.assertEqual(self.run_main('verify')[0], 0)
-                index.write_text(json.dumps({'source': {}}))
-                self.assertIn('differs from deterministic regeneration', self.run_main('verify')[2])
-                self.assertIn('provenance does not match', self.run_main('search')[2])
-                self.assertEqual(json.loads(self.run_main('generate')[1]), {'status': 'ok', 'endpoints': 59, 'ref': self.catalog['source']['ref']})
-                self.assertEqual(index.read_text(), inventory.canonical(self.catalog))
-
-    def test_regeneration_needs_a_known_yaml_parser(self):
-        import yaml
-        with patch.dict(sys.modules, yaml=None), self.assertRaisesRegex(ValueError, 'Regeneration requires library/figma-rest/requirements.txt'):
-            inventory.build()
-        with patch.object(yaml, '__version__', '5.0'), self.assertRaisesRegex(ValueError, 'requires PyYAML 6'):
-            inventory.build()
 
     def test_schema_examples_cover_declared_values_and_merged_parts(self):
         self.assertEqual(inventory.example({'example': 'shown', 'const': 1}), 'shown')

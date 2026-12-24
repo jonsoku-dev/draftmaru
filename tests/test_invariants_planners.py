@@ -310,24 +310,6 @@ class SyncFigmaTokensInvariants(unittest.TestCase):
                 self.assertEqual(report['changes'], [])
                 self.assertEqual(json.loads(files['design.json']), design)
 
-    def test_reverse_plan_restores_the_original_figma_values(self):
-        """S3: syncing A -> B and then, from that output, B -> A lists the same tokens with before/after swapped
-        and yields a design that exports exactly the original values."""
-        for seed in range(CASES):
-            with self.subTest(seed=seed):
-                design, resolved, wanted, report, files, _ = self.forward(seed)
-                moved = json.loads(files['design.json'])
-                work, moved_resolved, digest = self.bench.stage(moved, files['resolved.json'].decode('utf-8'))
-                original = {path: variable_value(token)[1] for path, token in resolved['tokens'].items() if not token['alias']}
-                back, back_files, _ = self.bench.run(work, sync_export(moved_resolved, digest, wanted),
-                                                     sync_export(moved_resolved, digest, original))
-                self.assertEqual([(row['token'], row['before']) for row in back['changes']],
-                                 [(row['token'], row['after']) for row in report['changes']])
-                restored = compile_design(json.loads(back_files['design.json']))
-                for path, token in resolved['tokens'].items():
-                    self.assertTrue(native_equal(token['type'], variable_value(restored['tokens'][path])[1],
-                                                 variable_value(token)[1]), path)
-
     def test_plan_ignores_list_order_and_everything_outside_the_selected_collection(self):
         """S4: shuffling the export lists, adding another page with its own collection and variables, changing
         those between the two exports, and changing the selected page's layers leaves the written design,

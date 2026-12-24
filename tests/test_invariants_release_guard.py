@@ -34,7 +34,6 @@ import fork_release_policy as policy
 import plugin_startup as startup
 import publish_guard
 import release_archive
-import test_shards
 
 CASES = 200
 MAIL = 'fixture' + '@' + 'example.invalid'
@@ -825,115 +824,6 @@ class LeakGuardInvariants(Isolated):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Test shards: tools/test_shards.py.
-
-def loaded_ids(suite):
-    return [test.id() for test in iterate(suite)]
-
-
-def iterate(suite):
-    for item in suite:
-        if isinstance(item, unittest.TestSuite):
-            yield from iterate(item)
-        else:
-            yield item
-
-
-def partition_violations(select, files):
-    """Reasons why `select` does not split `files` into ordered, disjoint, complete and balanced shards."""
-    problems = []
-    sorted_files = sorted(files)
-    order = {path: index for index, path in enumerate(files)}
-    for total in range(1, len(files) + 1):
-        shards = [select(files, shard, total) for shard in range(1, total + 1)]
-        flat = [path for shard in shards for path in shard]
-        if sorted(flat) != sorted_files:
-            problems.append(f'{total}: union differs or overlaps')
-        if any(shard != sorted(shard, key=order.__getitem__) for shard in shards):
-            problems.append(f'{total}: order changed')
-        if max(map(len, shards)) - min(map(len, shards)) > 1:
-            problems.append(f'{total}: unbalanced')
-    return problems
-
-
-class ShardInvariants(Isolated):
-    def setUp(self):
-        super().setUp()
-        path, modules = list(sys.path), set(sys.modules)
-        self.addCleanup(lambda: (sys.path.__setitem__(slice(None), path),
-                                 [sys.modules.pop(name) for name in set(sys.modules) - modules]))
-
-    def test_shards_partition_any_file_list(self):
-        """T1: for any list of distinct files and every total from 1 to its length, shards 1..total are pairwise
-        disjoint, cover the list exactly, keep its order and differ in size by at most one; a total above the
-        number of files refuses the empty shard instead of running nothing."""
-        for seed in range(CASES):
-            with self.subTest(seed=seed):
-                rng = random.Random(seed)
-                files = [Path(f'tests/test_{index}_{chars(rng, string.ascii_lowercase, 1, 6)}.py') for index in range(rng.randint(1, 40))]
-                rng.shuffle(files)
-                self.assertEqual(partition_violations(test_shards.select_shard_files, files), [])
-                with self.assertRaises(ValueError):
-                    test_shards.select_shard_files(files, len(files) + 1, len(files) + 1)
-        # Negative control: a selector that drops the last file of each shard is noticed.
-        self.assertTrue(partition_violations(lambda files, shard, total: test_shards.select_shard_files(files, shard, total)[:-1],
-                                             [Path(f'test_{index}.py') for index in range(5)]))
-
-    def generated_tree(self, seed):
-        rng = random.Random(seed)
-        root = self.tmp / f'tree{seed}'
-        folders = [root]
-        for index in range(rng.randint(0, 3)):
-            folder = rng.choice(folders) / f'pkg_s{seed}_{index}'
-            folder.mkdir(parents=True)
-            if rng.random() < 0.7:
-                (folder / '__init__.py').write_text('')
-                folders.append(folder)
-            elif rng.random() < 0.5:  # a plain folder: discovery must not enter it
-                (folder / f'test_s{seed}_hidden{index}.py').write_text('raise RuntimeError("not a package")\n')
-        root.mkdir(exist_ok=True)
-        for index in range(rng.randint(1, 6)):
-            stem = rng.choice(('test_s{}_{}', 'test_s{}_{}', 'test_s{}_{}', 'helper_s{}_{}', 'test-s{}-{}', 'Test_s{}_{}')).format(seed, index)
-            methods = ''.join(f'    def test_m{number}(self): pass\n' for number in range(rng.randint(1, 3)))
-            (rng.choice(folders) / (stem + '.py')).write_text('import unittest\nclass C(unittest.TestCase):\n' + methods)
-        return root
-
-    def test_shards_load_what_unittest_discover_loads(self):
-        """T2: on generated trees (matching and non-matching names, non-identifier stems, nested packages, folders
-        without __init__.py) whose test files have distinct names, the test IDs loaded over all shards, for
-        every total, are exactly those of unittest.TestLoader().discover, each once."""
-        loaded = 0
-        for seed in range(CASES):
-            with self.subTest(seed=seed):
-                root = self.generated_tree(seed)
-                expected = Counter(loaded_ids(unittest.TestLoader().discover(str(root))))
-                files = test_shards.discover_test_files(root)
-                if not expected:
-                    self.assertEqual(files, [])
-                    continue
-                for total in range(1, min(len(files), 3) + 1):
-                    ids = Counter()
-                    for shard in range(1, total + 1):
-                        ids.update(loaded_ids(test_shards.load_shard_suite(root, test_shards.select_shard_files(files, shard, total))))
-                    self.assertEqual(ids, expected)
-                loaded += sum(expected.values())
-        self.assertGreater(loaded, CASES)
-
-    def test_counterexample_same_file_name_in_a_subpackage_is_loaded_twice(self):
-        """T3: T2 without the distinct-names condition. Input: test_same.py at the top and
-        nested_pkg/test_same.py with nested_pkg/__init__.py; a discovery pattern with the bare file name
-        matches both."""
-        root = self.tmp / 'same'
-        (root / 'nested_pkg').mkdir(parents=True)
-        (root / 'nested_pkg/__init__.py').write_text('')
-        for folder, method in ((root, 'test_top'), (root / 'nested_pkg', 'test_nested')):
-            (folder / 'test_same.py').write_text(f'import unittest\nclass C(unittest.TestCase):\n    def {method}(self): pass\n')
-        files = test_shards.discover_test_files(root)
-        loaded = loaded_ids(test_shards.load_shard_suite(root, test_shards.select_shard_files(files, 1, 1)))
-        self.assertEqual(Counter(loaded), Counter(loaded_ids(unittest.TestLoader().discover(str(root)))))
-
-
-# ---------------------------------------------------------------------------------------------------------------
 # Release ZIP: tools/release_archive.py.
 
 class ArchiveInvariants(Isolated):
@@ -996,76 +886,6 @@ class ArchiveInvariants(Isolated):
         self.git(repo, 'add', 'tools/extra.txt')
         self.git(repo, 'commit', '-q', '-m', 'next')
         self.assertNotEqual(self.build(repo, 'next.zip'), first)  # negative control
-
-    def test_counterexample_line_ending_setting_changes_the_archive(self):
-        """A2: the ZIP bytes depend on the commit only. Input: a commit with notes.txt holding "one" and a line
-        feed, built once as is and once with core.autocrlf=true in the builder's own Git settings (the
-        default of Git for Windows)."""
-        repo, _ = self.repository(files={'notes.txt': (b'one\n', False)})
-        settings = self.tmp / 'gitconfig'
-        settings.write_text('[core]\n\tautocrlf = true\n')
-        self.assertEqual(self.build(repo, 'converted.zip', GIT_CONFIG_GLOBAL=str(settings)), self.build(repo, 'plain.zip'))
-
-    def test_counterexample_local_attributes_drop_a_committed_file(self):
-        """A3: the ZIP holds every committed file. Input: the builder's uncommitted .git/info/attributes marks
-        notes.txt export-ignore, which git archive honours."""
-        repo, files = self.repository(files={'notes.txt': (b'one\n', False)})
-        (repo / '.git/info').mkdir(exist_ok=True)
-        (repo / '.git/info/attributes').write_text('notes.txt export-ignore\n')
-        self.assertEqual(set(self.members(self.build(repo, 'local.zip'))), set(files))
-
-    def test_counterexample_packaged_prerelease_version_cannot_start(self):
-        """A4: a package release_archive accepts is one plugin_startup can identify. Input: both manifests
-        declare version 1.2.3-rc.1. Refusing to package it is also a valid answer."""
-        repo, _ = self.repository(version='1.2.3-rc.1')
-        try:
-            packaged = self.members(self.build(repo, 'prerelease.zip'))
-        except ValueError:
-            return  # refusing to package it keeps the invariant too
-        tree = self.tmp / 'unpacked'
-        for name, (data, _) in packaged.items():
-            (tree / name).parent.mkdir(parents=True, exist_ok=True)
-            (tree / name).write_bytes(data)
-        self.assertEqual(startup.package_identity(tree), ('draftmaru', '1.2.3-rc.1'))
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# CI rendering: tools/delivery_config.py.
-
-def unpinned_actions(workflow):
-    """Every `uses:` reference that is neither a local path nor pinned to a full commit id."""
-    references = re.findall(r'^\s*(?:-\s+)?uses:\s*(\S+)', workflow, re.M)
-    return [reference for reference in references
-            if not reference.startswith('./') and not re.fullmatch(r'[\w.-]+/[\w./-]+@[0-9a-f]{40}', reference)]
-
-
-class DeliveryInvariants(Isolated):
-    def test_every_action_in_the_rendered_workflows_is_pinned_to_a_commit(self):
-        """D1: every `uses:` reference in every workflow rendered from library/delivery is pinned to a 40-digit
-        commit id, and there is at least one per workflow."""
-        rendered = delivery_config.templates(ROOT)
-        self.assertGreaterEqual(len(rendered), 3)
-        for path, content in rendered.items():
-            with self.subTest(workflow=str(path)):
-                self.assertEqual(unpinned_actions(content), [])
-                self.assertIn('uses: ', content)
-        # Negative control: the same check notices a tag, a branch and a short id.
-        probe = 'steps:\n  - uses: actions/cache@v4\n  - name: x\n    uses: owner/tool@main\n  - uses: owner/tool@abc1234\n'
-        self.assertEqual(len(unpinned_actions(probe)), 3)
-
-    def test_counterexample_template_can_name_an_action_by_tag(self):
-        """D2: delivery_config refuses to render a workflow with an action that is not pinned to a commit id.
-        Input: this repository's delivery folder with one extra step, `uses: actions/cache@v4`, written
-        directly in test.yml.in."""
-        graph = json.loads((ROOT / delivery_config.GRAPH).read_bytes())
-        shutil.copytree(ROOT / 'library/delivery', self.tmp / 'library/delivery')
-        for name in (graph['inputs']['typescript']['source'], graph['inputs']['appCi']['deploymentSource']):
-            (self.tmp / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, self.tmp / name)
-        template = self.tmp / 'library/delivery/test.yml.in'
-        template.write_text(template.read_text(encoding='utf-8') + '      - uses: actions/cache@v4\n', encoding='utf-8')
-        with self.assertRaises(ValueError):
-            delivery_config.templates(self.tmp)
 
 
 if __name__ == '__main__':

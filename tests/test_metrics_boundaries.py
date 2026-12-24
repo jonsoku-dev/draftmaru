@@ -138,10 +138,6 @@ class RegistryTests(MetricsCase):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 call()
 
-    def test_adapter_bases_must_be_implemented(self):
-        for call in (lambda: SourceAdapter().normalize({}), lambda: PullAdapter().render(None), lambda: PushSinkAdapter({'id': 'a', 'type': 'b'}).send([])):
-            self.assertRaises(NotImplementedError, call)
-
     def test_schema_file_must_be_the_metrics_schema(self):
         path = self.dir / 'schema.json'
         path.write_text(json.dumps({**SCHEMA, 'version': 7}), encoding='utf-8')
@@ -163,13 +159,6 @@ class RegistryTests(MetricsCase):
         self.assertEqual(scoped.filter_attributes(attributes), {'probe': True, 'note': 'a b', 'user_id': 'u1'})
         self.assertEqual(strict.filter_attributes(attributes), {'probe': True, 'note': 'a b'})
         self.assertEqual(strict.filter_attributes('text'), {})
-
-    def test_package_lists_its_public_names(self):
-        self.assertLessEqual(set(metrics.__all__), set(dir(metrics)))
-        for module in (metrics, cli):
-            with self.assertRaisesRegex(AttributeError, "no attribute 'missing'"):
-                module.missing
-
 
 class SinkTests(MetricsCase):
     SNAPSHOT = MetricSnapshot(

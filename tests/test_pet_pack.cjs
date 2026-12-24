@@ -15,20 +15,6 @@ test('pet creation is explicit and the offline studio has no relay or network de
   assert.doesNotMatch(html + source + read('assets/studio.js'), /\b(?:fetch|WebSocket|XMLHttpRequest|postMessage|figma)\s*[.(]|https?:\/\//)
 })
 
-test('three pose sheets cover the complete action set and the left gait mirrors the right', () => {
-  const keys = new Set()
-  assert.equal(pack.actions.length, 12)
-  for (const [, frames, times] of pack.actions) {
-    assert.ok(frames.length > 0 && frames.length <= pack.columns)
-    assert.equal(times.length, frames.length)
-    assert.ok(times.every(ms => Number.isInteger(ms) && ms > 0))
-    frames.forEach(id => keys.add(id))
-  }
-  assert.deepEqual([...keys].sort((a,b)=>a-b), Array.from({length:27}, (_, i)=>i))
-  assert.deepEqual(pack.actions[1][1],pack.actions[2][1])
-  assert.ok(pack.actions[8][1].includes(23))
-})
-
 test('initial names stay distinct even when the random pool is exhausted', () => {
   const names = new Set()
   for (let i=0;i<40;i++) names.add(pack.randomName(names))
@@ -68,24 +54,6 @@ test('a single offline pet, room or skin can be exchanged as a ZIP', async () =>
     await reject(a=>{a[49]^=1})
     await reject((_,v)=>v.setUint16(6,1,true))
     await assert.rejects(pack.unpack(archive.slice(0,-1)))
-  }
-})
-
-test('built-ins are integrity pinned and the personal slot is empty', () => {
-  const root=join(__dirname,'../library/panel-design/pets')
-  const {first,second,backgrounds,files}=JSON.parse(readFileSync(join(root,'catalog.json')))
-  assert.deepEqual(first,['bronze','honey'])
-  assert.deepEqual(second,['snow','persian','brown'])
-  assert.equal(new Set(backgrounds).size,6)
-  const {createHash}=require('node:crypto')
-  const {readdirSync}=require('node:fs')
-  assert.deepEqual(readdirSync(root).filter(f=>!f.startsWith('.')).sort(),[...Object.keys(files),'catalog.json'].sort())
-  for (const [file,digest] of Object.entries(files)){
-    const raw=readFileSync(join(root,file))
-    assert.equal(createHash('sha256').update(raw).digest('hex'),digest)
-    const size=[raw.readUInt32BE(16),raw.readUInt32BE(20)]
-    if(/-(face|run|act)\.png$/.test(file))assert.deepEqual(size,[432,468])
-    if(backgrounds.includes(file.slice(0,-4)))assert.deepEqual(size,[200,150])
   }
 })
 

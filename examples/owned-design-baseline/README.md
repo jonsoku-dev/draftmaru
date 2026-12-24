@@ -19,11 +19,10 @@ export EVIDENCE_DIR="${TMPDIR:-/tmp}/draftmaru-owned-baseline-evidence"
 mkdir -p "$EVIDENCE_DIR"
 ```
 
-1. Check the graph and run the tests:
+1. Check the graph:
 
    ```bash
    python3 -B skills/draftmaru/scripts/graph.py validate examples/owned-design-baseline/graph.json --strict-local
-   python3 -B -m unittest tests.test_owned_design_baseline
    ```
 
 2. Serve the page:

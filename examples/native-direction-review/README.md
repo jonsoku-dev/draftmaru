@@ -56,7 +56,7 @@ Both directions follow the [visual quality rules](../../skills/draftmaru/referen
 
 ```sh
 python3 -B examples/native-direction-review/demo.py --regenerate-fixture
-python3 -B -m unittest discover -s examples/native-direction-review -p test_demo.py
+python3 -B tools/run_tests.py test_native_direction_demo.py
 ```
 
 The generator stops when a binding target is missing or its value differs. These tests check files only. They say nothing about Figma, a browser, or a person's choice.

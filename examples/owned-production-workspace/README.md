@@ -47,12 +47,10 @@ Run these commands from the repository root:
 
 ```bash
 python3 -B tools/owned_production_workspace.py verify
-python3 -B -m unittest tests.test_owned_production_workspace
-python3 -B -m unittest tests.test_owned_production_workspace_interactions
 python3 -B -m unittest discover -s tests -p 'test_web_design.py'
 ```
 
-`verify` fails on a file that is missing from the manifest, a wrong hash, a symbolic link, a path outside the folder, an external URL, an email address, a home folder path, a credential, a Figma file link, or a graph `source` outside the manifest. The interaction test clicks the page in headless Chromium. It is skipped when Node or Chromium is missing.
+`verify` fails on a file that is missing from the manifest, a wrong hash, a symbolic link, a path outside the folder, an external URL, an email address, a home folder path, a credential, a Figma file link, or a graph `source` outside the manifest.
 
 Requirements, screens, states, actions, components, and acceptance criteria stay `unverified` in the graph until someone records a live browser and Design check. The automated checks do not replace a review of usage rights.
 

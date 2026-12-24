@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 
 import figma_control as control
 import figma_workspace as workspace
-import finalize_control_capacity as capacity_fixture
+import test_control_capacity as capacity_fixture
 
 MiB = 1024 * 1024
 REFERENCE_RAW_BYTES = 47_447_005

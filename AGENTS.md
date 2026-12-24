@@ -1,6 +1,6 @@
 # Draftmaru
 
-Before you push, turn on the leak check hooks: `git config core.hooksPath .githooks`
+Before you push, turn on the hooks: `git config core.hooksPath .githooks`. They check for leaks and run the end-to-end tests on the commit you push.
 
 ## Product scope
 
@@ -16,10 +16,8 @@ Draftmaru is a Codex plugin for Figma Design only. Follow the [product constitut
 Use Python and Node from the [supported versions](docs/installation.md#versions). Install `requirements-optional.txt` and `library/figma-rest/requirements.txt` in a virtual environment outside the repository. Install the panel dependencies with `npm --prefix panel-ui ci --ignore-scripts --no-audit --no-fund`.
 
 ```sh
-python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
-python3 -B tools/test_env.py python3 -B -m unittest discover -s tests -p 'finalize_*.py'
-python3 -B tools/test_env.py python3 -B tools/test_shards.py --start-dir tests --workers auto
-python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
+python3 -B tools/run_tests.py            # tests/test_*, the same as CI
+python3 -B tools/run_tests.py --e2e      # tests/e2e_*, with a real Chrome and Codex; the pre-push hook runs these
 python3 -B tools/maintenance.py check
 python3 -B tools/delivery_config.py
 python3 -B tools/publish_guard.py tree

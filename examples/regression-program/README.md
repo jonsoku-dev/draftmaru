@@ -10,8 +10,7 @@ Run these commands from the repository root:
 
 ```sh
 python3 -B examples/regression-program/catalog.py
-python3 -B -m unittest tests.test_regression_program_inputs tests.test_regression_program_apps
-node --test tests/test_regression_program_apps.cjs
+python3 -B -m unittest tests.test_regression_program_inputs
 python3 -B examples/regression-program/server/serve.py --port 8765
 ```
 

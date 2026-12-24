@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const {createFakeFigma, differences, runOps, look} = require('./helpers/fake_design_figma.cjs');
+const {createFakeFigma, differences, runOps, look, clock} = require('./helpers/fake_design_figma.cjs');
 
 const ROOT = path.resolve(__dirname, '..'), INTER = {family: 'Inter', style: 'Regular'}, BOLD = {family: 'Inter', style: 'Bold'}, RED = {type: 'SOLID', color: {r: 1, g: 0, b: 0}};
 const BROKEN = target => ({op: 'text-edit', target, edits: [{replace: 'never in the text', with: ''}]});
@@ -65,7 +65,9 @@ test('"expect" still holds after the fonts have loaded and at the write itself',
   applied(await runOps(g.fake, [{...edit, target: g.box.id, expect: {opacity: 0.9}}, {...edit, target: g.box.id, expect: {opacity: 0.9}}]));
 });
 
-test('sizes and pictures wait for the font that Figma fetches for other scripts', {timeout: 20000}, async () => {
+test('sizes and pictures wait for the font that Figma fetches for other scripts', {timeout: 20000}, async t => {
+  clock.real = true;
+  t.after(() => { clock.real = false; });
   const run = async (characters, lateFont, plan) => {
     const f = await file(), start = Date.now();
     f.fake.lateFont = () => lateFont(Date.now() - start);
@@ -82,7 +84,9 @@ test('sizes and pictures wait for the font that Figma fetches for other scripts'
   assert.deepEqual((await run('\u7de8\u96c6', () => false, {expires_at: Date.now() / 1000 + 6}))[1], ['font-late']);
 });
 
-test('the wait for late fonts takes no edit for a wrong result, and covers long, indirect and flattened text', {timeout: 30000}, async () => {
+test('the wait for late fonts takes no edit for a wrong result, and covers long, indirect and flattened text', {timeout: 30000}, async t => {
+  clock.real = true;
+  t.after(() => { clock.real = false; });
   const timed = async (f, ops, options) => { const start = Date.now(), result = applied(await runOps(f.fake, ops, options)); return [Date.now() - start, codes(result), result]; };
   // A person edits one text and deletes another one during the wait.
   let f = await file(), start = Date.now();
@@ -115,7 +119,9 @@ test('the wait for late fonts takes no edit for a wrong result, and covers long,
   assert.ok((await timed(f, [{...style, props: {fontSize: 18}}]))[0] >= 250);
 });
 
-test('an answer that Figma never gives does not hold the plugin', {timeout: 20000}, async () => {
+test('an answer that Figma never gives does not hold the plugin', {timeout: 20000}, async t => {
+  clock.real = true;
+  t.after(() => { clock.real = false; });
   const soon = () => ({plan: {expires_at: Date.now() / 1000 + 5}}), never = () => new Promise(() => {});
   const f = await file();
   f.figma.importComponentByKeyAsync = never;

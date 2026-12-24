@@ -76,7 +76,7 @@ Offline checks use a mock Plugin API, so they do not show that the import works 
 
 ```sh
 python3 -B -m unittest discover -s tests -p 'test_declared_component_properties*.py'
-node --test tests/test_declared_component_properties.cjs tests/rd01_import_axes_acceptance.cjs
+node --test tests/test_declared_component_properties.cjs tests/test_rd01_import_axes_acceptance.cjs
 ```
 
 Figma documents the underlying behavior in [Working with component properties](https://developers.figma.com/docs/plugins/working-with-component-properties/).

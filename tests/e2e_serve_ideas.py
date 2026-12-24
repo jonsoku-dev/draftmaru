@@ -1,0 +1,115 @@
+"""An accepted idea opens again on its page. The promotion before it needs the real Codex sandbox."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / 'tools'), str(Path(__file__).resolve().parent)]
+import e2e_promote_idea
+import local_endpoint
+import serve_ideas
+from serve_ideas import IdeaServer
+
+
+class AcceptedIdeaTest(unittest.TestCase):
+    def test_reopen_accepted_same_draft_only_and_reject_stale(self):
+        fixture = e2e_promote_idea.PromoteTests('test_complete_job_runs_fixed_cli_real_tests_and_admission')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        result = fixture.run_promote()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        manifest = fixture.out / 'admission/manifest-001.json'
+        before = sorted(str(p.relative_to(fixture.out)) for p in fixture.out.rglob('*'))
+        reopened = IdeaServer(fixture.catalog, 'Counter', fixture.draft, fixture.brief, fixture.out, manifest)
+        try:
+            self.assertEqual(reopened.current_status()['state'], 'succeeded')
+            self.assertIsNotNone(reopened.current_status()['preview_url'])
+            self.assertFalse(reopened.start_build())
+            self.assertEqual(before, sorted(str(p.relative_to(fixture.out)) for p in fixture.out.rglob('*')))
+        finally:
+            reopened.server_close()
+        next_manifest = fixture.out / 'admission/manifest-002.json'
+        snapshot = subprocess.run([
+            sys.executable, str(Path(__file__).resolve().parents[1] / 'skills/draftmaru/scripts/ssot.py'),
+            'snapshot', '--brief', str(fixture.out / 'brief.md'), '--graph', str(fixture.out / 'graph.json'),
+            '--bindings', str(fixture.out / 'bindings.json'), '--out', str(next_manifest), '--previous', str(manifest)],
+            capture_output=True, text=True)
+        self.assertEqual(snapshot.returncode, 0, snapshot.stderr)
+        reopened = IdeaServer(fixture.catalog, 'Counter', fixture.draft, fixture.brief, fixture.out, next_manifest)
+        reopened.server_close()
+        other = fixture.root / 'other.md'
+        other.write_text('different brief')
+        with self.assertRaises(ValueError):
+            IdeaServer(fixture.catalog, 'Counter', fixture.draft, other, fixture.out, manifest)
+        (fixture.out / 'app/index.html').write_text('changed')
+        with self.assertRaises(ValueError):
+            IdeaServer(fixture.catalog, 'Counter', fixture.draft, fixture.brief, fixture.out, manifest)
+
+    def test_reviewed_project_evidence_must_match_its_acceptance(self):
+        fixture = e2e_promote_idea.PromoteTests('test_complete_job_runs_fixed_cli_real_tests_and_admission')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        result = fixture.run_promote()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out, first = fixture.out, 'admission/manifest-001.json'
+        ssot = serve_ideas.check_project.ssot
+        hashes = [serve_ideas.digest(path.read_bytes()) for path in (fixture.catalog, fixture.draft, fixture.brief)]
+
+        def verify(manifest=first):
+            return serve_ideas.verify_reviewed(out, out / manifest, 'Counter', *hashes)
+
+        def sealed(change):
+            def apply(data):
+                change(data)
+                data['manifest_sha256'] = ssot.digest({key: value for key, value in data.items() if key != 'manifest_sha256'})
+            return apply
+        self.assertIn('/index.html', verify())
+        base = json.loads((out / first).read_text())
+        second = 'admission/manifest-002.json'
+
+        def revision(**fields):
+            data = {**json.loads(json.dumps(base)), 'revision': 2, 'parent_sha256': base['manifest_sha256'], **fields}
+            sealed(lambda _data: None)(data)
+            (out / second).write_text(json.dumps(data))
+        for message, name, change in (
+                ('no matching accepted', 'promotion-status.json', lambda d: d.update(phase='testing')), ('did not pass', 'logs/acceptance.json', lambda d: d['receipts'][0].update(exit_code=1)),
+                ('test receipt changed', 'logs/acceptance.json', lambda d: d['receipts'][0].update(receipt_sha256='0' * 64)), ('receipt is incomplete', 'logs/acceptance.json', lambda d: d.update(receipts=[])),
+                ('original admission baseline', first, sealed(lambda d: d.update(parent_sha256='0' * 64))), ('does not match acceptance receipt', 'logs/acceptance.json', lambda d: d['artifacts'].update({'graph.json': '0' * 64})),
+                ('must be local-only', first, sealed(lambda d: d.update(scope='full'))), ('belongs to another project', first, sealed(lambda d: d['inputs']['brief'].update(path='../other.md'))),
+                ('references another project', first, sealed(lambda d: d.update(extra=[{'path': '../../other.md', 'availability': 'missing'}]))),
+                ('draft scope', 'graph.json', lambda d: d['nodes'].pop(0)), ('draft links', 'graph.json', lambda d: d.update(edges=[])),
+                ('outside the project', 'bindings.json', lambda d: d['evidence'].update(extra=['https://example.com/a'])), ('strict local validation', 'graph.json', lambda d: d['nodes'][0].update(status='unknown')),
+                ('stale or unavailable', first, sealed(lambda d: d.pop('dependencies')))):
+            with self.subTest(message):
+                path = out / name
+                before = path.read_bytes()
+                data = json.loads(before)
+                change(data)
+                path.write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, message):
+                    verify()
+                path.write_bytes(before)
+        for message, fields in (('lineage is incomplete', {'parent_sha256': '0' * 64}), ('incomplete or ambiguous', {'revision': 3})):
+            with self.subTest(message):
+                revision(**fields)
+                with self.assertRaisesRegex(ValueError, message):
+                    verify(second)
+        (out / second).unlink()
+        with self.assertRaisesRegex(ValueError, 'admission directory'):
+            verify('graph.json')
+        (out / 'link').symlink_to(out / 'graph.json')
+        with self.assertRaisesRegex(ValueError, 'must not contain links'):
+            verify()
+        (out / 'link').unlink()
+        with self.assertRaisesRegex(ValueError, 'not fully pinned'):
+            serve_ideas.start_preview(out, {})
+        with patch.object(serve_ideas, 'start_preview', side_effect=ValueError('unpinned')), patch.object(local_endpoint.LoopbackHTTPServer, 'server_close', autospec=True, side_effect=local_endpoint.LoopbackHTTPServer.server_close) as close:
+            with self.assertRaisesRegex(ValueError, 'unpinned'):
+                IdeaServer(fixture.catalog, 'Counter', fixture.draft, fixture.brief, out, out / first)
+            close.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

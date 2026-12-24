@@ -2,7 +2,7 @@
 
 > Set up the repository, build the panel, run the tests and check the result in Figma Design.
 
-Work from the repository root. Use Python and Node from the [supported versions](https://github.com/jonsoku-dev/draftmaru/blob/v3.0.1/docs/installation.md#versions). Install the Python packages in a virtual environment outside the repository. The panel is its own npm project in `panel-ui/`. [Contributing guide](https://github.com/jonsoku-dev/draftmaru/blob/v3.0.1/CONTRIBUTING.md)
+Work from the repository root. Use Python and Node from the [supported versions](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#versions). Install the Python packages in a virtual environment outside the repository. The panel is its own npm project in `panel-ui/`. [Contributing guide](https://github.com/jonsoku-dev/draftmaru/blob/main/CONTRIBUTING.md)
 
 ## Leak check and basic checks
 ```sh
@@ -11,7 +11,7 @@ python3 -B tools/publish_guard.py tree
 python3 -B tools/maintenance.py check
 ```
 
-The first command turns on the hooks that check for leaks before each commit and push. The second looks for personal paths, tokens and internal records in the tracked files. The third checks the code boundaries.
+The first command turns on the hooks. They check for leaks before each commit and push, and run the end-to-end tests before each push. The second looks for personal paths, tokens and internal records in the tracked files. The third checks the code boundaries.
 
 ## Build the panel and run the tests
 If you change the panel source, rebuild it and review the output with your change.
@@ -22,15 +22,15 @@ npm --prefix panel-ui run build
 git diff -- figma-bridge/assets
 ```
 
-Run the tests in the virtual environment. `test_env.py` gives each command its own temporary XDG folders.
+Run the tests in the virtual environment. Each test file gets its own temporary XDG folders.
 
 ```sh
 python -m pip install -r requirements-optional.txt
-python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
-python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
+python3 -B tools/run_tests.py          # the same tests as CI
+python3 -B tools/run_tests.py --e2e    # with a real Chrome and Codex
 ```
 
-If you change a graph or a verification rule, also run `python3 -B tools/graph_governance.py verify --base origin/main`. Replace `origin/main` with the commit or branch that you compare with. [Verification procedure](https://github.com/jonsoku-dev/draftmaru/blob/v3.0.1/docs/maintenance-verification.md)
+If you change a graph or a verification rule, also run `python3 -B tools/graph_governance.py verify --base origin/main`. Replace `origin/main` with the commit or branch that you compare with. [Verification procedure](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/maintenance-verification.md)
 
 ## Check acceptance criteria in Figma
 1. Use a Design file and a workspace that are only for tests. Check the version, implementation and generation that Figma loaded.

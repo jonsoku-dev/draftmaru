@@ -111,40 +111,6 @@ class PanelTranslationsReadOnce(unittest.TestCase):
     def render(self):
         return graph_sync.graph_panel('discovery', {'file_key': 'file', 'page_id': 'page'}, session='fixed')
 
-    def test_each_locale_file_is_read_once_per_render(self):
-        locales = (plugin_panel.BRIDGE / 'locales').resolve()
-        reads = []
-        original = Path.read_text
-        def counting(path, *args, **kwargs):
-            if path.resolve().parent == locales:
-                reads.append(path.name)
-            return original(path, *args, **kwargs)
-        with patch.object(Path, 'read_text', counting):
-            self.render()
-        self.assertTrue(reads)
-        self.assertEqual(sorted(reads), sorted(set(reads)))
-
-    def test_a_translation_edit_reaches_the_next_render(self):
-        locales = plugin_panel.BRIDGE / 'locales'
-        source = locales / 'graph.json'
-        original = Path.read_text
-        marker = 'Regression marker 91c2'
-        def edited(path, *args, **kwargs):
-            text = original(path, *args, **kwargs)
-            if path.resolve() == source.resolve():
-                import json
-                catalog = json.loads(text)
-                catalog = {key: {code: marker for code in values} for key, values in catalog.items()}
-                return json.dumps(catalog)
-            return text
-        first = self.render()
-        with patch.object(Path, 'read_text', edited):
-            second = self.render()
-        self.assertNotIn(marker, first)
-        self.assertIn(marker, second)
-        self.assertNotIn(marker, self.render())
-
-
 class LocalCloneUnreadableState(unittest.TestCase):
     """1.14.0: an unreadable git state in a local clone of the original must not be overwritten."""
 

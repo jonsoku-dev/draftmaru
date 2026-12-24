@@ -77,7 +77,7 @@
       "id": "TEST-ROOM",
       "type": "test",
       "status": "observed",
-      "source": "../../tests/test_pet_room.cjs",
+      "source": "../../tests/e2e_pet_room.cjs",
       "title": "등록 화면 빌드 검증"
     },
     {
@@ -120,7 +120,7 @@
       "type": "test",
       "status": "verified",
       "title": "PetRoom 계약 테스트",
-      "source": "../../tests/test_pet_room.cjs"
+      "source": "../../tests/e2e_pet_room.cjs"
     }
   ],
   "edges": [

@@ -118,7 +118,7 @@ The 68 icons in `library/design-ops/kit/icons.json` were drawn for this reposito
 | Screens, drawings and test pictures of the examples | MIT (this project) | `apps/little-hands`, `examples/asset-exchange`, `examples/idea-notes`, `examples/native-direction-review`, `examples/owned-production-workspace`, `examples/regression-program`, `examples/review-design`, `tests/fixtures` | Made for this repository. Some screens show the coffee photo and the font above. |
 | Icon of the documentation site | MIT (this project) | `docs/site/static`, `library/docs-site` | Made for this repository |
 
-`tests/test_oss_inventory.py` checks that every picture and font file is in one of these folders. The repository contains no screenshots of Figma, macOS or other products.
+Keep every picture and font file in one of these folders. The repository contains no screenshots of Figma, macOS or other products.
 
 ## Tools for development and checks only
 
@@ -176,4 +176,4 @@ When you add a library or change a version, edit the tables here. Then list all 
 python3 -B tools/oss_packages.py
 ```
 
-It exits with 1 if any package has a known vulnerability. Indirect npm packages come from the committed `package-lock.json`. `tests/test_oss_inventory.py` checks that every declared library and version is in these tables.
+It exits with 1 if any package has a known vulnerability. Indirect npm packages come from the committed `package-lock.json`. Keep every declared library and version in these tables.

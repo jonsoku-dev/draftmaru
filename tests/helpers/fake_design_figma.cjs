@@ -1549,15 +1549,28 @@ function createFakeFigma(options = {}) {
 const {loadBridgeContext} = require('./load_bridge.cjs');
 const FILES = ['design_ops_values', 'design_ops_nodes', 'design_ops_library', 'design_ops_look', 'design_ops_rollback', 'design_ops'];
 // The Figma sandbox has timers and Date but no Buffer, TextEncoder, performance or process.
-const runtime = loadBridgeContext(FILES, {DESIGN_OPS_CONTRACT: CONTRACT, DESIGN_OPS_LIMITS: LIMITS, setTimeout, clearTimeout}, {includeHelpers: false});
+// A short wait of the bridge moves its clock forward instead of taking real time. A test of the waits themselves sets clock.real.
+const clock = {real: false};
+let ahead = 0;
+class BridgeDate extends Date {
+  constructor(...args) { super(...(args.length ? args : [BridgeDate.now()])); }
+  static now() { return Date.now() + ahead; }
+}
+function bridgeTimeout(done, ms = 0, ...args) {
+  const skip = ms < 1000 && !clock.real;
+  return setTimeout(() => { if (skip) ahead += ms; done(...args); }, skip ? 0 : ms);
+}
+const runtime = loadBridgeContext(FILES, {DESIGN_OPS_CONTRACT: CONTRACT, DESIGN_OPS_LIMITS: LIMITS, Date: BridgeDate, setTimeout: bridgeTimeout, clearTimeout}, {includeHelpers: false});
 let plans = 0;
 
 /* Runs one batch the way the bridge does: JSON in, JSON out. */
 async function runOps(fake, ops, extra = {}) {
+  ahead = 0;
   const {plan, ...payload} = extra, envelope = {plan_id: `plan-${plans += 1}`, expires_at: Date.now() / 1000 + 90, payload: JSON.parse(JSON.stringify({ops, ...payload})), ...plan};
   return JSON.parse(JSON.stringify(await observe(() => runtime.runDesignOps(watched(fake.figma), fake.page, envelope), envelope.payload.ops)));
 }
 async function look(fake, payload) {
+  ahead = 0;
   return JSON.parse(JSON.stringify(await observe(() => runtime.runDesignLook(watched(fake.figma), fake.page, {plan_id: `look-${plans += 1}`, payload: JSON.parse(JSON.stringify(payload))}))));
 }
 
@@ -1571,4 +1584,4 @@ function differences(actual, expected, at = '', found = []) {
   return found;
 }
 
-module.exports = {createFakeFigma, differences, runOps, look, runtime, CONTRACT, LIMITS};
+module.exports = {createFakeFigma, differences, runOps, look, runtime, clock, CONTRACT, LIMITS};

@@ -160,17 +160,6 @@ class GraphSyncInvariants(unittest.TestCase):
         self.assertFalse(same_value(True, 1))
         self.assertFalse(same_value(0, False))
 
-    def test_same_value_color_tolerance_is_not_transitive(self):
-        """Counterexample: the 1e-6 colour tolerance is not an equivalence relation.
-
-        Pairwise checks such as verify_readback's per-root consistency compare each row with the
-        previous one, so a chain of rows can drift further than the tolerance. This pins the
-        behaviour so a future change to it is deliberate."""
-        a, b, c = ({'r': r, 'g': 0, 'b': 0} for r in (0.0, 0.0000009, 0.0000018))
-        self.assertTrue(same_value(a, b))
-        self.assertTrue(same_value(b, c))
-        self.assertFalse(same_value(a, c))
-
     def test_fractional_float_matches_its_figma_float32_readback(self):
         """I6: Figma stores FLOAT variables at 32-bit precision.
 

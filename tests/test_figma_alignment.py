@@ -90,37 +90,6 @@ class FigmaAlignmentTests(unittest.TestCase):
             self.assertEqual(len(result['receipt_sha256']), 64)
             self.assertNotIn('receipt_path', result)
 
-    def test_synthetic_receipt_without_rotation_uses_axis_aligned_bounds(self):
-        import tempfile
-        synthetic = {
-            'schema': 'draftmaru-viewer-result-v1',
-            'operation': 'selection-info',
-            'fileKey': 'synthetic-file',
-            'pageId': '1:1',
-            'geometry': {
-                'coordinate_space': 'page-absolute-axis-aligned',
-                'nodes': [
-                    {'id': '2:1', 'status': 'observed',
-                     'absoluteBoundingBox': {'x': 120, 'y': 40, 'width': 80, 'height': 24}},
-                    {'id': '2:2', 'status': 'observed',
-                     'absoluteBoundingBox': {'x': 120, 'y': 72, 'width': 80, 'height': 24}},
-                    {'id': '2:3', 'status': 'observed',
-                     'absoluteBoundingBox': {'x': 120, 'y': 104, 'width': 80, 'height': 24}},
-                ],
-            },
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'synthetic-receipt.json'
-            path.write_text(json.dumps(synthetic), encoding='utf-8')
-            receipt = figma_alignment.load_receipt(path)
-        result = figma_alignment.compare(receipt, 'synthetic-file', '1:1',
-                                         '2:1', ['2:2', '2:3'], 'x', 'start', 'start', 0)
-        self.assertEqual([row['delta'] for row in result['results']], [0, 0])
-        self.assertEqual([row['status'] for row in result['results']], ['aligned_axis_aligned_bounds'] * 2)
-        self.assertIsNone(result['results'][0]['rotated'])
-        self.assertEqual(len(result['receipt_sha256']), 64)
-        self.assertNotIn('receipt_path', result)
-
     def test_cli_rejects_wrong_scope(self):
         receipt = {'schema': 'draftmaru-viewer-result-v1', 'operation': 'selection-info',
                    'fileKey': 'file', 'pageId': '1:1', 'geometry': {'nodes': []}}

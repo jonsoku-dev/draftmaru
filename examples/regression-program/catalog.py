@@ -166,7 +166,6 @@ def build_graph(app_id):
     key = app_id.upper()
     nodes, edges = [], []
     nodes.append(_node('CODE-' + key, 'code', app['title'] + ' 규칙', 'observed', 'app/rules.js', '로컬 모델. Figma 실행 증거가 아니다.'))
-    nodes.append(_node('TEST-' + key, 'test', app['title'] + ' 모델 검사', 'planned', 'tests/test_regression_program_apps.cjs', 'Node 모델 검사. 브라우저·Figma 합격이 아니다.'))
     extra_states = {
         'STATE-ATLAS-07-SAVED': '할 일을 저장함',
         'STATE-ATLAS-07-ERROR': '할 일 저장 실패',
@@ -194,7 +193,6 @@ def build_graph(app_id):
             {'from': requirement, 'to': acceptance, 'type': 'accepted by'},
             {'from': route['id'], 'to': state, 'type': 'has state'},
             {'from': route['id'], 'to': action['id'], 'type': 'triggers'},
-            {'from': acceptance, 'to': 'TEST-' + key, 'type': 'checked by'},
             {'from': route['id'], 'to': 'CODE-' + key, 'type': 'implemented by'},
         ])
         for target in action['to']:
@@ -207,7 +205,6 @@ def build_graph(app_id):
         nodes.append(_node(flow_requirement, 'requirement', flow['title'], 'observed', 'brief.md', flow['id']))
         nodes.append(_node(flow_acceptance, 'acceptance', flow['title'] + ' 인수', 'planned', 'screen-spec.md', flow['id']))
         edges.append({'from': flow_requirement, 'to': flow_acceptance, 'type': 'accepted by'})
-        edges.append({'from': flow_acceptance, 'to': 'TEST-' + key, 'type': 'checked by'})
         for screen_id in flow['screens']:
             edges.append({'from': flow_requirement, 'to': screen_id, 'type': 'appears on'})
     for target, title in extra_states.items():
