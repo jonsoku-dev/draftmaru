@@ -258,6 +258,17 @@ class DeliveryReviewTests(unittest.TestCase):
         for artifact in self.graph['inputs']['sandboxCli']['artifacts'].values():
             self.assertIn('target='+artifact['target']+'; digest='+artifact['sha256'],ci)
 
+    def test_every_workflow_is_valid_yaml_with_a_command_in_each_run_step(self):
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest('PyYAML is not installed')
+        for path in sorted((ROOT/'.github/workflows').glob('*.y*ml')):
+            with self.subTest(path=path.name):
+                for job in yaml.safe_load(path.read_text(encoding='utf-8'))['jobs'].values():
+                    for step in job.get('steps', []):
+                        self.assertIsInstance(step.get('run', ''), str)
+
     def test_app_workflow_projects_service_credentials_into_actual_staging_settings(self):
         self.copy_graph()
         self.graph['inputs']['appCi'].update(disposablePassword='test-fixture')
