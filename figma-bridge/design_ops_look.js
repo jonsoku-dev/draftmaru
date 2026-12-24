@@ -212,6 +212,42 @@ function designOpsMovingSettings(render, format) {
   return settings;
 }
 
+/* Figma draws letters that a font lacks with another font, and fetches that font only after the text is written. Until it
+ * arrives those letters stay blank and one em wide, so sizes and pictures would be wrong. When measured, fonts for Chinese,
+ * Japanese and Korean arrived within 40 to 140 ms, one text can need several, and a look at 900 letters took 50 ms. */
+const DESIGN_OPS_FONT_WAIT = {step: 50, calm: 250, arrive: 400, blank: 5000, letters: 2000};
+async function designOpsFontsArrive(ctx) {
+  const texts = [];
+  for (const node of ctx.touched.values()) {
+    if (node.removed) continue;
+    texts.push(...(node.type === 'TEXT' ? [node] : node.type === 'INSTANCE' ? node.findAllWithCriteria({types: ['TEXT']}) : []));
+  }
+  // Latin letters, punctuation and symbols are in nearly every font, so most batches do not wait at all.
+  let letters = 0;
+  const waiting = texts.filter(node => /[^\s\u0000-\u024f\u2000-\u2bff]/.test(node.characters) && Array.isArray(node.fillGeometry) &&
+    (!Array.isArray(node.fills) || node.fills.some(fill => fill.visible !== false)) && (letters += node.characters.length) <= DESIGN_OPS_FONT_WAIT.letters)
+    .map(node => ({node, first: null, drawn: null}));
+  if (!waiting.length || typeof setTimeout !== 'function') return;
+  const start = Date.now(), end = Math.min(DESIGN_OPS_FONT_WAIT.blank, designOpsSecondsLeft(ctx) * 1e3);
+  let changed = start;
+  for (;;) {
+    const now = Date.now();
+    for (const row of waiting) {
+      const drawn = row.node.fillGeometry.map(shape => shape.data.length).join();
+      if (row.first === null) row.first = drawn;
+      else if (drawn !== row.drawn) changed = now;
+      row.drawn = drawn;
+    }
+    const blank = waiting.filter(row => !/[1-9]/.test(row.drawn)), arrived = waiting.every(row => row.drawn !== row.first);
+    if (!blank.length && now - changed >= DESIGN_OPS_FONT_WAIT.calm && (arrived || now - start >= DESIGN_OPS_FONT_WAIT.arrive)) return;
+    if (now - start >= end) {
+      for (const {node} of blank) designOpsWarn(ctx, 'font-late', node.id, 'Figma has not drawn this text yet, so its size and its picture may be wrong; look at it again, or choose a font that has these letters');
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, DESIGN_OPS_FONT_WAIT.step));
+  }
+}
+
 async function designOpsRender(ctx, wanted) {
   let total = 0;
   const renders = designOpsScreens(ctx, wanted), seconds = designOpsSecondsLeft(ctx);
