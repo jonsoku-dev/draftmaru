@@ -77,11 +77,15 @@ def _without_heavy_payload(envelope):
 
 
 def _expire_dynamic_plan_unlocked(rec, now, expired_mutating=None):
-    is_uncertain = rec['state'] == 'claimed' and _fc()._is_mutating_dynamic_plan(rec['envelope'])
+    claimed = rec['state'] == 'claimed'
+    is_uncertain = claimed and _fc()._is_mutating_dynamic_plan(rec['envelope'])
     rec.update(
         state='uncertain' if is_uncertain else 'expired',
         completed_at=now,
-        error=rec.get('error') or ('Dynamic plan timed out after claim' if is_uncertain else 'Dynamic plan expired'),
+        error=rec.get('error') or (
+            'Dynamic plan timed out after claim' if is_uncertain else
+            'Figma picked the request up and did not answer. It changed nothing. Close and reopen the Draftmaru panel in Figma, '
+            'then run the command again' if claimed else 'Dynamic plan expired'),
     )
     rec['envelope'] = _without_heavy_payload(rec['envelope'])
     if is_uncertain and expired_mutating is not None:

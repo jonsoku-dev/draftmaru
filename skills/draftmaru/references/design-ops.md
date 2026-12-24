@@ -232,7 +232,7 @@ Exit code `0` means done, `1` a document error, and `2` that Figma did not apply
 | `rolled-back` | Failed midway and everything was reverted | Fix `failed.at`. Run again only if `safe_to_retry` is `true` |
 | `rollback-conflict` | The rollback is not complete. It kept values that the user changed in the meantime, or an operation that cannot be reverted on its own is left | Read the layers and operations in `rollback.conflicts` and tell the user. Do not run again |
 | `uncertain` | Sent, but no answer came | Read the receipt with the result's `next` command. Do not run again before that |
-| `expired` | Figma did not pick it up, so nothing changed | Check that the plugin is open on that page and run again |
+| `expired` | No answer came, and nothing changed | Usually Figma did not pick it up. Check that the plugin is open on that page and run again. If `error` says that Figma picked a `look` or a dry run up and did not answer, close and reopen the Draftmaru panel first |
 | `no-result` | Could not be sent | Follow `error` and `next`. Usually the plugin or server connection, or an earlier `uncertain` |
 
 `output_error` means that a file could not be written to `--out-dir`. The `status` next to it is still right. After `applied`, do not run the document again. Read the layers with `look` and another `--out-dir`.

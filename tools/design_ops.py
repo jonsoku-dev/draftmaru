@@ -256,7 +256,7 @@ def _report(reply, args, *, paths=(), theme=None, lint=True, profile='product', 
         if reply.get('state') == 'uncertain' and plan_id:
             out['next'] = 'Figma took the batch but the answer did not arrive. Read the outcome before you run it again: ' + _command(
                 args, '--reconcile', plan_id)
-        elif reply.get('state') in ('expired', 'pending'):
+        elif reply.get('state') in ('expired', 'pending') and 'claimed' not in (reply.get('phases') or ()):
             out['next'] = ('Figma never took the batch, so nothing changed. Check that the plugin is open on this page and that no other '
                            'batch runs in this file (figma_control.py sessions), then run it again')
     _print(out)
