@@ -24,7 +24,7 @@ The probe reads documented Figma Design properties from exact nodes that an earl
 2. Create the request. This step only writes a private local file.
 
    ```sh
-   python3 tools/native_api_probe.py prepare \
+   python3 -B tools/native_api_probe.py prepare \
      --selection .draftmaru/native-api-selection.json \
      --file-key YOUR_FILE_KEY \
      --page-id YOUR_PAGE_ID \
@@ -35,7 +35,7 @@ The probe reads documented Figma Design properties from exact nodes that an earl
 3. Prepare a discovery task with that request.
 
    ```sh
-   python3 tools/figma_workspace.py prepare \
+   python3 -B tools/figma_workspace.py prepare \
      --workspace .draftmaru/plugin-workspace \
      --key native-api-probe-0 \
      --title "Native API probe, batch 0" \
@@ -52,7 +52,7 @@ The probe reads documented Figma Design properties from exact nodes that an earl
 Each batch reads up to 16 properties per node type. Use the offsets `0`, `16`, `32`, and so on. Pass the latest readback so that the output keeps the earlier observations.
 
 ```sh
-python3 tools/native_api_probe.py prepare \
+python3 -B tools/native_api_probe.py prepare \
   --selection .draftmaru/native-api-selection.json \
   --file-key YOUR_FILE_KEY \
   --page-id YOUR_PAGE_ID \
@@ -93,7 +93,7 @@ The output never contains node names, text, code, vector paths, vector networks,
 The fixture plugin creates a page with sample Design nodes, so that you can probe nodes you own. Later runs reuse the page. It deletes no nodes and has no network access. The generator uses the ID that Figma issued for your private plugin and the key of your lab file, and does not overwrite an existing directory.
 
 ```sh
-python3 tools/native_api_fixture_project.py \
+python3 -B tools/native_api_fixture_project.py \
   --plugin-id FIGMA_ISSUED_PLUGIN_ID \
   --file-key OWNED_LAB_FILE_KEY \
   --out .draftmaru/native-api-lab

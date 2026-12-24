@@ -9,10 +9,10 @@ The seed is `20261111`. There are no payments, emails, accounts, or public posts
 Run these commands from the repository root:
 
 ```sh
-python3 examples/regression-program/catalog.py
+python3 -B examples/regression-program/catalog.py
 python3 -B -m unittest tests.test_regression_program_inputs tests.test_regression_program_apps
 node --test tests/test_regression_program_apps.cjs
-python3 examples/regression-program/server/serve.py --port 8765
+python3 -B examples/regression-program/server/serve.py --port 8765
 ```
 
 Open `http://127.0.0.1:8765/atlas/sign-in`.

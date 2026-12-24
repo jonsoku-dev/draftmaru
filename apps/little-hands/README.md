@@ -3,7 +3,7 @@
 Little Hands is an example booking app for a coffee workshop, with a Django 6.1 service and MySQL 9.7 LTS. This guide deploys it on one Linux host with Docker Compose v2. Gunicorn listens only on the loopback address, and nginx on the host handles HTTPS. The app creates no accounts or bookings on its own, takes no payments, and sends no messages.
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) describes the data and permissions.
-- [`config/deployment.json`](config/deployment.json) holds the image digests, ports, database roles, and secret file names. After you change it, run `python3 deploy/publish_config.py --write` in this folder. Without `--write`, the script checks that the Docker, Compose, nginx, and SQL files match.
+- [`config/deployment.json`](config/deployment.json) holds the image digests, ports, database roles, and secret file names. After you change it, run `python3 -B deploy/publish_config.py --write` in this folder. Without `--write`, the script checks that the Docker, Compose, nginx, and SQL files match.
 - `requirements.lock` pins every Python package with its SHA-256. Change `requirements.txt` and the lock together and test the new image.
 
 Anyone who can use the Docker socket can read every secret and the database.
@@ -169,7 +169,7 @@ Switch production to a restored copy only after these checks.
 ## Check the package
 
 ```sh
-python3 -m unittest discover -s tests -p test_deployment.py
+python3 -B -m unittest discover -s tests -p test_deployment.py
 ```
 
 This test does not cover DNS and TLS for a real domain, file permissions and restarts on the target host, backup automation, your data retention policy, or acceptance in production. Check those on the target host.

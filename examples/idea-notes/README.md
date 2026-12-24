@@ -7,7 +7,7 @@ This example has a brief, a working app, a relation graph, bindings to the files
 From the plugin root, run this command. The output directory must not exist yet.
 
 ```sh
-python3 tools/run_local.py --out ../idea-notes-run-001
+python3 -B tools/run_local.py --out ../idea-notes-run-001
 ```
 
 It copies the example, runs the Node tests, checks and renders the graph, creates a snapshot, and checks for changes. It also checks that the stored browser record matches the app's hash. It does not run a browser.

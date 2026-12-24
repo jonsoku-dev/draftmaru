@@ -12,7 +12,7 @@ Import, edit and export only in a Figma file that the user allowed. The checks o
 You need the app project, the `ORIGINAL_RESOLVED` of the first import, the real Figma file key, the import page ID, and the numeric plugin ID that Figma issued to you. The state folder is a dedicated private folder outside the app project. Run this from the plugin root and keep the helper running. `2:77` is an example page ID.
 
 ```sh
-python3 tools/serve_figma_sync.py --project PROJECT --resolved ORIGINAL_RESOLVED --page-id 2:77 --file-key FILE_KEY --plugin-id FIGMA_ID --state-dir PRIVATE_DIR [--prior-sync PRIOR_APPLIED]
+python3 -B tools/serve_figma_sync.py --project PROJECT --resolved ORIGINAL_RESOLVED --page-id 2:77 --file-key FILE_KEY --plugin-id FIGMA_ID --state-dir PRIVATE_DIR [--prior-sync PRIOR_APPLIED]
 ```
 
 1. In Figma Desktop, import the printed `PRIVATE_DIR/plugin/manifest.json` with **Plugins → Development → Import plugin from manifest**. Use the plugin ID of the first import, so that the plugin can read its private metadata. You do this once.
@@ -52,14 +52,14 @@ Run from the plugin root. `PROJECT` is the real app project. `ORIGIN_RESOLVED` i
 3. Make a plan in an output folder that does not exist yet.
 
 ```sh
-python3 tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before BEFORE_JSON --after AFTER_JSON --page-id PAGE_ID --out NEW_DIR
+python3 -B tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before BEFORE_JSON --after AFTER_JSON --page-id PAGE_ID --out NEW_DIR
 ```
 
 4. Read `impact.html`, `result.json`, `code-scope.json` and `token-plan/impact.json` in `NEW_DIR`. Review the values before and after, alias propagation, declared screens, uses in code, the files to change and the gaps in the static analysis. This run does not write to the project.
 5. Apply the reviewed input to **another new output folder**.
 
 ```sh
-python3 tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before BEFORE_JSON --after AFTER_JSON --page-id PAGE_ID --out NEW_APPLIED_DIR --apply
+python3 -B tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before BEFORE_JSON --after AFTER_JSON --page-id PAGE_ID --out NEW_APPLIED_DIR --apply
 ```
 
 6. Check the result and the real file differences, then verify the real app as below. The apply writes only `design.json` and the affected existing generated assets. It does not write unchanged CSS, and it records the hashes afterward. It does not change app JavaScript, the source product graph, briefs, tests or approval history, and does not approve a new baseline.
@@ -67,7 +67,7 @@ python3 tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED
 The full command is below. Brackets mark optional arguments.
 
 ```text
-python3 tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before BEFORE_JSON --after AFTER_JSON --page-id PAGE_ID --out NEW_DIR [--prior-sync PREVIOUS_RUN] [--apply]
+python3 -B tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before BEFORE_JSON --after AFTER_JSON --page-id PAGE_ID --out NEW_DIR [--prior-sync PREVIOUS_RUN] [--apply]
 ```
 
 ## Continue on the same Figma page
@@ -77,8 +77,8 @@ After the first apply, the local design values differ, but the `source_sha256` o
 The readback after the last change becomes the next `BEFORE_JSON`, and the readback after further edits the next `AFTER_JSON`. `PREVIOUS_RUN` is the outer folder of the last **successful `--apply` run**, not `token-plan/` and not a folder with only a plan.
 
 ```sh
-python3 tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before NEXT_BEFORE_JSON --after NEXT_AFTER_JSON --page-id PAGE_ID --out NEXT_PLAN_DIR --prior-sync PREVIOUS_RUN
-python3 tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before NEXT_BEFORE_JSON --after NEXT_AFTER_JSON --page-id PAGE_ID --out NEXT_APPLIED_DIR --prior-sync PREVIOUS_RUN --apply
+python3 -B tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before NEXT_BEFORE_JSON --after NEXT_AFTER_JSON --page-id PAGE_ID --out NEXT_PLAN_DIR --prior-sync PREVIOUS_RUN
+python3 -B tools/apply_figma_change.py --project PROJECT --resolved ORIGIN_RESOLVED --before NEXT_BEFORE_JSON --after NEXT_AFTER_JSON --page-id PAGE_ID --out NEXT_APPLIED_DIR --prior-sync PREVIOUS_RUN --apply
 ```
 
 If the project differs from the recorded state of the last apply, or the inputs, page or source chain do not match, review the difference first. A plan alone is not a successful apply. If a new Figma import changed the page and collection, prepare a new import baseline.

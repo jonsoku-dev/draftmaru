@@ -118,10 +118,10 @@ Install the font or fix the layout for each item, then run the plugin again. Do 
 Run from the plugin root.
 
 ```sh
-python3 tools/design_quality.py --layout reviews/r1/native-layout.json --out reviews/r1/quality.json
-python3 tools/design_quality.py --layout reviews/r1/native-layout.json --strict --expert --aesthetic
-python3 tools/design_actions.py quality --manifest reviews/r1/directions.json --expert --aesthetic
-python3 tools/design_actions.py prepare-native-review --manifest reviews/r1/directions.json --out reviews/r1/prepared --strict --expert --aesthetic
+python3 -B tools/design_quality.py --layout reviews/r1/native-layout.json --out reviews/r1/quality.json
+python3 -B tools/design_quality.py --layout reviews/r1/native-layout.json --strict --expert --aesthetic
+python3 -B tools/design_actions.py quality --manifest reviews/r1/directions.json --expert --aesthetic
+python3 -B tools/design_actions.py prepare-native-review --manifest reviews/r1/directions.json --out reviews/r1/prepared --strict --expert --aesthetic
 ```
 
 - The input is an authored native layout with the schema `draftmaru-authored-native-layout-v1`. `quality --manifest` finds the layout path declared in the manifest and runs the same check.
@@ -165,7 +165,7 @@ python3 tools/design_actions.py prepare-native-review --manifest reviews/r1/dire
 Always do this before you prepare a review package (`prepare-native-review`, `figma_draft.py prepare`). Repeat if one round is not enough.
 
 1. **Render.** Make preview images of every draft for desktop and mobile and for all states, and open them yourself. Do not move on after reading only the code.
-2. **Run the gate.** Run `python3 tools/design_quality.py --layout ... --expert --aesthetic --out ...` and read the report.
+2. **Run the gate.** Run `python3 -B tools/design_quality.py --layout ... --expert --aesthetic --out ...` and read the report.
 3. **Go through the checklist.** Check R1 to R14 one by one with the images and the report. `--expert` checks coordinates and gaps for R6. Look yourself at R8 (difference between drafts) and at every `contrast-unknown`, which the gate does not decide.
 4. **Fix.** Fix all errors. Fix warnings by default. Change `source.py`, generate `native-layout.json` again, and restart from step 1.
 5. **Give a reason for each warning that stays.** Fix until no warning is left, or record its code, layer and reason in the review note of that draft (the candidate's entry in `agent-review.json`). "Intended" is not a reason.
@@ -245,7 +245,7 @@ The gate reads `visual_variant` for each control ID from `annotations.json` in t
 Use `--expert`, or `"expert_architecture": true` at the layout root, to also check the architecture of the file: responsive `layout_grids`, Auto Layout coverage, the 8px grid, componentization, consistent spacing tokens and overlap when text grows.
 
 ```sh
-python3 tools/design_quality.py --layout reviews/r1/native-layout.json --expert --out reviews/r1/quality.json
+python3 -B tools/design_quality.py --layout reviews/r1/native-layout.json --expert --out reviews/r1/quality.json
 ```
 
 The report then has `expert_architecture` and `expert_summary`; the basic report format does not change. `design_quality.expert_metrics` only reads them. The six warnings are:

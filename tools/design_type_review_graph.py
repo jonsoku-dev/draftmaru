@@ -92,9 +92,9 @@ def build_graph(file_key, page_id, *, baseline_only=False, template=None):
         'priorityInventorySha256': inventory['sha256'], 'recipeVersion': '1.0.0',
         'baselineOnly': baseline_only, 'overlayGraphIds': inventory['source']['overlay_graph_ids'],
         'queueCommands': [
-            'python3 tools/api_priority.py build ' + ('--baseline-only ' if baseline_only else '')
+            'python3 -B tools/api_priority.py build ' + ('--baseline-only ' if baseline_only else '')
             + '--out .draftmaru/api-priority.json',
-            *[f'python3 tools/api_priority.py queue --inventory .draftmaru/api-priority.json --receiver {receiver} --limit 10000 --design-only'
+            *[f'python3 -B tools/api_priority.py queue --inventory .draftmaru/api-priority.json --receiver {receiver} --limit 10000 --design-only'
               for receiver in ('TEXT', 'FRAME', 'PluginAPI')],
         ]}, ensure_ascii=False, sort_keys=True)
     return graph

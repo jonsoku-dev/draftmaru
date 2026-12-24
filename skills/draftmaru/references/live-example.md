@@ -5,7 +5,7 @@ This exercise shows what the tools really do, and their limits, without Figma. U
 ## 1. Run once and read the evidence
 
 ```sh
-python3 tools/run_local.py --out /tmp/draftmaru-study-001
+python3 -B tools/run_local.py --out /tmp/draftmaru-study-001
 ```
 
 The input is the [bundled brief](../../../examples/idea-notes/brief.md). The runner copies the example to the new path and saves the check results. In the output root, read `run.json`, `ssot-check.json`, `manifest-001.json`, `rendered/screen-graph.md` and `trace.html`. `trace.html` is an offline view of relations and runs no checks. The screen specification is `screen-spec.md`, the code is in `app/` and the tests in `tests/`.
@@ -34,7 +34,7 @@ python3 - <<'PY_SAVE'
 import shutil
 shutil.copyfile('/tmp/draftmaru-study-001/graph.json', '/tmp/draftmaru-study-001/baseline-graph.json')
 PY_SAVE
-python3 tools/check_project.py /tmp/draftmaru-study-001/manifest-001.json --previous-graph /tmp/draftmaru-study-001/baseline-graph.json --intent inspect --out /tmp/draftmaru-before
+python3 -B tools/check_project.py /tmp/draftmaru-study-001/manifest-001.json --previous-graph /tmp/draftmaru-study-001/baseline-graph.json --intent inspect --out /tmp/draftmaru-before
 ```
 
 The exit code before the change is `0`. Now add **a text clarification that changes no behavior** to the output copy only. A changed file hash makes the state stale; it does not decide whether the product behavior changed.
@@ -49,7 +49,7 @@ n = next(n for n in g['nodes'] if n['id'] == 'REQ-001')
 n['detail'] = 'Exercise: describes the personal idea list and its empty state.'
 p.write_text(json.dumps(g, ensure_ascii=False, indent=2) + '\n')
 PY_EDIT
-python3 tools/check_project.py /tmp/draftmaru-study-001/manifest-001.json --previous-graph /tmp/draftmaru-study-001/baseline-graph.json --intent inspect --out /tmp/draftmaru-after
+python3 -B tools/check_project.py /tmp/draftmaru-study-001/manifest-001.json --previous-graph /tmp/draftmaru-study-001/baseline-graph.json --intent inspect --out /tmp/draftmaru-after
 ```
 
 The expected exit code is **2**. In `/tmp/draftmaru-after/summary.json`, see that the relationship check passes while freshness changed. In `graph-diff.html`, see `detail` of `REQ-001` before and after. In `trace.html`, select an affected code or test node and follow the declared dependency path; only declared paths are shown. `review_target_sha256` and `review_affected_ids` in `check.json` are the exact target of the next review. Without the previous graph, the report says that an exact field comparison is not possible. A wrong previous graph is refused with a hash mismatch. A new snapshot alone does not clear stale.
@@ -62,8 +62,8 @@ Compare the added text in the brief or graph with the screen specification and t
 
 ```sh
 node --test --test-reporter=tap /tmp/draftmaru-study-001/tests/app.test.cjs > /tmp/draftmaru-study-001/evidence/node-tests.tap
-python3 skills/draftmaru/scripts/graph.py validate /tmp/draftmaru-study-001/graph.json --strict-local
-python3 skills/draftmaru/scripts/ssot.py check /tmp/draftmaru-study-001/manifest-001.json > /tmp/draftmaru-study-001/check-reviewed.json
+python3 -B skills/draftmaru/scripts/graph.py validate /tmp/draftmaru-study-001/graph.json --strict-local
+python3 -B skills/draftmaru/scripts/ssot.py check /tmp/draftmaru-study-001/manifest-001.json > /tmp/draftmaru-study-001/check-reviewed.json
 ```
 
 Run the last check **after** you rewrite registered files such as test results, so that it pins the current state. Save the real review evidence as `/tmp/draftmaru-study-001/revalidation-002.md`, then make the exact review fields with this code.
@@ -85,8 +85,8 @@ review = {
 }
 (r / 'review-002.json').write_text(json.dumps(review, ensure_ascii=False, indent=2) + '\n')
 PY
-python3 skills/draftmaru/scripts/ssot.py snapshot --brief /tmp/draftmaru-study-001/brief.md --graph /tmp/draftmaru-study-001/graph.json --bindings /tmp/draftmaru-study-001/bindings.json --previous /tmp/draftmaru-study-001/manifest-001.json --review /tmp/draftmaru-study-001/review-002.json --out /tmp/draftmaru-study-001/manifest-002.json
-python3 skills/draftmaru/scripts/ssot.py check /tmp/draftmaru-study-001/manifest-002.json
+python3 -B skills/draftmaru/scripts/ssot.py snapshot --brief /tmp/draftmaru-study-001/brief.md --graph /tmp/draftmaru-study-001/graph.json --bindings /tmp/draftmaru-study-001/bindings.json --previous /tmp/draftmaru-study-001/manifest-001.json --review /tmp/draftmaru-study-001/review-002.json --out /tmp/draftmaru-study-001/manifest-002.json
+python3 -B skills/draftmaru/scripts/ssot.py check /tmp/draftmaru-study-001/manifest-002.json
 ```
 
 The expected result is a new manifest for the reviewed state and exit code `0` of the last check. The parent chain is kept. If a file changed after the review, do not expect success; check and review the new state. If you later change the review JSON or the evidence file, the check returns `2` with `changed_review_pins` and you cannot extend that chain. Keep the original record and write new review evidence in a separate file.
@@ -102,8 +102,8 @@ If Figma is requested, add the [Figma workflow](figma-workflow.md) and collect e
 Prepare `manifest-002.json` of the reviewed first project and a second exercise project. Here the same example is copied to another folder, so the IDs repeat. For real projects use manifests linked to their own briefs, code and evidence.
 
 ```sh
-python3 tools/run_local.py --out /tmp/draftmaru-study-002
-python3 tools/idea_catalog.py --project PersonalNotes /tmp/draftmaru-study-001/manifest-002.json --project WorkNotes /tmp/draftmaru-study-002/manifest-001.json --out /tmp/draftmaru-catalog-001
+python3 -B tools/run_local.py --out /tmp/draftmaru-study-002
+python3 -B tools/idea_catalog.py --project PersonalNotes /tmp/draftmaru-study-001/manifest-002.json --project WorkNotes /tmp/draftmaru-study-002/manifest-001.json --out /tmp/draftmaru-catalog-001
 ```
 
 Open `/tmp/draftmaru-catalog-001/index.html`. Search for `검색` ("search"; the sample brief is in Korean), set the project filter to PersonalNotes, and set the type to screens. Clear the filters and see that `REQ-001` stays once for each project. Links on features and screens open the trace view of that project. `catalog.json`, `projects/001/summary.json` and `projects/002/summary.json` keep the results of each project apart. The declared status of a node and the freshness of registered files are different facts.
@@ -115,8 +115,8 @@ Next, add one line to `brief.md` of the second project and collect the same two 
 For a project without a manifest, prepare the real brief, graph, bindings and artifacts, then run this with your own paths.
 
 ```sh
-python3 tools/check_project.py --init --brief /path/to/project/brief.md --graph /path/to/project/graph.json --bindings /path/to/project/bindings.json --out /tmp/my-first-baseline
-python3 tools/check_project.py /tmp/my-first-baseline/manifest-001.json --previous-graph /tmp/my-first-baseline/baseline-graph.json --intent inspect --out /tmp/my-inspection-001
+python3 -B tools/check_project.py --init --brief /path/to/project/brief.md --graph /path/to/project/graph.json --bindings /path/to/project/bindings.json --out /tmp/my-first-baseline
+python3 -B tools/check_project.py /tmp/my-first-baseline/manifest-001.json --previous-graph /tmp/my-first-baseline/baseline-graph.json --intent inspect --out /tmp/my-inspection-001
 ```
 
 `--init` registers a prepared project that passes the strict-local check as local-only. It keeps `manifest-001.json`, `baseline-graph.json`, `check.json`, `summary.json` and `trace.html`. The exact bytes of the graph are pinned in the baseline hash, so do not edit the previous graph or replace it with the current one. If a review chain exists, continue it as in step 4. The default `--intent auto` treats a frontend or design_review project as new UI work and requires the current selection (`bindings.design_directions`); without it the exit code is 1 (`WAIT_SELECTION`). To only read the registered state use `--intent inspect`. For a real selection follow [direction and approval](direction-selection.md).
@@ -134,7 +134,7 @@ Do not record any implementation or tests, and make the collection with --idea.
 The agent writes a structural graph with semantic IDs for each idea, and reviews the links between the text and the proposed screens. Then it collects them:
 
 ```sh
-python3 tools/idea_catalog.py --idea BookSwap /path/to/draft-a/graph.json --idea WorkoutLog /path/to/draft-b/graph.json --out /tmp/draftmaru-drafts-001
+python3 -B tools/idea_catalog.py --idea BookSwap /path/to/draft-a/graph.json --idea WorkoutLog /path/to/draft-b/graph.json --out /tmp/draftmaru-drafts-001
 ```
 
 A valid draft gives exit code `0` and shows as `기획 초안 · 구현/증거 미검증` (planning draft; implementation and evidence unverified). Success means only that the collection was made. A draft has no SSOT check and no implementation result, and each node counts as unverified. You can mix implemented projects (`--project`) and drafts (`--idea`). When the user asks for the implementation, follow [Apply it to a new idea](#apply-it-to-a-new-idea) to prepare the specification, code and evidence, then make the first baseline.

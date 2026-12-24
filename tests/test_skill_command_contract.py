@@ -128,7 +128,7 @@ class SkillCommandContractTests(unittest.TestCase):
     def test_published_live_example_first_command_produces_documented_artifacts(self):
         guide = ROOT / "skills/draftmaru/references/live-example.md"
         text = guide.read_text(encoding="utf-8")
-        self.assertIn("python3 tools/run_local.py --out /tmp/draftmaru-study-001", text)
+        self.assertIn("python3 -B tools/run_local.py --out /tmp/draftmaru-study-001", text)
         with tempfile.TemporaryDirectory(prefix="draftmaru-live-example-") as temp:
             out = Path(temp) / "study-001"
             result = subprocess.run(

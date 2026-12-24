@@ -7,7 +7,7 @@ Planners, designers and developers review the chosen requirements, screens, comp
 3. Apply it with a `native-edit` task in the registered Design workspace. Check the actual board, its links and the result of a second run.
 
 ```sh
-python3 tools/native_edit.py graph-review --graph specs/graph-review/graph.json \
+python3 -B tools/native_edit.py graph-review --graph specs/graph-review/graph.json \
   --node REQ-plan --node SCR-plan --node AC-plan --node TEST-design \
   --file-key FILE_KEY --page-id PAGE_ID --out reviewed-plan.json
 ```

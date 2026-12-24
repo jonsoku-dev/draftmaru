@@ -10,7 +10,7 @@ Members choose a session and book, join the waitlist, cancel, or change it with 
 - **Font:** Hahmlet as local WOFF2, Regular 400 for text and Bold 700 for headings. Sources are in `static/littlehands/sources.json` and the license is in `static/littlehands/fonts/OFL.txt`.
 - **Content:** no invented address, opening hours, reviews, or statistics.
 
-[Design tokens](tokens.json) own the shared colors, spacing, and fonts. The [style graph](stylesheet.json) owns the selectors and properties of each screen. Run `python3 design/publish_styles.py --write` in the app folder to create the CSS and theme color template, or without `--write` to check them.
+[Design tokens](tokens.json) own the shared colors, spacing, and fonts. The [style graph](stylesheet.json) owns the selectors and properties of each screen. Run `python3 -B design/publish_styles.py --write` in the app folder to create the CSS and theme color template, or without `--write` to check them.
 
 ## Server and screens
 

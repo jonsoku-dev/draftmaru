@@ -72,7 +72,7 @@ For REST, choose a supported authentication (OAuth, PAT, plan access token) with
 ## Decide on a local SDK plugin
 
 1. First check whether a prepared Draftmaru task solves it. Do not send unsupported fields to the existing controller.
-2. If a separate Design plugin is needed, create it with `python3 tools/figma_sdk_project.py init NEW_DIR --editor figma`.
+2. If a separate Design plugin is needed, create it with `python3 -B tools/figma_sdk_project.py init NEW_DIR --editor figma`.
 3. Implement it with the pinned API declarations and recipes, then run the SDK's `check` and `build`. The generated manifest has no network. Declare only the permissions that you need and register it with the plugin ID that Figma issued. Generating, type checking and building are not a run in the editor.
 4. The user registers and runs the plugin in the target editor. Verify getters, images and behavior on the real file, page and node. An SDK project is a separate plugin and does not connect to the Draftmaru localhost controller.
 5. If the API is missing, or a plan, seat, edit right or beta blocks it, tell `gated`, `unsupported-by-flow` and `unverified` apart, and offer the REST or product UI path. "Unverified" does not mean that the product lacks it. An API specification does not mean that the whole product UI can be automated.

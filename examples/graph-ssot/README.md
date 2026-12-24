@@ -58,20 +58,20 @@ These properties can sync: `fontFamily`, `fontSize`, padding on each side, `back
 1. Read the declared pages. This step changes nothing in Figma. `ACTUAL_DISCOVERY.json` below is the `readback` file it returns.
 
    ```sh
-   python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+   python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE \
      --key invite-discovery --title "Invite native baseline" --project "Invite" --kind discover -- \
      --file-key FILE --page-id PAGE --include-page-id ADDITIONAL_INSTANCE_PAGE
-   python3 tools/figma_control.py run --workspace WORKSPACE --key invite-discovery \
+   python3 -B tools/figma_control.py run --workspace WORKSPACE --key invite-discovery \
      --operation read --file-key FILE --page-id PAGE --expected-revision CURRENT_TASK_REVISION --timeout 120
    ```
 
 2. Prepare the adoption and review the change scope that it returns.
 
    ```sh
-   python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+   python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE \
      --key invite-sync --title "Invite component sync" --project "Invite" --kind sync -- \
      --adopt --graph PROJECT/graph.json --native-readback ACTUAL_DISCOVERY.json
-   python3 tools/figma_workspace.py list --workspace WORKSPACE
+   python3 -B tools/figma_workspace.py list --workspace WORKSPACE
    ```
 
    Adoption creates variables for the graph tokens and connects only the declared components. You must declare every instance of a main component you control. Other shared variables stay unchanged. To add fields or tokens later, also pass `--pairing PREVIOUS_RECEIPT`.
@@ -91,7 +91,7 @@ If a label uses a local Figma style, adoption creates a new style from it, keeps
 4. Pair the three sides:
 
    ```sh
-   python3 tools/graph_sync.py pair --graph PROJECT/graph.json \
+   python3 -B tools/graph_sync.py pair --graph PROJECT/graph.json \
      --plan ACTUAL_PREPARED_NATIVE_PLAN.json --readback ACTUAL_NATIVE.json \
      --web-module PROJECT/web/graph-tokens.mjs --web-proof ACTUAL_WEB.json \
      --out PAIRING.json
@@ -105,7 +105,7 @@ The generated module alone does not show that the app uses it. The browser resul
 2. Prepare the sync task again:
 
    ```sh
-   python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+   python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE \
      --key invite-sync --title "Invite component sync" --project "Invite" --kind sync \
      --replace-expected CURRENT_TASK_REVISION -- \
      --graph PROJECT/graph.json --pairing PAIRING.json
@@ -122,7 +122,7 @@ Apply checks the scope and the baseline first. If it fails part way, it undoes i
 2. Preview the import. It lists the affected instances and web selectors. Different direct edits, or two edits of the same token, are conflicts.
 
    ```sh
-   python3 tools/graph_sync.py import --graph PROJECT/graph.json --pairing PAIRING.json \
+   python3 -B tools/graph_sync.py import --graph PROJECT/graph.json --pairing PAIRING.json \
      --readback ACTUAL_DESIGNER_EDIT.json --node-edit-scope component \
      --web-module PROJECT/web/graph-tokens.mjs --out PREVIEW
    ```
@@ -130,7 +130,7 @@ Apply checks the scope and the baseline first. If it fails part way, it undoes i
 3. Accept it. This command updates the graph and the web module.
 
    ```sh
-   python3 tools/graph_sync.py import --graph PROJECT/graph.json --pairing PAIRING.json \
+   python3 -B tools/graph_sync.py import --graph PROJECT/graph.json --pairing PAIRING.json \
      --readback ACTUAL_DESIGNER_EDIT.json --node-edit-scope component \
      --web-module PROJECT/web/graph-tokens.mjs --out ACCEPTED --apply
    ```
@@ -138,7 +138,7 @@ Apply checks the scope and the baseline first. If it fails part way, it undoes i
 4. Prepare the repair of the Figma bindings:
 
    ```sh
-   python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+   python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE \
      --key invite-sync --title "Invite accepted repair" --project "Invite" --kind sync \
      --replace-expected CURRENT_TASK_REVISION -- \
      --graph PROJECT/graph.json --pairing PAIRING.json \
@@ -150,7 +150,7 @@ Apply checks the scope and the baseline first. If it fails part way, it undoes i
 ### Recover an interrupted import
 
 ```sh
-python3 tools/graph_sync.py recover --recovery ACCEPTED/recovery.json
+python3 -B tools/graph_sync.py recover --recovery ACCEPTED/recovery.json
 ```
 
 Recovery works while the graph still matches the journal. The web module must equal the recorded input, equal the generated result, or be absent if it was absent before. Keep `import-report.json` next to the journal. After a recovery that includes the graph update, use the same readback and pairing for step 4. If an older journal restores only the web module, read Figma again and start a new import.
@@ -162,10 +162,10 @@ If another program saved the module at the same moment, the error names the fold
 A `native-edit` task changes exact values with a plan. It needs no Computer Use and runs no arbitrary JavaScript. The plan names the file and page, and holds 1–32 node edits or one variable or mode edit with the actual `before` and the new `after` values. Preparing the task changes nothing. [Supported fields and an example plan](../../docs/guide.md#prepared-native-edit)
 
 ```sh
-python3 tools/figma_workspace.py prepare --workspace WORKSPACE \
+python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE \
   --key invite-native-edit --title "Invite native edit" --project "Invite" --kind native-edit -- \
   --plan ACTUAL_EDIT_PLAN.json
-python3 tools/figma_control.py run --workspace WORKSPACE --key invite-native-edit \
+python3 -B tools/figma_control.py run --workspace WORKSPACE --key invite-native-edit \
   --operation apply --file-key FILE --page-id PAGE --expected-revision CURRENT_TASK_REVISION
 ```
 

@@ -33,7 +33,7 @@ Run this from the repository root. The destination must not exist yet. The comma
 
 ```sh
 mkdir -p .draftmaru/recipe-projects
-python3 tools/figma_sdk_project.py init .draftmaru/recipe-projects/shapes --editor figma --recipe design-shapes
+python3 -B tools/figma_sdk_project.py init .draftmaru/recipe-projects/shapes --editor figma --recipe design-shapes
 ```
 
 Check and build it in the new folder:
@@ -58,7 +58,7 @@ Then [get a plugin ID and import the plugin](figma-sdk-project.md#get-a-plugin-i
 `build.py` needs a local copy of TypeScript 7.1.2 that you trust:
 
 ```sh
-python3 library/figma-recipes/build.py --typescript library/figma-api/node_modules/typescript/lib/tsc.js
+python3 -B library/figma-recipes/build.py --typescript library/figma-api/node_modules/typescript/lib/tsc.js
 ```
 
 Building the bundle does not open a Figma document. `bundle.json` records the SHA-256 of the graph, the SHA-256 of the full projection, and the source and SHA-256 of the component payload. For each menu recipe it also records the SHA-256 of the source, the compiled JavaScript, and the visual values. For `design-type-review` it records the review graph, its projection, the selected members, and the compiled output.

@@ -274,7 +274,7 @@ def route(prompt, registry=None, campaign_data=None, context=None):
             actions.append('Map requested scroll and animation triggers to states and motion specifications. Check playback in Present and record any motion that needs app verification after approval.')
         if lane == 'figma':
             actions.append('Native semantic handoff is required for every Figma-backed design: use actual getters to read screen/control meanings from legacy native annotations or graph-linked structured specification metadata with ordinary readable specification boards outside artboards. Verify target IDs, real component instances and bound variables against the expected graph with tools/native_handoff.py. A planned record or screenshot does not establish actual native state.')
-            actions.insert(0, 'Use local developer-plugin import/readback; do not call Figma MCP. Run python3 tools/figma_feature.py route FEATURE to find registered Draftmaru operations or a reviewed local SDK route; read skills/draftmaru/references/figma-feature-routes.md for product UI and REST gates.')
+            actions.insert(0, 'Use local developer-plugin import/readback; do not call Figma MCP. Run python3 -B tools/figma_feature.py route FEATURE to find registered Draftmaru operations or a reviewed local SDK route; read skills/draftmaru/references/figma-feature-routes.md for product UI and REST gates.')
             if design_first:
                 actions.insert(1, 'Establish type, color and spacing tokens and reusable components first. Build each state from their bound instances. Link annotations and a readable specification board to each screen and control. Verify the prototype entry, transitions and return paths on the same Design page.')
         resource_ids = row['resources']
@@ -315,7 +315,7 @@ def route(prompt, registry=None, campaign_data=None, context=None):
     if ui_creation:
         gates.insert(1, {'id': 'creative_design_review', 'status': 'blocked_until_observed',
                         'requirement': 'Frontend UI creation/redesign requires source-resolved Impeccable and applicable tasteskill, target-script font-first desktop/mobile specimens, concrete post-authoring visual critique and fixes, and final captures pinned to current artifacts. Logos must originate in genuine image generation with raster original/tool-result evidence, verified derivative crops and visible usage. Icons must be editable vectors. Every game asset shares one frozen concept/version/reference-sheet batch and complete role inventory before production. Missing or generic evidence blocks design completion.',
-                        'receipt': 'bindings.design_review -> evidence/design-review.json', 'cli': 'python3 tools/check_project.py --init --brief BRIEF --graph GRAPH --bindings BINDINGS --out NEW_DIRECTORY'})
+                        'receipt': 'bindings.design_review -> evidence/design-review.json', 'cli': 'python3 -B tools/check_project.py --init --brief BRIEF --graph GRAPH --bindings BINDINGS --out NEW_DIRECTORY'})
     if figma_backed:
         gates.insert(1, {'id': 'native_semantic_handoff', 'status': 'blocked_until_observed',
                         'requirement': 'Before accepting any Figma-backed design, read actual getters for screen/control meanings and action/state coverage from legacy native annotations or graph-linked structured specification metadata with readable linked specification boards outside artboards. Verify actual component-set instances used by important controls and actual variable bindings with mode/alias values against an explicit expected graph contract using tools/native_handoff.py. Planned metadata, placeholders, screenshots and unused components do not establish actual native state; missing getter evidence stays blocked.',
@@ -331,8 +331,8 @@ def route(prompt, registry=None, campaign_data=None, context=None):
                           'requires': ['design_system', 'shared_components', 'editable_states', 'annotations',
                                        'specification_board', 'prototype', 'native_readback', 'explicit_user_approval'],
                           'requirement': 'Show the complete verified flow in Figma and wait for explicit user approval of this version. Revalidate the approved design, graph and brief before creating or modifying any app files.',
-                          'approval_cli': f'python3 tools/design_actions.py {approval} --manifest MANIFEST --user-event USER_EVENT --out SELECTION',
-                          'cli': 'python3 tools/design_actions.py admit-implementation --selection SELECTION --graph GRAPH --brief BRIEF'})
+                          'approval_cli': f'python3 -B tools/design_actions.py {approval} --manifest MANIFEST --user-event USER_EVENT --out SELECTION',
+                          'cli': 'python3 -B tools/design_actions.py admit-implementation --selection SELECTION --graph GRAPH --brief BRIEF'})
     creation_workflow = None
     if ui_creation:
         public = workflow.public_graph()
@@ -345,13 +345,13 @@ def route(prompt, registry=None, campaign_data=None, context=None):
         gates.insert(1, {'id': 'human_direction_selection', 'status': 'blocked_until_context_resolution' if direction['mode'] == 'inspect-context' else 'required_before_production',
                         'state': creation_workflow['selection_boundary'],
                         'requirement': direction_instruction + ' Current artifact critique, meaningful content, responsive checks and required actual native verification remain mandatory. Routing is a plan, not visual proof.',
-                        'draft_cli': ('python3 tools/design_actions.py draft --project ROOT --brief BRIEF --research RESEARCH --from-existing SPEC --out NEW_DIR --mode ' + direction['mode'] + ' --review-destination ' + ('figma' if figma_backed else 'local')) if direction['mode'] in ('direct', 'compare') else None,
+                        'draft_cli': ('python3 -B tools/design_actions.py draft --project ROOT --brief BRIEF --research RESEARCH --from-existing SPEC --out NEW_DIR --mode ' + direction['mode'] + ' --review-destination ' + ('figma' if figma_backed else 'local')) if direction['mode'] in ('direct', 'compare') else None,
                         'next_action': 'Inspect actual context and resolve direct or compare before drafting.' if direction['mode'] == 'inspect-context' else 'Author the resolved direction protocol with current artifact-linked critique.',
                         'graph_sha256': public['graph_sha256']})
         if figma_backed:
             gates.insert(1, {'id': 'figma_direction_review', 'state': workflow.State.NATIVE_REVIEW_PENDING.value,
                 'status': 'required_before_admission' if direction['mode'] == 'direct' else 'required_before_selection' if direction['mode'] == 'compare' else 'required_after_context_resolution', 'requirement': 'Verify actual editable Figma screens, graph-linked specifications and their readable boards, component palette instances, variable bindings, prototype click destinations and return links. ' + direction_instruction,
-                'verify_cli': 'python3 tools/design_actions.py verify-native-review --manifest MANIFEST --readback ACTUAL_FIGMA_READBACK'})
+                'verify_cli': 'python3 -B tools/design_actions.py verify-native-review --manifest MANIFEST --readback ACTUAL_FIGMA_READBACK'})
     categories = []
     for category, pattern in [('prelaunch', r'prelaunch|launch|사전등록|출시|事前登録|リリース'), ('anniversary', r'anniversary|주년|기념|周年'), ('update', r'update|업데이트|アップデート'), ('participation', r'mission|reward|참여|미션|보상|参加|ミッション|報酬'), ('event', r'event|collab|행사|협업|이벤트|イベント|コラボ'), ('brand-world', r'brand|character|world|브랜드|캐릭터|세계관|ブランド|キャラ|世界観')]:
         if matches(pattern, text):

@@ -56,9 +56,9 @@ The machine-readable [`scope_findings`](curated.json) section keeps product-surf
 The checked inventory summary and routes can be reproduced without opening Figma:
 
 ```sh
-python3 tools/figma_api_inventory.py summary
-python3 tools/figma_api_inventory.py route figma.createComponent --editor figma
-python3 tools/figma_api_inventory.py route figma.variables.createVariable --editor figma
+python3 -B tools/figma_api_inventory.py summary
+python3 -B tools/figma_api_inventory.py route figma.createComponent --editor figma
+python3 -B tools/figma_api_inventory.py route figma.variables.createVariable --editor figma
 ```
 
 These commands inspect declarations and context restrictions. They do not execute any member.

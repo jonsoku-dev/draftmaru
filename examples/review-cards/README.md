@@ -5,8 +5,8 @@ This is a local copy of a flashcard app with a graph that links its code to the 
 Run these commands from the plugin root. The first one checks code dependencies and requirements. The second one creates a design draft. Both output folders must be new.
 
 ```sh
-python3 tools/audit_project.py --project examples/review-cards --graph graph.json --bindings bindings.json --brief brief.md --spec specs/retry.md --out /tmp/cards-audit-new
-python3 tools/design_bundle.py --graph examples/review-cards/graph.json --design examples/review-cards/design.json --draft-only --out /tmp/cards-design-new
+python3 -B tools/audit_project.py --project examples/review-cards --graph graph.json --bindings bindings.json --brief brief.md --spec specs/retry.md --out /tmp/cards-audit-new
+python3 -B tools/design_bundle.py --graph examples/review-cards/graph.json --design examples/review-cards/design.json --draft-only --out /tmp/cards-design-new
 ```
 
 The audit exits with 2 when it finds sentences that it cannot check, and lists them for review. Exit code 1 means a finding, and 0 means that nothing was found.

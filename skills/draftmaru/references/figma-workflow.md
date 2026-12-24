@@ -2,7 +2,7 @@
 
 The first paragraphs of [design review](design-review.md) define the environment and the scope of verification for an exploration. Work that needs a new direction starts with real drafts and the user's selection under [the direction contract](direction-selection.md). Before the selection, make only exploratory drafts, reads and audits. A native check that passed earlier is no approval for new production.
 
-Read this document for work that includes Figma. Find the [feature route](figma-feature-routes.md) with `python3 tools/figma_feature.py route FEATURE`, and check the task, schema and runtime revision of the registered Draftmaru. For an additional feature use a reviewed separate local SDK plugin, and for work outside the file the matching REST or product UI. Do not check or call the Figma MCP as a start or fallback.
+Read this document for work that includes Figma. Find the [feature route](figma-feature-routes.md) with `python3 -B tools/figma_feature.py route FEATURE`, and check the task, schema and runtime revision of the registered Draftmaru. For an additional feature use a reviewed separate local SDK plugin, and for work outside the file the matching REST or product UI. Do not check or call the Figma MCP as a start or fallback.
 
 ## Required native handoff for screens and components
 

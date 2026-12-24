@@ -113,9 +113,9 @@ On contradiction, retain each source value and evidence, mark the affected work 
 Paths in bindings resolve relative to the bindings file; graph node `source` paths resolve relative to the graph file; CLI input paths resolve from the working directory. Replace example paths and Figma URLs with actual observed targets. `authorities` contains `intent`, `visual` and `implementation` for the default full scope. With `--scope local-only`, `visual` may be omitted; a local screen specification is a useful visual authority when available. `intent` must resolve to the supplied `--brief`. These are coarse source locators; field-level authority/conflict decisions remain in the run record. `evidence` maps existing graph node IDs to arrays of local evidence files or remote locators. The helper also includes each node's `source`. List every required dependency and evidence file deliberately; unlisted files are outside the snapshot's coverage.
 
 ```sh
-python3 "$SKILL_DIR/scripts/ssot.py" snapshot --brief ./run/brief.md --graph ./run/graph.json --bindings ./run/bindings.json --out ./run/manifest-001.json
-python3 "$SKILL_DIR/scripts/ssot.py" check ./run/manifest-001.json
-python3 "$SKILL_DIR/scripts/ssot.py" snapshot --brief ./run/brief.md --graph ./run/graph.json --bindings ./run/bindings.json --previous ./run/manifest-001.json --out ./run/manifest-002.json
+python3 -B "$SKILL_DIR/scripts/ssot.py" snapshot --brief ./run/brief.md --graph ./run/graph.json --bindings ./run/bindings.json --out ./run/manifest-001.json
+python3 -B "$SKILL_DIR/scripts/ssot.py" check ./run/manifest-001.json
+python3 -B "$SKILL_DIR/scripts/ssot.py" snapshot --brief ./run/brief.md --graph ./run/graph.json --bindings ./run/bindings.json --previous ./run/manifest-001.json --out ./run/manifest-002.json
 ```
 
 For a Figma-free run, use `snapshot ... --scope local-only`. Scope defaults to `full`, is inherited with `--previous`, and cannot change within a chain. A local-only check permits an absent or remote-unchecked visual authority; a present missing local visual file still blocks. Remote or missing node evidence still blocks. Optional visual authority is a scope choice, not proof of remote parity.
@@ -133,8 +133,8 @@ Snapshot outputs refuse overwrite. With `--previous` they keep an integer revisi
 Resolve `tools/` at the plugin root. For the first baseline of an already prepared local project:
 
 ```sh
-python3 tools/check_project.py --init --brief ./project/brief.md --graph ./project/graph.json --bindings ./project/bindings.json --out ./first-baseline
-python3 tools/check_project.py ./first-baseline/manifest-001.json --previous-graph ./first-baseline/baseline-graph.json --intent inspect --out ./inspection-001
+python3 -B tools/check_project.py --init --brief ./project/brief.md --graph ./project/graph.json --bindings ./project/bindings.json --out ./first-baseline
+python3 -B tools/check_project.py ./first-baseline/manifest-001.json --previous-graph ./first-baseline/baseline-graph.json --intent inspect --out ./inspection-001
 ```
 
 Initialization requires an explicit `--init` plus brief, graph and bindings; it validates strict-local coverage and creates a local-only baseline and reports. It preserves the accepted graph's exact bytes as `baseline-graph.json`. Keep that file immutable alongside its manifest. Use init only for an initial baseline; existing stale chains continue through reviewed resumption below. An idea-only graph does not meet this delivery gate: author the spec, implementation and genuine scoped evidence first.
@@ -148,8 +148,8 @@ Without that file, exact graph changes are unavailable; content and evidence has
 ### Cross-project idea catalog
 
 ```sh
-python3 tools/idea_catalog.py --project Personal ./personal/manifest-001.json --project Work ./work/manifest-001.json --out ./catalog-001
-python3 tools/idea_catalog.py --idea Draft ./draft/graph.json --project Personal ./personal/manifest-001.json --out ./catalog-002
+python3 -B tools/idea_catalog.py --project Personal ./personal/manifest-001.json --project Work ./work/manifest-001.json --out ./catalog-001
+python3 -B tools/idea_catalog.py --idea Draft ./draft/graph.json --project Personal ./personal/manifest-001.json --out ./catalog-002
 ```
 
 Repeat `--project LABEL MANIFEST` for implemented projects and `--idea LABEL GRAPH_JSON` for proposed graphs without manifests. Labels must be unique. `index.html` supports search by label and requirement/screen ID/title, project filtering and type filtering. Requirements form the feature inventory; screens form the screen inventory. Identity remains `(project label, semantic ID)` so separate projects may reuse IDs. Each source retains its own graph declaration, coverage and freshness; proposed graphs have no manifest-backed freshness or verified implementation merely because they render.
@@ -176,8 +176,8 @@ Create a review JSON with exactly these fields:
 `evidence` is a readable local file resolved relative to the review JSON; `evidence_sha256` must match its bytes when review is admitted. Keep that file and review JSON unchanged after the new snapshot; their pins are checked for drift. The review records human/agent judgment and never establishes that tests ran merely because text says so. Evidence should include actual commands, results, inputs and remaining limitations. Remote references remain unchecked.
 
 ```sh
-python3 "$SKILL_DIR/scripts/ssot.py" snapshot --brief ./run/brief.md --graph ./run/graph.json --bindings ./run/bindings.json --previous ./run/manifest-001.json --review ./run/review-002.json --out ./run/manifest-002.json
-python3 "$SKILL_DIR/scripts/ssot.py" check ./run/manifest-002.json
+python3 -B "$SKILL_DIR/scripts/ssot.py" snapshot --brief ./run/brief.md --graph ./run/graph.json --bindings ./run/bindings.json --previous ./run/manifest-001.json --review ./run/review-002.json --out ./run/manifest-002.json
+python3 -B "$SKILL_DIR/scripts/ssot.py" check ./run/manifest-002.json
 ```
 
 A stale target hash, different affected IDs, wrong previous hash or unreadable evidence fails review admission. Recheck and review the actual new state. Preserve the parent chain and old evidence; do not clear stale results by quietly starting an unrelated baseline.
@@ -187,8 +187,8 @@ A stale target hash, different affected IDs, wrong previous hash or unreadable e
 Resolve the actual installed path to this skill and use its `scripts/graph.py`; `SKILL_DIR` below is a shell variable you assign to that path, not an automatically populated environment variable.
 
 ```sh
-python3 "$SKILL_DIR/scripts/graph.py" validate ./run/graph.json
-python3 "$SKILL_DIR/scripts/graph.py" render ./run/graph.json --out-dir ./run/graph-output
+python3 -B "$SKILL_DIR/scripts/graph.py" validate ./run/graph.json
+python3 -B "$SKILL_DIR/scripts/graph.py" render ./run/graph.json --out-dir ./run/graph-output
 ```
 
 `validate` exits nonzero on invalid JSON, invalid structure or references. Without `--strict-local`, coverage gaps are warnings even when the structure is valid. Use the strict gate above for declared local completion. `render` writes `screen-graph.md` and `screen-graph.mmd` into the output directory and refuses to overwrite those filenames. The Markdown includes compact overview and navigation views when their selected nodes have direct edges, followed by the complete graph; filtered views never invent missing relationships. Untrusted labels and non-URL source strings are rendered as inert text. A valid HTTPS source is rendered as an explicit clickable link; other schemes and source strings stay inert. No source is rendered as an image. Choose a fresh output directory for every new run. Read the output and report all warnings; a zero exit code never means the workflow passed product acceptance.
@@ -200,7 +200,7 @@ Use relative paths or durable links appropriate for the receiving project. Track
 With NetworkX in the chosen Python environment, inspect downstream nodes and reachable cycles after a change:
 
 ```sh
-python3 "$SKILL_DIR/scripts/graph.py" impact ./run/graph.json --from REQ-001
+python3 -B "$SKILL_DIR/scripts/graph.py" impact ./run/graph.json --from REQ-001
 ```
 
 The JSON result follows existing directed edges and lists **candidate impacts** with shortest graph paths. It does not infer reverse dependencies, prove a node needs changes, or prove a test has passed. Navigation edges can broaden the candidates: inspect edge meaning and evidence before you update a status. For example, if a screen points separately to a Figma node and a code node, starting at the Figma node does not find a path back through the screen to the code. Record explicit justified dependencies, or inspect the owning screen as well.

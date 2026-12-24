@@ -833,10 +833,10 @@ def main(argv=None):
     discovery_parser.add_argument('--page-id', required=True)
     discovery_parser.add_argument('--include-page-id', action='append', default=[])
     discovery_parser.add_argument('--api-probe', help=('Prepared bounded selection JSON. Create it with '
-        '`python3 tools/native_api_probe.py prepare --selection SELECTION.json --file-key KEY --page-id PAGE '
+        '`python3 -B tools/native_api_probe.py prepare --selection SELECTION.json --file-key KEY --page-id PAGE '
         '--candidate-offset 0 --out probe-selection.json`; prepare later batches at offsets 16, 32, ... '
         'with `--previous-readback` from the last saved readback. Submit it through the registered workspace: '
-        '`python3 tools/figma_workspace.py prepare --workspace WORKSPACE --key probe-0 --title "API probe 0" '
+        '`python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --key probe-0 --title "API probe 0" '
         '--kind discover -- --file-key KEY --page-id PAGE --api-probe probe-selection.json`. Reads only '
         'explicit nodes and unresolved safe properties.'))
     discovery_parser.add_argument('--read-measure', choices=['timing', 'getter-counts'],
