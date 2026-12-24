@@ -809,8 +809,11 @@ class HostAdapter:
         original_ref = None
         if inventory['source_type'] == 'git':
             if (old_root / '.git').exists():
-                if self.git('status', '--porcelain', '--untracked-files=all', stage='git-recovery-status', cwd=old_root):
-                    raise self._facade().ExceptionStatus('source-recovery-unverified')
+                if self.git('status', '--porcelain', '--untracked-files=all', '--', '.', ':(exclude)' + self._facade().HOST_RECORD,
+                            stage='git-recovery-status', cwd=old_root):
+                    raise self._facade().ExceptionStatus('source-recovery-unverified', {'action':
+                        'Files in the marketplace folder that Codex keeps were changed, so the update stopped. To get a new copy, run '
+                        'python3 -B tools/quick_setup.py --update, then start a new session.'})
                 if self._facade().authority(self.git('config', '--get', 'remote.origin.url', stage='git-recovery-origin', cwd=old_root)) != original_authority:
                     raise self._facade().ExceptionStatus('source-authority-mismatch')
                 original_ref = self.git('rev-parse', 'HEAD', stage='git-recovery-ref', cwd=old_root)
