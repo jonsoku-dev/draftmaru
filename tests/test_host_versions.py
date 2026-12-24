@@ -75,7 +75,7 @@ class PythonTests(unittest.TestCase):
             self.assertRegex(command, plain)
             self.assertNotRegex(command.replace(' ', ' -B ', 1), plain)
         # The changelog is a record, and vendor/ holds the text of others. The tools print the next command.
-        found = [f'{path}: {command}' for path, data in publish_guard.disk_files(ROOT)
+        found = [f'{path}: {command}' for path, data in publish_guard.staged_files()
                  if path.endswith('.md') and path != 'CHANGELOG.md' and not path.startswith('vendor/') or path.startswith('tools/') and path.endswith('.py')
                  for command in plain.findall(data.decode('utf-8'))]
         self.assertEqual(found, [])

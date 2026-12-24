@@ -95,7 +95,7 @@ def getter(root, catalogue, operation):
     ws = _lazy('workspace')
     ctrl = _lazy('control')
     request, receipt = [
-        ws.read(ws.child(root, f'.control/{folder}/{filename}'), private=True, limit=32768)
+        ws.read(ws.child(root, f'.control/{folder}/{filename}'), private=True, limit=ws.MAX_REQUEST)
         for folder in ('requests', 'receipts')
     ]
     if (not isinstance(receipt, dict) or request != receipt

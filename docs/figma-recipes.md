@@ -1,5 +1,7 @@
 # Figma Design Plugin API examples
 
+Run these commands in a clone of the repository. Do not run them in the installed plugin folder: the files in `.draftmaru/` would change the package, and the startup check would block.
+
 These recipes are small, tested examples of the Figma Plugin API. These examples are not official Figma samples. You can run the four menu recipes through the registered Draftmaru, or turn any recipe into a separate SDK project.
 
 | Recipe ID | `--editor` | Result |

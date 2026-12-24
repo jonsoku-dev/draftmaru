@@ -56,6 +56,7 @@ Codex runs the commands. You can also type them yourself.
 
 - `tools/`, `examples/`, `apps/` and `specs/` are folders of the installed plugin. Work in your project folder and put `$PLUGIN_ROOT/` in front of them. `PLUGIN_ROOT` is the `installedPath` that the installer returned.
 - `python3` is the Python environment that has `requirements-optional.txt`. [Set up Python and Node](installation.md#environment)
+- Where a command starts with the name of a `.py` file, put `python3 -B` and the path of the file in front of it, for example `python3 -B tools/figma_control.py stop ...`. Without `-B`, Python leaves cache files in the installed plugin and the startup check blocks.
 - Replace names in capitals with real values. `WORKSPACE` is your private workspace folder. `FILE_KEY` and `PAGE_ID` identify the open file and page. `KEY` is the name that you give a task. `REVISION` is the current revision that `figma_workspace.py list` prints for it.
 - `readback` in a result is the path of a local file with the values that were read from Figma. Pass that file to the next tool, not the summary that the command printed.
 - Give each `--out` option a new path unless the text says otherwise.
@@ -330,7 +331,7 @@ This example makes a 2 by 2 Auto Layout grid.
 |---|---|---|
 | A summary of the page | `discover`, or an `import` that supports it | `--operation native-summary` reads only width and height on the main page. `coverage` lists what it included. It is not enough for a sync. |
 | Use an imported page again, or make a copy | `import` | `--operation import` uses the existing page and keeps your edits. `--fresh` makes a new page. |
-| Apply part of a graph change | `sync` with a partial selection | Look at `changes` in the local report. Then run `--operation apply --plan-sha256 HASH --selected-id ROW`. Repeat `--selected-id` for more rows. If the command says that the rows are too long for one request, apply them in parts. |
+| Apply part of a graph change | `sync` with a partial selection | Look at `changes` in the local report. Then run `--operation apply --plan-sha256 HASH --selected-id ROW`. Repeat `--selected-id` for more rows. If the command says that the rows are too long for one request, apply them in parts. After each part, read the page again and prepare the task again with that readback, because the old plan no longer matches. To apply every change, leave out `--selected-id`. |
 | Show the start frame of a prototype | `native-edit` with a carousel, tabs or FAQ readback | `--operation carousel-select` with `--execution-id` and `--state-id` from the read history. `carousel-present` asks Figma to open the verified prototype link and returns the URL. |
 | Preview an app sync | paired `import` | Run `--operation sync` and open the `preview_url`. |
 | Assets, dependencies and diagnosis of a task | any | `workspace_report.py --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID --task-key KEY`. Add `--history-export` with a `viewer-history` file to include device history. Use `--format audit-json` or `audit-markdown` to share it. |

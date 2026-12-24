@@ -106,7 +106,8 @@ def check_env(root=None, *, expect_alias=None, expect_port=None, expect_generati
             try:
                 reply = figma_control.relay_request(ws_path, 'sessions')
                 rows = reply.get('sessions', []) if isinstance(reply, dict) else []
-                all_sessions = [row for row in rows if isinstance(row, dict)]
+                # The report is kept in a file, so it names no account.
+                all_sessions = [{key: value for key, value in row.items() if key not in ('user_id', 'profile')} for row in rows if isinstance(row, dict)]
                 live_sessions = [row for row in all_sessions if row.get('native_status') == 'current-self-reported']
             except (figma_control.ControlDiagnostic, figma_control.ReadinessError, OSError, ValueError) as exc:
                 blockers.append(f'control-sessions-error: {exc}')

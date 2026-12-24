@@ -262,6 +262,8 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
         self.graph_path = graph
         self.brief_path = brief
         self.token = secrets.token_urlsafe(32)
+        # The page holds the token, so only somebody who knows this address may read it.
+        self.prefix = f'/{secrets.token_urlsafe(16)}/'
         self.lock = threading.Lock()
         self.state = 'ready'
         self.message = '준비됨 · 앱 만들기를 누르면 생성이 시작됩니다.'
@@ -281,7 +283,7 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
             trace = item.get('trace')
             if isinstance(trace, str) and re.fullmatch(r'projects/[0-9]{3}/trace\.html', trace):
                 try:
-                    self.artifacts['/' + trace] = trace_bytes(root, Path(trace).parts)
+                    self.artifacts[trace] = trace_bytes(root, Path(trace).parts)
                 except (OSError, ValueError):
                     item['trace'] = None
             else:
@@ -395,18 +397,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid_host():
             return self.send_data(403, b'Forbidden', 'text/plain')
-        if self.path in ('/', '/index.html'):
+        name = self.path.removeprefix(self.server.prefix)
+        if name == self.path:
+            return self.send_data(404, b'Not found', 'text/plain')
+        if name in ('', 'index.html'):
             return self.send_data(200, self.server.page, 'text/html; charset=utf-8')
-        if self.path == '/api/status' and self.authorized():
+        if name == 'api/status' and self.authorized():
             body = json.dumps(self.server.current_status(), ensure_ascii=False).encode()
             return self.send_data(200, body, 'application/json; charset=utf-8')
-        if self.path in self.server.artifacts:
-            return self.send_data(200, self.server.artifacts[self.path], 'text/html; charset=utf-8', trace=True)
+        if name in self.server.artifacts:
+            return self.send_data(200, self.server.artifacts[name], 'text/html; charset=utf-8', trace=True)
         return self.send_data(404, b'Not found', 'text/plain')
 
     def do_POST(self):
         if (not self.valid_host() or self.headers.get('Origin') != self.server.origin
-                or not self.authorized() or self.path != '/api/build'
+                or not self.authorized() or self.path != self.server.prefix + 'api/build'
                 or self.headers.get('Content-Length', '0') != '0'
                 or self.headers.get('Transfer-Encoding')):
             return self.send_data(403, b'Forbidden', 'text/plain')
@@ -428,7 +433,7 @@ def main():
     args = parser.parse_args()
     try:
         server = IdeaServer(args.catalog, args.idea, args.graph, args.brief, args.out, args.open_reviewed, selection_path=args.selection)
-        print('Open: ' + server.origin + '/', flush=True)
+        print('Open: ' + server.origin + server.prefix, flush=True)
         try:
             server.serve_forever()
         finally:

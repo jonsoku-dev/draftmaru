@@ -421,7 +421,13 @@ class RunTests(unittest.TestCase):
         class Other(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 self.rfile.read(int(self.headers['Content-Length']))
-                self.send_error(404)
+                if self.server.answer is None:
+                    return self.send_error(404)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(self.server.answer)))
+                self.end_headers()
+                self.wfile.write(self.server.answer)
 
             def log_message(self, *_args):
                 pass
@@ -430,6 +436,7 @@ class RunTests(unittest.TestCase):
         self.stop_server(first)
         port = figma_control.config(self.workspace)['port']
         other = http.server.HTTPServer((local_endpoint.BIND_HOST, port), Other)
+        other.answer = None
         self.addCleanup(other.server_close)
         self.addCleanup(other.shutdown)
         threading.Thread(target=other.serve_forever, daemon=True).start()
@@ -437,6 +444,10 @@ class RunTests(unittest.TestCase):
                 self.assertRaisesRegex(figma_control.ControlDiagnostic, 'does not answer'):
             self.assertTrue(free)
             figma_control.stop_server(self.workspace)
+        for answer in (None, b'{"status": "ok"}'):
+            with self.subTest('only the other program runs', answer=answer):
+                other.answer = answer
+                self.assertEqual(figma_control.stop_server(self.workspace)['state'], 'not-running')
         moved = quick_setup.free_port(port + 1)
         self.assertEqual(self.attempt(self.run_setup('--port', str(moved))), 'open-plugin')
         self.assertEqual(figma_control.config(self.workspace)['port'], moved)

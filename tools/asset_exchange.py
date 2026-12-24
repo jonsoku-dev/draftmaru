@@ -56,7 +56,7 @@ def accepted_export(root, operation_id, key, file_key, page_id, revision):
         for folder in ('requests', 'receipts'):
             workspace.private_dir(workspace.child(root, f'.control/{folder}'))
             with asset_io.directory(('.control', folder), start=root_fd) as parent:
-                records.append(decode_json(asset_io.read_file(parent, filename, 32768, private=True)[0]))
+                records.append(decode_json(asset_io.read_file(parent, filename, workspace.MAX_REQUEST, private=True)[0]))
         request, receipt = records
         expected = {'schema': local_endpoint.CONTROL_SCHEMA, 'id': operation_id, 'key': key, 'operation': 'read',
                     'file_key': file_key, 'page_id': page_id, 'revision': revision, 'state': 'ok',

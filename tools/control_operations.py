@@ -84,8 +84,8 @@ def _expire_dynamic_plan_unlocked(rec, now, expired_mutating=None):
         completed_at=now,
         error=rec.get('error') or (
             'Dynamic plan timed out after claim' if is_uncertain else
-            'Figma picked the request up and did not answer. It changed nothing. Close and reopen the Draftmaru panel in Figma, '
-            'then run the command again' if claimed else 'Dynamic plan expired'),
+            'Figma picked the request up and did not answer in time. The design did not change. Close and reopen the '
+            'Draftmaru panel in Figma, then run the command again. If the panel was still working, give it more time with --timeout' if claimed else 'Dynamic plan expired'),
     )
     rec['envelope'] = _without_heavy_payload(rec['envelope'])
     if is_uncertain and expired_mutating is not None:
@@ -770,7 +770,7 @@ def result(root, payload, *, large_body_bytes=None):
         directory = _fc().state_dir(root)
         receipt_path = directory / 'receipts' / (payload['id'] + '.json')
         if receipt_path.exists():
-            receipt = _fc().workspace.read(receipt_path, private=True, limit=32768)
+            receipt = _fc().workspace.read(receipt_path, private=True, limit=_fc().workspace.MAX_REQUEST)
             if (large_read and receipt.get('operation') != 'read' or
                     receipt.get('state') not in {'ok', 'error'} or receipt.get('state') != payload['status'] or
                     receipt.get('result_payload_sha256') != fingerprint or

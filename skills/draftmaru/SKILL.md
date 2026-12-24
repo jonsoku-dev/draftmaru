@@ -5,7 +5,7 @@ description: Turn briefs into verified Figma Design screens, token-synced specs,
 
 # Draftmaru
 
-Answer the user in the language that the user writes in. The documents here are in English.
+Answer the user in the language that the user writes in. The documents here are in English. Always run Python with `-B`, also when the documents show only the name of a `.py` file. Without it, Python leaves cache files in the installed plugin and the startup check blocks.
 
 ## Core rules
 

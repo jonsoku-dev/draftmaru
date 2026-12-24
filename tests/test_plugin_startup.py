@@ -173,7 +173,7 @@ class StartupTests(unittest.TestCase):
 
     def test_unknown_authority_and_other_fork_are_never_selected(self):
         host = startup.HostAdapter(authority_url='https://company.example/private/plugin')
-        host.git = Mock(side_effect=['', 'https://other.example/private/plugin'])
+        host.git = Mock(side_effect=['', *['https://other.example/private/plugin'] * 2])
         with self.assertRaisesRegex(startup.ExceptionStatus,'source-authority-mismatch'):
             host.candidate(self.old,self.inventory)
         host = startup.HostAdapter()

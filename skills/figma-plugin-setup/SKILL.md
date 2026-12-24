@@ -5,7 +5,7 @@ description: Install, verify, recover, or update the Draftmaru plugin, workspace
 
 # Install, connect and update Draftmaru
 
-Answer the user in the language that the user writes in. [docs/installation.md](../../docs/installation.md) has every installation method and the full steps. This skill tells you which steps to take and when to stop.
+Answer the user in the language that the user writes in. [docs/installation.md](../../docs/installation.md) has every installation method and the full steps. This skill tells you which steps to take and when to stop. Always run Python with `-B`, also when the documents show only the name of a `.py` file. Without it, Python leaves cache files in the installed plugin and the startup check blocks.
 
 No step needs Computer Use. You run the commands. The user does the few clicks inside Figma Desktop: create the plugin ID, import one manifest, and open the plugin. Tell the user exactly which menu to open, then wait for the result.
 

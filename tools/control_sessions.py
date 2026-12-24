@@ -664,11 +664,11 @@ def stop_server(root):
     """Ask the workspace's server to stop, and wait until it is gone. The workspace and its files stay."""
     local_endpoint = _fc().local_endpoint
     settings = _fc().config(root)
+    with server_lock(root) as free:  # The port can belong to another program, so the lock decides.
+        if free:
+            return {'state': 'not-running', 'port': settings['port']}
     listener, _ = local_endpoint.probe_port_listener(settings['port'], settings['token'])
-    if listener in ('none', 'foreign-or-unauthorized'):  # The port can belong to another program.
-        with server_lock(root) as free:
-            if free:
-                return {'state': 'not-running', 'port': settings['port']}
+    if listener in ('none', 'foreign-or-unauthorized'):
         raise _fc().ControlDiagnostic('The server runs but does not answer. Try again in a few seconds. If it stays like this, stop it with '
                                       'Ctrl+C in the terminal where it runs.')
     reply = local_endpoint.post_json(settings['port'], settings['token'], local_endpoint.STOP_ROUTE, {}, limit=local_endpoint.READINESS_LIMIT)

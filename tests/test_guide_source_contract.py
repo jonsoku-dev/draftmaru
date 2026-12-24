@@ -51,15 +51,16 @@ class GuideSourceContractTests(unittest.TestCase):
         self.assertNotRegex(readme, r"git clone --branch v\d+\.\d+\.\d+")
         audited, catalogued = ({(row["owner"], row["name"], row["signature"]) for row in source["members"]} for source in (api, catalogue))
         self.assertLessEqual(audited, catalogued)
-        self.assertIn(f"See how {len(audited):,} of the {len(catalogued):,} public Plugin API members are supported. "
+        self.assertIn(f"See what the audit found for {len(audited):,} of the {len(catalogued):,} public Plugin API members. "
                       f"The other {len(catalogued - audited)} came after this report.", readme)
         self.assertIn("The product scope of Draftmaru is Figma Design.", constitution)
 
     def test_versions_that_this_repository_never_released_are_named_only_for_draftmaru(self):
         moving = re.compile(r'<a id="from-draftmaru"></a>.*?(?=<a id="retire-tasks"></a>)', re.S)
-        for name in ("docs/installation.md", "docs/site/docs/dev/llm-access.md", "library/docs-site/dev/llm-access.md", "install.sh"):
+        for name in ("docs/installation.md", "docs/site/docs/dev/llm-access.md", "library/docs-site/dev/llm-access.md", "install.sh", "CONTRIBUTING.md"):
             text = moving.sub("", (ROOT / name).read_text(encoding="utf-8"))
             for line in text.splitlines():
+                line = re.sub(r"such as `2\.5\.0`|\"(?:since|tested with) 2\.5\.0\"|Claude Code [\d.]+", "", line)  # Examples and another program.
                 if re.search(r"(?<![\d.])v?[12]\.\d+\.\d+(?!\.?\d)", line):  # The first release here is 3.0.0.
                     self.assertIn("Draftmaru", line, name)
 

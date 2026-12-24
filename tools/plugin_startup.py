@@ -314,7 +314,7 @@ def install_difference(actual, expected):
     generated = {name for name in extra if '__pycache__' in Path(name).parts and name.endswith('.pyc')}
     if generated and extra == generated and all(actual.get(k) == digest for k, digest in expected.items()):
         return {'stage':'installed-bytes', 'kind':'generated-bytecode', 'count':len(generated),
-                'action':'Preserve the package, verify ownership of generated files or reinstall from the registered source. Run Python with -B.'}
+                'action':'Python wrote cache files into the installed plugin. Delete its __pycache__ folders, then run this again. Always run Python with -B.'}
     return {'stage':'installed-bytes', 'kind':'package-difference',
             'action':'Verify shipped files and reinstall from the verified release source.'}
 

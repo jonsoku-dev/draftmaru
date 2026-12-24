@@ -169,7 +169,7 @@ function draw() {
       const preview = el('a', '완성된 앱 열기'); preview.hidden = true; preview.target = '_blank'; preview.rel = 'noopener noreferrer';
       async function refresh() {
         try {
-          const response = await fetch('/api/status', {headers:{'X-Build-Token':build.token}, cache:'no-store'});
+          const response = await fetch('api/status', {headers:{'X-Build-Token':build.token}, cache:'no-store'});
           if (!response.ok) throw new Error('상태를 확인할 수 없습니다');
           const job = await response.json();
           button.disabled = job.state !== 'ready';
@@ -181,7 +181,7 @@ function draw() {
       button.addEventListener('click', async () => {
         button.disabled = true;
         try {
-          const response = await fetch('/api/build', {method:'POST', headers:{'X-Build-Token':build.token}});
+          const response = await fetch('api/build', {method:'POST', headers:{'X-Build-Token':build.token}});
           if (!response.ok) throw new Error('생성을 시작할 수 없습니다');
           await refresh();
         } catch (error) { message.textContent = String(error); }

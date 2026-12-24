@@ -2,6 +2,8 @@
 
 This queue ranks Plugin API members that nobody has yet observed running in Figma. Use it to choose what to probe next. To see what Codex can create and edit on the canvas, read the [Figma Design capability list](figma-capabilities.md).
 
+Run these commands in a clone of the repository. Do not run them in the installed plugin folder: the files in `.draftmaru/` would change the package, and the startup check would block.
+
 ```sh
 python3 -B tools/api_priority.py build --out .draftmaru/api-priority.json
 python3 -B tools/api_priority.py queue --inventory .draftmaru/api-priority.json --format graph > .draftmaru/ranked-graph.json

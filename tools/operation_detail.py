@@ -311,7 +311,7 @@ def _same_scope_operations(requests_dir, file_key, page_id, control_schema):
         if path.is_symlink() or not _HEX32.fullmatch(path.stem) or path.name != path.stem + '.json':
             continue
         try:
-            req = workspace.read(path, private=True, limit=32768)
+            req = workspace.read(path, private=True, limit=workspace.MAX_REQUEST)
         except (ValueError, OSError):
             continue
         if (not isinstance(req, dict)
@@ -968,7 +968,7 @@ def build_operation_detail(root, payload, *, control_schema, journal_history_fn,
         req_file = workspace.child(requests_dir, payload['operation_id'] + '.json')
         if not req_file.exists():
             raise OperationNotFoundError('not-found-in-scope')
-        request = workspace.read(req_file, private=True, limit=32768)
+        request = workspace.read(req_file, private=True, limit=workspace.MAX_REQUEST)
         if (not isinstance(request, dict)
                 or request.get('schema') != control_schema
                 or request.get('id') != payload['operation_id']

@@ -81,10 +81,8 @@ def config(root):
     return value
 
 
-# Every reader of a request file stops at this size.
-MAX_REQUEST = 32768
 # The claim, the phases and an error of the plugin are added to the file later. JSON writes one character in up to six bytes.
-MAX_NEW_REQUEST = MAX_REQUEST - 2048 - 6 * runtime_limits.LIMITS['control']['maxErrorChars']
+ANSWER_ROOM = 2048 + 6 * runtime_limits.LIMITS['control']['maxErrorChars']
 
 
 def state_dir(root):
@@ -179,7 +177,7 @@ def uncertainties(directory, *, persist=True):
     # Upgrade existing queues without losing uncertainty hidden by a later read.
     operations = {}
     for path in (directory / 'requests').glob('*.json'):
-        request = _fc().workspace.read(path, private=True, limit=MAX_REQUEST)
+        request = _fc().workspace.read(path, private=True, limit=_fc().workspace.MAX_REQUEST)
         if request.get('state') == 'uncertain' and request.get('operation') not in _fc().READ_ONLY_OPERATIONS:
             operations[request['id']] = request
     pending = {'schema': _fc().SCHEMA, 'operations': operations}
@@ -600,7 +598,7 @@ def _expire_if_due(directory, request):
 
 
 def _read_request(directory, oid):
-    req = _fc().workspace.read(directory / 'requests' / (oid + '.json'), private=True, limit=MAX_REQUEST)
+    req = _fc().workspace.read(directory / 'requests' / (oid + '.json'), private=True, limit=_fc().workspace.MAX_REQUEST)
     if not isinstance(req, dict) or req.get('id') != oid:
         raise ValueError('Invalid operation record')
     return req
@@ -874,10 +872,11 @@ def enqueue(root, key, operation, file_key, page_id, revision, timeout, *, focus
             request['handoff_request_signature'] = _fc().handoff_request_signature(root, request)
         _fc().task(root, request)
         _fc().record_phase(request, 'queued')
-        if len(_fc().workspace.encode(request)) > MAX_NEW_REQUEST:
+        if len(_fc().workspace.encode(request)) > _fc().workspace.MAX_REQUEST - ANSWER_ROOM:
             raise _fc().ControlDiagnostic(
-                'The selected rows are too long for one request. Apply them in parts: pass fewer --selected-id rows, wait for the result, '
-                'then make a new local report for the rest.')
+                'The selected rows are too long for one request. Apply them in parts: pass fewer --selected-id rows. After each part, '
+                'read the page again and prepare the sync task again with that readback; the old plan no longer matches. '
+                'To apply every change, leave out --selected-id.')
         _fc()._reserve_slot(directory, by_file, file_key)
         _fc().save(directory, request)
         by_file[file_key] = request['id']
