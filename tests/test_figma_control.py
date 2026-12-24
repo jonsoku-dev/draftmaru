@@ -826,6 +826,17 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(request['selection']['selected_ids'], ['space / 1'])
         self.assertIsNotNone(summary)
 
+    def test_a_partial_apply_that_is_too_large_is_refused_and_leaves_the_workspace_usable(self):
+        rows = lambda count, name: [f'{name}/{index}' for index in range(count)]
+        for selected in (rows(500, 'color/' + 'a' * 50), rows(100, '\uc0c9\uc0c1/' + '\uac00' * 40)):
+            with self.subTest(selected[0]), self.assertRaisesRegex(control.ControlDiagnostic, 'fewer --selected-id'):
+                self.mutation(selected_ids=selected, plan_sha256='a' * 64)
+            self.assertEqual(control.status(self.root)['state'], 'idle')
+        self.mutation(selected_ids=rows(300, 'color/' + 'a' * 40), plan_sha256='a' * 64)
+        # The answer goes into the same file, so the longest error that the plugin may report must fit too.
+        self.result(self.claim(), status='error', readback_json=None, error='\uac00' * 2000)
+        self.assertEqual(control.status(self.root)['state'], 'error')
+
     def test_viewer_options_are_validated_at_enqueue_and_claim(self):
         request = self.enqueue(operation='viewer-history', viewer_options={})
         claim = self.claim()
