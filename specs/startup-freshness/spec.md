@@ -62,6 +62,8 @@ An accepted result may refresh the liveness timestamp only when its authenticate
 
 The recovery commands `check` and `ensure` accept the source, authority, workspace, `--figma-access forbidden|allowed` and optional pin inputs. Saved arguments and input pins, including nested source inputs, stay private and replayable.
 
+Only one startup check changes an install at a time. Another check that found the same release waits, and then reports the version that the first one installed.
+
 The uncertainty marker is authoritative. Unresolved writes block updates. An empty valid marker keeps a completed reconciliation even if old request records still say `uncertain`. Without a marker, old uncertain writes stay blocked. Read-only checks do not create or rewrite recovery state.
 
 ### Obsolete prepared tasks

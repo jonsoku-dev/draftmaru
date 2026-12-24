@@ -1,5 +1,6 @@
 """Host adapter for plugin_startup: Marketplace, Git release verification, and native workspace probes."""
 from contextlib import nullcontext
+import functools
 import io
 import json
 import os
@@ -14,6 +15,15 @@ import tarfile
 import host_versions
 import former_name
 import other_host_install
+
+
+def one_at_a_time(update):
+    """Another chat can find the same release at the same moment. Its check waits here, and then takes what the first one installed."""
+    @functools.wraps(update)
+    def locked(self, candidate, inventory):
+        with self._facade().workspace.locked(self.updates(create=True)):
+            return self.installed_meanwhile(candidate, inventory) or update(self, candidate, inventory)
+    return locked
 
 
 class HostAdapter:
@@ -314,8 +324,7 @@ class HostAdapter:
         """The --ref of a Git marketplace, unless this updater set it to the release it installed."""
         # Codex 0.177.4 keeps the ref in its config and omits it from marketplace list.
         ref = config.get('marketplaces', {}).get(name, {}).get('ref')
-        base = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state').expanduser()
-        for record in (base / self.name / 'plugin-updates').glob('recovery-*/recovery.json') if ref else ():
+        for record in self.updates().glob('recovery-*/recovery.json') if ref else ():
             try:
                 saved = self._facade().workspace.read(record, private=True, limit=8192)
                 if (saved['marketplace'] == name and saved['authority'] == self._facade().authority(origin) and
@@ -667,13 +676,18 @@ class HostAdapter:
             shutil.rmtree(self.temporary)
             self.temporary = None
 
-    def retain(self, source, prefix, expected):
+    def updates(self, *, create=False):
+        """The private folder with the copies and records that an update keeps."""
         base = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state').expanduser()
+        if not create:
+            return base / self.name / 'plugin-updates'
         if not base.is_absolute():
             raise self._facade().ExceptionStatus('private-state-unverified')
         package_state = self._facade().workspace.private_dir(base / self.name, create=True)
-        state = self._facade().workspace.private_dir(package_state / 'plugin-updates', create=True)
-        directory = Path(self._facade().tempfile.mkdtemp(prefix=prefix, dir=state))
+        return self._facade().workspace.private_dir(package_state / 'plugin-updates', create=True)
+
+    def retain(self, source, prefix, expected):
+        directory = Path(self._facade().tempfile.mkdtemp(prefix=prefix, dir=self.updates(create=True)))
         snapshot = directory / 'source'
         shutil.copytree(source, snapshot, symlinks=True, ignore=shutil.ignore_patterns('.git'))
         for path in snapshot.rglob('*'):
@@ -697,6 +711,21 @@ class HostAdapter:
         self.verify_snapshot_install(destination, candidate)
         return destination
 
+    def installed_meanwhile(self, candidate, inventory):
+        """The release, when another startup check installed it after this one read the inventory. Otherwise None."""
+        earlier = Path(inventory['installedPath'])
+        folder = earlier.with_name(candidate['version'])
+        if earlier != folder and earlier.exists():  # Codex removes the earlier version when it installs another one.
+            return None
+        market = inventory['marketplace']
+        try:
+            self.native_root = self.verify_install({'pluginId': self.name + '@' + market, 'name': self.name, 'marketplaceName': market,
+                                                    'version': candidate['version'], 'installedPath': str(folder)}, candidate, inventory)
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return {'status':'updated', 'version':candidate['version'], 'installedPath':str(folder)}
+
+    @one_at_a_time
     def upgrade_catalog_plugin(self, candidate, inventory):
         def check_registered_install(adapter):
             current = adapter.inventory()
@@ -720,6 +749,7 @@ class HostAdapter:
         return {'status':'updated', 'version':candidate['version'], 'installedPath':str(destination),
                 'authority':candidate['authority'], 'recovery':self.recovery}
 
+    @one_at_a_time
     def upgrade_shared(self, candidate, inventory):
         name = inventory['marketplace']
         root = Path(inventory['marketplace_root']).resolve()
@@ -777,6 +807,7 @@ class HostAdapter:
         return {'status':'updated', 'version':candidate['version'], 'installedPath':str(destination),
                 'authority':candidate['authority'], 'recovery':self.recovery}
 
+    @one_at_a_time
     def upgrade(self, candidate, inventory):
         if inventory.get('shared'):
             raise self._facade().ExceptionStatus('shared-marketplace')
