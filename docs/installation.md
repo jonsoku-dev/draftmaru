@@ -676,8 +676,14 @@ These names stay the same, so that saved work keeps working: the folders `~/.con
 
 1. Stop the local server with `python3 -B PLUGIN_ROOT/tools/figma_control.py stop --workspace WORKSPACE`.
 2. Remove Draftmaru: `codex plugin remove draftmaru@draftmaru-local`. If `codex plugin marketplace list` still shows `figma-flow-local`, remove it too: `codex plugin marketplace remove figma-flow-local`.
-3. Put the copy of your workspace back in the same place. 2.x does not open a workspace that Draftmaru has refreshed.
-4. Install 2.x from [the earlier repository](https://github.com/jonsoku-dev/figma-flow) with the instructions there.
+3. Put the copy of your workspace back in the same place. 2.x does not open a workspace that Draftmaru has refreshed. If you have no copy, go on: step 4 makes a new workspace.
+4. Install 2.7.1, the last release of 2.x. [The earlier repository](https://github.com/jonsoku-dev/figma-flow) is archived, so it gets no changes, but it stays public.
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/figma-flow/v2.7.1/install.sh | sh
+   ```
+
+   Without a copy, end this command with `| sh -s -- --workspace NEW_FOLDER` and import the manifest of the new folder in Figma. Then make it the default: `python3 -B PLUGIN_ROOT/tools/figma_workspace.py remember --workspace NEW_FOLDER --default`. `PLUGIN_ROOT` is now the folder of 2.7.1, which the setup prints. Your Figma files stay.
 
 <a id="retire-tasks"></a>
 
