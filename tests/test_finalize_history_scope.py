@@ -3,7 +3,7 @@ import copy
 import json
 import unittest
 
-from tests import finalize_lifecycle_oracle as fixture
+from tests import test_lifecycle_oracle as fixture
 
 
 class HistoryScopeTests(fixture.FinalizeLifecycle):

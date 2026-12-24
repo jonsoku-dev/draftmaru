@@ -12,7 +12,7 @@ When clicking a tab changes the panel beside it, Draftmaru observes the screen i
 
 ## What counts as a tab target
 
-The capture picks one element that has the same size and position as the tab confirmed at the clicked point. The [tab target contract](../../tools/web-interaction-contract.json) supports normal frames and button components. If two elements match at one place, or only a decorative component is there, preparation stops. The [Chromium round trip test](../../tests/test_interactive_capture_release.py) and the [native target test](../../tests/test_web_design.cjs) cover content changes, pinned targets and rejected decorations.
+The capture picks one element that has the same size and position as the tab confirmed at the clicked point. The [tab target contract](../../tools/web-interaction-contract.json) supports normal frames and button components. If two elements match at one place, or only a decorative component is there, preparation stops. The [Chromium round trip test](../../tests/e2e_interactive_capture_release.py) and the [native target test](../../tests/test_web_design.cjs) cover content changes, pinned targets and rejected decorations.
 
 ## Observed on a real Devtool home page
 

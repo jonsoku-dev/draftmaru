@@ -435,7 +435,7 @@
       "type": "test",
       "title": "미리보기 배치 측정",
       "status": "unverified",
-      "source": "../../tests/test_design_preview.py"
+      "source": "../../tests/e2e_design_preview.py"
     },
     {
       "id": "TEST-OPS-LINT",

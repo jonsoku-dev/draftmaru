@@ -28,8 +28,6 @@ def templates(root):
     inputs['appCi'] = {**ci, 'database':database['name'], 'port':str(database['port']), 'image':database['image']}
     if not all(re.fullmatch(r'[0-9a-f]{40}', sha) for sha in inputs['actions'].values()):
         raise ValueError('CI actions require exact Git SHAs')
-    if not all(re.fullmatch(r'[0-9a-f]{64}', row['sha256']) for row in inputs['sandboxCli']['artifacts'].values()):
-        raise ValueError('Sandbox CLI archives require SHA-256')
     entries = {}
     for name, spec in graph['workflows'].items():
         src, dst = Path(spec['source']), Path(spec['output'])

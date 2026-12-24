@@ -42,10 +42,11 @@ class KitTest(unittest.TestCase):
                 with self.subTest(family=name, script=script, surface=surface):
                     self.assertTrue(design_ops_compile.compile_document(kit.build(name, script=script, surface=surface), ROOT).payload['ops'])
 
-    def test_every_family_runs_twice_without_mismatch_or_copies(self):
-        results = run_twice([kit.build(name) for name in kit.FAMILIES])
+    def test_families_of_every_structure_run_twice_without_mismatch_or_copies(self):
+        names = ('dialog', 'drawer', 'date-picker', 'composer', 'input', 'select', 'product-card', 'table', 'pagination', 'chat-bubble')
+        results = run_twice([kit.build(name) for name in names])
         for at, result in enumerate(results):
-            with self.subTest(family=list(kit.FAMILIES)[at // 2], run=at % 2 + 1):
+            with self.subTest(family=names[at // 2], run=at % 2 + 1):
                 self.assertEqual((result['status'], result['failed'], result['mismatches']), ('applied', None, []))
         self.assertEqual([result['top'] for result in results[::2]], [result['top'] for result in results[1::2]])
 

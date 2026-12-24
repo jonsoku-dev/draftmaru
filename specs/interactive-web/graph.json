@@ -3,7 +3,7 @@
   "id": "interactive-web-design",
   "title": "Observed web interaction graph and editable carousel playback",
   "nodes": [
-    {"id":"TEST-TAB-BUTTON","type":"test","title":"Chromium tab button round trip","status":"verified","source":"../../tests/test_interactive_capture_release.py"},
+    {"id":"TEST-TAB-BUTTON","type":"test","title":"Chromium tab button round trip","status":"verified","source":"../../tests/e2e_interactive_capture_release.py"},
     {"id":"TEST-TAB-NATIVE-TARGET","type":"test","title":"Native click target identity and invalid decoration rejection","status":"verified","source":"../../tests/test_web_design.cjs"},
     {
       "id": "REQ-INTERACTION",

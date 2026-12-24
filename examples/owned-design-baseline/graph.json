@@ -198,15 +198,6 @@
       "detail": "Requires zero external templates or network assets, preserves MIT provenance, and compiles 3 reachable disclosure states with 6 directed transitions."
     },
     {
-      "id": "TEST-OWNED-BASELINE",
-      "type": "test",
-      "status": "verified",
-      "layer": "owned-public-baseline",
-      "source": "../../tests/test_owned_design_baseline.py",
-      "title": "Strict-local graph, SSOT renderer, and provenance manifest verification",
-      "detail": "Checks graph.py strict-local validation, review_graph projection bounds, manifest license integrity, and zero hardcoded semantic copy in HTML/CSS/JS."
-    },
-    {
       "id": "FIG-PRIVATE-REVIEW-FRAMES",
       "type": "figma",
       "status": "planned",
@@ -360,16 +351,6 @@
       "from": "SCR-HANDOFF-REVIEW",
       "to": "FIG-PRIVATE-REVIEW-FRAMES",
       "type": "represented by"
-    },
-    {
-      "from": "AC-OWNED-BASELINE",
-      "to": "TEST-OWNED-BASELINE",
-      "type": "checked by"
-    },
-    {
-      "from": "CODE-HANDOFF-RENDERER",
-      "to": "TEST-OWNED-BASELINE",
-      "type": "checked by"
     }
   ],
   "design_tokens": {

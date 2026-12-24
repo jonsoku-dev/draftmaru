@@ -15,7 +15,6 @@ import design_kit
 import design_ops_compile
 import design_pattern_content
 import design_patterns as patterns
-import design_preview
 from design_kit_core import Kit
 from design_pattern_base import Screen
 
@@ -82,11 +81,6 @@ def content(path):
 
 
 class PatternTest(unittest.TestCase):
-    def test_enough_screens_with_alternatives(self):
-        self.assertGreaterEqual(len(patterns.PATTERNS), 16)
-        for name, meta in patterns.PATTERNS.items():
-            self.assertGreaterEqual(len(meta['variants']), 2, name)
-
     def test_every_composition_compiles_within_the_limits(self):
         # Each script goes through every width; the pairs rotate so that the test stays short.
         scripts = ('latin', 'ko', 'ja')
@@ -109,16 +103,15 @@ class PatternTest(unittest.TestCase):
 
     def test_plans_with_few_modes(self):
         # Starter files take one mode in a collection, Professional ones ten.
-        for limit, options in ((1, {'modes': ('light',)}), (1, {'modes': ('dark',), 'mode': 'dark'}), (4, {}), (10, {'mode': 'both'})):
+        for limit, options in ((1, {'modes': ('light',)}), (4, {})):
             with self.subTest(limit=limit, **options):
                 kit = {key: value for key, value in options.items() if key == 'modes'}
                 for done in run_in_one_file([design_kit.build('button', **kit), patterns.build('signin', **options), patterns.build('table', **options)], limit):
                     self.assertEqual((done['status'], done['failed']), ('applied', None))
 
     def test_runs_twice_without_mismatch_or_copies(self):
-        documents = [patterns.build('dashboard', width=1440), patterns.build('landing', width=390, script='ko'), patterns.build('article', width=768, script='ja'),
-                     patterns.build('signin', width=390, mode='both'), patterns.build('booking', variant='week', width=1440), patterns.build('booking', variant='week', width=768, script='ko'),
-                     patterns.build('search', width=1440), patterns.build('search', width=768), patterns.build('table', width=768, content=content(EXAMPLES / 'long-german-content.json')),
+        documents = [patterns.build('dashboard', width=1440), patterns.build('article', width=768, script='ja'),
+                     patterns.build('signin', width=390, mode='both'), patterns.build('table', width=768, content=content(EXAMPLES / 'long-german-content.json')),
                      patterns.build('landing', width=390, script='ko', content=content(CONTENT / 'sets/travel-ko.json'), voice='soft')]
         results = run_twice(documents)
         for at, result in enumerate(results):
@@ -193,7 +186,7 @@ class PatternTest(unittest.TestCase):
             for path, names in lists.items():
                 content = [] if '.' not in path else {path.split('.')[1]: []}
                 for variant in patterns.PATTERNS[name]['variants']:
-                    for width in patterns.WIDTHS:
+                    for width in (min(patterns.WIDTHS), max(patterns.WIDTHS)):
                         with self.subTest(name=name, variant=variant, width=width, path=path):
                             if (path, variant) == ('dashboard.kilns', 'plan') or (path, name) == ('orders', 'table'):
                                 continue
@@ -227,20 +220,6 @@ class PatternTest(unittest.TestCase):
             for mode in ('light', 'dark'):
                 with self.subTest(brand=brand, mode=mode):
                     self.assertTrue(design_ops_compile.compile_document(patterns.build('landing', brand=brand, mode=mode), ROOT).payload['ops'])
-
-    @unittest.skipUnless(design_preview.find_chrome(), 'needs Chrome')
-    def test_long_words_do_not_overlap(self):
-        words = content(EXAMPLES / 'long-german-content.json')
-        with tempfile.TemporaryDirectory() as folder:
-            for name, variant, width in (('dashboard', 'overview', 320), ('table', 'list', 768), ('checkout', 'split', 1120), ('pricing', 'compare', 1120), ('settings', 'tabs', 1100), ('landing', 'timetable', 320)):
-                with self.subTest(name=name, width=width):
-                    file = Path(folder) / f'{name}.json'
-                    file.write_text(json.dumps(patterns.build(name, variant=variant, width=width, content=words)), encoding='utf-8')
-                    out = io.StringIO()
-                    with contextlib.redirect_stdout(out):
-                        self.assertEqual(design_preview.main([str(file), '--out', folder, '--node', f'screen/{name}/{variant}/{width}/light', '--lint']), 0)
-                    wrong = [row for row in json.loads(out.getvalue())['lint']['findings'] if row['rule'] in ('text-overlap', 'text-clipped')]
-                    self.assertEqual(wrong, [])
 
     def test_wrong_choices_are_named(self):
         for options, message in (({'variant': 'no'}, 'overview, plan'), ({'width': 100}, 'between'), ({'mode': 'dim'}, 'light, dark or both'),

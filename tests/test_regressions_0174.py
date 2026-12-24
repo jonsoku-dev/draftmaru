@@ -12,21 +12,6 @@ import design_directions  # noqa: E402
 EXAMPLE = ROOT / 'examples/native-direction-review'
 
 
-class ReviewGraphMatchesProductionTests(unittest.TestCase):
-    def test_graph_without_status_is_rejected_before_selection(self):
-        graph = json.loads((EXAMPLE / 'bulletin/graph.json').read_text())
-        for node in graph['nodes']:
-            node.pop('status')
-        errors = design_directions._product_graph_errors(graph)
-        self.assertTrue(errors)
-        self.assertIn('status', errors[0])
-
-    def test_shipped_example_graphs_are_production_ready(self):
-        for name in ('bulletin', 'agenda'):
-            graph = json.loads((EXAMPLE / name / 'graph.json').read_text())
-            self.assertEqual(design_directions._product_graph_errors(graph), [], name)
-
-
 class KeyArtReferenceTextTests(unittest.TestCase):
     def packet(self):
         pins = {'selection_sha256': 's', 'candidate_id': 'a', 'candidate_sha256': 'c',

@@ -168,7 +168,7 @@
       "type": "test",
       "status": "observed",
       "title": "direction_review makeDraft 컨트롤·레이블 크기 제약 실제 FLOAT 바인딩 테스트",
-      "source": "../../tests/finalize_declared_layout_bindings.cjs"
+      "source": "../../tests/test_declared_layout_bindings.cjs"
     },
     {
       "id": "TEST-REVIEW-BINDING-LIVE",
@@ -213,13 +213,6 @@
       "source": "../../tools/directions_transcript.py"
     },
     {
-      "id": "TEST-CLI-DOCS-PARITY",
-      "type": "test",
-      "status": "verified",
-      "title": "문서 CLI 플래그·동적 계획·JS 브리지 응답 스키마 정합 테스트",
-      "source": "../../tests/test_cli_docs_schema_parity.py"
-    },
-    {
       "id": "REQ-PYTHON-MODULAR-ARCH",
       "type": "requirement",
       "status": "observed",
@@ -244,8 +237,8 @@
       "id": "TEST-PYTHON-ARCH",
       "type": "test",
       "status": "verified",
-      "title": "python-modular-architecture 스킬 및 감사기 회귀 테스트",
-      "source": "../../tests/test_python_modular_architecture.py"
+      "title": "python-modular-architecture 감사기가 저장소 전체를 통과",
+      "source": "../../skills/python-modular-architecture/scripts/audit_python_architecture.py"
     }
   ],
   "edges": [
@@ -408,11 +401,6 @@
       "from": "REQ-DESIGN-QA-HYGIENE",
       "to": "CODE-DIRECTIONS-TRANSCRIPT",
       "type": "implemented by"
-    },
-    {
-      "from": "AC-DESIGN-QA-HYGIENE",
-      "to": "TEST-CLI-DOCS-PARITY",
-      "type": "checked by"
     },
     {
       "from": "REQ-PYTHON-MODULAR-ARCH",

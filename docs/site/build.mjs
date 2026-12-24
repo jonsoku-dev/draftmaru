@@ -139,6 +139,8 @@ function build() {
     const packageRoot = join(site, "node_modules", "@docusaurus", "core");
     const { bin } = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
     const cli = join(packageRoot, bin.docusaurus);
+    // The cache does not notice a new version in CHANGELOG.md and would keep the old links.
+    rmSync(join(site, "node_modules/.cache"), { recursive: true, force: true });
     const result = spawnSync(process.execPath, [cli, "build", "--out-dir", output], {
       cwd: site,
       env: { ...process.env, DOCUSAURUS_TELEMETRY_DISABLED: "1" },

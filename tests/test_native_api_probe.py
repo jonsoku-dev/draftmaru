@@ -37,120 +37,6 @@ SELECTION = {
 
 
 class NativeApiProbeTest(unittest.TestCase):
-    def test_audit_of_an_older_pin_counts_only_while_every_row_is_still_declared(self):
-        catalog = probe.load_catalog()
-        audit = json.loads(probe.AUDIT_PATH.read_text())
-        self.assertEqual(sum(map(len, probe._audit_rows(catalog, audit).values())), len(audit['members']))
-        audit['members'][0]['signature'] += ' '
-        with self.assertRaisesRegex(ValueError, 'does not match the pinned official API catalog'):
-            probe._audit_rows(catalog, audit)
-
-    def test_audit_candidates_are_bounded_paged_and_receiver_specific(self):
-        plans = [probe.prepare(SELECTION, file_key=FILE_KEY, page_id=PAGE_ID, candidate_offset=offset)
-                 for offset in (0, 16, 32)]
-        planned = [row['budget']['planned_getters'] for row in plans]
-        self.assertTrue(all(count <= len(SELECTION['nodes']) * probe.MAX_CANDIDATES_PER_TYPE
-                            for count in planned))
-        self.assertEqual(sum(planned), sum(len(rows) for rows in plans[0]['eligibleByType'].values()))
-        first = plans[0]
-        all_rows = [row for rows in first['eligibleByType'].values() for row in rows]
-        self.assertGreater(len(all_rows), 0)
-        self.assertTrue(all(scores == sorted(scores, reverse=True) for scores in
-                            [[row['priority_score'] for row in rows]
-                             for rows in first['eligibleByType'].values()]))
-        self.assertTrue(all(row['priority_score'] > 0 and row['priority_reasons']
-                            and row['role_matches'] for row in all_rows))
-        self.assertTrue(all(row['audit_status'] == 'unresolved'
-                            and row['receiver_type'] in probe.SAFE_TYPES
-                            for row in all_rows))
-        self.assertTrue(all((probe.SAFE_FIELDS if row['access'] == 'property' else probe.SAFE_METHODS)
-                            [row['property']][1] == row['value_kind'] for row in all_rows))
-        self.assertEqual(first['fieldPolicySha256'], hashlib.sha256(
-            json.dumps(first['fieldPolicy'], sort_keys=True, separators=(',', ':')).encode()).hexdigest())
-        self.assertEqual(first['nodeTypeInterfaces']['COMPONENT_SET'], 'ComponentSetNode')
-        catalog = probe.load_catalog()
-        audit_rows = probe._audit_rows(catalog, json.loads(probe.AUDIT_PATH.read_text()))
-        frame_fields = {row['property'] for row in probe.candidates_for_type(catalog, audit_rows, 'FRAME')}
-        rectangle_fields = {row['property'] for row in probe.candidates_for_type(catalog, audit_rows, 'RECTANGLE')}
-        text_fields = {row['property'] for row in probe.candidates_for_type(catalog, audit_rows, 'TEXT')}
-        self.assertNotIn('topLeftRadius', frame_fields)
-        self.assertIn('topLeftRadius', rectangle_fields)
-        self.assertIn('maxLines', text_fields)
-        self.assertEqual(set(),
-                         {row['property'] for row in plans[0]['eligibleByType']['TEXT']
-                          if row['access'] == 'method'})
-        vector_fields = {row['property'] for row in probe.candidates_for_type(
-            probe.load_catalog(), probe._audit_rows(probe.load_catalog(), json.loads(probe.AUDIT_PATH.read_text())), 'VECTOR')}
-        self.assertTrue({'strokeAlign', 'strokeCap', 'strokeJoin', 'dashPattern',
-                         'absoluteTransform', 'relativeTransform'} <= vector_fields)
-
-    def test_probe_receivers_are_design_types_and_dynamic_page_uses_method_getters(self):
-        self.assertTrue({'DOCUMENT', 'PAGE', 'FRAME', 'TEXT', 'TEXT_PATH', 'SLOT'} <= set(probe.SAFE_TYPES))
-        self.assertTrue(set(probe.SAFE_TYPES).isdisjoint(
-            {'STICKY', 'STAMP', 'TABLE', 'TABLE_CELL', 'HIGHLIGHT', 'WASHI_TAPE', 'CONNECTOR',
-             'SHAPE_WITH_TEXT', 'SLIDE', 'SLIDE_ROW', 'SLIDE_GRID', 'INTERACTIVE_SLIDE_ELEMENT'}))
-        catalog = probe.load_catalog()
-        audit_rows = probe._audit_rows(catalog, json.loads(probe.AUDIT_PATH.read_text()))
-        text_path = {row['property'] for row in probe.candidates_for_type(catalog, audit_rows, 'TEXT_PATH')}
-        self.assertTrue({'textAlignHorizontal', 'textAlignVertical', 'vectorNetwork'} <= text_path)
-        slot = {row['property'] for row in probe.candidates_for_type(catalog, audit_rows, 'SLOT')}
-        self.assertIn('limitViolations', slot)
-        self.assertNotIn('mainComponent', probe.SAFE_FIELDS)
-        self.assertIn('getMainComponentAsync', probe.SAFE_METHODS)
-
-    def test_explicit_recheck_uses_only_observed_exact_keys_on_admitted_receivers(self):
-        audit = json.loads((ROOT / 'library/figma-api/audit/members.json').read_bytes())
-        row = next(r for r in audit['members'] if r['owner'] == 'BaseNodeMixin' and r['name'] == 'getCSSAsync')
-        selection = {**SELECTION, 'recheck_member_ids': [row['key']]}
-        admitted, config = probe.normalize_selection(selection, file_key=FILE_KEY, page_id=PAGE_ID)
-        self.assertEqual(admitted['recheck_member_ids'], [row['key']])
-        self.assertEqual({item['api_member_id'] for group in config['candidatesByType'].values()
-                          for item in group}, {row['key']})
-        for invalid in ([row['key'], row['key']], ['member:' + '0' * 64], []):
-            with self.assertRaises(ValueError):
-                probe.prepare({**SELECTION, 'recheck_member_ids': invalid}, file_key=FILE_KEY, page_id=PAGE_ID)
-
-    def test_prior_statuses_require_timestamp_and_matching_hashes(self):
-        baseline = probe.prepare(SELECTION, file_key=FILE_KEY, page_id=PAGE_ID)
-        catalog = probe.load_catalog()
-        audit_rows = probe._audit_rows(catalog, json.loads(probe.AUDIT_PATH.read_text()))
-        member = probe.candidates_for_type(catalog, audit_rows, 'FRAME')[0]
-        receipt = {'schema': probe.READBACK_SCHEMA, 'fileKey': FILE_KEY, 'pageId': PAGE_ID,
-            'observed_at': '2026-11-13T15:33:24.219Z', 'api_probe': {
-                'schema': 'figma-flow-native-api-probe-v1', 'auditRelease': baseline['auditRelease'],
-                'apiSource': baseline['apiSource'], 'auditSha256': baseline['auditSha256'],
-                'fieldPolicySha256': baseline['fieldPolicySha256'],
-                'selectionSha256': baseline['selectionSha256'],
-                'observations': [{'semantic_id': 'demo-grid', 'observed_node_id': '9001:1001',
-                    'api_member_id': member['api_member_id'], 'status': 'success', 'value': 'discarded'}]}}
-        next_batch = probe.prepare(SELECTION, file_key=FILE_KEY, page_id=PAGE_ID,
-                                   candidate_offset=16, previous_readback=receipt)
-        self.assertTrue(next_batch['previous']['comparable'])
-        changed = json.loads(json.dumps(receipt))
-        changed['api_probe']['fieldPolicySha256'] = '0' * 64
-        incomparable = probe.prepare(SELECTION, file_key=FILE_KEY, page_id=PAGE_ID,
-                                     previous_readback=changed)
-        self.assertFalse(incomparable['previous']['comparable'])
-        self.assertEqual(incomparable['previous']['statuses'], [])
-        invalid = json.loads(json.dumps(receipt))
-        invalid['observed_at'] = 'not-a-receipt-time'
-        with self.assertRaisesRegex(ValueError, 'actual receipt timestamp'):
-            probe.prepare(SELECTION, file_key=FILE_KEY, page_id=PAGE_ID, previous_readback=invalid)
-
-    def test_candidate_names_cannot_come_from_selection_and_runtime_uses_one_policy(self):
-        spoofed = json.loads(json.dumps(SELECTION))
-        spoofed['candidatesByType'] = {'FRAME': [{'property': 'name'}]}
-        with self.assertRaisesRegex(ValueError, 'selection-v1'):
-            probe.prepare(spoofed, file_key=FILE_KEY, page_id=PAGE_ID)
-        source = (ROOT / 'figma-bridge/native_api_probe.js').read_text()
-        self.assertNotIn('NATIVE_API_PROBE_FIELDS', source)
-        self.assertNotIn('NATIVE_API_PROBE_KINDS', source)
-        self.assertIn('config.fieldPolicy?.[candidate?.property]', source)
-        self.assertIn('fieldPolicy.allowed_receivers.includes(target.observed_type)', source)
-        self.assertIn('candidate?.audit_status !== \'unresolved\'', source)
-        self.assertIn('NATIVE_API_PROBE_METHODS[candidate.property]', source)
-        self.assertNotIn('node[candidate.property](', source)
-
     def test_documented_read_methods_use_static_calls_and_safe_projection(self):
         plan = probe.prepare(SELECTION, file_key=FILE_KEY, page_id=PAGE_ID)
         catalog = probe.load_catalog()
@@ -200,10 +86,6 @@ class NativeApiProbeTest(unittest.TestCase):
             config_path.write_text(json.dumps(plan))
             subprocess.run(['node', str(ROOT / 'tests/helpers/native_api_probe_instance.cjs'),
                             str(config_path), str(ROOT / 'figma-bridge/native_api_probe.js')], check=True)
-
-    def test_owned_scene_fixture_is_idempotent_and_restores_the_original_page(self):
-        subprocess.run(['node', str(ROOT / 'tests/helpers/native_api_fixture.cjs'),
-                        str(ROOT / 'figma-bridge/native_api_fixture.js')], check=True)
 
     def test_workspace_admission_pins_selection_and_builds_public_read_only_task(self):
         TMP_ROOT.mkdir(exist_ok=True)

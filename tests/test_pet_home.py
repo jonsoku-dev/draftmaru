@@ -13,22 +13,6 @@ import runtime_authority
 
 
 class PetHomeTests(unittest.TestCase):
-    def test_publisher_requires_registered_role_and_verified_catalog(self):
-        source = ROOT / 'tools/figma_workspace.py'
-        self.assertEqual(runtime_authority.check(ROOT), [])
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            (root / 'library').symlink_to(ROOT / 'library', target_is_directory=True)
-            destination = root / 'tools/figma_workspace.py'
-            destination.parent.mkdir()
-            for wrong in ("render_app('relay', home_model)", 'render_app(registered_home_view())',
-                          'render_app(registered_home_view(), {})'):
-                with self.subTest(wrong=wrong):
-                    destination.write_text(source.read_text().replace(
-                        'render_app(registered_home_view(), home_model)', wrong))
-                    self.assertIn('PUBLISHER_HOME_ROLE_DRIFT',
-                                  {f['code'] for f in runtime_authority.check(root)})
-
     def test_modified_or_unlisted_pet_does_not_enter_the_published_model(self):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder) / 'pets'

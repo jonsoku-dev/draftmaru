@@ -285,27 +285,6 @@ class PublishGuardTest(unittest.TestCase):
             with self.subTest(payload=bad):
                 self.assertBlocked(self.push(FAKE_GH_USER_JSON=bad), GH_HELP_TEXT)
 
-    def test_hooks_reminder_short_circuits_when_hooks_enabled_or_no_guarded_repos(self):
-        self.git('config', 'core.hooksPath', '.githooks')
-        calls = []
-        real_git = _GUARD.git
-
-        def spy_git(*args, **kwargs):
-            calls.append(args)
-            return real_git(*args, **kwargs)
-
-        with patch.object(_GUARD, 'ROOT', self.repo.resolve()), patch.dict(os.environ, self.env, clear=True), \
-             patch.object(_GUARD, 'git', side_effect=spy_git):
-            self.assertIsNone(_GUARD.hooks_reminder())
-        self.assertEqual(calls, [('config', 'core.hooksPath')])
-
-        calls.clear()
-        (self.repo / '.github/push-accounts.json').write_text('{}\n')
-        with patch.object(_GUARD, 'ROOT', self.repo.resolve()), patch.dict(os.environ, self.env, clear=True), \
-             patch.object(_GUARD, 'git', side_effect=spy_git):
-            self.assertIsNone(_GUARD.hooks_reminder())
-        self.assertEqual(calls, [])
-
     def test_remote_url_forms(self):
         guard = load_guard()
         for url, host in (('https://github.com/Owner/repo.git', 'github.com'), ('https://user@github.com/Owner/repo', 'github.com'),
@@ -447,23 +426,6 @@ class PublishGuardTest(unittest.TestCase):
         self.assertClean(self.guard('tree', cwd=shallow))
         self.assertClean(self.guard('commits', 'HEAD', cwd=shallow))
 
-    def test_hooks_reminder_appears_only_in_a_maintainer_clone(self):
-        def reminder(cwd):
-            result = subprocess.run([sys.executable, '-B', str(cwd / 'tools/test_env.py'), sys.executable, '-c', 'pass'],
-                                    cwd=cwd, env=self.env, capture_output=True, text=True, check=True)
-            return 'hooks are off' in result.stderr
-        self.assertTrue(reminder(self.repo))
-        self.git('config', 'core.hooksPath', '.githooks')
-        self.assertFalse(reminder(self.repo))
-        self.git('config', '--unset', 'core.hooksPath')
-        self.git('remote', 'set-url', 'origin', 'https://gitlab.example/origin-owner/draftmaru.git')
-        self.assertFalse(reminder(self.repo))
-        copy = self.tmp / 'zip-copy'
-        shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns('.git'))
-        self.assertFalse(reminder(copy))
-        (self.bin / 'git').unlink()
-        self.assertFalse(reminder(self.repo))
-
     def test_files_subcommand_scans_untracked_files_and_warns_on_images(self):
         note = self.tmp / 'transcript.md'
         note.write_text('clean transcript\n', encoding='utf-8')
@@ -555,7 +517,7 @@ class PublishGuardTest(unittest.TestCase):
 
 class RepositoryGuardTest(unittest.TestCase):
     def test_hooks_run_the_guard(self):
-        for hook, command in (('pre-commit', 'publish_guard.py tree'), ('pre-push', 'publish_guard.py push "$1" "$2"')):
+        for hook, command in (('pre-commit', 'publish_guard.py tree'), ('pre-push', 'publish_guard.py push "$1" "$2"'), ('pre-push', 'run_tests.py --push')):
             path = ROOT / '.githooks' / hook
             self.assertTrue(os.access(path, os.X_OK), hook)
             self.assertIn(command, path.read_text())

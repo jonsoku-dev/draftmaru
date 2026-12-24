@@ -13,29 +13,14 @@
       "source": "library/figma-api/package.json",
       "dependency": "typescript"
     },
-    "sandboxCli": {
-      "version": "0.179.0",
-      "artifacts": {
-        "arm64": {
-          "target": "aarch64-apple-darwin",
-          "sha256": "284f2bc9c57035c21502ccbec64ffee0f3b10f869f84c639b2cfaf636c9bfb60"
-        },
-        "x86_64": {
-          "target": "x86_64-apple-darwin",
-          "sha256": "f5fc19594f8154963cb3f38eb9fd1f98c2f5288a6c7f2b3a6ae5b76aab0011ff"
-        }
-      }
-    },
     "panelInstall": "(npm --prefix panel-ui ci --ignore-scripts --no-audit --no-fund && cd panel-ui && (node --input-type=module -e \"import 'knip'\" || { echo 'Knip failed to load. Reinstall panel-ui dependencies with optional packages using the Node version from .nvmrc.' >&2; exit 1; }))",
-    "panelGovernanceCheck": "Panel Graph Governance",
     "appCi": {
       "root": "apps/little-hands",
       "user": "root",
       "disposablePassword": "disposable-ci-only",
       "deploymentSource": "apps/little-hands/config/deployment.json"
     },
-    "nativeValidationRunner": "macos-15",
-    "nativeFontShapingFormula": "fribidi"
+    "testRunner": "ubuntu-24.04"
   },
   "workflows": {
     "fork-release-lineage": {

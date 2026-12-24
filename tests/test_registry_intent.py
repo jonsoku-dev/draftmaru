@@ -190,36 +190,6 @@ class RegistryIntentTests(unittest.TestCase):
         self.assertEqual(child.stdout.strip(),'False','explicit registration must preserve corrupt bytes')
         self.assertEqual(self.registry.read_bytes(),b'preserve broken registry')
 
-    def test_ci_and_contributor_commands_use_isolation(self):
-        suites = {'test': ('tools/test_shards.py --start-dir tests', 'graph_governance.py test-other-suites',
-                           'tools/maintenance.py verify --profile release'),
-                  'little-hands': ('manage.py test booking.tests', '-m unittest discover -s tests')}
-        for name, commands in suites.items():
-            for path in (ROOT / 'library/delivery' / (name+'.yml.in'), ROOT / '.github/workflows' / (name+'.yml')):
-                for command in commands:
-                    matches = [line for line in path.read_text().splitlines() if command in line]
-                    self.assertTrue(matches, command)
-                    self.assertTrue(all('tools/test_env.py' in line for line in matches), command)
-        self.assertIn('tools/test_env.py', (ROOT / 'CONTRIBUTING.md').read_text())
-
-    def test_runner_isolates_descendants_and_cleans_after_failure(self):
-        paths=self.base/'observed.json'
-        child=[*PYTHON,'-c',"import os,sys,pathlib,json; p=pathlib.Path(os.environ['XDG_CONFIG_HOME']); "
-               "pathlib.Path(sys.argv[1]).write_text(json.dumps([str(p),p.stat().st_mode & 0o777])); sys.exit(19)", str(paths)]
-        driver=[*PYTHON,'-c','import subprocess,sys;sys.exit(subprocess.call(sys.argv[1:]))',*child]
-        observed = set()
-        for _ in range(2):
-            run=subprocess.run(self.command('test_env.py',*driver),env=self.env,capture_output=True,timeout=30)
-            self.assertEqual(run.returncode,19)
-            path,mode=json.loads(paths.read_bytes())
-            self.assertNotIn(path, observed)
-            observed.add(path)
-            self.assertNotEqual(Path(path), self.xdg)
-            self.assertEqual(mode,0o700)
-            self.assertFalse(Path(path).exists())
-        self.assertEqual(list(self.xdg.iterdir()),[])
-
-
 if __name__=='__main__':
     if sys.argv[1:2] == ['virtual-pc']:
         home, script, *arguments = sys.argv[2:]

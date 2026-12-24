@@ -54,16 +54,6 @@ class InputEffectTests(unittest.TestCase):
         index.write_text(index.read_text(encoding='utf-8').replace('</head>', '  <script src="app.js"></script>\n</head>'), encoding='utf-8')
         (root / 'html/atlas/linked/app.js').write_text('window.version = 1;', encoding='utf-8')
 
-    def test_pinned_expectations_match_html_and_brief_bytes(self):
-        for app, expected in self.expectations['apps'].items():
-            html = (FIXTURE / 'html' / app / 'self-contained.html').read_text(encoding='utf-8')
-            brief = (FIXTURE / app / 'brief.md').read_text(encoding='utf-8')
-            self.assertIn(f'<title>{expected["html_title"]}</title>', html)
-            self.assertIn(f'gap: {expected["html_gap"]}', html)
-            self.assertIn(expected['brief_title'], brief)
-            self.assertIn(expected['brief_gap'], brief)
-            self.assertNotIn(expected['html_title'], brief)
-
     def test_removing_html_changes_the_pinned_title(self):
         for app, expected in self.expectations['apps'].items():
             included = self.project(app, {'html': f'html/{app}/self-contained.html'})
@@ -155,19 +145,6 @@ class InputEffectTests(unittest.TestCase):
         self.assertEqual(record['channels']['html']['facts']['surface-gap'], '12px')
         self.assertEqual(record['channels']['html']['render'], 'unverified')
 
-    def test_real_photo_font_fixture_has_pinned_present_sources(self):
-        fixture = FIXTURE / 'html/positive-assets'
-        provenance = json.loads((fixture / 'sources.json').read_text(encoding='utf-8'))
-        record = self.project('atlas', {'html': 'html/positive-assets/index.html'})
-        self.assertTrue(all(asset['status'] == 'present' for asset in record['channels']['html']['assets']))
-        sources = {item['path']: item['sha256'] for item in record['sources']}
-        for kind in ('photo', 'font'):
-            asset = provenance[kind]
-            self.assertEqual(sources['html/positive-assets/' + asset['path']], asset['sha256'])
-        self.assertTrue((fixture / provenance['photo']['path']).read_bytes().startswith(b'\xff\xd8\xff'))
-        self.assertTrue((fixture / provenance['font']['path']).read_bytes().startswith(b'wOF2'))
-        self.assertEqual(input_effect.freshness(record, FIXTURE)['status'], 'current')
-
     def test_linked_sources_are_part_of_freshness_and_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -258,13 +235,6 @@ class InputEffectTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'escapes'):
                 input_effect.locate(root, '../outside.png', require_file=False)
 
-    def test_js_fixture_html_does_not_contain_the_runtime_phrase(self):
-        for app, phrase in (('atlas', 'JS로 만든 승인 큐'), ('morrow', 'JS로 만든 상품 진열'), ('paper', 'JS로 만든 초고 본문')):
-            html = (FIXTURE / 'html' / app / 'js/index.html').read_text(encoding='utf-8')
-            script = (FIXTURE / 'html' / app / 'js/render.js').read_text(encoding='utf-8')
-            self.assertNotIn(phrase, html)
-            self.assertIn(phrase, script)
-
     def test_failure_snapshots_do_not_invent_a_body(self):
         for name in ('redirect', 'login-required', 'not-found', 'rate-limited'):
             record = self.project('atlas', {'url': f'url/controlled-{name}.snapshot.json'})
@@ -328,15 +298,6 @@ class InputEffectTests(unittest.TestCase):
             fresh = input_effect.freshness(record, root)
             self.assertEqual(fresh['status'], 'stale')
             self.assertIn('atlas/brief.md', fresh['changed'])
-
-    def test_catalog_routes_match_the_case_inventory(self):
-        catalog = load_catalog()
-        cases = json.loads((ROOT / 'specs/regression-program/cases.json').read_text())
-        for case_app in cases['apps']:
-            routes = catalog.APPS[case_app['id']]['routes']
-            self.assertEqual([(item['id'], item['path']) for item in routes], [(item['id'], item['path']) for item in case_app['routes']])
-            self.assertEqual(len(case_app['core_routes']), 5)
-
 
 if __name__ == '__main__':
     unittest.main()

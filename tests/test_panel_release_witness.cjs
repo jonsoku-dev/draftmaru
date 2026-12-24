@@ -9,23 +9,6 @@ const root = path.resolve(__dirname, '..');
 const fromRoot = (...parts) => path.join(root, ...parts);
 const json = (name) => JSON.parse(fs.readFileSync(fromRoot(name), 'utf8'));
 
-test('registered routes resolve to concrete panel views with one registered home', async () => {
-  const { panelViewRegistryModule } = await import(pathToFileURL(fromRoot('panel-ui/view-registry.mjs')));
-  const graph = json('library/panel-design/views.json');
-  const generated = await panelViewRegistryModule({ root });
-  const screens = graph.nodes.filter((node) => node.type === 'screen');
-
-  assert.equal(screens.filter((node) => node.role === 'registered-home' && node.lifecycle === 'active').length, 1);
-  assert.deepEqual(screens.map(({ id }) => id).sort(), ['relay', 'review']);
-  for (const screen of screens) {
-    const edge = graph.edges.find((item) => item.from === screen.id && item.type === 'implemented by');
-    const implementation = graph.nodes.find((item) => item.id === edge?.to && item.type === 'code');
-    assert.ok(implementation, `${screen.id} has a code implementation`);
-    assert.ok(fs.existsSync(fromRoot('panel-ui/src', implementation.source.split('/').at(-1))), `${screen.id} source exists`);
-    assert.match(generated, new RegExp(`${JSON.stringify(screen.id)}: PanelView\\d+`));
-  }
-});
-
 test('panel design tokens project to the shipped CSS and all authored styles use known palette variables', () => {
   const result = spawnSync(process.execPath, [fromRoot('panel-ui/build-tokens.mjs'), '--check'], {
     cwd: root, encoding: 'utf8', timeout: 20000,

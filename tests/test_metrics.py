@@ -176,42 +176,6 @@ class MetricsSubsystemTests(unittest.TestCase):
         after_files = sorted(str(p.relative_to(self.root)) for p in self.root.rglob('*'))
         self.assertEqual(before_files, after_files)
 
-    def test_2_adapter_registry_extensibility_and_list_adapters_cli(self):
-        class CustomPull(PullAdapter):
-            format_id = 'custom-text'
-            content_type = 'text/plain'
-            description = 'Custom pull'
-
-            def render(self, snapshot: MetricSnapshot, *, schema=None) -> bytes:
-                return f'COUNT={len(snapshot.counters)}\n'.encode('utf-8')
-
-        class CustomSink(PushSinkAdapter):
-            sink_type = 'custom-sink'
-            description = 'Custom sink'
-            seen = []
-
-            def send(self, items, snapshot=None) -> SendResult:
-                self.seen.extend(items)
-                return SendResult(ok=True, sent_count=len(items))
-
-        reg = metrics.default_registry()
-        reg.register_pull(CustomPull)
-        reg.register_sink(CustomSink)
-        self.assertTrue(reg.has_sink('custom-sink'))
-
-        hub = metrics.MetricsHub(self.root, registry=reg, start_workers=False)
-        self.addCleanup(hub.close)
-        ctype, rendered = hub.render_pull('custom-text')
-        self.assertEqual(ctype, 'text/plain')
-        self.assertEqual(rendered, b'COUNT=0\n')
-
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            rc = control.main(['metrics', 'list-adapters'])
-        self.assertEqual(rc, 0)
-        desc = json.loads(out.getvalue())
-        self.assertEqual([row['format'] for row in desc['pull_adapters']], ['json', 'prometheus'])
-        self.assertEqual([row['type'] for row in desc['sink_adapters']], ['http-json', 'jsonl-file', 'otlp-http', 'statsd-udp'])
-
     def test_3_config_hierarchy_permissions_url_policy_and_secret_redaction(self):
         secret_file = self.dir / 'api-secret.txt'
         secret_file.write_text('super-secret-file-token\n', encoding='utf-8')

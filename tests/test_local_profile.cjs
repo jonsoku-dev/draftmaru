@@ -118,13 +118,6 @@ test('every declared plan and seat has a translated relay label',()=>{
   }
 });
 
-test('the workspace has no manual profile setup translations', () => {
-  const locale = JSON.parse(read('figma-bridge/locales/workspace.json'));
-  for (const key of ['setupTitle','setupDescription','planLabel','seatLabel','continueUnknown','save']) {
-    assert.equal(Object.hasOwn(locale, 'workspace.profile.' + key), false, key);
-  }
-});
-
 test('a second window restricting authoring takes effect at the next write dispatch',async()=>{
   const {open}=fixture();const first=open(),second=open();
   await first.load('ko');await first.save({plan:'professional',seat:'full'},'ko');

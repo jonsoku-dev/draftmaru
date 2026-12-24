@@ -10,7 +10,7 @@ Use this skill when you create, refactor or audit Python modules in `tools/` or 
 ## Rules
 
 1. **Line budget and one responsibility.** Aim for `400-900` lines per module. The hard limit is `1,200` lines in `tools/**/*.py` and `skills/*/scripts/*.py`. Split by domain role (protocol and state, compiler, validator, imaging, HTTP server, CLI), not at arbitrary lines.
-2. **Flat siblings.** Put a module extracted from `tools/<facade>.py` in `tools/<domain>_<role>.py`, never in a new subdirectory. Then `tools/ssot-scan.json` (`tools/*.py`), `figma_workspace.trusted_sources()` and `tests/test_runtime_authority.py` (`(ROOT / 'tools').glob('*.py')`) cover every module automatically.
+2. **Flat siblings.** Put a module extracted from `tools/<facade>.py` in `tools/<domain>_<role>.py`, never in a new subdirectory. Then `tools/ssot-scan.json` (`tools/*.py`) and `figma_workspace.trusted_sources()` cover every module automatically.
 3. **Stable facades.** Keep CLI entry points as public facades. An extracted module must read shared mutable state, patchable functions and constants through the facade module (`sys.modules['<facade>']`) at call time. A `from <facade> import ...` binding goes stale under `patch.object` and `importlib.reload`. Add extracted runtime modules to `figma_control._compute_loaded_implementation()`.
 4. **Fast CLI startup.** Top-level imports of the fast facades (`figma_control`, `figma_workspace`, `figma_draft`, `figma_follow`, `input_effect`, `affected_tests`) must never load `http.client`, `http.server`, `urllib.request`, `zipfile`, `metrics`, `plugin_panel`, `plugin_startup`, `design_directions`, `design_quality`, `design_system` or `figma_bridge`. Use `__getattr__` or an import inside the function.
 5. **Repository contracts.**
@@ -34,4 +34,4 @@ Add `--json` for structured output, or `--warn-lines 900` to see modules near th
 
 1. The audit command above exits `0`.
 2. `python3 -B tools/maintenance.py check` exits `0`. It checks `ssot-scan` and the `graphDecoding` rules.
-3. `tests.test_command_startup`, `tests.test_runtime_authority`, `tests.finalize_runtime_contract_matrix` and the unit tests of the facade pass.
+3. `tests/test_command_startup.py`, `tests/test_runtime_contract_matrix.py` and the unit tests of the facade pass.

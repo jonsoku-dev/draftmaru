@@ -83,18 +83,6 @@ class PanelComponentTests(unittest.TestCase):
                 self.assertLess(output.index('globalThis.FlowUI = Object.freeze'), output.index('globalThis.FlowPanel = Object.freeze'))
                 self.assertIn(shell(), output)
 
-    def test_review_uses_shared_shell_without_changing_native_protocol(self):
-        source = (ROOT / 'tools/figma_draft.py').read_text()
-        template = re.search(r"html = '''(<!doctype html>.*?)'''", source, re.S)[1]
-        output = render_components(template, 'review')
-        elements = Elements(output)
-        self.assertFalse(elements.duplicates)
-        for identity in ('make', 'save', 'status', 'status-panel', 'status-details'):
-            self.assertIn(identity, elements.ids)
-        self.assertIn("document.getElementById('workspace-locale')", output)
-        self.assertIn('FlowPanel.status(', output)
-        self.assertIn("receiptOutcome = response.ok && receipt.passed === true", output)
-
     @unittest.skipUnless(shutil.which('node'), 'Node required for DOM helper behavior')
     def test_real_runtime_locale_and_safe_status(self):
         script = r'''

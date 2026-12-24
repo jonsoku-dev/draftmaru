@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const dir = process.env.RD04_BUNDLE;
-assert(dir, 'Run through python3 tests/finalize_selective_sync.py');
+assert(dir, 'Run through python3 tests/test_selective_sync.py');
 const html = fs.readFileSync(path.join(dir, 'bundle/ui.html'), 'utf8');
 const code = fs.readFileSync(path.join(dir, 'bundle/code.js'), 'utf8');
 const config = JSON.parse(html.match(/<script id="graph-panel-config"[^>]*>([\s\S]*?)<\/script>/)[1]);

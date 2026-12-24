@@ -663,17 +663,6 @@ test('an undo takes back every step of the batch and nothing before it', async (
   assert.deepEqual([before.removed, Object.keys(card.componentPropertyDefinitions)], [false, [key]]);
 });
 
-test('documents compiled by the command line tool run as they are', async () => {
-  const root = path.resolve(__dirname, '..');
-  for (const name of ['settings-screen', 'prototype-flow']) {
-    const text = execFileSync('python3', ['-B', 'tools/design_ops.py', 'compile', `examples/design-ops/${name}.json`], {cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024});
-    const raw = JSON.parse(text), {ops, ...rest} = raw.payload || raw, fake = createFakeFigma(), result = await runOps(fake, ops, rest);
-    assert.equal(result.status, 'applied', `${name}: ${JSON.stringify(result.failed)}`);
-    assert.deepEqual([result.applied, result.mismatches, result.warnings], [ops.length, [], []], name);
-    assert.ok(result.inspect.nodes.length > 5 && result.renders.length, name);
-  }
-});
-
 test('the files share one scope with the rest of the plugin', () => {
   const root = path.resolve(__dirname, '..'), python = 'import sys; sys.path.insert(0, "tools"); import figma_workspace as w; print(w.assemble_shared_runtime(w.ROOT / "figma-bridge"))';
   const shared = execFileSync('python3', ['-B', '-c', python], {cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});

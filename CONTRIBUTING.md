@@ -134,7 +134,7 @@ Install the environment first:
 
 - Python 3.13 or newer, with `requirements-optional.txt` and `library/figma-rest/requirements.txt` in a virtual environment outside the repository. [CI and the containers use 3.13](docs/oss-inventory.md#python-versions).
 - Node.js 24.20 or newer in version 24, or 26.6 or newer. `.nvmrc` selects version 26. Install panel packages with `npm --prefix panel-ui ci --ignore-scripts`.
-- Codex CLI 0.140.0 or newer. The code isolation tests need a real `codex sandbox` binary. CI uses one exact version, verifies the SHA-256 of the official binary and runs these tests on macOS, because the Ubuntu hosted runner refused the loopback setup of bubblewrap.
+- For the end-to-end tests: Google Chrome (or another Chromium in `CHROME_BIN`) and Codex CLI 0.140.0 or newer. They run on your computer only, not in CI.
 
 Use ranges for everything that runs on another person's computer: the first version that works, without those that are known to fail, and no upper limit for Python or Codex. The [supported versions](docs/installation.md#versions) and `tools/host_versions.py` hold them. Use fixed versions for CI (`library/delivery/graph.json`), lockfiles and generated files, where the result must be the same each time. A command that a skill or the user documentation names starts with `host_versions.use_environment()`, and a test checks this.
 
@@ -142,13 +142,15 @@ Run these commands from the repository root:
 
 ```sh
 python3 -B skills/python-modular-architecture/scripts/audit_python_architecture.py --root . --max-lines 1200 --check
-python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
-python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
-python3 -B tools/test_env.py python3 -B -m unittest discover -s examples/native-direction-review -p test_demo.py
+python3 -B tools/run_tests.py
+python3 -B tools/run_tests.py --e2e
 ```
 
+- `tests/test_*` needs no browser, no Codex and no Figma. CI runs these on Linux. `tests/e2e_*` starts a real Chrome or Codex. Give a new test the prefix that fits. To run one file, add its name: `python3 -B tools/run_tests.py test_graph.py`.
+- Add a test only when it fails for a mistake that no other test finds.
+
 - `tools/test_env.py` gives each command a temporary XDG configuration folder (mode 0700) and removes it afterwards. Use it for local reproductions and probes too. To test permanent registration, use a synthetic workspace and registry inside it.
-- `maintenance.py verify`, `graph_governance.py verify` and `test-other-suites` isolate their own test processes, even when you run them directly.
+- `run_tests.py`, `maintenance.py verify` and `graph_governance.py verify` isolate their own test processes.
 - Check the exit code and the skip reasons of each command. A pipe shows only the exit code of its last command.
 - If a shell alias gets in the way, use `command grep` or call `python3 -B` from the virtual environment.
 - A clean clone does not hold the regression layouts of external campaigns or native readbacks supplied by an operator. To run those optional checks, set `FIGMA_DRAFT_LIVE_MANIFEST` and `FIGMA_DRAFT_LIVE_READBACK` to draft files that you may use.
@@ -184,9 +186,8 @@ source = $PWD/tools,$PWD/skills
 data_file = $out/data
 EOF
 run() { python3 -B tools/test_env.py python3 -B -m coverage run --rcfile="$out/rc" "$@"; }
-run tools/test_shards.py --start-dir tests --workers auto
-run -m unittest discover -s tests -p 'finalize_*.py'
-run tools/graph_governance.py test-other-suites
+run tools/run_tests.py
+run tools/run_tests.py --e2e
 python3 -m coverage combine -q --rcfile="$out/rc"
 python3 -m coverage json -q --rcfile="$out/rc" -o "$out/coverage.json"
 python3 - "$out/coverage.json" <<'EOF'
@@ -213,14 +214,14 @@ Delete temporary logs, captures, archives and backups once you have the result. 
 
 `tools/publish_guard.py` looks for personal absolute paths, tokens and keys, private terms and internal record paths in tracked files and build output. It also checks the author and committer email of each commit to push, and the account that pushes.
 
-Turn it on once per clone with `git config core.hooksPath .githooks`. `pre-commit` checks the tree. `pre-push` checks the push account, every pushed commit, and the message and tagger of annotated tags. A finding stops the commit or push. `tools/test_env.py` warns when the hooks are off.
+Turn it on once per clone with `git config core.hooksPath .githooks`. `pre-commit` checks the tree. `pre-push` checks the push account, every pushed commit, and the message and tagger of annotated tags. A finding stops the commit or push. Then `pre-push` runs the [end-to-end tests](#end-to-end-tests). `tools/test_env.py` warns when the hooks are off.
 
 ```sh
 python3 -B tools/publish_guard.py tree                       # the tree before a commit
 python3 -B tools/publish_guard.py commits origin/main..HEAD   # commits not pushed yet
 ```
 
-CI runs the same check in the `test (other suites)` job. It only reports and does not block a merge.
+CI runs the same leak check. It only reports and does not block a merge.
 
 - **Everywhere:** personal paths and tokens are checked, also in a ZIP folder without Git. Text in UTF-16 or UTF-32, such as PowerShell redirect output, is read as well.
 - **Maintainers only:** emails, private terms, internal record paths, the push account and the hooks warning apply only to a github.com repository listed in [.github/push-accounts.json](.github/push-accounts.json). Forks, mirrors, other Git hosts and copies without a remote skip them. CI uses `GITHUB_REPOSITORY` as the repository name.
@@ -228,6 +229,16 @@ CI runs the same check in the `test (other suites)` job. It only reports and doe
 - **Commit emails** must be the noreply address of the current `gh` account or an address you added with `git config --local --add figmaflow.allowedEmail ADDRESS`. CI checks them only when the secret `PUBLISH_GUARD_EMAILS` exists.
 - **Pushes** are allowed for the owner of the target repository, a member of the owning organization, or an account listed for that repository in `.github/push-accounts.json`. Add one with `python3 -B tools/publish_guard.py accounts add OWNER/REPO LOGIN`. If the push stops because `gh` is missing or signed out, run `gh auth login` and push again. Pushes to unlisted repositories do not need `gh`.
 - **Intended exceptions**, such as synthetic test values, go in `tools/publish-guard-allow.json` by file and line.
+
+<a id="end-to-end-tests"></a>
+
+## End-to-end tests before a push
+
+CI does not start a browser or Codex, so the `pre-push` hook does. For each branch that you push, it checks out the pushed commit in a temporary folder and runs `tests/e2e_*` there. Changes that you have not committed do not count. This takes about one minute.
+
+- A failed test stops the push. A test that cannot run, because Chrome or Codex is missing, stops it too.
+- Content that passed is not tested again, for example when you push the same commit to `main` after a PR. Tags and deleted branches need no run.
+- `git push --no-verify`, a clone without the hooks and an edit on the GitHub website skip the hook. For this reason, a [release](#versions-and-github-releases) needs its own run.
 
 <a id="manifests-and-ci"></a>
 
@@ -239,18 +250,16 @@ Workflow steps are in `library/delivery/*.yml.in`. Action SHAs and tool versions
 
 | Workflow | Job | Runs on |
 |---|---|---|
-| `test.yml` | `test`: four shards of `tests/` and `other suites`, on macOS. `other suites` holds the leak check, `Panel Graph Governance`, the checks of generated workflows, manifests, the maintenance contract and bundled skills, the graph mutation checks and the release ZIP. | PRs and pushes to `main` |
+| `test.yml` | `test`: one Linux job. It reports leaks, checks the generated files, versions, manifests, code boundaries and the panel graph, runs `tests/test_*` and builds the release ZIP. | PRs and pushes to `main` |
 | `fork-release-lineage.yml` | `verify`: reusable workflow for organizations that chose [optional release verification](docs/release-lineage.md) | Call from another workflow |
 | `little-hands.yml` | `app` | PRs and pushes to `main` that change `apps/little-hands` |
-
-A push to `main` skips the tests when it is not forced, its commit is the head of a PR to `main`, and every `test.yml` PR run of that commit passed. Any other push runs all tests.
 
 ## Versions and GitHub Releases
 
 The original repository keeps its history as [its operating rules](GOVERNANCE.md) require. Never move or delete a tag, and never change the files of a published Release.
 
 1. Raise the patch version for compatible fixes and documentation, and the minor version for compatible features. For a breaking change, describe the effect and the migration in the release notes. [Set the version](#set-the-version) with the tool. Its check must print `[]`.
-2. Commit, then run the checks above on the final tree. Test a first install: build the workshop example in a clean clone, up to the `manifest.json` for Figma. Check the target branch and the email that will be public.
+2. Commit, then run the checks above on the final tree, with `python3 -B tools/run_tests.py --e2e` on a computer with Chrome and Codex. Check the panel in a real Figma file. Test a first install: build the workshop example in a clean clone, up to the `manifest.json` for Figma. Check the target branch and the email that will be public.
 3. Tag the `main` commit that passed with an annotated tag `vX.Y.Z`. Use its `CHANGELOG.md` entry as the Release text, and add the test scope and remaining limits. A changed build gets a new version.
 4. Before you publish, check out the tag in a new isolated clone (`--no-local`, in a temporary folder) and build the ZIP and checksum outside the repository. ZIP entry times are in UTC, so the same commit and tools give the same SHA-256 in any time zone.
 

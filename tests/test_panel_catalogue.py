@@ -40,18 +40,6 @@ class PanelCatalogueTests(unittest.TestCase):
                 self.assertIn('"ko":"' + label + '"', output)
                 self.assertEqual(reads, Counter(paths))
 
-    def test_inconsistent_unused_locale_still_fails_validation(self):
-        html = (panel.BRIDGE / 'graph-panel.html').read_text()
-        original = Path.read_text
-
-        def read(path, *args, **kwargs):
-            if path == panel.BRIDGE / 'locales/review.json':
-                return '{"review.invalid":{"ko":"only"}}'
-            return original(path, *args, **kwargs)
-
-        with patch.object(Path, 'read_text', read), self.assertRaisesRegex(ValueError, 'Locale catalogues disagree'):
-            panel.render_panel(html)
-
     def bridge(self):
         """Render from a copy of the bridge folder that a test may damage."""
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

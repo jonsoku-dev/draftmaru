@@ -82,8 +82,8 @@
     {
       "id": "ALIGN-WEB-TEST",
       "type": "test",
-      "source": "../../tests/test_alignment_audit.py",
-      "title": "ALIGN-WEB-TEST — test_alignment_audit.py",
+      "source": "../../tests/e2e_alignment_audit.py",
+      "title": "ALIGN-WEB-TEST — e2e_alignment_audit.py",
       "status": "unverified"
     },
     {
@@ -98,13 +98,13 @@
       "type": "test",
       "title": "Paint measurement and legacy report regression",
       "status": "unverified",
-      "source": "../../tests/test_alignment_audit.py"
+      "source": "../../tests/e2e_alignment_audit.py"
     },
     {
       "id": "ALIGN-RELAY-TEST",
       "type": "test",
-      "source": "../../tests/test_relay_alignment.py",
-      "title": "ALIGN-RELAY-TEST — test_relay_alignment.py",
+      "source": "../../tests/e2e_relay_alignment.py",
+      "title": "ALIGN-RELAY-TEST — e2e_relay_alignment.py",
       "status": "unverified"
     },
     {

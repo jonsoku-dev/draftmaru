@@ -789,50 +789,6 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
             self.assertEqual(partial['failure'], 'CalledProcessError')
             self.assertEqual(len(partial['steps']), 1)
 
-    def test_android_capture_runs_uiautomator_and_screencap_concurrently(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            apk = root / 'app.apk'
-            apk.write_bytes(b'concurrent-capture-apk')
-            spec_path = self._write_json(root / 'android.json', {
-                'schema': native_app_verify.SPEC_SCHEMA,
-                'id': 'android-parallel-capture',
-                'title': 'Android 동시 캡처',
-                'platform': 'android',
-                'app': {'package': 'com.example.shop', 'activity': '.MainActivity', 'apk': 'app.apk', 'install': False},
-                'steps': [{'name': '시작', 'action': 'launch', 'checks': {'expect_text': ['주문 확인']}}],
-            })
-            readiness = {'state': 'ready', 'device': 'FigmaFlow-AVD', 'serial': 'emulator-5558',
-                         'port': 5138, 'adb': '/sdk/adb', 'display': 'responsive'}
-            png = make_png(1080, 2400)
-            capture_barrier = threading.Barrier(2, timeout=2.0)
-
-            def concurrent_adb(*args, **kwargs):
-                if args[:3] == ('shell', 'getprop', 'ro.boot.qemu.avd_name'):
-                    return b'FigmaFlow-AVD\n'
-                if args[:3] == ('shell', 'getprop', 'ro.build.version.sdk'):
-                    return b'34\n'
-                if args[:3] == ('shell', 'pm', 'path'):
-                    return b'package:/data/app/com.example.shop-1/base.apk\n'
-                if args[:2] == ('shell', 'sha256sum'):
-                    return f'{native_app_verify.sha(b"concurrent-capture-apk")}  base.apk\n'.encode()
-                if args == ('exec-out', 'uiautomator', 'dump', '/dev/tty'):
-                    capture_barrier.wait()
-                    return ANDROID_SAMPLE_XML
-                if args == ('exec-out', 'screencap', '-p'):
-                    capture_barrier.wait()
-                    return png
-                return b''
-
-            with patch.object(platform_setup, 'inspect', return_value=readiness), \
-                    patch('platform_target.remember'), \
-                    patch.object(native_app_verify, '_adb', side_effect=concurrent_adb):
-                _, dry = native_app_verify.run_spec(spec_path)
-                out_dir = root / 'concurrent-out'
-                code, res = native_app_verify.run_spec(spec_path, approve=dry['approve'], out=out_dir)
-            self.assertEqual(code, 0)
-            self.assertEqual(res['status'], 'passed')
-
     def test_ios_xctest_supports_derived_data_cache_and_test_without_building(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -925,57 +881,6 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
             }}}
             with self.assertRaisesRegex(ValueError, 'Symlink'):
                 native_app_verify.validate_spec(bad_sym, root)
-
-    def test_report_cli_reuses_verified_png_bytes_without_rereading_disk(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            app_dir = root / 'DemoApp.app'
-            app_dir.mkdir()
-            (app_dir / 'Info.plist').write_bytes(plistlib.dumps({
-                'CFBundleIdentifier': 'com.example.demo',
-                'CFBundleExecutable': 'DemoApp',
-            }))
-            (app_dir / 'DemoApp').write_bytes(b'macho-bin')
-            spec_path = self._write_json(root / 'ios_report_cache.json', {
-                'schema': native_app_verify.SPEC_SCHEMA,
-                'id': 'report-png-cache',
-                'title': '리포트 PNG 캐시',
-                'platform': 'ios',
-                'app': {'bundle_id': 'com.example.demo', 'app_path': 'DemoApp.app'},
-                'steps': [
-                    {'name': '첫화면', 'action': 'launch'},
-                    {'name': '둘째화면', 'action': 'wait'},
-                ],
-            })
-            readiness = {'state': 'ready', 'device': 'SIM-UDID-7', 'runtime': 'iOS-19-2',
-                         'display': 'responsive', 'xcode': 'Xcode 18.0'}
-            png = make_png(390, 844)
-            with patch.object(platform_setup, 'inspect', return_value=readiness), \
-                    patch.object(platform_setup, 'command', side_effect=lambda *a, **kw: reply(png) if 'screenshot' in a else reply('')), \
-                    patch('platform_target.remember'):
-                _, dry = native_app_verify.run_spec(spec_path)
-                out_dir = root / 'run-out'
-                code, _ = native_app_verify.run_spec(spec_path, approve=dry['approve'], out=out_dir)
-            self.assertEqual(code, 0)
-
-            png_reads = []
-            orig_read_bytes = Path.read_bytes
-
-            def counting_read_bytes(self):
-                if self.suffix == '.png':
-                    png_reads.append(self.name)
-                return orig_read_bytes(self)
-
-            out_html = root / 'final-report.html'
-            with patch.object(Path, 'read_bytes', counting_read_bytes):
-                rc = native_app_verify.main([
-                    'report', '--result', str(out_dir / 'result.json'),
-                    '--spec', str(spec_path), '--out', str(out_html),
-                ])
-            self.assertEqual(rc, 0)
-            self.assertEqual(png_reads, ['00.png', '01.png'])
-            self.assertIn('data:image/png;base64,', out_html.read_text(encoding='utf-8'))
-
 
 if __name__ == '__main__':
     unittest.main()

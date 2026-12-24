@@ -702,4 +702,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { inspectPanelExternalConsumers, observePanel };
+module.exports = { inspectPanelExternalConsumers };

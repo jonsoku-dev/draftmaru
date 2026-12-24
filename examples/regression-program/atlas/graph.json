@@ -10,14 +10,6 @@
       "detail": "로컬 모델. Figma 실행 증거가 아니다."
     },
     {
-      "id": "TEST-ATLAS",
-      "type": "test",
-      "title": "Atlas Workspace 모델 검사",
-      "status": "planned",
-      "source": "tests/test_regression_program_apps.cjs",
-      "detail": "Node 모델 검사. 브라우저·Figma 합격이 아니다."
-    },
-    {
       "id": "REQ-ATLAS-01",
       "type": "requirement",
       "title": "모의 역할로 작업 공간에 들어간다.",
@@ -851,11 +843,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-ATLAS-01",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-ATLAS-01",
       "to": "CODE-ATLAS",
       "type": "implemented by"
@@ -899,11 +886,6 @@
       "from": "SCR-ATLAS-02",
       "to": "ACT-ATLAS-02",
       "type": "triggers"
-    },
-    {
-      "from": "AC-ATLAS-02",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
     },
     {
       "from": "SCR-ATLAS-02",
@@ -951,11 +933,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-ATLAS-03",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-ATLAS-03",
       "to": "CODE-ATLAS",
       "type": "implemented by"
@@ -999,11 +976,6 @@
       "from": "SCR-ATLAS-04",
       "to": "ACT-ATLAS-04",
       "type": "triggers"
-    },
-    {
-      "from": "AC-ATLAS-04",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
     },
     {
       "from": "SCR-ATLAS-04",
@@ -1051,11 +1023,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-ATLAS-05",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-ATLAS-05",
       "to": "CODE-ATLAS",
       "type": "implemented by"
@@ -1086,11 +1053,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-ATLAS-06",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-ATLAS-06",
       "to": "CODE-ATLAS",
       "type": "implemented by"
@@ -1119,11 +1081,6 @@
       "from": "SCR-ATLAS-07",
       "to": "ACT-ATLAS-07",
       "type": "triggers"
-    },
-    {
-      "from": "AC-ATLAS-07",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
     },
     {
       "from": "SCR-ATLAS-07",
@@ -1176,11 +1133,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-ATLAS-08",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-ATLAS-08",
       "to": "CODE-ATLAS",
       "type": "implemented by"
@@ -1209,11 +1161,6 @@
       "from": "SCR-ATLAS-09",
       "to": "ACT-ATLAS-09",
       "type": "triggers"
-    },
-    {
-      "from": "AC-ATLAS-09",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
     },
     {
       "from": "SCR-ATLAS-09",
@@ -1261,11 +1208,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-ATLAS-10",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-ATLAS-10",
       "to": "CODE-ATLAS",
       "type": "implemented by"
@@ -1294,11 +1236,6 @@
       "from": "SCR-ATLAS-11",
       "to": "ACT-ATLAS-11",
       "type": "triggers"
-    },
-    {
-      "from": "AC-ATLAS-11",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
     },
     {
       "from": "SCR-ATLAS-11",
@@ -1346,11 +1283,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-ATLAS-12",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-ATLAS-12",
       "to": "CODE-ATLAS",
       "type": "implemented by"
@@ -1379,11 +1311,6 @@
       "from": "SCR-ATLAS-13",
       "to": "ACT-ATLAS-13",
       "type": "triggers"
-    },
-    {
-      "from": "AC-ATLAS-13",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
     },
     {
       "from": "SCR-ATLAS-13",
@@ -1416,11 +1343,6 @@
       "type": "triggers"
     },
     {
-      "from": "AC-ATLAS-14",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
-    },
-    {
       "from": "SCR-ATLAS-14",
       "to": "CODE-ATLAS",
       "type": "implemented by"
@@ -1434,11 +1356,6 @@
       "from": "REQ-TC-F01",
       "to": "AC-TC-F01",
       "type": "accepted by"
-    },
-    {
-      "from": "AC-TC-F01",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
     },
     {
       "from": "REQ-TC-F01",
@@ -1464,11 +1381,6 @@
       "from": "REQ-TC-F02",
       "to": "AC-TC-F02",
       "type": "accepted by"
-    },
-    {
-      "from": "AC-TC-F02",
-      "to": "TEST-ATLAS",
-      "type": "checked by"
     },
     {
       "from": "REQ-TC-F02",

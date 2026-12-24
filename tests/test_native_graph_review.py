@@ -64,13 +64,5 @@ class NativeGraphReviewPlanTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 native_edit.build_graph_review_plan(graph, ['screen-bulletin-overview'] * 25, 'file', '1:1', root / 'too-many.json')
 
-    def test_cli_exposes_bounded_graph_review_plan_arguments(self):
-        import subprocess
-        result = subprocess.run([sys.executable, str(ROOT / 'tools/native_edit.py'), 'graph-review', '--help'], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        for option in ('--graph', '--node', '--file-key', '--page-id', '--out'):
-            self.assertIn(option, result.stdout)
-
-
 if __name__ == '__main__':
     unittest.main()

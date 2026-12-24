@@ -126,34 +126,6 @@ def _ws_handshake_and_run_plugin(ws_port: int, token: str, runtime: dict, plan_l
 
 
 class DeviceReviewStudioTest(unittest.TestCase):
-    def test_device_overlay_node_suite_passes(self):
-        proc = subprocess.run(['node', str(ROOT / 'tests' / 'test_device_overlay.cjs')], capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn('test_device_overlay: PASS', proc.stdout)
-
-    def test_published_workspace_code_js_bundles_v2_modules_cleanly(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp).resolve()
-            ws = base / 'ws'
-            assigned = base / 'assigned.json'
-            assigned.write_text('{"id": "12345"}', encoding='utf-8')
-            figma_workspace.init(ws, assigned)
-            figma_workspace.prepare(
-                ws, 'v2-bundle', 'V2 Bundle', 'discover', ['--file-key', 'FILEKEYDEMO', '--page-id', '0:1'],
-            )
-            gen = figma_workspace.current(ws)['runtime']['generation']
-            code_path = ws / '.generations' / gen / 'code.js'
-            code_text = code_path.read_text(encoding='utf-8')
-            for symbol in ('readFastPage', 'readFastDelta', 'placeDeviceOverlay', 'dispatchV2DynamicPlan',
-                           'runDesignOps', 'runDesignLook', 'DESIGN_OPS_CONTRACT', 'DESIGN_OPS_LIMITS'):
-                self.assertIn(symbol, code_text)
-            check = subprocess.run(
-                ['node', '-e', 'const fs=require("fs"),vm=require("vm");new vm.Script(fs.readFileSync(process.argv[1],"utf8"));', str(code_path)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(check.returncode, 0, check.stderr)
-
     def test_studio_html_escapes_untrusted_text_and_csp(self):
         report = {
             'name': '<script>alert(1)</script>',

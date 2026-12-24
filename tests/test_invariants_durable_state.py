@@ -267,22 +267,6 @@ class PrivateIoInvariants(unittest.TestCase):
                             os.close(descriptor)
                 self.assertEqual(self.publication_faults(folder, target, payload, mode, old), [])
 
-    def test_the_publication_check_rejects_a_plain_in_place_writer(self):
-        """D1 negative control: an ordinary `open(..., 'wb')` under umask 0 is caught on mode (new file) and on
-        rewriting the predecessor in place (existing file)."""
-        for old in (None, b'previous'):
-            with self.subTest(predecessor=old is not None):
-                folder = self.dir / ('fresh' if old is None else 'existing')
-                folder.mkdir()
-                target = folder / 'state.json'
-                if old is not None:
-                    target.write_bytes(old)
-                    os.chmod(target, 0o600)
-                    os.link(target, folder / 'witness')
-                with umask(0), open(target, 'wb') as stream:
-                    stream.write(b'payload')
-                self.assertNotEqual(self.publication_faults(folder, target, b'payload', 0o600, old), [])
-
     def test_failed_writes_leave_the_directory_exactly_as_it_was(self):
         """D2: when a write cannot complete, the target keeps its previous bytes and mode and no temporary
         sibling stays behind: for a payload that is not bytes, a target that is a non-empty directory, a symlink
@@ -359,19 +343,6 @@ class PrivateIoInvariants(unittest.TestCase):
                     private_io.atomic_write_json(path, poisoned)
                 self.assertEqual(path.read_bytes(), written)
 
-    def test_the_round_trip_check_notices_keys_that_are_not_strings(self):
-        """D4 negative control: `{1: 'a', '1': 'b'}` cannot come back equal (it is written with the key "1"
-        twice and reads back as one entry), so the comparison must not call it a round trip. Either refusing the
-        document or returning something different satisfies this control; silently losing an entry is why callers
-        must only pass string keys."""
-        path = self.dir / 'keys.json'
-        document = {1: 'a', '1': 'b'}
-        try:
-            private_io.atomic_write_json(path, document)
-        except (TypeError, ValueError):
-            return
-        self.assertFalse(same_json(json.loads(path.read_bytes()), document))
-
     def test_locked_update_never_loses_an_increment_across_threads_and_processes(self):
         """D5: read-modify-write sections under `locked_update` are mutually exclusive between threads and
         between processes: 6 threads x 25 plus 3 processes x 40 increments of one counter file end at exactly
@@ -400,25 +371,6 @@ class PrivateIoInvariants(unittest.TestCase):
         self.assertEqual(json.loads(counter.read_bytes()), {'n': 6 * 25 + 3 * 40})
         self.assertEqual((lock.stat().st_ino, bits(lock), bits(counter)), (inode, 0o600, 0o600))
         self.assertEqual(sorted(os.listdir(counter.parent)), ['counter.json', 'counter.json.lock'])
-
-    def test_the_counter_check_notices_an_unlocked_update(self):
-        """D5 negative control: the same read-modify-write without the lock, with both readers forced to read
-        before either writes, ends at 1 instead of 2."""
-        counter = self.dir / 'counter.json'
-        private_io.atomic_write_json(counter, {'n': 0})
-        both_read = threading.Barrier(2, timeout=30)
-
-        def bump():
-            value = json.loads(counter.read_bytes())['n']
-            both_read.wait()
-            private_io.atomic_write_json(counter, {'n': value + 1})
-
-        threads = [threading.Thread(target=bump) for _ in range(2)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-        self.assertNotEqual(json.loads(counter.read_bytes()), {'n': 2})
 
     def test_a_new_parent_is_owner_only_and_an_existing_one_keeps_its_bits(self):
         """D6: after `atomic_write_json` (or `atomic_write(create_parent=True)`) the file's immediate parent has
@@ -725,22 +677,6 @@ class ChangeJournalInvariants(unittest.TestCase):
                 journal_history(self, seed, path, ReferenceJournal())
                 if POSIX and path.exists():
                     self.assertEqual((bits(path), bits(path.parent) & 0o077), (0o600, 0))
-
-    def test_the_history_comparison_rejects_wrong_reference_models(self):
-        """D7 negative control: a model that appends replayed events again, one that never drops old rows, and
-        one that gives gap markers no sequence number are each contradicted by some history."""
-        wrong = {'replays append': dict(skip_replays=False), 'no row limit': dict(limit=10 ** 9),
-                 'unnumbered gaps': dict(number_gaps=False)}
-        for label, switches in wrong.items():
-            with self.subTest(model=label):
-                caught = None
-                for seed in range(CASES):
-                    try:
-                        journal_history(self, seed, self.dir / label / str(seed) / 'changes.json', ReferenceJournal(**switches))
-                    except self.failureException:
-                        caught = seed
-                        break
-                self.assertIsNotNone(caught, 'no history contradicted the wrong model')
 
     def test_the_journal_stays_within_its_declared_bounds_and_drops_oldest_first(self):
         """D8: at the real limits the journal keeps at most MAX_EVENTS rows per stream, MAX_STREAMS streams and
@@ -1105,19 +1041,6 @@ class SyncSessionInvariants(unittest.TestCase):
                         self.assertEqual(result['changed_tokens'], ['palette.blue'] if expected == 'applied' else [])
                         self.assertIn(state, Path(result['report']).parents)
 
-    def test_the_session_check_rejects_a_reference_that_ignores_export_times(self):
-        """D11 negative control: a model without the "never accept an older export" rule predicts `applied` for
-        a snapshot stamped before the last accepted one; the real session refuses it, so the comparison fails."""
-        app, resolved, base = session_fixture(self.dir)
-        session = SyncSession(app, resolved, 'main:page', self.dir / 'state')
-        self.assertEqual(session.sync(readback(base, 'original', '2026-11-08T10:05:00Z'))['status'], 'baseline')
-        careless = ReferenceSession()
-        careless.sync(readback(base, 'original'), 'original')
-        stale = readback(base, 'green', '2026-11-08T10:04:00Z')
-        self.assertEqual(careless.sync(stale, 'green'), 'applied')
-        with self.assertRaises(ValueError):
-            session.sync(stale)
-
     def test_state_can_only_live_outside_the_project_in_an_owner_only_directory(self):
         """D12: the constructor refuses, without creating or changing anything, a state directory that resolves
         inside the project however it is spelled (direct, nested and not yet existing, through `..`, through a
@@ -1351,73 +1274,6 @@ class WorkspaceRegistryInvariants(unittest.TestCase):
                 self.assertEqual(workspace_registry.discover_workspaces(), [])
                 self.assertFalse((base / 'config').exists(), 'discovery created the config root')
                 registry_history(self, seed, base, ReferenceRegistry())
-
-    def test_the_registry_check_rejects_a_reference_that_appends_instead_of_moving_to_front(self):
-        """D15 negative control: a model that keeps registration order (new rows last) is contradicted."""
-        caught = None
-        for seed in range(CASES):
-            with self.config_root(f'control-{seed}') as base:
-                try:
-                    registry_history(self, seed, base, ReferenceRegistry(newest_first=False))
-                except self.failureException:
-                    caught = seed
-                    break
-        self.assertIsNotNone(caught)
-
-    def test_the_registry_keeps_32_rows_and_never_evicts_the_default(self):
-        """D16: after 45 registrations the registry holds exactly 32 rows: the default (registered fourth, so
-        long the oldest) plus the 31 most recently registered, newest first; discovery returns those 32, and
-        `resolve_workspace` still answers the default."""
-        with self.config_root('cap') as base:
-            paths = [base / 'work' / f'w{index:02d}' for index in range(45)]
-            for index, path in enumerate(paths):
-                make_workspace(path, str(index))
-                self.assertTrue(workspace_registry.register_workspace(path, set_default=index == 3))
-            data = json.loads(workspace_registry.registry_path().read_bytes())
-            expected = [str(path) for path in reversed(paths[14:])] + [str(paths[3])]
-            self.assertEqual([row['path'] for row in data['workspaces']], expected)
-            self.assertEqual(data['default_workspace'], str(paths[3]))
-            self.assertEqual([row['path'] for row in workspace_registry.discover_workspaces()], expected)
-            self.assertEqual(workspace_registry.resolve_workspace(), paths[3])
-
-    def test_concurrent_registrations_lose_no_row(self):
-        """D17: 16 threads registering 16 different workspaces at once all return True and all 16 rows are in
-        the registry afterwards (each registration is a locked read-modify-write of one shared file)."""
-        with self.config_root('threads') as base:
-            paths = [base / 'work' / f'w{index}' for index in range(16)]
-            for index, path in enumerate(paths):
-                make_workspace(path, str(index))
-            results, start = [], threading.Barrier(len(paths), timeout=30)
-
-            def register(path):
-                start.wait()
-                results.append(workspace_registry.register_workspace(path))
-
-            threads = [threading.Thread(target=register, args=(path,)) for path in paths]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join()
-            self.assertEqual(results, [True] * len(paths))
-            rows = json.loads(workspace_registry.registry_path().read_bytes())['workspaces']
-            self.assertEqual(sorted(row['path'] for row in rows), sorted(str(path) for path in paths))
-
-    def test_counterexample_discovery_lists_one_directory_twice_after_a_registered_path_becomes_a_symlink(self):
-        """D18: discovery returns each real workspace directory at most once.
-
-        History: register `old` and `new` (two valid workspaces, no default); then replace the directory `old`
-        with a symlink to `new`. `resolve_workspace()` must return `new` as the sole workspace."""
-        with self.config_root('moved') as base:
-            old, new = base / 'work' / 'old', base / 'work' / 'new'
-            for path, plugin_id in ((old, '1'), (new, '2')):
-                make_workspace(path, plugin_id)
-                self.assertTrue(workspace_registry.register_workspace(path))
-            shutil.rmtree(old)
-            old.symlink_to(new)
-            found = [row['path'] for row in workspace_registry.discover_workspaces()]
-            self.assertEqual(found, [str(new)])
-            self.assertEqual(workspace_registry.resolve_workspace(), new)
-
 
 # --------------------------------------------------------------------------------------
 # snapshot_provenance

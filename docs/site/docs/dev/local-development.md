@@ -15,7 +15,7 @@ python3 -B tools/publish_guard.py tree
 python3 -B tools/maintenance.py check
 ```
 
-The first command turns on the hooks that check for leaks before each commit and push. The second looks for personal paths, tokens and internal records in the tracked files. The third checks the code boundaries.
+The first command turns on the hooks. They check for leaks before each commit and push, and run the end-to-end tests before each push. The second looks for personal paths, tokens and internal records in the tracked files. The third checks the code boundaries.
 
 ## Build the panel and run the tests {#build-and-isolated-tests}
 
@@ -27,12 +27,12 @@ npm --prefix panel-ui run build
 git diff -- figma-bridge/assets
 ```
 
-Run the tests in the virtual environment. `test_env.py` gives each command its own temporary XDG folders.
+Run the tests in the virtual environment. Each test file gets its own temporary XDG folders.
 
 ```sh
 python -m pip install -r requirements-optional.txt
-python3 -B tools/test_env.py python3 -B -m unittest discover -s tests
-python3 -B tools/test_env.py python3 -B tools/graph_governance.py test-other-suites
+python3 -B tools/run_tests.py          # the same tests as CI
+python3 -B tools/run_tests.py --e2e    # with a real Chrome and Codex
 ```
 
 If you change a graph or a verification rule, also run `python3 -B tools/graph_governance.py verify --base origin/main`. Replace `origin/main` with the commit or branch that you compare with. [Verification procedure](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/maintenance-verification.md)

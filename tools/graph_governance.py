@@ -598,19 +598,9 @@ def summary(report):
         print(f'  {len(evidence["unmappedPaths"])} changed paths outside declared mappings')
 
 
-def test_other_suites(root, contract_tests):
-    # test_platform_design and test_review_replay supply JSON to these receivers on stdin.
-    receivers = {'tests/platform_receiver.cjs', 'tests/review_replay.cjs'}
-    suites = sorted(path.relative_to(root).as_posix() for path in (root / 'tests').glob('*.cjs'))
-    pending = [path for path in suites if path not in contract_tests and path not in receivers]
-    if not pending:
-        raise ValueError('The remaining Node test suites are missing')
-    return _run_node_tests(root, ['node', '--test', *pending]).returncode
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('observe', 'impact', 'verify', 'write-doc', 'test-other-suites'))
+    parser.add_argument('command', choices=('observe', 'impact', 'verify', 'write-doc'))
     parser.add_argument('--base', help='Git commit or ref for the before/after comparison')
     parser.add_argument('--json', action='store_true', help='Print structured evidence')
     args = parser.parse_args()
@@ -620,8 +610,6 @@ def main():
         if args.command == 'write-doc':
             write_policy_doc(ROOT, policy)
             return 0
-        if args.command == 'test-other-suites':
-            return test_other_suites(ROOT, graph['contractTests'])
         if args.command == 'observe':
             result = observe(ROOT, graph, policy)
         elif args.command == 'impact':

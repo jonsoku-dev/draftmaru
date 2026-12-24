@@ -82,8 +82,8 @@
     {
       "id": "TEST-VIEWER",
       "type": "test",
-      "source": "../../tests/test_relay_publication.py",
-      "title": "TEST-VIEWER — test_relay_publication.py",
+      "source": "../../tests/e2e_relay_publication.py",
+      "title": "TEST-VIEWER — e2e_relay_publication.py",
       "status": "unverified"
     },
     {
@@ -276,20 +276,6 @@
       "status": "unverified"
     },
     {
-      "id": "TEST-VERIFIER-CONFIG",
-      "type": "test",
-      "title": "Direct release and maintenance workers isolate and clean their XDG configuration",
-      "source": "../../tests/test_verification_config.py",
-      "status": "unverified"
-    },
-    {
-      "id": "TEST-NAMED-CONTRACT-CONFIG",
-      "type": "test",
-      "title": "Named Node contract process uses and cleans a private configuration",
-      "source": "../../tests/test_graph_governance.py",
-      "status": "unverified"
-    },
-    {
       "id": "AC-LOCAL-READINESS",
       "type": "acceptance",
       "source": "spec.md",
@@ -398,7 +384,7 @@
       "id": "TEST-PET-ROOM",
       "type": "test",
       "title": "Pet room in Chromium: connection guide and message copy",
-      "source": "../../tests/test_pet_room.cjs",
+      "source": "../../tests/e2e_pet_room.cjs",
       "status": "unverified"
     },
     {
@@ -489,7 +475,7 @@
       "id": "TEST-RELAY-HOST-ORACLE",
       "type": "test",
       "title": "Host relay backoff, rejection and asset result oracle",
-      "source": "../../tests/relay_host_followup_oracle.cjs",
+      "source": "../../tests/test_relay_host_followup.cjs",
       "status": "unverified"
     },
     {
@@ -497,13 +483,6 @@
       "type": "test",
       "title": "Viewer stale, busy, result, chrome and label oracle",
       "source": "../../tests/relay_presentation_oracle.mjs",
-      "status": "unverified"
-    },
-    {
-      "id": "TEST-ASSET-SUBSET-ORACLE",
-      "type": "test",
-      "title": "Subset export, target hash and outcome oracle",
-      "source": "../../tests/asset_exchange_subset_oracle.py",
       "status": "unverified"
     },
     {
@@ -531,7 +510,7 @@
       "id": "TEST-RELAY-HOST-QUIET-ORACLE",
       "type": "test",
       "title": "Hung poll freshness, size refusal and persistent result detail oracle",
-      "source": "../../tests/relay_host_quiet_oracle.cjs",
+      "source": "../../tests/test_relay_host_quiet.cjs",
       "status": "unverified"
     },
     {
@@ -771,16 +750,6 @@
       "from": "AC-PC-REGISTRY",
       "type": "checked by",
       "to": "TEST-PC-REGISTRY"
-    },
-    {
-      "from": "AC-PC-REGISTRY",
-      "type": "checked by",
-      "to": "TEST-VERIFIER-CONFIG"
-    },
-    {
-      "from": "AC-PC-REGISTRY",
-      "type": "checked by",
-      "to": "TEST-NAMED-CONTRACT-CONFIG"
     },
     {
       "from": "REQ-CODEX",
@@ -1115,11 +1084,6 @@
     {
       "from": "AC-ASSET-SELECTED-INPUTS",
       "type": "checked by",
-      "to": "TEST-ASSET-SUBSET-ORACLE"
-    },
-    {
-      "from": "AC-ASSET-SELECTED-INPUTS",
-      "type": "checked by",
       "to": "TEST-ASSET-LOCAL"
     },
     {
@@ -1130,22 +1094,12 @@
     {
       "from": "AC-ASSET-APPLY-HASHES",
       "type": "checked by",
-      "to": "TEST-ASSET-SUBSET-ORACLE"
-    },
-    {
-      "from": "AC-ASSET-APPLY-HASHES",
-      "type": "checked by",
       "to": "TEST-ASSET-LOCAL"
     },
     {
       "from": "AC-ASSET-OUTCOME",
       "type": "exercised through",
       "to": "CODE-ASSET-EXCHANGE"
-    },
-    {
-      "from": "AC-ASSET-OUTCOME",
-      "type": "checked by",
-      "to": "TEST-ASSET-SUBSET-ORACLE"
     },
     {
       "from": "AC-ASSET-OUTCOME",

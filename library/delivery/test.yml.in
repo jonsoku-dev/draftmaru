@@ -4,59 +4,39 @@ on:
     branches: [{{delivery.branch}}]
   pull_request:
 permissions:
-  actions: read
   contents: read
-  pull-requests: read
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   test:
-    name: test (${{ matrix.label }})
-    runs-on: {{delivery.nativeValidationRunner}}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: shard 1/4
-            kind: shard
-            shard: 1
-          - label: shard 2/4
-            kind: shard
-            shard: 2
-          - label: shard 3/4
-            kind: shard
-            shard: 3
-          - label: shard 4/4
-            kind: shard
-            shard: 4
-          - label: other suites
-            kind: other
+    runs-on: {{delivery.testRunner}}
+    timeout-minutes: 20
     steps:
-      - name: Skip a {{delivery.branch}} push whose commit already passed as a pull request
-        id: pull_request
-        if: github.event_name == 'push' && !github.event.forced
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # An unforced push of a pull request head has the tree its merge candidate was tested with.
-          runs() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?event=pull_request&head_sha=$GITHUB_SHA$1" --jq .total_count || echo 0; }
-          opened=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.base.ref == \"{{delivery.branch}}\" and .head.sha == \"$GITHUB_SHA\")] | length" || echo 0)
-          passed=$(runs '&status=success')
-          if [ "$opened" -gt 0 ] && [ "$passed" -gt 0 ] && [ "$passed" = "$(runs '')" ]; then
-            echo "passed=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/checkout@{{delivery.actions.checkout}}
-        if: steps.pull_request.outputs.passed != 'true'
         with:
           fetch-depth: 0
       - uses: actions/setup-python@{{delivery.actions.setup-python}}
-        if: steps.pull_request.outputs.passed != 'true'
         with:
           python-version: '{{delivery.python}}'
+          cache: pip
+          cache-dependency-path: |
+            requirements-optional.txt
+            library/figma-rest/requirements.txt
       - uses: actions/setup-node@{{delivery.actions.setup-node}}
-        if: steps.pull_request.outputs.passed != 'true'
         with:
           node-version: '{{delivery.node}}'
+          cache: npm
+          cache-dependency-path: panel-ui/package-lock.json
+      - name: Install the test dependencies
+        run: |
+          python -m pip install -r requirements-optional.txt -r library/figma-rest/requirements.txt
+          {{delivery.panelInstall}}
+          npm install --prefix "$RUNNER_TEMP/typescript" --ignore-scripts --no-package-lock --no-audit --no-fund typescript@{{delivery.typescript}}
+          compiler="$RUNNER_TEMP/typescript/node_modules/typescript/lib/tsc.js"
+          echo "FIGMA_API_TYPESCRIPT=$compiler" >> "$GITHUB_ENV"
+          echo "FIGMA_SDK_TEST_TYPESCRIPT=$compiler" >> "$GITHUB_ENV"
       - name: Report leaks with the publish guard
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
         # Notifies only: the pre-push hook is the blocking check.
         continue-on-error: true
         env:
@@ -69,110 +49,26 @@ jobs:
           if base=$(git merge-base HEAD "$COMPARE_SHA" 2>/dev/null); then range="$base..HEAD"; else range=HEAD; fi
           python -B tools/publish_guard.py commits "$range" || status=1
           exit "$status"
-      - name: Install native Codex CLI for the OS sandbox tests
-        if: steps.pull_request.outputs.passed != 'true'
-        working-directory: ${{ runner.temp }}
-        run: |
-          case "$(uname -m)" in
-            arm64) target={{delivery.sandboxCli.artifacts.arm64.target}}; digest={{delivery.sandboxCli.artifacts.arm64.sha256}} ;;
-            x86_64) target={{delivery.sandboxCli.artifacts.x86_64.target}}; digest={{delivery.sandboxCli.artifacts.x86_64.sha256}} ;;
-            *) exit 1 ;;
-          esac
-          curl --fail --location --retry 3 --output codex.tar.gz "https://github.com/openai/codex/releases/download/rust-v{{delivery.sandboxCli.version}}/codex-${target}.tar.gz"
-          echo "${digest}  codex.tar.gz" > codex.sha256
-          shasum -a 256 -c codex.sha256
-          mkdir figma-flow-cli
-          tar -xzf codex.tar.gz -C figma-flow-cli
-          mv "figma-flow-cli/codex-${target}" figma-flow-cli/codex
-          echo "$RUNNER_TEMP/figma-flow-cli" >> "$GITHUB_PATH"
-      - name: Check read-only sandbox
-        if: steps.pull_request.outputs.passed != 'true'
-        run: codex sandbox -P :read-only -C "$GITHUB_WORKSPACE" -- node --version
-      - run: python -m pip install -r requirements-optional.txt
-        if: steps.pull_request.outputs.passed != 'true'
-      - name: Install pinned TypeScript and REST test dependencies
-        if: steps.pull_request.outputs.passed != 'true'
-        run: |
-          npm install --prefix "$RUNNER_TEMP/figma-api-tools" --ignore-scripts --no-package-lock --no-audit --no-fund typescript@{{delivery.typescript}}
-          python -m pip install -r library/figma-rest/requirements.txt
-          compiler="$RUNNER_TEMP/figma-api-tools/node_modules/typescript/lib/tsc.js"
-          echo "FIGMA_API_TYPESCRIPT=$compiler" >> "$GITHUB_ENV"
-          echo "FIGMA_SDK_TEST_TYPESCRIPT=$compiler" >> "$GITHUB_ENV"
-      - name: Install the offline panel dependencies for product tests
-        if: steps.pull_request.outputs.passed != 'true'
-        run: {{delivery.panelInstall}}
-      - name: Prepare native text shaping for measured font fixtures
-        if: steps.pull_request.outputs.passed != 'true'
-        run: |
-          brew install {{delivery.nativeFontShapingFormula}}
-          lib_dir="$(brew --prefix {{delivery.nativeFontShapingFormula}})/lib"
-          echo "FIGMA_FLOW_FONT_SHAPING_LIB=$lib_dir" >> "$GITHUB_ENV"
-          DYLD_LIBRARY_PATH="$lib_dir" python -B -c "from PIL import features; assert features.check_feature('raqm') and features.version_feature('fribidi'), 'RAQM and FriBiDi are required for the packaged font measurements'"
-      - name: {{delivery.panelGovernanceCheck}}
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
+      - name: Check generated files, versions and code boundaries
         env:
           COMPARE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          # The first push of a new repository has no earlier commit to compare with.
-          base=$(git merge-base HEAD "$COMPARE_SHA" 2>/dev/null) || base=HEAD
-          python -B tools/test_env.py python -B tools/graph_governance.py verify --base "$base"
-      - name: Check generated workflows, manifests, maintenance contract and pinned skills
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: |
           python -B tools/delivery_config.py
           python -B tools/plugin_manifest.py
+          python -B tools/set_version.py --check
           python -B tools/maintenance.py check
           python -B tools/skill_dependencies.py --check
-      - name: Run the release graph mutation checks
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: python -B tools/test_env.py python -B tools/maintenance.py verify --profile release --out "$RUNNER_TEMP/figma-flow-graph-evidence"
-      - name: Package the release archive from this Git tree
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: |
-          python -B tools/release_archive.py --ref HEAD --archive "$RUNNER_TEMP/dist-check.zip"
-          shasum -a 256 "$RUNNER_TEMP/dist-check.zip"
-          rm -f "$RUNNER_TEMP/dist-check.zip"
-      - name: Verify pinned public API sources and local examples
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: |
+          python -B tools/workspace_recipes.py verify-helpers
           python -B tools/figma_rest_inventory.py verify
           python -B tools/figma_api_inventory.py verify --typescript "$FIGMA_API_TYPESCRIPT"
           python -B tools/figma_api_inventory.py coverage --check-baseline --typescript "$FIGMA_API_TYPESCRIPT"
-          python -B tools/workspace_recipes.py verify-helpers
-          python -B library/figma-recipes/build.py --typescript "$FIGMA_SDK_TEST_TYPESCRIPT"
-          git diff --exit-code -- library/figma-recipes
-      - name: Build isolated Widget API project and verify recipe rollback
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: |
-          widget_dir="$RUNNER_TEMP/figma-flow-widget"
-          python -B tools/figma_widget_project.py init "$widget_dir"
-          python -B tools/figma_widget_project.py check "$widget_dir" --typescript "$FIGMA_SDK_TEST_TYPESCRIPT"
-          python -B tools/figma_widget_project.py build "$widget_dir" --typescript "$FIGMA_SDK_TEST_TYPESCRIPT"
-          python -B tools/test_env.py node library/figma-recipes/test-rollback.cjs
-      - name: Rebuild typed regression components
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: |
+          python -B library/figma-recipes/build.py --typescript "$FIGMA_API_TYPESCRIPT"
           node examples/regression-program/design-system/build.mjs
-          git diff --exit-code -- examples/regression-program/design-system/runtime.js
-      - name: Verify the production app design adapter
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: |
-          export DYLD_LIBRARY_PATH="$FIGMA_FLOW_FONT_SHAPING_LIB"
-          python -B apps/little-hands/design/prepare_fonts.py
-          python -B tools/test_env.py python -B -m unittest discover -s apps/little-hands/design -p 'test_*.py'
-      - name: Verify responsive relay colors in Chromium
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: python -B tools/test_env.py python -B -m unittest -v tests.test_relay_palette_browser
-      - name: Run remaining product suites with native text shaping
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'other'
-        run: |
-          export DYLD_LIBRARY_PATH="$FIGMA_FLOW_FONT_SHAPING_LIB"
-          python -B tools/test_env.py python -B -m unittest discover -s tests -p 'finalize_*.py'
-          python -B tools/test_env.py python -B tools/graph_governance.py test-other-suites
-          python -B tools/test_env.py python -B -m unittest discover -s examples/native-direction-review -p test_demo.py
-      - name: Run product test shard ${{ matrix.shard }} of 4 with native text shaping
-        if: steps.pull_request.outputs.passed != 'true' && matrix.kind == 'shard'
-        run: |
-          export DYLD_LIBRARY_PATH="$FIGMA_FLOW_FONT_SHAPING_LIB"
-          python -B tools/test_env.py python -B tools/test_shards.py --start-dir tests --shard "${{ matrix.shard }}" --total 4 --workers auto -v
+          git diff --exit-code
+          # The first push of a new repository has no earlier commit to compare with.
+          base=$(git merge-base HEAD "$COMPARE_SHA" 2>/dev/null) || base=HEAD
+          python -B tools/graph_governance.py verify --base "$base"
+      - name: Run the tests
+        run: python -B tools/run_tests.py
+      - name: Build the release ZIP
+        run: python -B tools/release_archive.py --ref HEAD --archive "$RUNNER_TEMP/release.zip"

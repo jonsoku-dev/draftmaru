@@ -17,7 +17,7 @@ _CHECK_FIELDS = ('verified', 'needs_retouch', 'unknown')
 _REPORT_KEYS = {'schema', 'plugin_id', 'report_id', 'period', 'checks', 'candidates', 'versions'}
 
 _WEB_FIXTURES = 'tests/fixtures/web_fidelity_feedback'
-_WEB_CHECK = 'tests/test_web_design_feedback_fidelity.cjs'
+_WEB_CHECK = 'tests/e2e_web_design_feedback_fidelity.cjs'
 _REGRESSIONS = {
     'web-bottom-missing': (f'{_WEB_FIXTURES}/page.html', _WEB_CHECK),
     'web-partial-coverage': (f'{_WEB_FIXTURES}/bodyscroll.html', _WEB_CHECK),

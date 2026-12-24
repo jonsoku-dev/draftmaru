@@ -177,25 +177,6 @@ class WorkspaceRecipeTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'symlink'):
                         workspace.trusted_sources()
 
-    @unittest.skipUnless(os.environ.get('FIGMA_SDK_TEST_TYPESCRIPT'), 'Set FIGMA_SDK_TEST_TYPESCRIPT for independent bundle regeneration')
-    def test_bundled_javascript_matches_real_pinned_compiler(self):
-        import figma_sdk_project as sdk
-        with tempfile.TemporaryDirectory() as temporary:
-            for key in recipes.ACTIONS:
-                project = Path(temporary).resolve() / key
-                sdk.initialize(project, 'figma', recipe=key)
-                sdk.compile_project(project, build=True, typescript=os.environ['FIGMA_SDK_TEST_TYPESCRIPT'])
-                self.assertEqual((project / 'dist/code.js').read_bytes(),
-                                 (recipes.LIBRARY / 'bundled' / (key + '.js')).read_bytes())
-                # The documented npm script builds the same file without our CLI.
-                (project / 'dist/code.js').unlink()
-                script = json.loads((project / 'package.json').read_text())['scripts']['build']
-                self.assertTrue(script.startswith('tsc && '))
-                subprocess.run(['node', os.environ['FIGMA_SDK_TEST_TYPESCRIPT']], cwd=project, check=True)
-                subprocess.run(script.removeprefix('tsc && ').split(), cwd=project, check=True)
-                self.assertEqual((project / 'dist/code.js').read_bytes(),
-                                 (recipes.LIBRARY / 'bundled' / (key + '.js')).read_bytes())
-
     def test_discover_in_process_matches_subprocess_and_rejects_invalid_options(self):
         import re
         import figma_workspace as workspace

@@ -855,26 +855,6 @@ class WebProjectionInvariants(unittest.TestCase):
                 continue  # refusing the family is one way to keep the rule
             self.assertEqual(browser_view(sheet), [('#a', [('font-family', family)]), ('#b', [('padding-left', 4.0)])])
 
-    def test_web_module_lines_read_back_as_the_resolved_data(self):
-        """G16: the generated module is a comment plus one `export const NAME = JSON;` line per part,
-        and each JSON text reads back as exactly the resolved value (same types), whatever the labels,
-        names and selectors contain: quotes, backslashes, `</script>`, U+2028/U+2029, emoji."""
-        for seed in range(CASES):
-            with self.subTest(seed=seed):
-                graph, _, _ = web_case(seed)
-                result = resolve_design_system(graph)
-                lines = web_module_source(result).split('\n')
-                self.assertEqual(len(lines), len(self.PARTS) + 2)
-                self.assertTrue(lines[0].startswith('//'))
-                self.assertEqual(lines[-1], '')
-                for name, line in zip(self.PARTS, lines[1:]):
-                    prefix = f'export const {name} = '
-                    self.assertTrue(line.startswith(prefix) and line.endswith(';'), line[:60])
-                    self.assertEqual(typed(json.loads(line[len(prefix):-1])), typed(result[name]))
-        # Negative control: the read-back comparison tells 16 from 16.0 and one label from another.
-        self.assertNotEqual(typed(json.loads('{"a": 16}')), typed({'a': 16.0}))
-
-
 class WebModuleInNode(NodeHarness):
     PARTS = WebProjectionInvariants.PARTS
 

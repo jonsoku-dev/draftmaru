@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 TOOL = Path(__file__).resolve().parents[1] / 'tools/campaign_library.py'
+sys.path.insert(0, str(TOOL.parent))
 spec = importlib.util.spec_from_file_location('campaign_library', TOOL)
 library = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(library)

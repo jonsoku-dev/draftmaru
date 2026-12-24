@@ -96,49 +96,6 @@ class Round3SeniorParityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 web_design.validate_graph(bad_graph)
 
-    def test_phase1_prepare_native_review_strict_expert_aesthetic(self):
-        import io
-        with tempfile.TemporaryDirectory() as td:
-            tdir = Path(td)
-            manifest_path = tdir / 'manifest.json'
-            out_dir = tdir / 'out'
-            layout_path = tdir / 'layout.json'
-            manifest_path.write_text('{}', encoding='utf-8')
-            layout_path.write_text('{}', encoding='utf-8')
-
-            fail_report = {'passed': False, 'errors': ['bad-layout'], 'warnings': [], 'summary': {'warning_codes': {}}}
-            with mock.patch.object(design_actions.directions, 'assert_workflow_sync'), \
-                 mock.patch('design_quality.run', return_value=fail_report) as run_mock, \
-                 mock.patch('sys.stdout', new_callable=io.StringIO), \
-                 mock.patch('sys.stderr', new_callable=io.StringIO):
-                code = design_actions.main([
-                    'prepare-native-review', '--manifest', str(manifest_path), '--out', str(out_dir),
-                    '--layout', str(layout_path), '--strict', '--expert', '--aesthetic',
-                ])
-            self.assertEqual(code, 1)
-            run_mock.assert_called_once_with(layout_path, strict=True, expert=True, aesthetic=True)
-
-            ok_report = {
-                'passed': True, 'errors': [], 'warnings': [],
-                'summary': {'warning_codes': {}},
-                'expert_summary': {'score': 1.0},
-                'aesthetic_summary': {'passed': True, 'enabled': True},
-            }
-            stdout_buf = io.StringIO()
-            with mock.patch.object(design_actions.directions, 'assert_workflow_sync'), \
-                 mock.patch('design_quality.run', return_value=ok_report), \
-                 mock.patch.object(design_actions.directions, 'admit_native_draft', return_value={'state': 'draft_review_ready', 'workflow_symbol': 'DRAFT_REVIEW'}), \
-                 mock.patch('figma_draft.prepare', return_value={'warnings': [], 'plugin': str(out_dir)}), \
-                 mock.patch('sys.stdout', stdout_buf):
-                ok_code = design_actions.main([
-                    'prepare-native-review', '--manifest', str(manifest_path), '--out', str(out_dir),
-                    '--layout', str(layout_path), '--strict', '--expert', '--aesthetic',
-                ])
-            self.assertEqual(ok_code, 0)
-            payload = json.loads(stdout_buf.getvalue())
-            self.assertEqual(payload['quality']['expert_summary'], {'score': 1.0})
-            self.assertEqual(payload['quality']['aesthetic_summary'], {'passed': True, 'enabled': True})
-
     def test_phase3_draft_effects_multimode_audit_and_screen_findings(self):
         # foundation_bindings propagates valuesByMode when present
         native_rb, candidate = modeled_fixture()

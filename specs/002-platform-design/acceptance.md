@@ -7,7 +7,7 @@ These are the results of 29 items measured on 2026-12-15. See also the [guide](.
 - Two new pages of the same dedicated Design file were checked. 28 items are implemented, 1 is partly implemented and 0 are not implemented. 28 are measured, 0 are mock only and 1 is blocked. Each item counts once. Overall acceptance is on hold.
 - **Measured** covers only what the row says was observed. **Blocked** means that the core behavior could not be confirmed to the end, even if something was observed.
 - Paths are relative to `tools` for the host (component.tools), `figma-bridge` for the bridge (component.bridge) and `panel-ui/src` for the panel (component.panel). Every row links to the [guide](../../docs/guide.md#platform-review).
-- Regression tests are in `tests`: A `platform_contract.py` and `platform_receiver.cjs`, B `test_platform_native.cjs`, C `test_component_lab.cjs`, D `test_platform_design.py`, E `test_platform_setup.py`, F `test_design_evidence.py`, G `test_platform_panel.cjs`, H `test_binding_replay.cjs`, I `test_review_replay.py`, J `reproduce_reactions.cjs` and `reproduce_condition_defaults.cjs`, K `test_setup_continuity.py`, `test_figma_control.py` and `test_plugin_startup.py`.
+- Regression tests are in `tests`: A `platform_contract.py` and `platform_receiver.cjs`, B `test_platform_native.cjs`, D `test_platform_design.py`, E `test_platform_setup.py`, F `test_design_evidence.py`, G `e2e_platform_panel.cjs`, H `test_binding_replay.cjs`, I `test_review_replay.py`, J `test_condition_defaults.cjs`, K `test_setup_continuity.py`, `test_figma_control.py` and `test_plugin_startup.py`.
 
 | Item | Implementation | Verification | Where | Tests and observation | Limits and what to do next |
 |---|---|---|---|---|---|
