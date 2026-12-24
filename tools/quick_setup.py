@@ -312,14 +312,20 @@ def install_plugin(source, ref):
     return Path(added['installedPath']), 'installed'
 
 
-def follow_releases(market, entry):
+def follow_releases(market, source, entry):
     """The startup check registers the release it installed as a fixed tag. Go back to the newest version of the same source."""
     failure, command = 'Codex could not register the marketplace again.', ['codex', 'plugin', 'marketplace']
-    reply([*command, 'remove', market, '--json'], failure, 'install-failed')
+    # Codex takes no second source for a marketplace, so the earlier entry goes first. An install without one does not start.
+    answer = run(['git', 'ls-remote', source, 'HEAD'])
+    if answer.returncode:
+        raise SetupStop('install-failed', f'{source} does not answer, so nothing was changed.\n{answer.stderr.strip()[-800:]}')
+    if entry:
+        reply([*command, 'remove', market, '--json'], failure, 'install-failed')
     try:
-        reply([*command, 'add', entry['source'], '--json'], failure, 'install-failed')
+        reply([*command, 'add', source, '--json'], failure, 'install-failed')
     except SetupStop:
-        run([*command, 'add', entry['source'], '--ref', entry['ref'], '--json'])
+        if entry:
+            run([*command, 'add', entry['source'], '--ref', entry['ref'], '--json'])
         raise
 
 
@@ -332,18 +338,21 @@ def update_plugin(source, ref):
         return install_plugin(source, ref)[0]
     market = copies[0][0]
     config = codex_config()[1]
-    entry = config.get('marketplaces', {}).get(market, {})
+    entry, updater = config.get('marketplaces', {}).get(market, {}), plugin_startup.HostAdapter()
     if entry.get('ref') and entry.get('source_type') == 'git':
-        if plugin_startup.HostAdapter().user_ref(market, entry['source'], config):
+        if updater.user_ref(market, entry['source'], config):
             say(f'This install is fixed to {entry["ref"]}. To follow new releases, run: codex plugin marketplace remove {market}\n'
                 f'Then run: codex plugin marketplace add {entry["source"]}')
         else:
-            follow_releases(market, entry)
+            follow_releases(market, entry['source'], entry)
     elif entry.get('source_type') == 'git':
         failure = 'Codex could not refresh the marketplace.'
         errors = reply(['codex', 'plugin', 'marketplace', 'upgrade', market, '--json'], failure, 'install-failed')['errors']
         if errors:
             raise SetupStop('install-failed', f'{failure}\n{errors}')
+    elif not entry and (records := updater.update_records(market)):
+        # An earlier update removed the marketplace and could not add it again.
+        follow_releases(market, records[0]['authority'], entry)
     added = reply(['codex', 'plugin', 'add', f'{name}@{market}', '--json'], 'Codex could not install the plugin.', 'install-failed')
     return Path(added['installedPath'])
 
