@@ -1,7 +1,9 @@
 """Exercise the CLI paths published by the Draftmaru skill documents."""
 import json
 from pathlib import Path
+import shlex
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -141,6 +143,20 @@ class SkillCommandContractTests(unittest.TestCase):
             for relative in ("ssot-check.json", "manifest-001.json", "rendered/screen-graph.md",
                              "trace.html", "screen-spec.md", "app", "tests"):
                 self.assertTrue((out / relative).exists(), relative)
+
+    def test_the_discover_example_prepares_a_task(self):
+        skill = (ROOT / "skills/graph-ssot/SKILL.md").read_text(encoding="utf-8")
+        line = next(line for line in skill.splitlines() if line.startswith("python3") and "--kind discover" in line)
+        with tempfile.TemporaryDirectory(prefix="discover-example-") as temp:
+            workspace = Path(temp) / "workspace"
+            values = {"PLUGIN_ROOT": str(ROOT), "WORKSPACE": str(workspace), "FILE_KEY": "fixturefile", "PAGE_ID": "12:1"}
+            command = shlex.split(string.Template(line).substitute(values))
+            # The startup check starts the tool after the first `--` only when Figma is connected, so it is started here.
+            tool = command[command.index("--") + 1:]
+            for args in (["tools/figma_workspace.py", "init", "--workspace", str(workspace), "--new-id"], tool):
+                result = subprocess.run([sys.executable, "-B", str(ROOT / args[0]), *args[1:]], cwd=temp, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(json.loads(result.stdout)["key"], "discover-page")
 
     def test_draft_build_commands_use_selected_project_paths(self):
         guide = (ROOT / "skills/draftmaru/references/draft-build.md").read_text(encoding="utf-8")
