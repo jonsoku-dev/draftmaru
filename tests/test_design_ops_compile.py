@@ -2,6 +2,7 @@ import base64
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import random
 import shutil
@@ -670,6 +671,35 @@ class CommandTest(unittest.TestCase):
         self.assertIn('findings', value['lint'])
         self.assertEqual(sent[0].kwargs['kind'], 'design-ops')
         self.assertEqual((sent[0].kwargs['file_key'], sent[0].kwargs['page_id']), ('FILE', '0:1'))
+
+    def test_a_folder_that_cannot_hold_the_results_is_refused_before_figma_gets_the_batch(self):
+        taken, locked, real, link = (self.folder / name for name in ('taken', 'locked', 'real', 'link'))
+        taken.write_text('a file')
+        locked.mkdir(mode=0o500)
+        real.mkdir()
+        link.symlink_to(real)
+        for folder in (taken, taken / 'out', link / 'out', *([locked, locked / 'out'] if os.geteuid() else [])):
+            with self.subTest(folder):
+                self.out = folder
+                code, value, sent = self.live('run', self.file, reply=self.result())
+                self.assertEqual((code, value['status'], value['errors'][0]['path'], sent), (1, 'invalid', '--out-dir', []))
+                self.assertEqual(self.live('look', '--reconcile', 'a' * 32, reply=self.result('looked'))[0], 0, 'a read without files needs no folder')
+
+    def test_an_applied_batch_stays_applied_when_a_result_file_cannot_be_written(self):
+        renders = [{'name': 'Card', 'id': '1:2', 'format': 'PNG', 'width': 2, 'height': 2, 'bytes': 9, 'base64': base64.b64encode(png()).decode()}]
+        reply = self.result(renders=renders, scope='edit', reused=['card'], lists={'pages': []}, inspect={'nodes': [{'id': '1:2'}]}, mismatches=[{'path': 'opacity'}])
+        with mock.patch.object(design_ops.private_io, 'atomic_write', side_effect=OSError(28, 'No space left on device')):
+            code, value, _ = self.live('run', self.file, '--no-lint', reply=reply)
+        self.assertEqual((code, value['status'], value['plan_id'], value['refs']['card']['id']), (0, 'applied', 'a' * 32, '1:2'))
+        self.assertEqual(value['mismatches'], [{'path': 'opacity'}])
+        self.assertIn('No space left', value['output_error'])
+        self.assertIn('Do not run', value['output_error'])
+        self.assertIn('look --render', value['completion']['before_done'][-1])
+        self.assertFalse({'renders', 'all_refs', 'lists', 'inspect'} & set(value))
+        with mock.patch.object(design_ops.private_io, 'atomic_write', side_effect=OSError(28, 'No space left on device')):
+            code, value, _ = self.live('look', '--node', '1:2', '--no-lint', reply=self.result('looked', renders=renders))
+        self.assertEqual((code, value['status']), (1, 'looked'))
+        self.assertNotIn('Do not run', value['output_error'])
 
     def test_a_small_edit_ends_with_its_picture_and_a_screen_with_the_handoff_check(self):
         render = [{'name': 'Go', 'id': '1:2', 'format': 'PNG', 'width': 2, 'height': 2, 'bytes': 9, 'base64': base64.b64encode(png()).decode()}]

@@ -235,6 +235,8 @@ Exit code `0` means done, `1` a document error, and `2` that Figma did not apply
 | `expired` | Figma did not pick it up, so nothing changed | Check that the plugin is open on that page and run again |
 | `no-result` | Could not be sent | Follow `error` and `next`. Usually the plugin or server connection, or an earlier `uncertain` |
 
+`output_error` means that a file could not be written to `--out-dir`. The `status` next to it is still right. After `applied`, do not run the document again. Read the layers with `look` and another `--out-dir`.
+
 `run` writes `plan PLAN_ID` to standard error before it sends. If the command is interrupted, read the result with this ID. If Figma had already applied it, `unreported_plans` in `figma_control.py status` keeps it. The tool then refuses the same document and shows the command to check with.
 
 A file with an open `uncertain` accepts no further writes. `next` holds the exact command to run. The receipt is on the page where the change ran, so keep that page open in Figma. If the page was deleted, use the command in `if_that_page_was_deleted`.
