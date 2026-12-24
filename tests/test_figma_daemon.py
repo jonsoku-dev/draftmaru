@@ -225,6 +225,24 @@ class FigmaDaemonTests(unittest.TestCase):
                 asyncio.run(daemon.start())
         self.assertEqual((notes.read_text(), folder.stat().st_mode & 0o777), ('keep', 0o755))
 
+    def test_the_daemon_leaves_the_port_of_the_control_server_free(self):
+        self.runner.stop()
+
+        async def served_port(control_port):
+            daemon = figma_daemon.DraftmaruDaemon(self.workspace)
+            meta = await daemon.start()
+            try:
+                self.assertEqual(json.loads((self.workspace / '.control/daemon.json').read_bytes())['ws_port'], meta['ws_port'])
+                self.assertNotEqual(meta['ws_port'], control_port)
+            finally:
+                await daemon.stop()
+
+        with socket.socket() as control:
+            control.bind((local_endpoint.BIND_HOST, 0))
+            control.listen()
+            figma_control.enable(self.workspace, control.getsockname()[1])
+            asyncio.run(served_port(control.getsockname()[1]))
+
     def test_ws_security_and_handshake_variants(self):
         host = local_endpoint.host_header(self.port)
         # Wrong route -> 404

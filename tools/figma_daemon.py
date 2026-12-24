@@ -179,7 +179,7 @@ def _prepare_socket_path(sock_path: Path) -> None:
 class DraftmaruDaemon:
     """Persistent asyncio daemon handling UDS JSON-RPC, WebSocket push, binary blobs, and dynamic plans."""
 
-    def __init__(self, workspace_root: Path, *, port: int | None = None, socket_path: Path | None = None):
+    def __init__(self, workspace_root: Path, *, port: int = 0, socket_path: Path | None = None):
         self.workspace_root = figma_workspace.private_dir(workspace_root)
         self._requested_port = port
         self._requested_socket_path = socket_path
@@ -203,9 +203,9 @@ class DraftmaruDaemon:
             figma_control._adopt_dynamic_plans_unlocked(self.workspace_root)
         self._token = config['token']
         self._kernel_sha = figma_workspace.trusted_sources()
-        bind_port = config['port'] if self._requested_port is None else self._requested_port
-        if bind_port != 0:
-            figma_workspace.checked_port(bind_port)
+        # The port of the workspace belongs to figma_control.py serve, which runs beside the daemon. Port 0 takes a free one.
+        if self._requested_port != 0:
+            figma_workspace.checked_port(self._requested_port)
 
         sock_path = ff_rpc.resolve_socket_path(self.workspace_root, self._requested_socket_path)
         _prepare_socket_path(sock_path)
@@ -215,7 +215,7 @@ class DraftmaruDaemon:
         self._ws_server = await asyncio.start_server(
             self._handle_ws_client,
             host=local_endpoint.BIND_HOST,
-            port=bind_port,
+            port=self._requested_port,
             limit=max_ws,
         )
         self.ws_port = self._ws_server.sockets[0].getsockname()[1]
@@ -1030,7 +1030,7 @@ class DraftmaruDaemon:
         }
 
 
-async def _serve_forever(workspace: Path, port: int | None, socket_path: Path | None) -> None:
+async def _serve_forever(workspace: Path, port: int, socket_path: Path | None) -> None:
     daemon = DraftmaruDaemon(workspace, port=port, socket_path=socket_path)
     meta = await daemon.start()
     print(json.dumps({'serving': True, **meta}, ensure_ascii=False), flush=True)
@@ -1052,7 +1052,7 @@ def main(argv=None) -> int:
     commands = parser.add_subparsers(dest='command', required=True)
     serve_cmd = commands.add_parser('serve', help='Run the persistent Draftmaru v2 daemon')
     serve_cmd.add_argument('--workspace', type=Path, required=True)
-    serve_cmd.add_argument('--port', type=int)
+    serve_cmd.add_argument('--port', type=int, default=0, help='WebSocket port (default: a free one; the first output line and daemon.json name it)')
     serve_cmd.add_argument('--socket', type=Path)
     args = parser.parse_args(argv)
     try:
