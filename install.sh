@@ -6,6 +6,13 @@ field() {
   "$python" -c 'import json, sys; print(json.loads(sys.argv[1])[sys.argv[2]])' "$1" "$2"
 }
 
+installed_folder() {
+  "$python" -c 'import os, pathlib
+home = pathlib.Path(os.environ.get("CODEX_HOME") or pathlib.Path.home() / ".codex")
+found = sorted((path for path in (home / "plugins/cache").glob("*/draftmaru/*") if path.is_dir()), key=lambda path: path.stat().st_mtime)
+print(found[-1] if found else "")'
+}
+
 main() {
   source=${DRAFTMARU_SOURCE:-jonsoku-dev/draftmaru}
   ref=
@@ -39,10 +46,11 @@ main() {
 
   if ! reply=$(codex plugin marketplace add "$source" ${ref:+--ref "$ref"} --json); then
     # Codex refuses a second source for the same marketplace. An install that is here already keeps its source.
-    installed=$("$python" -c 'import os, pathlib
-home = pathlib.Path(os.environ.get("CODEX_HOME") or pathlib.Path.home() / ".codex")
-found = sorted((path for path in (home / "plugins/cache").glob("*/draftmaru/*") if path.is_dir()), key=lambda path: path.stat().st_mtime)
-print(found[-1] if found else "")')
+    installed=$(installed_folder)
+    # An update that was interrupted leaves the marketplace without the plugin. Installing from it finishes that update.
+    if [ -z "$installed$ref" ] && codex plugin add draftmaru@draftmaru-local --json >/dev/null 2>&1; then
+      installed=$(installed_folder)
+    fi
     setup=$installed/tools/quick_setup.py
     if [ -n "$installed" ] && { [ -n "$ref" ] || [ ! -f "$setup" ]; }; then
       market=${installed%/*/*}
@@ -55,6 +63,7 @@ print(found[-1] if found else "")')
     fi
     [ -n "$installed" ] || {
       echo "Codex could not add the marketplace. This is $(codex --version 2>/dev/null) at $(command -v codex). Draftmaru needs 0.139.0 or newer. If yours is older: codex update" >&2
+      echo "If \`codex plugin marketplace list\` shows draftmaru-local, remove it and run this again: codex plugin marketplace remove draftmaru-local" >&2
       exit 1
     }
     echo "Draftmaru is already installed. That install is updated from its own source."

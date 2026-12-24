@@ -628,6 +628,20 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn('codex plugin remove draftmaru@market\n  codex plugin marketplace remove market\n', result.stderr)
         self.assertNotIn('codex update', result.stderr)
 
+    def test_it_finishes_an_update_that_stopped_before_the_plugin_was_installed(self):
+        """Codex then has the marketplace at the new tag, refuses to add it again, and has no plugin."""
+        cache = '"$HOME/.codex/plugins/cache/draftmaru-local/draftmaru'
+        codex = ('#!/bin/sh\n[ "$*" = "plugin add draftmaru@draftmaru-local --json" ] || exit 1\n'
+                 f'/bin/mkdir -p {cache}" && /bin/mv "$HOME/release" {cache}/1.1.0"\n')
+        files = {'python3': None, 'codex': codex, 'release/tools/quick_setup.py': 'import sys; print("installed", sys.argv[1:])'}
+        result = self.install(files)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("installed ['--update']", result.stdout)
+        # Another version was asked for, so the marketplace has to go first.
+        result = self.install(files, '--ref', 'v1.0.0')
+        self.assertEqual((result.returncode, result.stdout), (1, ''))
+        self.assertIn('codex plugin marketplace remove draftmaru-local', result.stderr)
+
     def test_a_version_without_the_setup_command_is_explained(self):
         result = self.install({'python3': None, 'installed/tools/quick_setup.py': ''}, remove='installed/tools/quick_setup.py')
         self.assertEqual(result.returncode, 1)
@@ -638,7 +652,7 @@ class InstallScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('WSL2', result.stderr)
 
-    def install(self, files, remove=None):
+    def install(self, files, *arguments, remove=None):
         """Run the script with these commands first on PATH. None stands for this Python."""
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder)
@@ -658,7 +672,7 @@ class InstallScriptTests(unittest.TestCase):
             for name in ('sh', 'uname', 'env', 'codex'):
                 if not (home / name).exists():
                     (home / name).symlink_to(shutil.which(name, path='/bin:/usr/bin'))
-            return subprocess.run(['/bin/sh', str(ROOT / 'install.sh')], capture_output=True, text=True, env={'PATH': folder, 'HOME': folder})
+            return subprocess.run(['/bin/sh', str(ROOT / 'install.sh'), *arguments], capture_output=True, text=True, env={'PATH': folder, 'HOME': folder})
 
     def check(self, already_added, refresh):
         with tempfile.TemporaryDirectory() as folder:
