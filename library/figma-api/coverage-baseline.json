@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 470,
+    "no-static-reference": 469,
     "qualified-static-reference": 96,
-    "unresolved-receiver-name-reference": 826
+    "unresolved-receiver-name-reference": 827
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -5345,7 +5345,7 @@
       "id": "GeometryMixin.fillGeometry#3",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "ComplexStrokesMixin.variableWidthStrokeProperties#0",
@@ -8401,7 +8401,7 @@
     },
     {
       "path": "figma-bridge/design_ops.js",
-      "sha256": "f7fce97812b546903e70e0a8b28befc80913f2301250dd65f9acda1157e5ea69"
+      "sha256": "7a65cfc1214ea06431e2e0e25e33739a249fa2c4858349a6d56fcd54e92464e1"
     },
     {
       "path": "figma-bridge/design_ops_library.js",
@@ -8409,7 +8409,7 @@
     },
     {
       "path": "figma-bridge/design_ops_look.js",
-      "sha256": "c3006acc0d6e40ce86806744b36f2f888ffa38aebc67e153e7224e0fa7b7f275"
+      "sha256": "810422f8ebcf72d5bbddaf499e5f75ccee8675238920a8f9289373ce353a2b44"
     },
     {
       "path": "figma-bridge/design_ops_nodes.js",
@@ -8529,11 +8529,11 @@
     },
     {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "7bca7525bb33138bfad3215d41f0dde889bd4464388c3f7c2271ceccf0bb983a"
+      "sha256": "9734fd0d7c07b5dfe3d0c74fb52fd7e1e4a0e8a3d04f7c31f8c9dc1ba8ea89f3"
     },
     {
       "path": "figma-bridge/workspace_host.js",
-      "sha256": "85a962eee2591167c207b69ecc850e1e03b1ac889b16e382d625dfcf4f8b78cb"
+      "sha256": "50ea22f22e481e7aacf840194fb3b84c60a73af9e343f1d842ffcc40e58c5afc"
     },
     {
       "path": "figma-bridge/workspace_profile.js",
@@ -8541,7 +8541,7 @@
     },
     {
       "path": "figma-bridge/workspace_transport.js",
-      "sha256": "82a30d30a15f870adb7a5ff9803cc9c7fb3a5c4611e87b20b3dde3f3bd1a3479"
+      "sha256": "35ef5450c001bad900d54d21206606ff5a99e3b6d9efd0f3144528949150237d"
     },
     {
       "path": "library/figma-recipes/bundled/design-shapes.js",
