@@ -34,7 +34,8 @@ from design_preview_model import Document, variant_of
 
 # MacAppCodeSignClone hard-links the installed Chrome into a temp folder; its cleanup can kill another start.
 # The memory limit is for tiles: with the usual one, a page of photos at --scale 3 is left blank further down, without an error.
-FLAGS = ('--headless=new', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync',
+# The profile is thrown away, so the browser must not ask for the user's keychain.
+FLAGS = ('--headless=new', '--use-mock-keychain', '--password-store=basic', '--disable-features=MacAppCodeSignClone', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--disable-sync',
          '--disable-default-apps', '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
          '--force-gpu-mem-available-mb=4096')
 # Lets the page finish measuring.
