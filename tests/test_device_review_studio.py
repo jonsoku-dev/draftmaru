@@ -396,6 +396,7 @@ const vm = require('node:vm');
 const readline = require('node:readline');
 
 const codePath = process.argv[1];
+const panelFetch = require(process.argv[2]);
 const storage = new Map();
 let nextNode = 200;
 function makeNode(type) {
@@ -492,7 +493,7 @@ const env = {
   setInterval,
   clearInterval,
 };
-vm.createContext(env);
+vm.createContext(panelFetch(env));
 vm.runInContext(fs.readFileSync(codePath, 'utf8'), env, { filename: codePath });
 
 let running = true;
@@ -523,7 +524,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
 });
 """
                 proc = subprocess.Popen(
-                    ['node', '-e', runner_js, str(code_path)],
+                    ['node', '-e', runner_js, str(code_path), str(ROOT / 'tests/helpers/panel_fetch.cjs')],
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
