@@ -42,18 +42,20 @@ class Fixture(unittest.TestCase):
         # The fake release repository: what each Git command answers.
         self.release = package(self.root / 'release', '1.1.0')
         self.answers = {'ls-remote': f'{SHA}\trefs/tags/v1.1.0\n'.encode(), 'rev-parse': SHA.encode(), 'config': ORIGIN.encode(),
-                        'remote': ORIGIN.encode(), 'status': b'', 'ls-tree': b''}
+                        'status': b'', 'ls-tree': b''}
 
     def run_host(self, args, **options):
         """A host that has ``codex`` and ``git``; an answer that is an exception is raised, a number is a failing exit."""
         self.calls.append(args)
+        if args[0] == 'git' and options.get('cwd') and (Path(options['cwd']) / '.git/HEAD').is_file():
+            return subprocess.run(args, **options)
         if args[0] == 'codex':
             if args[1:3] == ['plugin', 'list']:
                 return done(args, {'installed': self.rows})
             if args[1:4] == ['plugin', 'marketplace', 'list']:
                 return done(args, {'marketplaces': self.markets})
             return self.codex(args, options)
-        name = next((word for word in args[1:] if word in ('ls-remote', 'rev-parse', 'config', 'remote', 'status', 'ls-tree', 'archive',
+        name = next((word for word in args[1:] if word in ('ls-remote', 'rev-parse', 'config', 'status', 'ls-tree', 'archive',
                                                            'cat-file', 'init', 'fetch', 'rev-list')))
         answer = self.answers.get(name, b'')
         if callable(answer):
@@ -67,6 +69,12 @@ class Fixture(unittest.TestCase):
 
     def codex(self, args, options):
         raise AssertionError(f'The host was changed: {args}')
+
+    def make_clone(self):
+        """Turn the marketplace folder into what Codex keeps of a Git marketplace: a clone that names its source as origin."""
+        for args in (['init', '-q'], ['remote', 'add', 'origin', ORIGIN], ['add', '-A'], ['commit', '-qm', 'v1.0.0']):
+            subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', *args],
+                           cwd=self.market, check=True, capture_output=True)
 
     def host(self, **options):
         host = startup.HostAdapter(runner=self.run_host, installed_root=self.installed, **options)
@@ -353,7 +361,7 @@ class Release(Fixture):
             self.candidate()
 
     def test_development_source_of_another_repository(self):
-        self.answers['remote'] = b'https://elsewhere.example/x'
+        self.answers['config'] = b'https://elsewhere.example/x'
         with self.refused('source-authority-mismatch'):
             self.host().candidate(self.market, self.inventory)
         with self.refused('source-authority-mismatch'):
@@ -464,6 +472,11 @@ class Updates(Fixture):
     def upgrade(self, offer=(), **change):
         return self.host().upgrade({**self.offer, **dict(offer)}, {**self.inventory, **change})
 
+    def install(self, args, _):
+        """A Codex that does what it is asked."""
+        return done(args, {'pluginId': f'{NAME}@{MARKET}', 'name': NAME, 'marketplaceName': MARKET, 'version': '1.1.0',
+                           'installedPath': str(self.release)})
+
     def test_refusals_before_any_change(self):
         for offer, change, reason in (
                 ({}, {'shared': True}, 'shared-marketplace'), ({}, {'user_ref': 'v1.0.0'}, 'explicit-version-pin'),
@@ -487,8 +500,17 @@ class Updates(Fixture):
         (self.market / '.git').mkdir()
         with patch.dict(self.answers, status=b' M runtime.py'), self.refused('source-recovery-unverified'):
             self.upgrade(source_type='git')
-        with patch.dict(self.answers, remote=b'https://elsewhere.example/x'), self.refused('source-authority-mismatch'):
+        with patch.dict(self.answers, config=b'https://elsewhere.example/x'), self.refused('source-authority-mismatch'):
             self.upgrade(source_type='git')
+
+    def test_a_url_rule_of_git_does_not_change_the_origin(self):
+        """With insteadOf, Git may use SSH for an address that Codex and the clone hold as HTTPS."""
+        self.make_clone()
+        self.codex = self.install
+        with patch.dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='url.git@company.example:.insteadOf',
+                        GIT_CONFIG_VALUE_0='https://company.example/'):
+            self.assertEqual(self.host().candidate(self.market, self.inventory)['version'], '1.1.0')
+            self.assertEqual(self.upgrade(source_type='git')['status'], 'updated')
 
     def test_git_update_and_a_failed_recovery(self):
         """A source receipt gives the exact commit to go back to; when even that fails, the user gets both folders."""

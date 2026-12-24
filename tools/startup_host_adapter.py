@@ -486,7 +486,7 @@ class HostAdapter:
             source = Path(source).resolve()
             if self.git('status', '--porcelain', '--untracked-files=all', stage='git-source-status', cwd=source):
                 raise self._facade().ExceptionStatus('dirty-development-source')
-            if self._facade().authority(self.git('remote', 'get-url', 'origin', stage='git-source-origin', cwd=source)) != trusted:
+            if self._facade().authority(self.git('config', '--get', 'remote.origin.url', stage='git-source-origin', cwd=source)) != trusted:
                 raise self._facade().ExceptionStatus('source-authority-mismatch')
         # Resolve remote release tags without modifying the caller's checkout or cache.
         refs = self.git('ls-remote', '--tags', trusted, stage='git-release-tags')
@@ -811,7 +811,7 @@ class HostAdapter:
             if (old_root / '.git').exists():
                 if self.git('status', '--porcelain', '--untracked-files=all', stage='git-recovery-status', cwd=old_root):
                     raise self._facade().ExceptionStatus('source-recovery-unverified')
-                if self._facade().authority(self.git('remote', 'get-url', 'origin', stage='git-recovery-origin', cwd=old_root)) != original_authority:
+                if self._facade().authority(self.git('config', '--get', 'remote.origin.url', stage='git-recovery-origin', cwd=old_root)) != original_authority:
                     raise self._facade().ExceptionStatus('source-authority-mismatch')
                 original_ref = self.git('rev-parse', 'HEAD', stage='git-recovery-ref', cwd=old_root)
             else:
