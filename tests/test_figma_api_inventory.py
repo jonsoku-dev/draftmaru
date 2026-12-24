@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -55,6 +56,13 @@ class FigmaAPIInventoryTests(unittest.TestCase):
         extended = inventory.inherited_members(self.catalog, 'ExtendedVariableCollection')
         self.assertIn('name', {row['name'] for row in extended})
         self.assertNotIn('addMode', {row['name'] for row in extended})
+
+    def test_links_to_the_api_reference_name_a_page(self):
+        folder = 'https://developers.figma.com/docs/plugins/api/'  # This address itself has no page.
+        self.assertIn(f' * @see {folder}figma\n', (inventory.LIBRARY / 'plugin-api.d.ts').read_text(encoding='utf-8'))
+        self.assertEqual(self.catalog['source']['documentation'], folder + 'figma/')
+        for path in (*ROOT.glob('docs/*.md'), *ROOT.glob('skills/**/*.md'), *ROOT.glob('tools/*.py'), inventory.LIBRARY / 'source.json'):
+            self.assertNotRegex(path.read_text(encoding='utf-8'), re.escape(folder) + r'(?!\w)', path.name)
 
     def test_context_blocks_known_incompatible_editors_and_permissions(self):
         sticky = self.cli('route', 'figma.createSticky', '--editor', 'figma')

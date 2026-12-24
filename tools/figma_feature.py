@@ -17,7 +17,7 @@ from figma_api_inventory import load, search
 from design_intent import requires_figma_first
 
 MEMO = 'skills/draftmaru/references/figma-feature-routes.md'
-DOCS = 'https://developers.figma.com/docs/plugins/api/'
+DOCS = 'https://developers.figma.com/docs/plugins/api/figma/'
 
 
 def feature(identity, aliases, kind, steps, prerequisites, recipe=None, editor=None):

@@ -47818,7 +47818,7 @@
   ],
   "schema": "figma-flow-plugin-api-inventory-v1",
   "source": {
-    "documentation": "https://developers.figma.com/docs/plugins/api/",
+    "documentation": "https://developers.figma.com/docs/plugins/api/figma/",
     "files": {
       "LICENSE": "47d92f1103b396b08991cb1237b99dfd96729d62952a64b5895c7ddf8af5a682",
       "plugin-api.d.ts": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
