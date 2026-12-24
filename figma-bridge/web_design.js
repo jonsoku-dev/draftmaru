@@ -1336,6 +1336,7 @@ function webFontFor(element, fonts) {
   return fonts.get(`${text.fontFamily || 'Inter'}\0${webFontStyle(text)}`);
 }
 
+const WEB_FONT_WAIT = {step: 50, calm: 250, arrive: 400}; // As DESIGN_OPS_FONT_WAIT; the two scripts run apart.
 // Loading a face does not finish fallback shaping for e.g. ₩ or mixed scripts.
 // Render a fixed-size sample before measuring any auto-sized production nodes.
 async function webPrimeGlyphs(figma, plan, screens, fonts) {
@@ -1377,9 +1378,9 @@ async function webPrimeGlyphs(figma, plan, screens, fonts) {
         if (Array.isArray(sample.fillGeometry) && /[^\u0000-\u024f\u2000-\u206f\u20ac\u2122]/.test(sample.characters)) {
           const drawn = () => sample.fillGeometry.map(shape => shape.data.length).join();
           const start = Date.now();
-          for (let last = drawn(), changed = start; Date.now() - changed < 250 || Date.now() - start < 400;) {
+          for (let last = drawn(), changed = start; Date.now() - changed < WEB_FONT_WAIT.calm || Date.now() - start < WEB_FONT_WAIT.arrive;) {
             if (Date.now() >= deadline) throw Error(timeout);
-            await new Promise(resolve => setTimeout(resolve, 50));
+            await new Promise(resolve => setTimeout(resolve, WEB_FONT_WAIT.step));
             const next = drawn();
             if (next !== last) {last = next; changed = Date.now();}
           }
