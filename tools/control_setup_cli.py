@@ -323,7 +323,7 @@ def first_read(root=None, *, file_key=None, page_id=None, timeout=30):
 
     target = matches[0]
     file_key, page_id = target['file_key'], target['page_id']
-    resume = shlex.join([sys.executable, '-B', str(Path(__file__).resolve()), 'first-read',
+    resume = shlex.join([sys.executable, '-B', str(Path(__file__).resolve().with_name('figma_control.py')), 'first-read',
                          '--workspace', str(root), '--file-key', file_key, '--page-id', page_id,
                          '--timeout', str(timeout)])
     base.update(file_key=file_key, page_id=page_id, next_command=resume)

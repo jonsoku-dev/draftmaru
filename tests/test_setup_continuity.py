@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shlex
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -294,6 +295,9 @@ class SetupContinuityTests(unittest.TestCase):
         poll(old_runtime)
         code, report = first_read()
         self.assertEqual((code, report['next_action']), (2, 'select-one-node'))
+        resumed = subprocess.run(shlex.split(report['next_command']), capture_output=True, text=True, timeout=60)
+        self.assertEqual((resumed.returncode, resumed.stderr), (2, ''))
+        self.assertEqual(json.loads(resumed.stdout), report)
         poll(old_runtime, selected=['12:2', '12:3'])
         self.assertEqual(first_read()[1]['next_action'], 'select-one-node')
         poll(old_runtime, selected=['12:2'])
