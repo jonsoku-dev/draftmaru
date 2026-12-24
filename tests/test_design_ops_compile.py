@@ -426,6 +426,8 @@ class CompileTest(unittest.TestCase):
 
         fixed = [{'type': 'FIXED', 'value': 10}]
         self.refuses('ops[0].props.gridColumnSizes', 'has 1 tracks, and gridColumnCount is 2', grid(gridColumnSizes=fixed))
+        for count in ('gridColumnCount', 'gridRowCount'):
+            self.refuses(f'ops[0].props.{count}', 'must be at least 1, got 0', grid(**{count: 0}, children=[{'type': 'TEXT', 'text': 'a'}]))
         self.refuses('ops[1].props.gridRowSizes', 'has 3 tracks', grid(), {'op': 'set', 'target': 'g', 'gridRowSizes': fixed * 3})
         self.refuses('ops[1].props.layoutSizingHorizontal', 'cannot HUG its width', grid(), {'op': 'set', 'target': 'g', 'w': 'hug'})
         self.refuses('ops[1].props.gridColumnCount', 'cannot HUG its width', grid(w='hug', gridColumnSizes=fixed * 2), {'op': 'set', 'target': 'g', 'gridColumnCount': 3})

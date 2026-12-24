@@ -548,7 +548,7 @@ class Values:
             return
         rows, columns = grid.props.get('gridRowCount'), grid.props.get('gridColumnCount')
         cell = None
-        if known and grid.whole and type(columns) is int and grid.props.get('gridItemsPositioning') != 'ROW_AUTO_FLOW':
+        if known and grid.whole and type(columns) is int and columns > 0 and grid.props.get('gridItemsPositioning') != 'ROW_AUTO_FLOW':
             taken = self._taken(grid)
             cell = next(place for place in (divmod(index, columns) for index in range(len(taken) + 1)) if place not in taken)
             if cell[0] and grid.props.get('gridAutoTracks') != 'ROWS' and not (type(rows) is int and cell[0] < rows):
