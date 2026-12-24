@@ -163,6 +163,12 @@ test('the local server learns the language of the panel, and only a known one', 
   }
 });
 
+test('the local server learns the names of the open file and page, cut to 200 characters', () => {
+  const h = harness({fileName:'F'.repeat(300), page:{id:'1:1',name:'Checkout',type:'PAGE',selection:[]}});
+  const context = vm.runInContext('workspaceRelayContext()', h.context);
+  assert.deepEqual([context.file_name, context.page_name], ['F'.repeat(200), 'Checkout']);
+});
+
 test('messages of the removed panels change nothing, with or without a running task', async () => {
   const h = harness();
   const {workspaceSession} = await h.home();

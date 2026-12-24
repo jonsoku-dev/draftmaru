@@ -378,8 +378,10 @@ def validate_draft(path, *, require_agent_review=True, _data=None, require_nativ
             'visual_quality': 'unverified'}
 
 
-def user_record_root():
-    return Path.home() / '.codex/sessions'
+def user_record_root(source):
+    """The folder in which the host that wrote this conversation keeps its records."""
+    claude = Path.home() / '.claude/projects'
+    return claude if Path(source).resolve().is_relative_to(claude.resolve()) else Path.home() / '.codex/sessions'
 
 
 def _resolver(guard, evidence):
@@ -616,7 +618,7 @@ def record_selection(manifest, user_event, out):
         raise ValueError('Refuse to overwrite foreign selection data')
     if previous and previous.get('schema') == 'figma-flow-design-selection-v1':
         old = previous.get('human', {})
-        if previous.get('self_path') != str(out) or not Path(old.get('path', '')).resolve().is_relative_to(user_record_root().resolve()) or Path(old['path']).is_symlink():
+        if previous.get('self_path') != str(out) or not Path(old.get('path', '')).resolve().is_relative_to(user_record_root(old.get('path', '')).resolve()) or Path(old['path']).is_symlink():
             raise ValueError('Foreign/forged prior selection record')
         old_message = next((m for m in _messages(old['path']) if m['prefix_length'] == old.get('prefix_length')), None)
         if old_message is None or old_message['role'] != 'user' or old_message['prefix_sha256'] != old.get('prefix_sha256'):

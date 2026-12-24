@@ -32,7 +32,7 @@ Run the tests in the virtual environment. Each test file gets its own temporary 
 ```sh
 python -m pip install -r requirements-optional.txt
 python3 -B tools/run_tests.py          # the same tests as CI
-python3 -B tools/run_tests.py --e2e    # with a real Chrome and Codex
+python3 -B tools/run_tests.py --e2e    # with a real Chrome, Codex and Claude Code
 ```
 
 If you change a graph or a verification rule, also run `python3 -B tools/graph_governance.py verify --base origin/main`. Replace `origin/main` with the commit or branch that you compare with. [Verification procedure](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/maintenance-verification.md)

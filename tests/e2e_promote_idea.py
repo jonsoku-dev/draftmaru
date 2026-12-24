@@ -65,6 +65,7 @@ def _shared_fake_bin():
             encoding='utf-8',
         )
     fake.chmod(0o755)
+    shutil.copy(fake, bin_dir / 'claude')
     _SHARED_FAKE_BIN = bin_dir
     return bin_dir
 
@@ -115,6 +116,8 @@ class PromoteTests(unittest.TestCase):
         self.bin = _shared_fake_bin()
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ.get('PATH', ''),
                         PROMOTION_FIXTURE=str(self.fixture), PYTHONDONTWRITEBYTECODE='1')
+        for name in ('CLAUDECODE', 'CODEX_THREAD_ID'):  # The host that runs these tests must not choose the generator.
+            self.env.pop(name, None)
         self.out = self.root / 'project'
         baseline = self.root / 'existing-ui.html'
         if (self.fixture / 'app/index.html').exists():
@@ -256,6 +259,25 @@ class PromoteTests(unittest.TestCase):
         report = json.loads((self.out / audit['report']).read_text())
         self.assertTrue(report['brief_consistency']['unsupported'])
         self.assertFalse(report['source_dependencies']['missing'])
+
+    def test_a_claude_code_conversation_generates_with_claude_in_its_sandbox(self):
+        result = self.run_promote(env=dict(self.env, CLAUDECODE='1'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        argv = json.loads((self.out / 'invocation.json').read_text())['argv']
+        self.assertEqual(json.loads((self.out / 'promotion-request.json').read_text())['generator'], 'claude')
+        self.assertIn('--restricted', argv)
+        self.assertEqual(argv[argv.index('--plugin-dir') + 1], str(ROOT))
+        self.assertEqual(json.loads(argv[argv.index('--settings') + 1])['sandbox'], {
+            'enabled': True, 'failIfUnavailable': True, 'allowUnsandboxedCommands': False, 'autoAllowBashIfSandboxed': True,
+            'network': {'allowedDomains': []}})
+        self.assertEqual(json.loads((self.out / 'promotion-status.json').read_text())['phase'], 'accepted')
+
+    def test_the_generator_follows_the_conversation_and_then_what_is_installed(self):
+        for env, installed, expected in [({'CODEX_THREAD_ID': 'x', 'CLAUDECODE': '1'}, 'codex', 'codex'), ({'CLAUDECODE': '1'}, 'codex', 'claude'),
+                                         ({}, 'codex', 'codex'), ({}, None, 'claude')]:
+            with self.subTest(env=env, installed=installed), patch.dict(os.environ, env, clear=True), \
+                    patch.object(promote_idea.shutil, 'which', return_value=installed):
+                self.assertEqual(promote_idea.generator_name(), expected)
 
     def bind_html_import(self, *, declare):
         (self.fixture / 'app/index.html').write_text('<!doctype html><title>Counter</title><script src="./count.cjs"></script>')

@@ -7,5 +7,33 @@
     "name": "Draftmaru"
   },
   "repository": "https://github.com/jonsoku-dev/draftmaru",
-  "license": "MIT"
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "homepage": "https://github.com/jonsoku-dev/draftmaru",
+  "documentationUrl": "https://github.com/jonsoku-dev/draftmaru/blob/main/docs/guide.md",
+  "supportUrl": "https://github.com/jonsoku-dev/draftmaru/issues",
+  "privacyPolicyUrl": "https://github.com/jonsoku-dev/draftmaru/blob/main/PRIVACY.md",
+  "keywords": [
+    "figma",
+    "design",
+    "design-system",
+    "prototype",
+    "specification"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.287"
+  },
+  "network": {
+    "hosts": [
+      "127.0.0.1",
+      "github.com",
+      "api.github.com",
+      "pypi.org",
+      "files.pythonhosted.org",
+      "api.figma.com",
+      "registry.npmjs.org"
+    ]
+  },
+  "hooks": "./claude-status/hooks.json",
+  "types": "./claude-status/state.d.ts"
 }

@@ -7,12 +7,13 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = '.agents/plugins/marketplace.json'
 
 
-def projection(manifest):
-    extension = manifest['extensions']['com.openai']
+def projection(manifest, host='com.openai', defaults=None):
+    """The shared identity, then what this project derives for the host, then what only that host reads."""
+    extension = manifest['extensions'].get(host, {})
     shared = {k: manifest[k] for k in ('name', 'version', 'description')}
     if shared.keys() & extension.keys():
-        raise ValueError('Codex extension cannot override shared manifest identity.')
-    return {**shared, 'skills': './skills/', **extension}
+        raise ValueError(f'The {host} extension cannot override shared manifest identity.')
+    return {**shared, **(defaults or {'skills': './skills/'}), **extension}
 
 
 def projections(root):
@@ -21,13 +22,12 @@ def projections(root):
     manifest = json.loads((root / 'plugin.json').read_bytes())
     market = json.loads((root / CATALOG).read_bytes())['name']
     interface = manifest['extensions']['com.openai']['interface']
-    identity = {k: manifest[k] for k in ('name', 'version', 'description')}
     owner = {'name': interface['developerName']}
     # Codex documents these two only for the portable plugin.json, so its own manifest does not repeat them.
     terms = {k: manifest[k] for k in ('repository', 'license') if k in manifest}
     return {
         '.codex-plugin/plugin.json': projection(manifest),
-        '.claude-plugin/plugin.json': {**identity, 'displayName': interface['displayName'], 'author': owner, **terms},
+        '.claude-plugin/plugin.json': projection(manifest, 'com.anthropic', {'displayName': interface['displayName'], 'author': owner, **terms}),
         '.claude-plugin/marketplace.json': {
             'name': market, 'owner': owner, 'description': manifest['description'],
             'plugins': [{'name': manifest['name'], 'source': './', 'description': manifest['description']}]},

@@ -1,6 +1,6 @@
 # Draftmaru
 
-> Figma Design + Codex
+> Figma Design + Codex and Claude Code
 
 This file contains all documentation content in a single document following the llmstxt.org standard.
 
@@ -84,7 +84,7 @@ Run the tests in the virtual environment. Each test file gets its own temporary 
 ```sh
 python -m pip install -r requirements-optional.txt
 python3 -B tools/run_tests.py          # the same tests as CI
-python3 -B tools/run_tests.py --e2e    # with a real Chrome and Codex
+python3 -B tools/run_tests.py --e2e    # with a real Chrome, Codex and Claude Code
 ```
 
 If you change a graph or a verification rule, also run `python3 -B tools/graph_governance.py verify --base origin/main`. Replace `origin/main` with the commit or branch that you compare with. [Verification procedure](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/maintenance-verification.md)
@@ -122,6 +122,8 @@ Never move a published tag or replace a published file. Changed files get a new 
 
 You ask in Codex. Draftmaru reads real values from the Figma Design file that you have open, or runs the work that Codex prepared. In Figma, you only open the page and select layers. Requests, choices, approvals and results stay in the Codex conversation.
 
+Draftmaru also runs in Claude Code. The same steps apply there: read "Claude" where these pages say "Codex". See [what differs in Claude Code](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/guide.md#claude-code).
+
 | You want to | Read |
 | --- | --- |
 | Connect for the first time and read one layer | [Quickstart](/user/quickstart.md) |
@@ -136,11 +138,13 @@ If you already registered the plugin, open **Draftmaru** in your Design file and
 
 At the end of this page, Codex has read the position and size of one layer in your own practice file.
 
-You need Codex and Figma Desktop on the same computer, and a Figma Design file that you can edit. You also need Python 3.13 or newer, and macOS or Linux. For Windows, see [Windows](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows).
+You need Codex or Claude Code, and Figma Desktop, on the same computer, and a Figma Design file that you can edit. You also need Python 3.13 or newer, and macOS or Linux. For Windows, see [Windows](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows).
 
 This page describes v3.0.1 and the changes after it. [All releases](https://github.com/jonsoku-dev/draftmaru/releases)
 
 ### Set up in one command
+This command is for Codex. In Claude Code, enter `/plugin install draftmaru --marketplace jonsoku-dev/draftmaru`, start a new session and ask Claude to connect Draftmaru to Figma. [Details for Claude Code](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#method-claude-code)
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh
 ```
@@ -259,7 +263,7 @@ If your direction is clear, Codex makes one design. If you ask for a comparison,
 
 Keep the page, the panel, the control server and the watcher open. An event records which layer and which properties changed, not the new values. Codex reads the values again with a signed read.
 
-Notices in the conversation contain the number of changes, a limited list of property names and the path of a local receipt. `queued` means that the queue accepted the notice, not that Codex read it.
+Notices in the conversation contain the number of changes, a limited list of property names and the path of a local receipt. `queued` means that the queue accepted the notice, not that Codex read it. In Claude Code, the state is `printed`.
 
 Changes can be missed when the connection drops or the page changes. Read the current values again and check the preview. When you finish, ask Codex to stop and check that the state is `stopped`. [Live change contract](https://github.com/jonsoku-dev/draftmaru/blob/main/specs/live-change-sync/spec.md)
 

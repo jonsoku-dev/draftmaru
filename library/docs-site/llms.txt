@@ -1,6 +1,6 @@
 # Draftmaru
 
-> Figma Design + Codex
+> Figma Design + Codex and Claude Code
 
 This file contains links to documentation sections following the llmstxt.org standard.
 

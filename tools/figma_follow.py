@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Follow changes on one Design page from Codex, optionally reading a paired task."""
+"""Follow changes on one Design page from the conversation, optionally reading a paired task."""
 if __name__ == '__main__' and not __package__:
     import sys
     sys.dont_write_bytecode = True  # Adds no file to the installed folder, also without -B.
@@ -17,6 +17,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 SCHEMA = 'figma-flow-live-follow-v1'
+CLAUDE = 'claude:'  # Its Monitor tool passes each line that this command prints to the conversation.
 
 
 def _lazy(name):
@@ -91,10 +92,12 @@ def thread_destination(enabled):
     if not enabled:
         return None
     value = os.environ.get('CODEX_THREAD_ID', '')
+    if not value and os.environ.get('CLAUDE_CODE_SESSION_ID'):
+        return CLAUDE + os.environ['CLAUDE_CODE_SESSION_ID']
     try:
         thread = str(_lazy('UUID')(value))
     except ValueError:
-        raise ValueError('Start current-chat notifications inside the receiving Codex thread.') from None
+        raise ValueError('Start current-chat notifications inside the receiving Codex or Claude Code conversation.') from None
     if not _lazy('shutil').which('codex'):
         raise ValueError('Current-chat notifications require the local codex queue command.')
     return thread
@@ -394,6 +397,9 @@ def notify(thread, packet_path, count, gap, resume, properties=()):
     if gap:
         notice += ' 수신 공백이 있어 현재 상태 재확인이 필요합니다.'
     notice += f' 로컬 변경 기록: {packet_path}'
+    if thread.startswith(CLAUDE):
+        print(notice, flush=True)
+        return {'state':'printed','consumed':False}
     sub = _lazy('subprocess')
     try:
         command = ['codex','queue','--thread',thread,'--message='+notice]
@@ -498,8 +504,10 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
             window.update(notice=identifier,last_notice=now)
         save(path, record)
         save(window_path,{**window,'last_edit':now})
-    print(json.dumps({'state':'changed','receipt':str(path),'count':len(relevant),'gap':batch.get('gap'),
-                      'notification':record['notification']}, ensure_ascii=False), flush=True)
+    quiet = bool(thread) and thread.startswith(CLAUDE)  # What is printed becomes a prompt, so only the notice may be.
+    if not quiet:
+        print(json.dumps({'state':'changed','receipt':str(path),'count':len(relevant),'gap':batch.get('gap'),
+                          'notification':record['notification']}, ensure_ascii=False), flush=True)
     if args.inspect_task and 'details' not in record:
         try:
             record['details'] = inspect_events(args,relevant)
@@ -534,7 +542,8 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
             except (OSError, ValueError, KeyError, _lazy('subprocess').TimeoutExpired) as exc:
                 record['read'] = {'state':'read-required','reason':type(exc).__name__}
         save(path, record)
-        print(json.dumps(record['read'],ensure_ascii=False),flush=True)
+        if not quiet:
+            print(json.dumps(record['read'],ensure_ascii=False),flush=True)
         if record['read']['state'] == 'recovery-required':
             raise ValueError(f"Pending local publication needs recovery at {record['read']['recovery']}")
     if not args.read_task or not args.pairing:
@@ -807,7 +816,7 @@ def main():
     parser.add_argument('--workspace', required=True, type=Path)
     parser.add_argument('--file-key', required=True)
     parser.add_argument('--page-id', required=True)
-    parser.add_argument('--notify-current-chat', action='store_true', help='Queue a metadata-only message in the originating Codex thread.')
+    parser.add_argument('--notify-current-chat', action='store_true', help='Send a metadata-only message to this conversation: queued in Codex, printed for the Monitor tool of Claude Code.')
     parser.add_argument('--resume-chat', action='store_true', help='Also ask the running local Codex daemon to resume the thread.')
     parser.add_argument('--once', action='store_true', help='Exit after one external/unknown edit burst.')
     parser.add_argument('--wait', type=int, default=30, choices=range(1,61), metavar='SECONDS')

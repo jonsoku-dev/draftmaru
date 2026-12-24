@@ -1,16 +1,24 @@
 # Draftmaru for Figma Design
 
-Draftmaru (드래프트마루, ドラフトマル) is a Codex plugin for **Figma Design**. You describe a screen in Codex. Codex drafts it, builds it in your Figma file as editable layers, and reads the real values back to check the result. It also writes screen specifications and keeps Figma, a design graph and web code in step.
+Draftmaru (드래프트마루, ドラフトマル) is a plugin for **Figma Design** that runs in Codex and Claude Code. You describe a screen in the chat. The AI drafts it, builds it in your Figma file as editable layers, and reads the real values back to check the result. It also writes screen specifications and keeps Figma, a design graph and web code in step.
 
-- You talk, choose and approve in Codex.
+- You talk, choose and approve in Codex or Claude Code. The documentation says Codex for both. [What differs in Claude Code](docs/guide.md#claude-code)
 - In Figma you register **one Draftmaru plugin** and open it once per session. Its panel is a **passive viewer**: it shows the current file, page, selection and connection state.
-- Computer Use and the official Figma MCP server are not needed. Codex works through a private connection on your own computer.
+- Computer Use and the official Figma MCP server are not needed. Draftmaru works through a private connection on your own computer.
 
 Up to version 2.x this project was called Figma Flow. [Move from Figma Flow](docs/installation.md#from-figma-flow)
 
 ## Quick start
 
-You need Codex, Figma Desktop, Python 3.13 or newer, and macOS or Linux. [Windows works through WSL2](docs/installation.md#windows), which nobody has confirmed on a real computer yet.
+You need Codex or Claude Code, Figma Desktop, Python 3.13 or newer, and macOS or Linux. [Windows works through WSL2](docs/installation.md#windows), which nobody has confirmed on a real computer yet.
+
+In Claude Code, install the plugin with this line and ask Claude to connect Figma. The [Claude Code guide](docs/installation.md#method-claude-code) has the details.
+
+```text
+/plugin install draftmaru --marketplace jonsoku-dev/draftmaru
+```
+
+In Codex:
 
 1. Run the [setup command](docs/installation.md#quick-setup) in a terminal:
 
@@ -40,9 +48,10 @@ You can also hand the whole setup to Codex with the [setup prompt](docs/installa
 | ZIP file | [Method D](docs/installation.md#method-zip) |
 | Personal marketplace file | [Method E](docs/installation.md#method-personal) |
 | Team catalog | [Method F](docs/installation.md#method-catalog) |
-| Claude Code or Antigravity | [Method G](docs/installation.md#method-other-hosts) |
+| Claude Code | [Method G](docs/installation.md#method-claude-code) |
+| Antigravity | [Method H](docs/installation.md#method-other-hosts) |
 
-After methods A to G, [connect Figma](docs/installation.md#register-workspace): with the same setup command, or step by step. To update everything later, see [updates](docs/installation.md#updates).
+After methods A to H, [connect Figma](docs/installation.md#register-workspace): with the same setup command, or step by step. To update everything later, see [updates](docs/installation.md#updates).
 
 ## Documentation
 
@@ -87,4 +96,4 @@ Draftmaru includes two design skills by other authors:
 
 If you redistribute Draftmaru, keep [all license and notice files](docs/oss-inventory.md#keep-notices).
 
-Draftmaru is an independent project. Figma and OpenAI do not make, sponsor or endorse it. Figma is a trademark of Figma, Inc. Codex is a product of OpenAI. Other names belong to their owners.
+Draftmaru is an independent project. Figma, OpenAI and Anthropic do not make, sponsor or endorse it. Figma is a trademark of Figma, Inc. Codex is a product of OpenAI. Claude Code is a product of Anthropic. Other names belong to their owners.

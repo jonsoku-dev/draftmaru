@@ -189,7 +189,7 @@ def _relay_state(root):
 
 
 def _validate_relay_context(value):
-    if not isinstance(value, dict) or set(value) - {'session_id', 'file_key', 'page_id', 'user_id', 'selection', 'selection_total', 'selection_truncated', 'profile', 'locale'} or not {'session_id', 'file_key', 'page_id', 'user_id', 'selection'} <= set(value):
+    if not isinstance(value, dict) or set(value) - {'session_id', 'file_key', 'file_name', 'page_id', 'page_name', 'user_id', 'selection', 'selection_total', 'selection_truncated', 'profile', 'locale'} or not {'session_id', 'file_key', 'page_id', 'user_id', 'selection'} <= set(value):
         raise ValueError('Invalid relay context')
     _fc().identity(value['session_id'], 'plugin session')
     _fc().scope(value['file_key'], value['page_id'], '0' * 64)
@@ -212,6 +212,8 @@ def _validate_relay_context(value):
         selection.append(dict(row))
     if value.get('locale') is not None and (not isinstance(value['locale'], str) or not re.fullmatch(r'[a-z]{2}', value['locale'])):
         raise ValueError('Invalid panel language')
+    if any(not isinstance(value.get(key, ''), str) or len(value.get(key, '')) > 200 for key in ('file_name', 'page_name')):
+        raise ValueError('Invalid file or page name')
     _fc()._validate_profile_projection(value.get('profile'))
     return {**value, 'selection': selection, 'selection_total': total, 'selection_truncated': truncated}
 

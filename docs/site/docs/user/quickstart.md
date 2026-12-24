@@ -7,11 +7,13 @@ description: Install Draftmaru, register it in Figma once and read one selected 
 
 At the end of this page, Codex has read the position and size of one layer in your own practice file.
 
-You need Codex and Figma Desktop on the same computer, and a Figma Design file that you can edit. You also need Python 3.13 or newer, and macOS or Linux. For Windows, see [Windows](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows).
+You need Codex or Claude Code, and Figma Desktop, on the same computer, and a Figma Design file that you can edit. You also need Python 3.13 or newer, and macOS or Linux. For Windows, see [Windows](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows).
 
 This page describes v{{PLUGIN_VERSION}}. [All releases](https://github.com/jonsoku-dev/draftmaru/releases)
 
 ## Set up in one command {#quick-setup}
+
+This command is for Codex. In Claude Code, enter `/plugin install draftmaru --marketplace jonsoku-dev/draftmaru`, start a new session and ask Claude to connect Draftmaru to Figma. [Details for Claude Code](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#method-claude-code)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh

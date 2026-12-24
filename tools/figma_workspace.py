@@ -203,11 +203,11 @@ def label(value, name, limit):
 
 
 def thread_identity(value):
-    value = value or os.environ.get('CODEX_THREAD_ID')
+    value = value or os.environ.get('CODEX_THREAD_ID') or os.environ.get('CLAUDE_CODE_SESSION_ID')
     if value is None:
         return None
     if not isinstance(value, str) or not re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', value):
-        raise ValueError('Supply the UUID of the originating conversation with --thread-id or CODEX_THREAD_ID')
+        raise ValueError('Supply the UUID of the originating conversation with --thread-id, CODEX_THREAD_ID or CLAUDE_CODE_SESSION_ID')
     return str(uuid.UUID(value))
 
 

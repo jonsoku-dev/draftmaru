@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Promote one pinned catalog draft into a new local project with Codex."""
+"""Promote one pinned catalog draft into a new local project with Codex or Claude Code."""
 if __name__ == '__main__' and not __package__:
     import host_versions
     host_versions.use_environment()
@@ -289,7 +289,7 @@ def prepare(catalog, idea, graph_path, brief, out, *, catalog_sha256=None, graph
         require_selection({'design_intent': intent}, graph_path, selection_path, brief)
     request = {'version': 1, 'idea': idea, 'inputs': {name: {k: v for k, v in item.items() if k != 'raw'} for name, item in inputs.items()},
                'screen_ids': [n['id'] for n in draft['nodes'] if n['type'] == 'screen'],
-               'scope': 'local-only', 'design_intent': intent, 'generator': 'codex', 'admission': 'admission/summary.json'}
+               'scope': 'local-only', 'design_intent': intent, 'generator': generator_name(), 'admission': 'admission/summary.json'}
     out.mkdir(exist_ok=False)
     for name, file in [('brief', 'brief.md'), ('draft', 'draft.json'), ('catalog', 'promotion-catalog.json')]:
         (out / file).write_bytes(inputs[name]['raw'])
@@ -305,6 +305,24 @@ def trusted_executable(name, out):
     if not executable or Path(executable).resolve().is_relative_to(out.resolve()):
         raise ValueError(f'Trusted {name} executable not found on PATH outside the project')
     return executable
+
+
+def generator_name():
+    """The host of this conversation writes the app. Outside a conversation, the one that is installed does."""
+    if os.environ.get('CODEX_THREAD_ID'):
+        return 'codex'
+    return 'claude' if os.environ.get('CLAUDECODE') or not shutil.which('codex') else 'codex'
+
+
+def generator_command(name, out):
+    """Either one may write only in the new project and in temporary folders, and its commands have no network."""
+    executable = trusted_executable(name, out)
+    if name == 'codex':
+        return [executable, 'exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', str(out), '-']
+    sandbox = {'enabled': True, 'failIfUnavailable': True, 'allowUnsandboxedCommands': False, 'autoAllowBashIfSandboxed': True,
+               'network': {'allowedDomains': []}}
+    return [executable, '-p', '--restricted', '--tools', 'Bash,Read,Write,Edit,Glob,Grep,Skill', '--permission-mode', 'acceptEdits',
+            '--strict-mcp-config', '--no-session-persistence', '--plugin-dir', str(_TOOLS.parent), '--settings', json.dumps({'sandbox': sandbox})]
 
 
 def run_logged(argv, out, prefix, *, prompt=None, timeout=60):
@@ -704,16 +722,17 @@ def promote(catalog, idea, graph_path, brief, out, *, prepare_only=False, select
     request = prepare(catalog, idea, graph_path, brief, out, selection_path=selection_path, **pins)
     if prepare_only:
         return 0
-    codex = trusted_executable('codex', out)
+    generator = request['generator']
+    command = generator_command(generator, out)
     status(out, 'generating')
     generation_prompt = PROMPT
     if request.get('design_intent') == 'technical':
         generation_prompt += '\nTechnical scope only: change declared non-visual targets; preserve protected existing UI byte-for-byte. Do not create HTML, CSS, images, Figma imports or new visible design claims. Read technical_scope in promotion-catalog.json.\n'
     require_selection(request, out / 'draft.json', selection_path, out / 'brief.md')
-    execution = run_logged([codex, 'exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', str(out), '-'], out, 'logs/generator', prompt=generation_prompt, timeout=1200)
+    execution = run_logged(command, out, 'logs/generator', prompt=generation_prompt, timeout=1200)
     write_json(out / 'logs/generator.json', execution, exclusive=True, root=out)
     if execution['exit_code']:
-        raise ValueError(f'Codex generation failed ({execution["exit_code"]}); partial output retained at {out}')
+        raise ValueError(f'{generator} generation failed ({execution["exit_code"]}); partial output retained at {out}')
     try:
         return finish_prepared(out, request, selection_path=selection_path)
     except RecoverableError as exc:
@@ -727,12 +746,11 @@ def promote(catalog, idea, graph_path, brief, out, *, prepare_only=False, select
                          'Do not create controller receipt directories. Review current files and any logs/attempt-*/tests/ failure output. '
                          'Fix this concrete contract or behavior-test diagnostic, then stop:\n' + diagnostic)
         require_selection(request, out / 'draft.json', selection_path, out / 'brief.md')
-        repair = run_logged([codex, 'exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', str(out), '-'],
-                            out, 'logs/repair-1', prompt=repair_prompt, timeout=1200)
+        repair = run_logged(command, out, 'logs/repair-1', prompt=repair_prompt, timeout=1200)
         require_history(out, history)
         write_json(out / 'logs/repair-1.json', repair, exclusive=True, root=out)
         if repair['exit_code']:
-            raise ValueError(f'Codex repair failed ({repair["exit_code"]}); partial output retained at {out}')
+            raise ValueError(f'{generator} repair failed ({repair["exit_code"]}); partial output retained at {out}')
         return finish_prepared(out, request, selection_path=selection_path)
 
 

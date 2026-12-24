@@ -90,7 +90,8 @@ class MultiTabControlTests(unittest.TestCase):
     def _poll_payload(self, session_id, file_key, page_id, *, needs_setup=False, plan='unknown', seat='unknown', profile_result=None):
         runtime = workspace.current(self.root)['runtime']
         profile = {'declared': {'plan': plan, 'seat': seat}, 'needsSetup': needs_setup, 'storage': 'local'}
-        relay = {'context': {'session_id': session_id, 'file_key': file_key, 'page_id': page_id, 'user_id': 'user-1', 'selection': [], 'profile': profile}}
+        relay = {'context': {'session_id': session_id, 'file_key': file_key, 'page_id': page_id, 'user_id': 'user-1', 'selection': [], 'profile': profile,
+                             'file_name': f'Name of {file_key}', 'page_name': 'Checkout'}}
         if profile_result is not None:
             relay['profile_result'] = profile_result
         return {'session_id': session_id, 'file_key': file_key, 'page_id': page_id, 'runtime': runtime, 'relay': relay}
@@ -250,6 +251,8 @@ class MultiTabControlTests(unittest.TestCase):
         ss_before = control.setup_status(self.root)
         self.assertEqual(ss_before['connected_session_count'], 2)
         self.assertFalse(ss_before['profile_confirmed'])
+        self.assertEqual({(row['file_name'], row['page_name']) for row in ss_before['connected_sessions']},
+                         {('Name of fileA', 'Checkout'), ('Name of fileB', 'Checkout')})
 
         # Each tab receives ONLY its own profile_request
         _, poll_b = self.post(server, settings, '/control/poll', self._poll_payload('tab-b', 'fileB', '12:2', needs_setup=True))

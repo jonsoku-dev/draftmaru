@@ -155,6 +155,26 @@ def _has_forbidden_links(root):
     return False
 
 
+# Each one runs a program that can read files but has no network and cannot write, also when Node's own limits fail.
+CONFINEMENT = {
+    'codex': lambda project: ['sandbox', '-P', ':read-only', '-C', project, '--'],
+    'sandbox-exec': lambda project: ['-p', '(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (literal "/dev/null"))'],
+    'bwrap': lambda project: ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--unshare-all', '--die-with-parent',
+                              '--chdir', project, '--'],
+}
+
+
+def _trusted(names, project):
+    """The first of these programs that is installed, by name and path. None of them may come from the project."""
+    for name in names:
+        value = shutil.which(name)
+        if value and Path(value).resolve().is_relative_to(project):
+            break
+        if value:
+            return name, str(Path(value).resolve())
+    raise ValueError(f'Trusted {" or ".join(names)} executable unavailable outside project')
+
+
 def run_tests(project, files, receipt_dir, *, timeout=60):
     """Create immutable per-file receipts; TestRunError.results retains partial evidence.
 
@@ -168,15 +188,11 @@ def run_tests(project, files, receipt_dir, *, timeout=60):
         raise ValueError('Project symlinks and hardlinks are not permitted during execution')
     targets = {file: safe_file(project, file) for file in files}
     snapshots = {file: _digest(target) for file, target in targets.items()}
-    executables = {}
-    for name in ('node', 'codex'):
-        value = shutil.which(name)
-        if not value or Path(value).resolve().is_relative_to(project):
-            raise ValueError(f'Trusted {name} executable unavailable outside project')
-        executables[name] = str(Path(value).resolve())
+    _, node = _trusted(['node'], project)
+    kind, confine = _trusted(CONFINEMENT, project)
     receipt_dir.mkdir(exist_ok=False)
-    base = [executables['codex'], 'sandbox', '-P', ':read-only', '-C', str(project), '--', executables['node'], '--max-old-space-size=192']
-    results = {'tests': [], 'sandbox': {'argv_prefix': base, 'profile': ':read-only', 'network': 'denied',
+    base = [confine, *CONFINEMENT[kind](str(project)), node, '--max-old-space-size=192']
+    results = {'tests': [], 'sandbox': {'argv_prefix': base, 'tool': kind, 'profile': ':read-only', 'network': 'denied',
                                       'node_read_root': str(project), 'node_write': 'denied', 'environment': ['PATH', 'LANG', 'TZ']}}
     with tempfile.TemporaryDirectory(prefix='promotion-confinement-') as directory:
         control = Path(directory).resolve()

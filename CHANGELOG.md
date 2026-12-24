@@ -6,17 +6,23 @@ The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 a
 
 ## Unreleased
 
-Changes for contributors only. The tests are fewer and faster, and CI is one Linux job.
+Claude Code is now a host with the same standing as Codex. For contributors, the tests are fewer and faster, and CI is one Linux job.
 
-- Areas: tests · CI · docs
+- Areas: plugin core · panel · skills · tools · docs · tests · CI
 - Changes:
+  - Claude Code (`tools/claude_transcript.py`): a design that you choose in Claude Code is now accepted. Before, only Codex conversations were read, so the way from a draft to the finished design was closed.
+  - Claude Code (`tools/promote_idea.py`, `tools/safe_node_tests.py`): builds an app from a draft and runs its tests confined, without Codex.
+  - Claude Code (`tools/figma_follow.py`): change notices reach the conversation through its Monitor tool.
+  - Claude Code (`claude-status/`): `/draftmaru-status` opens a read-only pane with the open file, page, selection and connection. It is optional.
+  - Claude Code (`plugin.json`): the manifest has an icon, links, the supported version and the hosts that the plugin reaches, for the plugin directory of Anthropic.
+  - Panel (`figma-bridge/workspace_host.js`): sends the names of the open file and page to the server on your computer, so that the status can show them. See [PRIVACY.md](PRIVACY.md).
   - Tests: 89 test files that repeated other tests, measured speed or checked wording are gone, and so are 205 single cases and the helpers that only they used. A second review put faults into the code where a removal looked risky, and kept 13 tests for that reason.
   - Tests (`tools/run_tests.py`): one command runs all tests, several files at once. It replaces `tools/test_shards.py` and `graph_governance.py test-other-suites`. The files `finalize_*` are now `test_*`.
   - Tests (`tests/e2e_*`): tests that start a real Chrome or Codex have their own prefix and run on your computer only.
   - Push (`.githooks/pre-push`): runs the end-to-end tests on the commit that you push, and stops the push when one fails.
   - CI (`test.yml`): one job on Linux instead of five on macOS, which waited up to two hours for a computer.
   - Docs site (`docs/site/build.mjs`): a build after a version change no longer keeps the links of the old version.
-- If you patched your copy: the `sandboxCli`, `panelGovernanceCheck`, `nativeValidationRunner` and `nativeFontShapingFormula` inputs of `library/delivery/graph.json` are gone. `testRunner` names the runner.
+- If you patched your copy: refresh the workspace once, because the panel code changed. Set the links under `extensions.com.anthropic` in `plugin.json` to your own. The `sandboxCli`, `panelGovernanceCheck`, `nativeValidationRunner` and `nativeFontShapingFormula` inputs of `library/delivery/graph.json` are gone. `testRunner` names the runner.
 
 ## 3.0.1 · 2026-12-24
 

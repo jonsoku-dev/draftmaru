@@ -239,6 +239,97 @@
       "status": "verified",
       "title": "python-modular-architecture 감사기가 저장소 전체를 통과",
       "source": "../../skills/python-modular-architecture/scripts/audit_python_architecture.py"
+    },
+    {
+      "id": "REQ-DESIGN-HOSTS",
+      "type": "requirement",
+      "status": "observed",
+      "title": "Codex and Claude Code give a designer the same result",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-HOST-CHOICE",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "Only the user's own live words count as a choice",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-HOST-BUILD",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "Generation and project tests stay confined without Codex",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-HOST-PANE",
+      "type": "acceptance",
+      "status": "verified",
+      "title": "The status pane only shows the state",
+      "source": "spec.md"
+    },
+    {
+      "id": "AC-HOST-LIVE",
+      "type": "acceptance",
+      "status": "planned",
+      "title": "Choice, edit and notice in a real Figma file from Claude Code",
+      "source": "spec.md"
+    },
+    {
+      "id": "CODE-HOST-TRANSCRIPT",
+      "type": "code",
+      "status": "verified",
+      "title": "Claude Code records in the form of the choice check",
+      "source": "../../tools/claude_transcript.py"
+    },
+    {
+      "id": "CODE-HOST-GENERATOR",
+      "type": "code",
+      "status": "verified",
+      "title": "Generation by the host of the session",
+      "source": "../../tools/promote_idea.py"
+    },
+    {
+      "id": "CODE-HOST-CONFINEMENT",
+      "type": "code",
+      "status": "verified",
+      "title": "Read-only project tests with the sandbox at hand",
+      "source": "../../tools/safe_node_tests.py"
+    },
+    {
+      "id": "CODE-HOST-PANE",
+      "type": "code",
+      "status": "verified",
+      "title": "Read-only status pane of Claude Code",
+      "source": "../../claude-status/pane.tsx"
+    },
+    {
+      "id": "TEST-HOST-CHOICE",
+      "type": "test",
+      "status": "verified",
+      "title": "Accepted and refused records of a Claude Code conversation",
+      "source": "../../tests/test_claude_transcript.py"
+    },
+    {
+      "id": "TEST-HOST-GENERATOR",
+      "type": "test",
+      "status": "verified",
+      "title": "A draft becomes an accepted app without Codex",
+      "source": "../../tests/e2e_promote_idea.py"
+    },
+    {
+      "id": "TEST-HOST-CONFINEMENT",
+      "type": "test",
+      "status": "verified",
+      "title": "Writes and network are refused without Codex",
+      "source": "../../tests/e2e_safe_node_tests.py"
+    },
+    {
+      "id": "TEST-HOST-PANE",
+      "type": "test",
+      "status": "verified",
+      "title": "Directory validation, pane tests and the real command",
+      "source": "../../tests/e2e_claude_plugin.py"
     }
   ],
   "edges": [
@@ -416,6 +507,66 @@
       "from": "AC-PYTHON-MODULAR-ARCH",
       "type": "checked by",
       "to": "TEST-PYTHON-ARCH"
+    },
+    {
+      "from": "REQ-DESIGN-HOSTS",
+      "to": "AC-HOST-CHOICE",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-DESIGN-HOSTS",
+      "to": "AC-HOST-BUILD",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-DESIGN-HOSTS",
+      "to": "AC-HOST-PANE",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-DESIGN-HOSTS",
+      "to": "AC-HOST-LIVE",
+      "type": "accepted by"
+    },
+    {
+      "from": "REQ-DESIGN-HOSTS",
+      "to": "CODE-HOST-TRANSCRIPT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-DESIGN-HOSTS",
+      "to": "CODE-HOST-GENERATOR",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-DESIGN-HOSTS",
+      "to": "CODE-HOST-CONFINEMENT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-DESIGN-HOSTS",
+      "to": "CODE-HOST-PANE",
+      "type": "implemented by"
+    },
+    {
+      "from": "AC-HOST-CHOICE",
+      "to": "TEST-HOST-CHOICE",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-HOST-BUILD",
+      "to": "TEST-HOST-GENERATOR",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-HOST-BUILD",
+      "to": "TEST-HOST-CONFINEMENT",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-HOST-PANE",
+      "to": "TEST-HOST-PANE",
+      "type": "checked by"
     }
   ]
 }

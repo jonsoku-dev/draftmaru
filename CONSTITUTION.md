@@ -16,9 +16,9 @@ This document applies only to the product that the original repository builds. A
 
 The plugin detects the account, file, page and run mode automatically. It does not ask for the plan or seat.
 
-Conversation, choice of work, approval of edits, results and error recovery happen in Codex. The registered Figma Design plugin relays requests in the current file and shows the file, page, selection and run state. Codex fixes the scope to an exact file, page and work version, and compares the actual readback. The user opens the file and runs the registered plugin.
+Conversation, choice of work, approval of edits, results and error recovery happen in the conversation with the AI host. The hosts are Codex and Claude Code, on equal terms: a feature works in both, or its documentation names the difference. The registered Figma Design plugin relays requests in the current file and shows the file, page, selection and run state. The host fixes the scope to an exact file, page and work version, and compares the actual readback. The user opens the file and runs the registered plugin.
 
-Web observation and local control must work without Computer Use and host hook permissions. Evidence from inspecting a screen during development is separate from what a user must install.
+Web observation and local control must work without Computer Use and host hook permissions. A view that a host offers, such as the status pane in Claude Code, only shows the state. Nothing may depend on it. Evidence from inspecting a screen during development is separate from what a user must install.
 
 <a id="canonical-release-lineage"></a>
 
