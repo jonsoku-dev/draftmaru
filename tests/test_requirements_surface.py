@@ -145,6 +145,17 @@ class RequirementsSurfaceTests(unittest.TestCase):
         self.assertIn("User input and automatic observations are stored under separate keys.", spec)
         self.assertIn("`devInspect` turns on only in actual `dev/inspect`.", spec)
 
+    def test_privacy_page_names_the_account_data_that_the_panel_reads(self):
+        fields = json.loads((ROOT / "library/figma-profile/policy.json").read_text(encoding="utf-8"))["contextFields"]
+        # A new account field needs its own words on the page.
+        self.assertEqual({"id", "name"}, {field for source, field in fields.values() if source == "user"})
+        page = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
+        reads, stores = page.split("\n## What it stores", 1)
+        stores, sends = stores.split("\n## What leaves your computer", 1)
+        self.assertIn("It also reads the ID and the name of your Figma account", reads)
+        self.assertIn("the plugin storage holds the ID and the name of your Figma account", stores)
+        self.assertIn("also print the ID of your Figma account, and a plan and seat if you set them, but not your name", sends)
+
     def test_pre_figma_review_contract_does_not_claim_visual_acceptance(self):
         spec = (ROOT / "specs/pre-figma-quality/spec.md").read_text(encoding="utf-8")
         self.assertIn("does not create an aesthetic score", spec)

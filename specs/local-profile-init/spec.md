@@ -6,7 +6,7 @@ In an open file, the registered plugin reads the account, file, page, editor and
 
 | Data | Source | Use |
 |---|---|---|
-| User ID and name | `currentUser`, with the `currentuser` permission in the manifest | The user ID separates settings. The name is only for display. |
+| User ID and name | `currentUser`, with the `currentuser` permission in the manifest | The user ID separates settings. The name is stored with it, and is not shown or sent anywhere. |
 | File key and name, page ID and name | The open Design file and page | The file key and page ID are compared with the task scope. |
 | Editor, mode, Plugin API version, plugin ID | The running Figma Plugin API | Confirms Design default mode. |
 | Plugin version, published generation, implementation hash, run command, language | The registered runtime and panel | Records the environment at observation time. |
@@ -14,7 +14,7 @@ In an open file, the registered plugin reads the account, file, page, editor and
 
 The User object that Figma exposes has no field for plan, billing state, seat or file write permission. The user ID only separates settings. Never infer permission from a name, photo, color or session ID. [Figma User](https://developers.figma.com/docs/plugins/api/User/) · [Figma clientStorage](https://developers.figma.com/docs/plugins/api/figma-clientStorage/) · [Plugin API types](https://github.com/figma/plugin-typings/blob/master/plugin-api.d.ts)
 
-`figma.clientStorage` is separate for each plugin ID. The profile is stored there under the user ID and file key. A plan or seat that the user set, or confirmed as unknown, in an earlier version is restored only in that file. User input and automatic observations are stored under separate keys. Detection updates only observed values and their time, and never creates `:settings` or `confirmedAt`. The profile is not copied to the canonical design graph, canvas, chat or run history.
+`figma.clientStorage` is separate for each plugin ID. The profile is stored there under the user ID and file key. A plan or seat that the user set, or confirmed as unknown, in an earlier version is restored only in that file. User input and automatic observations are stored under separate keys. Detection updates only observed values and their time, and never creates `:settings` or `confirmedAt`. The profile is not copied to the canonical design graph, canvas or run history. The `sessions`, `context` and `profile` commands of `figma_control.py` print the user ID, the plan and the seat, so these reach the chat. [What the plugin reads, stores and sends](../../PRIVACY.md)
 
 ## Deciding what may run
 
