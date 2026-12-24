@@ -1188,6 +1188,7 @@ function createFakeFigma(options = {}) {
     };
     if (rec.type === 'COMPONENT') {
       self.createInstance = () => { write('createInstance'); return handle(instantiate(rec).id); };
+      self.getInstancesAsync = async () => [...doc.nodes.values()].filter(item => item.type === 'INSTANCE' && item.main === rec.id).map(item => handle(item.id));
       self.createSlot = () => { write('createSlot'); known(null, 'createSlot'); const slot = make('SLOT', 'Slot'); link(slot, rec); add('Slot', 'SLOT', '', null, 'createSlot'); settle(slot); keepStep(); return handle(slot.id); };
     }
     return self;

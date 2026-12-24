@@ -909,12 +909,20 @@ function designOpsPlaceLoose(ctx) {
   }
 }
 
+/* Screens share main components, so one with an instance belongs to another screen. Without an answer it counts as used. */
+async function designOpsInUse(ctx, node) {
+  const mains = node.type === 'COMPONENT' ? [node] : typeof node.findAllWithCriteria === 'function' ? node.findAllWithCriteria({types: ['COMPONENT']}) : [];
+  const seconds = Math.min(DESIGN_OPS_FETCH_SECONDS, designOpsSecondsLeft(ctx));
+  try { return (await Promise.all(mains.map(main => designOpsWithin(main.getInstancesAsync(), seconds)))).some(found => found.length); } catch (_) { return true; }
+}
+
 /* Keyed layers that an earlier run made inside a layer of this document, and that the document no longer has. */
-function designOpsNoteLeft(ctx) {
+async function designOpsNoteLeft(ctx) {
   const mine = new Set([...ctx.keyed.values()].map(node => node.id)), again = [...ctx.keyed.values()].filter(node => !node.removed && !ctx.created.has(node.id) && node.children);
   const filled = new Set(ctx.rows.filter(({op}) => op.parent !== undefined && op.key !== undefined && ctx.keyed.has(op.key)).map(({op}) => (ctx.keyed.get(op.key).parent || {}).id));
   const parents = again.filter(parent => parent.type !== 'PAGE' && filled.has(parent.id));
-  const left = parents.flatMap(parent => parent.children.filter(child => !mine.has(child.id) && !ctx.created.has(child.id) && child.getPluginData(DESIGN_OPS_KEY_OWNER) === child.id));
+  const absent = parents.flatMap(parent => parent.children.filter(child => !mine.has(child.id) && !ctx.created.has(child.id) && child.getPluginData(DESIGN_OPS_KEY_OWNER) === child.id));
+  const used = await Promise.all(absent.map(child => designOpsInUse(ctx, child))), left = absent.filter((_, at) => !used[at]);
   if (left.length) designOpsWarn(ctx, 'not-in-document', left[0].id, `${left.length} layers of an earlier run are not in this document and were left in place: ${designOpsFew(left, child => `${child.id} "${child.name}"`)}. Delete the ones that you no longer want`);
 }
 
@@ -922,7 +930,6 @@ function designOpsFew(rows, text) { return rows.slice(0, 20).map(text).join(', '
 
 function designOpsSettle(ctx) {
   designOpsPlaceLoose(ctx);
-  designOpsNoteLeft(ctx);
   const short = value => { const text = JSON.stringify(value === undefined ? null : value); return text.length > 80 ? text.slice(0, 77) + '...' : text; };
   const filled = [...ctx.filled.values()], groups = new Map();
   for (const row of filled) designOpsIndexAdd(groups, row.collection, row);

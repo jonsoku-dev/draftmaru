@@ -75,7 +75,7 @@ NOT_EXPOSED = {
     'look gives the colours of each layer': 'getSelectionColors',
     'the list of fonts names the styles, not the axes of a variable font': 'getFontFamilyVariationAxes',
     'look gives the values of the modes of its own collection': 'valuesByModeForCollectionAsync',
-    'the bridge finds layers by id, key and name path': 'findChildren findChild findAll findOne getTopLevelFrame',
+    'the bridge finds layers by id, key and name path': 'findChildren findChild findOne getTopLevelFrame',
     'data of plugins, not design content': 'getRelaunchData getPluginDataKeys getSharedPluginDataKeys',
     'images are read through a render': 'getImageByHash', 'the thumbnail can be set, not read': 'getFileThumbnailNode',
     'Dev Mode only': 'getMeasurements getMeasurementsForNode', 'Figma Slides or Buzz only': 'getSlideGrid getCanvasGrid',
@@ -207,7 +207,8 @@ def classify(table=None):
                 if name not in called and name not in same and name not in silent:
                     problems.append(f'{entry["member"]} is a getter that the bridge does not call: add it to SAME_ANSWER or, with the reason, to NOT_EXPOSED')
                     continue
-                entry.update({'class': 'read'} if name in called else {'class': 'read', 'by': same[name]} if name in same else {'class': 'not-exposed', 'why': silent[name]})
+                # A read that the bridge only makes for itself is not an answer that a command gives.
+                entry.update({'class': 'not-exposed', 'why': silent[name]} if name in silent else {'class': 'read'} if name in called else {'class': 'read', 'by': same[name]})
             elif deprecated:
                 entry.update({'class': 'excluded', 'why': 'deprecated'})
             else:
