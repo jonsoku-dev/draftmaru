@@ -4,6 +4,28 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## 3.0.1 · 2026-12-24
+
+The panel stays connected during long sessions. In 3.0.0 and earlier, Figma stopped the connection after about 8,800 answers, which is about two and a half hours.
+
+- Areas: panel · canvas · web import · updates · startup check · privacy · docs · tests
+- Changes:
+  - Panel connection (`panel-ui/src/controlRelay.mjs`): the panel now sends the requests to the server on your computer. Figma never frees the memory of the answers that the plugin itself receives. In a test, 31,584 requests went through one session.
+  - Panel connection: an error inside the plugin is now named as such. Before, the panel said that the server had stopped.
+  - Canvas (`tools/design_ops.py`): the first picture shows Japanese, Korean and Chinese text in a font that lacks these letters. Before, the letters were blank and the sizes wrong. A script that Figma never draws gives the warning `font-late`.
+  - Canvas: `flatten` and `outline-stroke` also wait for these letters. Before, blank letters could be lost.
+  - Canvas: a status `applied` stays when a result file cannot be written, a file that is open on two pages is found on the right page, and another screen's components are no longer called unwanted.
+  - Partial apply (`tools/control_queue.py`): a long list of `--selected-id` rows no longer blocks the workspace.
+  - Web import (`figma-bridge/web_design.js`): waits for the font of letters that the chosen font lacks before it measures text.
+  - Updates (`tools/quick_setup.py`, `install.sh`): an update no longer stops because Codex wrote its own record into its clone, because Git changes the address with `insteadOf`, or because two chats update at the same time. An interrupted update can be finished, and an update without a network keeps the marketplace.
+  - Setup (`tools/quick_setup.py`): a workspace moves away from a port that another program uses.
+  - Daemon (`tools/figma_daemon.py`): has its own port.
+  - Privacy: [PRIVACY.md](PRIVACY.md) names the account data that the panel reads. The live acceptance report no longer holds the account ID, plan or seat.
+  - Local pages: the device review page and the idea page open only at the address that their command prints. The metrics receiver refuses requests from web pages, and the offline handoff page stays readable for every layer name.
+  - Browsers that Draftmaru starts no longer ask for the macOS keychain.
+  - Docs: every documented Python command has `-B`, so no cache file blocks the startup check. The way back to 2.7.1 is described.
+- To get the new panel: update, then close the panel in Figma and open it again.
+
 ## 3.0.0 · 2026-12-24
 
 Figma Flow is now called Draftmaru. The earlier name contained a trademark of Figma, whose brand rules do not allow that in a product name.
