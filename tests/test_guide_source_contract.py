@@ -43,13 +43,16 @@ class GuideSourceContractTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         constitution = (ROOT / "CONSTITUTION.md").read_text(encoding="utf-8")
         api = json.loads((ROOT / "library/figma-api/audit/members.json").read_text(encoding="utf-8"))
+        catalogue = json.loads((ROOT / "library/figma-api/index.json").read_text(encoding="utf-8"))
         self.assertIn("register **one Draftmaru plugin**", readme)
         self.assertIn("**detects your profile automatically**", readme)
         self.assertIn("**passive viewer**", readme)
         self.assertIn("must match the latest stable release", readme)
         self.assertNotRegex(readme, r"git clone --branch v\d+\.\d+\.\d+")
-        self.assertIn("all 1,382 public Plugin API members", readme)
-        self.assertEqual(len(api["members"]), 1382)
+        audited, catalogued = ({(row["owner"], row["name"], row["signature"]) for row in source["members"]} for source in (api, catalogue))
+        self.assertLessEqual(audited, catalogued)
+        self.assertIn(f"See how {len(audited):,} of the {len(catalogued):,} public Plugin API members are supported. "
+                      f"The other {len(catalogued - audited)} came after this report.", readme)
         self.assertIn("The product scope of Draftmaru is Figma Design.", constitution)
 
     def test_versions_that_this_repository_never_released_are_named_only_for_figma_flow(self):
