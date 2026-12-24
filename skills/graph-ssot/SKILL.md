@@ -37,7 +37,7 @@ Answer the user in the language that the user writes in.
 
 ```sh
 # 1. Prepare discover on the registered workspace, after the startup check
-python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE" -- tools/figma_workspace.py prepare --kind discover
+python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE" -- tools/figma_workspace.py prepare --workspace "$WORKSPACE" --key discover-page --title "Discover the page" --kind discover -- --file-key "$FILE_KEY" --page-id "$PAGE_ID"
 
 # 2. Read up to 256 of the latest changed nodes locally (not a history)
 python3 -B tools/figma_follow.py latest --state-dir STATE_DIR [--node-id NODE_ID]
