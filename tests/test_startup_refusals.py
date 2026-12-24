@@ -1,4 +1,5 @@
 """What the startup check refuses, and what it tells the user, when a host answer, a file or a package is not as expected."""
+import concurrent.futures
 import contextlib
 import io
 import json
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -494,7 +496,7 @@ class Updates(Fixture):
             (folder / 'compiler.key').write_text('')
         with self.refused('private-workspace-in-package'):
             self.upgrade()
-        self.assertFalse((self.root / 'state').exists())
+        self.assertEqual([path.name for path in (self.root / 'state' / NAME / 'plugin-updates').iterdir()], ['.workspace.lock'])
 
     def test_git_marketplace_must_be_clean_and_from_the_same_origin(self):
         (self.market / '.git').mkdir()
@@ -542,6 +544,26 @@ class Updates(Fixture):
                                    ['plugin', 'marketplace', 'add', host.recovery['recovery_source']]])
         for name in ('recovery_source', 'candidate_source'):
             self.assertTrue((Path(host.recovery[name]) / 'runtime.py').is_file())
+
+    def test_a_second_check_waits_and_takes_what_the_first_one_installed(self):
+        both, changes = threading.Barrier(2), []
+
+        def codex(args, _):
+            changes.append(args[1:3])
+            if args[1:3] == ['plugin', 'remove']:
+                with contextlib.suppress(threading.BrokenBarrierError):
+                    both.wait(1)  # Without a lock, the second check is here too.
+                shutil.rmtree(self.installed)
+            if args[1:3] != ['plugin', 'add']:
+                return done(args, {})
+            folder = self.installed.with_name('1.1.0')
+            shutil.copytree(self.release, folder)
+            return done(args, {'pluginId': f'{NAME}@{MARKET}', 'name': NAME, 'marketplaceName': MARKET, 'version': '1.1.0', 'installedPath': str(folder)})
+        self.codex = codex
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            results = [run.result() for run in [pool.submit(self.upgrade) for _ in range(2)]]
+        self.assertEqual([(value['status'], value['installedPath']) for value in results], [('updated', str(self.installed.with_name('1.1.0')))] * 2)
+        self.assertEqual(changes, [['plugin', 'remove'], ['plugin', 'marketplace'], ['plugin', 'marketplace'], ['plugin', 'add']])
 
     def test_recovery_that_restores_other_bytes_is_not_a_recovery(self):
         broken = package(self.root / 'broken')

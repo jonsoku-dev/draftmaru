@@ -167,7 +167,7 @@ def private_dir(path, *, create=False):
         raise ValueError('Private workspaces currently require POSIX owner-only permissions')
     path = Path(path).expanduser().absolute()
     if create and not path.exists():
-        path.mkdir(mode=0o700, parents=True)
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)  # Another process can create it in between.
     if path.is_symlink() or not path.is_dir():
         raise ValueError('Use a dedicated owner-only workspace directory (0700), without symlinks')
     st = path.stat()
