@@ -275,6 +275,22 @@ class MultiTabControlTests(unittest.TestCase):
         self.assertTrue(ss_after['profile_confirmed'])
         self.assertTrue(ss_after['ready_for_work'])
 
+    def test_one_file_open_on_two_pages_takes_a_command_for_either_page(self):
+        server, settings = self.start_server()
+        for session, page in (('window-1', '12:1'), ('window-2', '12:2')):
+            self.assertEqual(self.post(server, settings, '/control/poll', self._poll_payload(session, 'fileA', page))[0], 200)
+        for session, page in (('window-1', '12:1'), ('window-2', '12:2')):
+            with self.subTest(page=page):
+                control.require_scope_ready(self.root, 'fileA', page)
+                envelope = control._lazy_module('dynamic_plan').issue_plan(
+                    self.root, kind='design-look', file_key='fileA', page_id=page, payload={'list': ['pages']},
+                    target_kernel_sha256=workspace.current(self.root)['runtime']['implementation'], persist=False)
+                plan = control.submit_dynamic_plan(self.root, {'action': 'submit', 'envelope': envelope, 'wait': False, 'require_session': True})
+                self.assertEqual(plan['state'], 'pending')
+                polled = control.poll(self.root, self._poll_payload(session, 'fileA', page))
+                self.assertEqual(polled['dynamic_plan']['plan_id'], envelope['plan_id'])
+        self.assertEqual(control.native_state(self.root, file_key='fileA', page_id='12:3')['native_status'], 'unverified')
+
     def test_reopen_same_file_supersedes_old_session_without_affecting_other_file(self):
         runtime = workspace.current(self.root)['runtime']
         control.poll(self.root, self._poll_payload('tab-a1', 'fileA', '12:1'))
