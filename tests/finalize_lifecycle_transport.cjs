@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
+const panelFetch = require('./helpers/panel_fetch.cjs');
 const source = fs.readFileSync(path.join(__dirname,'../figma-bridge/workspace_transport.js'),'utf8');
 function transport(url='http://localhost:45000', fetcher=async()=>({ok:true,json:async()=>({ok:true})})) {
   const requests = [], timers = new Map(); let next = 0;
@@ -10,7 +11,7 @@ function transport(url='http://localhost:45000', fetcher=async()=>({ok:true,json
     fetch:async(...args)=>{requests.push(args);return fetcher(...args);},
     setTimeout:(callback,delay)=>{assert.ok(delay>0 && delay<=15000,'transport deadline must be bounded');timers.set(++next,callback);return next;},
     clearTimeout:id=>timers.delete(id)};
-  vm.runInNewContext(source,env);
+  vm.runInNewContext(source,panelFetch(env));
   return {env,requests,timers};
 }
 test('loopback origin and route allowlist rejects before sending credentials',async()=>{

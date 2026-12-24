@@ -304,7 +304,7 @@ test('relay diagnostics distinguish missing-config, file-key-unavailable, server
   events.length = 0;
   await makeEnv({
     WORKSPACE_CONTROL_CONFIG: {url:'http://localhost:43180', token:'tok'},
-    async controlRequest(){ throw new Error('ECONNREFUSED'); },
+    async controlRequest(){ throw Object.assign(new Error('No reply'), {code:'server-unreachable'}); },
   }).workspaceControlTick();
   assert.equal(events.at(-1).status, 'offline');
   assert.equal(events.at(-1).diagnostics.reason, 'server-unreachable');

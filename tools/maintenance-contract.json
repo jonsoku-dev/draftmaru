@@ -5,6 +5,7 @@
   "panelBoundaries": {
     "entry": "app.jsx",
     "networkApis": ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon"],
+    "networkOwner": "controlRelay.mjs",
     "bridgeOwner": "app.jsx",
     "bridgeApi": "postMessage",
     "blockedPackages": ["axios", "undici"],

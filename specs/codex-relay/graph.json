@@ -596,6 +596,27 @@
       "status": "verified",
       "title": "제어 평면 단위 회귀 테스트",
       "source": "../../tests/test_figma_control.py"
+    },
+    {
+      "id": "AC-RELAY-PANEL-REQUESTS",
+      "type": "acceptance",
+      "title": "The panel sends control requests, so the plugin does not run out of Figma reply numbers",
+      "source": "spec.md",
+      "status": "unverified"
+    },
+    {
+      "id": "CODE-PANEL-CONTROL-RELAY",
+      "type": "code",
+      "title": "controlRelay.mjs",
+      "source": "../../panel-ui/src/controlRelay.mjs",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-CONTROL-RELAY",
+      "type": "test",
+      "title": "Panel control relay tests",
+      "source": "../../tests/test_control_relay.cjs",
+      "status": "unverified"
     }
   ],
   "edges": [
@@ -1213,6 +1234,31 @@
       "from": "AC-RELAY-CONNECT-GUIDE",
       "type": "checked by",
       "to": "TEST-CODEX-GUIDE"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-RELAY-PANEL-REQUESTS"
+    },
+    {
+      "from": "AC-RELAY-PANEL-REQUESTS",
+      "type": "exercised through",
+      "to": "CODE-PANEL-CONTROL-RELAY"
+    },
+    {
+      "from": "AC-RELAY-PANEL-REQUESTS",
+      "type": "exercised through",
+      "to": "CODE-RELAY-CONTROL"
+    },
+    {
+      "from": "AC-RELAY-PANEL-REQUESTS",
+      "type": "checked by",
+      "to": "TEST-CONTROL-RELAY"
+    },
+    {
+      "from": "AC-RELAY-PANEL-REQUESTS",
+      "type": "checked by",
+      "to": "TEST-RELAY-HOST-ORACLE"
     }
   ]
 }

@@ -18,7 +18,7 @@ function checkSource(file, source) {
   const visit = (node) => {
     if (!node || typeof node !== 'object') return;
     const name = node.type === 'Identifier' ? node.name : node.type === 'Literal' ? node.value : null;
-    if (networkGlobals.has(name)) {
+    if (networkGlobals.has(name) && !(name === 'fetch' && file === panelBoundaries.networkOwner)) {
       findings.add('Panels have no network access. Return the result through the plugin host or a saved file.');
     }
     if (name === panelBoundaries.bridgeApi && file !== panelBoundaries.bridgeOwner) {

@@ -17,3 +17,10 @@ test('panel build flags transport and native bridge bypasses', () => {
   }
   assert.deepEqual(checkPanel(), []);
 });
+
+test('only the control relay may use fetch, and nothing else of the network', () => {
+  const relay = 'export const send = url => fetch(url);';
+  assert.deepEqual(checkSource('controlRelay.mjs', relay), []);
+  for (const file of ['app.jsx', 'RelayViewer.jsx', 'nested/controlRelay.mjs']) assert.match(checkSource(file, relay).join(), /no network access/);
+  assert.match(checkSource('controlRelay.mjs', 'export const socket = new WebSocket("ws://localhost:1");').join(), /no network access/);
+});

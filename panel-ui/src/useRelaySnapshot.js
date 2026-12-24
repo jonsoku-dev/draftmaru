@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QueryClient, useQuery } from '@tanstack/react-query';
+import { relayControlRequests } from './controlRelay.mjs';
 
 const emptyStats = { completed: 0, reads: 0, edits: 0, errors: 0 };
 const empty = { status: 'offline', selection: [], selectionTotal: 0, diagnostics: null, canvas: null, relayLog: [], relayStats: emptyStats };
@@ -198,6 +199,8 @@ export function useRelaySnapshot(send) {
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [channel, client]);
+
+  useEffect(() => relayControlRequests(send), [send]);
 
   const query = useQuery({
     queryKey: channel.key,

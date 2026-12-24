@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const panelFetch = require('./helpers/panel_fetch.cjs');
+
 const root = path.join(__dirname, '..');
 const transportPath = path.join(root, 'figma-bridge', 'workspace_transport.js');
 const transport = fs.existsSync(transportPath) ? fs.readFileSync(transportPath, 'utf8') : '';
@@ -32,7 +34,7 @@ assert.ok(transportAt !== -1 && transportAt < controlAt);
       return {ok: true, json: async () => ({ok: true})};
     },
   };
-  vm.runInNewContext(transport + '\n' + control, env);
+  vm.runInNewContext(transport + '\n' + control, panelFetch(env));
   const body = await env.controlRequest('poll', {session_id: 's'});
   assert.equal(body.ok, true);
   assert.equal(seen.url, 'http://localhost:9/control/poll');

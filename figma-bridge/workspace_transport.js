@@ -12,6 +12,24 @@ function controlPayloadSize(value, limit) {
   }
   return bytes;
 }
+/* Figma gives every reply of the plugin's own fetch three 16-bit numbers and never frees them. After about 8,800 replies the numbers
+ * run out, and reading a reply fails or calls another Figma function until the plugin is reopened. The panel has no such limit,
+ * so it sends the requests (panel-ui/src/controlRelay.mjs). */
+let controlPanelSequence = 0;
+const controlPanelWaiting = new Map();
+function controlPanelRequest(request) {
+  const id = ++controlPanelSequence;
+  return new Promise((resolve, reject) => {
+    controlPanelWaiting.set(id, {resolve, reject});
+    figma.ui.postMessage({type:'workspace-control-request', id, ...request});
+  });
+}
+function controlPanelReply(message) {
+  const waiting = controlPanelWaiting.get(message.id);
+  controlPanelWaiting.delete(message.id);
+  if (Number.isInteger(message.status)) waiting?.resolve(message);
+  else waiting?.reject(Object.assign(Error('No reply from the local control server'), {code: 'server-unreachable'}));
+}
 async function controlRequest(route, body, readResult = false) {
   const config = WORKSPACE_CONTROL_CONFIG;
   const origin = config && typeof config.url === 'string' && config.url.match(/^http:\/\/(?:localhost|127\.0\.0\.1):([0-9]{1,5})$/);
@@ -32,43 +50,25 @@ async function controlRequest(route, body, readResult = false) {
   const encoded = JSON.stringify(body);
   const bodyBytes = controlPayloadSize(encoded, budget.bodyBytes);
   if (allowLargeRead && (readbackBytes > limits.normal.readbackBytes || bodyBytes > limits.normal.bodyBytes)) route = 'result-large';
+  const timeoutMs = WORKSPACE_PROFILE_POLICY.controlEndpoint.timeoutsMs.pluginRequest;
   let timer;
   try {
-    return await Promise.race([
-      (async () => {
-        const response = await fetch(config.url + '/control/' + route, {
-          method: 'POST', headers: {'Authorization': 'Bearer ' + config.token, 'Content-Type':'application/json'}, body: encoded
-        });
-        if (!response.ok) {
-          let reason;
-          if (typeof response.json === 'function') {
-            try {
-              const errBody = await response.json();
-              if (errBody && typeof errBody === 'object' && !Array.isArray(errBody) &&
-                  typeof errBody.reason === 'string' && /^[a-z0-9-]{1,80}$/.test(errBody.reason)) {
-                reason = errBody.reason;
-              }
-            } catch (_) {}
-          }
-          throw Object.assign(Error('Local command receipt rejected (' + response.status + ')'), {
-            status: response.status,
-            ...(reason ? {reason} : {})
-          });
-        }
-        const contentLength = response.headers && typeof response.headers.get === 'function' ? response.headers.get('Content-Length') : null;
-        if (typeof contentLength === 'string' && /^[0-9]{1,12}$/.test(contentLength.trim()) && Number(contentLength.trim()) > responseLimit) {
-          throw Object.assign(Error('Local command payload exceeds its limit'), {code: 'payload-limit-exceeded'});
-        }
-        if (typeof response.text === 'function') {
-          const rawText = await response.text();
-          controlPayloadSize(rawText, responseLimit);
-          return JSON.parse(rawText);
-        }
-        const value = await response.json();
-        controlPayloadSize(JSON.stringify(value), responseLimit);
-        return value;
-      })(),
-      new Promise((_, reject) => {timer = setTimeout(() => reject(Object.assign(Error('Local command request timed out'), {code: 'request-timeout'})), WORKSPACE_PROFILE_POLICY.controlEndpoint.timeoutsMs.pluginRequest);})
+    const reply = await Promise.race([
+      controlPanelRequest({url: config.url + '/control/' + route, timeoutMs, maxBytes: responseLimit, options: {
+        method: 'POST', headers: {'Authorization': 'Bearer ' + config.token, 'Content-Type':'application/json'}, body: encoded
+      }}),
+      new Promise((_, reject) => {timer = setTimeout(() => reject(Object.assign(Error('Local command request timed out'), {code: 'request-timeout'})), timeoutMs);})
     ]);
+    if (reply.status < 200 || reply.status > 299) {
+      let reason;
+      try {reason = JSON.parse(reply.text)?.reason;} catch (_) {}
+      throw Object.assign(Error('Local command receipt rejected (' + reply.status + ')'), {
+        status: reply.status,
+        ...(typeof reason === 'string' && /^[a-z0-9-]{1,80}$/.test(reason) ? {reason} : {})
+      });
+    }
+    if (reply.oversize) throw Object.assign(Error('Local command payload exceeds its limit'), {code: 'payload-limit-exceeded'});
+    controlPayloadSize(reply.text, responseLimit);
+    return JSON.parse(reply.text);
   } finally {clearTimeout(timer);}
 }

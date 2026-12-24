@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const panelFetch = require('./helpers/panel_fetch.cjs');
 const source = fs.readFileSync(path.join(__dirname, '../figma-bridge/workspace_transport.js'), 'utf8');
 const MiB = 1024 * 1024;
 
@@ -22,7 +23,7 @@ function host(response = {accepted: true}) {
       return {ok: true, json: async () => response};
     },
   });
-  vm.runInContext(source, context);
+  vm.runInContext(source, panelFetch(context));
   return {context, seen};
 }
 
