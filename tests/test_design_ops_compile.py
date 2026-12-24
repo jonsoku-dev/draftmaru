@@ -860,6 +860,9 @@ class CommandTest(unittest.TestCase):
             code, value, _ = self.live('run', self.file, reply={'plan_id': 'b' * 32, 'state': state, 'result': None, 'page_deleted': ['c' * 32]})
             self.assertEqual((code, value['cleared']['plans']), (2, ['c' * 32]))
             self.assertIn('nothing changed', value['next'])
+        # The error of a dry run that Figma did take says what to do; "never took the batch" would be wrong.
+        value = self.live('run', self.file, '--dry-run', reply={'state': 'expired', 'phases': ['queued', 'claimed'], 'result': None, 'error': 'Figma picked it up'})[1]
+        self.assertEqual((value['status'], value['error'], value.get('next')), ('expired', 'Figma picked it up', None))
         self.assertNotIn('next', self.live('run', self.file, reply={'state': 'failed'})[1])
         self.assertEqual(self.live('look', '--list', 'pages', reply=ValueError('no session'))[:2], (2, {'status': 'no-result', 'error': 'no session'}))
 

@@ -647,6 +647,16 @@ class LostAnswerTests(PlanHarness):
         self.assertEqual((self.uncertain(), control._plan_claims(self.directory)), (set(), {}))
         self.claim('design-ops', OPS)
 
+    def test_a_read_that_the_panel_took_and_never_answered_says_to_reopen_the_panel(self):
+        for kind, payload in (('design-look', {'list': ['pages']}), ('design-ops', {**OPS, 'dryRun': True})):
+            for taken, message in ((True, 'Figma picked the request up and did not answer.*Close and reopen the Draftmaru panel'), (False, '^Dynamic plan expired$')):
+                with self.subTest(kind, taken=taken):
+                    plan = self.claim(kind, payload) if taken else {'plan_id': self.submit(kind, payload)}
+                    with mock.patch.object(control.time, 'time', return_value=time.time() + 60):
+                        summary = self.state(plan)
+                    self.assertEqual((summary['state'], self.uncertain()), ('expired', set()))
+                    self.assertRegex(summary['error'], message)
+
 
 class OtherPageAndWindowTests(PlanHarness):
     OTHER = '77:1'
