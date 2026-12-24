@@ -8401,11 +8401,11 @@
     },
     {
       "path": "figma-bridge/design_ops.js",
-      "sha256": "7a65cfc1214ea06431e2e0e25e33739a249fa2c4858349a6d56fcd54e92464e1"
+      "sha256": "e8ed2218608d7eab32a2f8d706706d7f930fb213cbe3906483ca75ee8a30d34e"
     },
     {
       "path": "figma-bridge/design_ops_library.js",
-      "sha256": "46a6fe5253f67ee84828033754d2b3c6e28f5874bfda4997635d27b9790a3e93"
+      "sha256": "6e7cdd77448b153650ef895901b92b83f62e145b1d71abbe367ddd0f0b562c36"
     },
     {
       "path": "figma-bridge/design_ops_look.js",
