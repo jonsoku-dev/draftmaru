@@ -57,7 +57,7 @@ class Fixture(unittest.TestCase):
             if args[1:4] == ['plugin', 'marketplace', 'list']:
                 return done(args, {'marketplaces': self.markets})
             return self.codex(args, options)
-        name = next((word for word in args[1:] if word in ('ls-remote', 'rev-parse', 'config', 'status', 'ls-tree', 'archive',
+        name = next((word for word in args[1:] if word in ('remote', 'ls-remote', 'rev-parse', 'config', 'status', 'ls-tree', 'archive',
                                                            'cat-file', 'init', 'fetch', 'rev-list')))
         answer = self.answers.get(name, b'')
         if callable(answer):
@@ -525,6 +525,13 @@ class Updates(Fixture):
                         GIT_CONFIG_VALUE_0='https://company.example/'):
             self.assertEqual(self.host().candidate(self.market, self.inventory)['version'], '1.1.0')
             self.assertEqual(self.upgrade(source_type='git')['status'], 'updated')
+        # The other way round: the clone holds the SSH address, and a rule makes it the HTTPS address of the source.
+        subprocess.run(['git', 'remote', 'set-url', 'origin', 'git@company.example:private/plugin'], cwd=self.market, check=True)
+        with self.refused('source-authority-mismatch'):
+            self.host().candidate(self.market, self.inventory)
+        with patch.dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='url.https://company.example/.insteadOf',
+                        GIT_CONFIG_VALUE_0='git@company.example:'):
+            self.assertEqual(self.host().candidate(self.market, self.inventory)['version'], '1.1.0')
 
     def test_git_update_and_a_failed_recovery(self):
         """A source receipt gives the exact commit to go back to; when even that fails, the user gets both folders."""

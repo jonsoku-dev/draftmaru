@@ -52,7 +52,7 @@ def activity(workspace, file_key, page_id):
             for path in sorted(requests_dir.glob('*.json'), key=lambda item: item.stat().st_mtime_ns, reverse=True):
                 if not re.fullmatch(r'[a-f0-9]{32}\.json', path.name):
                     continue
-                request = _ws().read(path, private=True, limit=32768)
+                request = _ws().read(path, private=True, limit=_ws().MAX_REQUEST)
                 if (request.get('schema') != figma_control.SCHEMA or request.get('id') != path.stem
                         or request.get('file_key') != file_key or request.get('page_id') != page_id
                         or request.get('operation') not in set().union(*figma_control.OPERATIONS.values())):
@@ -109,7 +109,7 @@ def history_detail(workspace, file_key, page_id, operation_id, task_key, revisio
     with _ws().locked(root):
         catalogue = _ws().current(root, repair=False)
         request_path = _ws().child(root, '.control/requests/' + operation_id + '.json')
-        request = _ws().read(request_path, private=True, limit=32768)
+        request = _ws().read(request_path, private=True, limit=_ws().MAX_REQUEST)
         session_id = request.get('session_id')
         runtime = catalogue['runtime']
     if not isinstance(session_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', session_id):
@@ -189,7 +189,7 @@ def retire(workspace, tasks):
             uncertain = bool(pending['operations'])
         else:
             uncertain = any(request.get('state') == 'uncertain' and request.get('operation') != 'read'
-                for request in (_ws().read(path, private=True, limit=32768) for path in _ws().child(directory, 'requests').glob('*.json')))
+                for request in (_ws().read(path, private=True, limit=_ws().MAX_REQUEST) for path in _ws().child(directory, 'requests').glob('*.json')))
         if uncertain:
             raise ValueError('Retirement blocked: native mutation remains uncertain; re-read the native state')
         remaining = [row for row in catalogue['tasks'] if row['key'] not in expected]

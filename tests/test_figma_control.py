@@ -828,11 +828,11 @@ class ControlTests(unittest.TestCase):
 
     def test_a_partial_apply_that_is_too_large_is_refused_and_leaves_the_workspace_usable(self):
         rows = lambda count, name: [f'{name}/{index}' for index in range(count)]
-        for selected in (rows(500, 'color/' + 'a' * 50), rows(100, '\uc0c9\uc0c1/' + '\uac00' * 40)):
+        for selected in (rows(500, 'color/' + 'a' * 100), rows(200, '\uc0c9\uc0c1/' + '\uac00' * 40)):
             with self.subTest(selected[0]), self.assertRaisesRegex(control.ControlDiagnostic, 'fewer --selected-id'):
                 self.mutation(selected_ids=selected, plan_sha256='a' * 64)
             self.assertEqual(control.status(self.root)['state'], 'idle')
-        self.mutation(selected_ids=rows(300, 'color/' + 'a' * 40), plan_sha256='a' * 64)
+        self.mutation(selected_ids=[f'{index:064x}' for index in range(500)], plan_sha256='a' * 64)
         # The answer goes into the same file, so the longest error that the plugin may report must fit too.
         self.result(self.claim(), status='error', readback_json=None, error='\uac00' * 2000)
         self.assertEqual(control.status(self.root)['state'], 'error')

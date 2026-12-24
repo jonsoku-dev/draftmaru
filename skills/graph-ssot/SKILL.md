@@ -5,7 +5,7 @@ description: Use graph.design_system.tokens as the single source of truth across
 
 # Components owned by the graph
 
-Answer the user in the language that the user writes in.
+Answer the user in the language that the user writes in. Always run Python with `-B`, also when the documents show only the name of a `.py` file. Without it, Python leaves cache files in the installed plugin and the startup check blocks.
 
 ## Core rules
 

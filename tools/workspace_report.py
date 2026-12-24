@@ -200,7 +200,7 @@ def build_report(workspace_path, file_key, page_id, task_key, history_path=None,
             for path in sorted(workspace.private_dir(requests_dir).glob('*.json'), key=lambda item: item.stat().st_mtime_ns, reverse=True):
                 if not re.fullmatch(r'[a-f0-9]{32}\.json', path.name):
                     continue
-                candidate = workspace.read(path, private=True, limit=32768)
+                candidate = workspace.read(path, private=True, limit=workspace.MAX_REQUEST)
                 if (candidate.get('key') == task_key and candidate.get('revision') == selected.get('revision')
                         and candidate.get('file_key') == file_key and candidate.get('page_id') == page_id):
                     request = candidate

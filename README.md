@@ -53,7 +53,7 @@ After methods A to G, [connect Figma](docs/installation.md#register-workspace): 
 | [Changelog](CHANGELOG.md) | See what changed in each version |
 | [Contributing](CONTRIBUTING.md) | Change the code, run the tests, or publish your own copy |
 | [Specifications](specs/README.md) | Look up requirements and acceptance criteria |
-| [Figma API coverage](library/figma-api/audit/report.md) | See how 1,382 of the 1,392 public Plugin API members are supported. The other 10 came after this report. |
+| [Figma API coverage](library/figma-api/audit/report.md) | See what the audit found for 1,382 of the 1,392 public Plugin API members. The other 10 came after this report. |
 | [Product constitution](CONSTITUTION.md) | See the product's scope and fixed rules |
 
 The plugin also contains this documentation as a website. Ask Codex to "open the Draftmaru docs". It works offline.

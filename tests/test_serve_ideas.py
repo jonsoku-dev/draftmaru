@@ -53,7 +53,7 @@ class ServerTest(unittest.TestCase):
     def test_build_without_user_choice_never_starts_process_or_output(self):
         headers = {'Origin': self.server.origin, 'X-Build-Token': self.server.token}
         with patch('serve_ideas.subprocess.run') as execute:
-            status, body = self.request('POST', '/api/build', headers)
+            status, body = self.request('POST', self.server.prefix + 'api/build', headers)
             self.assertEqual(status, 409)
             self.assertIn(b'WAIT_SELECTION', body)
             self.assertEqual(self.server.state, 'ready')
@@ -90,11 +90,13 @@ class ServerTest(unittest.TestCase):
 
     def test_host_origin_token_and_file_access(self):
         token = self.server.token
-        self.assertEqual(self.request('GET', '/', {'Host': 'attacker.test'})[0], 403)
-        self.assertEqual(self.request('GET', '/catalog.json')[0], 404)
-        self.assertEqual(self.request('GET', '/api/status')[0], 404)
-        self.assertEqual(self.request('POST', '/api/build', {'Origin': 'http://evil.test', 'X-Build-Token': token})[0], 403)
-        self.assertEqual(self.request('POST', '/api/build', {'Origin': self.server.origin, 'X-Build-Token': 'wrong'})[0], 403)
+        self.assertEqual(self.request('GET', self.server.prefix + '', {'Host': 'attacker.test'})[0], 403)
+        self.assertEqual(self.request('GET', self.server.prefix + 'catalog.json')[0], 404)
+        for path in ('/', '/index.html', '/api/status'):  # The page holds the token.
+            self.assertEqual(self.request('GET', path)[0], 404)
+        self.assertEqual(self.request('GET', self.server.prefix + 'api/status')[0], 404)
+        self.assertEqual(self.request('POST', self.server.prefix + 'api/build', {'Origin': 'http://evil.test', 'X-Build-Token': token})[0], 403)
+        self.assertEqual(self.request('POST', self.server.prefix + 'api/build', {'Origin': self.server.origin, 'X-Build-Token': 'wrong'})[0], 403)
         self.assertEqual(self.server.state, 'ready')
 
     def test_symlink_trace_and_nonregular_input_rejected(self):
@@ -108,14 +110,14 @@ class ServerTest(unittest.TestCase):
         catalog.write_text(json.dumps(data))
         other = IdeaServer(catalog, 'idea', root / 'graph.json', root / 'brief.md', root / 'new')
         try:
-            self.assertNotIn('/projects/001/trace.html', other.artifacts)
+            self.assertNotIn('projects/001/trace.html', other.artifacts)
         finally:
             other.server_close()
         (trace_dir / 'trace.html').unlink()
         os.link(root / 'brief.md', trace_dir / 'trace.html')
         other = IdeaServer(catalog, 'idea', root / 'graph.json', root / 'brief.md', root / 'new')
         try:
-            self.assertNotIn('/projects/001/trace.html', other.artifacts)
+            self.assertNotIn('projects/001/trace.html', other.artifacts)
         finally:
             other.server_close()
         (trace_dir / 'trace.html').unlink()
@@ -123,7 +125,7 @@ class ServerTest(unittest.TestCase):
         trace_dir.symlink_to(root, target_is_directory=True)
         other = IdeaServer(catalog, 'idea', root / 'graph.json', root / 'brief.md', root / 'new')
         try:
-            self.assertNotIn('/projects/001/trace.html', other.artifacts)
+            self.assertNotIn('projects/001/trace.html', other.artifacts)
         finally:
             other.server_close()
         fifo = root / 'fifo'
@@ -222,20 +224,20 @@ class ServerTest(unittest.TestCase):
                 self.server.state, self.server.message = 'succeeded', 'done'
         headers = {'Origin': self.server.origin, 'X-Build-Token': self.server.token}
         with patch('serve_ideas.require_selection'), patch.object(self.server, 'run_build', run):
-            self.assertEqual(self.request('POST', '/api/build', headers)[0], 202)
+            self.assertEqual(self.request('POST', self.server.prefix + 'api/build', headers)[0], 202)
             self.assertTrue(started.wait(2))
-            self.assertEqual(self.request('POST', '/api/build', headers)[0], 409)
-            self.assertEqual(json.loads(self.request('GET', '/api/status', headers)[1])['state'], 'running')
+            self.assertEqual(self.request('POST', self.server.prefix + 'api/build', headers)[0], 409)
+            self.assertEqual(json.loads(self.request('GET', self.server.prefix + 'api/status', headers)[1])['state'], 'running')
             release.set()
             for _ in range(100):
-                if json.loads(self.request('GET', '/api/status', headers)[1])['state'] == 'succeeded':
+                if json.loads(self.request('GET', self.server.prefix + 'api/status', headers)[1])['state'] == 'succeeded':
                     break
             else:
                 self.fail('job did not complete')
 
     def test_page_traces_and_malformed_requests(self):
-        self.assertEqual(self.request('GET', '/')[1], self.server.page)
-        self.assertEqual(self.request('POST', '/api/build', {'Origin': self.server.origin, 'X-Build-Token': b'\xff'})[0], 403)
+        self.assertEqual(self.request('GET', self.server.prefix + '')[1], self.server.page)
+        self.assertEqual(self.request('POST', self.server.prefix + 'api/build', {'Origin': self.server.origin, 'X-Build-Token': b'\xff'})[0], 403)
         trace = self.root / 'projects/001/trace.html'
         trace.parent.mkdir(parents=True)
         trace.write_text('<p>trace</p>')
@@ -247,7 +249,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(other.command[1], '-B')  # The build must add no cache file to the installed plugin.
             self.assertEqual(other.command[-2:], ['--selection', str(self.root / 'choice.json')])
             self.server.artifacts = other.artifacts
-        self.assertEqual(self.request('GET', '/projects/001/trace.html'), (200, b'<p>trace</p>'))
+        self.assertEqual(self.request('GET', self.server.prefix + 'projects/001/trace.html'), (200, b'<p>trace</p>'))
 
     def test_a_stale_draft_or_an_existing_output_is_refused(self):
         args = (self.root / 'catalog.json', 'idea', self.root / 'graph.json', self.root / 'brief.md', self.root / 'new')
@@ -302,7 +304,7 @@ class ServerTest(unittest.TestCase):
             stdout = io.StringIO()
             with patch.object(sys, 'argv', argv), patch.object(IdeaServer, 'serve_forever', side_effect=outcome), contextlib.redirect_stdout(stdout):
                 self.assertEqual(serve_ideas.main(), code)
-            self.assertRegex(stdout.getvalue(), r'^Open: http://127\.0\.0\.1:\d+/\n$')
+            self.assertRegex(stdout.getvalue(), r'^Open: http://127\.0\.0\.1:\d+/[\w-]{22}/\n$')
         argv[4] = 'unknown'
         stderr = io.StringIO()
         with patch.object(sys, 'argv', argv), contextlib.redirect_stderr(stderr):

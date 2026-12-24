@@ -47,6 +47,7 @@ WORKSPACE_ACTIVITY_CONTRACT = next(node for node in WORKSPACE_ACTIVITY_GRAPH['no
 SCHEMA = 'figma-flow-workspace-v1'
 RETIREMENT_RECORD_SCHEMA = 'figma-flow-workspace-retirement-record-v1'
 MAX_BYTES = 256 * 1024 * 1024
+MAX_REQUEST = 65536  # A request file of .control, also after the plugin's answer was added to it.
 OPTIONS = {
     'native-edit': {'--plan', '--recipe', '--file-key', '--page-id'},
     'import': {'--input', '--reviewed-sha256', '--selection', '--product-graph', '--batch', '--asset-receipts', '--paired-state'},
@@ -430,7 +431,7 @@ def require_idle_publication(workspace):
     if not directory.exists():
         return
     for path in private_dir(directory).glob('*.json'):
-        request = read(path, private=True, limit=32768)
+        request = read(path, private=True, limit=MAX_REQUEST)
         if not isinstance(request, dict) or request.get('schema') != CONTROL_SCHEMA:
             raise ValueError('Invalid private control request')
         if request.get('state') == 'claimed':

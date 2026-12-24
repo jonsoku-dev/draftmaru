@@ -1,5 +1,7 @@
 # Probe native API properties
 
+Run these commands in a clone of the repository. Do not run them in the installed plugin folder: the files in `.figma-flow/` would change the package, and the startup check would block.
+
 The probe reads documented Figma Design properties from exact nodes that an earlier readback found. Use it to add runtime evidence for the [API priority queue](api-priority.md). It does not scan pages or change nodes.
 
 ## Prepare the first batch

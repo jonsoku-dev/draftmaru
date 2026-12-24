@@ -17,7 +17,7 @@ Everything stays on your computer. Workspaces, task records and settings are rea
 | `~/.local/share/figma-flow` | The Python packages |
 | `~/.local/state/draftmaru`, and `~/.local/state/figma-flow` if you used 2.x and removed its marketplace from Codex | Copies of the plugin that updates need |
 
-The panel also keeps small markers and settings in your Figma file and in the plugin storage of Figma. For each file in which you open the panel, the plugin storage holds the ID and the name of your Figma account, the file, the last page, and a plan and seat if you set them. This keeps the settings of two accounts apart. To delete the rest, delete these folders.
+The panel also keeps small markers and settings in your Figma file and in the plugin storage of Figma. For each file in which you open the panel, the plugin storage holds the ID and the name of your Figma account, the file, the last page, and a plan and seat if you set them. This keeps the settings of two accounts apart. Deleting the folders in the table does not delete what is kept in Figma.
 
 The panel sends the account ID, but not the name, to the server on your own computer. The server keeps the ID in memory and does not write it to a file.
 

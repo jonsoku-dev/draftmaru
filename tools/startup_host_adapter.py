@@ -483,6 +483,17 @@ class HostAdapter:
                 'action': 'The installed package is incomplete. '
                           + self._facade().repair_action(f'{self.name}@{inventory["marketplace"]}', inventory.get('host'))})
 
+    def origin_matches(self, source, trusted):
+        """The address in the clone, or the one that a url.insteadOf rule of Git makes of it, is the trusted one."""
+        for command in (('config', '--get', 'remote.origin.url'), ('remote', 'get-url', 'origin')):
+            try:
+                if self._facade().authority(self.git(*command, stage='git-source-origin', cwd=source)) == trusted:
+                    return True
+            except self._facade().ExceptionStatus as error:
+                if error.diagnostic:  # Git itself failed. Without one, the address is only not usable as a source.
+                    raise
+        return False
+
     def candidate(self, source, inventory):
         if inventory.get('host'):
             raise self._facade().ExceptionStatus('installed-by-other-host')
@@ -506,7 +517,7 @@ class HostAdapter:
             source = Path(source).resolve()
             if self.git('status', '--porcelain', '--untracked-files=all', stage='git-source-status', cwd=source):
                 raise self._facade().ExceptionStatus('dirty-development-source')
-            if self._facade().authority(self.git('config', '--get', 'remote.origin.url', stage='git-source-origin', cwd=source)) != trusted:
+            if not self.origin_matches(source, trusted):
                 raise self._facade().ExceptionStatus('source-authority-mismatch')
         # Resolve remote release tags without modifying the caller's checkout or cache.
         refs = self.git('ls-remote', '--tags', trusted, stage='git-release-tags')
@@ -930,7 +941,7 @@ class HostAdapter:
                 unresolved = []
                 request_files = self._facade().workspace.private_dir(requests).glob('*.json') if requests.exists() else ()
                 for request_path in request_files:
-                    request = self._facade().workspace.read(request_path, private=True, limit=32768)
+                    request = self._facade().workspace.read(request_path, private=True, limit=self._facade().workspace.MAX_REQUEST)
                     if not isinstance(request, dict) or request.get('schema') != CONTROL_SCHEMA:
                         raise ValueError('Invalid private control request')
                     if not relevant(request):
