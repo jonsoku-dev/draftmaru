@@ -329,7 +329,7 @@ This example makes a 2 by 2 Auto Layout grid.
 |---|---|---|
 | A summary of the page | `discover`, or an `import` that supports it | `--operation native-summary` reads only width and height on the main page. `coverage` lists what it included. It is not enough for a sync. |
 | Use an imported page again, or make a copy | `import` | `--operation import` uses the existing page and keeps your edits. `--fresh` makes a new page. |
-| Apply part of a graph change | `sync` with a partial selection | Look at `changes` in the local report. Then run `--operation apply --plan-sha256 HASH --selected-id ROW`. Repeat `--selected-id` for more rows. |
+| Apply part of a graph change | `sync` with a partial selection | Look at `changes` in the local report. Then run `--operation apply --plan-sha256 HASH --selected-id ROW`. Repeat `--selected-id` for more rows. If the command says that the rows are too long for one request, apply them in parts. |
 | Show the start frame of a prototype | `native-edit` with a carousel, tabs or FAQ readback | `--operation carousel-select` with `--execution-id` and `--state-id` from the read history. `carousel-present` asks Figma to open the verified prototype link and returns the URL. |
 | Preview an app sync | paired `import` | Run `--operation sync` and open the `preview_url`. |
 | Assets, dependencies and diagnosis of a task | any | `workspace_report.py --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID --task-key KEY`. Add `--history-export` with a `viewer-history` file to include device history. Use `--format audit-json` or `audit-markdown` to share it. |
