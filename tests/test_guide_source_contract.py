@@ -52,6 +52,14 @@ class GuideSourceContractTests(unittest.TestCase):
         self.assertEqual(len(api["members"]), 1382)
         self.assertIn("The product scope of Draftmaru is Figma Design.", constitution)
 
+    def test_the_way_back_to_2x_works_with_and_without_a_copy_of_the_workspace(self):
+        installation = (ROOT / "docs/installation.md").read_text(encoding="utf-8")
+        steps = installation.split('<a id="back-to-2x"></a>')[1].split("<a id=")[0]
+        # 2.7.1 is the last release under the earlier name. It refuses a workspace that Draftmaru has refreshed.
+        self.assertIn("curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/v2.7.1/install.sh | sh\n", steps)
+        self.assertIn("| sh -s -- --workspace NEW_FOLDER", steps)
+        self.assertIn("figma_workspace.py remember --workspace NEW_FOLDER --default", steps)
+
     def test_api_priority_snapshot_numbers_match_the_pinned_inventory_report(self):
         sys.path.insert(0, str(ROOT / "tools"))
         import api_priority
