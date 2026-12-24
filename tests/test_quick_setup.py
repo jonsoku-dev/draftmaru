@@ -1,6 +1,7 @@
 """One-command setup: it does every step on this computer, and its page follows the real state."""
 import contextlib
 import http.client
+import http.server
 import io
 import json
 import os
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -414,6 +416,30 @@ class RunTests(unittest.TestCase):
         self.assertEqual(first.setup.server.wait(10), 0)
         self.assertEqual(figma_control.config(self.workspace), {**old, 'port': port})
         self.assertEqual([row['path'] for row in figma_control.setup_status(self.workspace)['registered_workspaces']], [str(self.workspace)])
+
+    def test_a_workspace_leaves_a_port_that_another_program_answers_on(self):
+        class Other(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers['Content-Length']))
+                self.send_error(404)
+
+            def log_message(self, *_args):
+                pass
+        first = self.run_setup('--port', str(quick_setup.free_port(47640)))
+        self.attempt(first)
+        self.stop_server(first)
+        port = figma_control.config(self.workspace)['port']
+        other = http.server.HTTPServer((local_endpoint.BIND_HOST, port), Other)
+        self.addCleanup(other.server_close)
+        self.addCleanup(other.shutdown)
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        with self.subTest('its own server runs too'), figma_control.server_lock(self.workspace) as free, \
+                self.assertRaisesRegex(figma_control.ControlDiagnostic, 'does not answer'):
+            self.assertTrue(free)
+            figma_control.stop_server(self.workspace)
+        moved = quick_setup.free_port(port + 1)
+        self.assertEqual(self.attempt(self.run_setup('--port', str(moved))), 'open-plugin')
+        self.assertEqual(figma_control.config(self.workspace)['port'], moved)
 
     def test_the_other_workspaces_get_the_version_only_when_asked(self):
         self.attempt(self.run_setup('--port', str(quick_setup.free_port(47550))))

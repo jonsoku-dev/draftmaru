@@ -663,7 +663,7 @@ def stop_server(root):
     local_endpoint = _fc().local_endpoint
     settings = _fc().config(root)
     listener, _ = local_endpoint.probe_port_listener(settings['port'], settings['token'])
-    if listener == 'none':
+    if listener in ('none', 'foreign-or-unauthorized'):  # The port can belong to another program.
         with server_lock(root) as free:
             if free:
                 return {'state': 'not-running', 'port': settings['port']}
