@@ -23,7 +23,7 @@ This contract covers metrics on the user's computer, rework diagnosis and option
 
 - `AC-METRIC-01` — With default settings, explicitly disabled settings or Pull turned off, `/metrics` and `/metrics/json` return `404`. This is compatible with `readiness()` and `/control/*` snapshots.
 - `AC-METRIC-02` — The privacy mode (`strict` by default, `hashed` or `scoped`) blocks, hashes or allows `file_key`, `page_id`, `task_key`, `user_id`, tokens and home paths. A secret never appears in diagnosis, test or error output.
-- `AC-METRIC-03` — The Pull adapters (`prometheus`, `json`) follow the `control-token`, `bearer-secret` or `none` authentication policy and render the live gauges, counters and histograms.
+- `AC-METRIC-03` — The Pull adapters (`prometheus`, `json`) follow the `control-token`, `bearer-secret` or `none` authentication policy and render the live gauges, counters and histograms. A request with an `Origin` header gets `403` in every mode, so no web page can read the metrics.
 - `AC-METRIC-04` — The Push adapters (`http-json` with mapping, `otlp-http`, rotating `jsonl-file`, `statsd-udp` with DogStatsD tags) send with `include_sources` and `exclude_metrics` routing and require HTTPS, except to localhost.
 - `AC-METRIC-05` — Even when an external collector is down or slow or the queue is full, the control calls `poll` and `result` succeed. `draftmaru_metrics_queue_dropped_total` and `sink_health` record the state.
 - `AC-METRIC-06` — `metrics doctor`, `watch --until-ready`, `flush`, `snapshot`, `test`, `POST /metrics/ingest` and `POST /metrics/flush` follow the policy for `serve` online and offline. Collecting read-only gauges changes no workspace file.

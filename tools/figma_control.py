@@ -228,24 +228,16 @@ class _HandlerMixin:
 
     def send_raw(self, code, content_type, body):
         self.send_response(code)
-        origin = self.headers.get('Origin')
-        if origin in ORIGINS:
-            self.send_header('Access-Control-Allow-Origin', origin)
-            self.send_header('Vary', 'Origin')
         self.send_header('Content-Type', content_type)
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    def _metrics_host_allowed(self, *, require_no_origin=False):
-        port = self.server.server_port
-        if self.headers.get('Host') not in local_endpoint.accepted_host_headers(port):
-            return False
-        origin = self.headers.get('Origin')
-        if require_no_origin:
-            return origin is None
-        return origin in ORIGINS | {None}
+    def _metrics_host_allowed(self):
+        """Collectors and commands send no Origin. A page does, and any site can send the null origin that Figma also has."""
+        return (self.headers.get('Host') in local_endpoint.accepted_host_headers(self.server.server_port)
+                and self.headers.get('Origin') is None)
 
     def _metrics_pull_authorized(self, hub):
         auth_mode, bearer_secret = hub.pull_auth_config()
@@ -300,7 +292,7 @@ class _HandlerMixin:
     def do_POST(self):
         if self.path == '/metrics/ingest':
             self.connection.settimeout(local_endpoint.timeout_seconds('serverMetricsIngest'))
-            if not self._metrics_host_allowed(require_no_origin=True) or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + self.server.token):
+            if not self._metrics_host_allowed() or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + self.server.token):
                 return self.reply(403, {'error': 'Metrics ingest authentication or endpoint rejected'})
             length = self.headers.get('Content-Length', '')
             if self.headers.get('Transfer-Encoding') or self.headers.get_content_type() != 'application/json' or not re.fullmatch(r'[0-9]{1,9}', length) or not 0 < int(length) <= METRICS_INGEST_LIMIT:
@@ -321,7 +313,7 @@ class _HandlerMixin:
                 return self.reply(409, {'error': 'Metrics ingest request rejected'})
         if self.path == '/metrics/flush':
             self.connection.settimeout(local_endpoint.timeout_seconds('serverRead'))
-            if not self._metrics_host_allowed(require_no_origin=True) or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + self.server.token):
+            if not self._metrics_host_allowed() or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + self.server.token):
                 return self.reply(403, {'error': 'Metrics flush authentication or endpoint rejected'})
             length = self.headers.get('Content-Length', '')
             max_flush_body = runtime_limits.LIMITS['control']['maxMetricsFlushBodyBytes']

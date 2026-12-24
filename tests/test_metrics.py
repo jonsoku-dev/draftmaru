@@ -354,6 +354,21 @@ class MetricsSubsystemTests(unittest.TestCase):
             self.assertTrue(any(g['name'] == 'draftmaru_uncertain_operations' and g['value'] == 0.0 for g in snap['gauges']))
             self.assertEqual(req['id'], claim['id'])
 
+    def test_pull_without_a_token_answers_a_collector_but_no_web_page(self):
+        """Any website can send the null origin from a sandboxed frame, so no page may read the numbers."""
+        cfg = metrics.default_config()
+        cfg['enabled'] = True
+        cfg['pull'] = {'enabled': True, 'auth': 'none', 'formats': ['prometheus', 'json']}
+        metrics.save_config(metrics.workspace_config_path(self.root), cfg)
+        server, _ = self.start_control_server()
+        port = server.server_port
+        for path in ('/metrics', '/metrics/json'):
+            for page, status in (({}, 200), ({'Origin': 'null'}, 403), ({'Origin': 'https://www.figma.com'}, 403),
+                                 ({'Origin': 'https://example.test'}, 403), ({'Host': f'example.test:{port}'}, 403)):
+                with self.subTest(path=path, page=page):
+                    code, _, body = self.http_request(port, 'GET', path, headers={'Host': f'localhost:{port}', **page})
+                    self.assertEqual((code, b'plugin_online' in body), (status, status == 200))
+
     def test_5_push_sinks_http_otlp_jsonl_and_routing(self):
         http_collector = self.start_mock_collector()
         otlp_collector = self.start_mock_collector()
