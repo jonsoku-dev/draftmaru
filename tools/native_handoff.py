@@ -607,7 +607,8 @@ def component_markdown(report):
 
 def offline_html(pack):
     """Render the supplied handoff JSON without network or local service access."""
-    payload = json.dumps(pack, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    # Every "<": an open "<!--<script" in a layer name would otherwise swallow the script of the page.
+    payload = json.dumps(pack, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
     title = html.escape('Draftmaru 오프라인 핸드오프')
     return f'''<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
