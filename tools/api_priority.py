@@ -465,6 +465,7 @@ def main(argv=None):
         overlays = [json.loads(path.read_text()) for path in args.overlay]
         result = build(audit, graph, overlays=overlays,
                        include_public_overlays=not args.baseline_only)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + '\n')
         print(json.dumps({'path': str(args.out), 'rows': len(result['rows']),
                           'observed_graph_member_ids': result['source']['observed_graph_member_ids'],
