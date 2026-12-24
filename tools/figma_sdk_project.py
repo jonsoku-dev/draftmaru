@@ -23,6 +23,7 @@ EDITORS = ('figma',)
 MODES = ('default',)
 RECIPES = ROOT / 'library' / 'figma-recipes'
 JOIN = RECIPES / 'join.cjs'
+OWN_LICENSE = 'vendor/LICENSE-draftmaru.txt'  # Apart from vendor/LICENSE, which covers only Figma's declarations.
 sys.path.insert(0, str(RECIPES))
 import recipe_design_graph as design_graph
 FLAGS = ['--ignoreConfig', '--strict', '--target', 'ES2020', '--lib', 'ES2020',
@@ -154,6 +155,11 @@ Network is denied by default; no permissions or private/proposed API are enabled
 Author any additional permissions/network/modes deliberately using official docs:
 https://developers.figma.com/docs/plugins/manifest/
 Typechecking proves declaration compatibility only, not editor support or runtime safety.
+
+## Licenses
+
+`vendor/LICENSE` covers the API declarations by Figma. `vendor/LICENSE-draftmaru.txt` covers the
+starter files by Draftmaru. Keep both files if you share the project.
 """,
     }
     if visual_projection is not None and visual_graph_raw is not None:
@@ -172,6 +178,7 @@ Typechecking proves declaration compatibility only, not editor support or runtim
     for name in source['files']:
         shutil.copyfile(LIBRARY / name, path / 'vendor' / name)
     shutil.copyfile(JOIN, path / 'vendor/join.cjs')
+    shutil.copyfile(ROOT / 'LICENSE', path / OWN_LICENSE)
     return {'project': str(path), 'manifest': 'manifest.json' if plugin_id else 'manifest.template.json',
             'editor': editor, 'mode': mode, 'runtime': 'not-executed'}
 

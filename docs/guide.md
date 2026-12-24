@@ -589,8 +589,6 @@ If the project needs generated images, fix the layout first. Then add `--batch B
 
 3. Look at the result. The text of a repeated component is an instance property, so each screen can have its own.
 
-   ![Desktop and mobile screens of a campaign that was imported into Figma](images/finished-preview.jpg)
-
 4. Compare the readback with the source. `IMPORT_ARTIFACTS` is the `artifacts` path that `prepare` returned.
 
    ```sh
@@ -1422,4 +1420,4 @@ To continue after a break, ask Codex:
 
 > Keep the prepared task. Check the registration, server, version, generation and task revision. Do not send an unconfirmed write again. Tell me only the next step.
 
-The design review method adapts the unslop skill of Damir Sokolovsky, CC BY 4.0. [Credits and licenses](../README.md)
+[Credits and licenses](../README.md#license)

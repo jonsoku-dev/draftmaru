@@ -20,6 +20,7 @@ class ReportAppearanceTests(unittest.TestCase):
             for directory in ('tools','library','figma-bridge','panel-ui/src','skills'):
                 shutil.copytree(ROOT/directory,root/directory,ignore=shutil.ignore_patterns('node_modules','__pycache__'))
             shutil.copyfile(ROOT/'plugin.json',root/'plugin.json')
+            shutil.copyfile(ROOT/'LICENSE',root/'LICENSE')
             path=root/'tools/report-presentation.json'
             graph=json.loads(path.read_bytes())
             graph['surfaces']['delivery']['palette']['link']='#c03249'

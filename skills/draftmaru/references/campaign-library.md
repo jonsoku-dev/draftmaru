@@ -1,6 +1,6 @@
 # Campaign evidence library
 
-`tools/campaign_library.py` reads public Korean and Japanese sources in `library/campaigns.json` by category, and makes reusable check plans and an offline HTML catalog. Run it from the plugin root. It uses only the Python standard library and makes no external requests.
+`tools/campaign_library.py` reads public Korean and Japanese sources in `library/campaigns.json` by category, and makes reusable check plans and an offline HTML catalog. Run it from the plugin root. It uses only the Python standard library and makes no external requests. The names of campaigns, games and companies belong to their owners, are cited only as sources, and imply no affiliation.
 
 ```sh
 python3 tools/campaign_library.py list

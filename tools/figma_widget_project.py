@@ -14,7 +14,7 @@ import shutil
 import subprocess
 
 import figma_api_inventory as plugin_api
-from figma_sdk_project import ROOT, TYPESCRIPT, encoded, safe_path
+from figma_sdk_project import OWN_LICENSE, ROOT, TYPESCRIPT, encoded, safe_path
 
 LIBRARY = ROOT / 'library' / 'figma-widget'
 INPUTS = ['vendor/plugin/plugin-api.d.ts', 'vendor/widget/index.d.ts', 'src/globals.d.ts', 'src/code.tsx']
@@ -109,6 +109,12 @@ Clicks update this widget's synced count. No network or private APIs are enabled
 Compilation proves typing compatibility only; native and collaborative behavior remain unverified.
 Official setup: https://developers.figma.com/docs/widgets/setup-guide/
 Manifest: https://developers.figma.com/docs/widgets/widget-manifest/
+
+## Licenses
+
+`vendor/widget/LICENSE` and `vendor/plugin/LICENSE` cover the API declarations by Figma.
+`vendor/LICENSE-draftmaru.txt` covers the starter files by Draftmaru. Keep these files if you
+share the project.
 ''',
     }
     path.mkdir()
@@ -119,6 +125,7 @@ Manifest: https://developers.figma.com/docs/widgets/widget-manifest/
     for folder, library, pin in [('widget', LIBRARY, source), ('plugin', plugin_api.LIBRARY, plugin_source)]:
         for name in pin['files']:
             shutil.copyfile(library / name, path / 'vendor' / folder / name)
+    shutil.copyfile(ROOT / 'LICENSE', path / OWN_LICENSE)
     return {'project': str(path), 'manifest': 'manifest.json' if widget_id else 'manifest.template.json',
             'editors': ['figma'], 'runtime': 'not-executed'}
 

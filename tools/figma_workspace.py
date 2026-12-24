@@ -567,7 +567,7 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
         domains.add(control['url'])
     if len(domains) > 8:
         raise ValueError('Workspace exceeds its exact localhost origin limit')
-    from plugin_panel import registered_home_model, registered_home_view, render_app, supported_locales
+    from plugin_panel import registered_home_model, registered_home_view, render_app, script_notice, supported_locales
     bridge = ROOT / 'figma-bridge'
     home_model = registered_home_model()
     static_key = (os.fspath(ROOT), runtime['implementation'])
@@ -598,6 +598,7 @@ def publish(workspace, catalogue, *, expected_implementation=None, alias=None):
     if alias is None:
         alias = current_alias
     code = ''.join((
+        script_notice(),
         'const WORKSPACE_RUNTIME = ', json.dumps(runtime), ';\n',
         'const WORKSPACE_ALIAS = ', json.dumps(alias, ensure_ascii=True), ';\n',
         'const WORKSPACE_PET_LIMITS = ', json.dumps(home_model['petRoom']['limits']), ';\n',

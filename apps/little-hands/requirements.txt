@@ -1,5 +1,5 @@
 Django==6.1.4
-mysqlclient==2.3.2
+PyMySQL==1.2.4
 argon2-cffi==25.1.0
 django-axes==9.1.1
 gunicorn==27.0.1

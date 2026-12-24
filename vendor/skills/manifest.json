@@ -30,7 +30,6 @@
         "SKILL.md": "13a9adb502237d409e1341df034d020df6206bd44f6879d80b4ded48d751d20b",
         "reference/adapt.md": "fa68e46b9d163923717da6b3826782ded4a4d32434553994b5dd10bdf08d7399",
         "reference/adapt.native.md": "2455a2613e1fa29b986521c73cbad9424ccda70ef6cbe505779dbca5e16272a2",
-        "reference/android.md": "43780abcf10ac12a569d98001ae38af2b337727a0f7ce66268246ac1d54b5d34",
         "reference/animate.md": "737325d1985d876ecd366ae7d25120c434711a7e9288dc24a6baa84d8b58e94c",
         "reference/audit.md": "1e62235cf69a81b2e759b0e9c225d593045b49d43a08d1c20e0099a47f0ddaf9",
         "reference/audit.native.md": "f2d78b4d43fe377e391472cb9444cd2386f745b761efabda081d34ff26f16bfb",
@@ -56,7 +55,6 @@
         "reference/harden.md": "4167eb7fc456cdfe09ff0ac2dbcb5e59cee57e590137aab6cc8ec08aafb6d775",
         "reference/hooks.md": "c719a5782f228d2f3f600d1058efbeaff664e899bdc2e7bc361ca497143cf8d5",
         "reference/init.md": "e4cd83bbd95fe3326e2796e5a1ed69ef5ded138647af0b053e6b0b8141b23b0f",
-        "reference/ios.md": "40c87038b5f75147a5952a96237acf312a327bf70c1bcd8e0a5f064625ae9668",
         "reference/layout.md": "9d5546711d51122cb47ec855a7e7f223bfb9ceed22f04fbd7add431c7dd26b02",
         "reference/live-setup.md": "13096bc58e6ed3e074ffd55cb6113f4eb7c0c12c50903aa4e71a7b5e225a354d",
         "reference/live.md": "6809976fec758736fa66dbed6b09894ecfe1771ee1926c27c027e61afdea23be",
@@ -93,40 +91,6 @@
         "repository": "https://github.com/pbakaus/impeccable"
       },
       "version": "4.13.16"
-    },
-    "unslop": {
-      "directory": "vendor/skills/unslop",
-      "entrypoint": "SKILL.md",
-      "files": {
-        "CITATION.cff": "05a1d33a8c94660a6240afa2adf2e0331abeccf178bf00827b8ebd7a4796fb11",
-        "LICENSE": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
-        "SKILL.md": "fba6d17aefcc4035d883821f02766e01063b46d40ac7e5a492c1d5e97c4e3daf",
-        "references/cjk.md": "065f9a4efea41580ff4ab5aebfdf591ed8b8ed66f0c266b2e354170127789bcc",
-        "references/effects.md": "fde56f95dabe8f104452009bd3595dea65553805c929ec1c954c5cdc16cf7fa2",
-        "references/refs/beacon-engraving.webp": "44e7680e9c944f03c8fe45df999bdf74077a106925a8189eebf89e751e306e5b",
-        "references/refs/meadow-3d.webp": "84f526b68021a06fc6d32f162406fab6cc8074da1ef76d2ae4530e1b58219b14",
-        "references/refs/story-dashboard-frames.webp": "cfbf837e40b7626d5a5789dbce54f5c197aab303aa350d13a042048310717137",
-        "references/refs/unslop-dashboard-after.webp": "48067794f86b43dab20515b3810f245d67bff05d10bfa83c0f5885bee93cea52",
-        "references/refs/unslop-hero-after.webp": "92b2d796c5b6116a2039f5ca2b0f3edf700c92b41846b11b9501a4e32f72af6e",
-        "references/refs.md": "12a70ce17d574914ea69eb0809e5a9605de044df1b66619159c6d0b38d6b8353",
-        "references/rtl.md": "bfa83d78954d51b88ecbe83b68bb0f491c98ca07bf11e54b6375eb39bad0fc5a",
-        "references/signs.md": "ed051b2ed17758145ff5563a3b20fbc9203380f882130b1f25bf6c2e22b69120",
-        "references/tokens.md": "97d932a6a8908cd820f6c56479e9dc12a05b2bf5e61c4db069a80cbb4adb30fc",
-        "references/visuals.md": "7247da579d2d95ace1e051b867c757bd1e05aa02f3ab8dea0ead4cd4bf14d7d7"
-      },
-      "license": "CC-BY-4.0",
-      "license_files": [
-        "LICENSE"
-      ],
-      "source": {
-        "commit": "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd",
-        "extra_files": [
-          "LICENSE",
-          "CITATION.cff"
-        ],
-        "path": "skills/unslop",
-        "repository": "https://github.com/heydamir/unslop"
-      }
     }
   }
 }

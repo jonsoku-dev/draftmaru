@@ -46,6 +46,6 @@ module.exports = {
       ],
     },
     docs: {sidebar: {hideable: true, autoCollapseCategories: true}},
-    footer: {copyright: 'Draftmaru ' + version},
+    footer: {copyright: 'Draftmaru ' + version + ' · An independent project, not made, sponsored or endorsed by Figma or OpenAI'},
   },
 };

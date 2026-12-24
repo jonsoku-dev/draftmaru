@@ -4,15 +4,30 @@
 
 ## Use Draftmaru in your own fork, copy or marketplace
 
-You may fork this repository, copy it or download it as a ZIP. You may rename it, change it, bundle it, sell it and publish it in any public or private marketplace. You need no permission, no matching version and no proof of where your copy came from.
+You may fork this repository, copy it or download it as a ZIP. You may rename it, change it, bundle it, sell it and publish it in any public or private marketplace. You need no permission from this project, no matching version and no proof of where your copy came from. Each marketplace has its own rules.
 
-**The one condition is the license notices.** Ship these files with your copy:
+**The only license condition is the notices.** Ship these files with your copy:
 
-- [`LICENSE`](LICENSE), the MIT license of this project
+- [`LICENSE`](LICENSE), the MIT license of this project. Add your own copyright line below the existing one. The panel generator needs this file.
 - the third-party notices: every `LICENSE`, `LICENSES.txt` and `NOTICE` file under `vendor/` and `library/`, the [panel library notices](figma-bridge/assets/LICENSES.txt) and the `OFL.txt` of each font
-- the source, license (CC BY 4.0) and change description in [unslop](skills/draftmaru/references/unslop.md). If you change that file, say so in it.
 
-The [OSS inventory](docs/oss-inventory.md) lists what is included under which license.
+The [OSS inventory](docs/oss-inventory.md) lists what is included under which license. Pass on 2.7.0 or later. Earlier releases contain parts that 2.7.0 replaced.
+
+<a id="names"></a>
+
+### Names and trademarks
+
+The licenses cover code and content. They give no right to names or logos: not to those of Figma, OpenAI, Apple or other companies, and not to those of the bundled skills. Draftmaru is an independent project. Figma and OpenAI do not make, sponsor or endorse it.
+
+Give your copy your own name. [Figma's brand rules](https://www.figma.com/using-the-figma-brand/) do not allow "Figma" in the name of a product. They allow a description such as "NAME for Figma Design".
+
+<a id="figma-terms"></a>
+
+### Terms of Figma
+
+The MIT license covers this code only. Everyone who uses the plugin needs a Figma account and accepts [Figma's terms](https://www.figma.com/legal/tos/). Everyone who offers it to others also accepts the [Developer Terms](https://www.figma.com/legal/developer-terms/). For an integration that you offer outside your own organization, these ask for a privacy policy and safeguards. [PRIVACY.md](PRIVACY.md) describes what the plugin reads, stores and sends.
+
+Import the plugin locally, or publish it privately in your Figma organization. Do not count on a public listing in Figma Community: [its review rules](https://help.figma.com/hc/en-us/articles/360039958914-Plugin-and-widget-review-guidelines) say that plugins which give an AI programmatic access to files are generally not approved.
 
 <a id="startup-from-other-sources"></a>
 
@@ -28,7 +43,7 @@ See the [startup check](docs/installation.md#automatic-startup) for the commands
 
 ### Publish in your own marketplace
 
-1. Set `name` and `version` in the root `plugin.json`. You may keep both. A version starts with three numbers, such as `2.5.0` or `0.1.0-acme.1`, and does not have to follow the original.
+1. Set `name`, `version`, `displayName`, `developerName` and `repository` in the root `plugin.json`. Use [your own name](#names) and address. A version starts with three numbers, such as `2.5.0` or `0.1.0-acme.1`, and does not have to follow the original.
 2. Set the top-level `name` in `.agents/plugins/marketplace.json` to your marketplace name. You may keep it, but use a name other than `draftmaru-local` if people also register the original marketplace.
 3. Regenerate the derived files. The first command writes the Codex and Claude Code manifests. The second writes the plugin name into `.agents/plugins/marketplace.json`.
 
@@ -306,6 +321,10 @@ If you change only these places, updates from the original cause fewer conflicts
 - Leak check: to use the maintainer checks in your repository, add `"OWNER/REPO": [...]` to `.github/push-accounts.json` and turn on the hooks.
 
 ## Issues and pull requests
+
+What you contribute is licensed under the [MIT license](LICENSE) of this project. Contribute only what you have the right to license this way, and name the source and license of anything made by others. Parts of the code and documentation were written with AI coding tools. The commit messages name them.
+
+Report a security problem as [SECURITY.md](SECURITY.md) says.
 
 Give the step that failed (registration, import, read or verification), the version, the command, its exit code, and the expected and actual results. Do not attach account data, real file keys, invitation links, conversations or selection records to a public issue.
 

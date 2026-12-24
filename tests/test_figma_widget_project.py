@@ -72,6 +72,7 @@ class WidgetProjectTests(unittest.TestCase):
                                          ('plugin', widget.plugin_api.LIBRARY, widget.plugin_api.verify_source())]:
             for name in source['files']:
                 self.assertEqual((self.project / 'vendor' / folder / name).read_bytes(), (library / name).read_bytes())
+        self.assertEqual((self.project / 'vendor/LICENSE-draftmaru.txt').read_bytes(), (ROOT / 'LICENSE').read_bytes())
         self.assertIn('useSyncedState<number>', (self.project / 'src/code.tsx').read_text())
         self.assertIn('AutoLayout', (self.project / 'src/code.tsx').read_text())
 

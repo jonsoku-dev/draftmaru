@@ -97,6 +97,8 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(manifest['name'], 'Draftmaru (qa-r2)')
         code = (ws / manifest['main']).read_text()
         self.assertIn('const WORKSPACE_ALIAS = "qa-r2";', code)
+        self.assertRegex(code, r'\A/\*! Draftmaru\. MIT License\. Copyright .+ \*/\n')
+        self.assertIn('Permission is hereby granted', (ws / manifest['ui']).read_text())
         # WORKSPACE_RUNTIME must stay strictly 3 keys.
         rt_line = next(line for line in code.splitlines() if line.startswith('const WORKSPACE_RUNTIME = '))
         rt_json = json.loads(rt_line.split('=', 1)[1].strip().rstrip(';'))

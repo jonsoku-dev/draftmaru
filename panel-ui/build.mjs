@@ -69,6 +69,30 @@ const resolvePanelTokens = {
     });
   },
 };
+const mitTerms = `Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`;
+// These two packages are not installed. TanStack copied their code, and its own LICENSE files do not name them.
+// The capital letter keeps tools/oss_packages.py from reading a heading as an installed package.
+const embedded = [
+  ['alien-signals', '@tanstack/store', 'MIT License', 'Copyright (c) 2024-present Johnson Chu'],
+  ['is-plain-object', '@tanstack/query-core', 'The MIT License (MIT)', 'Copyright (c) 2014-2017, Jon Schlinkert.'],
+].map(([source, holder, title, copyright]) => `Code from ${source}, included in ${holder}\n${title}\n\n${copyright}\n\n${mitTerms}`);
 const displayName = plugin.extensions['com.openai'].interface.displayName;
 const localeCodes = Object.keys(JSON.parse(localesRaw)['workspace.language']);
 const shellStyles = fileURLToPath(new URL('src/styles/panel-shell.css', import.meta.url));
@@ -122,4 +146,4 @@ const [, , licenses] = await Promise.all([
     ),
   ),
 ]);
-await writeFile(join(out, artifacts.licenses), licenses.join('\n\n'));
+await writeFile(join(out, artifacts.licenses), [...licenses, ...embedded].join('\n\n'));

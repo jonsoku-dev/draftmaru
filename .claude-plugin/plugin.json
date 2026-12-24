@@ -1,9 +1,11 @@
 {
   "name": "draftmaru",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
   "displayName": "Draftmaru",
   "author": {
     "name": "Draftmaru"
-  }
+  },
+  "repository": "https://github.com/jonsoku-dev/draftmaru",
+  "license": "MIT"
 }

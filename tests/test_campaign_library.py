@@ -120,6 +120,7 @@ class CampaignLibraryTests(unittest.TestCase):
         self.assertIn('모바일게임 캠페인 레퍼런스', content)
         self.assertIn('https://example.com/kr', content)
         self.assertIn('전체 출처 2개 · 패턴 2개', content)
+        self.assertIn('이름은 각 소유자의 것이며, 출처로만 인용하고 제휴 관계를 뜻하지 않습니다.', content)
         embedded = content.split('<script id="catalog-data" type="application/json">')[1].split('</script>')[0]
         payload = json.loads(embedded)
         self.assertEqual(payload['plans']['beauty:KR'], library.plan(self.data, 'beauty', 'KR'))

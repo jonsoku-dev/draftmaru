@@ -29,4 +29,5 @@ The build replaces `library/docs-site/` only when the new site is complete. Comm
 
 - Links to `blob/main/` on GitHub, and `v{{PLUGIN_VERSION}}` in a page, become the newest version in `CHANGELOG.md`. While `CHANGELOG.md` has an `## Unreleased` entry, the links stay on `main`, because the pages can name files that no release has yet. [`set_version.py`](../../CONTRIBUTING.md#set-the-version) rebuilds the site for a release.
 - [docusaurus-plugin-llms](https://rachfop.github.io/docusaurus-plugin-llms/docs/overview) creates `llms.txt`, `llms-full.txt` and one Markdown file for each page.
-- The LINE Seed JP font is bundled. See its [source](static/fonts/SOURCES.txt) and [license](static/fonts/OFL.txt).
+- The site uses the system font of the reader. It ships no font files.
+- [licenses-plugin.cjs](licenses-plugin.cjs) writes `LICENSES.txt` for all code in the browser bundle. The build stops if a package has no license file and no fixed notice there.

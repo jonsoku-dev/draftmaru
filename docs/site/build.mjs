@@ -22,12 +22,6 @@ const bundle = join(library, "docs-site");
 const stage = join(site, ".bundle-build");
 const pages = ["index.html", "search/index.html"];
 const textFiles = ["llms.txt", "llms-full.txt"];
-const fonts = [
-  "LINESeedJP-Regular.woff2",
-  "LINESeedJP-Bold.woff2",
-  "OFL.txt",
-  "SOURCES.txt",
-];
 const policy = JSON.parse(readFileSync(join(library, "figma-profile", "policy.json"), "utf8"));
 const buildOrigin = `http://${policy.controlEndpoint.bindHost}`;
 
@@ -130,13 +124,6 @@ function validate(directory, normalize = false) {
       throw new Error(`Raw heading ID syntax leaked into text: ${path}`);
     }
     if (textFile === "llms.txt") validateIndex(directory, normalized, slugs);
-  }
-  for (const name of fonts) {
-    const original = readFileSync(join(site, "static", "fonts", name));
-    const emitted = readFileSync(join(directory, "fonts", name));
-    if (!original.equals(emitted)) {
-      throw new Error(`Built font asset differs from the vendored source: ${name}`);
-    }
   }
 }
 

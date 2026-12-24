@@ -4,6 +4,7 @@ import csv
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -42,6 +43,18 @@ class OssInventoryTests(unittest.TestCase):
         if version:
             self.assertTrue(any(version in row for row in rows),
                             f'{source}: docs/oss-inventory.md does not list {name} {version}')
+
+    def test_every_picture_and_font_is_in_a_listed_folder(self):
+        table = INVENTORY.split('## Fonts and images')[1].split('\n## ')[0]
+        folders = tuple(name + '/' for name in re.findall(r'`([a-z][\w./-]*/[\w./-]+)`', table) if '.' not in name)
+        media = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.ico', '.woff', '.woff2', '.ttf', '.otf'}
+        skip = {'node_modules', 'venv', 'build'}
+        for folder, names, files in os.walk(ROOT):
+            names[:] = [name for name in names if name not in skip and not name.startswith('.')]
+            for name in files:
+                path = (Path(folder) / name).relative_to(ROOT).as_posix()
+                if Path(name).suffix.lower() in media:
+                    self.assertTrue(path.startswith(folders), f'add the folder of {path} to docs/oss-inventory.md')
 
     def test_every_declared_npm_package_is_listed(self):
         for path in NPM_FILES:
@@ -154,6 +167,15 @@ class PackageListTests(unittest.TestCase):
         self.assertIn('two.txt: delta 4 declares no licence', printed)
         self.assertEqual([3, 3, 2], [len(batch) for batch in self.server.batches])
         self.assertEqual({'package': {'name': 'left', 'ecosystem': 'npm'}, 'version': '1.1.0'}, self.server.batches[0][0])
+
+    def test_a_checked_license_replaces_only_an_empty_or_vague_one(self):
+        checked = {('npm', '@scope/right'): 'MIT', ('npm', 'left'): 'MIT', ('PyPI', 'gamma'): 'Apache-2.0', ('npm', 'delta'): 'MIT'}
+        with patch.multiple(oss_packages, CHECKED_LICENSES=checked, VAGUE_LICENSES=('', 'Apache Software License')):
+            _code, printed, rows = self.run_main()
+        licenses = {row['name']: row['license'] for row in rows}
+        self.assertEqual({'@scope/right': 'MIT', 'left': 'ISC', 'gamma': 'Apache-2.0', 'delta': ''},
+                         {name: licenses[name] for name in ('@scope/right', 'left', 'gamma', 'delta')})
+        self.assertNotIn('@scope/right 2.0.0 declares no licence', printed)
 
     def test_no_known_vulnerability_succeeds(self):
         self.server.vulnerable = set()

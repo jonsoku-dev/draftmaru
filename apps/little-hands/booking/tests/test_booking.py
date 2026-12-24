@@ -96,6 +96,12 @@ class BookingTests(TransactionTestCase):
             futures = [executor.submit(run, job) for job in jobs]
             return [future.result(timeout=20) for future in futures]
 
+    def test_connection_is_encrypted(self):
+        # Without TLS, PyMySQL cannot send a caching_sha2_password login unless `cryptography` is installed.
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW SESSION STATUS LIKE 'Ssl_cipher'")
+            self.assertTrue(cursor.fetchone()[1])
+
     def test_final_seat_concurrent_confirmed_and_waitlisted(self):
         self.reserve(member=0)
         self.race(lambda: self.reserve(member=1), lambda: self.reserve(member=2))

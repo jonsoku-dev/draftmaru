@@ -24,7 +24,7 @@ Web observation and local control must work without Computer Use and host hook p
 
 ## Original repository and release checks
 
-Anyone may take Draftmaru as a fork, copy or ZIP, rename it, change it, bundle it, sell it and publish it in any marketplace. This needs no permission, no matching version and no proof of origin. The only condition is the license: ship the MIT notice and the included third-party notices. See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
+Anyone may take Draftmaru as a fork, copy or ZIP, rename it, change it, bundle it, sell it and publish it in any marketplace. This needs no permission, no matching version and no proof of origin. The only license condition is to ship the MIT notice and the included third-party notices. The licenses [do not cover names](CONTRIBUTING.md#names). See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
 
 The [startup check](docs/installation.md#automatic-startup) follows these rules:
 

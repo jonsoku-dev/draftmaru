@@ -21,11 +21,13 @@ _STANDALONE_TOKEN_RE = re.compile(r'\{\{(local|token|media):([a-zA-Z0-9_-]+)\}\}
 _VIEW_ATTR_RE = re.compile(r'<html\b[^>]*\bdata-flow-view=["\']([^"\']+)["\']', re.I)
 _PET_ASSET_NAME_RE = re.compile(r'[a-z0-9-]+[.]png')
 _SCRIPT_CLOSE_RE = re.compile(r'</script', re.I)
+_DASH_RUN_RE = re.compile(r'-(?=-)')
 _LOCALES_CACHE = None
 _PANEL_I18N_CACHE = None
 _PET_IMAGE_CACHE = {}
 _ESCAPED_SCRIPT_CACHE = None
 _INLINE_MODEL_CACHE = None
+_LICENSE_CACHE = None
 
 
 def load_view_registry(*, root=ROOT, graph_path=None):
@@ -315,6 +317,31 @@ def _escaped_panel_script(root):
     return escaped
 
 
+def project_license():
+    global _LICENSE_CACHE
+    text, _LICENSE_CACHE = _read_cached_text(BRIDGE.parent / 'LICENSE', _LICENSE_CACHE)
+    return text.strip()
+
+
+def comment_text(text):
+    """Text for an HTML comment. A space splits each run of hyphens, because only a run can close or open a comment."""
+    return _DASH_RUN_RE.sub('- ', text)
+
+
+def _license_comment():
+    """The page is often copied without the plugin, so it carries the notices of all code in it."""
+    return '<!--\n' + comment_text('\n\n'.join((
+        display_name(), project_license(), 'Third-party code in this page',
+        read_panel_artifact(BRIDGE.parent, 'licenses').strip()))) + '\n-->'
+
+
+def script_notice():
+    """One line for generated code, which contains only this project's own source."""
+    title, *lines = project_license().splitlines()
+    holders = [line.strip() for line in lines if line.startswith('Copyright')]
+    return f"/*! {'. '.join((display_name(), title, *holders))}. The full license text is in ui.html in this folder. */\n"
+
+
 def render_app(view, model=None, *, view_registry=None):
     """Render one view of the locally bundled React application."""
     global _PANEL_I18N_CACHE, _INLINE_MODEL_CACHE
@@ -339,5 +366,5 @@ def render_app(view, model=None, *, view_registry=None):
                 _INLINE_MODEL_CACHE = (_clone_json_containers(model), data)
     return (f'<!doctype html><html lang="ko" data-flow-view="{view}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escape(display_name()) + '</title>'
-            + f'<style>{css}</style></head><body class="panel react-panel"><div id="flow-root"></div>'
+            + _license_comment() + f'<style>{css}</style></head><body class="panel react-panel"><div id="flow-root"></div>'
             + f'<script type="application/json" id="flow-model">{data}</script><script>{runtime}\n{script}</script></body></html>')

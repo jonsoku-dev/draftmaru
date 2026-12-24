@@ -4,8 +4,8 @@ This document sets how the original repository, `https://github.com/jonsoku-dev/
 
 ## Principles
 
-1. **Downstream first.** Anyone may fork, clone or download Draftmaru, rename it, change it and sell it. They may distribute it on a private network, offline, on their own Git server or in any marketplace. The only condition is the license notices. No code, tool, hook or CI job of the original prevents this. A check that only the original needs runs only in the original repository. Elsewhere it is skipped or only reports. See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
-2. **Keep the history.** The original does not rewrite history, force-push, move or delete tags, or change the files of a published release. A mistake is fixed in a new version. The one exception was on 2026-12-15, when the repository was recreated for 1.13.0. Commits, tags and Releases of 1.12.0 and earlier are not public.
+1. **Downstream first.** Anyone may fork, clone or download Draftmaru, rename it, change it and sell it. They may distribute it on a private network, offline, on their own Git server or in any marketplace. The only license condition is the notices. The licenses [do not cover names](CONTRIBUTING.md#names). No code, tool, hook or CI job of the original prevents this. A check that only the original needs runs only in the original repository. Elsewhere it is skipped or only reports. See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
+2. **Keep the history.** The original does not rewrite history, force-push, move or delete tags, or change the files of a published release. A mistake is fixed in a new version. A file may be removed when a valid claim to rights or the law requires it. The one exception was on 2026-12-15, when the repository was recreated for 1.13.0. Commits, tags and Releases of 1.12.0 and earlier are not public.
 3. **Records that work without commits.** Every release follows the [changelog format](CONTRIBUTING.md#changelog-format). Each Release has the ZIP, its `.sha256`, and the changes from the previous stable tag as `draftmaru-<previous>-to-<new>.files` and `.diff`. A breaking change comes with its migration steps. See [versions and GitHub Releases](CONTRIBUTING.md#versions-and-github-releases).
 4. **Maintainers prevent leaks locally.** They turn on the pre-commit and pre-push hooks with `git config core.hooksPath .githooks`, which run `tools/publish_guard.py`. The same check in CI only reports. No GitHub branch or tag protection rule or required check locks the original. See [leak check](CONTRIBUTING.md#publish-guard).
 
@@ -28,7 +28,7 @@ Forks, mirrors, ZIP copies and private distributions may change or delete the ru
 | Product scope (Figma Design only) | Original | A fork may replace the [product constitution](CONSTITUTION.md) and the scope checks. |
 | Startup check for missing files, two enabled copies and a different plugin running in Figma | Everyone | Set by the code. [Startup check](docs/installation.md#automatic-startup), `test_changed_files_run_and_only_a_missing_file_blocks` in `tests/test_startup_other_distributors.py`, `test_only_a_second_loaded_copy_blocks` in `tests/test_startup_marketplace_scope.py` |
 | Check for personal absolute paths and tokens | Everyone (optional) | Runs only in clones that turned on the hooks, and as a report in CI. `publish_guard.py tree` also works in a ZIP folder without Git. `test_without_git_the_tree_check_scans_files_on_disk` |
-| License | Everyone | The code is [MIT](LICENSE). Ship the third-party notices, and the source, license and change description of unslop (CC BY 4.0). [Full list](CONTRIBUTING.md#forks) |
+| License | Everyone | The code is [MIT](LICENSE). Ship the third-party notices. [Full list](CONTRIBUTING.md#forks) |
 
 ## Change this document
 
