@@ -127,9 +127,11 @@ class HostAdapter:
                 if name == own or may_hold_copy(name):
                     raise self._facade().ExceptionStatus('ambiguous-installed-package')
                 continue
+            # Nothing here points to a copy in the others, so a remote one that does not answer must not hold up every start.
+            timeout = 120 if name == own or may_hold_copy(name) else 5
             try:
                 rows += self.command(['codex', 'plugin', 'list', '--marketplace', name, '--json'],
-                                     stage='codex-plugin-list').get('installed', [])
+                                     stage='codex-plugin-list', timeout=timeout).get('installed', [])
             except self._facade().ExceptionStatus as failure:
                 if name == own or failure.diagnostic is None:
                     raise
