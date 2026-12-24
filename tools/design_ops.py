@@ -21,6 +21,7 @@ if __name__ == '__main__':
 import argparse
 import base64
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -53,6 +54,20 @@ def _load(name):
 
 
 # Results -------------------------------------------------------------------------------------------
+
+
+def _check_out_dir(folder):
+    """Refuse a folder that cannot hold the results. After the batch ran it is too late to call the document invalid."""
+    existing = next(item for item in (folder.absolute(), *folder.absolute().parents) if item.exists())
+    if private_io.has_user_symlink_ancestor(folder):
+        message = f'{folder} is or lies below a symlink. Use the real path'
+    elif not existing.is_dir():
+        message = f'{existing} is a file. Choose a folder'
+    elif not os.access(existing, os.W_OK | os.X_OK):
+        message = f'{existing} is not writable. Choose another folder'
+    else:
+        return
+    raise compiler.DesignOpsError([{'op': None, 'path': '--out-dir', 'message': message}])
 
 
 def _write_renders(rows, out_dir):
@@ -134,10 +149,13 @@ def _own_names(names):
     return own[:MAX_REFS]
 
 
+def _write_json(path, value):
+    private_io.atomic_write_json(path, value, create_parent=not path.parent.exists())
+    return str(path)
+
+
 def _write_lists(lists, out_dir):
-    path = out_dir / 'lists.json'
-    private_io.atomic_write_json(path, lists, create_parent=not out_dir.exists())
-    result = {'path': str(path)}
+    result = {'path': _write_json(out_dir / 'lists.json', lists)}
     for name, rows in lists.items():
         lines = _table(name, rows)
         result[name] = lines[:MAX_ROWS] + ([f'... {len(lines) - MAX_ROWS} more in the file'] if len(lines) > MAX_ROWS else [])
@@ -191,37 +209,41 @@ def _report(reply, args, *, paths=(), theme=None, lint=True, profile='product', 
         out['error'] = reply['error']
     if reply.get('page_deleted'):
         out['cleared'] = {'plans': reply['page_deleted'], 'why': 'their page no longer exists, so writes in this file are open again'}
+
+    def save(key, write):
+        """A file that cannot be written does not change what Figma did, so the status stays."""
+        try:
+            out[key] = write()
+        except (OSError, ValueError) as problem:
+            advice = 'Do not run the document again. Read the layers with look and another --out-dir' if status == 'applied' else 'Use another --out-dir'
+            out['output_error'] = f'the result files were not saved: {problem}. {advice}'
+
     # What needs an answer comes first; long lists go to files, because an agent pays for every line that is printed.
     if result.get('renders'):
-        out['renders'] = _write_renders(result['renders'], args.out_dir)
+        save('renders', lambda: _write_renders(result['renders'], args.out_dir))
     for key in ('mismatches', 'warnings', 'rollback', 'deleted', 'receipt'):
         if result.get(key):
             out[key] = result[key]
     if status == 'applied' and result.get('scope'):
-        out['completion'] = _completion(result)
+        out['completion'] = _completion({**result, 'renders': out.get('renders')})
     refs, reused = result.get('refs') or {}, result.get('reused') or []
     if named := _own_names(refs):
         out['refs'] = {name: refs[name] for name in named}
     if reused:
         out['reused'] = len(reused)
     if len(refs) > len(out.get('refs', {})) or reused:
-        path = args.out_dir / 'refs.json'
-        private_io.atomic_write_json(path, {'refs': refs, 'reused': reused}, create_parent=not args.out_dir.exists())
-        out['all_refs'] = {'path': str(path), 'refs': len(refs), 'reused': len(reused)}
+        save('all_refs', lambda: {'path': _write_json(args.out_dir / 'refs.json', {'refs': refs, 'reused': reused}), 'refs': len(refs), 'reused': len(reused)})
     lists = {name: rows for name, rows in (result.get('lists') or {}).items() if name not in quiet}
     if lists:
-        out['lists'] = _write_lists(lists, args.out_dir)
+        save('lists', lambda: _write_lists(lists, args.out_dir))
     inspect = result.get('inspect')
     if inspect and inspect.get('outline'):
         out['outline'] = _outline(inspect['outline'])
         if inspect.get('truncated'):
             out['truncated'] = True
     if inspect and inspect.get('nodes'):
-        path = args.out_dir / 'inspect.json'
-        private_io.atomic_write_json(path, inspect, create_parent=not args.out_dir.exists())
-        out['inspect'] = {'path': str(path), 'nodes': len(inspect['nodes'])}
-        if inspect.get('truncated'):
-            out['inspect']['truncated'] = True
+        save('inspect', lambda: {'path': _write_json(args.out_dir / 'inspect.json', inspect), 'nodes': len(inspect['nodes']),
+                                 **({'truncated': True} if inspect.get('truncated') else {})})
         if lint:
             try:
                 out['lint'] = _lint(result, profile, theme, args.fix_out)
@@ -238,7 +260,10 @@ def _report(reply, args, *, paths=(), theme=None, lint=True, profile='product', 
             out['next'] = ('Figma never took the batch, so nothing changed. Check that the plugin is open on this page and that no other '
                            'batch runs in this file (figma_control.py sessions), then run it again')
     _print(out)
-    return 0 if status in GOOD else 2
+    if status not in GOOD:
+        return 2
+    # A read without its files can run again. A batch that Figma applied must not.
+    return 1 if 'output_error' in out and status != 'applied' else 0
 
 
 def _dispatch(kind, payload, args):
@@ -306,6 +331,8 @@ def run(args):
         theme = json.loads((folder / theme).read_bytes())
     for row in done.warnings:
         print(f"warning: {row['path']}: {row['message']}", file=sys.stderr)
+    if not args.dry_run:
+        _check_out_dir(args.out_dir)
     reply = _dispatch('design-ops', done.payload, args)
     if reply is None:
         return 2
