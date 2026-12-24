@@ -17,6 +17,7 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -284,8 +285,9 @@ class DeviceReviewStudioTest(unittest.TestCase):
                 info = studio.start()
                 try:
                     # Fetch HTML & Blob
+                    page = urlsplit(info['url']).path
                     conn = local_endpoint.connect(info['port'])
-                    conn.request('GET', '/', None, {'Host': local_endpoint.host_header(info['port'])})
+                    conn.request('GET', page, None, {'Host': local_endpoint.host_header(info['port'])})
                     html_resp = conn.getresponse()
                     self.assertEqual(html_resp.status, 200)
                     self.assertIn('Content-Security-Policy', dict(html_resp.getheaders()))
@@ -293,7 +295,7 @@ class DeviceReviewStudioTest(unittest.TestCase):
                     conn.close()
 
                     conn = local_endpoint.connect(info['port'])
-                    conn.request('GET', f"/api/blob/{put_res['sha256']}", None, {'Host': local_endpoint.host_header(info['port'])})
+                    conn.request('GET', f"{page}api/blob/{put_res['sha256']}", None, {'Host': local_endpoint.host_header(info['port'])})
                     blob_resp = conn.getresponse()
                     self.assertEqual(blob_resp.status, 200)
                     self.assertEqual(blob_resp.read(), png)
@@ -680,7 +682,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
                 info = json.loads(line)
                 self.assertTrue(info['url'].startswith('http://'))
                 conn = local_endpoint.connect(info['port'])
-                conn.request('GET', '/', None, {'Host': local_endpoint.host_header(info['port'])})
+                conn.request('GET', urlsplit(info['url']).path, None, {'Host': local_endpoint.host_header(info['port'])})
                 resp = conn.getresponse()
                 self.assertEqual(resp.status, 200)
                 resp.read()
@@ -705,7 +707,8 @@ class StudioRequestTests(unittest.TestCase):
 
     def serve(self, report):
         studio = device_review_studio.DeviceReviewStudioServer(self.ws, report, token='t' * 64)
-        self.port = studio.start()['port']
+        info = studio.start()
+        self.port, self.page = info['port'], urlsplit(info['url']).path
         self.addCleanup(studio.stop)
 
     def ask(self, method, path, body=None, **headers):
@@ -723,7 +726,7 @@ class StudioRequestTests(unittest.TestCase):
         for method, path, body, headers, status, error in (
                 ('GET', '/', None, {'Host': 'example.test'}, 403, 'forbidden-host'), ('POST', '/', None, {'Host': 'example.test'}, 403, 'forbidden-host'),
                 ('GET', '/other', None, {}, 404, 'not-found'), ('POST', '/other', b'{}', {}, 404, 'not-found'),
-                ('GET', '/api/blob/../x', None, {}, 400, 'invalid-blob-digest'), ('GET', '/api/blob/' + '0' * 64, None, {}, 404, 'blob-not-found'),
+                ('GET', self.page + 'api/blob/../x', None, {}, 400, 'invalid-blob-digest'), ('GET', self.page + 'api/blob/' + '0' * 64, None, {}, 404, 'blob-not-found'),
                 ('POST', '/api/jump', b'{}', {'Authorization': 'Bearer x'}, 401, 'unauthorized'),
                 ('POST', '/api/jump', None, {'Content-Length': str(limit + 1)}, 413, 'payload-too-large'),
                 ('POST', '/api/jump', b'{', {}, 400, 'invalid-json'), ('POST', '/api/jump', b'\xff', {}, 400, 'invalid-json'),
@@ -732,7 +735,19 @@ class StudioRequestTests(unittest.TestCase):
             with self.subTest(method=method, path=path, error=error):
                 found, raw = self.ask(method, path, body, **headers)
                 self.assertEqual((found, json.loads(raw)), (status, {'error': error}))
-        self.assertEqual(self.ask('GET', '/api/blob/' + self.sha), (200, _png_bytes()))
+
+    def test_page_and_pictures_need_the_printed_address(self):
+        """Another account on this computer sees the port, but not the address that serve prints."""
+        self.serve({'name': 'Secret product', 'issues': [], 'device_screenshot_sha256': self.sha})
+        for path in ('/', '/?a=1', '/api/blob/' + self.sha, self.page[:-1], self.page[:-2] + '/'):
+            with self.subTest(path=path):
+                status, raw = self.ask('GET', path)
+                self.assertEqual((status, json.loads(raw)), (404, {'error': 'not-found'}))
+        status, raw = self.ask('GET', self.page)
+        self.assertEqual(status, 200)
+        # The page names its pictures relative to its own address.
+        self.assertIn(f'"device_src": "api/blob/{self.sha}"'.encode(), raw)
+        self.assertEqual(self.ask('GET', self.page + 'api/blob/' + self.sha), (200, _png_bytes()))
 
     def test_overlay_falls_back_and_explains_a_plan_that_did_not_run(self):
         self.serve({'figma_file_key': 'designfile1', 'figma_page_id': '1:1'})
@@ -762,7 +777,7 @@ class StudioRequestTests(unittest.TestCase):
             self.assertEqual((code, json.loads(out)), (0, {'status': 'rendered', 'out': str(page)}))
             text = page.read_text()
             self.assertEqual(picture in text, shown)
-            self.assertNotIn('/api/blob/', text)
+            self.assertNotIn('api/blob/', text)
             self.assertNotIn('<!--<script>', text)
         report.write_text('[]')
         code, _, error = self.main('render', '--report', report, '--out', page)

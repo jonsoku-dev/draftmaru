@@ -51,7 +51,7 @@ def _data_uri_or_route(blob_map: dict[str, bytes] | None, sha: str | None) -> st
         return ''
     if blob_map is not None:
         return 'data:image/png;base64,' + base64.b64encode(blob_map[sha]).decode('ascii') if sha in blob_map else ''
-    return f'/api/blob/{sha}' if _SHA256_HEX_RE.fullmatch(sha) else ''
+    return f'api/blob/{sha}' if _SHA256_HEX_RE.fullmatch(sha) else ''
 
 
 def _report_pictures(workspace: Path, report: dict) -> dict[str, bytes]:
@@ -308,6 +308,8 @@ class DeviceReviewStudioServer:
         self.workspace = workspace
         self.report = report
         self._token = token or secrets.token_hex(_TOKEN_BYTES)
+        # The page holds the token, so only somebody who knows this address may read it.
+        self._prefix = f'/{secrets.token_urlsafe(16)}/'
         self._requested_port = port
         self.daemon_socket = daemon_socket
         self._server: http.server.HTTPServer | None = None
@@ -349,11 +351,15 @@ class DeviceReviewStudioServer:
                 if not self._valid_host():
                     self._send_json(403, {'error': 'forbidden-host'})
                     return
-                if self.path == '/' or self.path.startswith('/?'):
+                name = self.path.removeprefix(studio._prefix)
+                if name == self.path:
+                    self._send_json(404, {'error': 'not-found'})
+                    return
+                if not name or name.startswith('?'):
                     self._send_html(200, render_studio_html(studio.report, api_token=studio._token))
                     return
-                if self.path.startswith('/api/blob/'):
-                    digest = self.path[len('/api/blob/'):].strip()
+                if name.startswith('api/blob/'):
+                    digest = name[len('api/blob/'):].strip()
                     if not _SHA256_HEX_RE.fullmatch(digest):
                         self._send_json(400, {'error': 'invalid-blob-digest'})
                         return
@@ -461,7 +467,7 @@ class DeviceReviewStudioServer:
         self._thread = threading.Thread(target=srv.serve_forever, daemon=True)
         self._thread.start()
         return {
-            'url': local_endpoint.origin(self.port) + '/',
+            'url': local_endpoint.origin(self.port) + self._prefix,
             'port': self.port,
             'token': self._token,
         }
