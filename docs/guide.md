@@ -1229,7 +1229,7 @@ The first `run` prints the spec, the SHA-256 of the app and the device. Check th
 Run iOS Simulators, Android Emulators and local web pages or WebViews together, and compare them with the Figma frame.
 
 ```sh
-# 1. Start the local daemon
+# 1. Start the local daemon. It takes a free port, so figma_control.py serve can run beside it
 python3 -B tools/figma_daemon.py serve --workspace WORKSPACE
 
 # 2. Plan the devices, check approval_sha256, then run
@@ -1250,7 +1250,7 @@ python3 -B tools/device_review_studio.py render --workspace WORKSPACE --report D
 python3 -B tools/live_token_bridge.py diff --before BEFORE_TOKENS.json --after AFTER_TOKENS.json
 python3 -B tools/live_token_bridge.py emit --workspace WORKSPACE --tokens AFTER_TOKENS.json
 
-# 6. Read or preview in Figma without reopening the plugin (serve must run)
+# 6. Read or preview in Figma without reopening the plugin (figma_control.py serve must run)
 python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind fast-read --file-key FILE_KEY --page-id PAGE_ID
 python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind delta-read --file-key FILE_KEY --page-id PAGE_ID --payload-json '{"nodeIds":["1:2"]}'
 python3 -B tools/figma_control.py plan-run --workspace WORKSPACE --kind token-preview --file-key FILE_KEY --page-id PAGE_ID --payload-json '{"nodeId":"1:2"}'
