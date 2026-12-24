@@ -62,7 +62,7 @@ main() {
       exit 1
     fi
     [ -n "$installed" ] || {
-      echo "Codex could not add the marketplace. This is $(codex --version 2>/dev/null) at $(command -v codex). Draftmaru needs 0.139.0 or newer. If yours is older: codex update" >&2
+      echo "Codex could not add the marketplace.${ref:+ Check that $source has the tag $ref.} This is $(codex --version 2>/dev/null) at $(command -v codex). Draftmaru needs 0.139.0 or newer. If yours is older: codex update" >&2
       echo "If \`codex plugin marketplace list\` shows draftmaru-local, remove it and run this again: codex plugin marketplace remove draftmaru-local" >&2
       exit 1
     }
@@ -76,7 +76,7 @@ main() {
   fi
   reply=$(codex plugin add "draftmaru@$market" --json)
   setup=$(field "$reply" installedPath)/tools/quick_setup.py
-  [ -f "$setup" ] || { echo "The plugin is installed, but this version has no setup command. It needs a version after 2.5.0. Set it up by hand: docs/installation.md#register-workspace" >&2; exit 1; }
+  [ -f "$setup" ] || { echo "The plugin is installed, but this version has no setup command. Set it up by hand: docs/installation.md#register-workspace" >&2; exit 1; }
   # A piped script has the pipe as its input, so the setup reads nothing from it.
   exec "$python" -B "$setup" "$@" </dev/null
 }

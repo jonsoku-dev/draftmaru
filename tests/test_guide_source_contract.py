@@ -52,6 +52,14 @@ class GuideSourceContractTests(unittest.TestCase):
         self.assertEqual(len(api["members"]), 1382)
         self.assertIn("The product scope of Draftmaru is Figma Design.", constitution)
 
+    def test_versions_that_this_repository_never_released_are_named_only_for_draftmaru(self):
+        moving = re.compile(r'<a id="from-draftmaru"></a>.*?(?=<a id="retire-tasks"></a>)', re.S)
+        for name in ("docs/installation.md", "docs/site/docs/dev/llm-access.md", "library/docs-site/dev/llm-access.md", "install.sh"):
+            text = moving.sub("", (ROOT / name).read_text(encoding="utf-8"))
+            for line in text.splitlines():
+                if re.search(r"(?<![\d.])v?[12]\.\d+\.\d+(?!\.?\d)", line):  # The first release here is 3.0.0.
+                    self.assertIn("Draftmaru", line, name)
+
     def test_the_way_back_to_2x_works_with_and_without_a_copy_of_the_workspace(self):
         installation = (ROOT / "docs/installation.md").read_text(encoding="utf-8")
         steps = installation.split('<a id="back-to-2x"></a>')[1].split("<a id=")[0]

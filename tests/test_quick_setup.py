@@ -621,6 +621,10 @@ class InstallScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("installed ['--update']", result.stdout)
 
+        result = self.install({'python3': None, 'codex': failing}, '--ref', 'v0.0.1')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Check that jonsoku-dev/draftmaru has the tag v0.0.1.', result.stderr)
+
     def test_an_earlier_install_that_codex_keeps_is_named_with_the_way_to_remove_it(self):
         result = self.install({'python3': None, 'codex': '#!/bin/sh\nexit 2\n', '.codex/plugins/cache/market/draftmaru/2.5.0/plugin.json': '{}'})
         self.assertEqual(result.returncode, 1)

@@ -86,7 +86,7 @@ The page then says that everything is connected.
 | `--workspace DIR` | Choose the workspace folder. The default is the registered one, or `~/DraftmaruWorkspace`. |
 | `--port N` | Choose the port of the local server. For an existing workspace, the setup stops the server when no task is in progress, and moves it. Reopen the panel in Figma afterwards. |
 | `--all-workspaces` | Also bring your other registered workspaces to this version. `--update` does this too. |
-| `--ref TAG` | Stay on one release. Put it first: `sh install.sh --ref vX.Y.Z`. The release must be later than 2.5.0. |
+| `--ref TAG` | Stay on one release. Put it first: `sh install.sh --ref vX.Y.Z`. The release must be 3.0.0 or later. |
 | `--source SOURCE` | Install from another folder, `OWNER/REPO` or Git URL. For `install.sh`, set `DRAFTMARU_SOURCE` instead. |
 | `--skip-install` | Use this folder as the installed plugin, for [another host](#method-other-hosts) |
 | `--no-page` | Show the progress in the terminal only |
@@ -141,7 +141,7 @@ The setup command uses method A. Choose another one if it fits you better, and r
 | [F. Team catalog](#method-catalog) | Your team already has a marketplace repository | You change the catalog entry |
 | [G. Another host](#method-other-hosts) | You use Claude Code or Antigravity | Through that host |
 
-Methods A to F were run with Codex CLI 0.177.4 and Draftmaru 2.5.0.
+Methods A to F were run with Codex CLI 0.177.4 and version 2.5.0, when the plugin was called Draftmaru.
 
 Use only one method at a time. Two enabled copies stop the startup check. To switch methods, [uninstall](#uninstall) first.
 
@@ -190,7 +190,7 @@ codex plugin marketplace add jonsoku-dev/draftmaru --ref "$RELEASE_TAG"
 codex plugin add draftmaru@draftmaru-local --json
 ```
 
-The install stays on that tag. The startup check only tells you when a newer release exists. This works from 2.5.0. Version 2.4.0 and earlier update themselves once, even with `--ref`.
+The install stays on that tag. The startup check only tells you when a newer release exists. The first release in this repository is 3.0.0. For an earlier one, see [go back to 2.x](#back-to-2x).
 
 <a id="method-clone"></a>
 
@@ -519,7 +519,7 @@ Select **Stop server** on the setup page, or run:
 | `not-running` | There was no server. |
 | `busy` | Tasks are in progress, so the server still runs. The exit code is 2. Try again when they are done. |
 
-Only the running program ends. A server from 2.5.0 or earlier does not know this command. Stop it with Ctrl+C in its terminal.
+Only the running program ends. A server of Draftmaru 2.5.0 or earlier does not know this command. Stop it with Ctrl+C in its terminal.
 
 <a id="automatic-startup"></a>
 
@@ -841,13 +841,12 @@ Run the [setup command](#quick-setup) again. Its page says what is wrong and giv
 | Codex does not know `$draftmaru` | Check `codex plugin list` for `installed, enabled`. Then start a new chat. |
 | `codex plugin marketplace add` finds no marketplace | Register the folder that contains `plugin.json` and `.agents`. |
 | `installed-files-missing` | Reinstall the plugin with the `codex plugin add` command of your method. |
-| `package-difference` on 2.5.0 or earlier after `marketplace upgrade`, although you changed nothing | Codex added its own record file to the install, and those versions count it as a difference. Uninstall and install again. Later versions ignore the file. |
 | **Import plugin from manifest…** is missing | You are in the browser. Use Figma Desktop and open a Design file first. |
 | Figma reports a manifest error | Import `WORKSPACE/manifest.json`, not the temporary template and not a file in `.generations`. |
 | The panel says that the control setting is not applied | You opened the temporary template, or `enable --refresh` did not run. Run it, then reopen Draftmaru. |
 | The panel cannot reach the server | Start `serve` on the same computer as Figma Desktop. Check that the port matches `setup-status`. |
 | `resolve-port-conflict` | Another program uses the port. Stop it, or run the [setup command](#quick-setup) with another `--port`. By hand: `figma_control.py enable` with the new `--port` and `--refresh`, then `serve`. Your plugin ID stays. Reopen the panel in Figma. |
-| `restart-serve`, or the panel says that the server is from an earlier version | Run the [setup command](#quick-setup) again. It stops the old server when no task is in progress and starts the current one. Stop a server of 2.5.0 or earlier with Ctrl+C in its terminal first. You can leave the panel open. |
+| `restart-serve`, or the panel says that the server is from an earlier version | Run the [setup command](#quick-setup) again. It stops the old server when no task is in progress and starts the current one. Stop a server of Draftmaru 2.5.0 or earlier with Ctrl+C in its terminal first. You can leave the panel open. |
 | `Python 3.13 or newer is needed` | Install one from [python.org](https://www.python.org/downloads/), or with `uv python install 3.13` if you use uv. Then run the setup command. |
 | `Codex … is too old` | Run `codex update`. If the version stays the same, another Codex comes first on your `PATH`. |
 | The panel asks you to reopen the plugin | Close the panel and open the same **Draftmaru**. Do not register it again. |
