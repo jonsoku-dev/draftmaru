@@ -284,6 +284,7 @@ python3 -B tools/figma_api_inventory.py search --owner InstanceNode setPropertie
 python3 -B tools/figma_api_inventory.py summary
 python3 -B tools/figma_rest_inventory.py template getFileNodes
 python3 -B tools/figma_widget_project.py init NEW_WIDGET_DIR
+npm --prefix NEW_WIDGET_DIR install --ignore-scripts --no-audit --no-fund
 python3 -B tools/figma_widget_project.py check NEW_WIDGET_DIR
 python3 -B tools/figma_widget_project.py build NEW_WIDGET_DIR
 ```

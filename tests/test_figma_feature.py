@@ -120,6 +120,7 @@ class FeatureRoutesTests(unittest.TestCase):
             'python3 -B tools/figma_widget_project.py build NEW_WIDGET_DIR',
         ])
         self.assertIn('docs/figma-widget.md', ' '.join(route['prerequisites']))
+        self.assertIn('\n'.join(route['next_steps']), (Path(__file__).resolve().parents[1] / 'docs/guide.md').read_text(encoding='utf-8'))
 
     def test_every_output_uses_local_or_native_routes(self):
         forbidden = ('mcp', 'get_design_context', 'use_figma', 'send_code_to_figma',
