@@ -503,6 +503,18 @@ class Updates(Fixture):
         with patch.dict(self.answers, config=b'https://elsewhere.example/x'), self.refused('source-authority-mismatch'):
             self.upgrade(source_type='git')
 
+    def test_the_record_that_codex_adds_to_its_clone_is_not_a_change(self):
+        self.make_clone()
+        self.codex = self.install
+        for folder in (self.market, self.installed):
+            (folder / startup.HOST_RECORD).write_text('{"source_type":"git"}')
+        self.assertEqual(self.upgrade(source_type='git')['status'], 'updated')
+        for folder in (self.market, self.installed):
+            (folder / 'mine.py').write_text('')
+        with self.refused('source-recovery-unverified') as raised:
+            self.upgrade(source_type='git')
+        self.assertIn('quick_setup.py --update', raised.exception.diagnostic['action'])
+
     def test_a_url_rule_of_git_does_not_change_the_origin(self):
         """With insteadOf, Git may use SSH for an address that Codex and the clone hold as HTTPS."""
         self.make_clone()
