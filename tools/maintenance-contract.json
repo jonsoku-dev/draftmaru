@@ -18,7 +18,7 @@
     }
   },
   "graphDecoding": {
-    "skills/figma-flow/scripts/graph.py": ["load_graph"],
+    "skills/draftmaru/scripts/graph.py": ["load_graph"],
     "tools/graph_design_system.py": ["load_graph"],
     "tools/spec_graph_coverage.py": ["check"],
     "tools/review_graph.py": ["project_graph"],
@@ -45,7 +45,7 @@
     ],
     "cli": [
       {"id": "startup", "argv": ["python3", "-B", "tools/plugin_startup.py", "--help"]},
-      {"id": "standalone-graph", "argv": ["python3", "-B", "skills/figma-flow/scripts/graph.py", "validate", "specs/codex-relay/graph.json"]}
+      {"id": "standalone-graph", "argv": ["python3", "-B", "skills/draftmaru/scripts/graph.py", "validate", "specs/codex-relay/graph.json"]}
     ],
     "api": [
       {"id": "control-http", "argv": ["python3", "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_figma_control.py"]},

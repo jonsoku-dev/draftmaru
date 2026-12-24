@@ -9,12 +9,12 @@ This file describes [graph.json](graph.json) for readers. The graph owns the rel
 - **Action:** `ACT-SPEC-01` — Update and read back target annotations
 - **Accepted by:** AC-SPEC-01, AC-SPEC-02, AC-SPEC-03, AC-SPEC-04, AC-SPEC-05, AC-SPEC-06, AC-SPEC-07
 - **Implementation:** `CODE-SPEC-01`–`CODE-SPEC-07` refer to the [specification contract](../../tools/specification_contract.py), [graph export and update](../../tools/specifications.py), [native edit boundary](../../tools/native_edit.py), [Figma annotations](../../figma-bridge/native_annotations.js), [design note board](../../figma-bridge/design_note_board.js), [semantic readback](../../figma-bridge/native_semantic_read.js) and [specification display](../../figma-bridge/native_specifications.js). All code nodes are unverified.
-- **Tests:** `TEST-SPEC-01`–`TEST-SPEC-05` refer to the [contract](../../tests/test_specification_contract.py), [update](../../tests/test_specification_update.py), [readable native spec](../../tests/test_readable_spec_native.cjs), [native update](../../tests/test_native_specification_update.cjs) and [rendering](../../tests/test_specification_rendering.py) tests. Acceptance with a real user note that Figma Flow does not own is unverified.
+- **Tests:** `TEST-SPEC-01`–`TEST-SPEC-05` refer to the [contract](../../tests/test_specification_contract.py), [update](../../tests/test_specification_update.py), [readable native spec](../../tests/test_readable_spec_native.cjs), [native update](../../tests/test_native_specification_update.cjs) and [rendering](../../tests/test_specification_rendering.py) tests. Acceptance with a real user note that Draftmaru does not own is unverified.
 
 ### What the action does
 
 1. Compile the current graph.
-2. Pin the exact native target and the description entry that Figma Flow owns.
+2. Pin the exact native target and the description entry that Draftmaru owns.
 3. Update its structured full text and the concise attached annotation.
 4. Check fresh getter data and the links in both directions.
 

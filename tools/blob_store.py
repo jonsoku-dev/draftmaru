@@ -1,4 +1,4 @@
-"""Owner-only content-addressable binary blob store for Figma Flow v2."""
+"""Owner-only content-addressable binary blob store for Draftmaru v2."""
 from __future__ import annotations
 
 import hashlib

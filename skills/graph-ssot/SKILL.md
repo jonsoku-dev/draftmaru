@@ -12,7 +12,7 @@ Answer the user in the language that the user writes in.
 1. **Startup check first.** Before graph, Figma or web export work, with Figma access allowed and a registered workspace, pass `python3 -B "$PLUGIN_ROOT/tools/plugin_startup.py" require --figma-access allowed --workspace "$WORKSPACE"`. Pass package-relative scripts after `--` so that they run only after the check passes ([startup check](../../docs/installation.md#automatic-startup)).
 2. **The graph owns the values.** Tokens live in `graph.design_system.tokens`. Component properties hold token references. Generated web modules and stylesheets carry `graphSha256`.
 3. **Keep what others own.** Never overwrite user files or plugin data of another ID. Never claim a pairing from generated files alone, or report an unverified check as passed.
-4. **Read the contracts.** The [command and schema guide](../../examples/graph-ssot/README.md) has the CLI contracts. Before you create or critique UI, run `tools/skill_dependencies.py --check` ([dependencies](../figma-flow/references/skill-dependencies.md)) and register origins ([browser access](../figma-flow/references/browser-access.md)).
+4. **Read the contracts.** The [command and schema guide](../../examples/graph-ssot/README.md) has the CLI contracts. Before you create or critique UI, run `tools/skill_dependencies.py --check` ([dependencies](../draftmaru/references/skill-dependencies.md)) and register origins ([browser access](../draftmaru/references/browser-access.md)).
 
 ## Set up the source
 

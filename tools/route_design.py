@@ -21,10 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REGISTRY = ROOT / 'library/design-routes.json'
 ORDER = ('direction', 'logo', 'icons', 'images', 'typography', 'motion', 'figma', 'verification')
 SKILLS = {
-    'direction': ['figma-flow', 'frontend-design'],
-    'logo': ['figma-flow'], 'icons': ['figma-flow'], 'images': ['imagegen'],
-    'typography': ['figma-flow'], 'motion': ['motion', 'emil-design-eng'],
-    'figma': ['figma-flow'], 'verification': ['figma-flow'],
+    'direction': ['draftmaru', 'frontend-design'],
+    'logo': ['draftmaru'], 'icons': ['draftmaru'], 'images': ['imagegen'],
+    'typography': ['draftmaru'], 'motion': ['motion', 'emil-design-eng'],
+    'figma': ['draftmaru'], 'verification': ['draftmaru'],
 }
 TERMS = {
     'logo': r'logo|wordmark|logotype|로고|워드마크|ロゴ',
@@ -274,11 +274,11 @@ def route(prompt, registry=None, campaign_data=None, context=None):
             actions.append('Map requested scroll and animation triggers to states and motion specifications. Check playback in Present and record any motion that needs app verification after approval.')
         if lane == 'figma':
             actions.append('Native semantic handoff is required for every Figma-backed design: use actual getters to read screen/control meanings from legacy native annotations or graph-linked structured specification metadata with ordinary readable specification boards outside artboards. Verify target IDs, real component instances and bound variables against the expected graph with tools/native_handoff.py. A planned record or screenshot does not establish actual native state.')
-            actions.insert(0, 'Use local developer-plugin import/readback; do not call Figma MCP. Run python3 tools/figma_feature.py route FEATURE to find registered Flow operations or a reviewed local SDK route; read skills/figma-flow/references/figma-feature-routes.md for product UI and REST gates.')
+            actions.insert(0, 'Use local developer-plugin import/readback; do not call Figma MCP. Run python3 tools/figma_feature.py route FEATURE to find registered Draftmaru operations or a reviewed local SDK route; read skills/draftmaru/references/figma-feature-routes.md for product UI and REST gates.')
             if design_first:
                 actions.insert(1, 'Establish type, color and spacing tokens and reusable components first. Build each state from their bound instances. Link annotations and a readable specification board to each screen and control. Verify the prototype entry, transitions and return paths on the same Design page.')
         resource_ids = row['resources']
-        skill_ids = SKILLS[lane] if lane != 'images' or images_action == 'generate' else ['figma-flow']
+        skill_ids = SKILLS[lane] if lane != 'images' or images_action == 'generate' else ['draftmaru']
         raster_cue = r'(?:raster|bitmap|illustrated|as an? image|래스터|비트맵|이미지(?:로|를)?|일러스트(?:형|풍)?|イラスト|画像(?:で|を))'
         raster_ideation = lane in ('logo', 'icons') and not no_images and (image_generate or matches(r'ideat|concept|시안|컨셉|발상|아이디어|案', text)) and any(
             matches(raster_cue + r'\s*(?:style\s+)?(?:' + TERMS[lane] + r')|(?:' + TERMS[lane] + r')(?:를|을|は|を)?\s*' + raster_cue, c) for c in chunks)

@@ -1,6 +1,6 @@
 # Pinned Figma REST API inventory
 
-This offline catalog covers all 59 operations of Figma's official [`rest-api-spec`](https://github.com/figma/rest-api-spec/tree/af027cd20aca8326a41115e4d15bbdf875158e81), OpenAPI version 0.47.0. The upstream specification is beta. A declaration does not prove runtime behavior, account access or a Figma Flow implementation.
+This offline catalog covers all 59 operations of Figma's official [`rest-api-spec`](https://github.com/figma/rest-api-spec/tree/af027cd20aca8326a41115e4d15bbdf875158e81), OpenAPI version 0.47.0. The upstream specification is beta. A declaration does not prove runtime behavior, account access or a Draftmaru implementation.
 
 | File | Content |
 | --- | --- |

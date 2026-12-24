@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-sys.path.insert(0, str(ROOT / 'skills/figma-flow/scripts'))
+sys.path.insert(0, str(ROOT / 'skills/draftmaru/scripts'))
 import api_priority
 import native_api_probe
 import design_type_review_graph

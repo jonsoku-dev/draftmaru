@@ -560,7 +560,7 @@ def prepare(destination, *, file_key=None, page_id=None, plugin_id=None, service
             'routes': policy['routes'], 'limits': policy['limits']}
     code = ('const VALUE_PLAN = ' + json.dumps(plan, ensure_ascii=False, separators=(',', ':')) + ';\n'
             + (RECIPE / 'values.js').read_text())
-    manifest = {'id': plugin_id, 'name': 'Figma Flow · Native value paths', 'api': '1.0.0',
+    manifest = {'id': plugin_id, 'name': 'Draftmaru · Native value paths', 'api': '1.0.0',
                 'main': 'code.js', 'editorType': ['figma'], 'documentAccess': 'dynamic-page',
                 'networkAccess': {'allowedDomains': ['none']}}
     files = {'graph.json': graph_raw,

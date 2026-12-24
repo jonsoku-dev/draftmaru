@@ -1,7 +1,0 @@
-interface:
-  display_name: "Figma Flow pet maker"
-  short_description: "Make a personal pixel pet from a photo or description and check its motions"
-  default_prompt: "$figma-flow-pet Make a personal pixel pet from a photo or description of my pet."
-
-policy:
-  allow_implicit_invocation: false

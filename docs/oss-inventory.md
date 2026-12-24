@@ -19,7 +19,7 @@ This is a record of the licenses that the packages declare. It is not legal advi
 
 The same rule applies to a fork, a ZIP and another marketplace. Keep these files with your copy:
 
-- [LICENSE](../LICENSE): the code of Figma Flow (MIT)
+- [LICENSE](../LICENSE): the code of Draftmaru (MIT)
 - [figma-bridge/assets/LICENSES.txt](../figma-bridge/assets/LICENSES.txt): libraries built into the panel
 - [library/docs-site/LICENSES.txt](../library/docs-site/LICENSES.txt): libraries built into the offline documentation site
 - `LICENSE`, `NOTICE.md` and `OFL.txt` in `vendor/`, `library/figma-api/`, `library/figma-widget/`, `library/figma-rest/` and the font folders
@@ -32,7 +32,7 @@ The same rule applies to a fork, a ZIP and another marketplace. Keep these files
 
 | Package | Version | License | Used for | Notes |
 |---|---|---|---|---|
-| networkx | 3.7 | BSD-3-Clause | Impact analysis in `skills/figma-flow/scripts/graph.py` | Latest. Without it, you only see how to install it. |
+| networkx | 3.7 | BSD-3-Clause | Impact analysis in `skills/draftmaru/scripts/graph.py` | Latest. Without it, you only see how to install it. |
 | Pillow | 13.0.0 | MIT-CMU | Screen comparison and reading images | Latest. `GHSA-rr9w-vmjp-9cg9` (integer division in ImageMath) has no fixed version yet. This repository does not use ImageMath. |
 | fonttools | 4.69.1 | MIT | Font checks | Latest |
 | Brotli | 1.2.1 | MIT | Reading WOFF2 fonts | Latest |
@@ -56,7 +56,7 @@ CI and the containers stay on 3.13. Nothing here needs 3.15, and testing on 3.13
 
 ## Libraries built into the panel
 
-[panel-ui/package.json](../panel-ui/package.json) declares them, and [package-lock.json](../panel-ui/package-lock.json) fixes every version. They ship inside `figma-bridge/assets/panels.js`. Two of them contain code from other MIT packages: `@tanstack/store` from alien-signals (Johnson Chu) and `@tanstack/query-core` from is-plain-object (Jon Schlinkert). `LICENSES.txt` has their notices. Each panel page that Figma Flow writes carries all these notices and the project license in a comment.
+[panel-ui/package.json](../panel-ui/package.json) declares them, and [package-lock.json](../panel-ui/package-lock.json) fixes every version. They ship inside `figma-bridge/assets/panels.js`. Two of them contain code from other MIT packages: `@tanstack/store` from alien-signals (Johnson Chu) and `@tanstack/query-core` from is-plain-object (Jon Schlinkert). `LICENSES.txt` has their notices. Each panel page that Draftmaru writes carries all these notices and the project license in a comment.
 
 | Package | Version | Latest | License |
 |---|---|---|---|

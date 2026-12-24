@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live Design-to-Device token hot-preview bridge for Figma Flow v2."""
+"""Live Design-to-Device token hot-preview bridge for Draftmaru v2."""
 from __future__ import annotations
 
 if __name__ == '__main__' and not __package__:

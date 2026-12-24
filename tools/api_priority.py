@@ -426,7 +426,7 @@ def queue_graph(payload, rows):
     graph = {'schema': 'figma-flow-api-priority-graph-v1', 'version': 1,
              'id': 'figma-flow-api-priority', 'title': 'Plugin API evidence priority graph',
              'nodes': nodes, 'edges': edges}
-    sys.path.insert(0, str(ROOT / 'skills/figma-flow/scripts'))
+    sys.path.insert(0, str(ROOT / 'skills/draftmaru/scripts'))
     from graph import validate_graph
     errors, warnings = validate_graph(graph)
     if errors:

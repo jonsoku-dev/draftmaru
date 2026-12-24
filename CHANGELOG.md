@@ -4,6 +4,28 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## 3.0.0 · 2026-12-24
+
+Figma Flow is now called Draftmaru. The earlier name contained a trademark of Figma, whose brand rules do not allow that in a product name.
+
+- Areas: all
+- Changes:
+  - Name: the product, the Codex plugin (`draftmaru`), the skills (`$draftmaru`, `$draftmaru-docs`, `$draftmaru-pet`, `$draftmaru-skin`), the marketplace (`draftmaru-local`), the repository and the ZIP have the new name.
+  - Setup command (`tools/quick_setup.py`): removes the plugin under its earlier name from Codex after Draftmaru is installed, and brings your workspace to the new version. `--all-workspaces` does this for every registered workspace.
+  - Setup command (`tools/quick_setup.py`): makes the state folder readable only by you. Before, after a setup with 2.6.0 or 2.7.0, the startup check could not install the next release and stopped with `package-check-unverified`.
+  - Startup check (`tools/startup_host_adapter.py`): stops while the plugin under its earlier name is still on, and shows the command that removes it.
+  - Lineage check (`tools/snapshot_provenance.py`): the reusable workflow no longer stops with a missing module for copies that use a release snapshot. The error came with 2.3.0.
+  - Workspace (`tools/figma_workspace.py`): a workspace of 2.x opens as before. The next refresh gives its Figma entry the new name. The plugin ID stays.
+- Breaking changes:
+  - 2.x does not update to 3.0.0 by itself. Run the setup command once. [Move from Figma Flow](docs/installation.md#from-figma-flow)
+  - After the refresh, 2.x no longer opens the workspace. To go back, restore a copy of the folder. [Go back to 2.x](docs/installation.md#back-to-2x)
+  - New workspaces are in `~/DraftmaruWorkspace` unless you name a folder. Registered workspaces stay where they are.
+- If you patched your copy:
+  - `skills/figma-flow*` is now `skills/draftmaru*`.
+  - The schema IDs, plugin data keys, `FIGMA_FLOW_` variables, metric names and the folders `~/.config/figma-flow` and `~/.local/share/figma-flow` have not changed.
+  - Records of updates are now in `~/.local/state/draftmaru`. When the move works, run `codex plugin marketplace remove figma-flow-local`. After that you can delete `~/.local/state/figma-flow`.
+  - If you use the optional [lineage check](docs/release-lineage.md), pin the workflow and `VERIFIER` to a reviewed commit of `jonsoku-dev/draftmaru`. The verifier of 2.x reads the old repository and blocks 3.0.0 with `upstream-version-mismatch`.
+
 ## 2.7.0 · 2026-12-24
 
 This version is easier for companies to use, change, sell and pass on. Third-party parts that had a stricter license or no record of their source are replaced or removed.
@@ -11,7 +33,7 @@ This version is easier for companies to use, change, sell and pass on. Third-par
 - Areas: licenses · skills · panel · startup check · example app · docs · tests
 - Changes:
   - Pictures: the ten screenshots of Figma and macOS and one illustration without a source record are removed. The setup steps are in words, with the menu names in English, Japanese and Korean. [Installation](docs/installation.md#plugin-id)
-  - Design skills (`vendor/skills`): the bundled Unslop skill (CC BY 4.0), its five pictures and its adaptation are removed. The [design review](skills/figma-flow/references/design-review.md) now has its own critique questions and short rules for Korean, Japanese, Chinese and right-to-left text. Saved design review receipts that list `unslop` stay valid.
+  - Design skills (`vendor/skills`): the bundled Unslop skill (CC BY 4.0), its five pictures and its adaptation are removed. The [design review](skills/draftmaru/references/design-review.md) now has its own critique questions and short rules for Korean, Japanese, Chinese and right-to-left text. Saved design review receipts that list `unslop` stay valid.
   - Impeccable is bundled without `reference/ios.md` and `reference/android.md`. The [skill sources](vendor/skills/README.md) name its origin and credit the ten usability heuristics.
   - Booking example (`apps/little-hands`): the database driver is now PyMySQL (MIT) instead of `mysqlclient` (GPL). The app image no longer needs a compiler or a MySQL client library. The MySQL server must offer TLS, which the pinned image does. Django does not officially support this driver. [Database driver](apps/little-hands/README.md#database-driver)
   - License notices: each generated panel and review page carries the MIT license and the notices of the libraries in it, and the generated `code.js` starts with a short notice. SDK projects, widget projects and the platform verifier include the MIT license of Figma Flow. The notices now also name alien-signals, is-plain-object and webpack, and the correct holder of Infima.

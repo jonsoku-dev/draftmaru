@@ -14,7 +14,7 @@
       "id": "CODE-PET",
       "type": "code",
       "status": "observed",
-      "source": "../../skills/figma-flow-pet/assets/studio.js",
+      "source": "../../skills/draftmaru-pet/assets/studio.js",
       "title": "포즈와 움직임 검수"
     },
     {
@@ -63,7 +63,7 @@
       "id": "CODE-SKIN",
       "type": "code",
       "status": "observed",
-      "source": "../../skills/figma-flow-skin/studio.js",
+      "source": "../../skills/draftmaru-skin/studio.js",
       "title": "배경과 스킨 ZIP"
     },
     {

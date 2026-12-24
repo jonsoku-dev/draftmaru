@@ -1,6 +1,8 @@
 const NATIVE_API_LAB_MARKER = 'figmaFlowNativeApiLab';
 const NATIVE_API_LAB_VERSION = '0.31-scene-v1';
-const NATIVE_API_LAB_PAGE = 'Figma Flow API Probe Lab';
+const NATIVE_API_LAB_PAGE = 'Draftmaru API Probe Lab';
+// A page that 2.x made keeps its earlier name.
+const NATIVE_API_LAB_PAGES = [NATIVE_API_LAB_PAGE, 'Figma Flow API Probe Lab'];
 
 function markNativeApiLabNode(node, semanticId) {
   node.setPluginData(NATIVE_API_LAB_MARKER, JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId}));
@@ -39,7 +41,7 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
   const originalSelection = [...originalPage.selection];
   let page = null;
   for (const candidate of figma.root.children) {
-    if (candidate.type !== 'PAGE' || candidate.name !== NATIVE_API_LAB_PAGE) continue;
+    if (candidate.type !== 'PAGE' || !NATIVE_API_LAB_PAGES.includes(candidate.name)) continue;
     await candidate.loadAsync();
     if (candidate.getPluginData(NATIVE_API_LAB_MARKER)
         === JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId: 'page'})) {
@@ -89,28 +91,28 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
     frame.y = 0;
     record('scene-frame', frame);
     const rectangle = addTo(frame, owned('rectangle', () => figma.createRectangle()));
-    rectangle.name = 'Figma Flow API lab · rectangle';
+    rectangle.name = 'Draftmaru API lab · rectangle';
     rectangle.x = 16; rectangle.y = 16; rectangle.resize(80, 50);
     record('scene-rectangle', rectangle);
     const ellipse = addTo(frame, owned('ellipse', () => figma.createEllipse()));
-    ellipse.name = 'Figma Flow API lab · ellipse'; ellipse.x = 112; ellipse.y = 16;
+    ellipse.name = 'Draftmaru API lab · ellipse'; ellipse.x = 112; ellipse.y = 16;
     record('scene-ellipse', ellipse);
     const line = addTo(frame, owned('line', () => figma.createLine()));
-    line.name = 'Figma Flow API lab · line'; line.x = 208; line.y = 16;
+    line.name = 'Draftmaru API lab · line'; line.x = 208; line.y = 16;
     record('scene-line', line);
     const polygon = addTo(frame, owned('polygon', () => figma.createPolygon()));
-    polygon.name = 'Figma Flow API lab · polygon'; polygon.x = 304; polygon.y = 16;
+    polygon.name = 'Draftmaru API lab · polygon'; polygon.x = 304; polygon.y = 16;
     record('scene-polygon', polygon);
     const star = addTo(frame, owned('star', () => figma.createStar()));
-    star.name = 'Figma Flow API lab · star'; star.x = 400; star.y = 16;
+    star.name = 'Draftmaru API lab · star'; star.x = 400; star.y = 16;
     record('scene-star', star);
     let vector = owned('vector', () => figma.createVector());
-    vector.name = 'Figma Flow API lab · vector';
+    vector.name = 'Draftmaru API lab · vector';
     if (!vector.vectorPaths.length) vector.vectorPaths = [{windingRule: 'NONZERO', data: 'M 0 0 L 40 0 L 40 40 Z'}];
     addTo(frame, vector); vector.x = 496; vector.y = 16;
     record('scene-vector', vector);
     const text = addTo(frame, owned('text', () => figma.createText()));
-    text.name = 'Figma Flow API lab · text';
+    text.name = 'Draftmaru API lab · text';
     if (!text.characters) {
       await figma.loadFontAsync(text.fontName);
       text.characters = 'API probe sample';
@@ -119,16 +121,16 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
     record('scene-text', text);
     const componentA = owned('component-a', () => figma.createComponent());
     if (componentA.parent === page) addTo(frame, componentA);
-    componentA.name = 'Figma Flow API lab · component A'; componentA.x = 760; componentA.y = 16;
+    componentA.name = 'Draftmaru API lab · component A'; componentA.x = 760; componentA.y = 16;
     const componentB = owned('component-b', () => figma.createComponent());
     if (componentB.parent === page) addTo(frame, componentB);
-    componentB.name = 'Figma Flow API lab · component B'; componentB.x = 856; componentB.y = 16;
+    componentB.name = 'Draftmaru API lab · component B'; componentB.x = 856; componentB.y = 16;
     let componentSet = await runStep('scene-component-set', () => {
       let node = componentA.parent && componentA.parent.type === 'COMPONENT_SET'
         ? componentA.parent : findNativeApiLabNode(page, 'component-set');
       if (!node) {
         node = figma.combineAsVariants([componentA, componentB], frame);
-        node.name = 'Figma Flow API lab · component set';
+        node.name = 'Draftmaru API lab · component set';
         markNativeApiLabNode(node, 'component-set'); created.push(node); createdSemanticIds.push('component-set');
       }
       return node;
@@ -145,7 +147,7 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
     record('scene-slot', slot);
     const instance = component ? await runStep('scene-instance', () => {
       const node = addTo(frame, owned('instance', () => component.createInstance()));
-      node.name = 'Figma Flow API lab · instance'; node.x = 952; node.y = 16;
+      node.name = 'Draftmaru API lab · instance'; node.x = 952; node.y = 16;
       return node;
     }) : null;
     record('scene-instance', instance);
@@ -157,7 +159,7 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
         const groupEllipse = addTo(frame, owned('group-child-ellipse', () => figma.createEllipse()));
         groupEllipse.x = 48; groupEllipse.y = 112;
         node = figma.group([groupRect, groupEllipse], frame);
-        node.name = 'Figma Flow API lab · group'; markNativeApiLabNode(node, 'group'); created.push(node); createdSemanticIds.push('group');
+        node.name = 'Draftmaru API lab · group'; markNativeApiLabNode(node, 'group'); created.push(node); createdSemanticIds.push('group');
       }
       return node;
     });
@@ -170,20 +172,20 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
         const booleanB = addTo(frame, owned('boolean-child-b', () => figma.createEllipse()));
         booleanB.x = 184; booleanB.y = 112;
         node = figma.union([booleanA, booleanB], frame);
-        node.name = 'Figma Flow API lab · boolean'; markNativeApiLabNode(node, 'boolean-operation'); created.push(node); createdSemanticIds.push('boolean-operation');
+        node.name = 'Draftmaru API lab · boolean'; markNativeApiLabNode(node, 'boolean-operation'); created.push(node); createdSemanticIds.push('boolean-operation');
       }
       return node;
     });
     record('scene-boolean-operation', booleanNode);
     const section = await runStep('scene-section', () => {
       const node = owned('section', () => figma.createSection());
-      node.name = 'Figma Flow API lab · section';
+      node.name = 'Draftmaru API lab · section';
       return node;
     });
     record('scene-section', section);
     const slice = await runStep('scene-slice', () => {
       const node = owned('slice', () => figma.createSlice());
-      node.name = 'Figma Flow API lab · slice'; node.x = 0; node.y = 1150;
+      node.name = 'Draftmaru API lab · slice'; node.x = 0; node.y = 1150;
       return node;
     });
     record('scene-slice', slice);
@@ -191,7 +193,7 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
       let node = findNativeApiLabNode(page, 'text-path');
       if (!node) {
         node = figma.createTextPath(vector, 0, 0.5);
-        node.name = 'Figma Flow API lab · text path';
+        node.name = 'Draftmaru API lab · text path';
         markNativeApiLabNode(node, 'text-path'); created.push(node); createdSemanticIds.push('text-path');
       }
       return node;
@@ -214,15 +216,20 @@ async function createNativeApiLabFixtures(figma, expectedFileKey) {
 
 function showNativeApiLabReceipt(figma, result) {
   const safe = JSON.stringify(result, null, 2).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  figma.showUI(`<meta charset="utf-8"><h2>Figma Flow API lab fixtures</h2><pre style="white-space:pre-wrap">${safe}</pre><button onclick="parent.postMessage({pluginMessage:1},'*')">Close</button>`, /* flow-window apiFixture */ {width: 680, height: 560});
+  figma.showUI(`<meta charset="utf-8"><h2>Draftmaru API lab fixtures</h2><pre style="white-space:pre-wrap">${safe}</pre><button onclick="parent.postMessage({pluginMessage:1},'*')">Close</button>`, /* flow-window apiFixture */ {width: 680, height: 560});
   figma.ui.onmessage = () => figma.closePlugin();
+}
+
+function nativeApiLabPage(figma) {
+  const pages = figma.root.children.filter(node => node.type === 'PAGE' && NATIVE_API_LAB_PAGES.includes(node.name));
+  return pages.find(page => page.id === figma.currentPage.id) || pages[0];
 }
 
 async function runNativeApiLabOwnedWrites(figma, expectedFileKey) {
   if (figma.editorType !== 'figma' || figma.mode !== 'default') throw Error('Open this lab in Figma Design default mode.');
   if (expectedFileKey && figma.fileKey !== expectedFileKey) throw Error('The lab file key does not match the pinned fixture scope.');
   const expectedPage = JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId: 'page'});
-  const page = figma.root.children.find(node => node.type === 'PAGE' && node.name === NATIVE_API_LAB_PAGE);
+  const page = nativeApiLabPage(figma);
   if (!page) throw Error('Create the owned API fixture page before running write scenarios.');
   await page.loadAsync();
   if (page.getPluginData(NATIVE_API_LAB_MARKER) !== expectedPage) throw Error('The API fixture page is not owned by this lab.');
@@ -374,7 +381,7 @@ async function runNativeApiLabOwnedReads(figma, expectedFileKey) {
   if (figma.editorType !== 'figma' || figma.mode !== 'default') throw Error('Open this lab in Figma Design default mode.');
   if (expectedFileKey && figma.fileKey !== expectedFileKey) throw Error('The lab file key does not match the pinned fixture scope.');
   const expectedPage = JSON.stringify({version: NATIVE_API_LAB_VERSION, semanticId: 'page'});
-  const page = figma.root.children.find(node => node.type === 'PAGE' && node.name === NATIVE_API_LAB_PAGE);
+  const page = nativeApiLabPage(figma);
   if (!page) throw Error('Create the owned API fixture page before running API read scenarios.');
   await page.loadAsync();
   if (page.getPluginData(NATIVE_API_LAB_MARKER) !== expectedPage) throw Error('The API fixture page is not owned by this lab.');

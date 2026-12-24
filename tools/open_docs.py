@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open the documentation shipped with Figma Flow."""
+"""Open the documentation shipped with Draftmaru."""
 
 if __name__ == '__main__' and not __package__:
     import host_versions
@@ -152,7 +152,7 @@ def main():
     except KeyboardInterrupt:
         return 0
     except (ValueError, OSError, subprocess.SubprocessError) as error:
-        print(f'Figma Flow docs: {error}', file=sys.stderr)
+        print(f'Draftmaru docs: {error}', file=sys.stderr)
         return 1
     return 0
 

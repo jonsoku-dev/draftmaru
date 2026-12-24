@@ -198,7 +198,7 @@ class ServerTest(unittest.TestCase):
             reopened.server_close()
         next_manifest = fixture.out / 'admission/manifest-002.json'
         snapshot = subprocess.run([
-            sys.executable, str(Path(__file__).resolve().parents[1] / 'skills/figma-flow/scripts/ssot.py'),
+            sys.executable, str(Path(__file__).resolve().parents[1] / 'skills/draftmaru/scripts/ssot.py'),
             'snapshot', '--brief', str(fixture.out / 'brief.md'), '--graph', str(fixture.out / 'graph.json'),
             '--bindings', str(fixture.out / 'bindings.json'), '--out', str(next_manifest), '--previous', str(manifest)],
             capture_output=True, text=True)

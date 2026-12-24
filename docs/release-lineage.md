@@ -1,6 +1,6 @@
 # Optional: verify that a copy matches an original release
 
-You do not need this page to fork, copy, install or publish Figma Flow. See [use Figma Flow in your own fork, copy or marketplace](../CONTRIBUTING.md#forks).
+You do not need this page to fork, copy, install or publish Draftmaru. See [use Draftmaru in your own fork, copy or marketplace](../CONTRIBUTING.md#forks).
 
 It is for an organization that needs a machine check that its copy comes from the latest stable release of the original and that the organization approved it. Such a copy must use the same version as that release.
 
@@ -19,7 +19,7 @@ Both methods end with `python3 -B tools/fork_release_policy.py --checkout . --re
 2. Set `CANONICAL_COMMIT` to that commit. `git merge-base --is-ancestor "$CANONICAL_COMMIT" HEAD` must exit with 0. Keep the version in both plugin manifests equal to the original's.
 3. In a CI job with the full history, run `fork_release_policy.py` and check for `status: aligned`. Tag the same commit with your organization's tag. To repeat the check while you build the ZIP, run `python3 -B tools/release_archive.py --verify-lineage --ref "$ORG_TAG" --archive "$OUT_ZIP"`.
 
-To keep fork maintainers from removing the check, make the reusable workflow `jonsoku-dev/figma-flow/.github/workflows/fork-release-lineage.yml@<reviewed commit SHA of the original>` a required check of the organization, and protect the release branches and tags. The workflow has read-only permission. It fetches the history of your candidate and runs the checker from the original.
+To keep fork maintainers from removing the check, make the reusable workflow `jonsoku-dev/draftmaru/.github/workflows/fork-release-lineage.yml@<reviewed commit SHA of the original>` a required check of the organization, and protect the release branches and tags. The workflow has read-only permission. It fetches the history of your candidate and runs the checker from the original.
 
 <a id="keyless-snapshot"></a>
 
@@ -27,7 +27,7 @@ To keep fork maintainers from removing the check, make the reusable workflow `jo
 
 The checker looks up the latest stable tag and commit of the original. It compares the ZIP with the SHA-256 in the official release API, then checks the commit in the ZIP comment and the path, executable bit and SHA-256 of each file. Your approval is a protected tag in your own repository. You need no signing key and no trust file on the installing machine.
 
-1. Download the official ZIP of the latest stable release to `ZIP`. Extract the files under `figma-flow-plugin/` into a clean folder, `PACKAGE`, and apply your changes. Keep only the files to ship and their executable bits. Set `VERSION` to the version without a prefix, `COMMIT` to the full commit SHA of the original tag, and `VERIFIER` to a checkout of the original that you reviewed.
+1. Download the official ZIP of the latest stable release to `ZIP`. Extract the files under `draftmaru-plugin/` into a clean folder, `PACKAGE`, and apply your changes. Keep only the files to ship and their executable bits. Set `VERSION` to the version without a prefix, `COMMIT` to the full commit SHA of the original tag, and `VERIFIER` to a checkout of the original that you reviewed.
 2. Review the added, changed and deleted files and the SHA-256 of the final tree. Keep the digest in your approval record. Use it as `APPROVED_TREE_SHA256` in the next step.
 
    ```sh
@@ -35,7 +35,7 @@ The checker looks up the latest stable tag and commit of the original. It compar
      --root "$PACKAGE" --version "$VERSION" --canonical-commit "$COMMIT" --zip "$ZIP"
    ```
 
-3. Run this in your protected CI. `ORG_URI` is the normalized URL of the repository that publishes your releases and approval tags, for example `https://github.com/acme/figma-flow`.
+3. Run this in your protected CI. `ORG_URI` is the normalized URL of the repository that publishes your releases and approval tags, for example `https://github.com/acme/draftmaru`.
 
    ```sh
    python3 -B "$VERIFIER/tools/snapshot_provenance.py" prepare \
@@ -48,7 +48,7 @@ The checker looks up the latest stable tag and commit of the original. It compar
    ```sh
    blob=$(git hash-object -w -- "$PACKAGE/.figma-flow-provenance/snapshot.json")
    tree=$(printf '100644 blob %s\tsnapshot.json\n' "$blob" | git mktree)
-   approval=$(git commit-tree "$tree" -m "Approve Figma Flow $VERSION")
+   approval=$(git commit-tree "$tree" -m "Approve Draftmaru $VERSION")
    git push "$ORG_REMOTE" "$approval:refs/tags/figma-flow-approvals/v$VERSION"
    ```
 

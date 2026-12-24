@@ -608,7 +608,7 @@ def component_markdown(report):
 def offline_html(pack):
     """Render the supplied handoff JSON without network or local service access."""
     payload = json.dumps(pack, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
-    title = html.escape('Figma Flow 오프라인 핸드오프')
+    title = html.escape('Draftmaru 오프라인 핸드오프')
     return f'''<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title><style>{report_css("handoff")}</style></head><body><main><header><h1>{title}</h1><div id="status"></div><div class="meta" id="provenance"></div></header><div id="content"></div>

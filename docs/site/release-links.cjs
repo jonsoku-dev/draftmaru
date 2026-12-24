@@ -7,7 +7,7 @@ const changelog = fs.readFileSync(path.join(__dirname, '../../CHANGELOG.md'), 'u
 const version = 'v' + /^## (\S+) ·/m.exec(changelog)[1];
 const target = /^## Unreleased$/m.test(changelog) ? 'main' : version;
 
-const repository = 'https://github.com/jonsoku-dev/figma-flow/blob/';
+const repository = 'https://github.com/jonsoku-dev/draftmaru/blob/';
 
 function pinReleaseLinks(markdown) {
   return markdown

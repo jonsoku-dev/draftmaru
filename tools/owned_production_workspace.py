@@ -14,7 +14,7 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / 'skills/figma-flow/scripts'))
+sys.path.insert(0, str(REPO / 'skills/draftmaru/scripts'))
 sys.path.insert(0, str(REPO / 'tools'))
 from graph_document import decode_json
 from graph import validate_graph  # noqa: E402

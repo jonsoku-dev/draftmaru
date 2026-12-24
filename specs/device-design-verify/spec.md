@@ -1,6 +1,6 @@
 # Multi-device design checks
 
-Figma Flow compares a Figma Design source with its implementation on an iOS Simulator, an Android Emulator and a WebView over CDP. The parts are a persistent daemon (`figma-flowd`), signed dynamic plans that run without restarting the plugin, a content-addressed binary store (`blob_store`), a three-layer comparison engine (`design_device_diff`), a canvas overlay that leaves the design untouched (`device_overlay.js`) and a review studio (`device_review_studio`).
+Draftmaru compares a Figma Design source with its implementation on an iOS Simulator, an Android Emulator and a WebView over CDP. The parts are a persistent daemon (`figma-flowd`), signed dynamic plans that run without restarting the plugin, a content-addressed binary store (`blob_store`), a three-layer comparison engine (`design_device_diff`), a canvas overlay that leaves the design untouched (`device_overlay.js`) and a review studio (`device_review_studio`).
 
 Every run stays in Figma Design (`editorType: ["figma"]`, `mode: "default"`). It uses only local loopback sockets, `xcrun simctl`, `adb` and loopback CDP. It needs no Computer Use and no host hook.
 

@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const vm = require('node:vm')
 
-const read = file => readFileSync(join(__dirname, '../skills/figma-flow-pet', file), 'utf8')
+const read = file => readFileSync(join(__dirname, '../skills/draftmaru-pet', file), 'utf8')
 const source = readFileSync(join(__dirname,'../library/panel-design/petPack.js'),'utf8')
 const pack = vm.runInNewContext(source + '\nPetPack', { atob, Blob, TextEncoder, TextDecoder, DecompressionStream })
 
@@ -112,6 +112,7 @@ test('personalization requires a live scoped request and never writes document s
   await request({...base,operation:'read'})
   assert.equal(packets.at(-1).prefs.names.bronze,'A')
   assert.equal(packets.at(-1).prefs.scene,'moon')
+  assert.deepEqual([...store.keys()],['figma-flow.pet.1'],'pets that users saved with 2.x are under this key')
   assert.equal(store.size,1)
   state.figma.fileKey='changed'
   await request({...base,value:{...base.value,scene:'coast'}})

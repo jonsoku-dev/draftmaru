@@ -22,6 +22,7 @@ import host_versions
 import local_endpoint
 import panel_artifacts
 import quick_setup
+import workspace_cli
 
 TEXT = json.loads((ROOT / 'tools/quick_setup_text.json').read_text(encoding='utf-8'))
 
@@ -178,8 +179,11 @@ class RunTests(unittest.TestCase):
         self.assertEqual(reply.status, 200, reply.read())
 
     def test_everything_but_figma_is_done_in_one_run_and_the_connection_finishes_it(self):
+        state_folder = self.home / 'XDG_STATE_HOME/draftmaru'
+        state_folder.mkdir(mode=0o755)  # as 2.6.0 and 2.7.0 made it
         setup = self.run_setup('--port', str(quick_setup.free_port(47310)))
         self.assertEqual(self.attempt(setup), 'open-plugin')
+        self.assertEqual(state_folder.stat().st_mode & 0o777, 0o700, 'the startup check refuses to update otherwise')
         plugin_id = json.loads((self.workspace / 'manifest.json').read_text(encoding='utf-8'))['id']
         self.assertRegex(plugin_id, r'^[0-9]{19}$')
         state = json.loads(self.board.snapshot())
@@ -227,6 +231,19 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.attempt(self.run_setup()), 'open-plugin')
         self.assertEqual((self.workspace / 'identity.json').read_bytes(), identity)
         self.assertEqual(figma_control.config(self.workspace)['port'], int(port))
+
+    def test_a_workspace_of_the_earlier_name_at_its_default_place_is_used(self):
+        """It may not be registered. A new one would have another plugin ID and need another entry in Figma."""
+        earlier = self.home / 'FigmaFlowWorkspace'
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(workspace_cli.main(['init', '--workspace', str(earlier), '--new-id']) or 0, 0)
+        identity = (earlier / 'identity.json').read_bytes()
+        with mock.patch.object(quick_setup, 'DEFAULT_WORKSPACE', self.home / 'DraftmaruWorkspace'):
+            setup = quick_setup.Run(quick_setup.parse(['--skip-install', '--port', str(quick_setup.free_port(47360))]), self.board)
+            self.addCleanup(self.stop_server, setup)
+            self.assertEqual(self.attempt(setup), 'open-plugin')
+        self.assertEqual((earlier / 'identity.json').read_bytes(), identity)
+        self.assertFalse((self.home / 'DraftmaruWorkspace').exists())
 
     def test_an_id_that_figma_assigned_is_used(self):
         manifest = self.home / 'assigned.json'
@@ -405,6 +422,25 @@ class RunTests(unittest.TestCase):
         port = quick_setup.free_port(47610)
         self.assertGreater(quick_setup.free_port(port, {port}), port)
 
+    def test_the_setup_removes_the_plugin_under_its_earlier_name(self):
+        codex = Path(os.environ['CODEX_HOME'])
+        rows = ''
+        for market, name in (('new', quick_setup.NAME), ('old', 'figma-flow')):
+            folder = codex / 'plugins/cache' / market / name / '1.0.0'
+            folder.mkdir(parents=True)
+            (folder / 'plugin.json').write_text('{}', encoding='utf-8')
+            rows += f'[plugins."{name}@{market}"]\nenabled = true\n'
+        (codex / 'config.toml').write_text(rows, encoding='utf-8')
+        for code in (0, 1):
+            with self.subTest(code=code), mock.patch.object(
+                    quick_setup, 'run', return_value=subprocess.CompletedProcess([], code, '', 'locked')) as run:
+                if code:
+                    with self.assertRaisesRegex(quick_setup.SetupStop, 'codex plugin remove figma-flow@old\nlocked'):
+                        quick_setup.install_plugin(str(ROOT), None)
+                else:
+                    self.assertEqual(quick_setup.install_plugin(str(ROOT), None)[1], 'already installed')
+                run.assert_called_once_with(['codex', 'plugin', 'remove', 'figma-flow@old'])
+
     def test_two_enabled_copies_stop_the_setup(self):
         name = quick_setup.NAME
         codex = Path(os.environ['CODEX_HOME'])
@@ -504,16 +540,16 @@ class InstallScriptTests(unittest.TestCase):
         failing = '#!/bin/sh\ncase "$1" in --version) echo codex-cli 0.130.0 ;; *) exit 2 ;; esac\n'
         result = self.install({'python3': None, 'codex': failing})
         self.assertEqual(result.returncode, 1)
-        self.assertRegex(result.stderr, r'codex-cli 0\.130\.0 at .*/codex\. Figma Flow needs ' + re.escape('.'.join(map(str, host_versions.CODEX['plugins']))))
-        result = self.install({'python3': None, 'codex': failing, '.codex/plugins/cache/market/figma-flow/1.0.0/tools/quick_setup.py': 'import sys; print("installed", sys.argv[1:])'})
+        self.assertRegex(result.stderr, r'codex-cli 0\.130\.0 at .*/codex\. Draftmaru needs ' + re.escape('.'.join(map(str, host_versions.CODEX['plugins']))))
+        result = self.install({'python3': None, 'codex': failing, '.codex/plugins/cache/market/draftmaru/1.0.0/tools/quick_setup.py': 'import sys; print("installed", sys.argv[1:])'})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("installed ['--update']", result.stdout)
 
     def test_an_earlier_install_that_codex_keeps_is_named_with_the_way_to_remove_it(self):
-        result = self.install({'python3': None, 'codex': '#!/bin/sh\nexit 2\n', '.codex/plugins/cache/market/figma-flow/2.5.0/plugin.json': '{}'})
+        result = self.install({'python3': None, 'codex': '#!/bin/sh\nexit 2\n', '.codex/plugins/cache/market/draftmaru/2.5.0/plugin.json': '{}'})
         self.assertEqual(result.returncode, 1)
-        self.assertIn('Figma Flow 2.5.0 is already installed', result.stderr)
-        self.assertIn('codex plugin remove figma-flow@market\n  codex plugin marketplace remove market\n', result.stderr)
+        self.assertIn('Draftmaru 2.5.0 is already installed', result.stderr)
+        self.assertIn('codex plugin remove draftmaru@market\n  codex plugin marketplace remove market\n', result.stderr)
         self.assertNotIn('codex update', result.stderr)
 
     def test_a_version_without_the_setup_command_is_explained(self):
@@ -567,7 +603,7 @@ class InstallScriptTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("setup ['--no-page']", result.stdout)
             self.assertEqual(calls.read_text(encoding='utf-8').splitlines(),
-                             ['plugin marketplace add owner/repo --ref v1.0.0 --json', *refresh, 'plugin add figma-flow@market --json'])
+                             ['plugin marketplace add owner/repo --ref v1.0.0 --json', *refresh, 'plugin add draftmaru@market --json'])
 
 
 if __name__ == '__main__':

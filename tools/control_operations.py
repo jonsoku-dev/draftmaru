@@ -199,7 +199,7 @@ def submit_dynamic_plan(root, payload, *, caller_alive=lambda: True):
         if require_session:
             state = _fc().native_state(root, file_key=verified['file_key'], page_id=verified['page_id'])
             if state['native_status'] != 'current-self-reported':
-                raise _fc().ReadinessError('No verified Figma plugin session is open on this file and page; reopen the registered Figma Flow plugin')
+                raise _fc().ReadinessError('No verified Figma plugin session is open on this file and page; reopen the registered Draftmaru plugin')
         directory = _fc().state_dir(root)
         blocking = _fc().uncertainties_for_file(directory, verified['file_key'])
         if blocking and _fc()._is_mutating_dynamic_plan(verified):
@@ -372,8 +372,8 @@ def _dynamic_plan_result(root, payload, *, large_body_bytes=None):
     return {'accepted': True, 'dynamic_plan_id': plan_id, 'state': payload['status']}
 
 
-UPGRADE_STEPS = ('The workspace still has the plugin code of another Figma Flow version. Run figma_workspace.py refresh --workspace WORKSPACE, '
-                 'restart figma_control.py serve, then close the plugin and open the same Figma Flow again.')
+UPGRADE_STEPS = ('The workspace still has the plugin code of another Draftmaru version. Run figma_workspace.py refresh --workspace WORKSPACE, '
+                 'restart figma_control.py serve, then close the plugin and open the same Draftmaru again.')
 
 
 def _version_problem(root, settings):
@@ -387,7 +387,7 @@ def _version_problem(root, settings):
     if published != _fc()._loaded_native_implementation():
         return UPGRADE_STEPS
     if listener == 'outdated' or live and any(live.get(key) != expected[key] for key in ('schema', 'protocol', 'version', 'implementation')):
-        return 'The running control server has the code of another Figma Flow version. Restart figma_control.py serve.'
+        return 'The running control server has the code of another Draftmaru version. Restart figma_control.py serve.'
     return ''
 
 

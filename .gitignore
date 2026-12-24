@@ -30,7 +30,7 @@ node_modules/
 *.bak
 *.orig
 *.sha256
-figma-flow-plugin-*.zip
+draftmaru-plugin-*.zip
 
 # Internal records that never belong in the public repository (tools/publish_guard.py blocks them too).
 .local/

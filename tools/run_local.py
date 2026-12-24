@@ -20,7 +20,7 @@ import sys
 
 PLUGIN = Path(__file__).resolve().parents[1]
 EXAMPLE = PLUGIN / "examples" / "idea-notes"
-SCRIPTS = PLUGIN / "skills" / "figma-flow" / "scripts"
+SCRIPTS = PLUGIN / "skills" / "draftmaru" / "scripts"
 
 
 def save_json(path, value):

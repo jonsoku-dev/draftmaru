@@ -206,7 +206,7 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
     throw new Error('Target frame was not found on active Design page: ' + targetFrameId);
   }
 
-  // Always replace only Figma Flow owned overlay siblings; targetFrame is never modified.
+  // Always replace only Draftmaru owned overlay siblings; targetFrame is never modified.
   var beforeDigest = _frameDigest(targetFrame);
   var prior = _findOverlayNodes(page, targetFrameId);
   var removed = 0;
@@ -222,7 +222,7 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
   var label = String(plan.label || 'Device Verify');
 
   var container = figmaApi.createFrame();
-  container.name = '[Figma Flow · Device Verify] ' + label;
+  container.name = '[Draftmaru · Device Verify] ' + label;
   container.x = (typeof targetFrame.x === 'number' && Number.isFinite(targetFrame.x) ? targetFrame.x : 0) + frameW + OVERLAY_GAP;
   container.y = typeof targetFrame.y === 'number' && Number.isFinite(targetFrame.y) ? targetFrame.y : 0;
   container.resize(frameW, frameH + HEADER_HEIGHT);

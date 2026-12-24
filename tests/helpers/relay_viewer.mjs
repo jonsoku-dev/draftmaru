@@ -10,7 +10,7 @@ catch { process.exit(77); }
 const html = await readFile(process.argv[2]);
 const server = createServer((request, response) => {
   response.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' });
-  response.end(request.url === '/relay' ? html : '<!doctype html><iframe title="Figma Flow" src="/relay" width="320" height="300"></iframe>');
+  response.end(request.url === '/relay' ? html : '<!doctype html><iframe title="Draftmaru" src="/relay" width="320" height="300"></iframe>');
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 try {
@@ -38,14 +38,14 @@ try {
     assert.equal(await evaluate(status), 'offline');
     await post(requestId, 'test-session', 'live', {locale:'ko'});
     await waitFor(status + "==='live'");
-    assert.equal(await evaluate('document.title'), 'Figma Flow');
+    assert.equal(await evaluate('document.title'), 'Draftmaru');
     const {frameTree} = await command('Page.getFrameTree');
     const {nodes} = await command('Accessibility.getFullAXTree', {frameId: frameTree.childFrames[0].frame.id});
-    assert.ok(nodes.some(node => node.role?.value === 'region' && node.name?.value === 'Figma Flow'),
+    assert.ok(nodes.some(node => node.role?.value === 'region' && node.name?.value === 'Draftmaru'),
       'the relay region must keep its accessible product name');
     assert.ok(nodes.some(node => node.role?.value === 'status' && !node.ignored),
       'connection changes must remain available as a live status');
-    assert.doesNotMatch(await evaluate('document.body.innerText'), /Figma Flow/,
+    assert.doesNotMatch(await evaluate('document.body.innerText'), /Draftmaru/,
       'the iframe must leave the visible product title to native chrome');
     assert.equal(await evaluate("document.querySelector('h1').innerText"), 'Codex 요청 대기');
     assert.equal(await evaluate("document.querySelector('[role=status]').innerText"), '연결됨');
@@ -82,7 +82,7 @@ try {
       diagnostics: {reason: 'server-unreachable', port: '43180', pluginId: '554433', generation: 'abcdef12', alias: 'qa-r2', runtimeStatus: null},
     });
     await waitFor("document.querySelector('details')?.innerText.includes('qa-r2')");
-    assert.doesNotMatch(await evaluate("document.body.innerText.replace(document.querySelector('.codex-prompt-text').innerText, '')"), /Figma Flow/,
+    assert.doesNotMatch(await evaluate("document.body.innerText.replace(document.querySelector('.codex-prompt-text').innerText, '')"), /Draftmaru/,
       'alias diagnostics must not introduce the product title into iframe body text');
     await post(requestId, 'test-session', 'offline', {
       locale: 'en', lastResult: 'error', resultDetail: undefined, error: 'Fixture connection diagnostic',

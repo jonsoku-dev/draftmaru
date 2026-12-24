@@ -108,8 +108,8 @@ def _page(section, title, lead, body):
     return f"""<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(title)} · Figma Flow</title><style>{report_css('reviewStatus')}</style></head>
-<body><main id="top"><header><b>Figma Flow</b><span>{section}</span></header>
+<title>{escape(title)} · Draftmaru</title><style>{report_css('reviewStatus')}</style></head>
+<body><main id="top"><header><b>Draftmaru</b><span>{section}</span></header>
 <h1>{escape(title)}</h1><p class="lead">{escape(lead)}</p>{body}
 <footer>저장된 자료를 기준으로 작성한 읽기 전용 보고서입니다. 이 문서는 앱 구현을 승인하지 않습니다.</footer>
 </main></body></html>"""

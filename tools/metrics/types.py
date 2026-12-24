@@ -1,4 +1,4 @@
-"""Canonical immutable data types for the optional Figma Flow metrics subsystem."""
+"""Canonical immutable data types for the optional Draftmaru metrics subsystem."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

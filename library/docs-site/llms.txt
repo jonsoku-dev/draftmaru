@@ -1,4 +1,4 @@
-# Figma Flow
+# Draftmaru
 
 > Figma Design + Codex
 
@@ -12,6 +12,6 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Local development](/dev/local-development.md): Set up the repository, build the panel, run the tests and check the result in Figma Design.
 - [Release](/dev/release.md): Set the version, build the ZIP and checksum, and check the installed copy.
 - [User guide](/user.md): Read your selection in Figma Design from Codex, ask for design work and check the results.
-- [Quickstart](/user/quickstart.md): Install Figma Flow, register it in Figma once and read one selected layer.
+- [Quickstart](/user/quickstart.md): Install Draftmaru, register it in Figma once and read one selected layer.
 - [Troubleshooting](/user/troubleshooting.md): Fix the control server, the Figma registration, an old panel and uncertain results.
 - [Ask Codex for work](/user/workflows.md): Ask for reads, designs and exports, watch changes and check what was applied.

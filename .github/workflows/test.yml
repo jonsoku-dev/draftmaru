@@ -1,5 +1,5 @@
 # Generated from library/delivery/test.yml.in and library/delivery/graph.json.
-name: Test Figma Flow
+name: Test Draftmaru
 on:
   push:
     branches: [main]

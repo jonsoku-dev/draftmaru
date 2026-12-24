@@ -5,7 +5,7 @@ const workspaceTasks = new Map();
 for (const task of FLOW_TASKS) {
   if (!task || typeof task.key !== 'string' || !task.key || workspaceTasks.has(task.key) ||
       !workspaceKinds.has(task.kind) || typeof task.run !== 'function') {
-    throw Error('Invalid or duplicate registered Figma Flow task');
+    throw Error('Invalid or duplicate registered Draftmaru task');
   }
   workspaceTasks.set(task.key, task);
 }
@@ -661,6 +661,7 @@ function workspacePetRequest(message) {
     requestId && requestId === workspaceRelayRequestId && workspaceScope.session === workspaceSession &&
     fileKey === workspaceScope.fileKey && fileKey === (figma.fileKey || null);
   if (!matches() || !['read','preferences','import','remove','background','skin','clear-skin','clear-background'].includes(operation)) return;
+  // Saved by 2.x under the earlier product name.
   const key = 'figma-flow.pet.1';
   const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,48}$/.test(id);
   const reply = data => {

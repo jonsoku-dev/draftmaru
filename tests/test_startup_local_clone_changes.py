@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from tests.test_plugin_startup import package, startup
 
-CANONICAL = 'https://github.com/jonsoku-dev/figma-flow.git'
+CANONICAL = 'https://github.com/jonsoku-dev/draftmaru.git'
 RUNTIME = {'version': '1.0.0', 'implementation': 'a' * 64, 'generation': 'b' * 32}
 NATIVE = {'status': 'files-current', 'loaded': 'current-self-reported', 'server_online': True, 'runtime': RUNTIME}
 

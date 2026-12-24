@@ -387,7 +387,7 @@ def fresh_read(args, directory, allow_publish, events=(), live_batch=None):
 
 def notify(thread, packet_path, count, gap, resume, properties=()):
     # No Figma-authored labels, text or excerpts are inserted into a model prompt.
-    notice = (f'[Figma Flow] 감시한 Design 페이지에서 변경 {count}건을 감지했습니다.' if count else '[Figma Flow] 감시하던 페이지 연결이 바뀌었습니다.')
+    notice = (f'[Draftmaru] 감시한 Design 페이지에서 변경 {count}건을 감지했습니다.' if count else '[Draftmaru] 감시하던 페이지 연결이 바뀌었습니다.')
     fields = sorted(set(properties) & _lazy('INSPECT_FIELDS').keys())
     if fields:
         notice += ' 변경 속성: ' + ', '.join(fields) + '.'
@@ -465,7 +465,7 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
     ws_mod = _lazy('workspace')
     events = batch.get('events', [])
     # Known plugin-origin traffic remains visible in the journal. It cannot drive a feedback loop.
-    relevant = [event for event in events if event.get('origin') != 'figma-flow-plugin']
+    relevant = [event for event in events if event.get('origin') != 'draftmaru-plugin']
     if not relevant and not batch.get('gap'):
         return None
     identifier = digest((batch['scope'], batch['cursor']))

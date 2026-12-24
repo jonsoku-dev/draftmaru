@@ -1,5 +1,5 @@
 # Generated from library/delivery/fork-release-lineage.yml.in and library/delivery/graph.json.
-name: Canonical Figma Flow release lineage
+name: Canonical Draftmaru release lineage
 on:
   workflow_call:
     inputs:
@@ -38,7 +38,7 @@ jobs:
             exit 1
           fi
           for module in fork_release_policy snapshot_provenance; do
-            curl --fail --silent --show-error "https://raw.githubusercontent.com/jonsoku-dev/figma-flow/$VERIFIER_SHA/tools/$module.py" --output "$verifier/$module.py"
+            curl --fail --silent --show-error "https://raw.githubusercontent.com/jonsoku-dev/draftmaru/$VERIFIER_SHA/tools/$module.py" --output "$verifier/$module.py"
           done
           candidate="$GITHUB_SHA"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then

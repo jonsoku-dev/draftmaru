@@ -35,4 +35,4 @@ python3 tools/design_bundle.py --design examples/review-design/design.json --gra
 
 Open `index.html` in the output to see where each token is used. The SVG files need no plugin ID.
 
-With `--draft-only` there is no installable `figma-plugin/` folder. To import with variables, a person must first choose a direction. Then replace `--draft-only` with `--selection SELECTION.json` and `--plugin-id`, the ID that Figma Desktop issued. If the design needs generated assets, add `--batch` and `--asset-receipts`. See [Review and choose a direction](../../skills/figma-flow/references/direction-selection.md).
+With `--draft-only` there is no installable `figma-plugin/` folder. To import with variables, a person must first choose a direction. Then replace `--draft-only` with `--selection SELECTION.json` and `--plugin-id`, the ID that Figma Desktop issued. If the design needs generated assets, add `--batch` and `--asset-receipts`. See [Review and choose a direction](../../skills/draftmaru/references/direction-selection.md).

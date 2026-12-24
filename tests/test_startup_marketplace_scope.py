@@ -1,4 +1,4 @@
-"""A broken marketplace that does not hold Figma Flow must not block the startup check."""
+"""A broken marketplace that does not hold Draftmaru must not block the startup check."""
 import json
 import os
 import shutil
@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import plugin_startup as startup
 
-NAME = 'figma-flow'
+NAME = 'draftmaru'
 LIST = ['codex', 'plugin', 'list']
 
 
@@ -133,7 +133,7 @@ class MarketplaceScopeTests(unittest.TestCase):
             self.inventory(installed)
         self.assertEqual(raised.exception.diagnostic['copies'], [NAME + '@company-local', NAME + '@second-local'])
         self.host.markets['second-local']['enabled'] = False
-        (self.home / 'config.toml').write_text('[plugins."figma-flow@second-local"]\nenabled = false\n')
+        (self.home / 'config.toml').write_text('[plugins."draftmaru@second-local"]\nenabled = false\n')
         self.assertEqual(self.inventory(installed)['marketplace'], 'company-local')
 
     def test_catalog_locations_that_codex_accepts_are_read(self):
@@ -152,7 +152,7 @@ class MarketplaceScopeTests(unittest.TestCase):
         installed = self.host.add('company-local')
         self.host.markets['remote-catalog'] = {'root': '', 'source': {'sourceType': 'git', 'source': 'https://company.example/remote'},
                                                'installed': True}
-        (self.home / 'config.toml').write_text('[plugins."figma-flow@remote-catalog"]\nenabled = true\n')
+        (self.home / 'config.toml').write_text('[plugins."draftmaru@remote-catalog"]\nenabled = true\n')
         self.host.broken = {'unrelated-local'}
         with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$'):
             self.inventory(installed)
@@ -254,7 +254,7 @@ class MarketplaceFactTests(MarketplaceScopeTests):
                 with self.assertRaises(startup.ExceptionStatus) as raised:
                     self.inventory(installed)
                 self.assertEqual(raised.exception.diagnostic['marketplaces'], ['second-local'])
-                self.assertIn('codex plugin remove figma-flow@second-local', raised.exception.diagnostic['action'])
+                self.assertIn('codex plugin remove draftmaru@second-local', raised.exception.diagnostic['action'])
 
     def test_registered_broken_marketplace_without_a_copy_is_checked_and_passes(self):
         installed = self.host.add('company-local')
@@ -284,7 +284,7 @@ class MarketplaceFactTests(MarketplaceScopeTests):
 
     def test_git_marketplace_root_comes_from_the_plugin_path_codex_reports(self):
         snapshot = self.home / 'snapshots/company-git'
-        installed = self.host.add('company-git', 'git', root=snapshot, plugin='./plugins/figma-flow')
+        installed = self.host.add('company-git', 'git', root=snapshot, plugin='./plugins/draftmaru')
         healthy = self.inventory(installed)
         self.break_unrelated()
         scoped = self.inventory(installed)
@@ -324,21 +324,33 @@ class MarketplaceFactTests(MarketplaceScopeTests):
                 with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$') as raised:
                     self.inventory(installed)
                 self.assertEqual(raised.exception.diagnostic['marketplaces'], ['removed-local'])
-                self.assertIn('codex plugin remove figma-flow@removed-local', raised.exception.diagnostic['action'])
+                self.assertIn('codex plugin remove draftmaru@removed-local', raised.exception.diagnostic['action'])
+
+    def test_the_plugin_under_its_earlier_name_blocks_until_it_is_removed_or_disabled(self):
+        installed = self.host.add('company-local')
+        healthy = self.inventory(installed)
+        (self.home / 'plugins/cache/old-local/figma-flow/2.7.0').mkdir(parents=True)
+        self.host.write_config('[plugins."figma-flow@old-local"]\nenabled = true\n')
+        with self.assertRaisesRegex(startup.ExceptionStatus, '^ambiguous-installed-package$') as raised:
+            self.inventory(installed)
+        self.assertEqual(raised.exception.diagnostic['kind'], 'earlier-name')
+        self.assertIn('codex plugin remove figma-flow@old-local', raised.exception.diagnostic['action'])
+        self.host.write_config('[plugins."figma-flow@old-local"]\nenabled = false\n')
+        self.assertEqual(self.inventory(installed), healthy)
 
     def test_leftover_that_codex_does_not_load_passes(self):
         """A disabled entry, or an entry or cache folder alone, is a copy Codex 0.177.4 neither lists nor loads."""
         installed = self.host.add('company-local')
         healthy = self.inventory(installed)
-        (self.home / 'plugins/cache/cache-only/figma-flow/1.0.0').mkdir(parents=True)
-        (self.home / 'plugins/cache/disabled/figma-flow/1.0.0').mkdir(parents=True)
-        self.host.write_config('[plugins."figma-flow@disabled"]\nenabled = false\n'
-                               '[plugins."figma-flow@config-only"]\nenabled = true\n')
+        (self.home / 'plugins/cache/cache-only/draftmaru/1.0.0').mkdir(parents=True)
+        (self.home / 'plugins/cache/disabled/draftmaru/1.0.0').mkdir(parents=True)
+        self.host.write_config('[plugins."draftmaru@disabled"]\nenabled = false\n'
+                               '[plugins."draftmaru@config-only"]\nenabled = true\n')
         self.assertEqual(self.inventory(installed), healthy)
 
     def test_dev_checkout_with_unrelated_broken_marketplace_reports_development_checkout(self):
         """A Git checkout outside plugins/cache must report development-checkout, not blame Codex auth."""
-        checkout = package(self.home / 'dev-checkout', 'figma-flow-local')
+        checkout = package(self.home / 'dev-checkout', 'draftmaru-local')
         (checkout / '.git').mkdir()
         def runner(args, **_kwargs):
             return subprocess.CompletedProcess(
@@ -357,7 +369,7 @@ class MarketplaceFactTests(MarketplaceScopeTests):
 
     def test_uncached_non_git_root_with_broken_marketplace_explains_marketplace_manifest(self):
         """An uncached non-Git root stays fail-closed but explains broken marketplace manifests without leaking stderr."""
-        uncached = package(self.home / 'uncached-copy', 'figma-flow-local')
+        uncached = package(self.home / 'uncached-copy', 'draftmaru-local')
         def runner(args, **_kwargs):
             return subprocess.CompletedProcess(
                 args, 1, b'',
@@ -387,7 +399,7 @@ class MarketplaceFactTests(MarketplaceScopeTests):
         self.assertEqual(scoped, healthy)
 
     def test_dev_checkout_with_whole_host_timeout_reports_development_checkout_and_domain(self):
-        checkout = package(self.home / 'dev-checkout', 'figma-flow-local')
+        checkout = package(self.home / 'dev-checkout', 'draftmaru-local')
         (checkout / '.git').mkdir()
         def runner(args, **kwargs):
             raise subprocess.TimeoutExpired(args, kwargs.get('timeout', 15))
@@ -406,7 +418,7 @@ class MarketplaceFactTests(MarketplaceScopeTests):
             'installedPath': str(installed),
             'version': '2.3.0',
             'marketplace': 'company-local',
-            'authority': 'https://github.com/example-org/figma-flow.git',
+            'authority': 'https://github.com/example-org/draftmaru.git',
             'source_type': 'git',
             'shared': False,
             'enabled': True,
@@ -414,7 +426,7 @@ class MarketplaceFactTests(MarketplaceScopeTests):
         adapter.candidate = lambda _src, _inv: {
             'version': '2.3.0',
             'bytes': startup.source_bytes(installed),
-            'authority': 'https://github.com/example-org/figma-flow.git',
+            'authority': 'https://github.com/example-org/draftmaru.git',
             'tag': 'v2.3.0',
             'sha': 'a' * 40,
         }

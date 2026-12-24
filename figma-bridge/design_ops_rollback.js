@@ -146,7 +146,7 @@ async function designOpsUndoRefusal(ctx, open) {
   if (typeof ctx.figma.triggerUndo !== 'function') return 'this Figma version has no triggerUndo';
   let others = [...ctx.kept.values()].map(({target, what}) => `${what} of (${target})`);
   if (!others.length) {
-    if (!ctx.before) return `Figma Flow cannot tell whether someone else worked in the file while the batch ran${ctx.blind ? ` (${ctx.blind})` : ''}`;
+    if (!ctx.before) return `Draftmaru cannot tell whether someone else worked in the file while the batch ran${ctx.blind ? ` (${ctx.blind})` : ''}`;
     try {
       ctx.local = {};
       const now = await designOpsFileState(ctx);

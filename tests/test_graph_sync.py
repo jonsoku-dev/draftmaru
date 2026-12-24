@@ -319,7 +319,7 @@ class GraphSyncTests(unittest.TestCase):
         self.assertEqual(config['file_key'], value)
         self.assertNotIn(value, html)
         self.assertIn('<body class="panel">', html)
-        self.assertIn('Figma Flow', html)
+        self.assertIn('Draftmaru', html)
         self.assertNotIn('innerHTML', html)
 
     def test_discovery_emits_scoped_read_only_installable_plugin(self):

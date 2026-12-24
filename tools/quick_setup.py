@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Set up Figma Flow in one run: plugin, Python packages, private workspace, local server, connection check.
+"""Set up Draftmaru in one run: plugin, Python packages, private workspace, local server, connection check.
 
-A page in your browser shows the progress, in the language of the Figma Flow panel. When a step is stuck, it shows why, what to do, and a prompt to paste into Codex.
+A page in your browser shows the progress, in the language of the Draftmaru panel. When a step is stuck, it shows why, what to do, and a prompt to paste into Codex.
 Run this command again at any time. It continues from the first step that is not done, and starts the server when it is stopped.
 With --update it first installs the newest version, then brings the workspace and the local server to that version.
 """
@@ -29,6 +29,7 @@ import tomllib
 import webbrowser
 
 import figma_control
+import former_name
 import local_endpoint
 import plugin_startup
 
@@ -37,8 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = json.loads((ROOT / 'plugin.json').read_text(encoding='utf-8'))['name']
 # The port and path of the open page, for the version that takes over.
 PAGE_ADDRESS = 'FIGMA_FLOW_SETUP_PAGE'
-WINDOWS_GUIDE = 'https://github.com/jonsoku-dev/figma-flow/blob/main/docs/installation.md#windows'
-DEFAULT_WORKSPACE = Path.home() / 'FigmaFlowWorkspace'
+WINDOWS_GUIDE = 'https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows'
+DEFAULT_WORKSPACE = Path.home() / 'DraftmaruWorkspace'
 PORT_ATTEMPTS = 20
 SERVER_SECONDS = 20
 POLL_SECONDS = 2
@@ -283,6 +284,17 @@ def require_codex():
                         'If you use another host, install the plugin there and add --skip-install here.')
 
 
+def remove_former():
+    """The same product under its earlier name would answer the same requests with older code."""
+    former = former_name.plugin_of(NAME)
+    for market, _ in installed_copies(former) if former else ():
+        result = run(['codex', 'plugin', 'remove', f'{former}@{market}'])
+        if result.returncode:
+            raise SetupStop('two-copies', f'{former} is the earlier name of this plugin and is still installed. Remove it with: '
+                            f'codex plugin remove {former}@{market}\n{(result.stderr or result.stdout).strip()[-800:]}')
+        say(f'Removed the plugin under its earlier name: {former}@{market}. Your workspace and your Figma files stay.')
+
+
 def install_plugin(source, ref):
     name = NAME
     copies = installed_copies(name)
@@ -290,11 +302,13 @@ def install_plugin(source, ref):
         raise SetupStop('two-copies', f'Codex has {len(copies)} enabled copies of {name}: ' + ', '.join(f'{name}@{row[0]}' for row in copies) +
                         '\nKeep one. Remove each other one with: codex plugin remove PLUGIN@MARKETPLACE')
     if copies:
+        remove_former()
         return copies[0][1], 'already installed'
     require_codex()
     market = reply(['codex', 'plugin', 'marketplace', 'add', source, *(['--ref', ref] if ref else []), '--json'],
                    'Codex could not add the marketplace.', 'install-failed')['marketplaceName']
     added = reply(['codex', 'plugin', 'add', f'{name}@{market}', '--json'], 'Codex could not install the plugin.', 'install-failed')
+    remove_former()
     return Path(added['installedPath']), 'installed'
 
 
@@ -345,7 +359,7 @@ def python_environment(plugin):
     result = run([python, '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '-r', plugin / 'requirements-optional.txt'])
     if result.returncode:
         used = run([python, '-c', 'import platform; print(platform.python_version())']).stdout.strip()
-        raise SetupStop('packages-failed', f'Could not install the Python packages for Python {used}. Figma Flow is tested with Python '
+        raise SetupStop('packages-failed', f'Could not install the Python packages for Python {used}. Draftmaru is tested with Python '
                         f'{host_versions.PYTHON_TESTED}.\n{result.stderr.strip()[-800:]}')
     return python
 
@@ -393,7 +407,11 @@ class Setup:
         return value
 
     def init_workspace(self, status):
-        self.workspace = self.workspace or DEFAULT_WORKSPACE
+        if not self.workspace:
+            # A workspace of 2.x at its default place may not be registered. A second one would need another entry in Figma.
+            earlier = DEFAULT_WORKSPACE.with_name(former_name.WORKSPACE)
+            reuse = (earlier / 'identity.json').is_file() and not DEFAULT_WORKSPACE.exists()
+            self.workspace = earlier if reuse else DEFAULT_WORKSPACE
         if in_wsl() and str(self.workspace.resolve()).startswith('/mnt/'):
             raise SetupStop('failed', f'{self.workspace} is on a Windows drive, where Linux cannot keep files private. Choose a folder in your Linux home folder with --workspace.')
         identity = ['--id-from', self.options.id_from] if self.options.id_from else ['--new-id']
@@ -432,8 +450,10 @@ class Setup:
             say('\n'.join(['  ' + value['action'], *(f'  - {key}: {reason}' for key, reason in value['stale_tasks'].items())]))
 
     def start_server(self, status):
-        logs = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'figma-flow'
-        logs.mkdir(parents=True, exist_ok=True)
+        logs = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'draftmaru'
+        # The startup check keeps update copies here and refuses a folder that others can read.
+        logs.mkdir(mode=0o700, parents=True, exist_ok=True)
+        logs.chmod(0o700)
         log = logs / f'serve-{status["control_port"]}.log'
         with open(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w') as stream:
             self.server = server = subprocess.Popen([str(self.python), '-B', str(self.plugin / 'tools/figma_control.py'), 'serve',
@@ -515,13 +535,13 @@ class Setup:
             return
         if action == ACTION['plugin_connected']:
             if status['stale_session_count']:
-                raise SetupStop('old-plugin', 'Figma still runs an earlier build of the plugin. Close the panel and open Figma Flow again.', **facts)
+                raise SetupStop('old-plugin', 'Figma still runs an earlier build of the plugin. Close the panel and open Draftmaru again.', **facts)
             if not figma_is_open():
                 raise SetupStop('figma-closed', 'Open Figma Desktop and a Design file that you can edit.', **facts)
             raise SetupStop('open-plugin', 'In Figma Desktop, open a Design file that you can edit.\n'
                             '  First time only: menu > Plugins > Development > Import plugin from manifest...\n'
                             f'  Choose this file: {facts["manifest"]}\n'
-                            '  Then: menu > Plugins > Development > Figma Flow. Leave the panel open.', **facts)
+                            '  Then: menu > Plugins > Development > Draftmaru. Leave the panel open.', **facts)
         raise SetupStop(action, status['guidance'], **facts)
 
     def check(self):
@@ -556,10 +576,10 @@ class Run:
             plugin, state = (ROOT, 'using this folder') if self.options.skip_install else install_plugin(self.options.source, self.options.ref)
             version = json.loads((plugin / 'plugin.json').read_text(encoding='utf-8'))['version']
             if not (plugin / 'tools/quick_setup.py').is_file():
-                raise SetupStop('old-version', f'Figma Flow {version} is installed. This setup needs a newer version. Update it first.', version=version)
+                raise SetupStop('old-version', f'Draftmaru {version} is installed. This setup needs a newer version. Update it first.', version=version)
             self.plugin = plugin
             board.done('plugin', version=version)
-            say(f'1/4 Plugin: Figma Flow {version}, {state}: {plugin}')
+            say(f'1/4 Plugin: Draftmaru {version}, {state}: {plugin}')
         if self.setup is None:
             board.begin('packages')
             self.setup = Setup(self.plugin, python_environment(self.plugin), self.options)
@@ -593,7 +613,7 @@ def parse(argv):
     parser.add_argument('--ref', help='Git tag to stay on, for a Git source')
     parser.add_argument('--all-workspaces', action='store_true', help='also bring the other registered workspaces to this version; --update does this')
     parser.add_argument('--skip-install', action='store_true', help='use this folder as the installed plugin (Claude Code, Antigravity)')
-    parser.add_argument('--workspace', type=Path, help='private workspace folder (default: the registered one, or ~/FigmaFlowWorkspace)')
+    parser.add_argument('--workspace', type=Path, help='private workspace folder (default: the registered one, or ~/DraftmaruWorkspace)')
     parser.add_argument('--id-from', type=Path, help="manifest.json from Figma's New plugin dialog, to use an ID that Figma assigned")
     parser.add_argument('--port', type=int, help='port of the local server (default: the first free one from 43180)')
     parser.add_argument('--no-page', action='store_true', help='do not open the progress page; print the progress here only')
@@ -641,8 +661,8 @@ def drive(options, board):
         else:
             board.ready()
             offered = True
-            tell(f'Figma Flow is ready. Startup check: {checked}', 'Start a new Codex chat and ask, for example:',
-                 '  $figma-flow Read the layer I selected and tell me its name and size.',
+            tell(f'Draftmaru is ready. Startup check: {checked}', 'Start a new Codex chat and ask, for example:',
+                 '  $draftmaru Read the layer I selected and tell me its name and size.',
                  *(['The page stays live until you close it. The local server keeps running after that.'] if live else []))
             if not live:
                 return 0
@@ -674,7 +694,7 @@ def main(argv=None):
     options = parse(argv)
     args = sys.argv[1:] if argv is None else argv
     if os.name != 'posix':
-        say(f'On Windows, Figma Flow runs inside WSL2 (Linux in Windows), and Figma Desktop stays on Windows. The steps: {WINDOWS_GUIDE}')
+        say(f'On Windows, Draftmaru runs inside WSL2 (Linux in Windows), and Figma Desktop stays on Windows. The steps: {WINDOWS_GUIDE}')
         return 1
     if options.update:
         try:
@@ -701,7 +721,7 @@ def main(argv=None):
         if len(copies) != 1 or copies[0][1].resolve() == ROOT:
             say('Stopped: The installed plugin was replaced while the setup ran. Run the setup command again.')
             return 1
-        say(f'\nFigma Flow was updated: {copies[0][1]}')
+        say(f'\nDraftmaru was updated: {copies[0][1]}')
         go_on(copies[0][1], args, page)
     except KeyboardInterrupt:
         say('\nStopped. Run the same command again to continue.')

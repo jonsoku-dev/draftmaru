@@ -43,14 +43,14 @@ class GuideSourceContractTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         constitution = (ROOT / "CONSTITUTION.md").read_text(encoding="utf-8")
         api = json.loads((ROOT / "library/figma-api/audit/members.json").read_text(encoding="utf-8"))
-        self.assertIn("register **one Figma Flow plugin**", readme)
+        self.assertIn("register **one Draftmaru plugin**", readme)
         self.assertIn("**detects your profile automatically**", readme)
         self.assertIn("**passive viewer**", readme)
         self.assertIn("must match the latest stable release", readme)
         self.assertNotRegex(readme, r"git clone --branch v\d+\.\d+\.\d+")
         self.assertIn("all 1,382 public Plugin API members", readme)
         self.assertEqual(len(api["members"]), 1382)
-        self.assertIn("The product scope of Figma Flow is Figma Design.", constitution)
+        self.assertIn("The product scope of Draftmaru is Figma Design.", constitution)
 
     def test_api_priority_snapshot_numbers_match_the_pinned_inventory_report(self):
         sys.path.insert(0, str(ROOT / "tools"))

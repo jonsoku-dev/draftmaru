@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "device-design-verify",
-  "title": "Figma Flow v2 멀티 디바이스 디자인 검수 및 고속 브리지",
+  "title": "Draftmaru v2 멀티 디바이스 디자인 검수 및 고속 브리지",
   "nodes": [
     {
       "id": "REQ-V2-01",

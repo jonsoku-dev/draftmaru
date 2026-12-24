@@ -175,7 +175,7 @@ def prepare(manifest,out,register=False,port=local_endpoint.DEFAULT_PORTS['draft
     portable=out/'plugin';portable.mkdir(exist_ok=True)
     locale = review_locale(packet)
     plugin_label = 'review.native.pluginProduction' if selection_path else 'review.native.pluginReview'
-    plugin_name = ('NIGHT' if register else 'Figma Flow') + ' · ' + review_text(catalog, plugin_label, locale)
+    plugin_name = ('NIGHT' if register else 'Draftmaru') + ' · ' + review_text(catalog, plugin_label, locale)
     manifest_data={'name':plugin_name,'id':plugin_id,'api':'1.0.0','editorType':['figma'],'main':'code.js','ui':'ui.html','documentAccess':'dynamic-page','enablePrivatePluginApi':True,'networkAccess':{'allowedDomains':['none']}}
     for name,value in{'code.js':code,'ui.html':_facade().ui_html(night_demo=night_demo,review=packet),'manifest.json':json.dumps(manifest_data,ensure_ascii=False,indent=2)}.items():(portable/name).write_text(value)
     zip_name='Figma-Selected-Production.zip'if selection_path else'NIGHT-Figma-Draft-Review.zip'if night_demo else'Figma-Direction-Review.zip'

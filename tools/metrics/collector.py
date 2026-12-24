@@ -289,7 +289,7 @@ def create_server(path, grants, *, port=0, adapters=None, retention_days=30):
         raise ValueError('Retention must be between 1 and 365 days')
     builtin = ('figma-flow', SCHEMA)
     if adapters and builtin in adapters:
-        raise ValueError('The built-in Figma Flow validator cannot be replaced')
+        raise ValueError('The built-in Draftmaru validator cannot be replaced')
     registry = {builtin: validate_report, **(adapters or {})}
     db_path = prepare_db(path)
 

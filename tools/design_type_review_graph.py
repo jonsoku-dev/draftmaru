@@ -110,7 +110,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         graph = build_graph(args.file_key, args.page_id, baseline_only=args.baseline_only, template=args.template)
-        sys.path.insert(0, str(ROOT / 'skills/figma-flow/scripts'))
+        sys.path.insert(0, str(ROOT / 'skills/draftmaru/scripts'))
         from graph import validate_graph
         errors, _warnings = validate_graph(graph)
         if errors:

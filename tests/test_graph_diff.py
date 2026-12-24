@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-SCRIPTS = Path(__file__).parents[1] / 'skills' / 'figma-flow' / 'scripts'
+SCRIPTS = Path(__file__).parents[1] / 'skills' / 'draftmaru' / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 import graph_diff
 import ssot

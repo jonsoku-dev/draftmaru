@@ -23,9 +23,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import plugin_startup as startup
 
 SEEDS = range(2000)
-CANONICAL = 'https://github.com/jonsoku-dev/figma-flow'
-FORK = 'https://github.com/example-org/figma-flow'
-PRIVATE = 'https://git.example.org/design/figma-flow.git'
+CANONICAL = 'https://github.com/jonsoku-dev/draftmaru'
+FORK = 'https://github.com/example-org/draftmaru'
+PRIVATE = 'https://git.example.org/design/draftmaru.git'
 REASONS = ['unknown-source', 'canonical-release-unavailable', 'no-stable-release',
            'offline-auth-or-host-unavailable', 'dirty-development-source', 'upstream-version-mismatch',
            'upstream-ancestry-unverified', 'installed-bytes-unverified']

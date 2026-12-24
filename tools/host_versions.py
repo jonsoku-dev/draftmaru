@@ -1,4 +1,4 @@
-"""The Python and Codex versions that Figma Flow needs, and what to do when this computer has another one.
+"""The Python and Codex versions that Draftmaru needs, and what to do when this computer has another one.
 
 This file must stay readable for Python 3.9, which is the `python3` of macOS: it explains there why nothing starts.
 """
@@ -55,7 +55,7 @@ def require_python():
     if not python_fits():
         needed = '.'.join(map(str, PYTHON))
         sys.exit('Python {} or newer is needed{}. This is {} ({}).\nInstall it from https://www.python.org/downloads/, or with: uv python install {}\n'
-                 'Then run the setup command of Figma Flow: tools/quick_setup.py'.format(
+                 'Then run the setup command of Draftmaru: tools/quick_setup.py'.format(
                      needed, ''.join(', but not ' + '.'.join(map(str, row)) for row in PYTHON_BROKEN), sys.version.split()[0], sys.executable, needed))
 
 

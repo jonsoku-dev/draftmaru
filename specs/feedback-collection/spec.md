@@ -20,8 +20,8 @@ A user exports local work observed in Figma Design as a diagnostic report, looks
 
    ```json
    [
-     {"project_id":"example","plugin_id":"figma-flow","role":"submit","token_sha256":"<64 lowercase hex characters>"},
-     {"project_id":"example","plugin_id":"figma-flow","role":"read","token_sha256":"<64 lowercase hex characters>"}
+     {"project_id":"example","plugin_id":"draftmaru","role":"submit","token_sha256":"<64 lowercase hex characters>"},
+     {"project_id":"example","plugin_id":"draftmaru","role":"read","token_sha256":"<64 lowercase hex characters>"}
    ]
    ```
 
@@ -44,7 +44,7 @@ A user exports local work observed in Figma Design as a diagnostic report, looks
 
    HTTP JSON events have a different meaning. Convert them into a report with a fixed period, ID and allowed totals before you send them to this API.
 
-4. With the read permission, call `GET /v1/plugin-reports/weekly?plugin_id=figma-flow&start=2026-12-01`. The start date is in UTC and the query covers seven days. The bearer token decides the project.
+4. With the read permission, call `GET /v1/plugin-reports/weekly?plugin_id=draftmaru&start=2026-12-01`. The start date is in UTC and the query covers seven days. The bearer token decides the project.
 
 ## Reading the summary
 

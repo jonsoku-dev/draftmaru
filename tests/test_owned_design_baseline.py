@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_DIR = ROOT / 'examples' / 'owned-design-baseline'
-sys.path.insert(0, str(ROOT / 'skills' / 'figma-flow' / 'scripts'))
+sys.path.insert(0, str(ROOT / 'skills' / 'draftmaru' / 'scripts'))
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import graph as graph_tool

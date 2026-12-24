@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a Figma Flow fork release against the canonical stable tag."""
+"""Verify a Draftmaru fork release against the canonical stable tag."""
 import argparse
 import importlib.util
 import json
@@ -40,7 +40,7 @@ def snapshot_verifier():
     return module
 
 
-CANONICAL_SLUG = 'jonsoku-dev/figma-flow'
+CANONICAL_SLUG = 'jonsoku-dev/draftmaru'
 CANONICAL_AUTHORITY = 'https://github.com/' + CANONICAL_SLUG + '.git'
 TAG = re.compile(r'([a-f0-9]{40}|[a-f0-9]{64})\trefs/tags/(v?([0-9]+)\.([0-9]+)\.([0-9]+))(\^\{\})?', re.ASCII)
 _VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+', re.ASCII)

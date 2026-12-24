@@ -1,11 +1,11 @@
 {
-  "name": "figma-flow",
-  "version": "2.7.0",
+  "name": "draftmaru",
+  "version": "3.0.0",
   "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
-  "displayName": "Figma Flow",
+  "displayName": "Draftmaru",
   "author": {
-    "name": "Figma Flow"
+    "name": "Draftmaru"
   },
-  "repository": "https://github.com/jonsoku-dev/figma-flow",
+  "repository": "https://github.com/jonsoku-dev/draftmaru",
   "license": "MIT"
 }

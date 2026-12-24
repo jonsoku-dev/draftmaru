@@ -54,7 +54,7 @@ def prepare(destination, file_key, page_id, plugin_id, *, inventory=None):
     pin = hashlib.sha256(raw).hexdigest()
     scope = dict(file=file_key, page=page_id, sha256=pin, members=members)
     code = 'const INSPECTION = ' + json.dumps(scope, separators=(',', ':')) + ';\n' + (RECIPE/'services.js').read_text()
-    manifest = dict(id=plugin_id, name='Figma Flow · Design service inspection', api='1.0.0', main='code.js',
+    manifest = dict(id=plugin_id, name='Draftmaru · Design service inspection', api='1.0.0', main='code.js',
                     editorType=['figma'], documentAccess='dynamic-page', enablePrivatePluginApi=True,
                     networkAccess={'allowedDomains':['none']})
     destination.mkdir(mode=0o700, parents=True)

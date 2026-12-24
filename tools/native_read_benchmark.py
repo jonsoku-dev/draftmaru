@@ -319,7 +319,7 @@ def main(argv=None):
                                              ('discovery-full-diagnostic', args.diagnostic)) if value}
     before = readiness(args.workspace)
     if before.get('native_status') != 'current-self-reported':
-        print('native-read-benchmark: reopen the SAME registered Figma Flow plugin; runtime is not current-self-reported', file=sys.stderr)
+        print('native-read-benchmark: reopen the SAME registered Draftmaru plugin; runtime is not current-self-reported', file=sys.stderr)
         return 2
     pins = {**source_pins(), 'control_implementation': before.get('implementation'),
             'tasks': task_pins(args.workspace, [key for key, _ in tasks.values()])}

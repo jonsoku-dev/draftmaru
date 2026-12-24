@@ -23,16 +23,16 @@ def check():
         for name in ('plugin.json','.codex-plugin/plugin.json'):
             path=root/name
             path.parent.mkdir(parents=True,exist_ok=True)
-            path.write_text(json.dumps({'name':'figma-flow','version':'1.0.0'}))
+            path.write_text(json.dumps({'name':'draftmaru','version':'1.0.0'}))
         descriptor=root/startup.CATALOG
         descriptor.parent.mkdir(parents=True,exist_ok=True)
-        entry={'name':'figma-flow','source':{'source':'local','path':'./'}}
-        descriptor.write_text(json.dumps(dict(name='figma-flow-local',plugins=[entry])))
+        entry={'name':'draftmaru','source':{'source':'local','path':'./'}}
+        descriptor.write_text(json.dumps(dict(name='draftmaru-local',plugins=[entry])))
         git('add','.')
         git('commit','-qm','fixture')
         git('remote','add','origin',startup.fork_release_policy.CANONICAL_AUTHORITY)
         ref=git('rev-parse','HEAD')
-        installed=root/'.figma-flow/codex/plugins/cache/figma-flow-local/figma-flow/1.0.0'
+        installed=root/'.figma-flow/codex/plugins/cache/draftmaru-local/draftmaru/1.0.0'
         market=root/'.figma-flow/market'
         git('archive','--output='+str(root/'release.tar'),ref)
         for folder in installed,market:
@@ -41,11 +41,11 @@ def check():
         (root/'release.tar').unlink()
         def runner(argv,**opts):
             if argv[:3]==['codex','plugin','list']:
-                record={'name':'figma-flow','marketplaceName':'figma-flow-local','pluginId':'figma-flow@figma-flow-local',
+                record={'name':'draftmaru','marketplaceName':'draftmaru-local','pluginId':'draftmaru@draftmaru-local',
                         'installed':True,'enabled':True,'version':'1.0.0'}
                 data={'installed':[record]}
             elif argv[:3]==['codex','plugin','marketplace']:
-                data={'marketplaces':[dict(name='figma-flow-local',root=str(market),
+                data={'marketplaces':[dict(name='draftmaru-local',root=str(market),
                       marketplaceSource={'sourceType':'local','source':str(market)})]}
             elif 'ls-remote' in argv:
                 return subprocess.CompletedProcess(argv,0,f'{ref}\trefs/tags/v1.0.0\n{ref}\trefs/heads/main\n'.encode(),b'')

@@ -18,6 +18,7 @@ import subprocess
 import time
 import tempfile
 
+import former_name
 import local_endpoint
 import private_io
 import platform_target
@@ -27,7 +28,7 @@ PLATFORMS = ('web', 'ios', 'android')
 SAMPLE = Path(__file__).resolve().parents[1] / 'examples/platform-design'
 TARGETS = read_json(SAMPLE / 'targets.json')
 AVD = os.environ.get('FIGMA_FLOW_AVD', 'FigmaFlow-BookingReview')
-IOS_DEVICE = 'Figma Flow Booking Review'
+IOS_DEVICE = 'Draftmaru Booking Review'
 SERIAL = os.environ.get('FIGMA_FLOW_ANDROID_SERIAL', TARGETS['android']['serial'])
 BROWSER_CONFIG = Path('.figma-flow/playwright-mcp.json')
 
@@ -171,7 +172,7 @@ def ios(prepare):
             return status('missing-runtime', '지정한 iOS 런타임을 확인하세요.', **info)
     devices = [(runtime['identifier'], device) for runtime in runtimes
                for device in data['devices'].get(runtime['identifier'], []) if device.get('isAvailable')
-               and (device['name'] == IOS_DEVICE or re.fullmatch('FigmaFlow-[a-zA-Z0-9-]+', device['name']))
+               and (device['name'] in (IOS_DEVICE, f'{former_name.DISPLAY} Booking Review') or re.fullmatch('FigmaFlow-[a-zA-Z0-9-]+', device['name']))
                and (not requested or requested == device['udid'])]
     if not devices:
         if prepare is True and not requested:

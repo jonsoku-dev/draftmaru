@@ -5,7 +5,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
 
-GRAPH_CONTRACT_PATH = Path(__file__).resolve().parents[1] / 'skills/figma-flow/scripts/graph.py'
+GRAPH_CONTRACT_PATH = Path(__file__).resolve().parents[1] / 'skills/draftmaru/scripts/graph.py'
 
 
 def _load_contract():

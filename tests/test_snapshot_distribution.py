@@ -18,17 +18,17 @@ from tests.test_plugin_startup import ORIGINAL_NAME, package, startup
 
 TOOLS = Path(startup.__file__).parent
 PROVENANCE = '.figma-flow-provenance'
-CANONICAL = 'https://github.com/jonsoku-dev/figma-flow.git'
-ORGANIZATION = 'https://github.com/fixture-company/figma-flow'
+CANONICAL = 'https://github.com/jonsoku-dev/draftmaru.git'
+ORGANIZATION = 'https://github.com/fixture-company/draftmaru'
 VERSION = '1.7.0'
 APPROVAL_REF = 'refs/tags/figma-flow-approvals/v' + VERSION
 RELEASE_API_URLS = (
-    'https://api.github.com/repos/jonsoku-dev/figma-flow/releases/tags/v' + VERSION,
-    'https://api.github.com/repos/jonsoku-dev/figma-flow/releases/latest',
+    'https://api.github.com/repos/jonsoku-dev/draftmaru/releases/tags/v' + VERSION,
+    'https://api.github.com/repos/jonsoku-dev/draftmaru/releases/latest',
 )
 DOWNLOAD_URL = (
-    'https://github.com/jonsoku-dev/figma-flow/releases/download/v' + VERSION
-    + '/figma-flow-plugin-' + VERSION + '.zip'
+    'https://github.com/jonsoku-dev/draftmaru/releases/download/v' + VERSION
+    + '/draftmaru-plugin-' + VERSION + '.zip'
 )
 _CLI_TRANSPORT_SHIM = f"""
 import io
@@ -86,7 +86,7 @@ class SnapshotDistributionTests(unittest.TestCase):
             'tag_name': 'v' + VERSION, 'draft': False, 'prerelease': False,
             'target_commitish': canonical_commit,
             'assets': [{
-                'id': 12, 'name': 'figma-flow-plugin-' + VERSION + '.zip',
+                'id': 12, 'name': 'draftmaru-plugin-' + VERSION + '.zip',
                 'digest': 'sha256:' + (digest or zip_hash),
                 'size': zip_path.stat().st_size, 'state': 'uploaded',
                 'browser_download_url': DOWNLOAD_URL,
@@ -137,7 +137,7 @@ class SnapshotDistributionTests(unittest.TestCase):
             cls._git_command(canonical, 'tag', '-am', 'Canonical release', 'v' + VERSION, env=env)
             cls._canonical_commit = cls._git_command(canonical, 'rev-parse', 'HEAD', env=env)
             canonical_zip = base / 'canonical.zip'
-            cls._git_command(canonical, 'archive', '--format=zip', '--prefix=figma-flow-plugin/',
+            cls._git_command(canonical, 'archive', '--format=zip', '--prefix=draftmaru-plugin/',
                              '--output', str(canonical_zip), 'HEAD', env=env)
             cls._zip_hash = hashlib.sha256(canonical_zip.read_bytes()).hexdigest()
 
@@ -433,7 +433,7 @@ class SnapshotDistributionTests(unittest.TestCase):
         self.assertEqual(codex['upstream'], proof)
         self.assertEqual(codex['marketplace_target'], 'current')
         with ZipFile(self.distribution) as archive:
-            prefix = f'figma-flow-plugin/{PROVENANCE}/'
+            prefix = f'draftmaru-plugin/{PROVENANCE}/'
             evidence = [name for name in archive.namelist() if name.startswith(prefix) and name != prefix]
             self.assertEqual(evidence, [prefix + 'snapshot.json'])
             self.assertEqual(archive.read(evidence[0]), self.receipt.read_bytes())

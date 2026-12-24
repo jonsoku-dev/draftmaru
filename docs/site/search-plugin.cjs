@@ -5,7 +5,7 @@ const path = require('node:path');
 
 module.exports = function localSearch({siteDir}) {
   return {
-    name: 'figma-flow-local-search',
+    name: 'draftmaru-local-search',
     async allContentLoaded({allContent, actions}) {
       const {loadedVersions} = allContent['docusaurus-plugin-content-docs'].default;
       const docs = loadedVersions.flatMap((version) => version.docs);

@@ -40,7 +40,7 @@ def docs_versions(root):
         if path.suffix in {'.html', '.md', '.txt', '.js'}:
             text = path.read_text(encoding='utf-8')
             links.update(re.findall(rf'/blob/v({VERSION})/', text))
-            footers.update(re.findall(rf'footer__copyright">Figma Flow ({VERSION})<', text))
+            footers.update(re.findall(rf'footer__copyright">Draftmaru ({VERSION})<', text))
     return links, footers
 
 

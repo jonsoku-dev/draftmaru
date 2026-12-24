@@ -1,6 +1,6 @@
 # Readable specifications
 
-Figma Flow adds readable intent and behavior to the screens and actions of the graph and shows them beside the Figma design. The requirements come from the original request. The graph marks them `observed` as source facts, not as proof of implementation.
+Draftmaru adds readable intent and behavior to the screens and actions of the graph and shows them beside the Figma design. The requirements come from the original request. The graph marks them `observed` as source facts, not as proof of implementation.
 
 `spec.md` owns requirements and acceptance text. `graph.json` owns relationships and status. `screen-spec.md` is a projection keyed by graph IDs, not another store of relationships.
 
@@ -22,7 +22,7 @@ Figma Flow adds readable intent and behavior to the screens and actions of the g
 - An update succeeds only after a fresh readback from the exact target, pinned to the graph hash, revision and target identity, shows the intended meaning. Matching text, a generated proposal or a local unit test is not proof.
 - When the graph behavior changes, update the intended target, keep the others and mark old getters stale until a fresh readback. A repeated update adds no duplicates. Report conflicts and rollback results.
 - A static native control may refer to a graph action on the same screen with `product_buttons[].specification_id` and keep its own control ID. It gets the connected specification and must have an observed empty reactions array. This extends AC-SPEC-01, AC-SPEC-02 and AC-SPEC-06 to web-only actions but does not implement them in Figma.
-- A prototype with several entries keeps its default entry, and each declared start is checked in both viewports. The [graph contract](../../skills/figma-flow/references/graph-contract.md#native-draft-entries-and-static-controls) defines these fields. The regressions are `tests/test_multipage_native_contract.py` and `.cjs`.
+- A prototype with several entries keeps its default entry, and each declared start is checked in both viewports. The [graph contract](../../skills/draftmaru/references/graph-contract.md#native-draft-entries-and-static-controls) defines these fields. The regressions are `tests/test_multipage_native_contract.py` and `.cjs`.
 
 ## Acceptance criteria
 

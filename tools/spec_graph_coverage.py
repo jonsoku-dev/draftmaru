@@ -24,7 +24,7 @@ REQUIRED_EDGE_FIELDS = _graph_contract.REQUIRED_EDGE_FIELDS
 DECLARED_ID = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*|`)?((?:REQ|AC)-[A-Z0-9][A-Z0-9_-]*)(?:\*\*|`)?\s*(?:[—–:|])")
 GRAPH_ID_REFERENCE = re.compile(r"\b(?:REQ|AC|SCR|ACT|CODE|TEST|STATE|FIGMA|ALIGN|ROUTE|APP|CMP)-[A-Z0-9][A-Z0-9_-]*\b")
 # Canonical relationships whose direction and endpoint types are defined by
-# skills/figma-flow/references/graph-contract.md. Unknown legacy labels remain
+# skills/draftmaru/references/graph-contract.md. Unknown legacy labels remain
 # usable as trace edges; they are not interpreted as evidence links.
 TYPED_EDGES = {
     label: (set(sources), {target})

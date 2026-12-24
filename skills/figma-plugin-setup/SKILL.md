@@ -1,9 +1,9 @@
 ---
 name: figma-plugin-setup
-description: Install, verify, recover, or update the Figma Flow plugin, workspace connection, npm/browser environment, and requested mobile/web verification targets without duplicate plugin registration. Use for setup requests in any language.
+description: Install, verify, recover, or update the Draftmaru plugin, workspace connection, npm/browser environment, and requested mobile/web verification targets without duplicate plugin registration. Use for setup requests in any language.
 ---
 
-# Install, connect and update Figma Flow
+# Install, connect and update Draftmaru
 
 Answer the user in the language that the user writes in. [docs/installation.md](../../docs/installation.md) has every installation method and the full steps. This skill tells you which steps to take and when to stop.
 
@@ -23,7 +23,7 @@ No step needs Computer Use. You run the commands. The user does the few clicks i
 | First installation, clone, ZIP, other marketplace, first real read | [Install](../../docs/installation.md#install), [setup prompt](../../docs/installation.md#setup-prompt), [register the workspace](../../docs/installation.md#register-workspace) |
 | Checkout of the original, unreleased candidate, replacing an old install | [Original checkout](../../docs/installation.md#canonical-checkout), [remove old installs](../../docs/installation.md#install-replacement) |
 | Private repository, company npm, versions | [Private distribution](../../docs/installation.md#private-distribution), [environment](../../docs/installation.md#environment) |
-| Bundled skill check, Playwright access | [Dependencies](../figma-flow/references/skill-dependencies.md), [browser access](../figma-flow/references/browser-access.md) |
+| Bundled skill check, Playwright access | [Dependencies](../draftmaru/references/skill-dependencies.md), [browser access](../draftmaru/references/browser-access.md) |
 | Web, iOS or Android run review | [Run review](../../docs/guide.md#platform-review) |
 | Update, rollback | [Updates](../../docs/installation.md#updates) |
 
@@ -51,8 +51,8 @@ Use the procedure below when the user wants single steps, or when the command ca
 
 ### 2. Install the plugin and its dependencies
 
-- **Codex.** Run `codex plugin marketplace add <source> --json`, then `codex plugin add figma-flow@<name> --json`. Read the real `installedPath` from the result and compare its two manifests. Then run `python3 tools/skill_dependencies.py --check` there. Do not ask for global skills from another computer. If the new skill is not loaded in this chat, give the user a prompt to continue in a new chat, with the installation path, version and next step.
-- **Another host.** Install with that host's commands. For Claude Code: `claude plugin marketplace add <source>`, then `claude plugin install figma-flow@<name>`. The startup check works without `codex`. See the [hosts that were tried](../../CONTRIBUTING.md#other-hosts).
+- **Codex.** Run `codex plugin marketplace add <source> --json`, then `codex plugin add draftmaru@<name> --json`. Read the real `installedPath` from the result and compare its two manifests. Then run `python3 tools/skill_dependencies.py --check` there. Do not ask for global skills from another computer. If the new skill is not loaded in this chat, give the user a prompt to continue in a new chat, with the installation path, version and next step.
+- **Another host.** Install with that host's commands. For Claude Code: `claude plugin marketplace add <source>`, then `claude plugin install draftmaru@<name>`. The startup check works without `codex`. See the [hosts that were tried](../../CONTRIBUTING.md#other-hosts).
 - **Node and Python.** Compare the versions with the [supported versions](../../docs/installation.md#versions). They are ranges, so do not ask for one exact version. The repository root has no `package.json`, so do not run npm there. The setup command installs `requirements-optional.txt` in its own environment, and the commands of the plugin find it when `python3` is too old or has no packages.
 - **Windows.** Use WSL2: [Windows](../../docs/installation.md#windows). Say that nobody has confirmed it on a real Windows computer yet.
 - **Company npm registry.** Ask the user for the URL and the `@scope`. The URL must be HTTPS with a valid host and no control characters. Then edit `panel-ui/.npmrc`, and keep its comments and a backup. Do not change the committed `package-lock.json`. Install with `npm --prefix panel-ui ci --ignore-scripts`.
@@ -66,7 +66,7 @@ Use the procedure below when the user wants single steps, or when the command ca
   3. You run `figma_control.py enable --workspace DIR --port 43180 --refresh`.
   4. The user removes the temporary template from the development list and imports only `WORKSPACE/manifest.json`.
   5. To find the workspace without a path in later chats, run `figma_workspace.py remember --workspace DIR`. Add `--default` to make it the default.
-- **Each session:** check `setup-status`, keep `serve` running, and ask the user to open `Figma Flow` once in the Figma tab. Then run `require`, `context` and `profile get`, and start the work.
+- **Each session:** check `setup-status`, keep `serve` running, and ask the user to open `Draftmaru` once in the Figma tab. Then run `require`, `context` and `profile get`, and start the work.
 - **After a change:** run `prepare` or `refresh`. If the running revision is older, ask the user to close the window and open the same plugin once more. For `restart-serve`, run the command that `setup-status` gives. It restarts only the server, and the panel can stay open.
 
 ### 4. Update, recover and remove duplicates

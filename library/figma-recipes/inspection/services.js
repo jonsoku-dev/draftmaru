@@ -42,7 +42,7 @@ async function inspectDesignServices(api, plan) {
   if (matches.length > 1 || (matches[0] && matches[0].type !== 'FRAME')) throw Error('Ambiguous owned specimen.');
   const root = matches[0] || api.createFrame();
   if (!matches.length) {
-    root.name = 'Figma Flow · Service inspection';
+    root.name = 'Draftmaru · Service inspection';
     root.setPluginData(mark, identity);
     root.resize(340, 112);
     root.x = page.children.reduce((right, node) => node === root ? right : Math.max(right, node.x + (node.width || 0)), 0) + 160;
@@ -147,7 +147,7 @@ async function inspectDesignServices(api, plan) {
   await vars('getLocalVariableCollections'); await vars('getLocalVariables'); await vars('getLocalVariablesAsync');
   let collection = (collections || []).find(c=>c.getPluginData(mark)===identity);
   if (!collection) {
-    collection = await vars('createVariableCollection','Figma Flow · '+identity.slice(0,8));
+    collection = await vars('createVariableCollection','Draftmaru · '+identity.slice(0,8));
     if (collection) collection.setPluginData(mark,identity);
   }
   if (collection) {
@@ -180,7 +180,7 @@ async function inspectDesignServices(api, plan) {
     let style=(styles || []).find(s=>s.getPluginData(mark)===identity);
     if (!style) {
       style=await service('create'+owner);
-      if (style) {style.name='Figma Flow / '+prefix+' '+identity.slice(0,8);style.setPluginData(mark,identity);}
+      if (style) {style.name='Draftmaru / '+prefix+' '+identity.slice(0,8);style.setPluginData(mark,identity);}
     }
     if (!style) continue;
     if (prefix==='Paint' && solid) style.paints=[solid];

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install Figma Flow in Codex and set it up. Usage: sh install.sh [--ref TAG] [options of tools/quick_setup.py]
+# Install Draftmaru in Codex and set it up. Usage: sh install.sh [--ref TAG] [options of tools/quick_setup.py]
 set -eu
 
 field() {
@@ -7,15 +7,15 @@ field() {
 }
 
 main() {
-  source=${FIGMA_FLOW_SOURCE:-jonsoku-dev/figma-flow}
+  source=${FIGMA_FLOW_SOURCE:-jonsoku-dev/draftmaru}
   ref=
   if [ "${1-}" = --ref ]; then
     ref=${2:?--ref needs a tag}
     shift 2
   fi
-  guide=https://github.com/jonsoku-dev/figma-flow/blob/main/docs/installation.md#windows
+  guide=https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows
   case $(uname -s) in
-    MINGW* | MSYS* | CYGWIN*) echo "On Windows, Figma Flow runs inside WSL2 (Linux in Windows). The steps: $guide" >&2; exit 1 ;;
+    MINGW* | MSYS* | CYGWIN*) echo "On Windows, Draftmaru runs inside WSL2 (Linux in Windows). The steps: $guide" >&2; exit 1 ;;
   esac
   case $(uname -r):$(command -v codex) in
     *[Mm]icrosoft*:/mnt/*) echo "This is the Codex of Windows. Install the Codex CLI inside Linux too. The steps: $guide" >&2; exit 1 ;;
@@ -41,23 +41,23 @@ main() {
     # Codex refuses a second source for the same marketplace. An install that is here already keeps its source.
     installed=$("$python" -c 'import os, pathlib
 home = pathlib.Path(os.environ.get("CODEX_HOME") or pathlib.Path.home() / ".codex")
-found = sorted((path for path in (home / "plugins/cache").glob("*/figma-flow/*") if path.is_dir()), key=lambda path: path.stat().st_mtime)
+found = sorted((path for path in (home / "plugins/cache").glob("*/draftmaru/*") if path.is_dir()), key=lambda path: path.stat().st_mtime)
 print(found[-1] if found else "")')
     setup=$installed/tools/quick_setup.py
     if [ -n "$installed" ] && { [ -n "$ref" ] || [ ! -f "$setup" ]; }; then
       market=${installed%/*/*}
       market=${market##*/}
-      echo "Figma Flow ${installed##*/} is already installed from another source or as a fixed version, and Codex keeps that one. Remove it, then run this again:" >&2
-      echo "  codex plugin remove figma-flow@$market" >&2
+      echo "Draftmaru ${installed##*/} is already installed from another source or as a fixed version, and Codex keeps that one. Remove it, then run this again:" >&2
+      echo "  codex plugin remove draftmaru@$market" >&2
       echo "  codex plugin marketplace remove $market" >&2
       echo "Your workspace, your plugin in Figma and your files stay." >&2
       exit 1
     fi
     [ -n "$installed" ] || {
-      echo "Codex could not add the marketplace. This is $(codex --version 2>/dev/null) at $(command -v codex). Figma Flow needs 0.139.0 or newer. If yours is older: codex update" >&2
+      echo "Codex could not add the marketplace. This is $(codex --version 2>/dev/null) at $(command -v codex). Draftmaru needs 0.139.0 or newer. If yours is older: codex update" >&2
       exit 1
     }
-    echo "Figma Flow is already installed. That install is updated from its own source."
+    echo "Draftmaru is already installed. That install is updated from its own source."
     exec "$python" -B "$setup" --update "$@" </dev/null
   fi
   market=$(field "$reply" marketplaceName)
@@ -65,7 +65,7 @@ print(found[-1] if found else "")')
   if [ "$(field "$reply" alreadyAdded)" = True ]; then
     codex plugin marketplace upgrade "$market" >/dev/null 2>&1 || echo "The marketplace was not refreshed. The version that is already here is used." >&2
   fi
-  reply=$(codex plugin add "figma-flow@$market" --json)
+  reply=$(codex plugin add "draftmaru@$market" --json)
   setup=$(field "$reply" installedPath)/tools/quick_setup.py
   [ -f "$setup" ] || { echo "The plugin is installed, but this version has no setup command. It needs a version after 2.5.0. Set it up by hand: docs/installation.md#register-workspace" >&2; exit 1; }
   # A piped script has the pipe as its input, so the setup reads nothing from it.

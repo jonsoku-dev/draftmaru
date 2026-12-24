@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from tests.test_plugin_startup import package, startup
 
-CANONICAL = 'https://github.com/jonsoku-dev/figma-flow.git'
+CANONICAL = 'https://github.com/jonsoku-dev/draftmaru.git'
 ORGANIZATION = 'https://example.invalid/organization'
 CLI = Path(startup.__file__).with_name('fork_release_policy.py')
 
@@ -214,7 +214,7 @@ class ForkReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(policy.PolicyError, 'release-manifest-unverified'):
             policy.verify_checkout(
                 self.org, head, verified_commit=head,
-                verified_manifests=[b'{"name":"figma-flow","version":"1.0.0-rc.1"}', b'{"name":"figma-flow","version":"1.0.0-rc.1"}'],
+                verified_manifests=[b'{"name":"draftmaru","version":"1.0.0-rc.1"}', b'{"name":"draftmaru","version":"1.0.0-rc.1"}'],
                 verified_has_marker=False,
             )
         self.git(self.org, 'tag', 'v2.0.0')
@@ -271,9 +271,9 @@ class ForkReleaseTests(unittest.TestCase):
 
     def test_manifests_and_package_paths_are_checked_before_use(self):
         policy = startup.fork_release_policy
-        good = b'{"name":"figma-flow","version":"1.0.0"}'
+        good = b'{"name":"draftmaru","version":"1.0.0"}'
         for manifests in ([good], [good, b'\xff'], [good, b'[]'], [good, b'{}'], [good, b'{"name":"","version":"1.0.0"}'],
-                          [good, b'{"name":"figma-flow","version":1}']):
+                          [good, b'{"name":"draftmaru","version":1}']):
             with self.subTest(manifests=manifests), \
                     self.assertRaisesRegex(policy.PolicyError, 'release-manifest-unverified'):
                 policy.validate_manifest_pair(manifests)

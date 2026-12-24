@@ -253,7 +253,7 @@ class RegenerationTest(unittest.TestCase):
             self.assertEqual(merged_nodes['REQ-006']['status'], 'verified')
             self.assertEqual(merged_nodes['REQ-006']['review_note'], 'Approved prior evidence for REQ-006')
             impact = subprocess.run(
-                [sys.executable, '-B', str(root / 'skills/figma-flow/scripts/graph.py'), 'impact', str(graph_path), '--from', 'REQ-006'],
+                [sys.executable, '-B', str(root / 'skills/draftmaru/scripts/graph.py'), 'impact', str(graph_path), '--from', 'REQ-006'],
                 check=True, capture_output=True, text=True,
             )
             self.assertIn('TEST-006-cutoff', impact.stdout)

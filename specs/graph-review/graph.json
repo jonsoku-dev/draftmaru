@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "flow-review-surfaces",
-  "title": "Figma Flow · 직군별 그래프 검토",
+  "title": "Draftmaru · 직군별 그래프 검토",
   "nodes": [
     {
       "id": "REQ-native-text",
@@ -307,7 +307,7 @@
       "type": "code",
       "title": "오프라인 추적 뷰어의 관측 reference 노드 한국어 표시.",
       "status": "observed",
-      "source": "../../skills/figma-flow/scripts/trace_report.py"
+      "source": "../../skills/draftmaru/scripts/trace_report.py"
     },
     {
       "id": "TEST-trace-node-label",
@@ -321,7 +321,7 @@
       "type": "screen",
       "title": "오프라인 요구사항 추적 선택 상세",
       "status": "observed",
-      "source": "../../skills/figma-flow/scripts/trace_report.py"
+      "source": "../../skills/draftmaru/scripts/trace_report.py"
     },
     {
       "id": "REQ-TRACE-QA-LABELS",
@@ -342,7 +342,7 @@
       "type": "code",
       "status": "verified",
       "title": "trace_report HTML 리포트 및 루프백 서버",
-      "source": "../../skills/figma-flow/scripts/trace_report.py"
+      "source": "../../skills/draftmaru/scripts/trace_report.py"
     },
     {
       "id": "TEST-TRACE-REPORT",

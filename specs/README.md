@@ -46,7 +46,7 @@ Each feature has a specification with requirements and acceptance criteria, and 
 
 [graph-roots.json](graph-roots.json) lists the canonical feature graphs. That registry, rather than every directory beneath `specs/`, defines which graph roots are required, so the checker can detect a deleted graph. Evidence collections such as `design-inspection/` and the case inventory in `regression-program/` have different roles and need no graph of their own.
 
-Graphs follow the [evidence graph contract](../skills/figma-flow/references/graph-contract.md). The original request is the source of `observed` requirement nodes. Registering a node does not claim an implementation, a test run or a Figma result. Mock checks never raise an acceptance status.
+Graphs follow the [evidence graph contract](../skills/draftmaru/references/graph-contract.md). The original request is the source of `observed` requirement nodes. Registering a node does not claim an implementation, a test run or a Figma result. Mock checks never raise an acceptance status.
 
 ## Regression cases
 

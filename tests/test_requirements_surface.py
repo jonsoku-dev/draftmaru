@@ -108,7 +108,7 @@ class RequirementsSurfaceTests(unittest.TestCase):
 
     def test_product_constitution_retains_admission_and_runtime_claims(self):
         constitution = (ROOT / "CONSTITUTION.md").read_text(encoding="utf-8")
-        self.assertIn("The product scope of Figma Flow is Figma Design.", constitution)
+        self.assertIn("The product scope of Draftmaru is Figma Design.", constitution)
         self.assertIn("Record the relations between requirements, screens, components, states, code and observations in the canonical graph.", constitution)
         self.assertIn("The plugin detects the account, file, page and run mode automatically.", constitution)
         self.assertIn('editorType: ["figma"]', constitution)

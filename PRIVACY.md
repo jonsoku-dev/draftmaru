@@ -1,6 +1,6 @@
-# What Figma Flow reads, stores and sends
+# What Draftmaru reads, stores and sends
 
-Figma Flow has no server of its own and no account. The project receives nothing about you, your files or your use.
+Draftmaru has no server of its own and no account. The project receives nothing about you, your files or your use.
 
 ## What it reads
 
@@ -15,7 +15,7 @@ Everything stays on your computer. Workspaces, task records and settings are rea
 | Your workspace folder | Plugin code, prepared tasks, results read from Figma, and [records of runs](docs/guide.md#metrics) |
 | `~/.config/figma-flow` | Where your workspaces are, and settings |
 | `~/.local/share/figma-flow` | The Python packages |
-| `~/.local/state/figma-flow` | Copies of the plugin that updates need |
+| `~/.local/state/draftmaru`, and `~/.local/state/figma-flow` if you used 2.x and removed its marketplace from Codex | Copies of the plugin that updates need |
 
 The panel also keeps small markers and settings in your Figma file and in the plugin storage of Figma. To delete the rest, delete these folders.
 

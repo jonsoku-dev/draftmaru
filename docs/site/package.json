@@ -1,5 +1,5 @@
 {
-  "name": "figma-flow-docs",
+  "name": "draftmaru-docs",
   "private": true,
   "scripts": {
     "build": "node ./build.mjs",

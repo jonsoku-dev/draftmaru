@@ -1,6 +1,6 @@
 # Turn web tabs into an editable Figma prototype
 
-When clicking a tab changes the panel beside it, Figma Flow observes the screen in the browser and links only the observed clicks as a Figma Design prototype. Designers edit the tab and code layers of each state frame. Planners play A→B→A from the same start frame. Developers check the panel content hash, clicked element ID and target of each state in the graph. [Guide](../../docs/guide.md#web-tabs-quickstart) · [observation input format](../../docs/web-tabs-input.md) · [canonical graph](graph.json)
+When clicking a tab changes the panel beside it, Draftmaru observes the screen in the browser and links only the observed clicks as a Figma Design prototype. Designers edit the tab and code layers of each state frame. Planners play A→B→A from the same start frame. Developers check the panel content hash, clicked element ID and target of each state in the graph. [Guide](../../docs/guide.md#web-tabs-quickstart) · [observation input format](../../docs/web-tabs-input.md) · [canonical graph](graph.json)
 
 ## How it works
 
@@ -25,7 +25,7 @@ The Magic UI Devtool template was opened in a desktop layout of 1440 × 900 CSS 
 | Click the first tab (state A) | Returns to the first code panel | Returns to the start frame |
 | Click the unobserved third tab from state A | Not in this observation | Not in the graph, so not linked. Stays in state A |
 
-The browser side was checked with the mouse input of the capture CLI's headless Chromium and by clicking in a signed-out Chrome window. The Figma side was applied with Figma Flow in Figma Desktop, then played by mouse from the prototype URL in the same Chrome. Both the read right after applying and a separate read reported the two state frames, the two hotspots and the flow start as `current`.
+The browser side was checked with the mouse input of the capture CLI's headless Chromium and by clicking in a signed-out Chrome window. The Figma side was applied with Draftmaru in Figma Desktop, then played by mouse from the prototype URL in the same Chrome. Both the read right after applying and a separate read reported the two state frames, the two hotspots and the flow start as `current`.
 
 ## Known limits
 

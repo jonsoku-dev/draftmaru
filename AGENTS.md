@@ -1,10 +1,10 @@
-# Figma Flow
+# Draftmaru
 
 Before you push, turn on the leak check hooks: `git config core.hooksPath .githooks`
 
 ## Product scope
 
-Figma Flow is a Codex plugin for Figma Design only. Follow the [product constitution](CONSTITUTION.md) and the [Design specification](specs/design-specialization/spec.md).
+Draftmaru is a Codex plugin for Figma Design only. Follow the [product constitution](CONSTITUTION.md) and the [Design specification](specs/design-specialization/spec.md).
 
 - Conversation, selection, approval and results happen in Codex. The Figma panel is a viewer that shows the current file, page, selection and run state. Do not add chat input, task management, profile forms or a second approval to the Figma panel.
 - Do not add code, menus, SDK generators or test apps for other editors. Check the scope with `python3 -B -m unittest tests.test_design_specialization`.

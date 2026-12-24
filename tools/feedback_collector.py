@@ -1,4 +1,4 @@
-"""Run the Figma Flow report collector on a private loopback listener."""
+"""Run the Draftmaru report collector on a private loopback listener."""
 import argparse
 import os
 from pathlib import Path

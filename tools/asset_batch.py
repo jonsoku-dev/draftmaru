@@ -50,7 +50,7 @@ def _request_packet(batch, batch_hash, context_text, selection, out):
                              'referenced_image_paths': references_absolute}})
     return prompt, {'schema': 'figma-flow-generation-requests-v1',
         'workflow_state': batch['workflow_state'], 'host_generation_executed': False, 'requests': requests,
-        'execution': 'The Figma Flow agent must invoke each request through the actual image_gen.imagegen host tool before visual authoring, preserve the real result/original and record observed tool identity. This file is a call packet, never generation evidence.'}
+        'execution': 'The Draftmaru agent must invoke each request through the actual image_gen.imagegen host tool before visual authoring, preserve the real result/original and record observed tool identity. This file is a call packet, never generation evidence.'}
 
 
 def freeze(concept, references, roles, out, *, batch_id, game_id, concept_id, version, profile='game-campaign', selection_path=None):

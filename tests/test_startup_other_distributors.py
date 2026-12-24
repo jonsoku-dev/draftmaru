@@ -12,7 +12,7 @@ from tests.test_plugin_startup import package, startup
 import local_endpoint
 import release_archive
 
-FORK = 'https://git.company.example/design/figma-flow'
+FORK = 'https://git.company.example/design/draftmaru'
 IDENTITY = {'implementation': 'a' * 64, 'generation': 'b' * 32}
 
 

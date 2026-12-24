@@ -1,0 +1,7 @@
+interface:
+  display_name: "Draftmaru pet maker"
+  short_description: "Make a personal pixel pet from a photo or description and check its motions"
+  default_prompt: "$draftmaru-pet Make a personal pixel pet from a photo or description of my pet."
+
+policy:
+  allow_implicit_invocation: false

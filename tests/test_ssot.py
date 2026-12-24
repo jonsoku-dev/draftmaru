@@ -7,7 +7,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills/figma-flow/scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/draftmaru/scripts"
 sys.path.insert(0, str(SCRIPTS))
 import ssot
 

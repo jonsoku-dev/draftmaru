@@ -155,7 +155,7 @@ def ingest(path, batch, verified_scope, *, reconnected=False, on_accepted=None):
                 len(set(unknown)) != len(unknown) or
                 ('properties_truncated' in event and not isinstance(event['properties_truncated'], bool)) or
                 (len(event['properties']) + len(unknown) > 32 and event.get('properties_truncated') is not True) or
-                event['origin'] not in ('figma-flow-plugin', 'unknown')):
+                event['origin'] not in ('draftmaru-plugin', 'unknown')):
             raise ValueError('Invalid native change event fields')
         prior_seq = event['seq']
     gap = batch['gap']

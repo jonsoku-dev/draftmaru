@@ -131,7 +131,7 @@ def ios(directory, home, fault='none'):
     executable(directory / 'xcodebuild', XCODEBUILD.format(home=home))
     executable(directory / 'xcrun', XCRUN.format(home=home, udid=UDID))
     (home / 'screen.png').write_bytes(png())
-    device = dict(name='Figma Flow Booking Review', isAvailable=True, udid=UDID, state='Booted')
+    device = dict(name='Draftmaru Booking Review', isAvailable=True, udid=UDID, state='Booted')
     (home / 'simulators.json').write_text(json.dumps(dict(
         runtimes=[dict(identifier=RUNTIME, version='26.0', isAvailable=True)], devices={RUNTIME: [device]})))
     items = [dict(suggestedHumanReadableName='system log', exportedFileName='log.txt', deviceId=UDID)]

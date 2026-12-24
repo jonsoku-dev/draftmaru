@@ -20,7 +20,7 @@ class SkillDependencyTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='技能 bundle ')
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name) / 'Figma Flow 插件'
+        self.root = Path(self.temp.name) / 'Draftmaru 插件'
         (self.root / 'tools').mkdir(parents=True)
         for name in ('skill_dependencies.py', 'host_versions.py'):
             shutil.copy2(ROOT / 'tools' / name, self.root / 'tools' / name)

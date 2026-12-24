@@ -1,4 +1,4 @@
-"""Optional, adapter-first metrics and headless observability package for Figma Flow."""
+"""Optional, adapter-first metrics and headless observability package for Draftmaru."""
 from __future__ import annotations
 
 import importlib

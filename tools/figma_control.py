@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded local commands for running Figma Flow plugin sessions across tabs.
+"""Bounded local commands for running Draftmaru plugin sessions across tabs.
 
 Each open Figma file tab has its own control session (`session_id`) and independent
 per-file operation slot/uncertainty gate so multiple tabs can run concurrently.
@@ -429,10 +429,10 @@ SETUP_STEPS = (
     {'action': 'refresh-workspace', 'blocked_by': 'manifest_synced',
      'command': 'python3 -B tools/figma_workspace.py refresh --workspace {workspace}',
      'guidance': 'Refresh the existing workspace once: manifest.json lacks the control endpoint, or the plugin code is from another '
-                 'Figma Flow version. Then restart serve if it runs, close the plugin and open the same one again.'},
+                 'Draftmaru version. Then restart serve if it runs, close the plugin and open the same one again.'},
     {'action': 'restart-serve', 'blocked_by': 'server_current',
      'command': 'python3 -B tools/quick_setup.py --skip-install --no-wait --workspace {workspace}',
-     'guidance': 'The running control server is from another version of Figma Flow. The command stops it when no task runs, and starts the '
+     'guidance': 'The running control server is from another version of Draftmaru. The command stops it when no task runs, and starts the '
                  'current one. A server of 2.5.0 or earlier must be stopped with Ctrl+C in its terminal first. The plugin in Figma reconnects by itself.'},
     {'action': 'resolve-port-conflict', 'blocked_by': 'port_available',
      'command': 'python3 -B tools/figma_control.py setup-status --workspace {workspace}',
@@ -442,7 +442,7 @@ SETUP_STEPS = (
      'guidance': 'Workspace is already configured; start the local control server without re-initializing.'},
     {'action': 'reopen-plugin', 'blocked_by': 'plugin_connected',
      'command': 'python3 -B tools/figma_control.py metrics watch --workspace {workspace} --until-ready',
-     'guidance': 'Workspace and server are ready; open the SAME registered Figma Flow plugin in Figma Desktop (do not create a new plugin or re-init).'},
+     'guidance': 'Workspace and server are ready; open the SAME registered Draftmaru plugin in Figma Desktop (do not create a new plugin or re-init).'},
     {'action': 'reconcile-uncertain', 'blocked_by': 'no_uncertain_operations',
      'command': 'python3 -B tools/figma_control.py status --workspace {workspace}',
      'guidance': 'Run a scoped discover/read before mutating to reconcile uncertain operations. For an uncertain design-ops '

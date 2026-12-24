@@ -175,7 +175,7 @@
       return localized('workspace.journalPhase.' + value, code('workspace.op.', value));
     }
     const lines = [
-      '# ' + copy('title', 'Figma Flow 진단 기록'),
+      '# ' + copy('title', 'Draftmaru 진단 기록'),
       '',
       copy('intro', '이 기록은 문서를 바꾸지 않는 읽기 전용 내보내기입니다. 같은 사실은 아래 JSON에 있습니다.'),
       '',

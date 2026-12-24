@@ -11,7 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'tests'))
-sys.path.insert(0, str(ROOT / 'skills/figma-flow/scripts'))
+sys.path.insert(0, str(ROOT / 'skills/draftmaru/scripts'))
 import figma_control as control
 import figma_workspace as workspace
 from metrics_hub_cleanup import register_metrics_hub_cleanup

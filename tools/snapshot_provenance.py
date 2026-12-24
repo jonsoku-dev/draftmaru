@@ -12,11 +12,9 @@ from urllib import request
 import tempfile
 import zipfile
 
-import graph_document
-
 META = ".figma-flow-provenance"
 RELEASE_REQUEST_TIMEOUT_SECONDS = 60
-REPOSITORY = "jonsoku-dev/figma-flow"
+REPOSITORY = "jonsoku-dev/draftmaru"
 RECEIPT = "snapshot.json"
 PLUGIN_MANIFESTS = ("plugin.json", ".codex-plugin/plugin.json")
 _PLUGIN_MANIFEST_SET = frozenset(PLUGIN_MANIFESTS)
@@ -35,7 +33,8 @@ class UnsupportedArchiveMemberError(ValueError):
 
 
 def encoded(value):
-    return graph_document.canonical_json_bytes(value, ensure_ascii=True)
+    # Same bytes as graph_document.canonical_json_bytes. The reusable workflow downloads only this module and fork_release_policy.
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('utf-8')
 
 
 def digest(data):
@@ -96,7 +95,7 @@ def archive_manifest(archive, version, commit, *, archive_hash=None):
         with zipfile.ZipFile(stream) as z:
             require(z.comment == commit.encode("ascii"), "Release ZIP commit differs from canonical tag")
             names = set()
-            prefix = "figma-flow-plugin/"
+            prefix = "draftmaru-plugin/"
             prefix_len = len(prefix)
             for info in z.infolist():
                 name = info.orig_filename
@@ -118,7 +117,7 @@ def archive_manifest(archive, version, commit, *, archive_hash=None):
                     else:
                         files[rel] = record(mode or 0o644, file_digest(data))
             require(all(name in manifests for name in PLUGIN_MANIFESTS), "Missing release ZIP plugin manifest")
-            check_plugin_manifests((manifests[name] for name in PLUGIN_MANIFESTS), version, "figma-flow")
+            check_plugin_manifests((manifests[name] for name in PLUGIN_MANIFESTS), version, "draftmaru")
     return {**fields, "schema": 1, "archiveSha256": archive_hash, "files": files}
 
 
@@ -194,7 +193,7 @@ def exact_dir(path, names):
 def official_manifest(version, commit, archive=None):
     header(version, commit)
     tag = "v" + version
-    asset_name = f"figma-flow-plugin-{version}.zip"
+    asset_name = f"draftmaru-plugin-{version}.zip"
     api = f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{tag}"
     url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{asset_name}"
     with request.urlopen(api, timeout=RELEASE_REQUEST_TIMEOUT_SECONDS) as response:
@@ -347,7 +346,7 @@ def verify_tar_candidate(stream, version, canonical_commit, organization, *, can
 
 
 def verify_zip_candidate(archive, version, canonical_commit, organization, *, canonical_manifest,
-                         organization_approval, prefix="figma-flow-plugin/"):
+                         organization_approval, prefix="draftmaru-plugin/"):
     try:
         require(all(canonical_manifest.get(k) == v for k, v in header(version, canonical_commit).items()),
                 "Canonical release mismatch")

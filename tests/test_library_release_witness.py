@@ -50,7 +50,7 @@ class LibraryReleaseWitnessTests(unittest.TestCase):
         shutil.copyfile(ROOT / "figma-bridge/code.js", root / "figma-bridge/code.js")
         shutil.copyfile(ROOT / "figma-bridge/presentation.json", root / "figma-bridge/presentation.json")
         shutil.copytree(ROOT / "panel-ui/src", root / "panel-ui/src")
-        shutil.copytree(ROOT / "skills/figma-flow/scripts", root / "skills/figma-flow/scripts")
+        shutil.copytree(ROOT / "skills/draftmaru/scripts", root / "skills/draftmaru/scripts")
         shutil.copytree(ROOT / "specs", root / "specs",
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
         (root / "tests/fixtures").mkdir(parents=True)

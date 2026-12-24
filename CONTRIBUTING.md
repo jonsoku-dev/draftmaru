@@ -2,7 +2,7 @@
 
 <a id="forks"></a>
 
-## Use Figma Flow in your own fork, copy or marketplace
+## Use Draftmaru in your own fork, copy or marketplace
 
 You may fork this repository, copy it or download it as a ZIP. You may rename it, change it, bundle it, sell it and publish it in any public or private marketplace. You need no permission from this project, no matching version and no proof of where your copy came from. Each marketplace has its own rules.
 
@@ -17,7 +17,7 @@ The [OSS inventory](docs/oss-inventory.md) lists what is included under which li
 
 ### Names and trademarks
 
-The licenses cover code and content. They give no right to names or logos: not to those of Figma, OpenAI, Apple or other companies, and not to those of the bundled skills. Figma Flow is an independent project. Figma and OpenAI do not make, sponsor or endorse it.
+The licenses cover code and content. They give no right to names or logos: not to those of Figma, OpenAI, Apple or other companies, and not to those of the bundled skills. Draftmaru is an independent project. Figma and OpenAI do not make, sponsor or endorse it.
 
 Give your copy your own name. [Figma's brand rules](https://www.figma.com/using-the-figma-brand/) do not allow "Figma" in the name of a product. They allow a description such as "NAME for Figma Design".
 
@@ -44,7 +44,7 @@ See the [startup check](docs/installation.md#automatic-startup) for the commands
 ### Publish in your own marketplace
 
 1. Set `name`, `version`, `displayName`, `developerName` and `repository` in the root `plugin.json`. Use [your own name](#names) and address. A version starts with three numbers, such as `2.5.0` or `0.1.0-acme.1`, and does not have to follow the original.
-2. Set the top-level `name` in `.agents/plugins/marketplace.json` to your marketplace name. You may keep it, but use a name other than `figma-flow-local` if people also register the original marketplace.
+2. Set the top-level `name` in `.agents/plugins/marketplace.json` to your marketplace name. You may keep it, but use a name other than `draftmaru-local` if people also register the original marketplace.
 3. Regenerate the derived files. The first command writes the Codex and Claude Code manifests. The second writes the plugin name into `.agents/plugins/marketplace.json`.
 
    ```sh
@@ -62,10 +62,10 @@ Add one entry to the catalog's `plugins` array. The URL may be your fork or the 
 
 ```json
 {
-  "name": "figma-flow",
+  "name": "draftmaru",
   "source": {
     "source": "url",
-    "url": "https://git.example.org/design/figma-flow.git",
+    "url": "https://git.example.org/design/draftmaru.git",
     "ref": "v<release version>",
     "sha": "<full SHA of the commit the tag points to>"
   },
@@ -76,13 +76,13 @@ Add one entry to the catalog's `plugins` array. The URL may be your fork or the 
 
 - `sha` is optional. With it, exactly that commit is installed. Without it, the install follows the tag or branch in `ref`. Get the value with `git rev-parse 'v<release version>^{commit}'` in the plugin repository.
 - To stay on one release of the original, use the original URL with that tag. Registering the original with `codex plugin marketplace add ... --ref TAG` does the same. This works from 2.5.0.
-- If the plugin is in a subfolder, set `source.source` to `git-subdir` and add `"path": "./plugins/figma-flow"`.
+- If the plugin is in a subfolder, set `source.source` to `git-subdir` and add `"path": "./plugins/draftmaru"`.
 
 <a id="other-hosts"></a>
 
 ### Hosts other than Codex
 
-Figma Flow is built and tested for Codex. On the hosts below, only installation and the startup check were tested. Editing a real Figma file was not tested on any of them.
+Draftmaru is built and tested for Codex. On the hosts below, only installation and the startup check were tested. Editing a real Figma file was not tested on any of them.
 
 | Host | Install | Checked |
 |---|---|---|
@@ -92,7 +92,7 @@ Figma Flow is built and tested for Codex. On the hosts below, only installation 
 
 - These installs report `ready-unverified-source` and are not updated automatically. `--strict-source` blocks them.
 - Antigravity does not record where a plugin came from. There the check finds a missing startup module, but no other missing file.
-- Two features need the Codex CLI: [automatic draft generation with isolated tests](skills/figma-flow/references/draft-build.md), and Figma change notifications sent to the current conversation.
+- Two features need the Codex CLI: [automatic draft generation with isolated tests](skills/draftmaru/references/draft-build.md), and Figma change notifications sent to the current conversation.
 
 <a id="fork-checklist"></a>
 
@@ -256,7 +256,7 @@ The original repository keeps its history as [its operating rules](GOVERNANCE.md
 
    ```sh
    TAG=vX.Y.Z
-   ASSET="figma-flow-plugin-${TAG#v}.zip"
+   ASSET="draftmaru-plugin-${TAG#v}.zip"
    python3 -B tools/release_archive.py --ref "$TAG" --archive "../$ASSET"
    (cd .. && shasum -a 256 "$ASSET" > "$ASSET.sha256")
    ```
@@ -265,12 +265,12 @@ The original repository keeps its history as [its operating rules](GOVERNANCE.md
 
    ```sh
    PREV=$(git tag -l 'v*' | sort -V | grep -Fxv "$TAG" | tail -1)
-   CHANGES="figma-flow-${PREV#v}-to-${TAG#v}"
+   CHANGES="draftmaru-${PREV#v}-to-${TAG#v}"
    git diff --name-status "$PREV" "$TAG" > "../$CHANGES.files"
    git diff --binary "$PREV" "$TAG" > "../$CHANGES.diff"
    ```
 
-6. Push only `main` and the tag, and wait for GitHub Actions. Attach the ZIP, checksum, `.files` and `.diff` to the GitHub Release. Download the ZIP and checksum again and run `shasum -a 256 -c FILE.zip.sha256` (`sha256sum -c` on Linux). The code is under `figma-flow-plugin/` in the ZIP.
+6. Push only `main` and the tag, and wait for GitHub Actions. Attach the ZIP, checksum, `.files` and `.diff` to the GitHub Release. Download the ZIP and checksum again and run `shasum -a 256 -c FILE.zip.sha256` (`sha256sum -c` on Linux). The code is under `draftmaru-plugin/` in the ZIP.
 
 <a id="set-the-version"></a>
 

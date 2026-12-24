@@ -156,7 +156,7 @@ class DeliveryReviewTests(unittest.TestCase):
         run(self.tmp,'git','init','-q',check=True)
         for path in ('.figma-flow/workspace/control.json','.codex/config.toml','app/.env.production',
                      'node_modules/p/index.js','.references/input.zip',
-                     'evidence/raw.json','figma-flow-plugin-1.0.0.zip','tmp/scratch',
+                     'evidence/raw.json','draftmaru-plugin-1.0.0.zip','tmp/scratch',
                      'pkg/__pycache__/cache','pkg/a.pyc','.DS_Store','env/.venv/bin/tool',
                      'pkg/npm-shrinkwrap.json','pkg/pnpm-lock.yaml','pkg/yarn.lock','pkg/bun.lock','pkg/bun.lockb',
                      '.env','.herdr/a','.private/a','private/a','.local/a','_references/a','reference-zips/a',
@@ -309,7 +309,7 @@ class DeliveryReviewTests(unittest.TestCase):
             return run(graph_dir,'git','-c','core.hooksPath=/dev/null','-c','user.name=Fixture',
                        '-c','user.email=ci@example.invalid',*args,check=True).stdout.strip()
         git('init','-q')
-        git('remote','add','origin','https://github.com/jonsoku-dev/figma-flow.git')
+        git('remote','add','origin','https://github.com/jonsoku-dev/draftmaru.git')
         (graph_dir/'.codex-plugin').mkdir()
         for name in ('plugin.json','.codex-plugin/plugin.json'):
             (graph_dir/name).write_text(json.dumps({'version':'1.13.0'}))
@@ -321,7 +321,7 @@ class DeliveryReviewTests(unittest.TestCase):
         packaged = run(graph_dir,'bash','-e','-c',command.replace('rm -f','ls'),env=env)
         self.assertEqual(packaged.returncode,0,packaged.stdout+packaged.stderr)
         with zipfile.ZipFile(self.tmp/'dist-check.zip') as z:
-            self.assertEqual(json.loads(z.read('figma-flow-plugin/plugin.json'))['version'],'1.13.0')
+            self.assertEqual(json.loads(z.read('draftmaru-plugin/plugin.json'))['version'],'1.13.0')
         (graph_dir/'plugin.json').write_text(json.dumps({'version':'1.13.1'}))
         git('commit','-qam','drift')
         (self.tmp/'dist-check.zip').unlink()

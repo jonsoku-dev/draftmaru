@@ -1,6 +1,6 @@
 # Native mobile app checks
 
-Figma Flow runs any native app of the user on a registered, dedicated iOS Simulator or Android Emulator. It captures screenshots and the view hierarchy, looks for missing, clipped, off-screen and overlapping text, and writes a standalone report (`result.json`, `report.html`).
+Draftmaru runs any native app of the user on a registered, dedicated iOS Simulator or Android Emulator. It captures screenshots and the view hierarchy, looks for missing, clipped, off-screen and overlapping text, and writes a standalone report (`result.json`, `report.html`).
 
 Name an iOS app by its `.app` or `bundle_id`. Name an Android app by its `.apk` or `package` and `activity`. The checks use only `xcrun simctl`, `xcodebuild`, `xcrun xcresulttool`, `adb`, `uiautomator` and `screencap`. They need no Computer Use and no host hook. Physical devices over USB and remote debugging of WebViews inside an app are out of scope.
 

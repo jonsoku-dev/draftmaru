@@ -62,7 +62,7 @@ def require_scope_ready(root, file_key, page_id, *, focus_page=False, kind=None,
             def generation(runtime):
                 value = runtime.get('generation') if isinstance(runtime, dict) else None
                 return value if isinstance(value, str) and re.fullmatch('[0-9a-f]{32}', value) else 'unknown'
-            raise _fc().ReadinessError('Native plugin runtime is stale or unknown; reopen the SAME registered Figma Flow plugin'
+            raise _fc().ReadinessError('Native plugin runtime is stale or unknown; reopen the SAME registered Draftmaru plugin'
                                  f' (server=online, expected={generation(expected_native)}, observed={generation(observed)}). '
                                  'Repeat the startup check and read before applying.')
     except ConnectionRefusedError:

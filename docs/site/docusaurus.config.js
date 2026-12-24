@@ -3,7 +3,7 @@ const {version} = require('../../plugin.json');
 const {controlEndpoint} = require('../../library/figma-profile/policy.json');
 
 module.exports = {
-  title: 'Figma Flow',
+  title: 'Draftmaru',
   tagline: 'User guide and developer docs',
   url: 'http://' + controlEndpoint.bindHost,
   favicon: 'favicon.svg',
@@ -38,7 +38,7 @@ module.exports = {
   themeConfig: {
     colorMode: {respectPrefersColorScheme: true},
     navbar: {
-      title: 'Figma Flow',
+      title: 'Draftmaru',
       items: [
         {type: 'docSidebar', sidebarId: 'user', label: 'User guide', position: 'left'},
         {type: 'docSidebar', sidebarId: 'dev', label: 'Developer docs', position: 'left'},
@@ -46,6 +46,6 @@ module.exports = {
       ],
     },
     docs: {sidebar: {hideable: true, autoCollapseCategories: true}},
-    footer: {copyright: 'Figma Flow ' + version + ' · An independent project, not made, sponsored or endorsed by Figma or OpenAI'},
+    footer: {copyright: 'Draftmaru ' + version + ' · An independent project, not made, sponsored or endorsed by Figma or OpenAI'},
   },
 };

@@ -1,4 +1,4 @@
-"""Zero-reopen signed dynamic plan issuer and verifier for Figma Flow v2."""
+"""Zero-reopen signed dynamic plan issuer and verifier for Draftmaru v2."""
 from __future__ import annotations
 
 import hashlib

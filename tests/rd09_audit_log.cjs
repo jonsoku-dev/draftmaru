@@ -13,7 +13,7 @@ assert.ok(!source.includes('innerHTML'));
 assert.ok(!source.includes('fetch('));
 const {buildAuditRecord, renderAuditExport} = require(sourcePath);
 
-const secretError = 'Previous claimed operation is uncertain; node 12:34; Bearer super-secret-bearer; see /Users/ada/figma-flow/tools/x.py?capability=deadbeef';
+const secretError = 'Previous claimed operation is uncertain; node 12:34; Bearer super-secret-bearer; see /Users/ada/draftmaru/tools/x.py?capability=deadbeef';
 const input = {
   plugin_version: '0.26.3',
   file_key: 'AbC123',
@@ -97,7 +97,7 @@ assert.ok(blob.includes('rev-9f3a'));
 assert.ok(blob.includes('0123456789abcdef0123456789abcdef'));
 assert.ok(blob.includes('Previous claimed operation is uncertain'));
 assert.equal(exported.text, exported.markdown);
-assert.ok(exported.markdown.startsWith('# Figma Flow 진단 기록'));
+assert.ok(exported.markdown.startsWith('# Draftmaru 진단 기록'));
 assert.ok(exported.markdown.includes('```json\n'));
 const fenced = exported.markdown.split('```json\n')[1].split('\n```')[0];
 assert.equal(fenced, exported.json);

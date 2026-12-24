@@ -23,7 +23,7 @@ EDITORS = ('figma',)
 MODES = ('default',)
 RECIPES = ROOT / 'library' / 'figma-recipes'
 JOIN = RECIPES / 'join.cjs'
-OWN_LICENSE = 'vendor/LICENSE-figma-flow.txt'  # Apart from vendor/LICENSE, which covers only Figma's declarations.
+OWN_LICENSE = 'vendor/LICENSE-draftmaru.txt'  # Apart from vendor/LICENSE, which covers only Figma's declarations.
 sys.path.insert(0, str(RECIPES))
 import recipe_design_graph as design_graph
 FLAGS = ['--ignoreConfig', '--strict', '--target', 'ES2020', '--lib', 'ES2020',
@@ -142,13 +142,13 @@ def initialize(path, editor, mode=None, plugin_id=None, recipe=None, review_grap
         '.gitignore': 'node_modules/\nbuild/\ndist/\n',
         'README.md': """# Local Figma SDK project
 
-Review `src/code.ts` before importing or running. This project does not connect to Figma Flow.
+Review `src/code.ts` before importing or running. This project does not connect to Draftmaru.
 Install once with `npm install --ignore-scripts --no-audit --no-fund`; retain package-lock.json.
 Later use `npm ci --offline --ignore-scripts --no-audit --no-fund` with a populated npm cache.
 Run `npm run check` and `npm run build` (offline after installation).
 No ID? Create a NEW development plugin in Figma, copy its Figma-issued id into
 manifest.template.json, and save that as manifest.json. Do not reuse the registered
-Figma Flow manifest or overwrite its workspace. Build, then import this manifest via
+Draftmaru manifest or overwrite its workspace. Build, then import this manifest via
 Figma's development plugin menu in Figma Design.
 The ID is supplied by you; this tool cannot verify ownership or platform validity.
 Network is denied by default; no permissions or private/proposed API are enabled.
@@ -158,8 +158,8 @@ Typechecking proves declaration compatibility only, not editor support or runtim
 
 ## Licenses
 
-`vendor/LICENSE` covers the API declarations by Figma. `vendor/LICENSE-figma-flow.txt` covers the
-starter files by Figma Flow. Keep both files if you share the project.
+`vendor/LICENSE` covers the API declarations by Figma. `vendor/LICENSE-draftmaru.txt` covers the
+starter files by Draftmaru. Keep both files if you share the project.
 """,
     }
     if visual_projection is not None and visual_graph_raw is not None:
@@ -258,7 +258,7 @@ def main(argv=None):
     init.add_argument('--mode', choices=MODES)
     init.add_argument('--plugin-id', help='ID issued by Figma, never a fabricated ID')
     init.add_argument('--recipe', help='ID in library/figma-recipes/manifest.json')
-    init.add_argument('--review-graph', type=Path, help='Canonical Figma Flow product graph')
+    init.add_argument('--review-graph', type=Path, help='Canonical Draftmaru product graph')
     init.add_argument('--node', action='append', help='Node to include in the reviewed subgraph (repeatable)')
     for command in ('check', 'build'):
         child = commands.add_parser(command)

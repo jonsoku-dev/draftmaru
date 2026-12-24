@@ -1,6 +1,6 @@
 # Little Hands architecture
 
-Little Hands is a separate Django service in which members and operators work with the same booking data. It does not share dependencies with Figma Flow. Members pay at the workshop, so the app has no online payment and sends no messages. Acceptance tests use the same engine as production, InnoDB in MySQL 9.7 LTS, with isolated data.
+Little Hands is a separate Django service in which members and operators work with the same booking data. It does not share dependencies with Draftmaru. Members pay at the workshop, so the app has no online payment and sends no messages. Acceptance tests use the same engine as production, InnoDB in MySQL 9.7 LTS, with isolated data.
 
 ## Who owns what
 

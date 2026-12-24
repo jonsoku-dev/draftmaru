@@ -147,7 +147,7 @@ def catalog_document():
             'importPath': '/design-system/runtime.js',
             'components': DESIGN_COMPONENTS,
             'token': '#0e6b4f',
-            'package': '@figma-flow/regression-design-system@0.1.0',
+            'package': '@draftmaru/regression-design-system@0.1.0',
         },
         'apps': APPS,
     }

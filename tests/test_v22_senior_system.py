@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for Figma Flow v2.2.0 Senior Figma System Python extensions."""
+"""Tests for Draftmaru v2.2.0 Senior Figma System Python extensions."""
 import hashlib
 import io
 import json

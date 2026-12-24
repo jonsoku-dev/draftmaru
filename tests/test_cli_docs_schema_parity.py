@@ -29,7 +29,7 @@ class CliDocsAndSchemaParityTests(unittest.TestCase):
         return proc.stdout + proc.stderr
 
     def test_skill_md_uses_readback_not_stale_discovery_flag(self):
-        skill = (ROOT / 'skills' / 'figma-flow' / 'SKILL.md').read_text(encoding='utf-8')
+        skill = (ROOT / 'skills' / 'draftmaru' / 'SKILL.md').read_text(encoding='utf-8')
         self.assertNotIn('--discovery', skill)
         self.assertIn('figma_refactor.py plan --readback', skill)
         help_out = self._help_text('tools/figma_refactor.py', 'plan')
@@ -65,7 +65,7 @@ class CliDocsAndSchemaParityTests(unittest.TestCase):
             ('tools/design_lint.py', 'lint'): ('--profile', '--theme', '--fix-out', '--ignore'),
             ('tools/plugin_startup.py',): ('--workspace', '--figma-access'),
             ('tools/device_review_studio.py', 'serve'): ('--workspace', '--report', '--port'),
-            ('skills/figma-flow/scripts/trace_report.py',): ('--serve',),
+            ('skills/draftmaru/scripts/trace_report.py',): ('--serve',),
             ('skills/python-modular-architecture/scripts/audit_python_architecture.py',): ('--root', '--max-lines', '--check', '--json'),
         }
         for cmd, flags in checks.items():

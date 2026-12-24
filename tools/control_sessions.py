@@ -512,9 +512,9 @@ def relay_request(root, action, *, profile=None, request_id=None, expected_conte
                                        _fc().workspace.encode(payload), limit=_fc().RELAY_REPLY_LIMIT,
                                        timeout_kind='serverLongPoll' if action == 'profile-set' else 'request')
     except (OSError, _fc()._http_exception()):
-        raise _fc().ReadinessError('Control server unavailable; reopen the same Figma Flow plugin') from None
+        raise _fc().ReadinessError('Control server unavailable; reopen the same Draftmaru plugin') from None
     if reply.status != 200 or len(reply.body) > _fc().RELAY_REPLY_LIMIT:
-        raise _fc().ReadinessError('Relay request rejected or oversized; reopen the same Figma Flow plugin')
+        raise _fc().ReadinessError('Relay request rejected or oversized; reopen the same Draftmaru plugin')
     value = json.loads(reply.body)
     if not isinstance(value, dict):
         raise _fc().ReadinessError('Malformed relay response')
@@ -548,9 +548,9 @@ def change_request(root, file_key, page_id, *, cursor=None, timeout=0):
                                        _fc().workspace.encode(payload), limit=_fc().CHANGE_REPLY_LIMIT,
                                        timeout=_fc().local_endpoint.timeout_seconds('longPollSlack') + timeout)
     except (OSError, _fc()._http_exception()):
-        raise _fc().ReadinessError('Control server unavailable; reopen the same Figma Flow plugin') from None
+        raise _fc().ReadinessError('Control server unavailable; reopen the same Draftmaru plugin') from None
     if reply.status != 200 or len(reply.body) > _fc().CHANGE_REPLY_LIMIT:
-        raise _fc().ReadinessError('Change query rejected or oversized; reopen the same Figma Flow plugin')
+        raise _fc().ReadinessError('Change query rejected or oversized; reopen the same Draftmaru plugin')
     value = json.loads(reply.body)
     if not isinstance(value, dict):
         raise _fc().ReadinessError('Malformed change query response')
@@ -579,12 +579,12 @@ def native_state(root, *, session_id=None, file_key=None, page_id=None):
     current = _fc().loaded_native_matches(catalogue, observed)
     return {'expected_native': expected, 'observed_native': observed,
             'native_status': 'current-self-reported' if current else 'unverified',
-            'native_action': None if current else 'Reopen the SAME registered Figma Flow plugin; then wait for its authenticated poll.'}
+            'native_action': None if current else 'Reopen the SAME registered Draftmaru plugin; then wait for its authenticated poll.'}
 
 
 def readiness(root=None, *, file_key=None, page_id=None):
     return {'schema': _fc().SCHEMA, 'protocol': _fc().READINESS_PROTOCOL, 'version': _fc().LOADED_VERSION,
-            **(_fc().native_state(root, file_key=file_key, page_id=page_id) if root is not None else {'expected_native': None, 'observed_native': None, 'native_status': 'unverified', 'native_action': 'Reopen the SAME registered Figma Flow plugin; then wait for its authenticated poll.'}),
+            **(_fc().native_state(root, file_key=file_key, page_id=page_id) if root is not None else {'expected_native': None, 'observed_native': None, 'native_status': 'unverified', 'native_action': 'Reopen the SAME registered Draftmaru plugin; then wait for its authenticated poll.'}),
             'implementation': _fc()._loaded_implementation(),
             'operations': {kind: sorted(operations) for kind, operations in _fc().OPERATIONS.items()}}
 

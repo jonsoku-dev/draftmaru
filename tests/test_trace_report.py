@@ -11,7 +11,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 
-SCRIPTS = Path(__file__).parents[1] / 'skills' / 'figma-flow' / 'scripts'
+SCRIPTS = Path(__file__).parents[1] / 'skills' / 'draftmaru' / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 SPEC = importlib.util.spec_from_file_location('trace_report', SCRIPTS / 'trace_report.py')
 trace_report = importlib.util.module_from_spec(SPEC)

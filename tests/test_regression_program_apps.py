@@ -23,7 +23,7 @@ class RegressionAppTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.catalog = load('regression_catalog', FIXTURE / 'catalog.py')
-        cls.graph = load('product_graph', ROOT / 'skills/figma-flow/scripts/graph.py')
+        cls.graph = load('product_graph', ROOT / 'skills/draftmaru/scripts/graph.py')
         sys.path.insert(0, str(FIXTURE / 'server'))
         cls.api = load('mock_api', FIXTURE / 'server/mock_api.py')
 

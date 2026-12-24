@@ -1,7 +1,7 @@
 /* Read approved values from owned native fixture getters. No user paths are accepted. */
 const VALUE_MARK = 'figmaFlowNativeValuePaths';
 const SERVICE_MARK = 'figmaFlowServiceSpecimen';
-const LAB_NAME = 'Figma Flow · Native value paths';
+const LAB_NAME = 'Draftmaru · Native value paths';
 const MAX_ITEMS = 8;
 const MAX_PATH_BYTES = 50000;
 const ACTION_TAGS = ['BACK', 'CLOSE', 'CONDITIONAL', 'NODE', 'SET_VARIABLE'];
@@ -365,7 +365,7 @@ function _writeStatus(collector, route, result) {
 async function _ownedRoot(api, page, plan) {
   const marker = _fixtureMarker(plan, 'root');
   const matches = page.children.filter(node => node.type === 'FRAME' && node.getPluginData(VALUE_MARK) === marker);
-  if (matches.length > 1 || matches.some(node => node.name !== LAB_NAME)) throw Error('Ambiguous owned native value path fixture root.');
+  if (matches.length > 1) throw Error('Ambiguous owned native value path fixture root.');
   if (matches.length) return {node: matches[0], created: false};
   const node = api.createFrame();
   node.name = LAB_NAME;

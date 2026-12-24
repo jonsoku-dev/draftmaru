@@ -1,10 +1,12 @@
-# Figma Flow
+# Draftmaru for Figma Design
 
-Figma Flow is a Codex plugin for **Figma Design**. You describe a screen in Codex. Codex drafts it, builds it in your Figma file as editable layers, and reads the real values back to check the result. It also writes screen specifications and keeps Figma, a design graph and web code in step.
+Draftmaru (드래프트마루, ドラフトマル) is a Codex plugin for **Figma Design**. You describe a screen in Codex. Codex drafts it, builds it in your Figma file as editable layers, and reads the real values back to check the result. It also writes screen specifications and keeps Figma, a design graph and web code in step.
 
 - You talk, choose and approve in Codex.
-- In Figma you register **one Figma Flow plugin** and open it once per session. Its panel is a **passive viewer**: it shows the current file, page, selection and connection state.
+- In Figma you register **one Draftmaru plugin** and open it once per session. Its panel is a **passive viewer**: it shows the current file, page, selection and connection state.
 - Computer Use and the official Figma MCP server are not needed. Codex works through a private connection on your own computer.
+
+Up to version 2.x this project was called Figma Flow. [Move from Figma Flow](docs/installation.md#from-figma-flow)
 
 ## Quick start
 
@@ -13,15 +15,15 @@ You need Codex, Figma Desktop, Python 3.13 or newer, and macOS or Linux. [Window
 1. Run the [setup command](docs/installation.md#quick-setup) in a terminal:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/figma-flow/main/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh
    ```
 
    It installs the plugin, prepares your workspace and starts the local server. A page in your browser shows what is connected, what to do next, and prompts for Codex if something is stuck.
 2. When the page asks for it, import the plugin in Figma Desktop and open it. You do this once.
-3. Start a new Codex chat, open **Figma Flow** in your Figma file, and ask for a screen. For example:
+3. Start a new Codex chat, open **Draftmaru** in your Figma file, and ask for a screen. For example:
 
    ```text
-   $figma-flow Design a sign-up screen for a weekend pottery workshop, for desktop and mobile.
+   $draftmaru Design a sign-up screen for a weekend pottery workshop, for desktop and mobile.
    Use the text styles and colors that already exist in this file.
    ```
 
@@ -54,7 +56,7 @@ After methods A to G, [connect Figma](docs/installation.md#register-workspace): 
 | [Figma API coverage](library/figma-api/audit/report.md) | See how all 1,382 public Plugin API members are supported |
 | [Product constitution](CONSTITUTION.md) | See the product's scope and fixed rules |
 
-The plugin also contains this documentation as a website. Ask Codex to "open the Figma Flow docs". It works offline.
+The plugin also contains this documentation as a website. Ask Codex to "open the Draftmaru docs". It works offline.
 
 ## Before each task
 
@@ -64,25 +66,25 @@ The plugin **detects your profile automatically** from the current account, file
 
 ## Use it in your own project or marketplace
 
-Companies and individuals may use, fork, rename, change, bundle, sell and redistribute Figma Flow. You need no permission from this project. Keep the license notices, and give your copy [your own name](CONTRIBUTING.md#names). See [use Figma Flow in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
+Companies and individuals may use, fork, rename, change, bundle, sell and redistribute Draftmaru. You need no permission from this project. Keep the license notices, and give your copy [your own name](CONTRIBUTING.md#names). See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
 
 ## Example app
 
-[Little Hands Coffee Workshop](apps/little-hands/README.md) is a separate Django and MySQL booking app that was designed with Figma Flow. The plugin does not depend on it.
+[Little Hands Coffee Workshop](apps/little-hands/README.md) is a separate Django and MySQL booking app that was designed with Draftmaru. The plugin does not depend on it.
 
 ## Your output
 
-The license of Figma Flow covers Figma Flow, not the designs, specifications and code that you create with it. Templates and helper files that it copies into your project stay under MIT and bring their license file. [PRIVACY.md](PRIVACY.md) describes what it reads, stores and sends.
+The license of Draftmaru covers Draftmaru, not the designs, specifications and code that you create with it. Templates and helper files that it copies into your project stay under MIT and bring their license file. [PRIVACY.md](PRIVACY.md) describes what it reads, stores and sends.
 
 ## License
 
 The project code is under the [MIT license](LICENSE). The [OSS inventory](docs/oss-inventory.md) lists every library and bundled work with its license.
 
-Figma Flow includes two design skills by other authors:
+Draftmaru includes two design skills by other authors:
 
 - [Impeccable](https://github.com/pbakaus/impeccable) by Paul Bakaus, under [Apache-2.0](vendor/skills/impeccable/LICENSE). See the [notice](vendor/skills/impeccable/NOTICE.md).
 - [design-taste-frontend](https://github.com/Leonxlnx/taste-skill) by Leonxlnx, under [MIT](vendor/skills/design-taste-frontend/LICENSE).
 
-If you redistribute Figma Flow, keep [all license and notice files](docs/oss-inventory.md#keep-notices).
+If you redistribute Draftmaru, keep [all license and notice files](docs/oss-inventory.md#keep-notices).
 
-Figma Flow is an independent project. Figma and OpenAI do not make, sponsor or endorse it. Figma is a trademark of Figma, Inc. Codex is a product of OpenAI. Other names belong to their owners.
+Draftmaru is an independent project. Figma and OpenAI do not make, sponsor or endorse it. Figma is a trademark of Figma, Inc. Codex is a product of OpenAI. Other names belong to their owners.

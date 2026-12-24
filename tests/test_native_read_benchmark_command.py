@@ -114,7 +114,7 @@ class BenchmarkCommandTests(unittest.TestCase):
         self.reply = (200, {**LIVE, 'native_status': 'reload-required'})
         code, output, errors = self.main('--default', 'default:' + 'd' * 64)
         self.assertEqual((code, output), (2, ''))
-        self.assertIn('reopen the SAME registered Figma Flow plugin', errors)
+        self.assertIn('reopen the SAME registered Draftmaru plugin', errors)
         self.assertFalse((self.base / 'out').exists() or (self.workspace / 'calls').exists())
         self.reply = (403, {})
         with self.assertRaisesRegex(ValueError, 'Control readiness rejected'):

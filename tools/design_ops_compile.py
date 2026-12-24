@@ -385,7 +385,7 @@ class Compiler(Rules):
                     targets = {field: op[field] for field in ('target', 'targets') if field in op} if op['op'] == 'set' else {'target': op['as']}
                     late.append(({'op': 'set', **targets, 'props': {key: props.pop(key)}}, self.paths[index]))
         rows = [*zip(self.ops, self.paths), *late]
-        # Figma Flow runs these last, because deleting cannot be undone one by one.
+        # Draftmaru runs these last, because deleting cannot be undone one by one.
         rows.sort(key=lambda row: bool(self.contract['ops'][row[0]['op']].get('last')))
         self.ops, self.paths = [row[0] for row in rows], [row[1] for row in rows]
     # Render and inspect ----------------------------------------------------------------------------

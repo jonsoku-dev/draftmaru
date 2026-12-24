@@ -1,5 +1,5 @@
 {
-  "placeholderNames": ["ada", "alice", "example-designer", "me", "private", "someone"],
+  "placeholderNames": ["ada", "alice", "example-designer", "me", "private", "realname", "someone"],
   "tokens": [
     {"file": "tests/test_metrics_local_context.py", "line": 33},
     {"file": "tests/test_metrics_local_context.py", "line": 37},

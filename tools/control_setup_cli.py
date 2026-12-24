@@ -83,7 +83,7 @@ def setup_status(root=None):
     if target is None:
         result.update(_fc().next_setup_step(result))
         if not discovered:
-            result['guidance'] = 'No registered Figma Flow workspace was found on this PC.'
+            result['guidance'] = 'No registered Draftmaru workspace was found on this PC.'
             if _fc().workspace_registry.load_registry()['workspaces']:
                 result.update(next_action='recover-registration', next_command=None,
                               guidance='A workspace was registered here, but no valid one is left. Check the original plugin ID and manifest, and look for a full backup of the folder.')
@@ -109,7 +109,7 @@ def setup_status(root=None):
             # Tasks that the last refresh could not make again. They do not run, and nothing else waits for them.
             result['stale_tasks'] = [row['key'] for row in catalogue['tasks'] if row.get('kept_for') == published.get('implementation')]
             result['expected_generation'] = published.get('generation')
-            # Plans and prepared tasks are pinned to the plugin code, so an update of Figma Flow needs one refresh. A release that
+            # Plans and prepared tasks are pinned to the plugin code, so an update of Draftmaru needs one refresh. A release that
             # changes no code needs it too, because the server compares the version as well.
             result['runtime_current'] = (published.get('version'), published.get('implementation')) == (
                 _fc().LOADED_VERSION, _fc()._loaded_native_implementation())
@@ -261,11 +261,11 @@ def require_work_current(root, *, recovery_scope=None, file_key=None):
     if report.get('status') == 'ready-unverified-source':
         # A ZIP copy, private mirror or offline install works; the user only learns its release source went unchecked.
         codex = report.get('codex', {})
-        print(f"Figma Flow: this install was not checked against its release source ({codex.get('reason', 'unreachable')}). "
+        print(f"Draftmaru: this install was not checked against its release source ({codex.get('reason', 'unreachable')}). "
               f"{codex.get('action', '')}".rstrip(), file=sys.stderr)
         return report
     if report.get('status') != 'ready' and not review:
-        raise _fc().ControlDiagnostic('Figma Flow startup blocked. Run plugin_startup.py require --workspace WORKSPACE --figma-access allowed and follow its recovery guidance.')
+        raise _fc().ControlDiagnostic('Draftmaru startup blocked. Run plugin_startup.py require --workspace WORKSPACE --figma-access allowed and follow its recovery guidance.')
     return report
 
 
@@ -316,10 +316,10 @@ def first_read(root=None, *, file_key=None, page_id=None, timeout=30):
     available = [{key: row[key] for key in ('file_key', 'page_id', 'session_id')} for row in live]
     if not matches:
         return {**base, 'state': 'action-required', 'next_action': 'open-target-page', 'sessions': available,
-                'guidance': 'Open the same registered Figma Flow on the target Figma Design page. Reopen it if already running.'}
+                'guidance': 'Open the same registered Draftmaru on the target Figma Design page. Reopen it if already running.'}
     if len(matches) > 1:
         return {**base, 'state': 'action-required', 'next_action': 'choose-target-page', 'sessions': available,
-                'guidance': 'Pass the target --file-key and --page-id. If several sessions share that page, close the extra Figma Flow panels.'}
+                'guidance': 'Pass the target --file-key and --page-id. If several sessions share that page, close the extra Draftmaru panels.'}
 
     target = matches[0]
     file_key, page_id = target['file_key'], target['page_id']
@@ -341,7 +341,7 @@ def first_read(root=None, *, file_key=None, page_id=None, timeout=30):
         _fc().require_work_current(root)
         prepared = _fc().workspace.prepare(root, key, 'First selected-node read', 'discover', task_args, infer_thread=False)
         return {**base, 'state': 'action-required', 'next_action': 'reopen-same-plugin',
-                'guidance': 'Close and reopen the same registered Figma Flow on the target page, then rerun first-read.',
+                'guidance': 'Close and reopen the same registered Draftmaru on the target page, then rerun first-read.',
                 'task_key': key, 'revision': prepared['revision']}
     if (row['kind'], row.get('fileKey'), row.get('pageId'), row.get('generator_args')) != (
             'discover', file_key, page_id, task_args):
@@ -529,7 +529,7 @@ def main(argv=None):
                         'next_action': 'no-live-session',
                         'execution_mode': 'v2-dynamic-plan',
                         'reopen_required': False,
-                        'guidance': 'No live Figma session matched; open the registered Figma Flow plugin or specify --file-key and --page-id.',
+                        'guidance': 'No live Figma session matched; open the registered Draftmaru plugin or specify --file-key and --page-id.',
                     }
                     print(json.dumps(value, ensure_ascii=True, allow_nan=False))
                     return 2

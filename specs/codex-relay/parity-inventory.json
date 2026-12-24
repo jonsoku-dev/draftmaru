@@ -259,7 +259,7 @@
     {
       "id": "figma.open-file-select-target",
       "legacySurface": "Figma Design editor",
-      "action": "Open the target Figma file and launch the Figma Flow session",
+      "action": "Open the target Figma file and launch the Draftmaru session",
       "currentStatus": "figma_runtime_or_direct_interaction",
       "codexPath": null,
       "limits": "Codex reads the authenticated active context and checks the signed file/page. It does not open a different file or start a closed Figma plugin session.",
@@ -286,7 +286,7 @@
     {
       "id": "figma.launch-plugin-session",
       "legacySurface": "Figma plugin runtime",
-      "action": "User starts Figma Flow and leaves the session available to the localhost relay",
+      "action": "User starts Draftmaru and leaves the session available to the localhost relay",
       "currentStatus": "figma_runtime_or_direct_interaction",
       "codexPath": "Codex starts/uses the local relay, but the Figma plugin must be opened by the user",
       "limits": "A closed plugin is not secretly run or remotely evaluated; host readiness and actual Figma execution are separate checks.",

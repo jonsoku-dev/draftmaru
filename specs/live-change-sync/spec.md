@@ -1,6 +1,6 @@
 # Sync current Design changes to the graph
 
-Figma Flow records change metadata from the open Figma Design page, reads the current values again with a signed task and compares them with the canonical graph. Only on request does it check an unchanged graph and web pairing and apply supported values to local files. [Feature graph](graph.json)
+Draftmaru records change metadata from the open Figma Design page, reads the current values again with a signed task and compares them with the canonical graph. Only on request does it check an unchanged graph and web pairing and apply supported values to local files. [Feature graph](graph.json)
 
 ## Before you start
 
@@ -10,7 +10,7 @@ Figma Flow records change metadata from the open Figma Design page, reads the cu
 
 If the connection drops or the listener is unavailable, the watcher records `offline` or `listener-unavailable` and blocks automatic apply. Its cursor is bound to the file, page and runtime session.
 
-Events record only the node ID, kind of change, property names, order and a limited origin value. They do not identify the account or person. `origin: unknown` does not mean that a person made the edit. Events with origin `figma-flow-plugin` stay in the journal but are left out of change notices and preview input.
+Events record only the node ID, kind of change, property names, order and a limited origin value. They do not identify the account or person. `origin: unknown` does not mean that a person made the edit. Events with origin `draftmaru-plugin` stay in the journal but are left out of change notices and preview input.
 
 ## Requirements
 

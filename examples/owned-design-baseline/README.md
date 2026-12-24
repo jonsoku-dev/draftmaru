@@ -22,7 +22,7 @@ mkdir -p "$EVIDENCE_DIR"
 1. Check the graph and run the tests:
 
    ```bash
-   python3 -B skills/figma-flow/scripts/graph.py validate examples/owned-design-baseline/graph.json --strict-local
+   python3 -B skills/draftmaru/scripts/graph.py validate examples/owned-design-baseline/graph.json --strict-local
    python3 -B -m unittest tests.test_owned_design_baseline
    ```
 

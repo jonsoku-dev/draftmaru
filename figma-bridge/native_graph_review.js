@@ -430,7 +430,7 @@ async function graphReviewApply(figma, plan) {
     graphReviewScope(figma, plan);
     const fontName = await graphReviewFont(figma);
     graphReviewScope(figma, plan);
-    stage = graphReviewFrame(figma, 'Figma Flow · Graph Review · ' + graph.id, 0, 0, boardWidth, boardHeight, GRAPH_BOARD.palette.paper);
+    stage = graphReviewFrame(figma, 'Draftmaru · Graph Review · ' + graph.id, 0, 0, boardWidth, boardHeight, GRAPH_BOARD.palette.paper);
     stage.setPluginData(GRAPH_REVIEW_OWNER_KEY, GRAPH_REVIEW_OWNER);
     stage.setPluginData(GRAPH_REVIEW_ID_KEY, graph.id);
     stage.setPluginData(GRAPH_REVIEW_DIGEST_KEY, projectionDigest);

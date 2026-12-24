@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pure-stdlib asyncio persistent daemon (``figma-flowd``) for Figma Flow v2."""
+"""Pure-stdlib asyncio persistent daemon (``figma-flowd``) for Draftmaru v2."""
 from __future__ import annotations
 
 if __name__ == '__main__' and not __package__:
@@ -1050,7 +1050,7 @@ async def _serve_forever(workspace: Path, port: int | None, socket_path: Path | 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    serve_cmd = commands.add_parser('serve', help='Run the persistent Figma Flow v2 daemon')
+    serve_cmd = commands.add_parser('serve', help='Run the persistent Draftmaru v2 daemon')
     serve_cmd.add_argument('--workspace', type=Path, required=True)
     serve_cmd.add_argument('--port', type=int)
     serve_cmd.add_argument('--socket', type=Path)

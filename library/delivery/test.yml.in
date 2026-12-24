@@ -1,4 +1,4 @@
-name: Test Figma Flow
+name: Test Draftmaru
 on:
   push:
     branches: [{{delivery.branch}}]

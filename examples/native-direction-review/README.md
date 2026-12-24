@@ -37,7 +37,7 @@ A person must still choose a direction before production. The example contains n
 
 ## What the example contains
 
-Both directions follow the [visual quality rules](../../skills/figma-flow/references/visual-quality.md). They differ in composition, type scale, and color. The bulletin has a sun made of `ellipse` layers. The agenda has a clock and a dotted timeline.
+Both directions follow the [visual quality rules](../../skills/draftmaru/references/visual-quality.md). They differ in composition, type scale, and color. The bulletin has a sun made of `ellipse` layers. The agenda has a clock and a dotted timeline.
 
 `python3 tools/design_quality.py --layout examples/native-direction-review/native-layout.json` reports 0 errors and two `no-visual-anchor` warnings. The agenda clock covers 24% of the short side on desktop and 29% on mobile, below the 30% limit.
 

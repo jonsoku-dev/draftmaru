@@ -2,10 +2,10 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Figma Flow</title>
+<title>Draftmaru</title>
 <link rel="icon" href="yarn.png">
 <style>
-/* The colors, frames and pictures are those of the pet room in the Figma Flow panel (library/panel-design). */
+/* The colors, frames and pictures are those of the pet room in the Draftmaru panel (library/panel-design). */
 :root{color-scheme:light;--page:#fff1ce;--card:#fff9ec;--ink:#4b2e45;--muted:#75546a;--frame:#4b2e45;--shadow:#48273a8c;--rest:#c9a98a;--yarn:#bb4434;--go:#205e52;--on-go:#fff9ec;--wait:#bb4434;--busy:#4053b8;--lamp:#ffdf92}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#2b1c2d;--card:#372439;--ink:#fff1ce;--muted:#d6b9a4;--frame:#b68d69;--shadow:#0000008c;--rest:#7d6070;--yarn:#e0705c;--go:#8fd0bd;--on-go:#1c2f29;--wait:#ff9d8a;--busy:#aab6ff;--lamp:#6b4a52}}
 *{box-sizing:border-box}
@@ -227,7 +227,7 @@ function draw() {
   document.documentElement.lang = $('language').value = language();
   document.title = `${off ? '' : {ready: '✓ ', stuck: '! ', asleep: '! ', turn: '→ '}[mood] ?? ''}${fill(title, facts)}`;
   $('page').dataset.mood = mood;
-  $('sign').textContent = facts.version ? `Figma Flow ${facts.version}` : 'Figma Flow';
+  $('sign').textContent = facts.version ? `Draftmaru ${facts.version}` : 'Draftmaru';
   $('title').textContent = fill(title, facts);
   $('lead').textContent = fill(lead, facts);
   $('steps').replaceChildren(...Object.entries(last.steps).map(([name, value], index, all) => {

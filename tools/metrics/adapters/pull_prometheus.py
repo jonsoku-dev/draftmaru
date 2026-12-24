@@ -64,5 +64,5 @@ class PrometheusPullAdapter(PullAdapter):
             lines.append(f"{name}_count{_format_labels(merged)} {int(row['count'])}")
 
         if not lines:
-            lines.append('# No Figma Flow metrics recorded yet.')
+            lines.append('# No Draftmaru metrics recorded yet.')
         return ('\n'.join(lines) + '\n').encode('utf-8')

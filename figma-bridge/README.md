@@ -1,6 +1,6 @@
 # Local Figma Design bridge
 
-This folder holds the code that runs inside Figma. The registered workspace plugin uses it, and so do the standalone import kits that `tools/figma_bridge.py` builds. Each kit has a copy of this file. The links here are relative to `figma-bridge/` in the Figma Flow plugin; in a copy, open them in the plugin folder.
+This folder holds the code that runs inside Figma. The registered workspace plugin uses it, and so do the standalone import kits that `tools/figma_bridge.py` builds. Each kit has a copy of this file. The links here are relative to `figma-bridge/` in the Draftmaru plugin; in a copy, open them in the plugin folder.
 
 A standalone kit imports reviewed local design data without MCP, API keys, network requests or model calls. The optional paired companion connects only to its own loopback helper. The input is `resolved.json` of the design compiler: resolved tokens, component variants, and screen elements of kind heading, text or component. The bridge does not parse HTML or implement application behavior. Optional `target_screen` becomes native click navigation. `action_id`, trace IDs and annotations are declared metadata; they do not prove that the application action ran.
 
@@ -35,7 +35,7 @@ Keep the helper running. To resume its saved chain, restart it with the same pri
 
 A separate read-only loopback server serves the real app comparison. Expected colors and dimensions come from native Figma measurements, not generated CSS: all four padding sides, all four corner radii, and the font size of a variable-bound button label, compared with browser styles in CSS px. During a live sync click with earlier paired state, the helper captures the real app before and after the apply and compares each with its native values. Missing or mixed native values, ambiguous labels or bindings, and a missing earlier app capture stay `unknown`.
 
-Selector support covers only the review-cards example. Unsupported fields and ambiguous mappings stay unverified. Screens declared in the graph, static class candidates and browser comparison results are different observations. A passing unit or mocked Plugin API test does not prove a native button run, visual parity or app interactions; verify affected states and real pointer and keyboard behavior separately. [Token sync](../skills/figma-flow/references/token-sync.md) has the scope, manual JSON planning and chained edits.
+Selector support covers only the review-cards example. Unsupported fields and ambiguous mappings stay unverified. Screens declared in the graph, static class candidates and browser comparison results are different observations. A passing unit or mocked Plugin API test does not prove a native button run, visual parity or app interactions; verify affected states and real pointer and keyboard behavior separately. [Token sync](../skills/draftmaru/references/token-sync.md) has the scope, manual JSON planning and chained edits.
 
 ## Build and open an unpaired kit
 
@@ -47,7 +47,7 @@ Selector support covers only the review-cards example. Unsupported fields and am
      --selection PROJECT/reviews/rN/selection.json --product-graph PROJECT/graph.json
    ```
 
-   This runs only after a real user selected one direction ([direction selection](../skills/figma-flow/references/direction-selection.md)). Add `--batch … --asset-receipts …` when the selected scope needs generated assets. Before a selection, use `--draft-only`, which writes `draft-preview.json` and no plugin.
+   This runs only after a real user selected one direction ([direction selection](../skills/draftmaru/references/direction-selection.md)). Add `--batch … --asset-receipts …` when the selected scope needs generated assets. Before a selection, use `--draft-only`, which writes `draft-preview.json` and no plugin.
 
 3. In Figma **Desktop**, open a Design file, choose **Plugins → Development → Import plugin from manifest**, and select `NEW_DIRECTORY/manifest.json`. Run the plugin under Development. This is not the same as publishing a Community plugin. A build without `--plugin-id` still needs the selection; it reports `manifest_identity: obtain-figma-id-before-import` and is not ready to import. The compiler never invents an ID and cannot check offline that an ID exists or is yours; use your own development ID.
 4. Click **Import or reopen**. The first import creates a dedicated page and a local variable collection. A repeated click checks the required native annotations, instance links and token bindings again, then focuses the same payload and keeps your edits. Missing native semantics block success; your edits are never removed.

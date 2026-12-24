@@ -4,7 +4,7 @@ Export layers from Figma to local files, place components and images in Figma, a
 
 ## Prepare and run
 
-You need a [registered workspace](installation.md#register-workspace), a running control server (`serve`) on the same computer, and Figma Flow open in the target Design file and page.
+You need a [registered workspace](installation.md#register-workspace), a running control server (`serve`) on the same computer, and Draftmaru open in the target Design file and page.
 
 Run the commands from the repository root. `WORKSPACE` is the workspace path, `TASK` is a task key you choose, and `PLAN` is the path of the plan JSON.
 
@@ -64,7 +64,7 @@ The sizes below come from test files. Placement was tested by checking input byt
 
 | Input or format | Place in Figma | Export and local check |
 | --- | --- | --- |
-| SVG | A limited set of UTF-8 vectors becomes an editable Frame. The aspect ratio must stay the same. A replacement works only on the recorded children of an SVG Frame that Flow owns. | `.svg`, tested at 80×60 px. Needs a numeric viewport or `viewBox`, at most 10,000 elements, and only local references. |
+| SVG | A limited set of UTF-8 vectors becomes an editable Frame. The aspect ratio must stay the same. A replacement works only on the recorded children of an SVG Frame that Draftmaru owns. | `.svg`, tested at 80×60 px. Needs a numeric viewport or `viewBox`, at most 10,000 elements, and only local references. |
 | PNG | `png`, at most 4,096 px per side. | `.png`, tested at 3×2 px. The PNG structure and IHDR are checked. |
 | JPEG | `jpeg` with `.jpg` or `.jpeg`, at most 4,096 px per side. | Request `JPG`. `.jpg` or `.jpeg`, tested at 1,600×900 px. Frames and scans are checked. |
 | PDF | Not supported. | `.pdf`, tested at 80×60 pt. One page, a classic xref table, and page boxes set directly on the page. `Rotate` and `UserUnit` are not supported. |

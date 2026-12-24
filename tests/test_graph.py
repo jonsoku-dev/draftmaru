@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 
-SCRIPT = Path(__file__).parents[1] / "skills" / "figma-flow" / "scripts" / "graph.py"
+SCRIPT = Path(__file__).parents[1] / "skills" / "draftmaru" / "scripts" / "graph.py"
 SPEC = importlib.util.spec_from_file_location("graph", SCRIPT)
 graph = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(graph)

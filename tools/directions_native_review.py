@@ -80,7 +80,7 @@ def _image(record):
 def _product_graph_errors(graph):
     """Schema errors the production bundle would raise for this exact graph, checked before a human selects it."""
     import sys
-    scripts = str(Path(__file__).resolve().parents[1] / 'skills/figma-flow/scripts')
+    scripts = str(Path(__file__).resolve().parents[1] / 'skills/draftmaru/scripts')
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
     import graph as product_graph

@@ -77,7 +77,7 @@ def __getattr__(name):
 PLUGIN=TOOLS.parent
 HELPERS=('native_style_token_helpers.js','semantic_tokens.js','native_annotations.js','native_semantic_read.js','foundation_palette.js','design_note_board.js')
 REVIEW_CATALOG='locales/review.json'
-PRIVATE=Path.home()/'Library/Application Support/Figma Flow/night-editions'
+PRIVATE=Path.home()/'Library/Application Support/Draftmaru/night-editions'
 
 
 def sha(raw): return hashlib.sha256(raw).hexdigest()

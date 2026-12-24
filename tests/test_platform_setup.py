@@ -250,6 +250,8 @@ class IosStates(fakes.Target):
         Path('.figma-flow').mkdir()
         Path('.figma-flow/review-simulator.json').write_text(json.dumps(dict(device=fakes.UDID)))
         self.assertEqual(setup.ios(False)['device'], fakes.UDID)
+        self.devices(name='Figma Flow Booking Review')  # made by 2.x
+        self.assertEqual(setup.ios(False)['state'], 'ready')
         for runtime, expected in (('26.0', 'ready'), (fakes.RUNTIME, 'ready'), ('18.0', 'missing-runtime')):
             with patch.dict(os.environ, FIGMA_FLOW_IOS_RUNTIME=runtime):
                 self.assertEqual(setup.ios(False)['state'], expected)
@@ -298,7 +300,7 @@ esac
         self.assertFalse((self.home / 'created').exists())
         self.assertEqual(setup.inspect('ios', True)['state'], 'ready')
         self.assertEqual((self.home / 'created').read_text(),
-                         f'simctl create Figma Flow Booking Review iPhone-17 {fakes.RUNTIME}\n')
+                         f'simctl create Draftmaru Booking Review iPhone-17 {fakes.RUNTIME}\n')
         self.assertEqual(json.loads(Path('.figma-flow/review-simulator.json').read_text()), {'device': fakes.UDID})
 
         Path('.figma-flow/review-simulator.json').unlink()

@@ -400,9 +400,9 @@
     "ja": "Markdown を保存"
   },
   "graph.auditReport.title": {
-    "ko": "Figma Flow 진단 기록",
-    "en": "Figma Flow diagnostic record",
-    "ja": "Figma Flow 診断記録"
+    "ko": "Draftmaru 진단 기록",
+    "en": "Draftmaru diagnostic record",
+    "ja": "Draftmaru 診断記録"
   },
   "graph.auditReport.intro": {
     "ko": "이 기록은 문서를 바꾸지 않는 읽기 전용 내보내기입니다. 같은 사실은 아래 JSON에 있습니다.",

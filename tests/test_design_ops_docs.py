@@ -35,7 +35,7 @@ class DesignOpsDocsTest(unittest.TestCase):
                                 for group in catalog()['groups']})
 
     def test_examples_in_the_skill_reference_compile(self):
-        path = ROOT / 'skills/figma-flow/references/design-ops.md'
+        path = ROOT / 'skills/draftmaru/references/design-ops.md'
         blocks = re.findall(r'```json\n(.*?)```', path.read_text(encoding='utf-8'), re.S)
         self.assertTrue(blocks)
         for block in blocks:

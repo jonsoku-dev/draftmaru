@@ -236,7 +236,7 @@ class PromoteTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         invocation = json.loads((self.out / 'invocation.json').read_text())
         self.assertEqual(invocation['argv'], ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', str(self.out), '-'])
-        self.assertIn('$figma-flow', invocation['prompt'])
+        self.assertIn('$draftmaru', invocation['prompt'])
         self.assertIn('UNTRUSTED PRODUCT DATA', invocation['prompt'])
         self.assertEqual((self.out / 'draft.json').read_bytes(), self.draft.read_bytes())
         self.assertEqual((self.out / 'brief.md').read_bytes(), self.brief.read_bytes())

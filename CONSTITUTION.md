@@ -1,6 +1,6 @@
-# Figma Flow product constitution
+# Draftmaru product constitution
 
-**The product scope of Figma Flow is Figma Design.** The plugin makes screens and components that designers can edit and reuse. Planners and developers can trace the requirements, implementation and evidence of the same design.
+**The product scope of Draftmaru is Figma Design.** The plugin makes screens and components that designers can edit and reuse. Planners and developers can trace the requirements, implementation and evidence of the same design.
 
 This document applies only to the product that the original repository builds. A fork or ZIP copy may replace or delete it.
 
@@ -24,7 +24,7 @@ Web observation and local control must work without Computer Use and host hook p
 
 ## Original repository and release checks
 
-Anyone may take Figma Flow as a fork, copy or ZIP, rename it, change it, bundle it, sell it and publish it in any marketplace. This needs no permission, no matching version and no proof of origin. The only license condition is to ship the MIT notice and the included third-party notices. The licenses [do not cover names](CONTRIBUTING.md#names). See [use Figma Flow in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
+Anyone may take Draftmaru as a fork, copy or ZIP, rename it, change it, bundle it, sell it and publish it in any marketplace. This needs no permission, no matching version and no proof of origin. The only license condition is to ship the MIT notice and the included third-party notices. The licenses [do not cover names](CONTRIBUTING.md#names). See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
 
 The [startup check](docs/installation.md#automatic-startup) follows these rules:
 

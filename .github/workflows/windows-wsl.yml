@@ -20,11 +20,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           wsl --distribution Ubuntu-26.04 --user root -- sh -c "apt-get update && apt-get install -y python3-venv && python3 --version && uname -r"
           exit $LASTEXITCODE
-      - name: Set up Figma Flow in Linux and use it from Windows
+      - name: Set up Draftmaru in Linux and use it from Windows
         run: |
           # An open session keeps Linux running, as an open terminal does for a user.
           Start-Process -NoNewWindow wsl -ArgumentList '--distribution Ubuntu-26.04 --user root -- sleep 900'
-          wsl --distribution Ubuntu-26.04 --user root -- sh -c 'cp -r . ~/figma-flow && cd ~/figma-flow && python3 -B tools/quick_setup.py --skip-install --no-wait'
+          wsl --distribution Ubuntu-26.04 --user root -- sh -c 'cp -r . ~/draftmaru && cd ~/draftmaru && python3 -B tools/quick_setup.py --skip-install --no-wait'
           # 2 means that only Figma is missing.
           if ($LASTEXITCODE -ne 2) { exit 1 }
           $port = 43180
@@ -32,7 +32,7 @@ jobs:
           "The server answers Windows with $($answer.StatusCode)"
           # Without the token of the workspace, a refusal shows that the right server answered.
           if ($answer.StatusCode -notin 401, 403) { exit 1 }
-          $folder = '\\wsl.localhost\Ubuntu-26.04\root\FigmaFlowWorkspace'
+          $folder = '\\wsl.localhost\Ubuntu-26.04\root\DraftmaruWorkspace'
           $manifest = Get-Content -Raw "$folder\manifest.json" | ConvertFrom-Json
           foreach ($file in @($manifest.main, $manifest.ui)) {
             if (-not (Test-Path "$folder\$file")) { "Windows cannot read $file"; exit 1 }

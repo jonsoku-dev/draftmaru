@@ -24,7 +24,7 @@ The measurement covers the whole page, not only the first screen. It leaves out 
 
 ```sh
 python3 apps/little-hands/design/source.py --static-root "$LH_STATIC_ROOT"
-python3 skills/figma-flow/scripts/graph.py validate apps/little-hands/design/graph.json
+python3 skills/draftmaru/scripts/graph.py validate apps/little-hands/design/graph.json
 python3 apps/little-hands/design/prepare_fonts.py
 python3 tools/design_quality.py --layout apps/little-hands/design/native-layout.json --out apps/little-hands/design/quality.json
 ```

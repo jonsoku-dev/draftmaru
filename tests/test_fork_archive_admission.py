@@ -39,20 +39,20 @@ class ForkArchiveAdmission(unittest.TestCase):
                 git = ['git','-c','user.name=Fixture','-c','user.email=test@example.invalid','-C',str(checkout)]
                 for args in (['init','-q'],['add','.'],['commit','-qm','fixture'],['tag','v'+version]):
                     subprocess.run(git + args, check=True, env=git_env)
-            subprocess.run(['git','-C',str(project),'remote','add','origin','https://github.com/jonsoku-dev/figma-flow.git'],check=True,env=git_env)
+            subprocess.run(['git','-C',str(project),'remote','add','origin','https://github.com/jonsoku-dev/draftmaru.git'],check=True,env=git_env)
             archive = root/'forbidden.zip'
             # The publishing repository is a fork even if its local remote was changed.
             env = {**git_env, 'GITHUB_ACTIONS':'true', 'GITHUB_REPOSITORY':'fixture/organization',
                    'GIT_ALLOW_PROTOCOL':'file','GIT_CONFIG_COUNT':'1',
                    'GIT_CONFIG_KEY_0':'url.'+official.as_uri()+'.insteadOf',
-                   'GIT_CONFIG_VALUE_0':'https://github.com/jonsoku-dev/figma-flow.git'}
+                   'GIT_CONFIG_VALUE_0':'https://github.com/jonsoku-dev/draftmaru.git'}
             result = subprocess.run([sys.executable,'-B',str(TOOL),'--repo',str(project),'--verify-lineage',
                                      '--archive',str(archive)],env=env,capture_output=True,text=True)
             self.assertNotEqual(result.returncode,0,'unaligned fork must not publish an archive')
             self.assertIn('upstream-version-mismatch',result.stdout)
             self.assertFalse(archive.exists())
             # Without the opt-in, a fork, mirror or offline network packages its own commit and never contacts the original.
-            offline = {**env, 'GIT_CONFIG_VALUE_0':'https://unreachable.invalid/figma-flow.git'}
+            offline = {**env, 'GIT_CONFIG_VALUE_0':'https://unreachable.invalid/draftmaru.git'}
             result = subprocess.run([sys.executable,'-B',str(TOOL),'--repo',str(project),
                                      '--archive',str(archive)],env=offline,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
@@ -76,7 +76,7 @@ class SnapshotArtifactAdmission(unittest.TestCase):
         def altered_zip(repo, commit, output):
             build(repo, commit, output)
             with ZipFile(output, 'a') as archive:
-                archive.writestr('figma-flow-plugin/extra.txt', 'unapproved')
+                archive.writestr('draftmaru-plugin/extra.txt', 'unapproved')
 
         args = SimpleNamespace(repo=fixture.organization, ref='HEAD', archive=target, verify_lineage=False)
         with patch.object(release_archive, 'archive_source', side_effect=altered_zip):

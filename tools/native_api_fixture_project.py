@@ -38,7 +38,7 @@ async function nativeApiLabMain() {{
     const result = await runNativeApiLabOwnedWrites(figma, NATIVE_API_LAB_FILE_KEY);
     showNativeApiLabReceipt(figma, result);
   }} else {{
-    figma.closePlugin('Choose a Figma Flow API lab menu command.');
+    figma.closePlugin('Choose a Draftmaru API lab menu command.');
   }}
 }}
 
@@ -47,7 +47,7 @@ nativeApiLabMain().catch(error => showNativeApiLabReceipt(figma, {{
 }}));
 """
     manifest = {
-        'name': 'Figma Flow API Probe Lab',
+        'name': 'Draftmaru API Probe Lab',
         'id': plugin_id,
         'api': '1.0.0',
         'main': 'code.js',

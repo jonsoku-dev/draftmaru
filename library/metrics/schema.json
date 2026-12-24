@@ -78,7 +78,7 @@
       "type": "counter",
       "source": "operations",
       "unit": "1",
-      "help": "Total terminal Figma Flow control operations by task kind, operation, and state.",
+      "help": "Total terminal Draftmaru control operations by task kind, operation, and state.",
       "labels": ["task_kind", "operation", "state"]
     },
     "figma_flow_operation_queue_ms": {

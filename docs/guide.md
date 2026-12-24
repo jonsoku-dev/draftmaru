@@ -1,8 +1,8 @@
-# Figma Flow user guide
+# Draftmaru user guide
 
-This guide shows how to use Figma Flow after it is installed. You ask for work in Codex. Codex reads and changes the open Figma Design file through the Figma Flow plugin.
+This guide shows how to use Draftmaru after it is installed. You ask for work in Codex. Codex reads and changes the open Figma Design file through the Draftmaru plugin.
 
-To install, update or remove Figma Flow, see the [installation guide](installation.md).
+To install, update or remove Draftmaru, see the [installation guide](installation.md).
 
 ## Contents
 
@@ -26,14 +26,14 @@ To install, update or remove Figma Flow, see the [installation guide](installati
 
 ## Before you start
 
-1. [Install Figma Flow](installation.md#install) and [register your private workspace](installation.md#register-workspace). You do this once.
+1. [Install Draftmaru](installation.md#install) and [register your private workspace](installation.md#register-workspace). You do this once.
 2. Keep the control server (`serve`) running on the computer that runs Figma Desktop. Codex starts it.
-3. Open the target file in Figma Design and open **Figma Flow** from **Plugins → Development**. Do this once per session, in each file that you want to use.
+3. Open the target file in Figma Design and open **Draftmaru** from **Plugins → Development**. Do this once per session, in each file that you want to use.
 4. Let Codex run the [startup check](installation.md#automatic-startup). Work starts when the check passes.
 
-Reopen the same **Figma Flow** when the panel says that the workspace was refreshed, or after you close it. The plugin does not run hidden in the background.
+Reopen the same **Draftmaru** when the panel says that the workspace was refreshed, or after you close it. The plugin does not run hidden in the background.
 
-Figma Flow needs neither Computer Use nor the official Figma MCP server. It does not ask for your plan or seat. It reads the account, file, page and editor mode, and follows your real edit rights. [How the profile is read](../specs/local-profile-init/spec.md)
+Draftmaru needs neither Computer Use nor the official Figma MCP server. It does not ask for your plan or seat. It reads the account, file, page and editor mode, and follows your real edit rights. [How the profile is read](../specs/local-profile-init/spec.md)
 
 <a id="manage-in-codex"></a>
 
@@ -43,7 +43,7 @@ Figma Flow needs neither Computer Use nor the official Figma MCP server. It does
 |---|---|
 | Ask for work, approve it, choose a direction, get the result | Codex conversation |
 | Prepare tasks, run them, read back values, verify them | Codex, with the tools in this guide |
-| See the current file, page, selection, connection and last result | Figma Flow panel |
+| See the current file, page, selection, connection and last result | Draftmaru panel |
 | Open the plugin, or reopen it after a new task changes its code | You, in Figma |
 | Change the panel language | Menu at the bottom of the panel |
 | Click through a prototype, or look at paid Inspect screens | You, in Figma **Present** or Dev Mode |
@@ -71,8 +71,8 @@ python3 -B tools/figma_control.py first-read --workspace WORKSPACE
 ```
 
 1. Follow `next_action` and `guidance` until control is set up and `serve` runs.
-2. Open **Figma Flow** on the target page and select one layer. If the plugin is open on several pages, add `--file-key` and `--page-id` from the `sessions` output.
-3. Run `first-read` again. The first run publishes a signed `discover` task for that page. Close and reopen **Figma Flow** there, check that the layer is still selected, and run the `next_command` that it returned.
+2. Open **Draftmaru** on the target page and select one layer. If the plugin is open on several pages, add `--file-key` and `--page-id` from the `sessions` output.
+3. Run `first-read` again. The first run publishes a signed `discover` task for that page. Close and reopen **Draftmaru** there, check that the layer is still selected, and run the `next_command` that it returned.
 4. Check for `state: "ok"` and exit code `0`. `node_id` and `absolute_bounding_box` are the layer and area that were read. Exit code `2` means that setup, a reopen or a check is missing.
 
 ### Find layers and read values
@@ -102,7 +102,7 @@ python3 -B tools/figma_workspace.py activity --workspace WORKSPACE --file-key FI
 
 ### Work with several open files
 
-Open **Figma Flow** in each Design tab. Then list the tabs and name the file that you mean.
+Open **Draftmaru** in each Design tab. Then list the tabs and name the file that you mean.
 
 ```sh
 python3 -B tools/figma_control.py sessions --workspace WORKSPACE
@@ -180,7 +180,7 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 - One JSON document holds many operations. It names a layer by node ID, by a name in the document, by `page`, or by `selection`. [Example document](../examples/design-ops/settings-screen.json)
 - To run a document again and update the same layers, put a `key` on every layer, children included. Use `ifExists` for styles, variables and properties. A child without a `key` is added again.
 - Layers that are missing from the document stay in the file and are listed. Copies that you made by hand are left alone.
-- If `list` has no matching screen, or the file already has a design, do not start from a pattern. Compose the screen from its content. [Steps and an example](../skills/figma-flow/references/design-ops.md)
+- If `list` has no matching screen, or the file already has a design, do not start from a pattern. Compose the screen from its content. [Steps and an example](../skills/draftmaru/references/design-ops.md)
 
 **Names and character**
 
@@ -204,7 +204,7 @@ python3 -B tools/design_lint.py lint ROUND_1/inspect.json --profile mobile --the
 
 **Exit codes.** `0` means done. `1` means that the document has errors and nothing was sent. `2` means that Figma did not apply it, or that the outcome is unknown.
 
-**Failure.** If a batch fails part way, Figma Flow rolls back the changes of that document. `failed.at` names the operation. `rollback-conflict` means that the rollback did not finish, so inspect those layers. Edits that you made by hand during the run stay. Some operations, such as delete and flatten, cannot be reversed one by one. If nothing else changed, the undo of Figma takes them back (`undo-used`). Otherwise the result lists the operations that stay.
+**Failure.** If a batch fails part way, Draftmaru rolls back the changes of that document. `failed.at` names the operation. `rollback-conflict` means that the rollback did not finish, so inspect those layers. Edits that you made by hand during the run stay. Some operations, such as delete and flatten, cannot be reversed one by one. If nothing else changed, the undo of Figma takes them back (`undo-used`). Otherwise the result lists the operations that stay.
 
 The automated checks use a fake Figma. A real file can refuse an operation because of fonts, plan or edit rights. [Requirements and what is verified](../specs/design-operations/spec.md)
 
@@ -254,7 +254,7 @@ Name the family and the style in the design source, for example **Hahmlet Bold**
 
 If a style is missing, the draft stops before a page is made and the check names the font. Use a font of your organization, or change the source and prepare it again. A font file that a website ships must also be available in Figma. After the run, Codex compares `fontName.family` and `fontName.style` with the source.
 
-Photos must be PNG, JPEG or GIF, at most 4,096 px wide and high. Figma Flow does not shrink them. Keep a larger original and pass a smaller copy. [Photo and font example](../examples/regression-program/html/positive-assets/README.md)
+Photos must be PNG, JPEG or GIF, at most 4,096 px wide and high. Draftmaru does not shrink them. Keep a larger original and pass a smaller copy. [Photo and font example](../examples/regression-program/html/positive-assets/README.md)
 
 <a id="refactor"></a>
 
@@ -293,7 +293,7 @@ python3 -B tools/figma_widget_project.py build NEW_WIDGET_DIR
 - REST needs its own sign-in. Review an exported request before you run it.
 - Figma decides what your plan, seat, edit rights and partner access allow.
 
-More: [recipes](figma-recipes.md), [component properties](component-property-authoring.md), [routes for each feature](../skills/figma-flow/references/figma-feature-routes.md).
+More: [recipes](figma-recipes.md), [component properties](component-property-authoring.md), [routes for each feature](../skills/draftmaru/references/figma-feature-routes.md).
 
 <a id="run-work"></a>
 
@@ -313,7 +313,7 @@ python3 -B tools/figma_control.py status --workspace WORKSPACE --id OPERATION_ID
 This example makes a 2 by 2 Auto Layout grid.
 
 1. `prepare` validates the input and publishes the task. Options after `--` go to the generator of that kind. The workspace tool sets `--out`, `--plugin-id` and `--web-module` itself.
-2. If the panel says that the workspace was refreshed, close **Figma Flow** and open the same plugin again.
+2. If the panel says that the workspace was refreshed, close **Draftmaru** and open the same plugin again.
 3. `run` checks the local server and then queues the task. `--no-wait` returns after queueing, so check completion with `status`.
 4. Open the `readback` file and verify the values. `state: ok` does not approve the design or prove that the website matches.
 
@@ -461,7 +461,7 @@ python3 -B tools/design_actions.py review \
 - One text report can be the `--research` file. For several sources, collect the main observations and their URLs, commits or file positions in one document.
 - The specification separates Figma components that were made to match a code library from components of a linked Figma library.
 - To compare in the browser only, write `Local HTML only` in the brief and use `--review-destination local`. That path needs no Figma registration.
-- Work that goes to production also needs the design skills and evidence in the [design review contract](../skills/figma-flow/references/design-review.md).
+- Work that goes to production also needs the design skills and evidence in the [design review contract](../skills/draftmaru/references/design-review.md).
 
 Prepare the review task again with `reviews/r1/directions.json` and run it as in the example.
 
@@ -480,11 +480,11 @@ python3 -B tools/design_quality.py --layout native-layout.json --expert --aesthe
 - `--aesthetic` adds the warnings `weak-type-hierarchy`, `text-overcrowding`, `ai-slop-pattern`, `whitespace-imbalance` and `weak-cta-hierarchy`, each with a suggested fix in `remediations`.
 - New reviews use `figma-flow-artifact-critique-v3` and give a reason for each warning of `--expert --aesthetic`. A new v2 review is refused. Drafts that already recorded a v2 review stay valid.
 
-[Criteria for each kind of screen](../skills/figma-flow/references/visual-quality.md)
+[Criteria for each kind of screen](../skills/draftmaru/references/visual-quality.md)
 
 ### Choose in the conversation
 
-Codex can compare reading order, the place of the main action, error recovery and mobile access, and can recommend a candidate. You choose the direction in the Codex conversation. Codex finds your answer in the local conversation record and runs `design_actions.py select` and `validate-selection`. Do not attach that record to GitHub, because it can contain other conversations. If a candidate or the review changes, compare and choose again. [Selection commands and record](../skills/figma-flow/references/direction-selection.md)
+Codex can compare reading order, the place of the main action, error recovery and mobile access, and can recommend a candidate. You choose the direction in the Codex conversation. Codex finds your answer in the local conversation record and runs `design_actions.py select` and `validate-selection`. Do not attach that record to GitHub, because it can contain other conversations. If a candidate or the review changes, compare and choose again. [Selection commands and record](../skills/draftmaru/references/direction-selection.md)
 
 <a id="review-status"></a>
 
@@ -505,7 +505,7 @@ The report does not give permission to build an app.
 
 ### Ask for the design and the app together
 
-Codex first makes the shared components and the design system. You then review the drafts for each state, the screen plan, the annotations and a prototype that you can go back through. App work starts only after you see the real result and confirm the design, for example with "The design is final". "Continue" or a question about progress is not a confirmation. If you change colors or the flow, you review the draft again. A request for a design alone never starts app work. [Review steps](../skills/figma-flow/references/direction-selection.md)
+Codex first makes the shared components and the design system. You then review the drafts for each state, the screen plan, the annotations and a prototype that you can go back through. App work starts only after you see the real result and confirm the design, for example with "The design is final". "Continue" or a question about progress is not a confirmation. If you change colors or the flow, you review the draft again. A request for a design alone never starts app work. [Review steps](../skills/draftmaru/references/direction-selection.md)
 
 <a id="production"></a>
 
@@ -647,11 +647,11 @@ Check at 100% zoom whether letters really touch, and whether another frame or a 
 
 ### Check generated text placement
 
-A browser and Figma can measure the same text differently. Text can then overlap its neighbor or leave its parent. When Figma Flow creates the layers, it corrects the positions. It reports what it cannot solve.
+A browser and Figma can measure the same text differently. Text can then overlap its neighbor or leave its parent. When Draftmaru creates the layers, it corrects the positions. It reports what it cannot solve.
 
 #### Why positions change
 
-Figma Flow moves text when the box in Figma is wider or taller than the box in the browser. These differences were measured:
+Draftmaru moves text when the box in Figma is wider or taller than the box in the browser. These differences were measured:
 
 | Cause | Difference |
 |---|---|
@@ -663,11 +663,11 @@ Figma Flow moves text when the box in Figma is wider or taller than the box in t
 #### What changes and what does not
 
 - Only `x` and `y` of a text layer change, inside the same parent. There is one exception. When a captured paragraph shows a real space at a line break, its lines can be broken again at spaces. The receipt then says `reflowed: true`.
-- Figma Flow does not delete characters, shrink type, add an ellipsis, clip or hide text. It keeps the source graph, overlaps that were already in the source, and frames that a designer has edited.
+- Draftmaru does not delete characters, shrink type, add an ellipsis, clip or hide text. It keeps the source graph, overlaps that were already in the source, and frames that a designer has edited.
 
 #### The three cases
 
-Figma Flow keeps the text, size and source. It stays inside the parent, including what already stuck out in the source, and does not cross non-text layers. Inside those limits it removes new overlaps, even if it must move text more than 4 px. If there is no room, it takes the smallest overlap.
+Draftmaru keeps the text, size and source. It stays inside the parent, including what already stuck out in the source, and does not cross non-text layers. Inside those limits it removes new overlaps, even if it must move text more than 4 px. If there is no room, it takes the smallest overlap.
 
 | Situation | Result | `inspect-flow` | Receipt |
 | --- | --- | --- | --- |
@@ -791,7 +791,7 @@ Codex first settles which elements must line up, on which edge or center, and in
 
 | Screen | Data | Result |
 |---|---|---|
-| Figma Flow panel | Release build with two fixed example layers | Images with guide lines for each width, and what is outside the tolerance |
+| Draftmaru panel | Release build with two fixed example layers | Images with guide lines for each width, and what is outside the tolerance |
 | Local web page | Rendered CSS boxes | Anchor and target of each rule, distance, deviation, horizontal overflow |
 | Open Figma Design file | Absolute bounding boxes read by a task of that page | Coordinates and deviation of each node, what was not measured, hash of the read receipt |
 
@@ -834,7 +834,7 @@ python3 -B tools/alignment_compare.py --before BEFORE/report.json --after AFTER/
 
 ## Capture web pages
 
-Figma Flow measures a page in a browser and creates editable text and shapes in Figma Design.
+Draftmaru measures a page in a browser and creates editable text and shapes in Figma Design.
 
 - The capture tools need Chrome or Chromium, Node and Python on `PATH`. If the browser is somewhere else, pass `--chrome /path/to/chrome`.
 - They start a temporary headless browser profile, not the browser that you are signed in to. The page must open without a sign-in.
@@ -881,7 +881,7 @@ python3 -B tools/figma_workspace.py list --workspace WORKSPACE
 - Give each graph that you import separately its own `--id`.
 - The output has a PNG for each state, the measured `WEB-saas-feature-N.json` screens, `observations.json`, transition receipts, `media.json`, pinned assets and `carousel-graph.json`. Look at the PNG files and `media.json` before you make the plan.
 
-Reopen **Figma Flow** if the panel asks for it. Run `apply` and then `read`, as in [Run prepared tasks](#run-work). The readback checks the frames and the transition settings, but not playback. Click through the prototype in Figma **Present** yourself.
+Reopen **Draftmaru** if the panel asks for it. Run `apply` and then `read`, as in [Run prepared tasks](#run-work). The readback checks the frames and the transition settings, but not playback. Click through the prototype in Figma **Present** yourself.
 
 <a id="web-tabs-quickstart"></a>
 
@@ -929,15 +929,15 @@ Prepare, apply, read and play as for the carousel. [Input format](web-disclosure
 
 <a id="browser-access"></a>
 
-### Allow the browser for Figma Flow
+### Allow the browser for Draftmaru
 
-Figma Flow uses its own isolated browser for captures and previews. You agree once. After that it opens `localhost`, `127.0.0.1` and external pages without a question for each address. Other browsers keep their rules. Run this in your project folder:
+Draftmaru uses its own isolated browser for captures and previews. You agree once. After that it opens `localhost`, `127.0.0.1` and external pages without a question for each address. Other browsers keep their rules. Run this in your project folder:
 
 ```sh
 python3 -B tools/browser_access.py --config .figma-flow/playwright-mcp.json --auto-allow
 ```
 
-Connect the file to the `figma_flow_browser` MCP server and check that it works. The file alone does not connect a browser. [Setup for each tool](../skills/figma-flow/references/browser-access.md)
+Connect the file to the `figma_flow_browser` MCP server and check that it works. The file alone does not connect a browser. [Setup for each tool](../skills/draftmaru/references/browser-access.md)
 
 <a id="graph-sync"></a>
 
@@ -1004,7 +1004,7 @@ python3 -B tools/graph_sync.py combine-web --graph graph.json \
 
 > Watch the open Figma Design page. Tell me the details of each change and preview the graph update, but do not apply anything.
 
-Keep `serve` running and **Figma Flow** open on the page. Then start the watcher in a second terminal.
+Keep `serve` running and **Draftmaru** open on the page. Then start the watcher in a second terminal.
 
 ```sh
 python3 -B tools/figma_follow.py \
@@ -1053,7 +1053,7 @@ python3 -B tools/starter_cta.py prepare --graph GRAPH.json --readback FULL_READB
 
 ### Older paired sync and review receivers
 
-New work does not need these. Use them only if your project already does. State folders hold a pairing secret, so keep them out of Git, shared ZIP files and logs. Read the [token sync contract](../skills/figma-flow/references/token-sync.md) and the [bridge notes](../figma-bridge/README.md) first.
+New work does not need these. Use them only if your project already does. State folders hold a pairing secret, so keep them out of Git, shared ZIP files and logs. Read the [token sync contract](../skills/draftmaru/references/token-sync.md) and the [bridge notes](../figma-bridge/README.md) first.
 
 **Paired sync** (`serve_figma_sync.py`)
 
@@ -1083,17 +1083,17 @@ python3 -B tools/figma_draft.py serve --packet ARTIFACTS/packet.json --out recei
 
 ### Review a product on web, iOS and Android
 
-> Review the lodging booking flow for web, iOS and Android from one brief. First show me an editable wireframe and the shared components. Go to the next step only after I approve. Keep the existing Figma Flow registration, and use only the test app on devices. Check the environment and prepare only what this project is missing. I will handle accounts and license terms myself.
+> Review the lodging booking flow for web, iOS and Android from one brief. First show me an editable wireframe and the shared components. Go to the next step only after I approve. Keep the existing Draftmaru registration, and use only the test app on devices. Check the environment and prepare only what this project is missing. I will handle accounts and license terms myself.
 
 | Where | What you do | When it is done |
 |---|---|---|
-| Plugin menu in Figma Design | Open **Development → Figma Flow** once in the test file. | **Connection details** shows the requested file and page. |
+| Plugin menu in Figma Design | Open **Development → Draftmaru** once in the test file. | **Connection details** shows the requested file and page. |
 | Plan preview in Codex | Check the brief version, target IDs and names, exceptions and old values. | The source, the wireframe and the approved scope are separate. |
 | **Components** and the start frame of each platform | Go from an instance to its main component and change the date. | The real main component IDs, instances, bindings and screens were read again. |
 | **Present** | Click the path yourself: change the date, one night, confirm, change the date, two nights, cancel. | The saved link, the click and the screen that you reached are recorded separately. |
 | Comparison in Codex and the attached results in the panel | Check the expected and real totals and any missing devices. | The hashes match and every required step was observed. |
 
-Use the prototype link of the existing file. Open it on a phone only if your account already has access. Figma Flow does not make the file public or change its sharing. Audio, payment, saving in a live service, Smart Animate and focus after an overlay need their own check. The setting that closes an overlay on an outside click can be read, but not written.
+Use the prototype link of the existing file. Open it on a phone only if your account already has access. Draftmaru does not make the file public or change its sharing. Audio, payment, saving in a live service, Smart Animate and focus after an overlay need their own check. The setting that closes an overlay on an outside click can be read, but not written.
 
 To test that setting in the review example, open the prototype link of the approve button in Figma Desktop and look for **Close when clicking outside**. Check the screen and the keyboard focus after it closes. If a drag area is declared, drag far enough to the left on the right side, and back on the next screen.
 
@@ -1103,19 +1103,19 @@ To test that setting in the review example, open the prototype link of the appro
 
 Planners check requirements and acceptance criteria, designers check screens and components, and developers check real properties and evidence. All of them use one Figma Design page. Put a review board for the selected graph nodes on an existing page. [Scope and commands](../specs/graph-review/spec.md)
 
-To look at a graph in a browser without Figma, run `python3 -B skills/figma-flow/scripts/trace_report.py GRAPH.json --check CHECK.json --out GRAPH.html --serve`. `CHECK.json` is the output of `ssot.py check`. The viewer is in Korean.
+To look at a graph in a browser without Figma, run `python3 -B skills/draftmaru/scripts/trace_report.py GRAPH.json --check CHECK.json --out GRAPH.html --serve`. `CHECK.json` is the output of `ssot.py check`. The viewer is in Korean.
 
 <a id="readable-specifications"></a>
 
 ### Read specifications next to the design
 
-Specifications come from the annotations in the graph. Figma Flow adds no condition or feature that the source does not have. The links from requirement to screen, acceptance criterion and test must be complete. If one is missing, the new handoff stays unverified.
+Specifications come from the annotations in the graph. Draftmaru adds no condition or feature that the source does not have. The links from requirement to screen, acceptance criterion and test must be complete. If one is missing, the new handoff stays unverified.
 
 - A short annotation is on each screen and button. **View full specification** links it to a board outside the artwork. The board shows purpose, conditions, behavior, results, exceptions and recovery, order, and what works in Figma and on the web. It shows only what the source has. Links back to the screen are checked too.
 - In the graph, `summary` is the short annotation, `platform_scope` describes the differences between platforms, and `specification_locale` is `ko`, `en` or `ja`.
-- A web button that does nothing in Figma can still have a specification. Set `specification_id` in `product_buttons` and keep the button ID. Such a button must have no reaction. An app with several start addresses declares them in `draft_prototype.entry_states`. [Contract](../skills/figma-flow/references/graph-contract.md#native-draft-entries-and-static-controls)
+- A web button that does nothing in Figma can still have a specification. Set `specification_id` in `product_buttons` and keep the button ID. Such a button must have no reaction. An app with several start addresses declares them in `draft_prototype.entry_states`. [Contract](../skills/draftmaru/references/graph-contract.md#native-draft-entries-and-static-controls)
 - IDs, hashes and ownership are private plugin data. That data is not a place for secrets.
-- Your own annotations stay. If you edited an annotation that Figma Flow owns, or a link exists twice, it reports a conflict and does not overwrite it.
+- Your own annotations stay. If you edited an annotation that Draftmaru owns, or a link exists twice, it reports a conflict and does not overwrite it.
 
 ```sh
 # Write the screen specifications as text files
@@ -1128,7 +1128,7 @@ python3 -B tools/specifications.py verify --graph graph.json --plan spec-plan.js
 
 Run `spec-plan.json` as a `native-edit` task, then read and verify. If the graph changes, make a new plan.
 
-Annotations support Markdown. No supported API to control the **View → Annotations** setting was found, so Figma Flow does not hide them. Your plan may limit Dev Mode. The board works in normal Design mode. Look at annotation display and link clicks in Figma yourself. [Requirements](../specs/readable-specifications/spec.md)
+Annotations support Markdown. No supported API to control the **View → Annotations** setting was found, so Draftmaru does not hide them. Your plan may limit Dev Mode. The board works in normal Design mode. Look at annotation display and link clicks in Figma yourself. [Requirements](../specs/readable-specifications/spec.md)
 
 <a id="handoff"></a>
 
@@ -1150,7 +1150,7 @@ python3 -B tools/check_project.py --init --intent inspect \
   --bindings PROJECT/bindings.json --out BASE
 ```
 
-This returns exit code `2` with `missing-getter`, because nothing has been read yet. `MANIFEST_SHA` is `manifest_sha256` in `BASE/manifest-001.json`. Select the list frame in Design, with **Figma Flow** open. Then read it with a `discover` task of that page.
+This returns exit code `2` with `missing-getter`, because nothing has been read yet. `MANIFEST_SHA` is `manifest_sha256` in `BASE/manifest-001.json`. Select the list frame in Design, with **Draftmaru** open. Then read it with a `discover` task of that page.
 
 ```sh
 python3 -B tools/figma_control.py run --workspace WORKSPACE --key KEY \
@@ -1264,7 +1264,7 @@ The comparison has three layers:
 
 - Replace the node IDs in the example with IDs from a current read.
 - The kinds of `plan-run` are `fast-read`, `delta-read`, `selection-inspect`, `token-preview`, `device-overlay`, `design-ops` and `design-look`. None of them needs a reopen. To export assets, use the [asset exchange](asset-exchange.md).
-- The overlay is a separate frame, `[Figma Flow · Device Verify]`, next to your frame. Your frame does not change. The jump and overlay buttons of the review page work while `serve` runs.
+- The overlay is a separate frame, `[Draftmaru · Device Verify]`, next to your frame. Your frame does not change. The jump and overlay buttons of the review page work while `serve` runs.
 - Open the review page with `device_review_studio.py serve --workspace WORKSPACE --report DIFF.json`.
 - Tests with a simulated Figma do not replace a check in the real Figma Desktop and on real devices. The release sign-off needs the approved build and the current design revision.
 
@@ -1295,7 +1295,7 @@ Without a connection it reports `blocked` or `unverified`. It checks the start r
 
 ## Record metrics
 
-Figma Flow records its runs and quality findings in `WORKSPACE/metrics-local/events.jsonl`. Each event has the task type, result, time, quality reasons, file and page IDs, and the screens and layers from accepted reads. Text from a read is shortened. Known formats of credentials and control tokens are masked. A password that looks like normal text is not recognized, so do not put secrets in Figma text.
+Draftmaru records its runs and quality findings in `WORKSPACE/metrics-local/events.jsonl`. Each event has the task type, result, time, quality reasons, file and page IDs, and the screens and layers from accepted reads. Text from a read is shortened. Known formats of credentials and control tokens are masked. A password that looks like normal text is not recognized, so do not put secrets in Figma text.
 
 Only you can read the files. One active file and three backups are kept, at most 1 MiB each. To stop recording, run `figma_control.py metrics disable --workspace WORKSPACE`. Old records stay.
 
@@ -1364,7 +1364,7 @@ The panel has pixel cats. Click the paw menu to choose one. A pet also tells you
 
 **Add your own pet**
 
-1. Ask Codex for `$figma-flow-pet` with a photo or a description. Or open the [pet studio](../skills/figma-flow-pet/assets/studio.html) with three transparent PNG sheets, in the [order that it needs](../skills/figma-flow-pet/SKILL.md): expressions, running and activities. The studio works offline. Keep its folder structure, or ask Codex for a single HTML file.
+1. Ask Codex for `$draftmaru-pet` with a photo or a description. Or open the [pet studio](../skills/draftmaru-pet/assets/studio.html) with three transparent PNG sheets, in the [order that it needs](../skills/draftmaru-pet/SKILL.md): expressions, running and activities. The studio works offline. Keep its folder structure, or ask Codex for a single HTML file.
 2. Choose the files and click "동작 만들기" (make motions). Look at each pose and play the 12 motions. Check the feet and tail in the greeting, the jump and the magnifier. Type a name, or click "이름 다시 뽑기" (new name).
 3. Click "펫 파일 저장" (save pet file). "펫 열기" (open pet) reads this ZIP and older `.flowpet.json` files.
 4. In the paw menu of the panel, click **Import** and choose the ZIP. The panel keeps one pet of your own. Keep the ZIP, because you need it to restore or replace the pet.
@@ -1379,7 +1379,7 @@ The ZIP contains the artwork. If it comes from a photo, think about who may see 
 - Click the rug or drag the cat to move it. Click the cat, the speech bubble, the treat bowl, the yarn or the cushion for more motions.
 - **Settings → Rooms & skins** has six rooms. You can also import an opaque 4:3 PNG, a room ZIP, or a skin ZIP with a room and a head decoration. **Remove skin** brings the old room back.
 
-To make a room or a skin, ask Codex for `$figma-flow-skin` or open the [skin studio](../skills/figma-flow-skin/studio.html). Follow the [image sizes](../skills/figma-flow-skin/SKILL.md). The panel accepts only ZIP files that the studio made.
+To make a room or a skin, ask Codex for `$draftmaru-skin` or open the [skin studio](../skills/draftmaru-skin/studio.html). Follow the [image sizes](../skills/draftmaru-skin/SKILL.md). The panel accepts only ZIP files that the studio made.
 
 <a id="troubleshooting"></a>
 
@@ -1391,7 +1391,7 @@ For problems with the installation, registration, startup check or an update, se
 
 | Cause in the panel | What to do |
 |---|---|
-| Control settings are not embedded | Codex runs `enable --refresh`. Reopen the plugin. If you opened the temporary template from the ID setup, close it and open the registered **Figma Flow**. |
+| Control settings are not embedded | Codex runs `enable --refresh`. Reopen the plugin. If you opened the temporary template from the ID setup, close it and open the registered **Draftmaru**. |
 | Authentication was rejected | Codex runs `setup-status`, or `enable --refresh`. Reopen the plugin. |
 | The server on the port cannot be reached | Codex starts `serve` on this computer. `setup-status` shows which program uses the port and has a `resolve-port-conflict` step. |
 | The request was not accepted | The server refused it, or it was too large to send. Read the cause under **Connection details**. Check the result in Codex before you run it again. |

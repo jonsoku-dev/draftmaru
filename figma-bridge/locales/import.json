@@ -1,10 +1,10 @@
 {
-  "import.bundleName": {"ko":"Figma Flow · 검토한 로컬 디자인","en":"Figma Flow — Reviewed local design","ja":"Figma Flow · レビュー済みのローカルデザイン"},
-  "import.pairedBundleName": {"ko":"Figma Flow · 앱에 반영","en":"Figma Flow · Apply to app","ja":"Figma Flow · アプリへ反映"},
+  "import.bundleName": {"ko":"Draftmaru · 검토한 로컬 디자인","en":"Draftmaru — Reviewed local design","ja":"Draftmaru · レビュー済みのローカルデザイン"},
+  "import.pairedBundleName": {"ko":"Draftmaru · 앱에 반영","en":"Draftmaru · Apply to app","ja":"Draftmaru · アプリへ反映"},
   "import.documentTitle": {
-    "ko": "Figma Flow · 디자인 가져오기",
-    "en": "Figma Flow · Import design",
-    "ja": "Figma Flow · デザインを読み込む"
+    "ko": "Draftmaru · 디자인 가져오기",
+    "en": "Draftmaru · Import design",
+    "ja": "Draftmaru · デザインを読み込む"
   },
   "import.title": {
     "ko": "디자인 가져오기",
@@ -362,9 +362,9 @@
     "ja": "ほか {count} 画面"
   },
   "import.syncDocumentTitle": {
-    "ko": "Figma Flow · 앱 동기화",
-    "en": "Figma Flow · App sync",
-    "ja": "Figma Flow · アプリ同期"
+    "ko": "Draftmaru · 앱 동기화",
+    "en": "Draftmaru · App sync",
+    "ja": "Draftmaru · アプリ同期"
   },
   "import.width": {
     "ko": "너비",

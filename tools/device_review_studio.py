@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive Verification Companion Studio & Loopback Bridge for Figma Flow v2."""
+"""Interactive Verification Companion Studio & Loopback Bridge for Draftmaru v2."""
 from __future__ import annotations
 
 if __name__ == '__main__' and not __package__:
@@ -80,7 +80,7 @@ def render_studio_html(
     if not diffs and report.get('issues') is not None:
         diffs = [report]
 
-    title = html.escape(str(report.get('name') or 'Figma Flow Verification Companion Studio'), quote=True)
+    title = html.escape(str(report.get('name') or 'Draftmaru Verification Companion Studio'), quote=True)
     figma_frame_id = html.escape(str(report.get('figma_frame_id') or (diffs[0].get('figma_frame_id') if diffs else '') or ''), quote=True)
     figma_file_key = html.escape(str(report.get('figma_file_key') or ''), quote=True)
     figma_page_id = html.escape(str(report.get('figma_page_id') or ''), quote=True)
@@ -104,7 +104,7 @@ def render_studio_html(
         })
 
     client_state = {
-        'title': report.get('name') or 'Figma Flow Verification Companion Studio',
+        'title': report.get('name') or 'Draftmaru Verification Companion Studio',
         'figma_file_key': report.get('figma_file_key') or '',
         'figma_page_id': report.get('figma_page_id') or '',
         'figma_revision': report.get('figma_revision') or '',

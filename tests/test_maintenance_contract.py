@@ -63,7 +63,7 @@ class MaintenanceContractTests(unittest.TestCase):
         self.assertIn('tools/maintenance.py check', output[Path('.github/workflows/test.yml')])
         self.assertIn('tools/maintenance.py verify --profile release', output[Path('.github/workflows/test.yml')])
         self.assertIn('graph-properties', {s['id'] for s in maintenance.policy(root)['profiles']['release']})
-        for page in ('CONTRIBUTING.md', 'skills/figma-flow/SKILL.md', '.github/pull_request_template.md'):
+        for page in ('CONTRIBUTING.md', 'skills/draftmaru/SKILL.md', '.github/pull_request_template.md'):
             self.assertIn('maintenance-verification.md', (root/page).read_text(), page)
 
 
@@ -94,7 +94,7 @@ class MaintenanceContractTests(unittest.TestCase):
         self.assertEqual(ssot_scan.check(maintenance.ROOT, parsed=parsed, parsed_paths=scoped_paths), [])
         self.assertEqual(set(parsed), scoped_paths)
         expected = maintenance.graph_decode_findings(maintenance.ROOT, parsed=parsed)
-        parsed_subset = {name: tree for name, tree in parsed.items() if name != 'skills/figma-flow/scripts/graph.py'}
+        parsed_subset = {name: tree for name, tree in parsed.items() if name != 'skills/draftmaru/scripts/graph.py'}
         orig_parse = ast.parse
         reparsed = []
         def tracking_parse(source, filename='<unknown>', *args, **kwargs):
@@ -103,7 +103,7 @@ class MaintenanceContractTests(unittest.TestCase):
         with patch('ast.parse', side_effect=tracking_parse):
             actual = maintenance.graph_decode_findings(maintenance.ROOT, parsed=parsed_subset)
         self.assertEqual(actual, expected)
-        self.assertEqual(reparsed, ['skills/figma-flow/scripts/graph.py'])
+        self.assertEqual(reparsed, ['skills/draftmaru/scripts/graph.py'])
         reparsed.clear()
         with patch('ast.parse', side_effect=tracking_parse):
             self.assertEqual(maintenance.graph_decode_findings(maintenance.ROOT, parsed=parsed), expected)

@@ -1,6 +1,6 @@
 # Figma Design capabilities
 
-This list groups what a designer does in Figma Design into 11 areas and says how far Codex and Figma Flow can go in each. To learn the commands, read [Draw and edit on the canvas](guide.md#design-operations).
+This list groups what a designer does in Figma Design into 11 areas and says how far Codex and Draftmaru can go in each. To learn the commands, read [Draw and edit on the canvas](guide.md#design-operations).
 
 - **Works**: `tools/design_ops.py` can read it, write it, and check it again.
 - **Limits**: it works, with a condition or a gap.

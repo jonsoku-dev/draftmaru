@@ -737,7 +737,7 @@ class UpgradeTests(PlanHarness):
 
     def test_failure_names_the_part_that_is_old(self):
         opaque = {'error': 'Control request rejected; inspect private operation status'}
-        self.assertNotIn('another Figma Flow version', self.refused(opaque))
+        self.assertNotIn('another Draftmaru version', self.refused(opaque))
         self.assertIn('Restart figma_control.py serve', self.refused(opaque, ('ok', {**control.readiness(), 'implementation': '0' * 64})))
         self.assertIn('Restart figma_control.py serve', self.refused(opaque, ('outdated', None)))
         with mock.patch.object(control, '_loaded_native_implementation', return_value='f' * 64):

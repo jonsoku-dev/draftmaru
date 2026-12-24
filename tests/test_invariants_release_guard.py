@@ -39,7 +39,7 @@ import test_shards
 CASES = 200
 MAIL = 'fixture' + '@' + 'example.invalid'
 STAMP = '2026-01-02T03:04:05+09:00'
-FORK = 'https://git.company.example/design/figma-flow.git'
+FORK = 'https://git.company.example/design/draftmaru.git'
 HEX = '0123456789abcdef'
 ALNUM = string.ascii_letters + string.digits
 LINE_SEPARATOR, ARABIC_NINE, HANGUL_NAME = chr(0x2028), chr(0x669), chr(0xD64D) + chr(0xAE38)
@@ -940,7 +940,7 @@ class ArchiveInvariants(Isolated):
     def repository(self, version='1.2.3', files=None):
         repo = self.tmp / 'release'
         (repo / '.codex-plugin').mkdir(parents=True)
-        files = {'plugin.json': (json.dumps({'name': 'figma-flow', 'version': version}).encode(), False), **(files or {})}
+        files = {'plugin.json': (json.dumps({'name': 'draftmaru', 'version': version}).encode(), False), **(files or {})}
         files['.codex-plugin/plugin.json'] = files['plugin.json']
         for name, (data, executable) in files.items():
             path = repo / name
@@ -1026,7 +1026,7 @@ class ArchiveInvariants(Isolated):
         for name, (data, _) in packaged.items():
             (tree / name).parent.mkdir(parents=True, exist_ok=True)
             (tree / name).write_bytes(data)
-        self.assertEqual(startup.package_identity(tree), ('figma-flow', '1.2.3-rc.1'))
+        self.assertEqual(startup.package_identity(tree), ('draftmaru', '1.2.3-rc.1'))
 
 
 # ---------------------------------------------------------------------------------------------------------------

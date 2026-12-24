@@ -1363,7 +1363,7 @@ async function webPrimeGlyphs(figma, plan, screens, fonts) {
       let baseline;
       try {
         page.appendChild(sample);
-        sample.name = 'Figma Flow · font measurement';
+        sample.name = 'Draftmaru · font measurement';
         sample.fontName = font;
         sample.fontSize = 14;
         sample.textAutoResize = 'NONE';

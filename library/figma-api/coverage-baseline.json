@@ -8381,7 +8381,7 @@
     },
     {
       "path": "figma-bridge/audit_log.js",
-      "sha256": "fd4ab42bfe32c12f9bddb7501088328c4ce418a579b5584f49dcf28765fd9acb"
+      "sha256": "a12de2d9147373cbe0fab579c995422af4920671feb84486297ab6b15fbb4127"
     },
     {
       "path": "figma-bridge/code.js",
@@ -8417,7 +8417,7 @@
     },
     {
       "path": "figma-bridge/design_ops_rollback.js",
-      "sha256": "ef24271688c6b025acfe2f10d9a98a66db748d7ecff0e775e2e0f5163dd87c68"
+      "sha256": "f8b1265b4a4386d1fcea6776b2674cebd2799c6829b2d3c6cf350647a7def520"
     },
     {
       "path": "figma-bridge/design_ops_values.js",
@@ -8425,7 +8425,7 @@
     },
     {
       "path": "figma-bridge/device_overlay.js",
-      "sha256": "2bf6afe9603b5eaa25d39cd2132b55e1bdc37aeecafdf6784a36b131af84936d"
+      "sha256": "f633e34a90f8957eb910a3a9f22fe6d04cf0ccf8e37ec89c3e5b857071f20998"
     },
     {
       "path": "figma-bridge/direction_review.js",
@@ -8445,7 +8445,7 @@
     },
     {
       "path": "figma-bridge/native_api_fixture.js",
-      "sha256": "b92d85b9e7f6c949a70957905adc20b5730f2dbbcb98763456d5e6dcbfacad99"
+      "sha256": "c44edb481f6a202f16072f29c4f499ef1f69baa30f9cb4c8c87ccade563e476e"
     },
     {
       "path": "figma-bridge/native_api_probe.js",
@@ -8461,7 +8461,7 @@
     },
     {
       "path": "figma-bridge/native_graph_review.js",
-      "sha256": "9e68ba0de8b195655326e4e8eb44cd191e04e4a5fbed1e49dcb00e23f5fe4830"
+      "sha256": "151e3e487182396c174e78a9004152882a51ec4e897c058c3307b5f5497c977e"
     },
     {
       "path": "figma-bridge/native_provision.js",
@@ -8521,7 +8521,7 @@
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "1a5f77d1a99e3bbe67b3f091e277a2ebbd4cb4d0e73eae8e5446a5e4975214e4"
+      "sha256": "6c1886c3226d112e33c9cac4229ad4089b65a42a3e60183e6ed992faf3bee7e7"
     },
     {
       "path": "figma-bridge/workspace_changes.js",
@@ -8529,11 +8529,11 @@
     },
     {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "70d58f3b82997d4da9a439238fa5f583e4a5de6cd540eb0c594feeb19f985b15"
+      "sha256": "7bca7525bb33138bfad3215d41f0dde889bd4464388c3f7c2271ceccf0bb983a"
     },
     {
       "path": "figma-bridge/workspace_host.js",
-      "sha256": "ee34bf3fc89a4760aef44ca1e7475527bfbe3a1920ef83b7685edbd278904f09"
+      "sha256": "85a962eee2591167c207b69ecc850e1e03b1ac889b16e382d625dfcf4f8b78cb"
     },
     {
       "path": "figma-bridge/workspace_profile.js",

@@ -16,7 +16,7 @@ import platform_setup
 from figma_api_inventory import load, search
 from design_intent import requires_figma_first
 
-MEMO = 'skills/figma-flow/references/figma-feature-routes.md'
+MEMO = 'skills/draftmaru/references/figma-feature-routes.md'
 DOCS = 'https://developers.figma.com/docs/plugins/api/'
 
 
@@ -71,7 +71,7 @@ DESIGN_REVIEW = feature('design-review',
     ], ['Follow the resolved scope and draft protocol. Use an authorized Design file and the current review manifest.',
         'Check actual native values and prototype playback. A Smart Animate example cannot verify this flow.'])
 
-OPS_MEMO = 'skills/figma-flow/references/design-ops.md'
+OPS_MEMO = 'skills/draftmaru/references/design-ops.md'
 OPS_RUN = ['python3 -B tools/design_ops.py check DOCUMENT_JSON',
            'python3 -B tools/design_ops.py run DOCUMENT_JSON --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID --out-dir OUT_DIR']
 
@@ -196,7 +196,7 @@ ROUTES = [
             ['python3 tools/graph_sync.py discover --file-key FILE_KEY --page-id PAGE_ID --out NEW_TASK_DIR',
              'python3 tools/figma_control.py run --workspace WORKSPACE --key TASK_KEY --file-key FILE_KEY --page-id PAGE_ID --expected-revision TASK_REVISION --operation read'],
             ['Use exact file/page IDs and a new output directory.',
-             'Discovery prepares a task; import/run its plugin or use a compatible running Flow workspace.',
+             'Discovery prepares a task; import/run its plugin or use a compatible running Draftmaru workspace.',
              'Control run additionally requires the signed task key, workspace and expected revision.']),
     feature('native-edit', 'native edit|bounded edit|네이티브 수정|제한 수정', 'flow',
             ['python3 tools/native_edit.py prepare --plan PLAN_JSON --out NEW_TASK_DIR'],
@@ -210,7 +210,7 @@ ROUTES = [
              'Compilation does not prove native property values; read definitions/references and instance values afterward.']),
     feature('design-context', 'design context|design to code|디자인 문맥|디자인 투 코드|구현 문맥', 'flow',
             ['python3 tools/graph_sync.py discover --file-key FILE_KEY --page-id PAGE_ID --out NEW_TASK_DIR'],
-            ['Run the scoped discovery with the registered Flow plugin and inspect actual readback plus the native canvas.',
+            ['Run the scoped discovery with the registered Draftmaru plugin and inspect actual readback plus the native canvas.',
              'Use exact file/page/node IDs; readback is implementation context, not generated-code acceptance.']),
     feature('code-connect', 'code connect|코드 커넥트|컴포넌트 매핑', 'official-api',
             ['Configure the local Code Connect CLI using https://developers.figma.com/docs/code-connect/ and review local mapping files.'],
@@ -283,7 +283,7 @@ ROUTES = [
              'Requires a pinned `graph.json` and `bindings.json` inside PROJECT_DIR; pass `--apply` only to preimage-pinned generated CSS files.']),
     feature('figma-daemon', 'figma daemon|v2 daemon|unix socket daemon|피그마 데몬|소켓 데몬', 'flow',
             ['python3 -B tools/figma_daemon.py serve --workspace WORKSPACE'],
-            ['Runs the persistent Figma Flow v2 local control daemon for WORKSPACE over loopback HTTP and optional Unix socket.',
+            ['Runs the persistent Draftmaru v2 local control daemon for WORKSPACE over loopback HTTP and optional Unix socket.',
              'Requires an already configured private workspace; Figma plugin `networkAccess` stays disabled.']),
 ]
 

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PLUGIN / 'skills/figma-flow/scripts'))
+sys.path.insert(0, str(PLUGIN / 'skills/draftmaru/scripts'))
 import ssot
 
 

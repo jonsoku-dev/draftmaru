@@ -41,7 +41,7 @@ _LABELS = {
     'figma_flow_readback_bytes': {**_OPERATIONS_LABELS, 'route': {'normal', 'large'}},
     'figma_flow_live_changes_total': {
         'change_type': {'CREATE', 'DELETE', 'PROPERTY_CHANGE', 'unknown'},
-        'origin': {'figma-flow-plugin', 'unknown'},
+        'origin': {'draftmaru-plugin', 'unknown'},
     },
     'figma_flow_live_change_gaps_total': {'reason': LIVE_GAP_REASONS},
     'figma_flow_tasks_prepared_total': {

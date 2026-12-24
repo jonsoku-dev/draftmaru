@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""High-speed multi-device verification farm for Figma Flow v2.
+"""High-speed multi-device verification farm for Draftmaru v2.
 
 Supports persistent loopback drivers for Android, iOS Simulator XCUITest runners,
 and Web/WebView Chrome DevTools Protocol targets, with approval-gated matrix expansion,

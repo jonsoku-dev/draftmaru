@@ -38,7 +38,7 @@ One screen can have at most 1,500 layers. Split a larger page into several captu
      --key account-signup --title "Account signup" --project "Account app" -- --plan account-plan.json
    ```
 
-3. Open the target page in the registered Figma Flow and apply the task.
+3. Open the target page in the registered Draftmaru and apply the task.
 4. In the readback, check `web_design.screens` for the created frames, component links, replaced fonts, text width differences, and preview.
 5. Check `coverage` for the requested extent, the applied height, the reasons for missing parts, and the position of the last captured text.
 

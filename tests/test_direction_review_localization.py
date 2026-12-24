@@ -35,7 +35,7 @@ class DirectionReviewLocalizationTests(unittest.TestCase):
                         return_value={'packet_sha256': packet['packet_sha256']}):
                     result = draft.prepare(output / 'directions.json', output, plugin_id='12345')
                 manifest = json.loads(Path(result['manifest']).read_bytes())
-                self.assertEqual(manifest['name'], 'Figma Flow · ' + name)
+                self.assertEqual(manifest['name'], 'Draftmaru · ' + name)
                 self.assertIn(button, (output / guide).read_text())
                 self.assertIn(page + ' · 原文の名前 {title} · aaaaaaaa', (output / 'plugin/ui.html').read_text())
                 self.assertEqual(json.loads(Path(result['packet']).read_bytes()), packet)

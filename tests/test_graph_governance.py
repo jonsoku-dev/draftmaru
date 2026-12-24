@@ -268,7 +268,7 @@ class SourceChangeTests(unittest.TestCase):
         cls.root = Path(cls.tmp.name).resolve()
         skip = shutil.ignore_patterns('node_modules', '__pycache__')
         for name in ('panel-ui', 'vendor/acorn', 'library/panel-design', 'library/figma-profile', 'figma-bridge', 'specs/workspace-activity', 'docs/generated', 'tools',
-                     'skills/figma-flow/scripts'):
+                     'skills/draftmaru/scripts'):
             shutil.copytree(ROOT / name, cls.root / name, ignore=skip)
         for name in ('docs/maintenance-verification.md', '.gitignore', 'plugin.json', 'library/runtime-limits.json', 'library/schema-ids.json'):
             (cls.root / name).parent.mkdir(parents=True, exist_ok=True)

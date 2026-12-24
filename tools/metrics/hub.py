@@ -640,7 +640,7 @@ class MetricsHub:
             if not ref['present']:
                 recommendations.append(f"Provide missing {ref['kind']} secret reference: {ref['ref']}")
         if live_state and not live_state.get('plugin_online'):
-            recommendations.append('Reopen the registered Figma Flow plugin once in Figma Desktop to resume polling.')
+            recommendations.append('Reopen the registered Draftmaru plugin once in Figma Desktop to resume polling.')
 
         return {
             'schema': self.schema['doctorSchema'],

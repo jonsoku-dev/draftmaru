@@ -54,7 +54,7 @@ class GenerationTextGuideSyncTests(unittest.TestCase):
         linked_files = (
             'docs/guide.md',
             'docs/web-design-capture.md',
-            'skills/figma-flow/SKILL.md',
+            'skills/draftmaru/SKILL.md',
             'docs/site/docs/user/workflows.md',
             'docs/site/docs/user/troubleshooting.md',
         )

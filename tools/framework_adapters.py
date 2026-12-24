@@ -1,4 +1,4 @@
-"""Unified cross-platform UI tree & computed-style adapters for Figma Flow v2."""
+"""Unified cross-platform UI tree & computed-style adapters for Draftmaru v2."""
 from __future__ import annotations
 
 import math

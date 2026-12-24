@@ -7,7 +7,7 @@ You need macOS or Linux and a [registered workspace](../../docs/installation.md#
 For each prepared task:
 
 1. Take the current revision from `figma_workspace.py list`.
-2. Run it with `figma_control.py run --operation read` or `--operation apply` while Figma Flow is open in the file.
+2. Run it with `figma_control.py run --operation read` or `--operation apply` while Draftmaru is open in the file.
 3. Check the returned `readback` file.
 
 An `ok` receipt is not design approval or independent origin authentication. After `error`, `expired`, or `uncertain`, keep the receipt and read the current state before you retry. [Run prepared tasks](../../docs/guide.md#run-work) has the details.
@@ -176,7 +176,7 @@ To build production screens from a design that a person selected, see [Selected 
 ## Replace a task or move the workspace
 
 - Use a new key for new work. To change a task, pass its current `list` revision as `--replace-expected REVISION`.
-- If the open plugin runs an older generation, close it and reopen the same Figma Flow.
+- If the open plugin runs an older generation, close it and reopen the same Draftmaru.
 - To move to another computer, copy the whole workspace, including the hidden `.generations` folder.
 - Figma stores plugin data under the plugin ID. To continue pages that an older plugin created, keep that plugin and its ID. Pairings from another ID are not accepted.
 - After a failed run, make a new plan from a new read. An older success file does not cover the failed run, and a rollback report cannot be paired.

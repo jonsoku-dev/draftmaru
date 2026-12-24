@@ -2,7 +2,7 @@
 
 The documentation site ships with the plugin. It runs on a local loopback address and works offline, including search.
 
-Ask Codex to "open the Figma Flow docs", "open the user guide" or "open the developer docs". To open the site yourself, run one of these commands from the repository or the install folder:
+Ask Codex to "open the Draftmaru docs", "open the user guide" or "open the developer docs". To open the site yourself, run one of these commands from the repository or the install folder:
 
 ```sh
 python3 -B tools/open_docs.py

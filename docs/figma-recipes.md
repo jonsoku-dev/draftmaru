@@ -1,6 +1,6 @@
 # Figma Design Plugin API examples
 
-These recipes are small, tested examples of the Figma Plugin API. These examples are not official Figma samples. You can run the four menu recipes through the registered Figma Flow, or turn any recipe into a separate SDK project.
+These recipes are small, tested examples of the Figma Plugin API. These examples are not official Figma samples. You can run the four menu recipes through the registered Draftmaru, or turn any recipe into a separate SDK project.
 
 | Recipe ID | `--editor` | Result |
 | --- | --- | --- |
@@ -10,9 +10,9 @@ These recipes are small, tested examples of the Figma Plugin API. These examples
 | `design-component-properties` | `figma` | A new frame with BOOLEAN and INSTANCE_SWAP properties, default, swapped, and hidden instances, and checks of the values read back from Figma |
 | `design-type-review` | `figma` | A reusable typography component on an existing page, with a readback of its text styles. It runs only as an SDK project. See [Typography specimen](design-type-review.md). |
 
-## Run design-grid through Figma Flow
+## Run design-grid through Draftmaru
 
-You need a [registered workspace](installation.md#register-workspace), a running control server (`serve`), and Figma Flow open in the target file. The other menu recipes work the same way with a different `--recipe`.
+You need a [registered workspace](installation.md#register-workspace), a running control server (`serve`), and Draftmaru open in the target file. The other menu recipes work the same way with a different `--recipe`.
 
 ```sh
 python3 -B tools/figma_control.py context --workspace WORKSPACE
@@ -69,7 +69,7 @@ The recipes compile with TypeScript's strict checks against `plugin-typings` 1.1
 
 `design-motion` uses `SMART_ANIMATE` through `setReactionsAsync`. Select the Start frame, open Present, and click the dot. It moves. Click it again and it returns. Smart Animate matches the layers because the cloned child keeps its name. This example does not cover timelines, keyframes, or the Motion editor.
 
-**Historical record.** An earlier Figma Flow build ran these four Design recipes in a small business file. The layer list showed the GRID cells, the boolean results, and the ellipse mask. The component recipe passed its property and reference checks. Figma Present played the motion example in both directions. Frame timing was not measured. This record does not describe the current viewer panel.
+**Historical record.** An earlier Draftmaru build ran these four Design recipes in a small business file. The layer list showed the GRID cells, the boolean results, and the ellipse mask. The component recipe passed its property and reference checks. Figma Present played the motion example in both directions. Frame timing was not measured. This record does not describe the current viewer panel.
 
 ## Native property example and static bundle
 

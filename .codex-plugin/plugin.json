@@ -1,15 +1,15 @@
 {
-  "name": "figma-flow",
-  "version": "2.7.0",
+  "name": "draftmaru",
+  "version": "3.0.0",
   "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
   "skills": "./skills/",
   "requires_local_executor": true,
   "onboardingSkill": "./skills/figma-plugin-setup/SKILL.md",
   "interface": {
-    "displayName": "Figma Flow",
+    "displayName": "Draftmaru",
     "shortDescription": "기획을 화면과 코드로 연결",
     "longDescription": "캠페인 프롬프트를 로고·아이콘·이미지·활자 작업으로 배정하고, Figma 디자인 원본과 실제 웹·테스트를 추적합니다. Figma와 OpenAI가 만들거나 보증하지 않는 독립 오픈 소스입니다.",
-    "developerName": "Figma Flow",
+    "developerName": "Draftmaru",
     "category": "Productivity",
     "capabilities": [
       "Read",

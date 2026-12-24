@@ -1,6 +1,6 @@
 # Turn a SaaS carousel into an editable Figma prototype
 
-Figma Flow measures a list of center-snapping cards in the browser and creates state frames and prototype links in Figma Design. Designers edit the layers of each card. Planners play the flow from the same starting point. Developers check card IDs and transition targets in the graph. [Guide](../../docs/guide.md) · [observation input format](../../docs/web-carousel-input.md) · [canonical graph](graph.json)
+Draftmaru measures a list of center-snapping cards in the browser and creates state frames and prototype links in Figma Design. Designers edit the layers of each card. Planners play the flow from the same starting point. Developers check card IDs and transition targets in the graph. [Guide](../../docs/guide.md) · [observation input format](../../docs/web-carousel-input.md) · [canonical graph](graph.json)
 
 ## How it works
 

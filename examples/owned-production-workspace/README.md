@@ -109,7 +109,7 @@ Requirements, screens, states, actions, components, and acceptance criteria stay
      --plan "$EVIDENCE_DIR/gates-desktop-plan.json" --out "$EVIDENCE_DIR/gates-desktop-bundle"
    ```
 
-6. Apply the plans with the registered Figma Flow plugin, not with the official Figma MCP.
+6. Apply the plans with the registered Draftmaru plugin, not with the official Figma MCP.
 
 ## Not covered
 

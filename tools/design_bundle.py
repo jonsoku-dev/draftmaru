@@ -16,7 +16,7 @@ from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
 TOOLS = Path(__file__).resolve().parent
-sys.path.insert(0, str(TOOLS.parent / 'skills/figma-flow/scripts'))
+sys.path.insert(0, str(TOOLS.parent / 'skills/draftmaru/scripts'))
 import ssot
 
 

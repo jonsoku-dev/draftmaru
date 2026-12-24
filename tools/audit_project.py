@@ -19,7 +19,7 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/figma-flow/scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/draftmaru/scripts'))
 import ssot
 import audit_dependencies
 import audit_brief

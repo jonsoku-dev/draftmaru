@@ -1,4 +1,4 @@
-"""Exercise the CLI paths published by the Figma Flow skill documents."""
+"""Exercise the CLI paths published by the Draftmaru skill documents."""
 import json
 from pathlib import Path
 import shutil
@@ -8,12 +8,12 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "skills/figma-flow/scripts"
+SCRIPTS = ROOT / "skills/draftmaru/scripts"
 
 
 class SkillCommandContractTests(unittest.TestCase):
     def test_generated_workflow_is_exact_and_rejects_a_mutated_projection(self):
-        generated = ROOT / "skills/figma-flow/references/workflow.generated.md"
+        generated = ROOT / "skills/draftmaru/references/workflow.generated.md"
         result = subprocess.run(
             [sys.executable, str(ROOT / "tools/sync_workflow.py"), "--check"],
             cwd=ROOT, capture_output=True, text=True,
@@ -33,8 +33,8 @@ class SkillCommandContractTests(unittest.TestCase):
         self.assertNotEqual(mutated, expected)
 
     def test_published_graph_ssot_and_trace_commands_run_and_reject_bad_coverage(self):
-        readme = (ROOT / "skills/figma-flow/SKILL.md").read_text(encoding="utf-8")
-        contract = (ROOT / "skills/figma-flow/references/graph-contract.md").read_text(encoding="utf-8")
+        readme = (ROOT / "skills/draftmaru/SKILL.md").read_text(encoding="utf-8")
+        contract = (ROOT / "skills/draftmaru/references/graph-contract.md").read_text(encoding="utf-8")
         self.assertIn("graph.py validate GRAPH --strict-local", readme)
         self.assertIn("graph.py render GRAPH --strict-local --out-dir NEW_DIRECTORY", readme)
         self.assertIn("ssot.py snapshot ... --scope local-only", readme)
@@ -48,7 +48,7 @@ class SkillCommandContractTests(unittest.TestCase):
         self.assertEqual(route.returncode, 0, route.stdout + route.stderr)
         route_result = json.loads(route.stdout)
         self.assertEqual(route_result["status"], "routed")
-        self.assertEqual(route_result["reference"], "skills/figma-flow/references/figma-feature-routes.md")
+        self.assertEqual(route_result["reference"], "skills/draftmaru/references/figma-feature-routes.md")
         self.assertEqual(route_result["execution"], "not-executed")
 
         with tempfile.TemporaryDirectory(prefix="skill-cli-contract-") as temp:
@@ -126,7 +126,7 @@ class SkillCommandContractTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "live example runner requires Node.js")
     def test_published_live_example_first_command_produces_documented_artifacts(self):
-        guide = ROOT / "skills/figma-flow/references/live-example.md"
+        guide = ROOT / "skills/draftmaru/references/live-example.md"
         text = guide.read_text(encoding="utf-8")
         self.assertIn("python3 tools/run_local.py --out /tmp/figma-flow-study-001", text)
         with tempfile.TemporaryDirectory(prefix="figma-flow-live-example-") as temp:
@@ -143,8 +143,8 @@ class SkillCommandContractTests(unittest.TestCase):
                 self.assertTrue((out / relative).exists(), relative)
 
     def test_draft_build_commands_use_selected_project_paths(self):
-        guide = (ROOT / "skills/figma-flow/references/draft-build.md").read_text(encoding="utf-8")
-        self.assertNotIn("figma-flow-local-0.4.0", guide)
+        guide = (ROOT / "skills/draftmaru/references/draft-build.md").read_text(encoding="utf-8")
+        self.assertNotIn("draftmaru-local-0.4.0", guide)
         self.assertNotIn("figma-flow-cards-work", guide)
         for variable in ("CATALOG_JSON", "IDEA_LABEL", "IDEA_GRAPH", "BRIEF_PATH", "SELECTION_PATH",
                          "BUILD_OUT", "PREPARED_OUT", "PROJECT_ROOT", "MANIFEST_PATH", "PREVIOUS_GRAPH",

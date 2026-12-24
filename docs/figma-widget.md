@@ -1,6 +1,6 @@
 # Build a separate widget with the Widget API
 
-This tool creates a widget project that is separate from the Figma Flow plugin. The sample keeps a shared counter in `figma.widget.useSyncedState` and adds 1 when you click its `AutoLayout`. The manifest supports Figma Design. Inserting the widget in the editor and syncing it between collaborators have not been verified.
+This tool creates a widget project that is separate from the Draftmaru plugin. The sample keeps a shared counter in `figma.widget.useSyncedState` and adds 1 when you click its `AutoLayout`. The manifest supports Figma Design. Inserting the widget in the editor and syncing it between collaborators have not been verified.
 
 ## Create and build
 
@@ -14,9 +14,9 @@ npm run check
 npm run build
 ```
 
-`vendor/` holds the official Widget and Plugin type declarations and their MIT licenses. `vendor/LICENSE-figma-flow.txt` is the MIT license of the starter files. Keep all license files if you share the project. The install adds only TypeScript 7.1.2. JSX compiles to `figma.widget.h` and `figma.widget.Fragment`, so there is no bundler and no React runtime. Keep `package-lock.json`. With a filled npm cache, `npm ci --offline --ignore-scripts` works offline.
+`vendor/` holds the official Widget and Plugin type declarations and their MIT licenses. `vendor/LICENSE-draftmaru.txt` is the MIT license of the starter files. Keep all license files if you share the project. The install adds only TypeScript 7.1.2. JSX compiles to `figma.widget.h` and `figma.widget.Fragment`, so there is no bundler and no React runtime. Keep `package-lock.json`. With a filled npm cache, `npm ci --offline --ignore-scripts` works offline.
 
-If you already have TypeScript 7.1.2, you can skip the install. Run these commands from the Figma Flow repository root. They also check the hashes of the declarations, licenses, and source records:
+If you already have TypeScript 7.1.2, you can skip the install. Run these commands from the Draftmaru repository root. They also check the hashes of the declarations, licenses, and source records:
 
 ```sh
 python3 tools/figma_widget_project.py check ../my-widget --typescript /path/to/typescript/lib/tsc.js
@@ -29,7 +29,7 @@ A build writes local files. It does not insert the widget in Figma.
 
 1. Open a Figma Design file.
 2. Create a widget with **Widgets → Development → New widget…**.
-3. Copy the `id` from the manifest that Figma created. The field is `id`, not `widgetId`. Do not reuse the ID of your Figma Flow plugin.
+3. Copy the `id` from the manifest that Figma created. The field is `id`, not `widgetId`. Do not reuse the ID of your Draftmaru plugin.
 4. In your project, copy `manifest.template.json` to `manifest.json` and put the ID in `id`. If you had the ID before `init`, you can pass it with `--widget-id` instead. The tool does not issue IDs or check who owns them.
 5. Review `src/code.tsx` and build the project.
 6. Choose **Widgets → Development → Import widget from manifest…** and select your `manifest.json`.

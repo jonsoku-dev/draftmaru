@@ -351,7 +351,7 @@ class FollowerCommandTests(unittest.TestCase):
     def test_plugin_edits_are_ignored_and_deleted_layers_and_failed_reads_are_reported(self):
         self.state.mkdir(mode=0o700)
         args = SimpleNamespace(inspect_task='disc', read_task=None, pairing=None, resume_chat=False)
-        self.assertIsNone(follow.handle_batch(args, self.state, None, self.events(1, {'node_id': '1:1', 'origin': 'figma-flow-plugin'})))
+        self.assertIsNone(follow.handle_batch(args, self.state, None, self.events(1, {'node_id': '1:1', 'origin': 'draftmaru-plugin'})))
         with patch.object(follow, 'inspect_events', side_effect=ValueError('signed-read-failed')), contextlib.redirect_stdout(io.StringIO()):
             path = follow.handle_batch(args, self.state, None, self.events(2, {'node_id': '1:1', 'type': 'DELETE'}, {'node_id': '1:2'}))
         self.assertEqual(json.loads(path.read_text())['details'], {'state': 'read-required', 'reason': 'signed-read-failed'})

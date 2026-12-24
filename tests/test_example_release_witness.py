@@ -71,7 +71,7 @@ class ExampleReleaseWitnessTests(unittest.TestCase):
         product_graph = json.loads((ROOT / "examples/review-design/product-graph.json").read_text(encoding="utf-8"))
         self.assertIn("nodes", product_graph)
         self.assertIn("edges", product_graph)
-        validation = subprocess.run([sys.executable, "-B", str(ROOT / "skills/figma-flow/scripts/graph.py"),
+        validation = subprocess.run([sys.executable, "-B", str(ROOT / "skills/draftmaru/scripts/graph.py"),
                                      "validate", str(ROOT / "examples/review-design/product-graph.json")],
                                     cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(validation.returncode, 0, validation.stderr)

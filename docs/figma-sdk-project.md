@@ -1,6 +1,6 @@
 # Build a separate plugin with the public Plugin API
 
-Use this tool when you need a public Figma API that Figma Flow does not offer. It creates a TypeScript project for a new development plugin and compiles it on your computer. The plugin is separate from Figma Flow. Figma Flow itself does not run arbitrary JavaScript.
+Use this tool when you need a public Figma API that Draftmaru does not offer. It creates a TypeScript project for a new development plugin and compiles it on your computer. The plugin is separate from Draftmaru. Draftmaru itself does not run arbitrary JavaScript.
 
 ## Create a project
 
@@ -10,7 +10,7 @@ python3 tools/figma_sdk_project.py init my-sdk-plugin --editor figma
 
 - The destination must be a new folder in an existing parent folder.
 - Symbolic links and `..` in the path are refused. On macOS, use `/private/tmp` instead of `/tmp`.
-- Do not use your registered Figma Flow workspace as the destination.
+- Do not use your registered Draftmaru workspace as the destination.
 
 The default example shows the name, type, and ID of the selected nodes in the closing message. It does not change the document. Code that you add can change the document, so review it before you run it. TypeScript does not make a plugin read-only.
 
@@ -20,7 +20,7 @@ To start from a tested example, pass a [recipe ID](figma-recipes.md). Some recip
 python3 tools/figma_sdk_project.py init my-shapes-plugin --editor figma --recipe design-shapes
 ```
 
-The shapes, grid, motion, and component property recipes also run through the registered Figma Flow without a new plugin ID. See [Run design-grid through Figma Flow](figma-recipes.md#run-design-grid-through-figma-flow).
+The shapes, grid, motion, and component property recipes also run through the registered Draftmaru without a new plugin ID. See [Run design-grid through Draftmaru](figma-recipes.md#run-design-grid-through-draftmaru).
 
 ## Install, check, and build
 
@@ -36,7 +36,7 @@ Keep the generated `package-lock.json`. With a filled cache, `npm ci --offline -
 
 `src/code.ts` is the source. `tsc` writes to `build/`, and `vendor/join.cjs` joins those files into `dist/code.js`. There is no bundler and no runtime dependency. To import ES modules, add your own bundler.
 
-`vendor/` holds the public API declarations, their license, and the version, commit, and SHA-256 from `library/figma-api/source.json`. TypeScript is pinned to `7.1.2`. `vendor/LICENSE-figma-flow.txt` is the MIT license of the starter files. Keep both license files if you share the project.
+`vendor/` holds the public API declarations, their license, and the version, commit, and SHA-256 from `library/figma-api/source.json`. TypeScript is pinned to `7.1.2`. `vendor/LICENSE-draftmaru.txt` is the MIT license of the starter files. Keep both license files if you share the project.
 
 From the repository root you can run the same steps with fixed compiler options. These commands also check the declaration hashes and the compiler version:
 
@@ -52,7 +52,7 @@ To use a copy of TypeScript 7.1.2 that is already installed, add `--typescript /
 Without `--plugin-id`, the project has only `manifest.template.json`, with no ID.
 
 1. In Figma, create a new development plugin to get a **new** ID.
-2. Put the ID in the `id` field of the template and save the file as `manifest.json`. Do not overwrite the Figma Flow manifest or its workspace.
+2. Put the ID in the `id` field of the template and save the file as `manifest.json`. Do not overwrite the Draftmaru manifest or its workspace.
 3. Install, check, and build the project.
 4. Import `manifest.json` from the development plugins menu in Figma.
 5. Run the plugin in a Design file and check the result there.

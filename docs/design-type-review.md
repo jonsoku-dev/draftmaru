@@ -4,7 +4,7 @@ The `design-type-review` recipe adds a reusable typography component to an exist
 
 ## Build and run
 
-The recipe runs as a separate development plugin, not from the Figma Flow panel. Run these commands from the repository root. The first command ties the [public template](../library/figma-recipes/design-type-review.graph.json) to your file and page. Keep its output private.
+The recipe runs as a separate development plugin, not from the Draftmaru panel. Run these commands from the repository root. The first command ties the [public template](../library/figma-recipes/design-type-review.graph.json) to your file and page. Keep its output private.
 
 ```sh
 mkdir -p .figma-flow

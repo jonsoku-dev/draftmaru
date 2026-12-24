@@ -19,7 +19,7 @@ import figma_workspace as workspace
 
 
 # The original's releases keep this name; a fork under test may use another one.
-ORIGINAL_NAME = 'figma-flow'
+ORIGINAL_NAME = 'draftmaru'
 
 
 def package(root, version='1.0.0', name=startup.NAME):
@@ -358,7 +358,7 @@ class StartupTests(unittest.TestCase):
         with patch.dict(os.environ, {'CODEX_HOME':str(home), 'GIT_CONFIG_GLOBAL':os.devnull, 'GIT_CONFIG_NOSYSTEM':'1',
                         'GIT_CONFIG_COUNT':'2',
                         'GIT_CONFIG_KEY_1':'url.'+repo.resolve().as_uri()+'.insteadOf',
-                        'GIT_CONFIG_VALUE_1':'https://github.com/jonsoku-dev/figma-flow.git',
+                        'GIT_CONFIG_VALUE_1':'https://github.com/jonsoku-dev/draftmaru.git',
                         'GIT_CONFIG_KEY_0':'url.'+repo.resolve().as_uri()+'.insteadOf',
                         'GIT_CONFIG_VALUE_0':authority, 'GIT_ALLOW_PROTOCOL':'file'}):
             run('git','init','-q')

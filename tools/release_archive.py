@@ -18,7 +18,7 @@ import fork_release_policy
 from graph_document import decode_json
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = 'figma-flow-plugin/'
+PREFIX = 'draftmaru-plugin/'
 ZIP_EPOCH_YEAR = 1980
 VERSION = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([-+][0-9A-Za-z.+-]{1,64})?')
 

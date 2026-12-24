@@ -28,7 +28,7 @@ class GraphInputBoundaryTests(unittest.TestCase):
             ]:
                 graph.write_text('{' + token + ',"nodes":[],"edges":[]}', encoding='utf-8')
                 cli = subprocess.run(
-                    [sys.executable, '-B', str(ROOT/'skills/figma-flow/scripts/graph.py'), 'validate', str(graph)],
+                    [sys.executable, '-B', str(ROOT/'skills/draftmaru/scripts/graph.py'), 'validate', str(graph)],
                     capture_output=True, text=True, check=False,
                 )
                 self.assertTrue(cli.returncode != 0 and reason in cli.stderr,

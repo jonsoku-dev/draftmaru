@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / 'tools/idea_catalog.py'
-SSOT = ROOT / 'skills/figma-flow/scripts/ssot.py'
+SSOT = ROOT / 'skills/draftmaru/scripts/ssot.py'
 
 
 class CatalogTests(unittest.TestCase):

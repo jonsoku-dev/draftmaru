@@ -47,7 +47,7 @@ async function controlExecute(task, cmd, beforeDispatch) {
     throw Error('The local profile or current Figma context does not allow this operation.');
   }
   if (!task || task.revision !== cmd.revision || !controlAllowed[task.kind]?.includes(cmd.operation))
-    throw Error('Prepared task changed. Reopen Figma Flow and issue a new command.');
+    throw Error('Prepared task changed. Reopen Draftmaru and issue a new command.');
   const checkCommand = () => {
     if (Date.now() >= cmd.deadline * 1000 || workspaceActive) throw Error('Command is expired or the panel is busy.');
     if (figma.fileKey !== cmd.file_key || (task.fileKey && task.fileKey !== cmd.file_key) ||
@@ -392,8 +392,8 @@ async function workspaceControlTick() {
         ['version', 'implementation', 'generation'].every(key => expected[key] === WORKSPACE_RUNTIME[key]);
       workspaceRelayDiagReason = serverDiffers ? 'stale-server' : 'stale-runtime';
       workspaceRelayStatus = 'uncertain';
-      workspaceRelayError = serverDiffers ? 'The control server is from another Figma Flow version than this plugin'
-        : 'Loaded Figma plugin runtime differs from workspace; reopen the same Figma Flow plugin';
+      workspaceRelayError = serverDiffers ? 'The control server is from another Draftmaru version than this plugin'
+        : 'Loaded Figma plugin runtime differs from workspace; reopen the same Draftmaru plugin';
     } else if (context && matches(context)) {
       workspaceRelayDiagReason = null;
       workspaceRelayStatus = 'live';

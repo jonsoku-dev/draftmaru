@@ -1,4 +1,4 @@
-"""Drive the local review page through the isolated Flow Playwright MCP."""
+"""Drive the local review page through the isolated Draftmaru Playwright MCP."""
 import base64
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler

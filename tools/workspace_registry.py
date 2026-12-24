@@ -1,4 +1,4 @@
-"""Explicit PC-local registration and read-only discovery of Figma Flow workspaces.
+"""Explicit PC-local registration and read-only discovery of Draftmaru workspaces.
 
 Stores only non-secret metadata (workspace path, numeric plugin_id, control port,
 timestamps) in $XDG_CONFIG_HOME/figma-flow/workspaces.json (0600 owner-only) so

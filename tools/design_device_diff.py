@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tri-layer Design-vs-Device diff engine and cryptographic release sign-off for Figma Flow v2.
+"""Tri-layer Design-vs-Device diff engine and cryptographic release sign-off for Draftmaru v2.
 
 Layer 1: Token & style fidelity (CIEDE2000 perceptual color, typography size, padding, radius, layout delta).
 Layer 2: Layout & accessibility health (clipping, overlap, offscreen, 44pt/48dp touch targets, keyboard occlusion, safe area).

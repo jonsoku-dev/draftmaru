@@ -3,6 +3,10 @@ import io
 import json
 import os
 from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -26,15 +30,15 @@ class KeylessSnapshot(unittest.TestCase):
         self.org = "git.example.invalid/team/package"
         (self.root / ".codex-plugin").mkdir()
         for name in provenance.PLUGIN_MANIFESTS:
-            (self.root / name).write_text('{"name":"figma-flow","version":"1.7.0"}')
+            (self.root / name).write_text('{"name":"draftmaru","version":"1.7.0"}')
         (self.root / "tool").write_text("original")
         with zipfile.ZipFile(self.archive, "w") as archive:
             archive.comment = self.commit.encode()
             for path in self.root.rglob("*"):
-                archive.write(path, "figma-flow-plugin/" + path.relative_to(self.root).as_posix())
-        self.api = f"https://api.github.com/repos/jonsoku-dev/figma-flow/releases/tags/v{self.version}"
-        self.name = f"figma-flow-plugin-{self.version}.zip"
-        self.url = f"https://github.com/jonsoku-dev/figma-flow/releases/download/v{self.version}/{self.name}"
+                archive.write(path, "draftmaru-plugin/" + path.relative_to(self.root).as_posix())
+        self.api = f"https://api.github.com/repos/jonsoku-dev/draftmaru/releases/tags/v{self.version}"
+        self.name = f"draftmaru-plugin-{self.version}.zip"
+        self.url = f"https://github.com/jonsoku-dev/draftmaru/releases/download/v{self.version}/{self.name}"
         self.zip_bytes = self.archive.read_bytes()
         self.asset = {"name": self.name, "browser_download_url": self.url,
                       "digest": "sha256:" + provenance.digest(self.zip_bytes)}
@@ -61,6 +65,18 @@ class KeylessSnapshot(unittest.TestCase):
     def verify(self, version=None, **kwargs):
         return provenance.verify_candidate(self.root, version or self.version, self.commit, self.org,
                                            canonical_manifest=self.manifest, organization_approval=self.approval, **kwargs)
+
+    def test_the_reusable_workflow_downloads_every_module_that_the_verifier_loads(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / '.github/workflows/fork-release-lineage.yml').read_text(encoding='utf-8')
+        modules = re.search(r'for module in ([a-z_ ]+); do', workflow)[1].split()
+        with tempfile.TemporaryDirectory() as folder:
+            for module in modules:
+                shutil.copy(root / 'tools' / f'{module}.py', folder)
+            for module in modules:
+                code = f'import sys; sys.path.insert(0, {folder!r}); import {module}'
+                result = subprocess.run([sys.executable, '-IB', '-c', code], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_final_files_modes_and_evidence_are_bound(self):
         (self.root / "tool").unlink()
@@ -203,17 +219,17 @@ class KeylessSnapshot(unittest.TestCase):
     def _zip_from_root(self, extra_entries=()):
         target = self.work / "candidate.zip"
         with zipfile.ZipFile(target, "w") as archive:
-            root_dir = zipfile.ZipInfo("figma-flow-plugin/")
+            root_dir = zipfile.ZipInfo("draftmaru-plugin/")
             root_dir.external_attr = (0o40755 << 16) | 0x10
             archive.writestr(root_dir, b"")
             for path in sorted(self.root.rglob("*")):
                 rel = path.relative_to(self.root).as_posix()
                 if path.is_dir():
-                    info = zipfile.ZipInfo(f"figma-flow-plugin/{rel}/")
+                    info = zipfile.ZipInfo(f"draftmaru-plugin/{rel}/")
                     info.external_attr = (0o40755 << 16) | 0x10
                     archive.writestr(info, b"")
                 else:
-                    info = zipfile.ZipInfo(f"figma-flow-plugin/{rel}")
+                    info = zipfile.ZipInfo(f"draftmaru-plugin/{rel}")
                     mode = 0o100755 if path.stat().st_mode & 0o111 else 0o100644
                     info.external_attr = mode << 16
                     archive.writestr(info, path.read_bytes())
@@ -274,14 +290,14 @@ class KeylessSnapshot(unittest.TestCase):
                 self._zip_from_root(extra_entries=((bad_prefix, b"x"),)), self.version, self.commit, self.org,
                 canonical_manifest=self.manifest, organization_approval=self.approval,
             )
-        empty_zip_dir = zipfile.ZipInfo("figma-flow-plugin/empty/")
+        empty_zip_dir = zipfile.ZipInfo("draftmaru-plugin/empty/")
         empty_zip_dir.external_attr = (0o40755 << 16) | 0x10
         with self.assertRaisesRegex(ValueError, "Empty package directory"):
             provenance.verify_zip_candidate(
                 self._zip_from_root(extra_entries=((empty_zip_dir, b""),)), self.version, self.commit, self.org,
                 canonical_manifest=self.manifest, organization_approval=self.approval,
             )
-        sym_zip = zipfile.ZipInfo("figma-flow-plugin/link")
+        sym_zip = zipfile.ZipInfo("draftmaru-plugin/link")
         sym_zip.external_attr = 0o120777 << 16
         with self.assertRaisesRegex(ValueError, "Duplicate or unsafe archive member"):
             provenance.verify_zip_candidate(

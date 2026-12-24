@@ -13,7 +13,7 @@ import plugin_startup as startup
 
 RUNTIME = {'version': '1.0.0', 'implementation': 'a' * 64, 'generation': 'b' * 32}
 NATIVE = {'status': 'files-current', 'loaded': 'current-self-reported', 'server_online': True, 'runtime': RUNTIME}
-DOWNSTREAM = 'https://git.company.example/design/figma-flow.git'
+DOWNSTREAM = 'https://git.company.example/design/draftmaru.git'
 
 
 def offline(args, **_kwargs):
@@ -93,7 +93,7 @@ class SourceUnverifiedTests(unittest.TestCase):
                         'version': version, 'installed': True, 'enabled': True, 'marketplaceSource': source}]},
                    ('codex', 'plugin', 'marketplace', 'list', '--json'): {'marketplaces': [
                        {'name': 'company', 'root': str(root), 'marketplaceSource': source}]}}
-        for form, origin in (('file origin', b'file:///srv/figma-flow\n'), ('no origin', None), ('no git', FileNotFoundError)):
+        for form, origin in (('file origin', b'file:///srv/draftmaru\n'), ('no origin', None), ('no git', FileNotFoundError)):
             def runner(args, **_kwargs):
                 if args[0] == 'git':
                     if origin is FileNotFoundError:

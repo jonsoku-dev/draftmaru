@@ -1,4 +1,4 @@
-"""Rank recurring rework from local Figma Flow observations."""
+"""Rank recurring rework from local Draftmaru observations."""
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable

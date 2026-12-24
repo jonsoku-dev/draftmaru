@@ -16,7 +16,7 @@ import app_states
 import check_project
 from direction_fixture import selected_direction
 CHECK = ROOT / "tools/check_project.py"
-SSOT = ROOT / "skills/figma-flow/scripts/ssot.py"
+SSOT = ROOT / "skills/draftmaru/scripts/ssot.py"
 
 
 class CheckProjectTests(unittest.TestCase):

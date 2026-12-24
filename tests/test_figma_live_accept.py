@@ -508,7 +508,7 @@ class FigmaLiveAcceptTests(unittest.TestCase):
             with patch.object(local_endpoint, 'probe_port_listener', return_value=('foreign-or-unauthorized', None)):
                 st = figma_control.setup_status(ws)
             self.assertEqual(st['alias'], 'qa-port')
-            self.assertEqual(st['manifest_name'], 'Figma Flow (qa-port)')
+            self.assertEqual(st['manifest_name'], 'Draftmaru (qa-port)')
             self.assertEqual(st['manifest_path'], str((ws / 'manifest.json').resolve()))
             self.assertEqual(st['port_listener'], 'foreign-or-unauthorized')
             self.assertEqual(st['next_action'], 'resolve-port-conflict')

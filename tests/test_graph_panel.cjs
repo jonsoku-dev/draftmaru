@@ -164,7 +164,7 @@ test('normal discovery bundle is self-contained and preserves failure evidence f
     const html = fs.readFileSync(path.join(out, manifest.ui), 'utf8');
     const session = JSON.parse(html.match(/<script id="graph-panel-config" type="application\/json">(.*?)<\/script>/s)[1]).session;
     assert.equal(manifest.enablePrivatePluginApi, true);
-    assert.match(html, /body class="panel"/); assert.match(html, /Figma Flow/);
+    assert.match(html, /body class="panel"/); assert.match(html, /Draftmaru/);
     assert.doesNotMatch(html, /FIGMA_FLOW_PANEL_CSS|__GRAPH_PANEL_CONFIG__|<script src=|<link /);
     const shown = [], messages = [];
     const figma = {fileKey: 'actual', currentPage: {id: 'page'}, showUI(...args) {shown.push(args);}, ui: {postMessage(message) {messages.push(message);}}};
@@ -206,13 +206,13 @@ test('graph diagnostics refresh with the locale and keep the same JSON download'
   const audit = p.elements.get('audit-text');
   const markdown = p.elements.get('audit-download-md');
   const json = p.elements.get('audit-download-json');
-  assert.match(audit.value, /^# Figma Flow 진단 기록$/m);
+  assert.match(audit.value, /^# Draftmaru 진단 기록$/m);
   json.click();
   const initial = await p.downloads.at(-1).blob.text();
 
   for (const [locale, title, readHeading, missingRead] of [
-    ['en', 'Figma Flow diagnostic record', 'Native read coverage', 'This export contains neither a summary nor a full read.'],
-    ['ja', 'Figma Flow 診断記録', 'ネイティブ読み取りの範囲', 'この書き出しには要約読み取りも全体読み取りも含まれていません。'],
+    ['en', 'Draftmaru diagnostic record', 'Native read coverage', 'This export contains neither a summary nor a full read.'],
+    ['ja', 'Draftmaru 診断記録', 'ネイティブ読み取りの範囲', 'この書き出しには要約読み取りも全体読み取りも含まれていません。'],
   ]) {
     p.locale(locale);
     assert.ok(audit.value.startsWith('# ' + title + '\n'));

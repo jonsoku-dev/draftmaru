@@ -477,7 +477,7 @@ def native_event(seq, salt):
     kind = pick.choice(['CREATE', 'DELETE', 'PROPERTY_CHANGE'])
     return {'seq': seq, 'node_id': f'{pick.randint(1, 99)}:{pick.randint(1, 999)}', 'type': kind,
             'properties': pick.sample(PROPERTIES, pick.randint(0, 3)) if kind == 'PROPERTY_CHANGE' else [],
-            'origin': pick.choice(['unknown', 'figma-flow-plugin'])}
+            'origin': pick.choice(['unknown', 'draftmaru-plugin'])}
 
 
 def journal_scope(stream, source):
@@ -1431,7 +1431,7 @@ SEGMENTS = ['tool', 'lib', 'a b', 'ünï', '한글', 'x.y', '-dash', '_under', '
 
 def release_transport(archive):
     """Stand in for GitHub: the release metadata that vouches for exactly this ZIP, and the ZIP itself."""
-    name = f'figma-flow-plugin-{VERSION}.zip'
+    name = f'draftmaru-plugin-{VERSION}.zip'
     api = f'https://api.github.com/repos/{provenance.REPOSITORY}/releases/tags/v{VERSION}'
     url = f'https://github.com/{provenance.REPOSITORY}/releases/download/v{VERSION}/{name}'
     raw = archive.read_bytes()
@@ -1476,7 +1476,7 @@ def write_package(root, files, rng):
 def snapshot_case(work, seed):
     """A random release ZIP, a candidate tree edited from it, the plan the tool printed and the prepared receipt."""
     rng = random.Random(seed)
-    manifest = json.dumps({'name': 'figma-flow', 'version': VERSION}).encode()
+    manifest = json.dumps({'name': 'draftmaru', 'version': VERSION}).encode()
     release = {name: (manifest, False) for name in MANIFESTS}
     folders = ['', *('/'.join(rng.sample(SEGMENTS, rng.randint(1, 3))) + '/' for _ in range(rng.randint(0, 3)))]
     for segment in rng.sample(SEGMENTS, rng.randint(2, 7)):
@@ -1488,7 +1488,7 @@ def snapshot_case(work, seed):
     with zipfile.ZipFile(case.archive, 'w') as archive:
         archive.comment = COMMIT.encode()
         for path in sorted((work / 'released').rglob('*')):
-            archive.write(path, 'figma-flow-plugin/' + path.relative_to(work / 'released').as_posix())
+            archive.write(path, 'draftmaru-plugin/' + path.relative_to(work / 'released').as_posix())
     for _ in range(rng.randint(0, 3)):  # the organization's reviewed edits
         editable = sorted(name for name in case.files if name not in MANIFESTS)
         edit = rng.choice(['add', 'delete', 'change', 'mode'])

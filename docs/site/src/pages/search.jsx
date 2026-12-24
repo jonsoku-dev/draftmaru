@@ -8,7 +8,7 @@ import {useHistory, useLocation} from '@docusaurus/router';
 const normalize = (value) => value.normalize('NFKC').toLowerCase();
 
 export default function SearchPage() {
-  const {entries} = usePluginData('figma-flow-local-search');
+  const {entries} = usePluginData('draftmaru-local-search');
   const history = useHistory();
   const location = useLocation();
   const isBrowser = useIsBrowser();

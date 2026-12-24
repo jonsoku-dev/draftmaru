@@ -124,7 +124,7 @@ def _load_report(path: Path) -> tuple[bytes, dict]:
         if feedback.canonical_bytes(report) != raw:
             raise ValueError('Noncanonical report')
     except (ValueError, RecursionError):
-        raise _DestinationError('Use an unedited, owner-only report exported by Figma Flow') from None
+        raise _DestinationError('Use an unedited, owner-only report exported by Draftmaru') from None
     return raw, report
 
 
@@ -171,14 +171,14 @@ def _slack_text(report: dict) -> str:
             counts[row['outcome']] += row['completed_count']
         interval = {'complete': 'complete', 'process_restart': 'serve restarted',
                     'counter_reset': 'counters reset'}[report['interval']]
-        return (f'Figma Flow feedback\nInterval: {interval}\n'
+        return (f'Draftmaru feedback\nInterval: {interval}\n'
                 f'Operations: {counts["ok"]} OK, {counts["error"]} errors, {counts["uncertain"]} uncertain, '
                 f'{counts["expired"]} expired, {counts["unknown"]} unknown.')
     counts = {
         status: sum(row[status] for row in report['checks'])
         for status in ('verified', 'needs_retouch', 'unknown')
     }
-    return (f'Figma Flow diagnostics\n'
+    return (f'Draftmaru diagnostics\n'
             f'Checks: {counts["verified"]} verified, {counts["needs_retouch"]} to retouch, {counts["unknown"]} unknown.\n'
             f'Improvement candidates: {len(report["candidates"])}.')
 

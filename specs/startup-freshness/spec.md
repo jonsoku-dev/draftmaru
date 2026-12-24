@@ -25,7 +25,7 @@ Everything else depends on where the package came from:
 
 | Source | What the check does |
 | --- | --- |
-| **Original repository** (`https://github.com/jonsoku-dev/figma-flow.git`) | Looks up the latest published stable release and its tagged commit live, and matches the installed bytes. Updates a clean older install when it is safe. Keeps local changes in a clone and reports them. |
+| **Original repository** (`https://github.com/jonsoku-dev/draftmaru.git`) | Looks up the latest published stable release and its tagged commit live, and matches the installed bytes. Updates a clean older install when it is safe. Keeps local changes in a clone and reports them. |
 | **Any other distributor** (fork, private repository, other marketplace, a catalog that pins a release) | Reports `ready-unverified-source`. Changed or added files, versions, names, tags and newer releases never block. Updates nothing. |
 | **Original registered with `--ref`** | Treated like any other distributor. The install stays at that ref, and the notice names the newer release. If the updater set the ref itself, it recognizes this from its recovery record and keeps updating the install. |
 | **Unknown source** (ZIP copy, no Git, offline, private network) | Reports `ready-unverified-source`. |

@@ -1,4 +1,4 @@
-# Figma Flow panels
+# Draftmaru panels
 
 Two React views run in Figma's iframe. The registered workspace shows the relay viewer, and a reviewed production candidate shows the review panel. The import and graph panels are plain HTML in `figma-bridge/`.
 

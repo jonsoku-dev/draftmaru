@@ -1,4 +1,4 @@
-"""Ports (interfaces) for the optional Figma Flow metrics subsystem."""
+"""Ports (interfaces) for the optional Draftmaru metrics subsystem."""
 from __future__ import annotations
 
 from typing import Any

@@ -135,14 +135,14 @@ class DocsBundleTests(unittest.TestCase):
         version = re.search(r'^## (\S+) ·', changelog, re.MULTILINE).group(1)
         unreleased = re.search(r'^## Unreleased$', changelog, re.MULTILINE)
         target, other = ('main', 'v' + version) if unreleased else ('v' + version, 'main')
-        blob = 'https://github.com/jonsoku-dev/figma-flow/blob/'
+        blob = 'https://github.com/jonsoku-dev/draftmaru/blob/'
         for name in ('dev/architecture/index.html', 'dev/architecture.md', 'llms-full.txt'):
             with self.subTest(path=name):
                 text = (BUNDLE / name).read_text(encoding='utf-8')
                 self.assertNotIn(blob + other + '/', text)
                 self.assertIn(blob + target + '/', text)
         quickstart = (BUNDLE / 'user/quickstart.md').read_text(encoding='utf-8')
-        self.assertIn('https://github.com/jonsoku-dev/figma-flow/releases)', quickstart)
+        self.assertIn('https://github.com/jonsoku-dev/draftmaru/releases)', quickstart)
         self.assertIn(f'describes v{version}', quickstart)
         self.assertNotIn('{{PLUGIN_VERSION}}', quickstart)
         quickstart_html = (BUNDLE / 'user/quickstart/index.html').read_text(encoding='utf-8')

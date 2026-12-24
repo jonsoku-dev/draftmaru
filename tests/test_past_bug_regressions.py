@@ -148,7 +148,7 @@ class PanelTranslationsReadOnce(unittest.TestCase):
 class LocalCloneUnreadableState(unittest.TestCase):
     """1.14.0: an unreadable git state in a local clone of the original must not be overwritten."""
 
-    CANONICAL = 'https://github.com/jonsoku-dev/figma-flow.git'
+    CANONICAL = 'https://github.com/jonsoku-dev/draftmaru.git'
     RUNTIME = {'version': '1.0.0', 'implementation': 'a' * 64, 'generation': 'b' * 32}
     NATIVE = {'status': 'files-current', 'loaded': 'current-self-reported', 'server_online': True, 'runtime': RUNTIME}
 
@@ -159,7 +159,7 @@ class LocalCloneUnreadableState(unittest.TestCase):
             (clone / '.git').mkdir(parents=True)
             installed = root / 'installed'
             (installed / '.codex-plugin').mkdir(parents=True)
-            manifest = '{"name":"figma-flow","version":"1.0.0"}\n'
+            manifest = '{"name":"draftmaru","version":"1.0.0"}\n'
             (installed / 'plugin.json').write_text(manifest, encoding='utf-8')
             (installed / '.codex-plugin' / 'plugin.json').write_text(manifest, encoding='utf-8')
             host = plugin_startup.HostAdapter(installed_root=installed)

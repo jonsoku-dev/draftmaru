@@ -380,7 +380,7 @@ def compile_plugin(source, reviewed_sha256, out, plugin_id=None, *, local_sync=N
 def inspect_readback(path, source=None, expected_contract=None):
     _, data = _facade().read_json(path)
     if not isinstance(data, dict) or data.get('format') != schema_ids.ID['readback'] or not isinstance(data.get('pages'), list) or not isinstance(data.get('variables'), list):
-        raise ValueError('Expected a Figma Flow readback JSON export')
+        raise ValueError('Expected a Draftmaru readback JSON export')
     nodes, identities = [], []
     def visit(node):
         if not isinstance(node, dict):

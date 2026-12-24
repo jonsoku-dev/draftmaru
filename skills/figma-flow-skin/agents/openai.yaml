@@ -1,7 +1,0 @@
-interface:
-  display_name: "Figma Flow backgrounds and skins"
-  short_description: "Make a pixel room background and a cat accessory, and save them as a ZIP"
-  default_prompt: "$figma-flow-skin Make a seasonal background and a head accessory skin for my cat's room."
-
-policy:
-  allow_implicit_invocation: false

@@ -112,7 +112,7 @@ class Round5PythonInvariantCounterexamplesTest(unittest.TestCase):
                 {
                     'scope': scope,
                     'cursor': {'epoch': epoch, 'seq': 1},
-                    'events': [{'seq': 1, 'node_id': '1:10', 'type': 'CREATE', 'properties': [], 'origin': 'figma-flow-plugin'}],
+                    'events': [{'seq': 1, 'node_id': '1:10', 'type': 'CREATE', 'properties': [], 'origin': 'draftmaru-plugin'}],
                     'gap': None,
                     'status': 'available',
                     'reason': None,
@@ -125,8 +125,8 @@ class Round5PythonInvariantCounterexamplesTest(unittest.TestCase):
                     'scope': scope,
                     'cursor': {'epoch': epoch, 'seq': 5},
                     'events': [
-                        {'seq': 2, 'node_id': '1:11', 'type': 'CREATE', 'properties': [], 'origin': 'figma-flow-plugin'},
-                        {'seq': 5, 'node_id': '1:12', 'type': 'CREATE', 'properties': [], 'origin': 'figma-flow-plugin'},
+                        {'seq': 2, 'node_id': '1:11', 'type': 'CREATE', 'properties': [], 'origin': 'draftmaru-plugin'},
+                        {'seq': 5, 'node_id': '1:12', 'type': 'CREATE', 'properties': [], 'origin': 'draftmaru-plugin'},
                     ],
                     'gap': {'from': 3, 'to': 4},
                     'status': 'available',
@@ -158,7 +158,7 @@ class Round5PythonInvariantCounterexamplesTest(unittest.TestCase):
                     {
                         'scope': scope,
                         'cursor': {'epoch': epoch, 'seq': 9},
-                        'events': [{'seq': 9, 'node_id': '1:13', 'type': 'CREATE', 'properties': [], 'origin': 'figma-flow-plugin'}],
+                        'events': [{'seq': 9, 'node_id': '1:13', 'type': 'CREATE', 'properties': [], 'origin': 'draftmaru-plugin'}],
                         'gap': {'from': 7, 'to': 8},
                         'status': 'available',
                         'reason': None,

@@ -14,7 +14,7 @@ class GraphVocabularyTests(unittest.TestCase):
     def test_feature_audit_uses_the_portable_local_endpoint_owner(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
-            canonical=Path('skills/figma-flow/scripts/graph.py')
+            canonical=Path('skills/draftmaru/scripts/graph.py')
             audit=Path('tools/spec_graph_coverage.py')
             for source in (canonical,audit,Path('tools/graph_document.py')):
                 (root/source).parent.mkdir(parents=True, exist_ok=True)

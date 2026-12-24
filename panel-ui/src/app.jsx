@@ -18,7 +18,7 @@ function App() {
   }, []);
   const t = useCallback((key, params) => window.FlowUI.t(key, params), [locale]);
   const View = views[view];
-  if (!View) throw new Error(`Unknown Figma Flow panel view: ${view}`);
+  if (!View) throw new Error(`Unknown Draftmaru panel view: ${view}`);
   return (
     <PanelContext.Provider value={{ locale, t, setLocale }}>
       <View {...{ model, locale, t, setLocale, send, Shell }} />

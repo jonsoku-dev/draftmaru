@@ -3,7 +3,7 @@ import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 
-const TITLE = 'Figma Flow documentation';
+const TITLE = 'Draftmaru documentation';
 const INTRO = 'Connect Figma and run your design work with the user guide. Change, test and release the plugin with the developer docs.';
 const AREAS = [
   {title: 'User guide', path: 'user', intro: 'First connection, everyday requests, and connection problems.',

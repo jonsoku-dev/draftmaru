@@ -80,7 +80,7 @@ class PublishGuardTest(unittest.TestCase):
                 'placeholderNames': ['example-designer'],
                 'tokens': [{'file': 'fixture.py', 'line': 2}],
             }))
-            (repo / '.github/push-accounts.json').write_text(json.dumps({'Origin-Owner/figma-flow': ['helper']}))
+            (repo / '.github/push-accounts.json').write_text(json.dumps({'Origin-Owner/draftmaru': ['helper']}))
             cls._template_bin = bin_dir = cls._template / 'bin'
             bin_dir.mkdir()
             (bin_dir / 'git').symlink_to(shutil.which('git'))
@@ -98,7 +98,7 @@ class PublishGuardTest(unittest.TestCase):
             }
             for args in (
                 ('init', '-q', '-b', 'main'),
-                ('remote', 'add', 'origin', 'git@github.com:origin-owner/figma-flow.git'),
+                ('remote', 'add', 'origin', 'git@github.com:origin-owner/draftmaru.git'),
             ):
                 subprocess.run(['git', *args], cwd=repo, env=env, capture_output=True, text=True, check=True)
             (repo / 'README.md').write_text('clean\n')
@@ -157,7 +157,7 @@ class PublishGuardTest(unittest.TestCase):
             code = _GUARD.main(list(args), stdin=io.StringIO(stdin))
         return code, stdout.getvalue() + stderr.getvalue()
 
-    def push(self, url='git@github.com:origin-owner/figma-flow.git', cli=False, **env):
+    def push(self, url='git@github.com:origin-owner/draftmaru.git', cli=False, **env):
         head = self.git('rev-parse', 'HEAD')
         runner = self.guard_cli if cli else self.guard
         return runner('push', 'origin', url, stdin=f'refs/heads/main {head} refs/heads/main {ZERO}\n', **env)
@@ -258,10 +258,10 @@ class PublishGuardTest(unittest.TestCase):
         self.allow_email('7+origin-owner@users.noreply.github.com')
         self.assertClean(self.push(FAKE_GH_LOGIN='HELPER', FAKE_GH_ID='8'))
         self.assertBlocked(self.push(FAKE_GH_LOGIN='unlisted', FAKE_GH_ID='8'), 'gh is logged in as unlisted')
-        fork = 'git@github.com:fork-owner/figma-flow.git'
+        fork = 'git@github.com:fork-owner/draftmaru.git'
         self.assertClean(self.push(fork, FAKE_GH_LOGIN='helper', FAKE_GH_ID='8'))
-        self.assertEqual(self.guard('accounts', 'add', 'fork-owner/figma-flow', 'fork-helper')[0], 0)
-        self.assertBlocked(self.push(fork, FAKE_GH_LOGIN='helper', FAKE_GH_ID='8'), 'may not push to fork-owner/figma-flow')
+        self.assertEqual(self.guard('accounts', 'add', 'fork-owner/draftmaru', 'fork-helper')[0], 0)
+        self.assertBlocked(self.push(fork, FAKE_GH_LOGIN='helper', FAKE_GH_ID='8'), 'may not push to fork-owner/draftmaru')
         self.assertClean(self.push(fork, FAKE_GH_LOGIN='Fork-Helper', FAKE_GH_ID='8'))
         self.assertClean(self.push(fork, FAKE_GH_LOGIN='fork-owner', FAKE_GH_ID='8'))
 
@@ -372,11 +372,11 @@ class PublishGuardTest(unittest.TestCase):
         self.assertIn(f'{copy_commit[:12]} copy.py:2: GitHub token', output)
 
     def test_accounts_subcommand_adds_and_removes_logins(self):
-        self.assertEqual(self.guard('accounts', 'add', 'origin-owner/FIGMA-FLOW', 'second')[0], 0)
+        self.assertEqual(self.guard('accounts', 'add', 'origin-owner/DRAFTMARU', 'second')[0], 0)
         table = json.loads((self.repo / '.github/push-accounts.json').read_text())
-        self.assertEqual(table, {'Origin-Owner/figma-flow': ['helper', 'second']})
-        self.guard('accounts', 'remove', 'Origin-Owner/figma-flow', 'HELPER')
-        self.guard('accounts', 'remove', 'Origin-Owner/figma-flow', 'second')
+        self.assertEqual(table, {'Origin-Owner/draftmaru': ['helper', 'second']})
+        self.guard('accounts', 'remove', 'Origin-Owner/draftmaru', 'HELPER')
+        self.guard('accounts', 'remove', 'Origin-Owner/draftmaru', 'second')
         self.assertEqual(json.loads((self.repo / '.github/push-accounts.json').read_text()), {})
 
     def stage(self, path, text):
@@ -389,8 +389,8 @@ class PublishGuardTest(unittest.TestCase):
         self.stage('docs/llm-wiki/page.md', 'Built for secret-team\n')
         terms = {'PUBLISH_GUARD_TERMS': 'secret-team'}
         self.assertBlocked(self.guard('tree', **terms), 'docs/llm-wiki/page.md: internal wiki')
-        for url in ('git@github.com:fork-owner/figma-flow.git', 'https://gitlab.example/origin-owner/figma-flow.git',
-                    'git@git.corp.example:origin-owner/figma-flow.git', 'https://github.example.com/origin-owner/figma-flow'):
+        for url in ('git@github.com:fork-owner/draftmaru.git', 'https://gitlab.example/origin-owner/draftmaru.git',
+                    'git@git.corp.example:origin-owner/draftmaru.git', 'https://github.example.com/origin-owner/draftmaru'):
             with self.subTest(url=url):
                 self.git('remote', 'set-url', 'origin', url)
                 code, output = self.guard('tree', **terms)
@@ -405,19 +405,19 @@ class PublishGuardTest(unittest.TestCase):
         (self.bin / 'gh').unlink()
         self.commit('a.txt', 'a\n', email='someone@example.com')
         self.assertBlocked(self.push(), GH_HELP_TEXT)
-        for url in ('git@github.com:fork-owner/figma-flow.git', 'ssh://git@gitlab.example/origin-owner/figma-flow.git',
-                    'https://git.corp.example/origin-owner/figma-flow.git'):
+        for url in ('git@github.com:fork-owner/draftmaru.git', 'ssh://git@gitlab.example/origin-owner/draftmaru.git',
+                    'https://git.corp.example/origin-owner/draftmaru.git'):
             with self.subTest(url=url):
                 self.assertClean(self.push(url))
         self.commit('b.txt', 'C:\\Us' + 'ers\\realname\\x\n')
-        self.assertBlocked(self.push('https://git.corp.example/origin-owner/figma-flow.git'), 'b.txt:1: personal home path')
+        self.assertBlocked(self.push('https://git.corp.example/origin-owner/draftmaru.git'), 'b.txt:1: personal home path')
 
     def test_ci_runs_maintainer_checks_only_in_the_listed_repository(self):
         self.stage('specs/app/plan.md', 'x\n')
         ci = {'GITHUB_ACTIONS': 'true', 'GITHUB_SERVER_URL': 'https://github.com'}
-        self.assertBlocked(self.guard('tree', GITHUB_REPOSITORY='origin-owner/FIGMA-FLOW', **ci), 'agent plan or task document')
-        self.assertClean(self.guard('tree', GITHUB_REPOSITORY='fork-owner/figma-flow', **ci))
-        self.assertClean(self.guard('tree', GITHUB_REPOSITORY='origin-owner/figma-flow', **{**ci, 'GITHUB_SERVER_URL': 'https://ghe.example'}))
+        self.assertBlocked(self.guard('tree', GITHUB_REPOSITORY='origin-owner/DRAFTMARU', **ci), 'agent plan or task document')
+        self.assertClean(self.guard('tree', GITHUB_REPOSITORY='fork-owner/draftmaru', **ci))
+        self.assertClean(self.guard('tree', GITHUB_REPOSITORY='origin-owner/draftmaru', **{**ci, 'GITHUB_SERVER_URL': 'https://ghe.example'}))
 
     def test_without_git_the_tree_check_scans_files_on_disk(self):
         copy = self.tmp / 'zip-copy'
@@ -435,12 +435,12 @@ class PublishGuardTest(unittest.TestCase):
 
     def test_a_copy_inside_another_repository_and_a_shallow_clone_are_scanned(self):
         outer = self.tmp / 'monorepo'
-        shutil.copytree(self.repo, outer / 'vendor/figma-flow', ignore=shutil.ignore_patterns('.git'))
+        shutil.copytree(self.repo, outer / 'vendor/draftmaru', ignore=shutil.ignore_patterns('.git'))
         subprocess.run(['git', 'init', '-q'], cwd=outer, env=self.env, check=True)
-        (outer / 'vendor/figma-flow/leak.txt').write_text(USERS + '/x\n')
-        self.assertBlocked(self.guard('tree', cwd=outer / 'vendor/figma-flow'), 'leak.txt:1: personal home path')
+        (outer / 'vendor/draftmaru/leak.txt').write_text(USERS + '/x\n')
+        self.assertBlocked(self.guard('tree', cwd=outer / 'vendor/draftmaru'), 'leak.txt:1: personal home path')
         subprocess.run(['git', 'add', '-A'], cwd=outer, env=self.env, check=True)
-        self.assertBlocked(self.guard('tree', cwd=outer / 'vendor/figma-flow'), 'leak.txt:1: personal home path')
+        self.assertBlocked(self.guard('tree', cwd=outer / 'vendor/draftmaru'), 'leak.txt:1: personal home path')
         shallow = self.tmp / 'shallow'
         self.commit('later.txt', 'later\n')
         subprocess.run(['git', 'clone', '-q', '--depth', '1', self.repo.as_uri(), str(shallow)], env=self.env, check=True)
@@ -456,7 +456,7 @@ class PublishGuardTest(unittest.TestCase):
         self.git('config', 'core.hooksPath', '.githooks')
         self.assertFalse(reminder(self.repo))
         self.git('config', '--unset', 'core.hooksPath')
-        self.git('remote', 'set-url', 'origin', 'https://gitlab.example/origin-owner/figma-flow.git')
+        self.git('remote', 'set-url', 'origin', 'https://gitlab.example/origin-owner/draftmaru.git')
         self.assertFalse(reminder(self.repo))
         copy = self.tmp / 'zip-copy'
         shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns('.git'))
@@ -520,7 +520,7 @@ class PublishGuardTest(unittest.TestCase):
 
     def push_tag(self, name, **env):
         ref = f'refs/tags/{name}'
-        return self.guard('push', 'origin', 'git@github.com:origin-owner/figma-flow.git',
+        return self.guard('push', 'origin', 'git@github.com:origin-owner/draftmaru.git',
                           stdin=f'{ref} {self.git("rev-parse", ref)} {ref} {ZERO}\n', **env)
 
     def test_a_pushed_annotated_tag_is_scanned_like_a_commit_message(self):
@@ -545,7 +545,7 @@ class PublishGuardTest(unittest.TestCase):
         self.commit('leak.txt', USERS + '/project\n')
         leaky = self.tag('v2.0.0', 'retry with ' + 'ghp_' + 'A1' * 18)
         head, ref = self.git('rev-parse', 'HEAD'), 'refs/tags/v2.0.0'
-        code, output = self.guard('push', 'origin', 'git@github.com:origin-owner/figma-flow.git',
+        code, output = self.guard('push', 'origin', 'git@github.com:origin-owner/draftmaru.git',
                                   stdin=f'refs/heads/main {head} refs/heads/main {ZERO}\n{ref} {leaky} {ref} {ZERO}\n'
                                         f'refs/tags/again {leaky} refs/tags/again {ZERO}\n')
         self.assertEqual(code, 1, output)

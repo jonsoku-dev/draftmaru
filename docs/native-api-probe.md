@@ -45,7 +45,7 @@ The probe reads documented Figma Design properties from exact nodes that an earl
      --api-probe .figma-flow/native-api-probe-request-0.json
    ```
 
-4. Run the task with the registered Figma Flow. Save its JSON readback as `.figma-flow/native-api-probe-readback-0.json`.
+4. Run the task with the registered Draftmaru. Save its JSON readback as `.figma-flow/native-api-probe-readback-0.json`.
 
 ## Continue with the next batches
 

@@ -4,7 +4,7 @@ The user tells Codex which screen to make or what to change. Codex makes the cha
 
 The scope is Figma Design (`editorType: ["figma"]`). The feature uses no Computer Use and no host hook. The panel stays a viewer, with no chat, approval or task buttons.
 
-See the [guide](../../docs/guide.md#design-operations) for use, the [capability list](../../docs/figma-capabilities.md) for coverage and the [skill reference](../../skills/figma-flow/references/design-ops.md) for the steps Codex follows.
+See the [guide](../../docs/guide.md#design-operations) for use, the [capability list](../../docs/figma-capabilities.md) for coverage and the [skill reference](../../skills/draftmaru/references/design-ops.md) for the steps Codex follows.
 
 ## Requirements
 

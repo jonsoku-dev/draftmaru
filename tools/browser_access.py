@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configure Figma Flow browser network access in an @playwright/mcp config file."""
+"""Configure Draftmaru browser network access in an @playwright/mcp config file."""
 if __name__ == '__main__' and not __package__:
     import host_versions
     host_versions.use_environment()
@@ -81,7 +81,7 @@ def register(config_path, urls):
 
 
 def configure_auto_allow(config_path):
-    """Allow network requests in Figma Flow's dedicated isolated browser."""
+    """Allow network requests in Draftmaru's dedicated isolated browser."""
     return _configure(config_path, [], auto_allow=True)
 
 
@@ -165,7 +165,7 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--url", action="append", help="Explicit target URL (repeatable)")
     mode.add_argument("--auto-allow", action="store_true",
-                      help="Allow all network origins in Figma Flow's dedicated isolated browser")
+                      help="Allow all network origins in Draftmaru's dedicated isolated browser")
     args = parser.parse_args(argv)
     try:
         result = configure_auto_allow(args.config) if args.auto_allow else register(args.config, args.url)

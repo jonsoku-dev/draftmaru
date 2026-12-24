@@ -29,7 +29,7 @@ class SetVersionTests(unittest.TestCase):
         (self.root / 'CHANGELOG.md').write_text('# Changelog\n\n' + text, encoding='utf-8')
 
     def docs(self, version):
-        (self.root / 'library/docs-site/index.html').write_text(f'<a href="https://example.com/o/r/blob/v{version}/README.md"><p class="footer__copyright">Figma Flow {version}</p>', encoding='utf-8')
+        (self.root / 'library/docs-site/index.html').write_text(f'<a href="https://example.com/o/r/blob/v{version}/README.md"><p class="footer__copyright">Draftmaru {version}</p>', encoding='utf-8')
 
     def codes(self):
         return [row['code'] for row in set_version.check(self.root)]
@@ -49,7 +49,7 @@ class SetVersionTests(unittest.TestCase):
 
     def test_the_footer_of_the_documentation_states_the_version_too(self):
         page = self.root / 'library/docs-site/index.html'
-        page.write_text(page.read_text(encoding='utf-8').replace('Figma Flow 1.0.0', 'Figma Flow 0.9.0'), encoding='utf-8')
+        page.write_text(page.read_text(encoding='utf-8').replace('Draftmaru 1.0.0', 'Draftmaru 0.9.0'), encoding='utf-8')
         self.assertEqual(self.codes(), ['docs-version-drift'])
 
     def test_a_version_without_notes_or_an_old_version_changes_nothing(self):

@@ -17,7 +17,7 @@ from tools import snapshot_provenance as provenance
 
 class SplitMarketplaceTests(unittest.TestCase):
     catalog_url = 'https://example.invalid/team/example-catalog'
-    plugin_url = 'https://example.invalid/team/plugins/figma-flow'
+    plugin_url = 'https://example.invalid/team/plugins/draftmaru'
     approval_tag = 'figma-flow-approvals/v1.0.0'
     _template = None
 
@@ -59,7 +59,7 @@ class SplitMarketplaceTests(unittest.TestCase):
             cls._public_sha = cls._commit(public, env=env)
             cls._git(public, 'tag', 'v1.0.0', env=env)
             archive = cls._template / 'canonical.zip'
-            cls._git(public, 'archive', '--format=zip', '--prefix=figma-flow-plugin/',
+            cls._git(public, 'archive', '--format=zip', '--prefix=draftmaru-plugin/',
                      '--output=' + str(archive), 'HEAD', env=env)
             cls._manifest = provenance.archive_manifest(archive, '1.0.0', cls._public_sha)
 

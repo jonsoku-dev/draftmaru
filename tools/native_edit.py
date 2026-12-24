@@ -492,7 +492,7 @@ def prepare(plan_path, out, plugin_id=None):
             (staging/'native-edit-plan.json').chmod(0o600)
             (staging/'code.js').chmod(0o600)
             (staging/'ui.html').chmod(0o600)
-        manifest = dict(name='Figma Flow · Scoped native edit', api='1.0.0', main='code.js', ui='ui.html', editorType=['figma'], documentAccess='dynamic-page', networkAccess={'allowedDomains':['none']}, enablePrivatePluginApi=True)
+        manifest = dict(name='Draftmaru · Scoped native edit', api='1.0.0', main='code.js', ui='ui.html', editorType=['figma'], documentAccess='dynamic-page', networkAccess={'allowedDomains':['none']}, enablePrivatePluginApi=True)
         if plugin_id:
             manifest['id'] = plugin_id
         (staging/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')

@@ -1,6 +1,6 @@
 # Turn a SaaS FAQ accordion into an editable Figma prototype
 
-Figma Flow observes an FAQ or accordion that keeps at most one item open (`single-collapsible`). It links only observed clicks between states that a directed traversal can reach from the start state (`initialState`). Designers edit the question text, answer text and chevron vectors of each state frame. Planners play all six open, close and switch directions from the same `All closed` start frame. Developers check `answerSha256`, `contentSha256`, the `controlElementId` of each source screen, `autoClosedItem` and the target in the graph. [Guide](../../docs/guide.md#web-disclosure-quickstart) · [observation input format](../../docs/web-disclosure-input.md) · [canonical graph](graph.json)
+Draftmaru observes an FAQ or accordion that keeps at most one item open (`single-collapsible`). It links only observed clicks between states that a directed traversal can reach from the start state (`initialState`). Designers edit the question text, answer text and chevron vectors of each state frame. Planners play all six open, close and switch directions from the same `All closed` start frame. Developers check `answerSha256`, `contentSha256`, the `controlElementId` of each source screen, `autoClosedItem` and the target in the graph. [Guide](../../docs/guide.md#web-disclosure-quickstart) · [observation input format](../../docs/web-disclosure-input.md) · [canonical graph](graph.json)
 
 ## How it works
 

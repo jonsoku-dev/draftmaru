@@ -14,7 +14,7 @@ import figma_workspace as workspace
 import plugin_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
-ORIGINAL = 'https://github.com/jonsoku-dev/figma-flow'
+ORIGINAL = 'https://github.com/jonsoku-dev/draftmaru'
 IDENTITY = {'implementation': 'a' * 64, 'generation': 'b' * 32}
 
 

@@ -60,13 +60,13 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_init_preserves_assigned_identity_private_permissions_and_network_none(self):
         manifest, code, html = self.active()
-        self.assertEqual(manifest['name'], 'Figma Flow')
+        self.assertEqual(manifest['name'], 'Draftmaru')
         self.assertEqual(manifest['id'], '12345')
         self.assertEqual(manifest['networkAccess'], {'allowedDomains': ['none']})
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o700)
         self.assertTrue(all(path.stat().st_mode & 0o077 == 0 for path in self.path.rglob('*')))
         self.assertIn('const FLOW_TASKS = []', code)
-        self.assertIn('Figma Flow', html)
+        self.assertIn('Draftmaru', html)
         before = (self.path / 'manifest.json').read_bytes()
         workspace.init(self.path, self.identity)
         self.assertEqual((self.path / 'manifest.json').read_bytes(), before)
@@ -92,25 +92,25 @@ class WorkspaceTests(unittest.TestCase):
         ws = self.root / 'aliased-ws'
         init_res = workspace.init(ws, self.identity, alias='qa-r2')
         self.assertEqual(init_res['alias'], 'qa-r2')
-        self.assertEqual(init_res['manifest_name'], 'Figma Flow (qa-r2)')
+        self.assertEqual(init_res['manifest_name'], 'Draftmaru (qa-r2)')
         manifest = json.loads((ws / 'manifest.json').read_text())
-        self.assertEqual(manifest['name'], 'Figma Flow (qa-r2)')
+        self.assertEqual(manifest['name'], 'Draftmaru (qa-r2)')
         code = (ws / manifest['main']).read_text()
         self.assertIn('const WORKSPACE_ALIAS = "qa-r2";', code)
-        self.assertRegex(code, r'\A/\*! Figma Flow\. MIT License\. Copyright .+ \*/\n')
+        self.assertRegex(code, r'\A/\*! Draftmaru\. MIT License\. Copyright .+ \*/\n')
         self.assertIn('Permission is hereby granted', (ws / manifest['ui']).read_text())
         # WORKSPACE_RUNTIME must stay strictly 3 keys.
         rt_line = next(line for line in code.splitlines() if line.startswith('const WORKSPACE_RUNTIME = '))
         rt_json = json.loads(rt_line.split('=', 1)[1].strip().rstrip(';'))
         self.assertEqual(set(rt_json), {'version', 'implementation', 'generation'})
         # Invalid/reserved aliases rejected.
-        for bad in ('Figma Flow', 'bad alias!', '../x', ''):
+        for bad in ('Draftmaru', 'bad alias!', '../x', ''):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 workspace.validate_alias(bad)
         # Refresh preserves alias; updating alias rewrites manifest name.
         refreshed = workspace.refresh(ws)
         self.assertEqual(refreshed['alias'], 'qa-r2')
-        self.assertEqual(json.loads((ws / 'manifest.json').read_text())['name'], 'Figma Flow (qa-r2)')
+        self.assertEqual(json.loads((ws / 'manifest.json').read_text())['name'], 'Draftmaru (qa-r2)')
 
     def test_prepare_preview_and_generation_retention_fields(self):
         plan = self.root / 'edit-preview.json'
@@ -290,9 +290,9 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual([(row['key'], row['revision'], row['fileKey'], row['pageId']) for row in listed['tasks']],
                          [('read-test', prepared['revision'], 'fixturefile', '12:1')])
         code, renamed, _ = self.command('refresh', '--workspace', self.path, '--alias', 'Shop')
-        self.assertEqual((code, renamed['manifest_name']), (0, 'Figma Flow (Shop)'))
+        self.assertEqual((code, renamed['manifest_name']), (0, 'Draftmaru (Shop)'))
         self.assertEqual(json.loads((self.path / 'identity.json').read_text())['alias'], 'Shop')
-        self.assertEqual(self.active()[0]['name'], 'Figma Flow (Shop)')
+        self.assertEqual(self.active()[0]['name'], 'Draftmaru (Shop)')
         catalogue = self.root / 'expected.json'
         catalogue.touch(mode=0o600)
         for options in ((), ('--catalogue', catalogue)):
@@ -305,7 +305,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_a_new_alias_and_its_manifest_change_together(self):
         task = self.prepare()
         renamed = workspace.init(self.path, self.identity, alias='Shop')
-        self.assertEqual((renamed['alias'], renamed['manifest_name'], renamed['tasks']), ('Shop', 'Figma Flow (Shop)', 1))
+        self.assertEqual((renamed['alias'], renamed['manifest_name'], renamed['tasks']), ('Shop', 'Draftmaru (Shop)', 1))
         self.assertEqual(workspace.current(self.path)['tasks'][0]['revision'], task['revision'])
         kept = ('identity.json', 'manifest.json', 'catalogue.json')
         before = [(self.path / name).read_bytes() for name in kept]
@@ -320,6 +320,22 @@ class WorkspaceTests(unittest.TestCase):
             workspace.refresh(self.path, alias='Other')
         self.assertEqual([(self.path / name).read_bytes() for name in kept], before)
         self.assertEqual(workspace.refresh(self.path)['alias'], 'Shop')
+
+    def test_a_workspace_of_the_earlier_name_opens_and_takes_the_new_name(self):
+        task = self.prepare()
+        for alias, earlier, current in ((None, 'Figma Flow', 'Draftmaru'), ('Shop', 'Figma Flow (Shop)', 'Draftmaru (Shop)')):
+            with self.subTest(alias=alias):
+                if alias:
+                    workspace.refresh(self.path, alias=alias)
+                manifest = json.loads((self.path / 'manifest.json').read_text())
+                workspace.atomic(self.path / 'manifest.json', workspace.encode({**manifest, 'name': earlier}))
+                self.assertEqual(workspace.current(self.path)['tasks'][0]['revision'], task['revision'])
+                workspace.refresh(self.path)
+                renewed = json.loads((self.path / 'manifest.json').read_text())
+                self.assertEqual((renewed['name'], renewed['id']), (current, manifest['id']))
+        workspace.atomic(self.path / 'manifest.json', workspace.encode({**renewed, 'name': 'Another plugin'}))
+        with self.assertRaisesRegex(ValueError, 'Foreign plugin identity'):
+            workspace.current(self.path)
 
     def test_unreadable_selection_is_reported_without_its_private_path(self):
         unreadable = self.root / 'private-name.json'

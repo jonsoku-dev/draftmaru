@@ -100,7 +100,7 @@ test('the plugin opens the viewer once and refuses an unregistered task kind', (
   assert.deepEqual(h.probe.commands, []);
   const tasks = '[{key:"a",kind:"figjam",run(){}}]';
   assert.throws(() => vm.runInNewContext(`const FLOW_TASKS = ${tasks};\n${host}`, {WORKSPACE_PROFILE_POLICY: profilePolicy}),
-    /Invalid or duplicate registered Figma Flow task/);
+    /Invalid or duplicate registered Draftmaru task/);
 });
 
 test('relay changes and restores display language only for the current iframe and file', async () => {
