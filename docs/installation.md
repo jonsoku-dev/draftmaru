@@ -602,6 +602,7 @@ It installs the newest version from the marketplace you used, updates the Python
 
 - With a fixed version (method B), the command stays on that version.
 - With a clone, ZIP or personal file (methods C, D and E), bring the folder to the new version first. The command then installs it from that folder.
+- The startup check can also update an install from a clone without changes of your own. Your folder is then no longer its source, and the command installs the newest release of the original repository. To use your folder again, [uninstall](#uninstall) and install with method C.
 - The startup check can update a method A install on its own. Run `quick_setup.py --all-workspaces` afterwards to bring the other three places to the same version. If the check does this while the setup page is open, the setup goes on with the new version by itself.
 - Figma Flow 2.x is the same product under its earlier name. [Move from Figma Flow](#from-figma-flow)
 - If a prepared task cannot be made again, for example because its input file is gone, the command names it and goes on. That task does not run until you prepare it again. Everything else works.
@@ -614,7 +615,7 @@ To do the steps yourself, continue here.
 |---|---|
 | A. GitHub marketplace | `codex plugin marketplace upgrade draftmaru-local`, then `codex plugin add draftmaru@draftmaru-local --json`. If you still get the earlier version, the startup check of 2.5.0 or earlier has fixed your install to that release: [uninstall](#uninstall) it and install again. |
 | B. Fixed version | [Uninstall](#uninstall), then install again with the new `--ref` |
-| C. Local clone | `git fetch --tags`, `git checkout vX.Y.Z`, then `codex plugin add draftmaru@draftmaru-local --json` |
+| C. Local clone | `git fetch --tags`, `git checkout vX.Y.Z`, then `codex plugin add draftmaru@draftmaru-local --json`. If you still get the earlier version, the startup check has updated this install before: use the [one command](#updates). |
 | D or E. ZIP or personal file | Replace the folder with the new one, then run the same `codex plugin add` command |
 | F. Team catalog | Change `ref` in the catalog, then use the commands of method A with your catalog's name |
 
