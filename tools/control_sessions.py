@@ -65,14 +65,14 @@ def _record_answering_session(root, payload):
             relay_entry['seen_at'] = now_seen
 
 
-def _native_client(root_key, *, session_id=None, file_key=None):
-    client = _stored_native_client(root_key, session_id=session_id, file_key=file_key)
+def _native_client(root_key, *, session_id=None, file_key=None, page_id=None):
+    client = _stored_native_client(root_key, session_id=session_id, file_key=file_key, page_id=page_id)
     if client and client.get('session_id') in _fc()._running_plans(root_key):
         client['seen_at'] = time.time()
     return client
 
 
-def _stored_native_client(root_key, *, session_id=None, file_key=None):
+def _stored_native_client(root_key, *, session_id=None, file_key=None, page_id=None):
     with _fc().NATIVE_SESSIONS_LOCK:
         latest = _fc().NATIVE_CLIENTS.get(root_key)
         if latest is None:
@@ -91,7 +91,9 @@ def _stored_native_client(root_key, *, session_id=None, file_key=None):
                 return dict(entry)
             return None
         if file_key is not None:
-            matches = [entry for (rk, _), entry in _fc().NATIVE_SESSIONS.items() if rk == root_key and entry.get('file_key') == file_key]
+            # One file can be open on two pages, so the session that polled last can be on the other page.
+            matches = [entry for (rk, _), entry in _fc().NATIVE_SESSIONS.items() if rk == root_key and entry.get('file_key') == file_key
+                       and (page_id is None or entry.get('page_id') == page_id)]
             if matches:
                 freshest = max(matches, key=lambda item: item.get('seen_at', 0))
                 if latest.get('session_id') == freshest.get('session_id'):
@@ -568,7 +570,7 @@ def native_state(root, *, session_id=None, file_key=None, page_id=None):
     catalogue = _fc().workspace.current(_fc().workspace.private_dir(root), repair=False)
     expected = catalogue.get('runtime')
     root_key = str(Path(root).resolve())
-    client = _fc()._native_client(root_key, session_id=session_id, file_key=file_key)
+    client = _fc()._native_client(root_key, session_id=session_id, file_key=file_key, page_id=page_id)
     if file_key is not None:
         with _fc().NATIVE_SESSIONS_LOCK:
             entry = _fc().NATIVE_SESSIONS.get((root_key, client.get('session_id'))) if client else None
