@@ -9,5 +9,5 @@
     "LICENSE": "47d92f1103b396b08991cb1237b99dfd96729d62952a64b5895c7ddf8af5a682",
     "upstream-package.json": "ff55510400004d1af4c3e019809b3e94a060920ecca77c5ee3dec00d86636b12"
   },
-  "documentation": "https://developers.figma.com/docs/plugins/api/"
+  "documentation": "https://developers.figma.com/docs/plugins/api/figma/"
 }

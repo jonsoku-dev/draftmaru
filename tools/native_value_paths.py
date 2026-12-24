@@ -289,7 +289,7 @@ def build_graph(*, receipts=(), catalog=None, policy=None, audit=None):
             if not any(node['id'] == typed_id for node in nodes):
                 declaration = _decl(index, owner)
                 nodes.append({'id': typed_id, 'type': 'figma', 'status': 'planned', 'title': owner,
-                              'source': f'https://developers.figma.com/docs/plugins/api/',
+                              'source': catalog['source']['documentation'],
                               'detail': f'Pinned {declaration["kind"]} from API source {catalog["source"]["ref"]}.'})
             edges.append({'from': owner_node, 'to': typed_id, 'type': 'reaches'})
         for union_name, union in route['unions'].items():

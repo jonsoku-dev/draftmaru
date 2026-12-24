@@ -61,7 +61,7 @@ If you already have an ID, pass it with `--plugin-id` when you create the projec
 
 The manifest sets `allowedDomains: ["none"]` and requests no extra permissions, except that the typography specimen can read the file key. If your plugin needs network access or permissions, add them yourself. Figma documents the fields in [Plugin manifest](https://developers.figma.com/docs/plugins/manifest/).
 
-A successful compile does not show that an API works in your editor, plan, or account. Check the [Plugin API reference](https://developers.figma.com/docs/plugins/api/) and run the plugin in Figma.
+A successful compile does not show that an API works in your editor, plan, or account. Check the [Plugin API reference](https://developers.figma.com/docs/plugins/api/figma/) and run the plugin in Figma.
 
 ## Select nodes from a graph
 
