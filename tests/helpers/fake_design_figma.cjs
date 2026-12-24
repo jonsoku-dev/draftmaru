@@ -471,6 +471,8 @@ function createFakeFigma(options = {}) {
     absoluteTransform: rec => clone(absolute(rec)),
     absoluteBoundingBox: rec => { const m = absolute(rec), {w, h} = box(rec); return {x: m[0][2], y: m[1][2], width: w, height: h}; },
     absoluteRenderBounds: rec => readOnly.absoluteBoundingBox(rec),
+    // With fake.lateFont, letters outside Latin have no outline until that function returns true, like in Figma.
+    fillGeometry: rec => isText(rec) && fake.lateFont ? [{windingRule: 'NONZERO', data: 'M0 0Z'.repeat([...rec.chars].filter(letter => letter.trim() && (letter < '\u0250' || fake.lateFont())).length)}] : undefined,
     boundVariables: bindings, explicitVariableModes: rec => clone(rec.modes), hasMissingFont: rec => isText(rec) ? rec.cs.some(style => !fonts.some(font => fontKey(font) === fontKey(style.fontName))) : undefined,
     fontWeight: rec => isText(rec) ? 400 : undefined, targetAspectRatio: rec => has(rec.type, 'width') && rec.type !== 'LINE' && rec.type !== 'SLICE' ? clone(rec.aspect || null) : undefined,
     gridRowAnchorIndex: rec => has(rec.type, 'gridCell') ? (rec.cell ? rec.cell[0] : -1) : undefined, gridColumnAnchorIndex: rec => has(rec.type, 'gridCell') ? (rec.cell ? rec.cell[1] : -1) : undefined,

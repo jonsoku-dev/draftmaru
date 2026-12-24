@@ -214,6 +214,7 @@ Examples: [screen and components](../../../examples/design-ops/settings-screen.j
 | `swap-kept-size` | A part placed through a swap property kept the size of the old part, so its shape is distorted. Figma does not allow a size change inside an instance. Change the placed component to HUG with `minWidth` and `minHeight` |
 | `used-from-other-page` | A component on another page was reused. Changes also show on that page |
 | `render-failed` | The change was applied and only the image is missing. Read it with `look --node` |
+| `font-late` | Figma fetches a font for letters that the chosen font lacks, for example Japanese in Inter, and it had not arrived. The change was applied, but the size and the image of that text may be wrong. Run `look --node` on it again, or use a font that has these letters. Do the same when an image shows gaps instead of letters |
 | `font-unavailable` | The font cannot be used. Find one with `look --list fonts:FAMILY` |
 | `layers-kept` | Layers that are not in the new SVG were kept. Delete them if they are not needed |
 | `deleted-more` | The list of deleted layers was cut because it is long. Give the count too |

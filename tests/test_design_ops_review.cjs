@@ -65,6 +65,22 @@ test('"expect" still holds after the fonts have loaded and at the write itself',
   applied(await runOps(g.fake, [{...edit, target: g.box.id, expect: {opacity: 0.9}}, {...edit, target: g.box.id, expect: {opacity: 0.9}}]));
 });
 
+test('sizes and pictures wait for the font that Figma fetches for other scripts', {timeout: 20000}, async () => {
+  const run = async (characters, lateFont, plan) => {
+    const f = await file(), start = Date.now();
+    f.fake.lateFont = () => lateFont(Date.now() - start);
+    const result = applied(await runOps(f.fake, [{op: 'create', key: 'late', as: 'late', type: 'TEXT', props: {characters}}], {inspect: true, plan}));
+    return [Date.now() - start, codes(result)];
+  };
+  const [late, warnings] = await run('A \u7de8\u96c6 B', ms => ms > 250);
+  assert.ok(late >= 250 && late < 2000, `${late} ms`);
+  assert.deepEqual(warnings, []);
+  assert.ok((await run('A \u7de8\u96c6 B', () => true))[0] < 1000, 'a font that has the letters costs one short wait');
+  assert.ok((await run('Save \u2192 done', () => false))[0] < 200, 'Latin text does not wait');
+  // A font that never comes is named, and the change stays applied.
+  assert.deepEqual((await run('\u7de8\u96c6', () => false, {expires_at: Date.now() / 1000 + 6}))[1], ['font-late']);
+});
+
 test('an answer that Figma never gives does not hold the plugin', {timeout: 20000}, async () => {
   const soon = () => ({plan: {expires_at: Date.now() / 1000 + 5}}), never = () => new Promise(() => {});
   const f = await file();

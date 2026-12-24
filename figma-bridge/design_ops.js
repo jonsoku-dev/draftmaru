@@ -891,6 +891,7 @@ async function runDesignOps(figmaApi, page, plan) {
   result.reused = ctx.reused;
   // Everything below only reads: a failure here must not be mistaken for a failed batch.
   const read = async (code, work) => { try { await work(); } catch (error) { designOpsWarn(ctx, code, null, String(error.message || error)); } };
+  await read('fonts-failed', () => designOpsFontsArrive(ctx));
   await read('verify-failed', async () => {
     result.touched = [...ctx.touched.values()].filter(node => !node.removed).map(node => node.id);
     result.mismatches = designOpsVerify(ctx);
