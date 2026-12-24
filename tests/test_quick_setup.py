@@ -365,6 +365,32 @@ class RunTests(unittest.TestCase):
             quick_setup.update_plugin(str(ROOT), None)
         self.assertEqual([call[2:-1] for call in calls], [['marketplace', 'add', 'https://company.example/repo'], ['add', f'{name}@market']])
 
+    def test_an_install_from_a_copy_of_the_startup_check_follows_releases_again(self):
+        """The startup check registers its own folder after a failed update, and when it updates a clone."""
+        name, calls = self.installed('local'), []
+        copy = self.update_record('recovery-1', 'https://company.example/repo').with_name('source')
+        config = Path(os.environ['CODEX_HOME']) / 'config.toml'
+        config.write_text(config.read_text(encoding='utf-8').replace('source_type = "local"', f'source_type = "local"\nsource = "{copy}"'), encoding='utf-8')
+
+        def reply(args, *_rest):
+            calls.append(args[2:-1])
+            if args[3] == 'add' and network != 'on':
+                raise quick_setup.SetupStop('install-failed', 'offline')
+            return {'installedPath': '/new/2.0.0'}
+
+        def run(args):
+            if args[0] != 'git':
+                calls.append(args[2:-1])
+            return mock.Mock(returncode=0)
+        moved = [['marketplace', 'remove', 'market'], ['marketplace', 'add', 'https://company.example/repo']]
+        for network, last in (('on', ['add', f'{name}@market']), ('lost on the way', ['marketplace', 'add', str(copy)])):
+            calls.clear()
+            with self.subTest(network=network), contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.object(quick_setup, 'reply', reply), mock.patch.object(quick_setup, 'run', run):
+                with self.assertRaises(quick_setup.SetupStop) if network != 'on' else contextlib.nullcontext():
+                    quick_setup.update_plugin(str(ROOT), None)
+                self.assertEqual(calls, [*moved, last])
+
     def test_an_update_without_an_install_uses_the_named_source(self):
         with mock.patch.object(quick_setup, 'install_plugin', lambda *source: (source, 'installed')):
             self.assertEqual(quick_setup.update_plugin('owner/repo', 'v2.0.0'), ('owner/repo', 'v2.0.0'))

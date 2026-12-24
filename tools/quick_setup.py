@@ -313,7 +313,7 @@ def install_plugin(source, ref):
 
 
 def follow_releases(market, source, entry):
-    """The startup check registers the release it installed as a fixed tag. Go back to the newest version of the same source."""
+    """The startup check registers the release it installed as a fixed tag or a folder of its own. Go back to the newest version of its source."""
     failure, command = 'Codex could not register the marketplace again.', ['codex', 'plugin', 'marketplace']
     # Codex takes no second source for a marketplace, so the earlier entry goes first. An install without one does not start.
     answer = run(['git', 'ls-remote', source, 'HEAD'])
@@ -325,7 +325,7 @@ def follow_releases(market, source, entry):
         reply([*command, 'add', source, '--json'], failure, 'install-failed')
     except SetupStop:
         if entry:
-            run([*command, 'add', entry['source'], '--ref', entry['ref'], '--json'])
+            run([*command, 'add', entry['source'], *(['--ref', entry['ref']] if entry.get('ref') else []), '--json'])
         raise
 
 
@@ -350,9 +350,12 @@ def update_plugin(source, ref):
         errors = reply(['codex', 'plugin', 'marketplace', 'upgrade', market, '--json'], failure, 'install-failed')['errors']
         if errors:
             raise SetupStop('install-failed', f'{failure}\n{errors}')
-    elif not entry and (records := updater.update_records(market)):
-        # An earlier update removed the marketplace and could not add it again.
-        follow_releases(market, records[0]['authority'], entry)
+    elif not entry or Path(entry.get('source', '')).resolve().is_relative_to(updater.updates().resolve()):
+        # An earlier update removed the marketplace and could not add it again, or the startup check registered its own copy.
+        records = updater.update_records(market)
+        if records:
+            follow_releases(market, records[0]['authority'], entry)
+            say(f'This install now follows the releases of {records[0]["authority"]}')
     added = reply(['codex', 'plugin', 'add', f'{name}@{market}', '--json'], 'Codex could not install the plugin.', 'install-failed')
     return Path(added['installedPath'])
 
