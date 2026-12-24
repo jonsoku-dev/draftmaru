@@ -326,20 +326,44 @@ class RunTests(unittest.TestCase):
 
         def reply(args, *_rest):
             calls.append(args[2:-1])
-            if args[3] == 'add' and self.offline:
+            if args[3] == 'add' and network != 'on':
                 raise quick_setup.SetupStop('install-failed', 'offline')
             return {'installedPath': '/new/2.0.0', 'errors': []}
-        for user_ref, self.offline, expected in (
-                (None, False, [['marketplace', 'remove', 'market'], ['marketplace', 'add', 'owner/repo'], ['add', f'{name}@market']]),
-                (None, True, [['marketplace', 'remove', 'market'], ['marketplace', 'add', 'owner/repo'], ['marketplace', 'add', 'owner/repo', '--ref', 'v1.0.0']]),
-                ('v1.0.0', False, [['add', f'{name}@market']])):
+
+        def run(args):
+            if args[0] != 'git':
+                calls.append(args[2:-1])
+            return mock.Mock(returncode=int(network == 'off'), stderr='no network')
+        for user_ref, network, expected in (
+                (None, 'on', [['marketplace', 'remove', 'market'], ['marketplace', 'add', 'owner/repo'], ['add', f'{name}@market']]),
+                (None, 'lost on the way', [['marketplace', 'remove', 'market'], ['marketplace', 'add', 'owner/repo'], ['marketplace', 'add', 'owner/repo', '--ref', 'v1.0.0']]),
+                (None, 'off', []),
+                ('v1.0.0', 'on', [['add', f'{name}@market']])):
             calls.clear()
-            with self.subTest(user_ref=user_ref, offline=self.offline), contextlib.redirect_stdout(io.StringIO()), \
+            with self.subTest(user_ref=user_ref, network=network), contextlib.redirect_stdout(io.StringIO()), \
                     mock.patch.object(quick_setup.plugin_startup.HostAdapter, 'user_ref', lambda *_args: user_ref), \
-                    mock.patch.object(quick_setup, 'reply', reply), mock.patch.object(quick_setup, 'run', lambda args: calls.append(args[2:-1])):
-                with self.assertRaises(quick_setup.SetupStop) if self.offline else contextlib.nullcontext():
+                    mock.patch.object(quick_setup, 'reply', reply), mock.patch.object(quick_setup, 'run', run):
+                with self.assertRaises(quick_setup.SetupStop) if network != 'on' else contextlib.nullcontext():
                     quick_setup.update_plugin(str(ROOT), None)
                 self.assertEqual(calls, expected)
+
+    def update_record(self, folder, authority, market='market'):
+        """What the startup check keeps of an update."""
+        record = Path(os.environ['XDG_STATE_HOME']) / quick_setup.NAME / 'plugin-updates' / folder / 'recovery.json'
+        record.parent.mkdir(mode=0o700, parents=True)
+        figma_workspace.atomic(record, json.dumps({'marketplace': market, 'authority': authority}).encode())
+        return record
+
+    def test_a_marketplace_that_an_earlier_update_lost_is_registered_again(self):
+        name, calls = self.installed('git'), []
+        (Path(os.environ['CODEX_HOME']) / 'config.toml').write_text(f'[plugins."{name}@market"]\nenabled = true\n', encoding='utf-8')
+        os.utime(self.update_record('recovery-1', 'https://company.example/earlier'), (1, 1))
+        self.update_record('recovery-2', 'https://company.example/repo')
+        self.update_record('recovery-3', 'https://company.example/unrelated', market='other')
+        with mock.patch.object(quick_setup, 'reply', lambda args, *_rest: calls.append(args) or {'installedPath': '/new/2.0.0'}), \
+                mock.patch.object(quick_setup, 'run', lambda _args: mock.Mock(returncode=0)):
+            quick_setup.update_plugin(str(ROOT), None)
+        self.assertEqual([call[2:-1] for call in calls], [['marketplace', 'add', 'https://company.example/repo'], ['add', f'{name}@market']])
 
     def test_an_update_without_an_install_uses_the_named_source(self):
         with mock.patch.object(quick_setup, 'install_plugin', lambda *source: (source, 'installed')):

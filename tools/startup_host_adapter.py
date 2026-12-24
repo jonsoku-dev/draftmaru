@@ -320,14 +320,25 @@ class HostAdapter:
                 'user_ref': self.user_ref(name, origin, config) if recorded.get('sourceType') == 'git' else None,
                 'release_provenance': provenance.exists(), 'pin': None, 'source_type': recorded.get('sourceType')}
 
+    def update_records(self, name):
+        """What this updater recorded about its updates of a marketplace, the newest first."""
+        records = []
+        for path in self.updates().glob('recovery-*/recovery.json'):
+            try:
+                saved = self._facade().workspace.read(path, private=True, limit=8192)
+                if saved['marketplace'] == name and self._facade().authority(saved['authority']):
+                    records.append((path.stat().st_mtime_ns, saved))
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return [saved for _, saved in sorted(records, key=lambda row: row[0], reverse=True)]
+
     def user_ref(self, name, origin, config):
         """The --ref of a Git marketplace, unless this updater set it to the release it installed."""
         # Codex 0.177.4 keeps the ref in its config and omits it from marketplace list.
         ref = config.get('marketplaces', {}).get(name, {}).get('ref')
-        for record in self.updates().glob('recovery-*/recovery.json') if ref else ():
+        for saved in self.update_records(name) if ref else ():
             try:
-                saved = self._facade().workspace.read(record, private=True, limit=8192)
-                if (saved['marketplace'] == name and saved['authority'] == self._facade().authority(origin) and
+                if (saved['authority'] == self._facade().authority(origin) and
                         ref.removeprefix('v') == self._facade().package(saved['candidate_source'], self.name)):
                     return None
             except (OSError, ValueError, KeyError, TypeError):
