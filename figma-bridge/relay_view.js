@@ -45,24 +45,24 @@ function workspaceReadNodeField(node, field, textBudget) {
 
 // Names and text leave Figma without control characters or email addresses.
 const workspaceCleanText = (value, length) => String(value || '').slice(0, length + 512).replace(/[\u0000-\u001f\u007f]/g, ' ')
-  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[생략]').slice(0, length);
+  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]').slice(0, length);
 
 function workspaceSelectionInfo(includeText) {
   const page = figma.currentPage;
   const selected = page.selection;
   const nodeId = /^(?:I?[0-9]+:[0-9]+)(?:;[0-9]+:[0-9]+)*$/;
   if (!Array.isArray(selected) || selected.length > WORKSPACE_READ_LIMITS.maxNodes)
-    throw Error(`선택은 최대 ${WORKSPACE_READ_LIMITS.maxNodes}개까지 포함할 수 있습니다. 선택을 줄여 주세요.`);
+    throw Error(`Select at most ${WORKSPACE_READ_LIMITS.maxNodes} layers.`);
   let remainingText = 1000;
   const nodes = selected.map(node => {
     if (!node || typeof node.id !== 'string' || node.id.length > 120 || !nodeId.test(node.id) ||
         typeof node.type !== 'string' || node.type.length > 64 || !/^[A-Z_]+$/.test(node.type) ||
-        ['DOCUMENT', 'PAGE'].includes(node.type)) throw Error('지원하지 않는 선택이 섞여 있습니다.');
+        ['DOCUMENT', 'PAGE'].includes(node.type)) throw Error('The selection holds something that is not a layer.');
     const result = {id: node.id, name: workspaceCleanText(node.name, 120), type: node.type};
     for (const key of ['x', 'y', 'width', 'height']) {
       const value = node[key];
       if (!Number.isFinite(value) || Math.abs(value) > 10000000 || (['width', 'height'].includes(key) && value < 0))
-        throw Error('크기나 위치를 읽을 수 없는 선택이 있습니다.');
+        throw Error('The position or size of a selected layer cannot be read.');
       result[key] = Math.round(value * 100) / 100;
     }
     if (includeText && node.type === 'TEXT' && remainingText > 0) {

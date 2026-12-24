@@ -8509,7 +8509,7 @@
     },
     {
       "path": "figma-bridge/relay_view.js",
-      "sha256": "0f86682e47f703a9c256780ff456056a08b231a0a4d16ed414ab89aaedb240c7"
+      "sha256": "3f467ee28c444dd19bd471bbaf982e2a876909fe6cfbf61b5453496f161a0162"
     },
     {
       "path": "figma-bridge/semantic_components.js",
