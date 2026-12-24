@@ -50,7 +50,7 @@ const ctx = vm.createContext({figma, __html__:'', console, setTimeout, clearTime
 vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),ctx);
 assert.equal(vm.runInContext('workspaceRelaySelection().length',ctx),2);
 assert.equal(vm.runInContext('workspaceRelaySelectionTotal()',ctx),3);
-assert.throws(()=>vm.runInContext('workspaceSelectionInfo(false)',ctx),/최대 2개/);
+assert.throws(()=>vm.runInContext('workspaceSelectionInfo(false)',ctx),/at most 2 layers/);
 figma.currentPage.selection = rows.slice(0,2);
 assert.equal(vm.runInContext('workspaceSelectionInfo(false).nodes.length',ctx),2);
 """

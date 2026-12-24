@@ -602,19 +602,19 @@ test('a requested selection stays bounded and leaves without addresses, control 
   assert.deepEqual(collect(false).nodes, []);
   assert.equal(collect(false).link, 'https://www.figma.com/design/file-a?node-id=1-2');
   page.selection = [Object.defineProperty(node(), 'characters', {get() {throw Error('Text was not requested');}})];
-  assert.deepEqual(collect(false), {fileKey:'file-a', page:{id:'1:2', name:'Page  [생략]'},
-    nodes:[{id:'3:4', name:'Title [생략]', type:'TEXT', x:1.13, y:-2, width:100, height:40}],
+  assert.deepEqual(collect(false), {fileKey:'file-a', page:{id:'1:2', name:'Page  [email]'},
+    nodes:[{id:'3:4', name:'Title [email]', type:'TEXT', x:1.13, y:-2, width:100, height:40}],
     link:'https://www.figma.com/design/file-a?node-id=3-4'});
   page.selection = [node()];
-  assert.equal(collect(true).nodes[0].textExcerpt, 'Private text [생략]');
+  assert.equal(collect(true).nodes[0].textExcerpt, 'Private text [email]');
   page.selection = Array.from({length:20}, () => node({characters:'a'.repeat(400)}));
   const lengths = collect(true).nodes.map(row => row.textExcerpt?.length || 0);
   assert.equal(Math.max(...lengths), 200);
   assert.equal(lengths.reduce((total, length) => total + length, 0), 1000);
   page.selection.push(node());
-  assert.throws(() => collect(false), /최대 20개/);
+  assert.throws(() => collect(false), /at most 20 layers/);
   page.selection = [node({type:'PAGE'})];
-  assert.throws(() => collect(false), /지원하지 않는/);
+  assert.throws(() => collect(false), /not a layer/);
   page.selection = [node({width:Infinity})];
-  assert.throws(() => collect(false), /크기나 위치/);
+  assert.throws(() => collect(false), /position or size/);
 });
