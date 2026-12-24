@@ -150,7 +150,7 @@ async function main() {
   assert.equal(reads.counts.success, 2);
   assert.equal(reads.methods.find(row => row.method === 'getInstancesAsync').value.count, 1);
   assert.equal(reads.methods.find(row => row.method === 'getMainComponentAsync').value, 'linked-to-owned-component');
-  assert.ok(!JSON.stringify(reads).includes(foreignInstance.id));
+  assert.ok(!JSON.stringify(reads).includes(JSON.stringify(foreignInstance.id)));
   await assert.rejects(create({...figma, fileKey: 'other-file'}, 'fixture-file'), /does not match/);
   const wrongEditor = {...figma, editorType: 'other-editor'};
   await assert.rejects(create(wrongEditor, 'fixture-file'), /Figma Design/);

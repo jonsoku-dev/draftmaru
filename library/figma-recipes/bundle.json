@@ -78,12 +78,12 @@
       "sourceSha256": "d779c6d812e5a77cfca7882fb0b18bc0b711d550a8da38b32d28a2c88edc8357",
       "graphTemplate": "design-type-review.graph.json",
       "graphTemplateSha256": "c404112bb757539fa1469824a047d91329d457ab0b7ee6c2787b74494e57f154",
-      "graphProjectionSha256": "a2f1a6177e1de3c3c183c4b44eac84399c115beda53f450315ab83da531fb0c0",
-      "graphSha256": "2712c90d0ba3d6be206206d10f3f4e0a0e9906ef6a0f615fe6d217dcf97de75e",
+      "graphProjectionSha256": "66e12b197c2113df4729d5308407325db15956496c97943ce38112ed2316ad96",
+      "graphSha256": "83015a0b600978416af38a9c6143e9d0f9c1df890455de46451937ef7bfb9ef6",
       "visualProjectionSha256": "1534d2495f644be5905801008188f05dd71198833d3b8c4fffd729df00491fa0",
-      "selectionSha256": "c65a846a275dbe92f9521e2b5aefa0352217e0ef4063b873c0418e95f637e6b2",
+      "selectionSha256": "abed11a7e7530520da240f02c6990bbaab91aadf81fea38995e1c8e3eb1df1fc",
       "priorityInventorySha256": "4e5480245bf3779a7d39668698be65fd5d0974bee71b5ce9316eea0918c551a5",
-      "compiledSha256": "8d1775fc3d5dbbef13b3a0f0cb072b9cbd88d618aecf0bdc20e1aa8cd3390f37"
+      "compiledSha256": "54be9c3fe2bf1da9e2818af92066773c31c926a26dfa192e7d2dbd3e7f4e8f7c"
     }
   ]
 }
