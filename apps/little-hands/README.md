@@ -8,6 +8,16 @@ Little Hands is an example booking app for a coffee workshop, with a Django 6.1 
 
 Anyone who can use the Docker socket can read every secret and the database.
 
+## Database driver
+
+The app uses PyMySQL (MIT). `config/__init__.py` registers it under the name that the Django MySQL backend loads.
+
+- **Django does not officially support PyMySQL.** The Django documentation names `mysqlclient` and MySQL Connector/Python. Run the app tests against MySQL 9.7 after each update of Django or PyMySQL.
+- **The server must offer TLS.** MySQL 9 signs accounts in with `caching_sha2_password`. PyMySQL uses TLS when the server offers it. The pinned MySQL image makes its own certificate at the first start, so Compose and CI have TLS. On a server without TLS, the first sign-in fails unless you install `PyMySQL[rsa]` and add `cryptography` to the lock with its hashes.
+- **The certificate is not verified by default.** That is enough on the internal Compose network. For a database on another host, set `ssl_ca` and `ssl_verify_identity` in `OPTIONS` in `config/settings.py`.
+
+The Python packages of the app have permissive licenses. If you pass on a built app image or the MySQL image, you must also follow the licenses of the Debian packages in it and of MySQL.
+
 ## 1. Create the secrets
 
 Run the commands in this folder. Keep the secrets outside the checkout, and never put them in a command argument or a repository file. This script is for the first installation. It stops if a file already exists.

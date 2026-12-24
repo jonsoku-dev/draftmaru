@@ -45,7 +45,7 @@ def verify_bundle():
     if not isinstance(manifest, dict) or manifest.get('schema') != SCHEMA or not isinstance(manifest.get('skills'), dict):
         raise ValueError('unsupported managed skill manifest')
     skills = manifest['skills']
-    if set(skills) != {'impeccable', 'design-taste-frontend', 'unslop'}:
+    if set(skills) != {'impeccable', 'design-taste-frontend'}:
         raise ValueError('managed skill set does not match the pinned plugin bundle')
     resolved = {}
     for identity, item in skills.items():

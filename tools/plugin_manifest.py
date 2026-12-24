@@ -23,9 +23,11 @@ def projections(root):
     interface = manifest['extensions']['com.openai']['interface']
     identity = {k: manifest[k] for k in ('name', 'version', 'description')}
     owner = {'name': interface['developerName']}
+    # Codex documents these two only for the portable plugin.json, so its own manifest does not repeat them.
+    terms = {k: manifest[k] for k in ('repository', 'license') if k in manifest}
     return {
         '.codex-plugin/plugin.json': projection(manifest),
-        '.claude-plugin/plugin.json': {**identity, 'displayName': interface['displayName'], 'author': owner},
+        '.claude-plugin/plugin.json': {**identity, 'displayName': interface['displayName'], 'author': owner, **terms},
         '.claude-plugin/marketplace.json': {
             'name': market, 'owner': owner, 'description': manifest['description'],
             'plugins': [{'name': manifest['name'], 'source': './', 'description': manifest['description']}]},

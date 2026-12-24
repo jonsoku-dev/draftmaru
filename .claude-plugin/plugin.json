@@ -1,9 +1,11 @@
 {
   "name": "figma-flow",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Turn a product brief into traceable Figma screens, screen specifications, and frontend implementation.",
   "displayName": "Figma Flow",
   "author": {
     "name": "Figma Flow"
-  }
+  },
+  "repository": "https://github.com/jonsoku-dev/figma-flow",
+  "license": "MIT"
 }

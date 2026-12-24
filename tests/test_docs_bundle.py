@@ -1,4 +1,3 @@
-import hashlib
 import http.client
 from pathlib import Path
 from queue import SimpleQueue
@@ -34,7 +33,7 @@ class DocsBundleTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
-            for path in ('docs/site/docs', 'docs/site/static/fonts', 'library/docs-site'):
+            for path in ('docs/site/docs', 'library/docs-site'):
                 shutil.copytree(ROOT / path, fixture / path)
             for path in ('docs/site/build.mjs', 'CHANGELOG.md', 'library/figma-profile/policy.json',
                          *(p.relative_to(ROOT) for p in SITE.glob('*.cjs'))):
@@ -160,29 +159,44 @@ class DocsBundleTests(unittest.TestCase):
                 self.assertNotIn('{#', (BUNDLE / f'{slug}.md').read_text(encoding='utf-8'))
         self.assertNotIn('{#', (BUNDLE / 'llms-full.txt').read_text(encoding='utf-8'))
 
-    def test_bundle_contains_regular_files_and_original_fonts(self):
+    def test_bundle_contains_regular_files_and_no_fonts(self):
         self.assertFalse(BUNDLE.is_symlink())
         for path in BUNDLE.rglob('*'):
             self.assertFalse(path.is_symlink(), path)
             self.assertTrue(path.is_file() or path.is_dir(), path)
-
-        sources = SITE / 'static' / 'fonts'
-        shipped = BUNDLE / 'fonts'
-        for name in ('OFL.txt', 'SOURCES.txt'):
-            self.assertEqual((sources / name).read_bytes(), (shipped / name).read_bytes())
-        pins = dict(re.findall(r'^[47]00\s+(\S+\.woff2)\s+([a-f0-9]{64})$',
-                               (sources / 'SOURCES.txt').read_text(encoding='utf-8'), re.MULTILINE))
-        self.assertEqual(set(pins), {'LINESeedJP-Regular.woff2', 'LINESeedJP-Bold.woff2'})
-        self.assertEqual(set(BUNDLE.rglob('*.woff2')), {shipped / name for name in pins})
+            self.assertNotIn(path.suffix, {'.woff', '.woff2', '.ttf', '.otf'}, path)
         css = '\n'.join(path.read_text(encoding='utf-8') for path in (BUNDLE / 'assets' / 'css').glob('*.css'))
-        references = set(re.findall(r'url\(["\']?([^)"\']+)', css))
-        self.assertEqual({path for path in references if path.endswith('.woff2')},
-                         {f'/fonts/{name}' for name in pins})
-        for name, digest in pins.items():
-            with self.subTest(font=name):
-                original = (sources / name).read_bytes()
-                self.assertEqual(hashlib.sha256(original).hexdigest(), digest)
-                self.assertEqual((shipped / name).read_bytes(), original)
+        self.assertEqual({'system-ui'}, set(re.findall(r'--ifm-font-family-base:\s*([^,;}]+)', css)))
+        self.assertNotIn('@font-face', css)
+
+    def test_notices_name_the_copyright_holder(self):
+        text = (BUNDLE / 'LICENSES.txt').read_text(encoding='utf-8')
+        entries = {entry.split(' ', 1)[0]: entry for entry in text.split('\n' + '-' * 72 + '\n\n')}
+        for name, holder in (('infima', 'Copyright (c) Facebook, Inc. and its affiliates.'),
+                             ('isarray', 'Copyright (c) 2013 Julian Gruber'),
+                             ('webpack', 'Copyright JS Foundation and other contributors')):
+            with self.subTest(name=name):
+                self.assertIn(holder, entries[name])
+                self.assertIn('Permission is hereby granted', entries[name])
+        self.assertNotIn('ships no licen', text)
+
+    def test_a_package_without_a_license_file_needs_a_fixed_notice(self):
+        script = 'process.stdout.write(require(process.argv[1]).licenseEntry(process.argv[2]))'
+        with tempfile.TemporaryDirectory() as directory:
+            def entry(name, license='"MIT"'):
+                (Path(directory) / 'package.json').write_text(f'{{"name": "{name}", "version": "1.0.0", "license": {license}}}')
+                return subprocess.run(['node', '-e', script, str(SITE / 'licenses-plugin.cjs'), directory],
+                                      capture_output=True, text=True, timeout=10)
+            self.assertIn('Copyright (c) Facebook, Inc.', entry('infima').stdout)
+            for name, license, message in (('unknown', '"MIT"', 'unknown@1.0.0 has no license file'),
+                                           ('toString', '"MIT"', 'toString@1.0.0 has no license file'),
+                                           ('infima', 'null', 'No license declared by infima@1.0.0')):
+                with self.subTest(name=name):
+                    result = entry(name, license)
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn(message, result.stderr)
+            (Path(directory) / 'LICENSE').write_text('Own text\n')
+            self.assertEqual('unknown 1.0.0 (MIT)\n\nOwn text\n', entry('unknown').stdout)
 
 
 if __name__ == '__main__':

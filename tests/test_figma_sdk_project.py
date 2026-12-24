@@ -65,6 +65,8 @@ class SDKProjectTest(unittest.TestCase):
         self.assertNotIn('permissions', manifest)
         for name in sdk.verify_source()['files']:
             self.assertEqual((self.project / 'vendor' / name).read_bytes(), (sdk.LIBRARY / name).read_bytes())
+        self.assertIn('Figma, Inc.', (self.project / 'vendor/LICENSE').read_text())
+        self.assertEqual((self.project / 'vendor/LICENSE-figma-flow.txt').read_bytes(), (ROOT / 'LICENSE').read_bytes())
         self.assertEqual(json.loads((self.project / 'package.json').read_text())['devDependencies'], {'typescript': '7.1.2'})
 
     def test_existing_path_and_symlink_are_preserved(self):

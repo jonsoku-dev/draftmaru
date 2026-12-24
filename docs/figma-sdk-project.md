@@ -36,7 +36,7 @@ Keep the generated `package-lock.json`. With a filled cache, `npm ci --offline -
 
 `src/code.ts` is the source. `tsc` writes to `build/`, and `vendor/join.cjs` joins those files into `dist/code.js`. There is no bundler and no runtime dependency. To import ES modules, add your own bundler.
 
-`vendor/` holds the public API declarations, their license, and the version, commit, and SHA-256 from `library/figma-api/source.json`. TypeScript is pinned to `7.1.2`.
+`vendor/` holds the public API declarations, their license, and the version, commit, and SHA-256 from `library/figma-api/source.json`. TypeScript is pinned to `7.1.2`. `vendor/LICENSE-figma-flow.txt` is the MIT license of the starter files. Keep both license files if you share the project.
 
 From the repository root you can run the same steps with fixed compiler options. These commands also check the declaration hashes and the compiler version:
 

@@ -46,6 +46,6 @@ module.exports = {
       ],
     },
     docs: {sidebar: {hideable: true, autoCollapseCategories: true}},
-    footer: {copyright: 'Figma Flow ' + version},
+    footer: {copyright: 'Figma Flow ' + version + ' · An independent project, not made, sponsored or endorsed by Figma or OpenAI'},
   },
 };

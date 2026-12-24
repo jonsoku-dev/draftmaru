@@ -348,10 +348,17 @@ class DesignReviewTests(unittest.TestCase):
         self.assertBlocked('record bounded applicability', declaration=declaration)
         for skill in self.receipt['skills']:
             skill['scope'] = 'limited-to-applicable-surfaces'
-        self.receipt['skills'].append({'id': 'unslop', **skill_dependencies.source_record('unslop'), 'source_scope': 'plugin'})
         result = self.evaluate(declaration=declaration)
         self.assertTrue(result['passed'], result['errors'])
         self.assertBlocked('Japanese target requires', request='ノートのページ')
+
+    def test_saved_receipt_with_a_retired_skill_stays_readable_but_does_not_count(self):
+        retired = {'id': 'unslop', 'source': 'vendor/skills/unslop/SKILL.md', 'sha256': '0' * 64, 'source_scope': 'plugin'}
+        self.receipt['skills'].append(retired)
+        result = self.evaluate()
+        self.assertTrue(result['passed'], result['errors'])
+        self.receipt['skills'][0] = {**self.receipt['skills'][0], 'id': 'other'}
+        self.assertBlocked('actual Impeccable and design-taste-frontend source records required')
 
     def test_jpeg_evidence_is_measured_and_a_broken_one_is_refused(self):
         from PIL import Image

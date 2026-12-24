@@ -12,7 +12,7 @@ The page alone does not show that a browser or Figma run succeeded. Keep those r
 
 ## Sources
 
-- The photo is [Coffee cup seen from above](https://commons.wikimedia.org/wiki/File:Coffee_cup_seen_from_above.jpg) by Pixel.la, CC0. It was reduced to a 1,600×900 JPEG, within Figma's limit of 4,096 px.
+- The photo is [Coffee cup seen from above](https://commons.wikimedia.org/wiki/File:Coffee_cup_seen_from_above.jpg) by Justin Leibow, CC0. Wikimedia Commons took it from a re-upload on Flickr by Pixel.la. It was reduced to a 1,600×900 JPEG, within Figma's limit of 4,096 px.
 - The font is [Hahmlet from Google Fonts](https://github.com/google/fonts/tree/main/ofl/hahmlet), encoded as WOFF2 under the [OFL license](fonts/OFL.txt).
 
 `sources.json` records the URLs, original hashes and sizes, and how the photo was reduced.

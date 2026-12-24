@@ -83,6 +83,7 @@ async function run(source){
                 shutil.copytree(ROOT / folder, copied / folder,
                                 ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
             shutil.copy2(ROOT / 'plugin.json', copied / 'plugin.json')
+            shutil.copy2(ROOT / 'LICENSE', copied / 'LICENSE')
             shutil.copytree(ROOT/'.codex-plugin',copied/'.codex-plugin')
             script = r'''
 import json, sys

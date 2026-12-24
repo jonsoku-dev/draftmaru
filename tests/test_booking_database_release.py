@@ -23,13 +23,13 @@ class BookingDatabaseReleaseTests(unittest.TestCase):
         host = os.environ.get('FIGMA_FLOW_MYSQL_TEST_HOST')
         if not host:
             self.skipTest('Set FIGMA_FLOW_MYSQL_TEST_HOST for the dedicated MySQL 9.7 fixture server')
-        import MySQLdb
+        import pymysql
 
         port = int(os.environ['FIGMA_FLOW_MYSQL_TEST_PORT'])
         user = os.environ.get('FIGMA_FLOW_MYSQL_TEST_USER', 'root')
         password = os.environ['FIGMA_FLOW_MYSQL_TEST_PASSWORD']
-        admin = MySQLdb.connect(host=host, port=port, user=user, password=password, autocommit=True,
-                                  connect_timeout=10)
+        admin = pymysql.connect(host=host, port=port, user=user, password=password, autocommit=True,
+                                connect_timeout=10)
         self.addCleanup(admin.close)
         self.assertEqual(admin.get_server_info().split('.')[:2], ['9', '7'])
 
@@ -126,7 +126,7 @@ class BookingDatabaseReleaseTests(unittest.TestCase):
                 self.assertTrue(results)
                 self.assertEqual({key: count for key, count in results if count}, {})
 
-            with MySQLdb.connect(host=host, port=port, database=name, user=runtime, password=web_password) as web:
+            with pymysql.connect(host=host, port=port, database=name, user=runtime, password=web_password) as web:
                 self.assertIsNotNone(execute('SELECT COUNT(*) FROM booking_booking', web))
                 execute("INSERT INTO auth_group (name) VALUES ('Fixture operations admin')", web)
                 self.assertEqual(execute("SELECT COUNT(*) FROM auth_group WHERE name = 'Fixture operations admin'", web), ((1,),))
@@ -136,7 +136,7 @@ class BookingDatabaseReleaseTests(unittest.TestCase):
                     'SELECT * FROM django_migrations',
                     'DELETE FROM booking_roomscheduleentry',
                 ):
-                    with self.assertRaises(MySQLdb.DatabaseError) as error:
+                    with self.assertRaises(pymysql.DatabaseError) as error:
                         execute(sql, web)
                     self.assertEqual(error.exception.args[0], 1142)
 

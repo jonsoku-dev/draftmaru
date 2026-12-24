@@ -64,20 +64,25 @@ The plugin **detects your profile automatically** from the current account, file
 
 ## Use it in your own project or marketplace
 
-You may fork, rename, change, bundle and redistribute Figma Flow. You need no permission. Keep the license notices. See [use Figma Flow in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
+Companies and individuals may use, fork, rename, change, bundle, sell and redistribute Figma Flow. You need no permission from this project. Keep the license notices, and give your copy [your own name](CONTRIBUTING.md#names). See [use Figma Flow in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
 
 ## Example app
 
 [Little Hands Coffee Workshop](apps/little-hands/README.md) is a separate Django and MySQL booking app that was designed with Figma Flow. The plugin does not depend on it.
 
+## Your output
+
+The license of Figma Flow covers Figma Flow, not the designs, specifications and code that you create with it. Templates and helper files that it copies into your project stay under MIT and bring their license file. [PRIVACY.md](PRIVACY.md) describes what it reads, stores and sends.
+
 ## License
 
 The project code is under the [MIT license](LICENSE). The [OSS inventory](docs/oss-inventory.md) lists every library and bundled work with its license.
 
-Figma Flow includes three design skills by other authors:
+Figma Flow includes two design skills by other authors:
 
-- [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://github.com/heydamir)), adapted, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [citation](vendor/skills/unslop/CITATION.cff), [license](vendor/skills/unslop/LICENSE) and [changes](skills/figma-flow/references/unslop.md).
-- [Impeccable](vendor/skills/impeccable/LICENSE), under Apache-2.0. See the [notice](vendor/skills/impeccable/NOTICE.md).
-- [design-taste-frontend](vendor/skills/design-taste-frontend/LICENSE), under MIT.
+- [Impeccable](https://github.com/pbakaus/impeccable) by Paul Bakaus, under [Apache-2.0](vendor/skills/impeccable/LICENSE). See the [notice](vendor/skills/impeccable/NOTICE.md).
+- [design-taste-frontend](https://github.com/Leonxlnx/taste-skill) by Leonxlnx, under [MIT](vendor/skills/design-taste-frontend/LICENSE).
 
-If you redistribute Figma Flow, keep the license and notice files under `vendor/`.
+If you redistribute Figma Flow, keep [all license and notice files](docs/oss-inventory.md#keep-notices).
+
+Figma Flow is an independent project. Figma and OpenAI do not make, sponsor or endorse it. Figma is a trademark of Figma, Inc. Codex is a product of OpenAI. Other names belong to their owners.

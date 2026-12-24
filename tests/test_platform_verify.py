@@ -25,6 +25,7 @@ class ReviewEvidence(unittest.TestCase):
             path=Path(directory).resolve()/'verifier'
             receipt=install(path)
             self.assertFalse((path/'tools/figma_control.py').exists())
+            self.assertEqual((path/'LICENSE').read_bytes(),(ROOT/'LICENSE').read_bytes())
             self.assertEqual(receipt['sha256'],fingerprint(path))
             with self.assertRaises(ValueError):
                 install(path)

@@ -11,7 +11,7 @@
     {
       "id": "REQ-DOC-02",
       "type": "requirement",
-      "title": "Provide user and developer pages with offline navigation, search and LINE Seed",
+      "title": "Provide user and developer pages with offline navigation and search in the system font",
       "status": "observed",
       "source": "spec.md"
     },
@@ -53,7 +53,7 @@
     {
       "id": "AC-DOC-02",
       "type": "acceptance",
-      "title": "Keep audience routes, search and bundled fonts complete",
+      "title": "Keep audience routes, search and license notices complete",
       "status": "unverified",
       "source": "spec.md"
     },
@@ -81,7 +81,7 @@
     {
       "id": "TEST-DOC-SITE",
       "type": "test",
-      "title": "Check page coverage, fonts and LLM links in the packaged site",
+      "title": "Check page coverage, license notices and LLM links in the packaged site",
       "status": "unverified",
       "source": "../../tests/test_docs_bundle.py"
     },

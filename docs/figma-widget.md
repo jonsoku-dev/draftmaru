@@ -14,7 +14,7 @@ npm run check
 npm run build
 ```
 
-`vendor/` holds the official Widget and Plugin type declarations and their MIT licenses. The install adds only TypeScript 7.1.2. JSX compiles to `figma.widget.h` and `figma.widget.Fragment`, so there is no bundler and no React runtime. Keep `package-lock.json`. With a filled npm cache, `npm ci --offline --ignore-scripts` works offline.
+`vendor/` holds the official Widget and Plugin type declarations and their MIT licenses. `vendor/LICENSE-figma-flow.txt` is the MIT license of the starter files. Keep all license files if you share the project. The install adds only TypeScript 7.1.2. JSX compiles to `figma.widget.h` and `figma.widget.Fragment`, so there is no bundler and no React runtime. Keep `package-lock.json`. With a filled npm cache, `npm ci --offline --ignore-scripts` works offline.
 
 If you already have TypeScript 7.1.2, you can skip the install. Run these commands from the Figma Flow repository root. They also check the hashes of the declarations, licenses, and source records:
 

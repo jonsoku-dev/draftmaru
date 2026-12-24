@@ -8,16 +8,42 @@ Follow this procedure by default when you make or redesign a web or front-end UI
 
 ## 1. Read the skills first and choose fonts first
 
-For each candidate, define the product, character, world, moment to emphasize and signature detail with the [Unslop procedure](unslop.md). Keep the existing design system and the selected direction. No separate global Unslop is needed. If you need to observe a real browser, do the [access setup](browser-access.md) first.
+Write these decisions in the plan of each candidate before you draw. They come from [when no pattern fits](design-ops.md#no-pattern-fits) and the [visual quality](visual-quality.md) requirements.
+
+- Who opens the screen, and what they must learn or do there. The answer becomes the largest text.
+- The real text, with the longest value and the empty value.
+- The form that the content already has: an order, a time, a comparison or a position. Lay it out in that form.
+- The type steps, and the one place for the accent color.
+- What the visual anchor of a marketing or game entry screen shows (R1).
+- How the candidate differs from the others (R8). If the project gives a design system, keep its colors and type, and differ in composition and flow.
+
+A direction that the user selected stays as it is. If you need to observe a real browser, do the [access setup](browser-access.md) first.
 
 Run `tools/skill_dependencies.py --check` ([bundled skills](skill-dependencies.md)), then read `vendor/skills/impeccable/SKILL.md` and `vendor/skills/design-taste-frontend/SKILL.md` of that plugin. Do not search for or install global skills. If you cannot read a verified original, block the creative step that needs it and restore a correct package. A recorded hash does not prove that you read or followed the text.
 
 - **Impeccable.** Read the original, but do not use its steps or default fallbacks that run a hook or a GUI. Skip `…/scripts/impeccable <command>` steps, including `context` at the start, because they are [not bundled](skill-dependencies.md#sources-and-scope), and do not use `npx impeccable` instead. Read the existing documents directly, in the order of "Launcher unavailable" in the original. Read the playbook for making or redesigning, craft-floor right before you edit, and critique and critique-rubric afterward. Do real design evaluation and machine or browser checks within the permitted scope, and report their independence and limits.
-- **`design-taste-frontend`** is the default creative guide for web landing pages, portfolios and their redesigns. Set the Design Read from the product, information, audience and existing visuals. For areas that it excludes, such as dashboards and dense product UI, record that and follow Impeccable's Operate guidance and the existing product rules. Do not force landing-page taste on a whole app.
+- **`design-taste-frontend`** is the default creative guide for web landing pages, portfolios and their redesigns. Set the Design Read from the product, information, audience and existing visuals. For areas that it excludes, such as dashboards and dense product UI, record that and follow Impeccable's Operate guidance and the existing product rules. Do not force landing-page taste on a whole app. Its sample code uses GSAP. [GSAP is free but not open source](https://gsap.com/standard-license/), so prefer CSS scroll animation or an open library unless the user accepts its terms.
 - **Icons are editable vectors.** Use the icon components of the file or kit first. Otherwise draw vectors on the same grid with the same stroke width. Do not use raster images, icon fonts or emoji. A generated image is only a reference sketch.
 - **Logos and key art need real generated originals.** A hand-written or traced SVG path, a mark set in a font, or an emoji does not replace a logo.
 
 Before you make the layout, render at least two font candidates in the real target language and choose the heading, body and control roles. Use a Korean sample for a Korean audience and real Japanese text for a Japanese one. On desktop and mobile, observe the real font loading, line breaks, stroke density and contrast between roles, and keep a decision file. If the request keeps the existing font, check the suitability and fallback of the font actually in use. A good-looking sample of digits or Latin text does not replace a Korean review.
+
+<a id="text-by-script"></a>
+
+### Text by script
+
+Set the language of every web page and of every passage in another language with `lang`. Browsers use it to [choose the font](https://www.w3.org/International/questions/qa-lang-why). Then check the breaks with the longest real text, at each delivered width, in the browser and in the Figma export.
+
+| Script | Rules |
+| --- | --- |
+| Korean | A line can break between words or between syllables ([Korean layout requirements](https://www.w3.org/TR/klreq/)). Choose one for the whole text. Prefer word breaks in headings and labels; on the web, use `word-break: keep-all` with `overflow-wrap: break-word` for long strings. |
+| Japanese | A line must not start with a closing bracket, `、`, `。`, `ー` or a small kana, and must not end with an opening bracket ([Japanese layout requirements](https://www.w3.org/TR/jlreq/)). On the web, `line-break: strict` applies this. In a heading, also keep a word in one line. |
+| Chinese | Know the region first. Simplified and Traditional Chinese need different fonts. Commas and full stops sit in the center of their square in Taiwan and Hong Kong, but not in mainland China. They and closing brackets do not start a line, and opening brackets do not end one ([Chinese layout requirements](https://www.w3.org/TR/clreq/)). |
+| Arabic, Hebrew and other right-to-left text | Set `dir="rtl"` on the page, not only right alignment ([direction in HTML](https://www.w3.org/International/questions/qa-html-dir)). A web page then reverses its columns; in Figma, reverse the order of columns and steps yourself. Turn arrows that show a direction. Keep logos, photos and numbers as they are. Wrap a name, code or address in the other direction in `<bdi>` ([mixed direction](https://www.w3.org/International/articles/inline-bidi-markup/)). Do not add letter spacing to Arabic, because its letters join ([CSS Text](https://www.w3.org/TR/css-text-3/)). Leave more height than for Latin, because its strokes reach further up and down ([Arabic layout requirements](https://www.w3.org/TR/alreq/)). |
+
+Korean, Chinese and Japanese characters share code points but not shapes. A Japanese font on a Chinese page, or the reverse, is a defect even when every character is visible. `design_craft.py theme --script ko` or `ja` gives line heights and letter spacing for Korean and Japanese. There is no preset for Chinese or right-to-left scripts, so set and check those values yourself.
+
+<a id="concept-and-assets"></a>
 
 ## 2. Pin the game concept and all assets before generation
 
@@ -56,7 +82,19 @@ The numbers and paths are examples; measure your image. The title and its `title
 
 ## 4. Critique, fix and record final observations
 
-Apply the [nine-step critique](unslop.md#nine-steps) to the self-critique and to the review of the finished UI below. Match the fix to the real defect. Record observations and changes in the review note of the candidate, or in `critique.findings` and `critique.checks`.
+Look at each screen from the seven aspects that the critique check (`tools/design_critique.py`) requires. The self-critique and the review of the finished UI below use the same aspects.
+
+| `aspect` | Question | Rules |
+| --- | --- | --- |
+| `purpose` | Can the visitor do what the brief promises, and does the screen say what happens next? | Brief and graph |
+| `content_hierarchy` | Is the answer to the visitor's question the largest text, and does one main action lead? | R4, `weak-cta-hierarchy` |
+| `typography` | Does the chosen font load in every role, and do real lines break well? | R4, R5, R11, [text by script](#text-by-script) |
+| `layout` | Are related parts closer together than unrelated ones, on the grid of the project? | R2, R3, R6, R7, R13 |
+| `assets` | Does each image, logo and icon belong to this product, and is its subject still visible after the crop? | R1, [section 2](#concept-and-assets) |
+| `responsive` | Is the narrow screen composed for its width, with nothing cut off or covered? | R12, `text-reflow-overlap-risk` |
+| `interaction` | Are focus, error, loading and selected states drawn, readable and large enough to touch? Does motion explain a change, and is there a still version for reduced motion? | R9, R10 |
+
+For each aspect, name the artifact, a place in it (`locator` with an `excerpt`, or a pixel region of a preview), what you saw, and why it is right or was changed. An aspect without a defect is `clean` and still needs its own observation. Change only what an observation names, then render again. Write the result in the review note of the candidate, or in `critique.findings` and `critique.checks`.
 
 For a draft before the selection, the self-critique loop of [visual quality](visual-quality.md) comes first. Render the preview, run `python3 tools/design_quality.py --layout ... --expert --aesthetic` and the checklist, and fix. Prepare the review package only when no warning is left or each one has a recorded reason. Errors block and warnings do not, but do not leave a warning without a reason. The critique below is for the finished UI after the selection and does not replace this loop.
 

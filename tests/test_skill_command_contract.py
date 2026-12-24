@@ -1,6 +1,5 @@
 """Exercise the CLI paths published by the Figma Flow skill documents."""
 import json
-import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -142,22 +141,6 @@ class SkillCommandContractTests(unittest.TestCase):
             for relative in ("ssot-check.json", "manifest-001.json", "rendered/screen-graph.md",
                              "trace.html", "screen-spec.md", "app", "tests"):
                 self.assertTrue((out / relative).exists(), relative)
-
-    def test_unslop_adaptation_credit_matches_pinned_upstream_provenance(self):
-        guide = (ROOT / "skills/figma-flow/references/unslop.md").read_text(encoding="utf-8")
-        manifest = json.loads((ROOT / "vendor/skills/manifest.json").read_text(encoding="utf-8"))
-        package = manifest["skills"]["unslop"]
-        source = package["source"]
-        self.assertEqual(source["repository"], "https://github.com/heydamir/unslop")
-        self.assertEqual(source["commit"], "7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd")
-        self.assertEqual(source["path"], "skills/unslop")
-        self.assertEqual(package["license"], "CC-BY-4.0")
-        self.assertIn(source["repository"] + "/tree/" + source["commit"] + "/" + source["path"], guide)
-        self.assertIn("Damir Sokolovsky", guide)
-        self.assertIn("CC BY 4.0", guide)
-        pinned_license = package["files"]["LICENSE"]
-        actual_license = hashlib.sha256((ROOT / package["directory"] / "LICENSE").read_bytes()).hexdigest()
-        self.assertEqual(actual_license, pinned_license)
 
     def test_draft_build_commands_use_selected_project_paths(self):
         guide = (ROOT / "skills/figma-flow/references/draft-build.md").read_text(encoding="utf-8")

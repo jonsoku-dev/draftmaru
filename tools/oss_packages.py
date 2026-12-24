@@ -23,6 +23,10 @@ NOTICES = {'panel-ui': 'figma-bridge/assets/LICENSES.txt', 'docs/site': 'library
 FIELDS = ('ecosystem', 'name', 'version', 'license', 'used_by', 'shipped', 'vulnerabilities')
 PYPI = 'https://pypi.org/pypi/'
 OSV = 'https://api.osv.dev/v1/querybatch'
+# Read in the license file or package.json of each package on 2026-12-24, because its registry entry is empty or names no variant.
+CHECKED_LICENSES = {('npm', 'eval'): 'MIT', ('npm', 'format'): 'MIT', ('npm', 'require-like'): 'MIT',
+                    ('PyPI', 'sqlparse'): 'BSD-3-Clause', ('PyPI', 'tinycss2'): 'BSD-3-Clause', ('PyPI', 'webencodings'): 'BSD-3-Clause'}
+VAGUE_LICENSES = ('', 'BSD License')
 REQUEST_SECONDS = 30
 OSV_BATCH = 500
 
@@ -32,6 +36,11 @@ def fetch(url, body=None):
                                      headers={'Content-Type': 'application/json', 'User-Agent': 'oss-packages'})
     with urllib.request.urlopen(request, timeout=REQUEST_SECONDS) as response:
         return json.load(response)
+
+
+def checked_license(ecosystem, name, declared):
+    """The declared license, or the checked one when the package declares none or only a family."""
+    return CHECKED_LICENSES.get((ecosystem, name), declared) if declared in VAGUE_LICENSES else declared
 
 
 def notice_names(text):
@@ -45,7 +54,7 @@ def npm_rows(project):
     for path, row in packages.items():
         if path:
             name = row.get('name') or path.split('node_modules/')[-1]
-            yield {'ecosystem': 'npm', 'name': name, 'version': row['version'], 'license': row.get('license', ''),
+            yield {'ecosystem': 'npm', 'name': name, 'version': row['version'], 'license': checked_license('npm', name, row.get('license', '')),
                    'used_by': project, 'shipped': 'yes' if shipped & {(name, ''), (name, row['version'])} else 'no'}
 
 
@@ -62,7 +71,7 @@ def pip_rows(file):
         classifiers = [row.split('::')[-1].strip() for row in info['classifiers'] if row.startswith('License ::')]
         licence = info.get('license_expression') or info.get('license') or '; '.join(classifiers)
         yield {'ecosystem': 'PyPI', 'name': info['name'], 'version': info['version'],
-               'license': licence.splitlines()[0] if licence else '', 'used_by': file, 'shipped': 'no'}
+               'license': checked_license('PyPI', info['name'], licence.splitlines()[0] if licence else ''), 'used_by': file, 'shipped': 'no'}
 
 
 def add_vulnerabilities(rows):

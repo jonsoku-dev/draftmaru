@@ -4,10 +4,27 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
-## Unreleased
+## 2.7.0 · 2026-12-24
 
+This version is easier for companies to use, change, sell and pass on. Third-party parts that had a stricter license or no record of their source are replaced or removed.
+
+- Areas: licenses · skills · panel · startup check · example app · docs · tests
 - Changes:
+  - Pictures: the ten screenshots of Figma and macOS and one illustration without a source record are removed. The setup steps are in words, with the menu names in English, Japanese and Korean. [Installation](docs/installation.md#plugin-id)
+  - Design skills (`vendor/skills`): the bundled Unslop skill (CC BY 4.0), its five pictures and its adaptation are removed. The [design review](skills/figma-flow/references/design-review.md) now has its own critique questions and short rules for Korean, Japanese, Chinese and right-to-left text. Saved design review receipts that list `unslop` stay valid.
+  - Impeccable is bundled without `reference/ios.md` and `reference/android.md`. The [skill sources](vendor/skills/README.md) name its origin and credit the ten usability heuristics.
+  - Booking example (`apps/little-hands`): the database driver is now PyMySQL (MIT) instead of `mysqlclient` (GPL). The app image no longer needs a compiler or a MySQL client library. The MySQL server must offer TLS, which the pinned image does. Django does not officially support this driver. [Database driver](apps/little-hands/README.md#database-driver)
+  - License notices: each generated panel and review page carries the MIT license and the notices of the libraries in it, and the generated `code.js` starts with a short notice. SDK projects, widget projects and the platform verifier include the MIT license of Figma Flow. The notices now also name alien-signals, is-plain-object and webpack, and the correct holder of Infima.
+  - Bundled documentation: uses the system font. The LINE Seed JP font files are removed.
+  - Names and terms: new sections explain that the licenses cover no names, and what the terms of Figma ask of people who pass the plugin on. [Names and trademarks](CONTRIBUTING.md#names) · [Terms of Figma](CONTRIBUTING.md#figma-terms)
+  - New pages: [PRIVACY.md](PRIVACY.md) lists what the plugin reads, stores and sends. [SECURITY.md](SECURITY.md) says how to report a security problem.
+  - Documentation build (`docs/site`): `domutils` is set to 4.1.2, which fixes six vulnerabilities published on 2026-12-22. The package is used only to build the site and does not ship.
+  - Records: the coffee photo names its photographer, Justin Leibow. `plugin.json` and the Claude Code manifest state the license and the repository. The [inventory](docs/oss-inventory.md) covers every picture and font. The campaign library report says that the names in it belong to their owners.
   - Startup check (`tools/startup_host_adapter.py`): a remote marketplace that does not answer no longer holds up each start for two minutes. It is waited for 5 seconds when nothing points to a copy of Figma Flow in it.
+- If you patched your copy:
+  - `vendor/skills/unslop`, `skills/figma-flow/references/unslop.md`, `docs/images` and `docs/site/static/fonts` are gone. If you keep your own copy of these files, keep their licenses and credits too.
+  - The panel generator reads the root `LICENSE` file. Do not remove it.
+  - Pass on this version or a later one. Releases up to 2.6.0 still contain the parts that this version replaces.
 
 ## 2.6.0 · 2026-12-24
 

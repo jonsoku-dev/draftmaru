@@ -135,7 +135,7 @@ class DeliveryReviewTests(unittest.TestCase):
         shutil.copyfile(ROOT/'.gitattributes',self.tmp/'.gitattributes')
         run(self.tmp,'git','init','-q',check=True)
         data = b'first line\r\nsecond line\r\n'
-        for name in ('upstream.txt','library/figma-api/plugin-api.d.ts','vendor/skills/unslop/SKILL.md',
+        for name in ('upstream.txt','library/figma-api/plugin-api.d.ts','vendor/skills/impeccable/SKILL.md',
                      'library/figma-widget/api.d.ts','library/figma-rest/LICENSE'):
             path=self.tmp/name
             path.parent.mkdir(parents=True,exist_ok=True)
@@ -144,7 +144,7 @@ class DeliveryReviewTests(unittest.TestCase):
             actual=subprocess.check_output(['git','show',':'+name],cwd=self.tmp)
             self.assertEqual(actual, data.replace(b'\r\n',b'\n') if name=='upstream.txt' else data)
         for name in ('library/figma-api/plugin-api.d.ts','vendor/skills/impeccable/SKILL.md',
-                     'vendor/skills/design-taste-frontend/SKILL.md','vendor/skills/unslop/SKILL.md','library/figma-widget/api.d.ts'):
+                     'vendor/skills/design-taste-frontend/SKILL.md','library/figma-widget/api.d.ts'):
             attr=run(self.tmp,'git','check-attr','whitespace','--',name,check=True)
             self.assertTrue(attr.stdout.rstrip().endswith('unset'),name)
         for name in ('library/figma-api/upstream-package.json','library/figma-widget/upstream-package.json',

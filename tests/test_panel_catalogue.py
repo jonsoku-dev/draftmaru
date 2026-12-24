@@ -3,6 +3,7 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -101,6 +102,28 @@ class PanelCatalogueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unknown Figma app view'):
             panel.render_app('absent')
         self.assertIn('<script type="application/json" id="flow-model">{}</script>', panel.render_app('relay'))
+
+    def test_every_view_carries_the_license_of_all_code_in_it(self):
+        third_party = panel.read_panel_artifact(panel.ROOT, 'licenses')
+        for name in ('react', 'lucide-react', '@tanstack/store', 'alien-signals', 'is-plain-object'):
+            self.assertIn(name, third_party)
+        for view in panel.VIEW_REGISTRY:
+            with self.subTest(view=view):
+                comment, page = re.fullmatch(r'(?s)<!doctype html><html[^>]*><head><meta[^>]*>.*?<!--(.*?)-->(.*)', panel.render_app(view)).groups()
+                for notice in ((panel.ROOT / 'LICENSE').read_text(encoding='utf-8'), third_party):
+                    self.assertIn(panel.comment_text(notice).strip(), comment)
+                self.assertIn('</head>', page)
+                self.assertNotIn('--', comment)
+
+    def test_a_notice_cannot_end_its_comment(self):
+        root = self.bridge().parent
+        shutil.copytree(panel.ROOT / 'tools', root / 'tools', ignore=lambda _folder, names: set(names) - {'maintenance-contract.json'})
+        (root / 'LICENSE').write_text('Mine\n\nCopyright (c) A\nCopyright (c) B\n---> --!> <!-- </head>\n', encoding='utf-8')
+        page = panel.render_app('relay')
+        self.assertEqual(1, page.count('-->'))
+        self.assertLess(page.index('- - -> - -!> <!- - </head>'), page.index('-->'))
+        self.assertEqual('/*! ' + panel.display_name() + '. Mine. Copyright (c) A. Copyright (c) B. '
+                         'The full license text is in ui.html in this folder. */\n', panel.script_notice())
 
     def test_standalone_style_accepts_only_its_contract_and_one_breakpoint_for_both_themes(self):
         tokens = json.loads((panel.ROOT / 'library/panel-design/tokens.json').read_text(encoding='utf-8'))['tokens']

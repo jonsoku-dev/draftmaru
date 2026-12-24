@@ -392,39 +392,9 @@ You can skip this step: in step 3, use `--new-id` instead of `--id-from`. [Which
 1. Open **Figma Desktop** and open any Figma Design file.
 2. Open the main menu at the top left. Select **Plugins → Development → New plugin…**.
 
-   ![The two entries in Figma's Development menu: New plugin, and Import plugin from manifest](images/development-menu-en.png)
-
-   <details>
-   <summary>The same screen in Japanese and Korean</summary>
-
-   ![The two entries in Figma's Development menu: New plugin, and Import plugin from manifest, in Japanese](images/development-menu-ja.png)
-   ![The two entries in Figma's Development menu: New plugin, and Import plugin from manifest, in Korean](images/development-menu-ko.png)
-
-   </details>
-
 3. Enter the name `Figma Flow ID`. Select **Figma design**, then **Next**.
 
-   ![The Create plugin dialog with a name field and Figma Design as one of the choices](images/new-plugin-dialog-en.png)
-
-   <details>
-   <summary>The same screen in Japanese and Korean</summary>
-
-   ![The Create plugin dialog with a name field and Figma Design as one of the choices, in Japanese](images/new-plugin-dialog-ja.png)
-   ![The Create plugin dialog with a name field and Figma Design as one of the choices, in Korean](images/new-plugin-dialog-ko.png)
-
-   </details>
-
 4. Select **Custom UI**, then **Save as**.
-
-   ![The template dialog with Custom UI selected and the Save as button](images/custom-ui-template-en.png)
-
-   <details>
-   <summary>The same screen in Japanese and Korean</summary>
-
-   ![The template dialog with Custom UI selected and the Save as button, in Japanese](images/custom-ui-template-ja.png)
-   ![The template dialog with Custom UI selected and the Save as button, in Korean](images/custom-ui-template-ko.png)
-
-   </details>
 
 5. Save it in a temporary folder, for example `~/Desktop/figma-flow-id`.
 
@@ -471,9 +441,7 @@ To keep two workspaces apart in Figma's menu, add `--alias NAME` to `init`. The 
 2. Select **Plugins → Development → Import plugin from manifest…**.
 3. Choose `manifest.json` in your **workspace** folder, for example `~/FigmaFlowWorkspace/manifest.json`. Then select **Open**.
 
-   ![The file dialog of macOS with manifest.json selected](images/manifest-picker-ko.png)
-
-   This dialog belongs to macOS, so it follows the language of macOS and not that of Figma. The screenshot is from a Korean Mac. The blue button is **Open** (開く, 열기).
+   This dialog belongs to macOS, so it follows the language of macOS and not that of Figma. The button is **Open** (開く, 열기).
 
 The Development menu now shows one entry named **Figma Flow**.
 
@@ -800,7 +768,7 @@ npm --prefix panel-ui install --package-lock-only --ignore-scripts --registry=ht
 
 ## Private distribution in a company
 
-You need no permission from the original, and you do not have to follow its versions. Keep the license notices. [What to ship](../CONTRIBUTING.md#forks)
+You need no permission from the original, and you do not have to follow its versions. Keep the license notices and use your own name. [What to ship](../CONTRIBUTING.md#forks) · [Terms of Figma](../CONTRIBUTING.md#figma-terms) · [What the plugin sends](../PRIVACY.md)
 
 1. Create an empty private repository. A GitHub fork of a public repository cannot be private.
 2. Before you push, check for private data.

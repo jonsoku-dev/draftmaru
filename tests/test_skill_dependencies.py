@@ -101,7 +101,9 @@ class SkillDependencyTests(unittest.TestCase):
     def test_bundle_ships_instructions_only_and_no_upstream_code(self):
         for identity, item in self.manifest()['skills'].items():
             kinds = {Path(name).suffix for name in item['files']}
-            self.assertLessEqual(kinds, {'', '.md', '.cff', '.webp'}, identity)
+            self.assertLessEqual(kinds, {'', '.md'}, identity)
+        # vendor/skills/README.md says why these two stay out; an update must not bring them back.
+        self.assertTrue({'reference/ios.md', 'reference/android.md'}.isdisjoint(self.manifest()['skills']['impeccable']['files']))
 
     def test_unlisted_package_files_are_rejected(self):
         (self.root / 'vendor/skills/impeccable/untracked.md').write_text('not part of the reviewed source')
@@ -110,23 +112,23 @@ class SkillDependencyTests(unittest.TestCase):
 
 
     def test_every_manifest_field_is_checked(self):
-        def unslop(change):
-            return lambda manifest: change(manifest['skills']['unslop'])
+        def taste(change):
+            return lambda manifest: change(manifest['skills']['design-taste-frontend'])
         cases = {
             'unsupported managed skill manifest': [lambda m: m.update(schema='other'), lambda m: m.update(skills=[])],
-            'does not match the pinned plugin bundle': [lambda m: m['skills'].pop('unslop')],
-            'invalid managed skill record': [lambda m: m['skills'].update(unslop=[])],
-            'safe relative POSIX path': [unslop(lambda s: s.update(directory='vendor\\skills')), unslop(lambda s: s.update(entrypoint=None)),
-                                         unslop(lambda s: s.update(entrypoint='/SKILL.md')), unslop(lambda s: s['source'].update(path=''))],
-            'skill directory missing': [unslop(lambda s: s.update(directory='vendor/skills/absent'))],
-            'complete file hashes and license coverage': [unslop(lambda s: s.update(files={})), unslop(lambda s: s.update(license_files=[]))],
-            'source provenance is invalid': [unslop(lambda s: s['source'].update(repository='http://example.test/a')),
-                                             unslop(lambda s: s['source'].update(commit='main')), unslop(lambda s: s.update(source=None))],
-            'source extras are invalid': [unslop(lambda s: s['source'].update(extra_files=None))],
-            'invalid SHA256': [unslop(lambda s: s['files'].update({'SKILL.md': 'A' * 64}))],
-            'entrypoint is not pinned': [unslop(lambda s: s.update(entrypoint='OTHER.md'))],
-            'license file is not pinned': [unslop(lambda s: s.update(license_files=['COPYING']))],
-            'license identifier missing': [unslop(lambda s: s.update(license=' '))],
+            'does not match the pinned plugin bundle': [lambda m: m['skills'].pop('design-taste-frontend')],
+            'invalid managed skill record': [lambda m: m['skills'].update({'design-taste-frontend': []})],
+            'safe relative POSIX path': [taste(lambda s: s.update(directory='vendor\\skills')), taste(lambda s: s.update(entrypoint=None)),
+                                         taste(lambda s: s.update(entrypoint='/SKILL.md')), taste(lambda s: s['source'].update(path=''))],
+            'skill directory missing': [taste(lambda s: s.update(directory='vendor/skills/absent'))],
+            'complete file hashes and license coverage': [taste(lambda s: s.update(files={})), taste(lambda s: s.update(license_files=[]))],
+            'source provenance is invalid': [taste(lambda s: s['source'].update(repository='http://example.test/a')),
+                                             taste(lambda s: s['source'].update(commit='main')), taste(lambda s: s.update(source=None))],
+            'source extras are invalid': [taste(lambda s: s['source'].update(extra_files=None))],
+            'invalid SHA256': [taste(lambda s: s['files'].update({'SKILL.md': 'A' * 64}))],
+            'entrypoint is not pinned': [taste(lambda s: s.update(entrypoint='OTHER.md'))],
+            'license file is not pinned': [taste(lambda s: s.update(license_files=['COPYING']))],
+            'license identifier missing': [taste(lambda s: s.update(license=' '))],
         }
         for message, changes in cases.items():
             for index, change in enumerate(changes):
@@ -138,17 +140,17 @@ class SkillDependencyTests(unittest.TestCase):
                         self.module.verify_bundle()
 
     def test_entrypoint_must_carry_its_own_name(self):
-        entry = self.root / 'vendor/skills/unslop/SKILL.md'
-        entry.write_text(entry.read_text().replace('name: unslop', 'name: other', 1))
+        entry = self.root / 'vendor/skills/design-taste-frontend/SKILL.md'
+        entry.write_text(entry.read_text().replace('name: design-taste-frontend', 'name: other', 1))
         manifest = self.manifest()
-        manifest['skills']['unslop']['files']['SKILL.md'] = hashlib.sha256(entry.read_bytes()).hexdigest()
+        manifest['skills']['design-taste-frontend']['files']['SKILL.md'] = hashlib.sha256(entry.read_bytes()).hexdigest()
         self.save_manifest(manifest)
-        with self.assertRaisesRegex(ValueError, 'frontmatter identity mismatch: unslop'):
+        with self.assertRaisesRegex(ValueError, 'frontmatter identity mismatch: design-taste-frontend'):
             self.module.verify_bundle()
 
     def test_unlisted_symlink_in_a_package_is_rejected(self):
-        (self.root / 'vendor/skills/unslop/link').symlink_to(self.root)
-        with self.assertRaisesRegex(ValueError, 'contains symlink: unslop'):
+        (self.root / 'vendor/skills/design-taste-frontend/link').symlink_to(self.root)
+        with self.assertRaisesRegex(ValueError, 'contains symlink: design-taste-frontend'):
             self.module.verify_bundle()
 
     def test_command_reports_ready_or_the_blocking_reason(self):
@@ -156,7 +158,7 @@ class SkillDependencyTests(unittest.TestCase):
             out = io.StringIO()
             with patch.object(sys, 'argv', ['skill_dependencies.py', *argv]), contextlib.redirect_stdout(out):
                 return self.module.main(), json.loads(out.getvalue())
-        self.assertEqual((0, {'status': 'ready', 'skills': ['design-taste-frontend', 'impeccable', 'unslop']}), run('--check'))
+        self.assertEqual((0, {'status': 'ready', 'skills': ['design-taste-frontend', 'impeccable']}), run('--check'))
         (self.root / 'vendor/skills/manifest.json').unlink()
         code, report = run('--check')
         self.assertEqual((1, 'blocked'), (code, report['status']))

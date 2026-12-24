@@ -1,16 +1,12 @@
 FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS python-dependencies
 COPY requirements.lock /tmp/requirements.lock
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config default-libmysqlclient-dev \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir --prefix /opt/littlehands-python --require-hashes --only-binary=:all: --no-binary=mysqlclient -r /tmp/requirements.lock
+RUN pip install --no-cache-dir --prefix /opt/littlehands-python --require-hashes --only-binary=:all: -r /tmp/requirements.lock
 
 FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 COPY --from=python-dependencies /opt/littlehands-python/ /usr/local/
-RUN apt-get update && apt-get install -y --no-install-recommends libmariadb3 \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid 10001 littlehands \
+RUN groupadd --gid 10001 littlehands \
     && useradd --uid 10001 --gid 10001 --no-create-home littlehands
 COPY manage.py ./
 COPY config/ config/

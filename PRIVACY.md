@@ -1,0 +1,37 @@
+# What Figma Flow reads, stores and sends
+
+Figma Flow has no server of its own and no account. The project receives nothing about you, your files or your use.
+
+## What it reads
+
+In Figma, it reads the file name, the pages, the selection, and the layers, text, styles and images that a task needs. It does this only while its panel is open. On your computer, it reads the documents, code and folders that you or Codex name.
+
+## What it stores
+
+Everything stays on your computer. Workspaces, task records and settings are readable only for your user account.
+
+| Place | Content |
+|---|---|
+| Your workspace folder | Plugin code, prepared tasks, results read from Figma, and [records of runs](docs/guide.md#metrics) |
+| `~/.config/figma-flow` | Where your workspaces are, and settings |
+| `~/.local/share/figma-flow` | The Python packages |
+| `~/.local/state/figma-flow` | Copies of the plugin that updates need |
+
+The panel also keeps small markers and settings in your Figma file and in the plugin storage of Figma. To delete the rest, delete these folders.
+
+## What leaves your computer
+
+| Connection | When | What is sent |
+|---|---|---|
+| Your AI host, such as Codex | You work in a chat | What the chat needs, including results read from Figma. The terms and settings of that host apply. |
+| Figma | You edit a file | The changes, as with any edit in Figma |
+| GitHub | Installation, updates, and the startup check of an install from the original repository | A request for the public repository |
+| PyPI, or your own mirror | Setup and updates | A request for public Python packages |
+| `api.figma.com` | Only if you use the [asset library command](docs/asset-exchange.md) with your token | The file or component that you name |
+| A website that you name | Only if a task takes media or observations from it | An ordinary web request |
+| npm | Only if you turn on the optional browser connection | A request for a public package |
+| [Metrics receivers](docs/guide.md#metrics), such as your own server or Slack | Only if you set one up | The records that you chose |
+
+The panel in Figma talks only to the server on your own computer. That server accepts connections only from your computer.
+
+If you offer a copy to others, check this page against your changes, and add your own contact.

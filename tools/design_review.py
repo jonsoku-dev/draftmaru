@@ -22,6 +22,8 @@ import skill_dependencies
 
 OPERATIONS = {'create', 'redesign', 'refine'}
 SKILLS = {'impeccable', 'design-taste-frontend'}
+# Up to 2.6.0 a receipt could also list this optional skill. It never counted as evidence and is no longer packaged.
+RETIRED_SKILLS = {'unslop'}
 
 
 def verify_derivative(original, derivative, operations):
@@ -202,14 +204,14 @@ def evaluate(base, declaration, *, request_text='', expected_paths=(), native_re
         need(len(identities) == len(skills) and len(identities) == len(set(identities)), 'skill records must have unique known ids')
         for skill in skills:
             identity = skill['id']
-            need(identity in ('impeccable', 'design-taste-frontend', 'unslop'), 'unknown managed skill id: ' + str(identity))
+            if identity in RETIRED_SKILLS:
+                continue
+            need(identity in SKILLS, 'unknown managed skill id: ' + str(identity))
             managed = skill_dependencies.source_record(identity)
             need(skill.get('source_scope') == 'plugin' and skill.get('source') == managed['source'], 'skill evidence must reference the canonical plugin-managed source')
             need(skill.get('sha256') == managed['sha256'], 'managed skill source hash mismatch: ' + identity)
             source = skill_dependencies.resolve_skill(identity)
             pins[str(source)] = managed['sha256']
-            if identity == 'unslop':
-                continue
             application = skill.get('application', {})
             need(application.get('target') in artifact_hashes, 'skill application must name a current target artifact')
             text(application.get('decision'), 'skill application')

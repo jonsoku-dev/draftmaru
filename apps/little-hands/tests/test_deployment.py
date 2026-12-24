@@ -24,7 +24,8 @@ class DeploymentTests(unittest.TestCase):
         for requirement in (ROOT / 'requirements.txt').read_text().splitlines():
             name, version = requirement.split('==')
             self.assertEqual(pins[name.split('[')[0].lower()], version)
-        self.assertIn('mysqlclient', pins)
+        self.assertIn('pymysql', pins)
+        self.assertNotIn('mysqlclient', pins, 'mysqlclient is GPL; an image that contains it cannot be passed on freely')
 
     def test_container_and_proxy_boundaries(self):
         dockerfile = (ROOT / 'Dockerfile').read_text()
