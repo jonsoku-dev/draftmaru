@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const panelFetch = require('./panel_fetch.cjs');
 
 const bundle = fs.readFileSync(process.argv[2], 'utf8');
 
@@ -77,6 +78,7 @@ vm.runInNewContext(bundle + '\nglobalThis.bundleHistory = () => workspaceState.h
     if (step === 1) return {ok: true, json: async () => ({operation: command('discover', 'read')})};
     return {ok: false, status: 500, json: async () => ({})};
   };
+  panelFetch(env);
   env.WORKSPACE_READ_LIMITS = {maxNodes: 20};
   await env.figma.ui.onmessage({type: 'workspace-home-ready', requestId: 'home'});
   await env.workspaceControlTick();
