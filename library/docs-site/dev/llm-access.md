@@ -10,6 +10,6 @@ The site also serves its pages as plain text.
 ## Pass pages to a tool
 1. Add `/llms.txt` or `/llms-full.txt` to the address of the open docs site.
 2. For a narrow question, such as a connection problem, pick a page from the index. For a whole procedure, such as a release, use `llms-full.txt`.
-3. Tell the tool which plugin version you use. For the commands of another version, read `docs/installation.md`, `docs/guide.md` and `CONTRIBUTING.md` at that Git tag. Versions up to 2.5.0 have the installation steps in `docs/guide.md`.
+3. Tell the tool which plugin version you use. For the commands of another version, read `docs/installation.md`, `docs/guide.md` and `CONTRIBUTING.md` at that Git tag. The tags before 3.0.0 are in the [repository of the earlier name](https://github.com/jonsoku-dev/figma-flow), Figma Flow.
 
 These files contain only the user guide and the developer docs. For the current Figma connection and task results, read the status and receipts in your workspace.

@@ -75,7 +75,7 @@ Add one entry to the catalog's `plugins` array. The URL may be your fork or the 
 ```
 
 - `sha` is optional. With it, exactly that commit is installed. Without it, the install follows the tag or branch in `ref`. Get the value with `git rev-parse 'v<release version>^{commit}'` in the plugin repository.
-- To stay on one release of the original, use the original URL with that tag. Registering the original with `codex plugin marketplace add ... --ref TAG` does the same. This works from 2.5.0.
+- To stay on one release of the original, use the original URL with that tag. Registering the original with `codex plugin marketplace add ... --ref TAG` does the same.
 - If the plugin is in a subfolder, set `source.source` to `git-subdir` and add `"path": "./plugins/draftmaru"`.
 
 <a id="other-hosts"></a>
