@@ -153,6 +153,16 @@ class KitTest(unittest.TestCase):
         self.assertEqual({row['family'] for row in json.loads(out.getvalue())}, set(kit.FAMILIES))
         self.assertIn('nothing', errors.getvalue())
 
+    def test_a_place_left_of_the_page_origin_is_an_ordinary_place(self):
+        for command, name in ((kit, 'badge'), (design_patterns, 'signin')):
+            for form in (['--at', '-100.5,-20'], ['--at=-100.5,-20']):
+                with self.subTest(name, form=form), contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(command.main(['build', *form, name]), 0)
+                    self.assertIn((-100.5, -20), [(op.get('x'), op.get('y')) for op in json.loads(out.getvalue())['ops']])
+        with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
+            kit.main(['build', 'badge', '--at', '100'])
+        self.assertIn('--at: expected X,Y', errors.getvalue())
+
 
 if __name__ == '__main__':
     unittest.main()
