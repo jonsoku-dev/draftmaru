@@ -116,7 +116,7 @@ The 68 icons in `library/design-ops/kit/icons.json` were drawn for this reposito
 | Hahmlet | OFL-1.1 | `examples/regression-program` | `OFL.txt` in the same folder, `sources.json`, and the license data inside the font files |
 | Coffee photo `coffee.jpg` | CC0-1.0 | `examples/regression-program` | By Justin Leibow, published on Unsplash in 2013 under CC0. `sources.json` has the archive links and the Wikimedia Commons page. |
 | Pixel pet and background PNGs | MIT (this project) | `library/panel-design/pets` | Made by the owner of this repository, not third-party (confirmed by the owner on 2026-12-22) |
-| Screens, drawings and test pictures of the examples | MIT (this project) | `examples/asset-exchange`, `examples/idea-notes`, `examples/native-direction-review`, `examples/owned-production-workspace`, `examples/regression-program`, `examples/review-design`, `tests/fixtures` | Made for this repository. Some screens show the coffee photo and the font above. |
+| Screens, drawings and test pictures of the examples | MIT (this project) | `examples`, `tests/fixtures` | Made for this repository. Some screens show the coffee photo and the font above. |
 | Icon of the documentation site | MIT (this project) | `docs/site/static`, `library/docs-site` | Made for this repository |
 
 Keep every picture and font file in one of these folders. The repository contains no screenshots of Figma, macOS or other products.
