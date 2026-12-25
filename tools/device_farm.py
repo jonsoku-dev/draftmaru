@@ -257,7 +257,7 @@ def plan_matrix(manifest: dict) -> dict:
             {
                 'run_id': row['run_id'],
                 'platform': row['target']['platform'],
-                'device': row['target']['device'],
+                **{key: row['target'][key] for key in ('device', 'serial', 'udid', 'agent_port', 'cdp_port', 'ws_path')},
                 'app': row['target']['app'],
                 'axis': row['axis'],
             }

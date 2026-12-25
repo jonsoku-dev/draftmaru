@@ -506,6 +506,14 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 device_farm.plan_matrix(manifest)
 
+    def test_another_device_needs_a_new_approval(self):
+        for target, change in (({'platform': 'android', 'device': 'Pixel'}, {'serial': 'PHONE'}), ({'platform': 'ios', 'device': 'iPhone'}, {'udid': 'PHONE'}),
+                               ({'platform': 'ios', 'device': 'iPhone'}, {'agent_port': 8200}), ({'platform': 'web'}, {'cdp_port': 9333}),
+                               ({'platform': 'web', 'cdp_port': 9222}, {'ws_path': '/devtools/page/2'})):
+            with self.subTest(change):
+                first, second = (device_farm.plan_matrix(_manifest(targets=[row]))['approval_sha256'] for row in (target, {**target, **change}))
+                self.assertNotEqual(first, second)
+
     def test_every_axis_value_becomes_a_named_run(self):
         plan = device_farm.plan_matrix(_manifest(
             targets=[{'platform': 'Web', 'snapshot': 'clean', 'viewport': [390, 844], 'safe_area_insets': {'top': 4}}],
