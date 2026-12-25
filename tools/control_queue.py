@@ -495,50 +495,13 @@ def _live_metrics_state(root):
 def _collect_live_gauges(root):
     MetricSample = _fc()._lazy_module('MetricSample')
     state = _fc()._live_metrics_state(root)
-    return [
-        MetricSample(
-            name='draftmaru_plugin_online',
-            kind='gauge',
-            value=1.0 if state['plugin_online'] else 0.0,
-            labels={'runtime_status': state['runtime_status']},
-            source='operations',
-        ),
-        MetricSample(
-            name='draftmaru_plugin_last_seen_age_seconds',
-            kind='gauge',
-            value=float(state['plugin_last_seen_age_seconds']),
-            labels={},
-            source='operations',
-        ),
-        MetricSample(
-            name='draftmaru_plugin_runtime_current',
-            kind='gauge',
-            value=1.0 if state['plugin_runtime_current'] else 0.0,
-            labels={},
-            source='operations',
-        ),
-        MetricSample(
-            name='draftmaru_active_operation_age_seconds',
-            kind='gauge',
-            value=float(state['active_operation_age_seconds']),
-            labels={'state': state['active_operation_state']},
-            source='operations',
-        ),
-        MetricSample(
-            name='draftmaru_uncertain_operations',
-            kind='gauge',
-            value=float(state['uncertain_operations']),
-            labels={},
-            source='operations',
-        ),
-        MetricSample(
-            name='draftmaru_profile_needs_setup',
-            kind='gauge',
-            value=1.0 if state['profile_needs_setup'] else 0.0,
-            labels={},
-            source='operations',
-        ),
-    ]
+    return [MetricSample(name='draftmaru_' + name, kind='gauge', value=float(state[name]), labels=labels, source='operations')
+            for name, labels in (('plugin_online', {'runtime_status': state['runtime_status']}),
+                                 ('plugin_last_seen_age_seconds', {}),
+                                 ('plugin_runtime_current', {}),
+                                 ('active_operation_age_seconds', {'state': state['active_operation_state']}),
+                                 ('uncertain_operations', {}),
+                                 ('profile_needs_setup', {}))]
 
 
 def get_metrics_hub(root, *, start_workers=True):
