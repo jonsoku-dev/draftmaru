@@ -732,6 +732,30 @@ class WebDesignTests(unittest.TestCase):
             self.assertEqual(sum(element['kind'] == 'image' and 'componentKey' in element
                                  for screen in plan['web_design']['screens'] for element in screen['elements']), 4)
 
+    def test_observed_next_and_previous_buttons_compile_without_autoplay(self):
+        fixture = ROOT / 'tests/fixtures/web_carousel_synthetic'
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / 'synthetic'
+            shutil.copytree(fixture, work)
+            graph = json.loads((work / 'screens.json').read_text())
+            for screen in graph['nodes']:
+                screen['elements'] += [{'id': name, 'kind': 'frame', 'path': [], 'paint': {}, 'box': {'x': x, 'y': 640, 'width': 40, 'height': 40}}
+                                       for name, x in (('back', 20), ('forward', 80))]
+            (work / 'screens.json').write_text(json.dumps(graph))
+            observations = json.loads((work / 'observations.json').read_text())
+            carousel, ids = observations['carousel'], observations['carousel']['stateIds']
+            carousel.update(autoplayEnabled=False, controls={'nextElementId': 'forward', 'previousElementId': 'back'})
+            evidence = observations['transitions'][0]['evidence']
+            observations['transitions'] = [
+                {'from': source, 'to': ids[min(max(index + step, 0), len(ids) - 1)], 'input': trigger, 'observed': True, 'evidence': evidence}
+                for index, source in enumerate(ids) for trigger, step in (('next', 1), ('previous', -1))]
+            (work / 'observations.json').write_text(json.dumps(observations))
+            web_design.join_carousel_observations(work / 'screens.json', work / 'observations.json', work / 'joined.json')
+            web_design.build_plan(work / 'joined.json', 'fixture', '1:1', work / 'plan.json')
+            plan = json.loads((work / 'plan.json').read_text())
+            native_edit.validate_plan(plan)
+            self.assertEqual(plan['web_design']['carousel']['controls'], carousel['controls'])
+
     def test_observation_join_rejects_bad_types_duplicate_states_and_symlink_evidence(self):
         fixture = ROOT / 'tests/fixtures/web_carousel_synthetic'
         with tempfile.TemporaryDirectory() as d:

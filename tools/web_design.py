@@ -415,6 +415,7 @@ def join_carousel_observations(graph_path, observation_path, out_path):
                      'intervalMs': measured.get('intervalMs')},
         'wrap': {'manual': manual_wrap, 'autoplay': autoplay_wrap},
         'transitions': transitions,
+        **({'controls': measured['controls']} if 'controls' in measured else {}),
     }
     graph['carousel'] = carousel
     shared_image_main_count = derive_repeated_carousel_images(graph)

@@ -52,6 +52,14 @@ The file is a UTF-8 JSON object with `schemaVersion: 1`, `source`, `carousel`, `
 
 List 2–16 state IDs in the order of the screen nodes in the graph. `frameKey` identifies the rail. The compiler copies the rail rectangle to `railBounds` of each state, in CSS pixels relative to the viewport.
 
+`intervalMs` is always required: a whole number from 1000 to 60000. When the carousel does not move by itself, add `"autoplayEnabled": false` and list no `autoplay` transition.
+
+When you list `next` or `previous` transitions, name the buttons in `carousel.controls`. Each value is the ID of an element that every state screen contains. Name only the buttons whose transitions you list.
+
+```json
+"controls": {"nextElementId": "el-41", "previousElementId": "el-39"}
+```
+
 Each item in `states` has the state ID and a pinned screenshot, in the order of `carousel.stateIds`. An optional `index` must equal the zero-based position.
 
 ```json
