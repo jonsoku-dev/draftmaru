@@ -325,6 +325,15 @@ test('new screens without a position stand beside the work that is there', async
   assert.equal(node.x, 5000);
 });
 
+test('a new screen stands beside a turned layer, not on top of it', async () => {
+  const f = await file(), turned = f.figma.createRectangle();
+  turned.resize(100, 1400);
+  turned.rotation = 90;
+  const box = turned.absoluteBoundingBox, {refs} = applied(await runOps(f.fake, [{op: 'create', as: 'a', type: 'FRAME'}])), node = await f.figma.getNodeByIdAsync(refs.a.id);
+  assert.equal(Math.round(box.width), 1400);
+  assert.equal(Math.round(node.x), Math.round(box.x + box.width) + 100);
+});
+
 test('OpenType features, which cannot be written back, are restored by the undo of Figma', async () => {
   const f = await file();
   // Only one letter has them: a text that has them throughout keeps them while its words change.

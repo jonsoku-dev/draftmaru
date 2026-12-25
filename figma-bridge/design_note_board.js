@@ -25,6 +25,9 @@ const READABLE_BOARD_TITLES = new Map([
   ["en", "Screen specifications"],
   ["ja", "画面仕様"],
 ]);
+/* x and width of a turned layer do not say where it ends. */
+const noteBoardBox = node => node.absoluteBoundingBox || node;
+const noteBoardRight = node => { const box = noteBoardBox(node); return box.x + box.width; };
 /* Ordinary Design-mode text and NODE hyperlinks; no Dev Mode APIs. */
 async function ensureDesignNoteBoard(figma, page, contract) {
   if (contract?.presentation === "readable-specs") return ensureReadableSpecificationBoard(figma, page, contract);
@@ -65,7 +68,7 @@ async function ensureDesignNoteBoard(figma, page, contract) {
       board.primaryAxisSizingMode = "AUTO"; board.counterAxisSizingMode = "FIXED"; board.paddingTop = board.paddingRight = board.paddingBottom = board.paddingLeft = NOTE_BOARD.padding;
       board.itemSpacing = NOTE_BOARD.gap; board.clipsContent = false;
       board.fills = [{type:"SOLID",color:NOTE_BOARD.paper}];
-      board.x = contract.x === undefined ? Math.max(0,...page.children.filter(node=>node!==board).map(node=>node.x+node.width)) + NOTE_BOARD.canvasGap : contract.x;
+      board.x = contract.x === undefined ? Math.max(0,...page.children.filter(node=>node!==board).map(noteBoardRight)) + NOTE_BOARD.canvasGap : contract.x;
       board.y = contract.y === undefined ? 0 : contract.y;
       const makeText = async (text, semantic) => {
         const node = figma.createText(); board.appendChild(node);
@@ -214,7 +217,7 @@ async function ensureReadableSpecificationBoard(figma, page, contract) {
       board.paddingTop = board.paddingRight = board.paddingBottom = board.paddingLeft = NOTE_BOARD.padding;
       board.itemSpacing = NOTE_BOARD.gap; board.clipsContent = false;
       board.fills = [{type:"SOLID",color:NOTE_BOARD.paper}];
-      board.x = Math.max(0,...page.children.filter(node => node !== board).map(node => node.x + node.width)) + NOTE_BOARD.canvasGap;
+      board.x = Math.max(0,...page.children.filter(node => node !== board).map(noteBoardRight)) + NOTE_BOARD.canvasGap;
       board.y = 0;
       await makeText(board.name,key + ":title");
     }
@@ -232,13 +235,12 @@ async function ensureReadableSpecificationBoard(figma, page, contract) {
       node.setPluginData(revisionKey,note.revision);
       if (node.characters !== note.characters || !same(node.getRangeHyperlink(0,node.characters.length),link) || node.getPluginData(revisionKey) !== note.revision) fail(`native target hyperlink not retained ${note.key}`);
     }
-    const box = node => node.absoluteBoundingBox || {x:node.x,y:node.y,width:node.width,height:node.height};
-    const overlaps = () => { const bounds = box(board); return page.children.some(node => node !== board && node.visible !== false && (() => { const other = box(node); return bounds.x < other.x + other.width && bounds.x + bounds.width > other.x && bounds.y < other.y + other.height && bounds.y + bounds.height > other.y; })()); };
+    const overlaps = () => { const bounds = noteBoardBox(board); return page.children.some(node => node !== board && node.visible !== false && (() => { const other = noteBoardBox(node); return bounds.x < other.x + other.width && bounds.x + bounds.width > other.x && bounds.y < other.y + other.height && bounds.y + bounds.height > other.y; })()); };
     let changed = (created ? notes.length : snapshots.length + newNodes.length);
     if (overlaps()) {
       if (!notes.some(note => note.specification.presentation === "connected-spec-v2")) fail("board overlaps artwork after update");
       if (board.x !== beforePosition?.x || board.y !== beforePosition?.y) fail("concurrent board position conflict");
-      const x = Math.max(0,...page.children.filter(node => node !== board).map(node => { const other = box(node); return other.x + other.width; })) + NOTE_BOARD.canvasGap;
+      const x = Math.max(0,...page.children.filter(node => node !== board).map(noteBoardRight)) + NOTE_BOARD.canvasGap;
       board.x = x; board.y = 0;
       relocatedTo = {x,y:0};
       if (overlaps()) fail("board overlaps artwork after reflow");

@@ -400,7 +400,7 @@ function graphReviewStatusSummary(nodes) {
 }
 
 function graphReviewPosition(figma, page, height) {
-  const right = page.children.reduce((max, node) => Math.max(max, node.x + node.width), 0);
+  const right = page.children.map(node => node.absoluteBoundingBox || node).reduce((max, box) => Math.max(max, box.x + box.width), 0);
   const centerY = Number.isFinite(figma.viewport?.center?.y) ? figma.viewport.center.y : GR.centerY;
   return {x:Math.max(GR.minOffset, right + GR.outerGap), y:Math.max(GR.minOffset, Math.round((centerY - height / 2) / GR.snap) * GR.snap)};
 }

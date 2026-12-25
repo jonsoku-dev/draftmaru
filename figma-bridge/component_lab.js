@@ -60,7 +60,7 @@ async function componentLab(figma, plan, operation) {
     designAssert(page.getPluginData(marker) === baseline, 'Component review changed during preparation');
   };
   check();
-  const start = page.children.reduce((x,node) => Math.max(x,node.x + node.width + 100),0);
+  const start = page.children.map(node => node.absoluteBoundingBox || node).reduce((x,box) => Math.max(x,box.x + box.width + 100),0);
   const masters = new Map(), screens = [];
   const frame = (name,x,y,w,h) => {
     const node = figma.createFrame();

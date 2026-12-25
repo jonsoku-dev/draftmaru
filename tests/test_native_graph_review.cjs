@@ -46,6 +46,13 @@ test('normal native-edit operations return real discovery contract with a reusab
   const second=await h.run(plan,'apply');assert.equal(second.graph_review.unchanged,true);assert.equal(h.page.children.filter(node=>node.getPluginData('draftmaru.graphReview.owner')).length,1);
 });
 
+test('the board stands to the right of a turned layer',async()=>{
+  const h=world(),turned=new SceneNode('FRAME',h.state);
+  turned.resize(100,4000);turned.absoluteBoundingBox={x:0,y:0,width:4000,height:100};h.page.appendChild(turned);
+  await h.run(graphPlan(),'apply');
+  assert.ok(h.page.children.find(node=>node.getPluginData('draftmaru.graphReview.owner')).x>4000);
+});
+
 test('changed source is compared and atomically refreshes only its owned board',async()=>{
   const h=world(),first=await h.run(graphPlan(),'apply'),oldId=first.graph_review.board_id;
   const updated=await h.run(graphPlan('Updated review graph','b'.repeat(64)),'apply');

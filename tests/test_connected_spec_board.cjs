@@ -64,6 +64,16 @@ async function ownedScene(presentation) {
     assert.equal((await ensureDesignNoteBoard(e.figma, e.page, e.contract)).changed, 0);
     assert.equal(board.children[0].characters, 'Authored board heading');
   }
+  // A frame of 100 x 1400 that is turned by 90 degrees ends at 1400, not at x + width.
+  for (const connected of [true, false]) {
+    const e = setup(), turned = new Node('FRAME');
+    turned.resize(100, 1400);
+    turned.absoluteBoundingBox = {x: 0, y: 0, width: 1400, height: 100};
+    e.page.appendChild(turned);
+    const contract = connected ? e.contract : {sourceHash: 'owner', font: e.contract.font, notes: [{key: 'map.one', targetId: e.target.id, label: '짧은 설명'}]};
+    const {boardId} = await ensureDesignNoteBoard(e.figma, e.page, contract);
+    assert.equal(e.page.children.find(node => node.id === boardId).x, 1464);
+  }
   {
     const e=await ownedScene('connected-spec-v2'), entry=e.board.children[1];
     const originalTarget={x:e.target.x,y:e.target.y};

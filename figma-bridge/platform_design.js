@@ -101,7 +101,7 @@ async function platformReview(figma, plan, operation) {
   scope();
   const created = [], fields = [], instances = [], starts = [];
   let exposed = false;
-  let x = page.children.reduce((edge,node) => Math.max(edge,node.x + node.width + 96),0);
+  let x = page.children.map(node => node.absoluteBoundingBox || node).reduce((edge,box) => Math.max(edge,box.x + box.width + 96),0);
   const track = (node,platform,role) => {
     const value = desired(platform,role);
     write(node,role,value);

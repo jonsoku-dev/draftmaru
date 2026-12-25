@@ -899,8 +899,8 @@ function designOpsPlaceLoose(ctx) {
     if (!node || node.removed || !node.parent || node.parent.type !== 'PAGE') continue;
     const page = node.parent;
     if (!free.has(page.id)) {
-      const taken = page.children.filter(child => !ctx.loose.has(child.id) && typeof child.width === 'number');
-      free.set(page.id, taken.length ? {x: Math.max(...taken.map(child => child.x + child.width)) + DESIGN_OPS_PLACE_GAP, y: Math.min(...taken.map(child => child.y))} : {x: 0, y: 0});
+      const taken = page.children.filter(child => !ctx.loose.has(child.id) && typeof child.width === 'number').map(child => child.absoluteBoundingBox || child);
+      free.set(page.id, taken.length ? {x: Math.max(...taken.map(box => box.x + box.width)) + DESIGN_OPS_PLACE_GAP, y: Math.min(...taken.map(box => box.y))} : {x: 0, y: 0});
     }
     const spot = free.get(page.id);
     node.x = spot.x;

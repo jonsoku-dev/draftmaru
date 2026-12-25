@@ -45,7 +45,7 @@ async function inspectDesignServices(api, plan) {
     root.name = 'Draftmaru · Service inspection';
     root.setPluginData(mark, identity);
     root.resize(340, 112);
-    root.x = page.children.reduce((right, node) => node === root ? right : Math.max(right, node.x + (node.width || 0)), 0) + 160;
+    root.x = page.children.filter(node => node !== root).map(node => node.absoluteBoundingBox || node).reduce((right, box) => Math.max(right, box.x + (box.width || 0)), 0) + 160;
     root.y = 0;
     root.fills = [];
   }

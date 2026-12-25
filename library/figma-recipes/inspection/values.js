@@ -374,7 +374,7 @@ async function _ownedRoot(api, page, plan) {
   node.layoutMode = 'NONE';
   node.clipsContent = true;
   node.fills = [];
-  node.x = page.children.reduce((right, child) => Math.max(right, child.x + (child.width || 0)), 0) + 96;
+  node.x = page.children.map(child => child.absoluteBoundingBox || child).reduce((right, box) => Math.max(right, box.x + (box.width || 0)), 0) + 96;
   node.y = 0;
   page.appendChild(node);
   return {node, created: true};

@@ -163,6 +163,11 @@ function createFakeFigma(options = {}) {
     const x = Math.min(...xs), y = Math.min(...ys);
     return {m: multiply(turn, [[1, 0, x], [0, 1, y]]), w: Math.max(...xs) - x, h: Math.max(...ys) - y};
   }
+  function bounds(rec) {
+    const at = absolute(rec), {w, h} = box(rec), corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => apply(at, x, y));
+    const xs = corners.map(item => item[0]), ys = corners.map(item => item[1]), x = Math.min(...xs), y = Math.min(...ys);
+    return {x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y};
+  }
   function absolute(rec) { const at = base(rec), own = box(rec).m; return !at || at.type === 'PAGE' || at.type === 'DOCUMENT' ? own : multiply(absolute(at), own); }
   function place(rec, m) {
     if (!GROUPS.includes(rec.type)) { rec.m = m; return; }
@@ -469,7 +474,7 @@ function createFakeFigma(options = {}) {
   };
   const readOnly = {
     absoluteTransform: rec => clone(absolute(rec)),
-    absoluteBoundingBox: rec => { const m = absolute(rec), {w, h} = box(rec); return {x: m[0][2], y: m[1][2], width: w, height: h}; },
+    absoluteBoundingBox: bounds,
     absoluteRenderBounds: rec => readOnly.absoluteBoundingBox(rec),
     // With fake.lateFont, letters outside Latin have no outline until that function returns true, like in Figma.
     fillGeometry: rec => isText(rec) && fake.lateFont ? [{windingRule: 'NONZERO', data: 'M0 0Z'.repeat([...rec.chars].filter(letter => letter.trim() && (letter < '\u0250' || fake.lateFont())).length)}] : undefined,
@@ -1238,10 +1243,9 @@ function createFakeFigma(options = {}) {
 
   /* The REST shape of a layer: every field that a person can set, and where the layer is drawn. */
   function restOf(rec) {
-    const {parent: _, children: __, w: ___, h: ____, m, turn, data, shared, f, bound, modes, values, base: _____, ...rest} = rec, at = absolute(rec), {w, h} = box(rec), corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => apply(at, x, y));
-    const xs = corners.map(item => item[0]), ys = corners.map(item => item[1]), left = Math.min(...xs), top = Math.min(...ys);
-    return {...clone(rest), ...clone(f), boundVariables: clone(bound), explicitVariableModes: clone(modes), componentProperties: clone(values), type: rec.type === 'PAGE' ? 'CANVAS' : rec.type, rotation: angle(at), children: kids(rec).map(restOf),
-      ...(rec.type === 'PAGE' ? {} : {absoluteBoundingBox: {x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top}, layoutSizingHorizontal: sizing(rec, 'H'), layoutSizingVertical: sizing(rec, 'V')})};
+    const {parent: _, children: __, w: ___, h: ____, m, turn, data, shared, f, bound, modes, values, base: _____, ...rest} = rec;
+    return {...clone(rest), ...clone(f), boundVariables: clone(bound), explicitVariableModes: clone(modes), componentProperties: clone(values), type: rec.type === 'PAGE' ? 'CANVAS' : rec.type, rotation: angle(absolute(rec)), children: kids(rec).map(restOf),
+      ...(rec.type === 'PAGE' ? {} : {absoluteBoundingBox: bounds(rec), layoutSizingHorizontal: sizing(rec, 'H'), layoutSizingVertical: sizing(rec, 'V')})};
   }
 
   function bytesOf(rec, settings = {}) {

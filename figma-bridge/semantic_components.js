@@ -2523,7 +2523,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       page.appendChild(library);
       library.name = 'BLOOM · Native component library';
       library.setPluginData('semanticKey', 'component.library');
-      library.x = Math.max(0, ...page.children.filter(n => n !== library).map(n => n.x + n.width)) + NATIVE_LAYOUT.standalone.offset;
+      library.x = Math.max(0, ...page.children.filter(n => n !== library).map(n => n.absoluteBoundingBox || n).map(box => box.x + box.width)) + NATIVE_LAYOUT.standalone.offset;
       library.y = 0;
       library.resize(NATIVE_LAYOUT.standalone.width, Math.max(NATIVE_LAYOUT.standalone.minHeight, sets.length * NATIVE_LAYOUT.standalone.setPitch));
       library.fills = [];
