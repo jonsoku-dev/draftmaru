@@ -263,6 +263,11 @@ async function runTests() {
   });
   assert.equal(v2Ov.action, 'toggle');
 
+  // 9. A frame inside a section keeps the overlay next to it on the page.
+  targetFrame.absoluteBoundingBox = { x: 5040, y: 3080, width: 390, height: 844 };
+  const nested = await overlay.placeDeviceOverlay(figmaApi, page, { targetFrameId: '10:20' });
+  assert.deepEqual({ x: nested.bounds.x, y: nested.bounds.y }, { x: 5040 + 390 + 64, y: 3080 });
+
   console.log('test_device_overlay: PASS');
 }
 

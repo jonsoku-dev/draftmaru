@@ -223,8 +223,10 @@ async function placeDeviceOverlay(figmaApi, page, plan) {
 
   var container = figmaApi.createFrame();
   container.name = '[Draftmaru · Device Verify] ' + label;
-  container.x = (typeof targetFrame.x === 'number' && Number.isFinite(targetFrame.x) ? targetFrame.x : 0) + frameW + OVERLAY_GAP;
-  container.y = typeof targetFrame.y === 'number' && Number.isFinite(targetFrame.y) ? targetFrame.y : 0;
+  // The overlay is a child of the page, but x and y of a frame in a section count from the section.
+  var place = _targetBounds(targetFrame);
+  container.x = place.x + place.width + OVERLAY_GAP;
+  container.y = place.y;
   container.resize(frameW, frameH + HEADER_HEIGHT);
   container.clipsContent = true;
   container.fills = _solidFill({ r: 0.06, g: 0.09, b: 0.16 }, 1);
