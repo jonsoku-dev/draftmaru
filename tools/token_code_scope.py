@@ -25,6 +25,7 @@ RULE = re.compile(r'([^{}]+)\{([^{}]*)\}')
 DECL = re.compile(r'([\w-]+)\s*:\s*([^;]+)')
 CLASS = re.compile(r'\.([\w-]+)')
 MASK_PATTERN = re.compile(r"""/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`""")
+CSS_MASK_PATTERN = re.compile(MASK_PATTERN.pattern.replace(r'//[^\n]*|', ''))  # CSS has no line comments, but it has url(https://...)
 SIMPLE_CLASS = re.compile(r'\s*\.[\w-]+\s*')
 HTML_STYLE = re.compile(r'<style\b|\bstyle\s*=', re.I)
 JS_CLASS = re.compile(r'\.className\s*=\s*([\'\"])([^\'\"]*)\1|\.classList\.(?:add|toggle|remove)\(\s*([\'\"])([^\'\"]*)\3')
@@ -44,7 +45,7 @@ def within(root, relative):
     return private_io.resolve_within(root, relative, message=f'unsafe project path: {relative}')
 
 
-def mask_comments_and_strings(source, strings=True):
+def mask_comments_and_strings(source, strings=True, pattern=MASK_PATTERN):
     # Preserve offsets and line numbers for source evidence.
     def mask(match):
         value = match.group()
@@ -53,7 +54,7 @@ def mask_comments_and_strings(source, strings=True):
         if '\n' not in value:
             return ' ' * len(value)
         return '\n'.join(' ' * len(part) for part in value.split('\n'))
-    return MASK_PATTERN.sub(mask, source)
+    return pattern.sub(mask, source)
 
 
 class HTMLUses(HTMLParser):
@@ -159,7 +160,7 @@ def analyze(project, before, after, apply=False):
         data = project_path(path).read_text(encoding='utf-8')
         if '@' in data or '/*' in data:
             gaps.append(f'{path}: nested rules, comments or at-rules may not be fully analyzed')
-        clean = mask_comments_and_strings(data)
+        clean = mask_comments_and_strings(data, pattern=CSS_MASK_PATTERN)
         for rule in RULE.finditer(clean):
             selector, body = rule.groups()
             selector_stripped = selector.strip()

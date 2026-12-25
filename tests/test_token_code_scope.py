@@ -92,6 +92,13 @@ class TokenCodeScopeTest(unittest.TestCase):
         report = analyze(self.root, self.before, self.after)
         self.assertTrue(any(u['class'] == 'button--secondary' for u in report['observed_consumers']))
 
+    def test_a_url_in_css_does_not_hide_the_rest_of_its_line(self):
+        css = self.root / 'app/style.css'
+        css.write_text(css.read_text() + '\n.primary { border-image: url(https://example.com/a.png); color: var(--color-brand); } .primary.last { background: #333333; }\n')
+        report = analyze(self.root, self.before, self.after)
+        self.assertTrue(any(u['css_source'] == 'app/style.css' and u['property'] == 'color' for u in report['observed_consumers']))
+        self.assertTrue(any(o['value'] == '#333333' for o in report['possible_overrides']))
+
     def test_untracked_runtime_and_selectors_report_unknown(self):
         (self.root / 'app/extra.ts').write_text("const shade = 'var(--color-brand)';")
         css = self.root / 'app/style.css'
