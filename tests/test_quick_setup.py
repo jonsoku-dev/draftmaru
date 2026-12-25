@@ -584,6 +584,17 @@ class EnvironmentTests(unittest.TestCase):
             self.assertEqual(quick_setup.python_environment(empty), python)
             self.assertTrue(python.exists())
 
+    def test_a_data_folder_that_cannot_be_written_stops_the_setup_with_its_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'file').touch()
+            closed = Path(folder) / 'closed'
+            closed.mkdir(mode=0o500)
+            for data in (Path(folder) / 'file', closed / 'data'):
+                with self.subTest(data=data.name), mock.patch.dict(os.environ, {'XDG_DATA_HOME': str(data)}):
+                    with self.assertRaisesRegex(quick_setup.SetupStop, f'Could not create the Python environment in {data}') as stop:
+                        quick_setup.python_environment(ROOT)
+                    self.assertEqual(stop.exception.code, 'packages-failed')
+
     def test_a_half_made_environment_is_made_again(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {'XDG_DATA_HOME': folder}):
             plugin = Path(folder) / 'plugin'

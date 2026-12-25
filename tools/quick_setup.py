@@ -362,7 +362,10 @@ def update_plugin(source, ref):
 def python_environment(plugin):
     folder, python = Path(host_versions.environment()), Path(host_versions.environment_python())
     if not host_versions.in_environment() and not host_versions.environment_works():
-        folder.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            folder.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise SetupStop('packages-failed', f'Could not create the Python environment in {folder}.\n{error}') from None
         # `--clear` replaces what an interrupted setup or an uninstalled Python left there.
         result = run([sys.executable, '-m', 'venv', '--clear', folder])
         if result.returncode:
