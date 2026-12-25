@@ -418,7 +418,15 @@ def _relay_command_unlocked(root, payload):
                                   'running_seconds': round(now - plan['claimed_at'], 3),
                                   'deadline_seconds': round(plan['deadline'] - now, 3)} if plan else None),
             })
-        return {'state': 'ok' if sessions_out else 'offline', 'count': len(sessions_out), 'sessions': sessions_out}
+        reply = {'state': 'ok' if sessions_out else 'offline', 'count': len(sessions_out), 'sessions': sessions_out}
+        # Shorten the longest selections until the reply fits. `context` returns the whole selection of one tab.
+        rows = relay_view.MAX_NODES
+        while rows and len(json.dumps(reply, separators=(',', ':'))) > _fc().RELAY_REPLY_LIMIT:
+            rows -= 1
+            for session in sessions_out:
+                if len(session['selection']) > rows:
+                    session.update(selection=session['selection'][:rows], selection_truncated=True)
+        return reply
     filtered = [
         entry for entry in live
         if (filter_file is None or entry.get('file_key') == filter_file)

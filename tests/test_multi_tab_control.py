@@ -187,6 +187,24 @@ class MultiTabControlTests(unittest.TestCase):
         self.assertEqual(lines[1]['context']['file_key'], 'fileA')
         self.assertEqual(lines[2]['file_key'], 'fileB')
 
+    def test_large_selections_in_several_tabs_are_listed_in_part(self):
+        server, settings = self.start_server()
+        for number in range(8):
+            payload = self._poll_payload(f'tab-session-{number}', f'file{number}', '12:1', plan='professional', seat='full')
+            # Figma names a text layer after its text.
+            payload['relay']['context']['selection'] = [{'id': f'1:{row}', 'name': '가' * 200, 'type': 'TEXT'} for row in range(20 if number else 1)]
+            self.assertEqual(self.post(server, settings, '/control/poll', payload)[0], 200)
+        listed = {row['session_id']: row for row in control.relay_request(self.root, 'sessions')['sessions']}
+        self.assertEqual(len(listed), 8)
+        single = listed.pop('tab-session-0')
+        self.assertEqual((len(single['selection']), single['selection_total'], single['selection_truncated']), (1, 1, False))
+        for row in listed.values():
+            self.assertTrue(0 < len(row['selection']) < 20)
+            self.assertEqual((row['selection_total'], row['selection_truncated']), (20, True))
+        whole = control.relay_request(self.root, 'context', session_id='tab-session-7')['context']
+        self.assertEqual((len(whole['selection']), whole['selection_truncated']), (20, False))
+        self.assertTrue(control.setup_status(self.root)['ready_for_work'])
+
     def test_uncertainty_on_one_file_blocks_only_that_file_and_allows_other_tab(self):
         sync_a = self._prepare_sync('sync-a', 'fileA', '12:1')
         sync_b = self._prepare_sync('sync-b', 'fileB', '12:2')
