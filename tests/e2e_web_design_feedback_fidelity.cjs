@@ -643,6 +643,16 @@ test('a body that scrolls inside a clipped root marks the document capture parti
   }
 });
 
+test('a body whose overflow belongs to the window cuts nothing off', async t => {
+  const main = '<main style="position:absolute;top:0;height:900px">Tall</main>';
+  for (const [css, names] of [['html,body{height:100%} body{overflow-x:hidden;background:#eeeeee}', ['body', 'main']], ['body{overflow:hidden}', ['main']],
+    ['html{overflow-x:hidden} html,body{height:100%} body{overflow-x:hidden}', ['body clips', 'main']], ['html,body{height:100%} body{overflow-x:hidden;contain:paint}', ['body clips', 'main']]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Body</title><style>body{margin:0} ${css}</style>${main}`), { screenId: 'WEB-body-clip' });
+    if (!observed) return;
+    assert.deepEqual(observed.capture.screen.elements.filter(element => element.kind === 'frame').map(element => element.name + (element.clipsContent ? ' clips' : '')), names, css);
+  }
+});
+
 test('placeholders follow :placeholder-shown and rounded mixed-color edges are reported as approximated', async t => {
   const server = await serve();
   try {

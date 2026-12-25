@@ -1429,9 +1429,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(b.x<edge.x-.5||b.y<edge.y-.5||b.x+b.width>edge.x+edge.width+.5||b.y+b.height>edge.y+edge.height+.5)lifts.push({item:host.item,box:b,stack:[...host.context.base,...level,1,0]});
     }
     currentStack=stack;
-    // The body scrolls on its own only when the root does not take over its overflow.
-    if(!hidden&&['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)
-        &&(tag!=='body'||!['visible',undefined,''].includes(rootStyle?.overflowY)))
+    // The window takes over the overflow of the body, unless the root has one of its own or something contains the body.
+    const windowClips=tag==='body'&&['visible',undefined,''].includes(rootStyle?.overflowY)&&[s,rootStyle].every(one=>['none','',undefined].includes(one?.contain));
+    if(!hidden&&['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)&&!windowClips)
       coverageReasons.add('internal scroll container content is clipped');
     // Text for screen readers only: one clipped pixel that shows nothing.
     if(b.width<=1&&b.height<=1&&(s.overflowX==='hidden'&&['absolute','fixed'].includes(s.position)||/rect\(0(?:px)?,\s*0(?:px)?,\s*0(?:px)?,\s*0(?:px)?\)/.test(s.clip||'')))return;
@@ -1443,7 +1443,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(visible&&b.width>1&&b.height>1)omitBox(id,path,b,tag==='audio'?'audio player':'embedded file, such as a PDF',tag);
       return;
     }
-    if((!inside||hidden&&!(b.width&&b.height)) && ['hidden','clip','scroll','auto'].includes(s.overflowY)||!visible&&tag==='svg')return;
+    if((!inside||hidden&&!(b.width&&b.height)) && ['hidden','clip','scroll','auto'].includes(s.overflowY)&&!windowClips||!visible&&tag==='svg')return;
     let childrenPath=path, host=null;
     const backdrop=top&&!hidden&&getComputedStyle(el,'::backdrop');
     if(backdrop&&backdrop.display!=='none'&&!unseen(backdrop)&&Number(backdrop.opacity)!==0){
@@ -1603,7 +1603,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         push({id,kind:'component',path,box:b,paint:p,text,componentKey:'control-'+roleToken,props:{label,labelBox}});return;
       }
       const clips = ['hidden','clip','auto','scroll'].includes(s.overflowX)
-        && ['hidden','clip','auto','scroll'].includes(s.overflowY)
+        && ['hidden','clip','auto','scroll'].includes(s.overflowY)&&!windowClips
         // The upper half of the legend lies above the line.
         && !legendRise;
       const isIconButton = ownIcon || Boolean(mediaChild && (['svg','img'].includes(mediaChild.tagName.toLowerCase()) || el.querySelector('svg,img')));
