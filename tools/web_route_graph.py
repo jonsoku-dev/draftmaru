@@ -26,7 +26,8 @@ def link_viewports(graph):
             raise ValueError('Observed viewport dimensions must be positive integers')
         variants = groups.setdefault((ref['origin'], route), {})
         if size in variants:
-            raise ValueError('Each route and viewport pair requires a unique observation')
+            raise ValueError(f"{variants[size]} and {edge['from']} both show {route} at {size[0]}x{size[1]} px. "
+                             'Each path and viewport pair requires a unique observation, and the query of an address does not count')
         variants[size] = edge['from']
     for index, ((origin, route), variants) in enumerate(sorted(groups.items()), 1):
         key = f'ROUTE-{index}'

@@ -62,5 +62,5 @@ class ResponsiveGraphTests(unittest.TestCase):
     def test_duplicate_measurements_rejected(self):
         graph = self.fixture()
         graph['nodes'][3]['viewport'] = copy.copy(graph['nodes'][1]['viewport'])
-        with self.assertRaisesRegex(ValueError, 'unique observation'):
+        with self.assertRaisesRegex(ValueError, r'WEB-route-0 and WEB-route-1 both show /page-0 at 390x844 px.*unique observation.*query'):
             link_viewports(graph)

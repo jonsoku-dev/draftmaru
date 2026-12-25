@@ -155,7 +155,7 @@ python3 -B tools/native_edit.py web-design --graph publication.json \
   --file-key FILE_KEY --page-id PAGE_ID --preview-width 420 --out blog-plan.json
 ```
 
-- `--responsive` links each route to its captured viewports. The same address and viewport cannot appear twice.
+- `--responsive` links each route to its captured viewports. The same path and viewport cannot appear twice. The query does not count, so `/item?id=1` and `/item?id=2` are the same path: put such pages in a graph without `--responsive`.
 - A graph holds at most 256 screens. One task can apply at most 16.
 - `--readback-scope screens` reads only the selected screens and their layers. Use it when the page also contains other work.
 
