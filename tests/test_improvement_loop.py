@@ -92,7 +92,11 @@ class DecisionTests(unittest.TestCase):
 
     def test_a_result_without_a_reason_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'needs title, file, reason'):
-            loop.checked({**number(), 'areas': {'quality': {'read': [], 'findings': [{**finding('fixed'), 'reason': ''}]}}})
+            loop.checked(ROOT, {**number(), 'areas': {'quality': {'read': [], 'findings': [{**finding('fixed'), 'reason': ''}]}}})
+
+    def test_a_file_counts_as_read_with_its_full_path_too(self):
+        result = loop.checked(ROOT, number(read=[f'{ROOT}/tools/web_a.py']))
+        self.assertEqual(result['areas']['web-import']['read'], ['tools/web_a.py'])
 
 
 class CoverageTests(unittest.TestCase):

@@ -129,7 +129,7 @@ def known(state):
     """Earlier findings by area. A finding whose fixes failed too often is deferred, so nobody tries it forever."""
     result, drops = {}, {}
     for row in state['earlier'] + [{**row, 'area': area} for number in state['rounds'] for area, item in number['areas'].items() for row in item['findings']]:
-        entry = {key: row[key] for key in ('title', 'file', 'outcome', 'reason')}
+        entry = {key: row[key] for key in ('title', 'file', 'outcome', 'reason', 'commit') if key in row}
         if row['outcome'] == 'dropped':
             same = (row['title'], row['file'])
             drops[same] = drops.get(same, 0) + 1
@@ -155,13 +155,14 @@ def plan(root, coverage):
     }
 
 
-def checked(result):
+def checked(root, result):
     """Refuse a result that would count as progress or as quiet without saying what happened."""
     if not isinstance(result['failed'], list) or not result['areas'] and not result['failed']:
         raise ValueError('A round needs the areas with a result and the list of failed areas')
     for area, item in result['areas'].items():
         if area not in dict(AREAS) or not isinstance(item['read'], list):
             raise ValueError(f'Unknown area or no list of read files: {area}')
+        item['read'] = [path.removeprefix(f'{root}/') for path in item['read']]
         for row in item['findings']:
             if row['outcome'] not in OUTCOMES or row['severity'] not in SEVERITIES or not row['title'] or not row['file'] or not row['reason']:
                 raise ValueError(f'A finding needs title, file, reason, a severity of {SEVERITIES} and an outcome of {OUTCOMES}: {row}')
@@ -212,7 +213,7 @@ def main(argv=None):
         return 0
     state, files = load(ROOT), area_files(ROOT)
     if args.command == 'record':
-        state['rounds'].append(checked(json.loads(args.result.read_bytes())))
+        state['rounds'].append(checked(ROOT, json.loads(args.result.read_bytes())))
     elif args.command == 'lesson':
         state['rounds'][-1]['lesson'] = args.text
     elif args.command == 'restart':

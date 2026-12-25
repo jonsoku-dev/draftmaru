@@ -8,7 +8,7 @@ export const meta = {
 const FINDINGS = {
   type: 'object', required: ['read', 'findings'],
   properties: {
-    read: { type: 'array', items: { type: 'string' }, description: 'paths of the files that you read completely' },
+    read: { type: 'array', items: { type: 'string' }, description: 'paths of the files that you read completely, written as in the plan' },
     findings: { type: 'array', items: {
       type: 'object', required: ['title', 'file', 'line', 'evidence', 'fix'],
       properties: { title: { type: 'string' }, file: { type: 'string' }, line: { type: 'integer' }, evidence: { type: 'string', description: 'the command that you ran, its result, and the right result' }, fix: { type: 'string' } },
@@ -19,7 +19,7 @@ const FIXES = {
   type: 'object', required: ['results'],
   properties: { results: { type: 'array', items: {
     type: 'object', required: ['title', 'file', 'severity', 'outcome', 'reason'],
-    properties: { title: { type: 'string' }, file: { type: 'string' }, severity: { enum: ['major', 'minor'] }, outcome: { enum: ['fixed', 'rejected', 'deferred'] }, reason: { type: 'string' }, commit: { type: 'string', description: 'full hash, when fixed' } },
+    properties: { title: { type: 'string' }, file: { type: 'string' }, severity: { enum: ['major', 'minor'] }, outcome: { enum: ['fixed', 'dropped', 'rejected', 'deferred'] }, reason: { type: 'string' }, commit: { type: 'string', description: 'full hash, when fixed' } },
   } } },
 }
 const REVIEW = {
@@ -38,21 +38,22 @@ Find defects in the area "${name}". The plan ${args.plan} lists its files under 
 Look first for ${args.focus}. Then look for the other two kinds in "What counts".
 Read the files with read_before false completely, because nobody has read them in this loop. Start with those that users depend on most. List in "read" only the files that you read from the first line to the last. Read their tests and callers as far as you need them.
 Report a finding only after you ran something that shows it. An empty list is a good result: do not fill it.
-areas["${name}"].known lists earlier findings. Report one again only when its outcome is "dropped", with the same title, or when you have new proof against its reason.`, { label: `find:${name}`, phase: 'Find', schema: FINDINGS })
+areas["${name}"].known lists earlier findings. Do not report them again, unless you have new proof against the reason of a rejected one. The fixer gets the dropped ones without you.`, { label: `find:${name}`, phase: 'Find', schema: FINDINGS })
 
-const fix = (found, name) => !found?.findings.length ? { found, results: [] } : agent(`${COMMON}
+const fix = (found, name) => agent(`${COMMON}
 
 You are in your own worktree. Start with: git switch -c loop/${args.round}-${name} ${args.commit}
-Another agent reported the findings below for the area "${name}". Do not trust them. For each one:
+First try the dropped fixes again: areas["${name}"].known in ${args.plan} lists them with the outcome "dropped". The defect is real, but a reviewer showed that the fix in "commit" breaks something, and "reason" says what. Cherry-pick it without a commit, repair exactly that, check it with the reviewer's own example, and commit. When you cannot repair it without a new break, the outcome is "dropped".
+Then take the findings below. Another agent reported them for the area "${name}". Do not trust them. For each one:
 1. Reproduce it yourself. When it does not reproduce, or does not match "What counts", the outcome is "rejected".
 2. When the fix needs a decision under "Limits", the outcome is "deferred". Say which decision.
 3. Otherwise write the smallest test that fails because of the defect, in the test file that covers this code. See it fail. A simplification needs no new test, but the tests that cover the code must exist and pass.
 4. Fix the cause with the least code, at every place that has the same defect. Run the tests of each file that you changed and of its callers.
-5. Make one commit for each finding. Add files by name. Do not commit generated files, versions, CHANGELOG.md or tools/coverage-baseline.json. The round does that once for all areas.
+5. Make one commit for each finding. It must work without the others. When it needs one of them, start "reason" with: needs, and the hash. Add files by name. Do not commit generated files, versions, CHANGELOG.md or tools/coverage-baseline.json. The round does that once for all areas.
 Set the severity as "What counts" defines it, not as the other agent did. Keep the title of each finding. Before you finish, git status must be clean.
 
 Findings:
-${JSON.stringify(found.findings)}`, { label: `fix:${name}`, phase: 'Fix', schema: FIXES, isolation: 'worktree' }).then(done => ({ found, results: done?.results ?? null }))
+${JSON.stringify(found?.findings ?? [])}`, { label: `fix:${name}`, phase: 'Fix', schema: FIXES, isolation: 'worktree' }).then(done => ({ found, results: done?.results ?? null }))
 
 const review = async ({ found, results }, name) => {
   if (!found) return { name, failed: 'find' }
@@ -62,7 +63,7 @@ const review = async ({ found, results }, name) => {
 
 Review these commits of the area "${name}", each with git show: ${commits.join(' ')}
 You did not write them. Try to prove that each one breaks something: a caller that relied on the old behavior, data on disk from an earlier version, the other host, a message or document that is wrong now, a test that passes without the fix. Run code for it. To run a commit, make a worktree of it in a new temporary folder, and remove it afterwards.
-Set keep to false only for a break that you showed, or when the test does not fail without the fix, or when the change is larger than its use. Give the proof in "reason". Answer for every commit.`, { label: `review:${name}`, phase: 'Review', schema: REVIEW })
+Set keep to false only for a break that you showed, or when the test does not fail without the fix, or when the change is larger than its use. Give the proof in "reason", and the smallest repair if there is one. Answer for every commit.`, { label: `review:${name}`, phase: 'Review', schema: REVIEW })
   const verdict = row => (reply?.verdicts ?? []).find(item => row.commit.startsWith(item.commit) || item.commit.startsWith(row.commit))
   return { name, read: found.read, findings: results.map(row => {
     if (row.outcome !== 'fixed') return row
