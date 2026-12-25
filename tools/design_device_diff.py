@@ -50,6 +50,30 @@ def _node_bounds(node: dict) -> list[float] | None:
     return None
 
 
+def _placed_in_frame(figma_frame: dict, nodes: list) -> list:
+    """A native read gives x and y inside the parent, so take the place in the frame from the canvas."""
+    def boxed(node):
+        box = node.get('absoluteBoundingBox') if isinstance(node, dict) else None
+        return isinstance(box, dict) and all(type(box.get(key)) in (int, float) for key in ('x', 'y', 'width', 'height'))
+    boxes = {node['id']: node for node in nodes if boxed(node) and node.get('id')}
+    outer = [node for node in boxes.values() if node.get('parentId') not in boxes]
+    # A single outer layer is the screen itself, unless it is a child of the frame or has another size.
+    screen = [node for node in outer if len(outer) == 1 and node.get('parentId') != figma_frame.get('id')
+              and all(figma_frame.get(key) in (None, node['absoluteBoundingBox'][key]) for key in ('width', 'height'))]
+    root = next((node for node in (figma_frame, boxes.get(figma_frame.get('id')), *screen) if boxed(node)), None)
+    if root is None:
+        return nodes
+    origin = root['absoluteBoundingBox']
+    placed = []
+    for node in nodes:
+        if isinstance(node, dict) and node.get('id') in boxes and not node.get('bounds'):
+            box = node['absoluteBoundingBox']
+            x, y = box['x'] - origin['x'], box['y'] - origin['y']
+            node = {**node, 'bounds': [x, y, x + box['width'], y + box['height']]}
+        placed.append(node)
+    return placed
+
+
 def _node_semantic_key(node: dict) -> str:
     name = node.get('name')
     named = name[3:] if isinstance(name, str) and name.startswith('id:') else None
@@ -222,14 +246,17 @@ def diff_tokens_and_styles(
         fstyle = fnode.get('style') if isinstance(fnode.get('style'), dict) else fnode
         dstyle = dnode.get('computed_style')
         if isinstance(dstyle, dict):
-            f_fg = parse_color(fstyle.get('color_hex') or fstyle.get('textColor') or fstyle.get('color') or fstyle.get('fills'))
+            # The fills of a box are its background, those of a text or an icon its color.
+            is_box = fnode.get('type') in ('FRAME', 'COMPONENT', 'INSTANCE', 'RECTANGLE')
+            box_fills, own_fills = (fstyle.get('fills'), None) if is_box else (None, fstyle.get('fills'))
+            f_fg = parse_color(fstyle.get('color_hex') or fstyle.get('textColor') or fstyle.get('color') or own_fills)
             d_fg = parse_color(dstyle.get('color_hex'))
             if f_fg and d_fg:
                 de = round(ciede2000(f_fg, d_fg), 3)
                 if de > max_de:
                     emit('color-drift', 'error', fnode, dnode, delta_e=de, expected=f_fg, actual=d_fg, threshold=max_de)
 
-            f_bg = parse_color(fstyle.get('background_hex') or fstyle.get('backgroundColor') or fstyle.get('background'))
+            f_bg = parse_color(fstyle.get('background_hex') or fstyle.get('backgroundColor') or fstyle.get('background') or box_fills)
             d_bg = parse_color(dstyle.get('background_hex'))
             if f_bg and d_bg:
                 bg_de = round(ciede2000(f_bg, d_bg), 3)
@@ -551,6 +578,7 @@ def compare_design_and_device(
     device_screen = tuple(device_observation.get('screen') or [390, 844])
 
     figma_nodes = figma_frame.get('nodes') if isinstance(figma_frame.get('nodes'), list) else figma_frame.get('elements', [])
+    figma_nodes = _placed_in_frame(figma_frame, figma_nodes)
     device_nodes = device_observation.get('nodes')
     match_res = match_nodes(figma_nodes, device_nodes, figma_screen=figma_screen, device_screen=device_screen)
 

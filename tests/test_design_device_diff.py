@@ -536,6 +536,36 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(codes(1, far), ['color-drift', 'font-size-drift', 'radius-drift', 'padding-drift'])
         self.assertEqual(len(codes(200, far)), min(800, design_device_diff._diff_limits()['maxIssuesPerTarget']))
 
+    def test_a_native_read_compares_fills_and_places_as_they_are_drawn(self):
+        def row(node, kind, parent, box, fill, **fields):
+            x, y, width, height = box
+            return {'id': node, 'type': kind, 'parentId': parent, 'x': 0, 'y': 0, 'width': width, 'height': height,
+                    'absoluteBoundingBox': {'x': x, 'y': y, 'width': width, 'height': height}, 'fills': [{'type': 'SOLID', 'color': fill}], **fields}
+        blue, white = {'r': 0, 'g': 0, 'b': 1}, {'r': 1, 'g': 1, 'b': 1}
+        frame = {'nodes': [{'id': '0:1', 'type': 'PAGE', 'parentId': '0:0'}, row('1:2', 'FRAME', '0:1', (1000, 0, 390, 844), white),
+                           row('1:3', 'FRAME', '1:2', (1020, 700, 350, 48), blue, name='id:pay'),
+                           row('1:4', 'TEXT', '1:3', (1170, 714, 50, 20), white, characters='Pay')]}
+
+        def seen(background):
+            style = {'color_hex': 'rgb(255, 255, 255)', 'background_hex': background}
+            nodes = [{'index': 0, 'semantic_id': 'pay', 'bounds': [20, 700, 370, 748], 'computed_style': style},
+                     {'index': 1, 'text': '결제', 'bounds': [170, 714, 220, 734], 'computed_style': {'color_hex': 'rgb(255, 255, 255)'}}]
+            return design_device_diff.compare_design_and_device(None, figma_frame=frame, device_observation={'platform': 'web', 'nodes': nodes})
+        same = seen('rgb(0, 0, 255)')
+        self.assertEqual((same['status'], same['issues']), ('passed', []))
+        self.assertEqual({pair['figma_node_id']: pair['figma_bounds'] for pair in same['matching']['pairs']},
+                         {'1:3': [20.0, 700.0, 370.0, 748.0], '1:4': [170.0, 714.0, 220.0, 734.0]})
+        self.assertEqual([(issue['code'], issue['figma_node_id']) for issue in seen('rgb(255, 0, 0)')['issues']], [('background-drift', '1:3')])
+        icon = {'width': 390, 'height': 844, 'nodes': [row('1:5', 'VECTOR', '1:2', (0, 0, 24, 24), {'r': 1, 'g': 0, 'b': 0}, name='id:cart')]}
+        for color, codes in (('rgb(0, 0, 255)', ['color-drift']), ('rgb(255, 0, 0)', [])):
+            style = {'color_hex': color, 'background_hex': 'rgb(255, 255, 255)'}
+            device = {'platform': 'web', 'nodes': [{'index': 0, 'semantic_id': 'cart', 'bounds': [0, 0, 24, 24], 'computed_style': style}]}
+            result = design_device_diff.compare_design_and_device(None, figma_frame=icon, device_observation=device)
+            self.assertEqual([issue['code'] for issue in result['issues']], codes)
+        child = {**row('1:2', 'FRAME', '1:1', (516, 100, 10, 10), white), 'x': 16, 'y': 100}
+        for frame in ({'id': '1:1', 'width': 390, 'height': 844}, {'width': 390, 'height': 844}, {'id': '1:1'}):
+            self.assertEqual(design_device_diff._placed_in_frame(frame, [child]), [child], 'a child of the frame is not the screen')
+
     def test_policy_applies_only_where_it_says(self):
         device = {'issues': ['broken', {'code': 'overlap', 'id': 'card.title', 'index': 0}], 'axis': {'font_scale': 1.0}}
         for rule, verdict, attribution in (
