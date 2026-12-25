@@ -191,6 +191,7 @@ class DraftmaruDaemon:
         self._ws_clients: set[_WsClient] = set()
         self.ws_sessions: dict[str, _PluginSession] = {}
         self.pending_plans: dict[str, tuple[str, asyncio.Future]] = {}
+        self.farm_runs: set[asyncio.Task] = set()
         self._started_monotonic: float = 0.0
         self._running = False
 
@@ -820,13 +821,16 @@ class DraftmaruDaemon:
             return await asyncio.to_thread(device_farm.plan_matrix, params['manifest'])
 
         if method == 'farm.run':
-            return await device_farm.run_matrix(
+            run = asyncio.create_task(device_farm.run_matrix(
                 self.workspace_root,
                 params['manifest'],
                 approval_sha256=params.get('approval_sha256'),
                 max_parallel=params.get('max_parallel'),
                 store_blobs=bool(params.get('store_blobs', True)),
-            )
+            ))
+            self.farm_runs.add(run)
+            run.add_done_callback(self.farm_runs.discard)
+            return await run
 
         if method == 'diff.design_device':
             return await asyncio.to_thread(
@@ -1041,7 +1045,11 @@ async def _serve_forever(workspace: Path, port: int, socket_path: Path | None) -
     try:
         await stop_event.wait()
     finally:
+        device_farm._STOPPED.set()
         await daemon.stop()
+    if daemon.farm_runs:
+        # Each one ends at its next step and first gives the device its own settings back.
+        await asyncio.wait(daemon.farm_runs)
     if len(asyncio.all_tasks()) > 1:
         # A request can wait in a thread for minutes. No thread can be cancelled, and a normal exit waits for all of them.
         os._exit(0)

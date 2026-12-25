@@ -771,35 +771,70 @@ class FigmaDaemonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'symlink daemon socket'):
             figma_daemon._prepare_socket_path(stale)
 
+    def serve(self, **env):
+        process = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/figma_daemon.py'), 'serve', '--workspace', str(self.workspace)],
+                                   env={**os.environ, **env}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(process.communicate)
+        self.addCleanup(process.kill)
+        return process, json.loads(process.stdout.readline())
+
+    def send(self, client, meta, method, **params):
+        client.connect(meta['socket_path'])
+        body = json.dumps({'schema': daemon_rpc.schema_ids.ID['daemonRpc'], 'id': 'a', 'method': method, 'params': params}).encode()
+        client.sendall(struct.pack('>I', len(body)) + body)
+
+    def send_and_wait(self, client, meta):
+        """Ask for something that no panel answers."""
+        task = figma_workspace.prepare(self.workspace, 'task-a', 'Read', 'discover', ['--file-key', 'fileA', '--page-id', '12:1'])
+        self.send(client, meta, 'control.enqueue_and_wait', key='task-a', operation='read', file_key='fileA', page_id='12:1', revision=task['revision'], timeout=60)
+        deadline = time.monotonic() + 10
+        while not figma_control._peek_active_operations(self.workspace) and time.monotonic() < deadline:
+            time.sleep(0.02)
+
     def test_serve_command_ends_soon_while_clients_wait_and_keeps_the_files_of_its_successor(self):
         self.runner.stop()
-
-        def serve():
-            process = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/figma_daemon.py'), 'serve', '--workspace', str(self.workspace)],
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            self.addCleanup(process.communicate)
-            self.addCleanup(process.kill)
-            return process, json.loads(process.stdout.readline())
-
-        task = figma_workspace.prepare(self.workspace, 'task-a', 'Read', 'discover', ['--file-key', 'fileA', '--page-id', '12:1'])
-        old, meta = serve()
+        old, meta = self.serve()
         with socket.socket(socket.AF_UNIX) as idle, socket.socket(socket.AF_UNIX) as waiting:
             idle.connect(meta['socket_path'])
-            waiting.connect(meta['socket_path'])
-            body = json.dumps({'schema': daemon_rpc.schema_ids.ID['daemonRpc'], 'id': 'a', 'method': 'control.enqueue_and_wait', 'params': {
-                'key': 'task-a', 'operation': 'read', 'file_key': 'fileA', 'page_id': '12:1', 'revision': task['revision'], 'timeout': 60}}).encode()
-            waiting.sendall(struct.pack('>I', len(body)) + body)
-            deadline = time.monotonic() + 10
-            while not figma_control._peek_active_operations(self.workspace) and time.monotonic() < deadline:
-                time.sleep(0.02)
+            self.send_and_wait(waiting, meta)
             old.send_signal(signal.SIGTERM)
             deadline = time.monotonic() + 10
             while Path(meta['socket_path']).exists() and time.monotonic() < deadline:
                 time.sleep(0.005)
-            new, meta = serve()
+            new, meta = self.serve()
             self.assertEqual(old.wait(15), 0)
         self.assertEqual(daemon_rpc.rpc_call(meta['socket_path'], 'ping')['pid'], new.pid)
         self.assertEqual(json.loads((self.workspace / '.control/daemon.json').read_bytes())['pid'], new.pid)
+
+    def test_a_stopped_daemon_gives_the_device_its_text_size_back(self):
+        self.runner.stop()
+        size, started = self.base / 'size', self.base / 'started'
+        size.write_text('1.15')
+        adb = self.base / 'adb'
+        # The launch takes longer than the daemon waits for its clients.
+        adb.write_text(f"""#!/bin/sh
+case "$*" in
+  *"settings get system font_scale") cat "{size}";;
+  *"settings put system font_scale "*) printf "${{4##* }}" > "{size}";;
+  *"am force-stop"*) touch "{started}"; sleep 4;;
+esac
+""")
+        adb.chmod(0o755)
+        manifest = {'schema': daemon_rpc.schema_ids.ID['deviceMatrix'], 'axes': {'font_scales': [2.0, 3.0]},
+                    'targets': [{'platform': 'android', 'device': 'emulator-5554', 'app': {'package': 'com.example.shop'}}],
+                    'steps': [{'action': 'launch', 'wait_sec': 30}]}
+        daemon, meta = self.serve(PATH=f'{self.base}{os.pathsep}{os.environ["PATH"]}')
+        approval = daemon_rpc.rpc_call(meta['socket_path'], 'farm.plan', {'manifest': manifest})['approval_sha256']
+        with socket.socket(socket.AF_UNIX) as run, socket.socket(socket.AF_UNIX) as waiting:
+            self.send(run, meta, 'farm.run', manifest=manifest, approval_sha256=approval)
+            self.send_and_wait(waiting, meta)
+            deadline = time.monotonic() + 10
+            while not started.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(size.read_text(), '2.0')
+            daemon.send_signal(signal.SIGTERM)
+            self.assertEqual(daemon.wait(15), 0)
+        self.assertEqual(size.read_text(), '1.15')
 
     def test_serve_command_runs_until_it_is_terminated(self):
         self.runner.stop()
