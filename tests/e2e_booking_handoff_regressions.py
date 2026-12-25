@@ -30,7 +30,7 @@ ASSET_HASHES = {
 
 def _native_graph() -> dict:
     return {'design_system': {
-        'version': 1, 'id': 'little-hands',
+        'version': 1, 'id': 'booking',
         'tokens': {'color.bookingCta': {'type': 'COLOR', 'value': COLOR},
                    'color.action.primary': {'type': 'COLOR', 'alias': 'color.bookingCta'}},
         'components': {COMPONENT: {
@@ -140,10 +140,6 @@ def _layout_pack(asset_count: int = 64) -> dict:
         'sync_fields': [{'field': 'backgroundColor', 'token_key': 'color.action.primary',
                          'status': 'matched', 'native_getter': COLOR,
                          'browser_computed': COLOR}],
-        'text_comparison': {'status': 'matched', 'native_actual_labels': labels,
-                            'template_branch_labels': labels,
-                            'source': 'apps/little-hands/templates/booking/session_detail.html',
-                            'source_sha256': 'a' * 64},
         'graph_context': {'status': 'graph-authored; not native screen evidence',
                           'screen': None, 'action': None},
         'coverage': {'application_screen': 'not included', 'acceptance_conditions': 'not included'},

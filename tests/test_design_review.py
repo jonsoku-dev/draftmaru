@@ -165,7 +165,7 @@ class DesignReviewTests(unittest.TestCase):
     def test_default_frontend_creation_blocks_missing_entire_review_and_inspection_never_claims_design(self):
         import shutil
         project = self.base / 'project'
-        shutil.copytree(ROOT / 'examples/idea-notes', project)
+        shutil.copytree(ROOT / 'tests/fixtures/local_project', project)
         output = self.base / 'creation'
         import design_directions
         with self.assertRaises(design_directions.SelectionRequired):

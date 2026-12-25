@@ -15,7 +15,7 @@ class InspectionPathTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.alias = Path(temp.name)
         self.physical = self.alias.resolve()
-        shutil.copytree(ROOT / 'examples/idea-notes', self.physical / 'project')
+        shutil.copytree(ROOT / 'tests/fixtures/local_project', self.physical / 'project')
 
     def check(self, out, *args):
         result = subprocess.run([sys.executable, '-B', ROOT / 'tools/check_project.py', *args, '--out', out],

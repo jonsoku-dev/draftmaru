@@ -75,10 +75,6 @@ The plugin **detects your profile automatically** from the current account, file
 
 Companies and individuals may use, fork, rename, change, bundle, sell and redistribute Draftmaru. You need no permission from this project. Keep the license notices, and give your copy [your own name](CONTRIBUTING.md#names). See [use Draftmaru in your own fork, copy or marketplace](CONTRIBUTING.md#forks).
 
-## Example app
-
-[Little Hands Coffee Workshop](apps/little-hands/README.md) is a separate Django and MySQL booking app that was designed with Draftmaru. The plugin does not depend on it.
-
 ## Your output
 
 The license of Draftmaru covers Draftmaru, not the designs, specifications and code that you create with it. Templates and helper files that it copies into your project stay under MIT and bring their license file. [PRIVACY.md](PRIVACY.md) describes what it reads, stores and sends.

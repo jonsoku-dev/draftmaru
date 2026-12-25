@@ -191,9 +191,7 @@ class SpecificationContractTests(unittest.TestCase):
         self.assertTrue(contract.validate_specification(spec, observed, native_id='native:1', source_owner_hash='b' * 64)['passed'])
 
     def test_cached_screen_traces_isolate_mutations_and_check_screen_node_type(self):
-        import json
-        booking_graph = json.loads((Path(__file__).resolve().parents[1] / 'apps/little-hands/design/graph.json').read_bytes())
-        specs = contract.derive_specifications(booking_graph)
+        specs = contract.derive_specifications(fixture())
         same_screen = [s for s in specs if s['screen_id'] == specs[0]['screen_id']]
         self.assertGreater(len(same_screen), 1)
         original_reqs = copy.deepcopy(same_screen[1]['trace']['requirements'])

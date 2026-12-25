@@ -1,6 +1,6 @@
 # Build a local app from a draft and run affected tests
 
-The [live example](live-example.md) covers the bundled sample, project registration and the review chain. This document makes a new app from one draft of a catalog, and runs the related tests again after a change. The evidence rules of the [graph contract](graph-contract.md) and the [run record](run-record.md) apply. Run the commands from the plugin root, and use an output folder that does not exist yet each time.
+This document makes a new app from one draft of a catalog, and runs the related tests again after a change. The [graph contract](graph-contract.md) covers project registration and the review chain. Its evidence rules and those of the [run record](run-record.md) apply. Run the commands from the plugin root, and use an output folder that does not exist yet each time.
 
 ## 1. Set the inputs of the chosen draft
 
@@ -123,7 +123,7 @@ The plan alone writes `plan.json` and runs no test. Read `scope`, `fallback`, `g
 
 Keep the acceptance record of the generation and the receipt of affected tests as separate runs. In the real review evidence, record the chosen baseline, changed IDs, rule specification, changed files, reasons for selection and exclusion, the result of each file, the receipt path and SHA-256, and what is unverified, such as the browser. Link the new evidence in the graph and bindings, and only **then** save the last `ssot.py check OLD_MANIFEST`. Make the review JSON from its `review_target_sha256` and exact `review_affected_ids`, the `manifest_sha256` of the old manifest, and the SHA-256 of the review evidence bytes.
 
-Follow the [review JSON contract](graph-contract.md#reviewed-resumption) and the [runnable example](live-example.md#4-resume-after-a-real-review): run `snapshot --previous OLD_MANIFEST --review REVIEW_JSON --out NEW_MANIFEST`, then check the new manifest. Keep the manifests of a chain in one folder. Do not change the receipt, review evidence or review JSON afterward; if they change, review the new state. A test receipt does not update the graph status, clear stale or approve a review.
+Follow the [review JSON contract](graph-contract.md#reviewed-resumption): run `snapshot --previous OLD_MANIFEST --review REVIEW_JSON --out NEW_MANIFEST`, then check the new manifest. Keep the manifests of a chain in one folder. Do not change the receipt, review evidence or review JSON afterward; if they change, review the new state. A test receipt does not update the graph status, clear stale or approve a review.
 
 ## Open a reviewed app again
 

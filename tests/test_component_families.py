@@ -223,10 +223,10 @@ class ComponentFamiliesCompileTests(unittest.TestCase):
                 }
             ],
         }
-        graph_contract = compile_graph_component_families(graph_input, owner_key="littlehands.nf01")
+        graph_contract = compile_graph_component_families(graph_input, owner_key="booking.nf01")
         self.assertEqual(graph_contract["workbench"]["font"]["family"], "Hahmlet")
         self.assertEqual(len(graph_contract["componentSets"]), 6)
-        self.assertEqual(graph_contract["instances"][0]["key"], "littlehands.nf01/instance:login-email-field")
+        self.assertEqual(graph_contract["instances"][0]["key"], "booking.nf01/instance:login-email-field")
 
     def test_an_instance_shows_the_text_of_its_element(self):
         radio = {"id": "session", "kind": "component", "component": "radio", "variant": "selected", "text": "Evening session"}

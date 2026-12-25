@@ -37,10 +37,6 @@ ID = local_endpoint.NODE_ID_RE
 MAX_SAFE_JS_INT = (1 << 53) - 1
 MAX_PLAN_BYTES = 128_000
 MAX_PROVISION_PLAN_BYTES = 2_000_000
-PROVISION_SCHEMAS = frozenset((
-    schema_ids.ID['componentFamiliesProvision'],
-    schema_ids.ID['starterCtaProvision'],
-))
 
 
 def _check_js_safe_integers(root):
@@ -189,12 +185,8 @@ def validate_plan(plan):
             raise ValueError('Graph review projection differs from its exact pinned canonical source')
         return plan
     if 'provision' in plan:
-        provision = plan['provision']
-        if isinstance(provision, dict) and provision.get('schema') == schema_ids.ID['componentFamiliesProvision']:
-            from family_provision import validate_provision
-            return validate_provision(plan)
-        from starter_cta import validate_provision as validate_starter_provision
-        return validate_starter_provision(plan)
+        from family_provision import validate_provision
+        return validate_provision(plan)
     if 'variableedit' in plan:
         row = plan['variableedit']
         if not isinstance(row, dict) or set(row) != {'variable_id', 'mode_id', 'before', 'after'}:
@@ -253,7 +245,7 @@ def prepare(plan_path, out, plugin_id=None):
         raise ValueError('Explicit native edit plan schema required')
     is_provision = (
         isinstance(parsed.get('provision'), dict)
-        and parsed['provision'].get('schema') in PROVISION_SCHEMAS
+        and parsed['provision'].get('schema') == schema_ids.ID['componentFamiliesProvision']
     )
     plan_limit = MAX_PROVISION_PLAN_BYTES if is_provision else MAX_PLAN_BYTES
     if len(raw) > plan_limit and 'web_design' not in parsed:
@@ -373,29 +365,24 @@ def prepare(plan_path, out, plugin_id=None):
     # Standard graph panel carries the same read/apply consent protocol; all edits remain in the pinned plan.
     for index, row in enumerate(rows):
         if 'provision' in plan:
-            if row.get('schema') == schema_ids.ID['componentFamiliesProvision']:
-                csets = row['contract']['componentSets']
-                insts = row['contract']['instances']
-                fam_summary = ', '.join(cs['family'] for cs in csets)
-                ui_plan['tokens'].append(dict(
-                    key=str(index),
-                    root_variable_name=row['contract']['workbench']['name'],
-                    value=f'Provision or verify {len(csets)} families ({fam_summary}) and {len(insts)} instances on pinned page',
-                    before='Existing page siblings, instance overrides, and manual placement preserved',
-                ))
-                ui_plan['components'] = [
-                    dict(
-                        id=cs['id'],
-                        main_keys=[v['key'] for v in cs['variants']],
-                        instance_keys=[i['key'] for i in insts if i['setId'] == cs['id']],
-                        properties={p['id']: p['type'] for p in cs['properties']},
-                    )
-                    for cs in csets
-                ]
-            else:
-                ui_plan['tokens'].append(dict(key=str(index), root_variable_name='Little Hands booking CTA workbench',
-                    value='Create or validate one owned frame on the pinned existing page',
-                    before='Existing page and siblings preserved; main bookingCTA; instances reserve-preview and reserve-login'))
+            csets = row['contract']['componentSets']
+            insts = row['contract']['instances']
+            fam_summary = ', '.join(cs['family'] for cs in csets)
+            ui_plan['tokens'].append(dict(
+                key=str(index),
+                root_variable_name=row['contract']['workbench']['name'],
+                value=f'Provision or verify {len(csets)} families ({fam_summary}) and {len(insts)} instances on pinned page',
+                before='Existing page siblings, instance overrides, and manual placement preserved',
+            ))
+            ui_plan['components'] = [
+                dict(
+                    id=cs['id'],
+                    main_keys=[v['key'] for v in cs['variants']],
+                    instance_keys=[i['key'] for i in insts if i['setId'] == cs['id']],
+                    properties={p['id']: p['type'] for p in cs['properties']},
+                )
+                for cs in csets
+            ]
             continue
         if 'specifications' in plan:
             before = (row['before']['specification'] or {}).get('specification', {}).get('display_text', '')
@@ -433,8 +420,7 @@ def prepare(plan_path, out, plugin_id=None):
         for helper in ('native_annotations.js', 'design_note_board.js', 'native_specifications.js'):
             source += '\n' + (ROOT/'figma-bridge'/helper).read_text()
     if 'provision' in plan:
-        if plan['provision'].get('schema') == schema_ids.ID['componentFamiliesProvision']:
-            source += '\n' + (ROOT/'figma-bridge/semantic_components.js').read_text()
+        source += '\n' + (ROOT/'figma-bridge/semantic_components.js').read_text()
         source += '\n' + (ROOT/'figma-bridge/native_provision.js').read_text()
     if exchange:
         module = 'asset_export.js' if exchange['mode'] == 'export' else 'asset_place.js'

@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / 'examples/regression-program'
+FIXTURE = ROOT / 'tests/fixtures/input_effect'
 sys.path.insert(0, str(ROOT / 'tools'))
 import input_effect
 
@@ -15,9 +15,9 @@ import input_effect
 def spec():
     return {
         'schema': input_effect.SCHEMA,
-        'brief': 'atlas/brief.md',
-        'facts': 'atlas/brief-facts.json',
-        'authority': 'atlas/authority.json',
+        'brief': 'project/brief.md',
+        'facts': 'project/brief-facts.json',
+        'authority': 'project/authority.json',
         'expected_package_version': '0.1.0',
         'inputs': {'html': 'html/index.html'},
     }
@@ -27,7 +27,7 @@ class CssDependencyParserTests(unittest.TestCase):
     def root(self):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
-        shutil.copytree(FIXTURE / 'atlas', root / 'atlas')
+        shutil.copytree(FIXTURE / 'project', root / 'project')
         return tmp, root
 
     def project(self, root, html):

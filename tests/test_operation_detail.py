@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'tests'))
 
+import family_provision
 import figma_control as control
 import figma_workspace as workspace
 from graph_design_system import load_graph
@@ -28,8 +29,8 @@ from graph_sync import build_plan, normalize, receipt
 import input_effect
 import operation_detail as detail_mod
 import specifications
-import starter_cta
 import web_design
+from test_family_provision import sample_six_family_design
 from test_figma_bridge import design as bridge_design
 from test_graph_sync import fixture as graph_fixture
 from test_specification_contract import fixture as specification_graph
@@ -996,19 +997,19 @@ class OperationDetailTests(unittest.TestCase):
         self.assertEqual(fields, {('WEB-home/task-title', 'characters'): ({**text, 'length': 1}, {**text, 'length': 2})})
 
         base = self.directory.resolve()
-        for name in ('graph.json', 'tokens.json'):
-            shutil.copyfile(ROOT / 'apps/little-hands/design' / name, base / name)
-        cta_plans = []
+        (base / 'families.json').write_text(json.dumps(sample_six_family_design()))
+        family_plans = []
         for number, x in ((1, 20), (2, 60)):
             box = {'x': x, 'y': 10, 'width': 70, 'height': 35}
             page = {'schema': 'draftmaru-graph-native-discovery-v1', 'fileKey': 'fixturefile', 'pageId': '12:1', 'allowed_page_ids': ['12:1'], 'collections': [], 'variables': [],
                     'nodes': [{'id': '12:1', 'type': 'PAGE', 'name': 'QA'}, {'id': '12:2', 'parentId': '12:1', 'type': 'FRAME', 'name': 'Existing', 'semanticKey': None, **box, 'absoluteBoundingBox': box}]}
             (base / f'page{number}.json').write_text(json.dumps(page))
-            starter_cta.prepare(base / 'graph.json', base / f'page{number}.json', 'fixturefile', '12:1', base / f'cta{number}.json')
-            cta_plans.append(['--plan', str(base / f'cta{number}.json')])
-        fields, _ = self.two_runs('starter', *cta_plans)
+            family_provision.prepare(base / 'families.json', base / f'page{number}.json', 'fixturefile', '12:1', base / f'families{number}.json')
+            family_plans.append(['--plan', str(base / f'families{number}.json')])
+        frame = json.loads((base / 'families1.json').read_bytes())['provision']['frame_key']
+        fields, _ = self.two_runs('families', *family_plans)
         (key, field), (before, after) = next(iter(fields.items()))
-        self.assertEqual((len(fields), key, field, after - before), (1, starter_cta.ROOT_KEY, 'x', 40))
+        self.assertEqual((len(fields), key, field, after - before), (1, frame, 'x', 40))
 
     def test_a_specification_update_shows_its_changed_text_without_the_words(self):
         plans = []

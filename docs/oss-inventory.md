@@ -1,6 +1,6 @@
 # OSS inventory
 
-This page lists the libraries that this repository uses, and the code, data, fonts and images that it includes, with their licenses. It was checked on 2026-12-24. Every declared item is in a table below. [oss-packages.csv](oss-packages.csv) lists all 1,311 packages, including indirect ones.
+This page lists the libraries that this repository uses, and the code, data, fonts and images that it includes, with their licenses. It was checked on 2026-12-24. Every declared item is in a table below. [oss-packages.csv](oss-packages.csv) lists all 1,301 packages, including indirect ones.
 
 This is a record of the licenses that the packages declare. It is not legal advice.
 
@@ -8,8 +8,8 @@ This is a record of the licenses that the packages declare. It is not legal advi
 
 | Question | Answer |
 |---|---|
-| Licenses of third-party material shipped with the plugin | MIT, ISC, BSD-3-Clause, 0BSD, Apache-2.0, OFL-1.1 (fonts), CC0-1.0 (photo). Nothing shipped has a duty to publish source code (GPL family). |
-| GPL items | None among the npm and Python packages. The example app runs the MySQL server image (GPL-2.0), and its own image contains Debian packages. Neither image is in the repository, and the plugin does not use them. |
+| Licenses of third-party material shipped with the plugin | MIT, ISC, BSD-3-Clause, 0BSD, Apache-2.0. Nothing shipped has a duty to publish source code (GPL family). |
+| GPL items | None among the npm and Python packages. |
 | Known vulnerabilities | One without a fix: Pillow. This repository does not use the affected function. |
 | npm packages marked as deprecated | None |
 
@@ -22,7 +22,7 @@ The same rule applies to a fork, a ZIP and another marketplace. Keep these files
 - [LICENSE](../LICENSE): the code of Draftmaru (MIT)
 - [figma-bridge/assets/LICENSES.txt](../figma-bridge/assets/LICENSES.txt): libraries built into the panel
 - [library/docs-site/LICENSES.txt](../library/docs-site/LICENSES.txt): libraries built into the offline documentation site
-- `LICENSE`, `NOTICE.md` and `OFL.txt` in `vendor/`, `library/figma-api/`, `library/figma-widget/`, `library/figma-rest/` and the font folders
+- `LICENSE` and `NOTICE.md` in `vendor/`, `library/figma-api/`, `library/figma-widget/` and `library/figma-rest/`
 
 `vendor/skills/impeccable` uses Apache-2.0 and must keep its `NOTICE.md`. That file also names browser-extension fonts (OFL-1.1) and consent rules (MPL-2.0). They are not packaged here. Impeccable started from the [frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design) skill of Anthropic (Apache-2.0). [More credits](../vendor/skills/README.md)
 
@@ -48,12 +48,12 @@ The same rule applies to a fork, a ZIP and another marketplace. Keep these files
 
 The latest stable version on the date of the check was 3.15.3.
 
-| Python | All tests | Example app | Used in |
-|---|---|---|---|
-| 3.13 | Pass | Pass | The example app container, installation examples |
-| 3.15 | Pass (3.15.3, macOS arm64) | App tests pass with Python 3.15.3 on macOS arm64 and MySQL 9.7.4. The image build with `python:3.15-slim-trixie` was last checked with the previous database driver. | Your choice |
+| Python | All tests | Used in |
+|---|---|---|
+| 3.13 | Pass | Installation examples |
+| 3.15 | Pass (3.15.3, macOS arm64) | Your choice |
 
-The containers stay on 3.13. Nothing here needs 3.15. Run `tools/check.py` with 3.13 before a release, because that is the oldest version that people may use. Its first line shows the version. gunicorn, whitenoise, PyMySQL and argon2-cffi in the example app do not declare support for 3.15 yet. Python 3.13 gets security fixes until October 2029. To move, change the pinned images in `apps/little-hands`.
+Nothing here needs 3.15. Run `tools/check.py` with 3.13 before a release, because that is the oldest version that people may use. Its first line shows the version. Python 3.13 gets security fixes until October 2029.
 
 ## Libraries built into the panel
 
@@ -92,7 +92,7 @@ The containers stay on 3.13. Nothing here needs 3.15. Run `tools/check.py` with 
 | uuid | 14.0.3 | 14.0.3 | MIT | Set in `overrides`. Fixes 1 vulnerability. |
 | websocket-driver | 0.8.3 | 0.8.3 | Apache-2.0 | Set in `overrides`. Fixes 8 vulnerabilities. |
 
-Three build tools have no standard license field: `eval` 0.1.8, `format` 0.2.2 and `require-like` 0.1.2. All three are MIT. The first two say so in an old format, and `require-like` has the text in its `License` file. None of them ships. `tools/oss_packages.py` keeps the checked licenses of these three and of `sqlparse`, `tinycss2` and `webencodings` (BSD-3-Clause).
+Three build tools have no standard license field: `eval` 0.1.8, `format` 0.2.2 and `require-like` 0.1.2. All three are MIT. The first two say so in an old format, and `require-like` has the text in its `License` file. None of them ships. `tools/oss_packages.py` keeps the checked licenses of these three and of `tinycss2` and `webencodings` (BSD-3-Clause).
 
 ## Third-party code and data in the repository
 
@@ -113,10 +113,8 @@ The 68 icons in `library/design-ops/kit/icons.json` were drawn for this reposito
 
 | Item | License | Location | Source record |
 |---|---|---|---|
-| Hahmlet | OFL-1.1 | `apps/little-hands`, `examples/regression-program` | `OFL.txt` in the same folder or app, `sources.json`, and the license data inside the font files |
-| Coffee photo `coffee.jpg` | CC0-1.0 | `apps/little-hands`, `examples/regression-program` | By Justin Leibow, published on Unsplash in 2013 under CC0. `sources.json` has the archive links and the Wikimedia Commons page. |
 | Pixel pet and background PNGs | MIT (this project) | `library/panel-design/pets` | Made by the owner of this repository, not third-party (confirmed by the owner on 2026-12-22) |
-| Screens, drawings and test pictures of the examples | MIT (this project) | `apps/little-hands`, `examples/asset-exchange`, `examples/idea-notes`, `examples/native-direction-review`, `examples/owned-production-workspace`, `examples/regression-program`, `examples/review-design`, `tests/fixtures` | Made for this repository. Some screens show the coffee photo and the font above. |
+| Screens, drawings and test pictures of the examples | MIT (this project) | `examples`, `tests/fixtures` | Made for this repository. |
 | Icon of the documentation site | MIT (this project) | `docs/site/static`, `library/docs-site` | Made for this repository |
 
 Keep every picture and font file in one of these folders. The repository contains no screenshots of Figma, macOS or other products.
@@ -136,29 +134,9 @@ These do not ship. All were the latest stable version on the date of the check.
 
 `ffmpeg`, `adb`, `xcrun`, `gh` and Chrome are used only if they are already on your computer. The repository does not install or ship them.
 
-## Example apps
+## Example projects
 
 The plugin does not need these.
-
-[apps/little-hands](../apps/little-hands/README.md) uses these Python packages. `requirements.lock` fixes them with the SHA-256 of each file.
-
-| Package | Version | Latest | License |
-|---|---|---|---|
-| Django | 6.1.4 | 6.1.4 | BSD-3-Clause |
-| PyMySQL | 1.2.4 | 1.2.4 | MIT |
-| argon2-cffi | 25.1.0 | 25.1.0 | MIT |
-| argon2-cffi-bindings | 26.2.0 | 26.2.0 | MIT |
-| asgiref | 3.14.0 | 3.14.0 | BSD-3-Clause |
-| cffi | 2.1.1 | 2.1.1 | MIT-0 |
-| django-axes | 9.1.1 | 9.1.1 | MIT |
-| gunicorn | 27.0.1 | 27.0.1 | MIT |
-| pycparser | 3.12 | 3.12 | BSD-3-Clause |
-| sqlparse | 0.6.1 | 0.6.1 | BSD-3-Clause |
-| whitenoise | 6.12.0 | 6.12.0 | MIT |
-
-All Python packages of the app have permissive licenses. Whoever passes on a built app image or the MySQL image must also follow the licenses of the Debian packages in it and of MySQL. Django does not officially support PyMySQL. See [Database driver](../apps/little-hands/README.md#database-driver).
-
-The containers use `python:3.13-slim-trixie` (3.13.18) and `mysql:9.7.4` (latest LTS), pinned by SHA-256. The MySQL server is GPL-2.0. The image is downloaded and run, not redistributed.
 
 [examples/platform-design/android](../examples/platform-design/android) uses Android Gradle Plugin 9.5.3, the Kotlin Compose plugin 2.5.0, `androidx.activity:activity-compose` 1.13.1 and `androidx.compose.material3:material3` 1.5.0. All are the latest stable versions under Apache-2.0. The iOS example uses no external packages.
 

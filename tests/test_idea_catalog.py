@@ -21,7 +21,7 @@ class CatalogTests(unittest.TestCase):
         self.manifests = []
         for name in ('a', 'b'):
             project = self.root / name
-            shutil.copytree(ROOT / 'examples/idea-notes', project)
+            shutil.copytree(ROOT / 'tests/fixtures/local_project', project)
             manifest = project / 'nested/manifest.json'
             manifest.parent.mkdir()
             result = subprocess.run([sys.executable, str(SSOT), 'snapshot', '--scope', 'local-only',

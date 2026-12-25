@@ -56,7 +56,7 @@ The panel has no chat, approval, profile or run controls.
 
 Codex runs the commands. You can also type them yourself.
 
-- `tools/`, `examples/`, `apps/` and `specs/` are folders of the installed plugin. Work in your project folder and put `$PLUGIN_ROOT/` in front of them. `PLUGIN_ROOT` is the `installedPath` that the installer returned.
+- `tools/`, `examples/` and `specs/` are folders of the installed plugin. Work in your project folder and put `$PLUGIN_ROOT/` in front of them. `PLUGIN_ROOT` is the `installedPath` that the installer returned.
 - `python3` is the Python environment that has `requirements-optional.txt`. [Set up Python and Node](installation.md#environment)
 - Where a command starts with the name of a `.py` file, put `python3 -B` and the path of the file in front of it, for example `python3 -B tools/figma_control.py stop ...`. Without `-B`, Python leaves cache files in the installed plugin and the startup check blocks.
 - Replace names in capitals with real values. `WORKSPACE` is your private workspace folder. `FILE_KEY` and `PAGE_ID` identify the open file and page. `KEY` is the name that you give a task. `REVISION` is the current revision that `figma_workspace.py list` prints for it.
@@ -276,7 +276,7 @@ Name the family and the style in the design source, for example **Hahmlet Bold**
 
 If a style is missing, the draft stops before a page is made and the check names the font. Use a font of your organization, or change the source and prepare it again. A font file that a website ships must also be available in Figma. After the run, Codex compares `fontName.family` and `fontName.style` with the source.
 
-Photos must be PNG, JPEG or GIF, at most 4,096 px wide and high. Draftmaru does not shrink them. Keep a larger original and pass a smaller copy. [Photo and font example](../examples/regression-program/html/positive-assets/README.md)
+Photos must be PNG, JPEG or GIF, at most 4,096 px wide and high. Draftmaru does not shrink them. Keep a larger original and pass a smaller copy.
 
 <a id="refactor"></a>
 
@@ -434,7 +434,7 @@ python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --key linked-r
 - `INPUT_ROOT` is the folder from which the input record was made. `--input-root` needs `--input-record`. Keep private originals there, and keep secrets and personal paths out of shared JSON.
 - If a pin, hash or source changes, prepare the record and the task again.
 - Input assets are listed as `present`, `404`, `rejected` or `external-unverified`. The list does not prove that an image was loaded or drawn. If one of several CSS `gap` values was not requested, it stays in `unresolved_facts`. If a requested value is ambiguous, `prepare` refuses.
-- For local HTML, the record follows nested and inline CSS `@import` and `url()` for images and fonts, and it notices missing files. It stays inside the given root and does not follow symlinks. It does not run scripts, compute the full cascade or collect remote files. It needs the CSS parser from `requirements-optional.txt`. Prepare v1 and v2 results again as v3. [CSS example](../examples/regression-program/html/css-assets/README.md)
+- For local HTML, the record follows nested and inline CSS `@import` and `url()` for images and fonts, and it notices missing files. It stays inside the given root and does not follow symlinks. It does not run scripts, compute the full cascade or collect remote files. It needs the CSS parser from `requirements-optional.txt`. Prepare v1 and v2 results again as v3.
 
 In a native draft, repeated controls share one main component and their labels are TEXT properties. Only the variants that you declare exist. A Group only groups layers. A Frame sets size and clipping. Auto Layout follows the rows and columns that you declare. Scrolling works only on a clipped Frame with a declared direction.
 
@@ -1080,25 +1080,6 @@ python3 -B tools/figma_follow.py stop --state-dir STATE_DIR
 
 The plugin sends events after about 80 ms, and the watcher waits about 350 ms to group edits. One test run recorded two opacity changes in about 0.56 seconds each. This is not a guaranteed speed. [Requirements and limits](../specs/live-change-sync/spec.md)
 
-<a id="g1-source-regeneration"></a>
-
-### Example: publish one button from the graph
-
-The Little Hands example app takes the CSS of its booking button from the graph. [How it is built](../apps/little-hands/design/README.md) · [What was verified](../apps/little-hands/design/VERIFICATION.md)
-
-```sh
-python3 -B apps/little-hands/design/publish_design_system.py
-python3 -B tools/starter_cta.py prepare --graph GRAPH.json --readback FULL_READBACK.json \
-  --file-key FILE_KEY --page-id PAGE_ID --out PLAN.json
-```
-
-1. Review the plan and run it as a `native-edit` task. Read back the real IDs of the main component and the instances.
-2. Apply the plan of `graph_sync.py export --adopt` to the same file and page.
-3. Run `pair` with the real variable values, the CSS values from the browser and the web module.
-4. To bring a color back from Figma, run `graph_sync.py import` as a dry run first, then with `--apply` on the same graph SHA. Publish the CSS again, run `collectstatic`, restart the worker and pair again.
-
-`design/source.py` rebuilds the source. It keeps adopted tokens and marks values that left the source as `retained_without_source`.
-
 <a id="paired-receivers"></a>
 
 ### Older paired sync and review receivers
@@ -1190,17 +1171,20 @@ Annotations support Markdown. No supported API to control the **View → Annotat
 
 A developer can find the code for a screen that the designer selected. In `bindings.json`, add the graph target ID to `traceable_handoff.targets`. Give `figma` (`file_key`, `page_id`, `node_id`) and `code_node`. The graph needs an `implemented by` link from the screen, state or action to the code node. The `source` of the code node is a path in the graph folder and a top-level name, such as `app/app.js#render`. JavaScript and Python files are read, not run. [Requirements](../specs/graph-review/spec.md#traceable-project-handoff)
 
-The Idea Notes example links its list screen to `app/app.js#render`. In your own project, skip the first command.
+```json
+"traceable_handoff": {"targets": {"SCREEN_ID": {
+  "figma": {"file_key": "FILE_KEY", "page_id": "PAGE_ID", "node_id": "NODE_ID"},
+  "code_node": "CODE_ID"
+}}}
+```
 
 ```sh
-python3 -B examples/idea-notes/prepare-handoff.py --out PROJECT \
-  --file-key FILE_KEY --page-id PAGE_ID --node-id NODE_ID
 python3 -B tools/check_project.py --init --intent inspect \
   --brief PROJECT/brief.md --graph PROJECT/graph.json \
   --bindings PROJECT/bindings.json --out BASE
 ```
 
-This returns exit code `2` with `missing-getter`, because nothing has been read yet. `MANIFEST_SHA` is `manifest_sha256` in `BASE/manifest-001.json`. Select the list frame in Design, with **Draftmaru** open. Then read it with a `discover` task of that page.
+This returns exit code `2` with `missing-getter`, because nothing has been read yet. `MANIFEST_SHA` is `manifest_sha256` in `BASE/manifest-001.json`. Select the frame of the screen in Design, with **Draftmaru** open. Then read it with a `discover` task of that page.
 
 ```sh
 python3 -B tools/figma_control.py run --workspace WORKSPACE --key KEY \
@@ -1228,7 +1212,7 @@ After a real Figma read and a web pairing, make a folder that a developer can op
 ```sh
 python3 -B tools/native_handoff.py --readback FULL_READBACK.json \
   --graph-sync-graph GRAPH.json --graph-sync-pairing PAIRING.json \
-  --web-module WEB_MODULE --component-key button.bookingCTA \
+  --web-module WEB_MODULE --component-key COMPONENT_KEY \
   --offline-pack --confirm-included-text --out NEW_DIR
 ```
 

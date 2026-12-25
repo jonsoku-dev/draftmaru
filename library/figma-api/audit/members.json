@@ -239,11 +239,11 @@
   "curated_evidence_sources": [
     {
       "path": "library/figma-api/audit/evidence/curated.json",
-      "sha256": "cb5184660178005a965ce59700a4c6309fa94e5340d41f620a5f32f2fa7f4280"
+      "sha256": "2cc7b640705471b94093aa959a1185832a6c16631bb4d97899dde485e441bf99"
     },
     {
       "path": "library/figma-api/audit/evidence/design-recipes.json",
-      "sha256": "823c18858bb528df261f3532aa777e8ef35bb97b405a480945f8d5a06bce37e0"
+      "sha256": "353b5f557e0bbd31a4355ebf87c21c5be7af3511c520ac7e869c8bdaa5e85eac"
     },
     {
       "path": "library/figma-api/audit/evidence/editor-gaps.json",
@@ -255,7 +255,7 @@
     },
     {
       "path": "library/figma-api/audit/evidence/native-read.json",
-      "sha256": "cc0b89f282a1ce821e33c286888bd20154241f6d28b40b7327ae153685182ec4"
+      "sha256": "d233d19de6c6004d98bb4df60ce34a7f0f9ef67728698021f7b0428b94558a77"
     }
   ],
   "denominator_exclusions": [
@@ -2330,7 +2330,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "annotations: ReadonlyArray<Annotation>",
@@ -2419,7 +2419,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "annotations: ReadonlyArray<Annotation>",
@@ -4348,7 +4348,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "itemSpacing: number",
@@ -4437,7 +4437,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "itemSpacing: number",
@@ -4559,10 +4559,10 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             },
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The actual frame getter reported GRID on the 420 × 280 example with four named cells.",
               "source": "docs/figma-recipes.md"
             }
@@ -4664,10 +4664,10 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               },
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The actual frame getter reported GRID on the 420 × 280 example with four named cells.",
                 "source": "docs/figma-recipes.md"
               }
@@ -4852,7 +4852,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "paddingBottom: number",
@@ -4941,7 +4941,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "paddingBottom: number",
@@ -5052,7 +5052,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "paddingLeft: number",
@@ -5141,7 +5141,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "paddingLeft: number",
@@ -5252,7 +5252,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "paddingRight: number",
@@ -5341,7 +5341,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "paddingRight: number",
@@ -5452,7 +5452,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "paddingTop: number",
@@ -5541,7 +5541,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "paddingTop: number",
@@ -7758,7 +7758,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly id: string",
@@ -7847,7 +7847,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly id: string",
@@ -8030,7 +8030,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "name: string",
@@ -8119,7 +8119,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "name: string",
@@ -8230,7 +8230,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly parent: (BaseNode & ChildrenMixin) | null",
@@ -8319,7 +8319,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly parent: (BaseNode & ChildrenMixin) | null",
@@ -8970,7 +8970,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "characters: string",
@@ -9059,7 +9059,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "characters: string",
@@ -9242,7 +9242,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "fontName: FontName | PluginAPI['mixed']",
@@ -9331,7 +9331,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "fontName: FontName | PluginAPI['mixed']",
@@ -9442,7 +9442,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "fontSize: number | PluginAPI['mixed']",
@@ -9531,7 +9531,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "fontSize: number | PluginAPI['mixed']",
@@ -10344,7 +10344,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "getRangeHyperlink(start: number, end: number): HyperlinkTarget | null | PluginAPI['mixed']",
@@ -10433,7 +10433,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "getRangeHyperlink(start: number, end: number): HyperlinkTarget | null | PluginAPI['mixed']",
@@ -10838,7 +10838,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "getStyledTextSegments<\n    StyledTextSegmentFields extends (keyof Omit<\n      StyledTextSegment,\n      'characters' | 'start' | 'end'\n    >)[],\n  >(\n    fields: StyledTextSegmentFields,\n    start?: number,\n    end?: number,\n  ): Array<\n    Pick<StyledTextSegment, StyledTextSegmentFields[number] | 'characters' | 'start' | 'end'>\n  >",
@@ -10927,7 +10927,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "getStyledTextSegments<\n    StyledTextSegmentFields extends (keyof Omit<\n      StyledTextSegment,\n      'characters' | 'start' | 'end'\n    >)[],\n  >(\n    fields: StyledTextSegmentFields,\n    start?: number,\n    end?: number,\n  ): Array<\n    Pick<StyledTextSegment, StyledTextSegmentFields[number] | 'characters' | 'start' | 'end'>\n  >",
@@ -13903,7 +13903,7 @@
           "owner": "BlendMixin",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "Figma marked the ellipse as a mask in the layer tree after the example ran.",
               "source": "docs/figma-recipes.md"
             }
@@ -13968,7 +13968,7 @@
             "owner": "BlendMixin",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "Figma marked the ellipse as a mask in the layer tree after the example ran.",
                 "source": "docs/figma-recipes.md"
               }
@@ -17049,7 +17049,7 @@
           "owner": "ChildrenMixin",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The created grid contains the four rectangle children, visible in the layers tree; the full page read identifies their parent.",
               "source": "docs/figma-recipes.md"
             }
@@ -17132,7 +17132,7 @@
             "owner": "ChildrenMixin",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The created grid contains the four rectangle children, visible in the layers tree; the full page read identifies their parent.",
                 "source": "docs/figma-recipes.md"
               }
@@ -17238,7 +17238,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly children: ReadonlyArray<SceneNode>",
@@ -17329,7 +17329,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly children: ReadonlyArray<SceneNode>",
@@ -17440,7 +17440,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "findAll(callback?: (node: SceneNode) => boolean): SceneNode[]",
@@ -17531,7 +17531,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "findAll(callback?: (node: SceneNode) => boolean): SceneNode[]",
@@ -21531,7 +21531,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "createInstance(): InstanceNode",
@@ -21654,7 +21654,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "createInstance(): InstanceNode",
@@ -31208,7 +31208,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly absoluteBoundingBox: Rect | null",
@@ -31297,7 +31297,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly absoluteBoundingBox: Rect | null",
@@ -31480,7 +31480,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly height: number",
@@ -31569,7 +31569,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly height: number",
@@ -32277,7 +32277,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly width: number",
@@ -32366,7 +32366,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly width: number",
@@ -32477,7 +32477,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "x: number",
@@ -32566,7 +32566,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "x: number",
@@ -32677,7 +32677,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "y: number",
@@ -32766,7 +32766,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "y: number",
@@ -47116,7 +47116,7 @@
           "owner": "FrameNode",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The cloned Finish frame contained its Moving dot and accepted the return reaction; both distinct frame IDs appeared in Present.",
               "source": "docs/figma-recipes.md"
             }
@@ -47197,7 +47197,7 @@
             "owner": "FrameNode",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The cloned Finish frame contained its Moving dot and accepted the return reaction; both distinct frame IDs appeared in Present.",
                 "source": "docs/figma-recipes.md"
               }
@@ -57330,7 +57330,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "getMainComponentAsync(): Promise<ComponentNode | null>",
@@ -57453,7 +57453,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "getMainComponentAsync(): Promise<ComponentNode | null>",
@@ -57725,7 +57725,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly overrides: {\n    id: string\n    overriddenFields: NodeChangeProperty[]\n  }[]",
@@ -57814,7 +57814,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly overrides: {\n    id: string\n    overriddenFields: NodeChangeProperty[]\n  }[]",
@@ -66488,7 +66488,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "fills: ReadonlyArray<Paint> | PluginAPI['mixed']",
@@ -66577,7 +66577,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "fills: ReadonlyArray<Paint> | PluginAPI['mixed']",
@@ -67467,7 +67467,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "strokes: ReadonlyArray<Paint>",
@@ -67556,7 +67556,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "strokes: ReadonlyArray<Paint>",
@@ -75195,7 +75195,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "loadAsync(): Promise<void>",
@@ -75284,7 +75284,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "loadAsync(): Promise<void>",
@@ -81054,7 +81054,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "createComponent(): ComponentNode",
@@ -81181,7 +81181,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "createComponent(): ComponentNode",
@@ -81706,7 +81706,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The Moving dot was present as an ELLIPSE in each prototype frame. Both were clickable in Present.",
               "source": "docs/figma-recipes.md"
             }
@@ -81787,7 +81787,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The Moving dot was present as an ELLIPSE in each prototype frame. Both were clickable in Present.",
                 "source": "docs/figma-recipes.md"
               }
@@ -81920,7 +81920,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The named grid frame appeared on the existing page. The fresh page read returned FRAME, GRID, 420 × 280.",
               "source": "docs/figma-recipes.md"
             }
@@ -82001,7 +82001,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The named grid frame appeared on the existing page. The fresh page read returned FRAME, GRID, 420 × 280.",
                 "source": "docs/figma-recipes.md"
               }
@@ -83129,7 +83129,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "All four rectangle children named Cell 1 through Cell 4 were present under the created grid frame.",
               "source": "docs/figma-recipes.md"
             }
@@ -83210,7 +83210,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "All four rectangle children named Cell 1 through Cell 4 were present under the created grid frame.",
                 "source": "docs/figma-recipes.md"
               }
@@ -83286,7 +83286,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The page read returned the named SECTION with the two prototype frames; clicking each dot in Present navigated between them.",
               "source": "docs/figma-recipes.md"
             }
@@ -83351,7 +83351,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The page read returned the named SECTION with the two prototype frames; clicking each dot in Present navigated between them.",
                 "source": "docs/figma-recipes.md"
               }
@@ -85201,7 +85201,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The current-page example produced a distinct EXCLUDE BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read.",
               "source": "docs/figma-recipes.md"
             }
@@ -85266,7 +85266,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The current-page example produced a distinct EXCLUDE BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read.",
                 "source": "docs/figma-recipes.md"
               }
@@ -87605,7 +87605,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The alpha-mask group and its ellipse and rectangle appeared together in Design layers and the full page read.",
               "source": "docs/figma-recipes.md"
             }
@@ -87688,7 +87688,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The alpha-mask group and its ellipse and rectangle appeared together in Design layers and the full page read.",
                 "source": "docs/figma-recipes.md"
               }
@@ -88134,7 +88134,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The current-page example produced a distinct INTERSECT BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read.",
               "source": "docs/figma-recipes.md"
             }
@@ -88205,7 +88205,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The current-page example produced a distinct INTERSECT BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read.",
                 "source": "docs/figma-recipes.md"
               }
@@ -93526,7 +93526,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The current-page example produced a distinct SUBTRACT BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read.",
               "source": "docs/figma-recipes.md"
             }
@@ -93591,7 +93591,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The current-page example produced a distinct SUBTRACT BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read.",
                 "source": "docs/figma-recipes.md"
               }
@@ -94308,7 +94308,7 @@
           "owner": "PluginAPI",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The current-page example produced a distinct UNION BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read.",
               "source": "docs/figma-recipes.md"
             }
@@ -94373,7 +94373,7 @@
             "owner": "PluginAPI",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The current-page example produced a distinct UNION BOOLEAN_OPERATION from the corresponding call. All four results were present in the Design layers and full page read.",
                 "source": "docs/figma-recipes.md"
               }
@@ -95130,7 +95130,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "getPluginData(key: string): string",
@@ -95263,7 +95263,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "getPluginData(key: string): string",
@@ -95636,7 +95636,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "setPluginData(key: string, value: string): void",
@@ -95769,7 +95769,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "setPluginData(key: string, value: string): void",
@@ -98675,7 +98675,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "reactions: ReadonlyArray<Reaction>",
@@ -98766,7 +98766,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "reactions: ReadonlyArray<Reaction>",
@@ -98874,7 +98874,7 @@
           "owner": "ReactionMixin",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "Both ellipses exposed ON_CLICK SMART_ANIMATE navigation with opposite destination IDs; the user-visible dots navigated in both directions.",
               "source": "docs/figma-recipes.md"
             }
@@ -98955,7 +98955,7 @@
             "owner": "ReactionMixin",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "Both ellipses exposed ON_CLICK SMART_ANIMATE navigation with opposite destination IDs; the user-visible dots navigated in both directions.",
                 "source": "docs/figma-recipes.md"
               }
@@ -102874,7 +102874,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly boundVariables?: {\n    readonly [field in VariableBindableNodeField]?: VariableAlias\n  } & {\n    readonly [field in VariableBindableTextField]?: VariableAlias[]\n  } & {\n    readonly fills?: VariableAlias[]\n    readonly strokes?: VariableAlias[]\n    readonly effects?: VariableAlias[]\n    readonly layoutGrids?: VariableAlias[]\n    readonly componentProperties?: {\n      readonly [propertyName: string]: VariableAlias\n    }\n    readonly textRangeFills?: VariableAlias[]\n  }",
@@ -102963,7 +102963,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly boundVariables?: {\n    readonly [field in VariableBindableNodeField]?: VariableAlias\n  } & {\n    readonly [field in VariableBindableTextField]?: VariableAlias[]\n  } & {\n    readonly fills?: VariableAlias[]\n    readonly strokes?: VariableAlias[]\n    readonly effects?: VariableAlias[]\n    readonly layoutGrids?: VariableAlias[]\n    readonly componentProperties?: {\n      readonly [propertyName: string]: VariableAlias\n    }\n    readonly textRangeFills?: VariableAlias[]\n  }",
@@ -103448,7 +103448,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "resolvedVariableModes: {\n    [collectionId: string]: string\n  }",
@@ -103521,7 +103521,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "resolvedVariableModes: {\n    [collectionId: string]: string\n  }",
@@ -103976,7 +103976,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "visible: boolean",
@@ -104065,7 +104065,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "visible: boolean",
@@ -104473,7 +104473,7 @@
           "owner": "SectionNode",
           "runtime_evidence": [
             {
-              "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+              "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
               "observed_result": "The named section measured 840 × 300 in the native full page read.",
               "source": "docs/figma-recipes.md"
             }
@@ -104538,7 +104538,7 @@
             "owner": "SectionNode",
             "runtime_evidence": [
               {
-                "action": "Ran the registered Design example in the Little Hands file; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
+                "action": "Ran the registered Design example in the file of the example app; checked the canvas/layers or presented the actual generated frames as documented in the motion and runtime verification section.",
                 "observed_result": "The named section measured 840 × 300 in the native full page read.",
                 "source": "docs/figma-recipes.md"
               }
@@ -116235,7 +116235,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "boundVariables?: {\n    [field in VariableBindableTextField]?: VariableAlias\n  }",
@@ -116324,7 +116324,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "boundVariables?: {\n    [field in VariableBindableTextField]?: VariableAlias\n  }",
@@ -116435,7 +116435,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "characters: string",
@@ -116524,7 +116524,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "characters: string",
@@ -117031,7 +117031,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "fontName: FontName",
@@ -117120,7 +117120,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "fontName: FontName",
@@ -117231,7 +117231,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "fontSize: number",
@@ -117320,7 +117320,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "fontSize: number",
@@ -119067,7 +119067,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "textStyleId: string",
@@ -119156,7 +119156,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "textStyleId: string",
@@ -122323,7 +122323,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "textAlignHorizontal: 'LEFT' | 'CENTER' | 'RIGHT' | 'JUSTIFIED'",
@@ -122412,7 +122412,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "textAlignHorizontal: 'LEFT' | 'CENTER' | 'RIGHT' | 'JUSTIFIED'",
@@ -122595,7 +122595,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "textAutoResize: 'NONE' | 'WIDTH_AND_HEIGHT' | 'HEIGHT' | 'TRUNCATE'",
@@ -122686,7 +122686,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "textAutoResize: 'NONE' | 'WIDTH_AND_HEIGHT' | 'HEIGHT' | 'TRUNCATE'",
@@ -122797,7 +122797,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "textStyleId: string | PluginAPI['mixed']",
@@ -122888,7 +122888,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "textStyleId: string | PluginAPI['mixed']",
@@ -131374,7 +131374,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly id: string",
@@ -131463,7 +131463,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly id: string",
@@ -131706,7 +131706,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "name: string",
@@ -131795,7 +131795,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "name: string",
@@ -132432,7 +132432,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly resolvedType: VariableResolvedDataType",
@@ -132521,7 +132521,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly resolvedType: VariableResolvedDataType",
@@ -132914,7 +132914,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly valuesByMode: {\n    [modeId: string]: VariableValue\n  }",
@@ -133003,7 +133003,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly valuesByMode: {\n    [modeId: string]: VariableValue\n  }",
@@ -133186,7 +133186,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly variableCollectionId: string",
@@ -133275,7 +133275,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly variableCollectionId: string",
@@ -134064,7 +134064,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly defaultModeId: string",
@@ -134153,7 +134153,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly defaultModeId: string",
@@ -134498,7 +134498,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly id: string",
@@ -134587,7 +134587,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly id: string",
@@ -134902,7 +134902,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly modes: Array<{\n    modeId: string\n    name: string\n  }>",
@@ -134991,7 +134991,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly modes: Array<{\n    modeId: string\n    name: string\n  }>",
@@ -135102,7 +135102,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "name: string",
@@ -135191,7 +135191,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "name: string",
@@ -135710,7 +135710,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "readonly variableIds: string[]",
@@ -135799,7 +135799,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "readonly variableIds: string[]",
@@ -136588,7 +136588,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "createVariable(\n    name: string,\n    collection: VariableCollection,\n    resolvedType: VariableResolvedDataType,\n  ): Variable",
@@ -136733,7 +136733,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "createVariable(\n    name: string,\n    collection: VariableCollection,\n    resolvedType: VariableResolvedDataType,\n  ): Variable",
@@ -137506,7 +137506,7 @@
               "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
               "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
               "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "getLocalVariableCollectionsAsync(): Promise<VariableCollection[]>",
@@ -137595,7 +137595,7 @@
                 "action": "Cross-checked the G4 final full-native getter table against the retained actual full-page readback digest.",
                 "observed_result": "Actual Figma readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780; 103 nodes, 35 text nodes/segments, 14 instances, 144 referenced variables and 3 collections. This is one selected page/file only; no raw node IDs are copied into this evidence file.",
                 "ref": "4c3b39218e5b214e0e21b762678a23dc55a3cd1f",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "getLocalVariableCollectionsAsync(): Promise<VariableCollection[]>",
@@ -137853,7 +137853,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "getLocalVariablesAsync(type?: VariableResolvedDataType): Promise<Variable[]>",
@@ -137991,7 +137991,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "getLocalVariablesAsync(type?: VariableResolvedDataType): Promise<Variable[]>",
@@ -138238,7 +138238,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "getVariableByIdAsync(id: string): Promise<Variable | null>",
@@ -138376,7 +138376,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "getVariableByIdAsync(id: string): Promise<Variable | null>",
@@ -139130,7 +139130,7 @@
             {
               "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
               "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-              "source": "apps/little-hands/design/VERIFICATION.md"
+              "source": "the verification record of the removed example app, last in release v4.3.0"
             }
           ],
           "signature": "setBoundVariableForPaint(\n    paint: SolidPaint,\n    field: VariableBindablePaintField,\n    variable: Variable | null,\n  ): SolidPaint",
@@ -139273,7 +139273,7 @@
               {
                 "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
                 "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included.",
-                "source": "apps/little-hands/design/VERIFICATION.md"
+                "source": "the verification record of the removed example app, last in release v4.3.0"
               }
             ],
             "signature": "setBoundVariableForPaint(\n    paint: SolidPaint,\n    field: VariableBindablePaintField,\n    variable: Variable | null,\n  ): SolidPaint",
@@ -144815,7 +144815,7 @@
       "evidence": [
         {
           "action": "The actual full readback SHA-256 de5f51eabe12a50be182f99b79bf1936940a622fc3c8d349affd18acc5b92780 has no styles field and zero raster byte payloads. This selected page cannot establish style/image APIs unavailable or unsupported.",
-          "path": "apps/little-hands/design/VERIFICATION.md",
+          "path": "the verification record of the removed example app, last in release v4.3.0",
           "symbol": "styles,rasterImages"
         }
       ],
@@ -144833,7 +144833,7 @@
       "evidence": [
         {
           "action": "Records the candidate run on an existing Draft file with a free-plan indicator and explicitly leaves the three-page Starter team and separate-account tests for later.",
-          "path": "apps/little-hands/design/VERIFICATION.md",
+          "path": "the verification record of the removed example app, last in release v4.3.0",
           "symbol": "예약 CTA의 영속 웹 소비와 실제 Figma 왕복"
         }
       ],

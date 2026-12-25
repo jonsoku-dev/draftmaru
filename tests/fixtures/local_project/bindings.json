@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "authorities": {
+    "intent": "brief.md",
+    "implementation": "app/app.js"
+  },
+  "dependency_edge_types": [
+    "depends-on"
+  ],
+  "evidence": {
+    "REQ-001": [
+      "screen-spec.md"
+    ],
+    "SCR-001": [
+      "screen-spec.md"
+    ],
+    "SCR-002": [
+      "screen-spec.md"
+    ],
+    "STATE-001": [
+      "screen-spec.md"
+    ],
+    "ACT-001": [
+      "screen-spec.md"
+    ],
+    "CODE-001": [
+      "app/app.js",
+      "app/index.html",
+      "evidence/node-tests.tap",
+      "evidence/browser.json"
+    ],
+    "AC-001": [
+      "evidence/node-tests.tap"
+    ],
+    "TEST-001": [
+      "evidence/node-tests.tap"
+    ],
+    "AC-002": [
+      "evidence/browser.json"
+    ],
+    "TEST-002": [
+      "evidence/browser.json"
+    ]
+  }
+}

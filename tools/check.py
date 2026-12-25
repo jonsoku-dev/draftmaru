@@ -3,9 +3,8 @@
 
 check.py [COMMIT]   check a commit (default: HEAD) in a clean copy, so changes that you have not committed do not count
 check.py --push     for the pre-push hook: check the commit of each pushed branch, read from standard input
-check.py --app      check only the example app in apps/little-hands, with Docker
 
-A commit that changes the example app or this file runs the checks of the app too. Content that passed before is not checked again.
+Content that passed before is not checked again.
 The steps come from this file, so check out the branch that you push.
 """
 if __name__ == '__main__' and not __package__:
@@ -19,7 +18,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import secrets
 import platform
 import shutil
 import subprocess
@@ -27,14 +25,11 @@ import sys
 import tempfile
 import time
 
-from local_endpoint import BIND_HOST
 from private_io import locked_update
 import test_env
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'draftmaru/check'
-APP = 'apps/little-hands'
-DATABASE_SECONDS = 120
 
 
 def git(*args, check=True):
@@ -47,7 +42,7 @@ def git(*args, check=True):
 def run(name, command, cwd, env=None, show=False):
     """Run one step. Its output is printed when it fails, or when SHOW asks for it."""
     start = time.monotonic()
-    # Not a pipe: a helper that the command leaves running, such as docker-credential-desktop with a locked keychain, would keep it open.
+    # Not a pipe: a helper that the command leaves running, such as a credential helper with a locked keychain, would keep it open.
     with tempfile.TemporaryFile() as log:
         done = test_env.run([str(part) for part in command], cwd=cwd, env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL,
                             stdout=log, stderr=subprocess.STDOUT)
@@ -76,12 +71,11 @@ def prepared(name, inputs, commands):
 
 
 def python_with(name, *requirements):
-    """A Python with the packages of the requirement files. A file with hashes installs exactly those files."""
+    """A Python with the packages of the requirement files."""
     def commands(folder):
         yield sys.executable, '-m', 'venv', folder / 'venv'
         for path in requirements:
-            exact = ['--require-hashes', '--only-binary=:all:'] if path.name.endswith('.lock') else []
-            yield folder / 'venv/bin/python', '-m', 'pip', 'install', '-q', '--disable-pip-version-check', *exact, '-r', path
+            yield folder / 'venv/bin/python', '-m', 'pip', 'install', '-q', '--disable-pip-version-check', '-r', path
     return prepared(name, [path.read_text(encoding='utf-8') for path in requirements], commands) / 'venv/bin/python'
 
 
@@ -115,7 +109,6 @@ def check_copy(root, base):
     ]
     writers = [
         tool('recipe bundle', 'library/figma-recipes/build.py', '--typescript', compiler),
-        ('example design system', ('node', 'examples/regression-program/design-system/build.mjs'), root),
         ('generated files are committed', ('git', 'diff', '--exit-code'), root),
     ]
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -125,57 +118,6 @@ def check_copy(root, base):
         passed.append(run(*tool('release ZIP', 'tools/release_archive.py', '--ref', 'HEAD', '--archive', Path(folder) / 'release.zip')))
     compilers = {'FIGMA_API_TYPESCRIPT': str(compiler), 'FIGMA_SDK_TEST_TYPESCRIPT': str(compiler)}
     passed.append(run(*tool('tests and coverage', 'tools/coverage_check.py'), compilers, show=True))
-    return all(passed)
-
-
-@contextmanager
-def database(image, name, password):
-    """The port of a MySQL server that is removed at the end."""
-    container = subprocess.run(
-        ['docker', 'run', '--detach', '--rm', '--publish', f'{BIND_HOST}::3306', '--env', f'MYSQL_DATABASE={name}',
-         '--env', 'MYSQL_ROOT_HOST=%', '--env', f'MYSQL_ROOT_PASSWORD={password}', image],
-        check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
-    try:
-        deadline = time.monotonic() + DATABASE_SECONDS
-        # The server that prepares the first start does not listen on TCP yet.
-        while subprocess.run(['docker', 'exec', container, 'mysqladmin', 'ping', '--protocol=tcp', f'--host={BIND_HOST}', '--silent'],
-                             capture_output=True).returncode:
-            if time.monotonic() > deadline:
-                raise SystemExit(f'MySQL did not start in {DATABASE_SECONDS} seconds.')
-            time.sleep(1)
-        address = subprocess.run(['docker', 'port', container, '3306/tcp'], check=True, capture_output=True, text=True).stdout
-        yield address.split()[0].rsplit(':', 1)[1]
-    finally:
-        subprocess.run(['docker', 'rm', '--force', '--volumes', container], capture_output=True)
-
-
-def check_app(root):
-    """Test the example app against its MySQL version and build its image for a Linux server."""
-    if not shutil.which('docker') or subprocess.run(['docker', 'info'], capture_output=True).returncode:
-        print('The checks of the example app need Docker. Start it and try again.', file=sys.stderr)
-        return False
-    app = root / APP
-    settings = json.loads((app / 'config/deployment.json').read_bytes())['database']
-    # The image gets only the lock file, so the app is tested without the packages that its design needs.
-    python = python_with('app', app / 'requirements.lock')
-    designer = python_with('app-design', app / 'requirements.lock', root / 'requirements-optional.txt')
-
-    def isolated(python):
-        return python, '-B', root / 'tools/test_env.py', python, '-B'
-    password = secrets.token_hex(24)
-    with database(settings['image'], settings['name'], password) as port:
-        env = {'LH_ENV': 'staging', 'LH_SECRET_KEY': secrets.token_hex(32), 'LH_ALLOWED_HOSTS': 'testserver',
-               'LH_SITE_URL': 'http://testserver', 'LH_DB_HOST': BIND_HOST, 'LH_DB_PORT': port, 'LH_DB_NAME': settings['name'],
-               'LH_DB_USER': 'root', 'LH_DB_PASSWORD': password}
-        passed = [run(*step, env) for step in (
-            ('app settings', (python, '-B', 'manage.py', 'check'), app),
-            ('app migrations', (python, '-B', 'manage.py', 'makemigrations', '--check', '--dry-run'), app),
-            ('app tests', (*isolated(python), 'manage.py', 'test', 'booking.tests', 'config.tests'), app),
-            ('app package', (*isolated(python), '-m', 'unittest', 'discover', '-s', 'tests'), app),
-            ('app fonts', (designer, '-B', APP + '/design/prepare_fonts.py'), root),
-            ('app design', (*isolated(designer), '-m', 'unittest', 'discover', '-s', APP + '/design', '-p', 'test_*.py'), root),
-        )]
-    passed.append(run('app image', ('docker', 'build', '--platform', 'linux/amd64', '--output', 'type=cacheonly', '.'), app))
     return all(passed)
 
 
@@ -211,8 +153,6 @@ def check_commit(commit):
     print(f'Checking {commit[:8]} against {base[:8]} in a clean copy, with {versions}', flush=True)
     with clean_copy(commit) as copy:
         good = check_copy(copy, base)
-        if base == commit or git('diff', '--name-only', base, commit, '--', APP, 'tools/check.py'):
-            good = check_app(copy) and good
     if good:
         with passed.open('a', encoding='utf-8') as record:
             record.write(content + '\n')
@@ -232,7 +172,6 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('commit', nargs='?', default='HEAD')
     parser.add_argument('--push', action='store_true', help='for the pre-push hook')
-    parser.add_argument('--app', action='store_true', help='check only the example app')
     args = parser.parse_args(argv)
     # A hook gets GIT_DIR and similar variables, which would point the Git commands of the tests at this repository.
     for name in [name for name in os.environ if name.startswith('GIT_')]:
@@ -242,14 +181,10 @@ def main(argv=None):
     os.environ['PATH'] = os.pathsep.join(entry for entry in os.environ['PATH'].split(os.pathsep) if entry != own)
     if args.push:
         return int(not check_push(sys.stdin.read().splitlines()))
-    commit = git('rev-parse', '--verify', args.commit + '^{commit}')
-    if args.app:
-        with clean_copy(commit) as copy:
-            return int(not check_app(copy))
-    return int(not check_commit(commit))
+    return int(not check_commit(git('rev-parse', '--verify', args.commit + '^{commit}')))
 
 
 if __name__ == '__main__':
-    # A closed terminal must not leave the temporary copy and the database behind.
+    # A closed terminal must not leave the temporary copy behind.
     test_env.clean_up_when_stopped()
     raise SystemExit(main())

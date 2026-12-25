@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "tokens": {
+    "color": {
+      "brand": {
+        "$type": "color",
+        "$value": "#0e6b4f"
+      },
+      "onBrand": {
+        "$type": "color",
+        "$value": "#ffffff"
+      }
+    },
+    "space": {
+      "gap": {
+        "$type": "dimension",
+        "$value": "8px"
+      }
+    }
+  },
+  "components": {
+    "button": {
+      "variants": {
+        "sm": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        },
+        "md": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        },
+        "disabled": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        },
+        "loading": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        },
+        "error": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        }
+      }
+    },
+    "field": {
+      "variants": {
+        "default": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        },
+        "disabled": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        },
+        "error": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        }
+      }
+    },
+    "table": {
+      "variants": {
+        "default": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        }
+      }
+    },
+    "dialog": {
+      "variants": {
+        "default": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        }
+      }
+    },
+    "tabs": {
+      "variants": {
+        "default": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        }
+      }
+    },
+    "nav": {
+      "variants": {
+        "default": {
+          "background": "color.brand",
+          "color": "color.onBrand",
+          "gap": "space.gap"
+        }
+      }
+    }
+  },
+  "screens": [
+    {
+      "id": "system-preview",
+      "title": "디자인 시스템 미리보기",
+      "trace": [
+        "REQ-SYSTEM-PREVIEW"
+      ],
+      "elements": [
+        {
+          "id": "preview-title",
+          "kind": "heading",
+          "text": "디자인 시스템"
+        },
+        {
+          "id": "preview-button",
+          "kind": "component",
+          "component": "button",
+          "variant": "md",
+          "text": "확인"
+        }
+      ]
+    }
+  ]
+}

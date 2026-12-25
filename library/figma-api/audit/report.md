@@ -57,11 +57,11 @@ These findings are separate from the 1,382 member totals. A feature-level limita
 | `widget-api-inventory-denominator` | unresolved | unresolved | Definition of the 1,382-member Plugin API inventory denominator; not a Widget API product support verdict. |
 
 Curated feature-evidence files:
-- `library/figma-api/audit/evidence/curated.json` SHA-256 `cb5184660178005a965ce59700a4c6309fa94e5340d41f620a5f32f2fa7f4280`
-- `library/figma-api/audit/evidence/design-recipes.json` SHA-256 `823c18858bb528df261f3532aa777e8ef35bb97b405a480945f8d5a06bce37e0`
+- `library/figma-api/audit/evidence/curated.json` SHA-256 `2cc7b640705471b94093aa959a1185832a6c16631bb4d97899dde485e441bf99`
+- `library/figma-api/audit/evidence/design-recipes.json` SHA-256 `353b5f557e0bbd31a4355ebf87c21c5be7af3511c520ac7e869c8bdaa5e85eac`
 - `library/figma-api/audit/evidence/editor-gaps.json` SHA-256 `a1bac30cd9646c30c1bf97f0405c25e46c7f57bee2e7a65fe871b766cfc69bfa`
 - `library/figma-api/audit/evidence/editor-recipes.json` SHA-256 `a812fe97cc1fc449033ab45c982888ed4e9643e7e088c1cbbcc1d244d7f36651`
-- `library/figma-api/audit/evidence/native-read.json` SHA-256 `cc0b89f282a1ce821e33c286888bd20154241f6d28b40b7327ae153685182ec4`
+- `library/figma-api/audit/evidence/native-read.json` SHA-256 `d233d19de6c6004d98bb4df60ce34a7f0f9ef67728698021f7b0428b94558a77`
 
 ## Separate API denominators
 

@@ -35,7 +35,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -273,7 +273,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -370,7 +370,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -426,7 +426,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -482,7 +482,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -589,7 +589,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -645,7 +645,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -701,7 +701,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -788,7 +788,7 @@
       ],
       "runtime_evidence": [
         {
-          "source": "apps/little-hands/design/VERIFICATION.md",
+          "source": "the verification record of the removed example app, last in release v4.3.0",
           "action": "Consulted the section “예약 CTA의 영속 웹 소비와 실제 Figma 왕복” and its three-stage table for the local 0.28 candidate.",
           "observed_result": "The live Figma Design run provisioned one owned CTA main and two instances, bound their background to a local primitive/semantic variable pair, paired the browser-computed color, then imported a reverse Figma edit and re-paired after CSS regeneration. The evidence is scoped to these three consumers and one file; no raw node/file IDs are included."
         }
@@ -896,7 +896,7 @@
       "candidate_status": "unresolved",
       "evidence": [
         {
-          "path": "apps/little-hands/design/VERIFICATION.md",
+          "path": "the verification record of the removed example app, last in release v4.3.0",
           "symbol": "예약 CTA의 영속 웹 소비와 실제 Figma 왕복",
           "action": "Records the candidate run on an existing Draft file with a free-plan indicator and explicitly leaves the three-page Starter team and separate-account tests for later."
         }

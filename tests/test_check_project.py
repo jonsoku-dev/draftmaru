@@ -25,7 +25,7 @@ class CheckProjectTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.project = self.root / "project"
-        shutil.copytree(ROOT / "examples/idea-notes", self.project)
+        shutil.copytree(ROOT / "tests/fixtures/local_project", self.project)
         self.manifest = self.project / "nested/manifest.json"
         self.manifest.parent.mkdir()
         result = subprocess.run([sys.executable, "-B", str(SSOT), "snapshot", "--scope", "local-only",

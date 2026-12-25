@@ -1,1 +1,0 @@
-{% if session.status == 'cancelled' %}<span class="badge cancelled">수업 취소</span>{% elif session.ended %}<span class="badge">종료</span>{% elif session.started %}<span class="badge confirmed">진행 중</span>{% else %}<span class="badge confirmed">진행 예정</span>{% endif %}

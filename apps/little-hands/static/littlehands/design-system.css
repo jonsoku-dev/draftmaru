@@ -1,6 +1,0 @@
-/* graph-sha256: d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8 */
-:root {
-  --draftmaru-token-16-636f6c6f722e626f6f6b696e67437461: #8e3e28;
-  --draftmaru-token-20-636f6c6f722e616374696f6e2e7072696d617279: var(--draftmaru-token-16-636f6c6f722e626f6f6b696e67437461);
-}
-.booking-cta { background-color: var(--draftmaru-token-20-636f6c6f722e616374696f6e2e7072696d617279); }

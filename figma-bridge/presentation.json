@@ -262,74 +262,13 @@
         }
       }
     },
-    "starterCta": {
+    "familyIds": {
       "source": "figma-bridge/native_provision.js",
-      "symbol": "STARTER_CTA",
+      "symbol": "NATIVE_FAMILY_IDS",
       "fields": {
-        "frameKey": "little-hands/booking-cta/starter-frame",
-        "componentId": "button.bookingCTA",
-        "mainKey": {
-          "source": "apps/little-hands/design/graph.json",
-          "pointer": "/design_system/components/button.bookingCTA/native/mainKeys/0"
-        },
-        "instanceKeys": {
-          "source": "apps/little-hands/design/graph.json",
-          "pointer": "/design_system/components/button.bookingCTA/native/instanceKeys"
-        },
-        "semanticToken": {
-          "source": "apps/little-hands/design/graph.json",
-          "pointer": "/design_system/components/button.bookingCTA/native/semanticToken"
-        },
-        "namespace": {
-          "source": "apps/little-hands/design/graph.json",
-          "pointer": "/design_system/id"
-        },
-        "seedCollection": "Little Hands · CTA SSOT seed",
-        "seedVariable": "starter/little-hands/booking-cta-seed",
-        "mainLabel": "예약하기",
-        "canvasGap": 96,
-        "width": 128,
-        "height": {
-          "source": "apps/little-hands/design/tokens.json",
-          "pointer": "/controls/min_height"
-        },
-        "paddingX": {
-          "source": "apps/little-hands/design/tokens.json",
-          "pointer": "/controls/horizontal_padding"
-        },
-        "paddingY": {
-          "source": "apps/little-hands/design/tokens.json",
-          "pointer": "/controls/vertical_padding"
-        },
-        "gap": {
-          "source": "apps/little-hands/design/tokens.json",
-          "pointer": "/spacing_px/0"
-        },
-        "radius": {
-          "source": "apps/little-hands/design/tokens.json",
-          "pointer": "/controls/radius"
-        },
-        "labelSize": {
-          "source": "apps/little-hands/design/tokens.json",
-          "pointer": "/font_sizes_px/control"
-        },
-        "framePadding": {
-          "source": "apps/little-hands/design/tokens.json",
-          "pointer": "/spacing_px/3"
-        },
-        "frameGap": {
-          "source": "apps/little-hands/design/tokens.json",
-          "pointer": "/spacing_px/2"
-        },
-        "canonicalVariableName": {
-          "source": "apps/little-hands/static/littlehands/design-system.manifest.json",
-          "pointer": "/nativeTokenNames/color.action.primary"
-        },
-        "familyIds": {
-          "source": "library/component-families.json",
-          "pointer": "/families",
-          "select": "keys"
-        }
+        "source": "library/component-families.json",
+        "pointer": "/families",
+        "select": "keys"
       }
     },
     "webTabTargets": {

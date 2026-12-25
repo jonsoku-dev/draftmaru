@@ -44,12 +44,12 @@ CODE = re.compile(r'\.(py|js|cjs|mjs|jsx|css|sh)$')
 NOT_OURS = re.compile(r'tests/|vendor/|library/docs-site/|library/figma-recipes/bundled/')
 # A file belongs to the first area that matches. The last one takes the rest, so no file is left out.
 AREAS = (
-    ('examples', r'^(apps|examples)/'),
+    ('examples', r'^examples/'),
     ('panel', r'^(panel-ui|claude-status|docs|skills)/|panel|pet|skin'),
     ('web-import', r'/web_|chromium|browser|html_asset|asset_place|asset_ex'),
     ('design-operations', r'design_ops|input_effect|native_style|operation_detail|apply_|component_prop'),
     ('components', r'^library/|refactor|semantic_|component|token|family|owned_|design_system|color|native_provision|native_edit'),
-    ('drafts', r'draft|direction|idea|flow_|foundation|design_kit|design_pattern|route_|starter|prototype'),
+    ('drafts', r'draft|direction|idea|flow_|foundation|design_kit|design_pattern|route_|prototype'),
     ('quality', r'design_|review|audit(?!_log)|alignment|craft|lint'),
     ('control', r'control|daemon|workspace|relay|queue|local_|private|figma_bridge|sync|figma_follow|code\.js|live|serve|change_journal|runtime|profile|dynamic'),
     ('graph-and-devices', r'graph|native|device|specification|handoff|annotation|platform|figma_|api_|framework|snapshot'),

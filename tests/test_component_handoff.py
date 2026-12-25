@@ -33,11 +33,11 @@ class ComponentHandoffTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        product = json.loads((ROOT / 'apps/little-hands/design/graph.json').read_text())
-        action = next(node for node in product['nodes'] if node.get('web_action') == KEYS[0])
-        screen = next(node for node in product['nodes'] if node['id'] == action['source_screen'])
+        action = {'id': 'action-review', 'type': 'action', 'title': '예약 내용 확인', 'status': 'unverified', 'source_screen': 'screen-session',
+                  'web_action': KEYS[0], 'annotation': {'web_method': 'POST', 'web_href': '/sessions/10/review/'}}
+        screen = {'id': 'screen-session', 'type': 'screen', 'title': '수업과 신청 인원', 'status': 'observed'}
         self.graph = self.root / 'graph.json'
-        self.graph.write_text(json.dumps({'nodes': [action, screen], 'design_system': {'id': 'little-hands', 'version': 1, 'tokens': {
+        self.graph.write_text(json.dumps({'nodes': [action, screen], 'design_system': {'id': 'booking', 'version': 1, 'tokens': {
             'color.bookingCta': {'type': 'COLOR', 'value': RED}, 'color.action.primary': {'type': 'COLOR', 'alias': 'color.bookingCta'}},
             'components': {COMPONENT: {'properties': {'backgroundColor': 'color.action.primary'}, 'web': {'selector': SELECTOR},
                 'native': {'mainKeys': ['button/main'], 'instanceKeys': KEYS, 'semanticToken': 'color.action.primary'}}}}}, ensure_ascii=False))
@@ -93,12 +93,13 @@ class ComponentHandoffTests(unittest.TestCase):
         self.assertEqual(scope['sync_fields'], [{'field': 'backgroundColor', 'token_key': 'color.action.primary', 'native_getter': RED,
                                                  'browser_computed': scope['sync_fields'][0]['browser_computed'], 'status': 'matched'}])
         self.assertEqual([row['label']['characters'] for row in scope['instances']], ['예약 내용 확인', '로그인하고 예약하기'])
-        self.assertEqual((scope['text_comparison']['status'], scope['planning_context']['freshness']), ('matched', 'current'))
+        self.assertEqual(scope['planning_context']['freshness'], 'current')
         self.assertEqual(scope['graph_context']['action']['web_action'], KEYS[0])
+        self.assertEqual(scope['graph_context']['action']['web_href'], '/sessions/10/review/')
         self.assertEqual(provenance['selected_scope'], {'kind': 'component', 'component_key': COMPONENT, 'frame_id': '1:2', 'main_id': '1:5', 'instance_ids': ['1:3', '1:4']})
         self.assertEqual((provenance['contract_sha256'], provenance['revision_status'], provenance['graph_sync']['instance_ids']), (None, 'claimed-unverified', ['1:3', '1:4']))
         spec = (self.root / 'pack/screen-spec.md').read_text()
-        for part in ('fixture?node-id=1-5', '`backgroundColor` → `color.action.primary`: **matched**', 'POLICY-1', '`AC-1` (passed)', '`T-1` (planned)', '상태: **matched**'):
+        for part in ('fixture?node-id=1-5', '`backgroundColor` → `color.action.primary`: **matched**', 'POLICY-1', '`AC-1` (passed)', '`T-1` (planned)'):
             self.assertIn(part, spec)
         self.assertIn('component_scope', json.loads((self.root / 'pack/screen-spec.json').read_text()))
 
@@ -137,12 +138,11 @@ class ComponentHandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'absent from the current graph'):
             handoff.component_scope_report(self.readback, self.graph, self.save('pairing.json', self.pairing), 'button.other')
 
-    def test_different_copy_and_color_are_reported_not_hidden(self):
+    def test_a_different_color_is_reported_not_hidden(self):
         readback = copy.deepcopy(self.readback)
         readback['nodes'][1]['fills'] = [{**readback['nodes'][1]['fills'][0], 'color': {'r': 0, 'g': 0, 'b': 1}}]
-        readback['nodes'][4]['characters'] = '예약하기'
         scope = self.report(readback)['component_scope']
-        self.assertEqual((scope['sync_fields'][0]['status'], scope['text_comparison']['status']), ('mismatch', 'differs'))
+        self.assertEqual(scope['sync_fields'][0]['status'], 'mismatch')
         self.assertIn('**mismatch**', handoff.component_markdown({'component_scope': scope}))
         # The pack itself is refused, because the main getter no longer equals the paired token.
         run = self.run_cli('--component-key', COMPONENT, readback=readback)
@@ -168,12 +168,6 @@ class ComponentHandoffTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 2)
                 self.assertIn(message, run.stderr)
                 self.assertFalse((self.root / 'pack').exists())
-
-    def test_the_source_labels_come_only_from_the_approved_templates(self):
-        self.assertEqual(handoff.little_hands_source_labels(None, KEYS)['status'], 'unavailable')
-        for source, reason in (('../../../README.md', 'outside the approved'), ('../templates/missing.html', 'template is unavailable')):
-            self.assertIn(reason, handoff.little_hands_source_labels({'source': source}, KEYS)['reason'])
-            self.assertEqual(handoff._little_hands_template_copy({'source': source}, [])['status'], 'unavailable')
 
 
 if __name__ == '__main__':
