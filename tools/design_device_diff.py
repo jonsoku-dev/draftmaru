@@ -333,11 +333,12 @@ def diff_layout_and_a11y(
         pair = (matched_by_device_index or {}).get(dev_idx) if dev_idx is not None else None
         figma_node_id = pair['figma'].get('id', '') if pair else ''
         semantic_id = str(row.get('semantic_id') or row.get('id') or row.get('expected') or f'idx-{dev_idx}')
+        key = f"{semantic_id}+{row['second_index']}" if 'second_index' in row else semantic_id
         out.append({
             'layer': 'layout-a11y',
             'code': code,
             'severity': 'error',
-            'fingerprint': issue_fingerprint('layout-a11y', code, platform, semantic_id, axis),
+            'fingerprint': issue_fingerprint('layout-a11y', code, platform, key, axis),
             'figma_node_id': figma_node_id,
             'semantic_id': semantic_id,
             'device_index': dev_idx,

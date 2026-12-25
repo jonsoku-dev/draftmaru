@@ -576,6 +576,12 @@ class CompareTests(unittest.TestCase):
                 seen = self.compare(device=device, policy={'rules': [rule]})
                 self.assertEqual([(row['verdict'], row['attribution']) for row in seen['issues']], [(verdict, attribution)])
 
+    def test_two_overlaps_of_one_text_are_two_issues(self):
+        device = {'issues': [{'code': 'overlap', 'first_index': 3, 'second_index': second} for second in (4, 9)]}
+        issues = self.compare(device=device)['issues']
+        self.assertEqual(len({row['fingerprint'] for row in issues}), 2)
+        self.assertEqual([row['semantic_id'] for row in issues], ['idx-3', 'idx-3'])
+
     def test_screen_size_sources_and_missing_pictures(self):
         for frame, size in (({'size': [100, 200]}, (100, 200)), ({'width': 100, 'height': 200}, (100, 200)), ({'size': ['a', 1]}, (390, 844)),
                             ({'absoluteBoundingBox': {'width': 100, 'height': 200}}, (100, 200)), ({'absoluteBoundingBox': {'width': 0, 'height': 1}}, (390, 844))):
