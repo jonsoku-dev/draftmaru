@@ -33,7 +33,7 @@ function inspectRail(selector, align, firstCard) {
   const active = cards.reduce((a, b) => Math.abs(a.offset) < Math.abs(b.offset) ? a : b, cards[0]);
   if (!active) return null;
   return { index: active.index, offset: active.offset, scroll: rail.scrollLeft, cards: cards.map(c => c.title),
-    rail: { x, y, width, height }, title: document.title, url: location.href, dpr: devicePixelRatio,
+    rail: { x, y, width, height }, title: [...(document.title.trim() || location.pathname)].slice(0, 160).join(''), url: location.href, dpr: devicePixelRatio,
     viewport: { width: innerWidth, height: innerHeight }, observedAt: new Date().toISOString() };
 }
 
@@ -152,7 +152,7 @@ async function capture(options, out, interval, width, height) {
     const files=ids.map(id=>path.join(out,id+'.json')), python=process.env.PYTHON || 'python3';
     const run=(script,args)=>execFileSync(python,['-B',path.join(toolsDir,script),...args],{stdio:'inherit'});
     run('web_design_media.py',['--survey',files[0],...files.flatMap(f=>['--capture',f]),'--out-dir',path.join(out,'media'),'--index',path.join(out,'media.json')]);
-    run('web_design_source.py',[...files.flatMap(f=>['--capture',f]),'--assets',path.join(out,'media.json'),'--id',options.id,'--title',initial.title,'--out',path.join(out,'screens.json')]);
+    run('web_design_source.py',[...files.flatMap(f=>['--capture',f]),'--assets',path.join(out,'media.json'),'--id',options.id,'--title=' + initial.title,'--out',path.join(out,'screens.json')]);
     run('native_edit.py',['web-carousel','--graph',path.join(out,'screens.json'),'--observations',path.join(out,'observations.json'),'--out',path.join(out,'carousel-graph.json')]);
   });
 }

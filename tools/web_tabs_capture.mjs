@@ -30,7 +30,7 @@ function readTabs(tabsSelector, panelSelector, probe) {
     return { label: (el.querySelector('h1,h2,h3,h4,h5,h6')?.innerText || el.innerText || '').trim().split('\n')[0],
       rect: { x, y, width, height } };
   });
-  return { tabs, content: panels[0].innerText, scrollX, scrollY, title: document.title, url: location.href, dpr: devicePixelRatio,
+  return { tabs, content: panels[0].innerText, scrollX, scrollY, title: [...(document.title.trim() || location.pathname)].slice(0, 160).join(''), url: location.href, dpr: devicePixelRatio,
     viewport: { width: innerWidth, height: innerHeight } };
 }
 
@@ -123,7 +123,7 @@ async function capture(options, out, width, height) {
     const files = states.map(state => path.join(out, state.id + '.json')), python = process.env.PYTHON || 'python3';
     const run = (script, args) => execFileSync(python, ['-B', path.join(toolsDir, script), ...args], { stdio: 'inherit' });
     run('web_design_media.py', ['--survey', files[0], ...files.flatMap(f => ['--capture', f]), '--out-dir', path.join(out, 'media'), '--index', path.join(out, 'media.json')]);
-    run('web_design_source.py', [...files.flatMap(f => ['--capture', f]), '--assets', path.join(out, 'media.json'), '--id', options.id, '--title', first.title, '--out', path.join(out, 'screens.json')]);
+    run('web_design_source.py', [...files.flatMap(f => ['--capture', f]), '--assets', path.join(out, 'media.json'), '--id', options.id, '--title=' + first.title, '--out', path.join(out, 'screens.json')]);
     run('native_edit.py', ['web-tabs', '--graph', path.join(out, 'screens.json'), '--observations', path.join(out, 'observations.json'), '--out', path.join(out, 'tabs-graph.json')]);
   });
 }

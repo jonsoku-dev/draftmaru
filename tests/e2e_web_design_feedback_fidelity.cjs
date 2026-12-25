@@ -22,7 +22,7 @@ function serve() {
   const server = http.createServer((request, response) => {
     const file = path.join(FIXTURE, path.basename(new URL(request.url, 'http://x').pathname));
     if (!fs.existsSync(file)) { response.writeHead(404).end(); return; }
-    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fs.readFileSync(file));
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fs.readFileSync(file, 'utf8').replace(/(?<=<title>).*(?=<\/title>)/, title => server.title ?? title));
   });
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
@@ -579,8 +579,10 @@ test('tab capture records each tab at its own document height and verifies each 
       '--url', `http://127.0.0.1:${server.address().port}/tabs.html`, '--tabs', '.tabs', '--panel', '#panel-host',
       '--click', 'Beta', '--click', 'Alpha', '--width', '1280', '--height', '720', '--settle-ms', '0', '--chrome', browser.binary,
       '--out', path.join(dir, out), ...extra], { cwd: ROOT, encoding: 'utf8' });
+    server.title = '-' + '\u{1f4e6}'.repeat(200);
     await run('document');
     const graph = JSON.parse(fs.readFileSync(path.join(dir, 'document/tabs-graph.json'), 'utf8'));
+    assert.deepEqual([graph.title, graph.tabs.source.title], Array(2).fill([...server.title].slice(0, 160).join('')));
     writeEvidence('tabs-graph.json', graph);
     const screens = graph.nodes.filter(node => node.type === 'screen');
     const heights = screens.map(screen => screen.layout.height);
@@ -591,8 +593,10 @@ test('tab capture records each tab at its own document height and verifies each 
       assert.ok(marker.box.y + marker.box.height <= screen.layout.height);
       assert.deepEqual(plain([screen.coverage.extent, screen.coverage.complete, screen.coverage.lastText.elementId]), ['document', true, marker.id]);
     }
+    server.title = '';
     await run('viewport', ['--extent', 'viewport']);
     const top = JSON.parse(fs.readFileSync(path.join(dir, 'viewport/tabs-graph.json'), 'utf8'));
+    assert.equal(top.title, '/tabs.html');
     for (const screen of top.nodes.filter(node => node.type === 'screen')) {
       assert.equal(screen.layout.height, 720);
       assert.ok(!screen.elements.some(element => /tab bottom marker/.test(element.text?.characters || '')));
