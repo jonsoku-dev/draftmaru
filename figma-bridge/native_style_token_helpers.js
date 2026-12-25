@@ -30,33 +30,16 @@ function nativeApplyWebCodeSyntax(variable, rawName) {
   }
 }
 
-function nativeInferVariableScopes(name, type, fieldOrContext = null) {
+// `context` is a set of field names, or a list of jobs with a field and perhaps a node.
+function nativeInferVariableScopes(name, type, context = null) {
   const scopes = new Set();
   const label = String(name || '');
-  const fields = new Set();
-  let hasTextNode = false;
-  let hasStrokeJob = false;
-  let hasFillJob = false;
-
-  if (typeof fieldOrContext === 'string' && fieldOrContext) {
-    fields.add(fieldOrContext);
-    if (fieldOrContext === 'strokes' || fieldOrContext === 'borderColor' || fieldOrContext === 'border-color') hasStrokeJob = true;
-    else if (fieldOrContext === 'color') hasTextNode = true;
-    else if (fieldOrContext === 'fills' || fieldOrContext === 'background') hasFillJob = true;
-  } else if (fieldOrContext instanceof Set) {
-    for (const f of fieldOrContext) fields.add(String(f));
-    if (fields.has('color')) hasTextNode = true;
-    if (fields.has('borderColor') || fields.has('border-color') || fields.has('strokes')) hasStrokeJob = true;
-    if (fields.has('background') || fields.has('fills')) hasFillJob = true;
-  } else if (Array.isArray(fieldOrContext)) {
-    for (const job of fieldOrContext) {
-      if (!job || !job.field) continue;
-      fields.add(job.field);
-      if (job.field === 'strokes' || job.field === 'borderColor' || job.field === 'border-color') hasStrokeJob = true;
-      else if (job.field === 'color' || (job.field === 'fills' && job.node?.type === 'TEXT')) hasTextNode = true;
-      else if (job.field === 'fills' || job.field === 'background') hasFillJob = true;
-    }
-  }
+  const jobs = Array.isArray(context) ? context : [...(context || [])].map(field => ({ field }));
+  const fields = new Set(jobs.map(job => job.field));
+  const isText = job => job.field === 'color' || (job.field === 'fills' && job.node?.type === 'TEXT');
+  const hasTextNode = jobs.some(isText);
+  const hasStrokeJob = ['strokes', 'borderColor', 'border-color'].some(field => fields.has(field));
+  const hasFillJob = jobs.some(job => (job.field === 'fills' || job.field === 'background') && !isText(job));
 
   if (type === 'COLOR') {
     if (hasStrokeJob) scopes.add('STROKE_COLOR');
@@ -155,19 +138,11 @@ function nativeSetupCollectionModes(collection, desiredModes, options = {}) {
 
 function nativeDefaultLayoutGrids(width, options = {}) {
   if (!Number.isFinite(width) || width <= 0) return [];
-  const desktopMin = options.desktopMin ?? 1024;
-  const tabletMin = options.tabletMin ?? 640;
-  const desktopOffset = options.desktopOffset ?? 64;
-  const includeVisibility = options.includeVisibility === true;
-  const makePair = (count, gutterSize, offset) => includeVisibility
-    ? [
-        { pattern: 'COLUMNS', alignment: 'STRETCH', count, gutterSize, offset, visible: true },
-        { pattern: 'GRID', sectionSize: 8, visible: false },
-      ]
-    : [
-        { pattern: 'COLUMNS', alignment: 'STRETCH', count, gutterSize, offset },
-        { pattern: 'GRID', sectionSize: 8 },
-      ];
+  const { desktopMin, tabletMin, desktopOffset, includeVisibility } = options;
+  const makePair = (count, gutterSize, offset) => [
+    { pattern: 'COLUMNS', alignment: 'STRETCH', count, gutterSize, offset, ...(includeVisibility ? { visible: true } : {}) },
+    { pattern: 'GRID', sectionSize: 8, ...(includeVisibility ? { visible: false } : {}) },
+  ];
   if (width >= desktopMin) return makePair(12, 24, desktopOffset);
   if (width >= tabletMin) return makePair(8, 20, 32);
   return makePair(4, 16, 16);
@@ -194,63 +169,48 @@ function nativePlainTextStyle(style) {
     && Object.keys(style.boundVariables || {}).every(field => field === 'fontSize' || field === 'fontFamily');
 }
 
-async function nativeApplyLocalGridStyle(figma, frame, grids, styleName, styleCache, createdStyles = null) {
-  if (!frame || typeof frame !== 'object') return { style: null, reused: false };
-  if (!Array.isArray(grids) || !grids.length) {
-    if (Array.isArray(grids) && 'layoutGrids' in frame) {
-      try { frame.layoutGrids = []; } catch (_) {}
+// Gives the node a local style with this name and value, a saved one if there is one, or only the value when no style can be made.
+async function nativeApplyLocalStyle(node, value, { field, idField, setId, saved, create }, styleName, styleCache = new Map(), createdStyles = null) {
+  const key = (name, item) => `${name}\0${nativeStyleValueKey(item)}`;
+  if (value.length && (typeof node[setId] === 'function' || idField in node)) {
+    try {
+      if (!styleCache.has(field)) {
+        for (const style of await saved() || []) if (style?.name) styleCache.set(key(style.name, style[field]), style);
+        styleCache.set(field, true);
+      }
+      const wanted = key(styleName, value);
+      let style = styleCache.get(wanted);
+      const reused = Boolean(style);
+      if (!style) {
+        style = create();
+        createdStyles?.push(style);
+        style.name = styleName;
+        style[field] = value;
+        styleCache.set(wanted, style);
+      }
+      if (typeof node[setId] === 'function') await node[setId](style.id);
+      else node[idField] = style.id;
+      return { style, reused };
+    } catch (_) {
+      // The value itself is still right without a style.
     }
-    return { style: null, reused: false };
   }
-  let sig;
+  if (field in node) node[field] = value;
+  return { style: null, reused: false };
+}
+
+async function nativeApplyLocalGridStyle(figma, frame, grids, ...rest) {
   try {
-    sig = nativeStyleValueKey(grids);
+    return await nativeApplyLocalStyle(frame, grids, { field: 'layoutGrids', idField: 'gridStyleId', setId: 'setGridStyleIdAsync',
+      saved: () => figma.getLocalGridStylesAsync?.(), create: () => figma.createGridStyle() }, ...rest);
   } catch (_) {
     return { style: null, reused: false };
   }
-  const hasStyleName = typeof styleName === 'string' && styleName.trim().length > 0;
-  const cacheKey = (hasStyleName ? styleName : '') + '\0' + sig;
-  if (hasStyleName && grids.every(g => g && typeof g === 'object') && typeof figma.createGridStyle === 'function' && (typeof frame.setGridStyleIdAsync === 'function' || 'gridStyleId' in frame)) {
-    try {
-      let style = styleCache && (styleCache.get(cacheKey) || styleCache.get(sig));
-      let reused = Boolean(style);
-      if (!style) {
-        if (styleCache && !styleCache.get('__gridLoaded__')) {
-          const existing = typeof figma.getLocalGridStylesAsync === 'function'
-            ? await figma.getLocalGridStylesAsync()
-            : typeof figma.getLocalGridStyles === 'function' ? figma.getLocalGridStyles() : [];
-          for (const s of existing || []) {
-            if (s && s.name) styleCache.set(s.name + '\0' + nativeStyleValueKey(s.layoutGrids), s);
-          }
-          styleCache.set('__gridLoaded__', true);
-          style = styleCache.get(cacheKey);
-          reused = Boolean(style);
-        } else if (!styleCache) {
-          const existing = typeof figma.getLocalGridStylesAsync === 'function'
-            ? await figma.getLocalGridStylesAsync()
-            : typeof figma.getLocalGridStyles === 'function' ? figma.getLocalGridStyles() : [];
-          style = (existing || []).find(s => s && s.name === styleName && nativeStyleValueKey(s.layoutGrids) === sig) || null;
-          reused = Boolean(style);
-        }
-        if (!style) {
-          style = figma.createGridStyle();
-          if (Array.isArray(createdStyles)) createdStyles.push(style);
-          style.name = styleName;
-          style.layoutGrids = grids;
-        }
-        if (styleCache) styleCache.set(cacheKey, style);
-      }
-      if (typeof frame.setGridStyleIdAsync === 'function') await frame.setGridStyleIdAsync(style.id);
-      else frame.gridStyleId = style.id;
-      return { style, reused };
-    } catch (_) {
-      // Fallback cleanly to direct layoutGrids assignment.
-    }
-  }
-  if ('layoutGrids' in frame) {
-    try { frame.layoutGrids = grids; } catch (_) {}
-  }
-  return { style: null, reused: false };
+}
+
+async function nativeApplyLocalEffectStyle(figma, node, effects, ...rest) {
+  return nativeApplyLocalStyle(node, effects, { field: 'effects', idField: 'effectStyleId', setId: 'setEffectStyleIdAsync',
+    saved: () => figma.getLocalEffectStylesAsync?.(), create: () => figma.createEffectStyle() }, ...rest);
 }
 
 async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles = null) {
@@ -264,10 +224,7 @@ async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles 
   if (styleCache && !styleCache.get('__textLoaded__')) {
     styleCache.set('__textLoaded__', true);
     try {
-      const existing = typeof figma.getLocalTextStylesAsync === 'function'
-        ? await figma.getLocalTextStylesAsync()
-        : typeof figma.getLocalTextStyles === 'function' ? figma.getLocalTextStyles() : [];
-      for (const ts of existing || []) {
+      for (const ts of await figma.getLocalTextStylesAsync() || []) {
         if (ts && ts.name && nativePlainTextStyle(ts)) {
           const k = textStyleSig(
             ts.name,
@@ -313,52 +270,6 @@ async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles 
     reused = false;
   }
   return { style, reused };
-}
-
-async function nativeApplyLocalEffectStyle(figma, node, effects, styleName, styleCache, createdStyles = null) {
-  if (!node || typeof node !== 'object') return { style: null, reused: false };
-  if (!Array.isArray(effects) || !effects.length) {
-    if ('effects' in node) node.effects = effects || [];
-    return { style: null, reused: false };
-  }
-  const sig = `${styleName}\0${nativeStyleValueKey(effects)}`;
-  if (typeof figma.createEffectStyle === 'function' && (typeof node.setEffectStyleIdAsync === 'function' || 'effectStyleId' in node)) {
-    try {
-      let style = styleCache && styleCache.get(sig);
-      let reused = Boolean(style);
-      if (!style) {
-        if (styleCache && !styleCache.get('__effectLoaded__')) {
-          const existing = typeof figma.getLocalEffectStylesAsync === 'function'
-            ? await figma.getLocalEffectStylesAsync()
-            : typeof figma.getLocalEffectStyles === 'function' ? figma.getLocalEffectStyles() : [];
-          for (const es of existing || []) {
-            if (es && es.name) styleCache.set(`${es.name}\0${nativeStyleValueKey(es.effects || [])}`, es);
-          }
-          styleCache.set('__effectLoaded__', true);
-          style = styleCache.get(sig);
-          reused = Boolean(style);
-        } else if (!styleCache) {
-          const existing = typeof figma.getLocalEffectStylesAsync === 'function'
-            ? await figma.getLocalEffectStylesAsync()
-            : typeof figma.getLocalEffectStyles === 'function' ? figma.getLocalEffectStyles() : [];
-          style = (existing || []).find(es => es && es.name === styleName && nativeStyleValueKey(es.effects || []) === nativeStyleValueKey(effects)) || null;
-          reused = Boolean(style);
-        }
-        if (!style) {
-          style = figma.createEffectStyle();
-          if (Array.isArray(createdStyles)) createdStyles.push(style);
-          style.name = styleName;
-          style.effects = effects;
-        }
-        if (styleCache) styleCache.set(sig, style);
-      }
-      if (typeof node.setEffectStyleIdAsync === 'function') await node.setEffectStyleIdAsync(style.id);
-      else node.effectStyleId = style.id;
-      return { style, reused };
-    } catch (_) {}
-  }
-  if ('effects' in node) node.effects = effects;
-  return { style: null, reused: false };
 }
 
 function nativeHexToRgba(hex) {
