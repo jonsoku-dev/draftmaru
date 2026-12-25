@@ -2,10 +2,10 @@
 title: Quickstart
 slug: /user/quickstart
 sidebar_position: 2
-description: Install Draftmaru, register it in Figma once and read one selected layer.
+description: Install Draftmaru, register it in Figma once and do a first task on your own work.
 ---
 
-At the end of this page, Codex has read the position and size of one layer in your own practice file.
+At the end of this page, Codex has done a first task for your own work and read one layer in your Figma file.
 
 You need Codex or Claude Code, and Figma Desktop, on the same computer, and a Figma Design file that you can edit. You also need Python 3.13 or newer, and macOS or Linux. For Windows, see [Windows](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows).
 
@@ -19,7 +19,7 @@ This command is for Codex. In Claude Code, enter `/plugin install draftmaru --ma
 curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh
 ```
 
-The command installs the plugin, prepares your workspace and starts the local server. A page in your browser shows what is connected. It tells you when to import and open the plugin in Figma, and gives you prompts for Codex if a step is stuck. Then continue with **Read the selected layer** below. [Options and details](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#quick-setup)
+The command installs the plugin, prepares your workspace and starts the local server. A page in your browser shows what is connected. It tells you when to import and open the plugin in Figma, and gives you prompts for Codex if a step is stuck. Then continue with **Try it on your own work** below. [Options and details](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#quick-setup)
 
 To do the steps one by one, continue here.
 
@@ -52,6 +52,22 @@ You do these steps yourself. They do not need Computer Use or the official Figma
 Keep this one registration. Updates use the same ID and path. To update the plugin, the workspace and the server together, see [updates](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#updates).
 
 For the full steps, see [register your workspace](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#register-workspace).
+
+## Try it on your own work {#first-task}
+
+Open Codex in the folder of your project and ask:
+
+```text
+$draftmaru Look at what I am working on and suggest a first task.
+```
+
+Codex looks at the project and at your recent chats about it, on your computer, and offers up to three tasks. Nothing changes until you choose one. If you have no project, ask for a web page instead:
+
+```text
+$draftmaru Put this web page into Figma so that I can edit it: https://example.com
+```
+
+[What is read](https://github.com/jonsoku-dev/draftmaru/blob/main/PRIVACY.md)
 
 ## Read the selected layer {#first-read}
 

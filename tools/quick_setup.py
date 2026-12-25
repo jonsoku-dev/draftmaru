@@ -691,7 +691,7 @@ def drive(options, board):
             board.ready()
             offered = True
             tell(f'Draftmaru is ready. Startup check: {checked}', 'Start a new Codex chat and ask, for example:',
-                 '  $draftmaru Read the layer I selected and tell me its name and size.',
+                 '  $draftmaru Look at what I am working on and suggest a first task.',
                  *(['The page stays live until you close it. The local server keeps running after that.'] if live else []))
             if not live:
                 return 0

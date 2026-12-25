@@ -7,7 +7,7 @@ Each feature has a specification with requirements and acceptance criteria, and 
 | Feature | Requirements | Acceptance criteria | What is verified |
 | --- | --- | --- | --- |
 | [Figma Design specialization](design-specialization/spec.md) | Design-only scope, equal hosts and automated refactoring | Contract checks and real Design runs | Live criteria need a rerun in a real file. |
-| [Codex relay and Figma viewer](codex-relay/spec.md) · [control parity](codex-relay/parity.md) | Requests and approval in Codex, status in Figma | `AC-FIRST-READ`, `AC-QUICK-SETUP`, `AC-SETUP-PAGE`, `AC-SERVER-STOP`, `AC-RELAY-*`, `AC-ASSET-*` | See the linked graph. |
+| [Codex relay and Figma viewer](codex-relay/spec.md) · [control parity](codex-relay/parity.md) | Requests and approval in Codex, status in Figma | `AC-FIRST-READ`, `AC-QUICK-SETUP`, `AC-FIRST-TASK`, `AC-SETUP-PAGE`, `AC-SERVER-STOP`, `AC-RELAY-*`, `AC-ASSET-*` | See the linked graph. |
 | [Automatic profile](local-profile-init/spec.md) · [policy](../library/figma-profile/policy.json) | Account, file and mode detection without questions | `PROFILE-01`–`PROFILE-04` | See the linked graph. |
 | [Design canvas operations](design-operations/spec.md) | `REQ-OPS-01`–`REQ-OPS-10` | `AC-OPS-01`–`AC-OPS-16`, `AC-OPS-LIVE-01`–`AC-OPS-LIVE-04` | Checked with a fake Figma only. The live criteria are open. |
 | [Pre-Figma quality review](pre-figma-quality/spec.md) | `REQ-QUALITY-01`–`REQ-QUALITY-05` | `AC-QUALITY-01`–`AC-QUALITY-06` | Three controlled fixture apps passed source and native geometry checks. Aesthetic approval is separate. |

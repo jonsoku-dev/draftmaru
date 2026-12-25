@@ -384,7 +384,7 @@ Follow docs/installation.md in that repository. Use method A unless I name anoth
 First check for an existing install and workspace, and reuse them. Keep my existing plugin ID.
 Run all terminal commands yourself. Use tools/quick_setup.py with --no-wait for the setup. Do not use Computer Use.
 When a step must be done in Figma Desktop, tell me the exact menu and button, then wait for me.
-Finish by reading one layer that I select, and show me its name, position and size.
+Finish by looking at what I am working on, and suggest a first task for Draftmaru.
 ```
 
 <a id="register-workspace"></a>

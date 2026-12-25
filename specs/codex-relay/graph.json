@@ -178,6 +178,13 @@
       "status": "unverified"
     },
     {
+      "id": "AC-FIRST-TASK",
+      "type": "acceptance",
+      "source": "spec.md",
+      "title": "After the setup, a first task comes from the present work of the user",
+      "status": "unverified"
+    },
+    {
       "id": "AC-SETUP-PAGE",
       "type": "acceptance",
       "source": "spec.md",
@@ -199,6 +206,13 @@
       "status": "unverified"
     },
     {
+      "id": "CODE-FIRST-TASK",
+      "type": "code",
+      "source": "../../tools/first_task.py",
+      "title": "Facts about the present project and up to three tasks",
+      "status": "unverified"
+    },
+    {
       "id": "CODE-SERVER-STOP",
       "type": "code",
       "source": "../../tools/control_sessions.py",
@@ -210,6 +224,13 @@
       "type": "test",
       "source": "../../tests/test_quick_setup.py",
       "title": "Setup, update, page access and server stop on a real local server with a stand-in Figma plugin",
+      "status": "unverified"
+    },
+    {
+      "id": "TEST-FIRST-TASK",
+      "type": "test",
+      "source": "../../tests/test_first_task.py",
+      "title": "Suggestions from projects, chats and servers made for the test, with both hosts",
       "status": "unverified"
     },
     {
@@ -1220,6 +1241,21 @@
       "from": "AC-RELAY-PANEL-REQUESTS",
       "type": "checked by",
       "to": "TEST-RELAY-HOST-ORACLE"
+    },
+    {
+      "from": "REQ-CODEX",
+      "type": "accepted by",
+      "to": "AC-FIRST-TASK"
+    },
+    {
+      "from": "AC-FIRST-TASK",
+      "type": "exercised through",
+      "to": "CODE-FIRST-TASK"
+    },
+    {
+      "from": "AC-FIRST-TASK",
+      "type": "checked by",
+      "to": "TEST-FIRST-TASK"
     }
   ]
 }

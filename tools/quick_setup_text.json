@@ -206,8 +206,8 @@
       }
     },
     "starters": [
-      "$draftmaru Read the layer I selected and tell me its name, position and size.",
-      "$draftmaru Design a sign-up screen for a weekend pottery workshop, for desktop and mobile. Use the text styles and colors in this file.",
+      "$draftmaru Look at what I am working on and suggest a first task.",
+      "$draftmaru Put this web page into Figma so that I can edit it: (paste the address)",
       "$draftmaru Review the page that is open now. List what is hard to read or inconsistent, and do not change anything yet."
     ],
     "pathHint": "In the file window, press ⌘⇧G, paste the path and press Return.",
@@ -480,8 +480,8 @@
       }
     },
     "starters": [
-      "$draftmaru 選択したレイヤーを読んで、名前、位置、サイズを教えて。",
-      "$draftmaru 週末の陶芸教室の申し込み画面を、デスクトップとモバイルで作って。このファイルのテキストスタイルと色を使って。",
+      "$draftmaru 今取り組んでいる作業を見て、最初に試すことを提案して。",
+      "$draftmaru このウェブページを、編集できる形で Figma に入れて：（アドレスを貼り付け）",
       "$draftmaru 今開いているページを見て、読みにくいところとそろっていないところを挙げて。まだ何も変えないで。"
     ],
     "pathHint": "ファイル選択の画面で ⌘⇧G を押し、パスを貼り付けて Return を押します。",
@@ -754,8 +754,8 @@
       }
     },
     "starters": [
-      "$draftmaru 선택한 레이어를 읽고 이름, 위치, 크기를 알려 줘.",
-      "$draftmaru 주말 도예 수업 신청 화면을 데스크톱과 모바일로 만들어 줘. 이 파일의 글자 스타일과 색을 써 줘.",
+      "$draftmaru 지금 하고 있는 작업을 보고 처음 해 볼 일을 제안해 줘.",
+      "$draftmaru 이 웹페이지를 수정할 수 있게 피그마에 넣어 줘: (주소 붙여넣기)",
       "$draftmaru 지금 열린 페이지를 보고 읽기 어렵거나 일관되지 않은 부분을 알려 줘. 아직 아무것도 바꾸지 마."
     ],
     "pathHint": "파일 선택 창에서 ⌘⇧G를 누르고, 경로를 붙여 넣은 뒤 Return을 누르세요.",

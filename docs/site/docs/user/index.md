@@ -11,7 +11,7 @@ Draftmaru also runs in Claude Code. The same steps apply there: read "Claude" wh
 
 | You want to | Read |
 | --- | --- |
-| Connect for the first time and read one layer | [Quickstart](./quickstart.md) |
+| Connect for the first time and do a first task | [Quickstart](./quickstart.md) |
 | Choose a direction, watch changes or check results | [Ask Codex for work](./workflows.md) |
 | Fix the connection or find out whether a change was applied | [Troubleshooting](./troubleshooting.md) |
 

@@ -37,6 +37,8 @@ No step needs Computer Use. You run the commands. The user does the few clicks i
 
 Add `--update` when the user asks for an update. It installs the newest version from the same marketplace, refreshes the workspace and restarts the server, so that all of them have one version. Tell the user to reopen the panel in Figma.
 
+After the first setup is ready, do not stop there. [Suggest a first task](../draftmaru/references/first-task.md) from the present work of the user.
+
 Without `--no-wait` the command opens a page with the state in the user's browser and keeps running. Offer it to a user who wants to watch the state. They run it in their own terminal. To end the local server, run `figma_control.py stop --workspace "$WORKSPACE"`. It refuses while a task is in progress.
 
 Use the procedure below when the user wants single steps, or when the command cannot be used.

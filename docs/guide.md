@@ -7,6 +7,7 @@ To install, update or remove Draftmaru, see the [installation guide](installatio
 ## Contents
 
 - [Before you start](#quickstart-lifecycle)
+- [Start with your own work](#first-task)
 - [Read a selection](#first-read)
 - [Draw and edit on the canvas](#design-operations)
 - [Use Claude Code](#claude-code)
@@ -61,6 +62,26 @@ Codex runs the commands. You can also type them yourself.
 - Replace names in capitals with real values. `WORKSPACE` is your private workspace folder. `FILE_KEY` and `PAGE_ID` identify the open file and page. `KEY` is the name that you give a task. `REVISION` is the current revision that `figma_workspace.py list` prints for it.
 - `readback` in a result is the path of a local file with the values that were read from Figma. Pass that file to the next tool, not the summary that the command printed.
 - Give each `--out` option a new path unless the text says otherwise.
+
+<a id="first-task"></a>
+
+## Start with your own work
+
+Open Codex in the folder of your project and ask what to try first:
+
+```text
+$draftmaru Look at what I am working on and suggest a first task.
+```
+
+Codex offers up to three tasks, for example to put the page that your project shows now into Figma, or to review the screen that you changed last. It starts one only after you choose. Behind it is this command, which only reads:
+
+```sh
+python3 -B tools/first_task.py
+```
+
+- It looks at recently changed screen files, the start script, the web servers that run in the project, and what you wrote in the last chats about this project. It reads the chats of the app that you use now, not those of the other one. `--no-chats` leaves them out. [What Draftmaru reads](../PRIVACY.md)
+- `--project DIR` looks at another folder.
+- Finding a running web server needs `lsof`. Without it, name the address yourself.
 
 <a id="first-read"></a>
 
