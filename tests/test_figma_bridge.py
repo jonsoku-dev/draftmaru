@@ -416,6 +416,8 @@ class FigmaBridgeTests(unittest.TestCase):
         return result.stdout
 
     def test_pinned_compilation_is_offline_and_never_overwrites(self):
+        with patch.object(Path, 'write_text', side_effect=OSError(28, 'No space left on device')), self.assertRaisesRegex(OSError, 'No space left'):
+            self.build()
         out, result = self.build()
         self.assertFalse(result['figma_import_verified'])
         from workflow import Event

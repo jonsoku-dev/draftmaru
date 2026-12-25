@@ -833,6 +833,18 @@ Promise.resolve(figma.ui.onmessage({type: 'read', session: token})).then(() => {
                 discovery_bundle(*args, self.directory / f'out-{len(message)}', **options)
         with self.assertRaisesRegex(ValueError, 'symbolic links'):
             discovery_bundle('file', '0:1', [], linked)
+        self.assertEqual(sorted(path.name for path in self.directory.glob('out-*')), [])
+
+    def test_a_full_disk_does_not_block_the_next_try(self):
+        out = self.directory / 'retry'
+        for name, build in (('discovery', lambda: discovery_bundle('file', '0:1', [], out)),
+                            ('export', lambda: export_bundle(self.path, out, self.web, baseline=self.native, plugin_id='12345'))):
+            with self.subTest(name):
+                with patch.object(Path, 'write_text', side_effect=OSError(28, 'No space left on device')), self.assertRaisesRegex(OSError, 'No space left'):
+                    build()
+                self.assertFalse(out.exists())
+                build()
+                shutil.rmtree(out)
 
     def run_main(self, *args):
         stdout, stderr = io.StringIO(), io.StringIO()

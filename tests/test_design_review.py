@@ -524,6 +524,8 @@ class DesignReviewTests(unittest.TestCase):
         for skill in prepared_skills:
             self.assertEqual(skill['source_scope'], 'plugin')
             self.assertFalse(Path(skill['source']).is_absolute())
+        with patch.object(Path, 'write_text', side_effect=OSError(28, 'No space left on device')), self.assertRaisesRegex(OSError, 'No space left'):
+            prepare_design_review.prepare(self.base, self.base / 'pending', ['app.html'])
         pending = prepare_design_review.prepare(self.base, self.base / 'pending', ['app.html'])
         declaration = json.loads(Path(pending['declaration']).read_text())['design_review']
         self.assertFalse(design_review.evaluate(self.base, declaration, inspection=True)['passed'])

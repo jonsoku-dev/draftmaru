@@ -1,5 +1,7 @@
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import subprocess
 import sys
@@ -7,6 +9,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("design_system", ROOT / "tools/design_system.py")
@@ -191,6 +194,16 @@ class DesignSystemTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / "out"
             command = [sys.executable, str(ROOT / "tools/design_system.py"), "--input", str(ROOT / "examples/review-design/design.json"), "--out", str(out)]
+            opened = Path.open
+
+            def full(path, mode='r', *args, **options):
+                if mode == 'x' and path.name == 'tokens.css':
+                    raise OSError(28, 'No space left on device')
+                return opened(path, mode, *args, **options)
+            with patch.object(Path, 'open', full), patch.object(sys, 'argv', command[1:]), contextlib.redirect_stderr(io.StringIO()) as said, self.assertRaises(SystemExit):
+                module.main()
+            self.assertIn('No space left', said.getvalue())
+            self.assertFalse(out.exists())
             self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
             self.assertTrue((out / "SCR-CARDS-LIST-styled.svg").exists())
             self.assertIn(".button--primary", (out / "components.css").read_text())

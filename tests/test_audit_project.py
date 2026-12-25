@@ -45,6 +45,8 @@ class ProjectAuditTests(unittest.TestCase):
 
     def test_legacy_node_sources_are_audited_without_rewriting(self):
         before = {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+        with patch.object(Path, 'write_text', side_effect=OSError(28, 'No space left on device')):
+            self.assertEqual(self.cli(), 2)
         self.assertEqual(self.cli(), 1)
         result = json.loads((self.root / 'result/audit.json').read_text())
         self.assertEqual([(x['from'], x['to'], x['line']) for x in result['source_dependencies']['missing']], [('CODE-CARDS', 'CODE-REVIEW', 1)])
