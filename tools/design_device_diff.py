@@ -352,7 +352,6 @@ def record_verdict(
     if status not in _ALLOWED_VERDICTS:
         raise ValueError(f'Unsupported verdict status: {status}')
     path = _verdicts_path(workspace)
-    existing = load_verdicts(workspace)
     max_kept = int(_diff_limits()['maxVerdictsRetained'])
     entry = {
         'fingerprint': fingerprint.strip(),
@@ -363,11 +362,13 @@ def record_verdict(
         'axis': axis or {},
         'updated_at': time.time(),
     }
-    existing[entry['fingerprint']] = entry
-    if len(existing) > max_kept:
-        ordered = sorted(existing.items(), key=lambda kv: kv[1].get('updated_at', 0.0), reverse=True)[:max_kept]
-        existing = dict(ordered)
-    private_io.atomic_write_json(path, {'schema': schema_ids.ID['variancePolicy'], 'verdicts': existing})
+    with private_io.locked_update(path):
+        existing = load_verdicts(workspace)
+        existing[entry['fingerprint']] = entry
+        if len(existing) > max_kept:
+            ordered = sorted(existing.items(), key=lambda kv: kv[1].get('updated_at', 0.0), reverse=True)[:max_kept]
+            existing = dict(ordered)
+        private_io.atomic_write_json(path, {'schema': schema_ids.ID['variancePolicy'], 'verdicts': existing})
     return entry
 
 

@@ -1,6 +1,7 @@
 """Tests for tri-layer Design-vs-Device diff engine and cryptographic release sign-off."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
@@ -8,6 +9,8 @@ import struct
 import sys
 from pathlib import Path
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 import zlib
@@ -598,6 +601,22 @@ class ReviewRecordTests(unittest.TestCase):
         for fingerprint, status, message in ((' ', 'approved', 'must be non-empty'), ('a', 'fine', 'Unsupported verdict status: fine')):
             with self.assertRaisesRegex(ValueError, message):
                 design_device_diff.record_verdict(self.folder, fingerprint=fingerprint, status=status)
+
+    def test_verdicts_given_at_the_same_time_are_all_kept(self):
+        names = [f'issue-{n}' for n in range(8)]
+        start, load = threading.Barrier(len(names)), design_device_diff.load_verdicts
+
+        def slow_load(workspace):
+            found = load(workspace)
+            time.sleep(0.02)
+            return found
+
+        def record(name):
+            start.wait(5)
+            design_device_diff.record_verdict(self.folder, fingerprint=name, status='approved')
+        with patch.object(design_device_diff, 'load_verdicts', slow_load), ThreadPoolExecutor(len(names)) as pool:
+            list(pool.map(record, names))
+        self.assertEqual(set(load(self.folder)), set(names))
 
     def test_receipt_is_bound_to_its_design_and_workspace(self):
         for key in ('figma_file_key', 'figma_page_id', 'figma_revision', 'graph_sha256', 'target_diffs'):
