@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import deque
 from contextlib import nullcontext
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -103,6 +104,13 @@ class _SinkWorker:
             return False
         return True
 
+    def _admitted(self, snapshot: MetricSnapshot) -> MetricSnapshot:
+        specs = self.hub.schema['metrics']
+        return replace(snapshot, **{
+            kind: [row for row in getattr(snapshot, kind) if self.admits(specs[row['name']]['source'], row['name'])]
+            for kind in ('counters', 'gauges', 'histograms')
+        })
+
     def enqueue(self, item: dict[str, Any]) -> None:
         if not self.admits(str(item.get('source', '')), str(item.get('name', ''))):
             return
@@ -138,7 +146,7 @@ class _SinkWorker:
                     batch.append(self._queue.popleft())
             if not batch and self.sink_cfg.get('mode') != 'snapshot':
                 return None
-            snapshot = None if self.local_only else self.hub.snapshot()
+            snapshot = None if self.local_only else self._admitted(self.hub.snapshot())
             return self._deliver_with_retry(batch, snapshot)
 
     def _deliver_with_retry(self, batch: list[dict[str, Any]], snapshot: MetricSnapshot | None) -> SendResult:

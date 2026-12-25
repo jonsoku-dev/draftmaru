@@ -279,6 +279,19 @@ class HubTests(MetricsCase):
         self.assertFalse(health['off']['enabled'])
         self.assertEqual(PushSinkAdapter.healthcheck(Flaky({'id': 'x', 'type': 'flaky'})), {'sink_id': 'x', 'type': 'flaky'})
 
+    def test_a_snapshot_holds_only_the_metrics_that_the_sink_admits(self):
+        server = self.receiver()
+        route = {'url': server.url, 'include_sources': ['quality'], 'exclude_metrics': ['draftmaru_quality_issues_total']}
+        hub = self.hub(sources={'operations': True, 'quality': True}, sinks=[{'id': 'rest', 'type': 'http-json', **route}, {'id': 'otlp', 'type': 'otlp-http', **route}])
+        hub.set_gauge('draftmaru_plugin_online', 1)
+        hub.record_source('operations', {'event': 'operation_terminal', 'task_kind': 'discover', 'operation': 'read', 'state': 'ok', 'e2e_ms': 42})
+        hub.record_source('quality', {'passed': False, 'strict': False, 'errors': 1, 'warnings': 0})
+        self.assertEqual(len(hub.snapshot().histograms), 1)
+        hub.flush_all()
+        rest, otlp = server.received
+        self.assertEqual([[row['name'] for row in rest['snapshot'][kind]] for kind in ('counters', 'gauges', 'histograms')], [['draftmaru_quality_checks_total'], [], []])
+        self.assertEqual([row['name'] for row in otlp['resourceMetrics'][0]['scopeMetrics'][0]['metrics']], ['draftmaru_quality_checks_total'])
+
     def test_host_tag_failed_collectors_and_missing_secrets_are_visible(self):
         hub = self.hub(privacy={'include_host_tag': True}, sinks=[{'id': 'remote', 'type': 'http-json', 'url': 'https://metrics.example/x', 'headers': {'Authorization': 'Bearer ${METRICS_ABSENT}'}}])
 
