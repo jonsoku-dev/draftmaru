@@ -268,6 +268,12 @@ async function runTests() {
   const nested = await overlay.placeDeviceOverlay(figmaApi, page, { targetFrameId: '10:20' });
   assert.deepEqual({ x: nested.bounds.x, y: nested.bounds.y }, { x: 5040 + 390 + 64, y: 3080 });
 
+  // 10. The color of a layer is its top visible fill, which Figma lists last.
+  const solid = (r, more) => ({ type: 'SOLID', color: { r, g: 0, b: 0 }, ...more });
+  targetFrame.fills = [solid(0.1), solid(1), solid(0.5, { visible: false })];
+  page.selection = [targetFrame];
+  assert.deepEqual(overlay.collectSelectionInspect(page).items[0].fillColor, { r: 1, g: 0, b: 0, a: 1 });
+
   console.log('test_device_overlay: PASS');
 }
 

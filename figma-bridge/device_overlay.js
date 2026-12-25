@@ -346,7 +346,7 @@ function _colorSummary(paints) {
   if (!Array.isArray(paints)) {
     return null;
   }
-  for (var i = 0; i < paints.length; i++) {
+  for (var i = paints.length - 1; i >= 0; i--) {
     var p = paints[i];
     if (p && p.visible !== false && p.type === 'SOLID' && p.color) {
       return { r: p.color.r, g: p.color.g, b: p.color.b, a: typeof p.opacity === 'number' ? p.opacity : 1 };
