@@ -791,6 +791,8 @@ class WebViewCdpDriver(BaseDeviceDriver):
                 density = self.target.get('density') or 1.0
                 x, y = (value / density for value in _extract_node_coords(node))
             self._cdp_call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
+            if action == 'long_press':
+                _STOPPED.wait(int(step.get('duration_ms', 800)) / 1000)
             released = self._cdp_call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
             if action != 'input_text':
                 return released

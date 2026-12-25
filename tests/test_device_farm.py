@@ -893,6 +893,14 @@ class AgentTests(unittest.TestCase):
                                  [('mousePressed', 50, 30), ('mouseReleased', 50, 30)])
                 self.assertEqual(sent[-1], ('Input.insertText', {'text': 'hi'}))
 
+    def test_browser_holds_a_long_press(self):
+        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222})
+        times = []
+        driver._cdp_call = lambda method, params=None: times.append(time.monotonic()) or {}
+        for step, least in (({'duration_ms': 60}, 0.06), ({}, 0.8)):
+            driver.perform('long_press', {'coords': [5, 5], **step}, None)
+            self.assertGreaterEqual(times[-1] - times[-2], least)
+
     def test_browser_taps_the_same_place_on_a_dense_screen(self):
         driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'density': 2.0})
         sent = []
