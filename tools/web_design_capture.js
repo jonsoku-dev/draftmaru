@@ -1093,7 +1093,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const icon=maskIcon(style), p=paint(style,false,b,false,icon);
       if(icon)delete p.background;
       let inner=path;
-      if(Object.keys(p).length){push({id:itemId,path,kind:'frame',name:which.slice(2),clipsContent:false,box:b,paint:p});inner=[...path,itemId];}
+      const cuts=style.display!=='inline'&&[style.overflowX,style.overflowY].every(value=>['hidden','clip','auto','scroll'].includes(value))&&!!(picture||text.trim());
+      if(cuts||Object.keys(p).length){push({id:itemId,path,kind:'frame',name:which.slice(2),clipsContent:cuts,box:b,paint:p});inner=[...path,itemId];}
       if(cssImages(style,'background').length||icon)pushCssImages(itemId,inner,style,b,rounding(p));
       if(picture)pushCssImages(itemId,inner,{backgroundImage:style.content,backgroundSize:'100% 100%'},b,null);
       if(text.trim()){

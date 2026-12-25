@@ -656,6 +656,16 @@ test('an open dialog lies above everything, with its backdrop', async t => {
   assert.deepEqual(plain([backdrop.box, backdrop.paint]), [{ x: 0, y: 0, width: 1280, height: 720 }, { background: '#00000080' }]);
 });
 
+test('::before that cuts off its text gets a frame that cuts it off', async t => {
+  const html = `<!doctype html><title>Rating</title><style>span{position:relative;color:#cccccc} span::before{content:"★★★★★";position:absolute;width:60%;white-space:nowrap;color:#ffaa00} .cut::before{overflow:hidden} b::before{content:"Inline";overflow:hidden}</style>
+    <p><span class="cut">★★★★★</span></p><p><span>★★★★★</span></p><b></b>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-rating' });
+  if (!observed) return;
+  const { elements } = observed.capture.screen, [frame, ...others] = elements.filter(element => element.kind === 'frame'), stars = elements.find(element => element.id === 'el-3-0-t1');
+  assert.deepEqual(plain([others.length, frame.id, frame.clipsContent, frame.box.x, frame.box.width]), [0, 'el-3-before', true, stars.box.x, Math.round(stars.box.width * 60) / 100]);
+  assert.deepEqual(elements.filter(element => element.text?.color === '#ffaa00').map(element => element.path.length), [1, 0]);
+});
+
 test('a pattern of radial gradients is no single fill', async t => {
   const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Dots</title><style>main{height:60px;background-image:radial-gradient(#444cf7 10%,#ffffff 10%)}</style>
     <main></main><main style="background-size:20px 20px"></main><main style="background-size:50% 100%;background-repeat:no-repeat"></main><main style="background-position:9px 0"></main>
