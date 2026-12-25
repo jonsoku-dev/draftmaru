@@ -196,6 +196,17 @@ def _selector_for_node(node: dict) -> dict:
     return {'id': str(node.get('id') or 'unknown')}
 
 
+def _next_trail(trail: list[tuple[str, bool]], nav: str, target_id: str) -> list[tuple[str, bool]]:
+    """What the app shows after a link, from the start up: each screen, and whether it lies over the one before."""
+    if nav == 'OVERLAY':
+        return [*trail, (target_id, True)]
+    if nav == 'SWAP':  # It takes the place of the overlay or screen, so the way back does not pass that one again.
+        return [*trail[:-1], (target_id, trail[-1][1])]
+    while trail[-1][1]:  # A new screen closes the overlays.
+        trail = trail[:-1]
+    return trail if trail[-1][0] == target_id else [*trail, (target_id, False)]
+
+
 def compile_journey(
     figma_doc: dict,
     *,
@@ -256,13 +267,13 @@ def compile_journey(
     visited_edges: set[tuple[str, str, str]] = set()
     # Each screen waits with the screens and the steps that lead to it from the start.
     # A variant waits the same way, with the instance that shows it: it changes that instance, not the screen.
-    queue = deque([(start_id, [start_id], steps[:], None)])
-    app_place = (start_id, [start_id])
+    queue = deque([(start_id, [(start_id, False)], steps[:], None)])
+    app_place = (start_id, [(start_id, False)])
     skipped_cycles = 0
 
     while queue and len(steps) < step_limit:
         place_id, stack_trail, path, shown_by = queue.popleft()
-        screen_id = stack_trail[-1]
+        screen_id = stack_trail[-1][0]
         place_node = nodes_by_id.get(place_id)
         if place_node is None:
             continue
@@ -280,7 +291,7 @@ def compile_journey(
             nav = str(action_obj.get('navigation') or (atype if atype in ('URL', *_BACK_NAV_TYPES) else 'NAVIGATE'))
             dest_id = str(action_obj.get('destinationId') or '')
             if nav in _BACK_NAV_TYPES:
-                dest_id = stack_trail[-2] if len(stack_trail) > 1 else start_id
+                dest_id = stack_trail[-2:][0][0]
             edge_key = (str(source_node.get('id') or ''), nav, dest_id or str(action_obj.get('url') or ''))
             if edge_key in visited_edges:
                 continue
@@ -298,7 +309,7 @@ def compile_journey(
             dest_summary = _screen_summary(dest_node, target_screen_id)
             variant = dest_id if nav == 'CHANGE_TO' else ''
             next_id = variant or target_screen_id
-            next_trail = stack_trail if target_screen_id == screen_id else [*stack_trail, target_screen_id]
+            next_trail = stack_trail if target_screen_id == screen_id else _next_trail(stack_trail, nav, target_screen_id)
             shown = _screen_summary(nodes_by_id.get(next_id), next_id)
             step_entry: dict = {
                 'step_id': f'step-{len(steps)}',
@@ -327,7 +338,7 @@ def compile_journey(
             steps.append(step_entry)
             if nav in _BACK_NAV_TYPES:
                 app_trail = stack_trail[:-1] or stack_trail
-                app_place = (app_trail[-1], app_trail)
+                app_place = (app_trail[-1][0], app_trail)
             elif nav == 'URL':
                 app_place = None
             elif next_id == screen_id:

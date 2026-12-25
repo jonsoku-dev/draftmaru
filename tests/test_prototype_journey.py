@@ -194,6 +194,23 @@ class PrototypeShapes(unittest.TestCase):
                 self.assertEqual((step['action'], step['target_screen_id']), (action, target))
                 self.assertEqual('branch_note' in step, reaction.get('actions') is not None)
 
+    def test_the_way_back_skips_what_the_app_closed(self):
+        overlay, swap, back, close = lambda to: _link(to, navigation='OVERLAY'), lambda to: _link(to, navigation='SWAP'), _link(type='BACK'), _link(type='CLOSE')
+        for name, screens, target in (
+                ('a swapped overlay', [_screen('home', overlay('menu')), _screen('menu', swap('more')), _screen('more', close)], 'home'),
+                ('a screen opened from an overlay', [_screen('home', _link('list')), _screen('list', overlay('menu')), _screen('menu', _link('detail')), _screen('detail', back)], 'list'),
+                ('a screen opened from two overlays', [_screen('home', overlay('menu')), _screen('menu', overlay('more')), _screen('more', _link('detail')), _screen('detail', back)], 'home'),
+                ('a swapped screen', [_screen('splash', _link('login')), _screen('login', swap('home')), _screen('home', back)], 'splash'),
+                ('a swapped first screen', [_screen('splash', swap('home')), _screen('home', back)], 'home'),
+                ('an open overlay', [_screen('home', overlay('menu')), _screen('menu', close)], 'home')):
+            with self.subTest(name):
+                last = self.steps(*screens)[-1]
+                self.assertEqual((last['action'], last['target_screen_id']), ('back', target))
+        # After an overlay leads to the screen under it, the app is on that screen and needs no new start.
+        steps = self.steps(_screen('home', overlay('menu')), _screen('menu', _link('home'), overlay('more')), _screen('more'))
+        self.assertEqual([(step['action'], step['target_screen_id'], 'replay_of' in step) for step in steps],
+                         [('launch', 'home', False), ('tap', 'menu', False), ('tap', 'home', False), ('launch', 'home', True), ('tap', 'menu', True), ('tap', 'more', False)])
+
     def test_reactions_that_cannot_be_followed_are_left_out(self):
         steps = self.steps(_screen('a', 'broken', _link('b', 'ON_HOVER'), {'action': 'x'}, _link('b'), _link('b'), _link('gone')), _screen('b'))
         self.assertEqual([step['target_screen_id'] for step in steps], ['a', 'b', 'a', 'gone'])
