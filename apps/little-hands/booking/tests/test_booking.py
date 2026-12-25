@@ -465,6 +465,14 @@ class BookingTests(TransactionTestCase):
         self.assertFalse(user.is_staff or user.is_superuser)
         self.assertTrue(user.password.startswith('argon2$'))
 
+    def test_signup_sent_twice_at_once_says_that_the_name_is_taken(self):
+        password = 'Synthetic-Access-9381!'
+        def sign_up():
+            return Client(raise_request_exception=False).post(reverse('signup'), {'username': 'new-member', 'password1': password, 'password2': password})
+        done, refused = sorted(self.race(sign_up, sign_up), key=lambda response: response.status_code)
+        self.assertEqual((done.status_code, refused.status_code), (302, 400))
+        self.assertIn('username', refused.context['form'].errors)
+
     def test_readme_command_creates_an_operator(self):
         section = (settings.BASE_DIR / 'README.md').read_text(encoding='utf-8').split('## 3. Create an operator')[1]
         command = section.split('```sh\n')[1].split('```')[0].replace('docker compose run --rm web python', shlex.quote(sys.executable))

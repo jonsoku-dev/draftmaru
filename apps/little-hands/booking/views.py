@@ -7,7 +7,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.paginator import Paginator
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.db.models import Count, F, IntegerField, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import JsonResponse
@@ -277,9 +277,14 @@ def staff_audit(request):
 def signup(request):
     form = SignupForm(request.POST if request.method == 'POST' else None)
     if request.method == 'POST' and form.is_valid():
-        member = form.save()
-        login(request, member, backend='django.contrib.auth.backends.ModelBackend')
-        return redirect('session_list')
+        try:
+            member = form.save()
+        except IntegrityError:
+            # Someone took the name after the form was checked.
+            form.add_error('username', form.instance.unique_error_message(type(form.instance), ['username']))
+        else:
+            login(request, member, backend='django.contrib.auth.backends.ModelBackend')
+            return redirect('session_list')
     return render(request, 'registration/signup.html', {'form': form}, status=400 if request.method == 'POST' else 200)
 
 
