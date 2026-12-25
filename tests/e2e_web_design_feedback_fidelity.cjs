@@ -494,6 +494,30 @@ test('a visible part of a hidden box arrives without the box', async t => {
   assert.deepEqual(plain([images.length, coverage.reasons]), [0, []]);
 });
 
+test('text, borders and corners of a scaled box have the size that the browser draws', async t => {
+  const card = 'position:absolute;left:0;top:0;margin:0;width:400px;height:100px;box-sizing:border-box;border:8px solid #ff0000;border-radius:40px;padding:16px;font:32px/40px Arial;letter-spacing:2px;box-shadow:0 4px 8px 2px #000000';
+  const look = async (style, inside = 'Half') => {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Scaled</title><style>body{margin:0} i{display:block} i::before{content:"";position:absolute;width:20px;height:20px;border:4px solid #0000ff;transform:translate(10px,10px)}</style><main style="${card};${style}">${inside}</main>`), { screenId: 'WEB-scaled' });
+    return observed && plain(observed.capture);
+  };
+  const half = { borderWidth: 4, borderColor: '#ff0000', borderRadius: 20, effects: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 1, color: '#000000' }] };
+  for (const style of ['transform-origin:0 0;transform:scale(.5)', 'transform-origin:0 0;scale:.5', 'zoom:.5', 'transform-origin:0 0;transform:scale(-.5,.5) translateX(-400px)', 'transform-origin:0 0;transform:scale3d(.5,.5,1) translateZ(1px)']) {
+    const capture = await look(style + ';background:#ffffff');
+    if (!capture) return;
+    const [box, text] = capture.screen.elements;
+    assert.deepEqual([box.box.width, box.paint], [200, { background: '#ffffff', ...half }], style);
+    assert.deepEqual([text.text.fontSize, text.text.lineHeight, text.text.letterSpacing], [16, 20, 1], style);
+  }
+  // Parts with a style of their own, and an inline element, which ignores its transform.
+  const parts = await look('transform-origin:0 0;transform:scale(.5);background:#ffffff;display:flex', '<i></i><input placeholder="Hint" style="font:20px Arial;border:0"><button style="font:20px Arial"><b style="font-weight:400">Go</b></button><p><span style="transform:scale(3)">Words</span></p>');
+  const { elements } = parts.screen, [main] = elements, pseudo = elements.find(element => element.name === 'before');
+  assert.deepEqual([main.layoutHints.padding, pseudo.paint, pseudo.box.x, pseudo.box.width], [[12, 12, 12, 12], { borderWidth: 2, borderColor: '#0000ff' }, 17, 14]);
+  assert.deepEqual(elements.filter(element => element.text).map(element => [element.kind, element.text.characters, element.text.fontSize]), [['text', 'Hint', 10], ['component', 'Go', 10], ['text', 'Words', 16]]);
+  assert.deepEqual(parts.limitations, []);
+  assert.deepEqual((await look('transform:scale(1,.5);background:#ffffff')).limitations, ['unevenly scaled text, borders and corners']);
+  assert.deepEqual((await look('border:0;border-radius:0;box-shadow:none;transform:scale(1,.5);background:#ffffff', '')).limitations, []);
+});
+
 test('media sharing one insertion point keep their paint order through graph binding and native apply', async t => {
   const server = await serve();
   try {

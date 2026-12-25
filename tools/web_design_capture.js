@@ -493,6 +493,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   // Chrome draws an unstyled control with a thin round line, whatever its computed border says.
   // shortcut: light color scheme only, and a control that only sets border-radius:0 looks unstyled too.
   function plainControl(style) {
+    style=style.unscaled||style;
     if(!style.appearance||style.appearance==='none'||numeric(style.borderTopLeftRadius)
       ||!['#efefef','#efefef4d','#ffffff'].includes(color(style.backgroundColor)))return null;
     const same=key=>['Right','Bottom','Left'].every(side=>style['border'+side+key]===style['borderTop'+key])&&style['borderTop'+key];
@@ -853,6 +854,33 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       canvas:{width:canvas.width,height:canvas.height,devicePixelRatio:typeof devicePixelRatio==='number'?devicePixelRatio:1,pixelRatioX:ratio,pixelRatioY:ratio,
         captureMode:'icon-font-glyph',status:'captured',mimeType:'image/png',dataUrl:canvas.toDataURL('image/png')}});
   }
+  // transform, scale and zoom change the measured boxes, but not the lengths of a computed style. How much larger the browser draws them.
+  const transformScales=new Map();
+  function scaleOf(el) {
+    const own=node=>{
+      if(!node)return [1,1];
+      if(!transformScales.has(node)){
+        const s=getComputedStyle(node), [,deep,list='']=/^matrix(3d)?\(([^)]*)\)$/.exec(s.transform||'')||[], m=list.split(',').map(Number);
+        const [x,y=x]=/^[-\d.]/.test(s.scale||'')?s.scale.split(' ').map(Number):[1];
+        // An inline element ignores a transform, unless it is a picture.
+        const flat=s.display==='contents'||s.display==='inline'&&!/^(?:img|svg|video|canvas|object|embed|iframe)$/i.test(node.tagName);
+        const mine=flat?[1,1]:[Math.abs(x),Math.abs(y)].map((size,axis)=>size*(list?Math.hypot(...m.slice(axis*(deep?4:2),axis*(deep?4:2)+(deep?3:2))):1));
+        const around=inTopLayer(node)?[1,1]:own(node.assignedSlot||node.parentElement||node.getRootNode?.().host);
+        transformScales.set(node,[mine[0]*around[0],mine[1]*around[1]]);
+      }
+      return transformScales.get(node);
+    };
+    const [across,down]=own(el).map(size=>size*(el.currentCSSZoom||1));
+    return {scale:Math.abs(down-1)<.001?1:down,uneven:Math.abs(across-down)>.01*down};
+  }
+  const SCALED=/^(?:fontSize|lineHeight|letterSpacing|border\w+(?:Width|Radius)|padding\w+|gap|rowGap|columnGap|minWidth|maxWidth|boxShadow|textShadow|filter|(?:background|mask)(?:Size|Position|Image))$/;
+  // The same style with the lengths that the browser draws.
+  const drawnStyle=(style, scale)=>scale===1?style:new Proxy(style,{get(target,key){
+    if(key==='unscaled')return target;
+    if(key==='drawnScale')return scale;
+    const value=target[key];
+    return typeof value==='string'&&SCALED.test(key)&&!value.includes('url(')?value.replace(/-?[\d.]+px/g,length=>unit(numeric(length)*scale)+'px'):value;
+  }});
   const borderOf = (s, side) => ['none','hidden',undefined].includes(s['border'+side+'Style'])?0:numeric(s['border'+side+'Width']);
   // The url() layers of a background or mask, with the size, position and repeat that belong to each.
   function cssImages(s, kind) {
@@ -872,8 +900,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const image=new Image();image.src=url;
     return image.complete&&image.naturalWidth?{width:image.naturalWidth,height:image.naturalHeight}:null;
   }
-  function placeCssImage(layer, url, area) {
-    const size=layer.size||'auto', natural=naturalSize(url), full={box:area,objectFit:size==='contain'?'contain':'cover',...(size==='cover'?{svgFit:'cover'}:{})};
+  function placeCssImage(layer, url, area, scale=1) {
+    const size=layer.size||'auto', file=naturalSize(url), natural=file&&{width:file.width*scale,height:file.height*scale}, full={box:area,objectFit:size==='contain'?'contain':'cover',...(size==='cover'?{svgFit:'cover'}:{})};
     const words=String(layer.position||'').split(/\s+(?![^()]*\))/), sides={left:'0%',top:'0%',right:'100%',bottom:'100%',center:'50%'};
     // "right 8px top 50%" counts from the named side; two plain values count from the top left.
     const [px,py='50%']=words.length===4?[0,2].map(i=>/right|bottom/.test(words[i])?'100% - '+words[i+1]:words[i+1]):words.map(word=>sides[word]||word);
@@ -908,7 +936,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     for(const layer of cssImages(s,kind).reverse()){
       let url;
       try{url=new URL(layer.src,location.href).href;}catch(_){limitations.add('invalid CSS background media URL');continue;}
-      const placed=placeCssImage(layer,url,area), itemId=`${id}-${kind}-${layer.index+1}`;
+      const placed=placeCssImage(layer,url,area,s.drawnScale), itemId=`${id}-${kind}-${layer.index+1}`;
       if(!placed)continue;
       const {box:at,objectFit,cssPlacement,svgFit}=placed;
       let owner=path;
@@ -958,11 +986,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const before=which==='::before', text=pseudoText(ps), itemId=id+(before?'-before':'-after');
     const picture=/^url\(/.test(ps.content)?cssImages({backgroundImage:ps.content},'background')[0]:null;
     if(!picture&&!/^(?:"(?:[^"\\]|\\.)*"\s*)+(?:\/|$)/.test(ps.content)){omit(itemId,'unsupported ::before or ::after content');return;}
-    const saved=currentStack, probe=document.createElement('draftmaru-probe');
+    const saved=currentStack, probe=document.createElement('draftmaru-probe'), {scale}=scaleOf(el);
     try{
       const turn=[ps.rotate,ps.scale].every(value=>!value||value==='none')?new DOMMatrix(ps.transform==='none'?'':ps.transform)
         :new DOMMatrix((ps.rotate==='none'?'':'rotate('+ps.rotate+') ')+(ps.scale==='none'?'':'scale('+ps.scale.split(' ').join(',')+') ')+(ps.transform==='none'?'':ps.transform));
-      const matrix=[turn.a,turn.b,turn.c,turn.d,turn.e,turn.f], origin=ps.transformOrigin;
+      turn.e*=scale;turn.f*=scale;
+      const matrix=[turn.a,turn.b,turn.c,turn.d,turn.e,turn.f], origin=ps.transformOrigin.split(' ').map(length=>numeric(length)*scale+'px').join(' ');
       for(const name of ps)probe.style.setProperty(name,ps.getPropertyValue(name),'important');
       for(const [name,value] of [['transition','none'],['animation','none'],['transform','none'],['rotate','none'],['scale','none'],...(picture?[]:[['content','normal']])])
         probe.style.setProperty(name,value,'important');
@@ -975,7 +1004,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       root[before?'prepend':'append'](probe);
       // A rule for the first or last child can react to the copy. A box out of the flow has the same place at the other end.
       if(['absolute','fixed'].includes(ps.position)&&moved())root[before?'append':'prepend'](probe);
-      const style=getComputedStyle(probe), r=probe.getBoundingClientRect(), b=box(r);
+      const style=drawnStyle(getComputedStyle(probe),scale), r=probe.getBoundingClientRect(), b=box(r);
       if(moved()){omit(itemId,'::before or ::after position is unknown');return;}
       if(!(b.width>0&&b.height>0)){
         // Form controls show their own ::before, but no child element.
@@ -1031,11 +1060,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   // No API tells where the bullet, number or triangle of a list item is. These are the rules of Chromium's list marker layout.
   function pushMarker(el, s, id, path, b) {
-    const type=s.listStyleType, ms=getComputedStyle(el,'::marker'), content=ms.content||'normal', inside=s.listStylePosition==='inside';
+    const type=s.listStyleType, {scale}=scaleOf(el), ms=drawnStyle(getComputedStyle(el,'::marker'),scale), content=ms.content||'normal', inside=s.listStylePosition==='inside';
     const image=!['none','',undefined].includes(s.listStyleImage), written=/^(?:"(?:[^"\\]|\\.)*"\s*)+$/.test(content);
     if(content==='none'||content==='normal'&&!image&&['none','',undefined].includes(type)||written&&!pseudoText(ms))return;
     const unknown=()=>{limitations.add('list bullets and numbers');};
-    if(content!=='normal'&&!written||numeric(ms.letterSpacing)||Math.abs(b.width-(el.offsetWidth??b.width))>1)return unknown();
+    if(content!=='normal'&&!written||numeric(ms.letterSpacing)||Math.abs(b.width-(el.offsetWidth??b.width/scale)*scale)>1)return unknown();
     const outOfFlow=item=>{for(;item&&item!==el;item=item.parentElement){const own=getComputedStyle(item);if(['absolute','fixed'].includes(own.position)||!['none','',undefined].includes(own.float))return true;}return false;};
     const walker=document.createTreeWalker?.(el,4);let node=walker?.nextNode();
     while(node&&!(node.textContent.trim()&&node.parentElement.checkVisibility?.()!==false&&!outOfFlow(node.parentElement)))node=walker.nextNode();
@@ -1044,7 +1073,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const line=[...range.getClientRects()].find(rect=>rect.width>0&&rect.height>0), rise=style=>{ruler.font=canvasFont(style);return ruler.measureText('x').fontBoundingBoxAscent;};
     const at=line&&box(line), left=b.x+(inside?borderOf(s,'Left')+numeric(s.paddingLeft):0), top=b.y+borderOf(s,'Top')+numeric(s.paddingTop);
     if(!at||at.y-top>numeric(s.lineHeight,numeric(s.fontSize,16)*1.2)*1.5)return unknown();
-    const baseline=at.y+rise(getComputedStyle(node.parentElement)), ascent=Math.round(rise(ms)), size=numeric(ms.fontSize,16), ink=color(ms.color), third=Math.trunc(ascent*2/3);
+    const baseline=at.y+rise(drawnStyle(getComputedStyle(node.parentElement),scaleOf(node.parentElement).scale)), ascent=Math.round(rise(ms)), size=numeric(ms.fontSize,16), ink=color(ms.color), third=Math.trunc(ascent*2/3);
     if(!ink)return;
     const itemId=id+'-marker', triangle={'disclosure-closed':'0,0 .86,.5 0,1','disclosure-open':'0,.07 .5,.93 1,.07'}[type];
     if(!written&&triangle){
@@ -1312,7 +1341,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   // One text layer has one look. A badge, a colored word or a hidden number inside a link needs layers of its own.
   function plainLabel(node, s) {
     if(node.tagName==='BR')return false;
-    const own=getComputedStyle(node), {borderRadius,cornerRadii,...look}=paint(own);
+    const own=drawnStyle(getComputedStyle(node),scaleOf(node).scale), {borderRadius,cornerRadii,...look}=paint(own);
     if(Object.keys(look).length)return false;
     if(node.textContent.trim()&&textLine(node)!==textLine(node.parentElement))return false;
     // MUI and Ant Design put an empty box for the click effect into each button.
@@ -1336,7 +1365,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   function visit(el, path, context = FLOW, parentStyle = null) {
     const tag=el.tagName.toLowerCase();
     if(['script','style','noscript','template','head'].includes(tag))return;
-    const s = tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el);
+    const {scale,uneven}=scaleOf(el), s=drawnStyle(tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el),scale);
     if (tag === 'body') bodyStyle = s;
     if(s.display==='none'||Number(s.opacity)===0)return;
     // A part inside can be visible again.
@@ -1392,7 +1421,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         if(numeric(s.webkitTextStrokeWidth)>0&&color(s.webkitTextStrokeColor))limitations.add('CSS text stroke');
       }
       if(s.display!=='inline'&&el.textContent.trim()&&['::first-letter','::first-line'].some(part=>{
-        const look=getComputedStyle(el,part);return ['fontSize','color','fontWeight','fontFamily','fontStyle'].some(key=>look?.[key]!==s[key]);
+        const look=getComputedStyle(el,part), own=s.unscaled||s;return ['fontSize','color','fontWeight','fontFamily','fontStyle'].some(key=>look?.[key]!==own[key]);
       }))limitations.add('CSS first letter or line style');
       if(tag==='svg'){
         if(s.maskImage&&s.maskImage!=='none')limitations.add('unsupported CSS mask on SVG');
@@ -1491,11 +1520,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         return;
       }
       const colorOnlyLeaf=el.children.length===0&&!el.textContent.trim();
-      if(colorOnlyLeaf&&turnedLeaf(el,s,id,path,b))return;
+      if(colorOnlyLeaf&&turnedLeaf(el,s.unscaled||s,id,path,b))return;
       const icon=maskIcon(s), p=paint(s,colorOnlyLeaf,b,false,icon);
       if(icon)delete p.background;
       // An SVG icon inside brings its own turn.
       if(turned(s)&&(el.innerText?.trim()||Object.keys(p).length))limitations.add('turned box drawn upright');
+      if(uneven&&(el.innerText?.trim()||p.borderWidth||p.borderSides||rounding(p)))limitations.add('unevenly scaled text, borders and corners');
       const label=el.textContent.trim().replace(/\s+/g,' ');
       const isControl=(tag==='a'||tag==='button'||el.getAttribute('role')==='button');
       const isDisclosure=(isControl && (typeof el.hasAttribute==='function'?el.hasAttribute('aria-expanded'):el.getAttribute('aria-expanded')!==null))||tag==='summary';
@@ -1606,7 +1636,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(tag==='input'||tag==='textarea'){
         // Never inspect the value of a form control. The placeholder has its own pseudo-element style.
         let ps=s;
-        try{ps=getComputedStyle(el,'::placeholder')||s;}catch(_){}
+        try{ps=drawnStyle(getComputedStyle(el,'::placeholder')||s.unscaled||s,scale);}catch(_){}
         const lineHeight=numeric(ps.lineHeight,numeric(ps.fontSize)*1.2);
         if(childrenPath!==path)currentStack=[1,0];
         // :placeholder-shown reports whether the browser renders it, without reading the control's value.
