@@ -313,6 +313,8 @@ def normalize_node(
         'is_leaf_text': bool(raw.get('is_leaf_text', bool(text.strip()))),
         'computed_style': computed_style,
     }
+    if raw.get('scroll_range') is not None:
+        out['scroll_range'] = raw['scroll_range']
     return out
 
 
@@ -389,6 +391,7 @@ def normalize_cdp_dom(
             'framework': 'web',
             'bounds': rect,
             'parent_bounds': parent_rect,
+            'scroll_range': item.get('scrollRange') and [value * dpr for value in item['scrollRange']],
             'clickable': clickable,
             'enabled': bool(item.get('enabled', True)),
             'visible': bool(item.get('visible', True)),

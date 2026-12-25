@@ -1,0 +1,79 @@
+"""The web driver of the device farm on a real page in Chrome."""
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.parse
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import design_preview
+import device_farm
+import schema_ids
+
+
+@contextmanager
+def browser():
+    """The DevTools port and page path of a new Chrome with a window of 500 pixels."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+        chrome = subprocess.Popen([design_preview.find_chrome(), '--headless=new', '--remote-debugging-port=0', f'--user-data-dir={profile}', '--no-first-run',
+                                   '--use-mock-keychain', '--hide-scrollbars', '--window-size=500,800', '--force-device-scale-factor=2', 'about:blank'],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            limit = time.monotonic() + design_preview.CHROME_SECONDS
+            while True:
+                try:
+                    port = int((Path(profile) / 'DevToolsActivePort').read_text().split()[0])
+                    with urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=5) as answer:
+                        page = next(row for row in json.load(answer) if row['type'] == 'page')
+                    break
+                except (OSError, IndexError, StopIteration):
+                    if time.monotonic() > limit:
+                        raise
+                    time.sleep(0.1)
+            yield port, urllib.parse.urlsplit(page['webSocketDebuggerUrl']).path
+        finally:
+            chrome.kill()
+            chrome.wait()
+
+
+@unittest.skipUnless(design_preview.find_chrome(), 'needs Chrome')
+class WebPageTest(unittest.TestCase):
+    def issues(self, port, path, html, *steps):
+        manifest = {'schema': schema_ids.ID['deviceMatrix'], 'targets': [{'platform': 'web', 'cdp_port': port, 'ws_path': path, 'density': 2}],
+                    'steps': [{'action': 'open_url', 'url': 'data:text/html,' + urllib.parse.quote(html)}, *steps]}
+        report = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])
+        return report['runs'][0]['steps'][-1]['issues']
+
+    def test_only_content_that_nobody_can_scroll_to_is_offscreen(self):
+        fixed = '<div style="position:fixed;bottom:-20px;height:60px" id=cut><p id=cut-text style="margin:30px 0 0">Buy</p></div>'
+        long = '<div id=app style="height:3000px"><h1 id=title>Shop</h1></div><p id=below>Terms</p>'
+        page = '<!doctype html><body>' + long + fixed + '<p id=left style="position:absolute;left:-40px;top:300px">Menu</p>'
+        area = '<!doctype html><body style="margin:0;overflow:hidden"><main style="height:100vh;overflow:auto">' + long + '</main>' + fixed
+        with browser() as (port, path):
+            for name, html, steps, expected in (
+                    ('page', page, [], {'cut', 'cut-text', 'left'}), ('scrolled page', page, [{'action': 'scroll', 'delta_y': 500}], {'cut', 'cut-text', 'left'}),
+                    ('scroll area', area, [], {'cut', 'cut-text'}), ('locked page', '<!doctype html><body style="overflow:hidden">' + long, [], {'app', 'below'})):
+                issues = self.issues(port, path, html, *steps)
+                with self.subTest(name):
+                    self.assertEqual({code: {row['id'] for row in issues if row['code'] == code} for code in ('offscreen', 'clipped')},
+                                     {'offscreen': expected, 'clipped': expected})
+
+    def test_a_layer_that_hides_text_is_an_overlap(self):
+        bar = '<!doctype html><body style="margin:0"><div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">Sale today</div><h1 style="margin:10px 0">Welcome</h1>'
+        banner = '<!doctype html><body style="margin:0"><button style="margin-top:20px">Pay now</button><div style="position:fixed;top:0;left:0;right:0;height:120px">Cookies</div>'
+        notice = '<!doctype html><body style="margin:0"><main style="height:300px;overflow:auto"><p>Article</p></main><div style="position:absolute;top:0;left:0;right:0;height:90px">Notice</div>'
+        with browser() as (port, path):
+            for html in (bar, bar + '<div style="height:3000px"></div>', banner, notice):
+                with self.subTest(html):
+                    self.assertEqual([row['code'] for row in self.issues(port, path, html)], ['overlap'])
+
+
+if __name__ == '__main__':
+    unittest.main()

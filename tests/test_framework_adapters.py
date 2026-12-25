@@ -94,6 +94,18 @@ class FrameworkAdaptersTest(unittest.TestCase):
         _, nodes = framework_adapters.normalize_tree(nodes, platform='web', density=2.0)
         self.assertEqual(nodes[0]['touch_target_pt'], [60.0, 60.0])
 
+    def test_web_content_inside_its_scroll_area_is_not_offscreen(self):
+        def failures(area, *rects):
+            nodes = framework_adapters.normalize_cdp_dom([{'tag': 'p', 'text': 'Terms', 'rect': rect, 'scrollRange': area} for rect in rects], viewport=(1000, 1400), dpr=2.0)
+            _, nodes = framework_adapters.normalize_tree(nodes, platform='web', density=2.0)
+            return native_app_tree.evaluate_step(nodes, (1000, 1400), {'platform': 'web'})['failures']
+        page = [-100, 3000]
+        for rect in ((0, 2900, 500, 2950), (0, 600, 500, 900), (0, -100, 500, -50)):
+            self.assertEqual(failures(page, rect), [])
+        for area, rect in ((page, (0, 2990, 500, 3050)), (page, (-40, 0, 60, 20)), (page, (0, -200, 500, -150)), ([0, 1], (0, 690, 500, 750)), (None, (0, 690, 500, 750))):
+            with self.subTest(area=area, rect=rect):
+                self.assertEqual(failures(area, rect), ['clipped', 'offscreen'])
+
     def test_evaluate_step_detects_touch_target_keyboard_and_safe_area_when_enabled(self):
         nodes = [
             {
