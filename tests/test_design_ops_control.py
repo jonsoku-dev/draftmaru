@@ -131,6 +131,16 @@ class ReproducedBugTests(PlanHarness):
         self.assertEqual(control.status(self.root)['uncertain_operations'], [])
         self.claim()
 
+    def test_status_of_a_plan_id_does_not_deny_that_the_plan_ran(self):
+        plan = self.claim('design-ops', OPS)
+        for state in ('claimed', 'uncertain'):
+            with self.subTest(state=state):
+                with self.assertRaisesRegex(control.ControlDiagnostic, r'No prepared task.*plan can still have run.*look --reconcile'):
+                    control.status(self.root, plan['plan_id'])
+            if state == 'claimed':
+                self.expire(plan)
+        self.assertEqual(self.uncertain(), {plan['plan_id']})
+
     def test_late_result_settles_an_uncertain_plan(self):
         for status in ('ok', 'error'):
             with self.subTest(status=status):
@@ -227,6 +237,22 @@ class ServerProcessTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(json.loads(run.stdout)['state'], 'ok')
         self.assertEqual(failures, [])
+
+    def test_a_running_server_stops_without_the_identity_file_and_through_a_symlink(self):
+        def run(command, path):
+            result = subprocess.run([sys.executable, '-B', str(ROOT / 'tools/figma_control.py'), command, '--workspace', str(path)],
+                                    capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)['state']
+
+        link = self.root.with_name('link')
+        link.symlink_to(self.root)
+        self.serve()
+        self.assertEqual(run('stop', link), 'stopped')
+        self.serve()
+        (self.root / 'identity.json').rename(self.root.with_name('identity.json'))
+        self.assertEqual(run('status', self.root), 'idle')
+        self.assertEqual(run('stop', self.root), 'stopped')
 
     def test_endpoint_checks_and_a_token_that_is_never_printed(self):
         import http.client

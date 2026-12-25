@@ -119,7 +119,7 @@ class RunRejectionTests(unittest.TestCase):
                 self.assertNotIn(private, result.stderr)
             return result.stderr
 
-        self.assertIn('no operation with this ID', reason(root, 'status', '--id', 'a' * 32))
+        self.assertIn('No prepared task ran with this ID', reason(root, 'status', '--id', 'a' * 32))
         # The server of the fixture has the port, but not the lock of this workspace.
         port = control.config(root)['port']
         self.assertIn(f'cannot use port {port}: Address already in use', reason(root, 'serve'))

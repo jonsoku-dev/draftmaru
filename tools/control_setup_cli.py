@@ -498,9 +498,12 @@ def main(argv=None):
             value = _fc().first_read(args.workspace, file_key=args.file_key, page_id=args.page_id, timeout=args.timeout)
             print(json.dumps(value, ensure_ascii=True, allow_nan=False))
             return 0 if value['state'] == 'ok' else 2
-        if not (args.workspace.expanduser() / 'identity.json').exists():
+        # A workspace that lost only its identity still has a server to stop and operations to show.
+        if not any((args.workspace.expanduser() / name).exists() for name in ('identity.json', 'control.json')):
             raise _fc().ControlDiagnostic('Command rejected: the --workspace folder does not exist or has no Draftmaru workspace. Check the path. '
                                           'figma_control.py setup-status --workspace WORKSPACE names the next step.')
+        if args.command == 'stop':  # A server also stops through a symlink to its workspace.
+            args.workspace = args.workspace.expanduser().resolve()
         args.workspace = _fc().checked(_fc().workspace.private_dir, args.workspace)
         if args.command == 'enable':
             value = _fc().enable(args.workspace, args.port, refresh=args.refresh)
