@@ -124,9 +124,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   // A variable can hold 50%, .5turn or calc(). The browser writes such a color as computed styles do, with numbers.
   function plainNumbers(css) {
     if(!css.includes('(')||!canMeasure())return css;
-    if(!CSS.supports('color',css))return null;
-    ruler.fillStyle=css;
-    return ruler.fillStyle;
+    // currentcolor is a different color in each element.
+    if(!CSS.supports('color',css)||/currentcolor/i.test(css))return null;
+    // The canvas keeps its old color when it does not know one, such as light-dark().
+    const [first,second]=['#000000','#ffffff'].map(old=>{ruler.fillStyle=old;ruler.fillStyle=css;return ruler.fillStyle;});
+    return first===second?first:null;
   }
   // Any other color space, such as display-p3: let the browser convert it.
   const paintedColors = new Map();
