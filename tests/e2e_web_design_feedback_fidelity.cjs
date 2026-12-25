@@ -473,6 +473,20 @@ test('media sharing one insertion point keep their paint order through graph bin
   }
 });
 
+test('an open dialog lies above everything, with its backdrop', async t => {
+  const html = `<!doctype html><title>Dialog</title><style>body{margin:0;background:#fff} header{position:fixed;inset:0 0 auto;height:40px;background:#00ff00;z-index:100}
+      main{overflow:hidden;width:200px;height:100px;background:#eee} dialog{margin:0;top:0;left:150px;width:300px;height:200px;border:0;padding:0;background:#ffffff} #modal::backdrop{background:rgba(0,0,0,.5)}
+      [popover]{margin:0;inset:auto;left:10px;top:10px;width:50px;height:50px;border:0;padding:0;background:#0000ff}</style>
+    <main><dialog id="modal" aria-label="modal">Modal</dialog><div popover aria-label="menu"></div></main><dialog open aria-label="in-page" style="top:300px"></dialog><header></header>
+    <script>document.querySelector('#modal').showModal();document.querySelector('[popover]').showPopover()</script>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-dialog' });
+  if (!observed) return;
+  const frames = observed.capture.screen.elements.filter(element => element.kind === 'frame');
+  assert.deepEqual(frames.map(element => [element.name, element.path.length]), [['body', 0], ['main', 1], ['in-page', 1], ['header', 1], ['backdrop', 0], ['modal', 0], ['menu', 0]]);
+  const backdrop = frames.find(element => element.name === 'backdrop');
+  assert.deepEqual(plain([backdrop.box, backdrop.paint]), [{ x: 0, y: 0, width: 1280, height: 720 }, { background: '#00000080' }]);
+});
+
 test('a body that scrolls inside a clipped root marks the document capture partial', async t => {
   const server = await serve();
   try {

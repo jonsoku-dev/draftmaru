@@ -40,8 +40,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   function numeric1(value) { const n = Number.parseFloat(value); return Number.isFinite(n) ? n : 1; }
   // `host` is the frame around these layers, when its box makes no stacking context and cuts nothing off.
-  function stackKey(style, parentStyle, {base, flow, host}) {
-    const own = stackingContext(style, parentStyle), positioned = !!style.position && style.position !== 'static';
+  function stackKey(style, parentStyle, {base, flow, host}, top = false) {
+    const own = top ? [4, 0] : stackingContext(style, parentStyle), positioned = !!style.position && style.position !== 'static';
     if (!own && !positioned) {
       if (!['left', 'right'].includes(style.float)) return {key: [...flow, 1, 0], child: {base, flow, host}};
       // A float lies above the backgrounds of the blocks around it.
@@ -50,6 +50,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     const key = [...base, ...(own || [2, 0]), ++sequence];
     return {key: [...key, 1, 0], child: {base: own ? key : base, flow: key, host: own ? null : host}};
+  }
+  // An open modal dialog or popover lies above every z-index and is not cut by the boxes around it.
+  // shortcut: several open at once keep their DOM order, because no API tells the order of opening.
+  function inTopLayer(el) {
+    return [':modal', ':popover-open'].some(state => { try { return el.matches?.(state) === true; } catch (_) { return false; } });
   }
   // A negative z-index goes behind a box without a stacking context, so the layer leaves the frame of that box.
   function hostBehind(style, parentStyle, context) {
@@ -1302,10 +1307,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)===0)return;
     // The closed part of <details> still has a measured place, although the browser does not draw it.
     if(s.display!=='contents'&&el.checkVisibility?.()===false)return;
+    const top=inTopLayer(el);
+    if(top){path=[];context=FLOW;}
     const behind=hostBehind(s,parentStyle,context);
     if(behind)return visit(el,behind.item.path,behind.context,parentStyle);
     const b=box(el.getBoundingClientRect()),id='el-'+(++serial);
-    const {key:stack,child:childContext}=stackKey(s,parentStyle,context), level=stack.slice(context.base.length,-2);
+    const {key:stack,child:childContext}=stackKey(s,parentStyle,context,top), level=stack.slice(context.base.length,-2);
     if(level[0]>=2)for(let host=context.host;host;host=host.context.host){
       const edge=host.item.box;
       if(b.x<edge.x-.5||b.y<edge.y-.5||b.x+b.width>edge.x+edge.width+.5||b.y+b.height>edge.y+edge.height+.5)lifts.push({item:host.item,box:b,stack:[...host.context.base,...level,1,0]});
@@ -1322,6 +1329,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(tag==='iframe'){if(visible&&b.width>1&&b.height>1)omitBox(id,path,b,'embedded page (iframe)','iframe');return;}
     if(!visible && (['hidden','clip','scroll','auto'].includes(s.overflowY)||tag==='svg'))return;
     let childrenPath=path, host=null;
+    if(top){
+      const area=box({x:0,y:0,width,height:innerHeight}), shade=paint(getComputedStyle(el,'::backdrop'),false,area);
+      currentStack=[...stack.slice(0,-2),-1];
+      if(Object.keys(shade).length)push({id:id+'-backdrop',path,kind:'frame',name:'backdrop',clipsContent:false,box:area,paint:shade});
+      currentStack=stack;
+    }
     if(visible){
       if(s.backdropFilter&&s.backdropFilter!=='none')limitations.add('CSS backdrop filter');
       if(s.mixBlendMode&&s.mixBlendMode!=='normal')limitations.add('CSS blend mode');
