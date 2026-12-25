@@ -133,6 +133,12 @@ def _frames(report, screens, read, receipt):
         mains = groups[sid][0].get('component_mains')
         if isinstance(mains, list):
             mains = [m for m in mains if not isinstance(m, dict) or m.get('instance_id') not in marked]
+            # A main in the component section lies in no screen. The bridge names the section, and all its instances must be one family.
+            for m in mains:
+                if isinstance(m, dict) and m.get('section_id') and m.get('main_id') not in families:
+                    families[m['main_id']] = families.get(m.get('instance_id'))
+                    masters.add(m['main_id'])
+                    out['masters'] += 1
         if (not isinstance(mains, list) or len(mains) != len(instances)
                 or {m.get('instance_id') for m in _rows(mains)} != instances
                 or any(m.get('main_id') not in masters or families[m['instance_id']] != families[m['main_id']]

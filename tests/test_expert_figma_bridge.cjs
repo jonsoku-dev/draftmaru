@@ -747,7 +747,12 @@ function auditImport() {
     variables: vars,
     mixed: Symbol('mixed'),
     createSection() { const s = makeBaseNode('SECTION', seqRef); sections.push(s); page.appendChild(s); return s; },
-    createComponent: () => { const c = makeBaseNode('COMPONENT', seqRef); page.appendChild(c); return c; },
+    createComponent: () => {
+      const c = makeBaseNode('COMPONENT', seqRef);
+      c.createInstance = () => makeBaseNode('INSTANCE', seqRef, { width: c.width, height: c.height, fills: c.fills, getMainComponentAsync: async () => c });
+      page.appendChild(c);
+      return c;
+    },
     createFrame: () => makeBaseNode('FRAME', seqRef),
     createRectangle: () => makeBaseNode('RECTANGLE', seqRef),
     createText: () => {
@@ -829,6 +834,48 @@ test('webApply emits resource_audit and section_node_id and re-apply is idempote
   assert.equal(second.receipt.resource_audit.target_screens_after, 1);
   assert.equal(second.receipt.section_node_id, sections[0].id);
   assert.equal(sections.length, 1);
+});
+
+test('the component section keeps one main for the controls of every screen', async () => {
+  const { ctx, figma, page, sections, plan } = auditImport();
+  const button = plan.web_design.screens[0].elements[0];
+  const screen = (id, ...elements) => ({ ...plan.web_design.screens[0], id, elements });
+  const home = screen('WEB-home', button, { ...button, id: 'big', box: { ...button.box, height: 400 } }), about = screen('WEB-about', button);
+  const apply = (graph_id, screens) => ctx.webApply(figma, { ...plan, web_design: { ...plan.web_design, graph_id, screens } });
+  const mains = () => sections[0].children.map(node => node.id);
+
+  const first = await apply('site-a', [home]);
+  assert.equal(first.receipt.section_node_id, sections[0].id);
+  assert.deepEqual(sections[0].children.map(node => [node.type, node.name]), [['COMPONENT', 'Button'], ['COMPONENT', 'Button']]);
+  assert.deepEqual([...first.receipt.screens[0].component_mains].map(row => [row.main_id, row.section_id]), mains().map(id => [id, sections[0].id]));
+  assert.ok(sections[0].children.every(node => node.y + node.height < sections[0].height));
+  assert.ok(sections[0].y + sections[0].height < 0, 'the section ends above the screens');
+
+  // The other screen of the same graph uses the same main. The user may move the mains.
+  sections[0].children[0].y += 5;
+  const kept = mains();
+  const second = await apply('site-a', [home, about]);
+  assert.deepEqual([...second.receipt.screens].map(row => row.reused), [true, false]);
+  assert.deepEqual(mains(), kept);
+
+  // Another site adds its mains beside these.
+  await apply('site-b', [about]);
+  assert.equal(sections.length, 1);
+  const row = [...sections[0].children].sort((a, b) => a.x - b.x);
+  assert.equal(row.length, 3);
+  assert.ok(row.every((node, index) => !index || node.x >= row[index - 1].x + row[index - 1].width));
+
+  // A failed import leaves no main behind.
+  const before = [mains(), page.children.map(node => node.id)];
+  ctx.nativeEditDiscovery = async () => { throw Error('lost connection'); };
+  await assert.rejects(() => apply('site-c', [home]), error => error.message === 'lost connection' && !error.rollback_conflicts.length);
+  assert.deepEqual([mains(), page.children.map(node => node.id)], before);
+
+  // A screen that the user changed in the meantime stays, together with its mains.
+  ctx.nativeEditDiscovery = async () => { page.children.at(-1).name = 'Mine'; throw Error('lost connection'); };
+  await assert.rejects(() => apply('site-c', [about]), /lost connection/);
+  assert.equal(page.children.at(-1).name, 'Mine');
+  assert.ok(mains().includes(page.children.at(-1).children[0].getPluginData('draftmaru-web-component-main-id')));
 });
 
 test('a second web import leaves the variables of the first one as they are', async () => {

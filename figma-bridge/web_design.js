@@ -455,7 +455,7 @@ async function webApplyTextStyles(figma, rootFrame, textStyleCache, createdAsset
 
 function webOrganizeComponentSection(figma, page, graph, created) {
   if (graph?.component_library_section !== true || typeof figma.createSection !== 'function') return null;
-  const createdComponents = [...created].filter(node => node && node.type === 'COMPONENT' && node.parent === page);
+  const createdComponents = [...created].filter(node => node && node.type === 'COMPONENT' && node.parent?.id === page.id);
   if (!createdComponents.length) {
     return (page.children || []).find(node => node && node.type === 'SECTION' && node.name === 'Web Components') || null;
   }
@@ -465,18 +465,20 @@ function webOrganizeComponentSection(figma, page, graph, created) {
     created.add(section);
     section.name = 'Web Components';
     section.x = 0;
-    section.y = -240;
   }
-  let cx = 24;
+  // The screens lie below. The section grows upwards, and mains of earlier imports stay where they are.
+  const bottom = created.has(section) ? -40 : section.y + section.height;
+  let cx = 24, height = created.has(section) ? 200 : section.height;
+  for (const node of section.children) cx = Math.max(cx, node.x + node.width + 24);
   for (const comp of createdComponents) {
     section.appendChild(comp);
     comp.x = cx;
     comp.y = 48;
-    cx += (Number.isFinite(comp.width) ? comp.width : 120) + 24;
+    cx += comp.width + 24;
+    height = Math.max(height, comp.height + 72);
   }
-  if (typeof section.resizeWithoutConstraints === 'function') {
-    section.resizeWithoutConstraints(Math.max(240, cx), 200);
-  }
+  section.resizeWithoutConstraints(Math.max(240, created.has(section) ? 0 : section.width, cx), height);
+  section.y = bottom - height;
   return section;
 }
 
@@ -1659,11 +1661,13 @@ function webPrepareControls(figma, screens, existing, fonts, created) {
   const families = new Map();
   const controls = new Map();
   if (screens.every(screen => existing.has(screen.id))) return controls;
+  const library = new Map(figma.currentPage.children.filter(node => node.type === 'SECTION').flatMap(section => section.children)
+    .filter(node => node.type === 'COMPONENT').map(node => [node.id, node]));
   for (const screen of screens) {
     const frame = existing.get(screen.id);
     if (!frame) continue;
-    const originals = new Map(frame.findAll(node => node.type === 'COMPONENT')
-      .map(node => [node.getPluginData(WEB_ELEMENT_ID), node]));
+    const originals = new Map(frame.findAll(node => node.type === 'COMPONENT' || library.has(node.getPluginData(WEB_COMPONENT_MAIN)))
+      .map(node => [node.getPluginData(WEB_ELEMENT_ID), library.get(node.getPluginData(WEB_COMPONENT_MAIN)) || node]));
     for (const element of screen.elements) {
       if (element.kind !== 'component' || !originals.has(element.id)) continue;
       const family = webComponentFamily(element, fonts), main = originals.get(element.id);
@@ -1685,6 +1689,7 @@ function webPrepareControls(figma, screens, existing, fonts, created) {
       }
       const node = figma.createComponent();
       created.add(node);
+      node.name = (element.name || element.text?.characters || element.label || element.kind).slice(0, 100);
       const fallbacks = [], drifts = [];
       webConfigureComponent(node, element);
       node.resize(Math.max(0.01, element.box.width), Math.max(0.01, element.box.height));
@@ -2805,7 +2810,7 @@ function webRollback(created, baselines, synchronousFailure) {
   // instances retain the originals they reference, including transitive ones.
   for (const node of roots.reverse()) {
     try {
-      if (!synchronousFailure && (unknownOwner || !baselines.has(node) || webSceneHash(node) !== baselines.get(node)
+      if (!synchronousFailure && (unknownOwner || neededMains.has(node.id) || !baselines.has(node) || webSceneHash(node) !== baselines.get(node)
           || (neededMains.size && node.findAll(n => neededMains.has(n.id)).length))) {
         preserve(node);
         continue;
@@ -2912,13 +2917,15 @@ async function webVerifyInstanceMains(figma, plan, frame) {
     let owner = main;
     while (owner && owner.parent?.id !== figma.currentPage.id) owner = owner.parent;
     if (!owner || main.type !== 'COMPONENT') throw Error('Imported instance main is detached');
-    if (owner.id !== frame.id) owners.set(owner.id, owner);
+    // The scene of the frame shows a change to a main in the component section.
+    const section = owner.type === 'SECTION' && main.parent.id === owner.id;
+    if (owner.id !== frame.id && !section) owners.set(owner.id, owner);
     const imageFamily = instance.getPluginData(WEB_IMAGE_COMPONENT_KEY);
     const mainFamily = main.getPluginData(WEB_IMAGE_COMPONENT_KEY);
     if (imageFamily !== mainFamily) {
       throw Error(`Imported image instance ${instance.id} resolves to a different component family`);
     }
-    return { instance_id: instance.id, main_id: main.id, ...(imageFamily ? {component_key: imageFamily} : {}) };
+    return { instance_id: instance.id, main_id: main.id, ...(section ? {section_id: owner.id} : {}), ...(imageFamily ? {component_key: imageFamily} : {}) };
   });
   const result = await Promise.all(checks);
   nativeEditScope(figma, plan);
@@ -3066,6 +3073,15 @@ async function webApply(figma, plan) {
       }
     }
     const sectionNode = webOrganizeComponentSection(figma, page, plan.web_design, created);
+    if (sectionNode) {
+      // The mains stay in the section, and every screen gets an instance.
+      for (const [element, control] of controls) {
+        if (!control.node) continue;
+        controls.set(element, {main: control.node});
+        baselines.set(control.node, webSceneHash(control.node));
+      }
+      if (created.has(sectionNode)) baselines.set(sectionNode, webSceneHash(sectionNode));
+    }
     for (const screen of plan.web_design.screens) {
       const existing = owned.get(screen.id);
       if (existing) {

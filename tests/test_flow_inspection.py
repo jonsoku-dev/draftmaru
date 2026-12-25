@@ -152,6 +152,24 @@ class FlowInspectionTests(unittest.TestCase):
         first['component_mains'].clear()
         self.assertIn('component_mapping', self.inspect()['screens'][0]['issues'])
 
+    def test_a_main_in_the_component_section_lies_outside_every_screen(self):
+        graph = json.loads(self.graph.read_bytes())
+        for i, node in enumerate(graph['nodes'], 1):
+            node['elements'].append({'id': 'go', 'kind': 'component', 'componentKey': 'control-button', 'path': [], 'box': {'x': 0, 'y': 0, 'width': 80, 'height': 20}})
+            self.read['nodes'].append(dict(next(n for n in self.read['nodes'] if n['id'] == f'{i}:2'), id=f'{i}:9', type='INSTANCE', elementId='go'))
+            self.web['screens'][i - 1].update(component_mains=[{'instance_id': f'{i}:9', 'main_id': '9:9', 'section_id': '9:1'}],
+                                              editable_node_count=self.web['screens'][i - 1]['editable_node_count'] + 1)
+
+        def inspect():
+            self.graph.write_text(json.dumps(graph))
+            self.read['graph_sha256'] = self.web['graph_sha256'] = hashlib.sha256(self.graph.read_bytes()).hexdigest()
+            return self.inspect()['screens']
+        result = inspect()
+        self.assertEqual([('component_mapping' in s['issues'], s['instances'], s['masters']) for s in result], [(False, 1, 1), (False, 1, 0)])
+        # Two controls of a different height cannot have the same main.
+        graph['nodes'][1]['elements'][-1]['box']['height'] = 40
+        self.assertEqual(['component_mapping' in s['issues'] for s in inspect()], [False, True])
+
     def test_the_mark_of_a_gap_is_no_broken_component(self):
         self.graph, self.read = write_flow(self.root, 'plain')
         graph = json.loads(self.graph.read_bytes())

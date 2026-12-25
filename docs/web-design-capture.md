@@ -96,7 +96,7 @@ If you draw the missing part yourself, delete the box. When you delete the main 
 
 ## Shared buttons across screens
 
-Import the screens that share buttons in one graph. Buttons with the same `componentKey` use one main component when their style, letter spacing, background, border, height, and layout match. Each instance keeps its own width and text. A different height, shadow, gradient, font, or letter spacing gets its own main component. The main component is placed where it is first used.
+Import the screens that share buttons in one graph. Buttons with the same `componentKey` use one main component when their style, letter spacing, background, border, height, and layout match. Each instance keeps its own width and text. A different height, shadow, gradient, font, or letter spacing gets its own main component. The main component is placed where it is first used. With `--component-library-section`, all of them lie in the section `Web Components` above the screens.
 
 If you later import more screens with the same graph, unchanged main components are reused. Existing designs are not moved or linked to another main component. If an import fails, the rollback keeps every main component that a modified instance still uses.
 
