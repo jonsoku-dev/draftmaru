@@ -420,7 +420,8 @@ def build_css_diff_proposals(updates, token_specs=None, code_syntax_map=None):
         spec = specs.get(token_path) if isinstance(specs.get(token_path), dict) else {}
         web_syntax = syntax_map.get(token_path) or spec.get('codeSyntax') or (spec.get('$extensions') or {}).get('web')
         css_var = css_custom_property_name(token_path, web_syntax)
-        css_val = _format_css_token_value(value)
+        # A number token has no unit. A Figma FLOAT does not say its unit, so it is px.
+        css_val = str(value) if spec.get('type') == 'number' else _format_css_token_value(value)
         proposals.append({
             'token': token_path,
             'css_var': css_var,
@@ -450,7 +451,7 @@ def main():
                 for k in sorted(changed_set & after_compiled['tokens'].keys())
             }
             specs = {
-                k: {'codeSyntax': after_compiled['tokens'][k]['css_name']}
+                k: {'codeSyntax': after_compiled['tokens'][k]['css_name'], 'type': after_compiled['tokens'][k]['type']}
                 for k in updates
                 if 'css_name' in after_compiled['tokens'][k]
             }

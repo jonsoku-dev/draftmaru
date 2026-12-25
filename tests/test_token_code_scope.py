@@ -153,6 +153,7 @@ class TokenCodeScopeTest(unittest.TestCase):
         import token_code_scope
         before_path = self.root / 'before.json'
         after_path = self.root / 'after.json'
+        self.after['tokens']['ratio'] = {'$type': 'number', '$value': 1.5}
         before_path.write_text(json.dumps(self.before), encoding='utf-8')
         after_path.write_text(json.dumps(self.after), encoding='utf-8')
         buf = io.StringIO()
@@ -164,6 +165,7 @@ class TokenCodeScopeTest(unittest.TestCase):
         self.assertIn('css_diff_proposals', out)
         props = out['css_diff_proposals']
         self.assertTrue(any(p['token'] == 'palette.blue' and p['proposed_value'] == '#112233' for p in props))
+        self.assertEqual([p['declaration'] for p in props if p['token'] == 'ratio'], ['--ratio: 1.5;'])
 
 
 if __name__ == '__main__':
