@@ -978,11 +978,12 @@ def verify_restore(baseline, readback, plan_doc=None, apply_result=None):
 
     node_status = 'restored' if not prop_diffs else 'mismatch'
     ref_status = 'restored' if not ref_diffs else 'mismatch'
-    passed = not prop_diffs and not ref_diffs and global_status != 'retained_orphan'
+    # Without the list of the styles and variables of the file, nothing shows that the ones of the run are gone.
+    status = 'failed' if errors else 'partial' if global_status == 'inventory_unobserved' else 'restored'
     return {
-        'ok': passed,
-        'passed': passed,
-        'status': 'restored' if (passed and global_status == 'removed') else ('partial' if passed else 'failed'),
+        'ok': status == 'restored',
+        'passed': status == 'restored',
+        'status': status,
         'node_properties': {'status': node_status, 'diffs': prop_diffs},
         'references': {'status': ref_status, 'diffs': ref_diffs},
         'file_global_resources': {
@@ -1040,6 +1041,9 @@ def main(argv=None):
             apply_res = graph_document.read_json(args.apply_result) if args.apply_result is not None else None
             res = verify(p_doc, rb, apply_result=apply_res)
         print(json.dumps(res, ensure_ascii=False, indent=2))
+        if res.get('status') == 'partial':
+            print('figma-refactor: not observed: the styles and variables of the file. Take both reads with figma_control.py plan-run --kind fast-read --persist', file=sys.stderr)
+            return 3
         return 0 if (res.get('passed', True) if args.command in ('verify', 'verify-restore') else True) else 1
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(json.dumps({'passed': False, 'error': str(exc)}, ensure_ascii=False), file=sys.stderr)

@@ -343,6 +343,7 @@ class FigmaRefactorTests(unittest.TestCase):
         no_inv_rb.pop('document_inventory')
         res_unobs = figma_refactor.verify_restore(baseline, no_inv_rb, apply_result=apply_res)
         self.assertEqual(res_unobs['file_global_resources']['status'], 'inventory_unobserved')
+        self.assertEqual((res_unobs['status'], res_unobs['passed']), ('partial', False))
 
         # Clean restore -> all 3 buckets clean
         with tempfile.TemporaryDirectory() as td:
@@ -354,6 +355,8 @@ class FigmaRefactorTests(unittest.TestCase):
             apath.write_text(json.dumps(apply_res), encoding='utf-8')
             code = figma_refactor.main(['verify-restore', '--baseline', str(bpath), '--readback', str(rpath), '--apply-result', str(apath)])
             self.assertEqual(code, 0)
+            rpath.write_text(json.dumps(no_inv_rb), encoding='utf-8')
+            self.assertEqual(figma_refactor.main(['verify-restore', '--baseline', str(bpath), '--readback', str(rpath)]), 3)
 
 
 if __name__ == '__main__':
