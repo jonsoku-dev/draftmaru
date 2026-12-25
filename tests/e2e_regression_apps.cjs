@@ -4,13 +4,13 @@ const {once} = require('node:events');
 const {createInterface} = require('node:readline');
 const test = require('node:test');
 
-/** Open PATH of the regression apps in Chrome and run the steps of a visitor. */
-function visit(name, path, steps) {
+/** Open PATH of an example in Chrome and run the steps of a visitor. */
+function visit(name, path, steps, serve = ['examples/regression-program/server/serve.py']) {
   test(name, {timeout: 60_000}, async (t) => {
     const {chromiumBinary, until, withChromiumPage} = await import('../tools/chromium_pipe.mjs');
     let binary;
     try { binary = chromiumBinary(); } catch { return t.skip('Chromium executable unavailable'); }
-    const server = spawn(process.env.PYTHON || 'python3', ['-B', 'examples/regression-program/server/serve.py']);
+    const server = spawn(process.env.PYTHON || 'python3', ['-B', ...serve]);
     const lines = createInterface({input: server.stdout});
     try {
       const [line] = await once(lines, 'line');
@@ -25,7 +25,7 @@ function visit(name, path, steps) {
         };
         const text = (selector) => evaluate(`${element(selector)}?.textContent`);
         const value = (selector) => evaluate(`${element(selector)}?.value`);
-        await command('Page.navigate', {url: `http://127.0.0.1:${line.split(' ')[1]}${path}`});
+        await command('Page.navigate', {url: `http://127.0.0.1:${line.match(/(\d+)\/?$/)[1]}${path}`});
         await steps({server, evaluate, wait, click, type, text, value});
       });
     } finally {
@@ -109,3 +109,18 @@ visit('A stopped mock server is reported and the typed text stays', '/paper/stud
   assert.match(await text('#notice'), /모의 서버를 다시 실행해 주세요/);
   assert.equal(await value('#article-body'), '저장하지 않은 본문');
 });
+
+for (const [state, choice, note] of [['', 'changes', 'Focus ring is missing'], ['/invalid', 'changes', 'Too short']]) {
+  visit(`Opening a gate keeps the typed review on #/review${state}`, `/#/review${state}?package=pkg-field-input`, async ({evaluate, wait, click, type, text, value}) => {
+    await click(`#decision-${choice}`);
+    await type('#decision-note', note);
+    const errors = await text('#error-summary');
+    await click('#gate-trigger-1');
+    await wait("document.querySelector('#gate-trigger-1').getAttribute('aria-expanded') === 'true'");
+    assert.deepEqual([await value('[name=decision]:checked'), await value('#decision-note')], [choice, note]);
+    assert.equal(await text('#error-summary'), errors);
+    await click('.decision-form [type=submit]');
+    await wait(`location.hash.startsWith('#/review/${state ? 'invalid' : 'recorded'}')`);
+    assert.equal(await value('#decision-note'), note);
+  }, ['tools/owned_production_workspace.py', 'serve', '--port', '0']);
+}

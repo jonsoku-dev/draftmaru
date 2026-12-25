@@ -178,7 +178,7 @@ async function mount() {
 
   function freshInteractions() {
     const railState = g.initialOf(evidenceRail);
-    return { gateState: g.initialOf(disclosure), openGate: null, railState, railIndex: railState.initial_position };
+    return { gateState: g.initialOf(disclosure), openGate: null, typed: null, railState, railIndex: railState.initial_position };
   }
 
   function freshModel(state, packageKey) {
@@ -473,24 +473,31 @@ async function mount() {
     afterMount.push(() => drawTrend(canvas, data.trend, tokens));
 
     const note = el('textarea', { className: 'control', id: 'decision-note', name: 'note', rows: '4', disabled: locked });
-    note.value = model.decision.note;
+    // The errors stay those of the submitted decision, so the typed one is kept apart from it.
+    const typed = model.typed || model.decision;
+    note.value = typed.note;
     const decisionError = errorFor('decision-first');
     const radios = data.decisions.map((decision, index) => {
       const input = el('input', {
         type: 'radio', name: 'decision', value: decision.key, id: index === 0 ? 'decision-first' : `decision-${decision.key}`,
-        checked: model.decision.choice === decision.key, disabled: locked,
+        checked: typed.choice === decision.key, disabled: locked,
         'aria-invalid': decisionError ? 'true' : null,
         'aria-describedby': decisionError ? 'decision-error' : null,
       });
       return el('div', { className: 'radio-option' }, [input, el('label', { for: input.id, textContent: decision.label })]);
     });
 
+    const readForm = () => {
+      const chosen = form.querySelector('input[name="decision"]:checked');
+      model.typed = { choice: chosen ? chosen.value : '', note: note.value };
+    };
     const form = el('form', {
       className: 'decision-form', novalidate: true,
+      oninput: readForm,
       onsubmit(event) {
         event.preventDefault();
-        const chosen = form.querySelector('input[name="decision"]:checked');
-        model.decision = { choice: chosen ? chosen.value : '', note: note.value };
+        readForm();
+        model.decision = model.typed;
         const outcome = decisionErrors().length ? 'invalid' : 'valid';
         const target = g.follow(state, 'submit-decision', outcome);
         if (target) go(target, outcome === 'invalid' ? 'error-summary' : 'decision-status');
