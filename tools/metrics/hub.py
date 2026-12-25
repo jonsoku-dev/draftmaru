@@ -554,14 +554,24 @@ class MetricsHub:
         snap = self.snapshot()
         return adapter.content_type, adapter.render(snap, schema=self.schema)
 
-    def flush_all(self) -> dict[str, SendResult | None]:
-        """Synchronously drain all active sink worker queues (useful for shutdown and tests)."""
+    def flush_all(self, *, limit: float | None = None) -> dict[str, SendResult | None]:
+        """Drain the local journal, then all sink queues. After LIMIT seconds, leave out the sinks that did not finish."""
         with self._lock:
             workers = list(self._workers.items())
             journal = self._journal_worker
         if journal is not None:
             self._drain_worker(journal)
-        return {sink_id: self._drain_worker(worker) for sink_id, worker in workers}
+        if limit is None:
+            return {sink_id: self._drain_worker(worker) for sink_id, worker in workers}
+        results: dict[str, SendResult | None] = {}
+        threads = [threading.Thread(target=lambda sink_id=sink_id, worker=worker: results.update({sink_id: self._drain_worker(worker)}),
+                                    daemon=True) for sink_id, worker in workers]
+        for thread in threads:
+            thread.start()
+        end = time.monotonic() + limit
+        for thread in threads:
+            thread.join(max(0.0, end - time.monotonic()))
+        return dict(results)
 
     @staticmethod
     def _drain_worker(worker: _SinkWorker) -> SendResult | None:

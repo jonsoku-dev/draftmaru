@@ -472,7 +472,7 @@ def serve(root):
             try:
                 server.serve_forever()
             finally:
-                hub.flush_all()
+                hub.flush_all(limit=5)  # A receiver that hangs must not hold up `stop`, which waits STOP_SECONDS.
                 hub.close()
 
 

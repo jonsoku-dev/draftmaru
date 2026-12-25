@@ -733,6 +733,27 @@ class MetricsSubsystemTests(unittest.TestCase):
         doctor = hub.doctor_report(server_online=False)
         self.assertEqual(doctor['sinks'][0]['healthcheck']['port'], udp_port)
 
+    def test_a_receiver_that_hangs_does_not_hold_up_the_stop(self):
+        slow, quick = self.start_mock_collector(delay_sec=12), self.start_mock_collector()
+        cfg = metrics.default_config()
+        cfg['enabled'] = True
+        cfg['sinks'] = [{'id': name, 'type': 'http-json', 'enabled': True, 'url': f'http://127.0.0.1:{collector.server_port}/ingest',
+                         'flush_interval_sec': 300, 'timeout_sec': 30, 'mode': 'snapshot'} for name, collector in (('slow', slow), ('quick', quick))]
+        metrics.save_config(metrics.workspace_config_path(self.root), cfg)
+        with socket.create_server(('127.0.0.1', 0)) as free:
+            port = free.getsockname()[1]
+        workspace.atomic(self.root / 'control.json', workspace.encode({**control.config(self.root), 'port': port}))
+        self.addCleanup(control.STOPPING.clear)
+        with contextlib.redirect_stdout(io.StringIO()):
+            server = threading.Thread(target=control.serve, args=(self.root,), daemon=True)
+            server.start()
+            while server.is_alive() and control.local_endpoint.probe_port_listener(port, control.config(self.root)['token'])[0] == 'none':
+                time.sleep(0.05)
+            with patch('control_sessions.STOP_SECONDS', 9):
+                self.assertEqual(control.stop_server(self.root)['state'], 'stopped')
+            server.join(5)
+        self.assertEqual(len(quick.received), 1)
+
     def test_11_metrics_flush_endpoint_and_cli(self):
         # Offline flush returns exit code 2 cleanly
         with contextlib.redirect_stdout(io.StringIO()) as out:
