@@ -846,7 +846,15 @@ function createFakeFigma(options = {}) {
   const isHandle = value => handles.has(value) || Array.isArray(value) && value.some(item => handles.has(item));
   const keep = proxy => { handles.add(proxy); return proxy; };
 
+  // web_design.js compares nodes with === and sets the older names of the sizing fields. Figma takes both; design ops does without.
+  const known = options.webImport ? new Map() : null;
+  const OLDER = {primaryAxisSizingMode: 'H', counterAxisSizingMode: 'V'};
   function handle(id) {
+    if (!known) return newHandle(id);
+    if (!known.has(id)) known.set(id, newHandle(id));
+    return known.get(id);
+  }
+  function newHandle(id) {
     return keep(strict('node', id, () => doc.nodes, (rec, name) => {
       if (name === 'type') return rec.type;
       if (name === 'name') return rec.name;
@@ -859,6 +867,10 @@ function createFakeFigma(options = {}) {
       if (!has(rec.type, name) || ['bind', 'modes', 'gridCell'].includes(name) || props[name].value === 'styleRef') return undefined;
       return getters[name] ? getters[name](rec) : readField(rec, name);
     }, (rec, name, value) => {
+      if (options.webImport && Object.hasOwn(OLDER, name)) {
+        const across = rec.f.layoutMode === 'VERTICAL' ? {H: 'V', V: 'H'}[OLDER[name]] : OLDER[name];
+        return setSizing(rec, across, value === 'AUTO' ? 'HUG' : 'FIXED');
+      }
       const known = (has(rec.type, name) && !['bind', 'modes', 'gridCell', 'width', 'height'].includes(name) && props[name].value !== 'styleRef')
         || (/StyleId$/.test(name) && readField(rec, name) !== undefined) || (rec.type === 'PAGE' && ['selection', 'selectedTextRange'].includes(name));
       if (!known) throw TypeError(`Cannot add property ${String(name)}, object is not extensible (${rec.type})`);
@@ -1130,6 +1142,8 @@ function createFakeFigma(options = {}) {
         textChanged(rec);
       },
       deleteCharacters(start, end) { write('deleteCharacters'); needText(rec, 'deleteCharacters'); checkRange(rec, start, end, 'deleteCharacters'); if (end - start === rec.chars.length) rec.base = clone(rec.cs[0]); rec.cs.splice(start, end - start); rec.chars = rec.chars.slice(0, start) + rec.chars.slice(end); delete rec.bound.characters; textChanged(rec); },
+      ...Object.fromEntries((options.webImport ? ['fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'fills'] : []).map(field => [`getRange${field[0].toUpperCase()}${field.slice(1)}`,
+        (start, end) => { const runs = self.getStyledTextSegments([field], start, end); return runs.length === 1 ? runs[0][field] : mixed; }])),
       setRangeBoundVariable(start, end, field, variable) {
         write('setRangeBoundVariable'); needText(rec, 'setRangeBoundVariable'); checkRange(rec, start, end, 'setRangeBoundVariable');
         if (!CONTRACT.bindable.text.includes(field)) fail('setRangeBoundVariable', `Field ${field} cannot be bound`);

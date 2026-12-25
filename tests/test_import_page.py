@@ -1,0 +1,244 @@
+"""One command puts a web page into Figma: what it asks for, what it sends and what it leaves behind.
+
+The browser part is a small stand-in here; e2e_import_page.py runs the real one. The control server and the published
+plugin are the real ones, and the plugin draws in the fake Figma.
+"""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
+
+import figma_control as control
+import figma_workspace as workspace
+import import_page
+from test_design_ops_control import free_port, make_workspace
+
+FILE = 'fixturefile'
+READY = {'status': 'ready'}
+CAPTURE = {
+    'screen': {'id': 'WEB-example-com', 'type': 'screen', 'title': 'Shop', 'status': 'observed', 'layout': {'width': 1440, 'height': 900, 'background': '#ffffff'}, 'elements': [
+        {'id': 'e1', 'kind': 'text', 'path': [], 'box': {'x': 20, 'y': 20, 'width': 200, 'height': 30}, 'paint': {},
+         'text': {'characters': 'Summer sale', 'color': '#111111', 'fontSize': 20, 'fontWeight': 400, 'fontFamily': 'Inter', 'lineHeight': 24}}]},
+    'images': [{'id': f'i{index}', 'path': [], 'box': {'x': 0, 'y': 100 * index, 'width': size, 'height': size}, 'paint': {}, 'position': 1, 'requestTarget': f'/{index}.gif'}
+               for index, size in enumerate((40, 300))],
+    'origin': 'https://example.com', 'pathname': '/', 'extent': 'document', 'viewport': {'width': 1440, 'height': 900},
+    'limitations': ['CSS blend mode'], 'observedAt': '2026-01-01T00:00:00Z'}
+IMAGES = {'assets': [{'origin': 'https://example.com', 'requestTarget': '/0.gif', 'status': 'unavailable', 'reason': 'too small'},
+                     {'origin': 'https://example.com', 'requestTarget': '/1.gif', 'status': 'unavailable', 'reason': 'the browser did not load it'}]}
+FOUND = {'title': 'Shop', 'address': 'https://example.com/', 'cookies': True, 'cut': None,
+         'pictures': {'before': 12_000_000, 'after': 5_000_000, 'density': 2, 'dropped': 0}}
+
+
+def run_page(*args):
+    """Returns ``(exit code, printed object)``."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = import_page.main([str(arg) for arg in args])
+    return code, json.loads(out.getvalue())
+
+
+class FigmaCase(unittest.TestCase):
+    """A workspace with a running server and an open plugin."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='dm-import-page-')
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        self.enter(mock.patch.dict(os.environ, {'XDG_CONFIG_HOME': str(self.base / 'config')}))
+        self.require = self.enter(mock.patch.object(control.plugin_startup, 'require_current', return_value=READY))
+        self.root = make_workspace(self.base, free_port())
+        server = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tools/figma_control.py'), 'serve', '--workspace', str(self.root)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.stop(server)
+        self.assertTrue(json.loads(server.stdout.readline())['serving'])
+        self.out = self.base / 'out'
+
+    def enter(self, patch):
+        self.addCleanup(patch.stop)
+        return patch.start()
+
+    def stop(self, process):
+        for stream in filter(None, (process.stdin, process.stdout)):
+            self.addCleanup(stream.close)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+
+    def open_figma(self):
+        self.figma = subprocess.Popen(['node', str(ROOT / 'tests/helpers/workspace_plugin.cjs'), str(self.root / 'manifest.json'), FILE],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.stop(self.figma)
+        self.figma.stdout.readline()
+        self.wait_for_window()
+
+    def tell(self, line):
+        self.figma.stdin.write(line + '\n')
+        self.figma.stdin.flush()
+        reply = json.loads(self.figma.stdout.readline())
+        if line == 'reopen':
+            self.wait_for_window()
+        return reply
+
+    def wait_for_window(self):
+        for _ in range(200):
+            rows = control.relay_request(self.root, 'sessions').get('sessions', [])
+            if any(row['native_status'] == 'current-self-reported' for row in rows):
+                return
+            import time
+            time.sleep(.05)
+        self.fail('the plugin did not connect')
+
+    def page(self, url='https://example.com', *args):
+        return run_page(url, '--workspace', self.root, '--out', self.out, *args)
+
+    def frames(self):
+        return [row for row in self.tell('layers') if row['type'] == 'FRAME']
+
+
+class ImportTests(FigmaCase):
+    def setUp(self):
+        super().setUp()
+        self.reads = self.base / 'reads'
+        browser = self.base / 'bin/node'
+        browser.parent.mkdir()
+        browser.write_text(f'''#!{sys.executable}
+import json, pathlib, sys
+out = pathlib.Path(sys.argv[sys.argv.index('--out') + 1])
+(out / 'assets').mkdir()
+(out / 'capture.json').write_text({json.dumps(json.dumps(CAPTURE))})
+(out / 'images.json').write_text({json.dumps(json.dumps(IMAGES))})
+with open({str(self.reads)!r}, 'a') as log: log.write('read ')
+print({json.dumps(json.dumps(FOUND))})
+''', encoding='utf-8')
+        browser.chmod(0o755)
+        self.browser = browser
+
+    def page(self, *args, **more):
+        with mock.patch.object(import_page.shutil, 'which', return_value=str(self.browser)):
+            return super().page(*args, **more)
+
+    def count_reads(self):
+        return self.reads.read_text().split().count('read')
+
+    def test_a_page_arrives_and_a_second_import_makes_a_second_frame_with_the_same_one_task(self):
+        code, waits = self.page()
+        self.assertEqual((code, waits['status']), (2, 'action-required'))
+        self.assertIn('start Draftmaru', waits['next_step'])
+        self.assertEqual(workspace.current(self.root)['tasks'], [], 'nothing is prepared before a file is open')
+        self.open_figma()
+        for number in (1, 2):
+            code, waits = self.page()
+            self.assertEqual((code, waits['status']), (2, 'action-required'))
+            self.assertIn('open it again', waits['next_step'])
+            self.assertEqual(self.page()[1]['status'], 'action-required', 'the window must be opened again first')
+            self.tell('reopen')
+            code, done = self.page()
+            self.assertEqual((code, done['status']), (0, 'imported'), done)
+            self.assertEqual(Path(done['png']).read_bytes()[:4], b'\x89PNG')
+            frames = self.frames()
+            self.assertEqual(len(frames), number)
+            self.assertIn('Summer sale', frames[-1]['texts'])
+            self.assertEqual(done['frame']['id'], frames[-1]['id'])
+            self.assertEqual(self.count_reads(), number, 'one read of the page is enough for one import')
+            self.assertEqual([task['key'] for task in workspace.current(self.root)['tasks']], ['import-page'])
+            for folder in ('.tasks', '.import-page'):
+                self.assertEqual(len(list((self.root / folder).iterdir())), 1, folder)
+        self.assertGreaterEqual(frames[1]['x'], frames[0]['x'] + frames[0]['width'], 'the new frame stands beside the first one')
+        self.assertRegex(done['not_imported'][0], r'^1 place left empty: the browser did not load it \(largest 300 x 300 px')
+        self.assertIn('too small', done['not_imported'][1])
+        self.assertIn('CSS blend mode', done['not_imported'][2])
+        self.assertIn('scaled down to 2 pixels', done['notes'][0])
+        self.assertIn('cookie banner', done['notes'][1])
+        # Other work in the workspace goes on when the user deletes the results.
+        import shutil
+        shutil.rmtree(self.out)
+        workspace.prepare(self.root, 'other', 'Other', 'discover', ['--file-key', FILE, '--page-id', '1:2'], infer_thread=False)
+
+    def test_an_answer_that_got_lost_does_not_make_the_frame_twice(self):
+        self.open_figma()
+        self.page()
+        self.tell('reopen')
+        self.tell('lose')
+        with mock.patch.object(import_page, 'APPLY_SECONDS', 4):
+            code, lost = self.page()
+        self.assertEqual((code, lost['status']), (2, 'uncertain'), lost)
+        self.assertEqual(len(self.frames()), 1)
+        self.tell('reopen')
+        code, done = self.page()
+        self.assertEqual((code, done['status']), (0, 'imported'), done)
+        self.assertEqual([row['id'] for row in self.frames()], [done['frame']['id']])
+        self.assertEqual(self.count_reads(), 1)
+
+    def test_the_startup_check_stops_the_import_before_the_workspace_changes(self):
+        self.open_figma()
+        before = workspace.current(self.root)
+        self.require.return_value = {'status': 'blocked'}
+        code, refused = self.page()
+        self.assertEqual((code, refused['status']), (2, 'failed'))
+        self.assertIn('startup blocked', refused['message'])
+        self.assertEqual(workspace.current(self.root), before)
+        self.assertEqual(self.frames(), [])
+
+    def test_a_dry_run_needs_no_workspace_and_the_next_run_uses_its_page(self):
+        with mock.patch.object(import_page.shutil, 'which', return_value=str(self.browser)):
+            code, read = run_page('https://example.com', '--out', self.out, '--dry-run')
+            self.assertEqual((code, read['status']), (0, 'captured'))
+            code, waits = run_page('https://example.com', '--out', self.out, '--workspace', self.base / 'none')
+        self.assertEqual((code, waits['status']), (2, 'action-required'))
+        self.assertEqual(self.count_reads(), 1)
+        self.page('https://example.com', '--viewport')
+        self.assertEqual(self.count_reads(), 2, 'another extent is another page')
+
+    def test_a_folder_with_other_files_is_left_alone(self):
+        (self.out / 'page').mkdir(parents=True)
+        (self.out / 'page/mine.txt').write_text('keep')
+        code, refused = self.page()
+        self.assertEqual((code, refused['status']), (1, 'invalid'))
+        self.assertEqual((self.out / 'page/mine.txt').read_text(), 'keep')
+
+
+class ChoiceTests(unittest.TestCase):
+    def choose(self, rows, state=None, **options):
+        rows = [{'file_key': file, 'file_name': file, 'page_id': page, 'page_name': page, 'native_status': 'unverified', 'last_poll_age_seconds': age}
+                for file, page, age in rows]
+        fake = SimpleNamespace(relay_request=lambda root, action: {'sessions': rows})
+        return import_page.choose_target(fake, None, SimpleNamespace(**{'file_key': None, 'page_id': None, **options}), state or {})[:2]
+
+    def refused(self, *args, **options):
+        with self.assertRaises(import_page.Stop) as stop:
+            self.choose(*args, **options)
+        self.assertEqual(stop.exception.result['status'], 'action-required')
+        return stop.exception.result
+
+    def test_the_one_open_file_is_the_target_and_several_are_a_question(self):
+        self.assertEqual(self.choose([('a', '1:1', 1)]), ('a', '1:1'))
+        self.assertEqual(self.choose([('a', '1:1', 9), ('a', '1:1', 1)]), ('a', '1:1'), 'a window that was closed and opened again')
+        two = [('a', '1:1', 1), ('b', '2:1', 1)]
+        self.assertIn('--file-key', self.refused(two)['next_step'])
+        self.assertEqual(len(self.refused(two)['open_files']), 2)
+        self.assertEqual(self.choose(two, file_key='b'), ('b', '2:1'))
+        self.assertEqual(self.choose(two, {'target': {'file_key': 'b', 'page_id': '2:7'}}), ('b', '2:7'), 'the page that was prepared')
+        self.assertIn('--page-id', self.refused([('a', '1:1', 1), ('a', '1:2', 1)])['next_step'])
+        self.assertIn('Open that file', self.refused(two, file_key='c')['next_step'])
+        self.assertIn('start Draftmaru', self.refused([])['next_step'])
+
+    def test_an_address_is_a_site_or_a_local_file(self):
+        self.assertEqual(import_page.page_address('http://localhost:3000/a'), 'http://localhost:3000/a')
+        self.assertTrue(import_page.page_address(str(ROOT / 'README.md')).startswith('file:///'))
+        for value, hint in (('example.com/shop', 'https://example.com/shop'), ('no file', 'not a local file'), ('https://me:secret@example.com', 'no user name'),
+                            ('javascript:alert(1)', 'not an http')):
+            with self.subTest(value), self.assertRaisesRegex(import_page.Stop, hint):
+                import_page.page_address(value)
+
+
+if __name__ == '__main__':
+    unittest.main()
