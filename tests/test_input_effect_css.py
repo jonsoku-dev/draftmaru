@@ -60,6 +60,16 @@ class CssDependencyFreshnessTests(unittest.TestCase):
                     finally:
                         path.write_bytes(original)
 
+    def test_a_stylesheet_with_a_byte_that_is_not_utf8_is_read_like_in_a_browser(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            page = root / 'index.html'
+            page.write_text('<title>Old</title><link rel="stylesheet" href="site.css">', encoding='utf-8')
+            (root / 'site.css').write_bytes(b'/* \xa9 2019 */ main { gap: 12px; }')
+            channel = input_effect.html_channel(page, root)
+            self.assertEqual(channel['facts']['surface-gap'], '12px')
+            self.assertEqual([asset['status'] for asset in channel['assets']], ['present'])
+
 
 if __name__ == '__main__':
     unittest.main()

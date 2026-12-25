@@ -446,9 +446,7 @@ def _css_references(data, *, declarations=False, environment_encoding=None):
 
 
 def _css_text(data):
-    tinycss2 = _css_parser()
-    _rules, encoding = tinycss2.parse_stylesheet_bytes(data, skip_comments=True, skip_whitespace=True)
-    return data.decode(encoding.name)
+    return _css_parser().bytes.decode_stylesheet_bytes(data)[0]
 
 
 def _asset_kind(ref):
