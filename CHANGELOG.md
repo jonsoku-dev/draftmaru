@@ -4,7 +4,7 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
-## Unreleased
+## 4.2.0 · 2026-12-25
 
 A second import into the same Figma file no longer fills the style list with copies. The repository has no GitHub Actions any more: one command runs every check on your computer.
 
