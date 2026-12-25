@@ -107,6 +107,19 @@ class RegenerationTest(unittest.TestCase):
             bound = {role['token']: role['bindings'] for role in draft_token_plan.foundation_bindings(layout, graph)}
             self.assertEqual({row['key'].split('.')[-1] for row in bound['color.action.primary']}, {'state-sessionavailable-reserve-preview'})
 
+    def test_documented_draft_accepts_a_build_with_family_targets(self):
+        for built_before in (False, True):
+            with self.subTest(built_before=built_before), tempfile.TemporaryDirectory() as temporary:
+                root, design = self._copy_design_workspace(temporary)
+                build = [sys.executable, '-B', str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
+                if built_before:
+                    subprocess.run(build, check=True, capture_output=True)
+                subprocess.run([*build, '--family-targets', str(design / 'family-targets.json')], check=True, capture_output=True)
+                shown = subprocess.run([sys.executable, '-B', 'tools/design_actions.py', 'draft', '--project', 'apps/little-hands', '--brief', 'design/brief.md',
+                                        '--research', 'design/research.md', '--from-existing', 'design/candidate-spec.json', '--mode', 'direct',
+                                        '--out', 'apps/little-hands/design/reviews/families'], cwd=root, capture_output=True, text=True)
+                self.assertIn('"workflow_state": "selection-ready"', shown.stdout, shown.stderr)
+
     def _build(self, design):
         drive = "import source; source.STATIC_ROOT = source.ROOT/'source_assets'; source.build()"
         run = subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, capture_output=True, text=True)

@@ -1175,6 +1175,19 @@ def choose_destinations(graph, proposal, targeted):
         palette['samples'] = proposal['design_foundations']['palette']['samples']
 
 
+def follow_family_ids(graph, mappings):
+    """Bind the design roles to the layers that family-targets.json renamed."""
+    renamed = {f"littlehands.{row['viewport']}.{row['state']}.{row['original_key']}": f"littlehands.{row['viewport']}.{row['state']}.{row['key']}"
+               for row in mappings if 'original_key' in row}
+    if not graph or not renamed:
+        return graph
+    graph = _clone_json(graph)
+    for role in graph.get('design_foundations', {}).get('roles', []):
+        for binding in role.get('native', {}).get('bindings', []):
+            binding['key'] = renamed.get(binding['key'], binding['key'])
+    return graph
+
+
 _MISSING = object()
 BINDING_IDENTITY = ('action', 'source_state', 'target_state', 'viewport', 'control_id')
 
@@ -1599,7 +1612,7 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
             if chosen:current['annotation']['first_action']=chosen['id']
     graph={'version':1,'stage':'draft','scope':'Real Django production application; actual captured SSR geometry, acceptance/native execution pending.','nodes':nodes,'edges':edges,'design_foundations':foundations,'draft_prototype':{'entry_state':'state-publichome','entry_states':['state-publichome','state-mybookings','state-staffdashboard','state-conflict','state-waitlisted','state-403','state-404'],'viewports':[{'id':'desktop','width':1200,'height':900},{'id':'mobile','width':390,'height':960}],'states':prototype_states,'bindings':bindings}}
     proposal = graph
-    graph, review = reconcile(canonical, proposal, baseline, prior_orphans=prior_orphans, targeted=targeted)
+    graph, review = reconcile(follow_family_ids(canonical, mappings), proposal, follow_family_ids(baseline, mappings), prior_orphans=prior_orphans, targeted=targeted)
     if 'design_system' in graph:
         resolved = resolve_design_system(graph)
         if 'design_foundations' in graph:
