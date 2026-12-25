@@ -795,6 +795,18 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(sent[8], ('Page.navigate', {'url': 'http://127.0.0.1/start'}))
         self.assertEqual(driver.perform('capture', {}, None)['status'], 'ok')
 
+    def test_browser_types_into_the_named_field(self):
+        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222})
+        sent = []
+        driver._cdp_call = lambda method, params=None: sent.append((method, params)) or {}
+        for step in ({'target': {'id': 'mail'}}, {'coords': [50, 30]}):
+            with self.subTest(step):
+                sent.clear()
+                driver.perform('input_text', {**step, 'text': 'hi'}, [{'id': 'mail', 'text': '', 'bounds': [0, 0, 100, 60]}])
+                self.assertEqual([(params.get('type'), params.get('x'), params.get('y')) for _, params in sent[:-1]],
+                                 [('mousePressed', 50, 30), ('mouseReleased', 50, 30)])
+                self.assertEqual(sent[-1], ('Input.insertText', {'text': 'hi'}))
+
     def page(self, *looks, idle=0, loader='new'):
         """A browser whose page is quiet after ``idle`` questions and then shows ``looks`` one after the other."""
         driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'app': {'url': 'http://127.0.0.1/start'}})

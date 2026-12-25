@@ -760,13 +760,15 @@ class WebViewCdpDriver(BaseDeviceDriver):
             scheme = 'dark' if step.get('theme') == 'dark' else 'light'
             self._restorers.append(lambda: self._cdp_call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': 'light'}]}))
             return self._cdp_call('Emulation.setEmulatedMedia', {'features': [{'name': 'prefers-color-scheme', 'value': scheme}]})
-        if action in ('tap', 'long_press'):
+        if action in ('tap', 'long_press') or (action == 'input_text' and (step.get('coords') or 'target' in step)):
             x, y = step.get('coords') or (0, 0)
             if 'target' in step and current_nodes is not None:
                 node = native_app_tree.find_target_node(current_nodes, step['target'])
                 x, y = _extract_node_coords(node, step.get('coords'))
             self._cdp_call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
-            return self._cdp_call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
+            released = self._cdp_call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
+            if action != 'input_text':
+                return released
         if action == 'input_text':
             return self._cdp_call('Input.insertText', {'text': step['text']})
         if action in ('scroll', 'swipe'):
