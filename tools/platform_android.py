@@ -21,7 +21,13 @@ def identity():
     name = env.get('DRAFTMARU_AVD', AVD)
     if adb('shell', 'getprop', 'ro.boot.qemu.avd_name').decode().strip() != name:
         raise ValueError('Dedicated AVD required')
-    path = adb('shell', 'pm', 'path', PACKAGE).decode().strip().removeprefix('package:')
+    try:
+        path = adb('shell', 'pm', 'path', PACKAGE).decode().strip().removeprefix('package:')
+    except subprocess.CalledProcessError as exc:
+        # Android ends with 1 and says nothing when it does not know the package.
+        if exc.stdout or exc.stderr:
+            raise
+        path = ''
     if not re.fullmatch(r'/data/app/[A-Za-z0-9_~=./+-]+/' + re.escape(PACKAGE) + r'-[A-Za-z0-9_=+-]+/base.apk', path):
         raise ValueError('Install the single booking review APK')
     build = hashlib.sha256(adb('exec-out', 'cat', path)).hexdigest()

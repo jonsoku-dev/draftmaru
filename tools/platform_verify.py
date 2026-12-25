@@ -121,6 +121,8 @@ def main():
         return run(parser.parse_args())
     except (ImportError, OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError) as exc:
         reason = str(exc) if isinstance(exc, (OSError, ValueError)) else type(exc).__name__
+        if isinstance(exc, subprocess.CalledProcessError):
+            reason = platform_setup.said(exc) or reason
         next_action = 'choose-new-output' if getattr(exc, 'errno', None) in private_io.OUTPUT_ERRORS else 'inspect-target'
         print(json.dumps(dict(status='not-run', reason=reason, next_action=next_action),ensure_ascii=False), file=sys.stderr)
         return 2

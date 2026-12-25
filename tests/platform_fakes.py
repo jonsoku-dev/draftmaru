@@ -155,12 +155,12 @@ case "$*" in
   *" getprop ro.boot.qemu.avd_name") cat "{home}/avd-name";;
   *" getprop ro.build.version.sdk") echo 36;;
   *" emu avd path") printf '%s\\nOK\\n' "{avd}";;
-  *" pm path "*) cat "{home}/package";;
+  *" pm path "*) cat "{home}/package"; [ -s "{home}/package" ];;
   *" exec-out cat {apk}") cat "{home}/installed.apk";;
   *" exec-out screencap -p") cat "{home}/screen.png";;
   *" exec-out uiautomator dump /dev/tty") cat "{home}/tree-$step.xml";;
   *" am force-stop "*) echo 0 > "{home}/step";;
-  *" am start "*) ;;
+  *" am start "*) [ ! -e "{home}/start-fails" ] || {{ echo "Error type 3" >&2; exit 1; }};;
   *" input tap "*) echo $((step + 1)) > "{home}/step";;
   *) echo "unexpected $*" >&2; exit 64;;
 esac

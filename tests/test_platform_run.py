@@ -286,6 +286,12 @@ class Refusals(Project):
             (self.home / 'tree-0.xml').write_text(content)
             with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
                 platform_android.run(fakes.expected(), 'none', False, None)
+        (self.home / 'start-fails').touch()
+        code, printed, _ = self.verify('android')
+        self.assertEqual((code, printed['reason']), (2, 'Error type 3'))
+        (self.home / 'package').write_text('')
+        code, printed = self.main('android')
+        self.assertEqual((code, printed['reason']), (2, 'Install the single booking review APK'))
 
 
 class Evidence(Project):
