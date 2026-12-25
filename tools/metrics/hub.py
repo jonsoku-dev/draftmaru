@@ -287,6 +287,8 @@ class MetricsHub:
 
             self._config = cfg
             self._provenance = prov
+            if privacy.mode != self._privacy.mode:
+                self._relabel_unlocked(privacy)
             self._privacy = privacy
             self._workers = new_workers
             self._config_fp = fp
@@ -294,6 +296,24 @@ class MetricsHub:
         for worker in old_workers:
             worker.close()
         return True
+
+    def _relabel_unlocked(self, privacy: PrivacyFilter) -> None:
+        """Apply a new privacy mode to the stored values and add up those that now have the same labels."""
+        def relabel(key: tuple[str, tuple[tuple[str, str], ...]]) -> tuple[str, tuple[tuple[str, str], ...]]:
+            return key[0], _label_key(privacy.filter_labels(key[0], _labels_from_key(key[1])))
+
+        counters: dict[Any, float] = {}
+        for key, value in self._counters.items():
+            counters[relabel(key)] = counters.get(relabel(key), 0.0) + value
+        histograms: dict[Any, dict[str, Any]] = {}
+        for key, entry in self._histograms.items():
+            total = histograms.setdefault(relabel(key), entry)
+            if total is not entry:
+                total['sum'] += entry['sum']
+                total['count'] += entry['count']
+                total['counts'] = [a + b for a, b in zip(total['counts'], entry['counts'], strict=True)]
+        self._counters, self._histograms = counters, histograms
+        self._gauges = {relabel(key): value for key, value in self._gauges.items()}
 
     def maybe_reload(self) -> None:
         if config_fingerprint(self.workspace_root) != self._config_fp:

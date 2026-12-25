@@ -292,6 +292,21 @@ class HubTests(MetricsCase):
         self.assertEqual([[row['name'] for row in rest['snapshot'][kind]] for kind in ('counters', 'gauges', 'histograms')], [['draftmaru_quality_checks_total'], [], []])
         self.assertEqual([row['name'] for row in otlp['resourceMetrics'][0]['scopeMetrics'][0]['metrics']], ['draftmaru_quality_checks_total'])
 
+    def test_a_stricter_privacy_mode_also_covers_the_values_that_are_already_stored(self):
+        hub = self.hub(sources={'operations': True}, privacy={'scope_labels': 'scoped'})
+        for key in ('FileOne', 'FileTwo'):
+            hub.record_source('operations', {'event': 'operation_terminal', 'task_kind': 'discover', 'operation': 'read', 'state': 'ok', 'e2e_ms': 42, 'file_key': key})
+            hub.set_gauge('draftmaru_uncertain_operations', 3, {'file_key': key})
+        self.assertIn(b'FileOne', hub.render_pull('json')[1])
+        config = json.loads(metrics.workspace_config_path(self.root).read_text())
+        metrics.save_config(metrics.workspace_config_path(self.root), {**config, 'privacy': {'scope_labels': 'strict'}})
+        body = hub.render_pull('json')[1]
+        self.assertNotIn(b'File', body)
+        snapshot = json.loads(body)
+        self.assertEqual([(row['name'], row['value']) for row in snapshot['counters']], [('draftmaru_operations_total', 2)])
+        self.assertEqual([row['value'] for row in snapshot['gauges']], [3])
+        self.assertEqual([(row['count'], row['sum'], row['buckets'][-1]) for row in snapshot['histograms']], [(2, 84, ['+Inf', 2])])
+
     def test_host_tag_failed_collectors_and_missing_secrets_are_visible(self):
         hub = self.hub(privacy={'include_host_tag': True}, sinks=[{'id': 'remote', 'type': 'http-json', 'url': 'https://metrics.example/x', 'headers': {'Authorization': 'Bearer ${METRICS_ABSENT}'}}])
 
