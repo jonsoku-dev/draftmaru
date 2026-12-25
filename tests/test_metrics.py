@@ -413,6 +413,8 @@ class MetricsSubsystemTests(unittest.TestCase):
         metric_names = {m['name'] for m in otlp_body['resourceMetrics'][0]['scopeMetrics'][0]['metrics']}
         self.assertIn('draftmaru_operations_total', metric_names)
         self.assertIn('draftmaru_quality_checks_total', metric_names)
+        self.assertIn({'key': 'service.version', 'value': {'stringValue': hub.plugin_version}}, otlp_body['resourceMetrics'][0]['resource']['attributes'])
+        self.assertEqual(otlp_body['resourceMetrics'][0]['scopeMetrics'][0]['scope']['version'], hub.plugin_version)
 
         # Verify jsonl-file rotated and kept 0600 permissions
         self.assertTrue(jsonl_path.exists())

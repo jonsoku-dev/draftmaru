@@ -36,10 +36,10 @@ def build_otlp_payload(
     items: list[dict[str, Any]],
     *,
     service_name: str = 'draftmaru',
-    service_version: str = '1.0.0',
 ) -> dict[str, Any]:
     """Encode MetricSnapshot (or fallback event batch) into OTLP ExportMetricsServiceRequest JSON."""
     time_ns = snapshot.generated_at_ns if snapshot else now_unix_ns()
+    service_version = snapshot.plugin_version if snapshot else ''
     static_tags = dict(snapshot.static_tags) if snapshot else {}
     resource_attrs = _kv_attributes({'service.name': service_name, 'service.version': service_version, **static_tags})
 
