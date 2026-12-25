@@ -781,7 +781,10 @@ class WebViewCdpDriver(BaseDeviceDriver):
         if action in ('tap', 'long_press') or (action == 'input_text' and (step.get('coords') or 'target' in step)):
             x, y = step.get('coords') or (0, 0)
             if 'target' in step and (current_nodes is not None or not step.get('coords')):
-                node = native_app_tree.find_target_node(current_nodes, step['target'])
+                # A sentence repeats the words of the link in it, so it is the target only when no single text is.
+                single = [node if node.get('is_leaf_text', True) else {**node, 'text': ''} for node in current_nodes or ()]
+                found = any(native_app_tree._matches_selector(node, step['target']) for node in single)
+                node = native_app_tree.find_target_node(single if found else current_nodes, step['target'])
                 density = self.target.get('density') or 1.0
                 x, y = (value / density for value in _extract_node_coords(node))
             self._cdp_call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
@@ -804,7 +807,8 @@ class WebViewCdpDriver(BaseDeviceDriver):
     _DOM_SNAPSHOT_EXPR = (
         "(function(){"
         "if(typeof window.__draftmaruDomSnapshot==='function'){return window.__draftmaruDomSnapshot();}"
-        "var els=document.querySelectorAll('a,button,input,select,textarea,[role],[data-testid],h1,h2,h3,p,span,label,div');"
+        "var known='a,button,input,select,textarea,[role],[data-testid],h1,h2,h3,p,span,label,div';"
+        "var els=document.querySelectorAll('*');"
         "var out=[];"
         # The top and bottom of what the user can reach by scrolling. Nothing scrolls a fixed layer or a locked page.
         "var root=document.scrollingElement||document.documentElement;var page=root;"
@@ -816,15 +820,24 @@ class WebViewCdpDriver(BaseDeviceDriver):
         "if(p!==el&&/auto|scroll/.test(ps.overflowY)){var top=p.getBoundingClientRect().top-p.scrollTop;return [top,top+p.scrollHeight];}"
         "if(ps.position==='fixed')return [0,0];"
         "}return /hidden|clip/.test(flow)?[0,0]:[-root.scrollTop,root.scrollHeight-root.scrollTop];}"
+        "function shown(el){var cs=window.getComputedStyle(el);return cs.display!=='none'&&cs.visibility!=='hidden'&&Number(cs.opacity)!==0;}"
+        # The words that a sentence shows, also those of the elements in it. Text that is not drawn has no boxes, such as the text for a browser without canvas.
+        "var range=document.createRange();"
+        "function words(n){"
+        "if(n.nodeType===3){range.selectNodeContents(n);return !n.data.trim()||range.getClientRects().length?n.data:'';}"
+        "if(n.nodeName==='BR')return ' ';"
+        "return n.nodeType===1&&n.open!==false&&shown(n)?Array.from(n.childNodes,words).join(''):'';}"
         f"for(var i=0;i<els.length&&out.length<{native_app_tree.MAX_TREE_NODES};i++){{"
         "var el=els[i];var r=el.getBoundingClientRect();"
         "if(!r||r.width<=0||r.height<=0)continue;"
+        "if(!shown(el))continue;"
         "var cs=window.getComputedStyle(el);"
-        "if(cs.display==='none'||cs.visibility==='hidden'||Number(cs.opacity)===0)continue;"
-        "var txt=el.children.length===0?(el.textContent||'').trim().slice(0,160):'';"
+        "var named=el.matches(known);var leaf=named&&el.children.length===0;var txt=leaf?el.textContent.trim():'';"
+        "if(!leaf&&Array.from(el.childNodes).some(function(n){return n.nodeType===3&&n.data.trim();}))txt=words(el).replace(/\\s+/g,' ').trim();"
+        "if(!named&&!txt)continue;"
         "var area=reach(el);"
         "out.push({tag:el.tagName.toLowerCase(),id:el.id||'',testId:el.getAttribute('data-testid')||'',"
-        "ariaLabel:el.getAttribute('aria-label')||'',text:txt,visible:true,"
+        "ariaLabel:el.getAttribute('aria-label')||'',text:txt.slice(0,160),isLeafText:leaf&&txt!=='',visible:true,"
         "scrollRange:[Math.floor(area[0]),Math.ceil(area[1])+1],"
         "rect:[Math.round(r.left),Math.round(r.top),Math.round(r.right),Math.round(r.bottom)],"
         "computedStyle:{color:cs.color,backgroundColor:cs.backgroundColor,fontSize:cs.fontSize}});"

@@ -51,6 +51,18 @@ class WebPageTest(unittest.TestCase):
         report = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])
         return report['runs'][0]['steps'][-1]['issues']
 
+    def test_every_text_that_the_user_sees_is_read(self):
+        html = """<!doctype html><body>Hello<button id=buy onclick="this.lastChild.data=' Bought'"><svg width=9 height=9><title>Cart</title></svg> Buy now</button><p>Total
+            <b>12 EUR</b><i hidden>Gone</i></p><h1>Pay<br>today</h1><ul><li>Free returns</li></ul><table><tr><td>Payment failed</td></tr></table>
+            <p>I agree to the <a id=terms href="#x">terms</a></p><canvas>No canvas</canvas><p>Pick <select><option>One<option>Two</select></p><details><summary>More</summary>Answer</details>"""
+        seen = ['Hello', 'Buy now', 'Total 12 EUR', '12 EUR', 'Pay today', 'Free returns', 'Payment failed', 'I agree to the terms']
+        unseen = ['Gone', 'No canvas', 'Two', 'Answer']
+        with browser() as (port, path):
+            self.assertEqual(self.issues(port, path, html, {'action': 'capture', 'checks': {'expect_text': seen, 'forbid_text': unseen}}), [])
+            wrong = self.issues(port, path, html, {'action': 'capture', 'checks': {'forbid_text': ['Payment failed']}})
+            self.assertEqual([row['code'] for row in wrong], ['forbidden-text:Payment failed'])
+            self.assertEqual(self.issues(port, path, html, {'action': 'tap', 'target': {'text': 'Buy now'}, 'checks': {'expect_text': ['Bought']}}), [])
+
     def test_empty_elements_do_not_use_up_the_limit(self):
         html = '<!doctype html><body>' + '<div></div>' * 5000 + '<div style="height:1px"></div>' * 600 + '<p>After them</p>'
         with browser() as (port, path):

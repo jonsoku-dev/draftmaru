@@ -898,6 +898,16 @@ class AgentTests(unittest.TestCase):
             driver.perform('tap', step, nodes)
         self.assertEqual([(row['x'], row['y']) for row in sent], [(50, 30)] * 4)
 
+    def test_browser_taps_the_link_and_not_the_sentence_around_it(self):
+        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222})
+        sent = []
+        driver._cdp_call = lambda method, params=None: sent.append(params) or {}
+        nodes = [{'id': '', 'label': '', 'text': text, 'bounds': [0, top, 100, top + 60], 'is_leaf_text': leaf}
+                 for text, top, leaf in (('I agree to the terms', 0, False), ('terms', 100, True), ('Delete', 200, False), ('Delete', 300, True))]
+        for target in ({'text_contains': 'terms'}, {'text': 'Delete'}, {'text_contains': 'agree'}):
+            driver.perform('tap', {'target': target}, nodes)
+        self.assertEqual([row['y'] for row in sent[::2]], [130, 330, 30])
+
     def page(self, *looks, idle=0, loader='new'):
         """A browser whose page is quiet after ``idle`` questions and then shows ``looks`` one after the other."""
         driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'app': {'url': 'http://127.0.0.1/start'}})
