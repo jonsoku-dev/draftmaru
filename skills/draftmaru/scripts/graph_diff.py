@@ -13,19 +13,6 @@ def _canonical(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def _pairs(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate JSON key: {key!r}.")
-        result[key] = value
-    return result
-
-
-def _invalid_constant(value):
-    raise ValueError(f"Invalid JSON constant: {value}.")
-
-
 def _validate_text(value):
     if isinstance(value, str):
         if graph._has_unpaired_surrogate(value):
@@ -42,9 +29,7 @@ def _validate_text(value):
 def _read_graph(path):
     try:
         sha, content = ssot.read_local(path, capture=True)
-        value = json.loads(content.decode("utf-8"), object_pairs_hook=_pairs,
-                           parse_constant=_invalid_constant)
-        _canonical(value)  # Also rejects numeric overflow (for example, 1e999).
+        value = graph.decode_json(content.decode("utf-8"))
         _validate_text(value)
         errors, _ = graph.validate_graph(value, include_figma_warnings=False)
         if errors:
