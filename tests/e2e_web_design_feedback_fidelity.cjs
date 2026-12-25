@@ -534,6 +534,31 @@ test('a visible part of a hidden box arrives without the box', async t => {
   assert.deepEqual(plain([images.length, coverage.reasons]), [0, []]);
 });
 
+test('a positioned box leaves the clipping frames that do not hold it', async t => {
+  // How many frames lie around an absolute and a fixed box.
+  const cases = [['<div>BOX</div>', 0, 0], ['<div style="position:relative">BOX</div>', 1, 0], ['<div style="transform:scale(1)">BOX</div>', 1, 1], ['<div style="will-change:transform">BOX</div>', 1, 1],
+    ['<div style="contain:paint">BOX</div>', 1, 1], ['<div style="isolation:isolate">BOX</div>', 0, 0], ['<div><section>BOX</section></div>', 0, 0], ['<div><section style="position:relative">BOX</section></div>', 2, 0],
+    ['<div><section style="filter:blur(0px)">BOX</section></div>', 2, 2], ['<main><div>BOX</div></main>', 1, 0], ['<div style="opacity:.5">BOX</div>', 1, 1], ['<div><section style="opacity:.5">BOX</section></div>', 2, 2]];
+  const page = list => `<!doctype html><title>Menu</title><style>div{overflow:hidden;width:120px;height:40px;background:#ccddee} section{height:20px;background:#ffffff} main{position:relative;overflow:hidden;height:300px}
+    p,i::before{content:"";margin:0;width:150px;height:90px;background:#ffcc66}</style>` + ['absolute', 'fixed'].map(position => `<style>.${position},.${position}::before{position:${position}}</style>`
+      + list.flatMap(([html]) => [html.replace('BOX', `<p class="${position}">Open</p>`), html.replace('BOX', `<i class="${position}"></i>`)]).join('')).join('');
+  for (const [list, limitations] of [[cases.slice(0, 10), []], [cases.slice(10), ['positioned content cut off at a translucent box']]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(page(list)), { screenId: 'WEB-escape' });
+    if (!observed) return;
+    const depths = observed.capture.screen.elements.filter(element => element.paint?.background === '#ffcc66').sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })).map(element => element.path.length);
+    assert.deepEqual(depths, [1, 2].flatMap(index => list.flatMap(depth => [depth[index], depth[index]])));
+    assert.deepEqual(plain(observed.capture.limitations), limitations);
+  }
+});
+
+test('a positioned box that leaves a clipping frame keeps its place in the paint order', async t => {
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Order</title><style>body{margin:0} div,p{margin:0;height:50px;background:#ccddee} div{overflow:hidden} p{position:absolute;top:0;width:150px}</style>
+    <div aria-label="card"><p>Menu</p></div><div aria-label="next"></div><div aria-label="apart" style="isolation:isolate"><p style="z-index:9">Inner</p></div><p style="z-index:1" aria-label="top">Top</p>`), { screenId: 'WEB-escape-order' });
+  if (!observed) return;
+  const tops = observed.capture.screen.elements.filter(element => !element.path.length);
+  assert.deepEqual(tops.map(element => element.name), ['card', 'next', 'p', 'apart', 'p', 'top']);
+});
+
 test('text, borders and corners of a scaled box have the size that the browser draws', async t => {
   const card = 'position:absolute;left:0;top:0;margin:0;width:400px;height:100px;box-sizing:border-box;border:8px solid #ff0000;border-radius:40px;padding:16px;font:32px/40px Arial;letter-spacing:2px;box-shadow:0 4px 8px 2px #000000';
   const look = async (style, inside = 'Half') => {

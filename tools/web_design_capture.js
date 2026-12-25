@@ -62,6 +62,25 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if (stackingContext(style, parentStyle)?.[0] === 0) for (let host = context.host; host; host = host.context.host) if (host.painted) out = host;
     return out;
   }
+  // Overflow cuts off a positioned box only from its containing block inward. `exits` tells where an absolute and a fixed box
+  // go that leave all clipping frames up to there. Such a box would lose the opacity of these frames, so then it stays inside.
+  function exitsOf(style, parentStyle, exits, cut) {
+    const set = key => style[key] && style[key] !== 'none';
+    const holds = ['transform', 'translate', 'scale', 'rotate', 'perspective', 'filter', 'backdropFilter', 'clipPath', 'maskImage'].some(set) || style.transformStyle === 'preserve-3d'
+      || /transform|translate|scale|rotate|perspective|filter|contain/.test(style.willChange || '') || /paint|layout|strict|content/.test(style.contain || '') || ['auto', 'hidden'].includes(style.contentVisibility);
+    const next = {};
+    for (const position of ['absolute', 'fixed']) {
+      const exit = exits[position] ? {...exits[position], context: stackKey(style, parentStyle, exits[position].context).child} : cut;
+      if (exit && !holds && !(position === 'absolute' && style.position && style.position !== 'static')) next[position] = {...exit, faded: exit.faded || numeric1(style.opacity) < 1};
+    }
+    return next;
+  }
+  function leave(exits, position, b) {
+    const exit = exits[position];
+    if (!exit?.faded) return exit;
+    if (b.x < exit.box.x - .5 || b.y < exit.box.y - .5 || b.x + b.width > exit.box.x + exit.box.width + .5 || b.y + b.height > exit.box.y + exit.box.height + .5) limitations.add('positioned content cut off at a translucent box');
+    return null;
+  }
   const lifts = [];
   // An open menu that hangs out of its frame lies above what follows. Its frame moves up, unless that would cover something else.
   function liftHosts(layers) {
@@ -1021,7 +1040,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   // The browser tells the style of ::before and ::after, not their place. An element with the same style in the same spot gets the
   // same box in any layout, so measure that one and take it away at once. If the page moves meanwhile, the answer is worth nothing.
-  function pushPseudo(el, which, s, id, path, context) {
+  function pushPseudo(el, which, s, id, path, context, exits) {
     const ps=pseudoStyle(el,which);
     if(!ps)return;
     const before=which==='::before', text=pseudoText(ps), itemId=id+(before?'-before':'-after');
@@ -1052,6 +1071,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         if(['input','select','textarea','img','video'].includes(el.tagName.toLowerCase()))omit(itemId,'::before or ::after position is unknown');
         return;
       }
+      ({path,context}=leave(exits,style.position,b)||{path,context});
       const behind=hostBehind(style,s,context);
       if(behind)({item:{path},context}=behind);
       currentStack=stackKey(style,s,context).key;
@@ -1403,7 +1423,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     limitations.add('complex SVG');omitBox(id,path,b,reason,'svg');
   }
   let serial=0;
-  function visit(el, path, context = FLOW, parentStyle = null) {
+  function visit(el, path, context = FLOW, parentStyle = null, exits = {}) {
     const tag=el.tagName.toLowerCase();
     if(['script','style','noscript','template','head'].includes(tag))return;
     const {scale,uneven}=scaleOf(el), s=drawnStyle(tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el),scale);
@@ -1414,10 +1434,13 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     // The closed part of <details> still has a measured place, although the browser does not draw it.
     if(s.display!=='contents'&&el.checkVisibility?.()===false)return;
     const top=inTopLayer(el);
-    if(top){path=[];context=FLOW;}
+    if(top){path=[];context=FLOW;exits={};}
+    const b=box(el.getBoundingClientRect()), exit=leave(exits,s.position,b);
+    if(exit){({path,context}=exit);exits=exits.fixed?.path===path?{}:{fixed:exits.fixed};}
     const behind=hostBehind(s,parentStyle,context);
-    if(behind)return visit(el,behind.item.path,behind.context,parentStyle);
-    const b=box(el.getBoundingClientRect()),id='el-'+(++serial);
+    if(behind)return visit(el,behind.item.path,behind.context,parentStyle,exits);
+    const id='el-'+(++serial);
+    let cut=null;
     const legend=tag==='fieldset'&&[...el.children].find(child=>child.tagName==='LEGEND'&&(own=>own.display!=='none'&&own.float==='none'&&!['absolute','fixed'].includes(own.position))(getComputedStyle(child)))?.getBoundingClientRect();
     // A fieldset draws its line and its background from the middle of its legend.
     // With content to cut off, the frame keeps the whole box, because it would cut off the upper half of the legend too.
@@ -1667,6 +1690,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         push({id,path,kind:'frame',name:el.getAttribute('aria-label')?.slice(0,100)||tag,clipsContent:clips,box:b,paint:p,...(layoutHints?{layoutHints}:{})});childrenPath=[...path,id];
         // The color of the body belongs to the page, so nothing goes behind it.
         if(!clips&&tag!=='body'&&!stackingContext(s,parentStyle))host={item:elements.at(-1),context,painted:Object.keys(p).length>0||cssImages(s,'background').length>0};
+        if(clips)cut={path,context:childContext,box:b};
       }
       if(icon||cssImages(s,'background').length){
         // Inside its own frame a background lies below everything, also below a negative z-index.
@@ -1706,20 +1730,20 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     // A new Figma frame starts a fresh paint order for its children.
     const inner=childrenPath===path?childContext:{...FLOW,host};
-    const textStack=childrenPath===path?stack:[1,0];
+    const textStack=childrenPath===path?stack:[1,0], inwardExits=exitsOf(s,parentStyle,exits,cut);
     let index=0;
     // An open shadow root replaces the element's own children, and a slot shows the nodes assigned to it.
     const assigned=tag==='slot'?el.assignedNodes?.({flatten:true}):null;
     // A box without a size of its own can still show ::before and ::after.
     const shows=inside||!b.width||!b.height;
-    if(shows)pushPseudo(el,'::before',s,id,childrenPath,inner);
+    if(shows)pushPseudo(el,'::before',s,id,childrenPath,inner,inwardExits);
     if(visible&&s.display==='list-item'){currentStack=textStack;pushMarker(el,s,id,childrenPath,b);}
     for(const child of el.shadowRoot?.childNodes||(assigned?.length?assigned:el.childNodes)){
-      if(child.nodeType===1)visit(child,childrenPath,inner,s);
+      if(child.nodeType===1)visit(child,childrenPath,inner,s,inwardExits);
       if(child.nodeType===3&&!hidden&&s.contentVisibility!=='hidden'&&!(tag==='details'&&el.open===false)){currentStack=textStack;textRuns(child,s,id+'-'+index,childrenPath);}
       index++;
     }
-    if(shows)pushPseudo(el,'::after',s,id,childrenPath,inner);
+    if(shows)pushPseudo(el,'::after',s,id,childrenPath,inner,inwardExits);
   }
   try{visit(document.body,[]);}
   finally{for(const face of variedFonts.values())if(face)document.fonts.delete(face);for(const [root,sheet] of probeSheets)root.adoptedStyleSheets=root.adoptedStyleSheets.filter(item=>item!==sheet);}
