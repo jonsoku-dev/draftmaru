@@ -209,6 +209,7 @@ Examples: [screen and components](../../../examples/design-ops/settings-screen.j
 | --- | --- |
 | `updated-existing` | The run overwrote the value of an existing variable or style. The old value is included; say what changed |
 | `style-detached`, `binding-removed` | A value that you wrote directly replaced a style or variable link. If you did not intend this, link it again by name |
+| `gap-on-grid` | `gap` set the space of a row or column on an existing grid, where it changes nothing. Set `gridRowGap` and `gridColumnGap` |
 | `mode-value-copied` | A mode without a value received the first value. Decide the dark value |
 | `undo-used` | An operation that cannot be reverted on its own was undone with Figma's undo. The pages, styles and variables were compared first, and nobody else had changed them |
 | `swap-kept-size` | A part placed through a swap property kept the size of the old part, so its shape is distorted. Figma does not allow a size change inside an instance. Change the placed component to HUG with `minWidth` and `minHeight` |

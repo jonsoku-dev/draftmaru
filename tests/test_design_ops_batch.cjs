@@ -383,6 +383,18 @@ test('a property can be tied to the selected layer, and to nothing else than one
   assert.match(label.componentPropertyReferences.visible, /^Shown#/);
 });
 
+test('the gap of a row or column on a grid of the file is a warning that names only the grid', async () => {
+  const gap = {$var: 'Theme/gap'}, warned = async (...ops) => {
+    const f = await file(), row = f.figma.createFrame();
+    f.list.layoutMode = 'GRID'; f.list.name = 'Cards'; row.layoutMode = 'VERTICAL';
+    const {status, warnings} = await runOps(f.fake, ops.map(({all, ...props}) => ({op: 'set', targets: all ? [row.id, f.list.id] : [f.list.id], props})));
+    assert.equal(status, 'applied');
+    return warnings.filter(({code}) => code === 'gap-on-grid').map(({target, message}) => [target === f.list.id, message.includes('"Cards"'), message.includes(row.id + ' ')]);
+  };
+  for (const props of [{itemSpacing: 16}, {all: true, itemSpacing: 16}, {counterAxisSpacing: 24}, {bind: {itemSpacing: gap}}]) assert.deepEqual(await warned(props), [[true, true, false]]);
+  for (const ops of [[{gridRowGap: 16, gridColumnGap: 24}], [{bind: {itemSpacing: null}}], [{itemSpacing: 16}, {layoutMode: 'VERTICAL'}]]) assert.deepEqual(await warned(...ops), []);
+});
+
 test('a property whose name has a "#" is found and listed by its whole name', async () => {
   const f = await file(), [label] = f.button.children, tie = name => [{op: 'set', target: label.id, props: {componentPropertyReferences: {characters: name}}}];
   const done = await runOps(f.fake, [{op: 'prop-add', target: f.button.id, name: 'Item #1', type: 'TEXT', default: 'a'}, ...tie('Item #1')]);

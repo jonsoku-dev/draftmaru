@@ -939,4 +939,7 @@ function designOpsSettle(ctx) {
   for (const row of ctx.untied.values()) {
     designOpsWarn(ctx, row.style ? 'style-detached' : 'binding-removed', row.nodes[0], `A raw value took the place of the ${row.style ? 'style' : 'variable'} "${row.label}" on ${row.name} of ${designOpsFew(row.nodes, id => id)}; to keep it, change the ${row.style ? 'style' : 'variable'} or use another ${row.style ? '{"$style"}' : '{"$var"}'}`);
   }
+  // The compiler knows the layout of new layers only; Figma keeps the value and shows nothing of it.
+  const idle = [...ctx.wanted.values()].filter(({node, props}) => !node.removed && node.layoutMode === 'GRID' && ['itemSpacing', 'counterAxisSpacing'].some(name => (props.get(name) ?? (props.get('bind') || {})[name] ?? null) !== null));
+  if (idle.length) designOpsWarn(ctx, 'gap-on-grid', idle[0].node.id, `itemSpacing and counterAxisSpacing change nothing on a grid; set gridRowGap and gridColumnGap on ${designOpsFew(idle, ({node}) => `${node.id} "${node.name}"`)}`);
 }
