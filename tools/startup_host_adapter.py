@@ -8,9 +8,11 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
+import threading
 
 import host_versions
 import other_host_install
@@ -35,6 +37,37 @@ def one_at_a_time(update):
                         shutil.rmtree(folder, ignore_errors=True)
                 raise
     return locked
+
+
+STOPS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def ignore_stops():
+    if threading.current_thread() is threading.main_thread():  # Python allows it nowhere else.
+        for number in STOPS:
+            signal.signal(number, signal.SIG_IGN)
+
+
+def undone_when_stopped(update):
+    """Ctrl+C, a closed terminal and a timeout of the host reach the update as KeyboardInterrupt, so that it can put the plugin back."""
+    def stop(*_):
+        ignore_stops()  # A second one must not cut off the restore of the first, or the commands that it runs.
+        raise KeyboardInterrupt
+
+    @functools.wraps(update)
+    def guarded(*args):
+        if threading.current_thread() is not threading.main_thread():
+            return update(*args)
+        before = {number: signal.getsignal(number) for number in STOPS}
+        try:
+            for number in STOPS:
+                if before[number] != signal.SIG_IGN:  # nohup ignores SIGHUP on purpose.
+                    signal.signal(number, stop)
+            return update(*args)
+        finally:
+            for number, handler in before.items():
+                signal.signal(number, handler)
+    return guarded
 
 
 class HostAdapter:
@@ -835,6 +868,7 @@ class HostAdapter:
                 'authority':candidate['authority'], 'recovery':self.recovery}
 
     @one_at_a_time
+    @undone_when_stopped
     def upgrade(self, candidate, inventory):
         if inventory.get('shared'):
             raise self._facade().ExceptionStatus('shared-marketplace')
@@ -904,8 +938,13 @@ class HostAdapter:
                 self.command(['codex', 'plugin', 'marketplace', 'add', str(release), '--json'], stage='codex-marketplace-add')
             installed = self.command(['codex', 'plugin', 'add', target, '--json'], stage='codex-plugin-add')
             destination = self.verify_install(installed, candidate, inventory)
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, KeyboardInterrupt) as error:
+            ignore_stops()
             diagnostic = error.diagnostic if isinstance(error, self._facade().ExceptionStatus) else None
+            if isinstance(error, KeyboardInterrupt):
+                diagnostic = {'stage':'package-update', 'kind':'interrupted', 'action':
+                    'The update was stopped before it was complete. To update, run python3 -B tools/quick_setup.py --update, '
+                    'then start a new session.'}
             try:
                 try:
                     self.command(['codex', 'plugin', 'marketplace', 'remove', inventory['marketplace'], '--json'], stage='codex-recovery-marketplace-remove')

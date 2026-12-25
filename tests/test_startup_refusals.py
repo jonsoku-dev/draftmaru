@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -575,6 +576,32 @@ class Updates(Fixture):
             self.assertEqual(host.recovery['recovery_source'], str(root))
             self.assertEqual(startup.source_bytes(root), startup.source_bytes(self.market))
             self.assertEqual(self.kept_copies(), [root.parent.name])
+
+    def test_an_update_that_is_stopped_puts_the_removed_plugin_back(self):
+        """Ctrl+C, a closed terminal and a timeout of the host come while the plugin is removed, and again during the restore."""
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(number.name):
+                changes = []
+
+                def codex(args, _):
+                    changes.append(args[1:-1])
+                    if len(changes) >= 3:
+                        os.kill(os.getpid(), number)
+                    return done(args, {'pluginId': f'{NAME}@{MARKET}', 'installedPath': str(self.installed)})
+                self.codex = codex
+                host = self.host()
+                host.inventory, host.candidate, host.verify_upstream = lambda: self.inventory, lambda *_: self.offer, lambda _: {}
+                stopped = Mock(side_effect=KeyboardInterrupt('not handled'))
+                before = signal.signal(number, stopped)
+                try:
+                    result = startup.ensure(host, strict_source=True)['codex']
+                    self.assertIs(signal.getsignal(number), stopped)
+                finally:
+                    signal.signal(number, before)
+                self.assertEqual((result['reason'], result['diagnostic']['kind']), ('update-failed-restored-original', 'interrupted'))
+                self.assertIn('quick_setup.py --update', result['diagnostic']['action'])
+                self.assertEqual(changes[3:], [['plugin', 'marketplace', 'remove', MARKET],
+                                               ['plugin', 'marketplace', 'add', host.recovery['recovery_source']], ['plugin', 'add', f'{NAME}@{MARKET}']])
 
     def test_a_full_disk_leaves_no_copy_and_is_named(self):
         real = shutil.copytree

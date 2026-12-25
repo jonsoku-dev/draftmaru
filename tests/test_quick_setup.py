@@ -330,7 +330,7 @@ class RunTests(unittest.TestCase):
         def reply(args, *_rest):
             calls.append(args[2:-1])
             if args[3] == 'add' and network != 'on':
-                raise quick_setup.SetupStop('install-failed', 'offline')
+                raise KeyboardInterrupt if network == 'stopped' else quick_setup.SetupStop('install-failed', 'offline')
             return {'installedPath': '/new/2.0.0', 'errors': []}
 
         def run(args):
@@ -340,13 +340,14 @@ class RunTests(unittest.TestCase):
         for user_ref, network, expected in (
                 (None, 'on', [['marketplace', 'remove', 'market'], ['marketplace', 'add', 'owner/repo'], ['add', f'{name}@market']]),
                 (None, 'lost on the way', [['marketplace', 'remove', 'market'], ['marketplace', 'add', 'owner/repo'], ['marketplace', 'add', 'owner/repo', '--ref', 'v1.0.0']]),
+                (None, 'stopped', [['marketplace', 'remove', 'market'], ['marketplace', 'add', 'owner/repo'], ['marketplace', 'add', 'owner/repo', '--ref', 'v1.0.0']]),
                 (None, 'off', []),
                 ('v1.0.0', 'on', [['add', f'{name}@market']])):
             calls.clear()
             with self.subTest(user_ref=user_ref, network=network), contextlib.redirect_stdout(io.StringIO()), \
                     mock.patch.object(quick_setup.plugin_startup.HostAdapter, 'user_ref', lambda *_args: user_ref), \
                     mock.patch.object(quick_setup, 'reply', reply), mock.patch.object(quick_setup, 'run', run):
-                with self.assertRaises(quick_setup.SetupStop) if network != 'on' else contextlib.nullcontext():
+                with self.assertRaises(KeyboardInterrupt if network == 'stopped' else quick_setup.SetupStop) if network != 'on' else contextlib.nullcontext():
                     quick_setup.update_plugin(str(ROOT), None)
                 self.assertEqual(calls, expected)
 

@@ -321,7 +321,7 @@ def follow_releases(market, source, entry):
         reply([*command, 'remove', market, '--json'], failure, 'install-failed')
     try:
         reply([*command, 'add', source, '--json'], failure, 'install-failed')
-    except SetupStop:
+    except (SetupStop, KeyboardInterrupt):
         if entry:
             run([*command, 'add', entry['source'], *(['--ref', entry['ref']] if entry.get('ref') else []), '--json'])
         raise
