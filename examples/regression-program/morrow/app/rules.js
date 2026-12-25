@@ -237,6 +237,7 @@
       const located = router.match(state.app.routes, state.path);
       const orderId = located && located.params.orderId || state.app.samples.orderId;
       const forms = Object.assign({}, state.forms, { [orderId]: form });
+      if (decision.body.error === 'reason-required') return router.patch(state, { forms: forms, notice: { kind: 'error', text: '반품 사유를 입력해 주세요. 입력은 그대로입니다.' }, focus: 'return-reason' });
       if (decision.status !== 200) return router.patch(state, { forms: forms, notice: { kind: 'error', text: '반품을 접수하지 못했습니다. 입력은 그대로입니다.' }, focus: 'return-note' });
       const returns = Object.assign({}, state.returns, { [orderId]: { id: decision.body.returnId, form: form } });
       return router.patch(state, { forms: forms, returns: returns, notice: { kind: 'saved', text: '반품을 접수했습니다.' }, focus: null });

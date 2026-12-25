@@ -54,6 +54,18 @@ visit('Back keeps a saved product', '/morrow/products/linen', async ({evaluate, 
   assert.match(await text('main'), /리넨 냅킨/);
 });
 
+visit('A return without a reason asks for the reason', '/morrow/orders', async ({evaluate, wait, click, type, text, value}) => {
+  await wait("Boolean(document.querySelector('#prose'))");
+  await evaluate(`sessionStorage.setItem('draftmaru-regression-morrow', JSON.stringify({orders: [{id: 'order-1'}]}));
+    setTimeout(() => { location.href = '/morrow/returns/new/order-1'; })`);
+  await type('#return-note', '상자가 젖었습니다');
+  await click('#primary-action');
+  await wait("Boolean(document.querySelector('#notice'))");
+  assert.equal(await text('#notice'), '반품 사유를 입력해 주세요. 입력은 그대로입니다.');
+  assert.equal(await evaluate('document.activeElement.id'), 'return-reason');
+  assert.equal(await value('#return-note'), '상자가 젖었습니다');
+});
+
 for (const reload of [true, false]) {
   visit(`The previous step of the delivery page is the contact page after ${reload ? 'a reload' : "the browser's Back"}`, '/morrow/checkout/contact', async ({evaluate, wait, click, type, value}) => {
     await type('#contact-name', '김하나');
