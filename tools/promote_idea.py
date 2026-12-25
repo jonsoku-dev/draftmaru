@@ -17,6 +17,7 @@ import subprocess
 import sys
 
 import private_io
+import safe_node_tests
 
 _TOOLS = Path(__file__).resolve().parent
 _SCRIPTS = _TOOLS.parent / 'skills/draftmaru/scripts'
@@ -200,21 +201,6 @@ def parse(raw):
     return json.loads(raw.decode('utf-8'), parse_constant=_reject_json_constant)
 
 
-def _has_forbidden_links(root):
-    stack = [os.fspath(root)]
-    while stack:
-        current = stack.pop()
-        with os.scandir(current) as entries:
-            for entry in entries:
-                if entry.is_symlink():
-                    return True
-                if entry.is_dir(follow_symlinks=False):
-                    stack.append(entry.path)
-                elif entry.is_file(follow_symlinks=False) and entry.stat(follow_symlinks=False).st_nlink != 1:
-                    return True
-    return False
-
-
 def _iter_regular_files(root, subdir):
     base = os.path.join(os.fspath(root), subdir)
     if not os.path.isdir(base):
@@ -362,7 +348,7 @@ def run_logged(argv, out, prefix, *, prompt=None, timeout=60):
             os.close(current)
     finally:
         os.close(parent)
-    if _has_forbidden_links(out):
+    if safe_node_tests._has_forbidden_links(out):
         raise SecurityError('Generated project replaced controller paths with links')
     return {'argv': argv, 'exit_code': code, 'timed_out': code == 124,
             'stdout': str(stdout.relative_to(out)), 'stderr': str(stderr.relative_to(out))}
@@ -404,7 +390,7 @@ def require_snapshot(out, expected):
 
 
 def validate_generated(out, request):
-    if _has_forbidden_links(out):
+    if safe_node_tests._has_forbidden_links(out):
         raise SecurityError('Generated project must not contain symlinks or hardlinks')
     pinned = {}
     for name, file in (('brief', 'brief.md'), ('draft', 'draft.json'), ('catalog', 'promotion-catalog.json')):
@@ -498,7 +484,6 @@ def validate_generated(out, request):
         if not file.startswith('tests/') or Path(file).suffix not in ('.js', '.mjs', '.cjs'):
             raise RecoverableError('Mapped tests must be concrete JavaScript files in tests/')
         mapped[key] = file
-    import safe_node_tests
     receipts = {key: 'evidence/promotion-receipts/' + safe_node_tests.receipt_name(file) for key, file in mapped.items()}
     pending_receipts = set(receipts.values())
     evidence = bindings.get('evidence', {})
@@ -642,7 +627,6 @@ def _finish(out, request, selection_path):
     attempt = out / f'logs/attempt-{attempt_number}'
     mkdir_project(out, str(attempt.relative_to(out)))
     import audit_project
-    import safe_node_tests
     snapshot = source_snapshot(out)
     audit = audit_project.audit_project(out, out / 'graph.json', out / 'bindings.json', out / 'brief.md',
                                         [out / name for name in snapshot if name == 'screen-spec.md' or name.startswith('specs/')])

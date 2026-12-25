@@ -613,31 +613,26 @@ class PromoteTests(unittest.TestCase):
                     promote_idea.parse(payload)
         self.assertEqual(promote_idea.parse(b'{"ok": [1, 2.5, true, null]}'), {'ok': [1, 2.5, True, None]})
 
-    def test_forbidden_link_scanners_catch_nested_symlinks_and_hardlinks(self):
+    def test_forbidden_link_scanner_catches_nested_symlinks_and_hardlinks(self):
         outside = self.root / 'outside-target.txt'
         outside.write_text('keep', encoding='utf-8')
         tree = self.root / 'clean-tree'
         (tree / 'a/b').mkdir(parents=True)
         (tree / 'a/b/file.txt').write_text('ok', encoding='utf-8')
-        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
-            self.assertFalse(scanner(tree))
+        self.assertFalse(safe_node_tests._has_forbidden_links(tree))
         broken_link = tree / 'a/b/broken'
         broken_link.symlink_to(self.root / 'nonexistent')
-        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
-            self.assertTrue(scanner(tree))
+        self.assertTrue(safe_node_tests._has_forbidden_links(tree))
         broken_link.unlink()
         dir_link = tree / 'a/dirlink'
         dir_link.symlink_to(self.root)
-        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
-            self.assertTrue(scanner(tree))
+        self.assertTrue(safe_node_tests._has_forbidden_links(tree))
         dir_link.unlink()
         hardlink = tree / 'a/b/hard.txt'
         os.link(outside, hardlink)
-        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
-            self.assertTrue(scanner(tree))
+        self.assertTrue(safe_node_tests._has_forbidden_links(tree))
         hardlink.unlink()
-        for scanner in (promote_idea._has_forbidden_links, safe_node_tests._has_forbidden_links):
-            self.assertFalse(scanner(tree))
+        self.assertFalse(safe_node_tests._has_forbidden_links(tree))
 
     def generated_project(self):
         """A prepared project that already holds the generator's correct output."""
