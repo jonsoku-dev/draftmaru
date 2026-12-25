@@ -278,6 +278,20 @@ class PrototypeShapes(unittest.TestCase):
                 self.assertEqual(prototype_journey.compile_journey(document), plain)
         self.assertEqual(prototype_journey.compile_journey({'roots': [section]})['flow_id'], 'a')
 
+    def test_a_component_kit_in_a_section_is_not_the_start(self):
+        screens = [_screen('home', _link('detail')), _screen('detail', _link('home'))]
+        button = {'id': 'btn', 'type': 'COMPONENT', 'name': 'Button'}
+        variants = {'id': 'set', 'type': 'COMPONENT_SET', 'name': 'Button', 'children': [button]}
+        for name, held in (('component', button), ('variants', variants)):
+            kit = {'id': 'kit', 'type': 'SECTION', 'name': 'Web Components', 'children': [held]}
+            for place, children in (('page', [kit, *screens]), ('section', [kit, {'id': 's', 'type': 'SECTION', 'children': screens}])):
+                flat = [{'id': 'p', 'type': 'PAGE'}, *({**node, 'parentId': 'p'} for node in children)]
+                for document in ({'page': {'children': children}}, {'nodes': flat}, {'roots': children}):
+                    with self.subTest(kit=name, screens=place, document=list(document)):
+                        journey = prototype_journey.compile_journey(document)
+                        self.assertEqual([step['target_screen_id'] for step in journey['steps']], ['home', 'detail', 'home'])
+        self.assertEqual(prototype_journey.compile_journey({'roots': [kit]})['flow_id'], 'btn')
+
     def test_export_refuses_what_it_cannot_run(self):
         journey = prototype_journey.compile_journey({'roots': [_screen('a')]})
         for value, platform, message in (({}, 'ios', 'Invalid prototype journey schema'), (journey, 'tv', 'Unsupported journey target platform: tv')):

@@ -208,6 +208,12 @@ def compile_journey(
             nid for nid, node in nodes_by_id.items()
             if node.get('type') in ('FRAME', 'COMPONENT') and owner_frame.get(nid) == nid
         ]
+        sectioned: set[str] = set()  # Parents come first in nodes_by_id, so this reaches every depth.
+        for nid, node in nodes_by_id.items():
+            if node.get('type') == 'SECTION' or nid in sectioned:
+                sectioned.update(str(child.get('id')) for child in node.get('children') or () if isinstance(child, dict))
+        # A section often holds a component kit, so a screen on the page or a frame in a section comes before its components.
+        first_frames.sort(key=lambda nid: (nid in sectioned, nid in sectioned and nodes_by_id[nid]['type'] == 'COMPONENT'))
         if first_frames:
             starts = [{'nodeId': first_frames[0], 'name': nodes_by_id[first_frames[0]].get('name', 'Start')}]
     if not starts:
