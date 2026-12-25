@@ -380,6 +380,7 @@ class CollectTest(unittest.TestCase):
     """The collector against a local web server. The rule about public addresses has its own tests above, so it is open here."""
 
     FILES = {
+        '/photo.avif': ('image/avif', b'\0\0\0\x20ftypavif'), '/moving.gif': ('image/gif', b'GIF89a'),
         '/a.png': ('image/jpeg', PNG), '/mark.svg': ('image/svg+xml', (SVG % '<path fill="#abc" d="M0 0"/>').encode()), '/clip.mp4': ('video/mp4', MP4), '/clip.webm': ('video/webm', WEBM),
         '/clip.mov': ('video/quicktime', b'\0\0\0\x14ftypqt  ' + bytes(8)), '/fake.mp4': ('video/mp4', b'<html>'), '/fake.png': ('image/png', b'<html>'), '/page': ('text/html', b'<html>'), '/bad.svg': ('image/svg+xml', b'<svg'), '/cut.png': ('image/png', PNG[:-9]),
     }
@@ -450,6 +451,8 @@ echo '{{"streams":[{sound}{{"codec_type":"video","codec_name":"h264","width":'$w
     def test_a_type_that_differs_from_the_answer_is_named_by_its_bytes(self):
         result = self.fetch('/a.png')
         self.assertEqual((result['mimeType'], result['responseMimeType'], result['filename'], result['sourceBytes']), ('image/png', 'image/jpeg', hashlib.sha256(PNG).hexdigest() + '.png', None))
+        for path in ('/photo.avif', '/moving.gif'):
+            self.assertEqual(self.fetch(path)['filename'][-5:].partition('.')[2], path.partition('.')[2])
         for path, ending in (('/clip.mov', '.mov'), ('/clip.webm', '.webm'), ('/clip.mp4', '.mp4')):
             result = self.fetch(path, True)
             self.assertEqual((result['status'], Path(result['filename']).suffix), ('available', ending))

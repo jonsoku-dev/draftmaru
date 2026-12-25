@@ -15,8 +15,8 @@ from pathlib import Path
 import re
 from urllib.parse import unquote_to_bytes, urlsplit
 
-from web_design import image_signature, validate_graph, validate_svg
-from web_design_media import apply_svg_silhouette, fit_svg, normalize_svg, place_css_svg, svg_stretches, turn_svg, video_signature
+from web_design import MAX_EMBEDDED_BYTES, image_signature, validate_graph, validate_svg
+from web_design_media import MAX_PICTURE_SIDE, apply_svg_silhouette, fit_svg, normalize_svg, picture_size, place_css_svg, redraw_picture, svg_stretches, turn_svg, video_signature
 import private_io
 import runtime_limits
 
@@ -55,10 +55,49 @@ def inline_asset(url, output):
             return {'status': 'unavailable', 'reason': 'unsupported data URL'}
     if mime != 'image/svg+xml':  # A browser goes by the bytes of any other picture, not by its type.
         mime = next((known for known in INLINE_TYPES if image_signature(content, known)), mime)
+        if content[:4] == b'GIF8' or content[4:8] == b'ftyp':
+            content, mime = redraw_picture(content) or (content, mime)
     if mime not in INLINE_TYPES or len(content) > runtime_limits.WEB_DESIGN['maxPreviewBytes']:
         return {'status': 'unavailable', 'reason': 'unsupported data URL'}
     digest = sha(content)
     return {'path': write_asset(output, f'inline-{digest}.{INLINE_TYPES[mime]}', content), 'sha256': digest, 'mimeType': mime}
+
+
+def fit_pictures(nodes, output):
+    """Make pictures smaller until the page fits into one import: at first to twice the size that the page shows, then further.
+
+    Returns the IDs of the screens whose pictures changed.
+    """
+    uses, sizes = {}, {}
+    for screen in nodes:
+        for element in screen.get('elements', []) if screen['type'] == 'screen' else []:
+            for key in ('asset', 'fallbackAsset'):
+                if asset := element.get(key):
+                    sizes[asset['sha256']] = (output.parent / asset['path']).stat().st_size
+                    if element['kind'] == 'image' and 'tileScale' not in element:
+                        uses.setdefault(asset['sha256'], []).append((screen['id'], element))
+    total, changed = sum(sizes.values()), set()
+    for ratio in (2, 1, .5):
+        for digest in sorted(uses, key=sizes.get, reverse=True):
+            if total <= MAX_EMBEDDED_BYTES:
+                return changed
+            asset = uses[digest][0][1]['asset']
+            content = (output.parent / asset['path']).read_bytes()
+            width, height = picture_size(content) or (0, 0)
+            if not width:
+                continue
+            share = max(max(element['box']['width'] / width, element['box']['height'] / height) for _, element in uses[digest]) * ratio
+            smaller = redraw_picture(content, max(1, width * share), max(1, height * share))
+            if not smaller or len(smaller[0]) >= sizes[digest]:
+                continue
+            total += len(smaller[0]) - sizes[digest]
+            sizes[digest] = len(smaller[0])
+            name = sha(smaller[0])
+            path = write_asset(output, f'picture-{name}.{INLINE_TYPES[smaller[1]]}', smaller[0])
+            for screen_id, element in uses[digest]:
+                element['asset'] = {'path': path, 'sha256': name, 'mimeType': smaller[1]}
+                changed.add(screen_id)
+    return changed
 
 
 def fit_figma_limits(capture):
@@ -125,6 +164,18 @@ def turn_image(box, turn):
     x, y = box['x'] + box['width'] / 2 - ox, box['y'] + box['height'] / 2 - oy
     return [round(value, 6) for value in (a, b, c, d)], {
         **box, 'x': round(a * x + c * y + e + ox - box['width'] / 2, 2), 'y': round(b * x + d * y + f + oy - box['height'] / 2, 2)}
+
+
+def figma_picture(asset, content, output):
+    """The file to import for a picture. Figma takes no AVIF and no side above 4096 px, so such a picture is drawn anew."""
+    known = asset['mimeType'] in ('image/png', 'image/jpeg', 'image/webp') and image_signature(content, asset['mimeType'])
+    if known and max(picture_size(content) or (0,)) <= MAX_PICTURE_SIDE:
+        return {key: asset[key] for key in ('path', 'sha256', 'mimeType')}
+    drawn = redraw_picture(content) if known or asset['mimeType'] in ('image/avif', 'image/gif') else None
+    if not drawn:
+        return None
+    digest = sha(drawn[0])
+    return {'path': write_asset(output, f'picture-{digest}.{INLINE_TYPES[drawn[1]]}', drawn[0]), 'sha256': digest, 'mimeType': drawn[1]}
 
 
 def leave_out(capture, rows):
@@ -371,7 +422,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             elif item.get('mediaKind') == 'mask':
                 leave_gap(item, 'CSS mask picture is not an SVG')
                 continue
-            elif asset['mimeType'] in ('image/png', 'image/jpeg', 'image/webp') and image_signature(content, asset['mimeType']):
+            elif (drawn := figma_picture(asset, content, output)):
                 if layer['paint'].get('cssFilter'):
                     layer['paint'].pop('svgSilhouetteColor', None)
                     message = 'unsupported CSS filter on raster media'
@@ -380,7 +431,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                 if item.get('turn'):
                     layer['turn'], layer['box'] = turn_image(item['box'], item['turn'])
                 layer.update(kind='image', objectFit=item.get('objectFit', 'cover'), **({'tileScale': item['tileScale']} if 'tileScale' in item else {}),
-                             asset={k: asset[k] for k in ('path', 'sha256', 'mimeType')})
+                             asset=drawn)
             else:
                 leave_gap(item, 'unsupported media type or signature')
                 continue
@@ -422,6 +473,9 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             },
         ]
         edges.append({'from': screen_id, 'to': evidence_id, 'type': 'sourced from'})
+    smaller = fit_pictures(nodes, output)
+    for screen_id in smaller:
+        next(node for node in nodes if node['id'] == 'OBS-' + screen_id)['limitations'].append('pictures made smaller to fit into one import')
     graph = {'version': 1, 'id': graph_id, 'title': title, 'nodes': nodes, 'edges': edges}
     if merged_tokens:
         graph['web_tokens'] = merged_tokens

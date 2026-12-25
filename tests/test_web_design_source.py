@@ -2,8 +2,10 @@
 
 import base64
 import hashlib
+import io
 import json
 from pathlib import Path
+import random
 import resource
 import struct
 import subprocess
@@ -12,8 +14,11 @@ import tempfile
 import unittest
 import zlib
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import web_design
 from web_design_source import bind_screens
 
 
@@ -191,6 +196,38 @@ class BindTest(unittest.TestCase):
         screen, seen = self.bind(self.capture(turned), index=[{'requestTarget': '/a.png', **self.file('a.png', png())}])
         self.assertEqual([(item['kind'], item['turn']) for item in screen['elements']], [('image', [0, 1, -1, 0])])
         self.assertEqual(seen['limitations'], [])
+
+    def picture(self, kind, size, color=(1, 2, 3), noise=False):
+        image = Image.frombytes('RGB', size, random.Random(1).randbytes(size[0] * size[1] * 3)) if noise else Image.new('RGB', size, color)
+        out = io.BytesIO()
+        image.save(out, kind)
+        return out.getvalue()
+
+    def size(self, element):
+        with Image.open(self.root / element['asset']['path']) as image:
+            return image.size
+
+    def test_a_picture_that_figma_does_not_take_is_drawn_anew(self):
+        gif = self.picture('GIF', (6, 4))
+        rows = [('/a.avif', self.picture('AVIF', (60, 40)), 'image/avif', (60, 40)), ('/b.gif', gif, 'image/gif', (6, 4)), ('/wide.png', self.picture('PNG', (5000, 10)), 'image/png', (4096, 8))]
+        inline = 'data:image/gif;base64,' + base64.b64encode(gif).decode()
+        screen, seen = self.bind(self.capture(*({'requestTarget': row[0], 'position': 0} for row in rows), {'requestTarget': inline}),
+                                 index=[{'requestTarget': name, **self.file(name[1:], data, mime)} for name, data, mime, _ in rows])
+        self.assertEqual(seen['omitted_images'], {})
+        pictures = [(element['asset']['mimeType'], self.size(element)) for element in screen['elements']]
+        self.assertEqual(pictures, [('image/jpeg', (60, 40)), ('image/png', (6, 4)), ('image/jpeg', (4096, 8)), ('image/png', (6, 4))])
+
+    def test_a_page_with_many_photos_fits_into_one_import(self):
+        photos = {f'/{name}.png': self.picture('PNG', (1100 + index, 1100), noise=True) for index, name in enumerate('abc')}
+        self.assertGreater(sum(map(len, photos.values())), 8_000_000)
+        screen, seen = self.bind(self.capture(*({'requestTarget': name, 'box': {'x': 0, 'y': 0, 'width': 300, 'height': 200}} for name in photos)),
+                                 index=[{'requestTarget': name, **self.file(name[1:], data)} for name, data in photos.items()])
+        self.assertIn('pictures made smaller to fit into one import', seen['limitations'])
+        sizes = [self.size(element) for element in screen['elements']]
+        self.assertTrue(all(width >= 600 for width, _ in sizes), sizes)
+        web = {'source_graph_path': str(self.root / 'graph.json'), 'screens': [screen]}
+        web_design.embed_local_assets(web)
+        self.assertEqual(len(web['assets']), 3)
 
     def test_a_filter_that_cannot_be_drawn_is_a_limitation(self):
         dark = {'cssFilter': [{'name': 'brightness', 'value': 0}]}

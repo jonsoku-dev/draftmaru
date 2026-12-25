@@ -40,7 +40,10 @@ def video_signature(data, mime):
     }.get(mime, False)
 
 
-def embed_local_assets(web, max_total=8_000_000):
+MAX_EMBEDDED_BYTES = 8_000_000
+
+
+def embed_local_assets(web, max_total=MAX_EMBEDDED_BYTES):
     graph_dir = Path(web['source_graph_path']).resolve().parent
     pins = []
     total = 0

@@ -16,6 +16,7 @@ WEB_LIMITS = runtime_limits.WEB_DESIGN
 FETCH_TIMEOUT_SEC = MEDIA_LIMITS['fetchTimeoutMs'] / 1000
 CAPTURE_INDEX_SCHEMA = schema_ids.ID['pinnedMedia']
 MAX_MEDIA_BYTES = 8_000_000
+MAX_PICTURE_SIDE = runtime_limits.LIMITS['assetExchange']['place']['maxRasterDimension']
 MAX_VIDEO_BYTES = 100_000_000
 # The values that end a line, join two lines or fade a paint. Each pattern is the whole accepted value.
 SVG_LOOK = {
@@ -669,7 +670,7 @@ def video_signature(raw, mime):
 
 
 def _detected_raster_mime(raw, response_mime):
-    if response_mime not in {'image/png', 'image/jpeg', 'image/webp'}:
+    if response_mime not in {'image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/gif'}:
         return None
     if raw.startswith(b'\x89PNG\r\n\x1a\n'):
         return 'image/png'
@@ -677,7 +678,52 @@ def _detected_raster_mime(raw, response_mime):
         return 'image/jpeg'
     if len(raw) >= 12 and raw[:4] == b'RIFF' and raw[8:12] == b'WEBP':
         return 'image/webp'
+    if raw[4:12] in (b'ftypavif', b'ftypavis'):
+        return 'image/avif'
+    if raw.startswith((b'GIF87a', b'GIF89a')):
+        return 'image/gif'
     return None
+
+
+def redraw_picture(raw, width=None, height=None):
+    """A PNG or JPEG of the picture, no larger than this size and the size that Figma takes. Returns None without Pillow."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    import io
+    try:
+        with Image.open(io.BytesIO(raw)) as source:
+            # An animated picture arrives as its first frame.
+            source.seek(0)
+            flat = source.mode == 'P'
+            image = source.convert('RGBA' if source.has_transparency_data else 'RGB')
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+    share = min(1, *(limit / side for limit, side in zip((width or image.width, height or image.height), image.size)), MAX_PICTURE_SIDE / max(image.size))
+    if share < 1:
+        image = image.resize([max(1, round(side * share)) for side in image.size])
+    lossless = flat or image.mode == 'RGBA' and image.getextrema()[3][0] < 255
+    out = io.BytesIO()
+    if lossless:
+        image.save(out, 'PNG', optimize=True)
+    else:
+        image.convert('RGB').save(out, 'JPEG', quality=85)
+    return out.getvalue(), 'image/png' if lossless else 'image/jpeg'
+
+
+def picture_size(raw):
+    """Width and height of a picture, or None without Pillow."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    import io
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            return image.size
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
 
 
 def _request_policy(url, page_origin, reviewed_origins):
@@ -827,7 +873,7 @@ def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
             if final_url != url:
                 return {'url': url, 'status': 'unavailable', 'reason': 'request redirected'}
             mime = response.headers.get_content_type().lower()
-            allowed = ('video/mp4', 'video/webm', 'video/quicktime') if is_video else ('image/png', 'image/jpeg', 'image/webp', 'image/svg+xml')
+            allowed = ('video/mp4', 'video/webm', 'video/quicktime') if is_video else ('image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/gif', 'image/svg+xml')
             if mime not in allowed:
                 return {'url': url, 'status': 'unavailable', 'reason': f'unsupported media type: {mime}'}
             max_bytes = MAX_VIDEO_BYTES if is_video else MAX_MEDIA_BYTES
@@ -854,7 +900,7 @@ def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
                 except ValueError as error:
                     return {'url': url, 'status': 'unavailable', 'reason': f'unsupported SVG media: {error}'}
             digest = hashlib.sha256(raw).hexdigest()
-            ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/svg+xml': '.svg',
+            ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/avif': '.avif', 'image/gif': '.gif', 'image/svg+xml': '.svg',
                    'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov'}[mime]
             return {'url': url, 'status': 'available', 'fetchUrl': final_url, 'fetchStatus': response.status,
                     'mimeType': mime, 'responseMimeType': response_mime, 'sha256': digest, 'sourceSha256': source_digest,
