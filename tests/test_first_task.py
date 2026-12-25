@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,11 @@ from test_claude_transcript import HUMAN, Chat
 
 def git(folder, *arguments):
     subprocess.run(['git', '-C', str(folder), '-c', 'user.name=t', '-c', 'user.email=t@example.com', *arguments], check=True, capture_output=True)
+
+
+RECORDER = '''class Recorder(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        open('visited', 'w').close()'''
 
 
 class FirstTask(unittest.TestCase):
@@ -89,8 +95,35 @@ class FirstTask(unittest.TestCase):
         self.assertEqual(self.look(chats=False, CLAUDECODE='1')['recent_chats'], [])
 
     def test_no_secret_and_no_home_path_is_repeated(self):
-        self.codex('a', 'Look at /Users/someone/shop/cart.tsx', 'password: hunter2hunter2')
-        self.assertEqual(self.wrote(CODEX_THREAD_ID='x'), [['Look at ~/shop/cart.tsx']])
+        long = 'a1B2' * 6
+        for number, secret in enumerate((
+                'password: hunter2', 'DB_PASSWORD=hunter2', 'FIGMA_TOKEN=abc', 'aws_secret_access_key = abc', '비밀번호: abc', 'postgres://admin:pw@host',
+                'https://shop.example/?token=abc', 'use sk_' + 'live_' + long, 'github_' + 'pat_' + long, 'xoxb-' + long, 'AIza' + long, 'npm_' + long,
+                'eyJ' + long + '.eyJ' + long)):
+            with self.subTest(secret):
+                self.codex(f'chat{number}', 'Look at /Users/someone/shop/cart.tsx', secret)
+                self.assertEqual(self.wrote(CODEX_THREAD_ID='x')[0], ['Look at ~/shop/cart.tsx'])
+                (self.home / f'codex/sessions/2026/12/20/chat{number}.jsonl').unlink()
+
+    def test_worktrees_are_one_project_and_an_inner_repository_is_another(self):
+        self.commit('index.html')
+        inner, worktree = self.project / 'vendor-app', self.home / 'shop-fix'
+        inner.mkdir()
+        git(inner, 'init', '-q')
+        git(self.project, 'worktree', 'add', '-q', str(worktree))
+        self.codex('a', 'Said in the worktree', folder=worktree)
+        self.codex('b', 'Said in the other repository', folder=inner)
+        self.assertEqual(self.wrote(CODEX_THREAD_ID='x'), [['Said in the worktree']])
+
+    def test_a_home_folder_under_git_is_no_project(self):
+        git(self.home, 'init', '-q')
+        notes, diary = self.home / 'notes', self.home / 'diary'
+        notes.mkdir()
+        diary.mkdir()
+        self.codex('a', 'something private', folder=diary)
+        with patch.object(Path, 'home', return_value=self.home):
+            found = self.look(notes, CODEX_THREAD_ID='x')
+        self.assertEqual((found['project'], found['recent_chats'], found['other_projects']), (None, [], []))
 
     def test_a_damaged_chat_does_not_stop_the_suggestions(self):
         self.codex('a', 'Build the cart')
@@ -112,6 +145,29 @@ class FirstTask(unittest.TestCase):
         self.write('src/장바구니.tsx')
         self.assertEqual(self.look()['changed_screens'], ['src/장바구니.tsx', 'src/Old.tsx'])
 
+    def test_the_named_file_is_a_screen(self):
+        self.commit('app/globals.css', 'app/layout.test.tsx', 'app/page.tsx', 'ios/AppDelegate.swift', 'ios/CartView.swift', 'lib/cart_repository.dart',
+                    'lib/cart_screen.dart', 'src/App.js', 'src/server.js')
+        self.assertEqual(self.look()['changed_screens'],
+                         ['app/page.tsx', 'ios/CartView.swift', 'lib/cart_screen.dart', 'src/App.js'])
+
+    def test_a_file_name_cannot_run_a_command(self):
+        name = 'my $(touch PWNED) page.html'
+        self.write(name)
+        command = self.look()['tasks'][0]['command']
+        self.assertEqual(shlex.split(command)[-1], str(self.project / name))
+        subprocess.run(['sh', '-c', command.replace('python3', 'true', 1)], cwd=self.project, check=True)
+        self.assertFalse((self.project / 'PWNED').exists())
+
+    def test_the_command_names_the_installed_tool(self):
+        self.assertEqual(shlex.split(self.look()['tasks'][0]['command'])[2], str(ROOT / 'tools/import_page.py'))
+
+    def test_a_site_without_recent_changes_still_offers_its_page(self):
+        site = self.home / 'site'
+        site.mkdir()
+        (site / 'index.html').write_text('<h1>Site</h1>')
+        self.assertIn('index.html', self.look(site)['tasks'][0]['task'])
+
     def test_a_plain_page_can_be_imported_and_a_template_cannot(self):
         self.commit('index.html')
         self.assertIn(str(self.project / 'index.html'), self.look()['tasks'][0]['command'])
@@ -122,12 +178,20 @@ class FirstTask(unittest.TestCase):
         self.write('index.html')
         self.write('package.json', '{"scripts": {"build": "b", "dev": "vite"}}')
         self.assertIn('script "dev"', self.look()['tasks'][0]['task'])
+        self.write('package.json', '{"scripts": {"start": "expo start"}}')
+        self.assertIsNone(self.look()['start_script'])
         self.write('package.json', 'not json')
         self.assertIsNone(self.look()['start_script'])
 
+    def test_a_service_without_screens_is_not_put_into_figma(self):
+        self.write('package.json', '{"scripts": {"start": "node server.js"}}')
+        self.commit('server.js')
+        self.assertIsNone(self.look()['start_script'])
+
     @contextmanager
-    def server(self, folder):
-        code = ('import http.server; s = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler); '
+    def server(self, folder, handler='http.server.SimpleHTTPRequestHandler', before=''):
+        code = ('import http.server\n' + before + '\n'
+                f's = http.server.HTTPServer(("127.0.0.1", 0), {handler}); '
                 'print(s.server_port, flush=True); s.serve_forever()')
         with subprocess.Popen([sys.executable, '-c', code], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as process:
             try:
@@ -142,7 +206,27 @@ class FirstTask(unittest.TestCase):
         with self.server(self.project) as page, self.server(elsewhere):
             found = self.look()
         self.assertEqual(found['running_pages'], [page])
-        self.assertEqual(found['tasks'][0]['command'], f'python3 -B tools/import_page.py {page}')
+        self.assertEqual(shlex.split(found['tasks'][0]['command'])[-1], page)
+
+    @unittest.skipUnless(shutil.which('lsof'), 'lsof finds the servers')
+    def test_a_folder_name_that_is_not_english(self):
+        shop = self.home / '한글 가게'
+        shop.mkdir()
+        (shop / 'index.html').write_text('x')
+        with self.server(shop) as page, patch.dict(os.environ):
+            for name in ('LANG', 'LC_ALL', 'LC_CTYPE'):
+                os.environ.pop(name, None)
+            self.assertEqual(self.look(shop)['running_pages'], [page])
+
+    @unittest.skipUnless(shutil.which('lsof'), 'lsof finds the servers')
+    def test_a_redirect_is_a_page_and_is_not_followed(self):
+        with self.server(self.home, before=RECORDER, handler='Recorder') as other:
+            before = f'''class Away(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(302); self.send_header('Location', '{other}/login'); self.end_headers()'''
+            with self.server(self.project, before=before, handler='Away') as page:
+                self.assertEqual(self.look()['running_pages'], [page])
+        self.assertFalse((self.home / 'visited').exists())
 
     @unittest.skipUnless(shutil.which('lsof'), 'lsof finds the servers')
     def test_a_server_that_the_sandbox_does_not_let_it_open_is_still_offered(self):
@@ -153,7 +237,7 @@ class FirstTask(unittest.TestCase):
     def test_it_works_without_git_and_lsof(self):
         self.write('index.html')
         with patch.dict(os.environ, {'PATH': str(self.home)}):
-            self.assertEqual(len(self.look()['tasks']), 2)
+            self.assertIn('index.html', self.look()['tasks'][0]['task'])
 
 
 if __name__ == '__main__':

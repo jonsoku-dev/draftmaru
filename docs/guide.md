@@ -76,11 +76,10 @@ $draftmaru Look at what I am working on and suggest a first task.
 Codex offers up to three tasks, for example to put the page that your project shows now into Figma, or to review the screen that you changed last. It starts one only after you choose. Behind it is this command, which only reads:
 
 ```sh
-python3 -B tools/first_task.py
+python3 -B tools/first_task.py --project PROJECT_FOLDER
 ```
 
 - It looks at recently changed screen files, the start script, the web servers that run in the project, and what you wrote in the last chats about this project. It reads the chats of the app that you use now, not those of the other one. `--no-chats` leaves them out. [What Draftmaru reads](../PRIVACY.md)
-- `--project DIR` looks at another folder.
 - Finding a running web server needs `lsof`. Without it, name the address yourself.
 
 <a id="first-read"></a>

@@ -30,7 +30,7 @@ Answer the user in the language that the user writes in. The documents here are 
 
 | Request | Run first | Read |
 |---|---|---|
-| First use, "what can I do with this?", a first task from the present work | `python3 -B tools/first_task.py` | [Suggest a first task](references/first-task.md) |
+| First use, "what can I do with this?", a first task from the present work | `python3 -B "$PLUGIN_ROOT/tools/first_task.py" --project "PROJECT_FOLDER"` | [Suggest a first task](references/first-task.md) |
 | Review a running web, iOS, Android or user app | `python3 -B tools/figma_feature.py route "REQUEST"` | [Registered review scenarios](../../docs/guide.md#platform-review), [setup and recovery](../figma-plugin-setup/SKILL.md) |
 | Device farm, 3-layer comparison, journeys, studio | `python3 -B tools/figma_feature.py route "device farm"` | [Multi-device review](../../docs/guide.md#device-design-verify), [its specification](../../specs/device-design-verify/spec.md) |
 | Change or verify this repository | `python3 -B tools/maintenance.py check` | [Verification profiles and output cleanup](../../docs/maintenance-verification.md) |

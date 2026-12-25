@@ -10,6 +10,8 @@ SECRET_TEXT_PATTERNS = (
     re.compile(r'\bgh[pousr]_[A-Za-z0-9]{16,}\b'),
     re.compile(r'\bsk-[A-Za-z0-9_-]{16,}\b'),
     re.compile(r'\bAKIA[0-9A-Z]{16}\b'),
+    re.compile(r'\b(?:github_pat_|glpat-|npm_|xox[abprs]-|[rs]k_live_|AIza)[A-Za-z0-9_-]{16,}'),
+    re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}'),
     re.compile(r'\bBearer\s+[A-Za-z0-9._-]{16,}'),
     re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'),
     re.compile(r'(?:^|[\s"\'])/Users/[^/\s]+'),
