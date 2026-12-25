@@ -25,6 +25,7 @@ FIRST_FILLS = {'TEXT': BLACK, 'FRAME': WHITE, 'COMPONENT': [], 'RECTANGLE': GREY
                'SECTION': WHITE}
 SCALED = ('width', 'height', 'x', 'y', 'fontSize', 'itemSpacing', 'counterAxisSpacing', 'cornerRadius', 'strokeWeight', 'minWidth', 'maxWidth',
           'minHeight', 'maxHeight', *CORNERS, *STROKES, *(f'padding{side}' for side in SIDES))
+STYLED = {'fills': 'fillStyle', 'strokes': 'strokeStyle', 'effects': 'effectStyle'}
 REFERENCE = {'visible': 'visible', 'characters': 'characters', 'mainComponent': 'main'}
 SILENT = {'annotation-category', 'annotation-category-delete', 'aspect-lock', 'data-set', 'dev-resource-add', 'dev-resource-delete',
           'dev-resource-edit', 'select', 'style-move', 'thumbnail', 'version-save'}
@@ -33,6 +34,11 @@ SILENT = {'annotation-category', 'annotation-category-delete', 'aspect-lock', 'd
 def text_of(value):
     """The bare name inside ``{"$var": name}`` and its relatives."""
     return next(iter(value.values())) if isinstance(value, dict) and len(value) == 1 and next(iter(value)).startswith('$') else value
+
+
+def overlaid(base, own):
+    """``base`` with the properties of ``own``. A paint or effect that is set by hand takes the place of the style below it."""
+    return {**{name: value for name, value in base.items() if not any(style == name and field in own for field, style in STYLED.items())}, **own}
 
 
 class Layer:
@@ -176,6 +182,8 @@ class Document:
                     layer.bind.pop(other, None)
             if name == 'characters':
                 layer.ranges = []
+            if name in STYLED and STYLED[name] not in props:
+                layer.props.pop(STYLED[name], None)
             for other in {'cornerRadius': CORNERS, 'strokeWeight': STROKES}.get(name, ()):
                 layer.props.pop(other, None)
                 layer.bind.pop(other, None)
@@ -416,7 +424,7 @@ class Document:
         if layer.inside:
             self.note('Changes inside an instance are not drawn after it is detached')
         layer.type, layer.main = 'FRAME', None
-        layer.props = {**main.props, **layer.props}
+        layer.props = overlaid(main.props, layer.props)
         layer.bind = {**{name: item for name, item in main.bind.items() if name not in layer.props}, **layer.bind}
         layer.children = [self._copy(child, layer) for child in main.children]
         for child in layer.walk():
@@ -556,7 +564,7 @@ class View:
             self.main, inner = doc.source(layer, values)
             self.values = inner
             own = self.props
-            self.props = {**self.main.props, **own, 'name': layer.props.get('name', self.main.owner().name)}
+            self.props = {**overlaid(self.main.props, own), 'name': layer.props.get('name', self.main.owner().name)}
             self.bind = {**{name: item for name, item in self.main.bind.items() if name not in own}, **self.bind}
             for axis, side in (('layoutSizingHorizontal', 'width'), ('layoutSizingVertical', 'height')):
                 if side in own and axis not in own:
@@ -569,7 +577,7 @@ class View:
             self.name = self.props['name']
         # What is set on this layer from outside its instance; the outermost instance was changed last.
         for own in inside.pop('', ()):
-            self.props = {**self.props, **own.props}
+            self.props = overlaid(self.props, own.props)
             self.bind = {**{name: item for name, item in self.bind.items() if name not in own.props}, **own.bind}
             explicit = {**explicit, **own.modes}
         for path, own in layer.inside.items():
@@ -593,7 +601,7 @@ class View:
                 return value
         if name in self.props:
             return self.props[name]
-        source = self.style.get({'fills': 'fillStyle', 'strokes': 'strokeStyle', 'effects': 'effectStyle'}.get(name, 'textStyle'))
+        source = self.style.get(STYLED.get(name, 'textStyle'))
         if source:
             if name in source.bind and (value := self.doc.resolve(source.bind[name], self.modes)) is not None:
                 return value
@@ -641,7 +649,7 @@ class View:
 
     def paints(self, name):
         """Visible paints with resolved colours, bottom first."""
-        own = self.style.get({'fills': 'fillStyle', 'strokes': 'strokeStyle'}[name])
+        own = self.style.get(STYLED[name])
         value = own.props.get('paints') if own else self.get(name)
         return self.resolved(value or [])
 

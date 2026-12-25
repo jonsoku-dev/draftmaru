@@ -114,6 +114,24 @@ class PlayTest(unittest.TestCase):
         self.assertEqual((first['textCase'], color(first['fills'][0]), first['textStyle'].name), ('LOWER', (0, 0, 255), 'Heading'))
         self.assertEqual([style.name for style in done.styles], ['Heading', 'Red'])
 
+    def test_a_paint_or_effect_of_its_own_replaces_the_style(self):
+        styles = [{'op': 'style-create', 'kind': 'PAINT', 'name': 'Red', 'props': {'paints': ['#ff0000']}},
+                  {'op': 'style-create', 'kind': 'EFFECT', 'name': 'Soft', 'props': {'effects': {'y': 2, 'blur': 4}}}]
+        styled, own = {'fillStyle': 'Red', 'strokeStyle': 'Red', 'effectStyle': 'Soft'}, {'fill': '#0000ff', 'stroke': '#0000ff', 'effects': {'y': 2, 'blur': 9}}
+        button = {'type': 'COMPONENT', 'as': 'c', 'children': [{**BOX, 'name': 'Dot', **styled}], **styled}
+        for name, ops in (('set', [{**BOX, 'as': 'x', **styled}, {'op': 'set', 'target': 'x', **own}]),
+                          ('clone', [{**BOX, 'as': 'a', **styled}, {'op': 'clone', 'target': 'a', 'as': 'x', 'props': own}]),
+                          ('instance', [button, {'type': 'INSTANCE', 'component': 'c', 'as': 'x', **own}]),
+                          ('inside', [button, {'type': 'INSTANCE', 'component': 'c', 'as': 'i'}, {'op': 'set', 'target': 'i/Dot', **own}]),
+                          ('detached', [button, {'type': 'INSTANCE', 'component': 'c', 'as': 'i', **own}, {'op': 'instance-detach', 'target': 'i', 'as': 'x'}])):
+            with self.subTest(name):
+                done = play(*styles, *ops)
+                view = done.expand(done.names['x']) if 'x' in done.names else done.expand(done.names['i']).children[0]
+                self.assertEqual((color(view.paints('fills')[0]), color(view.paints('strokes')[0]), view.effects()[0]['radius'], [kind for kind in view.style if kind != 'textStyle']),
+                                 ((0, 0, 255), (0, 0, 255), 9, []))
+        back = play(*styles, {**BOX, 'as': 'x', **styled}, {'op': 'set', 'target': 'x', **own}, {'op': 'set', 'target': 'x', **styled})
+        self.assertEqual(color(back.expand(back.names['x']).paints('fills')[0]), (255, 0, 0))
+
     def test_modes_and_variables(self):
         base = [{'op': 'collection-create', 'name': 'Color', 'modes': ['Light', 'Dark'], 'as': 'c'},
                 {'op': 'variable-create', 'collection': 'c', 'name': 'ink', 'type': 'COLOR', 'values': {'Light': '#000', 'Dark': '#fff'}, 'as': 'ink'},
