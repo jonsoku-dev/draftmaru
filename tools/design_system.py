@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Compile a bounded local design system into CSS and inspectable previews."""
+import sys
 if __name__ == '__main__' and not __package__:
     import host_versions
     host_versions.use_environment()
+    sys.modules.setdefault('design_system', sys.modules['__main__'])  # the split modules import this name
 
 import argparse
 from decimal import Decimal, ROUND_HALF_UP
@@ -10,7 +12,6 @@ import itertools
 import json
 import math
 import re
-import sys
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent

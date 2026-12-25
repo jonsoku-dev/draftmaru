@@ -2,8 +2,6 @@
 import base64
 import math
 import re
-from pathlib import Path
-import sys
 
 import color_values
 import native_schema
@@ -11,15 +9,8 @@ import schema_ids
 
 
 def _facade():
-    mod = sys.modules.get('figma_draft')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'figma_draft.py':
-            return main
-    import figma_draft as mod
-    return mod
+    import figma_draft  # registers itself under this name even when it runs as the command
+    return figma_draft
 
 
 BASE_LAYER=('id','kind','x','y','w','h')

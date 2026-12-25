@@ -1,24 +1,15 @@
 """CSS, HTML, and SVG rendering helpers and family preview synthesis for design systems."""
 import html
 import math
-from pathlib import Path
 import re
-import sys
 import textwrap
 
 from report_appearance import graphic, report_css
 
 
 def _facade():
-    mod = sys.modules.get('design_system')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'design_system.py':
-            return main
-    import design_system as mod
-    return mod
+    import design_system  # registers itself under this name even when it runs as the command
+    return design_system
 
 
 PREVIEW_NODE_LIMIT = 512

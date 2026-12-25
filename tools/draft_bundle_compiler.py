@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import sys
 
 import local_endpoint
 import private_io
@@ -13,15 +12,8 @@ import schema_ids
 
 
 def _facade():
-    mod = sys.modules.get('figma_draft')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'figma_draft.py':
-            return main
-    import figma_draft as mod
-    return mod
+    import figma_draft  # registers itself under this name even when it runs as the command
+    return figma_draft
 
 
 def _build_draft_receiver():

@@ -20,15 +20,8 @@ from workflow import Event, Guard, State
 
 
 def _facade():
-    mod = sys.modules.get('design_directions')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'design_directions.py':
-            return main
-    import design_directions as mod
-    return mod
+    import design_directions
+    return design_directions
 
 
 class Source(HTMLParser):

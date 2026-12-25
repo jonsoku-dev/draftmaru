@@ -2,16 +2,12 @@
 
 ## Look up the facade at call time
 
-Tests patch attributes on the facade (`patch.object(facade, 'relay_request', ...)`, `'source_bytes'`, `'ROOT'`) or call `importlib.reload(facade)`. When `tools/<facade>.py` re-exports functions from `tools/<domain>_<part>.py`, use a small accessor in the extracted module:
+Tests patch attributes on the facade (`patch.object(facade, 'relay_request', ...)`, `'source_bytes'`, `'ROOT'`) or call `importlib.reload(facade)`. When `tools/<facade>.py` re-exports functions from `tools/<domain>_<part>.py`, use a small accessor in the extracted module. A facade that also runs as a command registers itself first: `sys.modules.setdefault('figma_control', sys.modules['__main__'])`.
 
 ```python
-import sys
-
 def _facade():
-    mod = sys.modules.get('figma_control')
-    if mod is None:
-        import figma_control as mod
-    return mod
+    import figma_control  # registers itself under this name even when it runs as the command
+    return figma_control
 ```
 
 Read shared mutable containers (`RELAY_STATES`, `NATIVE_SESSIONS`, `DYNAMIC_PLANS`, `POLL_HOLD_SESSIONS`, locks), patchable functions and constants of the facade through `_facade().<name>`. Do not bind them at import time.

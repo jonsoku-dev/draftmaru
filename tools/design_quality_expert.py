@@ -1,24 +1,15 @@
 """Expert Figma architecture and anti-slop aesthetic checks for design_quality."""
 import colorsys
 import math
-from pathlib import Path
 import re
-import sys
 
 import color_values
 import schema_ids
 
 
 def _facade():
-    mod = sys.modules.get('design_quality')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'design_quality.py':
-            return main
-    import design_quality as mod
-    return mod
+    import design_quality  # registers itself under this name even when it runs as the command
+    return design_quality
 
 
 EXPERT_FIX = {

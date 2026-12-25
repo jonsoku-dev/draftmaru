@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Prepare and verify exploratory Figma directions. Never selects or approves one."""
+import sys
 if __name__ == '__main__' and not __package__:
     import host_versions
     host_versions.use_environment()
+    sys.modules.setdefault('figma_draft', sys.modules['__main__'])  # the split modules import this name
 
 import argparse
 import copy
@@ -13,7 +15,6 @@ from html import escape
 import json
 from pathlib import Path
 import re
-import sys
 
 TOOLS=Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path: sys.path.insert(0,str(TOOLS))
