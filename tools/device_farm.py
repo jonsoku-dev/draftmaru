@@ -764,7 +764,8 @@ class WebViewCdpDriver(BaseDeviceDriver):
             x, y = step.get('coords') or (0, 0)
             if 'target' in step and current_nodes is not None:
                 node = native_app_tree.find_target_node(current_nodes, step['target'])
-                x, y = _extract_node_coords(node, step.get('coords'))
+                density = self.target.get('density') or 1.0
+                x, y = (value / density for value in _extract_node_coords(node))
             self._cdp_call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
             released = self._cdp_call('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
             if action != 'input_text':

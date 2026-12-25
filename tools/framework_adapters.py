@@ -336,6 +336,12 @@ def normalize_tree(
     return resolved_fw, normalized
 
 
+def _device_pixels(rect, dpr: float):
+    """A browser measures in CSS pixels, but the screenshot and the other platforms use device pixels."""
+    box = _coerce_bounds(rect)
+    return box and [value * dpr for value in box]
+
+
 def normalize_cdp_dom(
     cdp_nodes: list[dict] | None,
     *,
@@ -359,10 +365,11 @@ def normalize_cdp_dom(
         rect = item.get('rect') or item.get('bounds') or item.get('frame')
         if rect is None:
             continue
+        rect = _device_pixels(rect, dpr)
         style = item.get('computedStyle') or item.get('computed_style') or {}
         if isinstance(style, dict) and item.get('textOverflow') == 'ellipsis':
             style = {**style, 'ellipsized': True}
-        parent_rect = item.get('parentRect') or item.get('parent_bounds')
+        parent_rect = _device_pixels(item.get('parentRect') or item.get('parent_bounds'), dpr)
         if parent_rect is None and viewport is not None:
             parent_rect = [0, 0, viewport[0], viewport[1]]
         clickable = bool(item.get('clickable'))

@@ -807,6 +807,15 @@ class AgentTests(unittest.TestCase):
                                  [('mousePressed', 50, 30), ('mouseReleased', 50, 30)])
                 self.assertEqual(sent[-1], ('Input.insertText', {'text': 'hi'}))
 
+    def test_browser_taps_the_same_place_on_a_dense_screen(self):
+        driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'density': 2.0})
+        sent = []
+        driver._cdp_call = lambda method, params=None: sent.append(params) or {}
+        nodes = [{'id': 'pay', 'text': 'Pay', 'bounds': [0, 0, 200, 120]}]
+        for step in ({'target': {'id': 'pay'}}, {'coords': [50, 30]}):
+            driver.perform('tap', step, nodes)
+        self.assertEqual([(row['x'], row['y']) for row in sent], [(50, 30)] * 4)
+
     def page(self, *looks, idle=0, loader='new'):
         """A browser whose page is quiet after ``idle`` questions and then shows ``looks`` one after the other."""
         driver = device_farm.WebViewCdpDriver({'cdp_port': 9222, 'app': {'url': 'http://127.0.0.1/start'}})

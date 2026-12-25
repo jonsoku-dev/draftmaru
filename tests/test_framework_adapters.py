@@ -87,6 +87,13 @@ class FrameworkAdaptersTest(unittest.TestCase):
         self.assertTrue(nodes[0]['clickable'])
         self.assertEqual(nodes[0]['computed_style']['padding'], {'top': 12.0, 'right': 20.0, 'bottom': 12.0, 'left': 20.0})
 
+    def test_a_dense_screen_keeps_the_size_that_a_finger_meets(self):
+        nodes = framework_adapters.normalize_cdp_dom(
+            [{'tag': 'button', 'rect': {'x': 10, 'y': 20, 'width': 60, 'height': 60}, 'parentRect': [0, 0, 100, 200]}], viewport=(1000, 1400), dpr=2.0)
+        self.assertEqual((nodes[0]['bounds'], nodes[0]['parent_bounds']), ([20, 40, 140, 160], [0, 0, 200, 400]))
+        _, nodes = framework_adapters.normalize_tree(nodes, platform='web', density=2.0)
+        self.assertEqual(nodes[0]['touch_target_pt'], [60.0, 60.0])
+
     def test_evaluate_step_detects_touch_target_keyboard_and_safe_area_when_enabled(self):
         nodes = [
             {
