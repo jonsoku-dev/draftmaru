@@ -199,6 +199,9 @@
       const cart = state.cart.concat([{ productId: product.id, qty: 1, price: product.price }]);
       return remember(router.patch(state, { cart: cart }), '/cart');
     }
+    if (!state.cart.length && (action === 'ACT-MORROW-07' || action === 'ACT-MORROW-10' && !state.orders.length)) {
+      return router.patch(state, { notice: { kind: 'error', text: '장바구니가 비어 있습니다. 상품을 담아 주세요.' } });
+    }
     if (action === 'ACT-MORROW-08') {
       const contact = payload['contact-name'] != null ? payload['contact-name'] : state.checkout.contact;
       return remember(router.patch(state, { checkout: Object.assign({}, state.checkout, { contact: contact }) }), '/checkout/delivery');

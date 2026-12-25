@@ -35,6 +35,15 @@ function visit(name, path, steps, serve = ['examples/regression-program/server/s
   });
 }
 
+for (const path of ['/morrow/cart', '/morrow/checkout/review']) {
+  visit(`An empty cart cannot be ordered on ${path}`, path, async ({evaluate, wait, click, text}) => {
+    await click('#primary-action');
+    await wait(`Boolean(document.querySelector('#notice')) || location.pathname !== ${JSON.stringify(path)}`);
+    assert.equal(await evaluate('location.pathname'), path);
+    assert.equal(await text('#notice'), '장바구니가 비어 있습니다. 상품을 담아 주세요.');
+  });
+}
+
 visit('Back keeps a saved product', '/morrow/products/linen', async ({evaluate, wait, click, text}) => {
   await click('#save-product');
   await wait("Boolean(document.querySelector('#notice'))");
