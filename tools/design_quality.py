@@ -885,13 +885,36 @@ def summarize(report):
             'error_codes': count(report['errors']), 'warning_codes': count(report['warnings'])}
 
 
+_CANDIDATE_OBJECTS = ('graph', 'colors', 'fonts.*.variationSettings', 'control_styles.*.*',
+                      'state_layouts.*.*.control_boxes', 'state_layouts.*.*.product_buttons')
+
+
+def _not_objects(layout):
+    """Paths of the authored parts that must be JSON objects and are not."""
+    def walk(value, path, steps):
+        if not isinstance(value, dict):
+            yield path
+        elif steps:
+            for key in value if steps[0] == '*' else {steps[0]} & set(value):
+                yield from walk(value[key], f'{path}.{key}', steps[1:])
+    rows = layout['candidates']
+    for key, candidate in rows.items() if isinstance(rows, dict) else enumerate(rows):
+        yield from dict.fromkeys(path for steps in _CANDIDATE_OBJECTS for path in walk(candidate, f'candidates.{key}', steps.split('.')))
+
+
 def run(path, strict=False, project_root=None, expert=False, aesthetic=False, legacy_rules=False):
     path = Path(path)
     root = Path(project_root).resolve() if project_root else path.parent
     if project_root and not path.resolve().is_relative_to(root):
         raise ValueError('Layout must belong to its declared project root')
-    return evaluate(json.loads(path.read_text()), layout_dir=root, strict=strict, expert=expert, aesthetic=aesthetic,
-                    legacy_rules=legacy_rules)
+    layout = json.loads(path.read_text())
+    try:
+        return evaluate(layout, layout_dir=root, strict=strict, expert=expert, aesthetic=aesthetic, legacy_rules=legacy_rules)
+    except AttributeError as error:
+        wrong = list(_not_objects(layout))
+        if not wrong:
+            raise
+        raise ValueError('객체여야 하는 값이 객체가 아닙니다: ' + ', '.join(wrong)) from error
 
 
 def manifest_layout(manifest):

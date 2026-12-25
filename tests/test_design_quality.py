@@ -1,5 +1,7 @@
 """Design quality gate: objective errors block packaging, heuristics only warn."""
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import re
@@ -86,6 +88,27 @@ def build_font(path, advance=500, upm=1000):
     fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
     fb.setupPost()
     fb.save(str(path))
+
+
+class ShapeTests(unittest.TestCase):
+    def test_a_part_that_is_not_an_object_is_named_instead_of_a_traceback(self):
+        for path in ('', 'fonts', 'fonts.body', 'control_styles.mobile', 'state_layouts.mobile',
+                     'state_layouts.mobile.S-ENTRY', 'state_layouts.mobile.S-ENTRY.control_boxes'):
+            for keyed in (False, True):
+                with self.subTest(path=path, keyed=keyed), tempfile.TemporaryDirectory() as temp:
+                    document = layout(good_layers(), boxes={'go': [24, 700, 200, 48]})
+                    if keyed:
+                        document['candidates'] = {'0': document['candidates'][0]}
+                    keys = ['candidates', '0' if keyed else 0, *filter(None, path.split('.'))]
+                    owner = document
+                    for key in keys[:-1]:
+                        owner = owner[key]
+                    owner[keys[-1]] = 'Inter'
+                    file = Path(temp) / 'layout.json'
+                    file.write_text(json.dumps(document))
+                    with contextlib.redirect_stderr(io.StringIO()) as printed:
+                        self.assertEqual(quality.main(['--layout', str(file)]), 1)
+                    self.assertTrue(json.loads(printed.getvalue())['error'].endswith(': ' + '.'.join(map(str, keys))), printed.getvalue())
 
 
 class ContrastTests(unittest.TestCase):
