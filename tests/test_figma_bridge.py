@@ -267,7 +267,7 @@ const send = message => figma.ui.onmessage({...message, session_nonce:sessionNon
   assert.equal(readback.variables.find(node=>node.semantic_id==='color.brand').valuesByMode.default.r,1);
   fs.writeFileSync(process.argv[4],JSON.stringify(readback));
   load(process.argv[3]); await send({type:'ready'}); await send({type:'import'}); assert.equal(imported().length,1);
-  assert.match(messages.findLast(message=>message.type==='status').message,/different or incomplete/);
+  assert.match(messages.findLast(message=>message.type==='status').message,/different or incomplete.*--fresh.*Import a separate copy/);
   await send({type:'import',fresh:true}); assert.equal(imported().length,2); assert.equal(title.characters,'Edited in Figma');
   annotationFailure=true;
   await send({type:'import',fresh:true}); assert.equal(imported().length,2);

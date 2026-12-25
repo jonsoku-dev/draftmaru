@@ -938,7 +938,7 @@ async function importDesign(fresh) {
     status("reused", { page_id:same.id, source_sha256:PAYLOAD.source_sha256});
     return;
   }
-  if (existing.length && !fresh) throw new ImportActionError("import.reason.useFreshPage", "A different or incomplete import exists. Use the explicit fresh-page checkbox to add this reviewed design without changing existing work.");
+  if (existing.length && !fresh) throw new ImportActionError("import.reason.useFreshPage", "A different or incomplete import exists. Run the import again with --fresh, or select Import a separate copy in the import window. Existing work stays unchanged.");
   await figma.loadFontAsync(font);
   await figma.loadFontAsync(bold);
   const warnings = new Set();
