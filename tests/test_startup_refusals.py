@@ -1,6 +1,7 @@
 """What the startup check refuses, and what it tells the user, when a host answer, a file or a package is not as expected."""
 import concurrent.futures
 import contextlib
+import errno
 import io
 import json
 import os
@@ -551,6 +552,56 @@ class Updates(Fixture):
                                    ['plugin', 'marketplace', 'add', host.recovery['recovery_source']]])
         for name in ('recovery_source', 'candidate_source'):
             self.assertTrue((Path(host.recovery[name]) / 'runtime.py').is_file())
+
+    def kept_copies(self):
+        return sorted(path.name for path in (self.root / 'state' / NAME / 'plugin-updates').glob('*-*'))
+
+    def test_repeated_failed_updates_keep_only_the_copy_that_the_marketplace_uses(self):
+        adds = []
+
+        def codex(args, _):
+            if args[1:4] == ['plugin', 'marketplace', 'add']:
+                adds.append(args[4])
+            if args[1:3] == ['plugin', 'add']:
+                return done(args, {'pluginId': f'{NAME}@{MARKET}', 'installedPath': str(self.installed)}) if len(adds) % 2 == 0 else done(args, code=1)
+            return done(args, {})
+        self.codex = codex
+        root = self.market
+        for _ in range(3):
+            host = self.host()
+            with self.refused('update-failed-restored-original', stage='codex-plugin-add'):
+                host.upgrade(self.offer, {**self.inventory, 'marketplace_root': str(root)})
+            root = Path(adds[-1])
+            self.assertEqual(host.recovery['recovery_source'], str(root))
+            self.assertEqual(startup.source_bytes(root), startup.source_bytes(self.market))
+            self.assertEqual(self.kept_copies(), [root.parent.name])
+
+    def test_a_full_disk_leaves_no_copy_and_is_named(self):
+        real = shutil.copytree
+
+        def copytree(source, target, *args, **options):
+            real(source, target, *args, **options)
+            if Path(source) == self.release:
+                raise shutil.Error([(str(source), str(target), str(OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))))])
+        host = self.host()
+        host.inventory = lambda: self.inventory
+        host.candidate = lambda *_: self.offer
+        host.verify_upstream = lambda _: {'status': 'aligned'}
+        with patch.object(shutil, 'copytree', copytree):
+            result = startup.ensure(host, strict_source=True)['codex']
+        self.assertEqual(result['reason'], 'disk-full')
+        self.assertIn('Free some space', result['diagnostic']['action'])
+        self.assertEqual(self.kept_copies(), [])
+
+    def test_a_catalog_update_that_changed_nothing_keeps_no_copy(self):
+        self.codex = lambda args, _: done(args, code=1)
+        host = self.host()
+        host.inventory = lambda: {**self.inventory, 'enabled': True}
+        host.verify_installed_path = host.verify_registered_target = lambda *_: None
+        with self.refused('offline-auth-or-host-unavailable'):
+            host.upgrade_catalog_plugin(self.offer, self.inventory)
+        self.assertIsNone(host.recovery)
+        self.assertEqual(self.kept_copies(), [])
 
     def test_a_second_check_waits_and_takes_what_the_first_one_installed(self):
         both, changes = threading.Barrier(2), []

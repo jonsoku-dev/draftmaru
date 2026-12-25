@@ -555,8 +555,12 @@ def ensure(adapter, *, apply=True, figma_access='forbidden', workspace_path=None
         result['codex'] = error.result()
         if getattr(adapter, 'recovery', None):
             result['codex']['recovery'] = adapter.recovery
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError) as error:
         result['codex'] = {'status':'exception', 'reason':'package-check-unverified'}
+        # shutil.copytree reports only the text of each error, so compare the text.
+        if isinstance(error, OSError) and any(os.strerror(code) in str(error) for code in (errno.ENOSPC, errno.EDQUOT)):
+            result['codex'] = ExceptionStatus('disk-full', {'stage':'package-update', 'kind':'disk-full', 'action':
+                'The disk is full, so the plugin was not updated. Free some space, then start a new session.'}).result()
     cleanup = getattr(adapter, 'discard', None)
     if callable(cleanup):
         try:

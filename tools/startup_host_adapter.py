@@ -17,11 +17,23 @@ import other_host_install
 
 
 def one_at_a_time(update):
-    """Another chat can find the same release at the same moment. Its check waits here, and then takes what the first one installed."""
+    """Another chat can find the same release at the same moment. Its check waits here, and then takes what the first one installed.
+    A failed update keeps its copies only while the host may need them."""
     @functools.wraps(update)
     def locked(self, candidate, inventory):
-        with self._facade().workspace.locked(self.updates(create=True)):
-            return self.installed_meanwhile(candidate, inventory) or update(self, candidate, inventory)
+        updates, source_bytes = self.updates(create=True), self._facade().source_bytes
+        with self._facade().workspace.locked(updates):
+            earlier = set(updates.iterdir())
+            try:
+                return self.installed_meanwhile(candidate, inventory) or update(self, candidate, inventory)
+            except BaseException:
+                kept = self.recovery
+                if kept and 'old_source' not in kept and source_bytes(inventory['installedPath']) == source_bytes(kept['recovery_source']):
+                    kept = self.recovery = None  # The marketplace did not change, and the installed package is complete.
+                if kept is None:
+                    for folder in set(updates.iterdir()) - earlier:
+                        shutil.rmtree(folder, ignore_errors=True)
+                raise
     return locked
 
 
@@ -874,14 +886,15 @@ class HostAdapter:
             if not isinstance(original_ref, str) or not re.fullmatch(r'[a-f0-9]{40,64}', original_ref):
                 raise self._facade().ExceptionStatus('exact-git-recovery-unavailable')
         recovery_root, snapshot = self.retain(old_root, 'recovery-', old_bytes)
-        _, release = self.retain(release, 'release-', expected)
-        self.recovery = {'old_source': str(old_root), 'recovery_source': str(snapshot),
-                         'candidate_source': str(release), 'authority': original_authority,
-                         'original_source_type':inventory['source_type'], 'original_ref':original_ref}
+        release_root, release = self.retain(release, 'release-', expected)
+        recovery = {'old_source': str(old_root), 'recovery_source': str(snapshot),
+                    'candidate_source': str(release), 'authority': original_authority,
+                    'original_source_type':inventory['source_type'], 'original_ref':original_ref}
         self._facade().workspace.atomic(recovery_root / 'recovery.json', self._facade().workspace.encode({
             'schema':'draftmaru-startup-recovery-v1', 'name':self.name, 'version':inventory['version'],
-            'marketplace':inventory['marketplace'], 'source_type':'local', **self.recovery,
+            'marketplace':inventory['marketplace'], 'source_type':'local', **recovery,
             'source_sha256':self._facade().workspace.digest(self._facade().workspace.encode(old_bytes))}))
+        self.recovery = recovery
         try:
             self.command(['codex', 'plugin', 'remove', target, '--json'], stage='codex-plugin-remove')
             self.command(['codex', 'plugin', 'marketplace', 'remove', inventory['marketplace'], '--json'], stage='codex-marketplace-remove')
@@ -902,6 +915,11 @@ class HostAdapter:
                 restored = self.command(['codex', 'plugin', 'add', target, '--json'], stage='codex-recovery-plugin-add')
                 if restored.get('pluginId') == target and self._facade().package(restored['installedPath'], self.name) == inventory['version'] and self._facade().source_bytes(restored['installedPath']) == old_bytes:
                     self.recovery['restored_source_type'] = 'local'
+                    del self.recovery['candidate_source']
+                    # The marketplace now uses this recovery copy, so the release and the copy of an earlier failure have no user.
+                    shutil.rmtree(release_root, ignore_errors=True)
+                    if old_root.parent.name.startswith('recovery-') and old_root.parent.parent.resolve() == self.updates().resolve():
+                        shutil.rmtree(old_root.parent, ignore_errors=True)
                     raise self._facade().ExceptionStatus('update-failed-restored-original', diagnostic) from None
             except self._facade().ExceptionStatus as error:
                 if str(error) == 'update-failed-restored-original':
