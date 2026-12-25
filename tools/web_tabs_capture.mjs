@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as pause } from 'node:timers/promises';
-import { chromiumBinary, until, withChromiumPage } from './chromium_pipe.mjs';
+import { chromiumBinary, controlLayer, until, withChromiumPage } from './chromium_pipe.mjs';
 
 const toolsDir = path.dirname(fileURLToPath(import.meta.url));
 const help = `node tools/web_tabs_capture.mjs --url URL --tabs SELECTOR --panel SELECTOR --click LABEL [--click LABEL ...] --out NEW_DIRECTORY [--id GRAPH_ID] [--frame-key KEY] [--chrome EXECUTABLE] [--width 1440 --height 900] [--extent document|viewport] [--settle-ms 1500]
@@ -96,10 +96,10 @@ async function capture(options, out, width, height) {
       const hit = await read({ x, y, index: before.tabs.indexOf(tab) });
       if (!hit) throw Error('The center of tab ' + JSON.stringify(label) + ' is covered by another element');
       // Document captures store page coordinates; the tab rectangle is read in the viewport.
-      const offset = options.extent === 'document' ? { x: before.scrollX, y: before.scrollY, width: 0, height: 0 } : { x: 0, y: 0, width: 0, height: 0 };
-      const controls = screens.get(current.id).elements.filter(element => (targets.elementKinds.includes(element.kind) || (element.kind === 'component' && targets.componentKeys.includes(element.componentKey)))
-        && ['x', 'y', 'width', 'height'].every(key => Math.abs(element.box[key] - tab.rect[key] - offset[key]) <= 1));
-      if (controls.length !== 1) throw Error('Tab ' + JSON.stringify(label) + ' is not one captured tab control in ' + current.id);
+      const offset = options.extent === 'document' ? { x: before.scrollX, y: before.scrollY } : { x: 0, y: 0 };
+      const control = controlLayer(screens.get(current.id).elements.filter(element => targets.elementKinds.includes(element.kind) || (element.kind === 'component' && targets.componentKeys.includes(element.componentKey))),
+        { ...tab.rect, x: tab.rect.x + offset.x, y: tab.rect.y + offset.y });
+      if (!control) throw Error('Tab ' + JSON.stringify(label) + ' is not one captured tab control in ' + current.id);
       for (const type of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
       await moveAway();
       const after = await settled();
@@ -109,8 +109,8 @@ async function capture(options, out, width, height) {
       const target = states.find(state => state.contentSha256 === digest(after.content)) || await record(after);
       target.label = label;
       // Repeating an observed click (A→B→A→B) confirms the same edge; the graph keeps it once.
-      if (!transitions.some(edge => edge.from === current.id && edge.to === target.id && edge.controlElementId === controls[0].id))
-        transitions.push({ from: current.id, to: target.id, input: 'click', controlElementId: controls[0].id, observed: true, evidence });
+      if (!transitions.some(edge => edge.from === current.id && edge.to === target.id && edge.controlElementId === control.id))
+        transitions.push({ from: current.id, to: target.id, input: 'click', controlElementId: control.id, observed: true, evidence });
       trace.push({ click: label, point: { x, y }, hitTest: hit, from: current.id, to: target.id,
         returnedToRecordedState: target.capture.sha256 === evidence.sha256, evidence });
       current = target;

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as pause } from 'node:timers/promises';
-import { chromiumBinary, until, withChromiumPage } from './chromium_pipe.mjs';
+import { chromiumBinary, controlLayer, until, withChromiumPage } from './chromium_pipe.mjs';
 
 const toolsDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultItemSelector = '[data-slot="accordion-item"], details';
@@ -284,11 +284,8 @@ async function capture(options, out, width, height) {
       const hit = await read({ x, y, index: targetIndex });
       if (!hit) throw Error('The center of disclosure trigger ' + JSON.stringify(label) + ' is covered by another element');
 
-      const controls = screens.get(current.id).elements.filter(element => element.kind === 'frame'
-        && ['x', 'y', 'width', 'height'].every(key => Math.abs(element.box[key] - targetItem.triggerRect[key]) <= 1));
-      if (controls.length !== 1) {
-        throw Error('Disclosure trigger ' + JSON.stringify(label) + ' is not one captured frame in ' + current.id + ' (matched ' + controls.length + ')');
-      }
+      const control = controlLayer(screens.get(current.id).elements.filter(element => element.kind === 'frame'), targetItem.triggerRect);
+      if (!control) throw Error('Disclosure trigger ' + JSON.stringify(label) + ' is not one captured frame in ' + current.id);
 
       for (const type of ['mousePressed', 'mouseReleased']) {
         await command('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
@@ -333,7 +330,7 @@ async function capture(options, out, width, height) {
       const afterContentSha = digest(contentFingerprint(after));
       const target = states.find(state => state.contentSha256 === afterContentSha) || await record(after);
 
-      if (!transitions.some(edge => edge.from === current.id && edge.to === target.id && edge.controlElementId === controls[0].id)) {
+      if (!transitions.some(edge => edge.from === current.id && edge.to === target.id && edge.controlElementId === control.id)) {
         transitions.push({
           from: current.id,
           to: target.id,
@@ -341,7 +338,7 @@ async function capture(options, out, width, height) {
           action,
           itemLabel: label,
           autoClosedItem,
-          controlElementId: controls[0].id,
+          controlElementId: control.id,
           observed: true,
           evidence,
         });
@@ -353,7 +350,7 @@ async function capture(options, out, width, height) {
         action,
         itemLabel: label,
         autoClosedItem,
-        controlElementId: controls[0].id,
+        controlElementId: control.id,
         triggerRect: targetItem.triggerRect,
         itemRect: targetItem.itemRect,
         ariaExpandedBefore: targetItem.ariaExpanded,

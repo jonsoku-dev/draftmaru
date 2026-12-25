@@ -756,3 +756,20 @@ test('tab capture records each tab at its own document height and verifies each 
     server.close();
   }
 });
+
+test('tabs and an accordion whose rows have a line are captured', async t => {
+  const browser = await chromium();
+  if (!browser) { t.skip('Chromium executable unavailable'); return; }
+  const server = await serve();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-feedback-rows-'));
+  t.after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (const [kind, ...args] of [['tabs', '--tabs', '#tabs', '--panel', '#panel', '--click', 'Beta', '--click', 'Alpha'],
+    ['disclosure', '--accordion', '#faq', '--click', 'First', '--click', 'Second', '--click', 'Second']]) {
+    await promisify(execFile)('node', [path.join(ROOT, `tools/web_${kind}_capture.mjs`), '--url', `http://127.0.0.1:${server.address().port}/lined-rows.html`,
+      ...args, '--settle-ms', '0', '--chrome', browser.binary, '--out', path.join(dir, kind)], { cwd: ROOT, encoding: 'utf8' });
+    const graph = JSON.parse(fs.readFileSync(path.join(dir, kind, `${kind}-graph.json`), 'utf8'));
+    const { states, transitions } = graph[kind], screen = id => graph.nodes.find(node => node.id === states.find(state => state.id === id).screenId);
+    const heights = transitions.map(edge => screen(edge.from).elements.find(element => element.id === edge.controlElementId).box.height);
+    assert.deepEqual(heights, kind === 'tabs' ? [53, 53] : [52, 52, 52]);
+  }
+});

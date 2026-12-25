@@ -192,6 +192,13 @@ export async function withChromiumPage(
   }
 }
 
+// The captured layer that has the box of a control. With a 1 px line, the wrapper of a control has almost the same box: the closest one counts.
+export function controlLayer(elements, rect) {
+  const off = ({ box }) => Math.max(...['x', 'y', 'width', 'height'].map(key => Math.abs(box[key] - rect[key])));
+  const [layer, ...others] = elements.filter(element => off(element) <= 1).sort((a, b) => off(a) - off(b));
+  return layer && others.every(other => other.path.includes(layer.id) || layer.path.includes(other.id)) ? layer : null;
+}
+
 export async function until(read, end, error) {
   while (Date.now() < end) {
     const value = await read();

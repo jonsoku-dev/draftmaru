@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rows with a line</title>
+<style>
+  html, body { margin: 0; background: #ffffff; font: 16px/20px Arial, sans-serif; color: #111111; }
+  button { display: block; width: 100%; height: 52px; border: 0; padding: 0; background: none; font: inherit; text-align: left; }
+  ul { list-style: none; margin: 0 0 24px; padding: 0; }
+  li, [data-slot=accordion-item]:not(:last-child) { border-bottom: 1px solid #cccccc; }
+  [data-slot=accordion-content] { padding-bottom: 16px; }
+</style>
+</head>
+<body>
+  <ul id="tabs"><li><button type="button">Alpha</button></li><li><button type="button">Beta</button></li></ul>
+  <p id="panel">Alpha panel</p>
+  <div id="faq">
+    <div data-slot="accordion-item"><button data-slot="accordion-trigger" aria-expanded="false">First</button><div data-slot="accordion-content" hidden>First answer</div></div>
+    <div data-slot="accordion-item"><button data-slot="accordion-trigger" aria-expanded="false">Second</button><div data-slot="accordion-content" hidden>Second answer</div></div>
+  </div>
+  <script>
+    for (const tab of document.querySelectorAll('#tabs button')) tab.onclick = () => { document.querySelector('#panel').textContent = tab.textContent + ' panel'; };
+    const triggers = [...document.querySelectorAll('#faq button')];
+    for (const clicked of triggers) clicked.onclick = () => {
+      for (const trigger of triggers) {
+        const open = trigger === clicked && trigger.getAttribute('aria-expanded') === 'false';
+        trigger.setAttribute('aria-expanded', open);
+        trigger.nextElementSibling.hidden = !open;
+      }
+    };
+  </script>
+</body>
+</html>
