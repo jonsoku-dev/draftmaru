@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'tests'))
 import figma_workspace as workspace
+import schema_ids
 from test_graph_sync import fixture as graph_fixture
 from test_figma_bridge import design
 
@@ -281,6 +282,25 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('requires literal --', errors)
         self.assertEqual(self.snapshot(), before)
+
+    def test_prepare_says_why_the_generator_refused(self):
+        plan = self.root / 'plan.json'
+        edit = {'node_id': '1:2', 'field': 'opacityy', 'before': 1, 'after': 0.5}
+        plan.write_text(json.dumps({'schema': schema_ids.ID['nativeEditPlan'], 'file_key': 'fixturefile', 'page_id': '12:1', 'edits': [edit]}))
+        packet = self.root / 'packet.json'
+        packet.write_text('{}')
+        for kind, arguments, reason in (
+                ('native-edit', ('--plan', plan), 'Unsupported native node or field'),
+                ('import', ('--input', packet, '--reviewed-sha256', '0' * 64), 'figma-bridge: '),
+                ('review', ('--manifest', packet, '--layout', packet), 'direction workflow graph'),
+                ('discover', ('--file-key', 'fixturefile', '--page-id', '12:1', '--read-measure', 'x'), 'timing or getter-counts')):
+            with self.subTest(kind=kind):
+                code, _, errors = self.command('prepare', '--workspace', self.path, '--key', 'refused', '--title', 'Refused',
+                                               '--kind', kind, '--', *arguments)
+                self.assertEqual(code, 2)
+                self.assertIn('Trusted generator rejected the task: ', errors)
+                self.assertIn(reason, errors)
+                self.assertNotIn('source pins', errors)
 
     def test_commands_prepare_list_rename_and_replay_a_task(self):
         code, prepared, _ = self.command('prepare', '--workspace', self.path, '--key', 'read-test', '--title', 'Read',

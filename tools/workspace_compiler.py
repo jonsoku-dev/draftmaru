@@ -82,8 +82,22 @@ def paired_compile(options, output, plugin_id):
             product_graph=project / 'graph.json' if options.get('--selection') else None,
             batch_path=options.get('--batch'), asset_receipts=options.get('--asset-receipts'))
     except (ValueError, OSError, TypeError, KeyError) as error:
-        raise ValueError('Trusted paired generator rejected its source admission') from error
+        raise ValueError('Trusted paired generator rejected its source admission: ' + str(error)[:500]) from error
     return owner['file_key'], owner['page_id']
+
+
+def _rejection(reason):
+    return ValueError('Trusted generator rejected the task: ' + (reason[:500] or 'verify its source pins and admission requirements'))
+
+
+def _reported_reason(result):
+    """The last line of a generator that failed. Some report JSON on stdout, others plain text on stderr."""
+    lines = (result.stdout + b'\n' + result.stderr).decode('utf-8', 'replace').split('\n')
+    reason = next((line for line in reversed(lines) if line.strip()), '')
+    try:
+        return str(json.loads(reason)['error'])
+    except (ValueError, KeyError, TypeError):
+        return reason
 
 
 def _run_graph_sync(kind, options, output, plugin_id):
@@ -120,7 +134,7 @@ def _run_graph_sync(kind, options, output, plugin_id):
                 graph_sync.read(options['--import-report']) if options.get('--import-report') else None,
             )
     except (ValueError, KeyError, OSError, RuntimeError, TypeError) as error:
-        raise ValueError('Trusted generator rejected the task; verify its source pins and admission requirements') from error
+        raise _rejection(str(error)) from error
     return output
 
 
@@ -164,7 +178,7 @@ def generate(kind, args, options, output, plugin_id):
             '--out', str(output), '--plugin-id', plugin_id], cwd=_ws().ROOT, capture_output=True, timeout=180,
             env=generator_env)
         if result.returncode:
-            raise ValueError('Trusted generator rejected the task; verify its source pins and admission requirements')
+            raise _rejection(_reported_reason(result))
     if kind == 'review' and ('--pair-dir' in options or '--receiver-port' in options):
         if options.get('--selection'):
             raise ValueError('Selected production uses its own verifier; exploratory receiver pairing is unsupported')

@@ -19,7 +19,7 @@ class ProjectBindings(unittest.TestCase):
             plan = Path.cwd()/'plan.json'
             plan.write_text(json.dumps({'platform_review':{'runs':[{'path':'example'}]}}))
             platform_target.remember('android',{'DRAFTMARU_BOOKING_APK':'/selected/booking.apk'})
-            with patch.object(subprocess,'run',return_value=subprocess.CompletedProcess([],1)) as run:
+            with patch.object(subprocess,'run',return_value=subprocess.CompletedProcess([],1,b'',b'')) as run:
                 for explicit in (None,'/chosen/booking.apk'):
                     if explicit:
                         os.environ['DRAFTMARU_BOOKING_APK'] = explicit
