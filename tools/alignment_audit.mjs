@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
-import { chromiumBinary, withChromiumPage, until } from './chromium_pipe.mjs';
+import { chromiumBinary, withChromiumPage, withNewFolder, until } from './chromium_pipe.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -276,10 +276,9 @@ async function run(values) {
   const rules = readRules(await readFile(values.rules, 'utf8'));
   const out = path.resolve(values.out);
   await mkdir(path.dirname(out), { recursive: true });
-  await mkdir(out, { mode: 0o700 });
   const report = { schemaVersion: 1, url: url.href, pageKey: url.pathname + url.search + url.hash,
     rulesSha256: createHash('sha256').update(JSON.stringify(rules)).digest('hex'), viewports: [] };
-  await withChromiumPage(chromiumBinary(values.chrome), async ({ command, evaluate, product }) => {
+  await withNewFolder(out, () => withChromiumPage(chromiumBinary(values.chrome), async ({ command, evaluate, product }) => {
     report.browser = product;
     await command('Page.enable');
     for (const width of widths) {
@@ -314,7 +313,7 @@ async function run(values) {
       await capture('guide-overlay');
       report.viewports.push({ width, height, finalUrl, ...result });
     }
-  });
+  }));
   const statuses = report.viewports.flatMap(view => view.groups.flatMap(group => group.targets.map(row => row.status)));
   report.status = statuses.includes('unverified') ? 'unverified' : statuses.includes('drift') ? 'drift' : 'pass';
   await writeFile(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n', { flag: 'wx', mode: 0o600 });

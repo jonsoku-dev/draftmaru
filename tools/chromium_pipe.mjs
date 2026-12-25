@@ -1,7 +1,7 @@
 // Private headless Chromium driven over --remote-debugging-pipe. Shared by the web capture CLIs.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, rmdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -189,6 +189,17 @@ export async function withChromiumPage(
     return await body({ command: page.command, evaluate: page.evaluate, product: page.product });
   } finally {
     await closeBrowser(page.proc, page.send, page.profile, { graceful: true });
+  }
+}
+
+/** Run `body` with a new folder. After a failure an empty folder goes away, so the same command can run again; evidence stays. */
+export async function withNewFolder(folder, body) {
+  await mkdir(folder, { mode: 0o700 });
+  try {
+    return await body();
+  } catch (error) {
+    await rmdir(folder).catch(() => {});
+    throw error;
   }
 }
 

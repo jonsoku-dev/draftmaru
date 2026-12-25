@@ -1,6 +1,6 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync, spawn } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -449,5 +449,30 @@ test('(e) profile cleanup failure after startup timeout does not mask timeout or
       try { await fsp.rm(row.userDataDir, { recursive: true, force: true }); } catch {}
     }
     await fake.cleanup();
+  }
+});
+
+test('a capture that could not start leaves no folder, so the same command runs again', async () => {
+  const work = await fsp.mkdtemp(path.join(os.tmpdir(), 'draftmaru-retry-')), rules = path.join(work, 'rules.json');
+  try {
+    await fsp.writeFile(rules, JSON.stringify({ groups: [{ id: 'a', axis: 'x', edge: 'start', anchor: '#a', targets: ['#b'] }] }));
+    for (const [tool, ...args] of [
+      ['alignment_audit', '--rules', rules],
+      ['web_tabs_capture', '--tabs', '#a', '--panel', '#b', '--click', 'One'],
+      ['web_disclosure_capture', '--accordion', '#a', '--click', 'One'],
+      ['web_carousel_capture', '--rail', '#a', '--interval-ms', '4000'],
+    ]) {
+      const out = path.join(work, tool);
+      const run = () => spawnSync('node', [path.join(ROOT, 'tools', tool + '.mjs'), '--url', 'http://127.0.0.1:9/', '--out', out, '--chrome', path.join(work, 'no-chrome'), ...args], { encoding: 'utf8' });
+      for (const attempt of [run(), run()]) {
+        assert.notEqual(attempt.status, 0);
+        assert.match(attempt.stderr, /no-chrome ENOENT/, tool);
+      }
+    }
+    const { withNewFolder } = await import(CHROMIUM_PIPE_URL), kept = path.join(work, 'kept');
+    await assert.rejects(withNewFolder(kept, async () => { await fsp.writeFile(path.join(kept, 'evidence.png'), 'x'); throw Error('later'); }), /later/);
+    assert.deepEqual(await fsp.readdir(kept), ['evidence.png']);
+  } finally {
+    await fsp.rm(work, { recursive: true, force: true });
   }
 });

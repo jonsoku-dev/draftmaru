@@ -1,12 +1,12 @@
 // Observe click-toggled single-collapsible disclosure/accordion items in a private Chromium page and compile them into a Design graph.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as pause } from 'node:timers/promises';
-import { chromiumBinary, controlLayer, until, withChromiumPage } from './chromium_pipe.mjs';
+import { chromiumBinary, controlLayer, until, withChromiumPage, withNewFolder } from './chromium_pipe.mjs';
 
 const toolsDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultItemSelector = '[data-slot="accordion-item"], details';
@@ -440,5 +440,4 @@ if (!values.accordion || !values.item || !values.trigger || !values.content
 }
 
 const out = path.resolve(values.out);
-await mkdir(out, { mode: 0o700 });
-await capture(values, out, width, height);
+await withNewFolder(out, () => capture(values, out, width, height));

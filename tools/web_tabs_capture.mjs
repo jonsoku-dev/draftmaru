@@ -1,12 +1,12 @@
 // Observe click-selected tab panels in a private Chromium page and compile them into a Design graph.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as pause } from 'node:timers/promises';
-import { chromiumBinary, controlLayer, until, withChromiumPage } from './chromium_pipe.mjs';
+import { chromiumBinary, controlLayer, until, withChromiumPage, withNewFolder } from './chromium_pipe.mjs';
 
 const toolsDir = path.dirname(fileURLToPath(import.meta.url));
 const help = `node tools/web_tabs_capture.mjs --url URL --tabs SELECTOR --panel SELECTOR --click LABEL [--click LABEL ...] --out NEW_DIRECTORY [--id GRAPH_ID] [--frame-key KEY] [--chrome EXECUTABLE] [--width 1440 --height 900] [--extent document|viewport] [--settle-ms 1500]
@@ -141,5 +141,4 @@ if (!['document', 'viewport'].includes(values.extent) || !values.tabs || !values
     || !(Number(values['settle-ms']) >= 0 && Number(values['settle-ms']) <= 30000)
     || ![width, height].every(n => Number.isInteger(n) && n >= 100 && n <= 4096)) throw Error(help);
 const out = path.resolve(values.out);
-await mkdir(out, { mode: 0o700 });
-await capture(values, out, width, height);
+await withNewFolder(out, () => capture(values, out, width, height));

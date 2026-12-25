@@ -1,12 +1,12 @@
 // Measure a CSS scroll-snap carousel using a private Chromium pipe.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as pause } from 'node:timers/promises';
-import { chromiumBinary, until, withChromiumPage } from './chromium_pipe.mjs';
+import { chromiumBinary, until, withChromiumPage, withNewFolder } from './chromium_pipe.mjs';
 
 const toolsDir = path.dirname(fileURLToPath(import.meta.url));
 const help = `node tools/web_carousel_capture.mjs --url URL --rail SELECTOR --out NEW_DIRECTORY --interval-ms N [--first-card TITLE] [--id GRAPH_ID] [--chrome EXECUTABLE] [--width 390 --height 844]
@@ -165,8 +165,7 @@ async function runCli() {
      ![width,height].every(n=>Number.isInteger(n)&&n>=100&&n<=4096))throw Error(help);
   values.id ||= 'captured-feature-carousel';
   const out=path.resolve(values.out);
-  await mkdir(out,{mode:0o700});
-  await capture(values,out,interval,width,height);
+  await withNewFolder(out,()=>capture(values,out,interval,width,height));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
