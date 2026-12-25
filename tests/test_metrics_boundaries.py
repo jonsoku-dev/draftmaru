@@ -336,6 +336,19 @@ class HubTests(MetricsCase):
         with self.assertRaisesRegex(ValueError, 'Unknown sink id: other'):
             hub.test_sink('other')
 
+    def test_an_unreadable_secret_file_is_a_failed_delivery_and_the_sink_goes_on(self):
+        server, path = self.receiver(), self.dir / 'token'
+        path.write_text('value')
+        path.chmod(0o200)
+        hub = self.hub(sinks=[{'id': 'rest', 'type': 'http-json', 'url': server.url, 'headers': {'Authorization': f'file:{path}'}}])
+        hub.inc('draftmaru_operations_total')
+        result = hub.flush_all()['rest']
+        self.assertEqual((result.ok, result.error), (False, 'Secret file cannot be read: Permission denied'))
+        self.assertEqual(hub.doctor_report()['sinks'][0]['runtime']['last_error'], result.error)
+        path.chmod(0o600)
+        hub.inc('draftmaru_operations_total')
+        self.assertTrue(hub.flush_all()['rest'].ok)
+
     def test_private_secret_files(self):
         path = self.dir / 'token'
         path.write_text('value\n')

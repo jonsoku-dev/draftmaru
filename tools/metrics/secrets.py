@@ -54,7 +54,10 @@ class SecretResolver:
         if not isinstance(value, str):
             raise ValueError('Secret reference must be a string')
         if value.startswith('file:'):
-            return _read_private_secret_file(value[5:])
+            try:
+                return _read_private_secret_file(value[5:])
+            except OSError as exc:  # Callers report a ValueError. Anything else ends the thread of the sink.
+                raise ValueError(f'Secret file cannot be read: {exc.strerror}') from None
 
         def replace_env(match: re.Match[str]) -> str:
             var = match.group(1)
