@@ -59,19 +59,19 @@ def look(node, children_map, depth=0, flows=False):
 
 
 def link_targets(nodes, by_id):
-    """Each layer that a prototype link opens or scrolls to, with the layers around it. The link would be lost with the card."""
+    """Each layer that a prototype link or a text link opens or a pattern shows, with the layers around it. The link would open the hidden card."""
     found = set()
 
     def collect(value):
         for key, item in value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ():
-            if key == 'destinationId':
+            if key in ('destinationId', 'sourceNodeId') or (key == 'value' and isinstance(value, dict) and value.get('type') == 'NODE'):
                 while item in by_id and item not in found:
                     found.add(item)
                     item = by_id[item].get('parentId')
             else:
                 collect(item)
     for node in nodes:
-        collect(node.get('reactions'))
+        collect([node.get(field) for field in ('reactions', 'hyperlink', 'fills', 'strokes', 'look')])
     return found
 
 

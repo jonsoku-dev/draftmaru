@@ -227,7 +227,7 @@ class Round3SeniorParityTests(unittest.TestCase):
             nodes.append({'id': f'2:{20 + i}', 'parentId': cid, 'type': 'TEXT', 'name': 'Label', 'x': 532, 'y': 30 + i * 110, 'width': 120, 'height': 20, 'characters': f'Card {i + 1}', 'fontName': fn, 'fontSize': 20})
             nodes.append({'id': f'2:{30 + i}', 'parentId': cid, 'type': 'RECTANGLE', 'name': 'Dot', 'x': 700, 'y': 30 + i * 110, 'width': 12, 'height': 12, 'visible': (i == 0)})
         for node in nodes:
-            node['look'] = {}
+            node['look'] = {'runs': [{'fontName': fn, 'fontSize': 20}]} if node['type'] == 'TEXT' else {}
         rb = {'schema': 'draftmaru-native-fast-read-v2', 'fileKey': 'File123', 'pageId': '0:1', 'nodes': nodes, 'variables': []}
         diag = figma_refactor.diagnose(rb, min_repeat=3)
         self.assertEqual(len(diag['text_style_promotions']), 1)

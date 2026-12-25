@@ -70,6 +70,13 @@ def _inside_instance(node, by_id):
     return False
 
 
+def _inside_a_replaced_card(node, by_id, swapped_node_ids):
+    """The run hides such a card, and verify may need it as it was."""
+    while node and node['id'] not in swapped_node_ids:
+        node = by_id.get(node.get('parentId'))
+    return bool(node)
+
+
 def _infer_color_role(nodes_for_color, field, idx):
     if field == 'strokes':
         return f'color/stroke-{idx}', ['STROKE_COLOR']
@@ -189,13 +196,15 @@ def _diagnose_variables(nodes, by_id, min_repeat, cap_vars):
     return variable_promotions[:cap_vars]
 
 
+_STYLED = ('fontName', 'fontSize', 'lineHeight', 'letterSpacing')
+
+
 def _fits_a_plain_text_style(node):
-    """The new style sets font, size, line height and letter spacing, and Figma resets the rest on the layer and cuts off its variables."""
-    mixed = node.get('unavailable_fields') or {}
-    if any((node.get('boundVariables') or {}).get(field) for field in ('fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'paragraphIndent')):
-        return False
-    return (node.get('textCase', 'ORIGINAL') == 'ORIGINAL' and node.get('textDecoration', 'NONE') == 'NONE' and not node.get('paragraphSpacing')
-            and not any(field in mixed for field in ('lineHeight', 'letterSpacing', 'paragraphSpacing', 'textCase', 'textDecoration')))
+    """The new style sets these four values, and Figma resets every other text setting on the layer and cuts off its variables."""
+    look, runs = node['look'], node['look'].get('runs')
+    return bool(runs) and not {'leadingTrim', 'hangingList', 'hangingPunctuation'} & set(look) and all(
+        set(run) <= {*_STYLED, 'fills', 'fillStyleId', 'boundVariables', 'end'} and set(run.get('boundVariables') or {}) <= {'fills'}
+        and all(run.get(field) == runs[0].get(field) for field in _STYLED) for run in runs)
 
 
 def _fits_a_grid_style(grids):
@@ -214,18 +223,18 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
     for n in nodes:
         if n.get('type') in ('DOCUMENT', 'PAGE', 'COMPONENT_SET') or n.get('visible') is False or _inside_instance(n, by_id):
             continue
-        if n.get('type') == 'TEXT' and not n.get('textStyleId') and _fits_a_plain_text_style(n):
+        if n.get('type') == 'TEXT' and 'look' in n and not n.get('textStyleId') and _fits_a_plain_text_style(n):
             fn = n.get('fontName')
             fs = n.get('fontSize')
             if isinstance(fn, dict) and isinstance(fn.get('family'), str) and fn['family'] and isinstance(fn.get('style'), str) and fn['style'] and _finite(fs) and fs > 0:
                 lh = n.get('lineHeight') if isinstance(n.get('lineHeight'), dict) else None
                 ls = n.get('letterSpacing') if isinstance(n.get('letterSpacing'), dict) else None
                 sig = (
-                    fn['family'], fn['style'], round(float(fs), 2),
+                    json.dumps(fn, sort_keys=True), round(float(fs), 3),
                     json.dumps(lh, sort_keys=True, separators=(',', ':')) if lh else '',
                     json.dumps(ls, sort_keys=True, separators=(',', ':')) if ls else '',
                 )
-                text_style_buckets.setdefault(sig, {'fontName': {'family': fn['family'], 'style': fn['style']}, 'fontSize': round(float(fs), 2), 'lineHeight': lh, 'letterSpacing': ls, 'nodes': []})['nodes'].append(n)
+                text_style_buckets.setdefault(sig, {'fontName': fn, 'fontSize': round(float(fs), 3), 'lineHeight': lh, 'letterSpacing': ls, 'nodes': []})['nodes'].append(n)
         if not n.get('effectStyleId'):
             effects = native_schema.literal_effects_for_style(n.get('effects'))
             if effects and any(e.get('visible', True) is not False for e in effects):
@@ -261,7 +270,6 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
 def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_comps):
     pattern_buckets = {}
     linked = figma_refactor_look.link_targets(nodes, by_id)
-    skipped_reasons = []
     for n in nodes:
         if n.get('type') not in ('FRAME', 'GROUP') or n.get('visible') is False or n['id'] in linked or _inside_instance(n, by_id):
             continue
@@ -284,8 +292,6 @@ def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_co
         rows.sort(key=lambda r: (r[0], r[1], r[2]['id']))
         template = rows[0][2]
         if any('look' not in member for _y, _x, member in rows):
-            # A reading of an earlier version does not say enough about a layer.
-            skipped_reasons.append({'frame_id': template['id'], 'reason': 'old-reading-read-the-page-again'})
             continue
         t_children = children_map.get(template['id'], [])
         template_texts = [c.get('characters', '') for c in t_children if c.get('type') == 'TEXT']
@@ -353,7 +359,7 @@ def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_co
                 **({'component_properties': comp_props} if comp_props else {}),
                 'instance_targets': targets,
             })
-    return component_extractions, swapped_node_ids, skipped_reasons
+    return component_extractions, swapped_node_ids
 
 
 def _diagnose_auto_layout(nodes, by_id, children_map, swapped_node_ids, cap_layouts):
@@ -364,10 +370,21 @@ def _diagnose_auto_layout(nodes, by_id, children_map, swapped_node_ids, cap_layo
             break
         if n.get('type') != 'FRAME' or n.get('layoutMode', 'NONE') != 'NONE' or n.get('visible') is False:
             continue
-        if n['id'] in swapped_node_ids or _inside_instance(n, by_id):
+        if _inside_instance(n, by_id) or _inside_a_replaced_card(n, by_id, swapped_node_ids):
             continue
         ch = [c for c in children_map.get(n['id'], []) if c.get('visible') is not False]
         if len(ch) < 2 or len(ch) > 32:
+            continue
+        if (n.get('look') or {}).get('numberOfFixedChildren'):
+            # Auto Layout sorts the layers, and Figma counts the fixed ones from the top.
+            skipped_reasons.append({'frame_id': n['id'], 'reason': 'contains-fixed-layers'})
+            continue
+        group = by_id.get(n.get('parentId')) or {}
+        while group.get('type') == 'GROUP' and 'FILL' not in (group.get('layoutSizingHorizontal'), group.get('layoutSizingVertical')):
+            group = by_id.get(group.get('parentId')) or {}
+        if group.get('type') == 'GROUP':
+            # A new Auto Layout hugs its layers for a moment. The group gets smaller, and Figma stretches the other layers in it to fill the place again.
+            skipped_reasons.append({'frame_id': n['id'], 'reason': 'inside-a-group-that-fills'})
             continue
         if any(c.get('isMask') for c in ch):
             skipped_reasons.append({'frame_id': n['id'], 'reason': 'contains-mask'})
@@ -472,13 +489,16 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
         nodes, by_id, min_repeat, cap_text_styles, cap_effect_styles, cap_grid_styles
     )
     page_id = readback.get('pageId') or readback.get('page_id')
-    component_extractions, swapped_node_ids, skipped_cards = _diagnose_components(
+    component_extractions, swapped_node_ids = _diagnose_components(
         nodes, by_id, children_map, page_id, min_repeat, cap_comps
     )
     auto_layout_conversions, skipped_reasons = _diagnose_auto_layout(
         nodes, by_id, children_map, swapped_node_ids, cap_layouts
     )
-    skipped_reasons = skipped_cards + skipped_reasons
+    # A reading of an earlier version does not say enough about a layer for a component or a text style.
+    old = next((n for n in nodes if n.get('type') not in ('DOCUMENT', 'PAGE') and 'look' not in n), None)
+    if old:
+        skipped_reasons.insert(0, {'frame_id': old['id'], 'reason': 'old-reading-read-the-page-again'})
 
     return {
         'schema': schema_ids.ID['nativeRefactorPlan'],
@@ -714,10 +734,11 @@ def verify(plan_doc, post_readback, apply_result=None):
     kept = {card['node_id'] for card in kept_cards}
     planned_targets = {tgt['node_id'] for ext in ref['component_extractions'] for tgt in ext['instance_targets']}
     errors.extend(figma_refactor_look.card_errors(ref, post_readback, {target: inst for target, inst in instances_by_target.items() if target in planned_targets}))
-    for item in receipts[0].get('instances') or [] if receipts else []:
-        before, after = item.get('pictures') or (None, None)
-        if before != after:
-            errors.append(f"card-picture-changed: {item['source_target']}")
+    pictures = (receipts[0].get('pictures') if receipts else None) or {}
+    errors.extend(f'card-picture-changed: {target}' for target, (before, after) in pictures.items() if before != after)
+    # The picture of a card inside a replaced card is part of the picture of that one.
+    rows = {n['id']: n for n in post_readback['nodes'] if isinstance(n, dict) and isinstance(n.get('id'), str)}
+    not_compared = [target for target in sorted(planned_targets - set(pictures)) if not _inside_a_replaced_card(rows.get(rows.get(target, {}).get('parentId')), rows, instances_by_target)]
     for ext in ref['component_extractions']:
         comp_props = ext.get('component_properties') or []
         for tgt in ext['instance_targets']:
@@ -877,6 +898,7 @@ def verify(plan_doc, post_readback, apply_result=None):
         'checks': checks,
         'errors': errors,
         'kept_cards': kept_cards,
+        'pictures_not_compared': not_compared,
         'undo_guidance': _undo_guidance(plan_doc),
     }
 

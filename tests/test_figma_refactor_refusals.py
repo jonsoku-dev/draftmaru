@@ -36,7 +36,7 @@ def boxes(*rects, **extra):
 def full_page():
     """Three text layers with one colour, type style, shadow and grid; a 2 x 2 tile frame; three cards with one label each."""
     text = {'fontName': {'family': 'Inter', 'style': 'Regular'}, 'fontSize': 14, 'lineHeight': {'unit': 'PIXELS', 'value': 20}, 'letterSpacing': {'unit': 'PIXELS', 'value': 0}}
-    nodes = [layer(f'2:{at}', kind='TEXT', characters='a', fills=[paint(0.1)], effects=[SHADOW], **text) for at in range(1, 4)]
+    nodes = [layer(f'2:{at}', kind='TEXT', characters='a', fills=[paint(0.1)], effects=[SHADOW], look={'runs': [{**text, 'fills': [paint(0.1)]}]}, **text) for at in range(1, 4)]
     nodes += [layer(f'3:{at}', kind='FRAME', layoutMode='VERTICAL', itemSpacing=8, layoutGrids=[{'pattern': 'GRID', 'sectionSize': 8, 'visible': True, 'color': {'r': 1, 'g': 0, 'b': 0, 'a': 0.1}}]) for at in range(1, 4)]
     nodes += boxes((10, 10, 40, 40), (60, 10, 40, 40), (10, 70, 40, 40), (60, 70, 40, 40))['nodes'][1:]
     nodes.append(layer('4:0', kind='FRAME', box=(0, 400, 900, 300), layoutMode='HORIZONTAL', itemSpacing=20))
@@ -117,6 +117,16 @@ class RefactorTests(unittest.TestCase):
         self.assertEqual(refactor.diagnose(nested)['auto_layout_conversions'], [])
         masked = refactor.diagnose(boxes((0, 0, 40, 40), (0, 60, 40, 40), isMask=True))
         self.assertEqual(masked['skipped_reasons'], [{'frame_id': '1:0', 'reason': 'contains-mask'}])
+        # The last layers of a scrolling screen are fixed, and Auto Layout would sort them.
+        fixed = boxes((0, 0, 50, 50), (60, 0, 50, 50))
+        fixed['nodes'][1]['look'] = {'numberOfFixedChildren': 1}
+        self.assertEqual((refactor.diagnose(fixed)['auto_layout_conversions'], refactor.diagnose(fixed)['skipped_reasons']), ([], [{'frame_id': '1:0', 'reason': 'contains-fixed-layers'}]))
+        for sizing in ('FILL', 'FIXED'):
+            grouped = boxes((0, 0, 50, 50), (60, 0, 50, 50))
+            grouped['nodes'][1]['parentId'] = '5:1'
+            grouped['nodes'] += [layer('5:0', kind='GROUP', layoutSizingHorizontal=sizing), layer('5:1', '5:0', 'GROUP')]
+            result = refactor.diagnose(grouped)
+            self.assertEqual((len(result['auto_layout_conversions']), result['skipped_reasons']), (0, [{'frame_id': '1:0', 'reason': 'inside-a-group-that-fills'}]) if sizing == 'FILL' else (1, []))
         unplaced = boxes((10, 10, 40, 40), (60, 10, 40, 40))
         del unplaced['nodes'][1]['width']
         self.assertEqual(refactor.diagnose(unplaced)['auto_layout_conversions'][0]['padding'], [0, 0, 0, 0])
@@ -151,17 +161,29 @@ class RefactorTests(unittest.TestCase):
             self.assertEqual(refactor.verify(plan, {**wrong, 'variables': variables})['errors'], [f'unbound-refactored-property: 2:{at}.cornerRadius' for at in range(3)])
 
     def test_text_with_a_look_that_the_new_style_would_remove_keeps_it(self):
-        for change in ({'textCase': 'UPPER'}, {'textDecoration': 'UNDERLINE'}, {'paragraphSpacing': 8}, {'unavailable_fields': {'textCase': 'unavailable or mixed'}}, {'unavailable_fields': {'lineHeight': 'unavailable or mixed'}},
-                       {'boundVariables': {'fontSize': [{'id': 'V:user'}]}}, {'boundVariables': {'fontFamily': [{'id': 'V:user'}]}}):
+        # Every setting that a text style of Figma has, but not the four that the new style takes from the text.
+        settings = json.loads((ROOT / 'library/design-ops/contract.json').read_text())['styleProps'].items()
+        reset = {name for name, row in settings if 'TEXT' in row['on']} - {'name', 'description', 'descriptionMarkdown', 'documentationLinks', 'fontName', 'fontSize', 'lineHeight', 'letterSpacing'}
+        self.assertGreaterEqual(reset, {'paragraphIndent', 'listSpacing', 'textWrapStyle', 'textCase', 'leadingTrim'})
+        layer_settings = {'leadingTrim', 'hangingList', 'hangingPunctuation'}
+        for change in (*({name: 'other'} for name in reset), {'boundVariables': {'fontSize': {'id': 'V:user'}}}, {'boundVariables': {'fontFamily': {'id': 'V:user'}}}, {'lineHeight': {'unit': 'PIXELS', 'value': 30}, 'end': 2}):
             with self.subTest(change):
                 source = full_page()
-                source['nodes'].append(layer('2:4', kind='TEXT', characters='a', textCase='ORIGINAL', textDecoration='NONE', paragraphSpacing=0, **{key: source['nodes'][1][key] for key in ('fontName', 'fontSize', 'lineHeight', 'letterSpacing')}))
+                source['nodes'].append(layer('2:4', kind='TEXT', characters='a', textCase='ORIGINAL', textDecoration='NONE', paragraphSpacing=0, **{key: source['nodes'][1][key] for key in ('fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'look')}))
+                source = copy.deepcopy(source)
                 self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:2', '2:3', '2:4'])
-                source['nodes'][2].update(change)
+                look = source['nodes'][2]['look']
+                if set(change) <= layer_settings:
+                    look.update(change)
+                else:
+                    look['runs'].append({**look['runs'][0], **change})
                 self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:3', '2:4'])
         source = full_page()
-        source['nodes'][2].update(boundVariables={'fills': [{'id': 'V:user'}], 'fontSize': []})
+        source['nodes'][2]['look']['runs'][0]['boundVariables'] = {'fills': {'id': 'V:user'}}
         self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:2', '2:3'])
+        # Another weight of the same variable font is another style.
+        source['nodes'][2]['fontName'] = {**source['nodes'][2]['fontName'], 'variationSettings': {'wght': 450}}
+        self.assertEqual(refactor.diagnose(source)['text_style_promotions'], [])
 
     def test_a_grid_with_an_automatic_count_stays_on_its_frames(self):
         source = full_page()
@@ -193,7 +215,8 @@ class RefactorTests(unittest.TestCase):
                     ('label', 'runs', [[{'fontSize': 12, 'end': 2}, {'fontSize': 12 + at, 'end': 4}] for at in range(3)]), ('card', 'boundVariables', [{'itemSpacing': {'id': f'V:{at}'}} for at in range(3)]))),
                 ('card variable', lambda rows, at: rows['card'].update(boundVariables={'cornerRadius': {'id': f'V:{at}'}})), ('a property that is new in the reading', lambda rows, at: rows['title'].update(wobble=at)),
                 ('a text with two styles', lambda rows, at: rows['label'].update(look={'runs': [{'end': 2}, {'end': 6}]})), ('a link in a text', lambda rows, at: rows['label'].update(hyperlink={'type': 'URL', 'value': 'https://example.com'})),
-                ('a link to a layer of the card', lambda rows, at: rows['dot0'].update(reactions=[{'actions': [{'type': 'NODE', 'destinationId': f'4:{20 + at}'}]}]))):
+                ('a link to a layer of the card', lambda rows, at: rows['dot0'].update(reactions=[{'actions': [{'type': 'NODE', 'destinationId': f'4:{20 + at}'}]}])),
+                ('a text link to the card', lambda rows, at: rows['label'].update(look={'hyperlink': {'type': 'NODE', 'value': f'4:{10 + at}'}})), ('a pattern of the card', lambda rows, at: rows['dot0'].update(fills=[{'type': 'PATTERN', 'sourceNodeId': f'4:{10 + at}'}]))):
             with self.subTest(name):
                 self.assertEqual(cards(change), [])
         # The place of a card, a new text and what the run sets again are no reason.
@@ -204,11 +227,11 @@ class RefactorTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(cards(change), ['4:10'])
 
-    def test_a_reading_of_an_earlier_version_gives_no_components_and_says_so(self):
+    def test_a_reading_of_an_earlier_version_gives_no_components_and_text_styles_and_says_so(self):
         for node in self.source['nodes']:
             node.pop('look', None)
         result = refactor.diagnose(self.source)
-        self.assertEqual((result['component_extractions'], result['skipped_reasons']), ([], [{'frame_id': '4:10', 'reason': 'old-reading-read-the-page-again'}]))
+        self.assertEqual((result['component_extractions'], result['text_style_promotions'], result['skipped_reasons']), ([], [], [{'frame_id': '2:1', 'reason': 'old-reading-read-the-page-again'}]))
         self.assertTrue(result['variable_promotions'])
 
     def test_verify_compares_each_new_instance_with_its_card(self):
@@ -240,8 +263,9 @@ class RefactorTests(unittest.TestCase):
         kept = {'refactor': {'instances': [], 'kept_cards': [{'node_id': '4:11', 'reason': 'An instance would change the place.'}]}}
         result = verified(lambda nodes: nodes['9:1'].update(type='FRAME'), receipt=kept)
         self.assertEqual((result['errors'], result['kept_cards']), ([], kept['refactor']['kept_cards']))
-        pictures = {'refactor': {'instances': [{'source_target': '4:11', 'instance_id': '9:1', 'pictures': ['a', 'b']}, {'source_target': '4:12', 'instance_id': '9:2', 'pictures': ['a', 'a']}]}}
-        self.assertEqual(verified(lambda nodes: None, receipt=pictures)['errors'], ['card-picture-changed: 4:11'])
+        self.assertEqual(result['pictures_not_compared'], ['4:11', '4:12'])
+        pictured = verified(lambda nodes: None, receipt={'refactor': {'pictures': {'4:11': ['a', 'b']}}})
+        self.assertEqual((pictured['errors'], pictured['pictures_not_compared']), (['card-picture-changed: 4:11'], ['4:12']))
 
     def test_two_labels_with_one_name_get_two_properties(self):
         source = full_page()
