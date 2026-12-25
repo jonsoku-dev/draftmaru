@@ -19,6 +19,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE_SECONDS = 300
+STOP_SECONDS = 10
 SKIPPED = re.compile(r'skipped=(\d+)|^(?:#|ℹ) skipped (\d+)', re.M)
 
 
@@ -31,11 +32,18 @@ def command(root, path):
 
 def run(root, path, no_skips):
     start = time.monotonic()
-    try:
-        done = subprocess.run(command(root, path), cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors='replace', timeout=FILE_SECONDS)
-        code, output = done.returncode, done.stdout + done.stderr
-    except subprocess.TimeoutExpired:
-        code, output = 1, f'Stopped after {FILE_SECONDS} seconds'
+    with subprocess.Popen(command(root, path), cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        try:
+            output, code = b''.join(process.communicate(timeout=FILE_SECONDS)), process.returncode
+        except subprocess.TimeoutExpired:
+            process.terminate()  # test_env.py then ends the test with its processes and removes its folder.
+            try:
+                output = b''.join(process.communicate(timeout=STOP_SECONDS))
+            except subprocess.TimeoutExpired as late:  # A process in a session of its own keeps the output open.
+                process.kill()
+                output = (late.stdout or b'') + (late.stderr or b'')
+            code, output = 1, output + f'\nStopped after {FILE_SECONDS} seconds'.encode()
+    output = output.decode(errors='replace')
     skipped = sum(int(a or b) for a, b in SKIPPED.findall(output))
     if skipped and no_skips and not code:
         code, output = 1, f'{output}\nA test was skipped. Install Google Chrome (or set CHROME_BIN), the Codex CLI and the packages of requirements-optional.txt.'

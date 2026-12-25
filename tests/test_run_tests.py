@@ -1,8 +1,11 @@
 """The test runner reports failures, and an end-to-end test that cannot run counts as one."""
 import contextlib
 import io
+import json
+import os
 from pathlib import Path
 import shutil
+import signal
 import sys
 import tempfile
 import unittest
@@ -49,6 +52,27 @@ class RunnerTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
             run_tests.main(['test_absent.py'])
         self.assertIn('test_absent.py', errors.getvalue())
+
+    def test_a_file_that_hangs_ends_with_its_processes_and_shows_where_it_waits(self):
+        for name, detached in (('hangs', False), ('leaves', True)):  # A detached child keeps the output open.
+            (self.root / f'tests/test_{name}.py').write_text(CASE % f"""import json, os, subprocess
+        print('waiting in {name}', flush=True)
+        child = subprocess.Popen(['sleep', '60'], start_new_session={detached})
+        with open({str(self.root / name)!r}, 'w') as facts:
+            json.dump([os.getpid(), child.pid, os.environ['XDG_CONFIG_HOME']], facts)
+        child.wait()""")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), mock.patch.object(run_tests, 'FILE_SECONDS', 5), mock.patch.object(run_tests, 'STOP_SECONDS', 2, create=True):
+            self.assertEqual(run_tests.main([]), 1)
+        for name in ('hangs', 'leaves'):
+            test, child, folder = json.loads((self.root / name).read_text())
+            if name == 'leaves':
+                os.kill(child, signal.SIGKILL)
+            with self.subTest(name=name):
+                self.assertRegex(output.getvalue(), rf'waiting in {name}\n(.*\n)*?Stopped after 5 seconds')
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(test, signal.SIGKILL)
+                self.assertFalse(Path(folder).exists())
 
 
 if __name__ == '__main__':
