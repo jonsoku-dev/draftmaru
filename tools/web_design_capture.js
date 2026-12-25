@@ -1346,8 +1346,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     if((!inside||hidden&&!(b.width&&b.height)) && ['hidden','clip','scroll','auto'].includes(s.overflowY)||!visible&&tag==='svg')return;
     let childrenPath=path, host=null;
-    if(top&&!hidden){
-      const area=box({x:0,y:0,width,height:innerHeight}), shade=paint(getComputedStyle(el,'::backdrop'),false,area);
+    const backdrop=top&&!hidden&&getComputedStyle(el,'::backdrop');
+    if(backdrop&&backdrop.display!=='none'&&!unseen(backdrop)&&Number(backdrop.opacity)!==0){
+      const area=box({x:0,y:0,width,height:innerHeight}), shade=paint(backdrop,false,area);
       currentStack=[...stack.slice(0,-2),-1];
       if(Object.keys(shade).length)push({id:id+'-backdrop',path,kind:'frame',name:'backdrop',clipsContent:false,box:area,paint:shade});
       currentStack=stack;

@@ -518,6 +518,15 @@ test('an open dialog lies above everything, with its backdrop', async t => {
   assert.deepEqual(plain([backdrop.box, backdrop.paint]), [{ x: 0, y: 0, width: 1280, height: 720 }, { background: '#00000080' }]);
 });
 
+test('a dialog whose backdrop the page hides gets no backdrop', async t => {
+  for (const look of ['display:none', 'visibility:hidden', 'opacity:0']) {
+    const html = `<!doctype html><title>Dialog</title><style>dialog::backdrop{${look}}</style><dialog aria-label="modal">Modal</dialog><script>document.querySelector('dialog').showModal()</script>`;
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-no-backdrop' });
+    if (!observed) return;
+    assert.deepEqual(observed.capture.screen.elements.filter(element => element.kind === 'frame').map(element => element.name), ['modal'], look);
+  }
+});
+
 test('a body that scrolls inside a clipped root marks the document capture partial', async t => {
   const server = await serve();
   try {
