@@ -279,7 +279,7 @@ To go back, press Undo once in Figma. Then compare the page with its state befor
 python3 -B tools/figma_refactor.py verify-restore --baseline BEFORE.json --readback AFTER_UNDO.json --plan PLAN.json
 ```
 
-Take both reads with `figma_control.py plan-run --kind fast-read --persist`. Only this read lists the styles and variables of the file. Without that list the result is `partial`.
+Take both reads with `figma_control.py plan-run --kind fast-read --persist`. Only this read lists the styles and variables of the file. Without that list the result is `partial` with exit code 3, because nothing shows that the new styles and variables are gone.
 
 <a id="local-figma-features"></a>
 
@@ -1246,8 +1246,18 @@ python3 -B tools/native_app_verify.py report --result NEW_RESULT_DIR/result.json
 
 The first `run` prints the spec, the SHA-256 of the app and the device. Check them, then pass the approval hash with `--approve`. `--large` tests large text and restores the old setting at the end.
 
-- **Android.** The steps are `launch`, `open_url`, `tap` (selector or coordinates), `input_text`, `back` and `wait`. Each step saves the view tree and a PNG. It checks expected text, resource IDs and forbidden text, and finds `offscreen`, `zero-area`, `clipped` and `overlap`. A step fails with `app-not-visible` when Android says that an app stopped or does not answer, or when the home screen is there after `launch` or `open_url`. When another window covers the app, such as a permission request, the result says `judged: "screenshots-only"`.
-- **iOS, `direct` mode (default).** The steps are `launch`, `open_url` and `wait`. It saves screenshots and records `tree_status: "unobserved"`. After a launch, it waits up to 8 seconds while the screen has only one color. `passed` then means that the app started and the screenshots were saved, which the result shows as `judged: "screenshots-only"`. Look at the pictures yourself, first at those in `blank_screens`. A check of the view tree fails in this mode.
+A run has one of three results. The exit code of `run` tells them apart:
+
+| Result | Exit code | Meaning |
+| --- | --- | --- |
+| `passed` | 0 | Every check that the steps asked for ran and found nothing. |
+| `failed` | 1 | A check found something. |
+| `unverified` | 3 | No check found anything, but at least one could not run. `unobserved` names what was missing, in which steps, and how to get it. |
+
+Exit code 2 means that the run was refused or did not start. Every step asks for the view tree of the app. When a step does not need one, for example because it closes the app, set its check `"require_tree": false` and look at the screenshot. Reports of earlier versions stay readable, but `verify` shows an earlier `passed` without this evidence as `unverified`.
+
+- **Android.** The steps are `launch`, `open_url`, `tap` (selector or coordinates), `input_text`, `back` and `wait`. Each step saves the view tree and a PNG. It checks expected text, resource IDs and forbidden text, and finds `offscreen`, `zero-area`, `clipped` and `overlap`. A step fails with `app-not-visible` when Android says that an app stopped or does not answer, or when the home screen is there after any step except `back`. When another window covers the app, such as a permission request, the result is `unverified`. A tap outside the screen is refused. A tap or typed text that changes neither the view tree nor the picture within 2 seconds makes the result `unverified`. A clock or an animation that moves in that time counts as a change.
+- **iOS, `direct` mode (default).** The steps are `launch`, `open_url` and `wait`. It saves screenshots and records `tree_status: "unobserved"`. After a launch, it waits up to 8 seconds while the screen has only one color. A step fails with `app-not-visible` when the app no longer runs. Without a view tree the result is `unverified`. Look at the pictures yourself, first at those in `blank_screens`. With `"require_tree": false` in every step, `passed` means only that the app still ran and the screenshots were saved. A check of the view tree fails in this mode.
 - **iOS, `xctest` mode.** To check the view tree, name an XCUITest target in `app.xctest`. The test attaches `app-<step>-screen` and `app-<step>-tree`.
 
 [Specification](../specs/native-app-verify/spec.md)
@@ -1292,6 +1302,13 @@ The comparison has three layers:
 2. Layout: position, touch targets of at least 44 pt or 48 dp, and content under the keyboard.
 3. Image: similarity (SSIM) with the system bars masked, and a heat map.
 
+`device_farm.py run` and `design_device_diff.py compare` use the same results and exit codes as [the check of your own app](#native-app-verify): 0 for `passed`, 1 for `failed`, and 3 for `unverified` when something that you asked for was not observed. They print what was missing and how to get it. `device_farm.py run` also exits with 0 when it only asks for the approval; add `--require-executed` to get 2 then. `verify-signoff` exits with 1 when the gate is `blocked` and with 3 when it is `unverified`. The gate is `approved` only when every target passed.
+
+- A web page that answers with an HTTP error, or not at all, fails with `page-error` and the status. If a step is about an error page, give it the check `"page_status": 404`.
+- A tap outside the screen is refused. A tap that changes nothing within 2 seconds makes the run `unverified`.
+- Without `agent_port`, an iOS Simulator gives only screenshots, so a run there is `unverified` unless each step has `"require_tree": false`. On Android, name `app.package`.
+- After a run, the theme, the text size and the language return to what the device had before, also with an agent. If `adb` or `simctl` cannot read the earlier value, the setting stays and a warning names it.
+- To compare only the pictures, give a Figma frame with an empty `nodes` list. To compare only the values, leave out the pictures.
 - Replace the node IDs in the example with IDs from a current read.
 - The kinds of `plan-run` are `fast-read`, `delta-read`, `selection-inspect`, `token-preview`, `device-overlay`, `design-ops` and `design-look`. None of them needs a reopen. To export assets, use the [asset exchange](asset-exchange.md).
 - The overlay is a separate frame, `[Draftmaru · Device Verify]`, next to your frame. Your frame does not change. The jump and overlay buttons of the review page work while `serve` runs.
