@@ -595,7 +595,7 @@ def compare_design_and_device(
                 'skipped_reason': 'viewport-aspect-mismatch',
                 'aspect_ratio_delta': aspect_ratio_delta,
                 'figma_screen': list(figma_screen),
-                'device_screen': list(device_screen),
+                'device_screen': list(device_observation.get('screen') or []),
                 'issues': [],
             }
             layer3 = [{
@@ -675,6 +675,7 @@ def compare_design_and_device(
         'figma_frame_id': figma_frame.get('id', ''),
         'figma_frame_name': figma_frame.get('name', ''),
         **_design_source(figma_frame, device_observation),
+        'device_screen': list(device_observation.get('screen') or []),
         'status': status,
         'tree_observed': tree_observed,
         'preflight': preflight,

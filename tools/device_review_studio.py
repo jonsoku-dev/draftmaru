@@ -100,6 +100,7 @@ def render_studio_html(
             'platform': row.get('platform', ''),
             'axis': row.get('axis', {}),
             'figma_frame_id': row.get('figma_frame_id', ''),
+            'device_screen': row.get('device_screen') or [],
             'status': row.get('status', 'unverified'),
             'counts': row.get('counts', {}),
             'issues': row.get('issues', []),
@@ -265,7 +266,8 @@ def render_studio_html(
         'document.getElementById("blend-range").oninput = render;\n'
         'document.getElementById("btn-place-overlay").onclick = function(){\n'
         '  var cur = state.diffs[activeIdx] || {};\n'
-        '  postApi("/api/overlay", {action: "place", file_key: state.figma_file_key, page_id: state.figma_page_id, target_frame_id: cur.figma_frame_id, label: cur.run_id, issues: cur.issues || []});\n'
+        '  var screen = cur.device_screen || [];\n'
+        '  postApi("/api/overlay", {action: "place", device_width: screen[0], device_height: screen[1], file_key: state.figma_file_key, page_id: state.figma_page_id, target_frame_id: cur.figma_frame_id, label: cur.run_id, issues: cur.issues || []});\n'
         '};\n'
         'document.getElementById("btn-clear-overlay").onclick = function(){\n'
         '  var cur = state.diffs[activeIdx] || {};\n'
@@ -469,6 +471,8 @@ class DeviceReviewStudioServer:
                                 'targetFrameId': body.get('target_frame_id'),
                                 'label': body.get('label', 'Device Verify'),
                                 'issues': body.get('issues', []),
+                                'deviceWidth': body.get('device_width'),
+                                'deviceHeight': body.get('device_height'),
                                 'visible': body.get('visible', True),
                             },
                         )

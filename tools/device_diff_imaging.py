@@ -652,6 +652,7 @@ def diff_visual_frames(
         blob_store.put_blob(workspace, heatmap_png, media_type='image/png')
 
     issues: list[dict] = []
+    box = diff_boxes[0]['bounds'] if diff_boxes else [0, 0, fw, fh]
     if (mean_ssim < ssim_threshold and diff_pixels > 0) or diff_ratio > max_diff_pixel_ratio:
         issues.append({
             'layer': 'visual',
@@ -660,7 +661,8 @@ def diff_visual_frames(
             'fingerprint': issue_fingerprint('visual', 'visual-regression', platform, f'{fw}x{fh}', axis),
             'figma_node_id': '',
             'semantic_id': 'screen',
-            'bounds': diff_boxes[0]['bounds'] if diff_boxes else [0, 0, fw, fh],
+            # Device pixels, like the bounds of every other issue; diff_boxes stay in the pixels of the Figma picture.
+            'bounds': [round(value * scale) for value, scale in zip(box, (src_w / fw, src_h / fh) * 2)],
             'verdict': 'fix-required',
             'mean_ssim': mean_ssim,
             'diff_pixel_ratio': diff_ratio,

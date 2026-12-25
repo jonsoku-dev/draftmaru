@@ -826,6 +826,31 @@ class StudioRequestTests(unittest.TestCase):
         self.assertEqual(daemon.call_args.args[1], 'overlay.dispatch')
         self.assertEqual(control.call_args.kwargs['payload'], {'action': 'jump', 'nodeId': '10:1'})
 
+    def test_the_overlay_button_places_the_boxes_of_a_dense_screen(self):
+        def png(height, color):
+            return design_device_diff.encode_png_rgba(39, height, bytes(color) * 39 * height)
+        report = design_device_diff.compare_design_and_device(
+            None, figma_frame={'id': '10:1', 'width': 390, 'height': 840, 'nodes': [{'id': '10:2', 'semantic_id': 'pay', 'x': 20, 'y': 700, 'width': 350, 'height': 52}]},
+            device_observation={'platform': 'ios', 'density': 3, 'screen': [1170, 2520], 'nodes': [{'index': 0, 'id': 'pay', 'bounds': [60, 2100, 1110, 2196]}]},
+            figma_png=png(84, (0, 0, 0, 255)), device_png=png(84, (255, 255, 255, 255)))
+        self.serve({**report, 'figma_file_key': 'designfile1', 'figma_page_id': '1:1'})
+        # Runs the script of the page with the least a document needs, and prints what the button sends.
+        click = '''const page = require('node:fs').readFileSync(0, 'utf8'), nodes = {};
+            const node = () => ({style: {}, value: '', appendChild() {}, getAttribute: () => '0'});
+            const text = (from) => page.split(from)[1].split('</script>')[0];
+            globalThis.document = {getElementById: (id) => nodes[id] ||= node(), createElement: node, querySelectorAll: () => []};
+            document.getElementById('studio-state').textContent = text('type="application/json">');
+            globalThis.fetch = async (url, options) => { console.log(options.body); return {json: () => ({})}; };
+            (0, eval)(text('<script>'));
+            nodes['btn-place-overlay'].onclick();'''
+        body = subprocess.run(['node', '-e', click], input=self.ask('GET', self.page)[1], capture_output=True, check=True).stdout
+        with patch.object(daemon_rpc, 'resolve_socket_path', return_value=self.base), patch.object(daemon_rpc, 'rpc_call', return_value={}) as daemon:
+            self.assertEqual(self.ask('POST', '/api/overlay', body)[0], 200)
+        payload = daemon.call_args.args[2]['payload']
+        self.assertEqual((payload['deviceWidth'], payload['deviceHeight']), (1170, 2520))
+        self.assertEqual({row['code']: row['bounds'] for row in payload['issues']},
+                         {'size-drift': [60, 2100, 1110, 2196], 'visual-regression': [0, 0, 1170, 2520]})
+
     def main(self, *args):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
