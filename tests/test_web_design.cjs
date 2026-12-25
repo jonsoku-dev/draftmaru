@@ -1391,6 +1391,17 @@ test('shared control families are built before screen frames and retain independ
   assert.equal(h.page.findAll(node => node.type === 'COMPONENT').length, 1);
 });
 
+test('a button keeps the measured place of its label, whatever its text alignment says', async () => {
+  const h = harness(), packet = plan();
+  const [base] = packet.web_design.screens[0].elements, at = (id, x, y) => ({ ...structuredClone(base), id,
+    box: { x: 20, y, width: 220, height: 36 }, props: { labelBox: { x, y: 8, width: 60, height: 20 } } });
+  packet.web_design.screens[0].elements = [at('centered', 80.4, 0), at('start', 12, 40), at('end', 148, 80)];
+  await h.apply(packet);
+  const buttons = h.page.children[0].children;
+  assert.deepEqual(buttons.map(node => [node.type, node.primaryAxisAlignItems, node.paddingLeft, node.paddingRight]),
+    [['COMPONENT', 'CENTER', 0, 0], ['COMPONENT', 'MIN', 12, 0], ['COMPONENT', 'MAX', 0, 12]]);
+});
+
 test('extending the same import reuses the verified main without altering its first frame', async () => {
   const h = harness(), packet = journeyPlan(), first = structuredClone(packet);
   first.web_design.screens.pop();

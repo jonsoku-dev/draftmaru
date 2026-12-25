@@ -1581,9 +1581,17 @@ function webLabelBounds(element) {
   return element.props?.labelBox || { x: 0, y: 0, width: element.box.width, height: element.box.height };
 }
 
+// A browser centers the text of every button, but flex or padding can still put the label elsewhere. The measured place wins.
+function webControlAlignment(element) {
+  const alignment = webTextAlignment(element), { x, width } = webLabelBounds(element);
+  const after = element.box.width - x - width;
+  if (alignment !== 'center' || Math.abs(x - after) <= 2) return alignment;
+  return x < after ? 'left' : 'right';
+}
+
 function webComponentFamily(element, fonts) {
   const bounds = webLabelBounds(element);
-  const alignment = webTextAlignment(element);
+  const alignment = webControlAlignment(element);
   const horizontal = alignment === 'center' ? 0 : alignment === 'right'
     ? element.box.width - bounds.x - bounds.width : bounds.x;
   const verticalOffset = bounds.y + bounds.height / 2 - element.box.height / 2;
@@ -1605,7 +1613,7 @@ function webComponentFamily(element, fonts) {
       fontWeight: Number.isFinite(Number(text.fontWeight)) ? Number(text.fontWeight) : 400,
       lineHeight: Number.isFinite(text.lineHeight) ? text.lineHeight : null,
       letterSpacing: Number.isFinite(text.letterSpacing) ? text.letterSpacing : null,
-      textAlign: alignment,
+      textAlign: webTextAlignment(element),
       color: textColor,
       gradient: text.linearGradient || null,
       requestedFamily: text.fontFamily || 'Inter',
@@ -1630,7 +1638,7 @@ function webComponentFamily(element, fonts) {
 
 function webConfigureComponent(node, element) {
   if (!element.text) return;
-  const alignment = webTextAlignment(element);
+  const alignment = webControlAlignment(element);
   const bounds = webLabelBounds(element);
   node.layoutMode = 'HORIZONTAL';
   node.primaryAxisSizingMode = 'FIXED';
