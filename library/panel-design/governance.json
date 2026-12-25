@@ -26,7 +26,7 @@
     {"id":"panel-boundary-reference","kind":"generated","paths":["docs/generated/**"],"action":"regenerate","status":"active"},
     {"id":"panel-maintenance-guide","kind":"documentation","paths":["docs/maintenance-verification.md"],"action":"review-documentation","status":"active"},
     {"id":"panel-static-quality","kind":"verification","paths":["panel-ui/biome.json","panel-ui/.oxlintrc.json","panel-ui/knip.config.mjs","panel-ui/package.json"],"action":"verify-quality","status":"active"},
-    {"id":"panel-evidence","kind":"verification","paths":["tools/graph_governance.py","tools/graph_impact.py","tools/graph_generated.py","tools/panel_artifacts.py","tools/plugin_panel.py","tools/graph_document.py","tools/panel_authority.py","tools/runtime_authority.py","tools/workspace_report.py","tools/figma_workspace.py","panel-ui/observed-graph.cjs","tests/test_panel_maintenance_boundary.cjs","tools/check.py",".githooks/**",".github/CODEOWNERS",".gitignore",".gitattributes"],"action":"verify-contract","status":"active"}
+    {"id":"panel-evidence","kind":"verification","paths":["tools/graph_governance.py","tools/graph_impact.py","tools/graph_generated.py","tools/panel_artifacts.py","tools/plugin_panel.py","tools/graph_document.py","tools/runtime_authority.py","tools/workspace_report.py","tools/figma_workspace.py","panel-ui/observed-graph.cjs","tests/test_panel_maintenance_boundary.cjs","tools/check.py",".githooks/**",".github/CODEOWNERS",".gitignore",".gitattributes"],"action":"verify-contract","status":"active"}
   ],
   "relations": [
     {"from":"panel-host-bridge","to":"panel-boundary-policy","type":"IMPLEMENTS","state":"required"},
