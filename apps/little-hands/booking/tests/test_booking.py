@@ -377,6 +377,14 @@ class BookingTests(TransactionTestCase):
         self.assertContains(response, '<title>나의 예약 · 작은손 커피공방</title>')
         self.assertContains(response, 'class="pagination"', count=1)
 
+    def test_second_page_of_the_waiting_list_continues_the_order(self):
+        Booking.objects.bulk_create(Booking(member=get_user_model().objects.create_user(username=f'waiting-{i}'), session=self.session,
+            quantity=1, status='waitlisted', unit_price_krw=45000, consented_session_revision=1) for i in range(51))
+        self.client.force_login(self.operator)
+        url = reverse('staff_session_detail', args=[self.session.pk])
+        self.assertContains(self.client.get(url), 'data-native-type="text">1</td>')
+        self.assertContains(self.client.get(url, {'wait_page': 2}), 'data-native-type="text">51</td>')
+
     def test_dashboard_uses_database_totals_and_admin_cannot_mutate(self):
         self.reserve(quantity=2)
         self.reserve(member=1)
