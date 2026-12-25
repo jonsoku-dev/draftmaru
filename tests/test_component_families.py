@@ -11,10 +11,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import component_family_contract
 from design_system import compile_design, compile_graph_component_families, render, render_svg
 from figma_bridge import compare_declared_component_properties, validate
 from graph_design_system import load_graph, resolve_design_system, update_graph_values
 from graph_sync import native_property
+import native_windows
 
 FIXTURES = ROOT / "tests" / "fixtures" / "nf01"
 
@@ -472,6 +474,9 @@ class ComponentFamiliesCompileTests(unittest.TestCase):
             ),
             ("comp:radio-selected", None),
         )
+
+    def test_figma_scripts_have_the_families_and_window_sizes_of_the_library(self):
+        self.assertEqual(native_windows.check(ROOT) + component_family_contract.check(ROOT), [])
 
 
 if __name__ == "__main__":
