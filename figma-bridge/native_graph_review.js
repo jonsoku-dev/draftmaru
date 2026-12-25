@@ -289,6 +289,11 @@ function graphReviewScene(node) {
     children:Array.isArray(node.children)?node.children.map(graphReviewScene):[]};
 }
 
+/* The place of the board on the page belongs to the person who arranges the page. */
+function graphReviewSceneSignature(board) {
+  return graphReviewSceneDigest({...graphReviewScene(board), x:0, y:0});
+}
+
 function graphReviewIntegrity(board) {
   let expectedNodes, expectedEdges;
   try {
@@ -302,8 +307,8 @@ function graphReviewIntegrity(board) {
   });
   return graphReviewStable(actualNodes) === graphReviewStable([...expectedNodes].sort())
     && graphReviewStable(actualEdges) === graphReviewStable(expectedEdges)
-    && (!board.getPluginData(GRAPH_REVIEW_SCENE_KEY)
-      || board.getPluginData(GRAPH_REVIEW_SCENE_KEY) === graphReviewSceneDigest(graphReviewScene(board)));
+    // Earlier releases counted the place of the board too.
+    && ['', graphReviewSceneSignature(board), graphReviewSceneDigest(graphReviewScene(board))].includes(board.getPluginData(GRAPH_REVIEW_SCENE_KEY));
 }
 
 function graphReviewCurrent(board, digest) {
@@ -485,7 +490,7 @@ async function graphReviewApply(figma, plan) {
   }
   const position = previous ? {x:previous.x,y:previous.y} : graphReviewPosition(figma, figma.currentPage, stage.height);
   stage.x = position.x; stage.y = position.y;
-  stage.setPluginData(GRAPH_REVIEW_SCENE_KEY, graphReviewSceneDigest(graphReviewScene(stage)));
+  stage.setPluginData(GRAPH_REVIEW_SCENE_KEY, graphReviewSceneSignature(stage));
   try { figma.viewport.scrollAndZoomIntoView([stage]); }
   catch (error) {
     try { graphReviewRemove(stage); } catch (cleanup) { error.rollback_conflicts = [String(cleanup.message || cleanup)]; }

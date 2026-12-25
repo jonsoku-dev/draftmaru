@@ -81,6 +81,25 @@ test('manual canvas edits are detected by current reads and never deleted by ref
   assert.equal(h.page.children.length,1);assert.equal(h.page.children[0].id,first.graph_review.board_id);assert.equal(title.characters,'Human-edited title');
 });
 
+test('a board that a person moves stays current and keeps its new place in an update',async()=>{
+  const h=world();await h.run(graphPlan(),'apply');const board=h.page.children[0];
+  board.x+=400;board.y-=60;const place=[board.x,board.y];
+  assert.equal((await h.run(graphPlan(),'read')).graph_review.status,'current');
+  await h.run(graphPlan('New source','b'.repeat(64)),'apply');
+  assert.equal(h.page.children.length,1);assert.deepEqual([h.page.children[0].x,h.page.children[0].y],place);
+  h.page.children[0].children[0].x+=1;
+  assert.equal((await h.run(graphPlan('New source','b'.repeat(64)),'read')).graph_review.status,'integrity-conflict');
+});
+
+test('a board of an earlier release, with its place in the scene digest, is still current',async()=>{
+  const h=world();await h.run(graphPlan(),'apply');const board=h.page.children[0];
+  h.context.board=board;
+  board.setPluginData('draftmaru.graphReview.sceneSignature',vm.runInContext('graphReviewSceneDigest(graphReviewScene(board))',h.context));
+  assert.equal((await h.run(graphPlan(),'read')).graph_review.status,'current');
+  board.resize(board.width+1,board.height);
+  assert.equal((await h.run(graphPlan(),'read')).graph_review.status,'integrity-conflict');
+});
+
 test('a page switch during async font preflight leaves the selected page untouched',async()=>{
   const h=world();h.state.onLoad=()=>{h.figma.currentPage={id:'9:9',children:[]};};
   await assert.rejects(()=>h.run(graphPlan(),'apply'),/Wrong native graph review file or page/);
