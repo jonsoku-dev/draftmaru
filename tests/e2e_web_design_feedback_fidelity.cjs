@@ -551,6 +551,16 @@ test('values that Figma cannot hold change one layer and never stop the import o
   }
 });
 
+test('variables count in every kind of rule, and a shadow is no color', async t => {
+  const html = `<!doctype html><title>Variables</title><style>@layer base,theme;@layer theme{:root,:host{--red:#ff0000;--gap:4px;@media (min-width:1px){--nested:#0000ff}}}
+    @media (min-width:100px){@supports (color:red){:root{--wide:#00ff00}}} @media (max-width:1px){:root{--narrow:#111111;--gap:2px}}
+    :root{--shadow:rgba(0,0,0,.2) 0 1px 3px;--border:rgb(1,2,3) solid 1px;--mix:color-mix(in srgb,rgb(255,0,0) 100%,blue)}</style>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-variables' });
+  if (!observed) return;
+  assert.deepEqual(plain(observed.capture.web_tokens), { '--red': { type: 'color', value: '#ff0000' }, '--gap': { type: 'dimension', value: 4 },
+    '--nested': { type: 'color', value: '#0000ff' }, '--wide': { type: 'color', value: '#00ff00' }, '--mix': { type: 'color', value: '#ff0000' } });
+});
+
 test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
   const html = `<!doctype html><title>Ink</title><style>body{font:16px Arial} .float::placeholder{color:transparent}</style>
     <p style="color:transparent">Clear</p><p style="color:rgb(0 0 0 / 0)">No alpha</p><button style="color:transparent;background:#0066cc;border:0">Loading</button>

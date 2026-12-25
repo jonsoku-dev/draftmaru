@@ -93,7 +93,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       seen.add(prop);
       const raw = String(rootStyle.getPropertyValue(prop) || '').trim();
       if (!raw) return;
-      const hex = color(raw);
+      const hex = oneColor.test(raw) && color(raw);
       if (hex) { out[prop] = { type: 'color', value: hex }; count++; return; }
       const dim = WEB_TOKEN_DIM_RE.exec(raw);
       if (dim) {
@@ -107,17 +107,17 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     } catch (_) {}
     try {
       const sheets = document.styleSheets || [];
-      for (const sheet of sheets) {
+      // The computed value already follows @media, @supports and the order of layers. The rules only give the names.
+      const readRules = (group, inRoot) => {
         let rules;
-        try { rules = sheet.cssRules; } catch (_) { continue; }
-        if (!rules) continue;
-        for (const rule of rules) {
-          if (!rule?.selectorText || !rule?.style || !WEB_TOKEN_ROOT_RE.test(rule.selectorText)) continue;
-          for (let i = 0; i < rule.style.length; i++) recordProp(rule.style[i]);
-          if (count >= 128) break;
+        try { rules = group?.cssRules || group?.styleSheet?.cssRules; } catch (_) { return; }
+        for (const rule of rules || []) {
+          const root = rule.selectorText ? WEB_TOKEN_ROOT_RE.test(rule.selectorText) : inRoot;
+          for (let i = 0; root && rule.style && i < rule.style.length; i++) recordProp(rule.style[i]);
+          readRules(rule, root);
         }
-        if (count >= 128) break;
-      }
+      };
+      for (const sheet of sheets) readRules(sheet, false);
     } catch (_) {}
     return out;
   }
@@ -217,7 +217,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     parts.push(value.slice(start).trim());return parts;
   }
-  const oneColor=/^(?:[a-z-]+\([^()]*\)|[#\w]+)$/i;
+  const oneColor=/^(?:[a-z-]+\((?:[^()]|\([^()]*\))*\)|[#\w]+)$/i;
   // Without bounds only an angle and percentages are known; side names, corners and pixels need the size of the box.
   function linearGradient(value, bounds=null) {
     const list=/^linear-gradient\((.*)\)$/.exec(value);if(!list)return null;
