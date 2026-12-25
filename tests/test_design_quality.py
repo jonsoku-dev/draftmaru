@@ -194,6 +194,20 @@ class OverflowTests(unittest.TestCase):
         fits = quality.evaluate(layout([text('t', 24, 24, 300, 24, value='가나다', size=16, leading=24)]))
         self.assertNotIn('text-overflow-estimated', codes(fits))
 
+    def test_korean_japanese_and_chinese_text_fills_the_line_after_a_short_word(self):
+        # The line counts are the same in Chrome.
+        for value, width, lines in (('Pro プランなら保存数に上限はありません', 160, 2),
+                                    ('Free 每月最多保存十个项目，随时可以升级', 160, 2),
+                                    ('Pro 요금제는저장개수에제한이없습니다', 160, 2),
+                                    ('平日10:00-18:00です', 96, 2),
+                                    ('保存「一二三', 48, 3),  # an opening bracket does not end a line
+                                    ('一二三、四五', 48, 3),  # a comma does not start one
+                                    ('一二三Google', 64, 2)):
+            for room, expected in ((lines, []), (lines - 1, ['text-overflow-estimated'])):
+                layer = text('t', 24, 24, width, room * 24, value=value, size=16, leading=24)
+                found = [code for code in codes(quality.evaluate(layout([layer]))) if code == 'text-overflow-estimated']
+                self.assertEqual(found, expected, (value, room))
+
     def test_measured_overflow_is_error_with_real_font(self):
         try:
             import fontTools  # noqa: F401

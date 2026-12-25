@@ -398,12 +398,22 @@ class _Fonts:
         return self.cache[key]
 
 
+# Figma and browsers can end a line on either side of a Korean, Japanese or Chinese character, but not before
+# closing or after opening punctuation. Latin words and numbers stay whole, except after a hyphen.
+_IDEO = 'ᄀ-ᇿぁ-ゖァ-ヺーㄱ-ㆎ㐀-䶿一-鿿가-힣豈-﫿ｦ-ﾟ'
+_OPEN = '「『（〈《【〔［｛'
+_SHUT = '」』）〉》】〕］｝、。，．！？：；'
+_NO_START = _SHUT + r"・々〜…‥％%℃°!?,.:;/)\]}\-'\"’”"
+_NO_END = _OPEN + r"(\[{'\"‘“"
+_BREAK = re.compile(rf'(?<=[{_IDEO}{_SHUT}・々〜])(?=[^\s{_NO_START}])|(?<=[^\s{_NO_END}])(?=[{_IDEO}{_OPEN}])|(?<=\w-)(?=\w)')
+
+
 def _wrap_lines(value, width, measure):
     lines = 0
     longest = 0.0
     for paragraph in str(value).split('\n'):
         line = ''
-        for word in re.findall(r'\S+\s*', paragraph) or ['']:
+        for word in [part for word in re.findall(r'\S+\s*', paragraph) for part in _BREAK.split(word)] or ['']:
             if measure((line + word).rstrip()) <= width:
                 line += word
                 continue
