@@ -602,13 +602,20 @@ class View:
         if name in self.props:
             return self.props[name]
         source = self.style.get(STYLED.get(name, 'textStyle'))
-        if source:
-            if name in source.bind and (value := self.doc.resolve(source.bind[name], self.modes)) is not None:
-                return value
-            key = 'paints' if name in ('fills', 'strokes') else name
-            if key in source.props:
-                return source.props[key]
-        return default
+        return self._styled(source, name, default) if source else default
+
+    def _styled(self, style, name, default=None):
+        """A field of a style, which can come from a variable."""
+        if name in style.bind and (value := self.doc.resolve(style.bind[name], self.modes)) is not None:
+            return value
+        return style.props.get('paints' if name in ('fills', 'strokes') else name, default)
+
+    def _bound(self, reference):
+        """Value of a variable that a part of a text names, or None with a note."""
+        try:
+            return self.doc.resolve(self.doc.variable(reference), self.modes)
+        except KeyError as missing:
+            self.doc.note(f'variable {missing.args[0]!r} is not in this document')
 
     def flow(self):
         mode = self.get('layoutMode', 'NONE')
@@ -700,7 +707,7 @@ class View:
         text = str(self.get('characters', ''))
         base = {name: self.get(name, TEXT_DEFAULTS.get(name)) for name in TYPE_PROPS}
         base['fills'] = self.paints('fills')
-        base['textStyle'] = self.style.get('textStyle')
+        base.update({name: self.style.get(name) for name in ('textStyle', 'fillStyle')})
         whole = utf16(text)
         cuts = sorted({0, whole, *(at for start, end, _ in self.ranges for at in (start, end) if 0 <= at <= whole)})
         result = []
@@ -709,9 +716,13 @@ class View:
             for a, b, extra in self.ranges:
                 if a <= start and end <= b:
                     if 'textStyle' in extra and (style := self.doc.known_style(extra['textStyle'])):
-                        props.update({name: style.props.get(name, TEXT_DEFAULTS.get(name)) for name in TYPE_PROPS}, textStyle=style)
+                        props.update({name: self._styled(style, name, TEXT_DEFAULTS.get(name)) for name in TYPE_PROPS}, textStyle=style)
                     props.update({name: value for name, value in extra.items() if name not in ('fills', 'textStyle', 'bind', 'fillStyle')})
+                    props.update({name: value for name, item in extra.get('bind', {}).items()
+                                  if name in TYPE_PROPS and item is not None and (value := self._bound(item)) is not None})
                     if 'fills' in extra:
-                        props['fills'] = self.resolved(extra['fills'])
+                        props.update(fills=self.resolved(extra['fills']), fillStyle=None)
+                    if extra.get('fillStyle') and (style := self.doc.known_style(extra['fillStyle'])):
+                        props.update(fills=self.resolved(style.props.get('paints') or []), fillStyle=style)
             result.append((start, end, cut_text(text, start, end), props))
         return result or [(0, 0, '', base)]

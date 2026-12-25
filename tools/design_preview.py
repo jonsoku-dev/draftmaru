@@ -206,6 +206,8 @@ def _text(view):
                 row['textCase'] = props['textCase']
             if props['textStyle']:
                 row['textStyleId'] = props['textStyle'].id
+            if props['fillStyle']:
+                row['fillStyleId'] = props['fillStyle'].id
             text['segments'].append(row)
     return text
 

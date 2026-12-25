@@ -114,6 +114,22 @@ class PlayTest(unittest.TestCase):
         self.assertEqual((first['textCase'], color(first['fills'][0]), first['textStyle'].name), ('LOWER', (0, 0, 255), 'Heading'))
         self.assertEqual([style.name for style in done.styles], ['Heading', 'Red'])
 
+    def test_a_part_of_a_text_reads_variables_and_styles_like_the_whole(self):
+        ops = [{'op': 'collection-create', 'name': 'Size', 'modes': ['One', 'Two']},
+               {'op': 'variable-create', 'collection': 'Size', 'name': 'big', 'type': 'FLOAT', 'values': {'One': 30, 'Two': 40}, 'as': 'big'},
+               {'op': 'style-create', 'kind': 'TEXT', 'name': 'Title', 'props': {'fontSize': {'$var': 'big'}}},
+               {'op': 'style-create', 'kind': 'PAINT', 'name': 'Red', 'props': {'paints': ['#ff0000']}}]
+        for props, size, ink in (({'textStyle': 'Title'}, 40, (17, 17, 17)), ({'bind': {'fontSize': {'$var': 'big'}}}, 40, (17, 17, 17)), ({'fillStyle': 'Red'}, 14, (255, 0, 0))):
+            with self.subTest(props):
+                done = play(*ops, {'text': 'Hello you', 'as': 't', 'fill': INK, 'props': {'fontSize': 14, 'modes': {'Size': 'Two'}}},
+                            {'op': 'text-range', 'target': 't', 'ranges': [{'match': 'you', 'props': props}]})
+                _, (_, _, part, found) = done.expand(done.names['t']).segments()
+                self.assertEqual((part, found['fontSize'], color(found['fills'][0]), done.notes), ('you', size, ink, []))
+                self.assertEqual(found['fillStyle'] is not None, 'fillStyle' in props)
+        done = play({'text': 'Hi', 'as': 't'}, {'op': 'text-range', 'target': 't', 'ranges': [{'match': 'Hi', 'props': {'bind': {'fontSize': {'$var': 'Size/gone'}}}}]})
+        self.assertEqual(done.expand(done.names['t']).segments()[0][3]['fontSize'], 12)
+        self.assertEqual(done.notes, ["variable 'Size/gone' is not in this document"])
+
     def test_a_paint_or_effect_of_its_own_replaces_the_style(self):
         styles = [{'op': 'style-create', 'kind': 'PAINT', 'name': 'Red', 'props': {'paints': ['#ff0000']}},
                   {'op': 'style-create', 'kind': 'EFFECT', 'name': 'Soft', 'props': {'effects': {'y': 2, 'blur': 4}}}]
