@@ -46,7 +46,7 @@ function bindOwnedLabelProperty(owner, mains, warnings) {
 
 function validateDeclaredComponentProperties(payload) {
   const fail = message => { throw new Error("Declared component properties: " + message); };
-  const secretPattern = /(?:sk-[A-Za-z0-9_-]{12,}|figd_[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|Bearer\s+[A-Za-z0-9._-]{12,}|\/Users\/[^\s/]+|(?:api[_-]?key|secret|password|passwd|access[_-]?token)\s*[:=]\s*\S+)/i;
+  const secretPattern = /(?:(?:^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}|figd_[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|Bearer\s+[A-Za-z0-9._-]{12,}|\/Users\/[^\s/]+|(?:api[_-]?key|secret|password|passwd|access[_-]?token)\s*[:=]\s*\S+)/i;
   const checkText = (value, label) => {
     if (typeof value !== "string") fail(label + " must be string");
     if (secretPattern.test(value)) fail("secret or private path forbidden in " + label);

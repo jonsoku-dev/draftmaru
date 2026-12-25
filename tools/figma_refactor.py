@@ -535,20 +535,10 @@ def _normalize_effect_for_compare(effect):
     color = effect.get('color')
     norm_color = None
     if isinstance(color, dict):
-        norm_color = {
-            'r': round(float(color.get('r', 0.0)), 4),
-            'g': round(float(color.get('g', 0.0)), 4),
-            'b': round(float(color.get('b', 0.0)), 4),
-            'a': round(float(color.get('a', 1.0)), 4),
-        }
+        norm_color = {channel: round(float(color.get(channel, channel == 'a')), 4) for channel in 'rgba'}
     elif isinstance(color, str):
         hx = color.lstrip('#')
-        norm_color = {
-            'r': round(int(hx[0:2], 16) / 255.0, 4),
-            'g': round(int(hx[2:4], 16) / 255.0, 4),
-            'b': round(int(hx[4:6], 16) / 255.0, 4),
-            'a': 1.0,
-        }
+        norm_color = {**{channel: round(int(hx[at:at + 2], 16) / 255.0, 4) for channel, at in (('r', 0), ('g', 2), ('b', 4))}, 'a': 1.0}
     offset = effect.get('offset') if isinstance(effect.get('offset'), dict) else None
     norm_offset = (
         {'x': round(float(offset.get('x', 0.0)), 4), 'y': round(float(offset.get('y', 0.0)), 4)}

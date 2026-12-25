@@ -48,3 +48,4 @@ draftmaru-plugin-*.zip
 /specs/*/request.md
 /specs/*/requirements.md
 visual-review-images/
+.claude/worktrees/

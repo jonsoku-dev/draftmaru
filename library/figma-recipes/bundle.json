@@ -40,7 +40,7 @@
       "entry": "bundled/design-component-properties.js",
       "visualProjectionSha256": "8a2204e2b54ec318a5dc5a5c63a0e44cef7c8c3cf6c9153e267285fda8975ccc",
       "helpers": "component-properties.helpers.js",
-      "helpersSha256": "5eb19677ec593c84adbabbcdc9e922dd5fc0ab3394a3be25ec599266dabd7e1e",
+      "helpersSha256": "f1a91ca3850681830f4e2cab88a6f26364b25670841b80bfad8d4d6c69f17942",
       "productionFunctions": [
         "metadata",
         "info",
@@ -58,7 +58,7 @@
         "metadata": "344bce98174340272ad1c00af5ab925f1000dafa3dad51509486998116b5f6dd",
         "info": "390be9dbe6d154d8ffab16b70016e51473496737c35550fbdfa8649f701bd8cd",
         "bindOwnedLabelProperty": "a56806403f83adafc5993e3aef461ce4303309829bf424cebaf829fb978ba18a",
-        "validateDeclaredComponentProperties": "35e0daa18d0cfbe6c067d0b7712772d4906b2ecdb31fddb68d34fd2c87db1464",
+        "validateDeclaredComponentProperties": "efddc57db277cf7b99c5d5fe04342b6aa4cb61155c1f66d6158a74413d8922c8",
         "hasValidPropertyKey": "8c675ed4d84355f1240e2a837473a245d78d6a04ad98eb1ab432f166225154b9",
         "resolveCollisionSafePropertyName": "fdb022760642644f22677879a86a2ab09f6c606d5e14d61026e32adcc7131e6c",
         "addDeclaredPropertySafely": "0e3a31c1032881a0feb25ec68d467bc7f54159a8e34bbcb52342ae33e779127a",
@@ -67,8 +67,8 @@
         "bindDeclaredComponentProperties": "dbef1b9c44b6073e891e689890b8f1ed5ee174aa3ac4c220b2852a75be561ed8",
         "applyDeclaredInstanceProperties": "46e6ecdc3fea128fc2582a8dfb379efe6d9a57381d5945706fcf23e42f9c5822"
       },
-      "productionSourceSha256": "847af3d72949161ec082509499a23d7440112e666ee33e4932c32ddeeaed75e0",
-      "jsSha256": "59c5a5e95b4cf2567349da262b8a8116ac413933326e70a4eb972426ff02c5ec"
+      "productionSourceSha256": "114f7ec84cfdaf3fdab3005f9d44e7bc37d62cb47b225eebb3c598a8cfb00460",
+      "jsSha256": "ead13476a9da1ca1fc0ef963261aa3b043720eeb86865c8bdc61164b6fd3a470"
     }
   ],
   "sdkGraphRecipes": [
