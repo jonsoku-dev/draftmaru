@@ -108,6 +108,8 @@ def _http_post_local(port: int, path: str, token: str, payload: dict[str, Any], 
                      timeout_kind: str = 'bulkRequest') -> tuple[int, bytes] | None:
     try:
         reply = local_endpoint.post_json(port, token, path, payload, limit=_REPLY_LIMIT, timeout_kind=timeout_kind)
+    except TimeoutError:
+        raise
     except (OSError, _http_exception(), ValueError):
         return None
     return reply.status, reply.body[:_REPLY_LIMIT]
@@ -440,7 +442,14 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
         ctrl = _read_control(args.workspace)
         if ctrl is not None:
             port, token = ctrl
-            resp = _http_post_local(port, '/metrics/flush', token, {})
+            try:
+                resp = _http_post_local(port, '/metrics/flush', token, {})
+            except TimeoutError:
+                return 2, json.dumps({
+                    'flushed': False,
+                    'server_online': True,
+                    'error': 'The control server is still sending. A receiver is slow or does not answer. Check each one with metrics doctor.',
+                }, ensure_ascii=True) + '\n'
             if resp is not None:
                 code_num, body = resp
                 if code_num == 200:

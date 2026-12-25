@@ -808,6 +808,15 @@ class MetricsSubsystemTests(unittest.TestCase):
         self.assertTrue(flush_reply['sinks']['buffered-http']['ok'])
         self.assertEqual(len(collector.received), 1)
 
+        # A slow receiver is not a missing server
+        collector.delay_sec = 1.5
+        hub.inc('draftmaru_operations_total', labels={'task_kind': 'discover', 'operation': 'read', 'state': 'ok'})
+        with patch.dict(control.local_endpoint.ENDPOINT['timeoutsMs'], {'bulkRequest': 300}), contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = control.main(['metrics', 'flush', '--workspace', str(self.root)])
+        reply = json.loads(out.getvalue())
+        self.assertEqual((rc, reply['flushed'], reply['server_online']), (2, False, True))
+        self.assertIn('receiver', reply['error'])
+
     def test_12_metrics_watch_until_ready_and_timeout(self):
         server, _settings = self.start_control_server()
 
