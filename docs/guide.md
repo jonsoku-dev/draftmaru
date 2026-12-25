@@ -174,7 +174,7 @@ python3 -B tools/design_ops.py look --outline --workspace WORKSPACE --file-key F
 python3 -B tools/design_ops.py look --list styles,variables,components --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
 
 # 2. Material for a new design: colors and type, components, a screen
-python3 -B tools/design_craft.py theme --brand "#2F6B4F" > THEME.json
+python3 -B tools/design_craft.py theme --brand "#2F6B4F" --prefix Shop --surface mobile > THEME.json
 python3 -B tools/design_craft.py ops --brand "#2F6B4F" --prefix Shop --surface mobile > THEME_OPS.json
 python3 -B tools/design_kit.py build button --brand "#2F6B4F" --prefix Shop --surface mobile > BUTTON.json
 python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --prefix Shop --width 390 --mode both > SCREEN.json

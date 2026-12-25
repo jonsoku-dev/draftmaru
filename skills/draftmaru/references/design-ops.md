@@ -40,9 +40,9 @@ The startup check and the connection still apply. `plugin_startup.py require` mu
 3. **Choose material.** Do this only for a new start. Each command prints a design-ops document that you can run or edit.
 
    ```sh
-   python3 -B tools/design_craft.py theme --brand "#2F6B4F" --script ko > ./run/theme.json
-   python3 -B tools/design_craft.py ops --brand "#2F6B4F" --script ko > ./run/theme-ops.json
-   python3 -B tools/design_kit.py build button --brand "#2F6B4F" --script ko > ./run/button.json
+   python3 -B tools/design_craft.py theme --brand "#2F6B4F" --script ko --surface mobile > ./run/theme.json
+   python3 -B tools/design_craft.py ops --brand "#2F6B4F" --script ko --surface mobile > ./run/theme-ops.json
+   python3 -B tools/design_kit.py build button --brand "#2F6B4F" --script ko --surface mobile > ./run/button.json
    python3 -B tools/design_patterns.py build settings --brand "#2F6B4F" --script ko --width 390 --mode both > ./run/settings.json
    ```
 
