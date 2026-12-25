@@ -83,9 +83,11 @@ def dashboard_plan(s):
         plan = col('Plan', *rows, gap=0, w='fill')
     else:
         high, lead = 72, s.pick(0, 120, 148)
+        kilns, week = len(t['kilns']), len(t['days'])
+        tall = 32 + high * kilns
         # Cells of a grid cannot lie on each other, so the columns of the days are a layer behind it.
         back = [frame(day, w='fill', h='fill', **({'radius': s.d('radius/control'), 'fill': s.c('selected/fill')} if at == today else {'stroke': s.edge('left')})) for at, day in enumerate(t['days'])]
-        back = row('Days', *back, gap=s.d(4), x=lead + 4, y=0, size=[s.room - 44 - lead, 32 + high * 3], layoutPositioning='ABSOLUTE', constraints={'horizontal': 'STRETCH', 'vertical': 'STRETCH'})
+        back = row('Days', *back, gap=s.d(4), x=lead + 4, y=0, size=[s.room - 44 - lead, tall], layoutPositioning='ABSOLUTE', constraints={'horizontal': 'STRETCH', 'vertical': 'STRETCH'})
         cells = [row(day, s.text(day, 'label/md', 'selected/text' if at == today else 'text/secondary'), gap=0, padding=[0, s.d(12)], gridCell=[0, at + 1], w='fill', h=32) for at, day in enumerate(t['days'])]
         for kiln, (name, state, _, note) in enumerate(t['kilns']):
             cells.append(col(name, s.text(name, 'body/md-strong', w='fill'), s.text(state, 'body/sm', 'text/secondary', w='fill'), gap=s.d(2), justify='center', gridCell=[kiln + 1, 0], w='fill', h=high))
@@ -95,8 +97,8 @@ def dashboard_plan(s):
             look = {'fill': s.c('accent/subtle'), 'stroke': {'color': s.c('accent/border'), 'width': 1, 'align': 'inside'}} if now else {'fill': s.c('fill/neutral')}
             cells.append(col(label, s.text(label, 'body/md-strong', w='fill', maxLines=1), s.text(t['kilns'][kiln][3] if now else when, 'body/sm', 'text/primary' if now else 'text/secondary', w='fill', maxLines=1), gap=s.d(2), justify='center', gridCell=[kiln + 1, day + 1], gridColumnSpan=days, w='fill', h=high - 8, padding=[0, s.d(12)],
                              radius=s.d('radius/4'), clipsContent=True, **look))
-        plan = {'type': 'FRAME', 'name': 'Loads', 'layout': 'grid', 'gridRowCount': 4, 'gridColumnCount': 7, 'gridColumnSizes': [{'type': 'FIXED', 'value': lead}] + [{'type': 'FLEX', 'value': 1}] * 6,
-                'gridRowSizes': [{'type': 'FIXED', 'value': 32}] + [{'type': 'FIXED', 'value': high}] * 3, 'gap': [0, s.d(4)], 'w': 'fill', 'h': 32 + high * 3, 'clipsContent': False, 'children': cells}
+        plan = {'type': 'FRAME', 'name': 'Loads', 'layout': 'grid', 'gridRowCount': kilns + 1, 'gridColumnCount': week + 1, 'gridColumnSizes': [{'type': 'FIXED', 'value': lead}] + [{'type': 'FLEX', 'value': 1}] * week,
+                'gridRowSizes': [{'type': 'FIXED', 'value': 32}] + [{'type': 'FIXED', 'value': high}] * kilns, 'gap': [0, s.d(4)], 'w': 'fill', 'h': tall, 'clipsContent': False, 'children': cells}
         plan = col('Plan', back, plan, gap=0, w='fill')
     tasks = col('Tasks', s.text(t['tasks'], 'heading/sm', w='fill'), *(s.kit.use('checkbox', {'Label': label, 'Show description': False}, name_as=label, w='fill', Checked='On' if done else 'Off') for label, done in t['todo']), gap=s.d(16), w=304 if s.desktop else 'fill')
     head = s.heading(t['plan'], t['plan.lead'], s.kit.button(t['plan.action'], icon='plus'))

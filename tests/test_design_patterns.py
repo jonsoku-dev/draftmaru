@@ -173,6 +173,15 @@ class PatternTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'shape of en.json'):
             patterns.build('search', content={'products': [{'name': 'No price'}]})
 
+    def test_the_plan_has_a_row_for_every_kiln_and_a_column_for_every_day(self):
+        words = content(CONTENT / 'en.json')['dashboard']
+        kilns, days = words['kilns'], words['days']
+        for count, week in ((4, days), (3, [*days, 'Sun 15']), (5, [*days, 'Sun 15', 'Mon 16'])):
+            for width in patterns.WIDTHS:
+                with self.subTest(kilns=count, days=len(week), width=width):
+                    document = patterns.build('dashboard', variant='plan', width=width, content={'dashboard': {'kilns': (kilns * 2)[:count], 'days': week}})
+                    self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
+
     def test_empty_lists_and_sections_choose_the_parts_of_a_page(self):
         def parts(name, content):
             screen = next(op for op in patterns.build(name, content=content)['ops'] if op.get('as', '').startswith('screen/'))
