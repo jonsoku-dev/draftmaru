@@ -23,7 +23,7 @@ from .ports import PushSinkAdapter
 from .registry import AdapterRegistry, PrivacyFilter, load_schema
 from .secrets import SecretResolver, redact_value
 from .sources import register_builtin_sources
-from .types import MetricEvent, MetricSample, MetricSnapshot, SendResult, SinkHealth, now_iso, now_unix_ns
+from .types import MetricEvent, MetricSample, MetricSnapshot, SendResult, now_iso, now_unix_ns
 
 
 # The implementation this process loaded, even if installation files change later.
@@ -179,22 +179,22 @@ class _SinkWorker:
             self.hub._record_internal_export(self.sink_id, 'ok' if last_result.ok else 'error')
         return last_result
 
-    def health(self) -> SinkHealth:
+    def health(self) -> dict[str, Any]:
         with self._lock:
-            return SinkHealth(
-                sink_id=self.sink_id,
-                sink_type=self.sink_type,
-                enabled=True,
-                queue_depth=len(self._queue),
-                sent_total=self.sent_total,
-                failed_total=self.failed_total,
-                dropped_total=self.dropped_total,
-                consecutive_failures=self.consecutive_failures,
-                circuit_open=time.monotonic() < self.circuit_open_until,
-                last_error=self.last_error,
-                last_success_iso=self.last_success_iso,
-                last_attempt_iso=self.last_attempt_iso,
-            )
+            return {
+                'id': self.sink_id,
+                'type': self.sink_type,
+                'enabled': True,
+                'queue_depth': len(self._queue),
+                'sent_total': self.sent_total,
+                'failed_total': self.failed_total,
+                'dropped_total': self.dropped_total,
+                'consecutive_failures': self.consecutive_failures,
+                'circuit_open': time.monotonic() < self.circuit_open_until,
+                'last_error': self.last_error,
+                'last_success_iso': self.last_success_iso,
+                'last_attempt_iso': self.last_attempt_iso,
+            }
 
     def close(self) -> None:
         self._stop.set()
@@ -532,7 +532,7 @@ class MetricsHub:
             {'name': name, 'labels': _labels_from_key(lkey), 'value': val}
             for (name, lkey), val in sorted(gauges_map.items())
         ]
-        sink_health = [worker.health().to_dict() for worker in workers]
+        sink_health = [worker.health() for worker in workers]
         return MetricSnapshot(
             schema=self.schema['snapshotSchema'],
             generated_at_iso=now_iso(ts),
@@ -666,7 +666,7 @@ class MetricsHub:
                 'type': row.get('type'),
                 'enabled': bool(row.get('enabled', True)),
                 'healthcheck': hc,
-                'runtime': worker.health().to_dict() if worker else None,
+                'runtime': worker.health() if worker else None,
             })
 
         recommendations: list[str] = []

@@ -63,41 +63,6 @@ class MetricEvent:
 
 
 @dataclass(frozen=True)
-class SinkHealth:
-    """Current health and delivery counters for one configured push sink."""
-
-    sink_id: str
-    sink_type: str
-    enabled: bool
-    queue_depth: int = 0
-    sent_total: int = 0
-    failed_total: int = 0
-    dropped_total: int = 0
-    consecutive_failures: int = 0
-    circuit_open: bool = False
-    last_error: str | None = None
-    last_success_iso: str | None = None
-    last_attempt_iso: str | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-serializable health summary."""
-        return {
-            'id': self.sink_id,
-            'type': self.sink_type,
-            'enabled': self.enabled,
-            'queue_depth': self.queue_depth,
-            'sent_total': self.sent_total,
-            'failed_total': self.failed_total,
-            'dropped_total': self.dropped_total,
-            'consecutive_failures': self.consecutive_failures,
-            'circuit_open': self.circuit_open,
-            'last_error': self.last_error,
-            'last_success_iso': self.last_success_iso,
-            'last_attempt_iso': self.last_attempt_iso,
-        }
-
-
-@dataclass(frozen=True)
 class MetricSnapshot:
     """Point-in-time read-only snapshot rendered by PullAdapters and PushSinkAdapters."""
 

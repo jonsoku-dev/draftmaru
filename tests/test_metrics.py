@@ -475,14 +475,14 @@ class MetricsSubsystemTests(unittest.TestCase):
         for idx in range(6):
             hub.inc('draftmaru_operations_total', labels={'task_kind': 'discover', 'operation': 'read', 'state': f's{idx}'})
         health_before = worker.health()
-        self.assertEqual(health_before.dropped_total, 3)
+        self.assertEqual(health_before['dropped_total'], 3)
 
         for idx in range(5):
             hub.inc('draftmaru_operations_total', labels={'task_kind': 'discover', 'operation': 'read', 'state': f'fail{idx}'})
             worker.flush_once(ignore_circuit=True)
         health_after = worker.health()
-        self.assertTrue(health_after.circuit_open)
-        self.assertGreaterEqual(health_after.failed_total, 5)
+        self.assertTrue(health_after['circuit_open'])
+        self.assertGreaterEqual(health_after['failed_total'], 5)
         doctor = hub.doctor_report(server_online=True)
         self.assertTrue(doctor['sinks'][0]['runtime']['circuit_open'])
 
