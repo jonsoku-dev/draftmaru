@@ -237,6 +237,9 @@ def main(argv=None):
     # A hook gets GIT_DIR and similar variables, which would point the Git commands of the tests at this repository.
     for name in [name for name in os.environ if name.startswith('GIT_')]:
         del os.environ[name]
+    # It also puts Git's own command folder first in PATH. A git found there does not find git-upload-pack without that PATH.
+    own = git('--exec-path')
+    os.environ['PATH'] = os.pathsep.join(entry for entry in os.environ['PATH'].split(os.pathsep) if entry != own)
     if args.push:
         return int(not check_push(sys.stdin.read().splitlines()))
     commit = git('rev-parse', '--verify', args.commit + '^{commit}')

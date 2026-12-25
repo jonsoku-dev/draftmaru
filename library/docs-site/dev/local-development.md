@@ -2,7 +2,7 @@
 
 > Set up the repository, build the panel, run the tests and check the result in Figma Design.
 
-Work from the repository root. Use Python and Node from the [supported versions](https://github.com/jonsoku-dev/draftmaru/blob/v4.3.0/docs/installation.md#versions). Install the Python packages in a virtual environment outside the repository. The panel is its own npm project in `panel-ui/`. [Contributing guide](https://github.com/jonsoku-dev/draftmaru/blob/v4.3.0/CONTRIBUTING.md)
+Work from the repository root. Use Python and Node from the [supported versions](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#versions). Install the Python packages in a virtual environment outside the repository. The panel is its own npm project in `panel-ui/`. [Contributing guide](https://github.com/jonsoku-dev/draftmaru/blob/main/CONTRIBUTING.md)
 
 ## Leak check and basic checks
 ```sh
@@ -31,7 +31,7 @@ python3 -B tools/run_tests.py          # tests without a browser or a host
 python3 -B tools/run_tests.py --e2e    # with a real Chrome, Codex and Claude Code
 ```
 
-If you change a graph or a verification rule, also run `python3 -B tools/graph_governance.py verify --base origin/main`. Replace `origin/main` with the commit or branch that you compare with. [Verification procedure](https://github.com/jonsoku-dev/draftmaru/blob/v4.3.0/docs/maintenance-verification.md)
+If you change a graph or a verification rule, also run `python3 -B tools/graph_governance.py verify --base origin/main`. Replace `origin/main` with the commit or branch that you compare with. [Verification procedure](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/maintenance-verification.md)
 
 ## Check acceptance criteria in Figma
 1. Use a Design file and a workspace that are only for tests. Check the version, implementation and generation that Figma loaded.

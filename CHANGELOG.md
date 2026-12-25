@@ -4,6 +4,15 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+The full check now also passes when the push hook runs it.
+
+- Areas: tools · tests
+- Changes:
+  - `tools/check.py`: a push of a commit that was not checked before failed in `tests/test_publish_guard.py`, because the hook adds the command folder of Git to `PATH`. The check now removes it.
+- If you patched your copy: None
+
 ## 4.3.0 · 2026-12-26
 
 About 370 fixes from a systematic search of the whole repository, and about 30 changes that only remove unneeded code. Nearly every error was reproduced before it was fixed. Most were wrong results and misleading messages. Another large group is commands that did not recover after an interruption or a full disk.

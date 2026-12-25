@@ -73,6 +73,15 @@ class PushTest(unittest.TestCase):
         with mock.patch.dict(check.os.environ), self.assertRaisesRegex(SystemExit, 'git rev-parse --verify absent.*fatal: '):
             check.main(['absent'])
 
+    def test_a_push_checks_with_the_git_of_the_user_and_not_with_the_folder_that_a_hook_adds(self):
+        inside, seen = self.git('--exec-path'), []
+        hook = {'PATH': inside + os.pathsep + os.environ['PATH'], 'GIT_DIR': 'elsewhere'}
+        with mock.patch.dict(os.environ, hook), mock.patch.object(sys, 'stdin', io.StringIO('')), \
+                mock.patch.object(check, 'check_push', lambda lines: seen.append(dict(os.environ)) or True):
+            self.assertEqual(check.main(['--push']), 0)
+        self.assertNotIn(inside, seen[0]['PATH'].split(os.pathsep))
+        self.assertNotIn('GIT_DIR', seen[0])
+
     def test_a_failure_stops_the_push_and_is_not_remembered_as_a_pass(self):
         bad = self.commit('state', 'bad')
         self.assertFalse(self.push(bad))
