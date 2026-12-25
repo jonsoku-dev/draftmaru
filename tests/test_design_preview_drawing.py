@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -513,6 +514,13 @@ class DrawTest(unittest.TestCase):
     def test_a_page_of_its_own_is_not_drawn(self):
         html, notes = draw({'type': 'PAGE', 'as': 'p', 'name': 'Second'}, {'type': 'FRAME', 'parent': 'p', 'as': 'f'}, {'type': 'FRAME', 'name': 'Here', 'size': [4, 4]})
         self.assertEqual((html.count('data-i'), notes), (1, []))
+
+    def test_a_mode_with_a_slash_in_its_name_gets_a_file(self):
+        document = {'ops': [{'op': 'collection-create', 'name': 'Theme', 'modes': ['Light / A', 'Dark / A']}, row('a')]}
+        with tempfile.TemporaryDirectory() as folder:
+            result, _ = design_preview.render(document, folder, mode='Dark / A', png=False)
+            self.assertEqual([Path(result['html'])], list(Path(folder).resolve().iterdir()))
+            self.assertEqual(Path(result['html']).name, 'preview.dark - a.html')
 
     def test_the_page_says_its_language_and_embeds_a_font(self):
         painter, figures, _ = design_preview.preview({'ops': [{'text': 'x', 'font': 'Noto Sans KR/Bold'}]})

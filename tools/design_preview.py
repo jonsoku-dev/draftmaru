@@ -252,7 +252,7 @@ def render(document, out, base='.', *, mode=None, node=None, png=True, scale=1, 
     painter, figures, notes = preview(document, base, mode=mode, node=node)
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    suffix = f'.{mode.lower()}' if mode else ''
+    suffix = f".{mode.lower().replace('/', '-')}" if mode else ''
     target = out / f'preview{suffix}.html'
     target.write_text(page(painter, figures, title, faces), encoding='utf-8')
     result = {'approximation': NOTICE, 'html': str(target), 'images': [], 'notes': notes}
