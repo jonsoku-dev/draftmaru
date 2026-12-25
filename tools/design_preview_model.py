@@ -53,12 +53,21 @@ def scaled(props, by):
     return made
 
 
+def resized(layer, by):
+    """Properties and text ranges of a layer at another scale."""
+    props = layer.props
+    if layer.type == 'TEXT' and not props.get('textStyle') and 'fontSize' not in layer.bind:
+        props = {'fontSize': TEXT_DEFAULTS['fontSize'], **props}
+    return scaled(props, by), [(start, end, scaled(own, by)) for start, end, own in layer.ranges]
+
+
 class Layer:
     def __init__(self, uid, kind, parent=None):
         self.id, self.type, self.parent = uid, kind, parent
         self.children, self.props, self.bind, self.modes = [], {}, {}, {}
         self.refs, self.defs, self.values = {}, {}, {}
         self.ranges, self.main, self.svg, self.grid = [], None, None, None
+        self.scale = 1  # of what an instance takes from its component
         self.inside = {}  # path below an instance -> what a later operation set there
 
     @property
@@ -278,7 +287,7 @@ class Document:
 
     def _copy(self, layer, parent):
         made = Layer(self._uid(), layer.type, parent)
-        for name in ('props', 'bind', 'modes', 'refs', 'defs', 'values', 'ranges', 'grid'):
+        for name in ('props', 'bind', 'modes', 'refs', 'defs', 'values', 'ranges', 'grid', 'scale'):
             setattr(made, name, copy.copy(getattr(layer, name)))
         made.inside = {path: self._copy(row, None) for path, row in layer.inside.items()}
         made.main, made.svg = layer.main, layer.svg
@@ -334,12 +343,17 @@ class Document:
 
     def _op_rescale(self, op):
         for top in self._targets(op):
-            for layer in top.walk():
-                if layer.type == 'TEXT' and not layer.props.get('textStyle') and 'fontSize' not in layer.bind:
-                    layer.props.setdefault('fontSize', TEXT_DEFAULTS['fontSize'])
-                stays = {name: layer.props[name] for name in ('x', 'y') if layer is top and name in layer.props}
-                layer.props = {**scaled(layer.props, op['scale']), **stays}
-                layer.ranges = [(start, end, scaled(props, op['scale'])) for start, end, props in layer.ranges]
+            stays = {name: top.props[name] for name in ('x', 'y') if name in top.props}
+            self._rescale(top, op['scale'])
+            top.props.update(stays)
+
+    @staticmethod
+    def _rescale(top, by):
+        for layer in top.walk():
+            layer.props, layer.ranges = resized(layer, by)
+            layer.scale *= by
+            for own in layer.inside.values():
+                own.props = scaled(own.props, by)
 
     def _op_text_range(self, op):
         layer = self.layer(op['target'])
@@ -438,9 +452,12 @@ class Document:
         if layer.inside:
             self.note('Changes inside an instance are not drawn after it is detached')
         layer.type, layer.main = 'FRAME', None
-        layer.props = overlaid(main.props, layer.props)
+        layer.props = overlaid(scaled(main.props, layer.scale), layer.props)
         layer.bind = {**{name: item for name, item in main.bind.items() if name not in layer.props}, **layer.bind}
         layer.children = [self._copy(child, layer) for child in main.children]
+        if layer.scale != 1:
+            for child in layer.children:
+                self._rescale(child, layer.scale)
         for child in layer.walk():
             for field, key in child.refs.items():
                 if field != 'mainComponent' and key in values:
@@ -552,18 +569,20 @@ class Document:
 
     # Expansion --------------------------------------------------------------------------------------
 
-    def expand(self, layer, modes=None, values=None, prefix='', inside=None):
+    def expand(self, layer, modes=None, values=None, prefix='', inside=None, scale=1):
         """The layer as it is drawn: instances filled in, component properties and variable modes applied."""
-        return View(self, layer, modes or {}, values, prefix, inside or {})
+        return View(self, layer, modes or {}, values, prefix, inside or {}, scale)
 
 
 class View:
     """One drawn layer. ``get`` reads a property after bindings, styles, modes and overrides."""
 
-    def __init__(self, doc, layer, modes, values, prefix, inside):
+    def __init__(self, doc, layer, modes, values, prefix, inside, scale):
         self.doc, self.layer, self.type, self.name = doc, layer, layer.type, layer.name
         self.id = f'I{prefix};{layer.id}' if prefix else layer.id
-        self.props, self.bind, self.ranges = dict(layer.props), dict(layer.bind), layer.ranges
+        # A layer in a scaled instance has the size that its component gives it, times ``scale``.
+        self.props, self.ranges = (dict(layer.props), layer.ranges) if scale == 1 else resized(layer, scale)
+        self.bind, self.scale = dict(layer.bind), scale
         self.svg, self.grid, self.main, self.values = layer.svg, layer.grid, None, None
         explicit, inner, rows = layer.modes, values, layer.children
         if values is not None:
@@ -578,7 +597,8 @@ class View:
             self.main, inner = doc.source(layer, values)
             self.values = inner
             own = self.props
-            self.props = {**overlaid(self.main.props, own), 'name': layer.props.get('name', self.main.owner().name)}
+            self.scale *= layer.scale
+            self.props = {**overlaid(scaled(self.main.props, self.scale), own), 'name': layer.props.get('name', self.main.owner().name)}
             self.bind = {**{name: item for name, item in self.main.bind.items() if name not in own}, **self.bind}
             for axis, side in (('layoutSizingHorizontal', 'width'), ('layoutSizingVertical', 'height')):
                 if side in own and axis not in own:
@@ -591,17 +611,22 @@ class View:
             self.name = self.props['name']
         # What is set on this layer from outside its instance; the outermost instance was changed last.
         for own in inside.pop('', ()):
+            if own.props.get('textStyle'):
+                self.props = {name: value for name, value in self.props.items() if name not in TYPE_PROPS}
             self.props = overlaid(self.props, own.props)
             self.bind = {**{name: item for name, item in self.bind.items() if name not in own.props}, **own.bind}
             explicit = {**explicit, **own.modes}
         for path, own in layer.inside.items():
+            if scale != 1:
+                own = copy.copy(own)
+                own.props = scaled(own.props, scale)
             inside[path] = [own, *inside.get(path, ())]
         self.modes = {**modes, **explicit}
         self.style = {}
         for kind in ('textStyle', 'fillStyle', 'strokeStyle', 'effectStyle'):
             if self.props.get(kind) and (style := doc.known_style(self.props[kind])):
                 self.style[kind] = style
-        self.children = [doc.expand(child, self.modes, inner, prefix, self._below(inside, child.name)) for child in rows]
+        self.children = [doc.expand(child, self.modes, inner, prefix, self._below(inside, child.name), self.scale) for child in rows]
 
     @staticmethod
     def _below(inside, name):

@@ -271,6 +271,7 @@ class Painter:
         for at, side, near, far, axis in ((x, 'width', 'left', 'right', 'horizontal'), (y, 'height', 'top', 'bottom', 'vertical')):
             kind, whole, own = rule.get(axis, 'MIN'), self._extent(source, side), view.get(side, natural[side == 'height'])
             known = isinstance(whole, (int, float)) and isinstance(own, (int, float))
+            whole = whole * parent.scale if known else whole
             if kind != 'MIN' and not known:
                 self.doc.note(f"The {axis} constraint {kind} of {view.name!r} is ignored; the preview does not know the original size")
             if kind == 'MIN' or not known:

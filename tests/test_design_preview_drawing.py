@@ -261,6 +261,30 @@ class ComponentPlayTest(unittest.TestCase):
         inside = {'op': 'set', 'target': 'use/Dot', 'opacity': .5}
         self.assertEqual(play(*self.BUTTON, inside, detach).notes, ['Changes inside an instance are not drawn after it is detached'])
 
+    def test_a_scaled_instance_is_drawn_like_the_same_layers_in_a_frame(self):
+        corner = {**BOX, 'name': 'Corner', 'x': 80, 'y': 5, 'constraints': {'horizontal': 'MAX', 'vertical': 'MIN'}}
+        part = {'name': 'Part', 'layout': 'row', 'padding': 4, 'radius': 2, 'children': [{'text': 'Go', 'name': 'Label'}]}
+        inner = {'type': 'COMPONENT', 'as': 'part', **part}
+        whole = lambda child: {'name': 'Card', 'size': [100, 40], 'children': [corner, child]}
+        nested = {'type': 'INSTANCE', 'name': 'Part', 'component': 'part', 'x': 6, 'as': 'nested'}
+        make = [inner, {'type': 'COMPONENT', 'as': 'card', **whole(nested)}, {'type': 'INSTANCE', 'component': 'card', 'as': 'use', 'x': 9}, {'type': 'FRAME', 'as': 'plain', 'x': 9, **whole({'type': 'FRAME', 'x': 6, **part})}]
+        paint = lambda name, *ops: re.sub('background:[^;]*;', '', draw(*make, *ops, node=name)[0])
+        twice = [{'op': 'rescale', 'targets': ['use', 'plain'], 'scale': 1.5}, {'op': 'rescale', 'targets': ['use', 'plain'], 'scale': 2}]
+        self.assertIn('font-size:36px', paint('plain', *twice))
+        self.assertIn('right:30px', paint('use', *twice))
+        self.assertEqual(paint('use', *twice).replace('right:30px', 'left:240px'), paint('plain', *twice).replace('right:30px', 'left:240px'))
+        detached = paint('free', *twice, {'op': 'instance-detach', 'target': 'use', 'as': 'free'})
+        self.assertEqual((detached.count('font-size:36px'), detached.startswith('<div data-i="0" style="width:300px')), (1, True))
+        self.assertIn('padding:24px 24px 24px 24px', paint('use', {'op': 'rescale', 'target': 'nested', 'scale': 2}, *twice))
+        before, after = {'op': 'set', 'target': 'use/Label', 'props': {'fontSize': 20}}, {'op': 'set', 'target': 'use/Part', 'props': {'paddingLeft': 7}}
+        changed = paint('use', before, *twice, after)
+        self.assertIn('font-size:60px', changed)
+        self.assertIn('padding:12px 12px 12px 7px', changed)
+        style = {'op': 'style-create', 'kind': 'TEXT', 'name': 'Body', 'props': {'fontSize': 17}}
+        self.assertIn('font-size:17px', paint('use', style, *twice, {'op': 'set', 'target': 'use/Label', 'props': {'textStyle': 'Body'}}))
+        copied = paint('copy', *twice, {'op': 'clone', 'target': 'use', 'as': 'copy', 'props': {'name': 'copy'}})
+        self.assertIn('font-size:36px', copied)
+
     def test_variants_and_swaps(self):
         pair = [{'type': 'COMPONENT', 'as': name, 'name': f'State={name}', 'children': [{'text': name}]} for name in ('On', 'Off')]
         family = [*pair, {'op': 'variants', 'targets': ['On', 'Off'], 'as': 'set', 'props': {'name': 'Switch'}, 'grid': {'columns': 1}}, {'type': 'INSTANCE', 'component': 'set', 'as': 'i'}]
