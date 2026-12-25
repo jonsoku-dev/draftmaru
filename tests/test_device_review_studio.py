@@ -669,6 +669,53 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
                     proc.stderr.close()
 
 
+PAGE_JS = r"""
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const element = () => ({style: {}, children: [], textContent: '', appendChild(child) { this.children.push(child); }, getAttribute: () => '0'});
+const byId = {'studio-state': {textContent: input.state}};
+for (const name of input.ids) byId[name] = Object.defineProperty(element(), 'textContent', {
+  get() { return this.text || ''; }, set(value) { this.text = value; this.children = []; }});
+byId['view-mode'].value = 'side-by-side';
+byId['blend-range'].value = '30';
+global.document = {getElementById: name => byId[name], createElement: element, querySelectorAll: () => []};
+global.fetch = async () => ({ok: input.status === 200, status: input.status, json: async () => input.reply});
+eval(input.script);
+const row = () => byId['issues-body'].children[0].children;
+const pictures = {};
+for (const mode of input.modes) {
+  byId['view-mode'].value = mode; byId['view-mode'].onchange();
+  pictures[mode] = byId['visual-stage'].children.map(({src, style}) => ({src, style}));
+}
+(async () => {
+  const messages = [];
+  const buttons = [...row()[4].children.map((_, n) => () => row()[4].children[n].onclick()), ...['btn-place-overlay', 'btn-clear-overlay', 'btn-signoff'].map(name => () => byId[name].onclick())];
+  for (const press of input.press ? buttons : []) {
+    byId['status-msg'].textContent = ''; press(); await new Promise(setImmediate);
+    messages.push(byId['status-msg'].textContent);
+  }
+  console.log(JSON.stringify({pictures, messages, badge: input.press ? row()[3].children[0].textContent : null}));
+})();
+"""
+
+
+class StudioPageTests(unittest.TestCase):
+    def page(self, status=200, reply=None, press=False, modes=()):
+        report = {'figma_screenshot_sha256': 'a' * 64, 'device_screenshot_sha256': 'b' * 64,
+                  'issues': [{'fingerprint': 'f', 'figma_node_id': '1:3', 'verdict': 'fix-required'}]}
+        text = device_review_studio.render_studio_html(report)
+        state, script = (text.split(tag, 1)[1].split('</script>', 1)[0] for tag in ('type="application/json">', '<script>\n'))
+        ids = ['visual-stage', 'view-mode', 'blend-range', 'issues-body', 'status-msg', 'btn-place-overlay', 'btn-clear-overlay', 'btn-signoff']
+        run = subprocess.run(['node', '-e', PAGE_JS], text=True, capture_output=True, timeout=30, input=json.dumps(
+            {'state': state, 'script': script, 'ids': ids, 'status': status, 'reply': reply, 'press': press, 'modes': modes}))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return json.loads(run.stdout)
+
+    def test_a_refused_request_is_shown_and_changes_nothing(self):
+        seen = self.page(400, {'error': 'disk full'}, press=True)
+        self.assertEqual((seen['badge'], seen['messages']), ('fix-required', ['disk full'] * 6))
+        self.assertEqual(self.page(200, {'ok': True}, press=True)['badge'], 'platform-variance')
+
+
 class StudioRequestTests(unittest.TestCase):
     def setUp(self):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
