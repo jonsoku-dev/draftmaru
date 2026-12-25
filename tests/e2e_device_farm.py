@@ -73,8 +73,16 @@ class WebPageTest(unittest.TestCase):
         long = '<div id=app style="height:3000px"><h1 id=title>Shop</h1></div><p id=below>Terms</p>'
         page = '<!doctype html><body>' + long + fixed + '<p id=left style="position:absolute;left:-40px;top:300px">Menu</p>'
         area = '<!doctype html><body style="margin:0;overflow:hidden"><main style="height:100vh;overflow:auto">' + long + '</main>' + fixed
+        rows = '<div style="height:2000px"></div><button id=pay>Pay</button>'
+        shell = '<!doctype html><html style="height:100%"><body style="margin:0;height:100%;overflow:hidden"><header style="height:80px"></header><main style="height:100vh;overflow:auto">'
+        end = shell + rows + '</main><script>document.querySelector("main").scrollTop=9999</script>'
+        sheet = '<!doctype html><body><div style="position:fixed;bottom:%dpx;height:300px;overflow:auto"><p id=first>Size</p>' + rows + '</div>'
+        nested = '<!doctype html><body><div style="height:1500px"></div><div style="height:300px;overflow:auto"><div style="height:200px;overflow:auto">' + rows + '</div>' + rows + '</div>'
         with browser() as (port, path):
             for name, html, steps, expected in (
+                    ('area below a header', shell + rows, [], {'pay'}), ('area below a header, at its end', end, [], {'pay'}),
+                    ('sheet that is cut', sheet % -100, [], {'pay'}), ('sheet below the window', sheet % -300, [], {'first', 'pay'}),
+                    ('sheet', sheet % 0, [], set()), ('area in an area', nested, [], set()),
                     ('page', page, [], {'cut', 'cut-text', 'left'}), ('scrolled page', page, [{'action': 'scroll', 'delta_y': 500}], {'cut', 'cut-text', 'left'}),
                     ('scroll area', area, [], {'cut', 'cut-text'}), ('locked page', '<!doctype html><body style="overflow:hidden">' + long, [], {'app', 'below'})):
                 issues = self.issues(port, path, html, *steps)
