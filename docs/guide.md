@@ -273,6 +273,10 @@ python3 -B tools/figma_refactor.py verify --plan PLAN.json --readback AFTER.json
 
 `READBACK.json` is a `discover` read of the page. If you saved a dynamic plan with `plan-run --persist`, pass the object in `.readback` or `.result` that contains `nodes`, not the whole file. A failed apply takes back its own changes.
 
+The first block of a kind becomes the component, and an instance takes the place of each other block that looks the same. Two blocks look the same when all their properties and variables agree. Only the place of the block, and the text and the visibility of the layers directly in it, can differ. When an instance shows a value or a picture that differs from the block, the run leaves the block as it was and names it under `refactor.kept_cards` in the result. `verify` compares each instance with its block again. Give it the result with `--apply-result` so that it knows the blocks that stayed.
+
+A read of an earlier version of Draftmaru does not contain every property. `diagnose` then plans no components and lists `old-reading-read-the-page-again`. Read the page again.
+
 To go back, press Undo once in Figma. Then compare the page with its state before the change:
 
 ```sh
