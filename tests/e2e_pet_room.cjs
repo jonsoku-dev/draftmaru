@@ -266,6 +266,43 @@ test('after a failed read of the saved settings, a click changes only this sessi
   },['read'])
 })
 
+test('the message about an unsaved change goes away once that change is saved',async t=>{
+  await withRoom(t,400,300,async({evaluate,probe,wait,click,until})=>{
+    const toggle=async failing=>{
+      const count=await evaluate(`window.failing=${JSON.stringify(failing)};window.petOperations.length`)
+      await click('.pet-hud-toggle')
+      await until(()=>evaluate('window.petOperations.length>'+count),Date.now()+9000,'save')
+    }
+    const alert='document.querySelector(".pet-unsaved")!=null'
+    await wait('document.querySelector(".pet-hud-toggle")!=null')
+    await toggle(['preferences'])
+    await wait(alert)
+    await toggle([])
+    await wait('!('+alert+')')
+
+    // A background that was not stored stays unsaved, although the settings that follow it are stored.
+    await evaluate('window.failing=["background"];true')
+    await click('.pet-tools button:last-child')
+    await wait('document.querySelector(".pet-scenery")!=null')
+    await click('.pet-scenery')
+    await wait('document.querySelector("input[type=file]")!=null')
+    await probe(`(async()=>{
+      const canvas=Object.assign(document.createElement('canvas'),{width:400,height:300})
+      canvas.getContext('2d').fillRect(0,0,400,300)
+      const files=new DataTransfer(), input=document.querySelector('input[type=file]')
+      files.items.add(new File([await new Promise(done=>canvas.toBlob(done))],'room.png',{type:'image/png'}))
+      input.files=files.files
+      input.dispatchEvent(new Event('change',{bubbles:true}))
+      return true
+    })()`)
+    await until(()=>evaluate('window.petOperations.slice(-2).join()==="background,preferences"'),Date.now()+9000,'save background')
+    await wait(alert)
+    await toggle([])
+    await evaluate('new Promise(r=>setTimeout(r,100))')
+    assert.ok(await probe(alert))
+  })
+})
+
 test('responsive 320x300 narrow iframe contract has no horizontal overflow across stage, modals, and relay viewer',async t=>{
   await withRoom(t,320,300,async({evaluate,probe,wait,click})=>{
     const raf=()=>evaluate("new Promise(r=>frames[0].requestAnimationFrame(()=>frames[0].requestAnimationFrame(()=>r(true))))")

@@ -33,22 +33,24 @@ function preferences(catalog, saved, extra, room) {
 function useShelf(catalog, channel) {
   const {canSelectLocale, acceptsPet, petRequest} = channel;
   const [shelf,setShelf] = useState(null);
-  const [unsaved,setUnsaved] = useState(false);
+  // Each stored item keeps its own failure, because a failed pack is followed by settings that are saved.
+  const [failed,setFailed] = useState({});
   useEffect(()=>{
     if (!canSelectLocale) return;
     let alive = true;
     async function receive(event) {
       const msg=event.data?.pluginMessage;
       if (!acceptsPet(msg)) return;
-      if (!msg.ok) setUnsaved(true);
+      const item=['import','remove'].includes(msg.operation)?'extra':msg.operation.replace('clear-','');
+      setFailed(items=>({...items,[item]:!msg.ok}));
       if (msg.operation!=='read') return;
-      const read = async (file, parse) => {
-        if (!file) return null;
-        try {return await parse(jsonFile(file));}
-        catch {if(alive)setUnsaved(true);return null;}
+      const read = async (key, parse) => {
+        if (!msg[key]) return null;
+        try {return await parse(jsonFile(msg[key]));}
+        catch {if(alive)setFailed(items=>({...items,[key]:true}));return null;}
       };
       const [extra,background,skin]=await Promise.all([
-        read(msg.extra,PetPack.parse),read(msg.background,PetPack.scene),read(msg.skin,PetPack.scene)
+        read('extra',PetPack.parse),read('background',PetPack.scene),read('skin',PetPack.scene)
       ]);
       if (!alive) return;
       const prefs=preferences(catalog,msg.prefs,extra,background);
@@ -70,7 +72,7 @@ function useShelf(catalog, channel) {
     save('preferences',prefs);
     setShelf({...shelf,...patches,prefs});
   }
-  return {shelf,unsaved,update};
+  return {shelf,unsaved:Object.values(failed).includes(true),update};
 }
 
 function sprite(pet,row,index) {
