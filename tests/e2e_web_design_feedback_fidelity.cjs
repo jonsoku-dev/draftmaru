@@ -517,6 +517,15 @@ test('media sharing one insertion point keep their paint order through graph bin
   }
 });
 
+test('quotation marks that the browser adds are named as missing', async t => {
+  const html = `<!doctype html><title>Quotes</title><style>blockquote::before{content:open-quote} cite::before{content:no-open-quote}</style><q>Said</q><blockquote>Written</blockquote><cite>Named</cite><q style="quotes:none">Plain</q>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-quotes' });
+  if (!observed) return;
+  const { screen, coverage } = observed.capture;
+  assert.deepEqual(screen.elements.map(element => element.text.characters), ['Said', 'Written', 'Named', 'Plain']);
+  assert.deepEqual(plain(coverage.omissions), ['el-2-before', 'el-2-after', 'el-3-before'].map(elementId => ({ elementId, reason: 'unsupported ::before or ::after content' })));
+});
+
 test('an open dialog lies above everything, with its backdrop', async t => {
   const html = `<!doctype html><title>Dialog</title><style>body{margin:0;background:#fff} header{position:fixed;inset:0 0 auto;height:40px;background:#00ff00;z-index:100}
       main{overflow:hidden;width:200px;height:100px;background:#eee} dialog{margin:0;top:0;left:150px;width:300px;height:200px;border:0;padding:0;background:#ffffff} #modal::backdrop{background:rgba(0,0,0,.5)}

@@ -933,7 +933,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const [a,b,c,d]=/^matrix\(([^)]*)\)$/.exec(ps.transform||'')?.[1].split(',').map(Number)||[1,0,0,1];
     if(flat||Math.abs(a*d-b*c)<1e-6||/(?:^|\s)0(?:\s|$)/.test(ps.scale||''))return null;
     const border=['Top','Right','Bottom','Left'].some(side=>borderOf(ps,side)>0&&color(ps['border'+side+'Color']));
-    return pseudoText(ps).trim()||/(?:^|\s)(?:url|counters?|attr)\(/.test(ps.content)||border||color(ps.backgroundColor)||cssImages(ps,'background').length||/gradient\(/.test(ps.backgroundImage||'')?ps:null;
+    return pseudoText(ps).trim()||/(?:^|\s)(?:url|counters?|attr)\(/.test(ps.content)||ps.quotes!=='none'&&/(?:^|\s)(?:open|close)-quote/.test(ps.content)||border||color(ps.backgroundColor)||cssImages(ps,'background').length||/gradient\(/.test(ps.backgroundImage||'')?ps:null;
   }
   const pseudoText = ps => [...(/^(?:"(?:[^"\\]|\\.)*"\s*)+/.exec(ps.content)?.[0]||'').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(match=>match[1]).join('').replace(/\\([0-9a-f]{1,6}) ?|\\(.)/gi,(_,code,plain)=>code?String.fromCodePoint(Number.parseInt(code,16)):plain);
   // The page styles that switch off the real ::before and ::after while a copy stands in for one of them.
