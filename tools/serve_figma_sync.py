@@ -5,7 +5,8 @@ if __name__ == '__main__' and not __package__:
     host_versions.use_environment()
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+import errno
 import fcntl
 import hashlib
 import hmac
@@ -99,6 +100,18 @@ def private_dir(path):
         raise ValueError('Use a dedicated private local state directory (permissions 0700).')
 
 
+@contextmanager
+def port_in_use_named(port):
+    """The paired plugin knows only the saved ports, so another program on one of them needs a decision."""
+    try:
+        yield
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE:
+            raise
+        raise ValueError(f'Port {port} of this state directory is in use by another program. Stop that program '
+                         f'(lsof -nP -iTCP:{port} -sTCP:LISTEN shows it), or use a new --state-dir and its new plugin.') from None
+
+
 def run(project, resolved, page_id, file_key, plugin_id, state_dir, prior_sync=None, *, selection_path=None, batch_path=None, asset_receipts=None):
     project = project.resolve(strict=True)
     state_dir = state_dir.absolute()
@@ -134,14 +147,17 @@ def run(project, resolved, page_id, file_key, plugin_id, state_dir, prior_sync=N
         if saved is not None and saved['identity'] != expected:
             raise ValueError('This state directory belongs to a different file or project.')
         session = SyncSession(project, resolved, page_id, state_dir / 'session', prior_sync)
-        preview = start_preview(project, port=saved['preview_port'] if saved else 0)
+        preview_port, sync_port = (saved['preview_port'], saved['sync_port']) if saved else (0, 0)
+        with port_in_use_named(preview_port):
+            preview = start_preview(project, port=preview_port)
         stack.callback(preview.server_close)
         stack.callback(preview.shutdown)
         last = session.last_comparison()
         if last is not None:
             readback, previous_result = last
             update_preview(preview, readback, page_id, previous_result)
-        http = stack.enter_context(local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, saved['sync_port'] if saved else 0), SyncHandler))
+        with port_in_use_named(sync_port):
+            http = stack.enter_context(local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, sync_port), SyncHandler))
         http.host = local_endpoint.host_header(http.server_port)
         http.preview_url = local_endpoint.origin(preview.server_port) + '/'
         token = saved['token'] if saved else secrets.token_hex(32)

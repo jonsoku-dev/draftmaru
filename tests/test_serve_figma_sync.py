@@ -1,10 +1,12 @@
 from contextlib import closing, redirect_stdout
+import errno
 import fcntl
 import http.client
 from http.server import ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import threading
@@ -202,6 +204,23 @@ class PairedRunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Paired plugin differs'):
             self.start()
         self.assertEqual((self.state / 'plugin/manifest.json').read_text(), 'edited by hand')
+
+    def test_a_saved_port_that_another_program_uses_is_named(self):
+        self.start()
+        registry = self.state / 'connection.json'
+        saved = json.loads(registry.read_text())
+        with socket.create_server(('127.0.0.1', 0)) as other:
+            port = other.getsockname()[1]
+            registry.write_text(json.dumps({**saved, 'sync_port': port}))
+            with self.subTest('sync'), self.assertRaisesRegex(ValueError, f'Port {port} .* --state-dir'):
+                self.start()
+        registry.write_text(json.dumps(saved))
+        self.start_preview.side_effect = OSError(errno.EADDRINUSE, 'Address already in use')
+        with self.subTest('preview'), self.assertRaisesRegex(ValueError, 'Port 12345 .* --state-dir'):
+            self.start()
+        self.start_preview.side_effect = PermissionError(errno.EACCES, 'Permission denied')
+        with self.subTest('another cause'), self.assertRaises(PermissionError):
+            self.start()
 
     def test_a_second_helper_prints_the_running_address_or_refuses_another_project(self):
         self.start()
