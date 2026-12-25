@@ -1,8 +1,16 @@
 <!doctype html>
 <title>Effects</title>
-<style>div, img { display: block; width: 80px; height: 40px; background: #eeeeee; }</style>
+<style>html { background: linear-gradient(#ffffff, #dddddd); }
+  div, img { display: block; width: 80px; height: 40px; background: #eeeeee; }
+  .first::first-letter { font-size: 30px; }</style>
 <div style="backdrop-filter:blur(12px)">Glass</div>
 <div style="clip-path:polygon(0 0,100% 0,50% 100%)">Cut</div>
 <div style="mix-blend-mode:multiply">Blend</div>
 <div style="transform:rotate(20deg)">Turned</div>
 <img alt="" style="object-fit:cover;object-position:50% 0" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'/%3E">
+<div style="outline:3px solid red">Ring</div>
+<div style="text-shadow:1px 1px 2px red">Glow</div>
+<div style="border:4px solid transparent;border-image:linear-gradient(red,blue) 1">Frame</div>
+<div style="-webkit-text-stroke:1px red">Stroke</div>
+<div style="columns:2;column-rule:2px solid red">One two three</div>
+<div class="first">First</div>

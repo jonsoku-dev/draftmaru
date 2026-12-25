@@ -306,13 +306,14 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     return ['underline','line-through'].find(line=>lines.has(line));
   }
+  const textShadow=style=>color(/^[a-z-]+\([^)]*\)/.exec(style.textShadow||'')?.[0]);
   // The color of the letters, or null when nobody sees them. Without a fill, an outline or a shadow can still show the words.
   function ink(style, el) {
     const fill=style.webkitTextFillColor||style.color, seen=color(fill);
     if(seen||color(fill,true)!=='#00000000')return seen||'#000000';
     // The background of any element around the words can shine through them.
     for(let s=style;s;s=el&&getComputedStyle(el),el=el?.parentElement||el?.getRootNode?.().host)if([s.backgroundClip,s.webkitBackgroundClip].includes('text'))return '#000000';
-    return numeric(style.webkitTextStrokeWidth)>0&&color(style.webkitTextStrokeColor)||color(/^[a-z-]+\([^)]*\)/.exec(style.textShadow||'')?.[0]);
+    return numeric(style.webkitTextStrokeWidth)>0&&color(style.webkitTextStrokeColor)||textShadow(style);
   }
   function typography(style, characters, el) {
     characters = textTransform(style, characters);
@@ -1344,6 +1345,17 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(s.backdropFilter&&s.backdropFilter!=='none')limitations.add('CSS backdrop filter');
       if(s.mixBlendMode&&s.mixBlendMode!=='normal')limitations.add('CSS blend mode');
       if(s.clipPath&&!/^(?:none|inset\(0(?:px|%)?\))$/.test(s.clipPath))limitations.add('CSS clip-path');
+      const line=(name,side='')=>!['none','hidden',undefined].includes(s[name+side+'Style'])&&numeric(s[name+side+'Width'])>0;
+      if(line('outline')&&color(s.outlineColor))limitations.add('CSS outline');
+      if(line('columnRule')&&color(s.columnRuleColor)&&(s.columnCount!=='auto'||s.columnWidth!=='auto'))limitations.add('CSS column rule');
+      if(s.borderImageSource&&s.borderImageSource!=='none'&&['Top','Right','Bottom','Left'].some(side=>line('border',side)))limitations.add('CSS border image');
+      if([...(el.childNodes||[])].some(node=>node.nodeType===3&&node.textContent.trim())){
+        if(textShadow(s))limitations.add('CSS text shadow');
+        if(numeric(s.webkitTextStrokeWidth)>0&&color(s.webkitTextStrokeColor))limitations.add('CSS text stroke');
+      }
+      if(s.display!=='inline'&&el.textContent.trim()&&['::first-letter','::first-line'].some(part=>{
+        const look=getComputedStyle(el,part);return ['fontSize','color','fontWeight','fontFamily','fontStyle'].some(key=>look?.[key]!==s[key]);
+      }))limitations.add('CSS first letter or line style');
       if(tag==='svg'){
         if(s.maskImage&&s.maskImage!=='none')limitations.add('unsupported CSS mask on SVG');
         if(s.filter&&s.filter!=='none')limitations.add('unsupported CSS filter on SVG');
@@ -1627,6 +1639,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   // Most CSS variables are no color, and that is no limitation.
   const spaces=limitations.has('unsupported CSS color space'), webTokens = extractWebTokens();
   if(!spaces)limitations.delete('unsupported CSS color space');
+  if(rootStyle?.backgroundImage&&rootStyle.backgroundImage!=='none')limitations.add('background image or unsupported gradient');
   const resolvedBodyStyle = bodyStyle || (document.body ? getComputedStyle(document.body) : null);
   return {screen:{id:screenId,type:'screen',title:document.title.trim()||location.pathname||screenId,status:'observed',
       layout:{width,height,background:color(rootStyle?.backgroundColor)||color(resolvedBodyStyle?.backgroundColor)||'#ffffff'},elements:paintOrdered},

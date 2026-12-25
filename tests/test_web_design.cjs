@@ -871,7 +871,7 @@ test('CSSOM radial gradients without an explicit center keep their rendered soli
     getClientRects: () => [rect], getAttribute: () => null };
   const document = { body, documentElement: { clientWidth: 341, scrollHeight: 150 }, title: 'CSSOM radial' };
   const context = vm.createContext({ document, location: { origin: 'http://localhost:3000', pathname: '/' },
-    innerHeight: 150, innerWidth: 341, scrollX: 0, scrollY: 0, getComputedStyle: () => style });
+    innerHeight: 150, innerWidth: 341, scrollX: 0, scrollY: 0, getComputedStyle: el => el === body ? style : { ...style, backgroundImage: 'none' } });
   vm.runInContext(captureSource, context);
   const captured = JSON.parse(JSON.stringify(context.captureWebDesign({ screenId: 'WEB-cssom-radial' })));
   assert.deepEqual(captured.screen.elements[0].paint.radialGradient, { centerX: 0.5, centerY: 0.5, stops: [
