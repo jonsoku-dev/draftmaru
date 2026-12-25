@@ -1,4 +1,6 @@
 """Local report projection tests compare retained history semantics without Figma access."""
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -169,6 +171,19 @@ const fs = require('fs');
                 self.assertEqual(json.loads(completed.stdout), json.loads(report_value['diagnosticExport']['json']))
             else:
                 self.assertEqual(completed.stdout, report_value['diagnosticExport']['text'] + '\n')
+
+    def test_a_task_whose_input_changed_names_the_input_problem_and_the_repair(self):
+        plan = self.root / 'plan.json'
+        plan.write_text(json.dumps({'schema': 'draftmaru-native-edit-plan-v1', 'file_key': 'fixturefile', 'page_id': '12:1',
+                                    'edits': [{'node_id': '3:4', 'field': 'paddingLeft', 'before': 12, 'after': 20}]}))
+        workspace.prepare(self.workspace, 'padding', 'Padding', 'native-edit', ['--plan', str(plan)])
+        plan.write_text(plan.read_text().replace('20', '24'))
+        output = io.StringIO()
+        with contextlib.redirect_stderr(output):
+            self.assertEqual(report.main(['--workspace', str(self.workspace), '--file-key', 'fixturefile', '--page-id', '12:1',
+                                          '--task-key', 'padding']), 2)
+        self.assertIn("Source inputs changed for prepared task 'padding'", output.getvalue())
+        self.assertIn('--replace-expected', output.getvalue())
 
     def test_viewer_history_export_rejects_foreign_page_or_native_operation(self):
         bad = {'schema':report.HISTORY_SCHEMA, 'operation':'viewer-history', 'scope':'file',

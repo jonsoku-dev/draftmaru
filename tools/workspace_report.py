@@ -187,13 +187,9 @@ def build_report(workspace_path, file_key, page_id, task_key, history_path=None,
         if selected.get('fileKey') not in (None, file_key) or selected.get('pageId') not in (None, page_id):
             raise ValueError('Task does not belong to the requested exact file/page scope')
         archived = workspace.public_task_metadata(selected)
-        current_bundle = None
-        try:
-            current_bundle = workspace.task_artifacts(root, selected)
-            bundle_info = {'status': 'available', 'path': str(current_bundle.relative_to(root)),
-                'files': {path.name: workspace.digest(path.read_bytes()) for path in sorted(current_bundle.iterdir()) if path.is_file()}}
-        except (ValueError, OSError, KeyError, TypeError) as error:
-            bundle_info = {'status': 'unavailable', 'reason': str(error)}
+        current_bundle = workspace.task_artifacts(root, selected)
+        bundle_info = {'status': 'available', 'path': str(current_bundle.relative_to(root)),
+            'files': {path.name: workspace.digest(path.read_bytes()) for path in sorted(current_bundle.iterdir()) if path.is_file()}}
         requests_dir = workspace.child(root, '.control/requests')
         request = readback = None
         if requests_dir.exists():
@@ -216,8 +212,6 @@ def build_report(workspace_path, file_key, page_id, task_key, history_path=None,
     if history_path:
         native_history = validate_history_export(workspace.read(history_path, limit=2_000_000), file_key, page_id)
     events = native_history['events']
-    if current_bundle is None:
-        raise ValueError('Cannot build a result bundle from an unverifiable task artifact')
     control_state = workspace.child(root, '.control')
     uncertainty = None
     uncertainty_path = workspace.child(control_state, 'uncertainty.json')
