@@ -232,7 +232,7 @@
       if (decision.status !== 200) return router.patch(state, { notice: { kind: 'error', text: '가상 발행을 진행하지 못했습니다.' } });
       const article = Object.assign({ id: articleId, slug: articleId }, decision.body.article);
       const articles = state.articles.some(function (item) { return item.id === articleId; }) ? updateArticle(state, articleId, article) : state.articles.concat([article]);
-      return remember(router.patch(state, { articles: articles, notice: { kind: 'saved', text: '가상 발행했습니다. 공개 사이트에는 나가지 않습니다.' } }), '/');
+      return remember(router.patch(state, { articles: articles }), '/', { notice: { kind: 'saved', text: '가상 발행했습니다. 공개 사이트에는 나가지 않습니다.' } });
     }
     if (!route || route.primary.id !== action) return router.patch(state, { notice: { kind: 'error', text: '지원하지 않는 동작입니다.' } });
     const target = route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, state.app.samples); }).find(Boolean);

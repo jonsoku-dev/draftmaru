@@ -67,3 +67,9 @@ visit('A new article opens in the editor with the text that was typed', '/paper/
   await wait("location.pathname === '/paper/studio/articles'");
   assert.match(await text('#data-table'), /아직 제목이 짧은 초고draft새 제목draft/);
 });
+
+visit('A virtual publish says that nothing became public', '/paper/studio/reviews/draft-1?role=editor', async ({wait, click, text}) => {
+  await click('#primary-action');
+  await wait("location.pathname === '/paper/'");
+  assert.match((await text('#notice')) ?? '', /가상 발행했습니다/);
+});
