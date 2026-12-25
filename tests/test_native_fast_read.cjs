@@ -4,7 +4,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
-const fastSource = fs.readFileSync(path.join(root, 'figma-bridge/native_fast_read.js'), 'utf8');
+const fastSource = ['native_layer_look.js', 'native_fast_read.js'].map(name => fs.readFileSync(path.join(root, 'figma-bridge', name), 'utf8')).join('\n');
+// The plugin has all files in one scope.
+global.nativeLayerLook = require(path.join(root, 'figma-bridge/native_layer_look.js')).nativeLayerLook;
 const legacyModule = require(path.join(root, 'figma-bridge/native_semantic_read.js'));
 const fastModule = require(path.join(root, 'figma-bridge/native_fast_read.js'));
 

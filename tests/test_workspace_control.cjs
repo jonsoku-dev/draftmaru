@@ -413,7 +413,7 @@ test('relay poll holds only after the server advertises it, chains held polls, a
 
 test('workspaceControlTick executes signed dynamic_plan (fast-read and device-overlay) and enforces kernel/profile checks', async () => {
   const overlaySource = fs.readFileSync(path.join(__dirname, '../figma-bridge/device_overlay.js'), 'utf8');
-  const fastReadSource = fs.readFileSync(path.join(__dirname, '../figma-bridge/native_fast_read.js'), 'utf8');
+  const fastReadSource = ['native_layer_look', 'native_fast_read'].map(name => fs.readFileSync(path.join(__dirname, `../figma-bridge/${name}.js`), 'utf8')).join('\n');
   const kernelSha = 'b'.repeat(64);
   const frameNode = {
     id: '10:1',

@@ -258,6 +258,8 @@ function readSingleNode(node, parentId, semanticKey, fields, state, options = {}
     } catch (_) {}
   }
 
+  if (includeTextDetails && node.type !== "PAGE") row.look = nativeLayerLook(node, row);
+
   if (includeRaster && typeof node.getPluginData === "function") {
     try {
       const asset = node.getPluginData("rasterAsset");

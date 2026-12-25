@@ -160,7 +160,7 @@ test('relay_view.js workspaceReadNodeField reads bounded layoutGrids', () => {
 });
 
 test('native_fast_read resolves EFFECT/GRID styles, effects aliases, explicitVariableModes, and variable scopes/codeSyntax', async () => {
-  const fastSrc = read('figma-bridge/native_fast_read.js');
+  const fastSrc = read('figma-bridge/native_layer_look.js') + '\n' + read('figma-bridge/native_fast_read.js');
   const styleEffect = { id: 'se:1', type: 'EFFECT', name: 'Elevation/Soft', effects: [{ type: 'DROP_SHADOW', radius: 8, visible: true }], boundVariables: {} };
   const styleGrid = { id: 'sg:1', type: 'GRID', name: 'Grid/12Col', layoutGrids: [{ pattern: 'COLUMNS', count: 12, gutterSize: 24, offset: 80 }], boundVariables: {} };
   const varColor = { id: 'v:c1', name: 'color/brand', variableCollectionId: 'vc:1', resolvedType: 'COLOR', scopes: ['FRAME_FILL'], codeSyntax: { WEB: 'var(--color-brand)' }, hiddenFromPublishing: false, valuesByMode: { 'm:1': { r: 0.1, g: 0.2, b: 0.3, a: 1 } } };

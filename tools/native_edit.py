@@ -413,7 +413,7 @@ def prepare(plan_path, out, plugin_id=None):
         grouped.setdefault(main, {})[row['field']] = str(len(grouped))
     if not ui_plan['components']:
         ui_plan['components'] = [dict(id=main, main_keys=[main], instance_keys=[], properties=fields) for main, fields in grouped.items()]
-    source = spec_label_prelude() + 'var NATIVE_EDIT_PLAN_SCHEMA = ' + json.dumps(PLAN_SCHEMA) + ';\n' + (ROOT/'figma-bridge/native_style_token_helpers.js').read_text() + '\n' + (ROOT/'figma-bridge/native_semantic_read.js').read_text()
+    source = spec_label_prelude() + 'var NATIVE_EDIT_PLAN_SCHEMA = ' + json.dumps(PLAN_SCHEMA) + ';\n' + '\n'.join((ROOT/'figma-bridge'/name).read_text() for name in ('native_style_token_helpers.js', 'native_layer_look.js', 'native_semantic_read.js'))
     source += '\nconst NATIVE_EDIT_SESSION = ' + json.dumps(session) + ';\nconst NATIVE_EDIT_SHA256 = ' + json.dumps(digest) + ';\nconst NATIVE_EDIT_PLAN = ' + json.dumps(runtime_plan, ensure_ascii=True, allow_nan=False) + ';\n'
     if design:
         if 'adoption' in plan or 'component_lab' in plan:

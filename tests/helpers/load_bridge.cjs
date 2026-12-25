@@ -4,7 +4,7 @@ const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '../..');
 const BRIDGE_DIR = path.join(ROOT, 'figma-bridge');
-const BASE_HELPER = 'native_style_token_helpers.js';
+const BASE_HELPERS = ['native_style_token_helpers.js', 'native_layer_look.js'];
 
 function normalizeModuleName(name) {
   return name.endsWith('.js') ? name : `${name}.js`;
@@ -15,9 +15,7 @@ function readBridgeSource(name) {
 }
 
 function combinedBridgeSource(names, { includeHelpers = true } = {}) {
-  const ordered = includeHelpers && !names.map(normalizeModuleName).includes(BASE_HELPER)
-    ? [BASE_HELPER, ...names]
-    : [...names];
+  const ordered = [...(includeHelpers ? BASE_HELPERS.filter(name => !names.map(normalizeModuleName).includes(name)) : []), ...names];
   return ordered.map(readBridgeSource).join('\n');
 }
 
