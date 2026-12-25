@@ -310,44 +310,16 @@ def _update_config(args, path, registry):
 
     if action == 'add-sink':
         sink: dict[str, Any] = {'id': args.id, 'type': args.sink_type, 'enabled': args.enabled}
-        if args.url is not None:
-            sink['url'] = args.url
-        if args.path is not None:
-            sink['path'] = args.path
-        if args.method is not None:
-            sink['method'] = args.method
-        if args.headers:
-            sink['headers'] = {k: v for k, v in args.headers}
-        if args.mode is not None:
-            sink['mode'] = args.mode
-        if args.batch_size is not None:
-            sink['batch_size'] = args.batch_size
-        if args.flush_interval is not None:
-            sink['flush_interval_sec'] = args.flush_interval
-        if args.timeout is not None:
-            sink['timeout_sec'] = args.timeout
-        if args.max_retries is not None:
-            sink['max_retries'] = args.max_retries
-        if args.include_sources is not None:
-            sink['include_sources'] = list(args.include_sources)
-        if args.exclude_metrics is not None:
-            sink['exclude_metrics'] = list(args.exclude_metrics)
+        options = {
+            'url': args.url, 'path': args.path, 'method': args.method, 'headers': dict(args.headers or []) or None, 'mode': args.mode,
+            'batch_size': args.batch_size, 'flush_interval_sec': args.flush_interval, 'timeout_sec': args.timeout,
+            'max_retries': args.max_retries, 'include_sources': args.include_sources, 'exclude_metrics': args.exclude_metrics,
+            'allow_insecure_http': args.allow_insecure_http or None, 'max_bytes': args.max_bytes, 'max_files': args.max_files,
+            'host': args.host, 'port': args.port, 'prefix': args.prefix, 'dogstatsd_tags': args.dogstatsd_tags,
+        }
+        sink.update({key: value for key, value in options.items() if value is not None})
         if args.mapping_json is not None:
-            sink['payload_mapping'] = json.loads(args.mapping_json)
-        if args.allow_insecure_http:
-            sink['allow_insecure_http'] = True
-        if args.max_bytes is not None:
-            sink['max_bytes'] = args.max_bytes
-        if args.max_files is not None:
-            sink['max_files'] = args.max_files
-        if args.host is not None:
-            sink['host'] = args.host
-        if args.port is not None:
-            sink['port'] = args.port
-        if args.prefix is not None:
-            sink['prefix'] = args.prefix
-        if args.dogstatsd_tags is not None:
-            sink['dogstatsd_tags'] = args.dogstatsd_tags
+            sink['payload_mapping'] = json.loads(args.mapping_json)  # null is a value here.
         sinks = [row for row in (cfg.get('sinks') or []) if isinstance(row, dict) and row.get('id') != args.id]
         sinks.append(sink)
         cfg['sinks'] = sinks
