@@ -551,7 +551,8 @@ def signin_quiet(s):
 def onboarding_choices(s):
     t = s.t['onboarding']
     tiles = [s.kit.use('choice-tile', {'Picture': s.slot(s.t['products'][at], 72 if s.phone else 152, .8 if s.phone else .72), 'Title': name, 'Note': note}, name_as=name, w='fill', Layout='Row' if s.phone else 'Card', Selected='On' if place in (0, 1) else 'Off') for place, (name, note, at) in enumerate(t['choices'])]
-    grid = col('Choices', *tiles, gap=s.d(8), w='fill') if s.phone else _tiles(s, tiles, 3, 16, 16, 'Choices')
+    rest = [frame('Rest', w='fill', h=1) for _ in range(-len(tiles) % 3)]
+    grid = col('Choices', *tiles, gap=s.d(8), w='fill') if s.phone else _tiles(s, [*tiles, *rest], 3, 16, 16, 'Choices')
     bar = row('Progress', *(frame(f'Step {at + 1}', w='fill', h=4, radius=s.d('radius/full'), fill=s.c('accent/mark' if at < 2 else 'fill/neutral-hover')) for at in range(4)), gap=s.d(4), w='fill')
     # The bar and its words are one thing; said again above the question they would count twice.
     bar = row('Step', bar, s.text(t['step'], 'body/sm', 'text/secondary'), gap=s.d(16), w='fill')

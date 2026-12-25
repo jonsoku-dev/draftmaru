@@ -76,6 +76,13 @@ def shape(value):
     return [shape(entry) for entry in value] if isinstance(value, list) else 'number' if type(value) in (int, float) else type(value).__name__
 
 
+def layers(document):
+    found = [op for op in document['ops'] if op.get('as', '').startswith('screen/')]
+    for layer in found:
+        found.extend(layer.get('children', []))
+    return found
+
+
 def content(path):
     return json.loads(path.read_text(encoding='utf-8'))
 
@@ -181,6 +188,17 @@ class PatternTest(unittest.TestCase):
                 with self.subTest(kilns=count, days=len(week), width=width):
                     document = patterns.build('dashboard', variant='plan', width=width, content={'dashboard': {'kilns': (kilns * 2)[:count], 'days': week}})
                     self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
+
+    def test_every_onboarding_choice_is_on_the_screen(self):
+        choices = content(CONTENT / 'en.json')['onboarding']['choices']
+        for count in (1, 2, 4, 5, 6):
+            for width in patterns.WIDTHS:
+                with self.subTest(choices=count, width=width):
+                    document = patterns.build('onboarding', variant='choices', width=width, content={'onboarding': {'choices': choices[:count]}})
+                    self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
+                    names = [layer['name'] for layer in layers(document)]
+                    self.assertEqual([names.count(name) for name, *_ in choices[:count]], [1] * count)
+                    self.assertEqual(names.count('Rest'), 0 if width < 768 else -count % 3)
 
     def test_more_choices_than_a_component_holds_are_shown_another_way_or_refused(self):
         ranges, periods = ['Day', 'Week', 'Month', 'Year', 'All'], ['Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Once']
