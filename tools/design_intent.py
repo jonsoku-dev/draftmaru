@@ -8,25 +8,58 @@ def _without_urls(text):
     return re.sub(r'https?://\S+', ' ', text, flags=re.I)
 
 
-# What the product does, not what the author has to do. A phrase that could be a command to the author is not in here.
-_PRODUCT_CONTROL = re.compile(
-    r"""\b(?:an?|the|our|my|your|this|for|with)\s+(?:(?!moment|time|rest|now)[\w'’-]+\s+)?(?:cancel|stop|pause)\s+"""
-    r"""(?:screen|page|flow|dialog|modal|popup|feature)(?=\s*(?:$|[,.;:!?)\n])|\s+(?:for|of|in|on|with|that|which|where)\b)|"""
-    r"""\b(?:users?|members?|guests?|customers?|people|players?|visitors?|subscribers?|listeners?)\s+(?:can|may|to)\s+(?:also\s+)?(?:cancel|stop|pause)\b|"""
-    r"""\b(?:let|lets)\s+(?:users|members|guests|customers|people|players|visitors|subscribers|listeners)\s+(?:cancel|stop|pause)\b|"""
-    r"""\b(?:with|has|have|having|includes?|including)\s+(?:start|play|resume|record)"""
-    r"""(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s*/\s*|\s+(?:and|or)\s+)(?:start|stop|pause|play|resume|record|reset|next|previous|skip|cancel)\b)+|"""
-    + ''.join(f'(?<!{word})(?<!{word} )' for word in ('작업', '시안', '디자인', '요청', '진행', '선택', '확정', '개발', '구현')) +
-    r"""(?:취소|중단|보류)(?:(?:하는)?[ \t]*(?:화면|페이지|기능|팝업|모달)(?![은는])|할[ \t]*수[ \t]*있(?:는|게|도록))""", re.I)
+# Any word that can leave something out. It never decides: a hit only means that the host has to state the decision.
+MAY_EXCLUDE = (r"\b(?:no|not|never|none|without|except|cannot|instead|rather|avoid|free|(?:exclud|skip|omit|drop|remov|leav|los|forget|cut|hid)\w*)\b|n['’]?t\b|"
+               r'없|제외|금지|말고|말아|말자|지\s*마|않|빼|빠|뺀|생략|불필요|아니|아닌|안\s|대신|삭제|지우|지워|'
+               r'な[しいくけ]|ずに|抜|除|不要|禁止|省|いら|やめ|外し|以外')
+
+# These words stop the author, or name a part of the product.
+_STOP = re.compile(r'\b(?:cancel|stop|pause)\b|취소|중단|보류|잠깐|기다려|기다리|다시\s*선택|그만\s*(?:해|하|둬|두)|キャンセル|中止|中断|停止|ストップ|保留|取り消し|待って|待つ', re.I)
+_ORDER = (r'\b(?:revoke|reselect)\b|\bhold\s+(?:off|on)\b|^\s*(?:please\s+)?wait\b|\bwait\s+(?:for\s+(?:me|my|the user)|a moment|until)\b|'
+          r'\b(?:cancel|stop|pause)\s+(?:(?:all|the|this|your|any|page|screen|app)\s+)*(?:work(?:ing)?|everything|editing|designing|drawing|building)\b|'
+          r'(?:작업|시안|디자인|진행|확정)(?:은|는|을|를)?\s*(?:취소|중단|보류)|作業(?:は|を)?\s*(?:キャンセル|中止|中断|停止)|'
+          r'(?:do\s+not|don.t|never)\s+(?:proceed|continue|start)|(?:진행|계속|시작)(?:하)?지\s*(?:마|말)|멈춰|(?:進め|続け|始め)ないで|(?:止|や)めて(?:ください|下さい)?\s*$')
+# A closing clause such as "..., no, stop" is an order after any request.
+_CLOSING = r'(?:[,;:—]|\b(?:but|no|now|actually|wait)\b)[\s,]*(?:please\s+)?$'
+_PEOPLE = r'(?:users?|members?|guests?|customers?|people|players?|visitors?|subscribers?|listeners?)'
+# English names the work before its object, Korean and Japanese after it.
+_WORK_BEFORE = re.compile(r'\b(?:(?:re)?design|create|build|make|draw|add|improve|fix|update|includ(?:es?|ing)|needs?(?!\s+to\b)|with|' + _PEOPLE +
+                          r'\s+(?:can|may|to)|lets?\s+' + _PEOPLE + r')\b|'
+                          r'\b(?:an?|the|our|my|your|this)\s+(?!moment|time|rest)(?:[\w’\'-]+\s+)?(?=(?:cancel|stop|pause)\s+(?:screen|page|flow|dialog|modal|popup|feature))', re.I)
+_WORK_AFTER = re.compile(r'만들어|만드|디자인(?:만)?\s*(?:해|하)|그려|추가|수정|개선|고쳐|바꿔|넣어|구현|제작|할\s*수\s*있|^(?:하는)?\s*(?:화면|페이지|기능|팝업|모달)(?!은|는)|'
+                         r'作[っ成りる]|デザイン|追加|直し|改善|^(?:画面|機能|ページ)', re.I)
+
+
+def _stop(text):
+    """'order' for a stop to the author, 'unclear' if the word may name a part of the product, else None."""
+    # A control name in a UI brief is not a command to the author.
+    text = re.sub(r"""\b(?:cancel|stop|pause)\b['"’”]?\s+(?:button|label|icon|link)s?\b|"""
+                  r"""(?:취소|중단|보류)['"’”]?\s*(?:버튼|라벨|아이콘|링크)|(?:キャンセル|停止)['"’”」]?\s*(?:ボタン|アイコン)""", ' ', _without_urls(text), flags=re.I)
+    found = None
+    for sentence in re.split(r'[.!?。！？\n]+', text):
+        word = _STOP.search(sentence)
+        if re.search(_ORDER, sentence, re.I):
+            return 'order'
+        if not word:
+            continue
+        last = list(_STOP.finditer(sentence))[-1]
+        before = _WORK_BEFORE.search(sentence)
+        if (not (before and before.end() <= word.start() if word.group().isascii() else _WORK_AFTER.search(sentence[word.end():]))
+                or re.search(_CLOSING, sentence[:last.start()], re.I) and not re.search(r'\w', sentence[last.end():])
+                or authoring_excluded(sentence)):
+            return 'order'
+        found = 'unclear'
+    return found
 
 
 def authoring_held(text):
     """A user hold invalidates an earlier instruction as well as blocking a new one."""
-    # A control name in a UI brief is not a command to the author.
-    text = re.sub(r"""\b(?:cancel|stop|pause)\b['"’”]?\s+(?:button|label|icon|link)s?\b|"""
-                  r"""(?:취소|중단|보류)['"’”]?\s*(?:버튼|라벨|아이콘|링크)""", ' ', _without_urls(text), flags=re.I)
-    text = _PRODUCT_CONTROL.sub(' ', text)
-    return bool(re.search(r'\b(?:revoke|cancel|reselect|stop|pause)\b|\bhold\s+(?:off|on)\b|(?:^|[.!?\n]\s*)(?:please\s+)?wait\b|\bwait\s+(?:for\s+(?:me|my|the user)|a moment|until)\b|(?:do\s+not|don.t|never)\s+(?:proceed|continue|start)|취소|중단|다시\s*선택|(?:진행|계속|시작)(?:하)?지\s*(?:마|말)|기다려|기다리|보류|멈춰|잠깐', text, re.I))
+    return _stop(text) == 'order'
+
+
+def stop_unclear(text):
+    """The text names a stop that may be a part of the product: only the user can tell."""
+    return _stop(text) == 'unclear'
 
 
 def authoring_excluded(text):
@@ -49,7 +82,8 @@ def authoring_requested(text):
     return bool(re.search(r'\b(?:create|build|redesign|implement|make|reproduce|recreate|pick|choose)\b|(?:^|[.!?\n]\s*)(?:please\s+)?design\s+|\b(?:can|could|would)\s+you\s+(?:please\s+)?design\s+|디자인해(?:줘|주세요|라|봐)|디자인하(?:자|세요)|\b(?:use|follow|match)\s+(?:(?:the|this|that|provided|attached|existing)\s+)*(?:design|screen|reference)|만들|제작|구현|유지|따라|그대로|골라|정해|알아서.{0,12}(?:해줘|진행)|作成|作って|使って', intent, re.I))
 
 
-def native_excluded(text):
+def native_excluded(text, destination_words=None):
+    """The quoted words settle a sentence about the destination, never a ban on access to Figma."""
     from review_destination import requested
     target = r'(?:figma|피그마|フィグマ)'
     prohibited = (target + r'(?:는|은|에|에서|을|를)?\s*'
@@ -59,7 +93,7 @@ def native_excluded(text):
                  r'\b(?:proceed|work|respond)\s+(?:in\s+)?text\s+only\b|'
                  r'텍스트(?:로만|만으로)\s*(?:진행|작업|응답|설명|답변|해줘)|^\s*텍스트만[.!]?\s*$|'
                  r'텍스트\s*전용(?:으로)?\s*(?:진행|작업)|文字のみ')
-    return requested(text) == 'local' or bool(re.search(prohibited + '|' + text_only, text, re.I))
+    return requested(text) == 'local' and not destination_words or bool(re.search(prohibited + '|' + text_only, text, re.I))
 
 
 UI = (r'\b(?:apps?|applications?|websites?|web|landing|dashboard|pages?|games?|campaign|screens?|ui|front[- ]?end)\b|'
@@ -78,11 +112,12 @@ def implementation_excluded(prompt):
     return bool(re.search(
         r'\b(?:design|research|inspection|review)[ -]only\b|\bonly\s+(?:the\s+)?design\b|'
         r'\b(?:no|without|skip|exclude|do not|don.t|never)\s+(?:app\s+)?(?:build|implement|develop|scaffold|cod)|'
+        r'\b(?:hold|pause|stop|cancel)\s+(?:(?:off|on|the|app)\s+)*(?:build|implement|develop|scaffold|cod)|'
         r'\b(?:do not|don.t|never)\s+(?:make|create|generate)\s+(?:(?:an?|the)\s+)?(?:app|website|game)\b|'
-        r'(?:개발|구현|코딩|앱\s*생성)(?:은|는|을|를)?\s*(?:없이|제외|금지|말고|안\s*(?:할|해|하)|하지\s*(?:마|말|않))|'
+        r'(?:개발|구현|코딩|앱\s*생성)(?:은|는|을|를)?\s*(?:없이|제외|금지|말고|보류|중단|취소|안\s*(?:할|해|하)|하지\s*(?:마|말|않))|'
         r'(?:앱|어플)(?:은|는|을|를)?\s*(?:만들|생성하|제작하)지\s*(?:마|말|않)|'
         r'(?:시안|디자인|조사|분석)만\s*(?:보여|진행|만들|해\s*(?:줘|주세요))|'
-        r'(?:開発|実装)(?:は|を)?(?:なし|不要|しない)|デザインのみ', text, re.I))
+        r'(?:開発|実装)(?:は|を)?(?:なし|不要|しない|保留|中止|中断)|デザインのみ', text, re.I))
 
 
 def _app_excluded(text):

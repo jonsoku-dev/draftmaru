@@ -490,7 +490,7 @@ python3 -B tools/design_actions.py review \
 
 - One text report can be the `--research` file. For several sources, collect the main observations and their URLs, commits or file positions in one document.
 - The specification separates Figma components that were made to match a code library from components of a linked Figma library.
-- To compare in the browser only, write `Local HTML only` in the brief and use `--review-destination local`. That path needs no Figma registration.
+- To compare in the browser only, use `--review-destination local`, and keep your own words about it in the brief, such as `Local HTML only`. If the command cannot find them, point to them with `--destination-words`. That path needs no Figma registration.
 - Work that goes to production also needs the design skills and evidence in the [design review contract](../skills/draftmaru/references/design-review.md).
 
 Prepare the review task again with `reviews/r1/directions.json` and run it as in the example.

@@ -155,7 +155,7 @@ def _figma_scope(data):
     graph_requires = any(_facade().read(c['product_graph']).get('requires_figma') or
         any(n.get('type') == 'figma' for n in _facade().read(c['product_graph']).get('nodes', [])) for c in data['candidates'])
     from review_destination import resolve
-    return resolve(_facade().current(data['brief']).read_text(), explicit=declared, graph_requires=graph_requires) == 'figma'
+    return resolve(_facade().current(data['brief']).read_text(), explicit=declared, words=data.get('destination_words'), graph_requires=graph_requires) == 'figma'
 
 
 def _app_review(data):

@@ -1,5 +1,9 @@
-"""One destination policy for new UI: local Figma Design, or explicitly local-only output."""
+"""One destination policy for new UI: Figma Design, or local-only output that the user asked for.
+
+The host states the destination. The patterns only suggest one, and say when the host has to state it."""
 import re
+
+from design_intent import MAY_EXCLUDE
 
 FIGMA = r'(?:figma|피그마|フィグマ)'
 # Excluding a transport, optional mode or host tool does not exclude the design file.
@@ -16,38 +20,58 @@ NO_FIGMA = (rf'(?:\bwithout(?:\s+using)?|\bno(?:\s+need\s+for)?|\bexclude|\bskip
 PLACE_IN_FIGMA = rf'\bin\s+{FIGMA}|{FIGMA}\s*(?:에서?|で|に)'
 
 
-def _excluded(s):
-    for match in re.finditer(NO_FIGMA, s, re.I):
-        about_file = re.search(r'file|파일|ファイル', s[match.start():match.end() + 8], re.I)
-        if about_file and re.search(PLACE_IN_FIGMA, s, re.I):
-            continue
-        return True
-    return False
-
-
-def requested(text):
-    """Return only an explicit destination; do not treat a bare tool ban as one."""
+def read(text):
+    """The destination that the text names, and whether the wording leaves no doubt."""
     s = re.sub(r'figma[-\s]*flow|피그마\s*플로우', ' ', text or '', flags=re.I)
     # Keep other occurrences of Figma (including attached Korean particles) intact.
     s = re.sub(rf'{FIGMA}\s*(?:의\s*)?{CAPABILITY}', ' optional-tool ', s, flags=re.I)
-    if _excluded(s):
-        return 'local'
-    if re.search(FIGMA, s, re.I):
-        return 'figma'
-    if re.search(LOCAL, s, re.I):
-        return 'local'
-    return None
+    if not re.search(FIGMA, s, re.I):
+        return ('local' if re.search(LOCAL, s, re.I) else None), True
+    bans = [m for m in re.finditer(NO_FIGMA, s, re.I)
+            if not (re.search(r'file|파일|ファイル', s[m.start():m.end() + 8], re.I) and re.search(PLACE_IN_FIGMA, s, re.I))]
+    if bans:
+        # A ban on a new file can still mean the present file. Plain local HTML settles it.
+        rest = re.sub(NO_FIGMA, ' ', s, flags=re.I)
+        return 'local', bool(re.search(LOCAL, s, re.I)) or not re.search(FIGMA + '|file|파일|ファイル', rest, re.I)
+    # What leaves out a tool, a comparison or another noun says nothing about Figma.
+    other = (rf'(?:\b(?:without|no)\s+)?{CAPABILITY}(?:\S?\s*(?:없이|금지|제외|なし|禁止))?|\b(?:without|no)\s+\w+(?![^,;.!?\n]*{FIGMA})|'
+             r'비교\s*(?:없이|하지|안\s)|比較(?:なし|しない)')
+    near = re.sub(other, ' ', s, flags=re.I)
+    return 'figma', not any(re.search(MAY_EXCLUDE, part, re.I) for part in re.split(r'[.!?。！？\n]+', near) if re.search(FIGMA, part, re.I))
 
 
-def resolve(brief, *, explicit=None, graph_requires=False, context=None):
+def requested(text):
+    """Return only a named destination; do not treat a bare tool ban as one."""
+    return read(text)[0]
+
+
+def conflict(text, stated, words=None, context=None):
+    """Why the text does not carry the stated destination, or None. Exact words of the user settle it."""
+    text = text if requested(text) or not context else context
+    named, sure = read(text)
+    if not sure or stated == (named or 'figma'):
+        return None
+    if words and words.strip():
+        if words not in text:
+            return 'The quoted destination words are not in the brief'
+        return 'The quoted destination words exclude Figma' if stated == 'figma' and requested(words) == 'local' else None
+    return (f'The brief {"excludes Figma" if named == "local" else "does not ask for local-only work"}. Use the destination {named or "figma"}, '
+            f'or give the draft command the exact words of the brief that ask for {stated} in --destination-words')
+
+
+def unclear(text):
+    """What the host has to state, or None when the text settles it."""
+    return None if read(text)[1] else 'The request names Figma next to words that can exclude it. State figma or local'
+
+
+def resolve(brief, *, explicit=None, words=None, graph_requires=False, context=None):
     """Called for UI creation only. A planned Figma review grants no authority to write."""
     if explicit not in (None, 'local', 'figma'):
         raise ValueError('Review destination must be local or figma')
-    stated = requested(brief) or requested(context)
-    if graph_requires and (explicit == 'local' or stated == 'local'):
+    problem = explicit and conflict(brief, explicit, words, context)
+    if problem:
+        raise ValueError(problem)
+    destination = explicit or requested(brief) or requested(context) or 'figma'
+    if graph_requires and destination == 'local':
         raise ValueError('Canonical graph requires Figma review; local comparison is insufficient')
-    if explicit == 'local' and stated != 'local':
-        raise ValueError('Local-only review requires an explicit web-only or no-Figma brief')
-    if explicit and stated and explicit != stated:
-        raise ValueError('Review destination conflicts with the requested scope: ' + stated)
-    return explicit or stated or 'figma'
+    return destination

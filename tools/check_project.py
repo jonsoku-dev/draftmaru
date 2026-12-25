@@ -87,7 +87,7 @@ def evaluate_native(data, bindings, bindings_path, inputs, check, *, strict_crea
     required, sources = figma_sources(data, bindings)
     if strict_creation:
         from review_destination import resolve
-        required = required or resolve(Path(inputs['brief']).read_text(), explicit=direction.get('review_destination') if direction else None, graph_requires=data.get('requires_figma') is True) == 'figma'
+        required = required or resolve(Path(inputs['brief']).read_text(), explicit=direction.get('review_destination') if direction else None, words=direction.get('destination_words') if direction else None, graph_requires=data.get('requires_figma') is True) == 'figma'
     if not required:
         return None
     import native_handoff
