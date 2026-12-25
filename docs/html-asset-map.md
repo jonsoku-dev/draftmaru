@@ -64,7 +64,7 @@ The map needs an HTML input. A root-absolute path without a map entry stays `rej
 | Asset capture file | Has an `origin` equal to the page origin, `external_assets_requested: 0`, and an `assets` array. |
 | Row in `assets` of the capture file | Has the exact `reference`, `http_status: 200`, the byte count and SHA-256 of the response, `local_app_path`, `local_sha256`, and `bytes_match_local`. |
 | `request_target` | The exact path and query sent to the server, without scheme, host, or fragment. The order and values of the query must match `reference`. |
-| `base_target` | For a relative URL in CSS, the path and query of the stylesheet request. |
+| `base_target` | For a relative URL in CSS, the path and query of the stylesheet request. For a relative URL in a page with `<base href>`, the path of that base. |
 | `local_root` | A directory in the project. |
 | `local_app_path` | A file inside `local_root`. Its hash must match the capture row. Symbolic links, `..`, and missing files are rejected. |
 | `mapping` | `byte-identical` when the response and the local file have the same bytes. `transformed` when a same-origin service changed them. |

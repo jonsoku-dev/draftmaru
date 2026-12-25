@@ -349,6 +349,7 @@ class _HTMLAssets(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.references = []
+        self.base = None
         self.styles = []
         self.inline_styles = []
         self._style = None
@@ -376,6 +377,8 @@ class _HTMLAssets(HTMLParser):
             self.title_at = self.getpos()
         if tag.lower() == 'style':
             self._style = []
+        if tag == 'base' and self.base is None:
+            self.base = attrs.get('href')
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
@@ -506,8 +509,22 @@ def _merge_ingress(assets):
     return [merged[key] for key in order]
 
 
-def _html_asset(path, root, ref, source, kind, asset_map, base_url):
-    request_target = _asset_request_target(base_url, ref) if base_url else None
+def _with_base(base, ref):
+    """Apply the <base href> of a page to one of its references."""
+    try:
+        parts, target = urlsplit((base or '').strip()), urlsplit(ref)
+        if target.scheme or target.netloc or not target.path or not parts.path and not parts.netloc:
+            return ref
+        if parts.scheme or parts.netloc or parts.path.startswith('/') or target.path.startswith('/'):
+            return urljoin(base.strip(), ref)
+    except ValueError:
+        return ref
+    return ''.join(parts.path.rpartition('/')[:2]) + ref  # urljoin would drop a ".." that leaves the folder
+
+
+def _html_asset(path, root, ref, source, kind, asset_map, base_url, base=None):
+    based = _with_base(base, ref)
+    request_target = _asset_request_target(base_url, based) if base_url else None
     binding = asset_map['by_target'].get(request_target) if asset_map and request_target else None
     if binding:
         asset = {'ref': ref, 'status': 'present', 'path': binding['path'], 'binding_id': binding['id'],
@@ -518,7 +535,9 @@ def _html_asset(path, root, ref, source, kind, asset_map, base_url):
             asset['mapping_reason'] = binding['reason']
         asset_map['used'].add(request_target)
     else:
-        asset = _relative_asset(path, root, ref)
+        # Only a server knows the folder behind a base such as "/", so without one the folder of the page stands for it.
+        rooted = based.startswith('/') and not based.startswith('//')
+        asset = {**_relative_asset(path, root, ref if rooted else based), 'ref': ref}
         if request_target:
             asset['request_target'] = request_target
     return _ingress(asset, source, kind)
@@ -546,7 +565,7 @@ def html_channel(path, root, *, required_facts=None, asset_map=None):
     html_relative = Path(path).resolve().relative_to(root).as_posix()
     page_url = asset_map['page_url'] if asset_map else None
     for ref, is_stylesheet, kind in parser.references:
-        asset = _html_asset(path, root, ref, html_relative, kind, asset_map, page_url)
+        asset = _html_asset(path, root, ref, html_relative, kind, asset_map, page_url, parser.base)
         assets.append(asset)
         if is_stylesheet and asset.get('status') == 'present':
             css_url = _url_for_request_target(page_url, asset['request_target']) if page_url and asset.get('request_target') else None
@@ -555,7 +574,7 @@ def html_channel(path, root, *, required_facts=None, asset_map=None):
     for style in parser.styles:
         refs, encoding = _css_references(style.encode('utf-8'))
         for ref, kind in refs:
-            assets.append(_html_asset(path, root, ref, html_relative, 'stylesheet' if kind == 'import' else None, asset_map, page_url))
+            assets.append(_html_asset(path, root, ref, html_relative, 'stylesheet' if kind == 'import' else None, asset_map, page_url, parser.base))
             asset = assets[-1]
             if kind == 'import' and asset.get('status') == 'present':
                 css_url = _url_for_request_target(page_url, asset['request_target']) if page_url and asset.get('request_target') else None
@@ -563,7 +582,7 @@ def html_channel(path, root, *, required_facts=None, asset_map=None):
     for style in parser.inline_styles:
         refs, _encoding = _css_references(style.encode('utf-8'), declarations=True)
         for ref, _kind in refs:
-            assets.append(_html_asset(path, root, ref, html_relative, None, asset_map, page_url))
+            assets.append(_html_asset(path, root, ref, html_relative, None, asset_map, page_url, parser.base))
     while css_queue:
         css_path, css_relative, environment_encoding, css_url = css_queue.popleft()
         encoding_key = environment_encoding.name if environment_encoding else None

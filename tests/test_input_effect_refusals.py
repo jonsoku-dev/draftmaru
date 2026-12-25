@@ -162,6 +162,31 @@ class InputRefusalTests(unittest.TestCase):
         self.assertEqual({ref: assets.get(ref) for ref in ('#part', 'a\\\\b.png', 'http://[broken', '?only=query', './logo.png', 'one.png', 'two.png', 'remote.css', 'atlas/brief.md')},
                          {'#part': 'external-unverified', 'a\\\\b.png': 'rejected', 'http://[broken': 'rejected', '?only=query': 'rejected', './logo.png': '404', 'one.png': '404', 'two.png': '404', 'remote.css': '404', 'atlas/brief.md': 'present'})
 
+    def test_a_base_decides_where_the_references_of_a_page_lead(self):
+        assets = self.root / 'site/assets'
+        assets.mkdir(parents=True)
+        (assets / 's.css').write_text('main { gap: 7px; background: url(b.png) }')
+        for path in (assets / 'a.png', assets / 'b.png', assets.parent / 'c.png'):
+            path.write_bytes(b'x')
+        page = self.root / 'site/index.html'
+        body = '<link rel=stylesheet href=s.css><base href="other/"><img src=a.png><img src=../c.png><p style="background:url(b.png)">'
+
+        def rows(base, asset_map=None):
+            page.write_text(f'<base target=_top><base href="{base}">{body}')
+            channel = input_effect.html_channel(page, self.root, asset_map=asset_map)
+            return {row['ref']: (row['status'], row.get('path')) for row in channel['assets']}, channel['facts'].get('surface-gap')
+        found, gap = rows('assets/')
+        self.assertEqual((found, gap), ({'s.css': ('present', 'site/assets/s.css'), 'a.png': ('present', 'site/assets/a.png'),
+                                         '../c.png': ('present', 'site/c.png'), 'b.png': ('present', 'site/assets/b.png')}, '7px'))
+        self.assertEqual(rows('../../outside/')[0]['a.png'], ('rejected', None))
+        self.assertEqual(rows('https://example.com/')[0]['a.png'], ('external-unverified', None))
+        # Without a server, "/" can only be the folder of the page.
+        self.assertEqual(rows('/')[0]['a.png'], ('404', 'site/a.png'))
+        bound = {'id': 'a', 'path': 'site/c.png', 'kind': 'image', 'mapping': 'byte-identical', 'response_sha256': '', 'response_bytes': 1, 'sha256': ''}
+        for base in ('/app/', 'http://127.0.0.1:8871/app/', 'app/'):
+            asset_map = {'page_url': 'http://127.0.0.1:8871/', 'by_target': {'/app/a.png': bound}, 'used': set()}
+            self.assertEqual(rows(base, asset_map)[0]['a.png'], ('present', 'site/c.png'), base)
+
 
 class AssetMapRefusalTests(unittest.TestCase):
     def setUp(self):
