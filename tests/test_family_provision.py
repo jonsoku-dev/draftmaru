@@ -657,7 +657,44 @@ class FamilyProvisionRefusalTests(unittest.TestCase):
         for screen in empty['screens']:
             screen['elements'] = [{'id': 'text', 'kind': 'text', 'text': 'x'}]
         graph.write_text(json.dumps(empty))
-        self.refused('1-512 declared component family instances', graph=graph)
+        self.refused('1-200 declared component family instances', graph=graph)
+
+    def test_families_that_figma_refuses_are_named_before_a_plan_is_written(self):
+        def family(design, name):
+            return next(row for row in design['componentFamilies'] if row['id'] == name)
+
+        def cell_axes(axes):
+            def change(design):
+                family(design, 'table-cell')['axes'] = axes
+                variants = design['components']['table-cell']['variants']
+                design['components']['table-cell']['variants'] = {value: variants.get(value, variants['default']) for values in axes.values() for value in values}
+            return change
+
+        def many(design):
+            elements = design['screens'][0]['elements']
+            elements += [{**elements[2], 'id': f'radio-{at}'} for at in range(200)]
+        for message, change in (
+                ('family input .*layout GRID', lambda design: family(design, 'input').update(layout='GRID')),
+                (r'family table-cell .*state, role', cell_axes({'state': ['default', 'header'], 'role': ['body']})),
+                (r'family table-cell .*role: footer', cell_axes({'role': ['header', 'footer', 'default']})),
+                ('1-200 declared component family instances', many)):
+            with self.subTest(message):
+                design = sample_six_family_design()
+                change(design)
+                self.design.write_text(json.dumps(design))
+                self.refused(message)
+
+    def test_a_swap_without_allowed_families_allows_what_the_design_puts_in_it(self):
+        design = sample_six_family_design()
+        field, = (row for row in design['componentFamilies'] if row['id'] == 'field')
+        control, = (row for row in field['properties'] if row['id'] == 'control')
+        del control['allowedFamilyIds'], control['preferred_values']
+        self.design.write_text(json.dumps(design))
+        self.prepare()
+        made, = (row for row in json.loads(self.out.read_text())['provision']['contract']['componentSets'] if row['family'] == 'field')
+        swap, = (row for row in made['properties'] if row['id'] == 'control')
+        self.assertEqual(swap['allowedSetIds'], ['nf01.component-families/set:input', 'nf01.component-families/set:checkbox'])
+        self.assertEqual(made['swapTargets'], swap['allowedSetIds'])
 
     def test_malformed_native_discovery_is_refused(self):
         sibling = {'id': '10:3', 'parentId': '10:1', 'type': 'FRAME', 'name': 'Other'}

@@ -756,12 +756,20 @@ def compile_graph_component_families(
                 out["fontSize"] = _token_dim(token_path)
         return out
 
+    def allowed_components(cname, pid, prop):
+        """A swap without a list allows what the design puts in it."""
+        if "allowed_components" in prop:
+            return prop["allowed_components"]
+        used = [element["property_values"][pid] for screen in compiled["screens"] for element in screen["elements"]
+                if element.get("component") == cname and pid in (element.get("property_values") or {})]
+        return list(dict.fromkeys(ref["component"] for ref in [prop["default_value"], *prop.get("preferred_values", ()), *used]))
+
     deps = {item["component"]: {} for item in families}  # dicts, because a set has no fixed order
     for item in families:
         cname = item["component"]
-        for prop in components[cname].get("properties", {}).values():
+        for pid, prop in components[cname].get("properties", {}).items():
             if prop["type"] == "INSTANCE_SWAP":
-                for ac in prop.get("allowed_components", [prop["default_value"]["component"]]):
+                for ac in allowed_components(cname, pid, prop):
                     if ac not in comp_to_family:
                         raise ValueError(f"Swap target {ac} must be a declared component family for workbench provisioning")
                     deps[cname][ac] = True
@@ -790,6 +798,14 @@ def compile_graph_component_families(
         cname = item["component"]
         comp = components[cname]
         spec = CANONICAL_COMPONENT_FAMILIES[fid]
+        if item["layout"] == "GRID":
+            raise ValueError(f"component family {fid} has layout GRID. A native workbench needs HORIZONTAL or VERTICAL")
+        if len(item["axes"]) > 1:
+            raise ValueError(f"component family {fid} has the axes {', '.join(item['axes'])}. A native workbench supports one axis for each family")
+        for axis_name, allowed in spec["extra_axes"].items():
+            for val in item["axes"].get(axis_name, ()):
+                if val not in allowed:
+                    raise ValueError(f"component family {fid} has an undeclared value for {axis_name}: {val}")
         axis_for_val = {
             val: axis_name
             for axis_name, vals in item["axes"].items()
@@ -822,8 +838,7 @@ def compile_graph_component_families(
                 p_entry["defaultValue"] = cprop["default_value"]
             else:
                 def_ref = cprop["default_value"]
-                allowed_comps = cprop.get("allowed_components", [def_ref["component"]])
-                p_entry["allowedSetIds"] = [comp_to_set_id[ac] for ac in allowed_comps]
+                p_entry["allowedSetIds"] = [comp_to_set_id[ac] for ac in allowed_components(cname, pid, cprop)]
                 p_entry["defaultValue"] = {
                     "setId": comp_to_set_id[def_ref["component"]],
                     "variantKey": variant_key_for(def_ref["component"], def_ref["variant"]),
@@ -837,6 +852,7 @@ def compile_graph_component_families(
                 ]
             props_out.append(p_entry)
         swap_set_ids = [comp_to_set_id[sc] for sc in comp.get("swap_targets", []) if sc in comp_to_set_id]
+        swap_set_ids = list(dict.fromkeys(swap_set_ids + [set_id for prop in props_out for set_id in prop.get("allowedSetIds", ())]))
         component_sets.append({
             "id": comp_to_set_id[cname],
             "family": fid,

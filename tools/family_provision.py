@@ -268,8 +268,8 @@ def _compile_and_verify_contract(compile_source, readback, owned_ids, *, owner_k
     )
     csets = contract['componentSets']
     insts = contract['instances']
-    if not 1 <= len(insts) <= 512:
-        raise ValueError('Provisioning requires 1-512 declared component family instances')
+    if not 1 <= len(insts) <= 200:
+        raise ValueError('Provisioning requires 1-200 declared component family instances')
 
     wb = contract.get('workbench') or {}
     reserved_keys = {
