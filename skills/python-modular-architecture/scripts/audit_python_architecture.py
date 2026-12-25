@@ -189,6 +189,12 @@ def audit_repository(
     warnings: list[dict] = []
     import_graph: dict[str, set[str]] = {}
     file_sizes: list[dict] = []
+    if not files:
+        errors.append({
+            'code': 'no-python-files',
+            'path': str(root),
+            'message': f'No Python files in tools/ or skills/*/scripts/ under {root}. Set --root to the repository root.',
+        })
 
     for path in files:
         rel = path.relative_to(root).as_posix()
