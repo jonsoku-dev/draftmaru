@@ -178,72 +178,82 @@ function webColorBucketKey(color, alpha = 1) {
   return `${hex}@${a}`;
 }
 
-async function webBindDesignTokens(figma, tokens, modes = null, createdAssets = null) {
+function webTokenPlan(cssName, spec) {
+  const FORBIDDEN_TOKEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  if (FORBIDDEN_TOKEN_KEYS.has(cssName) || !spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    throw Error('Invalid web design token entry: ' + String(cssName));
+  }
+  const cleanName = cssName.replace(/^--/, '').replace(/-/g, '/');
+  if (cleanName.split('/').some(seg => FORBIDDEN_TOKEN_KEYS.has(seg))) {
+    throw Error('Unsafe web design token path: ' + cleanName);
+  }
+  const resolvedType = spec.type === 'color' ? 'COLOR' : (spec.type === 'string' || spec.type === 'fontFamily') ? 'STRING' : 'FLOAT';
+  const vbm = spec.valuesByMode || spec.values_by_mode || null;
+  const valueFor = mode => {
+    const raw = vbm && Object.prototype.hasOwnProperty.call(vbm, mode) ? vbm[mode] : spec.value;
+    if (resolvedType === 'COLOR') {
+      const parsed = webColor(raw);
+      return { ...parsed.color, a: parsed.opacity };
+    }
+    if (resolvedType === 'STRING' ? typeof raw !== 'string' || !raw.trim() : typeof raw !== 'number' || !Number.isFinite(raw)) {
+      throw Error(`Invalid ${resolvedType} web token value for ${cleanName}:${mode}`);
+    }
+    return raw;
+  };
+  return { cssName, spec, cleanName, resolvedType, valueFor };
+}
+
+// Figma keeps 32-bit numbers, so a stored value is not exactly the one that was set.
+function webTokenHolds(variable, token, modes) {
+  return variable.resolvedType === token.resolvedType && modes.every(mode => {
+    const have = variable.valuesByMode?.[mode.modeId], want = token.valueFor(mode.name);
+    if (token.resolvedType === 'COLOR') return webColorBucketKey(have, have?.a) === webColorBucketKey(want, want.a);
+    return token.resolvedType === 'STRING' ? have === want : typeof have === 'number' && Math.fround(have) === Math.fround(want);
+  });
+}
+
+async function webBindDesignTokens(figma, tokens, modes = null, createdAssets = null, graphId = '') {
   if (!tokens || typeof tokens !== 'object' || !Object.keys(tokens).length) return null;
   if (!figma.variables || typeof figma.variables.createVariableCollection !== 'function' || typeof figma.variables.createVariable !== 'function') return null;
+  const planned = Object.entries(tokens).map(([cssName, spec]) => webTokenPlan(cssName, spec));
   const existingCollections = typeof figma.variables.getLocalVariableCollectionsAsync === 'function'
     ? await figma.variables.getLocalVariableCollectionsAsync()
     : typeof figma.variables.getLocalVariableCollections === 'function' ? figma.variables.getLocalVariableCollections() : [];
-  let collection = (existingCollections || []).find(c => c && c.name === 'Web Tokens') || null;
-  const isNewCollection = !collection;
-  if (!collection) {
-    collection = figma.variables.createVariableCollection('Web Tokens');
-    if (Array.isArray(createdAssets)) createdAssets.push(collection);
-  }
-  const desiredModes = Array.isArray(modes) && modes.length ? modes : ['Default'];
-  const modeSetup = nativeSetupCollectionModes(collection, desiredModes, { created: isNewCollection, renameSingle: true });
-  const modeEntries = Array.isArray(collection.modes) && collection.modes.length ? collection.modes : (modeSetup.modes || []);
   const allVars = typeof figma.variables.getLocalVariablesAsync === 'function'
     ? await figma.variables.getLocalVariablesAsync()
     : typeof figma.variables.getLocalVariables === 'function' ? figma.variables.getLocalVariables() : [];
-  const existingVars = new Map(
-    (allVars || [])
-      .filter(v => v && v.variableCollectionId === collection.id)
-      .map(v => [v.name, v]),
-  );
+  const varsOf = owner => new Map((allVars || []).filter(v => v && v.variableCollectionId === owner.id).map(v => [v.name, v]));
+  const desiredModes = Array.isArray(modes) && modes.length ? modes : ['Default'];
+  // Layers of earlier imports are bound to their variables. Only a collection where nothing has to change is used again.
+  const webCollections = (existingCollections || []).filter(c => c?.name?.startsWith('Web Tokens'));
+  let collection = webCollections.find(c => {
+    const own = varsOf(c), ownModes = c.modes || [];
+    return ownModes.every(mode => desiredModes.includes(mode.name))
+      && planned.every(token => !own.has(token.cleanName) || webTokenHolds(own.get(token.cleanName), token, ownModes));
+  }) || null;
+  const isNewCollection = !collection;
+  if (!collection) {
+    collection = figma.variables.createVariableCollection(webCollections.length ? `Web Tokens (${graphId})` : 'Web Tokens');
+    if (Array.isArray(createdAssets)) createdAssets.push(collection);
+  }
+  const modeSetup = nativeSetupCollectionModes(collection, desiredModes, { created: isNewCollection, renameSingle: isNewCollection });
+  const modeEntries = Array.isArray(collection.modes) && collection.modes.length ? collection.modes : (modeSetup.modes || []);
+  const existingVars = isNewCollection ? new Map() : varsOf(collection);
   let count = 0;
   const colorVars = new Map();
   const floatVars = new Map();
   const stringVars = new Map();
-  const FORBIDDEN_TOKEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-  for (const [cssName, spec] of Object.entries(tokens)) {
-    if (!Object.prototype.hasOwnProperty.call(tokens, cssName) || FORBIDDEN_TOKEN_KEYS.has(cssName) || !spec || typeof spec !== 'object' || Array.isArray(spec)) {
-      throw Error('Invalid web design token entry: ' + String(cssName));
-    }
-    const cleanName = cssName.replace(/^--/, '').replace(/-/g, '/');
-    if (cleanName.split('/').some(seg => FORBIDDEN_TOKEN_KEYS.has(seg))) {
-      throw Error('Unsafe web design token path: ' + cleanName);
-    }
-    const resolvedType = spec.type === 'color' ? 'COLOR' : (spec.type === 'string' || spec.type === 'fontFamily') ? 'STRING' : 'FLOAT';
-    let variable = existingVars.get(cleanName);
-    if (variable && variable.resolvedType !== resolvedType) {
-      throw Error(`Existing web token variable type mismatch for ${cleanName}: ${variable.resolvedType} !== ${resolvedType}`);
-    }
-    if (!variable) {
-      variable = figma.variables.createVariable(cleanName, collection, resolvedType);
-      if (!isNewCollection && Array.isArray(createdAssets)) createdAssets.push(variable);
-    }
+  for (const { cssName, spec, cleanName, resolvedType, valueFor } of planned) {
     const scopes = Array.isArray(spec.scopes) && spec.scopes.length
       ? [...spec.scopes]
       : nativeInferVariableScopes(cssName, resolvedType);
-    if (scopes.length && 'scopes' in variable) { try { variable.scopes = scopes; } catch (_) {} }
-    const vbm = spec.valuesByMode || spec.values_by_mode || null;
-    for (const modeEntry of modeEntries) {
-      const rawModeVal = vbm && Object.prototype.hasOwnProperty.call(vbm, modeEntry.name) ? vbm[modeEntry.name] : spec.value;
-      if (resolvedType === 'COLOR') {
-        const parsed = webColor(rawModeVal);
-        variable.setValueForMode(modeEntry.modeId, { ...parsed.color, a: parsed.opacity });
-      } else if (resolvedType === 'STRING') {
-        if (typeof rawModeVal !== 'string' || !rawModeVal.trim()) {
-          throw Error(`Invalid STRING web token value for ${cleanName}:${modeEntry.name}`);
-        }
-        variable.setValueForMode(modeEntry.modeId, rawModeVal);
-      } else {
-        if (typeof rawModeVal !== 'number' || !Number.isFinite(rawModeVal)) {
-          throw Error(`Invalid FLOAT web token value for ${cleanName}:${modeEntry.name}`);
-        }
-        variable.setValueForMode(modeEntry.modeId, rawModeVal);
-      }
+    let variable = existingVars.get(cleanName);
+    if (!variable) {
+      variable = figma.variables.createVariable(cleanName, collection, resolvedType);
+      if (!isNewCollection && Array.isArray(createdAssets)) createdAssets.push(variable);
+      if (scopes.length && 'scopes' in variable) { try { variable.scopes = scopes; } catch (_) {} }
+      for (const modeEntry of modeEntries) variable.setValueForMode(modeEntry.modeId, valueFor(modeEntry.name));
+      nativeApplyWebCodeSyntax(variable, `var(${cssName})`);
     }
     if (resolvedType === 'COLOR') {
       const parsed = webColor(spec.value);
@@ -267,7 +277,6 @@ async function webBindDesignTokens(figma, tokens, modes = null, createdAssets = 
         if (!floatVars.has(bk)) floatVars.set(bk, variable);
       }
     }
-    nativeApplyWebCodeSyntax(variable, `var(${cssName})`);
     count += 1;
   }
   return {
@@ -3027,11 +3036,12 @@ async function webApply(figma, plan) {
         throw Error('Web screen changed before component preparation: ' + screen.id);
       }
     }
-    const webTokenBindings = await webBindDesignTokens(
+    const webTokenBindings = newScreens.length && await webBindDesignTokens(
       figma,
       plan.web_design.web_tokens,
       plan.web_design.web_token_modes,
       createdAssets,
+      plan.web_design.graph_id,
     );
     const controls = webPrepareControls(figma, plan.web_design.screens, owned, fonts, created);
     const gridStyleCache = new Map();

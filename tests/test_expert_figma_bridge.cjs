@@ -707,7 +707,7 @@ test('direction_review separates EffectStyle from draftTextStyles and webApply a
   assert.equal(createdFrame.getPluginData(sceneHashKey), wCtx.webSceneHash(createdFrame));
 });
 
-test('webApply emits resource_audit and section_node_id and re-apply is idempotent', async () => {
+function auditImport() {
   const bridgeSrc = combinedBridgeSource(['web_design.js']);
   const seqRef = { n: 0 };
   const page = makeBaseNode('PAGE', seqRef);
@@ -783,6 +783,11 @@ test('webApply emits resource_audit and section_node_id and re-apply is idempote
       }],
     },
   };
+  return { ctx, figma, page, vars, sections, plan };
+}
+
+test('webApply emits resource_audit and section_node_id and re-apply is idempotent', async () => {
+  const { ctx, figma, sections, plan } = auditImport();
   const first = await ctx.webApply(figma, plan);
   assert.ok(first.receipt.resource_audit, 'missing resource_audit');
   assert.ok(first.receipt.resource_audit.created.length > 0);
@@ -800,4 +805,35 @@ test('webApply emits resource_audit and section_node_id and re-apply is idempote
   assert.equal(second.receipt.resource_audit.target_screens_after, 1);
   assert.equal(second.receipt.section_node_id, sections[0].id);
   assert.equal(sections.length, 1);
+});
+
+test('a second web import leaves the variables of the first one as they are', async () => {
+  const { ctx, figma, vars, plan } = auditImport();
+  const site = (graph_id, tokens) => ({ ...plan, web_design: { ...plan.web_design, graph_id, web_tokens: tokens } });
+  const state = () => JSON.stringify([vars.collections.map(c => [c.id, c.name, c.modes]), vars.variables.map(v => [v.id, v.name, v.valuesByMode])]);
+  await ctx.webApply(figma, site('site-a', { '--brand-bg': { type: 'color', value: '#112233' }, '--gap': { type: 'dimension', value: 12.1 } }));
+  // Figma keeps 32-bit numbers.
+  for (const v of vars.variables) for (const [mode, value] of Object.entries(v.valuesByMode)) {
+    v.valuesByMode[mode] = typeof value === 'number' ? Math.fround(value) : Object.fromEntries(Object.entries(value).map(([k, n]) => [k, Math.fround(n)]));
+  }
+  const before = state();
+
+  await ctx.webApply(figma, site('site-a2', { '--brand-bg': { type: 'color', value: '#112233' }, '--gap': { type: 'dimension', value: 12.1 } }));
+  assert.equal(state(), before, 'equal variables are used again');
+
+  const other = await ctx.webApply(figma, site('site-b', { '--brand-bg': { type: 'color', value: '#ff0000' } }));
+  assert.deepEqual([...other.receipt.resource_audit.mutated_existing], []);
+  assert.deepEqual(vars.variables.filter(v => v.name === 'brand/bg').map(v => ctx.nativeRgbToHex(Object.values(v.valuesByMode)[0])), ['#112233', '#FF0000']);
+  assert.deepEqual(vars.collections.map(c => c.name), ['Web Tokens', 'Web Tokens (site-b)']);
+
+  await ctx.webApply(figma, site('site-c', { '--brand-bg': { type: 'number', value: 8 } }));
+  assert.deepEqual(vars.variables.filter(v => v.name === 'brand/bg').map(v => v.resolvedType), ['COLOR', 'COLOR', 'FLOAT']);
+
+  const kept = state(), createFrame = figma.createFrame;
+  figma.createFrame = () => { throw Error('boom'); };
+  await assert.rejects(() => ctx.webApply(figma, site('site-d', { '--brand-bg': { type: 'color', value: '#00ff00' }, '--new': { type: 'number', value: 1 } })), /boom/);
+  figma.createFrame = createFrame;
+  // The mock keeps the variables of a removed collection; Figma does not.
+  vars.variables.splice(0, vars.variables.length, ...vars.variables.filter(v => vars.collections.some(c => c.id === v.variableCollectionId)));
+  assert.equal(state(), kept);
 });

@@ -157,26 +157,24 @@ test('semantic_tokens fails closed when perMode alias target is missing', async 
   );
 });
 
-test('web_design rejects prototype keys and variable type conflicts', async () => {
+test('web_design rejects prototype keys and keeps a variable of another type', async () => {
   const ctx = loadBridgeContext(['web_design.js'], {});
   const badTokens = JSON.parse('{"__proto__":{"type":"number","value":8}}');
   const col = { id: 'c1', name: 'Web Tokens', defaultModeId: 'm1', modes: [{ modeId: 'm1', name: 'Default' }], variableIds: [] };
+  const made = [];
   const figma = {
     variables: {
-      async getLocalVariableCollectionsAsync() { return []; },
-      async getLocalVariablesAsync() { return []; },
+      async getLocalVariableCollectionsAsync() { return [col]; },
       async getLocalVariablesAsync() {
-        return [{ id: 'v1', variableCollectionId: 'c1', name: 'space/md', resolvedType: 'STRING', setValueForMode() {} }];
+        return [{ id: 'v1', variableCollectionId: 'c1', name: 'space/md', resolvedType: 'STRING', setValueForMode() { throw Error('should not change'); } }];
       },
-      createVariableCollection() { return col; },
-      createVariable() { throw Error('should not create'); },
+      createVariableCollection(name) { return { ...col, id: 'c2', name }; },
+      createVariable(name, owner, resolvedType) { made.push([name, owner.id, resolvedType]); return { setValueForMode() {} }; },
     },
   };
   await assert.rejects(() => ctx.webBindDesignTokens(figma, badTokens), /Invalid web design token entry/);
-  await assert.rejects(
-    () => ctx.webBindDesignTokens(figma, { '--space-md': { type: 'number', value: 16 } }),
-    /variable type mismatch/
-  );
+  await ctx.webBindDesignTokens(figma, { '--space-md': { type: 'number', value: 16 } });
+  assert.deepEqual(made, [['space/md', 'c2', 'FLOAT']]);
 });
 
 test('native_style_token_helpers, device_overlay, relay_view, direction_review, native_refactor, and panel bounds guards', async () => {
