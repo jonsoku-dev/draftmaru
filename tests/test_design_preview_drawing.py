@@ -353,6 +353,25 @@ class DrawTest(unittest.TestCase):
         grouped = [{**frame, 'as': 'f', 'children': [{**BOX, 'as': 'a'}, {**BOX, 'as': 'b'}]}, {'op': 'group', 'targets': ['a', 'b'], 'as': 'g'}]
         self.assertRegex(draw(*grouped)[0], r'data-i="1" style="[^"]*left:0;top:0"')
 
+    def test_a_group_in_a_stack_takes_the_space_of_its_layers(self):
+        def drawn(bars, *before, op=None):
+            ops = [*({'type': 'RECTANGLE', 'as': f'b{at}', 'fill': INK, **bar} for at, bar in enumerate(bars)), {'type': 'FRAME', 'as': 'row', 'layout': 'row', 'gap': 4, 'children': [BOX]}, *before,
+                   {'op': 'boolean', 'operation': 'UNION', 'targets': [f'b{at}' for at in range(len(bars))], 'as': 'plus', **(op or {'parent': 'row', 'index': 0})}]
+            html, notes = draw(*ops, node='row')
+            return re.search(r'data-i="1" style="([^"]*)"><div style="([^"]*)"', html), [note for note in notes if 'group' in note]
+
+        plus = [{'x': 30, 'y': 20, 'size': [4, 24]}, {'x': 20, 'y': 30, 'size': [24, 4]}]
+        found, notes = drawn(plus)
+        self.assertEqual((found[1], found[2], notes), ('width:24px;flex:none;height:24px', 'position:absolute;left:-20px;top:-20px', []))
+        found, _ = drawn([{'x': 10, 'y': 10, 'size': [20, 4], 'rotation': 90}, {'x': 10, 'y': 0, 'size': [2, 2], 'visible': False}])
+        self.assertEqual((found[1], found[2]), ('width:4px;flex:none;height:20px', 'position:absolute;left:-10px;top:10px'))
+        inner = {'op': 'group', 'targets': ['b0'], 'as': 'b9'}
+        found, _ = drawn(plus, inner, op={'parent': 'row', 'index': 0, 'targets': ['b9', 'b1']})
+        self.assertEqual(found[1], 'width:24px;flex:none;height:24px')
+        unknown = [{**plus[0]}, {'type': 'TEXT', 'text': 'Hi'}]
+        self.assertEqual(drawn(unknown), (None, ["The size of the group 'Group' is not known, so it takes no space in the preview"]))
+        self.assertEqual(draw(row('a', 'b', 'c'), {'op': 'group', 'targets': ['a', 'b'], 'as': 'g'})[1], ["Layers of the group 'Group' have no position, so they are drawn on top of each other"])
+
     def test_children_of_a_stack(self):
         stack = lambda child, **props: {'type': 'FRAME', 'layout': 'row', 'size': [100, 20], 'padding': 2, **props, 'children': [BOX, {'type': 'RECTANGLE', 'fill': INK, **child}]}
         second = lambda *args, **props: re.search(r'data-i="2" style="([^"]*)"', draw(stack(*args, **props))[0])[1]

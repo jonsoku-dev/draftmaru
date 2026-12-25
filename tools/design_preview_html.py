@@ -178,6 +178,27 @@ class Painter:
         return [f'{css}:{px(value)}' for name, css in (('minWidth', 'min-width'), ('maxWidth', 'max-width'), ('minHeight', 'min-height'), ('maxHeight', 'max-height'))
                 if (value := view.get(name)) is not None]
 
+    def _fixed(self, view, index):
+        """Width (0) or height (1) of a layer with a fixed size."""
+        size = view.get(('width', 'height')[index])
+        if size is None and view.type in ('VECTOR', 'SVG'):
+            return self.natural(view)[index]
+        return (0 if view.type == 'LINE' and index else 100) if size is None else size
+
+    def _around(self, view):
+        """Left, top, right and bottom of a layer in a group, or None when only the browser knows its size."""
+        if view.type == 'GROUP':
+            boxes = [self._around(child) for child in view.children if child.shown()]
+            if view.get('rotation') or not boxes or None in boxes:
+                return None
+            return [pick(sides) for pick, sides in zip((min, min, max, max), zip(*boxes))]
+        if self.sizing(view) != ['FIXED', 'FIXED']:
+            return None
+        width, height = self._fixed(view, 0), self._fixed(view, 1)
+        x, y, turn = view.get('x', 0), view.get('y', 0), math.radians(view.get('rotation') or 0)
+        corners = [(x + u * math.cos(turn) + v * math.sin(turn), y - u * math.sin(turn) + v * math.cos(turn)) for u in (0, width) for v in (0, height)]
+        return [pick(sides) for pick in (min, max) for sides in zip(*corners)]
+
     def placed(self, view, parent):
         """Position and size of a layer inside its parent."""
         css = self._limits(view)
@@ -194,11 +215,7 @@ class Painter:
             if absolute and any(row.startswith('right:' if side == 'width' else 'bottom:') for row in css) and any(row.startswith('left:' if side == 'width' else 'top:') for row in css):
                 continue
             if item == 'FIXED':
-                default = 0 if view.type == 'LINE' and side == 'height' else 100
-                size = view.get(side)
-                if size is None and view.type in ('VECTOR', 'SVG'):
-                    size = self.natural(view)[index]
-                css.append(f'{side}:{px(default if size is None else size)}')
+                css.append(f'{side}:{px(self._fixed(view, index))}')
                 if main:
                     css.append('flex:none')
             elif item == 'HUG':
@@ -299,6 +316,16 @@ class Painter:
             return ''
         index = len(self.drawn)
         self.drawn.append((view, parent))
+        around = None
+        if view.type == 'GROUP' and parent is not None and parent.flow() and view.get('layoutPositioning') != 'ABSOLUTE':
+            around = self._around(view)
+            if around:
+                left, top, right, bottom = around
+                view.props.update(width=right - left, height=bottom - top)
+                if sum(not {'x', 'y'} & child.props.keys() for child in view.children) > 1:
+                    self.doc.note(f'Layers of the group {view.name!r} have no position, so they are drawn on top of each other')
+            else:
+                self.doc.note(f'The size of the group {view.name!r} is not known, so it takes no space in the preview')
         css = self.placed(view, parent)
         if parent is not None and (gap := parent.get('itemSpacing', 0)) and gap < 0 and order and parent.flow() in FLOW[:2]:
             css.append(f"margin-{'left' if parent.flow() == 'HORIZONTAL' else 'top'}:{px(gap)}")
@@ -330,7 +357,9 @@ class Painter:
             css.append('overflow:clip' + (f';overflow-clip-margin:{px(max(view.stroke_sides()) * grow)}' if grow else ''))
         children = ''.join(self.draw(child, view, at) for at, child in enumerate(view.children))
         outline = self._outline(view, radius)
-        if view.type == 'GROUP':
+        if around:
+            children = f'<div style="position:absolute;left:{px(-left)};top:{px(-top)}">{children}</div>'
+        elif view.type == 'GROUP':
             css = [row for row in css if not row.startswith(('width', 'height'))] + ['left:0;top:0']
         return f'<div data-i="{index}" style="{html.escape(";".join(filter(None, css)))}">{extra}{children}{outline}</div>'
 
