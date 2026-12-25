@@ -706,6 +706,9 @@ class Rules(Values):
         self._name(op, path, 'variable', f"{title}/{op['name']}", type=op['type'], modes=ref and ref['modes'], more=bool(ref and ref['more']))
 
     def _op_variable_set(self, op, path, _nodes):
+        modes = op.get('clearOverrides')
+        if not (modes is None or isinstance(modes, bool) or isinstance(modes, list) and all(isinstance(mode, str) for mode in modes)):
+            self.error(f'{path}.clearOverrides', 'needs true, or a list of extended modes such as ["Brand B/Dark"]')
         ref = self.named(op['variable'], 'variable', f'{path}.variable')
         kind, values = ref and ref['type'], op['values'] if isinstance(op.get('values'), dict) else {}
         try:

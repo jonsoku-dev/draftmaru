@@ -346,6 +346,8 @@ class RefusalTest(unittest.TestCase):
             ('ops[0].scopes', 'already contains', [{**size, 'collection': 'VariableCollectionId:1:2', 'type': 'COLOR', 'scopes': ['ALL_FILLS', 'TEXT_FILL']}]),
             ('ops[1].codeSyntax.web', 'WEB', [COLLECTION, {**size, 'codeSyntax': {'web': 'x'}}]),
             ('ops[2]', 'changes nothing', [COLLECTION, size, {'op': 'variable-set', 'variable': 'n'}]),
+            ('ops[0].clearOverrides', 'needs true, or a list', [{'op': 'variable-set', 'variable': 'Theme/gap', 'clearOverrides': 'Brand B/Dark'}]),
+            ('ops[0].clearOverrides', 'needs true, or a list', [{'op': 'variable-set', 'variable': 'Theme/gap', 'clearOverrides': [5]}]),
         ))
         self.warned('missing-mode-value', 'ops[1].values', COLLECTION, {**size, 'values': {'Light': 1}})
         # A renamed or added mode is known to what follows, and an extended collection has the modes of its source.
