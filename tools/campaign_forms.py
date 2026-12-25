@@ -11,8 +11,6 @@ import json
 from pathlib import Path
 import re
 
-from design_intent import MAY_EXCLUDE
-
 DATA = Path(__file__).resolve().parents[1] / 'library/campaign-forms.json'
 PATTERNS = {
     'commemorative-event': r'commemorative|anniversary|기념[·\s-]?(?:행사|이벤트|특설|형)|기념.*행사|주년|행사형|記念|周年',
@@ -55,9 +53,10 @@ def _suggest(prompt, context, data):
         selected = picked
     else:
         selected = menu if excluded or everything or not re.search(r'만\b|only|제외|없이', prompt, re.I) else set()
-    sure = (not (current or menu or excluded or picked) or bool(numeric_only)
-            or not re.search(MAY_EXCLUDE, prompt, re.I) and (bool(current or everything) and not (menu and numbers)))
-    return selected - excluded, sure
+    # Only a bare number, "all" or a form name is a plain answer. Any other wording is a question for the host.
+    rest = re.sub('|'.join(PATTERNS.values()), '', prompt, flags=re.I)
+    plain = numeric_only or re.fullmatch(r'(?:\s|[,.!·+/&]|형|캠페인|campaign|and|모두|전부|all|both|全部|すべて)*', rest, re.I)
+    return selected - excluded, bool(plain) or not (current or menu or excluded or picked)
 
 
 def select(prompt, context=None, data=None, stated=None):
@@ -66,7 +65,7 @@ def select(prompt, context=None, data=None, stated=None):
     ids = {str(row['number']): row['id'] for row in data['forms']}
     if stated is None:
         selected, sure = _suggest(prompt, context or '', data)
-        problem = None if sure else 'The words do not plainly say which campaign forms the user wants. State their numbers, or none'
+        problem = None if sure else 'The words do not plainly say which campaign forms the user wants. State their numbers, all, or none'
     else:
         stated = list(ids) if stated == ['all'] else [] if stated == ['none'] else stated
         selected, problem = {ids.get(name, name) for name in stated}, None

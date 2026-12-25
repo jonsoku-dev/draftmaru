@@ -19,7 +19,7 @@ import private_io
 import review_destination
 import workflow
 from design_intent import (MAY_EXCLUDE, authoring_held, authoring_excluded, continues_design, direction_mode,
-                           native_excluded, requires_figma_first, stop_unclear)
+                           native_excluded, requires_figma_first, stop_order, stop_unclear)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REGISTRY = ROOT / 'library/design-routes.json'
@@ -115,6 +115,12 @@ def denied(term, text):
     return matches(r'(?:no|not|without|exclude|do not|don.t)\s+(?:\w+\s+){0,2}(?:' + term + r')|(?:' + term + r')[^,;。.!?\n]{0,18}(?:' + NEGATIVE + ')', text)
 
 
+def preserved(lane, text):
+    """The words keep this logo or font as it is."""
+    return matches(rf'(?:{TERMS[lane]})(?:(?!고\s|\band\b|て)[^,;。.!?\n]){{0,12}}(?:유지|그대로|as\s+(?:it\s+is|they\s+are)|維持|そのまま|keep|preserve)|'
+                   rf'(?:keep|preserve)\s+(?:the\s+|our\s+|my\s+)?(?:existing\s+|current\s+)?(?:{TERMS[lane]})', text)
+
+
 def direction_for(surface, text):
     cues = []
     for chunk in clauses(text):
@@ -199,17 +205,20 @@ def route(prompt, registry=None, campaign_data=None, context=None, *, work=None,
         elif inherited['mode'] != 'inspect-context' and (combined or inherited['basis'] != 'design_then_implementation'):
             direction = dict(inherited, source='provided_context')
     technical_only = technical_only or observational or held or authoring_excluded(prompt)
+    doubt = stop_unclear(prompt) and f'This sentence has a stop word that can also name a part of the product: "{stop_unclear(prompt)}".'
     if work:
         # A plain stop holds whatever the host states. "Continue" after a stop is not an answer to it.
         stopped = stopped or bool(context and continuation and authoring_held(context))
         held, research = work == 'hold' or stopped, work == 'research'
         if work in ('new-ui', 'other') and stopped:
-            ask('work', f'The user\'s words stop the work, but the host states {work}. The work stays on hold. Ask the user')
+            ask('work', f'This sentence stops the work, but the host states {work}: "{stop_order(prompt) or stop_order(context)}". The work stays on hold. Ask the user')
+        elif doubt and work in ('new-ui', 'other'):
+            ask('work', f'{doubt} The plan follows {work}. If the sentence is an order to you, stop')
         elif work == 'new-ui' and (only_research or authoring_excluded(prompt) and not names_ui):
             ask('work', 'The words also exclude work or ask only for information. The plan follows new-ui. Read them again')
     ui_creation = work == 'new-ui' and not held if work else ui_scope and not research and not technical_only and (combined or names_ui or creation_goal or design_draft or matches(r'redesign|design|polish|refine|리디자인|디자인|개선|다듬|새로|처음부터', current) or any(matches(pattern, current) for pattern in campaign_forms.PATTERNS.values()) or (continuation and (form_plans or matches(r'create|build|design|만들|제작|구현|디자인', intent))))
-    if not work and (stop_unclear(prompt) or not (ui_creation or held or only_research)):
-        ask('work', ('The words name a stop that can be a part of the product. The plan goes on. ' if stop_unclear(prompt) else
+    if not work and (doubt or not (ui_creation or held or only_research)):
+        ask('work', (doubt + ' The plan goes on. ' if doubt else
                      'The words do not plainly ask for a new screen, so no design review is planned. ') +
             'State ' + ', '.join(f'{name} ({meaning})' for name, meaning in WORK.items()))
     selected = {'direction', 'verification'}
@@ -217,17 +226,17 @@ def route(prompt, registry=None, campaign_data=None, context=None, *, work=None,
     left_out = [lane for lane in named if all(denied(TERMS[lane], c) for c in chunks if matches(TERMS[lane], c))]
     assets = [lane for lane in named if lane != 'figma']
     if out is None:
-        if assets and matches(MAY_EXCLUDE, intent):
-            ask('exclude', 'The words name ' + ', '.join(assets) + ' and can leave something out. State the lanes that are out or stay as they are, or none')
+        if assets:
+            ask('exclude', 'The words name ' + ', '.join(assets) + '. State the lanes that are out or stay as they are, or none')
     else:
         kept = matches(MAY_EXCLUDE + r'|유지|그대로|기존|keep|preserv|reuse|existing|維持|そのまま|既存', intent)
-        differ = [lane for lane in assets if (lane not in out if lane in left_out else lane in out and not kept)]
+        differ = [lane for lane in assets if (lane not in out if lane in left_out or preserved(lane, intent) else lane in out and not kept)]
         if differ:
             ask('exclude', 'The words and the stated exclusions differ for ' + ', '.join(differ) + '. The plan follows the stated ones. Read the words again')
         left_out = out + [lane for lane in left_out if lane == 'figma']
     selected.update(set(named) - set(left_out))
     exclusions = [{'lane': lane, 'reason': 'explicit_exclusion' if out is None else 'stated_exclusion'} for lane in left_out]
-    if out is None and matches(r'(?:기존\s*)?(?:로고|워드마크)(?:를|는|는?만)?\s*(?:그대로\s*)?유지|keep (?:the )?(?:existing )?(?:logo|wordmark)|ロゴを維持', current):
+    if out is None and preserved('logo', current):
         selected.discard('logo')
         exclusions.append({'lane': 'logo', 'action': 'redesign', 'reason': 'preserve_existing_mark'})
     surfaces = [direction_for(s, text) for s, p in SURFACES.items() if matches(p, text)]
@@ -258,7 +267,7 @@ def route(prompt, registry=None, campaign_data=None, context=None, *, work=None,
             selected.add('images')
             images_action = 'generate'
     font_scope = current if matches(TERMS['typography'], current) else text
-    preserve_font = matches(r'(?:폰트|서체|font|フォント|書体)[^,;。.!?\n]{0,12}(?:유지|그대로|keep|preserve|維持|そのまま)|keep\s+(?:the\s+)?(?:existing\s+)?fonts?', font_scope)
+    preserve_font = preserved('typography', font_scope)
     if out is None and preserve_font and not matches(r'font\s*redesign|서체\s*재설계|폰트\s*변경|フォント変更', font_scope):
         selected.discard('typography')
         exclusions.append({'lane': 'typography', 'action': 'redesign', 'reason': 'preserve_existing_fonts'})
@@ -283,10 +292,10 @@ def route(prompt, registry=None, campaign_data=None, context=None, *, work=None,
         selected.discard('figma')
         ssot = False
     if not held:
-        doubt = (review_destination.unclear(prompt) if not destination else
-                 review_destination.conflict(prompt, destination, context=context) if ui_creation or review_destination.requested(prompt) else None)
-        if doubt:
-            ask('destination', doubt + '. ' + (f'The plan uses {scope}' if scope else 'The plan names no destination'))
+        problem = (review_destination.unclear(prompt) if not destination else
+                   review_destination.conflict(prompt, destination, context) if ui_creation or review_destination.requested(prompt) else None)
+        if problem:
+            ask('destination', problem + '. ' + (f'The plan uses {scope}' if scope else 'The plan names no destination'))
     figma_backed = 'figma' in selected
     design_first = combined and ui_creation and figma_backed
     ssot = ssot or design_first
@@ -413,7 +422,7 @@ def route(prompt, registry=None, campaign_data=None, context=None, *, work=None,
         gates.insert(1, {'id': 'human_direction_selection', 'status': 'blocked_until_context_resolution' if direction['mode'] == 'inspect-context' else 'required_before_production',
                         'state': creation_workflow['selection_boundary'],
                         'requirement': direction_instruction + ' Current artifact critique, meaningful content, responsive checks and required actual native verification remain mandatory. Routing is a plan, not visual proof.',
-                        'draft_cli': ('python3 -B tools/design_actions.py draft --project ROOT --brief BRIEF --research RESEARCH --from-existing SPEC --out NEW_DIR --mode ' + direction['mode'] + ' --review-destination ' + ('figma' if figma_backed else 'local') + (' --destination-words EXACT_WORDS_OF_THE_USER' if destination and doubt else '')) if direction['mode'] in ('direct', 'compare') else None,
+                        'draft_cli': ('python3 -B tools/design_actions.py draft --project ROOT --brief BRIEF --research RESEARCH --from-existing SPEC --out NEW_DIR --mode ' + direction['mode'] + ' --review-destination ' + ('figma' if figma_backed else 'local')) if direction['mode'] in ('direct', 'compare') else None,
                         'next_action': 'Inspect actual context and resolve direct or compare before drafting.' if direction['mode'] == 'inspect-context' else 'Author the resolved direction protocol with current artifact-linked critique.',
                         'graph_sha256': public['graph_sha256']})
         if figma_backed:

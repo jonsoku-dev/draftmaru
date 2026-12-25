@@ -506,8 +506,8 @@ def _require_fresh_decision(previous, human):
 
 def _current_instruction(messages, request, figma, expected=None):
     """The last user message that still authorizes the request. A later stop, ban or change ends it."""
-    from design_intent import authoring_excluded, authoring_held, direction_mode, native_excluded, stop_unclear
-    from review_destination import unclear
+    from design_intent import authoring_excluded, authoring_held, direction_mode, goes_on, native_excluded, stop_unclear
+    from review_destination import bans_work
     answer = recorded = doubt = None
     ended = ''
     for message in messages:
@@ -526,23 +526,23 @@ def _current_instruction(messages, request, figma, expected=None):
                  or re.search(r'\b(?:instead|actually|change)\b|대신|바꿔|수정해', t, re.I) for t in texts):
             answer = recorded = doubt = None
             ended = message['text']
-        elif any(stop_unclear(t) or (figma and unclear(t)) for t in texts):
-            doubt = message['text']
-        elif not all(t.lstrip().startswith('<') for t in texts):  # A host note in a user record clears nothing.
+        elif doubt and any(goes_on(t) for t in texts if not t.lstrip().startswith('<')):  # A host note in a user record clears nothing.
             doubt = None
+        elif any(stop_unclear(t) or (figma and bans_work(t)) for t in texts):
+            doubt = message['text']
     if answer and doubt:
         raise ValueError(f'This message can mean that the user stops the work or excludes Figma: "{doubt.strip()[:200]}". '
-                         'Ask the user once whether to go on. The next ordinary message of the user clears this')
+                         'Ask the user once whether to go on with the request. An answer such as "yes" or "go on" clears this, and so does the request itself')
     if answer is None or (expected is not None and recorded is None):
         raise ValueError('No actual current managed user instruction matches the literal product request' + (
             f'. This later message ended it: "{ended.strip()[:200]}". To go on with this request, the user sends it again' if ended else ''))
     return recorded if expected is not None else answer
 
 
-def precheck_direct_authority(brief_path, user_event, *, request_text=None, review_destination=None, destination_words=None):
+def precheck_direct_authority(brief_path, user_event, *, request_text=None, review_destination=None):
     """Verify direct-design authority before authoring starts."""
-    from design_intent import authoring_requested, direction_mode, native_excluded
-    from review_destination import resolve, unclear
+    from design_intent import authoring_requested, direction_mode, native_excluded, stop_order
+    from review_destination import unclear
     mode, stated, review_destination = None, review_destination, review_destination or 'figma'
     try:
         if review_destination not in ('local', 'figma'):
@@ -570,15 +570,15 @@ def precheck_direct_authority(brief_path, user_event, *, request_text=None, revi
         if not isinstance(request, str) or not request.strip():
             raise ValueError('Actual specific design request required; generic continuation is not authority')
         mode = direction_mode(request)['mode']
+        if mode != 'compare' and (stop := stop_order(request)):
+            raise ValueError(f'This sentence of the request reads as an order to stop: "{stop[:200]}". Ask the user. To go on, the user sends the request in other words')
         if not authoring_requested(request) or mode != 'direct':
             raise ValueError('Actual specific design request required; generic continuation is not authority')
         if _DIRECT_POLICY_RE.search(request):
             raise ValueError('A conditional workflow policy is not a product design instruction')
         if stated is None and (doubt := unclear(request)):
             raise ValueError(doubt + ' with --review-destination')
-        if destination_words:
-            resolve(brief_text, explicit=review_destination, words=destination_words)
-        if review_destination == 'figma' and native_excluded(request, destination_words):
+        if review_destination == 'figma' and native_excluded(request):
             raise ValueError('Current user instruction excludes native Figma work')
         if request not in brief_text:
             raise ValueError('Literal direct request must occur in the current brief')
@@ -614,7 +614,7 @@ def _direct_human(draft, source, *, expected=None):
         raise ValueError('Actual specific design request required; generic continuation is not authority')
     if _DIRECT_POLICY_RE.search(request):
         raise ValueError('A conditional workflow policy is not a product design instruction')
-    if _facade()._figma_scope(data) and native_excluded(request, data.get('destination_words')):
+    if _facade()._figma_scope(data) and native_excluded(request):
         raise ValueError('Current user instruction excludes native Figma work')
     if request not in _facade().current(data['brief']).read_text():
         raise ValueError('Literal direct request must occur in the current brief')

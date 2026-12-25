@@ -304,8 +304,6 @@ def review_packet_sha256(data):
     keys = ('review_id', 'workflow_graph_sha256', 'project_root', 'brief', 'research', 'content', 'candidates', 'agent_review', 'review_destination', 'native_target', 'native_layout')
     if 'mode' in data:
         keys += ('mode', 'direct_instruction')
-    if 'destination_words' in data:
-        keys += ('destination_words',)
     return digest({key: data.get(key) for key in keys})
 
 
@@ -472,7 +470,7 @@ def _write_surface(data, out):
     return write_surface(data, out)
 
 
-def create_draft(project, brief, research, spec, out, *, judgement=None, review_destination=None, destination_words=None, mode=None):
+def create_draft(project, brief, research, spec, out, *, judgement=None, review_destination=None, mode=None):
     assert_workflow_sync()
     project, out = Path(project).resolve(), Path(out).absolute()
     if not out.resolve().is_relative_to(project):
@@ -500,8 +498,7 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
     from review_destination import resolve, unclear
     graph_requires = any(read(c['product_graph']).get('requires_figma') or any(n.get('type') == 'figma' for n in read(c['product_graph']).get('nodes', [])) for c in candidates)
     stated = review_destination or source.get('review_destination')
-    words = destination_words or source.get('destination_words')
-    destination = resolve(current(brief_pin).read_text(), explicit=stated, words=words, graph_requires=bool(graph_requires))
+    destination = resolve(current(brief_pin).read_text(), explicit=stated, graph_requires=bool(graph_requires))
     doubt = None if stated else unclear(current(brief_pin).read_text())
     data = {'schema': 'draftmaru-design-directions-v1', 'revision': 1, 'review_id': str(uuid.uuid4()),
             'workflow_graph_sha256': workflow.graph_hash(), 'workflow_state': stage.value, 'workflow_symbol': stage.name,
@@ -510,8 +507,6 @@ def create_draft(project, brief, research, spec, out, *, judgement=None, review_
             'native_target': source.get('native_target', {'mode': 'current-design-file'} if destination == 'figma' else None),
             'scope': 'exploratory-only', 'native_annotations': 'planned-not-applied',
             'boundary': 'Static supplied artifacts and local managed-event recognition are not cryptographic proof of human identity or GUI execution. Host must show these real artifacts and wait for the actual user turn.'}
-    if words:
-        data['destination_words'] = words
     if mode is not None:
         if mode not in ('direct', 'compare'):
             raise ValueError('Mode must be direct or compare')
@@ -718,7 +713,7 @@ def require_selected(selection_path, project_root=None):
                 'draft_sha256': selection['draft']['sha256'], 'selection_path': str(Path(selection_path).absolute()),
                 'selection_sha256': selection_pin['sha256'], 'candidate_id': candidate['id'], 'candidate_sha256': candidate['sha256'],
                 'product_graph': candidate['product_graph'], 'candidate': candidate, 'human': human,
-                'review_destination': draft['data']['review_destination'], 'destination_words': draft['data'].get('destination_words'), 'native_review': draft['data'].get('native_review')}
+                'review_destination': draft['data']['review_destination'], 'native_review': draft['data'].get('native_review')}
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise SelectionRequired(f'{State.WAIT_SELECTION.name}: {exc}') from exc
 
@@ -837,7 +832,7 @@ def validate_project_selection(selection_path, product_graph, brief_path):
     from review_destination import resolve
     graph = decode_json(Path(product_graph).read_text())
     graph_requires = bool(graph.get('requires_figma')) or any(n.get('type') == 'figma' for n in graph.get('nodes', []))
-    resolve(current(draft['brief']).read_text(), explicit=selected['review_destination'], words=draft.get('destination_words'), graph_requires=graph_requires)
+    resolve(current(draft['brief']).read_text(), explicit=selected['review_destination'], graph_requires=graph_requires)
     return selected
 
 

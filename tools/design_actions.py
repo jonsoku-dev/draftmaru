@@ -50,7 +50,6 @@ def main(argv=None):
     draft.add_argument('--mode', choices=('direct', 'compare'))
     draft.add_argument('--judgement', type=Path)
     draft.add_argument('--review-destination', choices=('local', 'figma'), help='Where the user wants the drafts. State it; the brief is only read when it is missing')
-    draft.add_argument('--destination-words', help='Exact words of the brief that ask for this destination, when the check reads the brief differently')
     review = actions.add_parser('review')
     review.add_argument('--manifest', type=Path, required=True)
     review.add_argument('--judgement', type=Path, required=True)
@@ -66,7 +65,6 @@ def main(argv=None):
     precheck.add_argument('--user-event', type=Path, required=True)
     precheck.add_argument('--request-text')
     precheck.add_argument('--review-destination', choices=('local', 'figma'), help='Default: figma')
-    precheck.add_argument('--destination-words', help='Same as for draft')
     implement = actions.add_parser('admit-implementation', help='Revalidate the current decision before app creation')
     for name in ('selection', 'graph', 'brief'):
         implement.add_argument('--' + name, type=Path, required=True)
@@ -120,7 +118,7 @@ def main(argv=None):
         if args.action not in ('graph', 'status', 'inspect-flow'):
             directions.assert_workflow_sync()
         if args.action == 'draft':
-            result = directions.create_draft(args.project, args.brief, args.research, args.from_existing, args.out, judgement=args.judgement, review_destination=args.review_destination, destination_words=args.destination_words, mode=args.mode)
+            result = directions.create_draft(args.project, args.brief, args.research, args.from_existing, args.out, judgement=args.judgement, review_destination=args.review_destination, mode=args.mode)
         elif args.action == 'review':
             result = directions.review_draft(args.manifest, args.judgement)
         elif args.action == 'admit-direct':
@@ -130,7 +128,6 @@ def main(argv=None):
                 args.brief, args.user_event,
                 request_text=args.request_text,
                 review_destination=args.review_destination,
-                destination_words=args.destination_words,
             )
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0 if result['passed'] else 1
