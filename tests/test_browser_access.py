@@ -1,9 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -116,6 +119,17 @@ class BrowserAccessTests(unittest.TestCase):
         self.assertEqual(browser_access.register(self.path, ["https://example.com"])["origins"], expected)
         self.assertEqual(self.path.read_bytes(), before_idempotent_call)
         self.assertNotEqual(before, self.path.read_bytes())
+
+    def test_calls_at_the_same_time_keep_every_origin(self):
+        write = browser_access.private_io.atomic_write
+
+        def slow(*args, **options):
+            time.sleep(.05)
+            write(*args, **options)
+        sites = [f"https://site{number}.example" for number in range(4)]
+        with patch.object(browser_access.private_io, "atomic_write", slow), ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda site: browser_access.register(self.path, [site]), sites))
+        self.assertEqual(sorted(self.read()["network"]["allowedOrigins"]), sites)
 
     def test_preserves_existing_settings_and_blocked_origins(self):
         original = {

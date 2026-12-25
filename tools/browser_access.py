@@ -94,6 +94,26 @@ def _configure(config_path, urls, *, auto_allow):
     if path.is_symlink():
         raise ValueError("Refusing to replace a symlink config path")
 
+    config, origins, output = _merged(path, requested, auto_allow)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not (path.exists() and path.read_bytes() == output):
+        # Another call may have added its origin since the read above.
+        with private_io.locked_update(path):
+            config, origins, output = _merged(path, requested, auto_allow)
+            mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else private_io.PRIVATE_FILE_MODE
+            private_io.atomic_write(path, output, mode=mode)
+
+    return {"config_path": str(path.resolve()), "origins": origins, "status": RELOAD_STATUS,
+            "network_policy": "auto-allow" if auto_allow else "exact-origins", "config": config,
+            "mcp_server": {"command": "npx",
+                           "args": ["-y", "@playwright/mcp@0.0.88", "--config", str(path.resolve())],
+                           "cwd": str(Path.cwd().resolve()), "startup_timeout_sec": 60,
+                           "tool_timeout_sec": 60, "enabled": True,
+                           "disabled_tools": ["browser_run_code_unsafe"]}}
+
+
+def _merged(path, requested, auto_allow):
+    """The saved config with the requested change: its data, its origins and the bytes to write."""
     if path.exists():
         try:
             config = json.loads(path.read_text(encoding="utf-8"))
@@ -144,19 +164,7 @@ def _configure(config_path, urls, *, auto_allow):
         network["blockedOrigins"] = blocked
     network["allowedOrigins"] = origins
 
-    output = (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not (path.exists() and path.read_bytes() == output):
-        mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else private_io.PRIVATE_FILE_MODE
-        private_io.atomic_write(path, output, mode=mode)
-
-    return {"config_path": str(path.resolve()), "origins": origins, "status": RELOAD_STATUS,
-            "network_policy": "auto-allow" if auto_allow else "exact-origins", "config": config,
-            "mcp_server": {"command": "npx",
-                           "args": ["-y", "@playwright/mcp@0.0.88", "--config", str(path.resolve())],
-                           "cwd": str(Path.cwd().resolve()), "startup_timeout_sec": 60,
-                           "tool_timeout_sec": 60, "enabled": True,
-                           "disabled_tools": ["browser_run_code_unsafe"]}}
+    return config, origins, (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def main(argv=None):
