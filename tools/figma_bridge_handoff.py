@@ -106,6 +106,35 @@ def first_mode_values(data):
     return {path: _facade()._expected_mode_contract(path, modes[0], data['tokens'])[1] for path in data['tokens']} if len(modes) > 1 else {}
 
 
+# States that code.js accepts next to the canonical states of a family.
+IMPORT_STATES = {'field': {'focus'}, 'checkbox': {'focus', 'error'}, 'radio': {'focus', 'error'}, 'table-row': {'disabled', 'hover'}}
+
+
+def refuse_unimportable_declarations(components):
+    """Refuse here what validateDeclaredComponentProperties in code.js would refuse only in Figma."""
+    for name, component in components.items():
+        family, properties = component.get('family'), component.get('properties', {}).values()
+        targets = component.get('swap_targets')
+        if targets == []:
+            raise ValueError(f'swap_targets of {name} is empty. Name local components, or remove it')
+        if family == 'table-row' and component.get('layout') != 'HORIZONTAL':
+            raise ValueError(f'Component family table-row requires HORIZONTAL layout: {name}')
+        if family:
+            allowed = IMPORT_STATES.get(family, set()) | set(_facade().CANONICAL_COMPONENT_FAMILIES[family]['canonical_states'])
+            for state in component.get('variant_axes', {}).get('state', []):
+                if state not in allowed:
+                    raise ValueError(f'Component family {family} has no state {state}: {name}. Use ' + ', '.join(sorted(allowed)))
+        visible = {'label', *(prop['target'] for prop in properties if prop['type'] != 'BOOLEAN'), *(['field-help'] if family == 'field' else [])}
+        for prop in properties:
+            if prop['type'] == 'BOOLEAN' and prop['target'] not in visible:
+                raise ValueError(f"BOOLEAN target {prop['target']} of {name} has no layer. Use " + ', '.join(sorted(visible)))
+            if prop['type'] == 'INSTANCE_SWAP' and family == 'table-row':
+                own = prop.get('allowed_components', targets) or []
+                for target in own if targets is None else set(own) & set(targets):
+                    if components[target].get('family', 'table-cell') != 'table-cell':
+                        raise ValueError(f'A table-row can swap in only the table-cell family: {name} allows {target}')
+
+
 def production_contract(data, graph, *, readable=False, source_graph_sha256=None):
     """Project selected graph meaning onto actual compiler-supported semantic targets."""
     from annotation_contract import derive_notes
@@ -117,6 +146,7 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
         'min-width', 'max-width', 'min-height', 'max-height',
         'fontSize', 'font-size', 'font-family',
     }
+    refuse_unimportable_declarations(data['components'])
     for definition in data['components'].values():
         for props in definition['variants'].values():
             if set(props) - supported_props:

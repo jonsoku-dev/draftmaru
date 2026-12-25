@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from direction_fixture import selected_direction
+from direction_fixture import annotated_graph, selected_direction
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('figma_bridge', ROOT / 'tools/figma_bridge.py')
@@ -829,6 +829,43 @@ assert.deepEqual([label.fontSize,label.fontName.family,label.fills[0].color.r],[
 assert.equal(label.parent.paddingTop,{size});
 await send({{type:'import'}});assert.equal(messages.findLast(m=>m.type==='status').event,'reused');
 """)
+
+    def test_the_compiler_refuses_the_component_declarations_that_the_importer_refuses(self):
+        def visible(target):
+            return {'Shown': {'type': 'BOOLEAN', 'target': target, 'default_value': True}}
+        swap = {'Cell': {'type': 'INSTANCE_SWAP', 'target': 'cell', 'allowed_components': ['card'],
+                         'default_value': {'component': 'card', 'variant': 'default'}}}
+        states = {'state': ['primary'], 'size': ['secondary']}
+        row = {'family': 'table-row', 'layout': 'HORIZONTAL'}
+        cases = [
+            ({'swap_targets': []}, {}, 'swap_targets'),
+            ({'slots': ['help'], 'properties': visible('help')}, {}, 'BOOLEAN target help'),
+            ({'family': 'field', 'properties': visible('field-label')}, {}, 'BOOLEAN target field-label'),
+            ({'family': 'table-row'}, {}, 'HORIZONTAL layout'),
+            ({'family': 'field', 'variant_axes': states}, {}, 'state primary'),
+            ({**row, 'properties': swap}, {'family': 'input'}, 'table-cell'),
+            ({'family': 'field', 'properties': visible('field-help')}, {}, None),
+            ({'family': 'checkbox'}, {}, None),
+            ({**row, 'properties': swap}, {'family': 'table-cell'}, None),
+            ({**row, 'properties': swap}, {}, None),
+        ]
+        sources = []
+        for button, card, refusal in cases:
+            source = design()
+            source['components']['button'].update(copy.deepcopy(button))
+            source['components']['card'].update(card)
+            bridge.validate(source)
+            sources.append(copy.deepcopy(source))
+            with self.subTest(button=button, card=card):
+                with self.assertRaisesRegex(ValueError, refusal) if refusal else contextlib.nullcontext():
+                    bridge.production_contract(source, annotated_graph(selected_graph(source)))
+        script = """const context=require('vm').createContext({figma:{ui:{},showUI(){}},__html__:''});
+require('vm').runInContext(require('fs').readFileSync(process.argv[1],'utf8'),context);
+console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0,'utf8')).map(source=>{
+  try{context.validateDeclaredComponentProperties(source);return false;}catch{return true;}})));"""
+        result = subprocess.run(['node', '-e', script, str(ROOT / 'figma-bridge/code.js')], input=json.dumps(sources),
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout), [refusal is not None for _, _, refusal in cases])
 
     def test_axis_padding_final_bindings_and_authored_native_values_match_order(self):
         source = design()
