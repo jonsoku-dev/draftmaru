@@ -693,6 +693,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
         self._prebuffer = bytearray()
         self._msg_id = 0
         self._lifecycle: list[dict] = []
+        self._dialog = ''
 
     def _ensure_ws(self) -> socket.socket:
         if self._sock is not None:
@@ -725,6 +726,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
             sock.close()
             raise ConnectionError(f'CDP WebSocket rejected handshake: {status_line}')
         self._sock = sock
+        sock.sendall(_ws_encode_client_frame(0x1, b'{"id": 0, "method": "Page.enable"}'))  # Chrome then tells about loading and dialogs.
         return sock
 
     def _cdp_call(self, method: str, params: dict | None = None) -> dict:
@@ -735,7 +737,10 @@ class WebViewCdpDriver(BaseDeviceDriver):
         payload = json.dumps({'id': call_id, 'method': method, 'params': params or {}}, ensure_ascii=True).encode('utf-8')
         sock.sendall(_ws_encode_client_frame(0x1, payload))
         while True:
-            opcode, data = _ws_read_server_frame(sock, self._prebuffer, max_bytes)
+            try:
+                opcode, data = _ws_read_server_frame(sock, self._prebuffer, max_bytes)
+            except TimeoutError:
+                raise TimeoutError(self._dialog or 'The page did not answer in time') from None
             if opcode == 0x8:
                 raise ConnectionError('CDP WebSocket closed by target')
             if opcode == 0x9:
@@ -746,6 +751,8 @@ class WebViewCdpDriver(BaseDeviceDriver):
             msg = json.loads(data.decode('utf-8'))
             if msg.get('method') == 'Page.lifecycleEvent':
                 self._lifecycle.append(msg['params'])
+            elif str(msg.get('method')).startswith('Page.javascriptDialog'):  # Opening has a message, Closed has none.
+                self._dialog = 'The page shows a {type} dialog: {message}'.format(**msg['params']) if 'message' in msg['params'] else ''
             if msg.get('id') == call_id:
                 if msg.get('error'):
                     raise RuntimeError(f'CDP error in {method}: {msg["error"]}')
@@ -762,7 +769,6 @@ class WebViewCdpDriver(BaseDeviceDriver):
     def _wait_page(self) -> str:
         """Wait until the page has its data, then shortly for a picture that stands still."""
         deadline = time.monotonic() + local_endpoint.timeout_seconds('serverRead')
-        self._cdp_call('Page.enable')
         while not self._network_idle():
             if time.monotonic() > deadline:
                 return 'timeout'

@@ -15,6 +15,7 @@ import re
 import shlex
 import signal
 import socketserver
+import socket
 import struct
 import subprocess
 import sys
@@ -792,7 +793,9 @@ class AgentTests(unittest.TestCase):
             def handle(self):
                 for part in (None, *reply):
                     self.request.recv(65536) if part is None else self.request.sendall(part)
-                while reply[-1] and self.request.recv(65536):
+                if not reply[-1]:
+                    self.request.shutdown(socket.SHUT_WR)
+                while self.request.recv(65536):
                     pass
         server = _MockAndroidTcpServer((local_endpoint.BIND_HOST, 0), Handler)
         self.start(server)
@@ -1000,6 +1003,15 @@ class AgentTests(unittest.TestCase):
         driver = self.web(self.HELLO, b''.join(bytes([0x81, len(frame)]) + frame for frame in frames))
         driver._cdp_call('Page.enable')
         self.assertEqual(driver._lifecycle, [{'name': 'load'}])
+
+    def test_browser_names_the_dialog_that_blocks_the_page(self):
+        opening = {'method': 'Page.javascriptDialogOpening', 'params': {'type': 'confirm', 'message': 'Delete this item?', 'url': ''}}
+        closed = {'method': 'Page.javascriptDialogClosed', 'params': {'result': False, 'userInput': ''}}
+        with patch.object(local_endpoint, 'timeout_seconds', lambda kind: 0.3):
+            for events, message in (([opening], 'confirm dialog: Delete this item\\?'), ([opening, closed], 'did not answer in time')):
+                frames = [json.dumps(row).encode() for row in events]
+                with self.subTest(message), self.assertRaisesRegex(TimeoutError, message):
+                    self.web(self.HELLO, b''.join(bytes([0x81, 126]) + struct.pack('!H', len(frame)) + frame for frame in frames))._cdp_call('Page.captureScreenshot')
 
 
 class CommandLineTests(unittest.TestCase):

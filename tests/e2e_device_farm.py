@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import urllib.parse
 import urllib.request
 
@@ -15,6 +16,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import design_preview
 import device_farm
+import local_endpoint
 import schema_ids
 
 
@@ -107,6 +109,20 @@ class WebPageTest(unittest.TestCase):
                 with self.subTest(html[:120]):
                     rows = self.issues(port, path, '<!doctype html><body>' + html)
                     self.assertEqual({row['id'] or row['text'] for row in rows if row['code'] in ('offscreen', 'clipped')}, expected)
+
+    def test_a_dialog_that_blocks_the_page_is_named(self):
+        ask = '<!doctype html><body><h1>Shop</h1><button id=del onclick="confirm(\'Delete this item?\')">Delete</button>'
+        tap = {'action': 'tap', 'target': {'id': 'del'}}
+        with browser() as (port, path):
+            with patch.object(local_endpoint, 'timeout_seconds', lambda kind: 2):
+                with self.assertRaisesRegex(RuntimeError, 'alert dialog: Sale today'):
+                    self.issues(port, path, '<!doctype html><script>alert("Sale today")</script>')
+                with self.assertRaisesRegex(RuntimeError, 'confirm dialog: Delete this item'):
+                    self.issues(port, path, ask, tap)
+                self.issues(port, path, ask)
+                manifest = {'schema': schema_ids.ID['deviceMatrix'], 'targets': [{'platform': 'web', 'cdp_port': port, 'ws_path': path, 'density': 2}], 'steps': [tap]}
+                with self.assertRaisesRegex(RuntimeError, 'confirm dialog: Delete this item'):
+                    device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])
 
     def test_a_form_with_an_input_named_id_is_read(self):
         html = """<!doctype html><body><form>Delete this? <input type=hidden name=id value=3><button>Delete</button></form>
