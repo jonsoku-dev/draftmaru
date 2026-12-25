@@ -28,8 +28,10 @@ def previous(target):
             or info.st_mode & 0o077 or info.st_size > MAX_RECORD_BYTES):
         raise ValueError('Check the private project target record')
     record = read_json(file)
-    if record.get('project') != str(Path.cwd()) or record.get('target') != target:
-        raise ValueError('Target record belongs to a different project')
+    if record.get('project') != str(Path.cwd()):
+        return {}  # The folder was copied, moved or renamed: the user confirms the device again.
+    if record.get('target') != target:
+        raise ValueError('Target record belongs to a different platform')
     values = record['values']
     if not isinstance(values,dict) or not values.keys() <= set(KEYS[target]) or not all(
             isinstance(v,str) and v for v in values.values()):

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -491,13 +492,26 @@ class RememberedTarget(fakes.Target):
         with self.assertRaisesRegex(ValueError, 'Check the private'):
             platform_target.previous('ios')
         file.chmod(0o600)
-        for change, reason in ((dict(project='/elsewhere'), 'different project'), (dict(target='android'), 'different project'),
+        for change, reason in ((dict(target='android'), 'different platform'),
                                (dict(values={'PATH': '/tmp'}), 'Unexpected target'),
                                (dict(values={'DEVELOPER_DIR': 1}), 'Unexpected target')):
             with self.subTest(change):
                 file.write_text(json.dumps(dict(record, **change)))
                 with self.assertRaisesRegex(ValueError, reason):
                     platform_target.previous('ios')
+
+    def test_a_copied_project_asks_for_its_device_again(self):
+        self.prepare('ios')
+        self.prepare('android')
+        del os.environ['DRAFTMARU_SIMULATOR_ID']
+        platform_target.remember('ios', {'DRAFTMARU_SIMULATOR_ID': fakes.UDID})
+        platform_target.remember('android', {'DRAFTMARU_AVD': 'Saved'})
+        self.assertEqual(setup.inspect('ios')['state'], 'ready')
+        shutil.copytree('.draftmaru', self.home / 'copy/.draftmaru')
+        with contextlib.chdir(self.home / 'copy'):
+            self.assertEqual((setup.inspect('ios')['state'], setup.inspect('android')['state']), ('device-unconfirmed', 'ready'))
+            platform_target.remember('ios', {'DRAFTMARU_SIMULATOR_ID': fakes.UDID})
+            self.assertEqual(setup.inspect('ios')['state'], 'ready')
 
     def test_sdk_location_order(self):
         with patch.object(platform_target.shutil, 'which', return_value=None):
