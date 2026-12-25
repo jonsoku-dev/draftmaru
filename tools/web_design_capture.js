@@ -282,14 +282,17 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return Math.abs(b)>1e-6||Math.abs(c)>1e-6||a<0||d<0||!['none','',undefined].includes(s.rotate);
   };
   const turnedParent=el=>{for(let up=el.parentElement;up;up=up.parentElement)if(turned(getComputedStyle(up)))return true;return false;};
+  // The value that the last layer of a background has for one property.
+  const lastLayer=(style,key)=>{const list=splitCssList(String(style[key]||''));return list[(splitCssList(String(style.backgroundImage)).length-1)%list.length];};
+  // False for a gradient that repeats as a pattern or fills only a part of its box.
+  const coversBox=style=>/^(?:auto(?: auto)?|cover|contain|100%(?: 100%| auto)?)?$/.test(lastLayer(style,'backgroundSize'))
+    &&!/(?:^|\s)-?(?!0px)[\d.]+px/.test(lastLayer(style,'backgroundPosition'))&&!['backgroundOrigin','backgroundClip'].some(key=>lastLayer(style,key)==='content-box');
   // The gradient that fills a whole box. One that lies over a picture or repeats as a pattern has no such fill.
   function boxGradient(style, bounds) {
     if(!bounds||turned(style)||[style.backgroundClip,style.webkitBackgroundClip].includes('text'))return null;
-    const layers=splitCssList(String(style.backgroundImage)), last=layers.length-1, sizes=splitCssList(String(style.backgroundSize||'auto'));
-    if(layers.slice(0,last).some(layer=>layer.includes('gradient('))||!/^(?:auto(?: auto)?|cover|contain|100%(?: 100%| auto)?)$/.test(sizes[last%sizes.length]))return null;
-    const at=key=>{const list=splitCssList(String(style[key]||''));return list[last%list.length];}, clip=at('backgroundClip');
-    if(/(?:^|\s)-?(?!0px)[\d.]+px/.test(at('backgroundPosition'))||[at('backgroundOrigin'),clip].includes('content-box')||at('backgroundAttachment')==='fixed'
-      ||clip==='padding-box'&&['Top','Right','Bottom','Left'].some(side=>borderOf(style,side)>0))return null;
+    const layers=splitCssList(String(style.backgroundImage)), last=layers.length-1;
+    if(layers.slice(0,last).some(layer=>layer.includes('gradient('))||!coversBox(style)||lastLayer(style,'backgroundAttachment')==='fixed'
+      ||lastLayer(style,'backgroundClip')==='padding-box'&&['Top','Right','Bottom','Left'].some(side=>borderOf(style,side)>0))return null;
     const edge=side=>borderOf(style,side);
     const gradient=linearGradient(layers[last],{width:Math.max(1,bounds.width-edge('Left')-edge('Right')),height:Math.max(1,bounds.height-edge('Top')-edge('Bottom'))});
     return gradient&&{angle:Math.round(gradient.angle*100)/100,stops:fadeStops(gradient.stops)};
@@ -504,7 +507,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const p={},bg=letters?null:color(style.backgroundColor);
     if (bg) p.background=bg;
     if (style.backgroundImage !== 'none') {
-      const radial = letters ? null : radialGradient(style.backgroundImage);
+      const radial = letters || !coversBox(style) ? null : radialGradient(style.backgroundImage);
       const linear = radial ? null : boxGradient(style, bounds);
       if (radial) p.radialGradient = {...radial,stops:fadeStops(radial.stops)};
       else if (linear) p.linearGradient = linear;

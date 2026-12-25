@@ -540,6 +540,15 @@ test('an open dialog lies above everything, with its backdrop', async t => {
   assert.deepEqual(plain([backdrop.box, backdrop.paint]), [{ x: 0, y: 0, width: 1280, height: 720 }, { background: '#00000080' }]);
 });
 
+test('a pattern of radial gradients is no single fill', async t => {
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Dots</title><style>main{height:60px;background-image:radial-gradient(#444cf7 10%,#ffffff 10%)}</style>
+    <main></main><main style="background-size:20px 20px"></main><main style="background-size:50% 100%;background-repeat:no-repeat"></main><main style="background-position:9px 0"></main>
+    <main style="background-size:cover"></main><main style="background-attachment:fixed"></main>`), { screenId: 'WEB-dots' });
+  if (!observed) return;
+  assert.deepEqual(plain(observed.capture.screen.elements.map(element => !!element.paint.radialGradient)), [true, false, false, false, true, true]);
+  assert.deepEqual(plain(observed.capture.limitations), ['background image or unsupported gradient']);
+});
+
 test('a dialog whose backdrop the page hides gets no backdrop', async t => {
   for (const look of ['display:none', 'visibility:hidden', 'opacity:0']) {
     const html = `<!doctype html><title>Dialog</title><style>dialog::backdrop{${look}}</style><dialog aria-label="modal">Modal</dialog><script>document.querySelector('dialog').showModal()</script>`;
