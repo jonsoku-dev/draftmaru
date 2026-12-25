@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import plistlib
+import subprocess
 import sys
 import tempfile
 from unittest.mock import patch
@@ -30,7 +31,7 @@ while read -r part; do case "$*" in *"$part"*) echo refused >&2; exit 1;; esac; 
 ADB = FAIL + '''case "$*" in
   *"ro.boot.qemu.avd_name") cat "$HOME/avd";;
   *"ro.build.version.sdk") echo 36;;
-  *" pm path "*) cat "$HOME/package";;
+  *" pm path "*) cat "$HOME/package"; [ -s "$HOME/package" ];;
   *" sha256sum "*) [ -e "$HOME/digest" ] && cat "$HOME/digest" || echo "sha256sum: not found";;
   *" exec-out cat "*) cat "$HOME/installed";;
   *" uiautomator "*) cat "$HOME/tree";;
@@ -173,8 +174,13 @@ class AndroidRuns(NativeTarget):
         self.put(installed='other')
         self.refuses('does not match local spec apk', self.run_spec, local)
         self.refuses('digest mismatch after adb install', self.run_spec, self.spec('android', {'apk': 'local.apk', 'install': True}))
-        self.put(package='package:/etc/passwd\n')
-        self.refuses('not installed on emulator: com.example.shop', self.run_spec, local)
+        for package in ('package:/etc/passwd\n', ''):
+            self.put(package=package)
+            self.refuses('not installed on emulator: com.example.shop', self.run_spec, local)
+        self.put(fail='pm path\n')
+        with self.assertRaises(subprocess.CalledProcessError):  # A device that is gone says nothing about the app.
+            self.run_spec(local)
+        self.put(fail='')
         self.put(avd='Personal\n')
         self.refuses('Dedicated AVD required', self.run_spec, local)
 

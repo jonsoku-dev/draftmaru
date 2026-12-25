@@ -376,7 +376,13 @@ def _adb(*args: str, readiness: dict, timeout: int = 45) -> bytes:
 
 
 def _android_remote_apk(package: str, readiness: dict) -> str:
-    raw = _adb('shell', 'pm', 'path', package, readiness=readiness).decode('utf-8', 'replace')
+    try:
+        raw = _adb('shell', 'pm', 'path', package, readiness=readiness).decode('utf-8', 'replace')
+    except subprocess.CalledProcessError as exc:
+        # Android ends with 1 and says nothing when it does not know the package.
+        if exc.stdout or exc.stderr:
+            raise
+        raw = ''
     for line in raw.splitlines():
         path = line.strip().removeprefix('package:')
         if path.endswith('/base.apk') and REMOTE_APK_RE.fullmatch(path):
