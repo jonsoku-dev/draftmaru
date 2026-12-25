@@ -64,7 +64,7 @@ def sdk(identity, aliases, editor, scope, review_graph=False, workspace_menu=Non
 DESIGN_REVIEW = feature('design-review',
     'design review|annotation|annotations|specification board|prototype|프로토타입|주석|화면기획도|화면 기획도|화면 명세|화면설계서',
     'flow', [
-        'python3 -B tools/route_design.py --prompt-file BRIEF',
+        'python3 -B tools/route_design.py --prompt-file BRIEF --work new-ui --exclude LANES --destination figma',
         'Build the design system and shared components before the editable states. Link annotations, the specification board and prototype transitions with return paths on the same Design page.',
         'python3 -B tools/design_actions.py verify-native-review --manifest MANIFEST --readback ACTUAL_FIGMA_READBACK',
         'For combined app development, present the verified version and wait for explicit approval in Codex. Run admit-implementation before app setup or edits.',

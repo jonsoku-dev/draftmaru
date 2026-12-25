@@ -57,6 +57,8 @@ function render(plan) {
   result.replaceChildren();
   el('h2', plan.mode === 'research' ? '조사·추천 계획' : plan.mode === 'hold' ? '제작 보류' : '제작을 위한 조합 계획', result);
   el('p', '계획 생성 완료 · 실행 0건 · 실제 대상 검증 전', result, 'muted');
+  const unclear = {work:'새 화면을 만드는 요청인지', exclude:'빼거나 그대로 둘 항목이 무엇인지', destination:'Figma와 로컬 중 어디에 만들지', forms:'어떤 캠페인 유형을 골랐는지'};
+  if (plan.unclear.length) {el('h3', '문장만으로는 확실하지 않은 내용', result); list(plan.unclear.map(item => unclear[item.topic] + ' 확인이 필요합니다. Codex나 Claude Code에서는 ' + item.option + ' 옵션으로 정합니다.'), result);}
   const appReview = plan.gates.some(gate => gate.id === 'figma_approval_before_app');
   if (plan.workflow) {
     const directions = {

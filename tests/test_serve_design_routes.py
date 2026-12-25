@@ -66,6 +66,13 @@ class DesignRoutesServerTests(unittest.TestCase):
         self.assertTrue(expected['campaign_plans'])
         self.assertEqual(self.post({'prompt': '로고 제작'})[0], 200)
 
+    def test_the_page_names_every_open_decision(self):
+        plan = json.loads(self.post({'prompt': '아이콘은 빼고 2번이요. 피그마에 그리지 말고 취소 화면', 'context': '1 기념·행사형, 2 출시·공개형 중 선택'})[2])
+        page = self.request()[2].decode()
+        for item in plan['unclear']:
+            self.assertIn(item['topic'] + ":'", page)
+        self.assertEqual({item['topic'] for item in plan['unclear']}, {'work', 'exclude', 'destination', 'forms'})
+
     def test_research_preservation_and_no_generation(self):
         status, _, body = self.post({'prompt': 'Research only: 폰트 유지. 이미지 생성 없이. 모션 제외.'})
         self.assertEqual(status, 200)

@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 import re
 
+from design_intent import MAY_EXCLUDE
+
 DATA = Path(__file__).resolve().parents[1] / 'library/campaign-forms.json'
 PATTERNS = {
     'commemorative-event': r'commemorative|anniversary|기념[·\s-]?(?:행사|이벤트|특설|형)|기념.*행사|주년|행사형|記念|周年',
@@ -27,9 +29,8 @@ def load(path=DATA):
     return data
 
 
-def select(prompt, context=None, data=None):
-    data = data or load()
-    context = context or ''
+def _suggest(prompt, context, data):
+    """The form IDs that the words point to, and whether the wording leaves no doubt."""
     def mentions(text):
         positive, excluded = set(), set()
         for key, pattern in PATTERNS.items():
@@ -40,36 +41,54 @@ def select(prompt, context=None, data=None):
                 (excluded if denied else positive).add(key)
         return positive - excluded, excluded
     current, excluded = mentions(prompt)
-    historical, _ = mentions(context)
+    menu, _ = mentions(context)
+    by_number = {row['number']: row['id'] for row in data['forms']}
     numbers = {int(n) for n in re.findall(r'(?<!\d)([123])(?!\d)', prompt)}
+    excluded.update(by_number[int(n)] for n in re.findall(r'(?<!\d)([123])\s*번(?:은|을|는|\s)*' + LEFT_OUT, prompt))
     numeric_only = re.fullmatch(r'\s*[123](?:\s*[,/+·]\s*[123])*\s*(?:모두|전부|함께|all|both)?\s*', prompt, re.I)
-    explicit_type = re.search(r'(?<!\d)[123]\s*번\s*(?:유형|형태)', prompt)
-    menu_answer = historical and re.match(r'^\s*[123]\s*번(?:으로|만|을|은|\s)', prompt)
-    combined_answer = historical and re.search(r'^\s*[123]\s*[,/+·]\s*[123].*(?:모두|전부|all|both)', prompt, re.I)
-    excluded_numbers = {int(n) for n in re.findall(r'(?<!\d)([123])\s*번(?:은|을|는|\s)*' + LEFT_OUT, prompt)}
-    excluded.update(row['id'] for row in data['forms'] if row['number'] in excluded_numbers)
-    # Natural-language form names win; arbitrary counts and anniversary dates are never menu answers.
+    everything = re.search(r'모두|전부|함께|계속|이대로|\ball\b|\bboth\b|\bcontinue\b', prompt, re.I)
+    # Form names win. A number is an answer with 번 after a menu; elsewhere it can be a count or a date.
+    picked = {by_number[n] for n in numbers} if numeric_only or re.search(r'[123]\s*번', prompt) and (menu or re.search(r'유형|형태', prompt)) else set()
     if current:
         selected = current
-    elif numbers and (numeric_only or explicit_type or menu_answer or combined_answer):
-        selected = {row['id'] for row in data['forms'] if row['number'] in numbers - excluded_numbers}
-        if excluded_numbers and not (numbers - excluded_numbers):
-            selected = historical - excluded
-    elif historical and (excluded or re.search(r'모두|전부|함께|계속|이대로|all|both|continue', prompt, re.I)):
-        selected = historical - excluded
+    elif picked - excluded:
+        selected = picked
     else:
-        selected = historical - excluded if not re.search(r'만\b|only|제외|없이', prompt, re.I) else set()
+        selected = menu if excluded or everything or not re.search(r'만\b|only|제외|없이', prompt, re.I) else set()
+    sure = (not (current or menu or excluded or picked) or bool(numeric_only)
+            or not re.search(MAY_EXCLUDE, prompt, re.I) and (bool(current or everything) and not (menu and numbers)))
+    return selected - excluded, sure
+
+
+def select(prompt, context=None, data=None, stated=None):
+    """The planned forms, and what the host has to state. The stated numbers or IDs win over the words."""
+    data = data or load()
+    ids = {str(row['number']): row['id'] for row in data['forms']}
+    if stated is None:
+        selected, sure = _suggest(prompt, context or '', data)
+        problem = None if sure else 'The words do not plainly say which campaign forms the user wants. State their numbers, or none'
+    else:
+        stated = list(ids) if stated == ['all'] else [] if stated == ['none'] else stated
+        selected, problem = {ids.get(name, name) for name in stated}, None
+        if not selected <= set(ids.values()):
+            raise ValueError('Forms must be all, none, or some of ' + ', '.join(f'{number} ({name})' for number, name in ids.items()))
     return [dict(row, status='planned', evidence='Content/asset coverage proposal; actual production and behavior remain unverified')
-            for row in data['forms'] if row['id'] in selected - excluded]
+            for row in data['forms'] if row['id'] in selected], problem
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--prompt')
     p.add_argument('--context')
+    p.add_argument('--forms', help='What the user chose: numbers or IDs with commas, all, or none')
     a = p.parse_args()
-    print(json.dumps({'schema': 'draftmaru-campaign-forms-v1',
-                      'forms': select(a.prompt, a.context) if a.prompt else load()['forms']}, ensure_ascii=False, indent=2))
+    stated = [name.strip() for name in a.forms.split(',')] if a.forms else None
+    if stated and not a.prompt:
+        p.error('--forms needs --prompt with the exact words of the user')
+    forms, problem = select(a.prompt, a.context, stated=stated) if a.prompt else (load()['forms'], None)
+    print(json.dumps({'schema': 'draftmaru-campaign-forms-v1', **({'stated': stated, 'prompt': a.prompt} if stated else {}),
+                      **({'unclear': [{'topic': 'forms', 'option': '--forms', 'reason': problem}]} if problem else {}),
+                      'forms': forms}, ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':
