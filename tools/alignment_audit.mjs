@@ -145,6 +145,12 @@ function inspectPaintTarget(selector, occurrenceIndex, isVisible) {
   return { rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, kind: isSvg ? 'svg' : 'text', rawIndex };
 }
 
+// A transition also delays visibility. One that ends can start another on a child that inherits the value.
+function endTransitions(element) {
+  const running = () => element.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition);
+  for (let found = running(); found.length; found = running()) found.forEach(transition => transition.finish());
+}
+
 async function capturePaint(elementSelector, occurrenceIndex, evaluate, command, out, width, key, expectedRect) {
   const inspected = await evaluate('(' + inspectPaintTarget + ')(' + JSON.stringify(elementSelector) + ',' + occurrenceIndex + ',' + visible + ')');
   if (inspected.reason) return inspected;
@@ -152,13 +158,13 @@ async function capturePaint(elementSelector, occurrenceIndex, evaluate, command,
     return { reason: 'layout-changed-before-capture' };
   }
   const before = Buffer.from((await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64');
-  const hidden = await evaluate(`(()=>{const element=[...document.querySelectorAll(${JSON.stringify(elementSelector)})][${inspected.rawIndex}]; if(!element)return {reason:'target-changed'}; const style=element.getAttribute('style'); element.style.setProperty('visibility','hidden','important'); return {style};})()`);
+  const hidden = await evaluate(`(()=>{const element=[...document.querySelectorAll(${JSON.stringify(elementSelector)})][${inspected.rawIndex}]; if(!element)return {reason:'target-changed'}; const style=element.getAttribute('style'); element.style.setProperty('visibility','hidden','important'); (${endTransitions})(element); return {style};})()`);
   if (hidden.reason) return hidden;
   let concealed;
   try {
     concealed = Buffer.from((await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64');
   } finally {
-    await evaluate(`(()=>{const element=[...document.querySelectorAll(${JSON.stringify(elementSelector)})][${inspected.rawIndex}]; if(element){const prior=${JSON.stringify(hidden.style)}; if(prior===null)element.removeAttribute('style'); else element.setAttribute('style',prior);}})()`);
+    await evaluate(`(()=>{const element=[...document.querySelectorAll(${JSON.stringify(elementSelector)})][${inspected.rawIndex}]; if(element){const prior=${JSON.stringify(hidden.style)}; if(prior===null)element.removeAttribute('style'); else element.setAttribute('style',prior); (${endTransitions})(element);}})()`);
   }
   const restored = Buffer.from((await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64');
   const paths = ['before','hidden','restored'].map(suffix => path.join(out, `width-${width}-paint-${key}-${suffix}.png`));
