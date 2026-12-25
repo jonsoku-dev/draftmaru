@@ -139,8 +139,7 @@
     if (route.id === 'SCR-PAPER-01' || route.id === 'SCR-PAPER-02' || route.id === 'SCR-PAPER-04' || route.id === 'SCR-PAPER-05') {
       const source = route.id === 'SCR-PAPER-05' ? published.filter(function (item) { return state.saved.includes(item.id); }) : published;
       const page = router.pageItems(source, state.list, function (item) { return item.title + ' ' + item.body; });
-      if (page.total === 0) return shell(state, route, { state: 'empty', prose: '읽을 글이 없습니다.' });
-      return shell(state, route, { prose: page.rows[0].title, cards: page.rows.map(function (item) { return { id: item.id, title: item.title, meta: item.status }; }), table: { columns: ['글'], rows: page.rows.map(function (item) { return [item.title]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } });
+      return shell(state, route, { state: page.total ? 'content' : 'empty', prose: page.total ? page.rows[0].title : '읽을 글이 없습니다.', cards: page.rows.map(function (item) { return { id: item.id, title: item.title, meta: item.status }; }), table: { columns: ['글'], rows: page.rows.map(function (item) { return [item.title]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } });
     }
     if (route.id === 'SCR-PAPER-03') {
       const article = state.articles.find(function (item) { return item.slug === located.params.slug; });

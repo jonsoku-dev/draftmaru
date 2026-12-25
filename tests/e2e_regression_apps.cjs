@@ -44,3 +44,13 @@ visit('Back keeps a saved product', '/morrow/products/linen', async ({evaluate, 
   await wait("location.pathname === '/morrow/saved'");
   assert.match(await text('main'), /리넨 냅킨/);
 });
+
+for (const [path, match] of [['/atlas/projects?signed=1&workspace=northwind', '할 일 1'], ['/morrow/search', '리넨 냅킨'], ['/paper/search', '책상 위의 램프']]) {
+  visit(`A filter without a match can be changed on ${path}`, path, async ({wait, type}) => {
+    const shown = `document.querySelector('main').textContent.includes(${JSON.stringify(match)})`;
+    await type('#list-filter', '없는 이름');
+    await wait(`!${shown}`);
+    await type('#list-filter', match);
+    await wait(shown);
+  });
+}
