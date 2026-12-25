@@ -24,9 +24,11 @@ import schema_ids
 SUPPORTED_FORMATS = ('css', 'react-native', 'swiftui', 'compose', 'flutter')
 _TOKEN_NAME_RE = re.compile(r'[A-Za-z0-9._/-]{1,128}')
 _VALUE_RE = re.compile(r'[#A-Za-z0-9.,()% _-]{1,128}')
-# The token map has no types, so the key says what is a font. A size in the value makes it a font shorthand.
+# The token map has no types, so the key says what is a font. A CSS size, angle or time in the value means that it is not a
+# list of font names. A time in seconds has one digit here, because Rubik 80s Fade is a font.
+_CSS_UNIT = r'r?(?:em|ex|ch|cap|ic|lh)|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|p[xtc]|[cm]m|in|deg|g?rad|turn|ms'
 _FONT_KEY_RE = re.compile(r'font|family', re.I)
-_FONT_NAMES_RE = re.compile(r'(?!.*\d(?:px|r?em|pt)\b)[A-Za-z][A-Za-z0-9 ,_-]*')
+_FONT_NAMES_RE = re.compile(rf'(?!.*(?:\d(?:{_CSS_UNIT})|\b\ds)\b)[A-Za-z][A-Za-z0-9 ,_-]*')
 
 
 class TokenNameCollision(ValueError):

@@ -62,6 +62,15 @@ class LiveTokenBridgeTest(unittest.TestCase):
             '"Press Start 2P";', '"Source Sans 3", Arial;', '"Source Sans 3";', '16;', 'Open Sans;', 'bold 16px Arial;', 'ease-in 2s;', 'inset 0 1px 2px black;'])
         self.assertIn('fontBody: String = "Source Sans 3"', live_token_bridge.render_target_payload({'tokens': tokens}, 'swiftui'))
 
+    def test_css_keeps_a_font_token_that_holds_a_size_an_angle_or_a_time(self):
+        for value in ('bold 5vw Inter', 'italic 700 4vh Inter', 'bold 5dvh Inter', 'bold 5cqi Inter', 'bold 2rlh Inter', 'bold 12mm Inter',
+                      'oblique 10deg', 'opacity 200ms', 'opacity 2s ease-in'):
+            with self.subTest(value):
+                self.assertIn(f': {value};', live_token_bridge.render_target_payload({'tokens': {'font.hero': value}}, 'css'))
+        for name in ('Rubik 80s Fade', 'M PLUS 1p', 'M PLUS Rounded 1c'):
+            with self.subTest(name):
+                self.assertIn(f': "{name}";', live_token_bridge.render_target_payload({'tokens': {'font.hero': name}}, 'css'))
+
     def test_a_name_that_collides_in_one_format_does_not_stop_the_others(self):
         tokens = {'space/1-5': 6, 'space/15': 60, 'color/onPrimary': '#fff', 'color/on-primary': '#eee'}
         with tempfile.TemporaryDirectory() as temp:
