@@ -187,6 +187,53 @@ class PromoteTests(unittest.TestCase):
                 execute.assert_not_called()
             self.assertFalse((self.root / 'wrong').exists())
 
+    def test_a_refused_user_interface_can_be_corrected_and_finished_again(self):
+        home = self.root / 'home'
+        with selected_direction(self.root, self.draft) as chosen:
+            record = home / '.codex/sessions/choice.jsonl'
+            record.parent.mkdir(parents=True)
+            record.write_bytes(chosen.user_event.read_bytes())
+            chosen.selection_path.unlink()
+        env = dict(self.env, HOME=str(home))
+
+        def run(*command, code):
+            result = subprocess.run([sys.executable, '-B', *map(str, command)], capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(result.returncode, code, result.stderr)
+            return result.stderr
+        run(ROOT / 'tools/design_actions.py', 'select', '--manifest', chosen.manifest, '--user-event', record, '--out', chosen.selection_path, code=0)
+        self.brief.write_bytes(Path(json.loads(chosen.manifest.read_text())['brief']['path']).read_bytes())
+        draft = json.loads(self.draft.read_text())
+        catalog = json.loads(self.catalog.read_text())
+        catalog['projects'][0].update(graph_sha256=self.sha(self.draft), nodes=draft['nodes'], edges=draft['edges'])
+        self.catalog.write_text(json.dumps(catalog))
+        run(PROMOTE, '--catalog', self.catalog, '--idea', 'Counter', '--graph', self.draft, '--brief', self.brief,
+            '--out', self.out, '--prepare-only', code=0)
+        shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
+        sources = {node['id']: node for node in self.generated['nodes']}
+        graph = dict(draft, nodes=[dict(sources[node['id']], **{k: v for k, v in node.items() if k != 'status'}) for node in draft['nodes']] + self.generated['nodes'][len(self.raw['nodes']):],
+                     edges=self.generated['edges'])
+        (self.out / 'graph.json').write_text(json.dumps(graph))
+        finish = (PROMOTE, '--finish', '--out', self.out, '--selection', chosen.selection_path)
+
+        message = run(*finish, code=1)
+        declaration = json.loads(message[message.index('{'):])  # The message holds the exact lines that are missing.
+        bindings = json.loads((self.out / 'bindings.json').read_text())
+        (self.out / 'bindings.json').write_text(json.dumps(dict(bindings, **declaration)))
+        for attempt in (1, 2):
+            with self.subTest(attempt=attempt):
+                self.assertIn('requires bindings.design_review', run(*finish, code=1))
+                status = json.loads((self.out / 'promotion-status.json').read_text())
+                self.assertEqual((status['phase'], status['recoverable']), ('partial-failed', True))
+                self.assertFalse(promote_idea.published(self.out))
+                self.assertTrue((self.out / f'logs/attempt-{attempt}/admission/design-review.json').is_file())
+
+    def test_the_generator_is_told_where_the_choice_of_the_user_is(self):
+        with patch.object(promote_idea, 'run_logged', side_effect=RuntimeError('stop')) as execute, \
+                patch.object(promote_idea, 'trusted_executable', return_value='codex'), patch.object(promote_idea, 'require_selection'):
+            with self.assertRaisesRegex(RuntimeError, 'stop'):
+                promote_idea.promote(self.catalog, 'Counter', self.draft, self.brief, self.out, selection_path=self.root / 'review/selection.json')
+        self.assertIn('{"design_directions": {"selection": "../review/selection.json"}}', execute.call_args.kwargs['prompt'])
+
     def test_changed_current_brief_cannot_reuse_local_selection(self):
         with selected_direction(self.root, self.draft) as chosen:
             draft = json.loads(self.draft.read_text())
