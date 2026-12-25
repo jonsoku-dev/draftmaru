@@ -330,6 +330,14 @@ def normalize_svg(data):
             raise ValueError('SVG gradient stops cannot have child elements')
         out = ET.Element(tag, attrs)
         out.extend(children)
+        if tag == 'svg' and parent_tag:
+            place = [re.fullmatch(r'\s*(-?(?:\d+\.?\d*|\.\d+))(?:px)?\s*', node.get(key, '0')) for key in ('x', 'y')]
+            if not all(place):
+                raise ValueError('The position of an SVG inside an SVG must be a number')
+            if any(float(part[1]) for part in place):
+                group = ET.Element('g', {'transform': f'translate({place[0][1]} {place[1][1]})'})
+                group.append(out)
+                return group
         return out
 
     tree = clean(root)

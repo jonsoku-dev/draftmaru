@@ -229,6 +229,15 @@ class MediaRuleTest(unittest.TestCase):
         self.assertIn('offset="0.001"', svg)
         validate_svg(svg)
 
+    def test_a_drawing_inside_a_drawing_keeps_its_place(self):
+        inner = '<svg x="%s" y="1.5" width="1" height="1" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>'
+        svg = normalize_svg((SVG.replace('<svg', '<svg x="7"') % (inner % '1px' + inner.replace('1.5', '0') % '0')).encode())
+        validate_svg(svg)
+        self.assertEqual(svg.count('<g'), 1)
+        self.assertRegex(svg, r'<g transform="translate\(1 1\.5\)"><svg [^>]*viewBox="0 0 9 9">')
+        with self.assertRaisesRegex(ValueError, 'inside an SVG'):
+            normalize_svg((SVG % (inner % '50%')).encode())
+
     def test_a_mask_that_shows_whole_shapes_becomes_a_clip_path(self):
         page = ('<filter id="f"><feFlood/><feGaussianBlur stdDeviation="2"/></filter><mask id="m" style="mask-type:%s" maskUnits="userSpaceOnUse"><path d="M0 0h9v9z" fill="%s"/></mask>'
                 '<g mask="url(#m)"><path d="M1 1h2v2z"/><g filter="url(#f)"><path d="M7 7h2v2z"/></g></g>')
