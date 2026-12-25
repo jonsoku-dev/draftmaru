@@ -24,7 +24,7 @@ GREY = [{'type': 'SOLID', 'color': {'r': .85, 'g': .85, 'b': .85}}]
 FIRST_FILLS = {'TEXT': BLACK, 'FRAME': WHITE, 'COMPONENT': [], 'RECTANGLE': GREY, 'ELLIPSE': GREY, 'POLYGON': GREY, 'STAR': GREY,
                'SECTION': WHITE}
 SCALED = ('width', 'height', 'x', 'y', 'fontSize', 'itemSpacing', 'counterAxisSpacing', 'cornerRadius', 'strokeWeight', 'minWidth', 'maxWidth',
-          'minHeight', 'maxHeight', *CORNERS, *STROKES, *(f'padding{side}' for side in SIDES))
+          'minHeight', 'maxHeight', 'gridRowGap', 'gridColumnGap', *CORNERS, *STROKES, *(f'padding{side}' for side in SIDES))
 STYLED = {'fills': 'fillStyle', 'strokes': 'strokeStyle', 'effects': 'effectStyle'}
 REFERENCE = {'visible': 'visible', 'characters': 'characters', 'mainComponent': 'main'}
 SILENT = {'annotation-category', 'annotation-category-delete', 'aspect-lock', 'data-set', 'dev-resource-add', 'dev-resource-delete',
@@ -39,6 +39,18 @@ def text_of(value):
 def overlaid(base, own):
     """``base`` with the properties of ``own``. A paint or effect that is set by hand takes the place of the style below it."""
     return {**{name: value for name, value in base.items() if not any(style == name and field in own for field, style in STYLED.items())}, **own}
+
+
+def scaled(props, by):
+    """New values in place of the old ones, because a clone shares them with its source."""
+    grown = lambda row, names: {**row, **{name: row[name] * by for name in names if isinstance(row.get(name), (int, float))}}
+    made = grown(props, SCALED)
+    for name in ('lineHeight', 'letterSpacing'):
+        if isinstance(props.get(name), dict) and props[name].get('unit') == 'PIXELS':
+            made[name] = grown(props[name], ('value',))
+    if props.get('effects'):
+        made['effects'] = [{**grown(row, ('radius', 'spread')), **({'offset': grown(row['offset'], 'xy')} if 'offset' in row else {})} for row in props['effects']]
+    return made
 
 
 class Layer:
@@ -323,9 +335,11 @@ class Document:
     def _op_rescale(self, op):
         for top in self._targets(op):
             for layer in top.walk():
-                for name in SCALED:
-                    if isinstance(layer.props.get(name), (int, float)) and not (layer is top and name in 'xy'):
-                        layer.props[name] *= op['scale']
+                if layer.type == 'TEXT' and not layer.props.get('textStyle') and 'fontSize' not in layer.bind:
+                    layer.props.setdefault('fontSize', TEXT_DEFAULTS['fontSize'])
+                stays = {name: layer.props[name] for name in ('x', 'y') if layer is top and name in layer.props}
+                layer.props = {**scaled(layer.props, op['scale']), **stays}
+                layer.ranges = [(start, end, scaled(props, op['scale'])) for start, end, props in layer.ranges]
 
     def _op_text_range(self, op):
         layer = self.layer(op['target'])

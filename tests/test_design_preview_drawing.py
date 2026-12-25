@@ -79,6 +79,17 @@ class PlayTest(unittest.TestCase):
         done = play({**row('a', gap=4, padding=2, w=100, h=20), 'x': 7}, {'op': 'rescale', 'target': 'row', 'scale': 2})
         self.assertEqual([done.names['row'].props[name] for name in ('width', 'itemSpacing', 'paddingLeft', 'x')], [200, 8, 4, 7])
         self.assertEqual(done.names['a'].props['width'], 20)
+        words = {'text': 'Hello you', 'as': 't', 'props': {'fontSize': 16, 'lineHeight': {'unit': 'PIXELS', 'value': 24}, 'letterSpacing': {'unit': 'PIXELS', 'value': 1}}}
+        grid = {'type': 'FRAME', 'as': 'g', 'w': 90, 'h': 90, 'props': {'layoutMode': 'GRID', 'gridRowCount': 1, 'gridColumnCount': 1, 'gridRowGap': 3, 'gridColumnGap': 5},
+                'effects': {'y': 4, 'blur': 8, 'spread': 1}, 'children': [words]}
+        done = play(grid, {'text': 'Plain', 'as': 'plain'}, {'op': 'text-range', 'target': 't', 'ranges': [{'match': 'you', 'props': {'fontSize': 20}}]},
+                    {'op': 'clone', 'target': 'g', 'as': 'same'}, {'op': 'rescale', 'targets': ['g', 'plain'], 'scale': 2})
+        shadow = lambda name: (lambda effect: (effect['offset']['y'], effect['radius'], effect['spread']))(done.names[name].props['effects'][0])
+        runs = lambda layer: [(props['fontSize'], props['lineHeight']['value'], props['letterSpacing']['value']) for *_, props in done.expand(layer).segments()]
+        self.assertEqual((shadow('g'), runs(done.names['t'])), ((8, 16, 2), [(32, 48, 2), (40, 48, 2)]))
+        self.assertEqual([done.names['g'].props[name] for name in ('gridRowGap', 'gridColumnGap')], [6, 10])
+        self.assertEqual((shadow('same'), runs(done.names['same'].children[0])), ((4, 8, 1), [(16, 24, 1), (20, 24, 1)]))
+        self.assertEqual(done.names['plain'].props['fontSize'], 24)
         sized = play(row('a'), {'op': 'set', 'target': 'row', 'props': {'width': 300}})
         self.assertEqual(sized.names['row'].props['layoutSizingHorizontal'], 'FIXED')
         whole = play({**BOX, 'as': 'r', 'radius': [1, 2, 3, 4]}, {'op': 'set', 'target': 'r', 'radius': 9})
