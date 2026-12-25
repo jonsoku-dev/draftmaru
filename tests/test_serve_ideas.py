@@ -4,6 +4,7 @@ import http.client
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,6 +60,31 @@ class ServerTest(unittest.TestCase):
             self.server.run_build()
             execute.assert_not_called()
         self.assertFalse(self.server.out.exists())
+
+    @unittest.skipUnless(shutil.which('node'), 'node unavailable')
+    def test_the_page_shows_why_the_build_did_not_start(self):
+        # The page script runs with a small DOM; its requests go to the real server.
+        js = r"""
+const vm = require('vm'), [url, origin] = process.argv.slice(1);
+class E { constructor(tag) { Object.assign(this, {tag, textContent: '', children: [], listeners: {}, value: ''}); }
+ append(...items) { this.children.push(...items); } replaceChildren() { this.children = []; } setAttribute() {}
+ addEventListener(name, fn) { this.listeners[name] = fn; } }
+const all = e => [e, ...e.children.filter(x => x instanceof E).flatMap(all)];
+(async () => {
+  const html = await (await fetch(url)).text(), elems = {};
+  const doc = {getElementById: id => elems[id] ??= new E('div'), createElement: tag => new E(tag)};
+  for (const id of ['catalog-data', 'build-data']) doc.getElementById(id).textContent = html.match(new RegExp('<script id="' + id + '" type="application/json">([\\s\\S]*?)</script>'))[1];
+  doc.getElementById('kind').value = 'all';
+  vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], {document: doc, Map, Set, setTimeout,
+    fetch: (path, options) => fetch(url + path, {...options, headers: {...options.headers, Origin: origin}})});
+  const shown = () => all(elems.results).map(e => e.textContent).join('|');
+  while (!shown().includes('준비됨')) await new Promise(done => setTimeout(done, 5));
+  await all(elems.results).find(e => e.tag === 'button').listeners.click();
+  console.log(shown());
+})();
+"""
+        result = subprocess.run(['node', '-e', js, self.server.origin + self.server.prefix, self.server.origin], capture_output=True, text=True, timeout=20)
+        self.assertIn('생성을 시작할 수 없습니다: WAIT_SELECTION', result.stdout, result.stderr)
 
     def test_current_user_selection_executes_and_changed_graph_blocks_again(self):
         with selected_direction(self.root) as chosen:

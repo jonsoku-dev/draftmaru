@@ -182,7 +182,7 @@ function draw() {
         button.disabled = true;
         try {
           const response = await fetch('api/build', {method:'POST', headers:{'X-Build-Token':build.token}});
-          if (!response.ok) throw new Error('생성을 시작할 수 없습니다');
+          if (!response.ok) throw new Error('생성을 시작할 수 없습니다: ' + await response.text());
           await refresh();
         } catch (error) { message.textContent = String(error); }
       });
