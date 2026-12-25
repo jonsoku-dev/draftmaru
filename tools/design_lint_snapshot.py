@@ -73,6 +73,20 @@ def text_em(text):
     return total
 
 
+def turned_box(at, turn, left, top, width, height):
+    """Box of a part of a layer that stands at ``at`` and is turned counter-clockwise around it, as in Figma."""
+    x, y = at
+    # shortcut: a slanted layer counts as upright, because the box around it also covers its empty corners. Compare real shapes when that gives a wrong finding.
+    quarters = turn / 90 % 4 if turn % 90 == 0 else 0
+    if quarters == 1:
+        return x + top, y - left - width, height, width
+    if quarters == 2:
+        return x - left - width, y - top - height, width, height
+    if quarters == 3:
+        return x - top - height, y + left, height, width
+    return x + left, y + top, width, height
+
+
 class Snapshot:
     """Indexed view of the flat node list. Paint order is tree order."""
 
@@ -86,17 +100,21 @@ class Snapshot:
         self.children = defaultdict(list)
         self.box, self.shown, self.alpha, self.clip, self.cut, self.screen, self.path = {}, {}, {}, {}, {}, {}, {}
         self.modes, self.blended = {}, {}
+        self.at, self.turn = {}, {}  # the corner that a layer is turned around, and its rotation on the canvas
         pages = {FIRST_PAGE, *(n['id'] for n in self.nodes if n['type'] == 'PAGE')}
         self.grounded = {}  # whether everything that can lie under a layer is in the snapshot
         for n in self.nodes:
             i, parent = n['id'], self.by_id.get(n.get('parent'))
             p = parent['id'] if parent and self.order[parent['id']] < self.order[i] else None
-            base = self.box[p][:2] if p else (0, 0)
+            base = self.at[p] if p else (0, 0)
             at = n.get('abs') or {'x': base[0] + n.get('x', 0), 'y': base[1] + n.get('y', 0)}
-            self.box[i] = (at['x'], at['y'], n.get('w', 0), n.get('h', 0))
+            self.path[i] = (*self.path[p], p) if p else ()
+            # Figma counts a rotation from the frame around, not from a group.
+            frame = next((a for a in reversed(self.path[i]) if self.by_id[a]['type'] not in ('GROUP', 'BOOLEAN_OPERATION')), None)
+            self.at[i], self.turn[i] = (at['x'], at['y']), (self.turn[frame] if frame else 0) + (n.get('rotation') or 0)
+            self.box[i] = self.part(n, 0, 0, n.get('w', 0), n.get('h', 0))
             self.alpha[i] = n.get('opacity', 1) * (self.alpha[p] if p else 1)
             self.shown[i] = n.get('visible', True) is not False and self.alpha[i] > 0 and (self.shown[p] if p else True)
-            self.path[i] = (*self.path[p], p) if p else ()
             self.clip[i] = ((*self.clip[p], p) if parent.get('clips') else self.clip[p]) if p else ()
             # What scrolls into view is not cut, neither by the scrolling frame nor by the screen around it.
             self.cut[i] = (() if parent.get('overflow') else (*self.cut[p], p) if parent.get('clips') else self.cut[p]) if p else ()
@@ -120,6 +138,10 @@ class Snapshot:
                 self.art.add(n['id'])
         self._sig = {}
         self._kind = {}
+
+    def part(self, node, *place):
+        """Where a part (left, top, width, height) of a layer is on the canvas."""
+        return turned_box(self.at[node['id']], self.turn[node['id']], *place)
 
     def visible_part(self, node, box):
         """The part of a box that its clipping ancestors leave, or None."""

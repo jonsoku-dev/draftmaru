@@ -29,6 +29,7 @@ import time
 import zlib
 
 import design_ops_compile
+from design_lint_snapshot import turned_box
 from design_ops_values import DesignOpsError
 from design_preview_html import NOTICE, Painter, page, weight_of
 from design_preview_model import Document, variant_of
@@ -123,16 +124,27 @@ def _boxed(value):
 
 
 def snapshot(painter, boxes):
-    """Rows in the format of the bridge's ``inspect``, with sizes measured in the browser."""
+    """Rows in the format of the bridge's ``inspect``, with sizes measured in the browser.
+
+    The browser gives the outer box of a turned layer. Figma gives the corner that it is turned around, and a rotation from the frame around, not from a group.
+    shortcut: a slanted layer keeps the corner of the outer box, like turned_box, which counts it as upright.
+    """
     rows, place = [], {}
     for index, (view, parent) in enumerate(painter.drawn):
         x, y, w, h = boxes[str(index)]
-        place[id(view)] = (view.id, x, y)
-        above, left, top = place.get(id(parent), (painter.doc.page.id, 0, 0))
+        above, left, top, turn, frame = place.get(id(parent), (painter.doc.page.id, 0, 0, 0, 0))
+        turn += view.get('rotation') or 0
+        if turn % 180 == 90 and not view.get('rotation'):
+            w, h = h, w  # the page measures only a layer with its own rotation without it
+        a, b, _, _ = turned_box((0, 0), turn, 0, 0, w, h)
+        x, y = round(x - a, 3), round(y - b, 3)
+        place[id(view)] = (view.id, x, y, turn, frame if view.type == 'GROUP' else turn)
         kind = 'FRAME' if view.type == 'SVG' else view.type
         row = {'id': view.id, 'parent': above, 'type': kind, 'name': view.name, 'x': _boxed(round(x - left, 3)), 'y': _boxed(round(y - top, 3)),
                'w': _boxed(w), 'h': _boxed(h), 'abs': {'x': _boxed(x), 'y': _boxed(y)}}
-        for name in ('opacity', 'rotation', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'):
+        if turn != frame:
+            row['rotation'] = turn - frame
+        for name in ('opacity', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'):
             if view.get(name) not in (None, 1 if name == 'opacity' else 0):
                 row[name] = view.get(name)
         flow = view.flow()

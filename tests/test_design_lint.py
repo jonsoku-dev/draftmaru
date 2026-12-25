@@ -561,6 +561,23 @@ class Interface(unittest.TestCase):
         wide = lambda words: 'measure' in found(page(text(words, 14, w=700, h=200, x=40, y=40)))
         self.assertEqual((wide(short), wide(f'{short}\n{PARAGRAPH}')), (False, True))
 
+    def test_a_turned_text_is_where_it_is_drawn(self):
+        # Counter-clockwise around its first corner, so this axis title runs from y 300 up to 170.
+        title = lambda w=130, **extra: text('Revenue in million', 14, w=w, h=20, x=24, y=300, rotation=90, **extra)
+        overlap = lambda *kids: 'text-overlap' in found(page(*kids))
+        self.assertFalse(overlap(title(), text('0', 14, x=50, y=300)))
+        self.assertTrue(overlap(title(), text('100', 14, x=26, y=230)))
+        self.assertFalse(overlap(title(align='RIGHT', w=260), text('100', 14, x=26, y=230)), 'the words are at the far end of the box')
+        turned = page(box('Axis', 200, 20, [text('Low', 14, x=0, y=0)], x=24, y=300, rotation=90), text('5', 14, x=26, y=286))
+        self.assertEqual([f['name'] for f in run(turned)['findings'] if f['rule'] == 'text-overlap'], ['5'])
+        group = page(box('Group', 200, 20, [text('Low', 14, x=0, y=0, rotation=90)], type='GROUP', x=24, y=300, rotation=90), text('5', 14, x=26, y=286))
+        self.assertIn('text-overlap', found(group), 'the rotation of a layer in a group already has the one of the group')
+
+    def test_a_slanted_layer_does_not_cover_the_box_around_it(self):
+        for shape in ({'w': 500, 'h': 4, 'x': 20, 'y': 380}, {'w': 200, 'h': 200, 'x': 60, 'y': 200}):
+            slanted = {**box('Slanted', shape['w'], shape['h'], [], fill='#111111', x=shape['x'], y=shape['y'], rotation=45), 'type': 'RECTANGLE'}
+            self.assertNotIn('contrast-text', found(page(slanted, text('Title', 14, '#222222', x=40, y=60))))
+
     def test_a_menu_over_a_button_is_no_overlap(self):
         menu = box('Menu', 200, 120, [button('Rename', x=8, y=8)], fill='#ffffff', x=40, y=40)
         self.assertNotIn('target-overlap', found(page(button('Delete', x=40, y=40), menu)))

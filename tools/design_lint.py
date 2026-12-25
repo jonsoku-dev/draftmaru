@@ -149,12 +149,12 @@ class Lint:
 
     def ink_box(self, node):
         """Where the glyphs are inside a text box that may be much wider than its text."""
-        x, y, w, h = self.snap.box[node['id']]
+        w, h = node.get('w', 0), node.get('h', 0)
         wide = min(w, max(text_em(line) for line in node['text']['characters'].split('\n')) * main_size(node))
         align = node['text'].get('align', 'LEFT')
-        x += w - wide if align == 'RIGHT' else (w - wide) / 2 if align == 'CENTER' else 0
+        x = w - wide if align == 'RIGHT' else (w - wide) / 2 if align == 'CENTER' else 0
         # The left half of a full-width opening bracket is empty.
-        return (x + wide / 2, y, wide / 2, h) if node['text']['characters'] in OPENING else (x, y, wide, h)
+        return self.snap.part(node, x + wide / 2, 0, wide / 2, h) if node['text']['characters'] in OPENING else self.snap.part(node, x, 0, wide, h)
 
     def behind(self, node, box):
         layers = self.snap.rows(box, node)
@@ -283,7 +283,7 @@ class Lint:
     def text_box(self):
         snap = self.snap
         for node in snap.texts:
-            text, (x, y, w, h) = node['text'], snap.box[node['id']]
+            text, w, h = node['text'], node.get('w', 0), node.get('h', 0)
             segs = list(segments(node))
             size, line = main_size(node), max(line_px(s) for s in segs)
             if node.get('hasMissingFont'):
@@ -304,11 +304,12 @@ class Lint:
                 self.add('text-clipped', node, {'boxHeight': plain(h), 'textHeight': plain(need_h)}, 'a box that grows with its text',
                          {'op': 'set', 'target': node['id'], 'props': {'textAutoResize': 'HEIGHT'}})
             else:
-                ix, iy, iw, _ = self.ink_box(node)
+                ix, iy, iw, ih = self.ink_box(node)
+                high = min(ih, need_h) if snap.turn[node['id']] % 360 not in (90, 180, 270) else ih
                 for clip in snap.cut[node['id']]:
                     a, b, c, d = snap.box[clip]
-                    beyond = max(a - ix, ix + iw - a - c, b - y, y + min(h, need_h) - b - d)
-                    if beyond > 2 and ix < a + c and ix + iw > a and y < b + d and y + h > b:
+                    beyond = max(a - ix, ix + iw - a - c, b - iy, iy + high - b - d)
+                    if beyond > 2 and ix < a + c and ix + iw > a and iy < b + d and iy + ih > b:
                         self.add('text-clipped', node, {'cutBy': plain(beyond), 'clippedBy': clip}, 'text inside its clipping parent', severity='warn')
                         break
             if size >= self.value('figure-wrapped')['minSize'] and '\n' not in words and self.figure(words) and self.lines(node, size, line) > 1:

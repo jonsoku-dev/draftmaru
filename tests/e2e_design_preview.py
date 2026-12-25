@@ -251,6 +251,15 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual((code, json.loads(out)['status']), (1, 'invalid'))
 
     @unittest.skipUnless(preview.find_chrome(), 'needs Chrome')
+    def test_a_turned_layer_is_placed_like_in_the_bridge(self):
+        rect = {'type': 'RECTANGLE', 'name': 'Inner', 'size': [40, 10], 'fill': INK, 'x': 20, 'y': 5}
+        code, out, errors = self.run_main({'ops': [{'type': 'FRAME', 'name': 'Chart', 'size': [300, 400], 'children': [
+            {'type': 'FRAME', 'name': 'Axis', 'size': [100, 20], 'x': 24, 'y': 300, 'rotation': 90, 'children': [rect]}]}]})
+        self.assertEqual(code, 0, errors)
+        rows = {row['name']: row for row in json.loads(Path(json.loads(out)['snapshot']).read_text())['nodes']}
+        self.assertEqual([(rows[name]['abs'], rows[name]['w'], rows[name]['h'], rows[name].get('rotation')) for name in ('Axis', 'Inner')],
+                         [({'x': 24, 'y': 300}, 100, 20, 90), ({'x': 29, 'y': 280}, 40, 10, None)])
+
     def test_long_words_do_not_overlap(self):
         words = json.loads((ROOT / 'examples/design-ops/showcase/long-german-content.json').read_text(encoding='utf-8'))
         with tempfile.TemporaryDirectory() as folder:
