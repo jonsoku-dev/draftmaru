@@ -262,6 +262,14 @@ class SinkTests(MetricsCase):
         self.assertEqual((result.ok, result.error), (False, 'Refusing symlink jsonl-file target'))
         self.assertEqual(len((self.root / 'kept.jsonl').read_text().splitlines()), 1)
 
+    def test_a_file_that_ends_in_a_cut_row_gets_the_next_batch_on_its_own_lines(self):
+        path = self.dir / 'metrics.jsonl'
+        path.write_text('{"name": "a"}\n{"name": "b')  # What a full disk leaves of a batch.
+        sink = self.sink(type='jsonl-file', path=str(path))
+        self.assertTrue(sink.send([{'name': 'c'}]).ok)
+        self.assertTrue(sink.send([{'name': 'd'}]).ok)
+        self.assertEqual(path.read_text().splitlines(), ['{"name": "a"}', '{"name": "b', '{"name": "c"}', '{"name": "d"}'])
+
 
 class HubTests(MetricsCase):
     def test_worker_retries_then_reports_and_survives_a_broken_adapter(self):

@@ -75,10 +75,14 @@ class JsonlFileSinkAdapter(PushSinkAdapter):
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self._lock:
             self._rotate_if_needed(target, len(payload))
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            fd = os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
             with os.fdopen(fd, 'ab') as stream:
                 if os.name == 'posix':
                     os.fchmod(stream.fileno(), 0o600)
+                if os.fstat(fd).st_size:
+                    os.lseek(fd, -1, os.SEEK_END)
+                    if os.read(fd, 1) != b'\n':
+                        stream.write(b'\n')  # Keep a previous interrupted write from corrupting the next row.
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
