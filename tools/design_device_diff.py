@@ -492,6 +492,19 @@ def _extract_figma_screen(figma_frame: dict) -> tuple[float, float]:
     return (390.0, 844.0)
 
 
+def _design_source(figma_frame: dict, device_observation: dict) -> dict:
+    """Where the design and both screenshots are: the review studio shows, opens and signs them."""
+    found = {
+        'figma_file_key': figma_frame.get('figma_file_key') or figma_frame.get('fileKey') or figma_frame.get('file_key'),
+        'figma_page_id': figma_frame.get('figma_page_id') or figma_frame.get('pageId') or figma_frame.get('page_id'),
+        'figma_revision': figma_frame.get('figma_revision') or figma_frame.get('revision'),
+        'graph_sha256': figma_frame.get('graph_sha256'),
+        'figma_screenshot_sha256': figma_frame.get('screenshot_sha256'),
+        'device_screenshot_sha256': device_observation.get('screenshot_sha256'),
+    }
+    return {key: value for key, value in found.items() if value}
+
+
 def _classify_attribution(issue: dict, *, tree_observed: bool) -> str:
     code = str(issue.get('code') or '')
     verdict = str(issue.get('verdict') or 'fix-required')
@@ -660,6 +673,7 @@ def compare_design_and_device(
         'axis': axis,
         'figma_frame_id': figma_frame.get('id', ''),
         'figma_frame_name': figma_frame.get('name', ''),
+        **_design_source(figma_frame, device_observation),
         'status': status,
         'tree_observed': tree_observed,
         'preflight': preflight,

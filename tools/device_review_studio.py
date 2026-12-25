@@ -323,6 +323,14 @@ class DeviceReviewStudioServer:
         self._thread: threading.Thread | None = None
         self.port: int = 0
 
+    def _design(self, **given) -> dict:
+        """The request's own values first, then those of the report."""
+        found = {key: value or self.report.get(key) for key, value in given.items()}
+        missing = [key for key, value in found.items() if not value]
+        if missing:
+            raise ValueError(f'The report has no {", ".join(missing)}. Add what is missing to the Figma frame file and run compare again.')
+        return found
+
     def start(self) -> dict:
         studio = self
         max_bytes = _studio_max_body_bytes()
@@ -423,12 +431,15 @@ class DeviceReviewStudioServer:
                         self._send_json(200, {'ok': True, 'verdict': entry})
                         return
 
+                    if self.path in ('/api/jump', '/api/overlay'):
+                        design = studio._design(figma_file_key=body.get('file_key'), figma_page_id=body.get('page_id'))
+
                     if self.path == '/api/jump':
                         res = _dispatch_studio_overlay(
                             studio.workspace,
                             studio.daemon_socket,
-                            file_key=body.get('file_key') or studio.report.get('figma_file_key'),
-                            page_id=body.get('page_id') or studio.report.get('figma_page_id'),
+                            file_key=design['figma_file_key'],
+                            page_id=design['figma_page_id'],
                             payload={'action': 'jump', 'nodeId': body['node_id']},
                         )
                         self._send_json(200, {'ok': True, 'daemon': res})
@@ -438,8 +449,8 @@ class DeviceReviewStudioServer:
                         res = _dispatch_studio_overlay(
                             studio.workspace,
                             studio.daemon_socket,
-                            file_key=body.get('file_key') or studio.report.get('figma_file_key'),
-                            page_id=body.get('page_id') or studio.report.get('figma_page_id'),
+                            file_key=design['figma_file_key'],
+                            page_id=design['figma_page_id'],
                             payload={
                                 'action': body.get('action', 'place'),
                                 'targetFrameId': body.get('target_frame_id'),
@@ -454,10 +465,7 @@ class DeviceReviewStudioServer:
                     if self.path == '/api/signoff':
                         receipt = design_device_diff.create_signoff(
                             studio.workspace,
-                            figma_file_key=body.get('figma_file_key') or studio.report['figma_file_key'],
-                            figma_page_id=body.get('figma_page_id') or studio.report['figma_page_id'],
-                            figma_revision=body.get('figma_revision') or studio.report['figma_revision'],
-                            graph_sha256=body.get('graph_sha256') or studio.report['graph_sha256'],
+                            **studio._design(**{key: body.get(key) for key in ('figma_file_key', 'figma_page_id', 'figma_revision', 'graph_sha256')}),
                             target_diffs=_report_diffs(studio.report),
                             reviewer=body.get('reviewer', 'codex-user'),
                             notes=body.get('notes', ''),

@@ -703,7 +703,8 @@ class StudioRequestTests(unittest.TestCase):
                 ('POST', '/api/jump', None, {'Content-Length': str(limit + 1)}, 413, 'payload-too-large'),
                 ('POST', '/api/jump', b'{', {}, 400, 'invalid-json'), ('POST', '/api/jump', b'\xff', {}, 400, 'invalid-json'),
                 ('POST', '/api/jump', b'[]', {}, 400, 'invalid-json'), ('POST', '/api/verdict', b'', {'Content-Length': '-1'}, 400, "'fingerprint'"),
-                ('POST', '/api/signoff', b'{}', {}, 400, "'figma_file_key'")):
+                ('POST', '/api/signoff', b'{}', {}, 400,
+                 'The report has no figma_file_key, figma_page_id, figma_revision, graph_sha256. Add what is missing to the Figma frame file and run compare again.')):
             with self.subTest(method=method, path=path, error=error):
                 found, raw = self.ask(method, path, body, **headers)
                 self.assertEqual((found, json.loads(raw)), (status, {'error': error}))
@@ -736,6 +737,29 @@ class StudioRequestTests(unittest.TestCase):
         self.assertEqual(self.main('render', '--workspace', self.ws, '--report', path, '--out', page)[0], 0)
         for text in (self.ask('GET', self.page)[1].decode(), page.read_text()):
             self.assertEqual(text.count('"verdict": "approved"'), 2)
+
+    def test_a_comparison_has_what_the_page_needs(self):
+        node = {'id': '1:3', 'text': 'Pay', 'bounds': [0, 0, 100, 40]}
+        frame = {'id': '1:2', 'nodes': [node], 'screen': [8, 8], 'screenshot_sha256': self.sha, 'fileKey': 'designfile1', 'pageId': '1:1',
+                 'figma_revision': 'r1', 'graph_sha256': 'g1'}
+        device = {'platform': 'web', 'nodes': [{'index': 0, **node}], 'screen': [8, 8], 'screenshot_sha256': self.sha}
+        report = design_device_diff.compare_design_and_device(self.ws, figma_frame=frame, device_observation=device)
+        self.serve(report)
+        page = self.ask('GET', self.page)[1].decode()
+        for side in ('figma', 'device'):
+            self.assertIn(f'"{side}_src": "api/blob/{self.sha}"', page)
+        with patch.object(figma_control, 'run_dynamic_plan', return_value={'state': 'ok', 'plan_id': 'p'}) as control:
+            self.assertEqual(self.ask('POST', '/api/jump', b'{"node_id":"1:3"}')[0], 200)
+        self.assertEqual((control.call_args.kwargs['file_key'], control.call_args.kwargs['page_id']), ('designfile1', '1:1'))
+        status, raw = self.ask('POST', '/api/signoff', b'{}')
+        self.assertEqual((status, json.loads(raw)['release_gate']), (200, 'approved'))
+
+    def test_buttons_name_what_the_report_lacks(self):
+        self.serve({'issues': [], 'figma_page_id': '1:1'})
+        for path in ('/api/jump', '/api/overlay'):
+            status, raw = self.ask('POST', path, b'{"node_id":"1:3"}')
+            self.assertEqual((status, json.loads(raw)['error']),
+                             (400, 'The report has no figma_file_key. Add what is missing to the Figma frame file and run compare again.'))
 
     def test_overlay_falls_back_and_explains_a_plan_that_did_not_run(self):
         self.serve({'figma_file_key': 'designfile1', 'figma_page_id': '1:1'})
