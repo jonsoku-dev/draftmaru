@@ -480,6 +480,15 @@ test('SVG patterns without one-to-one PNG geometry are omitted with reasons inst
   }
 });
 
+test('a text font with icon in its name stays text', async t => {
+  const html = ['Roboto SemiCondensed', 'Lexicon'].map(name => `<style>@font-face{font-family:"${name}";src:local("Arial"),local("Liberation Sans")}</style><div style="font:20px '${name}'"><p>Welcome</p><p>Price: 20 EUR</p><p>OK</p></div>`).join('');
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Names</title>' + html + '<p style="font:20px \'Shop Icons\'">a</p>'), { screenId: 'WEB-font-names' });
+  if (!observed) return;
+  const { screen, canvases } = observed.capture;
+  assert.deepEqual(screen.elements.map(element => element.text.characters), ['Welcome', 'Price: 20 EUR', 'OK', 'Welcome', 'Price: 20 EUR', 'OK']);
+  assert.equal(canvases.length, 1);
+});
+
 test('spaces and tabs stay where the page keeps them', async t => {
   const html = `<!doctype html><title>Code</title><style>body{font:16px Arial} pre,p{font-family:Courier New}</style>
     <pre>if (a) {\n    b;\n\tc;\nab\td;   \n}</pre><pre>  one\t2</pre><pre style="tab-size:2">\tx</pre>

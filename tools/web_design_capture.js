@@ -828,8 +828,16 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   // Private-use characters and ligature names mean nothing in a font that Figma does not have, so keep their pixels.
   function iconGlyph(style, text) {
-    return !!text.trim()&&(/^\s*(?:[\ue000-\uf8ff\u{f0000}-\u{10fffd}]\s*)+$/u.test(text)
-      ||/^["']?(?:material (?:icons|symbols)|[^,]*(?:icon|awesome|glyph))/i.test(style.fontFamily||'')||wordIsOneGlyph(style,text.trim()));
+    const word=text.trim();
+    return !!word&&(/^\s*(?:[\ue000-\uf8ff\u{f0000}-\u{10fffd}]\s*)+$/u.test(text)
+      ||/^["']?(?:material (?:icons|symbols)|[^,]*(?:awesome|glyph))/i.test(style.fontFamily||'')
+      ||/^[^,]*icon(?!densed)/i.test(style.fontFamily||'')&&([...word].length===1||!drawsLetters(style))||wordIsOneGlyph(style,word));
+  }
+  // Lexicon is a text font. Its "i" is much narrower than its "m", unlike the letters of an icon font.
+  function drawsLetters(style) {
+    if(!canMeasure())return false;
+    ruler.font=canvasFont(style);
+    return ruler.measureText('i').width<ruler.measureText('m').width*.6;
   }
   const canvasFont = style => [style.fontStyle,style.fontWeight,numeric(style.fontSize,16)+'px',style.fontFamily].join(' ');
   // An icon font of any name draws "arrow_back" as one picture, so the word is far from as wide as its letters. In text fonts
