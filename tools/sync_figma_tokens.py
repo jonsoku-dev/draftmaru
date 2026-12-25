@@ -22,6 +22,7 @@ import struct
 
 import design_graph
 from design_system import compile_design, components_css, render
+from design_system_render import changed_tokens
 from figma_bridge import MAX_BYTES, PX_PER_REM, dimension_source, variable_value, validate
 
 
@@ -63,6 +64,22 @@ def indexed(items, label):
     return result
 
 
+def in_mode(tokens, name):
+    """Compiled tokens with the values and aliases of the mode that the import shows. Older imports name no mode."""
+    shown = {}
+    for path, token in tokens.items():
+        value = (token.get('values_by_mode') or {}).get(name)
+        shown[path] = (token if value is None else {**token, 'alias': value['alias']} if isinstance(value, dict)
+                       else {**token, 'alias': None, 'value': value})
+    return shown
+
+
+def token_aliases(token):
+    """Every token that this one refers to, in the base value and in each mode."""
+    return [alias for alias in (token['alias'], *(value['alias'] for value in (token.get('values_by_mode') or {}).values()
+                                                 if isinstance(value, dict))) if alias]
+
+
 def selected(export, page_id, digest, expected):
     if not isinstance(export, dict) or export.get('format') != schema_ids.ID['readback']:
         raise ValueError('expected draftmaru-readback-v1 export')
@@ -78,6 +95,7 @@ def selected(export, page_id, digest, expected):
         raise ValueError('selected page collection is missing')
     if any(other['id'] != page_id and metadata(other, 'collection_id') == collection_id for other in pages.values()):
         raise ValueError('selected page collection is shared with another import page')
+    expected = in_mode(expected, metadata(collection, 'token_mode'))
     mode = collection.get('defaultModeId')
     modes = collection.get('modes')
     if not isinstance(mode, str) or not isinstance(modes, list) or len(modes) != 1 or not isinstance(modes[0], dict) or modes[0].get('modeId') != mode:
@@ -108,7 +126,7 @@ def selected(export, page_id, digest, expected):
             raise ValueError(f'alias topology changed: {identity}')
         else:
             native_value(expected[identity]['type'], value)
-    return page, collection, semantic, mode
+    return page, collection, semantic, mode, expected
 
 
 def native_value(kind, value):
@@ -195,22 +213,22 @@ def difference_paths(before, after, path='#'):
     return [] if before == after else [path]
 
 
-def impact_report(product, design, design_path, graph_path, out, roots, *, compiled=None, graph_sha=None, design_sha=None):
-    compiled = compiled if compiled is not None else compile_design(design)
+def impact_report(product, design, design_path, graph_path, out, roots, *, compiled, result, graph_sha=None, design_sha=None):
     augmented = design_graph.augment(
         product, design, graph_path, design_path, out / 'dependencies.json',
         compiled=compiled, graph_sha=graph_sha, design_sha=design_sha,
     )
-    affected = set(roots)
+    affected = changed_tokens(compiled, result)
     variants, screens = [], {}
     if affected:
-        while True:
-            inherited = {path for path, token in compiled['tokens'].items() if token['alias'] in affected}
-            if inherited <= affected:
-                break
-            affected.update(inherited)
         by_id = {node['id']: node for node in augmented['nodes']}
         relations = {(edge['from'], edge['to']) for edge in augmented['edges'] if edge['type'] == 'depends-on'}
+        for path, token in compiled['tokens'].items():  # the design graph links only the base aliases
+            for alias in token_aliases(token):
+                link = design_graph.stable_id('TOKEN', alias), design_graph.stable_id('TOKEN', path)
+                if link not in relations:
+                    relations.add(link)
+                    augmented['edges'].append({'from': link[0], 'to': link[1], 'type': 'depends-on'})
         for name, component in sorted(compiled['components'].items()):
             for variant, styles in sorted(component['variants'].items()):
                 properties = [{'property': prop, 'token': token} for prop, token in sorted(styles.items()) if token in affected]
@@ -225,7 +243,7 @@ def impact_report(product, design, design_path, graph_path, out, roots, *, compi
                     for token in sorted({item['token'] for item in properties}):
                         chain = [token]
                         while chain[-1] not in roots:
-                            chain.append(compiled['tokens'][chain[-1]]['alias'])
+                            chain.append(next(alias for alias in token_aliases(compiled['tokens'][chain[-1]]) if alias in affected))
                         ids = [design_graph.stable_id('TOKEN', path) for path in reversed(chain)] + [node_id, screen_id]
                         if any((a, b) not in relations for a, b in zip(ids, ids[1:])):
                             raise ValueError('missing generated impact dependency')
@@ -282,7 +300,9 @@ def check_prior(prior_dir, sources, current, page_id):
         raise ValueError('new before export does not match exact prior after export SHA256')
     original = sources['resolved'][0]
     def topology(resolved):
-        return dict(resolved, tokens={path: {key: value for key, value in token.items() if key != 'value'} for path, token in resolved['tokens'].items()})
+        return dict(resolved, tokens={path: dict(token, value=None, values_by_mode={
+            mode: value if isinstance(value, dict) else None for mode, value in (token.get('values_by_mode') or {}).items()})
+            for path, token in resolved['tokens'].items()})
     if topology(current) != topology(original):
         raise ValueError('prior-sync token/component/screen topology differs from original import')
     return origin, {'path': str((prior_dir / 'impact.json').resolve()), 'sha256': prior_sha}
@@ -303,8 +323,8 @@ def sync_tokens(design_path, resolved_path, before_path, after_path, page_id, gr
     elif current != resolved:
         raise ValueError('stale resolved source: design does not compile exactly to pinned resolved.json')
     before, after = sources['before'][0], sources['after'][0]
-    a_page, a_collection, a_tokens, a_mode = selected(before, page_id, sources['resolved'][1], current['tokens'])
-    b_page, b_collection, b_tokens, b_mode = selected(after, page_id, sources['resolved'][1], current['tokens'])
+    a_page, a_collection, a_tokens, a_mode, shown = selected(before, page_id, sources['resolved'][1], current['tokens'])
+    b_page, b_collection, b_tokens, b_mode, _ = selected(after, page_id, sources['resolved'][1], current['tokens'])
     if a_collection != b_collection or a_mode != b_mode:
         raise ValueError('collection identity/mode metadata changed')
     if origin is not None and a_collection['id'] != origin['collection_id']:
@@ -313,7 +333,8 @@ def sync_tokens(design_path, resolved_path, before_path, after_path, page_id, gr
         origin = {'resolved_sha256': sources['resolved'][1], 'design_sha256': sources['design'][1],
                   'graph_sha256': sources['graph'][1], 'page_id': page_id, 'collection_id': a_collection['id']}
     revised, changes = None, []
-    for path, token in current['tokens'].items():
+    mode_name = metadata(a_collection, 'token_mode')
+    for path, token in shown.items():
         a, b = a_tokens[path], b_tokens[path]
         if a['id'] != b['id']:
             raise ValueError(f'native token identity changed: {path}')
@@ -329,9 +350,10 @@ def sync_tokens(design_path, resolved_path, before_path, after_path, page_id, gr
         target = revised['tokens']
         for part in path.split('.'):
             target = target[part]
-        value = scalar_edit(target['$value'], token['type'], new)
-        changes.append({'token': path, 'before': target['$value'], 'after': value, 'figma_variable_id': a['id']})
-        target['$value'] = value
+        target, key = (target['$valuesByMode'], mode_name) if mode_name in target.get('$valuesByMode', {}) else (target, '$value')
+        value = scalar_edit(target[key], token['type'], new)
+        changes.append({'token': path, 'before': target[key], 'after': value, 'figma_variable_id': a['id']})
+        target[key] = value
     if revised is None:
         revised, result = design, current
     else:
@@ -339,7 +361,7 @@ def sync_tokens(design_path, resolved_path, before_path, after_path, page_id, gr
     report, dependencies = impact_report(
         sources['graph'][0], design, design_path, graph_path, out,
         {change['token'] for change in changes},
-        compiled=current, graph_sha=sources['graph'][1], design_sha=sources['design'][1],
+        compiled=current, result=result, graph_sha=sources['graph'][1], design_sha=sources['design'][1],
     )
     dependency_json = json_text(dependencies)
     selected_ids = {variable['id'] for variable in a_tokens.values()}

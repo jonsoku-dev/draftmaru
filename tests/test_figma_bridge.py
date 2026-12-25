@@ -818,8 +818,12 @@ await send({{type:'export'}});fs.writeFileSync({json.dumps(str(exported))},JSON.
         source['tokens']['palette.blue']['values_by_mode'] = {'Dark': '#ffffff'}
         source['tokens']['space.card']['values_by_mode'] = {'Dark': '20px'}
         source['tokens']['font.body']['values_by_mode'] = {'Dark': 'Menlo'}
-        for modes, size, family, ink in ((['Light', 'Dark'], 16, 'Arial', 0x12 / 255), (['Dark', 'Light'], 20, 'Menlo', 1)):
+        for modes, size, family, ink in ((['Light', 'Dark'], 16, 'Arial', 0x12 / 255), (['Dark', 'Light'], 20, 'Menlo', 1),
+                                         (['Dark'], 20, 'Menlo', 1), (['Light'], 16, 'Arial', 0x12 / 255)):
             with self.subTest(modes=modes):
+                for token in ('palette.blue', 'space.card', 'font.body'):
+                    if 'Dark' not in modes:
+                        source['tokens'][token].pop('values_by_mode')
                 self.run_import({**source, 'token_modes': modes}, f"""
 await send({{type:'import'}});assert.equal(messages.findLast(m=>m.type==='status').event,'imported',JSON.stringify(messages.at(-2)));
 const spacing=variables.find(item=>item.name==='space/card'),modes=collections[0].modes;
@@ -829,6 +833,72 @@ assert.deepEqual([label.fontSize,label.fontName.family,label.fills[0].color.r],[
 assert.equal(label.parent.paddingTop,{size});
 await send({{type:'import'}});assert.equal(messages.findLast(m=>m.type==='status').event,'reused');
 """)
+
+    def test_a_page_that_an_earlier_version_imported_with_other_values_says_how_to_import_again(self):
+        source = {**design(), 'token_modes': ['Dark']}
+        source['tokens']['space.card']['values_by_mode'] = {'Dark': '20px'}
+        # Version 4.2.1 ignored the name and the values of a single token mode.
+        with patch('figma_bridge_handoff.first_mode_values', return_value={}):
+            earlier = Path(self.run_import(source, 'console.log(process.argv[2]);').strip())
+        code = earlier.read_text()
+        self.assertIn(', renameSingle: true', code)
+        earlier.write_text(code.replace(', renameSingle: true', ''))
+        self.run_import(source, f"""
+const last=()=>messages.findLast(m=>m.type==='status'),current=process.argv[2];
+load({json.dumps(str(earlier))});await send({{type:'ready'}});await send({{type:'import'}});assert.equal(last().event,'imported',JSON.stringify(last()));
+const title=imported()[0].findOne(node=>meta(node).semantic_id==='title');assert.equal(title.fontSize,16);title.characters='Edited in Figma';
+load(current);await send({{type:'ready'}});await send({{type:'import'}});
+assert.equal(last().reason,'import.reason.useFreshPage',JSON.stringify(last()));
+assert.match(last().message,/typography style values differ: title\\. .*--fresh.*Import a separate copy/);
+figma.fileKey=undefined;await send({{type:'import'}});
+assert.match(last().message,/file key unavailable/);assert.doesNotMatch(last().message,/--fresh/);
+figma.fileKey='fixturefile';await send({{type:'import',fresh:true}});assert.equal(last().event,'imported',JSON.stringify(last()));
+assert.deepEqual(imported().map(page=>page.findOne(node=>meta(node).semantic_id==='title').fontSize),[16,20]);
+assert.equal(title.characters,'Edited in Figma');
+await send({{type:'import'}});assert.equal(last().event,'reused');
+""")
+
+    def test_an_import_with_one_token_mode_can_sync_its_tokens_back(self):
+        from design_system import compile_design
+        from sync_figma_tokens import sync_tokens
+        raw = design()
+        raw['tokens'] = {
+            'palette': {'$type': 'color', 'blue': {'$value': '#12345680'}, 'black': {'$value': '#000000'}},
+            'color': {'$type': 'color', 'brand': {'$value': '{palette.blue}'}},
+            'font': {'$type': 'fontFamily', 'body': {'$value': 'Arial'}},
+            'space': {'$type': 'dimension', 'big': {'$value': '20px'}, 'card': {'$value': '1rem', '$valuesByMode': {'Dark': '{space.big}'}}},
+            'type': {'$type': 'dimension', 'body': {'$value': '{space.card}', '$valuesByMode': {'Dark': '1.5rem'}}}}
+        raw['token_modes'] = ['Dark']
+        raw['screens'][1]['trace'] = ['REQ-ONE']
+        source = compile_design(raw)
+        graph = selected_graph(source)
+        graph['nodes'].append({'id': 'REQ-ONE', 'type': 'requirement', 'title': 'Read on', 'status': 'observed'})
+        graph['edges'] += [{'from': 'REQ-ONE', 'to': screen['id'], 'type': 'appears on'} for screen in source['screens']]
+        graph['edges'].append({'from': 'SCR-ONE', 'to': 'ACT-GO', 'type': 'offers'})
+        next(node for node in graph['nodes'] if node['id'] == 'ACT-GO')['target_ids'] = ['SCR-TWO']
+        graph['edges'].append({'from': 'ACT-GO', 'to': 'SCR-TWO', 'type': 'opens'})
+        for node in graph['nodes']:
+            node.setdefault('status', 'observed')
+        for rename in ('', "collections[0].renameMode(collections[0].defaultModeId,'Night');"):
+            with self.subTest(rename=rename):
+                folder = Path(tempfile.mkdtemp(dir=self.root))
+                self.run_import(source, f"""
+await send({{type:'import'}});assert.equal(messages.findLast(m=>m.type==='status').event,'imported',JSON.stringify(messages.at(-2)));
+{rename}
+await send({{type:'export'}});fs.writeFileSync({json.dumps(str(folder / 'before.json'))},JSON.stringify(messages.findLast(m=>m.type==='readback').data));
+""", graph=graph)
+                after = json.loads((folder / 'before.json').read_text())
+                for variable in after['variables']:
+                    for value, path in (({'r': 1, 'g': 0, 'b': 0, 'a': 1}, 'palette.blue'), (24, 'space.big'), (32, 'type.body')):
+                        if variable['semantic_id'] == path:
+                            variable['valuesByMode'] = dict.fromkeys(variable['valuesByMode'], value)
+                for name, value in (('design', raw), ('resolved', source), ('graph', graph), ('after', after)):
+                    (folder / (name + '.json')).write_text(json.dumps(value))
+                report = sync_tokens(*(folder / (name + '.json') for name in ('design', 'resolved', 'before', 'after')),
+                                     after['pages'][0]['id'], folder / 'graph.json', folder / 'out')
+                self.assertEqual([(item['token'], item['before'], item['after']) for item in report['changes']],
+                                 [('palette.blue', '#12345680', '#ff0000'), ('space.big', '20px', '24px'), ('type.body', '1.5rem', '2rem')])
+                self.assertEqual(report['inherited_aliases'], ['color.brand', 'space.card'])
 
     def test_the_compiler_refuses_the_component_declarations_that_the_importer_refuses(self):
         def visible(target):

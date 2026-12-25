@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 import apply_figma_change
 from apply_figma_change import run
-from design_system import compile_design
+from design_system import compile_design, render
 from test_sync_figma_tokens import fixture_export
 
 
@@ -49,6 +49,36 @@ class ChangeWorkflowTest(unittest.TestCase):
         self.assertIn('--palette-blue: #00ff00;', (self.app/'app/tokens.css').read_text())
         verified = run(self.app,self.resolved,self.after,self.after,'main:page',self.root/'recheck',prior_sync=self.root/'apply')
         self.assertEqual(verified['planned_files'],[])
+
+    def test_values_of_a_single_token_mode_apply_and_chain(self):
+        design = self.app/'design.json'
+        data = json.loads(design.read_text())
+        data['token_modes'] = ['Dark']
+        data['tokens']['palette']['blue']['$valuesByMode'] = {'Dark':'#0000ff'}
+        data['tokens']['color']['text']['$valuesByMode'] = {'Dark':'{palette.blue}'}
+        # It refers to a changed token, but shows its own value in the mode.
+        data['tokens']['color']['brand']['$valuesByMode'] = {'Dark':'#123456'}
+        design.write_text(json.dumps(data))
+        model = compile_design(data)
+        (self.app/'app/tokens.css').write_text(render(model,True)[1])
+        self.resolved.write_text(json.dumps(model))
+        def export(blue):
+            result = fixture_export(model,hashlib.sha256(self.resolved.read_bytes()).hexdigest())
+            result['collections'][0]['token_mode'] = 'Dark'
+            values = {'palette.blue':blue, 'color.brand':{'r':0x12/255,'g':0x34/255,'b':0x56/255,'a':1},
+                      'color.text':{'type':'VARIABLE_ALIAS','id':'main:variable:palette.blue'}}
+            for variable in result['variables']:
+                if variable['semantic_id'] in values:
+                    variable['valuesByMode']['default'] = values[variable['semantic_id']]
+            return json.dumps(result)
+        self.before.write_text(export({'r':0,'g':0,'b':1,'a':1})); self.after.write_text(export({'r':0,'g':1,'b':0,'a':1}))
+        self.assertEqual(self.changes('apply',True)['status'],'applied')
+        self.assertEqual(json.loads((self.root/'apply/token-plan/impact.json').read_text())['affected_tokens'],['color.text','palette.blue'])
+        blue = json.loads(design.read_text())['tokens']['palette']['blue']
+        self.assertEqual((blue['$value'],blue['$valuesByMode']),('#425cc7',{'Dark':'#00ff00'}))
+        third = self.root/'third.json'; third.write_text(export({'r':1,'g':0,'b':0,'a':1}))
+        run(self.app,self.resolved,self.after,third,'main:page',self.root/'next',True,prior_sync=self.root/'apply')
+        self.assertIn('--palette-blue: #ff0000;',(self.app/'app/tokens.css').read_text())
 
     def test_stale_generated_css_preserves_both_inputs(self):
         design = self.app/'design.json'; before=design.read_bytes()

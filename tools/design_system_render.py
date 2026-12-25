@@ -81,6 +81,14 @@ def _resolve_token_value(design, token_path, explicit_mode=None):
     return tokens[token_path]["value"]
 
 
+def changed_tokens(old, new):
+    """Paths of the tokens that differ between two compiled designs, by themselves or through an alias in any mode."""
+    before, after = old["tokens"], new["tokens"]
+    modes = {mode for token in (*before.values(), *after.values()) for mode in token.get("values_by_mode") or {}}
+    return {path for path in before.keys() | after.keys() if before.get(path) != after.get(path) or
+            any(_resolve_token_value(old, path, mode) != _resolve_token_value(new, path, mode) for mode in modes)}
+
+
 def components_css(design):
     component_css = []
     for name, component in design["components"].items():

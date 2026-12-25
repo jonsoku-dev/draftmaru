@@ -101,9 +101,9 @@ def expected_handoff(data):
 
 
 def first_mode_values(data):
-    """Native token values of the first mode, which every new layer shows. Empty with less than two modes."""
+    """Native token values of the first mode, which every new layer shows. Empty when the design has no modes."""
     modes = data.get('token_modes') or []
-    return {path: _facade()._expected_mode_contract(path, modes[0], data['tokens'])[1] for path in data['tokens']} if len(modes) > 1 else {}
+    return {path: _facade()._expected_mode_contract(path, modes[0], data['tokens'])[1] for path in data['tokens']} if modes else {}
 
 
 # States that code.js accepts next to the canonical states of a family.

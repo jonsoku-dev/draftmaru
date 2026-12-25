@@ -102,7 +102,7 @@ If the existing generated CSS differs from what the current design would generat
 
 ## What can change
 
-You can change only existing direct scalar tokens, in the one fixed collection and its default mode. The types are `color`, `dimension`, `number` and `fontFamily`. A color must round-trip as 8-bit sRGB hex; Figma's exact float32 form is accepted too. A dimension keeps its original `px` or `rem` unit and converts with `1rem = 16px`. Structured source values are kept but not edited here.
+You can change only existing direct scalar tokens, in the one fixed collection and its default mode. The types are `color`, `dimension`, `number` and `fontFamily`. A color must round-trip as 8-bit sRGB hex; Figma's exact float32 form is accepted too. A dimension keeps its original `px` or `rem` unit and converts with `1rem = 16px`. When the design names one token mode and the token has a value for it, the edit changes that value in `$valuesByMode`, not `$value`. Structured source values are kept but not edited here.
 
 An alias is not written directly; it follows its source reference. You cannot change alias links, token names, types, native IDs, collection ownership or modes. Layout, text and binding changes on the page, and differences outside the selected collection, are only reported. Resolve a collection shared with another import page, or an ambiguous token identifier, before you apply.
 

@@ -45,9 +45,12 @@ function textVariableAlias(node, field) {
   if (aliases.some(alias => alias?.type !== "VARIABLE_ALIAS" || alias.id !== aliases[0]?.id)) throw new Error(`Mixed native typography binding: ${node.id}.${field}`);
   return aliases[0];
 }
-async function verifyHandoff(page, {preserveInstanceOverrides = false} = {}) {
+async function readHandoff(page) {
   const data = await readback([page], "native-handoff-verification");
   if (!data.fileKey) throw new Error("Actual native Figma file key unavailable for handoff");
+  return data;
+}
+function verifyHandoff(data, {preserveInstanceOverrides = false} = {}) {
   const nodes = [];
   function visit(node) { nodes.push(node); for (const child of node.children || []) visit(child); }
   visit(data.pages[0]);
@@ -933,7 +936,9 @@ async function importDesign(fresh) {
   const matching = existing.filter(page => info(page).source_sha256 === PAYLOAD.source_sha256 && info(page).complete);
   const same = matching.find(page => page.id === figma.currentPage.id) || matching[matching.length - 1];
   if (same && !fresh) {
-    await verifyHandoff(same, {preserveInstanceOverrides:true});
+    const data = await readHandoff(same);
+    try { verifyHandoff(data, {preserveInstanceOverrides:true}); }
+    catch (error) { throw new ImportActionError("import.reason.useFreshPage", `${error.message}. The page of the earlier import differs from this design. Run the import again with --fresh, or select Import a separate copy in the import window. Existing work stays unchanged.`); }
     await focus(same);
     status("reused", { page_id:same.id, source_sha256:PAYLOAD.source_sha256});
     return;
@@ -960,8 +965,9 @@ async function importDesign(fresh) {
     metadata(page, "design-import", { bridge: 1, source_sha256: PAYLOAD.source_sha256, complete: false });
     await figma.setCurrentPageAsync(page);
     collection = figma.variables.createVariableCollection(`${page.name} · ${page.id}`);
-    metadata(collection, "token-collection", { bridge: 1, source_sha256: PAYLOAD.source_sha256 });
-    const modeState = nativeSetupCollectionModes(collection, PAYLOAD.token_modes, { created: true });
+    // Token sync reads this name, because a person can rename the mode in Figma.
+    metadata(collection, "token-collection", { bridge: 1, source_sha256: PAYLOAD.source_sha256, ...(PAYLOAD.token_modes ? { token_mode: PAYLOAD.token_modes[0] } : {}) });
+    const modeState = nativeSetupCollectionModes(collection, PAYLOAD.token_modes, { created: true, renameSingle: true });
     const wantTokenModes = modeState.wantMultiMode;
     const tokenModeFallback = modeState.modeFallback;
     const aliasTargets = new Set(Object.values(PAYLOAD.tokens).map(t => t.alias).filter(Boolean));
@@ -1302,7 +1308,7 @@ async function importDesign(fresh) {
       designBoardNode.setBoundVariable(field,variableOf(space));
     }
     metadata(page, "design-import", { bridge: 1, source_sha256: PAYLOAD.source_sha256, complete: false, collection_id: collection.id });
-    await verifyHandoff(page);
+    verifyHandoff(await readHandoff(page));
     metadata(page, "design-import", { bridge: 1, source_sha256: PAYLOAD.source_sha256, complete: true,
       collection_id: collection.id, warnings: [...warnings], annotation_policy: "required native annotations, component instances and variable bindings verified" });
     await focus(page);

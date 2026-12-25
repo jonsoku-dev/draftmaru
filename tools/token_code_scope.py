@@ -16,7 +16,7 @@ import re
 import sys
 
 from design_system import compile_design, components_css, render
-from design_system_render import css_value
+from design_system_render import changed_tokens, css_value
 import graph_document
 import local_endpoint
 import private_io
@@ -119,7 +119,7 @@ def analyze(project, before, after, apply=False):
             for p in paths:
                 if p.startswith('app/'):
                     codepaths.setdefault(p, []).append(code)
-    changed = set() if same_design else {k for k in old['tokens'].keys() | new['tokens'].keys() if old['tokens'].get(k) != new['tokens'].get(k)}
+    changed = set() if same_design else changed_tokens(old, new)
     css_changed = {'--' + x.replace('.', '-') for x in changed}
     declarations, aliases, gaps, unknowns = [], {}, [], []
     app = project_path('app')
