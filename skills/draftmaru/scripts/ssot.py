@@ -68,12 +68,7 @@ def read_json(path):
     return json.loads(content.decode("utf-8"))
 
 
-def reference(value, base, output_base):
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError("References must be nonempty strings.")
-    if urlsplit(value).scheme:
-        return {"path": value, "availability": "remote-unchecked", "sha256": None}
-    path = (base / value.split("#", 1)[0]).absolute()
+def pin_file(path, output_base):
     item = {"path": os.path.relpath(path, output_base), "availability": "missing", "sha256": None}
     try:
         item["sha256"], _ = read_local(path)
@@ -81,6 +76,14 @@ def reference(value, base, output_base):
     except (OSError, ValueError):
         pass
     return item
+
+
+def reference(value, base, output_base):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("References must be nonempty strings.")
+    if urlsplit(value).scheme:
+        return {"path": value, "availability": "remote-unchecked", "sha256": None}
+    return pin_file((base / value.split("#", 1)[0]).absolute(), output_base)
 
 
 def read_input(path, output_base):
@@ -133,7 +136,7 @@ def build(brief_path, graph_path, bindings_path, output_base, scope="full"):
             raise ValueError("Each evidence entry must be an array of references.")
     base = Path(bindings_path).absolute().parent
     pinned_authorities = {key: pin(value, base) for key, value in sorted(authorities.items())}
-    brief = reference(str(Path(brief_path).absolute()), Path.cwd(), output_base)
+    brief = pin_file(Path(brief_path).absolute(), output_base)
     intent_path = output_base / pinned_authorities["intent"]["path"]
     brief_locator = output_base / brief["path"]
     same_intent = pinned_authorities["intent"]["path"] == brief["path"]
@@ -353,7 +356,7 @@ def reconcile(current, previous, review_path, base):
 
 def changed_review_pins(manifest, base):
     return [ref["path"] for ref in manifest.get("review_pins", [])
-            if reference(ref["path"], base, base) != ref]
+            if pin_file(base / ref["path"], base) != ref]
 
 
 def check_manifest(manifest_path):

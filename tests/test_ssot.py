@@ -396,6 +396,30 @@ class SsotTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("intent authority", error)
 
+    def test_number_sign_in_a_folder_name_is_part_of_the_path(self):
+        project = self.root / "C# app"
+        project.mkdir()
+        for name in ("brief.md", "visual.md", "app.py", "proof.txt", "graph.json", "bindings.json"):
+            (self.root / name).rename(project / name)
+        states = self.root / "states"
+        states.mkdir()
+        args = ["snapshot", "--brief", project / "brief.md", "--graph", project / "graph.json", "--bindings", project / "bindings.json"]
+        code, _, error = self.cli(*args, "--out", states / "one.json")
+        self.assertEqual(code, 0, error)
+        self.assertEqual(self.cli("check", states / "one.json")[0], 0)
+
+        (project / "proof.txt").write_text("changed", encoding="utf-8")
+        checked = self.cli("check", states / "one.json")[1]
+        (project / "review.md").write_text("reviewed", encoding="utf-8")
+        (project / "review.json").write_text(json.dumps({
+            "previous_manifest_sha256": json.loads((states / "one.json").read_text())["manifest_sha256"],
+            "current_state_sha256": checked["review_target_sha256"], "affected_ids": checked["review_affected_ids"],
+            "evidence": "review.md", "evidence_sha256": hashlib.sha256(b"reviewed").hexdigest(), "review_note": "Same meaning"}), encoding="utf-8")
+        code, _, error = self.cli(*args, "--previous", states / "one.json", "--review", project / "review.json", "--out", states / "two.json")
+        self.assertEqual(code, 0, error)
+        code, checked, _ = self.cli("check", states / "two.json")
+        self.assertEqual((code, checked["changed_review_pins"]), (0, []))
+
     def test_explicit_local_scope_does_not_hide_local_or_remote_evidence_failures(self):
         del self.bindings["authorities"]["visual"]
         self.write("bindings.json", self.bindings)
