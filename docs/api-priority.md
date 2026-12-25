@@ -51,7 +51,7 @@ Each `--overlay` must have a timezone-aware `observed_at` that is not in the fut
 
 ## Collect more observations
 
-The [native API probe](native-api-probe.md) takes candidates from this queue and skips members that already have evidence. For service and value observations, build a file-scoped developer plugin with the `prepare` command of [`design_api_inspect.py`](../tools/design_api_inspect.py) or [`native_value_paths.py`](../tools/native_value_paths.py). Run either tool with `--help` to see its inputs.
+The [native API probe](native-api-probe.md) takes candidates from this queue and skips members that already have evidence. For service and value observations, build a file-scoped developer plugin with [`design_api_inspect.py`](../tools/design_api_inspect.py), which has no subcommands, or with the `prepare` command of [`native_value_paths.py`](../tools/native_value_paths.py). Run either tool with `--help` to see its inputs.
 
 To check known members again on a newly installed version, add `recheck_member_ids` to the private probe selection, with 1–16 exact member keys that already have evidence. Set the candidate offset to zero and select nodes that support those members. Without this field, the probe continues with unobserved members.
 

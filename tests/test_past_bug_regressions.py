@@ -5,6 +5,8 @@ Each test names the release that fixed the bug and checks only public behaviour,
 so internal refactors keep passing as long as the bug stays fixed.
 """
 from pathlib import Path, PurePosixPath
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -188,6 +190,16 @@ class ApiReviewDataReadOnce(unittest.TestCase):
         self.assertTrue(graph['nodes'])
         self.assertEqual(reads.count('index.json'), 1, reads)
         self.assertEqual(reads.count('members.json'), 1, reads)
+
+    def test_the_pages_name_commands_that_the_tools_have(self):
+        named = [(tool, command) for page in sorted((ROOT / 'docs').glob('*.md'))
+                 for command, tools in re.findall(r'`([a-z-]+)` command of ((?:(?: or )?\[`\w+\.py`\]\(\S+\))+)', page.read_text(encoding='utf-8'))
+                 for tool in re.findall(r'`(\w+\.py)`', tools)]
+        self.assertIn(('native_value_paths.py', 'prepare'), named)
+        for tool, command in named:
+            with self.subTest(tool=tool, command=command):
+                result = subprocess.run([sys.executable, '-B', str(ROOT / 'tools' / tool), command, '--help'], capture_output=True, text=True)
+                self.assertIn(f'{tool} {command}', result.stdout, result.stderr)
 
 
 if __name__ == '__main__':
