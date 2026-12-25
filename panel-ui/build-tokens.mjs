@@ -40,7 +40,7 @@ if (!validGraph) {
   throw new Error('Panel design graph has invalid surface, token, palette or relationship data');
 }
 const tokenName = (token) => `--${token.id}`;
-const declarations = (mode) => graph.tokens.map((token) => `  ${tokenName(token)}: ${token[mode]};`).join('\n');
+const declarations = (mode, tokens = graph.tokens) => tokens.map((token) => `  ${tokenName(token)}: ${token[mode]};`).join('\n');
 const darkAliases = graph.tokens.map((token) => `  ${tokenName(token)}-dark: ${token.dark};`).join('\n');
 export const panelTokenCss = `/* Generated from library/panel-design/tokens.json. */
 :root {
@@ -50,7 +50,7 @@ ${darkAliases}
 }
 .figma-dark {
   color-scheme: dark;
-${declarations('dark')}
+${declarations('dark', graph.tokens.filter((token) => token.dark !== token.light))}
 }
 `;
 // `import.meta.main` is undefined in older Node versions, where the check would then pass without checking.
