@@ -610,7 +610,7 @@ def _poll_once(root, payload):
         request = _fc()._current_slot(directory, by_file, payload['file_key'])
         file_uncertainties = _fc().uncertainties_for_file(directory, payload['file_key'])
         if relay is not None and relay.get('profile_request'):
-            unresolved = request and request['state'] in {'pending', 'claimed', 'uncertain'}
+            unresolved = request and request['state'] in {'pending', 'claimed'}
             if not unresolved:
                 unresolved = bool(file_uncertainties)
             relay_context = relay.get('context')

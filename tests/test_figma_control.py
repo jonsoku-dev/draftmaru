@@ -564,6 +564,30 @@ class ControlTests(unittest.TestCase):
                 'profile': {'plan': 'professional', 'seat': 'full'},
                 'expected_context': observed['context_fingerprint']})
 
+    def test_profile_set_waits_for_an_unresolved_write_but_not_for_a_read_that_timed_out(self):
+        self.start_server()
+        context = {'session_id': 'plugin-session-1', 'file_key': 'fixturefile', 'page_id': '12:1',
+                   'user_id': 'local-account-id', 'selection': []}
+        payload = {**{key: context[key] for key in ('session_id', 'file_key', 'page_id')},
+                   'runtime': workspace.current(self.root)['runtime'], 'relay': {'context': context}}
+
+        def set_profile():
+            payload['runtime'] = workspace.current(self.root)['runtime']
+            control.poll(self.root, payload)
+            observed = control.relay_request(self.root, 'context')
+            return control.relay_request(self.root, 'profile-set', profile={'plan': 'professional', 'seat': 'full'},
+                                         expected_context=observed['context_fingerprint'])
+        request = self.enqueue()
+        self.claim()
+        with patch.object(control.time, 'time', return_value=request['deadline'] + 1):
+            self.assertEqual(control.status(self.root)['state'], 'uncertain')
+        queued = set_profile()
+        self.assertEqual(queued['state'], 'pending')
+        self.assertEqual(control.poll(self.root, payload)['relay']['profile_request']['request_id'], queued['request_id'])
+        control.RELAY_STATES.pop(str(self.root.resolve()))
+        self.uncertain_mutation()
+        self.assertEqual(set_profile()['state'], 'busy')
+
     def test_profile_set_rejects_stale_native_generation(self):
         self.start_server()
         context = {'session_id': 'plugin-session-1', 'file_key': 'fixturefile', 'page_id': '12:1',

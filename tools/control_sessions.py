@@ -478,7 +478,7 @@ def _relay_command_unlocked(root, payload):
                 **{key: context[key] for key in ('session_id', 'file_key', 'page_id')}}
     directory = _fc().state_dir(root)
     active_request = _fc().active_for_file(directory, context['file_key'])
-    if ((active_request and active_request['state'] in {'pending', 'claimed', 'uncertain'}) or
+    if ((active_request and active_request['state'] in {'pending', 'claimed'}) or
             _fc().uncertainties_for_file(directory, context['file_key'])):
         return {'state': 'busy', 'context_fingerprint': fingerprint}
     request_id = secrets.token_hex(16)
