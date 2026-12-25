@@ -17,7 +17,6 @@ import re
 import shutil
 import uuid
 
-import private_io
 import workflow
 from design_intent import implementation_excluded, requires_figma_first
 from workflow import State, Event, Guard, VerifiedFact
