@@ -106,6 +106,16 @@ class DesignSystemTests(unittest.TestCase):
         self.assertIn(".button--primary", module.components_css(design))
         self.assertIn("background: var(--color-brand)", module.components_css(design))
 
+    def test_an_alias_follows_its_token_into_each_mode(self):
+        self.data["token_modes"] = ["light", "dark"]
+        color = lambda value, **modes: {"$type": "color", "$value": value, **({"$valuesByMode": modes} if modes else {})}
+        self.data["tokens"]["palette"].update(paper=color("#ffffff", dark="#0f172a"), ink=color("#000000"))
+        self.data["tokens"]["tone"] = {"card": color("{tone.surface}"), "surface": color("{palette.paper}"), "text": color("{palette.ink}"), "fixed": color("{palette.paper}", dark="{palette.ink}")}
+        css = module.render(module.compile_design(self.data), True)[1]
+        block = css.split('[data-mode="dark"] {')[1].split("}")[0]
+        self.assertEqual([line.strip() for line in block.strip().splitlines()],
+            ["--palette-paper: #0f172a;", "--tone-card: var(--tone-surface);", "--tone-fixed: var(--palette-ink);", "--tone-surface: var(--palette-paper);"])
+
     def test_color_range_unsupported_values_and_collisions(self):
         for value in ({"colorSpace": "srgb", "components": [1.01, 0, 0]},
                       {"colorSpace": "srgb", "components": [0, 0, 0], "alpha": -0.1},

@@ -183,6 +183,15 @@ def _preview_html(node, root=False):
     return f'<div class="component-property-node {identity}"' + (' data-component-root="true"' if root else '') + f'>{label}{texts}{children}</div>'
 
 
+def _changes_in_mode(tokens, path, mode):
+    """A browser resolves var() where the property is written, so an alias must be written again in a mode that changes its target."""
+    while path:
+        if mode in (tokens[path].get("values_by_mode") or {}):
+            return True
+        path = tokens[path]["alias"]
+    return False
+
+
 def render(design, styled):
     esc = html.escape
     css = [":root {"] + [f"  {v['css_name']}: " + (f"var({design['tokens'][v['alias']]['css_name']})" if v['alias'] else str(v['value'])) + ";" for v in design["tokens"].values()] + ["}"]
@@ -195,11 +204,10 @@ def render(design, styled):
     }
     for mode_name in [*mode_names, *sorted(discovered_modes)]:
         mode_lines = []
-        for v in design["tokens"].values():
-            vbm = v.get("values_by_mode")
-            if not isinstance(vbm, dict) or mode_name not in vbm:
+        for path, v in design["tokens"].items():
+            if not _changes_in_mode(design["tokens"], path, mode_name):
                 continue
-            mval = vbm[mode_name]
+            mval = (v.get("values_by_mode") or {}).get(mode_name, {"alias": v["alias"]})
             rhs = f"var({design['tokens'][mval['alias']]['css_name']})" if isinstance(mval, dict) and "alias" in mval else str(mval)
             mode_lines.append(f"  {v['css_name']}: {rhs};")
         if mode_lines:
