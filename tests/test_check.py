@@ -1,0 +1,124 @@
+"""The pre-push hook lets only commits through whose committed content passed every check."""
+import contextlib
+import io
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import check
+
+ZERO = '0' * 40
+
+
+class PushTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.git('init', '-q', '-b', 'main')
+        self.base = self.commit('state', 'good')
+        self.git('update-ref', 'refs/remotes/origin/main', self.base)
+        self.copies, self.apps = [], []
+        for name, value in (('ROOT', self.root), ('check_copy', self.check_copy), ('check_app', self.check_app)):
+            patch = mock.patch.object(check, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def check_copy(self, copy, base):
+        self.copies.append(base)
+        return (copy / 'state').read_text() == 'good'
+
+    def check_app(self, copy):
+        self.apps.append((copy / check.APP / 'state').read_text())
+        return self.apps[-1] == 'good'
+
+    def git(self, *args):
+        return subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-C', str(self.root), *args],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, name, text):
+        (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / name).write_text(text)
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', 'change')
+        return self.git('rev-parse', 'HEAD')
+
+    def push(self, commit, ref='refs/heads/work', name=None):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            return check.check_push([f'{name or ref} {commit} {ref} {ZERO}'])
+
+    def test_the_committed_content_is_checked_once_against_the_main_branch(self):
+        good = self.commit('other', 'text')
+        (self.root / 'state').write_text('not committed')
+        self.assertTrue(self.push(good))
+        self.assertTrue(self.push(good))
+        self.assertEqual(self.copies, [self.base])
+        self.assertEqual(self.apps, [])
+        self.assertEqual(self.git('worktree', 'list').count('\n'), 0)
+
+    def test_a_failure_stops_the_push_and_is_not_remembered_as_a_pass(self):
+        bad = self.commit('state', 'bad')
+        self.assertFalse(self.push(bad))
+        self.assertFalse(self.push(bad))
+        self.assertEqual(len(self.copies), 2)
+
+    def test_a_change_of_the_example_app_checks_the_app_too(self):
+        self.assertTrue(self.push(self.commit(check.APP + '/state', 'good')))
+        self.assertFalse(self.push(self.commit(check.APP + '/state', 'bad')))
+        self.assertEqual(self.apps, ['good', 'bad'])
+
+    def test_a_commit_in_the_main_branch_is_compared_with_the_release_before_it(self):
+        self.git('tag', 'v1.0.0')
+        self.commit(check.APP + '/state', 'bad')
+        head = self.commit('other', 'text')
+        self.git('update-ref', 'refs/remotes/origin/main', head)
+        self.git('tag', 'v1.1.0')
+        self.assertFalse(self.push(head))
+        self.git('update-ref', '-d', 'refs/remotes/origin/main')
+        self.assertFalse(self.push(head))
+        self.assertEqual((self.copies, self.apps), ([self.base] * 2, ['bad'] * 2))
+
+    def test_a_pass_against_the_main_branch_does_not_replace_the_check_against_the_release(self):
+        self.git('tag', 'v1.0.0')
+        self.git('update-ref', 'refs/remotes/origin/main', self.commit(check.APP + '/state', 'bad'))
+        head = self.commit('other', 'text')
+        self.assertTrue(self.push(head))
+        self.git('update-ref', 'refs/remotes/origin/main', head)
+        self.assertFalse(self.push(head))
+        self.assertEqual(self.apps, ['bad'])
+
+    def test_another_python_checks_the_same_content_again(self):
+        head = self.commit('other', 'text')
+        self.assertTrue(self.push(head))
+        with mock.patch.object(check.platform, 'python_version', return_value='3.99.0'):
+            self.assertTrue(self.push(head))
+        self.assertEqual(len(self.copies), 2)
+
+    def test_other_steps_check_the_same_content_again(self):
+        self.assertTrue(self.push(self.commit('other', 'text')))
+        changed = self.root.parent / (self.root.name + '-check.py')
+        changed.write_text('other steps')
+        self.addCleanup(changed.unlink)
+        with mock.patch.object(check, '__file__', str(changed)):
+            self.assertTrue(self.push(self.git('rev-parse', 'HEAD')))
+        self.assertEqual(len(self.copies), 2)
+
+    def test_a_local_name_with_spaces_is_checked_and_an_empty_push_passes(self):
+        self.assertFalse(self.push(self.commit('state', 'bad'), name='HEAD@{1 hour ago}'))
+        self.assertTrue(check.check_push(['']))
+
+    def test_tags_and_deleted_branches_need_no_check(self):
+        bad = self.commit('state', 'bad')
+        self.assertTrue(self.push(bad, 'refs/tags/v1.0.0'))
+        self.assertTrue(self.push(ZERO))
+        self.assertEqual(self.copies, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

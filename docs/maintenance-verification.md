@@ -59,7 +59,7 @@ Use `baseline --write --allow-growth` only for the first baseline or a reviewed 
 
 ## Reproduce a mutation failure
 
-The `release` profile runs 6,000 graph cases and 4,000 journal cases. CI runs fewer. Run the profile after you change the graph or the journal. The journal check confirms that refused input leaves the file unchanged, that a repeated submission has no second effect, that cursors keep their order, and that pages stay separate. The evidence of a failure holds the command with its seed. Run it again to see the failing JSON and case number.
+The `release` profile runs 6,000 graph cases and 4,000 journal cases. `tools/check.py` runs fewer. Run the profile after you change the graph or the journal. The journal check confirms that refused input leaves the file unchanged, that a repeated submission has no second effect, that cursors keep their order, and that pages stay separate. The evidence of a failure holds the command with its seed. Run it again to see the failing JSON and case number.
 
 ```sh
 python3 -B tests/test_graph_properties.py --seed 92821 --trials 6000
@@ -68,6 +68,21 @@ python3 -B tests/test_journal_properties.py --seed 562 --count 4000 --case 0
 ```
 
 Valid input must pass in any order. Duplicate nodes, missing targets and format errors must be refused.
+
+<a id="windows"></a>
+
+## Check on Windows
+
+`tools/check.py` cannot check Windows. Do this by hand on a Windows PC when you change the setup or the local server:
+
+1. Follow [Windows](installation.md#windows) in the installation guide with the version that you want to check. In the Ubuntu window, run `python3 -B tools/quick_setup.py --skip-install --no-wait` from the repository. Exit code 2 means that only Figma is missing.
+2. Keep the Ubuntu window open and run this in PowerShell 7. `401` or `403` shows that the server answers Windows.
+
+   ```powershell
+   (Invoke-WebRequest -Method Post -SkipHttpErrorCheck -Uri "http://localhost:43180/control/readiness" -Body '{}' -ContentType 'application/json').StatusCode
+   ```
+
+3. In Figma Desktop on Windows, import the manifest from the `\\wsl.localhost\` path and open the panel. It must connect.
 
 ## Correct a mistake
 
@@ -88,11 +103,13 @@ python3 -B tools/graph_governance.py verify --base origin/main
 python3 -B tools/graph_governance.py verify --base origin/main --json
 ```
 
+Where the constitution says CI, `tools/check.py` does that work. It checks the commit that you push, in a clean copy, and changes nothing in it. Since 2026-12-25 no CI service runs. The obligations stay the same, but a push with `--no-verify` skips them, and GitHub blocks no merge.
+
 | Check | Tool and scope |
 | --- | --- |
 | Panel dependencies and boundaries | esbuild 0.28.2 and the bundled Acorn 8.19.2. Blocks network access outside the control relay (`controlRelay.mjs`), and ways around the host. Reports bindings, imports and reachability from the entry point separately. |
 | Contracts and types | Node tests of the panel boundary and design contracts. TypeScript 7.1.2 checks the SDK declarations and compilation. There is no type check or typed lint of the whole panel. |
-| Generated files and CI | A production build in a clean folder and the workflow templates are compared with the submitted files. CI runs the same command as you do locally, with a fixed commit and base. |
+| Generated files | A production build in a clean folder is compared with the submitted files. `tools/check.py` runs the same command on the commit that you push. |
 | Format, CSS and JSON | Biome 2.6.11. Sorting imports is a separate local command. |
 | JavaScript and React | Oxlint 1.99.0: correctness, unused local names, order of Hook calls, JSX keys and properties |
 | Unused code | Knip 6.57.0, from the real entry point and the screen registry. Its default mode also covers development files and dependencies. |
@@ -101,7 +118,6 @@ After you change a value that the graph owns, regenerate what uses it, then run 
 
 - panel bundle: `npm --prefix panel-ui run build`
 - boundary table: `python3 -B tools/graph_governance.py write-doc`
-- workflows: `python3 -B tools/delivery_config.py --write`
 
 Update this section when you change a policy or its explanation.
 
@@ -111,7 +127,7 @@ How to read the result:
 - The impact report includes staged and uncommitted files, the earlier and current relations, and the real static uses. For the earlier state, it extracts the managed source of the base commit to a temporary folder. A package raised in `panel-ui/package.json` counts as a known change. If the installed version matches neither the old nor the new declaration, the result is unknown.
 - A required direct call needs both the import and the call. If the analysis cannot tell the target of a call, the result is unknown.
 - Reachability covers whole modules. It does not prove that a function, database or outside system is used. An unused candidate is never deleted automatically.
-- A PR that changes the graph check, a generator, a workflow, an ignore rule or an exception describes the failure that it reproduced. Required checks and reviews on GitHub are set in the repository settings and checked separately.
+- A PR that changes the graph check, a generator, a hook, an ignore rule or an exception describes the failure that it reproduced. No check on GitHub repeats it.
 
 ### Pet room
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the tests, one process for each file, several at once.
 
-tests/test_* needs no browser, no Codex and no Figma. CI runs these.
-tests/e2e_* starts a real Chrome or Codex. These run on your computer: the pre-push hook runs them for every branch you push.
+tests/test_* needs no browser, no Codex and no Figma.
+tests/e2e_* starts a real Chrome or Codex. tools/check.py runs both kinds with all other checks.
 """
 if __name__ == '__main__' and not __package__:
     import host_versions
@@ -15,7 +15,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,51 +67,12 @@ def find(root, prefix):
     return sorted(path for path in (root / 'tests').iterdir() if path.name.startswith(prefix) and path.suffix in {'.py', '.cjs'})
 
 
-def git(*args):
-    return subprocess.run(['git', '-C', str(ROOT), *args], check=True, capture_output=True, text=True).stdout.strip()
-
-
-def check_push(lines, workers):
-    """Run the end-to-end tests on the commits of a push, as committed. Content that passed before is not run again."""
-    # A hook gets GIT_DIR and similar variables, which would point the Git commands of the tests at this repository.
-    for name in [name for name in os.environ if name.startswith('GIT_')]:
-        del os.environ[name]
-    passed = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')) / 'draftmaru-e2e-passed'
-    for line in lines:
-        ref, commit = line.split()[2], line.split()[1]
-        if not ref.startswith('refs/heads/') or not commit.strip('0'):
-            continue
-        tree = git('rev-parse', commit + '^{tree}')
-        if passed.is_file() and tree in passed.read_text(encoding='utf-8').split():
-            continue
-        with tempfile.TemporaryDirectory(prefix='draftmaru-e2e-') as folder:
-            copy = Path(folder).resolve() / 'copy'
-            git('worktree', 'add', '--detach', str(copy), commit)
-            try:
-                paths = find(copy, 'e2e_')
-                modules = ROOT / 'panel-ui/node_modules'
-                if modules.is_dir():
-                    (copy / 'panel-ui/node_modules').symlink_to(modules.resolve(), target_is_directory=True)
-                print(f'Running {len(paths)} end-to-end test files on {commit[:8]} before the push', flush=True)
-                if paths and run_files(copy, paths, workers, no_skips=True):
-                    print('The push was stopped, because an end-to-end test failed.', file=sys.stderr)
-                    return 1
-            finally:
-                git('worktree', 'remove', '--force', str(copy))
-        with passed.open('a', encoding='utf-8') as record:
-            record.write(tree + '\n')
-    return 0
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('files', nargs='*', help='names of files in tests/ (default: all tests/test_*)')
     parser.add_argument('--e2e', action='store_true', help='run tests/e2e_* instead')
-    parser.add_argument('--push', action='store_true', help='for the pre-push hook: read the pushed commits from standard input')
     parser.add_argument('--workers', type=int, default=os.cpu_count() or 4)
     args = parser.parse_args(argv)
-    if args.push:
-        return check_push(sys.stdin.read().splitlines(), args.workers)
     paths = [ROOT / 'tests' / Path(name).name for name in args.files] or find(ROOT, 'e2e_' if args.e2e else 'test_')
     missing = [path.name for path in paths if not path.is_file()]
     if missing or not paths:

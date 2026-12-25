@@ -14,7 +14,7 @@ npm --prefix panel-ui run build
 git diff -- figma-bridge/assets
 ```
 
-Commit the generated assets together with the source change. CI rebuilds and compares them. The build writes the license notices of React, React DOM, Scheduler, Lucide, TanStack and their bundled runtime dependencies to `figma-bridge/assets/LICENSES.txt`.
+Commit the generated assets together with the source change. `tools/check.py` rebuilds and compares them. The build writes the license notices of React, React DOM, Scheduler, Lucide, TanStack and their bundled runtime dependencies to `figma-bridge/assets/LICENSES.txt`.
 
 `package-lock.json` is committed, and every address in it is on `registry.npmjs.org`. After you change `package.json`, update the lock file with this command and commit both files:
 

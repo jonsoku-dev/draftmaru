@@ -11,7 +11,7 @@ python3 -B tools/publish_guard.py tree
 python3 -B tools/maintenance.py check
 ```
 
-The first command turns on the hooks. They check for leaks before each commit and push, and run the end-to-end tests before each push. The second looks for personal paths, tokens and internal records in the tracked files. The third checks the code boundaries.
+The first command turns on the hooks. They check for leaks before each commit and push, and run every check before each push. The second looks for personal paths, tokens and internal records in the tracked files. The third checks the code boundaries.
 
 ## Build the panel and run the tests
 If you change the panel source, rebuild it and review the output with your change.
@@ -26,7 +26,8 @@ Run the tests in the virtual environment. Each test file gets its own temporary 
 
 ```sh
 python -m pip install -r requirements-optional.txt
-python3 -B tools/run_tests.py          # the same tests as CI
+python3 -B tools/check.py              # every check on the last commit
+python3 -B tools/run_tests.py          # tests without a browser or a host
 python3 -B tools/run_tests.py --e2e    # with a real Chrome, Codex and Claude Code
 ```
 

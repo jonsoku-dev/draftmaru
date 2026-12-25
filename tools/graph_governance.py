@@ -15,7 +15,6 @@ import subprocess
 import sys
 import tempfile
 
-import delivery_config
 import graph_impact
 from graph_document import canonical_sha256, decode_json, read_json
 from graph_generated import DOC_DIR, POLICY_DOC, TOKEN_CSS, check_generated, managed_files, write_policy_doc
@@ -513,14 +512,11 @@ def verify(root, graph, policy, base):
 
     def verify_generation():
         paths = check_generated(root, policy)
-        ci = delivery_config.check(root)
-        issues = [finding('generated-drift', 'missing-or-drift', str(item), action='regenerate') for item in [*paths, *ci]]
+        issues = [finding('generated-drift', 'missing-or-drift', str(item), action='regenerate') for item in paths]
         evidence = {}
         if not paths:
             outputs = set(artifact_paths(policy).values()) | {POLICY_DOC, TOKEN_CSS}
             evidence['panel'] = {path.as_posix(): sha256((root / path).read_bytes()).hexdigest() for path in sorted(outputs)}
-        if not ci:
-            evidence['delivery'] = [path.as_posix() for path in sorted(delivery_config.templates(root))]
         return evidence, issues
 
     def verify_contract():

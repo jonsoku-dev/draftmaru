@@ -3,7 +3,7 @@
 
   publish_guard.py tree                      scan the staged tree (or the files on disk without Git) and the docs bundle
   publish_guard.py push REMOTE URL < refs    pre-push: check the push account, then every pushed commit and tag
-  publish_guard.py commits RANGE             CI: scan the commits in RANGE and their author emails
+  publish_guard.py commits RANGE             scan the commits in RANGE and their author emails
   publish_guard.py accounts add|remove OWNER/REPO LOGIN
 
 Home paths and token formats are checked everywhere. Emails, private terms, internal record paths and
@@ -138,9 +138,6 @@ def guarded_slug(url, repos=None):
 
 def checkout_is_guarded(in_git=None, repos=None):
     guarded = guarded_repos() if repos is None else repos
-    if os.environ.get('GITHUB_ACTIONS') == 'true':
-        server = os.environ.get('GITHUB_SERVER_URL', '').rstrip('/').lower()
-        return server == 'https://github.com' and os.environ.get('GITHUB_REPOSITORY', '').lower() in guarded
     if not guarded or not (in_git_checkout() if in_git is None else in_git):
         return False
     urls = git('config', '--get-regexp', r'^remote\..*\.(push)?url$', check=False).decode().splitlines()
@@ -150,8 +147,6 @@ def checkout_is_guarded(in_git=None, repos=None):
 def hooks_reminder():
     """The hooks-off warning for maintainers; None anywhere else, including without Git."""
     try:
-        if os.environ.get('GITHUB_ACTIONS'):
-            return None
         repos = guarded_repos()
         if not repos:
             return None
@@ -695,14 +690,22 @@ def check_account(slug, login, repos=None):
     return [f'gh is logged in as {login}, which may not push to {slug}. Run `gh auth switch` to the owner, or register the login with `tools/publish_guard.py accounts add {slug} {login}`.']
 
 
+def pushed_refs(lines):
+    """[(local sha, remote sha)] from the lines that Git gives to pre-push. The local name can hold spaces, as in HEAD@{1 hour ago}."""
+    refs = []
+    for line in filter(None, map(str.strip, lines)):
+        parts = line.rsplit(None, 3)
+        if len(parts) != 4:
+            raise Blocked(f'Cannot read the pushed ref {line!r}.')
+        if parts[1] != ZERO:
+            refs.append((parts[1], parts[3]))
+    return refs
+
+
 def pushed_commits(remote, lines):
     commits = []
     seen = set()
-    for line in lines:
-        parts = line.split()
-        if len(parts) != 4 or parts[1] == ZERO:
-            continue
-        local_sha, remote_sha = parts[1], parts[3]
+    for local_sha, remote_sha in pushed_refs(lines):
         known = ['--not', f'--remotes={remote}'] if remote_sha == ZERO else [f'^{remote_sha}']
         for sha in git('rev-list', '--reverse', local_sha, *known).decode().split():
             if sha not in seen:
@@ -729,11 +732,7 @@ def _read_tree_entries(tree_sha):
 
 def pushed_tags(lines):
     """[(sha, [(name, bytes), ...], tagger_email)]: metadata and non-commit targets of pushed refs/tags."""
-    pending, seen, tags = [], set(), []
-    for line in lines:
-        parts = line.split()
-        if len(parts) == 4 and parts[1] != ZERO and parts[1] not in pending:
-            pending.append(parts[1])
+    pending, seen, tags = list(dict.fromkeys(sha for sha, _remote in pushed_refs(lines))), set(), []
     while pending:
         seen.update(pending)
         out, at, pointed = git('cat-file', '--batch', input=''.join(f'{sha}\n' for sha in pending).encode()), 0, []

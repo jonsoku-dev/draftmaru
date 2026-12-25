@@ -69,7 +69,7 @@ A successful compile does not show that an API works in your editor, plan, or ac
 
 ## For contributors: keep the bundled recipes current
 
-Updating a workspace checks the pinned hashes of the recipe sources, helpers, and compiled output. Changes elsewhere in the importer do not block it. CI compares the functions that the recipes share with production:
+Updating a workspace checks the pinned hashes of the recipe sources, helpers, and compiled output. Changes elsewhere in the importer do not block it. `tools/check.py` compares the functions that the recipes share with production:
 
 ```sh
 python3 -B tools/workspace_recipes.py verify-helpers

@@ -212,6 +212,15 @@ class ManifestTests(unittest.TestCase):
             (root / '.claude-plugin/marketplace.json').unlink()
             self.assertEqual([row['path'] for row in plugin_manifest.check(root)],
                              ['.codex-plugin/plugin.json', '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json'])
+            # A fork that renames the plugin keeps the name and the policy of its Codex marketplace.
+            (root / 'plugin.json').write_text(json.dumps({**manifest, 'name': 'acme-design'}))
+            plugin_manifest.write(root)
+            self.assertEqual(plugin_manifest.check(root), [])
+            before, after = (json.loads((folder / '.agents/plugins/marketplace.json').read_bytes()) for folder in (ROOT, root))
+            here = [row for row in before['plugins'] if row['source'] == {'source': 'local', 'path': './'}]
+            self.assertEqual(len(here), 1, 'The Codex marketplace must offer this plugin once.')
+            here[0]['name'] = 'acme-design'
+            self.assertEqual(after, before)
 
 
 if __name__ == '__main__':

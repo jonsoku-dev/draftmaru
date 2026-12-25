@@ -55,4 +55,4 @@ The result of the general live acceptance runner alone does not pass this check.
 
 ## Acceptance check
 
-`python3 -B -m unittest tests.test_design_specialization` compares the contract graph, the registered recipes and feature routes, the editor choice of the SDK, and the generated SDK and widget manifests. Remote CI runs it in the default test discovery. After the source checks pass, rerun the feature in a real Design file and link the evidence in the graph.
+`python3 -B -m unittest tests.test_design_specialization` compares the contract graph, the registered recipes and feature routes, the editor choice of the SDK, and the generated SDK and widget manifests. `tools/check.py` runs it with the other tests. After the source checks pass, rerun the feature in a real Design file and link the evidence in the graph.

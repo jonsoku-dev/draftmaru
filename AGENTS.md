@@ -1,6 +1,6 @@
 # Draftmaru
 
-Before you push, turn on the hooks: `git config core.hooksPath .githooks`. They check for leaks and run the end-to-end tests on the commit you push.
+Before you push, turn on the hooks: `git config core.hooksPath .githooks`. They check for leaks and run every check on the commit you push. No CI service checks this repository.
 
 ## Product scope
 
@@ -13,14 +13,15 @@ Draftmaru is a Codex and Claude Code plugin for Figma Design only. Follow the [p
 
 ## Run the tests
 
-Use Python and Node from the [supported versions](docs/installation.md#versions). Install `requirements-optional.txt` and `library/figma-rest/requirements.txt` in a virtual environment outside the repository. Install the panel dependencies with `npm --prefix panel-ui ci --ignore-scripts --no-audit --no-fund`.
+Use Python and Node from the [supported versions](docs/installation.md#versions). `tools/check.py` installs what it needs in a cache. For the other commands, install `requirements-optional.txt` and `library/figma-rest/requirements.txt` in a virtual environment outside the repository, and the panel dependencies with `npm --prefix panel-ui ci --ignore-scripts --no-audit --no-fund`.
 
 ```sh
-python3 -B tools/run_tests.py            # tests/test_*, the same as CI
-python3 -B tools/run_tests.py --e2e      # tests/e2e_*, with a real Chrome, Codex and Claude Code; the pre-push hook runs these
+python3 -B tools/check.py                # every check on the last commit; the pre-push hook runs the same
+python3 -B tools/run_tests.py            # tests/test_*
+python3 -B tools/run_tests.py --e2e      # tests/e2e_*, with a real Chrome, Codex and Claude Code
 python3 -B tools/maintenance.py check
-python3 -B tools/delivery_config.py
+python3 -B tools/plugin_manifest.py
 python3 -B tools/publish_guard.py tree
 ```
 
-CI and the release procedure are in [CONTRIBUTING.md](CONTRIBUTING.md).
+The checks and the release procedure are in [CONTRIBUTING.md](CONTRIBUTING.md).

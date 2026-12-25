@@ -17,9 +17,9 @@ Both methods end with `python3 -B tools/fork_release_policy.py --checkout . --re
 
 1. Merge the commit of the original's latest stable tag into your branch. A ZIP copy, squash or cherry-pick leaves that commit out of your history and fails. Use a snapshot instead.
 2. Set `CANONICAL_COMMIT` to that commit. `git merge-base --is-ancestor "$CANONICAL_COMMIT" HEAD` must exit with 0. Keep the version in both plugin manifests equal to the original's.
-3. In a CI job with the full history, run `fork_release_policy.py` and check for `status: aligned`. Tag the same commit with your organization's tag. To repeat the check while you build the ZIP, run `python3 -B tools/release_archive.py --verify-lineage --ref "$ORG_TAG" --archive "$OUT_ZIP"`.
+3. In a job of your own with the full history, run `fork_release_policy.py` and check for `status: aligned`. Tag the same commit with your organization's tag. To repeat the check while you build the ZIP, run `python3 -B tools/release_archive.py --verify-lineage --ref "$ORG_TAG" --archive "$OUT_ZIP"`.
 
-To keep fork maintainers from removing the check, make the reusable workflow `jonsoku-dev/draftmaru/.github/workflows/fork-release-lineage.yml@<reviewed commit SHA of the original>` a required check of the organization, and protect the release branches and tags. The workflow has read-only permission. It fetches the history of your candidate and runs the checker from the original.
+To keep fork maintainers from removing the check, run it in a job that they cannot change, and protect the release branches and tags. Run the checker from a checkout of the original that you reviewed, not from the fork: `python3 -IB "$VERIFIER/tools/fork_release_policy.py" --package-path . --checkout "$CANDIDATE" --ref "$REF"`. Version 4.1.0 and earlier had a reusable GitHub workflow for this. A pinned commit SHA of such a version still works.
 
 <a id="keyless-snapshot"></a>
 
@@ -35,7 +35,7 @@ The checker looks up the latest stable tag and commit of the original. It compar
      --root "$PACKAGE" --version "$VERSION" --canonical-commit "$COMMIT" --zip "$ZIP"
    ```
 
-3. Run this in your protected CI. `ORG_URI` is the normalized URL of the repository that publishes your releases and approval tags, for example `https://github.com/acme/draftmaru`.
+3. Run this in your protected release job. `ORG_URI` is the normalized URL of the repository that publishes your releases and approval tags, for example `https://github.com/acme/draftmaru`.
 
    ```sh
    python3 -B "$VERIFIER/tools/snapshot_provenance.py" prepare \
@@ -52,8 +52,8 @@ The checker looks up the latest stable tag and commit of the original. It compar
    git push "$ORG_REMOTE" "$approval:refs/tags/draftmaru-approvals/v$VERSION"
    ```
 
-   Let only the approval CI create these tags, and forbid changing or deleting them. Require review on the branch that holds the approval workflow, and restrict direct changes to it.
+   Let only the approval job create these tags, and forbid changing or deleting them. Require review on the branch that holds the approval job, and restrict direct changes to it.
 
 5. When the tag is on the remote, run `python3 -B "$VERIFIER/tools/fork_release_policy.py" --checkout . --ref HEAD` on your commit. Build the ZIP with `tools/release_archive.py --ref "$ORG_TAG" --archive "$OUT_ZIP"`. Ship from the approved tag, then run the startup check on an actual install.
 
-With the snapshot marker, the startup check, CI and ZIP packaging all look up the original release and your approval tag. They block when the approval is missing or different, or when a file or executable bit changed after approval. To stop using the strict check, leave `.draftmaru-provenance/` out of your next release.
+With the snapshot marker, the startup check, the lineage check and ZIP packaging all look up the original release and your approval tag. They block when the approval is missing or different, or when a file or executable bit changed after approval. To stop using the strict check, leave `.draftmaru-provenance/` out of your next release.

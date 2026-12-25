@@ -50,7 +50,7 @@ Nobody needs release proof to fork, install or republish. An organization can op
 - A keyless snapshot checks the SHA-256 of the canonical release asset, the ZIP commit comment, the file inventory and the protected approval tag of the organization repository. A failed snapshot check never falls back to Git ancestry.
 - `--strict-source` updates to that distributor's latest verified release when it is safe.
 
-The [release proof recipe](../../docs/release-lineage.md) shows how to run the same check in CI and packaging.
+The [release proof recipe](../../docs/release-lineage.md) shows how to run the same check in your own release job and in packaging.
 
 ### Running Figma plugin
 

@@ -46,7 +46,7 @@ python3 -B tools/figma_api_inventory.py coverage > api-static-coverage.json
 python3 -B tools/figma_api_inventory.py coverage --check-baseline
 ```
 
-These commands use the same exact compiler. The baseline records source hashes and one status for every declaration member. CI runs `coverage --check-baseline`, which fails if a source hash or a member status changed. After an intended change to the bridge or recipes, read the full report, refresh it with `coverage --write-baseline`, and review `coverage-baseline.json` in the same diff.
+These commands use the same exact compiler. The baseline records source hashes and one status for every declaration member. `tools/check.py` runs `coverage --check-baseline`, which fails if a source hash or a member status changed. After an intended change to the bridge or recipes, read the full report, refresh it with `coverage --write-baseline`, and review `coverage-baseline.json` in the same diff.
 
 The scanner parses the top-level bridge JavaScript, the compiled Design recipe entries and the generated recipe dispatcher. It ignores comments and examples inside strings. It recognizes dot access, optional chaining and bracket access with a static string.
 

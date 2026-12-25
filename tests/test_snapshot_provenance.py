@@ -3,10 +3,6 @@ import io
 import json
 import os
 from pathlib import Path
-import re
-import shutil
-import subprocess
-import sys
 import tarfile
 import tempfile
 import threading
@@ -65,18 +61,6 @@ class KeylessSnapshot(unittest.TestCase):
     def verify(self, version=None, **kwargs):
         return provenance.verify_candidate(self.root, version or self.version, self.commit, self.org,
                                            canonical_manifest=self.manifest, organization_approval=self.approval, **kwargs)
-
-    def test_the_reusable_workflow_downloads_every_module_that_the_verifier_loads(self):
-        root = Path(__file__).resolve().parents[1]
-        workflow = (root / '.github/workflows/fork-release-lineage.yml').read_text(encoding='utf-8')
-        modules = re.search(r'for module in ([a-z_ ]+); do', workflow)[1].split()
-        with tempfile.TemporaryDirectory() as folder:
-            for module in modules:
-                shutil.copy(root / 'tools' / f'{module}.py', folder)
-            for module in modules:
-                code = f'import sys; sys.path.insert(0, {folder!r}); import {module}'
-                result = subprocess.run([sys.executable, '-IB', '-c', code], capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_final_files_modes_and_evidence_are_bound(self):
         (self.root / "tool").unlink()

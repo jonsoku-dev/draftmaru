@@ -1,4 +1,4 @@
-"""Seeded property checks for release tags, the startup decision, the leak guard, test shards, the release ZIP and CI rendering.
+"""Seeded property checks for release tags, the startup decision, the leak guard and the release ZIP.
 
 Each test states one invariant (its ID opens the docstring) and checks it through public entry points against a
 small reference model written here. A `test_counterexample_*` test keeps the one input that
@@ -29,7 +29,6 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / 'tools'
 sys.path.insert(0, str(TOOLS))
-import delivery_config
 import fork_release_policy as policy
 import plugin_startup as startup
 import publish_guard
@@ -48,7 +47,7 @@ GITHUB_HEAD, AWS_HEAD, GOOGLE_HEAD = 'gh' + 'p_', 'AK' + 'IA', 'AI' + 'za'
 
 
 def clean_env(home, **extra):
-    """An environment that never reads the real home folder, the user's Git settings or CI variables."""
+    """An environment that never reads the real home folder, the user's Git settings."""
     return {'PATH': os.environ.get('PATH', os.defpath), 'HOME': str(home), 'XDG_CONFIG_HOME': str(Path(home) / '.config'),
             'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_TERMINAL_PROMPT': '0',
             'GIT_AUTHOR_NAME': 'Fixture', 'GIT_COMMITTER_NAME': 'Fixture', 'GIT_AUTHOR_EMAIL': MAIL,

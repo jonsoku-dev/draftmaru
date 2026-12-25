@@ -380,6 +380,26 @@ class PublishGuardTest(unittest.TestCase):
         self.git('remote', 'remove', 'origin')
         self.assertBlocked(self.guard('tree'), 'leak.txt:1: personal home path')
 
+    def test_a_local_name_with_spaces_is_scanned_and_an_unreadable_line_blocks(self):
+        head = self.commit('leak.txt', USERS + '/project\n')
+        url = 'git@github.com:origin-owner/draftmaru.git'
+        for name in ('HEAD@{1 hour ago}', ':/fix a bug'):
+            with self.subTest(name=name):
+                self.assertBlocked(self.guard('push', 'origin', url, stdin=f'{name} {head} refs/heads/main {ZERO}\n'), 'leak.txt:1: personal home path')
+        self.assertBlocked(self.guard('push', 'origin', url, stdin=f'{head} refs/heads/main\n'), 'Cannot read the pushed ref')
+        self.assertClean(self.guard('push', 'origin', url, stdin='\n'))
+
+    def test_hooks_reminder_appears_only_in_a_maintainer_clone(self):
+        def reminder():
+            with patch.object(_GUARD, 'ROOT', self.repo.resolve()), patch.dict(os.environ, self.env, clear=True):
+                return _GUARD.hooks_reminder()
+        self.assertIn('git config core.hooksPath .githooks', reminder())
+        self.git('config', 'core.hooksPath', '.githooks')
+        self.assertIsNone(reminder())
+        self.git('config', '--unset', 'core.hooksPath')
+        self.git('remote', 'set-url', 'origin', 'git@github.com:fork-owner/draftmaru.git')
+        self.assertIsNone(reminder())
+
     def test_pushes_to_forks_and_non_github_hosts_need_no_gh(self):
         (self.bin / 'gh').unlink()
         self.commit('a.txt', 'a\n', email='someone@example.com')
@@ -390,13 +410,6 @@ class PublishGuardTest(unittest.TestCase):
                 self.assertClean(self.push(url))
         self.commit('b.txt', 'C:\\Us' + 'ers\\realname\\x\n')
         self.assertBlocked(self.push('https://git.corp.example/origin-owner/draftmaru.git'), 'b.txt:1: personal home path')
-
-    def test_ci_runs_maintainer_checks_only_in_the_listed_repository(self):
-        self.stage('specs/app/plan.md', 'x\n')
-        ci = {'GITHUB_ACTIONS': 'true', 'GITHUB_SERVER_URL': 'https://github.com'}
-        self.assertBlocked(self.guard('tree', GITHUB_REPOSITORY='origin-owner/DRAFTMARU', **ci), 'agent plan or task document')
-        self.assertClean(self.guard('tree', GITHUB_REPOSITORY='fork-owner/draftmaru', **ci))
-        self.assertClean(self.guard('tree', GITHUB_REPOSITORY='origin-owner/draftmaru', **{**ci, 'GITHUB_SERVER_URL': 'https://ghe.example'}))
 
     def test_without_git_the_tree_check_scans_files_on_disk(self):
         copy = self.tmp / 'zip-copy'
@@ -517,7 +530,7 @@ class PublishGuardTest(unittest.TestCase):
 
 class RepositoryGuardTest(unittest.TestCase):
     def test_hooks_run_the_guard(self):
-        for hook, command in (('pre-commit', 'publish_guard.py tree'), ('pre-push', 'publish_guard.py push "$1" "$2"'), ('pre-push', 'run_tests.py --push')):
+        for hook, command in (('pre-commit', 'publish_guard.py tree'), ('pre-push', 'publish_guard.py push "$1" "$2"'), ('pre-push', 'check.py --push')):
             path = ROOT / '.githooks' / hook
             self.assertTrue(os.access(path, os.X_OK), hook)
             self.assertIn(command, path.read_text())

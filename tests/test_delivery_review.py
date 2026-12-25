@@ -1,22 +1,15 @@
 """Behavior witnesses for the release configuration as installed from a source ZIP."""
-import contextlib
-import io
-import json
 import os
 from pathlib import Path
 import re
-import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT/'tools'))
-import delivery_config as delivery
 
 
 def run(cwd, *args, **options):
@@ -25,34 +18,11 @@ def run(cwd, *args, **options):
     return subprocess.run(args, cwd=cwd, capture_output=True, text=True, **options)
 
 
-def block(source, marker):
-    """Read a literal run/env block without evaluating GitHub expression syntax."""
-    lines = source.splitlines()
-    index = next(i for i, line in enumerate(lines) if line.strip() == marker)
-    indent = len(lines[index]) - len(lines[index].lstrip())
-    result = []
-    for line in lines[index + 1:]:
-        if line.strip() and len(line) - len(line.lstrip()) <= indent:
-            break
-        result.append(line[indent + 2:])
-    return '\n'.join(result)
-
-
 class DeliveryReviewTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.graph = json.loads((ROOT/delivery.GRAPH).read_bytes())
-
-    def copy_graph(self):
-        for name in ('library/delivery', '.github/workflows', '.agents/plugins'):
-            shutil.copytree(ROOT/name, self.tmp/name)
-        for name in ('plugin.json', self.graph['inputs']['typescript']['source'],
-                     self.graph['inputs']['appCi']['deploymentSource']):
-            target = self.tmp/name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT/name,target)
 
     def test_git_keeps_local_state_and_other_lock_file_formats_out_of_distribution(self):
         shutil.copyfile(ROOT/'.gitignore',self.tmp/'.gitignore')

@@ -17,11 +17,14 @@ def projection(manifest, host='com.openai', defaults=None):
 
 
 def projections(root):
-    """Every generated manifest by path. The Claude Code marketplace takes its name from the Codex catalog."""
+    """Every manifest by path. The Codex catalog keeps its own name and policy, and gives its name to the Claude Code marketplace."""
     root = Path(root)
     manifest = json.loads((root / 'plugin.json').read_bytes())
-    market = json.loads((root / CATALOG).read_bytes())['name']
+    catalog = json.loads((root / CATALOG).read_bytes())
     interface = manifest['extensions']['com.openai']['interface']
+    for row in catalog['plugins']:
+        if row.get('source') == {'source': 'local', 'path': './'}:
+            row.update(name=manifest['name'], category=interface['category'])
     owner = {'name': interface['developerName']}
     # Codex documents these two only for the portable plugin.json, so its own manifest does not repeat them.
     terms = {k: manifest[k] for k in ('repository', 'license') if k in manifest}
@@ -29,8 +32,9 @@ def projections(root):
         '.codex-plugin/plugin.json': projection(manifest),
         '.claude-plugin/plugin.json': projection(manifest, 'com.anthropic', {'displayName': interface['displayName'], 'author': owner, **terms}),
         '.claude-plugin/marketplace.json': {
-            'name': market, 'owner': owner, 'description': manifest['description'],
+            'name': catalog['name'], 'owner': owner, 'description': manifest['description'],
             'plugins': [{'name': manifest['name'], 'source': './', 'description': manifest['description']}]},
+        CATALOG: catalog,
     }
 
 
@@ -44,10 +48,11 @@ def check(root):
 
 def write(root):
     from private_io import atomic_write
-    for path, value in projections(root).items():
-        (Path(root) / path).parent.mkdir(exist_ok=True)
+    root, values = Path(root), projections(root)
+    for path in [row['path'] for row in check(root)]:
+        (root / path).parent.mkdir(exist_ok=True)
         # These are tracked public files, so not the writer's owner-only mode.
-        atomic_write(Path(root) / path, (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode(), mode=0o644)
+        atomic_write(root / path, (json.dumps(values[path], ensure_ascii=False, indent=2) + '\n').encode(), mode=0o644)
 
 
 def main():

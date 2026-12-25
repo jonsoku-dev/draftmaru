@@ -753,7 +753,7 @@ Draftmaru accepts a range of versions. It names a version only when something fa
 - **You have two Codex programs.** The first one on your `PATH` counts. When a Codex command fails, the setup shows its version and place. `codex update` brings it up to date.
 - **The parts of Draftmaru have different versions.** The plugin, your workspace, the local server and the panel must be the same version, because an older part must not change your design. The panel and `setup-status` name the old part, and [one command](#updates) brings all of them together.
 
-The automatic tests of this repository use fixed versions, so that a result can be repeated. You do not need those.
+The checks of this repository run with the versions of the computer that starts them.
 
 **Python.** Use the environment from [after you install](#after-install). Always pass `-B`. Without it, Python writes cache files into the install, and the startup check for an install from the original repository reports `generated-bytecode`.
 

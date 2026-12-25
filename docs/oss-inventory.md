@@ -49,10 +49,10 @@ The latest stable version on the date of the check was 3.15.3.
 
 | Python | All tests | Example app | Used in |
 |---|---|---|---|
-| 3.13 | Pass | Pass | CI, the example app container, installation examples |
+| 3.13 | Pass | Pass | The example app container, installation examples |
 | 3.15 | Pass (3.15.3, macOS arm64) | App tests pass with Python 3.15.3 on macOS arm64 and MySQL 9.7.4. The image build with `python:3.15-slim-trixie` was last checked with the previous database driver. | Your choice |
 
-CI and the containers stay on 3.13. Nothing here needs 3.15, and testing on 3.13 protects people who use it. gunicorn, whitenoise, PyMySQL and argon2-cffi in the example app do not declare support for 3.15 yet. Python 3.13 gets security fixes until October 2029. To move, change `python` in `library/delivery/graph.json` and the pinned images in `apps/little-hands` together.
+The containers stay on 3.13. Nothing here needs 3.15. Run `tools/check.py` with 3.13 before a release, because that is the oldest version that people may use. Its first line shows the version. gunicorn, whitenoise, PyMySQL and argon2-cffi in the example app do not declare support for 3.15 yet. Python 3.13 gets security fixes until October 2029. To move, change the pinned images in `apps/little-hands`.
 
 ## Libraries built into the panel
 
@@ -132,11 +132,6 @@ These do not ship. All were the latest stable version on the date of the check.
 | oxlint | 1.99.0 | MIT | Checking the panel |
 | typescript | 7.1.2 | Apache-2.0 | Generating the API list, building SDK and widget projects and recipes |
 | @playwright/mcp | 0.0.88 | Apache-2.0 | Browser connection, run with `npx` only when you turn it on |
-| actions/checkout | v7.0.1, `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT | CI |
-| actions/setup-python | v7.1.0, `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` | MIT | CI |
-| actions/setup-node | v7.2.0, `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | MIT | CI |
-| Codex CLI | 0.179.0 | Apache-2.0 | CI, after a SHA-256 check |
-| FriBidi | Latest from Homebrew | LGPL-2.1-or-later | Text layout checks in CI |
 
 `ffmpeg`, `adb`, `xcrun`, `gh` and Chrome are used only if they are already on your computer. The repository does not install or ship them.
 

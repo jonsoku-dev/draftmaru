@@ -113,7 +113,7 @@ def bundled_actions():
 
 
 def verify_production_helpers():
-    """Explicit build/CI drift check; ordinary workspace publication uses approved pins."""
+    """Explicit drift check; ordinary workspace publication uses approved pins."""
     bundled_actions()
     rows = json.loads((LIBRARY / 'bundle.json').read_text())['recipes']
     row = next(row for row in rows if row['id'] == 'design-component-properties')

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Blocks a push from the wrong GitHub account, any pushed commit or annotated tag that leaks, and a branch whose end-to-end tests fail.
+# Blocks a push from the wrong GitHub account, any pushed commit or annotated tag that leaks, and a branch whose checks fail.
 pushed=$(cat)
 printf '%s\n' "$pushed" | python3 -B tools/publish_guard.py push "$1" "$2" || exit 1
-printf '%s\n' "$pushed" | python3 -B tools/run_tests.py --push
+printf '%s\n' "$pushed" | python3 -B tools/check.py --push

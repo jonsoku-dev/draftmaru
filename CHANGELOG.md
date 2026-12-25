@@ -6,14 +6,18 @@ The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 a
 
 ## Unreleased
 
-A second import into the same Figma file no longer fills the style list with copies.
+A second import into the same Figma file no longer fills the style list with copies. The repository has no GitHub Actions any more: one command runs every check on your computer.
 
-- Areas: plugin core · tests
+- Areas: plugin core · tools · docs · tests
 - Changes:
   - Shared styles (`figma-bridge/native_style_token_helpers.js`): web imports and the refactor command use a saved text, effect or grid style again when its values are the same. Drafts do this for effects and grids. Before, each import made new copies, because Figma returns a saved style with rounded numbers and added defaults. A style that you changed is left alone, and the import makes its own.
   - Refactor check (`tools/figma_refactor.py`): after an undo, a style that was in the file before the run no longer counts as left behind.
   - Not covered: copies that earlier imports left in your file stay there.
-- If you patched your copy: refresh the workspace once, because the panel code changed.
+  - Checks (`tools/check.py`): this new command runs the checks of the workflows and the end-to-end tests on a clean copy of a commit. The `pre-push` hook runs it. The example app is checked with Docker when it changed.
+  - Leak check (`tools/publish_guard.py`): a push such as `git push origin "HEAD@{1 hour ago}:refs/heads/x"` is now scanned. Before, a local name with a space skipped the check.
+  - Removed: `.github/workflows`, `library/delivery` and `tools/delivery_config.py`. `tools/plugin_manifest.py --write` now also writes the plugin name in `.agents/plugins/marketplace.json`.
+  - Not covered any more: no Linux or Windows machine runs the checks, Python and Node are the versions of your computer, and a PR from another person is not checked until someone runs the command on it. The Windows check is now a [list of steps](docs/maintenance-verification.md#windows).
+- If you patched your copy: refresh the workspace once, because the panel code changed. Replace `tools/delivery_config.py --write` with `tools/plugin_manifest.py --write`. If you use the reusable workflow `fork-release-lineage.yml`, keep the commit SHA that you pinned, or [run the checker yourself](docs/release-lineage.md#git-lineage). If you want CI in your fork, run `tools/check.py` in a workflow of your own.
 
 ## 4.1.0 · 2026-12-25
 
