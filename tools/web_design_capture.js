@@ -1415,6 +1415,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const behind=hostBehind(s,parentStyle,context);
     if(behind)return visit(el,behind.item.path,behind.context,parentStyle);
     const b=box(el.getBoundingClientRect()),id='el-'+(++serial);
+    const legend=tag==='fieldset'&&[...el.children].find(child=>child.tagName==='LEGEND'&&(own=>own.display!=='none'&&own.float==='none'&&!['absolute','fixed'].includes(own.position))(getComputedStyle(child)))?.getBoundingClientRect();
+    // A fieldset draws its line and its background from the middle of its legend.
+    const legendRise=legend?round(Math.max(0,(box(legend).y+legend.height-b.y-borderOf(s,'Top'))/2)):0;
+    b.y=round(b.y+legendRise);b.height=round(b.height-legendRise);
     const {key:stack,child:childContext}=stackKey(s,parentStyle,context,top), level=stack.slice(context.base.length,-2);
     if(!hidden&&level[0]>=2)for(let host=context.host;host;host=host.context.host){
       const edge=host.item.box;
@@ -1452,6 +1456,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(el.textContent.trim()&&(s.textOverflow==='ellipsis'&&s.overflowX!=='visible'&&el.scrollWidth>el.clientWidth
         ||Number(s.webkitLineClamp)>0&&el.scrollHeight>el.clientHeight))limitations.add('text cut off with an ellipsis');
       const line=(name,side='')=>!['none','hidden',undefined].includes(s[name+side+'Style'])&&numeric(s[name+side+'Width'])>0;
+      if(legend?.width>1&&line('border','Top')&&color(s.borderTopColor))limitations.add('line behind a legend');
       if(line('outline')&&color(s.outlineColor))limitations.add('CSS outline');
       if(line('columnRule')&&color(s.columnRuleColor)&&(s.columnCount!=='auto'||s.columnWidth!=='auto'))limitations.add('CSS column rule');
       if(s.borderImageSource&&s.borderImageSource!=='none'&&['Top','Right','Bottom','Left'].some(side=>line('border',side)))limitations.add('CSS border image');
@@ -1594,7 +1599,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         push({id,kind:'component',path,box:b,paint:p,text,componentKey:'control-'+roleToken,props:{label,labelBox}});return;
       }
       const clips = ['hidden','clip','auto','scroll'].includes(s.overflowX)
-        && ['hidden','clip','auto','scroll'].includes(s.overflowY);
+        && ['hidden','clip','auto','scroll'].includes(s.overflowY)
+        // The upper half of the legend lies above the line.
+        && !legendRise;
       const isIconButton = ownIcon || Boolean(mediaChild && (['svg','img'].includes(mediaChild.tagName.toLowerCase()) || el.querySelector('svg,img')));
       const emitFrame = Object.keys(p).length || clips || isDisclosure || isIconButton || ['main','section','article','nav','header','footer','aside','form'].includes(tag);
       // The background of words that wrap follows each line. One box around all lines would cover the text before them.

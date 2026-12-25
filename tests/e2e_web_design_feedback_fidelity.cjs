@@ -892,6 +892,21 @@ test('an SVG paint server without an embedded PNG is reported as an omitted imag
   assert.equal(capture.coverage.complete, false);
 });
 
+test('the line of a fieldset runs through the middle of its legend', async t => {
+  const field = (name, legend, style = '') => `<fieldset aria-label="${name}" style="position:absolute;left:0;margin:0;width:200px;height:100px;box-sizing:border-box;border:2px solid #1976d2;${style}">${legend}</fieldset>`;
+  const html = `<!doctype html><title>Legends</title><style>body{margin:0} legend{height:12px;padding:0;width:50px}</style>${field('outlined', '<legend></legend>', 'top:0;overflow:hidden')}
+    ${field('tall', '<legend style="height:42px">Name</legend>', 'top:200px;background:#eeeeee')}${field('unlabeled', '<legend style="width:0"></legend>', 'top:400px')}
+    ${field('floated', '<legend style="float:left">Name</legend>', 'top:600px')}${field('none', '', 'top:800px')}`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-legends' });
+  if (!observed) return;
+  const { screen, limitations } = observed.capture;
+  assert.deepEqual(plain(screen.elements.filter(element => element.paint).map(({ name, box, clipsContent }) => [name, box.y, box.height, clipsContent])),
+    [['outlined', 5, 95, false], ['tall', 220, 80, false], ['unlabeled', 405, 95, false], ['floated', 600, 100, false], ['none', 800, 100, false]]);
+  assert.deepEqual(plain(limitations), ['line behind a legend']);
+  const quiet = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Quiet</title>' + field('unlabeled', '<legend style="width:0;padding:0"></legend>') + field('no line', '<legend>Name</legend>', 'border:0')), { screenId: 'WEB-legends' });
+  assert.deepEqual(plain(quiet.capture.limitations), []);
+});
+
 test('tab capture records each tab at its own document height and verifies each bottom text', async t => {
   const browser = await chromium();
   if (!browser) { t.skip('Chromium executable unavailable'); return; }
