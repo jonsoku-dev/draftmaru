@@ -1,4 +1,5 @@
 import copy
+import errno
 import hashlib
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import sys
 import struct
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -80,6 +82,18 @@ class SyncFigmaTokenTests(unittest.TestCase):
         self.write('after.json', self.after)
         return sync.sync_tokens(*(self.base / name for name in ('design.json', 'resolved.json', 'before.json', 'after.json')),
                                 'main:page', self.base / 'graph.json', self.base / 'out')
+
+    def test_a_failed_write_leaves_no_folder_and_the_retry_works(self):
+        real = Path.write_text
+
+        def full(path, *args, **options):
+            if path.name == 'dependencies.json':
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            return real(path, *args, **options)
+        with mock.patch.object(Path, 'write_text', full), self.assertRaisesRegex(OSError, 'No space left'):
+            self.run_sync()
+        self.assertFalse((self.base / 'out').exists())
+        self.run_sync()
 
     def test_root_edit_keeps_semantic_aliases_and_exact_graph_consumers(self):
         self.change('palette.blue', {'r': 1, 'g': 0, 'b': 0, 'a': 1})

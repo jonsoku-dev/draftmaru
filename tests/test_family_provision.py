@@ -617,6 +617,16 @@ class FamilyProvisionRefusalTests(unittest.TestCase):
             self.prepare(**options)
         self.assertFalse(self.out.exists())
 
+    @unittest.skipIf(sys.platform == 'win32', 'a file size limit stands in for a full disk')
+    def test_a_failed_write_leaves_no_plan_and_the_retry_works(self):
+        import resource
+        command = [sys.executable, '-B', family_provision.__file__, 'prepare', '--graph', self.design, '--readback', self.readback,
+                   '--file-key', 'sample_file_01', '--page-id', '10:1', '--out', self.out]
+        failed = subprocess.run(command, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64)))
+        self.assertEqual((failed.returncode, self.out.exists()), (1, False), failed.stdout)
+        self.prepare()
+        self.assertEqual(self.out.stat().st_mode & 0o777, 0o600)
+
     def test_inputs_and_source_files_are_checked_before_a_plan_is_written(self):
         linked = self.base / 'linked.json'
         linked.symlink_to(self.design)

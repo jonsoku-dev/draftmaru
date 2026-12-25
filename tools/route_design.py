@@ -12,6 +12,7 @@ import sys
 
 import campaign_library
 import campaign_forms
+import private_io
 import review_destination
 import workflow
 from design_intent import (authoring_held, authoring_excluded, continues_design, direction_mode,
@@ -395,12 +396,12 @@ def main(argv=None):
         if args.out:
             if args.out.exists() or args.out.is_symlink():
                 raise ValueError('Output must be a fresh directory')
-            args.out.mkdir(parents=False)
-            for item in result['campaign_plans']:
-                filename = 'campaign-' + item['category'] + '-' + (item['market'] or 'all') + '.json'
-                (args.out / filename).write_text(json.dumps(item['plan'], ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-                item['path'] = filename
-            (args.out / 'route-plan.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            with private_io.new_folder(args.out):
+                for item in result['campaign_plans']:
+                    filename = 'campaign-' + item['category'] + '-' + (item['market'] or 'all') + '.json'
+                    (args.out / filename).write_text(json.dumps(item['plan'], ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                    item['path'] = filename
+                (args.out / 'route-plan.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         return 0
     except (OSError, ValueError, TypeError, KeyError) as exc:

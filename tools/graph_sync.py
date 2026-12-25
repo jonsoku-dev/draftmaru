@@ -653,7 +653,6 @@ def discovery_bundle(file_key, page_id, include_page_ids, out, plugin_id=None, a
     output = Path(out)
     if output.is_symlink() or private_io.has_user_symlink_ancestor(output):
         raise ValueError('Sync output directory cannot use symbolic links')
-    output.mkdir(parents=True, exist_ok=False)
     session = secrets.token_urlsafe(24)
     probe_config = None
     if api_probe_path is not None:
@@ -789,19 +788,20 @@ figma.ui.onmessage = async message => {
     if read_measure is not None:
         source += '\n' + (Path(__file__).resolve().parents[1] / 'figma-bridge' / 'native_read_measurement.js').read_text(encoding='utf-8')
         source += '\ninstallNativeReadMeasurement(' + json.dumps(read_measure) + ');\n'
-    (output / 'code.js').write_text(source, encoding='utf-8')
-    scope = {'file_key': file_key, 'page_id': page_id, 'allowed_page_ids': pages}
-    if probe_config:
-        scope['api_probe'] = {'selected_nodes': len(probe_config['targets']),
-                              'planned_getters': probe_config['budget']['planned_getters']}
-    (output / 'ui.html').write_text(graph_panel('discovery', scope, session=session), encoding='utf-8')
-    manifest = {'name': 'Graph scoped native discovery', 'api': '1.0.0', 'main': 'code.js', 'ui': 'ui.html',
-                'editorType': ['figma'], 'documentAccess': 'dynamic-page', 'networkAccess': {'allowedDomains': ['none']}}
-    if api_probe_path is None:
-        manifest['enablePrivatePluginApi'] = True
-    if plugin_id:
-        manifest['id'] = plugin_id
-    save(output / 'manifest.json', manifest)
+    with private_io.new_folder(output, parents=True):
+        (output / 'code.js').write_text(source, encoding='utf-8')
+        scope = {'file_key': file_key, 'page_id': page_id, 'allowed_page_ids': pages}
+        if probe_config:
+            scope['api_probe'] = {'selected_nodes': len(probe_config['targets']),
+                                  'planned_getters': probe_config['budget']['planned_getters']}
+        (output / 'ui.html').write_text(graph_panel('discovery', scope, session=session), encoding='utf-8')
+        manifest = {'name': 'Graph scoped native discovery', 'api': '1.0.0', 'main': 'code.js', 'ui': 'ui.html',
+                    'editorType': ['figma'], 'documentAccess': 'dynamic-page', 'networkAccess': {'allowedDomains': ['none']}}
+        if api_probe_path is None:
+            manifest['enablePrivatePluginApi'] = True
+        if plugin_id:
+            manifest['id'] = plugin_id
+        save(output / 'manifest.json', manifest)
     return {'discovery_plugin': str(output / 'manifest.json'), 'allowed_page_ids': pages}
 
 

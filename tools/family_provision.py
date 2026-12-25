@@ -13,6 +13,7 @@ import design_system
 from native_handoff import normalize
 from native_edit import ID, MAX_PROVISION_PLAN_BYTES, PLAN_SCHEMA, _check_js_safe_integers
 import local_endpoint
+import private_io
 import runtime_limits
 
 PROVISION_SCHEMA = schema_ids.ID['componentFamiliesProvision']
@@ -431,8 +432,7 @@ def prepare(
     payload = (json.dumps(plan, ensure_ascii=False, allow_nan=False, indent=2) + '\n').encode('utf-8')
     if len(payload) > MAX_PROVISION_PLAN_BYTES:
         raise ValueError('Bounded plan JSON required')
-    output.write_bytes(payload)
-    output.chmod(0o600)
+    private_io.write_new(output, payload, mode=private_io.PRIVATE_FILE_MODE)
     contract = provision['contract']
     receipt = {
         'plan': str(output),

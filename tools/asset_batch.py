@@ -11,6 +11,7 @@ import json
 from io import BytesIO
 import re
 from pathlib import Path
+import private_io
 from workflow import Event
 
 
@@ -106,24 +107,24 @@ def freeze(concept, references, roles, out, *, batch_id, game_id, concept_id, ve
         'references': [{'path': str(path.absolute()), 'sha256': hashlib.sha256(content).hexdigest()} for path, content in sheets],
         'roles': planned, 'design_selection': selection_pin}
     admission = guard_production(selection_path, event=Event.FREEZE_BATCH, batch=prospective)
-    out.mkdir(parents=True, exist_ok=False)
-    concept_name = 'concept' + concept.suffix
-    (out / concept_name).write_bytes(raw)
-    refs = []
-    for index, (_, content) in enumerate(sheets, 1):
-        suffix = '.png' if content.startswith(b'\x89PNG') else '.jpg'
-        name = f'reference-{index:02d}{suffix}'
-        (out / name).write_bytes(content)
-        refs.append({'path': name, 'sha256': hashlib.sha256(content).hexdigest()})
-    batch = {'schema': schema_ids.ID['assetBatch'], 'batch_id': batch_id, 'game_id': game_id,
-             'concept': {'id': concept_id, 'version': version, 'path': concept_name, 'sha256': hashlib.sha256(raw).hexdigest()},
-             'references': refs, 'roles': planned, 'design_selection': selection_pin, 'workflow_state': admission['state']}
-    encoded = (json.dumps(batch, ensure_ascii=False, indent=2) + '\n').encode()
-    (out / 'batch.json').write_bytes(encoded)
-    batch_hash = hashlib.sha256(encoded).hexdigest()
-    prompt, packet = _request_packet(batch, batch_hash, context_text, selection, out)
-    (out / 'shared-prompt.txt').write_text(prompt)
-    (out / 'generation-requests.json').write_text(json.dumps(packet, ensure_ascii=False, indent=2)+'\n')
+    with private_io.new_folder(out, parents=True):
+        concept_name = 'concept' + concept.suffix
+        (out / concept_name).write_bytes(raw)
+        refs = []
+        for index, (_, content) in enumerate(sheets, 1):
+            suffix = '.png' if content.startswith(b'\x89PNG') else '.jpg'
+            name = f'reference-{index:02d}{suffix}'
+            (out / name).write_bytes(content)
+            refs.append({'path': name, 'sha256': hashlib.sha256(content).hexdigest()})
+        batch = {'schema': schema_ids.ID['assetBatch'], 'batch_id': batch_id, 'game_id': game_id,
+                 'concept': {'id': concept_id, 'version': version, 'path': concept_name, 'sha256': hashlib.sha256(raw).hexdigest()},
+                 'references': refs, 'roles': planned, 'design_selection': selection_pin, 'workflow_state': admission['state']}
+        encoded = (json.dumps(batch, ensure_ascii=False, indent=2) + '\n').encode()
+        (out / 'batch.json').write_bytes(encoded)
+        batch_hash = hashlib.sha256(encoded).hexdigest()
+        prompt, packet = _request_packet(batch, batch_hash, context_text, selection, out)
+        (out / 'shared-prompt.txt').write_text(prompt)
+        (out / 'generation-requests.json').write_text(json.dumps(packet, ensure_ascii=False, indent=2)+'\n')
     return {'batch': str((out / 'batch.json').resolve()), 'batch_sha256': batch_hash,
             'shared_prompt': str((out / 'shared-prompt.txt').resolve()), 'generation_requests': str((out / 'generation-requests.json').resolve()), 'status': admission['state'],
             'design_selection': selection_pin, 'workflow_state': admission['state'],

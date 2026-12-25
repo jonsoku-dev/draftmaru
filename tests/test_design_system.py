@@ -177,6 +177,16 @@ class DesignSystemTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.compile_design(self.data)
 
+    @unittest.skipIf(sys.platform == 'win32', 'a file size limit stands in for a full disk')
+    def test_a_failed_write_leaves_no_folder_and_the_retry_works(self):
+        import resource
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "out"
+            command = [sys.executable, str(ROOT / "tools/design_system.py"), "--input", str(ROOT / "examples/review-design/design.json"), "--out", str(out)]
+            failed = subprocess.run(command, capture_output=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64)))
+            self.assertEqual((failed.returncode, out.exists()), (1, False), failed.stderr)
+            self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
+
     def test_output_is_new_and_invalid_input_writes_nothing(self):
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / "out"

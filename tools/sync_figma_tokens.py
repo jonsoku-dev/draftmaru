@@ -20,6 +20,7 @@ import math
 from pathlib import Path
 import struct
 
+import private_io
 import design_graph
 from design_system import compile_design, components_css, render
 from design_system_render import changed_tokens
@@ -397,10 +398,10 @@ def sync_tokens(design_path, resolved_path, before_path, after_path, page_id, gr
                          'artifacts': {name: hashlib.sha256(content.encode('utf-8')).hexdigest() for name, content in files.items()}}
     files['impact.json'] = json_text(report)
     # Complete validation before creating the fresh output ownership boundary.
-    out.mkdir()
-    (out / 'assets').mkdir()
-    for name, content in files.items():
-        (out / name).write_text(content, encoding='utf-8')
+    with private_io.new_folder(out):
+        (out / 'assets').mkdir()
+        for name, content in files.items():
+            (out / name).write_text(content, encoding='utf-8')
     return report
 
 

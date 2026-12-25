@@ -78,9 +78,9 @@ def main(argv=None):
         if private_root not in output.parents:
             raise ValueError('Output must be inside the private .draftmaru workspace.')
         code, manifest = generate(args.plugin_id, args.file_key)
-        output.mkdir(mode=0o700)
-        private_io.write_private_new(output / 'code.js', code)
-        private_io.write_private_new(output / 'manifest.json', manifest)
+        with private_io.new_folder(output, mode=0o700):
+            private_io.write_private_new(output / 'code.js', code)
+            private_io.write_private_new(output / 'manifest.json', manifest)
         print(json.dumps({'project': str(output), 'code_sha256': hashlib.sha256(code.encode()).hexdigest(),
                           'manifest_sha256': hashlib.sha256(manifest.encode()).hexdigest(),
                           'network_domains': 0, 'editor_types': ['figma']}))

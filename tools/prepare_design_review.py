@@ -14,6 +14,7 @@ from pathlib import Path
 import struct
 
 import design_review
+import private_io
 import skill_dependencies
 
 
@@ -93,13 +94,13 @@ def prepare(project, out, artifacts, *, operation='create', target_kind='website
         receipt['assets'] = normalize(data['assets'], original_base)
         for item in receipt['assets']:
             item['generation']['path_base'] = os.path.relpath(original_base, project)
-    out.mkdir(parents=True, exist_ok=False)
-    (out / 'design-review.json').write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n')
-    declaration = {'operation': operation, 'target_kind': target_kind,
-                   'receipt': os.path.relpath(out / 'design-review.json', project)}
-    if game_id:
-        declaration['game_id'] = game_id
-    (out / 'bindings-design-review.json').write_text(json.dumps({'design_review': declaration}, ensure_ascii=False, indent=2) + '\n')
+    with private_io.new_folder(out, parents=True):
+        (out / 'design-review.json').write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n')
+        declaration = {'operation': operation, 'target_kind': target_kind,
+                       'receipt': os.path.relpath(out / 'design-review.json', project)}
+        if game_id:
+            declaration['game_id'] = game_id
+        (out / 'bindings-design-review.json').write_text(json.dumps({'design_review': declaration}, ensure_ascii=False, indent=2) + '\n')
     return {'status': 'prepared-not-reviewed', 'receipt': str(out / 'design-review.json'),
             'declaration': str(out / 'bindings-design-review.json'),
             'next': 'Merge declaration into project bindings, preserve actual observed evidence, run check_project.py --intent create. Missing records stay blocked.'}

@@ -20,6 +20,7 @@ if str(TOOLS) not in sys.path:
 import color_values
 import graph_document
 import native_schema
+import private_io
 import schema_ids
 from figma_bridge import (
     CANONICAL_COMPONENT_FAMILIES, FAMILY_CONTRACT,
@@ -934,10 +935,10 @@ def main():
         for screen in design["screens"]:
             outputs[f"{screen['id']}-styled.svg"] = render_svg(design, screen, True)
             outputs[f"{screen['id']}-wireframe.svg"] = render_svg(design, screen, False)
-        args.out.mkdir()  # A pre-existing directory is never overwritten.
-        for name, content in outputs.items():
-            with (args.out / name).open("x", encoding="utf-8") as output:
-                output.write(content)
+        with private_io.new_folder(args.out):  # A pre-existing directory is never overwritten.
+            for name, content in outputs.items():
+                with (args.out / name).open("x", encoding="utf-8") as output:
+                    output.write(content)
     except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
         parser.exit(1, f"design-system: {exc}\n")
 

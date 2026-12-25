@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 
 import api_priority
+import private_io
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = ROOT / 'library/figma-recipes/inspection'
@@ -57,13 +58,13 @@ def prepare(destination, file_key, page_id, plugin_id, *, inventory=None):
     manifest = dict(id=plugin_id, name='Draftmaru · Design service inspection', api='1.0.0', main='code.js',
                     editorType=['figma'], documentAccess='dynamic-page', enablePrivatePluginApi=True,
                     networkAccess={'allowedDomains':['none']})
-    destination.mkdir(mode=0o700, parents=True)
-    for filename, data in [('graph.json', raw), ('code.js', code.encode()),
-                           ('manifest.json', (json.dumps(manifest, indent=2)+'\n').encode())]:
-        path = destination / filename
-        with path.open('xb') as f:
-            f.write(data)
-        path.chmod(0o600)
+    with private_io.new_folder(destination, parents=True, mode=0o700):
+        for filename, data in [('graph.json', raw), ('code.js', code.encode()),
+                               ('manifest.json', (json.dumps(manifest, indent=2)+'\n').encode())]:
+            path = destination / filename
+            with path.open('xb') as f:
+                f.write(data)
+            path.chmod(0o600)
     return dict(graph_sha256=pin, selected_members=len(members), output=str(destination))
 
 

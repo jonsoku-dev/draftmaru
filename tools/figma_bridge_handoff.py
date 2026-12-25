@@ -9,6 +9,7 @@ import sys
 from plugin_panel import panel_messages
 from specification_contract import spec_label_prelude
 import local_endpoint
+import private_io
 import schema_ids
 
 
@@ -351,8 +352,8 @@ def compile_plugin(source, reviewed_sha256, out, plugin_id=None, *, local_sync=N
         if local_sync or technical_existing:
             raise ValueError('Draft output cannot pair or write a live Figma document')
         out = Path(out)
-        out.mkdir()
-        (out / 'draft-preview.json').write_text(json.dumps({'design': data, 'native_verified': False, 'limitations': 'Planned only; no installable plugin, native authoring or live sync.'}, ensure_ascii=True, indent=2) + '\n')
+        with private_io.new_folder(out):
+            (out / 'draft-preview.json').write_text(json.dumps({'design': data, 'native_verified': False, 'limitations': 'Planned only; no installable plugin, native authoring or live sync.'}, ensure_ascii=True, indent=2) + '\n')
         return {'output': str(out.resolve()), 'status': 'draft-only-no-native-authoring', 'figma_import_verified': False}
     readable = False
     if selected:
@@ -423,9 +424,9 @@ def compile_plugin(source, reviewed_sha256, out, plugin_id=None, *, local_sync=N
              'ui.html': render_panel((_facade().ROOT / 'figma-bridge/ui.html').read_text()),
              'README.md': (_facade().ROOT / 'figma-bridge/README.md').read_text()}
     out = Path(out)
-    out.mkdir()  # A new directory is the output ownership boundary; never overwrite an existing build.
-    for name, content in files.items():
-        (out / name).write_text(content, encoding='utf-8')
+    with private_io.new_folder(out):  # A new directory is the output ownership boundary; never overwrite an existing build.
+        for name, content in files.items():
+            (out / name).write_text(content, encoding='utf-8')
     return {'output': str(out.resolve()), 'source_sha256': digest, 'screens': len(data['screens']),
             'variables': len(values), 'figma_import_verified': False, 'status': 'technical-existing-sync-only' if technical_existing else 'pending_native_handoff',
             'native_handoff_contract': str((out / 'expected-native-handoff.json').resolve()),

@@ -173,21 +173,21 @@ def summarize(root, operation_id, out, write_id=None):
         result['apply'] = {'sha256':ws.digest(write_raw),'checks':claims(written)}
     if setup['state'] != 'prepared':
         result['next_action'] = setup['next_action']
-    out.mkdir(mode=0o700,exist_ok=False)
-    for index,screen in enumerate(data.get('web_design',{}).get('screens',[])):
-        drifts = [drift_kind(d) for d in screen.get('layout_drifts',[])]
-        item = {'screen':screen.get('screen_id'), 'text_fitting':drifts.count('text-fitting'),
-                'review':[d for d in drifts if d != 'text-fitting']}
-        preview = screen.get('preview')
-        if preview:
-            png = base64.b64decode(preview['data'],validate=True)
-            if preview['mimeType'] != 'image/png' or not png.startswith(b'\x89PNG\r\n\x1a\n'):
-                raise ValueError('Malformed preview')
-            item.update(attachment=f'screen-{index}.png',sha256=hashlib.sha256(png).hexdigest())
-            private_io.atomic_write(out/item['attachment'],png)
-        result['rendered'].append(item)
-    result['rendered'].sort(key=lambda r:-len(r['review']))
-    private_io.atomic_write_json(out/'manifest.json',result)
+    with private_io.new_folder(out, mode=0o700):
+        for index,screen in enumerate(data.get('web_design',{}).get('screens',[])):
+            drifts = [drift_kind(d) for d in screen.get('layout_drifts',[])]
+            item = {'screen':screen.get('screen_id'), 'text_fitting':drifts.count('text-fitting'),
+                    'review':[d for d in drifts if d != 'text-fitting']}
+            preview = screen.get('preview')
+            if preview:
+                png = base64.b64decode(preview['data'],validate=True)
+                if preview['mimeType'] != 'image/png' or not png.startswith(b'\x89PNG\r\n\x1a\n'):
+                    raise ValueError('Malformed preview')
+                item.update(attachment=f'screen-{index}.png',sha256=hashlib.sha256(png).hexdigest())
+                private_io.atomic_write(out/item['attachment'],png)
+            result['rendered'].append(item)
+        result['rendered'].sort(key=lambda r:-len(r['review']))
+        private_io.atomic_write_json(out/'manifest.json',result)
     return result
 
 

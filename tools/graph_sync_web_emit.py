@@ -377,21 +377,21 @@ def export_bundle(graph_path, out, web_module, baseline=None, pairing=None, plug
     output = Path(out)
     if output.is_symlink() or private_io.has_user_symlink_ancestor(output):
         raise ValueError('Sync output directory cannot use symbolic links')
-    output.mkdir(parents=True, exist_ok=False)
-    _facade().save(output / 'native-plan.json', plan)
-    (output / 'web-probe.js').write_text(_facade().web_probe(graph), encoding='utf-8')
-    session = secrets.token_urlsafe(24)
-    panel, selection = _facade()._render_graph_panel('sync', plan, plan, session)
-    (output / 'ui.html').write_text(panel, encoding='utf-8')
-    bridge_dir = Path(__file__).resolve().parents[1] / 'figma-bridge'
-    helpers = bridge_dir / 'native_style_token_helpers.js'
-    bridge = bridge_dir / 'graph_token_sync.js'
-    (output / 'code.js').write_text('const GRAPH_PANEL_SESSION = ' + json.dumps(session) + ';\nconst GRAPH_SYNC_PLAN = ' + json.dumps(plan) + ';\nconst GRAPH_SELECTION_MANIFEST = ' + json.dumps(selection) + ';\nvar GRAPH_SYNC_SCHEMA = ' + json.dumps(_facade().SCHEMA) + ';\n' + helpers.read_text(encoding='utf-8') + '\n' + bridge.read_text(encoding='utf-8'), encoding='utf-8')
-    manifest = {'name': 'Graph canonical token sync', 'api': '1.0.0', 'main': 'code.js', 'ui': 'ui.html', 'editorType': ['figma'], 'documentAccess': 'dynamic-page', 'networkAccess': {'allowedDomains': ['none']}, 'enablePrivatePluginApi': True}
-    if plugin_id:
-        manifest['id'] = plugin_id
-    _facade().save(output / 'manifest.json', manifest)
-    emit_web_module(graph_path, web_module, expected_sha256=resolved['graphSha256'])
+    with private_io.new_folder(output, parents=True):
+        _facade().save(output / 'native-plan.json', plan)
+        (output / 'web-probe.js').write_text(_facade().web_probe(graph), encoding='utf-8')
+        session = secrets.token_urlsafe(24)
+        panel, selection = _facade()._render_graph_panel('sync', plan, plan, session)
+        (output / 'ui.html').write_text(panel, encoding='utf-8')
+        bridge_dir = Path(__file__).resolve().parents[1] / 'figma-bridge'
+        helpers = bridge_dir / 'native_style_token_helpers.js'
+        bridge = bridge_dir / 'graph_token_sync.js'
+        (output / 'code.js').write_text('const GRAPH_PANEL_SESSION = ' + json.dumps(session) + ';\nconst GRAPH_SYNC_PLAN = ' + json.dumps(plan) + ';\nconst GRAPH_SELECTION_MANIFEST = ' + json.dumps(selection) + ';\nvar GRAPH_SYNC_SCHEMA = ' + json.dumps(_facade().SCHEMA) + ';\n' + helpers.read_text(encoding='utf-8') + '\n' + bridge.read_text(encoding='utf-8'), encoding='utf-8')
+        manifest = {'name': 'Graph canonical token sync', 'api': '1.0.0', 'main': 'code.js', 'ui': 'ui.html', 'editorType': ['figma'], 'documentAccess': 'dynamic-page', 'networkAccess': {'allowedDomains': ['none']}, 'enablePrivatePluginApi': True}
+        if plugin_id:
+            manifest['id'] = plugin_id
+        _facade().save(output / 'manifest.json', manifest)
+        emit_web_module(graph_path, web_module, expected_sha256=resolved['graphSha256'])
     return {'graph_sha256': resolved['graphSha256'], 'native_plan': str(output / 'native-plan.json')}
 
 

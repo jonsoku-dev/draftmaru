@@ -15,6 +15,7 @@ import subprocess
 
 import figma_api_inventory as plugin_api
 from figma_sdk_project import OWN_LICENSE, ROOT, TYPESCRIPT, encoded, safe_path
+import private_io
 
 LIBRARY = ROOT / 'library' / 'figma-widget'
 INPUTS = ['vendor/plugin/plugin-api.d.ts', 'vendor/widget/index.d.ts', 'src/globals.d.ts', 'src/code.tsx']
@@ -117,15 +118,15 @@ Manifest: https://developers.figma.com/docs/widgets/widget-manifest/
 share the project.
 ''',
     }
-    path.mkdir()
-    for name, content in files.items():
-        target = path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content)
-    for folder, library, pin in [('widget', LIBRARY, source), ('plugin', plugin_api.LIBRARY, plugin_source)]:
-        for name in pin['files']:
-            shutil.copyfile(library / name, path / 'vendor' / folder / name)
-    shutil.copyfile(ROOT / 'LICENSE', path / OWN_LICENSE)
+    with private_io.new_folder(path):
+        for name, content in files.items():
+            target = path / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+        for folder, library, pin in [('widget', LIBRARY, source), ('plugin', plugin_api.LIBRARY, plugin_source)]:
+            for name in pin['files']:
+                shutil.copyfile(library / name, path / 'vendor' / folder / name)
+        shutil.copyfile(ROOT / 'LICENSE', path / OWN_LICENSE)
     return {'project': str(path), 'manifest': 'manifest.json' if widget_id else 'manifest.template.json',
             'editors': ['figma'], 'runtime': 'not-executed'}
 

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import stat
 import sys
 import tempfile
@@ -162,6 +163,18 @@ def write_new(path, content: bytes | str, *, mode: int | None = None) -> None:
             os.fsync(stream.fileno())
     except BaseException:
         os.unlink(path)
+        raise
+
+
+@contextmanager
+def new_folder(path, *, parents: bool = False, mode: int = 0o777):
+    """Create a folder that does not exist yet and fill it. A failure leaves no folder, so the same command can run again."""
+    path = Path(path)
+    path.mkdir(mode=mode, parents=parents)
+    try:
+        yield
+    except BaseException:
+        shutil.rmtree(path, ignore_errors=True)
         raise
 
 

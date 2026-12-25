@@ -17,6 +17,7 @@ import struct
 import zlib
 import workflow
 from workflow import State
+import private_io
 import runtime_limits
 import skill_dependencies
 
@@ -520,8 +521,8 @@ def main():
         root = Path(result.get('project_root') or args.bindings.parent).resolve()
         if not (root == args.project.resolve() or root.is_relative_to(args.project.resolve())):
             raise ValueError('--project must contain the bindings project root: ' + str(root))
-        args.out.mkdir(parents=True, exist_ok=False)
-        (args.out / 'design-review.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+        with private_io.new_folder(args.out, parents=True):
+            (args.out / 'design-review.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
         print(json.dumps({'status': result['status'], 'passed': result['passed'], 'errors': result['errors']}))
         return 0 if result['passed'] else 1
     except (OSError, ValueError, TypeError, KeyError) as exc:

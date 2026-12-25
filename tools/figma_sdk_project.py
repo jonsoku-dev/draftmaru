@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 from figma_api_inventory import LIBRARY, ROOT, verify_source
+import private_io
 from review_graph import project_graph, typescript_projection
 
 TYPESCRIPT = '7.1.2'
@@ -170,15 +171,15 @@ starter files by Draftmaru. Keep both files if you share the project.
     if helper is not None:
         files['vendor/recipe-runtime.js'] = helper
     # Exclusive creation prevents accidental replacement of an existing plugin.
-    path.mkdir()
-    for name, content in files.items():
-        target = path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding='utf-8')
-    for name in source['files']:
-        shutil.copyfile(LIBRARY / name, path / 'vendor' / name)
-    shutil.copyfile(JOIN, path / 'vendor/join.cjs')
-    shutil.copyfile(ROOT / 'LICENSE', path / OWN_LICENSE)
+    with private_io.new_folder(path):
+        for name, content in files.items():
+            target = path / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding='utf-8')
+        for name in source['files']:
+            shutil.copyfile(LIBRARY / name, path / 'vendor' / name)
+        shutil.copyfile(JOIN, path / 'vendor/join.cjs')
+        shutil.copyfile(ROOT / 'LICENSE', path / OWN_LICENSE)
     return {'project': str(path), 'manifest': 'manifest.json' if plugin_id else 'manifest.template.json',
             'editor': editor, 'mode': mode, 'runtime': 'not-executed'}
 

@@ -502,12 +502,12 @@ def _write_private_bundle(destination, files):
             or any(part.is_symlink() for part in (requested, *requested.parents))):
         raise ValueError('Choose a new, non-symlink output directory under .draftmaru/.')
     destination = requested.resolve()
-    destination.mkdir(parents=True, mode=0o700)
-    for name, value in files.items():
-        path = destination / name
-        with path.open('xb') as output:
-            output.write(value)
-        path.chmod(0o600)
+    with private_io.new_folder(destination, parents=True, mode=0o700):
+        for name, value in files.items():
+            path = destination / name
+            with path.open('xb') as output:
+                output.write(value)
+            path.chmod(0o600)
     return destination
 
 

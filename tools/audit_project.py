@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/draftmaru/s
 import ssot
 import audit_dependencies
 import audit_brief
+import private_io
 
 
 def local_path(root, value, *, project_only=True):
@@ -164,9 +165,9 @@ def main(argv=None):
         root = Path(result['project'])
         if any((root / name) == out or (root / name).is_relative_to(out) for name in result['inputs']):
             raise ValueError('Output directory overlaps an input')
-        out.mkdir(exist_ok=False)
-        (out / 'audit.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        (out / 'audit.md').write_text(markdown(result), encoding='utf-8')
+        with private_io.new_folder(out):
+            (out / 'audit.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+            (out / 'audit.md').write_text(markdown(result), encoding='utf-8')
         return {'checked-scope-clear': 0, 'findings': 1, 'review': 2}[result['status']]
     except (OSError, ValueError, KeyError, TypeError, UnicodeError) as exc:
         print('Error: ' + str(exc), file=sys.stderr)

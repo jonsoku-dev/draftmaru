@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / 'library' / 'figma-recipes'
 if str(LIBRARY) not in sys.path:
     sys.path.insert(0, str(LIBRARY))
+import private_io
 import recipe_design_graph as design_graph
 
 def design_recipes(library=None):
@@ -154,11 +155,11 @@ def prepare_relay_example(options, output, plugin_id):
             ';\n' + runner + (ROOT/'figma-bridge/relay_recipe.js').read_text())
     manifest = {'name':'Draftmaru scoped example','id':plugin_id,'api':'1.0.0','main':'code.js','ui':'ui.html',
                 'editorType':['figma'],'documentAccess':'dynamic-page','networkAccess':{'allowedDomains':['none']}}
-    output.mkdir()
-    (output/'code.js').write_text(code)
-    (output/'ui.html').write_text('<script id="graph-panel-config" type="application/json">'+json.dumps(model)+'</script>')
-    (output/'manifest.json').write_text(json.dumps(manifest))
-    (output/'native-edit-plan.json').write_text(json.dumps(plan))
+    with private_io.new_folder(output):
+        (output/'code.js').write_text(code)
+        (output/'ui.html').write_text('<script id="graph-panel-config" type="application/json">'+json.dumps(model)+'</script>')
+        (output/'manifest.json').write_text(json.dumps(manifest))
+        (output/'native-edit-plan.json').write_text(json.dumps(plan))
     return output
 
 

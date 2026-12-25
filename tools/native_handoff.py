@@ -20,6 +20,7 @@ import math
 from pathlib import Path
 import re
 import local_endpoint
+import private_io
 
 
 OBSERVED_FIELDS = ('type', 'name', 'characters', 'visible', 'x', 'y', 'width', 'height',
@@ -1071,19 +1072,19 @@ def main():
         }
     output = Path(args.out)
     try:
-        output.mkdir(parents=True, exist_ok=False, mode=0o700 if args.offline_pack else 0o755)
+        with private_io.new_folder(output, parents=True, mode=0o700 if args.offline_pack else 0o755):
+            (output / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+            screen_spec = {'schema': report['schema'], 'status': report['status'], 'screens': report.get('screens', [])}
+            if report.get('component_scope'):
+                screen_spec['component_scope'] = report['component_scope']
+            (output / 'screen-spec.json').write_text(json.dumps(screen_spec, ensure_ascii=False, indent=2) + '\n')
+            (output / 'screen-spec.md').write_text(component_markdown(report) if report.get('component_scope') else markdown(report))
+            if args.offline_pack:
+                pack = {'format_version': 'draftmaru-offline-handoff-v1', 'provenance': provenance, 'report': report}
+                (output / 'handoff.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n')
+                (output / 'handoff.html').write_text(offline_html(pack), encoding='utf-8')
     except OSError as exc:
         parser.exit(2, 'new output directory required: ' + str(exc) + '\n')
-    (output / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-    screen_spec = {'schema': report['schema'], 'status': report['status'], 'screens': report.get('screens', [])}
-    if report.get('component_scope'):
-        screen_spec['component_scope'] = report['component_scope']
-    (output / 'screen-spec.json').write_text(json.dumps(screen_spec, ensure_ascii=False, indent=2) + '\n')
-    (output / 'screen-spec.md').write_text(component_markdown(report) if report.get('component_scope') else markdown(report))
-    if args.offline_pack:
-        pack = {'format_version': 'draftmaru-offline-handoff-v1', 'provenance': provenance, 'report': report}
-        (output / 'handoff.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n')
-        (output / 'handoff.html').write_text(offline_html(pack), encoding='utf-8')
     return 0 if report['passed'] else 1
 
 
