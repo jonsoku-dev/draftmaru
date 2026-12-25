@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Find rendered pixels removed by hiding one element in bounded viewport screenshots."""
+if __name__ == '__main__':
+    import host_versions
+    host_versions.use_environment(('PIL',))
+
 import json
 import sys
 

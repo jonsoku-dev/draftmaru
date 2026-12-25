@@ -2,7 +2,10 @@ import base64
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -155,6 +158,21 @@ class AlignmentPixelsTest(unittest.TestCase):
         }.items():
             with self.subTest(reason):
                 self.assertEqual(self.measure(**options), {'reason': reason})
+
+    def test_the_command_measures_when_this_python_has_no_pillow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            picture = root / 'white.png'
+            Image.new('RGB', (20, 16), 'white').save(picture)
+            python = root / 'draftmaru/venv/bin/python'
+            python.parent.mkdir(parents=True)
+            python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+            python.chmod(0o700)
+            (python.parents[1] / 'pyvenv.cfg').write_text('version = 3.13.3\n')
+            # Without the site module this Python finds none of its packages.
+            result = subprocess.run([sys.executable, '-S', '-B', str(ROOT / 'tools/alignment_pixels.py'), *[str(picture)] * 3, '20', '16', '2', '3', '10', '10'],
+                                    capture_output=True, text=True, env={**os.environ, 'XDG_DATA_HOME': tmp})
+        self.assertEqual((result.stdout, result.stderr), ('{"reason": "empty-ink"}\n', ''))
 
     def test_wrong_arguments_print_the_usage(self):
         with mock.patch.object(sys, 'argv', ['alignment_pixels.py', 'only.png']), self.assertRaisesRegex(SystemExit, 'usage: alignment_pixels.py'):
