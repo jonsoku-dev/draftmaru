@@ -104,6 +104,34 @@ class RunRejectionTests(unittest.TestCase):
                 fixtures.control.ControlDiagnostic, 'page ID required, such as 12:1'):
             fixtures.control.require_ready(self.fixture.root, 'discovery', 'read', 'fixturefile', '12-1', 'a' * 64)
 
+    def test_a_mistake_in_the_first_setup_names_the_cause(self):
+        control, root, folder = fixtures.control, self.fixture.root, self.fixture.directory
+        empty, open_folder = folder / 'empty', folder / 'open'
+        empty.mkdir(mode=0o700)
+        open_folder.mkdir()
+        (open_folder / 'identity.json').touch()
+        open_folder.chmod(0o755)
+
+        def reason(path, *arguments):
+            result = fixtures.run_fixture_cli(*arguments, '--workspace', str(path))
+            self.assertEqual((result.returncode, result.stdout), (2, ''))
+            for private in (str(path), 'inspect private configuration'):
+                self.assertNotIn(private, result.stderr)
+            return result.stderr
+
+        self.assertIn('no operation with this ID', reason(root, 'status', '--id', 'a' * 32))
+        # The server of the fixture has the port, but not the lock of this workspace.
+        port = control.config(root)['port']
+        self.assertIn(f'cannot use port {port}: Address already in use', reason(root, 'serve'))
+        (root / 'control.json').unlink()
+        for command in ('serve', 'sessions', 'stop'):
+            self.assertIn('Control is not enabled', reason(root, command))
+        for command in (('serve',), ('sessions',), ('stop',), ('status',), ('enable', '--port', str(port))):
+            for path, cause in ((folder / 'missing', 'does not exist'), (empty, 'no Draftmaru workspace'), (open_folder, 'chmod 700')):
+                with self.subTest(command=command[0], path=path.name):
+                    self.assertIn(cause, reason(path, *command))
+        self.assertEqual(list(empty.iterdir()), [])
+
     def test_unclassified_private_error_stays_redacted(self):
         path = self.fixture.root / 'active-private-path-marker'
         result = self.run_cli('--workspace', str(path))

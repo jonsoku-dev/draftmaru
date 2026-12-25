@@ -75,6 +75,8 @@ def require_scope_ready(root, file_key, page_id, *, focus_page=False, kind=None,
 
 
 def config(root):
+    if not (root / 'control.json').expanduser().exists():
+        raise _fc().ControlDiagnostic('Control is not enabled in this workspace. figma_control.py setup-status --workspace WORKSPACE names the next step.')
     value = _fc().workspace.read(root / 'control.json', private=True, limit=4096)
     if set(value) != {'schema', 'port', 'token'} or value['schema'] != _fc().SCHEMA or not re.fullmatch(r'[a-f0-9]{64}', str(value['token'])):
         raise ValueError('Invalid private control configuration')

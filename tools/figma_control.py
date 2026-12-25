@@ -450,7 +450,12 @@ def serve(root):
         STOPPING.discard(_relay_key(root))
         with workspace.locked(root):
             _adopt_dynamic_plans_unlocked(root)
-        with local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, value['port']), __getattr__('Handler')) as server:
+        try:
+            server = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, value['port']), __getattr__('Handler'))
+        except OSError as error:
+            raise ControlDiagnostic(f'The server cannot use port {value["port"]}: {error.strerror}. Stop the program that uses it, or run '
+                                    'figma_control.py enable with another --port and --refresh, then serve again and reopen the plugin.') from None
+        with server:
             server.workspace, server.token = root, value['token']
             hub = get_metrics_hub(root, start_workers=True)
             print(json.dumps({'serving': True, 'port': value['port']}), flush=True)

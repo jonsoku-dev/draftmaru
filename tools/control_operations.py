@@ -868,6 +868,8 @@ def status(root, operation_id=None, *, file_key=None):
             value = next((req for req in current_ops if req['file_key'] == file_key), None)
             value = value or requests.get(by_file.get(file_key)) or {'state': 'idle', 'file_key': file_key}
         elif operation_id is not None:
+            if operation_id not in requests and not (directory / 'requests' / (operation_id + '.json')).exists():
+                raise _fc().ControlDiagnostic('This workspace has no operation with this ID. Without --id, status shows the latest one.')
             value = requests.get(operation_id) or _fc()._read_request(directory, operation_id)
         else:
             value = requests.get(latest_id) or {'state': 'idle'}
