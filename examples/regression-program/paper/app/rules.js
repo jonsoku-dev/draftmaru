@@ -57,8 +57,12 @@
     return { status: 200, body: { ok: true, mode: 'virtual', article: { title: draft.title, body: draft.body, status: 'published' } } };
   }
 
+  function storedDraft(state, articleId) {
+    return state.drafts[articleId] || state.articles.find(function (item) { return item.id === articleId; }) || { title: '', body: '' };
+  }
+
   function currentDraft(state, articleId, fields) {
-    const existing = state.drafts[articleId] || { title: '', body: '' };
+    const existing = storedDraft(state, articleId);
     return {
       title: fields && fields['article-title'] != null ? fields['article-title'] : existing.title,
       body: fields && fields['article-body'] != null ? fields['article-body'] : existing.body,
@@ -148,12 +152,12 @@
       return shell(state, route, { opens: next ? { reviewId: next.id } : {}, table: { columns: ['제목', '상태'], rows: source.map(function (item) { return [item.title, item.status]; }), total: source.length, page: 1, pages: 1, measured: 'current page only' }, state: source.length ? 'content' : 'empty' });
     }
     if (route.id === 'SCR-PAPER-09') {
-      const draft = state.drafts[located.params.articleId] || { title: '', body: '' };
+      const draft = storedDraft(state, located.params.articleId);
       return shell(state, route, { fields: [{ id: 'article-title', label: '제목', value: draft.title }, { id: 'article-body', label: '본문', value: draft.body, multiline: true }], secondary: [{ id: 'autosave', label: '자동 저장', focus: 'autosave' }] });
     }
     if (route.id === 'SCR-PAPER-11') {
       const article = state.articles.find(function (item) { return item.id === located.params.reviewId; }) || state.articles.find(function (item) { return item.id === 'draft-1'; });
-      const draft = state.drafts[article.id] || { title: article.title, body: article.body };
+      const draft = storedDraft(state, article.id);
       const secondary = state.role === 'editor' ? [{ id: 'reject', label: '반려', focus: 'reject' }, { id: 'request-changes', label: '수정 요청', focus: 'request-changes' }] : [];
       return shell(state, route, { prose: draft.title + '\n' + draft.body + '\n' + article.status, secondary: secondary });
     }

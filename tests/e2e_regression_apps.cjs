@@ -132,6 +132,17 @@ visit('A virtual publish says that nothing became public', '/paper/studio/review
   assert.match((await text('#notice')) ?? '', /가상 발행했습니다/);
 });
 
+visit('An article without a draft keeps its text when it is edited or published', '/paper/studio/articles/desk-lamp/edit?role=editor', async ({evaluate, wait, click, text, value}) => {
+  await wait("Boolean(document.querySelector('#article-body'))");
+  assert.equal(await value('#article-title'), '책상 위의 램프');
+  assert.match(await value('#article-body'), /램프 아래의 문장/);
+  await evaluate("window.old = true; setTimeout(() => { location.href = '/paper/studio/reviews/desk-lamp?role=editor'; })");
+  await wait('!window.old');
+  await click('#primary-action');
+  await wait("location.pathname === '/paper/'");
+  assert.match(await text('main'), /책상 위의 램프/);
+});
+
 visit('The main button of an article saves it and opens the saved list', '/paper/articles/desk-lamp', async ({wait, click, text}) => {
   await click('#primary-action');
   await wait("location.pathname === '/paper/saved'");
