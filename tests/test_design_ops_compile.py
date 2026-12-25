@@ -720,6 +720,12 @@ class CommandTest(unittest.TestCase):
         code, value, _ = self.live('run', self.file, reply=self.result('rolled-back', failed=failed, safe_to_retry=True, rollback={'restored': 1}))
         self.assertEqual((code, value['failed']['at'], value['safe_to_retry']), (2, 'ops[1]', True))
         self.assertNotIn('next', value)
+        self.file.write_text(json.dumps({'ops': [{'type': 'FRAME', 'children': [{'text': 'a'}, {'text': 'b'}]}, {'op': 'set', 'target': '9:1', 'opacity': 1}, {'op': 'set', 'target': '9:2', 'opacity': 1}]}))
+        warnings = [{'code': 'unknown-ref', 'target': '9:2', 'message': 'ops[4] set: Node "9:2" was not found'}, {'code': 'note', 'target': None, 'message': 'ops[9] is not in the document'}]
+        rollback = {'strategy': 'journal', 'conflicts': [{'target': None, 'what': 'undo', 'message': 'what they did stays: ops[1] create, ops[3] set'}]}
+        value = self.live('run', self.file, reply=self.result('rollback-conflict', failed={**failed, 'index': 3}, warnings=warnings, rollback=rollback))[1]
+        self.assertEqual([row['message'] for row in value['warnings']], ['ops[2] set: Node "9:2" was not found', 'ops[9] is not in the document'])
+        self.assertEqual(value['rollback']['conflicts'][0]['message'], 'what they did stays: ops[0].children[0] create, ops[1] set')
 
     def test_a_lost_answer_prints_the_command_that_reads_the_outcome(self):
         code, value, _ = self.live('run', self.file, reply={'plan_id': 'b' * 32, 'state': 'uncertain', 'result': None, 'error': 'timed out'})

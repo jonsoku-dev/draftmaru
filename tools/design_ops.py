@@ -196,6 +196,9 @@ def _report(reply, args, *, paths=(), theme=None, lint=True, profile='product', 
     status = result.get('status') or reply.get('state') or 'unknown'
     plan_id = result.get('plan_id') or reply.get('plan_id')
     out = {'status': status, 'plan_id': plan_id}
+    # Figma counts the operations of the compiled batch, where every nested layer is one; the author knows only the document.
+    for row in (*(result.get('warnings') or ()), *(result.get('rollback') or {}).get('conflicts', ())):
+        row['message'] = re.sub(r'\bops\[(\d+)\]', lambda at: paths[int(at[1])] if int(at[1]) < len(paths) else at[0], row['message'])
     failed = result.get('failed')
     if failed:
         index = failed.get('index')
