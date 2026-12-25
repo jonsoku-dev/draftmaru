@@ -532,7 +532,7 @@ function designOpsPropertyKey(definitions, name) {
   const found = Object.keys(definitions).filter(key => key.includes('#') && key.slice(0, key.lastIndexOf('#')) === name);
   if (found.length === 1) return found[0];
   throw designOpsError(found.length ? 'ambiguous-property' : 'unknown-property',
-    `${found.length || 'No'} component property "${name}"; available: ${Object.keys(definitions).map(key => key.split('#')[0]).join(', ') || 'none'}`, name);
+    `${found.length || 'No'} component property "${name}"; available: ${Object.keys(definitions).map(key => key.replace(/#-?\d+:-?\d+$/, '')).join(', ') || 'none'}`, name);
 }
 
 function designOpsReferences(ctx, node, value) {
@@ -540,7 +540,7 @@ function designOpsReferences(ctx, node, value) {
   const owner = designOpsPropertyOwner(node), result = {};
   for (const field of Object.keys(value)) {
     const key = designOpsResolve(ctx, value[field]);
-    result[field] = key && !key.includes('#') && owner ? designOpsPropertyKey(owner.componentPropertyDefinitions, key) : key;
+    result[field] = key && !/#-?\d+:-?\d+$/.test(key) && owner ? designOpsPropertyKey(owner.componentPropertyDefinitions, key) : key;
   }
   return result;
 }

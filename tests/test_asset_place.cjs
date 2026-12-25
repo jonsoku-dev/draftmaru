@@ -262,11 +262,11 @@ test('component creation verifies its own JSON and removes a mismatched instance
 
 test('published variant swap preserves the original node, layout and unaffected overrides', async () => {
   const {frame, node, sibling, main, makeInstance, published, calls, before, run} = fixture();
-  const old = main('Old', 'old', frame, {'Label#old': {type: 'TEXT', value: 'Default'}});
-  const instance = makeInstance(old, frame, {'Label#old': {type: 'TEXT', value: 'Custom'}}, [{overriddenFields: ['characters']}], 'Edited');
+  const old = main('Old', 'old', frame, {'Label #1#old': {type: 'TEXT', value: 'Default'}});
+  const instance = makeInstance(old, frame, {'Label #1#old': {type: 'TEXT', value: 'Custom'}}, [{overriddenFields: ['characters']}], 'Edited');
   Object.assign(instance, {x: 31, y: 14, width: 70, height: 26, name: 'Original instance'});
   const set = node('COMPONENT_SET', null, {key: 'set', name: 'Published controls', remote: true});
-  main('Mode=Primary', 'new', set, {'Label#new': {type: 'TEXT', value: 'Default'}, 'Flag#1': {type: 'BOOLEAN', value: false}},
+  main('Mode=Primary', 'new', set, {'Label #1#new': {type: 'TEXT', value: 'Default'}, 'Label #2#new': {type: 'TEXT', value: 'Other'}, 'Flag#1': {type: 'BOOLEAN', value: false}},
     {remote: true, width: 200, height: 65});
   published.set('set', set);
   const source = {kind: 'component_set', key: 'set', name: set.name, variant_key: 'new',
@@ -276,7 +276,7 @@ test('published variant swap preserves the original node, layout and unaffected 
   assert.equal(row.status, 'ok', row.error);
   assert.equal(row.node_id, instance.id);
   assert.equal(row.source.main.key, 'new');
-  assert.equal(instance.componentProperties['Label#new'].value, 'Custom');
+  assert.equal(instance.componentProperties['Label #1#new'].value, 'Custom');
   assert.equal(instance.componentProperties['Flag#1'].value, true);
   assert.equal(instance.children[0].characters, 'Edited');
   assert.deepEqual([instance.x, instance.y, instance.width, instance.height, instance.name], [31, 14, 70, 26, 'Original instance']);

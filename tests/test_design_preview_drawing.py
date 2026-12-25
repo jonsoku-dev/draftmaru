@@ -203,6 +203,8 @@ class ComponentPlayTest(unittest.TestCase):
         values = {'op': 'instance-props', 'target': 'use', 'values': {'text': 'Save', 'Dot': False}}
         self.assertEqual((self.words(), self.words(values), self.words(values, {'op': 'instance-reset', 'target': 'use'})), (['Go', 'Dot'], ['Save'], ['Go', 'Dot']))
         self.assertEqual(self.words({'op': 'prop-edit', 'target': 'button', 'name': 'Text', 'value': {'name': 'Words', 'defaultValue': 'Buy'}}), ['Buy', 'Dot'])
+        numbered = {'op': 'prop-edit', 'target': 'button', 'name': 'Text', 'value': {'name': 'Item #1'}}
+        self.assertEqual(self.words(numbered, {'op': 'instance-props', 'target': 'use', 'values': {'Item #1': 'Save'}}), ['Save', 'Dot'])
         self.assertEqual(self.words(values, {'op': 'prop-delete', 'target': 'button', 'name': 'Dot'}), ['Save', 'Dot'])
 
     def test_a_detached_instance_keeps_what_it_showed(self):

@@ -560,7 +560,7 @@ class Rules(Values):
             if not source or not source.fresh or source.keyed or node.source.keyed or source.properties is None:
                 continue
             for name in op['values']:
-                if name.split('#')[0] not in source.properties and self.refs.get(name, {}).get('kind') != 'property':
+                if re.sub(r'#-?\d+:-?\d+$', '', name) not in source.properties and self.refs.get(name, {}).get('kind') != 'property':
                     self.error(f'{path}.values.{name}', f'the component has no such property; it has {listing(source.properties) or "none"}{nearest(name, source.properties)}')
 
     # Styles ----------------------------------------------------------------------------------------

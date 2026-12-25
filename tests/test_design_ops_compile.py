@@ -414,6 +414,9 @@ class CompileTest(unittest.TestCase):
                   {'type': 'INSTANCE', 'component': 'b', 'as': 'i'}]
         build(*button, {'op': 'instance-props', 'target': 'i', 'values': {'Label': 'y'}}, {'op': 'instance-props', 'target': 'i', 'values': {'label': 'y'}})
         self.refuses('ops[3].values.Labl', "did you mean 'Label'", *button, {'op': 'instance-props', 'target': 'i', 'values': {'Labl': 'y'}})
+        numbered = [button[0], {**button[1], 'name': 'Item #1'}, button[2]]
+        build(*numbered, {'op': 'instance-props', 'target': 'i', 'values': {'Item #1': 'y'}})
+        self.refuses('ops[3].values.Item #2', "did you mean 'Item #1'", *numbered, {'op': 'instance-props', 'target': 'i', 'values': {'Item #2': 'y'}})
 
     def test_a_property_cannot_take_the_name_of_a_variant_axis(self):
         make = [{'type': 'COMPONENT', 'as': name, 'name': f'State={name}'} for name in ('a', 'b')]
@@ -832,7 +835,7 @@ class CommandTest(unittest.TestCase):
 
     def test_lists_are_one_line_per_item_and_stop_at_a_limit(self):
         parts = [{'id': f'1:{index}', 'type': 'COMPONENT', 'name': f'Part {index}', 'w': 24, 'h': 24} for index in range(design_ops.MAX_ROWS + 2)]
-        parts[0].update(page='Kit', props={'Label#1:2': {}, 'Icon#1:3': {}})
+        parts[0].update(page='Kit', props={'Item #1#1:2': {}, 'Icon#1:3': {}, 'Size #1': {}})
         lists = {'variables': [{'id': 'C:1', 'name': 'Empty', 'modes': [], 'variables': []}, {'id': 'C:2', 'name': 'Size', 'modes': [], 'variables': [{'id': 'V:1', 'name': 's', 'values': {'One': 4}}]}],
                  'not-imported': [{'id': '4:5', 'element_id': 'el-7', 'w': 40, 'h': 20.5, 'screen': {'id': '4:1', 'name': 'Home'}, 'reason': 'embedded page (iframe)'}],
                  'all-components': parts, 'pages': [{'id': '0:1', 'name': 'First'}],
@@ -840,7 +843,7 @@ class CommandTest(unittest.TestCase):
                             {'name': 'Big', 'kind': 'TEXT', 'fontName': {'family': 'Inter', 'style': 'Bold'}, 'fontSize': 30, 'lineHeight': {'unit': 'PERCENT', 'value': 120}}]}
         value = self.live('look', '--list', 'pages', reply=self.result('looked', lists=lists))[1]['lists']
         self.assertEqual(value['variables'], ['Empty: no variables', 'Size/s: 4'])
-        self.assertEqual(value['all-components'][:2], ['1:0 COMPONENT "Part 0" 24x24 on Kit (Label, Icon)', '1:1 COMPONENT "Part 1" 24x24'])
+        self.assertEqual(value['all-components'][:2], ['1:0 COMPONENT "Part 0" 24x24 on Kit (Item #1, Icon, Size #1)', '1:1 COMPONENT "Part 1" 24x24'])
         self.assertEqual(value['not-imported'], ['4:5 el-7 40x20.5 in "Home": embedded page (iframe)'])
         self.assertEqual(value['all-components'][-1], '... 2 more in the file')
         self.assertEqual((value['pages'], value['styles']), ([{'id': '0:1', 'name': 'First'}], ['EFFECT Lift: drop_shadow', 'GRID None', 'TEXT Big: Inter Bold 30/120%']))

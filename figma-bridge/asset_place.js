@@ -429,7 +429,7 @@ function assetPlaceCarryProperties(node, original, originalMain, requested) {
     if (property.type === 'VARIANT' || property.type === 'SLOT') continue;
     if (definitions?.[key] && assetPlaceEqual(definitions[key].defaultValue, property.value) && !property.boundVariables) continue;
     const equivalent = Object.keys(current).filter(name => current[name].type === property.type
-      && name.split('#')[0] === key.split('#')[0]);
+      && name.replace(/#[^#]*$/, '') === key.replace(/#[^#]*$/, ''));
     const mapped = current[key]?.type === property.type ? key : equivalent.length === 1 ? equivalent[0] : null;
     if (!mapped) throw Error('Swap would drop existing component override: ' + key);
     if (Object.prototype.hasOwnProperty.call(requested, mapped)) continue;

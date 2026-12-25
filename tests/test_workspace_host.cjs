@@ -569,6 +569,7 @@ test('relay canvas exposes passive senior metadata without leaking TEXT property
     explicitVariableModes:{'vc:1':'m:dark'},
     componentProperties:{
       variant:{type:'VARIANT', value:'Primary'},
+      'Size #1':{type:'VARIANT', value:'Small'},
       label:{type:'TEXT', value:'DO_NOT_LEAK_TEXT_PROP'},
     },
     children:[{id:'8:2'}],
@@ -594,7 +595,7 @@ test('relay canvas exposes passive senior metadata without leaking TEXT property
   assert.equal(state.canvas.focus.hasTextStyle, true);
   assert.equal(state.canvas.focus.boundVariableCount, 2);
   assert.equal(state.canvas.focus.explicitModeCount, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(state.canvas.focus.variantProperties)), {variant:'Primary'});
+  assert.deepEqual(JSON.parse(JSON.stringify(state.canvas.focus.variantProperties)), {variant:'Primary', 'Size #1':'Small'});
   assert.deepEqual(JSON.parse(JSON.stringify(state.relayStats)), {completed:3, reads:1, edits:2, errors:0});
 });
 

@@ -383,6 +383,14 @@ test('a property can be tied to the selected layer, and to nothing else than one
   assert.match(label.componentPropertyReferences.visible, /^Shown#/);
 });
 
+test('a property whose name has a "#" is found and listed by its whole name', async () => {
+  const f = await file(), [label] = f.button.children, tie = name => [{op: 'set', target: label.id, props: {componentPropertyReferences: {characters: name}}}];
+  const done = await runOps(f.fake, [{op: 'prop-add', target: f.button.id, name: 'Item #1', type: 'TEXT', default: 'a'}, ...tie('Item #1')]);
+  assert.equal(done.status, 'applied', JSON.stringify(done.failed));
+  assert.match(label.componentPropertyReferences.characters, /^Item #1#/);
+  assert.match((await runOps(f.fake, tie('Item #2'))).failed.message, /available: Label, Item #1$/);
+});
+
 test('all overrides of a variable are cleared, and come back when the batch fails', async () => {
   const f = await file(), child = f.theme.extend('Brand B'), [gap] = await f.figma.variables.getLocalVariablesAsync();
   gap.setValueForMode(child.modes[0].modeId, 20);

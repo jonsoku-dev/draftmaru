@@ -480,7 +480,7 @@ class Backdrops(unittest.TestCase):
         self.assertTrue(self.ratio(page(box('Inactive users', 700, 400, [row()]))))
         self.assertTrue(self.ratio(flat(box('Inactive users', 700, 400, [row()], fill='#ffffff'))))
         self.assertTrue(self.ratio(page(row(type='INSTANCE', component={'props': {'Label#1:2': 'Inactive accounts', 'State': 'Default'}}))))
-        for component in ({'props': {'State': 'Disabled'}}, {'props': {}, 'mainName': 'State=Disabled, Size=Small'}, {'props': {'Disabled#4:1': True}}, {'props': {'Enabled': False}}):
+        for component in ({'props': {'State': 'Disabled'}}, {'props': {}, 'mainName': 'State=Disabled, Size=Small'}, {'props': {'Disabled#4:1': True}}, {'props': {'Disabled #1#4:1': True, 'Disabled #2#4:2': False}}, {'props': {'Enabled': False}}):
             with self.subTest(component=component):
                 self.assertEqual(self.ratio(page(row(type='INSTANCE', component=component))), [])
         self.assertTrue(self.ratio(page(row(type='INSTANCE', component={'props': {'Disabled#4:1': False}}))))

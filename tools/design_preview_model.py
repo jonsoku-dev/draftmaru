@@ -395,7 +395,7 @@ class Document:
 
     def _property(self, name):
         found = self.names.get(name)
-        return (found if isinstance(found, str) else name).split('#')[0]
+        return re.sub(r'#-?\d+:-?\d+$', '', found if isinstance(found, str) else name)
 
     def _op_instance_props(self, op):
         for layer in self._targets(op):

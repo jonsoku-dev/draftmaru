@@ -157,7 +157,7 @@ class Snapshot:
         props = {key: value.get('value') if isinstance(value, dict) else value for key, value in ((node.get('component') or {}).get('props') or {}).items()}
         variant = (node.get('component') or {}).get('mainName') if node['type'] == 'INSTANCE' else node.get('name') if node['type'] == 'COMPONENT' else None
         parts = dict(part.split('=', 1) for part in re.split(r',\s*', variant or '') if '=' in part)
-        return {str(key).split('#')[0]: str(value) for key, value in {**parts, **props}.items()}
+        return {re.sub(r'#-?\d+:-?\d+$', '', str(key)): str(value) for key, value in {**parts, **props}.items()}
 
     def signature(self, node):
         key = node['id']

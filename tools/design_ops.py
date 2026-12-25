@@ -138,7 +138,7 @@ def _table(name, rows):
         return [f"{row['id']} {row['element_id']} {row['w']:g}x{row['h']:g} in {json.dumps(row['screen']['name'], ensure_ascii=False)}: {row['reason']}" for row in rows]
     if name in ('components', 'all-components'):
         return [f"{row['id']} {row['type']} {json.dumps(row['name'], ensure_ascii=False)} {row['w']:g}x{row['h']:g}" + (f" on {row['page']}" if 'page' in row else '')
-                + (f" ({', '.join(key.split('#')[0] for key in row['props'])})" if row.get('props') else '') for row in rows]
+                + (f" ({', '.join(re.sub(r'#-?\d+:-?\d+$', '', key) for key in row['props'])})" if row.get('props') else '') for row in rows]
     return rows
 
 

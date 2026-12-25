@@ -472,7 +472,7 @@ function workspaceRelayCanvas(page, rawSelection) {
               if (vCount >= 6) break;
               const entry = props[pk];
               if (!entry || typeof entry !== 'object' || entry.type !== 'VARIANT') continue;
-              const cleanKey = workspaceScrubSecrets(String(pk).split('#')[0]).trim().slice(0, 40);
+              const cleanKey = workspaceScrubSecrets(pk).trim().slice(0, 40);
               const rawVal = typeof entry.value === 'string' ? entry.value : (typeof entry.defaultValue === 'string' ? entry.defaultValue : '');
               const cleanVal = workspaceScrubSecrets(rawVal).trim().slice(0, 40);
               if (cleanKey && cleanVal) {
