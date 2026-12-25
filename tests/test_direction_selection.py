@@ -188,13 +188,30 @@ class DirectionSelectionTests(unittest.TestCase):
                 self.append('user', '선택 취소')
                 with self.assertRaises(ValueError):
                     self.recognize()
-        for question, answers in (('Which one should I drop?', ['notebook']), ('Which header do you like?', ['notebook']), ('Which direction?', ['notebook', 'user_note: not yet']),
+        review = f"Review {data['review_id']}: "
+        for question, answers in (('Which one should I drop?', ['notebook']), (review + 'which one should I drop?', ['notebook']),
+                                  (review + 'which one had the unreadable header?', ['notebook']), ('Which header do you like?', ['notebook']), ('Which direction?', ['notebook', 'user_note: not yet']),
                                   ('Which direction?', ['notebook, briefing']), (prompt.replace(data['review_id'], 'another-review'), ['notebook'])):
             with self.subTest(question[:40], answers=answers):
                 self.write('Show me the links again', presentation=prompt)
                 self.card(question, *answers)
                 with self.assertRaisesRegex(ValueError, 'one candidate id'):
                     self.recognize()
+        self.write('briefing', presentation=prompt)
+        human, _ = self.recognize()
+        self.card(review + 'which one should I archive?', 'notebook')
+        self.assertEqual(self.recognize(expected=human)[0], human)
+        data['mode'] = None
+        for question, chosen in ((data['review_id'] + ' ' + self.draft['draft']['sha256'], True), (review + 'which one should I drop?', False)):
+            self.write('Show me the links again', presentation=data['review_id'] + ' ' + self.draft['draft']['sha256'])
+            self.card(question, 'notebook')
+            with self.subTest(question[:40], mode=None):
+                if chosen:
+                    self.assertEqual(self.recognize()[1]['id'], 'notebook')
+                else:
+                    with self.assertRaises(ValueError):
+                        self.recognize()
+        data['mode'] = 'compare'
         for destination, chosen in (('local', True), ('figma', False)):
             data['review_destination'] = destination
             self.source.write_text('')

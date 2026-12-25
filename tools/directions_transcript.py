@@ -103,7 +103,7 @@ _DIRECT_POLICY_RE = re.compile(
 )
 
 
-# A card can ask about anything, so its question must be the presentation, name the review, or plainly ask for the choice.
+# A card can ask about anything, so its question must be the presentation or plainly ask for the choice.
 _CHOICE_QUESTION_RE = re.compile(
     r'(?:which|what)\s+(?:exact\s+)?(?:one|direction|candidate|draft|design|concept)(?:\s+(?:'
     r'do\s+you\s+(?:like|prefer|choose|want)(?:\s+(?:best|most))?|'
@@ -458,9 +458,11 @@ def _human(draft, source, *, expected=None):
             else:
                 continue
         elif message.get('question_reply_matches'):
-            complete = [a for q, a in message['question_answers'] if data['review_id'] in q and (presented or (
-                compare and data.get('review_destination') != 'figma' and _compare_prompt(q, data, draft_pin['sha256'])))]
-            answers = complete or [a for q, a in message['question_answers'] if presented and _CHOICE_QUESTION_RE.fullmatch(q.strip())]
+            complete = [a for q, a in message['question_answers'] if (presented or compare and data.get('review_destination') != 'figma') and (
+                _compare_prompt(q, data, draft_pin['sha256']) if compare else data['review_id'] in q and draft_pin['sha256'] in q)]
+            # A question that names the review can still ask which candidate to drop.
+            prefix = r'^\s*(?:review\s+)?' + re.escape(data['review_id']) + r'\s*[:.,—-]*\s*'
+            answers = complete or [a for q, a in message['question_answers'] if presented and _CHOICE_QUESTION_RE.fullmatch(re.sub(prefix, '', q, flags=re.I).strip())]
             if len(answers) != 1:
                 continue
             presented, text = True, answers[0]
