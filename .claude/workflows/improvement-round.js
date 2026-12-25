@@ -2,7 +2,7 @@ export const meta = {
   name: 'improvement-round',
   description: 'One round of the improvement loop: find defects in each area, reproduce and fix them on a branch, review each commit',
   whenToUse: 'docs/improvement-loop.md says when. args is what tools/improvement_loop.py plan prints, with an optional "notes" text about this computer.',
-  phases: [{ title: 'Find' }, { title: 'Fix' }, { title: 'Review' }],
+  phases: [{ title: 'Find' }, { title: 'Fix' }, { title: 'Review' }, { title: 'Repair' }],
 }
 
 const FINDINGS = {
@@ -27,6 +27,14 @@ const REVIEW = {
   properties: { verdicts: { type: 'array', items: {
     type: 'object', required: ['commit', 'keep', 'reason'],
     properties: { commit: { type: 'string' }, keep: { type: 'boolean' }, reason: { type: 'string' } },
+  } } },
+}
+
+const REPAIRS = {
+  type: 'object', required: ['repairs'],
+  properties: { repairs: { type: 'array', items: {
+    type: 'object', required: ['commit', 'reason'],
+    properties: { commit: { type: 'string', description: 'the reviewed commit' }, repair: { type: 'string', description: 'full hash of the new commit, when it worked' }, reason: { type: 'string' } },
   } } },
 }
 
@@ -72,7 +80,32 @@ Set keep to false only for a break that you showed, or when the test does not fa
   }) }
 }
 
-const done = (await pipeline(args.areas, find, fix, review)).map((result, index) => result ?? { name: args.areas[index], failed: 'error' })
+// Most dropped fixes need only a few lines, and the reviewer has just named them. One try, then a new reviewer.
+const repair = async (result, name) => {
+  const dropped = (result.findings ?? []).filter(row => row.outcome === 'dropped' && row.commit)
+  if (!dropped.length) return result
+  const same = (a, b) => a.startsWith(b) || b.startsWith(a)
+  const reply = await agent(`${COMMON}
+
+You are in your own worktree. Start with: git switch -c loop/${args.round}-${name}-repair loop/${args.round}-${name}
+A reviewer showed that each commit below breaks something. Its fix is right in principle. For each one, add one commit that repairs exactly what the reviewer showed, with the reviewer's example as a test. Start from the repair that the reviewer names, but check it: look for the next case that it gets wrong. Run the tests of the files that you changed. Leave out "repair" when no small change makes it right, and say why. Do not commit generated files. Before you finish, git status must be clean.
+
+${JSON.stringify(dropped.map(({ title, commit, reason }) => ({ title, commit, reason })))}`, { label: `repair:${name}`, phase: 'Repair', schema: REPAIRS, isolation: 'worktree' })
+  const repairs = (reply?.repairs ?? []).filter(row => row.repair)
+  const second = repairs.length && await agent(`${COMMON}
+
+A first reviewer showed a break in each "commit" of the area "${name}", and "repair" is a later commit that removes it. Review each pair as one change, with git show. Repeat the first reviewer's example, and try to prove that the pair still breaks something that worked on ${args.commit}. Make a worktree of the repair in a new temporary folder to run code, and remove it afterwards. Set keep to false only for a break that you showed. Answer for every pair, with the hash of "repair" as "commit".
+
+${JSON.stringify(repairs.map(row => ({ ...row, first_review: dropped.find(item => same(item.commit, row.commit))?.reason })))}`, { label: `review again:${name}`, phase: 'Repair', schema: REVIEW })
+  return { ...result, findings: result.findings.map(row => {
+    const mine = row.outcome === 'dropped' && row.commit && repairs.find(item => same(item.commit, row.commit))
+    const verdict = mine && (second?.verdicts ?? []).find(item => same(item.commit, mine.repair))
+    if (!verdict) return row
+    return verdict.keep ? { ...row, outcome: 'fixed', repair: mine.repair, reason: mine.reason } : { ...row, reason: verdict.reason }
+  }) }
+}
+
+const done = (await pipeline(args.areas, find, fix, review, repair)).map((result, index) => result ?? { name: args.areas[index], failed: 'error' })
 const failed = done.filter(result => result.failed)
 if (failed.length) log(`No result, so these stay open: ${failed.map(result => `${result.name} (${result.failed})`).join(', ')}`)
 return {
