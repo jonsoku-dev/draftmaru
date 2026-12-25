@@ -730,6 +730,16 @@ test('each effect that the import drops is named', async t => {
   }
 });
 
+test('arrowheads of SVG lines are named when the page draws them', async t => {
+  const marker = '<defs><marker id="tip" markerWidth="10" markerHeight="10" refX="5" refY="5"><path d="M0 0L10 5L0 10z"/></marker></defs>';
+  for (const [shape, named] of [['<path d="M0 10L80 10" marker-end="url(#tip)"/>', true], ['<g style="marker-start:url(#tip)"><line x1="0" y1="10" x2="80" y2="10"/></g>', true],
+    ['<path d="M0 10L80 10"/>', false], ['<path d="M0 10L80 10" marker-end="url(#gone)"/>', false], ['<rect width="9" height="9" marker-end="url(#tip)"/>', false]]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Arrow</title><svg width="100" height="20" stroke="#000">${marker}${shape}</svg>`), { screenId: 'WEB-arrow' });
+    if (!observed) return;
+    assert.deepEqual(plain([observed.capture.limitations, observed.capture.screen.elements.length]), [named ? ['arrowheads of SVG lines'] : [], 1], shape);
+  }
+});
+
 test('explicit viewport capture stays in the first screen and names the excluded document', async t => {
   const server = await serve();
   try {

@@ -733,6 +733,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       // Beside a pattern image, a dropped clip, mask or filter would silently change what the rest paints.
       if(skip&&[s.clipPath,s.mask,s.maskImage,s.filter].some(value=>value&&value!=='none'))throw Error('SVG clip, mask or filter beside a pattern image');
       if(s.filter&&s.filter!=='none')limitations.add('unsupported SVG filter');
+      if(['path','line','polyline','polygon'].includes(tag)&&[s.markerStart,s.markerMid,s.markerEnd].some(value=>find(localRef(value))))limitations.add('arrowheads of SVG lines');
       const group=[], own=[], look=geometry[tag]?own:group, transform=move(n,s,tag);
       if(transform)look.push('transform="'+esc(transform)+'"');
       for(const value of [s.clipPath,s.maskImage]){
