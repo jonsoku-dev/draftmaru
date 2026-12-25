@@ -1,4 +1,5 @@
 import copy
+import errno
 import hashlib
 import json
 from pathlib import Path
@@ -106,6 +107,26 @@ class ChangeWorkflowTest(unittest.TestCase):
             self.assertEqual((receipt['status'], receipt['applied']), ('failed', False))
             self.assertIn(message, receipt['error'])
             self.assertEqual(design.read_bytes(), before)
+
+    def test_a_full_disk_never_leaves_an_applied_change_without_its_receipt(self):
+        design = self.app/'design.json'; before = design.read_bytes(); write = Path.write_text
+        def full(path, data, **options):
+            if 'result.json' in path.name:
+                path.touch()
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            return write(path, data, **options)
+        with patch.object(Path, 'write_text', full), self.assertRaisesRegex(OSError, 'No space left'):
+            self.changes('full', True)
+        self.assertEqual(design.read_bytes(), before)
+        def rollback_failed(*_):
+            patcher.start()
+            raise RuntimeError('rollback skipped or failed')
+        patcher = patch.object(Path, 'write_text', full)
+        with patch.object(apply_figma_change.code, 'apply_changes', rollback_failed), self.assertRaisesRegex(RuntimeError, 'rollback skipped'):
+            try: self.changes('rollback', True)
+            finally: patcher.stop()
+        self.assertEqual(self.changes('retry', True)['status'], 'applied')
+        self.assertEqual(sorted(path.name for path in (self.root/'retry').iterdir()), ['code-scope.json', 'impact.html', 'result.json', 'token-plan'])
 
     def test_command_plans_then_reports_a_refusal_on_one_line(self):
         command = [sys.executable, '-B', str(ROOT/'tools/apply_figma_change.py'), '--project', self.app, '--resolved', self.resolved,

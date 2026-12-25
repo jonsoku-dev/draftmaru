@@ -6,9 +6,11 @@ if __name__ == '__main__' and not __package__:
 
 from report_appearance import report_css
 import argparse
+from contextlib import suppress
 import hashlib
 from html import escape
 import json
+import os
 from pathlib import Path
 
 import sync_figma_tokens as sync
@@ -87,6 +89,7 @@ def run(project, resolved, before, after, page_id, output, apply=False, prior_sy
         if previous_run.get('token_report_sha256') != sync.read_json(prior / 'impact.json')[1]:
             raise ValueError('Prior token report digest differs from the applied result.')
     output.mkdir(exist_ok=False)
+    ready = output/'.result.json'
     receipt = {'status':'incomplete','applied':False,'page_id':page_id,'inputs':first,'planned_files':[]}
     try:
         directory = output / 'token-plan'
@@ -114,16 +117,21 @@ def run(project, resolved, before, after, page_id, output, apply=False, prior_sy
         # Render first so a reporting failure cannot occur between coordinated project writes.
         html = html_report(impact, scope, receipt)
         (output / 'impact.html').write_text(html, encoding='utf-8')
+        # The receipt is complete on the disk before the project changes; a rename needs no space.
+        done = {**receipt, 'status': 'applied' if apply else 'planned', 'applied': apply}
+        save(ready, done)
         if apply:
             code.apply_changes(root, changes)
-        receipt.update(status='applied' if apply else 'planned',applied=apply)
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
-        receipt['status']='failed'
-        receipt['error']=str(error)
+        os.replace(ready, output/'result.json')
+        return done
+    except BaseException as error:
+        if isinstance(error, (OSError, ValueError, TypeError, KeyError, RuntimeError)):
+            receipt.update(status='failed', error=str(error))
+        # The first error says what happened to the project, so a second one does not take its place.
+        with suppress(OSError):
+            ready.unlink(missing_ok=True)
+            save(output/'result.json', receipt)
         raise
-    finally:
-        save(output/'result.json', receipt)
-    return receipt
 
 
 if __name__=='__main__':
