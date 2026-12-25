@@ -2,7 +2,8 @@
  * Read a rendered page into web-design graph geometry. Call in the page's
  * browser evaluation context. This function reads the DOM. It requests no URLs, except the
  * font file of the page itself for a filled icon, which the browser then has in its cache.
- * Two things need a short-lived copy in the page, removed at once: a sprite beside its <use>, and the box of ::before or ::after.
+ * Some things need a short-lived element in the page, removed at once: a sprite beside its <use>, the box of ::before or
+ * ::after, and the color of a page without a background.
  * The whole document is measured unless the caller asks for `extent: 'viewport'`.
  */
 function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}) {
@@ -1797,9 +1798,17 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   const spaces=limitations.has('unsupported CSS color space'), webTokens = extractWebTokens();
   if(!spaces)limitations.delete('unsupported CSS color space');
   if(rootStyle?.backgroundImage&&rootStyle.backgroundImage!=='none')limitations.add('background image or unsupported gradient');
+  // The browser paints a page without a background dark when its color scheme is dark.
+  const canvasColor=()=>{
+    const probe=document.createElement?.('draftmaru-probe');
+    if(!probe)return null;
+    probe.style.setProperty('background','Canvas','important');
+    document.documentElement.append(probe);
+    try{return color(getComputedStyle(probe).backgroundColor);}finally{probe.remove();}
+  };
   const resolvedBodyStyle = bodyStyle || (document.body ? getComputedStyle(document.body) : null);
   return {screen:{id:screenId,type:'screen',title:document.title.trim()||location.pathname||screenId,status:'observed',
-      layout:{width,height,background:color(rootStyle?.backgroundColor)||color(resolvedBodyStyle?.backgroundColor)||'#ffffff'},elements:paintOrdered},
+      layout:{width,height,background:color(rootStyle?.backgroundColor)||color(resolvedBodyStyle?.backgroundColor)||canvasColor()||'#ffffff'},elements:paintOrdered},
     images:unboundImages,canvases,limitations:[...limitations].sort(),origin:location.origin,pathname:location.pathname,
     extent,coverage,viewport:{width:innerWidth,height:innerHeight},scrollPosition:{x:scrollX,y:scrollY},observedAt:new Date().toISOString(),
     ...(Object.keys(webTokens).length ? {web_tokens: webTokens} : {})};

@@ -886,6 +886,14 @@ test('text has the color that the browser fills it with, and invisible text give
   assert.equal(elements.find(element => element.name === 'button').paint.background, '#0066cc');
 });
 
+test('a dark page without a background of its own arrives dark', async t => {
+  for (const [html, background] of [['<html style="color-scheme:dark">', '#121212'], ['<meta name="color-scheme" content="dark">', '#121212'], ['<body style="color-scheme:dark">', '#ffffff'], ['<html style="color-scheme:dark;background:#224466">', '#224466']]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html>${html}<title>Dark</title><p>Text</p>`), { screenId: 'WEB-dark' });
+    if (!observed) return;
+    assert.equal(observed.capture.screen.layout.background, background, html);
+  }
+});
+
 test('each effect that the import drops is named', async t => {
   const server = await serve();
   try {
