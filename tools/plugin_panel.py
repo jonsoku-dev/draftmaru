@@ -6,10 +6,7 @@ from html import escape
 from panel_artifacts import display_name, read_panel_artifact
 from relay_limits import read_limits
 import json
-import os
 import re
-import stat
-import time
 from pathlib import Path
 
 BRIDGE = Path(__file__).resolve().parents[1] / 'figma-bridge'
@@ -22,9 +19,6 @@ _VIEW_ATTR_RE = re.compile(r'<html\b[^>]*\bdata-flow-view=["\']([^"\']+)["\']', 
 _PET_ASSET_NAME_RE = re.compile(r'[a-z0-9-]+[.]png')
 _SCRIPT_CLOSE_RE = re.compile(r'</script', re.I)
 _DASH_RUN_RE = re.compile(r'-(?=-)')
-_LOCALES_CACHE = None
-_PET_IMAGE_CACHE = {}
-_INLINE_MODEL_CACHE = None
 
 
 def load_view_registry(*, root=ROOT, graph_path=None):
@@ -104,25 +98,19 @@ def registered_home_view(view_registry=None):
 PanelLocales = namedtuple('PanelLocales', ('codes', 'catalogs'))
 
 
-def _load_locales_entry():
+def load_locales():
     """Validate a single render's catalogues, preserving the first entry's language order."""
-    global _LOCALES_CACHE
     files = sorted((BRIDGE / 'locales').glob('*.json'))
     if not files:
         raise ValueError('Locale catalogues required')
-    raw_entries = tuple((source.name, source.read_text(encoding='utf-8')) for source in files)
-    cache_key = (os.fspath(BRIDGE), raw_entries)
-    cached = _LOCALES_CACHE
-    if cached is not None and cached[0] == cache_key:
-        return cached
     catalogs = {}
     found = None
     expected = None
-    for filename, text in raw_entries:
-        catalog = json.loads(text)
+    for source in files:
+        catalog = json.loads(source.read_text(encoding='utf-8'))
         if not isinstance(catalog, dict) or not catalog:
-            raise ValueError(f'Empty locale catalogue: {filename}')
-        catalogs[filename[:-5]] = catalog
+            raise ValueError(f'Empty locale catalogue: {source.name}')
+        catalogs[source.stem] = catalog
         for key, values in catalog.items():
             if not isinstance(values, dict) or not values:
                 raise ValueError(f'Incomplete panel translation: {key}')
@@ -134,13 +122,7 @@ def _load_locales_entry():
                 expected = values.keys()
             elif values.keys() != expected:
                 raise ValueError(f'Locale catalogues disagree: {key}')
-    entry = (cache_key, PanelLocales(found, catalogs), {})
-    _LOCALES_CACHE = entry
-    return entry
-
-
-def load_locales():
-    return _load_locales_entry()[1]
+    return PanelLocales(found, catalogs)
 
 
 def supported_locales():
@@ -178,18 +160,6 @@ def _panel_messages(view, catalogs):
                 values = {lang: text.replace('{maxNodes}', max_nodes_limit) for lang, text in values.items()}
             messages[key] = values
     return messages
-
-
-def _inline_panel_messages(view):
-    _cache_key, locales, derived = _load_locales_entry()
-    max_nodes = read_limits(BRIDGE.parent)['maxNodes']
-    derived_key = (view, max_nodes)
-    encoded = derived.get(derived_key)
-    if encoded is None:
-        messages = _panel_messages(view, locales.catalogs)
-        encoded = json.dumps(messages, ensure_ascii=True, allow_nan=False, separators=(',', ':')).replace('<', r'\u003c')
-        derived[derived_key] = encoded
-    return encoded
 
 
 def standalone_view_css(view, bridge):
@@ -236,32 +206,17 @@ def _pet_assets(directory, catalog_bytes):
     catalog = json.loads(catalog_bytes)
     if catalog.get('version') != 1:
         raise ValueError('Unknown pet catalog format')
-    safe_cutoff = time.time_ns() - 2_000_000_000
     files = catalog['files']
     def image(name):
         if not _PET_ASSET_NAME_RE.fullmatch(name):
             raise ValueError('Invalid pet asset name')
         path = directory / name
-        try:
-            st = os.lstat(path)
-        except OSError as error:
-            raise ValueError('Missing pet asset') from error
-        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        if path.is_symlink() or not path.is_file():
             raise ValueError('Missing pet asset')
-        expected = files[name]
-        cacheable = st.st_mtime_ns < safe_cutoff and st.st_ctime_ns < safe_cutoff
-        cache_key = (os.fspath(path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, expected)
-        if cacheable:
-            cached = _PET_IMAGE_CACHE.get(cache_key)
-            if cached is not None:
-                return cached
         raw = path.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != expected:
+        if hashlib.sha256(raw).hexdigest() != files[name]:
             raise ValueError(f'Pet asset does not match catalog: {name}')
-        encoded = 'data:image/png;base64,' + base64.b64encode(raw).decode('ascii')
-        if cacheable:
-            _PET_IMAGE_CACHE[cache_key] = encoded
-        return encoded
+        return 'data:image/png;base64,' + base64.b64encode(raw).decode('ascii')
     def row(names):
         return [{'id': name, 'sheets': [image(f'{name}-{kind}.png')
                  for kind in ('01-face', '02-run', '03-act')]} for name in names]
@@ -273,14 +228,6 @@ def _pet_assets(directory, catalog_bytes):
 def registered_home_model():
     directory = ROOT / 'library' / 'panel-design' / 'pets'
     return {'petRoom': _pet_assets(directory, (directory / 'catalog.json').read_bytes())}
-
-
-def _clone_json_containers(value):
-    if isinstance(value, dict):
-        return {k: _clone_json_containers(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_clone_json_containers(item) for item in value]
-    return value
 
 
 def project_license():
@@ -308,25 +255,15 @@ def script_notice():
 
 def render_app(view, model=None, *, view_registry=None):
     """Render one view of the locally bundled React application."""
-    global _INLINE_MODEL_CACHE
     registry = VIEW_REGISTRY if view_registry is None else view_registry
     if view not in registry:
         raise ValueError('Unknown Figma app view')
     def inline_data(value):
         return json.dumps(value, ensure_ascii=True, allow_nan=False, separators=(',', ':')).replace('<', r'\u003c')
-    runtime = (BRIDGE / 'panel_i18n.js').read_text(encoding='utf-8').replace('__FLOW_MESSAGES__', _inline_panel_messages(registry[view]['locale']))
+    runtime = (BRIDGE / 'panel_i18n.js').read_text(encoding='utf-8').replace('__FLOW_MESSAGES__', inline_data(panel_messages(registry[view]['locale'])))
     script = _SCRIPT_CLOSE_RE.sub(lambda _match: r'<\/script', read_panel_artifact(BRIDGE.parent, 'script'))
     css = read_panel_artifact(BRIDGE.parent, 'bundleStyle')
-    if not model:
-        data = '{}'
-    else:
-        cached_model = _INLINE_MODEL_CACHE
-        if cached_model is not None and model == cached_model[0]:
-            data = cached_model[1]
-        else:
-            data = inline_data(model)
-            if isinstance(model, dict) and 'petRoom' in model:
-                _INLINE_MODEL_CACHE = (_clone_json_containers(model), data)
+    data = inline_data(model or {})
     return (f'<!doctype html><html lang="ko" data-flow-view="{view}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escape(display_name()) + '</title>'
             + _license_comment() + f'<style>{css}</style></head><body class="panel react-panel"><div id="flow-root"></div>'

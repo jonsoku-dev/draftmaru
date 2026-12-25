@@ -40,16 +40,3 @@ class PetHomeTests(unittest.TestCase):
         face.symlink_to(directory / 'moved.png')
         with self.assertRaisesRegex(ValueError, 'Missing pet asset'):
             plugin_panel._pet_assets(directory, json.dumps(catalog).encode())
-
-    def test_mutated_home_model_is_never_served_from_inline_cache(self):
-        home_view = plugin_panel.registered_home_view()
-        baseline_model = plugin_panel.registered_home_model()
-        first = plugin_panel.render_app(home_view, baseline_model)
-        second = plugin_panel.render_app(home_view, plugin_panel.registered_home_model())
-        self.assertEqual(first, second)
-        mutated = plugin_panel.registered_home_model()
-        mutated['petRoom']['limits'] = {**mutated['petRoom']['limits'], 'marker': 'mutated-limit'}
-        rendered_mutated = plugin_panel.render_app(home_view, mutated)
-        self.assertIn('mutated-limit', rendered_mutated)
-        self.assertNotIn('mutated-limit', first)
-        self.assertEqual(plugin_panel.render_app(home_view, plugin_panel.registered_home_model()), first)
