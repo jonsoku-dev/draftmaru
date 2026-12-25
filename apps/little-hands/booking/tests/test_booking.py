@@ -478,6 +478,14 @@ class BookingTests(TransactionTestCase):
         operator = get_user_model().objects.get(username='readme-operator')
         self.assertTrue(operator.is_staff and operator.check_password(password))
         self.assertTrue(operator.has_perm('booking.manage_operations'))
+        self.client.force_login(operator)
+        for route, model, values in [
+                ('admin:booking_course_add', Course, {'title': '라테', 'slug': 'latte', 'summary': '우유', 'description': '검증', 'duration_minutes': 90,
+                                                      'price_krw': 55000, 'active': 'on', 'cancellation_cutoff_minutes': 120}),
+                ('admin:booking_room_add', Room, {'name': '공간 B', 'capacity': 8})]:
+            count = model.objects.count()
+            self.assertEqual(self.client.post(reverse(route), values).status_code, 302)
+            self.assertEqual(model.objects.count(), count + 1)
 
     @override_settings(ENVIRONMENT='production')
     def test_seed_refuses_production(self):

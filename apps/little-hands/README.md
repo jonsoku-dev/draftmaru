@@ -115,10 +115,13 @@ with transaction.atomic():
     user.set_password(password)
     user.save(force_insert=True)
     group, _ = Group.objects.get_or_create(name='공방 운영자')
-    group.permissions.add(Permission.objects.get(codename='manage_operations', content_type__app_label='booking'))
+    group.permissions.add(*Permission.objects.filter(content_type__app_label='booking', codename__in=[
+        'manage_operations', 'view_course', 'add_course', 'change_course', 'view_room', 'add_room', 'change_room']))
     user.groups.add(group)
 "
 ```
+
+Then sign in as the operator at `/django-admin/` and add at least one course and one room. A class session needs both, and the operator creates the sessions at `/staff/sessions/`.
 
 Do not make a normal operator a superuser. If you need an emergency administrator, create one with `docker compose run --rm web python manage.py createsuperuser`. Do not run the staging seed in production.
 

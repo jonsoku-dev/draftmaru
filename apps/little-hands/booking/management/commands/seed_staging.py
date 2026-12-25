@@ -50,7 +50,8 @@ class Command(BaseCommand):
             operator.set_password(staff_password)
             operator.save(update_fields=['password'])
         group, _ = Group.objects.get_or_create(name='공방 운영자')
-        group.permissions.add(Permission.objects.get(codename='manage_operations', content_type__app_label='booking'))
+        group.permissions.add(*Permission.objects.filter(content_type__app_label='booking', codename__in=[
+            'manage_operations', 'view_course', 'add_course', 'change_course', 'view_room', 'add_room', 'change_room']))
         operator.groups.add(group)
         courses = []
         for slug, title, summary, description, price in [
