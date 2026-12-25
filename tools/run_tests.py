@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,12 +31,16 @@ def command(root, path):
     return [*isolated, sys.executable, '-B', '-m', 'unittest', 'discover', '-s', str(path.parent), '-p', path.name]
 
 
-def run(root, path, no_skips):
+def run(root, path, no_skips, stopped):
     start = time.monotonic()
     with subprocess.Popen(command(root, path), cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
-        try:
-            output, code = b''.join(process.communicate(timeout=FILE_SECONDS)), process.returncode
-        except subprocess.TimeoutExpired:
+        while time.monotonic() - start < FILE_SECONDS and not stopped.is_set():
+            try:
+                output, code = b''.join(process.communicate(timeout=1)), process.returncode
+                break
+            except subprocess.TimeoutExpired:
+                pass
+        else:
             process.terminate()  # test_env.py then ends the test with its processes and removes its folder.
             try:
                 output = b''.join(process.communicate(timeout=STOP_SECONDS))
@@ -53,15 +58,21 @@ def run(root, path, no_skips):
 def run_files(root, paths, workers, no_skips=False):
     """Print the output of each file that failed, and return their names."""
     start, failed, skips, times = time.monotonic(), [], [], []
+    stopped = threading.Event()
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        for job in as_completed([pool.submit(run, root, path, no_skips) for path in paths]):
-            name, code, output, skipped, seconds = job.result()
-            times.append((seconds, name))
-            if skipped:
-                skips.append(f'{name} {skipped}')
-            if code:
-                failed.append(name)
-                print(f'\n===== FAILED {name}\n{output.rstrip()}', flush=True)
+        try:
+            for job in as_completed([pool.submit(run, root, path, no_skips, stopped) for path in paths]):
+                name, code, output, skipped, seconds = job.result()
+                times.append((seconds, name))
+                if skipped:
+                    skips.append(f'{name} {skipped}')
+                if code:
+                    failed.append(name)
+                    print(f'\n===== FAILED {name}\n{output.rstrip()}', flush=True)
+        except BaseException:  # Ctrl+C: start nothing more and end what runs.
+            stopped.set()
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     print('\nSlowest: ' + ', '.join(f'{name} {seconds:.0f}s' for seconds, name in sorted(times, reverse=True)[:5]))
     if skips:
         print('Skipped tests: ' + ', '.join(sorted(skips)))
@@ -85,7 +96,10 @@ def main(argv=None):
     missing = [path.name for path in paths if not path.is_file()]
     if missing or not paths:
         parser.error('No such test: ' + ', '.join(missing or ['tests/']))
-    return int(bool(run_files(ROOT, paths, args.workers, no_skips=args.e2e)))
+    try:
+        return int(bool(run_files(ROOT, paths, args.workers, no_skips=args.e2e)))
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == '__main__':

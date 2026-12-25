@@ -6,8 +6,10 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -73,6 +75,30 @@ class RunnerTest(unittest.TestCase):
                 with self.assertRaises(ProcessLookupError):
                     os.kill(test, signal.SIGKILL)
                 self.assertFalse(Path(folder).exists())
+
+    def test_an_interrupted_run_starts_nothing_more_and_ends_at_once(self):
+        for number in range(6):
+            (self.root / f'tests/test_{number}.py').write_text(CASE % f"""import os, time
+        open({str(self.root)!r} + '/started-{number}', 'w').write(str(os.getpid()))
+        time.sleep(20)""")
+        code = f'import pathlib, run_tests; run_tests.ROOT = pathlib.Path({str(self.root)!r}); raise SystemExit(run_tests.main(["--workers", "2"]))'
+        process = subprocess.Popen([sys.executable, '-B', '-c', code], cwd=ROOT / 'tools', start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            end = time.monotonic() + 15
+            while sum(bool(path.read_text()) for path in self.root.glob('started-*')) < 2 and time.monotonic() < end:
+                time.sleep(0.05)
+            os.killpg(process.pid, signal.SIGINT)  # As Ctrl+C does.
+            errors = process.communicate(timeout=15)[1]
+        finally:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+        self.assertEqual((process.returncode, errors), (130, ''))
+        started = list(self.root.glob('started-*'))
+        self.assertEqual(len(started), 2)
+        for path in started:
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(path.read_text()), 0)
 
 
 if __name__ == '__main__':
