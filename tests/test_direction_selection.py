@@ -164,6 +164,71 @@ class DirectionSelectionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.recognize()
 
+    def card(self, question, *answers, options=('briefing', 'notebook')):
+        questions = [{'id': 'one', 'question': question, 'options': [{'label': label, 'description': 'You can reselect later'} for label in options]}]
+        rows = [{'type': 'function_call', 'name': 'request_user_input', 'call_id': 'card', 'arguments': json.dumps({'questions': questions}, ensure_ascii=False)},
+                {'type': 'function_call_output', 'call_id': 'card', 'output': json.dumps({'answers': {'one': {'answers': answers}}})}]
+        with self.source.open('a') as stream:
+            for payload in rows:
+                stream.write(json.dumps({'type': 'response_item', 'timestamp': '2026-11-10T10:03:00Z', 'payload': payload}, ensure_ascii=False) + '\n')
+
+    def test_an_answered_question_card_chooses_like_a_message(self):
+        data = self.draft['data']
+        data.update(mode='compare', review_surface={'path': '/review.html'}, comparison_image={'path': '/compare.png'})
+        prompt = ' '.join([data['review_id'], self.draft['draft']['sha256'], '/review.html /compare.png',
+                           *(value for row in data['candidates'] for value in (row['id'], row['sha256'])), self.links])
+        for question in ('Which direction?', 'Which candidate should we carry forward?', '어떤 시안으로 진행할까요?', f"Review {data['review_id']}: which one?", prompt):
+            with self.subTest(question[:40]):
+                self.write('Show me the links again', presentation=prompt)
+                self.card(question, 'notebook')
+                human, candidate = self.recognize()
+                self.assertEqual(candidate['id'], 'notebook')
+                self.card('Dark mode?', 'None', options=('Yes', 'None'))
+                self.assertEqual(self.recognize(expected=human)[0], human)
+                self.append('user', '선택 취소')
+                with self.assertRaises(ValueError):
+                    self.recognize()
+        for question, answers in (('Which one should I drop?', ['notebook']), ('Which header do you like?', ['notebook']), ('Which direction?', ['notebook', 'user_note: not yet']),
+                                  ('Which direction?', ['notebook, briefing']), (prompt.replace(data['review_id'], 'another-review'), ['notebook'])):
+            with self.subTest(question[:40], answers=answers):
+                self.write('Show me the links again', presentation=prompt)
+                self.card(question, *answers)
+                with self.assertRaisesRegex(ValueError, 'one candidate id'):
+                    self.recognize()
+        for destination, chosen in (('local', True), ('figma', False)):
+            data['review_destination'] = destination
+            self.source.write_text('')
+            self.card(prompt, 'briefing')
+            if chosen:
+                self.assertEqual(self.recognize()[1]['id'], 'briefing')
+            else:
+                with self.assertRaises(ValueError):
+                    self.recognize()
+
+    def test_a_question_card_that_presents_an_app_comparison_takes_the_choice(self):
+        data = self.draft['data']
+        brief = self.root / 'brief.md'
+        brief.write_text('Compare two designs for the app. Design the UI and build the app.')
+        data.update(mode='compare', brief=directions.pin(brief), review_surface={'path': '/review.html'}, comparison_image={'path': '/compare.png'})
+        prompt = ' '.join([data['review_id'], self.draft['draft']['sha256'], '/review.html /compare.png',
+                           *(value for row in data['candidates'] for value in (row['id'], row['sha256'])), self.links])
+        for question, answer, chosen in ((prompt, 'notebook', True), (prompt, 'Neither', False), ('Which direction?', 'notebook', False),
+                                         (prompt.replace('12-3', '12-9'), 'notebook', False)):
+            with self.subTest(question[:40], answer=answer):
+                self.source.write_text('')
+                self.card(question, answer, options=('briefing', 'notebook', 'Neither'))
+                if not chosen:
+                    with self.assertRaises(ValueError):
+                        self.recognize()
+                    continue
+                human, candidate = self.recognize()
+                self.assertEqual(candidate['id'], 'notebook')
+                self.card('Dark mode?', 'Yes', options=('Yes', 'No'))
+                self.assertEqual(self.recognize(expected=human)[0], human)
+                self.append('user', '개발은 보류해줘')
+                with self.assertRaises(ValueError):
+                    self.recognize(expected=human)
+
     def test_later_hold_reversal_and_aggregate_request_reject_selection(self):
         for suffix in ['잠깐, 아직 시작하지 마.', '아니, 방금 요청은 취소할게.', '둘 다 같이 제작해줘.']:
             self.write('현장 브리핑으로 본제작까지 진행해줘. ' + suffix)

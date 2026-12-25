@@ -91,6 +91,19 @@ class DirectionAdmissionTests(unittest.TestCase):
             with self.assertRaises(directions.SelectionRequired):
                 directions.require_selected(f.selection_path)
 
+    def test_a_choice_on_a_question_card_can_be_changed_later(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            f.selection_path.unlink()
+            prompt = (f.manifest.parent / 'selection-prompt.txt').read_text()
+            card = [{'type': 'function_call', 'name': 'request_user_input', 'call_id': 'card', 'arguments': json.dumps({'questions': [
+                        {'id': 'choice', 'question': prompt, 'options': [{'label': 'A'}, {'label': 'B'}]}]})},
+                    {'type': 'function_call_output', 'call_id': 'card', 'output': json.dumps({'answers': {'choice': {'answers': ['B']}}})}]
+            f.user_event.write_text(''.join(json.dumps({'type': 'response_item', 'payload': payload}) + '\n' for payload in card))
+            self.assertEqual(directions.record_selection(f.manifest, f.user_event, f.selection_path)['candidate_id'], 'B')
+            with f.user_event.open('a') as stream:
+                stream.write(json.dumps({'type': 'event_msg', 'payload': {'type': 'user_message', 'message': 'A'}}) + '\n')
+            self.assertEqual(directions.record_selection(f.manifest, f.user_event, f.selection_path)['candidate_id'], 'A')
+
     def test_stale_candidate_and_duplicate_or_cosmetic_candidates_fail(self):
         with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
             data = json.loads(f.manifest.read_text())

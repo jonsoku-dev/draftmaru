@@ -103,6 +103,15 @@ _DIRECT_POLICY_RE = re.compile(
 )
 
 
+# A card can ask about anything, so its question must be the presentation, name the review, or plainly ask for the choice.
+_CHOICE_QUESTION_RE = re.compile(
+    r'(?:which|what)\s+(?:exact\s+)?(?:one|direction|candidate|draft|design|concept)(?:\s+(?:'
+    r'do\s+you\s+(?:like|prefer|choose|want)(?:\s+(?:best|most))?|'
+    r'should\s+(?:i|we)\s+(?:build|use|take|choose|carry\s+forward|(?:go|continue|proceed)\s+with)))?\s*\?|'
+    r'(?:어떤|어느)\s*(?:시안|안|방향)(?:으로|을|를)?\s*(?:본제작까지\s*)?(?:진행|선택)\s*(?:할까요|하시겠어요|하시겠습니까)\s*[?？]|'
+    r'どの(?:案|方向|デザイン)(?:で|に)(?:進めますか|しますか)\s*[?？]?', re.I)
+
+
 def _records(path, strict):
     """Each record in Codex form, with the length and the hash of the file up to its end."""
     hasher, offset = hashlib.sha256(), 0
@@ -151,7 +160,7 @@ def _messages(path, *, app_review=False, include_question_replies=False, check_t
             call_id = payload.get('call_id')
             if isinstance(call_id, str) and call_id and qmap:
                 calls_by_id[call_id] = qmap
-        elif include_question_replies and record.get('type') == 'response_item' and payload.get('type') == 'function_call_output':
+        elif record.get('type') == 'response_item' and payload.get('type') == 'function_call_output':
             call_id = payload.get('call_id')
             if isinstance(call_id, str) and call_id in calls_by_id:
                 pairs = _parse_question_output(payload.get('output'))
@@ -160,7 +169,9 @@ def _messages(path, *, app_review=False, include_question_replies=False, check_t
                     role = 'user'
                     text = payload.get('output') if isinstance(payload.get('output'), str) else json.dumps(payload.get('output'), ensure_ascii=False)
                     extra = {'authority_kind': 'request-user-input-reply', 'question_reply_matches': matched,
-                             'question_call_id': call_id, 'question_ids': qids}
+                             'question_call_id': call_id, 'question_ids': qids,
+                             'question_answers': [(calls_by_id[call_id][qid].get('question') or '', values[0].strip())
+                                                  for qid, values, _ in pairs if len(values) == 1 and qid in qids]}
         elif record.get('type') == 'event_msg' and payload.get('type') in ('user_message', 'agent_message'):
             role = 'user' if payload['type'] == 'user_message' else 'assistant'
             text = payload.get('message', '')
@@ -207,6 +218,20 @@ def _title_choice(candidates, text, *, exact=False):
     if re.search(r'잠깐|보류|취소|아니[,，]|(?:아직|나중)[^.!。\n]{0,12}(?:시작|진행|제작)|둘\s*다|전부\s*(?:같이\s*)?(?:제작|진행)', text):
         return None
     return candidate
+
+
+def _exact_choice(candidates, text):
+    return next((c for c in candidates if re.fullmatch(
+        re.escape(c['id']) + r'(?:\s+' + re.escape(c['sha256']) + r')?', text, re.I)), None) or _title_choice(candidates, text, exact=True)
+
+
+def _questions(arguments):
+    """The questions of a card, from the arguments of the call that showed it."""
+    try:
+        rows = json.loads(arguments)['questions']
+    except (KeyError, TypeError, ValueError):
+        return []
+    return [row['question'] for row in rows if isinstance(row, dict) and isinstance(row.get('question'), str)] if isinstance(rows, list) else []
 
 
 def _review_time(value):
@@ -304,7 +329,9 @@ def _app_human(draft, path, expected, *, request=None):
         if message['role'] == 'assistant':
             if message['tool_call']:
                 presented = None
-            if not message['visible_final']:
+                # The question of a card can itself present a comparison.
+                text = next((q for q in _questions(text) if not request and _compare_prompt(q, data, manifest['sha256'])), None)
+            if not (message['visible_final'] or message['tool_call'] and text):
                 continue
             # A different final question displaces a pending presentation. A new
             # review also supersedes the decision for the previous presentation.
@@ -328,6 +355,12 @@ def _app_human(draft, path, expected, *, request=None):
         if message.get('question_reply_matches'):
             if request and instruction and any(authoring_held(t) or authoring_excluded(t) or native_excluded(t) for t in message['question_reply_matches']):
                 instruction = presented = None
+            answers = [a for q, a in message.get('question_answers', []) if not request and _compare_prompt(q, data, manifest['sha256'])]
+            if presented and len(answers) == 1:
+                choice = _exact_choice(candidates, answers[0])
+                if choice and _review_time(message['timestamp']) >= presented:
+                    decision = message
+                presented = None
             continue
         if decision and message['text'] == decision['text']:
             # Codex can log one user turn as both an event and a response item.
@@ -346,9 +379,7 @@ def _app_human(draft, path, expected, *, request=None):
                 r'(?:(?:이\s*)?(?:시안|디자인)(?:으로)?\s*확정(?:해\s*(?:줘|주세요))?|'
                 r'approve (?:the )?design|デザイン確定)[.!。]?', text, re.I) else None
         else:
-            choice = next((c for c in candidates if re.fullmatch(
-                re.escape(c['id']) + r'(?:\s+' + re.escape(c['sha256']) + r')?', text, re.I)), None)
-            choice = choice or _title_choice(candidates, text, exact=True)
+            choice = _exact_choice(candidates, text)
         if choice and _review_time(message['timestamp']) >= presented:
             decision = message
         presented = None
@@ -426,6 +457,13 @@ def _human(draft, source, *, expected=None):
                     continue
             else:
                 continue
+        elif message.get('question_reply_matches'):
+            complete = [a for q, a in message['question_answers'] if data['review_id'] in q and (presented or (
+                compare and data.get('review_destination') != 'figma' and _compare_prompt(q, data, draft_pin['sha256'])))]
+            answers = complete or [a for q, a in message['question_answers'] if presented and _CHOICE_QUESTION_RE.fullmatch(q.strip())]
+            if len(answers) != 1:
+                continue
+            presented, text = True, answers[0]
         if not presented or not isinstance(text, str):
             continue
         if re.search(r'\breselect\b|\brevoke\b|^rework$|\brework\s+(?:the\s+)?(?:directions?|selection)\b|cancel.*selection|선택\s*취소|'
@@ -443,7 +481,8 @@ def _human(draft, source, *, expected=None):
             if expected and message['prefix_length'] == expected.get('prefix_length'):
                 recorded = answer
     if answer is None:
-        raise ValueError('No actual exact user selection after current presentation, or choice was revoked')
+        raise ValueError('No actual exact user selection after current presentation, or choice was revoked. '
+                         'The user names one candidate id in a message, or on a question card that shows the selection prompt')
     if expected is not None:
         if recorded is None or recorded['prefix_length'] <= revoked_at or answer['candidate']['id'] != recorded['candidate']['id']:
             raise ValueError('Selection was revoked or superseded by a newer actual choice')
