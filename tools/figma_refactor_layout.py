@@ -77,6 +77,8 @@ def infer_auto_layout(frame, children):
             rows[-1].append((cid, box))
         else:
             rows.append([(cid, box)])
+    rows = [sorted(row, key=lambda it: it[1][0]) for row in rows]
+    lines = [[box for _, box in row] for row in rows]
 
     x0 = min(b[0] for _, b in items)
     y0 = min(b[1] for _, b in items)
@@ -87,88 +89,41 @@ def infer_auto_layout(frame, children):
     pad_left = max(0, round(x0 - fbox[0]))
     pad_right = max(0, round((fbox[0] + fbox[2]) - x1))
     pad_bottom = max(0, round((fbox[1] + fbox[3]) - y1))
+    conversion = {
+        'frame_id': frame['id'],
+        'frame_name': str(frame.get('name') or 'Frame')[:80],
+        'before_layout_mode': 'NONE',
+        'padding': [pad_top, pad_right, pad_bottom, pad_left],
+        'ordered_children': [cid for row in rows for cid, _ in row],
+    }
 
-    if len(rows) >= 2 and all(len(r) >= 2 for r in rows) and len({len(r) for r in rows}) == 1:
-        grid = [sorted(row, key=lambda it: it[1][0]) for row in rows]
+    if len(rows) >= 2 and len(rows[0]) >= 2 and len({len(r) for r in rows}) == 1:
         gaps, steady = [], True
-        for axis, lines, before, after, extent in ((0, list(zip(*grid)), pad_left, pad_right, x1 - x0), (1, grid, pad_top, pad_bottom, y1 - y0)):
+        for axis, tracks, before, after, extent in ((0, list(zip(*lines)), pad_left, pad_right, x1 - x0), (1, lines, pad_top, pad_bottom, y1 - y0)):
             # Figma makes all tracks of a new grid equal, so the gap is what an equal step leaves.
-            starts = [[box[axis] for _, box in line] for line in lines]
-            gap = max(0, round(len(lines) * (starts[-1][0] - starts[0][0]) / (len(lines) - 1) - extent))
-            step = (fbox[axis + 2] - before - after + gap) / len(lines)
-            steady = steady and all(abs(fbox[axis] + before + at * step - start) <= _MOVE_TOLERANCE for at, line in enumerate(starts) for start in line)
+            starts = [[box[axis] for box in track] for track in tracks]
+            gap = max(0, round(len(tracks) * (starts[-1][0] - starts[0][0]) / (len(tracks) - 1) - extent))
+            step = (fbox[axis + 2] - before - after + gap) / len(tracks)
+            steady = steady and all(abs(fbox[axis] + before + at * step - start) <= _MOVE_TOLERANCE for at, track in enumerate(starts) for start in track)
             gaps.append(gap)
         if steady:
-            return {
-                'frame_id': frame['id'],
-                'frame_name': str(frame.get('name') or 'Frame')[:80],
-                'before_layout_mode': 'NONE',
-                'direction': 'GRID',
-                'grid_columns': len(grid[0]),
-                'grid_rows': len(grid),
-                'padding': [pad_top, pad_right, pad_bottom, pad_left],
-                'gap': gaps[0],
-                'column_gap': gaps[0],
-                'row_gap': gaps[1],
-                'ordered_children': [cid for row in grid for cid, _ in row],
-            }
+            return {**conversion, 'direction': 'GRID', 'grid_columns': len(rows[0]), 'grid_rows': len(rows), 'gap': gaps[0], 'column_gap': gaps[0], 'row_gap': gaps[1]}
 
-    if len(rows) == 1:
-        srow = sorted(rows[0], key=lambda it: it[1][0])
-        gaps = [max(0, round(srow[k][1][0] - (srow[k - 1][1][0] + srow[k - 1][1][2]))) for k in range(1, len(srow))]
-        return _steady({
-            'frame_id': frame['id'],
-            'frame_name': str(frame.get('name') or 'Frame')[:80],
-            'before_layout_mode': 'NONE',
-            'direction': 'HORIZONTAL',
-            'padding': [pad_top, pad_right, pad_bottom, pad_left],
-            'gap': round(sum(gaps) / len(gaps)) if gaps else 0,
-            'ordered_children': [cid for cid, _ in srow],
-        }, fbox, [[box for _, box in srow]])
-
-    # Wrapped multi-row horizontal flow when at least one row holds >=2 non-overlapping items
-    if len(rows) >= 2 and any(len(r) >= 2 for r in rows):
-        row_gaps = []
-        col_gaps = []
-        ordered = []
-        valid_rows = True
-        for r_idx, row in enumerate(rows):
-            srow = sorted(row, key=lambda it: it[1][0])
-            ordered.extend(cid for cid, _ in srow)
-            for k in range(1, len(srow)):
-                col_gaps.append(max(0, round(srow[k][1][0] - (srow[k - 1][1][0] + srow[k - 1][1][2]))))
-            if r_idx > 0:
-                prev_bottom = max(b[1] + b[3] for _, b in rows[r_idx - 1])
-                cur_top = min(b[1] for _, b in srow)
-                if cur_top < prev_bottom - _OVERLAP_TOLERANCE:
-                    valid_rows = False
-                    break
-                row_gaps.append(max(0, round(cur_top - prev_bottom)))
-        if valid_rows:
-            return _steady({
-                'frame_id': frame['id'],
-                'frame_name': str(frame.get('name') or 'Frame')[:80],
-                'before_layout_mode': 'NONE',
-                'direction': 'HORIZONTAL',
-                'wrap': True,
-                'padding': [pad_top, pad_right, pad_bottom, pad_left],
-                'gap': round(sum(col_gaps) / len(col_gaps)) if col_gaps else 0,
-                'counter_axis_spacing': round(sum(row_gaps) / len(row_gaps)) if row_gaps else 0,
-                'ordered_children': ordered,
-            }, fbox, [[box for _, box in sorted(row, key=lambda it: it[1][0])] for row in rows])
+    if any(len(row) >= 2 for row in rows):
+        gaps = [max(0, round(box[0] - (last[0] + last[2]))) for line in lines for last, box in zip(line, line[1:])]
+        conversion.update(direction='HORIZONTAL', gap=round(sum(gaps) / len(gaps)))
+        if len(rows) == 1:
+            return _steady(conversion, fbox, lines)
+        # Wrapped multi-row horizontal flow
+        between = [min(b[1] for b in line) - max(b[1] + b[3] for b in above) for above, line in zip(lines, lines[1:])]
+        if min(between) < -_OVERLAP_TOLERANCE:
+            return None
+        spaces = [max(0, round(space)) for space in between]
+        return _steady({**conversion, 'wrap': True, 'counter_axis_spacing': round(sum(spaces) / len(spaces))}, fbox, lines)
 
     # Check single-column vertical flow
-    max_x_spread = max(b[0] for _, b in items) - min(b[0] for _, b in items)
-    min_width = min(b[2] for _, b in items)
-    if all(len(r) == 1 for r in rows) and max_x_spread <= max(32.0, min_width):
-        gaps = [max(0, round(sorted_y[k][1][1] - (sorted_y[k - 1][1][1] + sorted_y[k - 1][1][3]))) for k in range(1, len(sorted_y))]
-        return _steady({
-            'frame_id': frame['id'],
-            'frame_name': str(frame.get('name') or 'Frame')[:80],
-            'before_layout_mode': 'NONE',
-            'direction': 'VERTICAL',
-            'padding': [pad_top, pad_right, pad_bottom, pad_left],
-            'gap': round(sum(gaps) / len(gaps)) if gaps else 0,
-            'ordered_children': [cid for cid, _ in sorted_y],
-        }, fbox, [[box for _, box in sorted_y]])
-    return None
+    boxes = [box for _, box in sorted_y]
+    if max(b[0] for b in boxes) - min(b[0] for b in boxes) > max(32.0, min(b[2] for b in boxes)):
+        return None
+    gaps = [max(0, round(box[1] - (last[1] + last[3]))) for last, box in zip(boxes, boxes[1:])]
+    return _steady({**conversion, 'direction': 'VERTICAL', 'gap': round(sum(gaps) / len(gaps))}, fbox, [boxes])
