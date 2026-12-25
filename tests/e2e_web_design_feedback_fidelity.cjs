@@ -527,6 +527,17 @@ test('values that Figma cannot hold change one layer and never stop the import o
   }
 });
 
+test('each effect that the import drops is named', async t => {
+  const server = await serve();
+  try {
+    const observed = await capturePage(t, `http://127.0.0.1:${server.address().port}/effects.html`, { screenId: 'WEB-effects' });
+    if (!observed) return;
+    assert.deepEqual(plain(observed.capture.limitations), ['CSS backdrop filter', 'CSS blend mode', 'CSS clip-path', 'image position other than the center', 'turned box drawn upright']);
+  } finally {
+    server.close();
+  }
+});
+
 test('explicit viewport capture stays in the first screen and names the excluded document', async t => {
   const server = await serve();
   try {

@@ -1312,6 +1312,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(!visible && (['hidden','clip','scroll','auto'].includes(s.overflowY)||tag==='svg'))return;
     let childrenPath=path, host=null;
     if(visible){
+      if(s.backdropFilter&&s.backdropFilter!=='none')limitations.add('CSS backdrop filter');
+      if(s.mixBlendMode&&s.mixBlendMode!=='normal')limitations.add('CSS blend mode');
+      if(s.clipPath&&!/^(?:none|inset\(0(?:px|%)?\))$/.test(s.clipPath))limitations.add('CSS clip-path');
       if(tag==='svg'){
         if(s.maskImage&&s.maskImage!=='none')limitations.add('unsupported CSS mask on SVG');
         if(s.filter&&s.filter!=='none')limitations.add('unsupported CSS filter on SVG');
@@ -1352,7 +1355,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
           try{requestTarget=new URL(src,location.href).href;}catch(_){requestTarget=null;}
           const loaded=!!(el.complete&&el.naturalWidth>0);
           const objectFit=s.objectFit==='contain'?'contain':'cover';
-          if(loaded&&Math.abs(el.naturalWidth/el.naturalHeight-b.width/b.height)>.02&&!['contain','cover'].includes(s.objectFit))limitations.add('approximated image fit');
+          const ratio=el.naturalWidth/el.naturalHeight-b.width/b.height;
+          if(loaded&&Math.abs(ratio)>.02){
+            if(!['contain','cover'].includes(s.objectFit))limitations.add('approximated image fit');
+            // Only one axis has room to move in.
+            else if(s.objectPosition&&s.objectPosition.split(' ')[(ratio>0)===(objectFit==='cover')?0:1]!=='50%')limitations.add('image position other than the center');
+          }
           let place=b, inside=path, look=mediaPaint(s,b,true);
           if(turned(s)||turnedParent(el))limitations.add('turned picture drawn upright');
           // The picture lies inside the border and the padding. A native vector has none of them, so an SVG file always gets a frame around it.
@@ -1407,6 +1415,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(colorOnlyLeaf&&turnedLeaf(el,s,id,path,b))return;
       const icon=maskIcon(s), p=paint(s,colorOnlyLeaf,b,false,icon);
       if(icon)delete p.background;
+      // An SVG icon inside brings its own turn.
+      if(turned(s)&&(el.innerText?.trim()||Object.keys(p).length))limitations.add('turned box drawn upright');
       const label=el.textContent.trim().replace(/\s+/g,' ');
       const isControl=(tag==='a'||tag==='button'||el.getAttribute('role')==='button');
       const isDisclosure=(isControl && (typeof el.hasAttribute==='function'?el.hasAttribute('aria-expanded'):el.getAttribute('aria-expanded')!==null))||tag==='summary';
