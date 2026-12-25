@@ -378,7 +378,9 @@ test('icons keep their shape, color, size and place however the page draws them'
     assert.equal(row('ripple')[0].props.labelBox.x, 20);
     // Chrome draws an unstyled control with a thin round line, not with the border that it reports.
     assert.deepEqual(row('plain-controls').filter(element => element.paint?.borderWidth || element.paint?.borderSides).map(element => [element.paint.borderWidth, element.paint.borderColor, element.paint.borderRadius]),
-      [[1, '#767676', 2], [1, '#7676764d', 2], [1, '#767676', 2], [2, '#000000', undefined]]);
+      [[1, '#767676', 2], [1, '#7676764d', 2], [1, '#767676', 2], [2, '#000000', undefined], [1, '#767676', 2]]);
+    const [go] = row('plain-controls').filter(element => element.text?.characters === 'Go');
+    assert.equal(go?.text.textAlignHorizontal, 'center', 'the label of a submit button comes from its markup');
     assert.deepEqual(row('font-list').filter(element => element.text).map(element => element.text.fontFamily), ['Arial', 'system-ui'], 'the font that draws, not the first name');
     const looks = row('text-look').filter(element => element.text).map(element => [element.text.characters === 'Next' ? 'Next' : element.text.characters.trim() + ' ', element.text.textDecoration, element.text.italic]);
     assert.deepEqual(looks.filter(look => look[1] || look[2]), [['link ', 'underline', undefined], ['slanted ', undefined, true], ['old ', 'line-through', undefined], ['part ', 'underline', undefined], ['Next', 'underline', undefined]]);

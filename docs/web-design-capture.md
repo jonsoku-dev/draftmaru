@@ -60,7 +60,7 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | One linear gradient behind a whole box | An editable fill above the background color. Repeated patterns and gradients over a picture are listed as left out. |
 | Font | The font that the browser really drew, which is not always the first name in the CSS list. The system font becomes SF Pro or Segoe UI when Figma can draw it. |
 | Font that Figma does not have, or lists but cannot draw | Inter in the nearest weight. Its letter spacing is set once for each font and size, so that lines keep the width that the browser measured. |
-| Button or input without a style of its own | The thin round border that Chrome draws |
+| Button or input without a style of its own | The thin round border that Chrome draws. The label of an `<input type="submit">` comes from its `value` attribute. |
 | Same-origin images | Image layers from your local files |
 
 Other CSS masks, filters, and shadows, other background effects, video, canvas, complex SVG, and external images are listed separately. Embedded pages and controls that the browser draws itself, such as sliders, are listed too. Each gap gets a [mark in Figma](#not-imported). An effect that cannot be applied has a reason. For example, the soft shadow of a box without a fill is left out, because Figma would draw it around the icons and text inside the box. Observed API support for effects and video is in the [responsive web API observations](../specs/responsive-web/api-observations.json).

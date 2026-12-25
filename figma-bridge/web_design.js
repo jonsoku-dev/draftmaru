@@ -1855,7 +1855,9 @@ function webReflowText(lines) {
   const first = lines[0].element;
   if (lines.length < 2 || !['left', 'start'].includes(webTextAlignment(first))) return;
   if (lines.some(({ slot }) => !slot || slot.columnX !== undefined)) return;
-  const fits = ({ node, slot }) => node.width <= slot.max - slot.min - slot.before - Math.min(slot.before, slot.after) + 0.01;
+  // Figma rounds widths up, and a replaced font is never exact. A line that is only this much wider keeps the captured break.
+  const fits = ({ node, slot, element }) => node.width <= Math.min(slot.max - slot.min,
+    Math.max(slot.max - slot.min - slot.before - Math.min(slot.before, slot.after), element.box.width + WEB_TEXT_ALIGN_TOL)) + 0.01;
   if (lines.every(fits)) return;
   const style = JSON.stringify(webTextStyleSpec(first));
   if (lines.some(({ element }, i) => element.paint || !element.id.endsWith('-t' + (i + 1))

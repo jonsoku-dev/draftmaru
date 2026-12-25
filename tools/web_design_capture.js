@@ -1493,7 +1493,14 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         pushCssImages(id,childrenPath,s,b,rounding(p));
         currentStack=stack;
       }
+      // The value attribute of a button is its label in the page's own markup, not something that a person entered.
+      const caption=tag==='input'&&['submit','button','reset'].includes(el.type)?(el.getAttribute('value')||'').trim():'';
       if((tag==='input'&&['range','color','checkbox','radio'].includes(el.type)||['progress','meter','select'].includes(tag))&&![undefined,'none'].includes(s.appearance))omitBox(id+'-control',childrenPath,b,'form control drawn by the browser','form-control');
+      else if(caption){
+        const line=numeric(s.lineHeight,numeric(s.fontSize)*1.2),left=numeric(s.paddingLeft)+numeric(s.borderLeftWidth),right=numeric(s.paddingRight)+numeric(s.borderRightWidth);
+        if(childrenPath!==path)currentStack=[1,0];
+        push({id:id+'-label',path:childrenPath,kind:'text',box:{x:round(b.x+left),y:round(b.y+(b.height-line)/2),width:round(Math.max(1,b.width-left-right)),height:round(line)},text:typography(s,caption,el)});
+      }
       else if(tag==='select'||tag==='input'&&['submit','button','reset','file','date','datetime-local','month','week','time'].includes(el.type))omit(id,'text of a form control is not read');
       if(tag==='input'||tag==='textarea'){
         // Never inspect the value of a form control. The placeholder has its own pseudo-element style.

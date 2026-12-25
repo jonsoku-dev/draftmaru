@@ -85,6 +85,13 @@ test('wrapped runs move only complete words and remeasure both native lines', ()
   assert.equal(bridge.webSceneMatches(root), false);
 });
 
+test('a line that is only slightly wider in Figma keeps the line break of the browser', () => {
+  const second = run('el-13-1-t2', 'and more', 16, 60, 33);
+  second.text.breakBefore = 'space';
+  const { labels } = render([run('el-13-1-t1', 'A full line', 16, 318), second], { 'A full line': 320, 'and more': 61, 'A full': 200, 'line and more': 90 });
+  assert.deepEqual(labels.map(n => n.characters), ['A full line', 'and more']);
+});
+
 test('an impossible wrap restores both strings and reports a layout problem', () => {
   const second = run('el-1-0-t2', 'Second', 16, 260, 33);
   second.text.breakBefore = 'space';
