@@ -93,7 +93,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       seen.add(prop);
       const raw = String(rootStyle.getPropertyValue(prop) || '').trim();
       if (!raw) return;
-      const hex = oneColor(raw) && color(raw);
+      const hex = oneColor(raw) && color(plainNumbers(raw));
       if (hex) { out[prop] = { type: 'color', value: hex }; count++; return; }
       const dim = WEB_TOKEN_DIM_RE.exec(raw);
       if (dim) {
@@ -120,6 +120,13 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       }
     } catch (_) {}
     return out;
+  }
+  // A variable can hold 50%, .5turn or calc(). The browser writes such a color as computed styles do, with numbers.
+  function plainNumbers(css) {
+    if(!css.includes('(')||!canMeasure())return css;
+    if(!CSS.supports('color',css))return null;
+    ruler.fillStyle=css;
+    return ruler.fillStyle;
   }
   // Any other color space, such as display-p3: let the browser convert it.
   const paintedColors = new Map();

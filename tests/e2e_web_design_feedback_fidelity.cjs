@@ -641,6 +641,19 @@ test('a large theme layer leaves room for the variables of the page, and a color
   assert.deepEqual([tokens['--brand'], tokens['--radius'], tokens['--soft'], tokens['--deep'], tokens['--shadow']], [{ type: 'color', value: '#ff0000' }, { type: 'dimension', value: 8 }, soft, soft, undefined]);
 });
 
+test('a color variable may be written with percent, angle units and calculations', async t => {
+  const colors = { '--red': ['oklch(63.7% 0.237 25.331)', '#fb2c36'], '--line': ['oklch(1 0 0 / 10%)', '#ffffff1a'], '--full': ['rgb(100% 0% 0%)', '#ff0000'], '--half': ['rgb(0 0 0 / 50%)', '#00000080'],
+    '--turn': ['oklch(.5 .1 .5turn)', '#007565'], '--degrees': ['oklch(.5 .1 180deg)', '#007565'], '--sum': ['rgb(calc(200 + 55) 0 0)', '#ff0000'], '--from': ['rgb(from #00ff00 r g b / .5)', '#00ff0080'], '--plain': ['oklch(.5 .1 180)', '#007565'] };
+  const html = `<!doctype html><title>Units</title><style>:root{${Object.entries(colors).map(([name, [css]]) => name + ':' + css).join(';')};--size:calc(50% - 8px);--turned:rotate(.5turn)}</style>`
+    + Object.keys(colors).map(name => `<main style="height:9px;background:var(${name})"></main>`).join('');
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-units' });
+  if (!observed) return;
+  const { web_tokens: tokens, screen, limitations } = observed.capture;
+  assert.deepEqual(plain(tokens), Object.fromEntries(Object.entries(colors).map(([name, [, value]]) => [name, { type: 'color', value }])));
+  assert.deepEqual(screen.elements.map(element => element.paint.background), Object.values(tokens).map(token => token.value), 'a fill finds its variable by the value');
+  assert.deepEqual(plain(limitations), []);
+});
+
 test('embedded files, audio players and image buttons keep their place', async t => {
   const picture = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'/%3E";
   const html = `<!doctype html><title>Embeds</title><embed src="data:application/pdf,x" type="application/pdf" width="300" height="100">
