@@ -73,3 +73,13 @@ visit('A virtual publish says that nothing became public', '/paper/studio/review
   await wait("location.pathname === '/paper/'");
   assert.match((await text('#notice')) ?? '', /가상 발행했습니다/);
 });
+
+visit('A stopped mock server is reported and the typed text stays', '/paper/studio/articles/draft-1/edit?role=author', async ({server, wait, click, type, text, value}) => {
+  await type('#article-body', '저장하지 않은 본문');
+  server.kill();
+  await once(server, 'exit');
+  await click('#primary-action');
+  await wait("Boolean(document.querySelector('#notice'))");
+  assert.match(await text('#notice'), /모의 서버를 다시 실행해 주세요/);
+  assert.equal(await value('#article-body'), '저장하지 않은 본문');
+});

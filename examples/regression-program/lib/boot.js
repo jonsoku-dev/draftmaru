@@ -118,10 +118,17 @@
       const payload = fields(document);
       if (button.dataset.remote) {
         const decisionPayload = rules.payloadFor(state, button.dataset.action, payload);
-        const agreed = await remoteAgrees(button, decisionPayload);
-        if (!agreed) {
-          state = rules.markMismatch(state);
+        let failed = null;
+        try {
+          if (!await remoteAgrees(button, decisionPayload)) failed = rules.markMismatch(state);
+        } catch (error) {
+          failed = rules.withPath(state, state.path, { notice: { kind: 'error', text: '저장하지 못했습니다. 모의 서버를 다시 실행해 주세요. 입력은 그대로입니다.' } });
+        }
+        if (failed) {
+          state = failed;
+          const typed = fields(document);
           draw(state);
+          Object.keys(typed).forEach(function (id) { document.getElementById(id).value = typed[id]; });
           return;
         }
       }
