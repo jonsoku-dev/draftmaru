@@ -8,7 +8,6 @@ import math
 from pathlib import Path
 import secrets
 import struct
-import sys
 from urllib.parse import urlsplit
 
 from graph_design_system import (
@@ -20,15 +19,8 @@ import schema_ids
 
 
 def _facade():
-    mod = sys.modules.get('graph_sync')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'graph_sync.py':
-            return main
-    import graph_sync as mod
-    return mod
+    import graph_sync  # registers itself under this name even when it runs as the command
+    return graph_sync
 
 
 def web_component_scope(graph, component_ids=None):

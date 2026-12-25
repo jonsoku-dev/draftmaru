@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import sys
 import time
 
 import runtime_limits
@@ -13,15 +12,8 @@ import runtime_limits
 _MAX_UNREPORTED = 8  # each can keep renders on disk
 
 def _fc():
-    mod = sys.modules.get('figma_control')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'figma_control.py':
-            return main
-    import figma_control as mod
-    return mod
+    import figma_control  # registers itself under this name even when it runs as the command
+    return figma_control
 
 
 def _plan_claims(directory, name='dynamic-claims.json'):

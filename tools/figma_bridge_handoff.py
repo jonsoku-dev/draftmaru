@@ -13,15 +13,8 @@ import schema_ids
 
 
 def _facade():
-    mod = sys.modules.get('figma_bridge')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'figma_bridge.py':
-            return main
-    import figma_bridge as mod
-    return mod
+    import figma_bridge  # registers itself under this name even when it runs as the command
+    return figma_bridge
 
 
 def handoff_contract(data):

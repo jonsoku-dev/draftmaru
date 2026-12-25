@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Compile a pinned, reviewed design-system payload into a local Figma plugin."""
+import sys
 if __name__ == '__main__' and not __package__:
     import host_versions
     host_versions.use_environment()
+    sys.modules.setdefault('figma_bridge', sys.modules['__main__'])  # the split modules import this name
 
 import argparse
 from decimal import Decimal
@@ -10,7 +12,6 @@ import json
 import math
 from pathlib import Path
 import re
-import sys
 
 import color_values
 import runtime_limits

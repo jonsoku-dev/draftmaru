@@ -12,15 +12,8 @@ import uuid
 
 
 def _ws():
-    mod = sys.modules.get('figma_workspace')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'figma_workspace.py':
-            return main
-    import figma_workspace as mod
-    return mod
+    import figma_workspace  # registers itself under this name even when it runs as the command
+    return figma_workspace
 
 
 def _plan_generation_retention(workspace, new_generation=None, keep_previous=None):

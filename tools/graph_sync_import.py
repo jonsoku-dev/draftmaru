@@ -20,15 +20,8 @@ IMPORT_REPORT_SCHEMA = 'draftmaru-graph-import-report-v1'
 
 
 def _facade():
-    mod = sys.modules.get('graph_sync')
-    if mod is not None:
-        return mod
-    main = sys.modules.get('__main__')
-    if main is not None and getattr(main, '__file__', None):
-        if Path(main.__file__).resolve().name == 'graph_sync.py':
-            return main
-    import graph_sync as mod
-    return mod
+    import graph_sync  # registers itself under this name even when it runs as the command
+    return graph_sync
 
 
 def normalize(data, plan, *, _nodes=None):

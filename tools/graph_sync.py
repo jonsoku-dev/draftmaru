@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Finite, scoped graph/native token exchange. Readbacks are evidence, not authority."""
+import sys
 if __name__ == '__main__' and not __package__:
     import host_versions
     host_versions.use_environment()
+    sys.modules.setdefault('graph_sync', sys.modules['__main__'])  # the split modules import this name
 
 import argparse
 from collections import defaultdict
@@ -14,7 +16,6 @@ import json
 import re
 import secrets
 from pathlib import Path
-import sys
 
 from graph_design_system import (
     load_graph, resolve_design_system,
