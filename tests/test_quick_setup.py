@@ -256,6 +256,16 @@ class RunTests(unittest.TestCase):
         self.assertEqual(old.wait(10), 0)
         self.assertIsNone(second.setup.server.poll())
 
+    def test_a_state_folder_that_cannot_be_written_is_shown_and_the_next_pass_works(self):
+        state_folder = self.home / 'XDG_STATE_HOME'
+        state_folder.chmod(0o500)
+        self.addCleanup(state_folder.chmod, 0o700)
+        setup = self.run_setup('--port', str(quick_setup.free_port(47340)))
+        self.assertEqual(self.attempt(setup), 'failed')
+        self.assertIn(str(state_folder), json.loads(self.board.snapshot())['problem']['detail'])
+        state_folder.chmod(0o700)
+        self.assertEqual(self.attempt(setup), 'open-plugin')
+
     def test_a_busy_server_of_another_version_stays(self):
         setup = self.run_setup()
         setup.setup = quick_setup.Setup(ROOT, Path(sys.executable), setup.options)

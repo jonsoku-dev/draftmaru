@@ -460,10 +460,14 @@ class Setup:
     def start_server(self, status):
         logs = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'draftmaru'
         # The startup check keeps update copies here and refuses a folder that others can read.
-        logs.mkdir(mode=0o700, parents=True, exist_ok=True)
-        logs.chmod(0o700)
         log = logs / f'serve-{status["control_port"]}.log'
-        with open(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w') as stream:
+        try:
+            logs.mkdir(mode=0o700, parents=True, exist_ok=True)
+            logs.chmod(0o700)
+            stream = open(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w')
+        except OSError as error:
+            raise SetupStop('failed', f'The local server cannot write its log {log}: {error}') from None
+        with stream:
             self.server = server = subprocess.Popen([str(self.python), '-B', str(self.plugin / 'tools/figma_control.py'), 'serve',
                                        '--workspace', str(self.workspace)],
                                       stdin=subprocess.DEVNULL, stdout=stream, stderr=stream, start_new_session=True)
