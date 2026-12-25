@@ -180,6 +180,12 @@ class BindTest(unittest.TestCase):
         self.assertEqual([item['asset']['path'] for item in screen['elements']], ['a.png', 'a.png'])
         self.assertEqual([row.get('sourcePath') for row in seen['bound_media'] if row['requestTarget'] == CDN], ['a.png'])
 
+    def test_a_picture_in_the_page_is_known_by_its_bytes(self):
+        jpeg, gif = b'\xff\xd8\xff\xe0' + bytes(8), b'GIF89a' + bytes(8)
+        rows = [('image/jpg', jpeg, 'image/jpeg'), ('image/jpeg', png(), 'image/png'), ('', png(), 'image/png'), ('image/gif', gif, None), ('image/png', gif, None), ('image/svg+xml', png(), None), ('image/svg+xml', SVG, 'vector')]
+        screen, _seen = self.bind(self.capture(*({'requestTarget': f'data:{mime};base64,{base64.b64encode(data).decode()}'} for mime, data, _want in rows)))
+        self.assertEqual([item['asset']['mimeType'] if item['kind'] == 'image' else None if item['kind'] == 'annotation' else item['kind'] for item in screen['elements']], [want for _mime, _data, want in rows])
+
     def test_a_turned_photo_stays_in_the_page_and_is_named(self):
         turned = {'requestTarget': '/a.png', 'turn': {'matrix': [0, 1, -1, 0, 0, 0], 'pivot': [5, 5]}}
         screen, seen = self.bind(self.capture(turned), index=[{'requestTarget': '/a.png', **self.file('a.png', png())}])

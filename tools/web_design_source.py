@@ -45,7 +45,7 @@ def inline_asset(url, output):
     """Bind a picture that the page carries in its own data: URL. There is nothing to fetch."""
     header, comma, payload = url.partition(',')
     mime = header[5:].split(';')[0].strip().lower()
-    if not comma or mime not in INLINE_TYPES or len(payload) > 4 * runtime_limits.WEB_DESIGN['maxPreviewBytes']:
+    if not comma or len(payload) > 4 * runtime_limits.WEB_DESIGN['maxPreviewBytes']:
         return {'status': 'unavailable', 'reason': 'unsupported data URL'}
     content = unquote_to_bytes(payload)
     if header.lower().endswith(';base64'):
@@ -53,7 +53,9 @@ def inline_asset(url, output):
             content = base64.b64decode(b''.join(content.split()) + b'=' * (-len(b''.join(content.split())) % 4), validate=True)
         except binascii.Error:
             return {'status': 'unavailable', 'reason': 'unsupported data URL'}
-    if len(content) > runtime_limits.WEB_DESIGN['maxPreviewBytes']:
+    if mime != 'image/svg+xml':  # A browser goes by the bytes of any other picture, not by its type.
+        mime = next((known for known in INLINE_TYPES if image_signature(content, known)), mime)
+    if mime not in INLINE_TYPES or len(content) > runtime_limits.WEB_DESIGN['maxPreviewBytes']:
         return {'status': 'unavailable', 'reason': 'unsupported data URL'}
     digest = sha(content)
     return {'path': write_asset(output, f'inline-{digest}.{INLINE_TYPES[mime]}', content), 'sha256': digest, 'mimeType': mime}
