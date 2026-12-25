@@ -591,8 +591,9 @@ function webGradientStops(stops) {
 
 // CSS's default ellipse touches the farthest corner. Figma maps
 // normalized layer coordinates into gradient space, centered at (½, ½).
-function webRadialGradientPaint({ centerX, centerY, stops }) {
-  const scaleX = 0.5 / (Math.SQRT2 * Math.max(centerX, 1 - centerX)), scaleY = 0.5 / (Math.SQRT2 * Math.max(centerY, 1 - centerY));
+function webRadialGradientPaint({ centerX, centerY, stops,
+  radiusX = Math.SQRT2 * Math.max(centerX, 1 - centerX), radiusY = Math.SQRT2 * Math.max(centerY, 1 - centerY) }) {
+  const scaleX = 0.5 / radiusX, scaleY = 0.5 / radiusY;
   return { type: 'GRADIENT_RADIAL', gradientTransform: [[scaleX, 0, 0.5 - centerX * scaleX], [0, scaleY, 0.5 - centerY * scaleY]],
     gradientStops: webGradientStops(stops) };
 }
@@ -641,9 +642,14 @@ function webValidate(plan) {
           || box.width > 32768 || box.height > 32768) {
         throw Error('Invalid screen element');
       }
-      if (element.kind === 'image' && !['cover', 'contain'].includes(element.objectFit || 'cover')) throw Error('Unsupported image object fit');
+      const tiled = element.objectFit === 'tile' && element.tileScale > 0 && element.tileScale <= 100;
+      if (element.kind === 'image' && !tiled && (element.tileScale !== undefined || !['cover', 'contain'].includes(element.objectFit || 'cover'))) throw Error('Unsupported image object fit');
       const paint = element.paint || {};
       if (paint.borderRadius > 1_000_000_000 || paint.borderWidth > 128 || paint.opacity > 1) throw Error('Paint exceeds native frame limits');
+      if (paint.radialGradient && !webRadialGeometry(paint.radialGradient)) throw Error('Radial gradient needs a bounded center and radii');
+      if (paint.blendMode !== undefined && !WEB_BLEND_MODES.includes(paint.blendMode)) throw Error('Unsupported blend mode');
+      if (element.turn !== undefined && (element.kind !== 'image' || !Array.isArray(element.turn) || element.turn.length !== 4
+        || element.turn.some(value => !Number.isFinite(value) || Math.abs(value) > 100))) throw Error('Invalid turned image');
       if (paint.cornerRadii !== undefined && (!Array.isArray(paint.cornerRadii) || paint.cornerRadii.length !== 4 || paint.borderRadius !== undefined
         || paint.cornerRadii.some(value => !Number.isFinite(value) || value < 0 || value > 32768))) throw Error('Four bounded corner radii required');
       if (paint.borderSides !== undefined && (!paint.borderSides || Object.keys(paint.borderSides).sort().join(',') !== 'bottom,left,right,top'
@@ -672,10 +678,10 @@ function webValidate(plan) {
         || paint.alphaMasks.some(mask => {
           if (!mask || !['linear', 'radial'].includes(mask.kind) || !Array.isArray(mask.stops)
               || mask.stops.length < 2 || mask.stops.length > 16) return true;
-          const keys = mask.kind === 'linear' ? 'angle,kind,stops' : 'centerX,centerY,kind,stops';
+          const keys = mask.kind === 'linear' ? 'angle,kind,stops' : `centerX,centerY,kind,${mask.radiusX === undefined ? '' : 'radiusX,radiusY,'}stops`;
           if (Object.keys(mask).sort().join(',') !== keys
               || (mask.kind === 'linear' && ![90, 180].includes(mask.angle))
-              || (mask.kind === 'radial' && !['centerX', 'centerY'].every(key => Number.isFinite(mask[key]) && mask[key] >= 0 && mask[key] <= 1))) return true;
+              || (mask.kind === 'radial' && !webRadialGeometry(mask))) return true;
           return mask.stops.some((stop, index, stops) => !stop || Object.keys(stop).sort().join(',') !== 'color,position'
             || !Number.isFinite(stop.position) || stop.position < 0 || stop.position > 1
             || (index > 0 && stop.position < stops[index - 1].position)
@@ -1208,6 +1214,7 @@ function webNodePaint(node, element) {
   webStrokes(node, paint);
   webCorners(node, paint, element.box);
   if (Number.isFinite(paint.opacity)) node.opacity = paint.opacity;
+  if (paint.blendMode) node.blendMode = paint.blendMode;
   if (Array.isArray(paint.effects)) node.effects = webNativeEffects(paint.effects);
 }
 
@@ -1266,6 +1273,7 @@ function webImagePaint(node, element) {
   const paint = element.paint || {};
   webCorners(node, paint, element.box);
   if (Number.isFinite(paint.opacity)) node.opacity = paint.opacity;
+  if (paint.blendMode) node.blendMode = paint.blendMode;
   if (Array.isArray(paint.effects)) node.effects = webNativeEffects(paint.effects);
   webStrokes(node, paint);
 }
@@ -1602,6 +1610,7 @@ function webComponentFamily(element, fonts) {
       ...(paint.linearGradient ? { linearGradient: paint.linearGradient,
         ...(paint.linearGradient.angle % 90 ? { ratio: element.box.width / element.box.height } : {}) } : {}),
       effects: paint.effects || [],
+      ...(paint.blendMode ? { blendMode: paint.blendMode } : {}),
     },
   });
 }
@@ -1707,7 +1716,8 @@ function webCreateElement(figma, element, fallbackReport, assets, videos, imageM
       return node;
     }
     const node = figma.createRectangle();
-    node.fills = [{ type: 'IMAGE', imageHash: assets[element.asset.sha256], scaleMode: element.objectFit === 'contain' ? 'FIT' : 'FILL' }];
+    node.fills = [{ type: 'IMAGE', imageHash: assets[element.asset.sha256], ...(element.objectFit === 'tile' ? { scaleMode: 'TILE', scalingFactor: element.tileScale }
+      : { scaleMode: element.objectFit === 'contain' ? 'FIT' : 'FILL' }) }];
     return node;
   }
   if (element.kind === 'video') {
@@ -1722,6 +1732,17 @@ function webCreateElement(figma, element, fallbackReport, assets, videos, imageM
   const node = figma.createNodeFromSvg(element.svg);
   node.clipsContent = true; // A browser clips an SVG at its box.
   return node;
+}
+
+// The names of the CSS blend modes in Figma.
+const WEB_BLEND_MODES = ['MULTIPLY', 'SCREEN', 'OVERLAY', 'DARKEN', 'LIGHTEN', 'COLOR_DODGE', 'COLOR_BURN', 'HARD_LIGHT', 'SOFT_LIGHT',
+  'DIFFERENCE', 'EXCLUSION', 'HUE', 'SATURATION', 'COLOR', 'LUMINOSITY', 'LINEAR_DODGE'];
+
+// The center lies inside the box, or both radii say how far the colors reach.
+function webRadialGeometry(gradient) {
+  const sized = gradient.radiusX !== undefined || gradient.radiusY !== undefined;
+  return ['centerX', 'centerY'].every(key => Number.isFinite(gradient[key]) && gradient[key] >= (sized ? -100 : 0) && gradient[key] <= (sized ? 100 : 1))
+    && (!sized || ['radiusX', 'radiusY'].every(key => gradient[key] > 0 && gradient[key] <= 100));
 }
 
 const WEB_TEXT_EDGE_TOL = 0.5;
@@ -2420,7 +2441,7 @@ function webVerifyTextTypography(textNode, element, expectedFont) {
 }
 
 async function webVerifyScreenTypography(figma, plan, frame, screen) {
-  if (!Array.isArray(screen.elements) || screen.elements.length > 1500) {
+  if (!Array.isArray(screen.elements) || screen.elements.length > 5000) {
     throw Error(`Typography verification scope is invalid for ${screen.id}`);
   }
   const elementsById = new Map();
@@ -2651,10 +2672,19 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
     if (element.kind !== 'frame' && element.paint?.borderSideColors) fallbackReport.push({ element_id: element.id, type: 'border-colors',
       status: 'widest-color-fallback', reason: 'Separate edge colors apply to frames; this layer uses its widest border color.' });
     if ((element.kind === 'image' && node.type !== 'INSTANCE') || element.kind === 'video') webImagePaint(node, element);
-    else if (element.kind === 'vector' && Number.isFinite(element.paint?.opacity)) node.opacity = element.paint.opacity;
+    else if (element.kind === 'vector' && element.paint) {
+      if (Number.isFinite(element.paint.opacity)) node.opacity = element.paint.opacity;
+      if (element.paint.blendMode) node.blendMode = element.paint.blendMode;
+      if (element.paint.effects) node.effects = webNativeEffects(element.paint.effects);
+    }
     if (element.kind !== 'text') {
       const placed = element.kind === 'frame' ? frames.get(element.id).element : element;
       webPosition(node, placed, parentElement);
+      if (element.turn) {
+        // A picture turns or mirrors around its center.
+        const [a, b, c, d] = element.turn, { width, height } = element.box;
+        node.relativeTransform = [[a, c, node.x + (width - a * width - c * height) / 2], [b, d, node.y + (height - b * width - d * height) / 2]];
+      }
     }
     if (element.kind === 'frame') {
       const record = frames.get(element.id);

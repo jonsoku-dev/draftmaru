@@ -860,6 +860,21 @@ test('gradients lie above the background color, stay out of pictures and give ea
   assert.notDeepEqual(find('narrow').fills[0].gradientTransform, find('wide').fills[0].gradientTransform);
 });
 
+test('a picture that repeats becomes a tiled fill, and values without a form in Figma are refused', async () => {
+  const h = harness(), data = plan(), photo = data.web_design.screens[0].elements.find(element => element.kind === 'image');
+  Object.assign(photo, { objectFit: 'tile', tileScale: 0.5 });
+  await h.apply(data);
+  const node = h.page.children[0].findAll(() => true).find(item => item.getPluginData('draftmaru-web-element-id') === photo.id);
+  assert.deepEqual([node.fills[0].scaleMode, node.fills[0].scalingFactor], ['TILE', 0.5]);
+  const stops = [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }];
+  for (const [change, words] of [[{ tileScale: 0 }, /object fit/], [{ objectFit: 'cover' }, /object fit/], [{ turn: [1, 0, 0] }, /turned image/], [{ paint: { blendMode: 'DISSOLVE' } }, /blend mode/],
+    [{ paint: { radialGradient: { centerX: 0, centerY: 0, radiusX: 0, radiusY: 1, stops } } }, /radii/]]) {
+    const wrong = plan(), target = wrong.web_design.screens[0].elements.find(element => element.kind === 'image');
+    Object.assign(target, { objectFit: 'tile', tileScale: 0.5 }, change);
+    await assert.rejects(harness().apply(wrong), words);
+  }
+});
+
 test('CSSOM radial gradients without an explicit center keep their rendered solid stops', () => {
   const rect = { x: 0, y: 0, width: 341, height: 150 };
   const style = { display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgba(0, 0, 0, 0)',

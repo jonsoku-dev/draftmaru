@@ -118,6 +118,15 @@ def fit_figma_limits(capture):
     return cut, left_out
 
 
+def turn_image(box, turn):
+    """The turn of a picture around its own center, and its box before the turn."""
+    a, b, c, d, e, f = turn['matrix']
+    ox, oy = turn['pivot']
+    x, y = box['x'] + box['width'] / 2 - ox, box['y'] + box['height'] / 2 - oy
+    return [round(value, 6) for value in (a, b, c, d)], {
+        **box, 'x': round(a * x + c * y + e + ox - box['width'] / 2, 2), 'y': round(b * x + d * y + f + oy - box['height'] / 2, 2)}
+
+
 def leave_out(capture, rows):
     """Record layers that the graph does not hold, so the import names them."""
     coverage = capture.get('coverage')
@@ -330,6 +339,8 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     original = private_io.resolve_within(output.parent, asset['sourcePath'], message='Original media bytes must stay inside the graph asset directory').read_bytes() if asset.get('sourcePath') else content
                     if re.search(rb'<(?:\w+:)?filter\b|\bfilter\s*[:=]', original) and 'filter inside an SVG' not in limitations:
                         limitations.append('filter inside an SVG')
+                    if b'mix-blend-mode' in original and 'blend mode inside an SVG' not in limitations:
+                        limitations.append('blend mode inside an SVG')
                     if item.get('mediaKind') == 'mask':
                         # Only the shape of a mask counts, so its own color becomes the page's color.
                         svg = svg.replace('"currentColor"', '"#000000"')
@@ -366,9 +377,9 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     message = 'unsupported CSS filter on raster media'
                     if message not in limitations:
                         limitations.append(message)
-                if item.get('turn') and 'turned picture drawn upright' not in limitations:
-                    limitations.append('turned picture drawn upright')
-                layer.update(kind='image', objectFit=item.get('objectFit', 'cover'),
+                if item.get('turn'):
+                    layer['turn'], layer['box'] = turn_image(item['box'], item['turn'])
+                layer.update(kind='image', objectFit=item.get('objectFit', 'cover'), **({'tileScale': item['tileScale']} if 'tileScale' in item else {}),
                              asset={k: asset[k] for k in ('path', 'sha256', 'mimeType')})
             else:
                 leave_gap(item, 'unsupported media type or signature')

@@ -186,11 +186,11 @@ class BindTest(unittest.TestCase):
         screen, _seen = self.bind(self.capture(*({'requestTarget': f'data:{mime};base64,{base64.b64encode(data).decode()}'} for mime, data, _want in rows)))
         self.assertEqual([item['asset']['mimeType'] if item['kind'] == 'image' else None if item['kind'] == 'annotation' else item['kind'] for item in screen['elements']], [want for _mime, _data, want in rows])
 
-    def test_a_turned_photo_stays_in_the_page_and_is_named(self):
+    def test_a_turned_photo_keeps_its_turn(self):
         turned = {'requestTarget': '/a.png', 'turn': {'matrix': [0, 1, -1, 0, 0, 0], 'pivot': [5, 5]}}
         screen, seen = self.bind(self.capture(turned), index=[{'requestTarget': '/a.png', **self.file('a.png', png())}])
-        self.assertEqual([item['kind'] for item in screen['elements']], ['image'])
-        self.assertEqual(seen['limitations'], ['turned picture drawn upright'])
+        self.assertEqual([(item['kind'], item['turn']) for item in screen['elements']], [('image', [0, 1, -1, 0])])
+        self.assertEqual(seen['limitations'], [])
 
     def test_a_filter_that_cannot_be_drawn_is_a_limitation(self):
         dark = {'cssFilter': [{'name': 'brightness', 'value': 0}]}
