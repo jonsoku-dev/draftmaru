@@ -634,3 +634,24 @@ test('a requested selection stays bounded and leaves without addresses, control 
   page.selection = [node({width:Infinity})];
   assert.throws(() => collect(false), /position or size/);
 });
+
+test('a profile that Figma did not store is a failed save, not an unconfirmed task', async () => {
+  const {codexGuide} = await import('../panel-ui/src/codexGuide.mjs');
+  const h = harness({profile:true, currentUser:{id:'user-1'}});
+  h.figma.clientStorage.setAsync = async key => {if (key.endsWith(':settings')) throw Error('storage is full');};
+  h.context.WORKSPACE_CONTROL_CONFIG = {url:'http://localhost:43180', token:'t'};
+  const replies = [];
+  h.context.controlRequest = async (_route, body) => {
+    if (body.relay.profile_result) replies.push(plain(body.relay.profile_result));
+    const {session_id, file_key, page_id, user_id} = body.relay.context, context = {session_id, file_key, page_id, user_id};
+    return {operation:null, relay:{context, profile_request:replies.length ? null
+      : {...context, request_id:'r1', profile:{plan:'professional', seat:'full'}}}};
+  };
+  const {workspaceSession} = await h.home();
+  for (let tick = 0; tick < 2; tick++) await h.send({type:'workspace-control-tick', workspaceSession, fileKey:'file-a'});
+  assert.deepEqual([replies[0].status, replies[0].error_code], ['uncertain', 'profile-storage-unavailable']);
+  const state = plain(h.states().at(-1));
+  assert.deepEqual(state.resultDetail, {code:'profile-storage-unavailable'});
+  assert.equal(state.lastResult, 'error');
+  assert.equal(codexGuide(state).key, 'profile-not-saved');
+});

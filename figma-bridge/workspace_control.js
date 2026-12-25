@@ -428,7 +428,7 @@ async function workspaceControlTick() {
           controlRelayProfileResult = {request_id:request.request_id, status:persisted?'ok':'uncertain',
             profile:workspaceRelayProfile(), ...(!persisted ? {error_code:'profile-storage-unavailable'} : {})};
           controlRelayProfileBinding = {session_id:request.session_id,file_key:request.file_key,page_id:request.page_id,user_id:request.user_id};
-          workspaceRelayLastResult = persisted ? 'ok' : 'uncertain';
+          workspaceRelayLastResult = persisted ? 'ok' : 'error';
           workspaceRelayResultDetail = persisted ? null : {code:'profile-storage-unavailable'};
           workspaceRelayError = null;
         }
