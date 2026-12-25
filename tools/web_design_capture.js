@@ -133,13 +133,16 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return result;
   }
   function color(css, includeTransparent = false) {
-    if (!css || css === 'none') return null;
+    if (!css || /^(?:none|currentcolor)$/i.test(css)) return null;
     if (css === 'transparent') return includeTransparent ? '#00000000' : null;
     const numbers = css.match(/-?[\d.]+(?:e[+-]?\d+)?/gi)?.map(Number);
-    const mix = css.startsWith('color-mix(');
-    if (!mix && (!numbers || numbers.length < 3)) return null;
+    // Computed styles have numbers, but a CSS variable keeps what the author wrote, such as #fff or white.
+    const hexDigits = /^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.exec(css)?.[1];
+    if (!hexDigits && !/^(?:color-mix\(|[a-z]+$)/i.test(css) && (!numbers || numbers.length < 3)) return null;
     let [r,g,b,alpha = 1] = numbers || [];
-    if (/^rgba?\(/.test(css)) {
+    if (hexDigits) {
+      [r,g,b,alpha = 1] = (hexDigits.length < 5 ? hexDigits.replace(/./g, '$&$&') : hexDigits).match(/../g).map(part => Number.parseInt(part, 16) / 255);
+    } else if (/^rgba?\(/.test(css)) {
       [r,g,b] = [r/255,g/255,b/255];
     } else if (/^color\(srgb /.test(css)) {
       // Already expressed in [0,1].
