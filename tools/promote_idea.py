@@ -5,6 +5,7 @@ if __name__ == '__main__' and not __package__:
     host_versions.use_environment()
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -113,6 +114,10 @@ class RecoverableError(ValueError):
 
 class SecurityError(ValueError):
     """Stop generation/recovery when pinned authority or isolation is violated."""
+
+
+class NotFinishable(ValueError):
+    """--finish did not start, so the recorded status still describes the project."""
 
 
 def output_parent(root, path):
@@ -586,17 +591,45 @@ def require_history(out, expected):
             raise SecurityError('Generator repair changed an immutable previous attempt log/artifact')
 
 
+def require_finishable(prior):
+    # A stopped --finish leaves 'validating' or 'testing' behind. Its app is complete, unlike one from a stopped generation.
+    if prior.get('phase') not in ('prepared', 'validating', 'testing') and not (prior.get('phase') == 'partial-failed' and prior.get('recoverable') is True):
+        raise NotFinishable('--finish requires a prepared or safely recoverable unfinished job')
+
+
+def published(out):
+    return (out / 'admission').exists() or (out / 'evidence/promotion-receipts').exists()
+
+
+@contextlib.contextmanager
+def only_finish(out):
+    """The system drops this lock when the process ends, so only a running --finish refuses another."""
+    import fcntl
+    directory = os.open(out, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise NotFinishable('Another --finish is checking this project; wait for its result') from None
+        yield
+    finally:
+        os.close(directory)
+
+
 def finish_prepared(out, request=None, *, selection_path=None):
     out = Path(out).absolute()
+    with only_finish(out):
+        return _finish(out, request, selection_path)
+
+
+def _finish(out, request, selection_path):
     if request is None:
-        prior = parse(project_read(out, 'promotion-status.json')[1])
-        if prior.get('phase') != 'prepared' and not (prior.get('phase') == 'partial-failed' and prior.get('recoverable') is True):
-            raise ValueError('--finish requires a prepared or safely recoverable unfinished job')
+        require_finishable(parse(project_read(out, 'promotion-status.json')[1]))
         request = parse(project_read(out, 'promotion-request.json')[1])
     require_selection(request, out / 'draft.json', selection_path, out / 'brief.md')
     if request.get('design_intent') == 'technical':
         technical_scope(out / 'promotion-catalog.json', request['idea'], out / 'draft.json')
-    if (out / 'admission').exists() or (out / 'evidence/promotion-receipts').exists():
+    if published(out):
         raise SecurityError('Published admission/evidence already exists; refusing to overwrite')
     status(out, 'validating')
     try:
@@ -739,7 +772,7 @@ def promote(catalog, idea, graph_path, brief, out, *, prepare_only=False, select
         return finish_prepared(out, request, selection_path=selection_path)
     except RecoverableError as exc:
         # One bounded repair, only before acceptance evidence has been committed.
-        if (out / 'admission').exists() or (out / 'evidence/promotion-receipts').exists():
+        if published(out):
             raise
         status(out, 'repairing', reason=str(exc), maximum_repairs=1)
         diagnostic = str(exc)
@@ -776,9 +809,7 @@ def main():
     created = False
     try:
         if args.finish:
-            previous = parse(read(args.out / 'promotion-status.json')[1])
-            if previous.get('phase') != 'prepared' and not (previous.get('phase') == 'partial-failed' and previous.get('recoverable') is True):
-                raise ValueError('--finish requires a prepared or safely recoverable unfinished job')
+            require_finishable(parse(read(args.out / 'promotion-status.json')[1]))
             request = parse(project_read(args.out, 'promotion-request.json')[1])
             require_selection(request, args.out / 'draft.json', args.selection, args.out / 'brief.md')
             if request.get('design_intent') == 'technical':
@@ -796,9 +827,14 @@ def main():
     except (OSError, UnicodeError, ValueError, TypeError, KeyError, AttributeError, subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
         interrupted = isinstance(exc, KeyboardInterrupt)
         reason = 'interrupted' if interrupted else str(exc)
-        if created and (args.out / 'promotion-request.json').is_file():
+        if created and not isinstance(exc, NotFinishable) and (args.out / 'promotion-request.json').is_file():
             try:
-                status(args.out, 'partial-failed', error=reason, recoverable=isinstance(exc, RecoverableError), limitation='No accepted project claimed; partial files retained.')
+                recoverable = isinstance(exc, RecoverableError)
+                if interrupted and not published(args.out):
+                    with contextlib.suppress(ValueError):
+                        require_finishable(parse(read(args.out / 'promotion-status.json')[1]))
+                        recoverable = True
+                status(args.out, 'partial-failed', error=reason, recoverable=recoverable, limitation='No accepted project claimed; partial files retained.')
             except OSError:
                 pass
         print(f'Promotion failed: {reason}', file=sys.stderr)

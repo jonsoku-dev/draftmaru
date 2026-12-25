@@ -476,6 +476,32 @@ class PromoteTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.out / 'promotion-status.json').read_bytes(), accepted_status)
 
+    def test_a_stopped_finish_can_run_again(self):
+        import signal
+        import time
+        argv = [sys.executable, '-B', str(PROMOTE), '--finish', '--out', str(self.out)]
+        test = self.fixture / 'tests/count.test.cjs'
+        test.write_text(test.read_text().replace('()=>', 'async()=>{await new Promise(r=>setTimeout(r,3000));').replace('0),1));', '0),1)});'))
+        for number, phase in ((signal.SIGINT, 'partial-failed'), (signal.SIGKILL, 'testing')):
+            with self.subTest(signal=number.name):
+                shutil.rmtree(self.out, ignore_errors=True)
+                self.assertEqual(self.run_promote('--prepare-only').returncode, 0)
+                shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
+                process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+                deadline = time.monotonic() + 20
+                while not list(self.out.glob('logs/attempt-1/tests/*.tap')) and time.monotonic() < deadline:
+                    time.sleep(.02)
+                running = (self.out / 'promotion-status.json').read_bytes()
+                second = subprocess.run(argv, capture_output=True, text=True, env=self.env)
+                self.assertIn('Another --finish is checking', second.stderr)
+                self.assertEqual((self.out / 'promotion-status.json').read_bytes(), running)
+                process.send_signal(number)
+                process.communicate(timeout=20)
+                self.assertEqual(json.loads((self.out / 'promotion-status.json').read_text())['phase'], phase)
+                result = subprocess.run(argv, capture_output=True, text=True, env=self.env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads((self.out / 'promotion-status.json').read_text())['phase'], 'accepted')
+
     def test_generator_cannot_redirect_controller_logs(self):
         external = self.root / 'outside-logs'
         external.mkdir()
