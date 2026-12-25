@@ -1100,9 +1100,14 @@ test('a font that Figma lists but does not draw is left out, and its substitute 
   h.figma.createText = () => {
     const node = create();
     const spacing = () => node.letterSpacing?.value || 0;
-    Object.defineProperty(node, 'width', { configurable: true, set() {},
-      get() { return node.fontName?.family === 'SF Pro' ? 0 : (node.characters || '').length * (node.fontSize * 0.5 + spacing()); } });
-    Object.defineProperty(node, 'height', { configurable: true, set() {}, get: () => 15 });
+    // Figma keeps the old width when only the font changes.
+    let drawn, last = '';
+    Object.defineProperty(node, 'width', { set() {}, get() {
+      const words = node.characters || '';
+      if (words !== last) { drawn = node.fontName?.family; last = words; }
+      return drawn === 'SF Pro' ? 0 : words.length * ((node.fontSize || 12) * 0.5 + spacing());
+    } });
+    Object.defineProperty(node, 'height', { set() {}, get: () => 15 });
     return node;
   };
   const data = plan();
@@ -1112,7 +1117,7 @@ test('a font that Figma lists but does not draw is left out, and its substitute 
   const row = receipt.screens[0].fallbacks.find(item => item.element_id === 'system');
   assert.deepEqual(row.used, { family: 'Inter', style: 'Regular' });
   // 20 letters of 8 px are 160 px; the browser drew 140 px, so each letter gives up 1 px.
-  assert.ok(Math.abs(row.tracking * 16 + 1) < 0.02, String(row.tracking));
+  assert.equal(JSON.stringify(row.letter_spacing), '{"16":-1}');
   const node = h.page.findAll(item => item.getPluginData('draftmaru-web-element-id') === 'system')[0];
   assert.ok(Math.abs(node.width - 140) < 1);
   assert.equal(h.page.findAll(item => item.name === 'Draftmaru · font measurement').length, 0);

@@ -1120,7 +1120,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       segment=null;
     }
     if(runs.length===1){
-      segment={characters:text,box:box(runs[0])}; finish(); return;
+      // The browser gives no width to the spaces around the text of a block. In Figma they would push the text and carry its underline.
+      const drawn=(from,to)=>{range.setStart(node,from);range.setEnd(node,to);return [...range.getClientRects()].some(r=>r.width>0);};
+      const lead=text.length-text.trimStart().length, tail=text.trimEnd().length;
+      segment={characters:text.slice(lead&&!drawn(0,lead)?lead:0,tail<text.length&&!drawn(tail,text.length)?tail:text.length),box:box(runs[0])}; finish(); return;
     }
     for(let i=0;i<text.length;){
       const len=text.codePointAt(i)>65535?2:1;

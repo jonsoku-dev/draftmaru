@@ -1401,26 +1401,28 @@ async function webTextSample(figma, measure) {
 
 // Figma can list and load a font, such as SF Pro, and still draw nothing with it. Such text would be invisible.
 async function webBlankFamilies(figma, fonts) {
-  return webTextSample(figma, async sample => {
-    const blank = new Set();
-    for (const font of fonts) {
-      if (blank.has(font.family)) continue;
+  const blank = new Set();
+  for (const font of fonts) {
+    if (blank.has(font.family)) continue;
+    // One sample per font: a text keeps its old width when only the font changes.
+    const empty = await webTextSample(figma, async sample => {
       sample.fontName = font;
       sample.characters = 'Ag';
       sample.textAutoResize = 'WIDTH_AND_HEIGHT';
-      const empty = () => sample.height > 0 && sample.width === 0;
-      for (const start = Date.now(); empty() && Date.now() - start < WEB_FONT_WAIT.arrive;) {
+      const nothing = () => sample.height > 0 && sample.width === 0;
+      for (const start = Date.now(); nothing() && Date.now() - start < WEB_FONT_WAIT.arrive;) {
         await new Promise(resolve => setTimeout(resolve, WEB_FONT_WAIT.step));
-        sample.characters = sample.characters === 'Ag' ? 'Ago' : 'Ag'; // Figma measures again only when the text changes.
+        sample.characters = sample.characters === 'Ag' ? 'Ago' : 'Ag';
       }
-      if (empty()) blank.add(font.family);
-    }
-    return blank;
-  });
+      return nothing();
+    });
+    if (empty) blank.add(font.family);
+  }
+  return blank;
 }
 
-// Another font has other letter widths, so words would run into their neighbors. One tracking per font brings the lines back
-// to the width that the browser measured, and texts of one size still share one style.
+// Another font has other letter widths, so words would run into their neighbors. One letter spacing for each font and size
+// brings the lines back to the width that the browser measured, and texts of one size still share one style.
 async function webFitTracking(figma, screens, fonts) {
   const runs = new Map();
   for (const screen of screens) for (const element of screen.elements) {
@@ -1428,31 +1430,33 @@ async function webFitTracking(figma, screens, fonts) {
     const loaded = webFontFor(element, fonts), { characters, fontSize } = element.text;
     if (!loaded.fallback || loaded.fallback.requested.family === loaded.font.family) continue;
     if (!(fontSize > 0) || !/^[\u0020-\u024f\u2010-\u2027]{4,}$/.test(characters)) continue;
-    if (!runs.has(loaded)) runs.set(loaded, []);
-    runs.get(loaded).push({ characters: characters.trim(), fontSize, spacing: element.text.letterSpacing || 0, width: webLabelBounds(element).width });
+    if (!runs.has(loaded)) runs.set(loaded, new Map());
+    if (!runs.get(loaded).has(fontSize)) runs.get(loaded).set(fontSize, []);
+    runs.get(loaded).get(fontSize).push({ characters: characters.trim(), spacing: element.text.letterSpacing || 0, width: webLabelBounds(element).width });
   }
   if (!runs.size) return;
   await webTextSample(figma, sample => {
-    for (const [loaded, lines] of runs) {
+    for (const [loaded, sizes] of runs) for (const [fontSize, lines] of sizes) {
+      sample.characters = '';
       sample.fontName = loaded.font;
-      let missing = 0, room = 0;
+      sample.fontSize = fontSize;
+      let missing = 0, letters = 0;
       for (const line of lines.sort((a, b) => b.characters.length - a.characters.length).slice(0, 40)) {
-        sample.fontSize = line.fontSize;
         sample.letterSpacing = { unit: 'PIXELS', value: line.spacing };
         sample.characters = line.characters;
         sample.textAutoResize = 'WIDTH_AND_HEIGHT';
         missing += line.width - sample.width;
-        room += line.characters.length * line.fontSize;
+        letters += line.characters.length;
       }
-      const tracking = Math.round(Math.max(-0.08, Math.min(0.08, missing / room)) * 1000) / 1000;
-      if (Math.abs(tracking) >= 0.002) { loaded.tracking = tracking; loaded.fallback.tracking = tracking; }
+      const limit = fontSize * 0.08, tracking = Math.round(Math.max(-limit, Math.min(limit, missing / letters)) * 100) / 100;
+      if (tracking) (loaded.tracking ||= loaded.fallback.letter_spacing = {})[fontSize] = tracking;
     }
   });
 }
 
 function webLetterSpacing(text, tracking) {
   const spacing = Number.isFinite(text.letterSpacing) ? text.letterSpacing : null;
-  return tracking && text.fontSize > 0 ? Math.round(((spacing || 0) + tracking * text.fontSize) * 100) / 100 : spacing;
+  return tracking ? Math.round(((spacing || 0) + tracking) * 100) / 100 : spacing;
 }
 
 function webFontFor(element, fonts) {
@@ -1531,7 +1535,7 @@ function webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, create
   node.characters = text.characters || '';
   if (Number.isFinite(text.fontSize) && text.fontSize > 0) node.fontSize = text.fontSize;
   if (Number.isFinite(text.lineHeight) && text.lineHeight > 0) node.lineHeight = { unit: 'PIXELS', value: text.lineHeight };
-  const spacing = webLetterSpacing(text, loaded.tracking);
+  const spacing = webLetterSpacing(text, loaded.tracking?.[text.fontSize]);
   if (spacing !== null) node.letterSpacing = { unit: 'PIXELS', value: spacing };
   if (text.textDecoration) node.textDecoration = WEB_TEXT_LINES[text.textDecoration];
   const align = { left: 'LEFT', center: 'CENTER', right: 'RIGHT', justified: 'JUSTIFIED' }[String(text.textAlign || text.textAlignHorizontal || 'left').toLowerCase()];
@@ -2316,7 +2320,7 @@ function webCreateTextOverride(instance, element, fonts, fallbackReport, layoutD
   const loaded = webFontFor(element, fonts);
   if (loaded.fallback) fallbackReport.push({ element_id: element.id, ...loaded.fallback });
   labels[0].characters = element.text.characters || '';
-  webVerifyTextTypography(labels[0], element, { ...loaded.font, tracking: loaded.tracking });
+  webVerifyTextTypography(labels[0], element, { ...loaded.font, tracking: loaded.tracking?.[element.text.fontSize] });
   labels[0].setPluginData(WEB_TEXT_STYLE, webTextStyleRecord(element, loaded));
   const observedWidth = webLabelBounds(element).width;
   const difference = labels[0].width - observedWidth;
@@ -2345,7 +2349,8 @@ function webTextStyleSpec(element) {
   return spec;
 }
 
-function webTextStyleRecord(element, { font, tracking }) {
+function webTextStyleRecord(element, { font, tracking: spacings }) {
+  const tracking = spacings?.[webTextInput(element).fontSize];
   return JSON.stringify({ schema: 1, element_id: element.id, requested: webTextStyleSpec(element),
     native_font: { family: font.family, style: font.style, ...(tracking ? { tracking } : {}) } });
 }

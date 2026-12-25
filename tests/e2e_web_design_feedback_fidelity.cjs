@@ -380,8 +380,8 @@ test('icons keep their shape, color, size and place however the page draws them'
     assert.deepEqual(row('plain-controls').filter(element => element.paint?.borderWidth || element.paint?.borderSides).map(element => [element.paint.borderWidth, element.paint.borderColor, element.paint.borderRadius]),
       [[1, '#767676', 2], [1, '#7676764d', 2], [1, '#767676', 2], [2, '#000000', undefined]]);
     assert.deepEqual(row('font-list').filter(element => element.text).map(element => element.text.fontFamily), ['Arial', 'system-ui'], 'the font that draws, not the first name');
-    const looks = row('text-look').filter(element => element.text).map(element => [element.text.characters.trim(), element.text.textDecoration, element.text.italic]);
-    assert.deepEqual(looks.filter(look => look[1] || look[2]), [['link', 'underline', undefined], ['slanted', undefined, true], ['old', 'line-through', undefined], ['part', 'underline', undefined]]);
+    const looks = row('text-look').filter(element => element.text).map(element => [element.text.characters === 'Next' ? 'Next' : element.text.characters.trim() + ' ', element.text.textDecoration, element.text.italic]);
+    assert.deepEqual(looks.filter(look => look[1] || look[2]), [['link ', 'underline', undefined], ['slanted ', undefined, true], ['old ', 'line-through', undefined], ['part ', 'underline', undefined], ['Next', 'underline', undefined]]);
     const nativeText = words => page.findAll(node => node.type === 'TEXT' && node.characters.trim() === words)[0];
     assert.equal(nativeText('link').textDecoration, 'UNDERLINE');
     assert.equal(nativeText('old').textDecoration, 'STRIKETHROUGH');
