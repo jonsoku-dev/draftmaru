@@ -18,7 +18,8 @@ test('panel design tokens project to the shipped CSS and all authored styles use
   const graph = json('library/panel-design/tokens.json');
   const css = fs.readFileSync(fromRoot('panel-ui/src/styles/tokens.css'), 'utf8');
   const declared = new Set(graph.tokens.map(({ id }) => `--${id}`));
-  for (const { id } of graph.tokens) declared.add(`--${id}-dark`);
+  const themed = graph.tokens.filter(({ light, dark }) => light !== dark);
+  for (const { id } of themed) declared.add(`--${id}-dark`);
   for (const runtimeToken of ['--token-color', '--token-font-size', '--token-space']) declared.add(runtimeToken);
   const styles = fs.readdirSync(fromRoot('panel-ui/src/styles')).filter((name) => name.endsWith('.css'));
   for (const name of styles) {
@@ -28,10 +29,8 @@ test('panel design tokens project to the shipped CSS and all authored styles use
     }
     if (name !== 'tokens.css') assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b/i, `${name} keeps palette values in the graph`);
   }
-  for (const token of graph.tokens) {
-    assert.ok(css.includes(`--${token.id}: ${token.light};`));
-    assert.ok(css.includes(`--${token.id}-dark: ${token.dark};`));
-  }
+  for (const token of graph.tokens) assert.ok(css.includes(`--${token.id}: ${token.light};`));
+  assert.deepEqual(css.match(/--[a-z0-9-]+-dark: [^;]+;/g), themed.map(({ id, dark }) => `--${id}-dark: ${dark};`));
   const relay = fs.readFileSync(fromRoot('panel-ui/src/styles/relay.css'), 'utf8');
   assert.equal(relay.split('__PANEL_TOKEN_relay-mobile-breakpoint__').length - 1, 1);
 });

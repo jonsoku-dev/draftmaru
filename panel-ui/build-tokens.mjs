@@ -41,7 +41,8 @@ if (!validGraph) {
 }
 const tokenName = (token) => `--${token.id}`;
 const declarations = (mode, tokens = graph.tokens) => tokens.map((token) => `  ${tokenName(token)}: ${token[mode]};`).join('\n');
-const darkAliases = graph.tokens.map((token) => `  ${tokenName(token)}-dark: ${token.dark};`).join('\n');
+const themed = graph.tokens.filter((token) => token.dark !== token.light);
+const darkAliases = themed.map((token) => `  ${tokenName(token)}-dark: ${token.dark};`).join('\n');
 export const panelTokenCss = `/* Generated from library/panel-design/tokens.json. */
 :root {
   color-scheme: light;
@@ -50,7 +51,7 @@ ${darkAliases}
 }
 .figma-dark {
   color-scheme: dark;
-${declarations('dark', graph.tokens.filter((token) => token.dark !== token.light))}
+${declarations('dark', themed)}
 }
 `;
 // `import.meta.main` is undefined in older Node versions, where the check would then pass without checking.
