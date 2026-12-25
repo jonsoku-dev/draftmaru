@@ -340,6 +340,26 @@ class RunTests(unittest.TestCase):
                     quick_setup.update_plugin(str(ROOT), None)
                 self.assertEqual(calls, expected)
 
+    def test_another_ref_than_the_one_of_the_install_stops_and_says_how_to_get_it(self):
+        name, calls = self.installed('git'), []
+        config = Path(os.environ['CODEX_HOME']) / 'config.toml'
+        plain = config.read_text(encoding='utf-8')
+        for registered in ('source = "owner/repo"', 'source = "owner/repo"\nref = "v1.0.0"'):
+            config.write_text(plain.replace('source_type = "git"', 'source_type = "git"\n' + registered), encoding='utf-8')
+            for change in (quick_setup.install_plugin, quick_setup.update_plugin):
+                with self.subTest(registered=registered, change=change.__name__), self.assertRaises(quick_setup.SetupStop) as stop, \
+                        mock.patch.object(quick_setup, 'reply', lambda args, *_rest: calls.append(args) or {'installedPath': '/new', 'errors': []}):
+                    change(str(ROOT), 'v0.9.0')
+                self.assertIn(f'codex plugin remove {name}@market\n  codex plugin marketplace remove market\n'
+                              f'  codex plugin marketplace add owner/repo --ref v0.9.0\n  codex plugin add {name}@market\n', str(stop.exception))
+        self.assertEqual(calls, [])
+        # The second run of the same command goes on, and an update stays on the tag.
+        self.assertEqual(quick_setup.install_plugin(str(ROOT), 'v1.0.0')[1], 'already installed')
+        with mock.patch.object(quick_setup, 'reply', lambda args, *_rest: calls.append(args[2:-1]) or {'installedPath': '/new'}), \
+                mock.patch.object(quick_setup.plugin_startup.HostAdapter, 'user_ref', lambda *_args: None), contextlib.redirect_stdout(io.StringIO()):
+            quick_setup.update_plugin(str(ROOT), 'v1.0.0')
+        self.assertEqual(calls, [['add', f'{name}@market']])
+
     def update_record(self, folder, authority, market='market'):
         """What the startup check keeps of an update."""
         record = Path(os.environ['XDG_STATE_HOME']) / quick_setup.NAME / 'plugin-updates' / folder / 'recovery.json'

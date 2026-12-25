@@ -283,6 +283,17 @@ def require_codex():
                         'If you use another host, install the plugin there and add --skip-install here.')
 
 
+def require_ref(market, ref):
+    """Codex keeps the version that a marketplace was registered with, so another --ref needs a new registration."""
+    entry = codex_config()[1].get('marketplaces', {}).get(market, {})
+    if ref and ref != entry.get('ref'):
+        source = entry['source'] if entry.get('source_type') == 'git' else 'OWNER/REPO'
+        raise SetupStop('install-failed', f'{NAME} is already installed from {"the tag " + entry["ref"] if entry.get("ref") else "a source without a fixed tag"}, '
+                        f'and Codex keeps that one. To use {ref}, run:\n  codex plugin remove {NAME}@{market}\n  codex plugin marketplace remove {market}\n'
+                        f'  codex plugin marketplace add {source} --ref {ref}\n  codex plugin add {NAME}@{market}\n'
+                        'Your workspace, your plugin in Figma and your files stay.')
+
+
 def install_plugin(source, ref):
     name = NAME
     copies = installed_copies(name)
@@ -290,6 +301,7 @@ def install_plugin(source, ref):
         raise SetupStop('two-copies', f'Codex has {len(copies)} enabled copies of {name}: ' + ', '.join(f'{name}@{row[0]}' for row in copies) +
                         '\nKeep one. Remove each other one with: codex plugin remove PLUGIN@MARKETPLACE')
     if copies:
+        require_ref(copies[0][0], ref)
         return copies[0][1], 'already installed'
     require_codex()
     market = reply(['codex', 'plugin', 'marketplace', 'add', source, *(['--ref', ref] if ref else []), '--json'],
@@ -323,10 +335,11 @@ def update_plugin(source, ref):
     if len(copies) != 1:
         return install_plugin(source, ref)[0]
     market = copies[0][0]
+    require_ref(market, ref)
     config = codex_config()[1]
     entry, updater = config.get('marketplaces', {}).get(market, {}), plugin_startup.HostAdapter()
     if entry.get('ref') and entry.get('source_type') == 'git':
-        if updater.user_ref(market, entry['source'], config):
+        if ref or updater.user_ref(market, entry['source'], config):
             say(f'This install is fixed to {entry["ref"]}. To follow new releases, run: codex plugin marketplace remove {market}\n'
                 f'Then run: codex plugin marketplace add {entry["source"]}')
         else:
