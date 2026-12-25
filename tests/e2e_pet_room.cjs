@@ -232,6 +232,26 @@ test('desktop fixed 400x300 contract exercises pet interactions, reactions, and 
   })
 })
 
+test('the trophy shelf counts a change only when it was applied',async t=>{
+  await withRoom(t,400,300,async({evaluate,probe,wait,click})=>{
+    const log=phase=>evaluate(`window.relayState={...window.relayState,relayLog:[
+      {seq:2,at:'2026-12-19T01:31:00.000Z',phase:${JSON.stringify(phase)},category:'tokens',operation:'apply',target:'Reserve CTA',count:1,total:2,failed:1,code:''}
+    ]};true`)
+    const badges=`['Codex 디자인·토큰 반영','디자인 변수 바인딩'].map(label=>[...document.querySelectorAll('.pet-milestone-row')]
+      .find(row=>row.textContent.startsWith(label))?.dataset.achieved).join()`
+    for(const [phase,achieved] of [['start','false,false'],['error','false,false'],['partial','true,true'],['done','true,true']]){
+      await log(phase)
+      await click('.pet-logbook')
+      await wait(`document.querySelector('.pet-log-row')?.dataset.phase===${JSON.stringify(phase)}`)
+      await click('.pet-actions button')
+      await wait('document.querySelector(".pet-milestone-list")!=null')
+      assert.equal(await probe(badges),achieved,phase)
+      await click('.pet-head button')
+      await wait('!document.querySelector("dialog.pet-modal")')
+    }
+  })
+})
+
 test('responsive 320x300 narrow iframe contract has no horizontal overflow across stage, modals, and relay viewer',async t=>{
   await withRoom(t,320,300,async({evaluate,probe,wait,click})=>{
     const raf=()=>evaluate("new Promise(r=>frames[0].requestAnimationFrame(()=>frames[0].requestAnimationFrame(()=>r(true))))")

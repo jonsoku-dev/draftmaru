@@ -370,9 +370,10 @@ function deriveMilestones({canvas, focus, relayLog, relayStats, seenMilestones, 
   const reads = safeStats.reads > 0 || Boolean(canvas?.layerCount);
   const autoLayout = Boolean(seenMilestones?.autolayout) || caps.autolayout;
   const component = Boolean(seenMilestones?.component) || caps.component;
-  const edits = safeStats.edits > 0 || safeLog.some(item => ['sync', 'edit', 'refactor', 'tokens', 'import'].includes(item.category));
+  const applied = new Set(safeLog.filter(item => item.phase === 'done' || item.phase === 'partial').map(item => item.category));
+  const edits = safeStats.edits > 0 || ['sync', 'edit', 'refactor', 'tokens', 'import'].some(category => applied.has(category));
   const streak = safeStats.completed >= 3 && safeStats.errors === 0;
-  const tokens = Boolean(seenMilestones?.tokens) || caps.tokens || safeLog.some(item => item.category === 'tokens' || item.category === 'sync');
+  const tokens = Boolean(seenMilestones?.tokens) || caps.tokens || applied.has('tokens') || applied.has('sync');
   const styles = Boolean(seenMilestones?.styles) || caps.styles;
   const grid = Boolean(seenMilestones?.grid) || caps.grid;
   const modes = Boolean(seenMilestones?.modes) || caps.modes;
