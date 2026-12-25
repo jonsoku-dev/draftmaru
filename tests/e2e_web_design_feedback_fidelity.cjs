@@ -65,6 +65,7 @@ function preparePlan(dir, capture) {
 }
 
 let nextId = 1;
+const textStyles = new Map();
 class MockNode {
   constructor(type) {
     Object.assign(this, { id: String(nextId++), type, name: type, x: 0, y: 0, width: 0, height: 0, opacity: 1,
@@ -77,6 +78,11 @@ class MockNode {
   }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); this.parent = null; }
   setPluginData(key, value) { this.data[key] = value; }
+  // As in Figma, a shared style sets every text property, also the ones that it does not name.
+  async setTextStyleIdAsync(id) {
+    const { fontName, fontSize, lineHeight, letterSpacing, textDecoration } = textStyles.get(id);
+    Object.assign(this, { textStyleId: id, fontName, fontSize, lineHeight, letterSpacing, textDecoration });
+  }
   getPluginData(key) { return this.data[key] || ''; }
   findAll(predicate) { return this.children.flatMap(child => [...(predicate(child) ? [child] : []), ...child.findAll(predicate)]); }
   createInstance() { const node = new MockNode('INSTANCE'); node._main = this; node.resize(this.width, this.height);
@@ -96,6 +102,7 @@ class MockNode {
 
 async function applyPlan(plan) {
   nextId = 1;
+  textStyles.clear();
   const page = new MockNode('PAGE');
   const images = new Map();
   const figma = {
@@ -103,6 +110,7 @@ async function applyPlan(plan) {
     base64Encode: bytes => Buffer.from(bytes).toString('base64'),
     createFrame: () => new MockNode('FRAME'), createComponent: () => new MockNode('COMPONENT'),
     createText: () => new MockNode('TEXT'), createRectangle: () => new MockNode('RECTANGLE'),
+    createTextStyle() { const style = { id: `S:${textStyles.size}`, textDecoration: 'NONE', letterSpacing: { unit: 'PIXELS', value: 0 }, lineHeight: { unit: 'AUTO' } }; textStyles.set(style.id, style); return style; },
     createNodeFromSvg: svg => Object.assign(new MockNode('FRAME'), { svg }),
     createImage(bytes) { const hash = 'image-' + images.size; images.set(hash, Buffer.from(bytes).toString('base64')); return { hash }; },
     getImageByHash() { return { async getSizeAsync() { return { width: 4, height: 4 }; } }; },

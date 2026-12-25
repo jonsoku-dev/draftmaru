@@ -234,11 +234,11 @@ async function nativeApplyLocalGridStyle(figma, frame, grids, styleName, styleCa
 
 async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles = null) {
   const fmtSpacing = v => (v && typeof v === 'object' && v.unit && v.unit !== 'AUTO') ? `${v.unit}:${v.value ?? ''}` : '';
-  const textStyleSig = (name, fontSize, fontName, lineHeight, letterSpacing, fsVarId, ffVarId) =>
-    `${name}\0${fontSize}\0${fontName?.family || ''}\0${fontName?.style || ''}\0${fmtSpacing(lineHeight)}\0${fmtSpacing(letterSpacing)}\0${fsVarId || ''}\0${ffVarId || ''}`;
+  const textStyleSig = (name, fontSize, fontName, lineHeight, letterSpacing, fsVarId, ffVarId, textDecoration) =>
+    `${name}\0${fontSize}\0${fontName?.family || ''}\0${fontName?.style || ''}\0${fmtSpacing(lineHeight)}\0${fmtSpacing(letterSpacing)}\0${fsVarId || ''}\0${ffVarId || ''}\0${textDecoration || 'NONE'}`;
   const reqFsVarId = spec.expectedFontSizeVarId || spec.fontSizeVar?.id || '';
   const reqFfVarId = spec.expectedFontFamilyVarId || spec.fontFamilyVar?.id || '';
-  const sig = textStyleSig(spec.name, spec.fontSize, spec.fontName, spec.lineHeight, spec.letterSpacing, reqFsVarId, reqFfVarId);
+  const sig = textStyleSig(spec.name, spec.fontSize, spec.fontName, spec.lineHeight, spec.letterSpacing, reqFsVarId, reqFfVarId, spec.textDecoration);
   if (styleCache && !styleCache.get('__textLoaded__')) {
     styleCache.set('__textLoaded__', true);
     try {
@@ -255,6 +255,7 @@ async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles 
             ts.letterSpacing,
             ts.boundVariables?.fontSize?.id || '',
             ts.boundVariables?.fontFamily?.id || '',
+            ts.textDecoration,
           );
           if (!spec.namePrefix || ts.name.startsWith(spec.namePrefix)) {
             styleCache.set(k, ts);
@@ -279,6 +280,7 @@ async function nativeApplyLocalTextStyle(figma, spec, styleCache, createdStyles 
     style.fontSize = spec.fontSize;
     if (spec.lineHeight) style.lineHeight = spec.lineHeight;
     if (spec.letterSpacing) style.letterSpacing = spec.letterSpacing;
+    if (spec.textDecoration) style.textDecoration = spec.textDecoration;
     if (typeof style.setBoundVariable === 'function') {
       if (spec.fontSizeVar) { try { style.setBoundVariable('fontSize', spec.fontSizeVar); } catch (_) {} }
       if (spec.fontFamilyVar) { try { style.setBoundVariable('fontFamily', spec.fontFamilyVar); } catch (_) {} }

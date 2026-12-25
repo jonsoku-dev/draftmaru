@@ -410,7 +410,9 @@ async function webApplyTextStyles(figma, rootFrame, textStyleCache, createdAsset
       const sizePart = Math.round(tNode.fontSize * 100) / 100;
       const lhPart = lh ? `/lh${Math.round(lh.value * 100) / 100}` : '';
       const lsPart = ls ? `/ls${Math.round(ls.value * 100) / 100}` : '';
-      const styleName = `Web/Typography/${tNode.fontName.family}/${tNode.fontName.style}/${sizePart}${lhPart}${lsPart}`;
+      // A style also sets the line of its text, so an underlined text needs a style of its own.
+      const line = Object.values(WEB_TEXT_LINES).includes(tNode.textDecoration) ? tNode.textDecoration : null;
+      const styleName = `Web/Typography/${tNode.fontName.family}/${tNode.fontName.style}/${sizePart}${lhPart}${lsPart}${line ? '/' + line.toLowerCase() : ''}`;
       const fontSizeVar = floatVars ? (floatVars.get(`${tNode.fontSize}\0FONT_SIZE`) || null) : null;
       const fontFamilyVar = stringVars ? (stringVars.get(`${tNode.fontName.family}\0FONT_FAMILY`) || null) : null;
       const res = await nativeApplyLocalTextStyle(figma, {
@@ -420,6 +422,7 @@ async function webApplyTextStyles(figma, rootFrame, textStyleCache, createdAsset
         fontSize: tNode.fontSize,
         ...(lh ? { lineHeight: lh } : {}),
         ...(ls ? { letterSpacing: ls } : {}),
+        ...(line ? { textDecoration: line } : {}),
         ...(fontSizeVar ? { fontSizeVar } : {}),
         ...(fontFamilyVar ? { fontFamilyVar } : {}),
       }, textStyleCache, createdAssets);

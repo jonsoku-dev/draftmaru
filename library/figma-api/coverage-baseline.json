@@ -8485,7 +8485,7 @@
     },
     {
       "path": "figma-bridge/native_style_token_helpers.js",
-      "sha256": "f662f2cb9fcdb3d27dd4cfd6c997ea18b716590921b7b53c52c2c66a0d3cd986"
+      "sha256": "977879229040cdada32d4ea5d7d803da5283b184d170901a350ffa44c9ad4b13"
     },
     {
       "path": "figma-bridge/panel_components.js",
@@ -8521,7 +8521,7 @@
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "fd5f97184f6103f130f9051385969bf92f128e3ac168b72c4453468a46f0b379"
+      "sha256": "c0a3a0c6a3df31d6f7a1a42a0f05e2f3120500043b57b4edd3f2097a36af2c07"
     },
     {
       "path": "figma-bridge/workspace_changes.js",
