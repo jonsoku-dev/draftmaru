@@ -23,6 +23,7 @@
         "auth_user_groups",
         "auth_user_user_permissions",
         "axes_accessattempt",
+        "axes_accessattemptexpiration",
         "axes_accessfailurelog",
         "axes_accesslog",
         "booking_booking",

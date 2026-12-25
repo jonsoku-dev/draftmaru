@@ -9,6 +9,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `littlehands`.`auth_user` TO 'littlehand
 GRANT SELECT, INSERT, UPDATE, DELETE ON `littlehands`.`auth_user_groups` TO 'littlehands_runtime'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `littlehands`.`auth_user_user_permissions` TO 'littlehands_runtime'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `littlehands`.`axes_accessattempt` TO 'littlehands_runtime'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `littlehands`.`axes_accessattemptexpiration` TO 'littlehands_runtime'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `littlehands`.`axes_accessfailurelog` TO 'littlehands_runtime'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `littlehands`.`axes_accesslog` TO 'littlehands_runtime'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `littlehands`.`booking_booking` TO 'littlehands_runtime'@'%';

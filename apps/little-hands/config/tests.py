@@ -6,6 +6,8 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+from django.apps import apps
+from django.conf import settings
 from django.test import RequestFactory, SimpleTestCase
 
 from config.middleware import ResponsePolicyMiddleware
@@ -27,6 +29,11 @@ class ConfigurationTests(SimpleTestCase):
         result = self.production_process('manage.py', 'check', '--deploy', '--fail-level', 'WARNING')
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_the_runtime_account_may_use_every_table_except_those_that_only_triggers_write(self):
+        granted = {table for group in settings.DATABASE_DEFAULTS['runtimeTables'].values() for table in group}
+        self.assertEqual({model._meta.db_table for model in apps.get_models(include_auto_created=True)} - granted,
+                         {'booking_roomscheduleentry', 'booking_roomschedulelock'})
+
     def test_production_security_defaults_and_exact_hosts(self):
         self.assertEqual(self.setting_process().returncode, 0)
         for hosts in ['*', '.example.test', '*.example.test']:
@@ -44,7 +51,6 @@ class ConfigurationTests(SimpleTestCase):
         self.assertIn('camera=()', response['Permissions-Policy'])
 
     def test_design_system_sha_requires_paired_source_and_collected_assets(self):
-        from django.conf import settings
         from django.contrib.staticfiles.storage import staticfiles_storage
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
