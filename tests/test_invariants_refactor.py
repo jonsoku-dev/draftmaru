@@ -73,13 +73,19 @@ class RandomCards(unittest.TestCase):
 
     def test_verify_accepts_each_good_run_and_restore(self):
         """The two checks have nothing to say about a run that kept every property, with and without the reading of the plan."""
+        replaced = not_compared = 0
         for seed, case in self.cases.items():
+            replaced += len(case['result']['refactor']['instances'])
             gone = copy.deepcopy(case['plan'])
             gone['refactor'].pop('readback_path')
             with self.subTest(seed=seed):
                 for plan in (case['plan'], gone):
-                    self.assertEqual(refactor.verify(plan, case['result'], case['result'])['errors'], [])
+                    verified = refactor.verify(plan, case['result'], case['result'])
+                    self.assertEqual(verified['errors'], [])
+                    not_compared += len(verified['pictures_not_compared'])
                 self.assertEqual(refactor.verify_restore(case['reading'], case['restored'])['errors'], [])
+        # A check without pictures would accept each run as well.
+        self.assertLess(not_compared, replaced / 5)
 
     def test_verify_names_a_card_that_shows_anything_else(self):
         """One other value in any layer of an instance is an error."""

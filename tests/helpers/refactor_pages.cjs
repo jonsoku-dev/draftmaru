@@ -34,7 +34,8 @@ const CHANGES = {
   absolute: node => { node.layoutPositioning = 'ABSOLUTE'; }, fill_width: node => { node.layoutSizingHorizontal = 'FILL'; }, minimum: node => { node.minWidth = 12; }, ratio: node => node.lockAspectRatio(),
   text: node => { node.characters = 'Another text'; }, text_size: node => { node.fontSize = 17; }, text_part: node => node.setRangeFills(0, 2, [solid(0.8)]), text_part_font: node => node.setRangeFontName(0, 2, {family: 'Inter', style: 'Bold'}),
   text_case: node => { node.textCase = 'UPPER'; }, underline: node => { node.textDecoration = 'UNDERLINE'; }, line: node => { node.lineHeight = {unit: 'PIXELS', value: 24}; }, list: node => { node.setRangeListOptions(0, 2, {type: 'ORDERED'}); },
-  link: node => node.setRangeHyperlink(0, 3, {type: 'URL', value: 'https://example.com'}), text_align: node => { node.textAlignHorizontal = 'RIGHT'; }, text_box: node => { node.textAutoResize = 'NONE'; node.resize(90, 30); }, trim: node => { node.leadingTrim = 'CAP_HEIGHT'; },
+  indent: node => { node.paragraphIndent = 9; }, list_gap: node => { node.listSpacing = 6; }, balance: node => { node.textWrapStyle = 'BALANCE'; },
+  link: node => node.setRangeHyperlink(0, 3, {type: 'URL', value: 'https://example.com'}), text_link: (node, file, made) => node.setRangeHyperlink(0, 3, {type: 'NODE', value: file.cards.find(card => card !== made).id}), text_align: node => { node.textAlignHorizontal = 'RIGHT'; }, text_box: node => { node.textAutoResize = 'NONE'; node.resize(90, 30); }, trim: node => { node.leadingTrim = 'CAP_HEIGHT'; },
   bound_radius: (node, file) => node.setBoundVariable('topLeftRadius', file.number), bound_width: (node, file) => node.setBoundVariable('width', file.number), bound_gap: (node, file) => node.setBoundVariable('itemSpacing', file.number), bound_size: (node, file) => node.setBoundVariable('fontSize', file.number),
   bound_color: (node, file) => { node.fills = [file.figma.variables.setBoundVariableForPaint(solid(0.1, 0.1, 0.1), 'color', file.color)]; }, mode: (node, file) => node.setExplicitVariableModeForCollection(file.collection, file.collection.modes[0].modeId),
   effect_style: (node, file) => node.setEffectStyleIdAsync(file.effect.id), fill_style: (node, file) => node.setFillStyleIdAsync(file.paint.id),
@@ -47,14 +48,14 @@ async function buildPage(seed) {
   for (const style of ['Regular', 'Bold']) await figma.loadFontAsync({family: 'Inter', style});
   figma.fileKey = 'randomcards';
   const collection = vars.createVariableCollection('Own');
-  const file = {figma, collection, number: vars.createVariable('Eight', collection, 'FLOAT'), color: vars.createVariable('Ink', collection, 'COLOR'), effect: figma.createEffectStyle(), paint: figma.createPaintStyle(), target: figma.createFrame()};
+  const file = {figma, collection, number: vars.createVariable('Eight', collection, 'FLOAT'), color: vars.createVariable('Ink', collection, 'COLOR'), effect: figma.createEffectStyle(), paint: figma.createPaintStyle(), target: figma.createFrame(), cards: []};
   collection.addMode('Dark');
   collection.modes.forEach(({modeId}) => { file.number.setValueForMode(modeId, 8); file.color.setValueForMode(modeId, {r: 0.1, g: 0.1, b: 0.1}); });
   Object.assign(file.effect, {name: 'Raised', effects: [shadow(3)]});
   Object.assign(file.paint, {name: 'Paper', paints: [solid(0.7)]});
   Object.assign(file.target, {name: 'Next', x: 3000});
 
-  const width = 150 + below(4) * 10, height = 110 + below(3) * 10, inner = pick(['NONE', 'NONE', 'HORIZONTAL', 'VERTICAL']), group = inner === 'NONE' && chance(0.25), hug = chance(0.4), color = 0.2 + below(5) / 10, parts = 1 + below(4);
+  const width = 150 + below(4) * 10, height = 130 + below(3) * 10, inner = pick(['NONE', 'NONE', 'HORIZONTAL', 'VERTICAL']), group = inner === 'NONE' && chance(0.25), hug = chance(0.4), color = 0.2 + below(5) / 10, parts = 1 + below(4), row = chance(0.4);
   // All cards of a page start the same, so the layers come from the seed and not from the running numbers.
   const add = (parent, node, name, x, y) => { parent.appendChild(node); Object.assign(node, {name, x, y}); return node; };
   const text = characters => Object.assign(figma.createText(), {characters});
@@ -70,6 +71,11 @@ async function buildPage(seed) {
       tag.resize(60, 24);
       add(tag, text('New'), 'Tag text', 4, 4);
       if (chance(0.5)) Object.assign(tag, {layoutMode: 'HORIZONTAL', paddingLeft: 6, itemSpacing: 4});
+    }
+    if (row) {
+      const line = add(frame, figma.createFrame(), 'Row', 10, 94);
+      line.resize(100, 24);
+      for (const x of [4, 34]) add(line, figma.createRectangle(), 'Dot', x, 4).resize(20, 12);
     }
     if (inner !== 'NONE') {
       Object.assign(frame, {layoutMode: inner, itemSpacing: 8, paddingLeft: 8, paddingTop: 8});
@@ -93,6 +99,9 @@ async function buildPage(seed) {
     }
     if (outer === 'HORIZONTAL') { Object.assign(list, {layoutMode: outer, itemSpacing: 12}); list.resize(1400, 500); }
     if (outer === 'GRID') { list.layoutMode = outer; list.gridColumnCount = count; list.gridRowCount += 1; for (const row of [list.gridRowCount - 1, 0]) cards.forEach((made, at) => made.setGridChildPosition(row, at)); list.gridRowCount = 1; list.resize(1400, 500); }
+    // The last layers of a scrolling screen stay where they are.
+    if (chance(0.4)) Object.assign(list, {overflowDirection: 'VERTICAL', numberOfFixedChildren: 1 + below(2)});
+    file.cards = cards;
     for (const made of cards) {
       for (let left = chance(0.55) ? 1 + below(2) : 0; left > 0; left -= 1) {
         const node = pick([made, made, ...made.findAll(() => true)]), change = pick(Object.keys(CHANGES));
@@ -115,6 +124,7 @@ function seen(node, replaced) {
   for (const field of FIELDS) if (field in node) found[field] = typeof node[field] === 'symbol' ? 'mixed' : node[field] ?? null;
   if (node.type === 'TEXT' && node.characters) found.segments = node.getStyledTextSegments(SEGMENTS);
   if (node.type === 'GROUP') found.clipsContent = false;
+  if (node.numberOfFixedChildren) found.fixed = node.children.slice(-node.numberOfFixedChildren).filter(layer => layer.visible).map(layer => layer.id);
   return plain(found);
 }
 
@@ -130,7 +140,7 @@ function lost(before, after, at) {
 const LAYOUT = /^(layout|padding|primaryAxis|counterAxis|itemSpacing|grid(Row|Column)|gridAuto|gridItems|min|max|itemReverse|strokesIncluded)/;
 function pageChanges(before, after, converted, sources, moved = 0) {
   const found = [], own = converted.includes(before.id), depth = moved + (own ? 2.01 : 0);
-  const skip = key => ['id', 'name', 'layers', 'absoluteTransform', 'x', 'y'].includes(key) || (own && LAYOUT.test(key)) || (moved && /^(constraints|layoutPositioning|layoutSizing|grid(Child|Row|Column))/.test(key));
+  const skip = key => ['id', 'name', 'layers', 'fixed', 'absoluteTransform', 'x', 'y'].includes(key) || (own && LAYOUT.test(key)) || (moved && /^(constraints|layoutPositioning|layoutSizing|grid(Child|Row|Column))/.test(key));
   // A spacing that shows nothing without Auto Layout gives way to the measured one, also when a variable holds it.
   if (own) for (const field of Object.keys(before.boundVariables)) if (LAYOUT.test(field) && before[field] !== after[field]) delete before.boundVariables[field];
   for (const field of Object.keys(before)) if (!skip(field)) found.push(...lost(before[field], after[field], `${before.name}.${field}`));
@@ -140,6 +150,7 @@ function pageChanges(before, after, converted, sources, moved = 0) {
     if (change > (column === 2 ? 0.01 + moved : 0.001)) found.push(`${before.name}.place: ${before.absoluteTransform[row][column]} -> ${after.absoluteTransform[row][column]}`);
   }
   const source = layer => sources.get(layer.id) || layer.id, inside = !before.id.startsWith('I') && after.layers.some(layer => before.layers.some(old => old.id === source(layer)));
+  if (`${before.fixed}` !== `${after.fixed?.map(id => source({id}))}`) found.push(`${before.name}: other layers stay fixed when the screen scrolls`);
   if (before.layers.length !== after.layers.length) return [...found, `${before.name}: ${before.layers.length} -> ${after.layers.length} layers`];
   before.layers.forEach((layer, at) => {
     const next = inside && own ? after.layers.find(item => source(item) === layer.id) : after.layers[at];
@@ -147,6 +158,29 @@ function pageChanges(before, after, converted, sources, moved = 0) {
     else found.push(...pageChanges(layer, next, converted, sources, depth));
   });
   return found;
+}
+
+/* The picture of a layer: a number from what is drawn. */
+const DRAWN = ['width', 'height', 'opacity', 'effects', 'fills', 'cornerRadius', 'topLeftRadius', 'cornerSmoothing', 'clipsContent', 'vectorNetwork', 'textAlignHorizontal', 'leadingTrim'];
+const LINES = ['strokes', 'strokeAlign', 'dashPattern', 'strokeTopWeight', 'strokeBottomWeight'];
+function picture(root) {
+  const [[a, c, e], [b, d, f]] = root.absoluteTransform, k = a * d - b * c;
+  const drawn = layer => {
+    const at = layer.absoluteTransform, x = at[0][2] - e, y = at[1][2] - f, fields = [...DRAWN, ...(layer.strokes?.length ? LINES : [])];
+    return [(d * x - c * y) / k, (a * y - b * x) / k, fields.map(key => layer[key] && layer[key].length !== 0 ? [key, layer[key]] : 0), layer.type === 'TEXT' ? layer.getStyledTextSegments(SEGMENTS) : (layer.children || []).filter(inner => inner.visible).map(drawn)];
+  };
+  // One order of the keys, and no variable, style or link: they draw nothing themselves.
+  const text = JSON.stringify(drawn(root), (key, value) => typeof value === 'number' ? Math.round(value * 50) / 50 + 0
+    : value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value).filter(([name]) => !/^boundVariables$|StyleId$|^hyperlink$/.test(name)).sort(([one], [two]) => one < two ? -1 : 1) : value);
+  let sum = 7;
+  for (let at = 0; at < text.length; at += 1) sum = (sum * 31 + text.charCodeAt(at)) % 65521;
+  return sum % 251;
+}
+
+/* A link opens a layer that still shows. */
+function deadLinks({page}, shown) {
+  const targets = new Set([...JSON.stringify(shown).matchAll(/"(?:type":"NODE","value|destinationId)":"([^"]+)"/g)].map(([, id]) => id));
+  return page.findAll(node => targets.has(node.id) && !node.visible).map(node => `a link opens the hidden ${node.name}`);
 }
 
 const readPage = ({figma, page}) => context.nativeEditDiscovery(figma, {file_key: figma.fileKey, page_id: page.id}).then(plain);
@@ -158,12 +192,14 @@ async function readerProblems({figma, page}, reading) {
 }
 
 async function check({seed, plan}) {
-  const file = await buildPage(seed), {fake, figma, page} = file, before = fake.serialize(), shown = page.children.map(node => seen(node, new Map())), start = fake.calls.writes;
+  const file = await buildPage(seed), {fake, figma, page} = file, before = fake.serialize(), shown = page.children.map(node => seen(node, new Map())), start = fake.calls.writes, dead = deadLinks(file, shown);
+  fake.picture = picture;
   const result = plain(await context.nativeRefactorRun(figma, plan, 'apply')), writes = fake.calls.writes - start, problems = [];
   const {instances, auto_layout_frames: converted} = result.refactor;
   const replaced = new Map(instances.map(row => [row.source_target, row])), sources = new Map(instances.map(row => [row.instance_id, row.source_target]));
   const now = page.children.filter(node => node.name !== 'Refactored Components').map(node => seen(node, replaced));
   shown.forEach((node, at) => problems.push(...pageChanges(node, now[at], converted, sources)));
+  problems.push(...deadLinks(file, shown).filter(link => !dead.includes(link)));
   figma.triggerUndo();
   problems.push(...differences(before, fake.serialize()).map(change => `undo: ${change}`));
   const restored = await readPage(file);
