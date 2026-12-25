@@ -230,7 +230,7 @@
     }
     const located = router.match(state.app.routes, state.path);
     if (!located || located.route.primary.id !== action) return router.patch(state, { notice: { kind: 'error', text: '지원하지 않는 동작입니다.' } });
-    const target = located.route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, state.app.samples); }).find(Boolean);
+    const target = located.route.primary.to.map(function (screenId) { return router.screenPath(state.app.routes, screenId, Object.assign({}, state.app.samples, located.params)); }).find(Boolean);
     return target ? remember(state, target) : state;
   }
 

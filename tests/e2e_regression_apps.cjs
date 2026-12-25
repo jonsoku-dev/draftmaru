@@ -87,6 +87,20 @@ visit('A new article opens in the editor with the text that was typed', '/paper/
   assert.match(await text('#data-table'), /아직 제목이 짧은 초고draft새 제목draft/);
 });
 
+for (const [path, ...pages] of [
+  ['/morrow/orders/complete/order-2', '/morrow/orders/order-2', '/morrow/returns/new/order-2'],
+  ['/atlas/projects/harbor?signed=1&workspace=northwind', '/atlas/projects/harbor/board'],
+]) {
+  visit(`The main button keeps the record of ${path}`, path, async ({evaluate, wait, click}) => {
+    for (const page of pages) {
+      const before = await evaluate('location.pathname');
+      await click('#primary-action');
+      await wait(`location.pathname !== ${JSON.stringify(before)}`);
+      assert.equal(await evaluate('location.pathname'), page);
+    }
+  });
+}
+
 visit('A virtual publish says that nothing became public', '/paper/studio/reviews/draft-1?role=editor', async ({wait, click, text}) => {
   await click('#primary-action');
   await wait("location.pathname === '/paper/'");
