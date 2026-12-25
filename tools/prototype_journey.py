@@ -147,6 +147,21 @@ def _collect_reactions(root_node: dict) -> list[tuple[dict, dict]]:
     return found
 
 
+def _followed_action(actions: list) -> tuple[dict, bool] | None:
+    """The first action that leaves the screen, and whether a condition holds it."""
+    for action in actions:
+        if not isinstance(action, dict):
+            continue
+        if action.get('type') == 'CONDITIONAL':
+            block = (action.get('conditionalBlocks') or [{}])[0]
+            inner = _followed_action(block.get('actions') or [])
+            if inner:
+                return inner[0], True
+        elif (action.get('type') or 'NODE') in ('NODE', 'URL', *_BACK_NAV_TYPES):
+            return action, False
+    return None
+
+
 def _reaction_to_action(trigger_type: str, nav: str) -> str:
     if nav in _BACK_NAV_TYPES:
         return 'back'
@@ -243,7 +258,8 @@ def compile_journey(
             trigger = (reaction.get('trigger') or {}).get('type') or 'ON_CLICK'
             if trigger not in _SUPPORTED_TRIGGERS:
                 continue
-            action_obj = reaction.get('action') or (reaction.get('actions') or [{}])[0]
+            actions = reaction.get('actions') or [reaction.get('action') or {}]
+            action_obj, in_branch = _followed_action(actions) or (actions[0], False)
             if not isinstance(action_obj, dict):
                 continue
             atype = str(action_obj.get('type') or 'NODE')
@@ -287,7 +303,7 @@ def compile_journey(
                 step_entry['url'] = str(action_obj.get('url') or 'https://example.invalid')
             elif step_action not in ('back', 'wait_idle'):
                 step_entry['target'] = _selector_for_node(source_node)
-            if action_obj.get('type') == 'CONDITIONAL':
+            if in_branch or action_obj.get('type') == 'CONDITIONAL':
                 step_entry['branch_note'] = 'Compiled default primary branch'
 
             steps.append(step_entry)

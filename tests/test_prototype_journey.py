@@ -200,6 +200,18 @@ class PrototypeShapes(unittest.TestCase):
         self.assertEqual(steps[3]['checks']['expect_text'], [])
         self.assertEqual(len(self.steps(_screen('a', _link('b'), _link('c')), _screen('b'), _screen('c'), max_steps=2)), 2)
 
+    def test_a_link_after_a_variable_change_or_in_a_condition_is_followed(self):
+        change, link = {'type': 'SET_VARIABLE', 'variableId': 'v'}, _link('b')['action']
+        condition = {'type': 'CONDITIONAL', 'conditionalBlocks': [{'condition': {}, 'actions': [change, link]}, {'actions': [_link('c')['action']]}]}
+        for actions, branch in (([change, link], False), (['broken', link], False), ([condition], True), ([change, condition], True),
+                                ([{'type': 'CONDITIONAL', 'conditionalBlocks': [{'actions': [change]}]}, link], False)):
+            # The Plugin API may repeat the first action in the older field.
+            for reaction in ({'actions': actions}, {'action': actions[0], 'actions': actions}):
+                with self.subTest(reaction=reaction):
+                    steps = self.steps(_screen('a', reaction), _screen('b', _link(type='URL', url='https://example.invalid/b')), _screen('c'))
+                    self.assertEqual([(step['action'], step['target_screen_id']) for step in steps], [('launch', 'a'), ('tap', 'b'), ('open_url', 'b')])
+                    self.assertEqual('branch_note' in steps[1], branch)
+
     def test_every_step_starts_on_the_screen_that_the_app_shows(self):
         back = _link(type='BACK')
         for roots in ([_screen('a', _link('b'), _link('c')), _screen('b', _link('d')), _screen('c', _link('d')), _screen('d', back, _link('a'))],
