@@ -78,11 +78,18 @@ def _target_path(args: argparse.Namespace) -> Path:
     return _resolve('workspace_config_path')(args.workspace)
 
 
+def _parse_json(text: str | bytes, name: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise ValueError(f'{name} is not valid JSON: {exc}') from None
+
+
 def _load_or_init_target(path: Path, schema: dict[str, Any]) -> dict[str, Any]:
     if path.exists():
         if path.is_symlink():
             raise ValueError('Refusing symlink metrics config file')
-        raw = json.loads(path.read_bytes().decode('utf-8'))
+        raw = _parse_json(path.read_bytes(), 'Existing metrics config')
         if not isinstance(raw, dict):
             raise ValueError('Existing metrics config is not a JSON object')
         return raw
@@ -319,7 +326,7 @@ def _update_config(args, path, registry):
         }
         sink.update({key: value for key, value in options.items() if value is not None})
         if args.mapping_json is not None:
-            sink['payload_mapping'] = json.loads(args.mapping_json)  # null is a value here.
+            sink['payload_mapping'] = _parse_json(args.mapping_json, '--mapping-json')  # null is a value here.
         sinks = [row for row in (cfg.get('sinks') or []) if isinstance(row, dict) and row.get('id') != args.id]
         sinks.append(sink)
         cfg['sinks'] = sinks
@@ -341,6 +348,16 @@ def _update_config(args, path, registry):
 
 def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> tuple[int, str]:
     """Execute a metrics CLI subcommand and return (exit_code, stdout_text)."""
+    try:
+        return _run_action(args, live_state_fn)
+    except (ValueError, OverflowError) as exc:  # Messages are authored in this package; redact anyway.
+        message = _resolve('redact_value')(exc)[:300]
+    except OSError:
+        message = 'Cannot read or write the metrics settings; check the file and its permissions'
+    return 2, json.dumps({'error': message}, ensure_ascii=True) + '\n'
+
+
+def _run_action(args: argparse.Namespace, live_state_fn: Any) -> tuple[int, str]:
     action = args.metrics_action
 
     if action == 'list-adapters':
@@ -355,8 +372,6 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
     if action == 'improve':
         try:
             return _run_improvement(args)
-        except (ValueError, OverflowError) as exc:
-            return 2, json.dumps({'error': _resolve('redact_value')(exc)[:300]}, ensure_ascii=True) + '\n'
         except OSError:
             return 2, json.dumps({'error': 'Check the private journal and output path permissions'}) + '\n'
 
@@ -494,8 +509,6 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
 
     try:
         return _run_feedback(args)
-    except ValueError as exc:  # messages are authored in feedback/config; redact anyway
-        message = _resolve('redact_value')(exc)[:300]
     except OSError:
         message = 'Cannot read or write the feedback file; check the path and its permissions'
     except (AttributeError, KeyError, TypeError):

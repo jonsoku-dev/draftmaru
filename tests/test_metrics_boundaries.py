@@ -401,6 +401,18 @@ class CommandTests(MetricsCase):
     def config(self):
         return json.loads(metrics.workspace_config_path(self.root).read_text())
 
+    def assertRefused(self, message, *arguments):
+        code, output = self.cli(*arguments)
+        self.assertEqual((code, list(json.loads(output))), (2, ['error']))
+        self.assertIn(message, output)
+
+    def test_a_refused_setting_is_named(self):
+        for arguments, message in ((('add-sink', '--id', 'x', '--type', 'jsonl-file'), 'requires a non-empty path'), (('add-sink', '--id', 'my sink', '--type', 'statsd-udp'), "Invalid sink id: 'my sink'"),
+                                   (('add-sink', '--id', 'x', '--type', 'http-json', '--mapping-json', '{bad'), '--mapping-json is not valid JSON'),
+                                   (('remove-sink', '--id', 'typo'), 'Unknown sink id: typo'), (('test', '--sink', 'typo'), 'Unknown sink id: typo')):
+            with self.subTest(message=message):
+                self.assertRefused(message, *arguments, '--workspace', self.root)
+
     def test_add_sink_stores_every_option_and_prints_no_address(self):
         code, output = self.cli('add-sink', '--workspace', self.root, '--id', 'rest', '--type', 'http-json', '--url', 'http://metrics.example/x', '--allow-insecure-http', '--method', 'PUT', '--mode', 'events', '--timeout', '2', '--max-retries', '1',
                                 '--include-source', 'quality', '--exclude-metric', 'draftmaru_plugin_online', '--mapping-json', '{"envelope": "events"}')
@@ -417,8 +429,7 @@ class CommandTests(MetricsCase):
         self.assertEqual(self.config()['pull'], {'auth': 'bearer-secret', 'bearer_secret': '${PULL_TOKEN}'})
         self.cli('set-privacy', '--workspace', self.root, '--include-host-tag', 'true', '--tag', 'team=design')
         self.assertEqual(self.config()['privacy'], {'include_host_tag': True, 'static_tags': {'team': 'design'}})
-        with self.assertRaisesRegex(ValueError, 'pass --force'):
-            self.cli('init', '--workspace', self.root)
+        self.assertRefused('pass --force', 'init', '--workspace', self.root)
         self.cli('init', '--workspace', self.root, '--force')
         self.assertEqual(self.config(), {'schema': CONFIG})
 
@@ -429,18 +440,18 @@ class CommandTests(MetricsCase):
                 self.cli(*arguments)
             self.assertIn(message, errors.getvalue())
         for arguments, message in ((('enable',), 'Specify --workspace PATH or --global'), (('watch', '--workspace', self.root, '--interval', '0'), 'Watch interval'), (('watch', '--workspace', self.root, '--count', '0'), 'Watch count')):
-            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
-                self.cli(*arguments)
+            with self.subTest(message=message):
+                self.assertRefused(message, *arguments)
         path = metrics.workspace_config_path(self.root)
         path.parent.mkdir(exist_ok=True)
-        path.write_text('[]')
-        path.chmod(0o600)
-        with self.assertRaisesRegex(ValueError, 'not a JSON object'):
-            self.cli('enable', '--workspace', self.root)
+        for text, mode, message in (('{"enabled"', 0o600, 'not valid JSON: Expecting'), ('[]', 0o200, 'Cannot read or write the metrics settings'), ('[]', 0o600, 'not a JSON object')):
+            path.write_text(text)
+            path.chmod(mode)
+            with self.subTest(message=message):
+                self.assertRefused(message, 'enable', '--workspace', self.root)
         path.rename(self.dir / 'real.json')
         path.symlink_to(self.dir / 'real.json')
-        with self.assertRaises((ValueError, OSError)):
-            self.cli('enable', '--workspace', self.root)
+        self.assertRefused('symlink', 'enable', '--workspace', self.root)
         self.assertEqual((self.dir / 'real.json').read_text(), '[]')
 
     def test_offline_commands_answer_from_the_files(self):
