@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -69,6 +70,15 @@ def build(projects, out, ideas=()):
             check_project.reject_output_references(out, path, {}, data, {}, path, path)
         drafts.append((label, data, digest, None))
     out.mkdir(exist_ok=False)
+    try:
+        return _write(projects, drafts, out)
+    except BaseException:
+        # This call made the folder, and the same --out must work again.
+        shutil.rmtree(out, ignore_errors=True)
+        raise
+
+
+def _write(projects, drafts, out):
     (out / 'projects').mkdir()
     entries = []
     exits = []

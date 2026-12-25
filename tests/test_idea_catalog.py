@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / 'tools/idea_catalog.py'
@@ -204,6 +205,15 @@ change('search',''); change('project','all'); if (!texts().includes('첫째') ||
         data = json.loads((out / 'catalog.json').read_text(encoding='utf-8'))
         self.assertEqual(data['projects'][0]['label'], '초안\ud800\x01')
         self.assertIn('\\ud800', (out / 'index.html').read_text())
+
+    def test_a_full_disk_leaves_no_folder_that_blocks_the_next_run(self):
+        sys.path.insert(0, str(ROOT / 'tools'))
+        self.addCleanup(sys.path.remove, str(ROOT / 'tools'))
+        import idea_catalog
+        out, ideas = self.root / 'full', [('draft', self.root / 'a/graph.json')]
+        with patch.object(Path, 'write_text', side_effect=OSError(28, 'No space left on device')), self.assertRaisesRegex(OSError, 'No space left'):
+            idea_catalog.build([], out, ideas)
+        self.assertEqual(idea_catalog.build([], out, ideas), 0)
 
     def test_html_script_injection_is_encoded(self):
         out = self.root / 'catalog'
