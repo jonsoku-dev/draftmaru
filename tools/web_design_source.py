@@ -34,8 +34,7 @@ def write_asset(output, name, content):
         if not file.is_file() or sha(file.read_bytes()) != sha(content):
             raise ValueError('Canvas asset path already contains different bytes')
     else:
-        with file.open('xb') as asset_file:
-            asset_file.write(content)
+        private_io.write_private_new(file.resolve(), content)
     return rel.as_posix()
 
 
@@ -422,9 +421,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
         link_viewports(graph)
     else:
         validate_graph(graph)
-    with output.open('x', encoding='utf-8') as store:
-        json.dump(graph, store, ensure_ascii=False, indent=2, allow_nan=False)
-        store.write('\n')
+    private_io.write_private_new(output.parent.resolve(strict=True) / output.name, json.dumps(graph, ensure_ascii=False, indent=2, allow_nan=False) + '\n')
     return {'graph': str(output), 'sha256': sha(output.read_bytes()), 'screens': len(captures),
             **({'changed_layers': changed} if changed else {})}
 

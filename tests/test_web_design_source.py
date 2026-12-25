@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 from pathlib import Path
+import resource
 import struct
 import subprocess
 import sys
@@ -269,6 +270,18 @@ class BindTest(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout), {'graph': str(self.root / 'graph.json'), 'sha256': hashlib.sha256((self.root / 'graph.json').read_bytes()).hexdigest(), 'screens': 1})
         done = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stderr), (2, 'web-design-source: Choose a new graph output; keep the original observation.\n'))
+
+    def test_a_write_that_fails_leaves_nothing_and_the_same_command_works_again(self):
+        picture = SVG.replace(b'M0 0', b'M0 0' + b'L1 1' * 200)
+        (self.root / 'capture.json').write_text(json.dumps(self.capture({'requestTarget': 'data:image/svg+xml;base64,' + base64.b64encode(picture).decode()})))
+        command = [sys.executable, '-B', str(ROOT / 'tools/web_design_source.py'), '--capture', self.root / 'capture.json', '--id', 'app', '--title', 'App', '--out', self.root / 'graph.json']
+        written = lambda: sorted(path.name.split('-')[0] for path in self.root.rglob('*') if path.is_file())
+        # A limit of the file size stands in for a full disk: first the picture does not fit, then the graph.
+        for size, kept in ((500, ['capture.json']), (len(picture), ['capture.json', 'inline'])):
+            done = subprocess.run(command, capture_output=True, text=True, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (size, size)))
+            self.assertEqual((done.returncode, 'File too large' in done.stderr, written()), (2, True, kept))
+        subprocess.run(command, capture_output=True, check=True)
+        self.assertEqual(written(), ['capture.json', 'graph.json', 'inline'])
 
 
 if __name__ == '__main__':

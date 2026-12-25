@@ -151,12 +151,17 @@ def write_private_new(path, content: bytes | str) -> None:
         raise ValueError('Output must be a new path with an existing parent.')
     raw = content.encode('utf-8') if isinstance(content, str) else content
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), PRIVATE_FILE_MODE)
-    with os.fdopen(fd, 'wb') as stream:
-        if os.name == 'posix':
-            os.fchmod(stream.fileno(), PRIVATE_FILE_MODE)
-        stream.write(raw)
-        stream.flush()
-        os.fsync(stream.fileno())
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            if os.name == 'posix':
+                os.fchmod(stream.fileno(), PRIVATE_FILE_MODE)
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        # Half a file would refuse the next try, because this function never overwrites.
+        path.unlink(missing_ok=True)
+        raise
 
 
 def read_private_json(path, *, limit: int, label: str = 'Private JSON', decoder=None) -> dict:

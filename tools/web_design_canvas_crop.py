@@ -15,6 +15,8 @@ import math
 from pathlib import Path
 import sys
 
+import private_io
+
 
 def canvas_capture(source, screenshot, canvas_id, extent):
     try:
@@ -100,9 +102,7 @@ def main():
     parser.add_argument('--out', required=True, type=Path)
     args = parser.parse_args()
     result = canvas_capture(args.capture, args.screenshot, args.canvas_id, args.screenshot_extent)
-    with args.out.open('x', encoding='utf-8') as destination:
-        json.dump(result, destination, ensure_ascii=False, indent=2, allow_nan=False)
-        destination.write('\n')
+    private_io.write_private_new(args.out.parent.resolve(strict=True) / args.out.name, json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + '\n')
     canvas = next(item['canvas'] for item in result['canvases'] if item.get('id') == args.canvas_id)
     print(json.dumps({'capture': str(args.out.absolute()), 'canvas_id': args.canvas_id,
                       'capture_mode': canvas['captureMode']}))
