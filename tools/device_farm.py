@@ -772,6 +772,9 @@ class WebViewCdpDriver(BaseDeviceDriver):
             url = step.get('url') or (action == 'launch' and (self.target.get('app') or {}).get('url'))
             if url:
                 opened = self._cdp_call('Page.navigate', {'url': url})
+                # Chrome aborts a download or a link to another app and keeps the page. For other errors it shows its own error page.
+                if opened.get('errorText') not in (None, 'net::ERR_ABORTED'):
+                    raise ValueError(f'Page did not open: {url} ({opened["errorText"]})')
                 return {**opened, 'load': self._wait_page()}
             return self._cdp_call('Runtime.evaluate', {'expression': 'location.href', 'returnByValue': True})
         if action == 'toggle_theme':

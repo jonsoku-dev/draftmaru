@@ -941,6 +941,19 @@ class AgentTests(unittest.TestCase):
             with self.subTest(state=state, looks=looks):
                 self.assertEqual(self.page(*looks)[0].perform('wait_idle', {}, None)['status'], state)
 
+    def test_browser_names_the_page_that_did_not_open(self):
+        driver, _ = self.page([])
+        answer = driver._cdp_call
+        for error in ('net::ERR_CONNECTION_REFUSED', 'net::ERR_ABORTED'):
+            driver._cdp_call = lambda method, params=None: {'errorText': error} if method == 'Page.navigate' else answer(method, params)
+            for action in ('open_url', 'launch'):
+                with self.subTest(action=action, error=error):
+                    if error == 'net::ERR_ABORTED':  # A download or a link to another app
+                        self.assertEqual(driver.perform(action, {'url': 'shop://pay'}, None)['load'], 'stable')
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'did not open: http://127.0.0.1/a .net::ERR_CONNECTION_REFUSED'):
+                            driver.perform(action, {'url': 'http://127.0.0.1/a'}, None)
+
     def test_browser_stops_waiting_for_a_page_that_never_gets_quiet(self):
         with patch.object(local_endpoint, 'timeout_seconds', lambda kind: 0.05):
             for driver in (self.page([], idle=10 ** 9)[0], self.page([], loader='another')[0]):
