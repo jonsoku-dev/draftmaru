@@ -290,6 +290,25 @@ class ComponentPlayTest(unittest.TestCase):
         copied = paint('copy', *twice, {'op': 'clone', 'target': 'use', 'as': 'copy', 'props': {'name': 'copy'}})
         self.assertIn('font-size:36px', copied)
 
+    def test_one_radius_or_weight_replaces_those_of_the_single_corners_and_sides(self):
+        size = [{'op': 'collection-create', 'name': 'Size'}, {'op': 'variable-create', 'collection': 'Size', 'name': 'five', 'type': 'FLOAT', 'values': 5, 'as': 'five'}]
+        five = {'$var': 'five'}
+        edges = {'topLeftRadius': 20, 'topRightRadius': five, 'strokeTopWeight': 3, 'strokeLeftWeight': five}
+        card = {'type': 'COMPONENT', 'as': 'c', 'size': [100, 50], 'fill': INK, 'props': edges, 'children': [{**BOX, 'name': 'Dot', 'props': edges}]}
+
+        make = [*size, card, {'type': 'INSTANCE', 'component': 'c', 'as': 'i'}, {**BOX, 'as': 'x', 'props': edges}]
+        detach = {'op': 'instance-detach', 'target': 'i', 'as': 'free'}
+
+        for props, wanted in (({'opacity': 1}, ([20, 5, 0, 0], [3, 1, 1, 5])), ({'cornerRadius': 0, 'strokeWeight': 2}, ([0] * 4, [2] * 4)), ({'cornerRadius': five, 'strokeWeight': five}, ([5] * 4, [5] * 4)),
+                              ({'cornerRadius': 1, 'topLeftRadius': 7, 'strokeWeight': 2, 'strokeTopWeight': five}, ([7, 1, 1, 1], [5, 2, 2, 2]))):
+            change = lambda target: {'op': 'set', 'target': target, 'props': props}
+            for way, ops, pick in (('layer', [change('x')], lambda expand: expand('x')), ('instance', [change('i')], lambda expand: expand('i')),
+                                   ('detached', [change('i'), detach], lambda expand: expand('free')), ('inside', [change('i/Dot')], lambda expand: expand('i').children[0])):
+                with self.subTest(way, props=props):
+                    done = play(*make, *ops)
+                    view = pick(lambda name: done.expand(done.names[name]))
+                    self.assertEqual((view.corners(), view.stroke_sides()), wanted)
+
     def test_variants_and_swaps(self):
         pair = [{'type': 'COMPONENT', 'as': name, 'name': f'State={name}', 'children': [{'text': name}]} for name in ('On', 'Off')]
         family = [*pair, {'op': 'variants', 'targets': ['On', 'Off'], 'as': 'set', 'props': {'name': 'Switch'}, 'grid': {'columns': 1}}, {'type': 'INSTANCE', 'component': 'set', 'as': 'i'}]

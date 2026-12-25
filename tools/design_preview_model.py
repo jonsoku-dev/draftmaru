@@ -25,6 +25,7 @@ FIRST_FILLS = {'TEXT': BLACK, 'FRAME': WHITE, 'COMPONENT': [], 'RECTANGLE': GREY
                'SECTION': WHITE}
 SCALED = ('width', 'height', 'x', 'y', 'fontSize', 'itemSpacing', 'counterAxisSpacing', 'cornerRadius', 'strokeWeight', 'minWidth', 'maxWidth',
           'minHeight', 'maxHeight', 'gridRowGap', 'gridColumnGap', *CORNERS, *STROKES, *(f'padding{side}' for side in SIDES))
+WHOLE = {'cornerRadius': CORNERS, 'strokeWeight': STROKES}
 STYLED = {'fills': 'fillStyle', 'strokes': 'strokeStyle', 'effects': 'effectStyle'}
 REFERENCE = {'visible': 'visible', 'characters': 'characters', 'mainComponent': 'main'}
 SILENT = {'annotation-category', 'annotation-category-delete', 'aspect-lock', 'data-set', 'dev-resource-add', 'dev-resource-delete',
@@ -36,9 +37,14 @@ def text_of(value):
     return next(iter(value.values())) if isinstance(value, dict) and len(value) == 1 and next(iter(value)).startswith('$') else value
 
 
-def overlaid(base, own):
-    """``base`` with the properties of ``own``. A paint or effect that is set by hand takes the place of the style below it."""
-    return {**{name: value for name, value in base.items() if not any(style == name and field in own for field, style in STYLED.items())}, **own}
+def overlaid(base, base_bind, own, own_bind):
+    """The properties and bindings of ``base`` with the own ones on top.
+
+    A paint or effect that is set by hand takes the place of the style below it, and one radius or weight that of the single corners or sides.
+    """
+    gone = {*own, *(style for field, style in STYLED.items() if field in own), *(part for whole, parts in WHOLE.items() if whole in own or whole in own_bind for part in parts)}
+    left = lambda row: {name: value for name, value in row.items() if name not in gone}
+    return {**left(base), **own}, {**left(base_bind), **own_bind}
 
 
 def scaled(props, by):
@@ -207,7 +213,7 @@ class Document:
                 layer.scale = 1  # a new drawing has its own size
             if name in STYLED and STYLED[name] not in props:
                 layer.props.pop(STYLED[name], None)
-            for other in {'cornerRadius': CORNERS, 'strokeWeight': STROKES}.get(name, ()):
+            for other in WHOLE.get(name, ()):
                 layer.props.pop(other, None)
                 layer.bind.pop(other, None)
             if name in ('width', 'height'):
@@ -220,6 +226,9 @@ class Document:
             layer.bind.pop(name, None)
             if value is not None:
                 layer.bind[name] = self.variable(value)
+                for other in WHOLE.get(name, ()):
+                    layer.props.pop(other, None)
+                    layer.bind.pop(other, None)
 
     def _place(self, layer, parent, index=None):
         if layer.parent:
@@ -456,8 +465,7 @@ class Document:
         if layer.inside:
             self.note('Changes inside an instance are not drawn after it is detached')
         layer.type, layer.main = 'FRAME', None
-        layer.props = overlaid(scaled(main.props, layer.scale), layer.props)
-        layer.bind = {**{name: item for name, item in main.bind.items() if name not in layer.props}, **layer.bind}
+        layer.props, layer.bind = overlaid(scaled(main.props, layer.scale), main.bind, layer.props, layer.bind)
         layer.children = [self._copy(child, layer) for child in main.children]
         if layer.scale != 1:
             for child in layer.children:
@@ -604,8 +612,8 @@ class View:
             own = self.props
             self.scale *= layer.scale
             self.grown *= self.main.scale
-            self.props = {**overlaid(scaled(self.main.props, self.scale), own), 'name': layer.props.get('name', self.main.owner().name)}
-            self.bind = {**{name: item for name, item in self.main.bind.items() if name not in own}, **self.bind}
+            self.props, self.bind = overlaid(scaled(self.main.props, self.scale), self.main.bind, own, self.bind)
+            self.props['name'] = layer.props.get('name', self.main.owner().name)
             for axis, side in (('layoutSizingHorizontal', 'width'), ('layoutSizingVertical', 'height')):
                 if side in own and axis not in own:
                     self.props[axis] = 'FIXED'
@@ -619,8 +627,7 @@ class View:
         for own in inside.pop('', ()):
             if own.props.get('textStyle'):
                 self.props = {name: value for name, value in self.props.items() if name not in TYPE_PROPS}
-            self.props = overlaid(self.props, own.props)
-            self.bind = {**{name: item for name, item in self.bind.items() if name not in own.props}, **own.bind}
+            self.props, self.bind = overlaid(self.props, self.bind, own.props, own.bind)
             explicit = {**explicit, **own.modes}
         for path, own in layer.inside.items():
             if scale != 1:
