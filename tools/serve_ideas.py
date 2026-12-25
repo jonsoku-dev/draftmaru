@@ -25,7 +25,7 @@ from urllib.parse import unquote, urlsplit
 import idea_catalog
 import check_project
 import local_endpoint
-from promote_idea import require_selection
+from promote_idea import project_read, require_selection
 
 MAX_SNAPSHOT_BYTES = 50_000_000
 MAX_SNAPSHOT_FILES = 2000
@@ -33,26 +33,6 @@ MAX_SNAPSHOT_FILES = 2000
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
-
-
-def trace_bytes(root, parts):
-    # Open each component without following links, including the final file.
-    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        for part in parts[:-1]:
-            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-            os.close(fd)
-            fd = child
-        child = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-        try:
-            if not stat.S_ISREG(os.fstat(child).st_mode) or os.fstat(child).st_nlink != 1:
-                raise ValueError('Trace must be a regular file')
-            with os.fdopen(child, 'rb', closefd=False) as stream:
-                return stream.read()
-        finally:
-            os.close(child)
-    finally:
-        os.close(fd)
 
 
 def snapshot_app(out):
@@ -283,7 +263,7 @@ class IdeaServer(local_endpoint.LoopbackHTTPServer):
             trace = item.get('trace')
             if isinstance(trace, str) and re.fullmatch(r'projects/[0-9]{3}/trace\.html', trace):
                 try:
-                    self.artifacts[trace] = trace_bytes(root, Path(trace).parts)
+                    self.artifacts[trace] = project_read(root, trace)[1]
                 except (OSError, ValueError):
                     item['trace'] = None
             else:
