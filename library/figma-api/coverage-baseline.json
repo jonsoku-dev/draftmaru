@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 457,
+    "no-static-reference": 459,
     "qualified-static-reference": 97,
-    "unresolved-receiver-name-reference": 838
+    "unresolved-receiver-name-reference": 836
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -4997,13 +4997,13 @@
       "id": "GridLayoutMixin.gridRowSizes#4",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "unresolved-receiver-name-reference"
+      "status": "no-static-reference"
     },
     {
       "id": "GridLayoutMixin.gridColumnSizes#5",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "unresolved-receiver-name-reference"
+      "status": "no-static-reference"
     },
     {
       "id": "GridLayoutMixin.appendChildAt#6",
@@ -8385,7 +8385,7 @@
     },
     {
       "path": "figma-bridge/code.js",
-      "sha256": "114f7ec84cfdaf3fdab3005f9d44e7bc37d62cb47b225eebb3c598a8cfb00460"
+      "sha256": "734a58af394c54b7a0ece626346384b51e63da3bf61f0ace19941d9132c12d72"
     },
     {
       "path": "figma-bridge/component_lab.js",
@@ -8401,15 +8401,15 @@
     },
     {
       "path": "figma-bridge/design_ops.js",
-      "sha256": "280ed3b110d020916ae9065bfbfa21b672a7c602b3dc65104aac34cefa42eff6"
+      "sha256": "04cfac01e2df372b892cc693551e622fb07607a8b51642cc71e1a6c001e0b493"
     },
     {
       "path": "figma-bridge/design_ops_library.js",
-      "sha256": "f268ab73950b7fa9d5ba9adc0bbfe439b08be9447ce88b376fdfa44d9a75b1e4"
+      "sha256": "67925f1504454f282a95ff289ecf9cf2712c352bcfeefc59c9f7df520fddb7fb"
     },
     {
       "path": "figma-bridge/design_ops_look.js",
-      "sha256": "e6c6e84e9987a7eafa86290e3193f0279ba99e271e07dcb73135acb05572e3a7"
+      "sha256": "2b064cb39f831f822df699ff8fbf9f32e6df11a4574e21adfcd24415c5a41d22"
     },
     {
       "path": "figma-bridge/design_ops_nodes.js",
@@ -8433,11 +8433,11 @@
     },
     {
       "path": "figma-bridge/foundation_palette.js",
-      "sha256": "64ab1ef75de82fa0e9f6a978f2b662d3a1e0fffb4b421be838b4d6b66f4723bb"
+      "sha256": "f67364726383bc07efa2d63bde7a0f5d4c28ae1f94fb8a5a67968c1c487e6ab6"
     },
     {
       "path": "figma-bridge/graph_token_sync.js",
-      "sha256": "e841b925c889259e68f7efb75829a068baa878c1e94859ff0e3b700cff5be402"
+      "sha256": "2b981a6cd87af28fcfa48019635b3b0ef20fa0c7c01ee312140b783df73bfbde"
     },
     {
       "path": "figma-bridge/native_annotations.js",
@@ -8473,7 +8473,7 @@
     },
     {
       "path": "figma-bridge/native_refactor.js",
-      "sha256": "bc852e367e7855bad73e3e113bbde8e0bd9a1048bc474fc33b472bc0479ca663"
+      "sha256": "642d9215c947e421e6328ccb99e929d8f2b4a1412778d24be33793b87e8c04d3"
     },
     {
       "path": "figma-bridge/native_semantic_read.js",
@@ -8513,7 +8513,7 @@
     },
     {
       "path": "figma-bridge/semantic_components.js",
-      "sha256": "ee99b30f13bfa8fe21718b55ef6b4a0744a93303a87c77fd7484df85c72367f6"
+      "sha256": "394df8e22ea332df690d8589758a32b1b2a5bf56b8590b3b80d2dd502f35db7d"
     },
     {
       "path": "figma-bridge/semantic_tokens.js",
@@ -8521,7 +8521,7 @@
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "4e059a19c65912cca3a8d6dad34b9abe7ef85bd9c8a767c472a29a0348289c9b"
+      "sha256": "4d24d2977cc7a27ad89270cd065b72ab1dd860a2295de627d72ad4808ea68268"
     },
     {
       "path": "figma-bridge/workspace_changes.js",
@@ -8557,7 +8557,7 @@
     },
     {
       "path": "library/figma-recipes/bundled/design-component-properties.js",
-      "sha256": "ead13476a9da1ca1fc0ef963261aa3b043720eeb86865c8bdc61164b6fd3a470"
+      "sha256": "e9c0a9e64ba51f4aabe2ce76f6b3a5039f9b8599c11fed46b874b8ddbc29fa50"
     }
   ]
 }

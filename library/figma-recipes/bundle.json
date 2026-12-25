@@ -40,7 +40,7 @@
       "entry": "bundled/design-component-properties.js",
       "visualProjectionSha256": "8a2204e2b54ec318a5dc5a5c63a0e44cef7c8c3cf6c9153e267285fda8975ccc",
       "helpers": "component-properties.helpers.js",
-      "helpersSha256": "f1a91ca3850681830f4e2cab88a6f26364b25670841b80bfad8d4d6c69f17942",
+      "helpersSha256": "5c05dd0d68ef7bd0f4dedb6ac42a1efcc567057535970b1a888e0fbb5672d70f",
       "productionFunctions": [
         "metadata",
         "info",
@@ -64,11 +64,11 @@
         "addDeclaredPropertySafely": "0e3a31c1032881a0feb25ec68d467bc7f54159a8e34bbcb52342ae33e779127a",
         "markComponentSlot": "4defa2972a13c9242e4a2d22baf144d604c90f7a909372c95c839234ad8e44a3",
         "markImportedInstanceSlots": "2eadfd703e609da61fa9ce30dcb2c8ac7b8578c34e09e932ec80e4b2b122cd2d",
-        "bindDeclaredComponentProperties": "dbef1b9c44b6073e891e689890b8f1ed5ee174aa3ac4c220b2852a75be561ed8",
+        "bindDeclaredComponentProperties": "c343bf34eeb0662d025b34ab395c0f2cb9bc1e43d740751be4f0f856bcd145be",
         "applyDeclaredInstanceProperties": "46e6ecdc3fea128fc2582a8dfb379efe6d9a57381d5945706fcf23e42f9c5822"
       },
-      "productionSourceSha256": "114f7ec84cfdaf3fdab3005f9d44e7bc37d62cb47b225eebb3c598a8cfb00460",
-      "jsSha256": "ead13476a9da1ca1fc0ef963261aa3b043720eeb86865c8bdc61164b6fd3a470"
+      "productionSourceSha256": "734a58af394c54b7a0ece626346384b51e63da3bf61f0ace19941d9132c12d72",
+      "jsSha256": "e9c0a9e64ba51f4aabe2ce76f6b3a5039f9b8599c11fed46b874b8ddbc29fa50"
     }
   ],
   "sdkGraphRecipes": [
