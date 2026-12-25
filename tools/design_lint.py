@@ -23,7 +23,7 @@ import design_craft as dc
 from design_lint_sample import sample_texts
 from design_lint_snapshot import (
     BOXES, FRAMES, GLYPHS, PAINTED, Snapshot, layout_of, line_px, main_size, num, over, paint_colors, paints, plain, radii, rgb,
-    script_of, segments, shadows, solid, solid_paint, text_em, track_em,
+    script_of, segments, shadows, solid, solid_paint, text_em, track_em, variable_tokens,
 )
 
 SEVERITIES = ('error', 'warn', 'advice')
@@ -1072,35 +1072,6 @@ class Lint:
                 self.add('ai-acid-accent', root, {'background': dc.to_hex(base), 'hue': hues['strong'][0]}, 'a palette with more than one idea')
             if light > .92 and .006 <= chroma <= .05 and 55 <= hue <= 115 and any(25 <= h <= 60 and .08 <= c <= .18 and .5 <= l <= .76 for l, c, h in accents):
                 self.add('ai-cream-terracotta', root, {'background': dc.to_hex(base)}, 'a palette taken from the brand')
-
-
-def variable_tokens(collections):
-    """Token list from ``lists.variables`` of a design-look result, with the value of every mode by mode id.
-
-    shortcut: an alias into a collection with modes of its own takes the mode of the same name, else the first; extend when a file combines two mode axes.
-    """
-    rows = {v['id']: (v, c) for c in collections for v in c['variables']}
-    groups = {'ALL_FILLS': ('FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL'), 'ALL_SCOPES': ('FRAME_FILL', 'SHAPE_FILL', 'TEXT_FILL', 'STROKE_COLOR', 'GAP', 'CORNER_RADIUS')}
-    def value_in(key, name, kind):
-        value, seen = {'id': key}, set()
-        while isinstance(value, dict) and value.get('id') in rows and value['id'] not in seen:
-            seen.add(value['id'])
-            target, collection = rows[value['id']]
-            names = [mode['name'] for mode in collection['modes']]
-            value = target['values'].get(name if name in names else names[0])
-        if kind == 'COLOR' and isinstance(value, dict) and 'r' in value:
-            value = dc.to_hex(rgb(value), value.get('a', 1))
-        return value if isinstance(value, str) and kind == 'COLOR' or kind == 'FLOAT' and num(value) else None
-
-    out = []
-    for key, (variable, collection) in rows.items():
-        values = {mode.get('id', mode['name']): value_in(key, mode['name'], variable['type']) for mode in collection['modes']}
-        first = next(iter(values.values()))
-        if first is not None:
-            scopes = [s for scope in variable.get('scopes', ()) for s in groups.get(scope, (scope,))]
-            out.append({'ref': key, 'name': variable['name'], 'type': variable['type'], 'value': first, 'scopes': scopes,
-                        'collection': collection['id'], 'values': {mode: value for mode, value in values.items() if value is not None}})
-    return out
 
 
 def lint_snapshot(nodes, *, profile='product', theme=None, tokens=None):
