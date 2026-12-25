@@ -603,7 +603,8 @@ def build_family_design(root=ROOT, family_targets=None):
             'muted': {'$type': 'color', '$value': colors['muted']},
             'surface': {'$type': 'color', '$value': colors['cream']},
             'border': {'$type': 'color', '$value': colors['line']},
-            'accent': {'$type': 'color', '$value': colors['green']},
+            'tint': {'$type': 'color', '$value': colors['tint']},
+            'accent': {'$type': 'color', '$value': colors['rust']},
             'danger': {'$type': 'color', '$value': colors['rust']},
         },
         'space': {
@@ -724,26 +725,26 @@ def build_family_design(root=ROOT, family_targets=None):
         'input': {
             'usage': 'Single-line form input and select visual states from Little Hands.',
             'variants': {
-                'default': {'color': 'color.ink', 'background': 'color.surface', 'border-color': 'color.border', 'padding': 'space.sm', 'border-radius': 'radius.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
+                'default': {'color': 'color.ink', 'background': 'color.surface', 'border-color': 'color.muted', 'padding': 'space.sm', 'border-radius': 'radius.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
                 'focus': {'color': 'color.ink', 'background': 'color.surface', 'border-color': 'color.accent', 'padding': 'space.sm', 'border-radius': 'radius.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
                 'error': {'color': 'color.danger', 'background': 'color.surface', 'border-color': 'color.danger', 'padding': 'space.sm', 'border-radius': 'radius.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
-                'disabled': {'color': 'color.muted', 'background': 'color.surface', 'border-color': 'color.border', 'padding': 'space.sm', 'border-radius': 'radius.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
+                'disabled': {'color': 'color.muted', 'background': 'color.tint', 'border-color': 'color.muted', 'padding': 'space.sm', 'border-radius': 'radius.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
             },
         },
         'checkbox': {
             'usage': 'Checkbox indicator and option row.',
             'variants': {
-                'unchecked': {'color': 'color.ink', 'background': 'color.surface', 'border-color': 'color.border', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
+                'unchecked': {'color': 'color.ink', 'background': 'color.surface', 'border-color': 'color.muted', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
                 'checked': {'color': 'color.accent', 'background': 'color.surface', 'border-color': 'color.accent', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
-                'disabled': {'color': 'color.muted', 'background': 'color.surface', 'border-color': 'color.border', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
+                'disabled': {'color': 'color.muted', 'background': 'color.surface', 'border-color': 'color.muted', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
             },
         },
         'radio': {
             'usage': 'Radio option row.',
             'variants': {
-                'unselected': {'color': 'color.ink', 'background': 'color.surface', 'border-color': 'color.border', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
+                'unselected': {'color': 'color.ink', 'background': 'color.surface', 'border-color': 'color.muted', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
                 'selected': {'color': 'color.accent', 'background': 'color.surface', 'border-color': 'color.accent', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
-                'disabled': {'color': 'color.muted', 'background': 'color.surface', 'border-color': 'color.border', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
+                'disabled': {'color': 'color.muted', 'background': 'color.surface', 'border-color': 'color.muted', 'padding': 'space.xs', 'gap': 'space.sm', 'font-family': 'font.body', 'font-size': 'font.size'},
             },
         },
         'field': {

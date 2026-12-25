@@ -414,6 +414,23 @@ class FamilyTargetMappingTests(unittest.TestCase):
         self.assertEqual(table_els[1]['property_values']['firstCell'], {'component': 'table-cell', 'variant': 'default'})
         self.assertEqual(table_els[1]['text'], '나의 첫 핸드드립 / 2026.11.17 (화요일)')
 
+        # The drawn controls have the paint of the captured ones.
+        def shown(component, variant, prop):
+            return design['tokens']['color'][design['components'][component]['variants'][variant][prop].removeprefix('color.')]['$value']
+        for name, selector, component, variant in (
+            ('sessionavailable', '#id_quantity', 'input', 'default'),
+            ('staffedit', '#id_course', 'input', 'disabled'),
+            ('sessionavailable', '#id_allow_waitlist', 'checkbox', 'checked'),
+            ('reschedule', '#id_target_session_id_0', 'radio', 'unselected'),
+            ('reschedule', '#id_target_session_id_1', 'radio', 'selected'),
+        ):
+            capture = json.loads((HERE / f'captures/{name}-desktop.json').read_bytes())
+            style = next(row['style'] for row in capture['controls'] if row['selector'] == selector)
+            # A checkbox is filled with the color of its mark.
+            for prop, field in (('border-color', 'stroke'), ('color' if component == 'checkbox' else 'background', 'fill')):
+                palette = {'captured': shown(component, variant, prop)}
+                self.assertEqual(source.color(style[field], palette), 'captured', (component, variant, prop))
+
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'little-hands-families.json'
             subprocess.run(
