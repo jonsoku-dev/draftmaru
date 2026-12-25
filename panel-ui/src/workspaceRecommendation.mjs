@@ -4,13 +4,18 @@ const terminal = new Set(workspaceActivityContract.recommendationProgressStatuse
 const historyOf = (model) => (Array.isArray(model.history) ? model.history : []);
 const tasksOf = (model) => (Array.isArray(model.tasks) ? model.tasks : []);
 
+// Chat and downloads are not runs of a task.
+const isRun = ({ operation }) =>
+  !workspaceActivityContract.historyExcludedOperations.includes(operation) &&
+  !workspaceActivityContract.historyExcludedOperationPrefixes.some((prefix) => operation.startsWith(prefix));
+
 const latestFor = (model, task) =>
   [...historyOf(model)]
     .reverse()
     .find(
       (event) =>
         event.taskKey === task.key && event.revision === task.revision &&
-        !workspaceActivityContract.historyExcludedOperations.includes(event.operation),
+        isRun(event),
     );
 
 const phase = (task) => {
@@ -25,7 +30,7 @@ const progressed = (model, task) =>
       event.taskKey === task.key &&
       event.revision === task.revision &&
       terminal.has(event.status) &&
-      !workspaceActivityContract.historyExcludedOperationPrefixes.some(prefix => event.operation.startsWith(prefix)),
+      isRun(event),
   );
 
 export function selectRecommendation(model, tasks) {
@@ -65,7 +70,7 @@ export function selectRecommendation(model, tasks) {
         (task) =>
           task.key === event.taskKey &&
           task.revision === event.revision &&
-          event.operation !== 'download',
+          isRun(event),
       ),
     );
   const task = candidates.find((task) => task.key === actual?.taskKey) || candidates[0];

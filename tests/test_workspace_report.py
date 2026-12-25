@@ -49,6 +49,21 @@ class WorkspaceReportTests(unittest.TestCase):
         self.assertEqual([step['event']['operation'] for step in result['activity']['flows'][0]['steps']], ['read', 'read'])
         self.assertEqual(len(result['activity']['legacy']), 2)
 
+    def test_chat_and_download_rows_do_not_change_the_recommendation(self):
+        tasks = [{'key':key, 'revision':key * 64, 'fileKey':'file', 'kind':'discover'} for key in 'ab']
+        def row(key, operation, status):
+            return {'taskKey':key, 'revision':key * 64, 'operation':operation, 'status':status}
+        def recommend(*events):
+            result = report._node_projections({'tasks':tasks, 'events':list(events), 'taskProjects':{}, 'fileKey':'file',
+                'pageId':'1:1', 'project':None, 'kind':None, 'taskKey':'a', 'retired':[], 'assetRows':[],
+                'assetStatus':None, 'assetKind':None, 'assetQuery':'', 'auditInput':{}})['recommendation']
+            return result['taskKey'], result['inspect']
+        for other in (('chat:queue', 'requested'), ('chat:open', 'finished'), ('download', 'requested')):
+            with self.subTest(other):
+                self.assertEqual(recommend(row('b', 'read', 'failed'), row('b', *other)), ('b', False))
+                self.assertEqual(recommend(row('a', *other), row('b', 'read', 'verified')), ('a', False))
+                self.assertEqual(recommend(row('a', 'read', 'verified'), row('b', 'read', 'verified'), row('a', *other)), ('b', True))
+
     def test_activity_continues_latest_candidate_without_collapsing_tasks_by_key(self):
         tasks = [
             {'key':'a', 'revision':'1' * 64, 'fileKey':'file', 'kind':'discover', 'project':'p', 'productionAdmitted':True},
