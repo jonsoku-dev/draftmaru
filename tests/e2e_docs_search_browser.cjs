@@ -51,6 +51,21 @@ test('bundled search keeps edited query through reload and Back/Forward', {timeo
       await command('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8});
       await command('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8});
       await wait(`${input}?.value === '' && !new URLSearchParams(location.search).has('q')`, 'Clearing search left a query in the URL');
+
+      await command('Input.insertText', {text: 'figma'});
+      await state('figma');
+      await evaluate(`${input}.setSelectionRange(2, 2)`);
+      for (const typed of ['fiXgma', 'fiXYgma']) {
+        await command('Input.insertText', {text: typed.at(-4)});
+        await state(typed);
+      }
+      for (const text of ['ㅎ', '하', '한']) {
+        await command('Input.imeSetComposition', {text, selectionStart: 1, selectionEnd: 1});
+        await state(`fiXY${text}gma`);
+      }
+      await command('Input.insertText', {text: '한'});
+      await state('fiXY한gma');
+      assert.equal(await evaluate(`${input}.selectionStart`), 5, 'the caret stays behind the typed text');
     });
   } finally {
     lines.close();

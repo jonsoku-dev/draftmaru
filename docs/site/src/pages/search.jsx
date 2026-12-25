@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect, useState} from 'react';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import {usePluginData} from '@docusaurus/useGlobalData';
@@ -14,7 +14,14 @@ export default function SearchPage() {
   const isBrowser = useIsBrowser();
   const query = isBrowser ? new URLSearchParams(location.search).get('q') || '' : '';
 
+  // The router publishes a new address late. A field that reads it moves the caret and breaks input methods.
+  const [text, setText] = useState('');
+  useEffect(() => {
+    if (history.action !== 'REPLACE') setText(query);
+  }, [history, location, query]);
+
   function updateQuery(value) {
+    setText(value);
     const params = new URLSearchParams(location.search);
     if (value) {
       params.set('q', value);
@@ -36,7 +43,7 @@ export default function SearchPage() {
         <h1>Search the docs</h1>
         <div role="search" className="portal-search">
           <input type="search" aria-label="Search the docs" placeholder="Words from a title or page"
-            value={query} onChange={(event) => updateQuery(event.target.value)} />
+            value={text} onChange={(event) => updateQuery(event.target.value)} />
         </div>
         <p role="status">{terms.length ? `Results: ${results.length}` : 'Example: install, read, release'}</p>
         {terms.length > 0 && results.length === 0 && <p>No page matches. Try shorter or fewer words.</p>}
