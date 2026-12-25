@@ -167,6 +167,7 @@ class AssetLibraryTests(unittest.TestCase):
             (['resolve', link + '\x7f'], 'invalid_source'),
             (['resolve', 'https://[broken'], 'invalid_source'),
             (['resolve', link + '?node-id=not-a-node'], 'invalid_node_id'),
+            (['diagnose', FILE, '--node-id', 'I1:2' + ';3:4' * 50], 'invalid_node_id'),
             (['resolve', *(f'Library{number}' for number in range(9))], 'too_many_libraries'),
             (['resolve', FILE, link], 'duplicate_library'),
             (['diagnose', link + '?node-id=1-2', '--node-id', '1:3'], 'conflicting_node_ids'),
@@ -175,6 +176,11 @@ class AssetLibraryTests(unittest.TestCase):
                 code, result, calls = self.cli(args, {})
                 self.assertEqual((code, result), (2, {'error': {'status': None, 'reason': reason}}))
                 self.assertEqual(calls, [])
+
+    def test_a_layer_in_a_deeply_nested_instance_can_be_diagnosed(self):
+        code, result, calls = self.cli(['diagnose', FILE, '--node-id', 'I1:2;3:4;5:6;7:8;9:10'], {}, token='')
+        self.assertEqual((code, calls), (1, []))
+        self.assertIn('missing_credential', {row['reason'] for row in result['stages'].values()})
 
     def test_a_credential_that_would_break_the_header_never_reaches_the_network(self):
         code, result, calls = self.cli(['resolve', FILE, '--kind', 'component'], {}, token='line\nbreak')

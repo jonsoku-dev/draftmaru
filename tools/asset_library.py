@@ -29,7 +29,7 @@ DOWNLOAD_HOSTS = frozenset({
     's3-alpha-sig.figma.com',
 })
 KEY = re.compile(r'[A-Za-z0-9_-]{1,128}')
-NODE = re.compile(r'I?\d{1,15}:\d{1,15}(?:;\d{1,15}:\d{1,15}){0,3}', re.ASCII)
+NODE = re.compile(r'(?=.{1,200}\Z)I?\d+:\d+(?:;\d+:\d+)*', re.ASCII)
 MAX_RESPONSE_BYTES = LIBRARY_LIMITS['maxResponseBytes']
 TIMEOUT_SECONDS = 10
 MAX_LIBRARIES = 8
