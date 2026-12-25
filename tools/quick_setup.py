@@ -388,6 +388,17 @@ def free_port(first, taken=(), **facts):
     raise SetupStop(ACTION['port_available'], f'Ports {first} to {first + PORT_ATTEMPTS - 1} are in use. Choose one with --port.', port=first, **facts)
 
 
+def require_port(port, note='', **facts):
+    """Stop before anything changes when the server could not listen on the port of --port."""
+    if not local_endpoint.valid_port(port):
+        raise SetupStop('failed', f'--port {port} is not a port between 1024 and 65535.{note}')
+    try:
+        socket.create_server((local_endpoint.BIND_HOST, port)).close()  # It reuses an address, as the real server does.
+    except OSError as error:
+        raise SetupStop(ACTION['port_available'], f'Port {port} is not available: {os.strerror(error.errno)}.{note} Choose another one with --port.',
+                        port=port, **facts) from None
+
+
 def figma_is_open():
     """Only macOS can tell. Elsewhere the steps in Figma are shown at once."""
     return sys.platform != 'darwin' or not run(['pgrep', '-x', 'Figma']).returncode
@@ -438,6 +449,7 @@ class Setup:
     def move_port(self, status):
         """Use the port of --port for a workspace that has another one."""
         if self.options.port and status['control_enabled'] and status['control_port'] != self.options.port:
+            require_port(self.options.port, f' The port stays {status["control_port"]}.', workspace=self.workspace)
             problem = self.stop_server()
             if problem:
                 raise SetupStop('failed', f'The port stays {status["control_port"]}, because the server still runs. {problem["detail"]}')
@@ -445,6 +457,8 @@ class Setup:
             self.enable_control(status)
 
     def enable_control(self, status):
+        if self.options.port:
+            require_port(self.options.port, workspace=self.workspace)
         port = self.options.port or free_port(local_endpoint.DEFAULT_PORTS['control'],
                                               {row.get('control_port') for row in status['registered_workspaces']}, workspace=self.workspace)
         self.tool('figma_control.py', 'enable', '--workspace', self.workspace, '--port', port, '--refresh',

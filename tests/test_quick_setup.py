@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -438,6 +439,24 @@ class RunTests(unittest.TestCase):
         self.assertEqual(first.setup.server.wait(10), 0)
         self.assertEqual(figma_control.config(self.workspace), {**old, 'port': port})
         self.assertEqual([row['path'] for row in figma_control.setup_status(self.workspace)['registered_workspaces']], [str(self.workspace)])
+
+    def test_a_port_that_cannot_be_used_leaves_the_server_running(self):
+        first = self.run_setup('--port', str(quick_setup.free_port(47700)))
+        self.attempt(first)
+        old = figma_control.config(self.workspace)
+        with socket.create_server((local_endpoint.BIND_HOST, 0)) as other:
+            busy = other.getsockname()[1]
+            for port, code in ((70000, 'failed'), (busy, quick_setup.ACTION['port_available'])):
+                with self.subTest(port=port):
+                    self.assertEqual(self.attempt(self.run_setup('--port', str(port))), code)
+                    detail = json.loads(self.board.snapshot())['problem']['detail']
+                    self.assertIn(str(port), detail)
+                    self.assertIn(f'The port stays {old["port"]}', detail)
+                    self.assertEqual(figma_control.config(self.workspace), old)
+                    self.assertIsNone(first.setup.server.poll())
+            self.workspace = self.home / 'new'
+            self.assertEqual(self.attempt(self.run_setup('--port', str(busy))), quick_setup.ACTION['port_available'])
+            self.assertFalse(figma_control.setup_status(self.workspace)['control_enabled'])
 
     def test_a_workspace_leaves_a_port_that_another_program_answers_on(self):
         class Other(http.server.BaseHTTPRequestHandler):
