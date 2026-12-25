@@ -140,6 +140,16 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(r['preserved_generations']), 6)
         self.assertEqual(len(r['pruned_generations']), 1)
 
+    def test_the_command_reports_kept_and_removed_generations_when_control_is_on(self):
+        import figma_control
+        self.prepare()
+        figma_control.enable(self.path, 49183)
+        for _ in range(6):
+            completed = subprocess.run([sys.executable, str(ROOT / 'tools/figma_workspace.py'), 'refresh',
+                '--workspace', str(self.path)], check=True, capture_output=True, text=True)
+        result = json.loads(completed.stdout)
+        self.assertEqual((len(result['preserved_generations']), len(result['pruned_generations'])), (6, 1))
+
     def test_stale_task_inputs_error_reports_pin_diff_and_recovery_commands(self):
         plan = self.root / 'pin-edit.json'
         plan.write_text(json.dumps({

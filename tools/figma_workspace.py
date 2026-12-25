@@ -6,6 +6,8 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
     import host_versions
     host_versions.use_environment()
+    # The split modules import figma_workspace; without this alias they can get a second copy without the state of this one.
+    sys.modules.setdefault('figma_workspace', sys.modules['__main__'])
 
 import schema_ids
 from contextlib import contextmanager
