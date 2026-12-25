@@ -11,12 +11,14 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import figma_control
 import metrics
+import private_io
 from metrics import cli, feedback
 from metrics.adapters import OtlpHttpSinkAdapter
 from metrics.adapters.sink_statsd import format_statsd_line
@@ -27,6 +29,7 @@ from metrics.types import MetricSample, MetricSnapshot, SendResult
 
 SCHEMA = load_schema()
 CONFIG = SCHEMA['configSchema']
+OPERATION = {'event': 'operation_terminal', 'task_kind': 'discover', 'operation': 'read', 'state': 'ok'}
 EVENT = {'name': 'draftmaru_operations_total', 'kind': 'counter', 'value': 1.0, 'source': 'operations', 'labels': {'state': 'ok'}}
 
 
@@ -70,11 +73,20 @@ class MetricsCase(unittest.TestCase):
         server.url = f'http://127.0.0.1:{server.server_port}/ingest'
         return server
 
-    def hub(self, *, registry=None, **config):
+    def hub(self, *, registry=None, start_workers=False, **config):
         metrics.save_config(metrics.workspace_config_path(self.root), {'schema': CONFIG, 'enabled': True, **config}, registry=registry)
-        hub = metrics.MetricsHub(self.root, registry=registry or metrics.default_registry(), start_workers=False)
+        hub = metrics.MetricsHub(self.root, registry=registry or metrics.default_registry(), start_workers=start_workers)
         self.addCleanup(hub.close)
         return hub
+
+    def sink_threads(self, sink_id):
+        return [thread for thread in threading.enumerate() if thread.name == f'draftmaru-metrics-{sink_id}']
+
+    def wait_for(self, done):
+        end = time.monotonic() + 10
+        while not done():
+            self.assertLess(time.monotonic(), end, 'Nothing happened in 10 seconds')
+            time.sleep(0.01)
 
     def sink(self, **config):
         sink = metrics.default_registry().create_sink({'id': 'sink', **config})
@@ -352,6 +364,73 @@ class HubTests(MetricsCase):
             events = [event for body in server.received for event in body['items']]
             self.assertEqual({event['source'] for event in events}, {'operations'})
             self.assertNotIn('FileOne', json.dumps(events))
+
+    def test_a_sink_goes_on_after_a_mistake_in_the_settings_is_repaired(self):
+        path = metrics.workspace_config_path(self.root)
+        for mistake in ({'privacy': {'scope_labels': ['strict']}}, {'pull': {'auth': []}}):
+            with self.subTest(mistake=mistake):
+                server = self.receiver()
+                hub = self.hub(start_workers=True, sinks=[{'id': 'rest', 'type': 'http-json', 'mode': 'events', 'url': server.url, 'batch_size': 2, 'flush_interval_sec': 1}])
+                config, tried = json.loads(path.read_text()), threading.Event()
+
+                def reload(hub=hub, tried=tried, **options):
+                    try:
+                        return metrics.MetricsHub.reload(hub, **options)
+                    finally:
+                        tried.set()
+
+                hub.record_source('operations', OPERATION)
+                with patch.object(hub, 'reload', reload):
+                    private_io.atomic_write_json(path, {**config, **mistake})
+                    self.assertTrue(tried.wait(10))
+                private_io.atomic_write_json(path, config)
+                hub.record_source('operations', OPERATION)
+                self.wait_for(lambda server=server: sum(len(body['items']) for body in server.received) == 2)
+
+    def test_a_flush_during_a_mistake_in_the_settings_saves_the_journal_and_keeps_the_events(self):
+        server, path = self.receiver(), metrics.workspace_config_path(self.root)
+        hub = self.hub(sinks=[{'id': 'rest', 'type': 'http-json', 'mode': 'events', 'url': server.url}])
+        config = json.loads(path.read_text())
+        hub.record_source('operations', OPERATION)
+        private_io.atomic_write_json(path, {**config, 'pull': {'auth': []}})
+        with patch.object(threading, 'excepthook'):
+            self.assertEqual(hub.flush_all(limit=5), {})  # As `serve` does when it stops.
+        self.assertIn('draftmaru_operations_total', (self.root / 'metrics-local/events.jsonl').read_text())
+        private_io.atomic_write_json(path, config)
+        self.assertTrue(hub.flush_all()['rest'].ok)
+        self.assertEqual(len(server.received[0]['items']), 1)
+
+    def test_a_change_of_the_settings_starts_a_sink_again_whose_adapter_failed(self):
+        sent = []
+
+        class Broken(PushSinkAdapter):
+            sink_type = 'broken'
+
+            def send(self, items, snapshot=None):
+                sent.append(len(items))
+                if len(sent) == 1:
+                    raise RuntimeError('broken')
+                return SendResult(ok=True, sent_count=len(items))
+
+        registry = metrics.default_registry()
+        registry.register_sink(Broken)
+        config = {'schema': CONFIG, 'enabled': True, 'sinks': [{'id': 'broken', 'type': 'broken', 'batch_size': 1}]}
+        with patch.object(threading, 'excepthook'):
+            hub = self.hub(registry=registry, start_workers=True, **config)
+            hub.record_source('operations', OPERATION)
+            self.wait_for(lambda: sent and not self.sink_threads('broken'))
+        metrics.save_config(metrics.workspace_config_path(self.root), {**config, 'sources': {'quality': False}}, registry=registry)
+        hub.record_source('operations', OPERATION)
+        self.wait_for(lambda: len(sent) == 2)
+
+    def test_a_closed_hub_starts_no_sink_for_settings_that_changed(self):
+        config = {'schema': CONFIG, 'enabled': True, 'sinks': [{'id': 'closed', 'type': 'statsd-udp'}]}
+        hub = self.hub(start_workers=True, **config)
+        config['sinks'][0]['prefix'] = 'other'
+        metrics.save_config(metrics.workspace_config_path(self.root), config)
+        hub.close()
+        self.assertEqual(self.sink_threads('closed'), [])
+        self.assertEqual(hub.flush_all(), {})
 
     def test_host_tag_failed_collectors_and_missing_secrets_are_visible(self):
         hub = self.hub(privacy={'include_host_tag': True}, sinks=[{'id': 'remote', 'type': 'http-json', 'url': 'https://metrics.example/x', 'headers': {'Authorization': 'Bearer ${METRICS_ABSENT}'}}])

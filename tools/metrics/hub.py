@@ -133,7 +133,10 @@ class _SinkWorker:
             self._wake.wait(self.flush_interval_sec)
             self._wake.clear()
             if not self.local_only:
-                self.hub.maybe_reload()  # Before a batch leaves the queue: new settings may replace this worker.
+                try:
+                    self.hub.maybe_reload()  # Before a batch leaves the queue: new settings may replace this worker.
+                except Exception:
+                    continue  # Settings that cannot be read: the events wait until somebody repairs them.
             if self._stop.is_set():
                 break
             self.flush_once()
@@ -148,7 +151,12 @@ class _SinkWorker:
                     batch.append(self._queue.popleft())
             if not batch and self.sink_cfg.get('mode') != 'snapshot':
                 return None
-            snapshot = None if self.local_only else self._admitted(self.hub.snapshot())
+            try:
+                snapshot = None if self.local_only else self._admitted(self.hub.snapshot())
+            except Exception:  # The snapshot reads the settings again, and they can hold a mistake.
+                with self._lock:
+                    self._queue.extendleft(reversed(batch))
+                raise
             return self._deliver_with_retry(batch, snapshot)
 
     def _deliver_with_retry(self, batch: list[dict[str, Any]], snapshot: MetricSnapshot | None) -> SendResult:
@@ -232,6 +240,7 @@ class MetricsHub:
         self._gauge_collectors: list[Callable[[], list[MetricSample]]] = []
         self._workers: dict[str, _SinkWorker] = {}
         self._journal_worker: _SinkWorker | None = None
+        self._closed = False
         self._config_fp: tuple[Any, ...] | None = None
         self._config: dict[str, Any] = {}
         self._provenance: dict[str, Any] = {}
@@ -245,7 +254,7 @@ class MetricsHub:
         """Reload global + workspace configs if changed on disk."""
         fp = config_fingerprint(self.workspace_root)
         with self._lock:
-            if not force and fp == self._config_fp:
+            if self._closed or (not force and fp == self._config_fp):
                 return False
             cfg, prov = load_effective_config(self.workspace_root, schema=self.schema, registry=self.registry)
             privacy_cfg = dict(cfg.get('privacy') or {})
@@ -277,7 +286,8 @@ class MetricsHub:
                         if self.workspace_root:
                             enriched['_workspace_root'] = self.workspace_root
                         current = self._workers.get(sink_cfg['id'])
-                        if current is not None and current.sink_cfg == enriched:
+                        if (current is not None and current.sink_cfg == enriched
+                                and (current._thread is None or current._thread.is_alive())):
                             new_workers[current.sink_id] = current
                             continue
                         adapter = self._create_sink(enriched)
@@ -579,7 +589,10 @@ class MetricsHub:
 
     def flush_all(self, *, limit: float | None = None) -> dict[str, SendResult | None]:
         """Drain the local journal, then all sink queues. After LIMIT seconds, leave out the sinks that did not finish."""
-        self.maybe_reload()
+        try:
+            self.maybe_reload()
+        except Exception:
+            pass  # `serve` drains here when it stops, also after a mistake in the settings.
         with self._lock:
             workers = list(self._workers.items())
             journal = self._journal_worker
@@ -730,6 +743,7 @@ class MetricsHub:
 
     def close(self) -> None:
         with self._lock:
+            self._closed = True  # A worker that still runs must not start new ones for changed settings.
             workers = list(self._workers.values())
             self._workers = {}
             if self._journal_worker is not None:
