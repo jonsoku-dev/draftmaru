@@ -198,6 +198,11 @@ visit('The home page shows every product after a search', '/morrow/search', asyn
   assert.equal(await evaluate("document.querySelectorAll('.card').length"), 4);
 });
 
+visit('An address with a stray percent sign is an unknown address', '/morrow/products/100%', async ({wait, text}) => {
+  await wait("Boolean(document.querySelector('#app').textContent.trim())");
+  assert.equal(await text('#screen-title'), '없는 경로');
+});
+
 visit('Korean typing in the list filter stays whole and filters the list', '/morrow/search', async ({command, evaluate, wait, text, value}) => {
   await wait("Boolean(document.querySelector('#list-filter'))");
   await evaluate("document.querySelector('#list-filter').focus()");

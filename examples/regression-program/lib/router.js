@@ -15,9 +15,13 @@
       const found = item.regex.exec(path);
       if (!found) continue;
       const params = {};
-      item.names.forEach(function (name, index) {
-        params[name] = decodeURIComponent(found[index + 1]);
-      });
+      try {
+        item.names.forEach(function (name, index) {
+          params[name] = decodeURIComponent(found[index + 1]);
+        });
+      } catch (error) {
+        return null; // a stray percent sign
+      }
       return { route: item.route, params: params };
     }
     return null;
