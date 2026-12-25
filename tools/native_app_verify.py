@@ -14,6 +14,7 @@ import hashlib
 from html import escape
 import json
 import math
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -1006,6 +1007,10 @@ def init_spec(
     raw_target = Path(out_path).expanduser().absolute()
     _reject_symlinks(raw_target, 'Spec path must not contain symlinks')
     target = raw_target.parent.resolve() / raw_target.name
+    for key in ('apk', 'app_path'):
+        # The user names the file from the current folder, but a spec names it from its own folder.
+        if key in app and not Path(app[key]).is_absolute() and Path(app[key]).exists():
+            app[key] = os.path.relpath(app[key], target.parent)
     private_io.write_private_new(target, json.dumps(payload, ensure_ascii=False, indent=2) + '\n')
     return target
 

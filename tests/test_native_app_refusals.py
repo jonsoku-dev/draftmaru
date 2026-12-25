@@ -292,6 +292,19 @@ class CommandLine(NativeTarget):
             spec = native_app_verify.validate_spec(json.loads(out.read_text()), self.home)
             self.assertEqual((spec['app']['install'], spec['app'][key]), (True, str(self.home / value)))
 
+    def test_init_keeps_naming_the_file_that_the_user_typed(self):
+        (self.home / 'build').mkdir()
+        self.put(**{'build/shop.apk': 'apk'})
+        self.app('build/Shop.app')
+        (self.home / 'specs').mkdir()
+        self.enterContext(contextlib.chdir(self.home))
+        for platform, option, value, key in (('android', '--apk', 'build/shop.apk', 'apk'), ('ios', '--app-path', 'build/Shop.app', 'app_path')):
+            with self.subTest(platform):
+                out = Path('specs') / (platform + '.json')
+                self.assertEqual(self.main('init', '--platform', platform, option, value, '--out', out)[0], 0)
+                spec = native_app_verify.validate_spec(json.loads(out.read_text()), out.parent)
+                self.assertEqual(spec['app'][key], str((self.home / value).resolve()))
+
     def test_run_reports_a_device_that_is_not_ready(self):
         self.put(**{'spec.json': json.dumps(self.spec())})
         waiting = {'state': 'not-found'}
