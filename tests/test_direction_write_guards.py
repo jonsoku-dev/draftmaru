@@ -87,6 +87,13 @@ class WriteGuardTests(unittest.TestCase):
             concept.write_text('One shared game world.')
             text.write_text('not an image')
             bad_reference.symlink_to(text)
+            damaged, raster = [base/'flip.png', base/'cut.png', base/'cut.jpg'], BytesIO()
+            Image.new('RGB', (400, 300), 'red').save(raster, 'PNG')
+            raster = bytearray(raster.getvalue())
+            damaged[1].write_bytes(raster[:20])
+            raster[60] ^= 255
+            damaged[0].write_bytes(raster)
+            damaged[2].write_bytes(b'\xff\xd8\xff')
             graph = {'version': 1, 'game_id': 'aurora', 'edges': [], 'nodes': [{'id': 'S', 'type': 'screen', 'title': 'Reader', 'status': 'planned'}]}
             roles = ['label:logo', 'key:key_art', 'cast:character', 'plate:section_title', 'frame:button_frame']
             base_args = dict(batch_id='one', game_id='aurora', concept_id='world', version='1')
@@ -95,7 +102,8 @@ class WriteGuardTests(unittest.TestCase):
                         ('Unknown asset profile', {}, {'profile': 'poster'}), ('stable nonempty identifiers', {}, {'version': ' '}), ('smaller website role inventory', {}, {'profile': 'website'}),
                         ('differs from the selected game', {}, {'game_id': 'other'}), ('regular concept file', {'concept': base/'gone.md'}, {}), ('ID:kind', {'roles': ['label:poster']}, {}),
                         ('complete unique game role inventory', {'roles': roles[:2]}, {}), ('complete unique game role inventory', {'roles': [*roles, roles[0]]}, {}),
-                        ('regular image files', {'references': [bad_reference]}, {}), ('PNG or JPEG', {'references': [text]}, {})):
+                        ('regular image files', {'references': [bad_reference]}, {}), ('PNG or JPEG', {'references': [text]}, {}), ('ID:kind', {'roles': ['hero']}, {}),
+                        *((f'{path.name} is damaged', {'references': [path]}, {}) for path in damaged)):
                     with self.subTest(message=message, options=options), self.assertRaisesRegex(ValueError, message):
                         args = {'concept': concept, 'references': [], 'roles': roles, **positional}
                         asset_batch.freeze(args['concept'], args['references'], args['roles'], base/'pack', selection_path=selected.selection_path, **{**base_args, **options})
@@ -173,6 +181,11 @@ class WriteGuardTests(unittest.TestCase):
                         refused.write_text(json.dumps({'assets': changed}))
                         with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                             verify_asset_pack(selected.selection_path, pack/'batch.json', refused)
+                    damaged = json.loads(json.dumps(assets))
+                    damaged[0]['source'] = pinned(pack/'damaged.png', raster[:40] + b'changed' + raster[47:])
+                    refused.write_text(json.dumps({'assets': damaged}))
+                    with self.assertRaisesRegex(ValueError, 'The image damaged.png is damaged'):
+                        verify_asset_pack(selected.selection_path, pack/'batch.json', refused)
                     (managed/'call-key.png').write_bytes(raster + b'redrawn')
                     with self.assertRaisesRegex(ValueError, 'original bytes/hash differ'):
                         verify_asset_pack(selected.selection_path, pack/'batch.json', receipts)

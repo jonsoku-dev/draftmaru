@@ -81,6 +81,14 @@ class ReviewedDirectionTests(unittest.TestCase):
             item['previews'][1].update(width=1441, file=directions.pin(path))
         self.refused(('same representative viewport', wider))
 
+        def damaged(data, item):
+            preview = item['previews'][0]
+            raw, path = bytearray(Path(preview['file']['path']).read_bytes()), self.root / 'damaged.png'
+            raw[60] ^= 255
+            path.write_bytes(raw)
+            preview.update(file=directions.pin(path))
+        self.refused(('The image damaged.png is damaged', damaged))
+
     def test_the_agent_review_names_every_current_candidate(self):
         original = json.loads(Path(self.data['agent_review']['path']).read_text())
 

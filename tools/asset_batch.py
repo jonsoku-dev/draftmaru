@@ -55,6 +55,7 @@ def _request_packet(batch, batch_hash, context_text, selection, out):
 
 def freeze(concept, references, roles, out, *, batch_id, game_id, concept_id, version, profile='game-campaign', selection_path=None):
     from design_directions import current, require_selected, guard_production, read
+    from directions_native_review import verify_image
     selection = require_selected(selection_path)
     selection_pin = {key: selection[key] for key in (
         'selection_sha256', 'candidate_id', 'candidate_sha256', 'workflow_graph_sha256')}
@@ -75,7 +76,7 @@ def freeze(concept, references, roles, out, *, batch_id, game_id, concept_id, ve
         raise ValueError('A regular concept file is required')
     planned = []
     for role in roles:
-        identity, kind = role.split(':', 1)
+        identity, _, kind = role.partition(':')
         if kind == 'icon':
             raise ValueError('Icons are editable vectors, not generated images; draw them in the design and leave them out of the batch')
         if not re.fullmatch(r'[\w./-]{1,160}', identity) or kind not in ('logo', 'character', 'key_art', 'section_title', 'button_frame', 'state_stamp', 'ornament'):
@@ -94,9 +95,7 @@ def freeze(concept, references, roles, out, *, batch_id, game_id, concept_id, ve
         image = path.read_bytes()
         if not image.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff')):
             raise ValueError('Locked references must be PNG or JPEG files')
-        from PIL import Image
-        with Image.open(BytesIO(image)) as reference_image:
-            reference_image.verify()
+        verify_image(BytesIO(image), path.name)
         digest = hashlib.sha256(image).hexdigest()
         if digest not in seen:
             seen.add(digest)

@@ -47,6 +47,15 @@ class Source(HTMLParser):
             self.text.append(text)
 
 
+def verify_image(source, name):
+    from PIL import Image
+    try:
+        with Image.open(source) as image:
+            image.verify()
+    except (OSError, SyntaxError):  # Pillow reports a damaged PNG as a SyntaxError.
+        raise ValueError(f'The image {name} is damaged') from None
+
+
 _EDGES = {}
 
 
@@ -55,8 +64,7 @@ def _image(record):
     path = _facade().current(record)
     # One command validates the same pinned image many times; its bytes were just checked against the pin.
     if record['sha256'] not in _EDGES:
-        with Image.open(path) as source:
-            source.verify()
+        verify_image(path, path.name)
         with Image.open(path) as source:
             size = source.size
             image = source.convert('L').resize((64, 96)).filter(ImageFilter.FIND_EDGES)
@@ -185,7 +193,6 @@ def _no_assets(selected):
 
 
 def verify_asset_pack(selection_path, batch_path, receipts_path):
-    from PIL import Image
     import design_review
     selected = _facade().require_selected(selection_path)
     batch_path, receipts_path = Path(batch_path).absolute(), Path(receipts_path).absolute()
@@ -203,8 +210,7 @@ def verify_asset_pack(selection_path, batch_path, receipts_path):
     sources = []
     for asset in assets:
         source = _facade().current(asset['source'], base)
-        with Image.open(source) as image:
-            image.verify()
+        verify_image(source, source.name)
         generation = asset.get('generation', {})
         event_path = _facade().current(generation['evidence'], base)
         event = json.loads(event_path.read_text())
