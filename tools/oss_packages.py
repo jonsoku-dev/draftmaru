@@ -16,7 +16,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'docs' / 'oss-packages.csv'
 NPM_PROJECTS = ('panel-ui', 'docs/site')
-PIP_FILES = ('requirements-optional.txt', 'requirements-coverage.txt', 'library/figma-rest/requirements.txt', 'apps/little-hands/requirements.lock')
+PIP_FILES = ('requirements-optional.txt', 'requirements-coverage.txt', 'library/figma-rest/requirements.txt')
 # Installed with the packages above but not named in a requirements file: tinycss2 needs webencodings, fonttools[woff] needs zopfli.
 PIP_EXTRA = {'requirements-optional.txt': ('webencodings', 'zopfli')}
 NOTICES = {'panel-ui': 'figma-bridge/assets/LICENSES.txt', 'docs/site': 'library/docs-site/LICENSES.txt'}
@@ -25,7 +25,7 @@ PYPI = 'https://pypi.org/pypi/'
 OSV = 'https://api.osv.dev/v1/querybatch'
 # Read in the license file or package.json of each package on 2026-12-24, because its registry entry is empty or names no variant.
 CHECKED_LICENSES = {('npm', 'eval'): 'MIT', ('npm', 'format'): 'MIT', ('npm', 'require-like'): 'MIT',
-                    ('PyPI', 'sqlparse'): 'BSD-3-Clause', ('PyPI', 'tinycss2'): 'BSD-3-Clause', ('PyPI', 'webencodings'): 'BSD-3-Clause'}
+                    ('PyPI', 'tinycss2'): 'BSD-3-Clause', ('PyPI', 'webencodings'): 'BSD-3-Clause'}
 VAGUE_LICENSES = ('', 'BSD License')
 REQUEST_SECONDS = 30
 OSV_BATCH = 500

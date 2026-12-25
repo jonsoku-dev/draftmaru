@@ -132,11 +132,11 @@ For React panels, follow [panel build and state ownership](panel-ui/README.md). 
 
 Install the environment first:
 
-- Python 3.13 or newer, with `requirements-optional.txt` and `library/figma-rest/requirements.txt` in a virtual environment outside the repository. [The containers use 3.13](docs/oss-inventory.md#python-versions).
+- Python 3.13 or newer, with `requirements-optional.txt` and `library/figma-rest/requirements.txt` in a virtual environment outside the repository.
 - Node.js 24.20 or newer in version 24, or 26.6 or newer. `.nvmrc` selects version 26. Install panel packages with `npm --prefix panel-ui ci --ignore-scripts`.
 - For the end-to-end tests: Google Chrome (or another Chromium in `CHROME_BIN`), Codex CLI 0.140.0 or newer and Claude Code 2.1.287 or newer.
 
-Use ranges for everything that runs on another person's computer: the first version that works, without those that are known to fail, and no upper limit for Python or Codex. The [supported versions](docs/installation.md#versions) and `tools/host_versions.py` hold them. Use fixed versions for lockfiles, containers and generated files, where the result must be the same each time. A command that a skill or the user documentation names starts with `host_versions.use_environment()`, and a test checks this.
+Use ranges for everything that runs on another person's computer: the first version that works, without those that are known to fail, and no upper limit for Python or Codex. The [supported versions](docs/installation.md#versions) and `tools/host_versions.py` hold them. Use fixed versions for lockfiles and generated files, where the result must be the same each time. A command that a skill or the user documentation names starts with `host_versions.use_environment()`, and a test checks this.
 
 Run these commands from the repository root:
 
@@ -212,18 +212,16 @@ python3 -B tools/publish_guard.py commits origin/main..HEAD   # commits not push
 No CI service checks this repository. One command runs every check on your computer:
 
 ```sh
-python3 -B tools/check.py         # the last commit
-python3 -B tools/check.py --app   # only the example app
+python3 -B tools/check.py
 ```
 
-It checks the commit in a clean temporary copy, so changes that you have not committed do not count. It looks for leaks, compares the generated files, versions and manifests, checks the code boundaries and the panel graph, runs `tests/test_*` and `tests/e2e_*` with their [coverage](#coverage), and builds the release ZIP. It compares with the point where the branch left `origin/main`, or with the release before a commit that is in `origin/main` already. This takes a few minutes. The first run also downloads the Python packages and TypeScript to `~/.cache/draftmaru/check`, which you can delete at any time.
+It checks the last commit in a clean temporary copy, so changes that you have not committed do not count. It looks for leaks, compares the generated files, versions and manifests, checks the code boundaries and the panel graph, runs `tests/test_*` and `tests/e2e_*` with their [coverage](#coverage), and builds the release ZIP. It compares with the point where the branch left `origin/main`, or with the release before a commit that is in `origin/main` already. This takes a few minutes. The first run also downloads the Python packages and TypeScript to `~/.cache/draftmaru/check`, which you can delete at any time.
 
 The `pre-push` hook runs the same checks for each branch that you push.
 
 - A failed check stops the push. A test that cannot run, because Chrome, Codex or Claude Code is missing, stops it too.
 - Content that passed is not checked again with the same base, steps and versions of Python and Node, for example when you push the same commit to `main` after a PR. Tags and deleted branches need no check.
 - The steps come from the `tools/check.py` of your checkout, so check out the branch that you push.
-- A commit that changes `apps/little-hands` or `tools/check.py` also needs Docker. The app tests run against the MySQL version of the app, and the image is built for `linux/amd64`.
 - `git push --no-verify`, a clone without the hooks and an edit on the GitHub website skip the hook. For this reason, a [release](#versions-and-github-releases) needs its own run.
 - A PR from another person arrives unchecked. Read the diff first, because the checks run its code on your computer. Then fetch it, and before you merge run `python3 -B tools/publish_guard.py commits origin/main..COMMIT`, which also reads earlier commits and messages. If you set `draftmaru.allowedEmail`, it reports the address of the contributor, which is expected. Then run `python3 -B tools/check.py COMMIT`.
 - The checks cover only your operating system and your versions of Python and Node, which the first line shows. Nothing runs them on Linux or [Windows](docs/maintenance-verification.md#windows) for you.

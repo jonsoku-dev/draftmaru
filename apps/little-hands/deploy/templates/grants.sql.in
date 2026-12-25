@@ -1,2 +1,0 @@
-REVOKE ALL PRIVILEGES, GRANT OPTION FROM '{{cfg.database.runtime}}'@'%';
-{{cfg.database.grants}}

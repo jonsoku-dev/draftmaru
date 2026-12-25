@@ -446,17 +446,3 @@ visit('The disclosure icon of the design baseline has the colors of the graph', 
   await wait("Boolean(document.querySelector('.disclosure-trigger[data-state=open]'))");
   assert.deepEqual(await evaluate(colors), [accent, secondary]);
 }, ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', 'examples/owned-design-baseline']);
-
-visit('A double click sends a form of Little Hands once', '/', async ({command, evaluate, wait}) => {
-  await evaluate(`document.body.innerHTML = '<form data-submit-feedback><button>보내기</button></form>';
-    const script = document.createElement('script');
-    script.src = '/littlehands/app.js';
-    script.onload = () => { window.sent = 0; addEventListener('submit', (event) => { window.sent += !event.defaultPrevented; event.preventDefault(); }); };
-    document.head.append(script);`);
-  await wait('window.sent === 0');
-  const [x, y] = await evaluate("(() => { const box = document.querySelector('button').getBoundingClientRect(); return [box.x + 5, box.y + 5]; })()");
-  for (const [clickCount, sent] of [[1, 1], [2, 1], [1, 2]]) {
-    for (const type of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', {type, x, y, button: 'left', clickCount});
-    assert.equal(await evaluate('window.sent'), sent);
-  }
-}, ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', 'apps/little-hands/static']);

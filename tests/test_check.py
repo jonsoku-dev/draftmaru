@@ -30,8 +30,8 @@ class PushTest(unittest.TestCase):
         self.git('init', '-q', '-b', 'main')
         self.base = self.commit('state', 'good')
         self.git('update-ref', 'refs/remotes/origin/main', self.base)
-        self.copies, self.apps = [], []
-        for name, value in (('ROOT', self.root), ('check_copy', self.check_copy), ('check_app', self.check_app)):
+        self.copies = []
+        for name, value in (('ROOT', self.root), ('check_copy', self.check_copy)):
             patch = mock.patch.object(check, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -39,10 +39,6 @@ class PushTest(unittest.TestCase):
     def check_copy(self, copy, base):
         self.copies.append(base)
         return (copy / 'state').read_text() == 'good'
-
-    def check_app(self, copy):
-        self.apps.append((copy / check.APP / 'state').read_text())
-        return self.apps[-1] == 'good'
 
     def git(self, *args):
         return subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-C', str(self.root), *args],
@@ -66,7 +62,6 @@ class PushTest(unittest.TestCase):
         self.assertTrue(self.push(good))
         self.assertTrue(self.push(good))
         self.assertEqual(self.copies, [self.base])
-        self.assertEqual(self.apps, [])
         self.assertEqual(self.git('worktree', 'list').count('\n'), 0)
 
     def test_a_name_that_git_does_not_know_is_reported_with_the_reason_of_git(self):
@@ -88,30 +83,26 @@ class PushTest(unittest.TestCase):
         self.assertFalse(self.push(bad))
         self.assertEqual(len(self.copies), 2)
 
-    def test_a_change_of_the_example_app_checks_the_app_too(self):
-        self.assertTrue(self.push(self.commit(check.APP + '/state', 'good')))
-        self.assertFalse(self.push(self.commit(check.APP + '/state', 'bad')))
-        self.assertEqual(self.apps, ['good', 'bad'])
-
     def test_a_commit_in_the_main_branch_is_compared_with_the_release_before_it(self):
         self.git('tag', 'v1.0.0')
-        self.commit(check.APP + '/state', 'bad')
+        self.commit('state', 'bad')
         head = self.commit('other', 'text')
         self.git('update-ref', 'refs/remotes/origin/main', head)
         self.git('tag', 'v1.1.0')
         self.assertFalse(self.push(head))
         self.git('update-ref', '-d', 'refs/remotes/origin/main')
         self.assertFalse(self.push(head))
-        self.assertEqual((self.copies, self.apps), ([self.base] * 2, ['bad'] * 2))
+        self.assertEqual(self.copies, [self.base] * 2)
 
     def test_a_pass_against_the_main_branch_does_not_replace_the_check_against_the_release(self):
         self.git('tag', 'v1.0.0')
-        self.git('update-ref', 'refs/remotes/origin/main', self.commit(check.APP + '/state', 'bad'))
+        main = self.commit('other', 'first')
+        self.git('update-ref', 'refs/remotes/origin/main', main)
         head = self.commit('other', 'text')
         self.assertTrue(self.push(head))
         self.git('update-ref', 'refs/remotes/origin/main', head)
-        self.assertFalse(self.push(head))
-        self.assertEqual(self.apps, ['bad'])
+        self.assertTrue(self.push(head))
+        self.assertEqual(self.copies, [main, self.base])
 
     def test_another_python_checks_the_same_content_again(self):
         head = self.commit('other', 'text')
