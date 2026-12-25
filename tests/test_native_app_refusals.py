@@ -166,6 +166,13 @@ class AndroidRuns(NativeTarget):
         record = json.loads((self.out / 'result.json').read_text())
         self.assertEqual(record['request']['environment']['build'], native_app_verify.sha(b'apk'))
 
+    def test_a_nested_activity_is_the_one_that_starts(self):
+        self.run_spec(self.spec('android', {'activity': '.Settings$Wifi'}))
+        start, = self.calls('am start')
+        # The shell of the device reads the words after "shell" as one line.
+        device = subprocess.run(['sh', '-c', start.split(' shell ')[1].replace('am start', 'echo')], capture_output=True, text=True)
+        self.assertEqual(device.stdout, '-W -n com.example.shop/.Settings$Wifi\n')
+
     def test_app_on_the_emulator_must_be_the_approved_one(self):
         self.put(**{'local.apk': 'apk'})
         local = self.spec('android', {'apk': 'local.apk'})

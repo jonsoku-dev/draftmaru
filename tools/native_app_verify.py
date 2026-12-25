@@ -517,7 +517,7 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
                 action = step['action']
                 if action == 'launch':
                     _adb('shell', 'am', 'force-stop', package, readiness=readiness)
-                    _adb('shell', 'am', 'start', '-W', '-n', f'{package}/{activity}', readiness=readiness)
+                    _adb('shell', 'am', 'start', '-W', '-n', shlex.quote(f'{package}/{activity}'), readiness=readiness)
                 elif action == 'open_url':
                     _adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW',
                          '-d', shlex.quote(step['url']), package, readiness=readiness)
