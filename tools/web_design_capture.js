@@ -932,7 +932,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   // The back of a flip card with backface-visibility:hidden. `node` is missing for ::before and ::after.
   // shortcut: ignores perspective, which matters only for a side that is seen almost edge-on.
   function facesAway(style, node, up) {
-    if(style.backfaceVisibility!=='hidden')return false;
+    // An element with display:contents has no box, so it neither has a back nor stands between a card and its sides.
+    if(style.backfaceVisibility!=='hidden'||style.display==='contents')return false;
     const own=(s,item)=>{
       if(keepsShape(s,item))return new DOMMatrix();
       const [angle,...axis]=/\S/.test(s.rotate||'')&&s.rotate!=='none'?s.rotate.split(' ').reverse():[], scale=/^[-\d.]/.test(s.scale||'')?s.scale.split(' '):[1];
@@ -942,6 +943,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     let turn=own(style,node);
     for(;up;up=up.assignedSlot||up.parentElement||up.getRootNode?.().host){
       const s=getComputedStyle(up);
+      if(s.display==='contents')continue;
       if(!sharesDepth(s))break;
       turn=own(s,up).multiply(turn);
     }
