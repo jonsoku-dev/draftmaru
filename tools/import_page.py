@@ -17,18 +17,24 @@ if __name__ == '__main__':
 
 import argparse
 import base64
+import contextlib
 import json
+import os
 from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
 from urllib.parse import urlsplit
+from urllib.request import url2pathname
 import uuid
 
+import local_endpoint
 import private_io
+import runtime_limits
 import web_design
 import web_design_source
 
@@ -39,9 +45,10 @@ KEEP_SECONDS = 3600  # The same command goes on with a page that it read less th
 CAPTURE_SECONDS = 420
 APPLY_SECONDS = 300
 REOPEN = 'Close Draftmaru in Figma and open it again, then run next_command.'
+OUTSIDE = 'If the chat runs commands in a sandbox, run next_command outside of it. The user has to allow that.'
 # The capture tells these to its own tools. For the reader they say nothing, or another line says it better.
 INTERNAL = {'unsupported content omitted', 'viewport extent requested', 'lazy or unloaded media', 'canvas pixels unavailable',
-            'the page has more layers than one screen can hold'}
+            'the page has more layers than one screen can hold', 'document exceeds the 32768 px Figma frame height'}
 
 
 class Stop(Exception):
@@ -53,14 +60,21 @@ class Stop(Exception):
 
 
 def page_address(value):
-    if re.match(r'https?://', value, re.I):
-        parts = urlsplit(value)
-        if not parts.hostname or parts.username or parts.password:
-            raise Stop('invalid', 'The address needs a host and no user name or password.')
-        return value
-    path = Path(value[7:] if value.startswith('file://') else value).expanduser()
-    if path.is_file():
-        return path.resolve().as_uri()
+    try:
+        if re.match(r'https?://', value, re.I):
+            parts = urlsplit(value)
+            if not parts.hostname or parts.username or parts.password:
+                raise Stop('invalid', 'The address needs a host and no user name or password.')
+            return value
+        name, state = value, ''
+        if re.match('file://', value, re.I):
+            name, state = re.fullmatch(r'([^?#]*)(.*)', value, re.S).groups()
+            name = url2pathname(urlsplit(name).path)
+        path = Path(name).expanduser()
+        if path.is_file():
+            return path.resolve().as_uri() + state
+    except (ValueError, RuntimeError, OSError):  # A broken address, an unknown ~user or a name that is too long.
+        pass
     hint = f' Did you mean https://{value}?' if re.match(r'[\w-]+(?:\.[\w-]+)+(?:[/:?]|$)', value) else ''
     raise Stop('invalid', f'{value} is not an http or https address and not a local file.{hint}')
 
@@ -71,7 +85,7 @@ def name_of(url):
     return re.sub(r'[^a-z0-9]+', '-', f'{parts.hostname or ""} {path}'.lower()).strip('-')[:40].strip('-') or 'page'
 
 
-def not_imported(graph):
+def not_imported(graph, cut=None):
     """What is missing or drawn in another way, in plain words. The largest missing area comes first."""
     screen = next(node for node in graph['nodes'] if node['type'] == 'screen')
     seen = next(node for node in graph['nodes'] if node['type'] == 'reference')
@@ -85,18 +99,23 @@ def not_imported(graph):
             if size > row['top']:
                 row.update(top=size, box=item['box'])
     lines = []
-    for reason, row in sorted(groups.items(), key=lambda entry: -entry[1]['area']):
+    if cut:
+        why = 'Figma allows no taller frame' if cut['height'] == runtime_limits.WEB_DESIGN['maxDimension'] else 'the page has more layers than one import can hold'
+        lines.append(((cut['full'] - cut['height']) * screen['layout']['width'], f"the bottom {cut['full'] - cut['height']} of {cut['full']} px, because {why}"))
+    for reason, row in groups.items():
         box = row['box']
-        lines.append(f"{row['count']} {'place' if row['count'] == 1 else 'places'} left empty: {reason} (largest {box['width']:.0f} x {box['height']:.0f} px, "
-                     f"{box['y']:.0f} px from the top)")
+        lines.append((row['area'], f"{row['count']} {'place' if row['count'] == 1 else 'places'} left empty: {reason} (largest {box['width']:.0f} x {box['height']:.0f} px, "
+                      f"{box['y']:.0f} px from the top)"))
+    lines = [line for _, line in sorted(lines, key=lambda entry: -entry[0])]
     coverage = screen.get('coverage', {})
     small = {}
     for row in coverage.get('omissions', []):
         if not any(row['reason'] in reason for reason in groups):
-            small[row['reason']] = small.get(row['reason'], 0) + 1
+            reason = re.sub('^(larger than Figma allows): .*', r'\1', row['reason'])
+            small[reason] = small.get(reason, 0) + 1
     lines += [f"{count} small {'part' if count == 1 else 'parts'} left out: {reason}" for reason, count in sorted(small.items(), key=lambda entry: -entry[1])]
     differs = [text for text in dict.fromkeys([*coverage.get('reasons', []), *seen['limitations']])
-               if text not in INTERNAL and not any(text in reason for reason in (*groups, *small))]
+               if text not in INTERNAL and ' cut outside the screen: ' not in text and not any(text in reason for reason in (*groups, *small))]
     return lines + (['missing or drawn in another way: ' + '; '.join(differs)] if differs else [])
 
 
@@ -112,18 +131,27 @@ def read_page(args, folder):
         new.mkdir(mode=0o700)
         command = [node, str(TOOLS / 'import_page_capture.mjs'), '--url', args.url, '--width', str(args.width),
                    '--extent', 'viewport' if args.viewport else 'document', '--id', f'WEB-{name}', '--out', str(new)]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8') as browser:
+            try:
+                printed, problems = browser.communicate(timeout=CAPTURE_SECONDS)
+            except BaseException as stopped:
+                # It closes Chrome and deletes the profile before it ends.
+                browser.terminate()
+                try:
+                    browser.wait(10)
+                except subprocess.TimeoutExpired:
+                    browser.kill()
+                if isinstance(stopped, subprocess.TimeoutExpired):
+                    raise Stop('failed', f'The page did not finish within {CAPTURE_SECONDS // 60} minutes. Try it with --viewport.') from None
+                raise
         try:
-            done = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', timeout=CAPTURE_SECONDS)
-        except subprocess.TimeoutExpired:
-            raise Stop('failed', f'The page did not finish within {CAPTURE_SECONDS // 60} minutes. Try it with --viewport.') from None
-        try:
-            found = json.loads(done.stdout)
+            found = json.loads(printed)
         except ValueError:
-            raise Stop('failed', 'The browser part stopped: ' + (done.stderr.strip().splitlines() or ['no reason given'])[-1][:300]) from None
+            raise Stop('failed', 'The browser part stopped: ' + (problems.strip().splitlines() or ['no reason given'])[-1][:300]) from None
         if 'blocked' in found:
             raise Stop('blocked', found['blocked'], next_step='Open another page, or save the page as an HTML file in your own browser and import that file.')
         if 'error' in found:
-            raise Stop('failed', found['error'][:300])
+            raise Stop('failed', found['error'][:300], **({'next_step': OUTSIDE} if 'no_browser' in found else {}))
         graph_id = f'page-{name}-{uuid.uuid4().hex[:12]}'
         title = re.sub(r'\s+', ' ', found['title'])[:120]
         try:
@@ -145,14 +173,29 @@ def save(folder, state):
 
 def kept_page(args, folder):
     """The page that an earlier run of the same command read and did not finish."""
+    if folder.exists() and not (folder / 'import.json').exists():
+        raise Stop('invalid', f'{folder} holds other files. Choose another --out folder.')
     try:
         state = json.loads((folder / 'import.json').read_bytes())
-    except FileNotFoundError:
-        if folder.exists():
-            raise Stop('invalid', f'{folder} holds other files. Choose another --out folder.') from None
+        json.loads((folder / 'graph.json').read_bytes())
+        same = all(state[key] == getattr(args, key) for key in ('url', 'width', 'viewport'))
+        return state if same and not state.get('frame') and time.time() - state['read_at'] < KEEP_SECONDS else None
+    except (FileNotFoundError, ValueError, KeyError, TypeError):  # Damaged files are read again from the page.
         return None
-    same = all(state.get(key) == getattr(args, key) for key in ('url', 'width', 'viewport'))
-    return state if same and not state.get('frame') and time.time() - state['read_at'] < KEEP_SECONDS else None
+
+
+def no_network(port):
+    """A host can run commands in a sandbox that reaches neither the browser nor the local server."""
+    if os.environ.get('CODEX_SANDBOX_NETWORK_DISABLED'):
+        return True
+    try:
+        with contextlib.closing(local_endpoint.connect(port, timeout_kind='probe')) as server:
+            server.connect()
+    except PermissionError:
+        return True
+    except OSError:
+        pass
+    return False
 
 
 def choose_target(control, root, args, state):
@@ -243,6 +286,8 @@ def put_into_figma(args, folder, out, state):
     import figma_control as control
     setup = control.setup_status(args.workspace)
     if not (setup['already_configured'] and setup['runtime_current'] and setup['server_running']):
+        if setup['control_enabled'] and not setup['server_running'] and no_network(setup['control_port']):
+            raise Stop('action-required', 'This command runs in a sandbox and cannot reach Draftmaru.', next_step=OUTSIDE)
         raise Stop('action-required', 'Draftmaru is not ready on this computer.',
                    next_step=setup['guidance'] + (f" ({setup['next_command']})" if setup['next_command'] else '') + ' Then run next_command.')
     root = Path(setup['workspace'])
@@ -287,8 +332,6 @@ def put_into_figma(args, folder, out, state):
 
 def notes(state):
     lines, pictures = [], state['pictures']
-    if state['cut']:
-        lines.append(f"The page has more layers than one import can hold, so the frame shows the top {state['cut']['height']} of {state['cut']['full']} px.")
     if pictures['density']:
         lines.append(f"The pictures had {pictures['before'] / 1e6:.1f} MB and one import takes 8 MB, so they were scaled down to "
                      f"{pictures['density']:g} pixels for each pixel that the frame shows ({pictures['after'] / 1e6:.1f} MB).")
@@ -308,7 +351,7 @@ def main(argv=None):
     parser.add_argument('--out', type=Path, help='folder for the results (default: import-page-out/NAME)')
     parser.add_argument('--dry-run', action='store_true', help='read the page and stop before Figma')
     args = parser.parse_args(argv)
-    result, code = {}, 1
+    result, code, command = {}, 1, []
     try:
         if args.width not in WIDTHS:
             raise Stop('invalid', f'--width must be between {WIDTHS[0]} and {WIDTHS[-1]}.')
@@ -326,7 +369,7 @@ def main(argv=None):
         state = kept if kept and not args.dry_run else read_page(args, folder)
         graph = json.loads((folder / 'graph.json').read_bytes())
         result = {'title': state['title'], 'address': state['address'], 'browser_png': str(folder / 'page.png'),
-                  'not_imported': not_imported(graph), 'notes': notes(state)}
+                  'not_imported': not_imported(graph, state['cut']), 'notes': notes(state)}
         if args.dry_run:
             done = {'status': 'captured', 'next_step': 'Nothing was sent to Figma. Run next_command within one hour to put this page into Figma.',
                     'next_command': shlex.join(command)}
@@ -339,7 +382,9 @@ def main(argv=None):
                 raise
     except Stop as stop:
         done = stop.result
-    except OSError as problem:
+        if done.get('next_step') == OUTSIDE:
+            done['next_command'] = shlex.join(command + (['--dry-run'] if args.dry_run else []))
+    except (OSError, ValueError, RuntimeError) as problem:
         done = {'status': 'failed', 'message': private_io.disk_refusal(problem) or str(problem)}
     print(json.dumps({'status': done.pop('status'), **{key: value for key, value in result.items() if key == 'title'}, **done,
                       **{key: value for key, value in result.items() if key != 'title'}}, ensure_ascii=False, indent=1))
@@ -347,4 +392,6 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    # A host that stops the command must not leave the browser and its files behind.
+    signal.signal(signal.SIGTERM, lambda number, _: sys.exit(128 + number))
     sys.exit(main())

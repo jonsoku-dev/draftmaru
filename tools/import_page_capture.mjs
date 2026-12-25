@@ -10,8 +10,10 @@ import { chromiumBinary, withChromiumPage } from './chromium_pipe.mjs';
 
 const MAX_BYTES = 8_000_000; // One import accepts this many bytes of pictures.
 const MAX_SIDE = 4096; // Figma refuses a picture with a longer side.
+const MAX_FRAME = 32768; // Figma allows no taller frame, and the capture ends there.
 const HEIGHT = 900;
 const DENSITY = 2;
+const COMMAND_MS = 120000;
 const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg' };
 
 /* The functions up to `shrink` run inside the page. */
@@ -22,16 +24,26 @@ function readState() {
     document.getAnimations().filter(item => item.playState === 'running' && item.effect?.getComputedTiming().iterations !== Infinity).length]);
 }
 
+/** A question box of the page would wait for an answer that nobody gives. */
+function closeDialogs() {
+  window.alert = () => {};
+  window.confirm = () => false;
+  window.prompt = () => null;
+}
+
 function readPage() {
   const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible';
+  const count = selector => [...document.querySelectorAll(selector)].filter(shown).length;
   const text = document.body?.innerText?.trim() || '';
   const floating = el => ['fixed', 'sticky'].includes(getComputedStyle(el).position) || el.matches('dialog,[role=dialog],[aria-modal=true]');
   const asksForCookies = el => /cookie|consent|gdpr|쿠키|クッキー/i.test(el.innerText || '') && [...el.querySelectorAll('button,a,[role=button]')].some(shown);
   return {
     href: location.href, title: document.title, contentType: document.contentType, textLength: text.length, start: text.slice(0, 3000),
     status: performance.getEntriesByType('navigation')[0]?.responseStatus || 0,
-    password: [...document.querySelectorAll('input[type=password]')].some(shown),
-    challenge: Boolean(document.querySelector('iframe[src*="challenges.cloudflare.com"],iframe[src*="captcha"],#challenge-form,#px-captcha')),
+    password: count('input[type=password]') > 0, account: count('input[type=email],input[autocomplete*=username],input[name*=user i],input[name*=email i],input[name*=login i],input[name=identifier]') > 0,
+    fields: count('input:not([type=hidden],[type=submit],[type=button],[type=image]),select,textarea'), content: count('h1,h2,h3,img,video,canvas'),
+    check: Boolean(document.querySelector('#challenge-form,#px-captcha')),
+    captcha: Boolean(document.querySelector('iframe[src*="challenges.cloudflare.com"],iframe[src*="captcha"]')),
     cookies: [...document.querySelectorAll('body *')].some(el => floating(el) && shown(el) && asksForCookies(el)),
   };
 }
@@ -98,31 +110,37 @@ function pictureType(bytes, type) {
 function wrongPage(page, asked) {
   const at = new URL(page.href), moved = at.host !== asked.host || at.pathname !== asked.pathname, short = page.textLength < 1500;
   if (!/html/.test(page.contentType)) return `This address is a file of the type ${page.contentType}, not a web page.`;
-  if (page.challenge && short || /^(?:just a moment|attention required|access denied|pardon our interruption|security check)/i.test(page.title)
-      || short && /verify (?:that )?you are (?:a )?human|are you a (?:robot|human)|unusual traffic|checking your browser|not a robot/i.test(page.start))
+  // A contact or sign-up form also carries a captcha, so only a page without content of its own is a check.
+  if (short && (page.check || !page.fields && /^(?:just a moment|attention required|access denied|pardon our interruption|security check)[\s.…!]*(?:$|\|)/i.test(page.title.trim())
+      || page.fields < 2 && /verify (?:that )?you are (?:a )?human|are you a (?:robot|human)|unusual traffic from your|checking your browser before|not a robot/i.test(page.start)
+      || page.captcha && !page.fields && !page.content))
     return `${at.host} shows a bot check instead of the page. Draftmaru does not get around it.`;
   if (page.status >= 400) return `${at.host} answered with the error ${page.status} instead of the page.${[403, 429].includes(page.status) ? ' Many sites refuse a browser that a program controls.' : ''}`;
-  if (moved && /(?:^|[./])consent[./]/i.test(at.host + at.pathname)) return `${at.host} shows a cookie question instead of the page. Draftmaru does not answer it.`;
-  if (moved && (page.password || /(?:^|[./_-])(?:log-?in|sign-?in|sso|auth)(?:[./_-]|$)/i.test(at.host + at.pathname)))
-    return `The page asks for a sign-in (${at.host}${at.pathname}). Draftmaru does not sign in.`;
+  if (moved && /(?:^|[./])consent[./]/i.test(at.host + at.pathname) && /cookie|쿠키|クッキー/i.test(page.start)) return `${at.host} shows a cookie question instead of the page. Draftmaru does not answer it.`;
+  const named = /(?:^|[./_-])(?:log-?in|sign-?in|sso|auth)(?:[./_-]|$)/i.test(at.host + at.pathname);
+  if (moved && (page.password && (named || short) || named && (page.account || /\b(?:log|sign)[ -]?in\b|로그인|ログイン/i.test(page.title))))
+    return `The page asks for a sign-in (${at.origin}${at.pathname}). Draftmaru does not sign in. If you want this page itself, import that address.`;
   return null;
 }
 
 async function measure({ evaluate }, options, extent) {
   const source = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'web_design_capture.js'), 'utf8');
   const run = (body) => evaluate(`(() => {${source};${body}})()`);
-  try { return { capture: await run(`return ${call('captureWebDesign', { screenId: options.id, extent })}`) }; }
+  const full = extent === 'document' ? await evaluate('document.documentElement.scrollHeight') : HEIGHT;
+  try {
+    const capture = await run(`return ${call('captureWebDesign', { screenId: options.id, extent })}`);
+    return { capture, cut: full > MAX_FRAME ? { height: MAX_FRAME, full } : null };
+  }
   catch (error) { if (!/layer budget/.test(error.message)) throw error; }
   // Too many layers for one screen: keep the longest top part that fits.
   const top = bottom => run(`${captureTop};return captureTop(${JSON.stringify({ screenId: options.id, extent: 'viewport' })},${bottom},${extent === 'document'})`)
     .catch(error => { if (/layer budget/.test(error.message)) return null; throw error; });
-  const full = await evaluate('document.documentElement.scrollHeight');
-  let good = 0, bad = extent === 'document' ? Math.min(full, 32768) : HEIGHT, capture = null;
+  let good = 0, bad = Math.min(full, MAX_FRAME), capture = null;
   while (bad - good > 200) {
     const middle = Math.round((good + bad) / 2), found = await top(middle);
     if (found) { good = middle; capture = found; } else bad = middle;
   }
-  if (!capture) throw Error('The first screen of this page has more than 1,500 layers. Draftmaru cannot import it.');
+  if (!capture) throw Error('The first screen of this page has more layers than one import can hold.');
   return { capture, cut: { height: good, full } };
 }
 
@@ -197,13 +215,16 @@ async function shrink(evaluate, pictures, room) {
 
 async function run(options) {
   const asked = new URL(options.url), width = Number(options.width), out = options.out;
-  return withChromiumPage(chromiumBinary(options.chrome), async page => {
+  let binary, started = false;
+  try { binary = chromiumBinary(); } catch { throw Error('Google Chrome was not found. Install it, or put the path of Chrome or Chromium into the environment variable CHROME_BIN.'); }
+  const read = async page => {
     const { command, evaluate } = page;
+    started = true;
     const settle = async seconds => {
       const end = Date.now() + seconds * 1000;
       for (let same = 0, last = null; same < 3 && Date.now() < end;) {
         // A page that goes on to another address loses its scripts for a moment.
-        const now = await evaluate(call(readState)).catch(() => null);
+        const now = await evaluate(call(readState)).catch(error => { if (error.chromiumTimeoutMethod) throw error; return null; });
         same = now && now === last && now.includes('"complete"') ? same + 1 : 0;
         last = now;
         await pause(400);
@@ -211,6 +232,8 @@ async function run(options) {
     };
     await command('Emulation.setDeviceMetricsOverride', { width, height: HEIGHT, deviceScaleFactor: DENSITY, mobile: false });
     await command('Emulation.setScrollbarsHidden', { hidden: true });
+    await command('Page.enable');
+    await command('Page.addScriptToEvaluateOnNewDocument', { source: call(closeDialogs) });
     const { errorText } = await command('Page.navigate', { url: options.url });
     if (errorText) throw Error(`${asked.host} could not be opened (${errorText.replace('net::', '')}).`);
     await settle(30);
@@ -222,7 +245,6 @@ async function run(options) {
     const { capture, cut } = await measure(page, options, options.extent);
     if (!capture.screen.elements.length && !capture.images.length && !capture.canvases.length)
       return { blocked: `${asked.host} shows an empty page in the isolated browser.` };
-    await command('Page.enable');
     await mkdir(path.join(out, 'assets'), { recursive: true, mode: 0o700 });
     const { layout } = capture.screen;
     const shot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
@@ -253,10 +275,17 @@ async function run(options) {
     }
     await writeFile(path.join(out, 'images.json'), JSON.stringify({ assets }, null, 2), { mode: 0o600 });
     await writeFile(path.join(out, 'capture.json'), JSON.stringify(capture), { mode: 0o600 });
-    return { title: facts.title.trim() || asked.host, address: facts.href, cookies: facts.cookies, cut: cut || null, pictures: sizes };
-  }, { commandTimeoutMs: 120000 });
+    // A local file has no host.
+    return { title: facts.title.trim() || asked.host || path.basename(fileURLToPath(asked)), address: facts.href, cookies: facts.cookies, cut, pictures: sizes };
+  };
+  try { return await withChromiumPage(binary, read, { commandTimeoutMs: COMMAND_MS }); }
+  catch (error) {
+    if (!started) return { error: `The browser could not start (${error.message}).`, no_browser: true };
+    if (error.chromiumTimeoutMethod) throw Error(`The page did not answer the browser for ${COMMAND_MS / 60000} minutes.`);
+    throw error;
+  }
 }
 
-const { values } = parseArgs({ options: Object.fromEntries(['url', 'width', 'extent', 'id', 'out', 'chrome'].map(key => [key, { type: 'string' }])) });
+const { values } = parseArgs({ options: Object.fromEntries(['url', 'width', 'extent', 'id', 'out'].map(key => [key, { type: 'string' }])) });
 try { console.log(JSON.stringify(await run(values))); }
 catch (error) { console.log(JSON.stringify({ error: error.message.split('\n')[0] })); process.exitCode = 1; }

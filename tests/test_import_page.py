@@ -198,6 +198,36 @@ print({json.dumps(json.dumps(FOUND))})
         self.page('https://example.com', '--viewport')
         self.assertEqual(self.count_reads(), 2, 'another extent is another page')
 
+    def test_damaged_files_of_an_earlier_run_are_read_again(self):
+        self.page()
+        for name in ('import.json', 'graph.json'):
+            for content in ('{', '[]') if name == 'import.json' else ('{',):
+                (self.out / 'page' / name).write_text(content)
+                before = self.count_reads()
+                code, result = self.page()
+                self.assertEqual((code, result['title'], self.count_reads()), (2, 'Shop', before + 1), name)
+
+    def test_a_sandbox_that_hides_the_server_is_named_and_the_read_page_stays(self):
+        blocked = {'return_value': {**control.setup_status(self.root), 'server_running': False}}
+        for name, patch in (('codex', mock.patch.dict(os.environ, {'CODEX_SANDBOX_NETWORK_DISABLED': '1'})),
+                            ('other', mock.patch.object(import_page.local_endpoint, 'connect', side_effect=PermissionError(1, 'not permitted')))):
+            with self.subTest(name), mock.patch.object(control, 'setup_status', **blocked), patch:
+                code, result = self.page()
+                self.assertEqual((code, result['status']), (2, 'action-required'))
+                self.assertIn('sandbox', result['message'])
+                self.assertIn('outside of it', result['next_step'])
+        with mock.patch.dict(os.environ), mock.patch.object(control, 'setup_status', **blocked):
+            os.environ.pop('CODEX_SANDBOX_NETWORK_DISABLED', None)
+            self.assertIn('not ready', self.page()[1]['message'], 'a server that is off is not a sandbox')
+        self.assertEqual(self.count_reads(), 1)
+
+    def test_a_browser_that_a_sandbox_stops_gets_a_next_step(self):
+        self.browser.write_text(f'#!{sys.executable}\nprint({json.dumps(json.dumps({"error": "The browser could not start (gone).", "no_browser": True}))})\n')
+        code, result = self.page('https://example.com', '--dry-run')
+        self.assertEqual((code, result['status']), (1, 'failed'))
+        self.assertIn('outside of it', result['next_step'])
+        self.assertTrue(result['next_command'].endswith('--dry-run'))
+
     def test_a_folder_with_other_files_is_left_alone(self):
         (self.out / 'page').mkdir(parents=True)
         (self.out / 'page/mine.txt').write_text('keep')
@@ -235,9 +265,29 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(import_page.page_address('http://localhost:3000/a'), 'http://localhost:3000/a')
         self.assertTrue(import_page.page_address(str(ROOT / 'README.md')).startswith('file:///'))
         for value, hint in (('example.com/shop', 'https://example.com/shop'), ('no file', 'not a local file'), ('https://me:secret@example.com', 'no user name'),
-                            ('javascript:alert(1)', 'not an http')):
-            with self.subTest(value), self.assertRaisesRegex(import_page.Stop, hint):
+                            ('javascript:alert(1)', 'not an http'), ('http://[::1', 'not an http'), ('~no-such-user/a.html', 'not a local file'), ('data:' + 'x' * 5000, 'not an http')):
+            with self.subTest(value[:40]), self.assertRaisesRegex(import_page.Stop, hint):
                 import_page.page_address(value)
+
+    def test_the_address_of_a_local_file_names_the_same_file_when_it_comes_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder).resolve() / '화면 시안' / '100% a#1.html'
+            path.parent.mkdir()
+            path.write_text('x')
+            address = import_page.page_address(str(path))
+            self.assertEqual(import_page.page_address(address), address)
+            self.assertEqual(import_page.page_address(address + '?a=1#/cart'), address + '?a=1#/cart', 'the state of the page stays')
+
+    def test_the_largest_missing_part_comes_first_in_plain_words(self):
+        box = {'x': 0, 'y': 0, 'width': 300, 'height': 200}
+        screen = {'type': 'screen', 'layout': {'width': 1000, 'height': 2000}, 'elements': [{'kind': 'annotation', 'label': 'embedded page', 'box': box}],
+                  'coverage': {'reasons': [], 'omissions': [{'reason': f'larger than Figma allows: {size}x9 px at 0, 0; the limit is 32768 px'} for size in (40000, 50000)]}}
+        graph = {'nodes': [screen, {'type': 'reference', 'limitations': ['CSS blend mode', 'el-38 cut outside the screen: larger than Figma allows: 1440x57021 px']}]}
+        lines = import_page.not_imported(graph, {'height': 2000, 'full': 57000})
+        self.assertRegex(lines[0], '^the bottom 55000 of 57000 px, because the page has more layers')
+        self.assertRegex(lines[1], '^1 place left empty: embedded page')
+        self.assertEqual(lines[2:], ['2 small parts left out: larger than Figma allows', 'missing or drawn in another way: CSS blend mode'])
+        self.assertRegex(import_page.not_imported(graph, {'height': 2000, 'full': 2040})[0], 'embedded page', 'the larger area')
 
 
 if __name__ == '__main__':
