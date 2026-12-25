@@ -9,7 +9,7 @@ import zlib
 import private_io
 import runtime_limits
 import schema_ids
-from color_values import HEX_COLOR_RE
+from color_values import COLOR_NAMES, HEX_COLOR_RE
 
 MEDIA_LIMITS = runtime_limits.LIMITS['media']
 WEB_LIMITS = runtime_limits.WEB_DESIGN
@@ -42,7 +42,7 @@ SVG_ATTRS = {
     'stop': {'offset', 'stop-color', 'stop-opacity'},
 }
 # Attributes that name, describe or label a shape. They change no pixel, so an icon that carries them stays usable.
-SVG_LABELS = re.compile(r'(?:data|aria)-[\w.-]+|version|baseProfile|role|focusable|tabindex|space|enable-background|overflow|p-id|t|font-[\w-]+|text-[\w-]+|shape-rendering|color-interpolation-filters')
+SVG_LABELS = re.compile(r'(?:data|aria)-[\w.-]+|version|baseProfile|role|focusable|tabindex|space|enable-background|overflow|p-id|t|font-[\w-]+|text-[\w-]+|shape-rendering|color-interpolation-filters|mix-blend-mode|isolation|mask-type|pointer-events|cursor|display|visibility|spreadMethod')
 SVG_COLOR = re.compile(r'#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\Z')
 
 
@@ -95,6 +95,84 @@ def svg_stretches(data, fitted):
     return not (fitted and all(re.search(rf'\s{key}\s*=\s*["\']\s*[\d.]+(?:px)?\s*["\']', root[0]) for key in ('width', 'height')))
 
 
+def _local(value):
+    """The ID that a local reference such as url(#a) names."""
+    match = re.fullmatch(r"""\s*url\(\s*["']?#([^"')]+)["']?\s*\)\s*""", value or '')
+    return match and match[1]
+
+
+def expand_references(root, styled):
+    """Put a copy of the shape in the place of each <use>, and bring clip paths and gradients to the one place where Figma reads them."""
+    import copy
+    import xml.etree.ElementTree as ET
+    name = lambda node: node.tag.split('}')[-1]
+    href = lambda node: next((value for key, value in node.attrib.items() if key.split('}')[-1] == 'href'), '')
+    space = root.tag[:-len('svg')]
+    named = {node.get('id'): node for node in root.iter() if node.get('id')}
+    shapes = {'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon'}
+    total = 0
+
+    def replace(parent, inside=()):
+        nonlocal total
+        for index, node in enumerate(list(parent)):
+            total += 1
+            if total > MEDIA_LIMITS['maxSvgElements']:
+                raise ValueError('SVG contains unsupported content')
+            if name(node) != 'use':
+                replace(node, inside)
+                continue
+            key = href(node)[1:]
+            target = named.get(key)
+            if not href(node).startswith('#') or target is None or key in inside or name(target) not in shapes | {'g', 'use', 'a'}:
+                raise ValueError('SVG contains unsupported content')
+            look = {key: value for key, value in styled(node).items() if key.split('}')[-1] not in ('href', 'x', 'y', 'width', 'height', 'id', 'class')}
+            place = [re.fullmatch(r'\s*(-?[\d.]+)(?:px)?\s*', node.get(axis, '0')) for axis in 'xy']
+            if not all(place):
+                raise ValueError('SVG contains unsupported content')
+            if any(float(part[1]) for part in place):
+                look['transform'] = f"{look.get('transform', '')} translate({place[0][1]} {place[1][1]})".strip()
+            shape = copy.deepcopy(target)
+            own = styled(shape)
+            alone = {'opacity', 'clip-path', 'mask', 'filter'}
+            if name(shape) in shapes and not any(key in own for key in alone & look.keys()):
+                # A clip path holds plain shapes only, so the copy takes the looks of the <use> itself.
+                shape.attrib = {**look, **{key: value for key, value in own.items() if key != 'id'}}
+                if 'transform' in look and 'transform' in own:
+                    shape.set('transform', look['transform'] + ' ' + own['transform'])
+                parent[index] = shape
+            else:
+                shape.attrib.pop('id', None)
+                parent[index] = ET.Element(space + 'g', look)
+                parent[index].append(shape)
+                replace(parent[index], (*inside, key))
+    replace(root)
+
+    gradients = {'linearGradient', 'radialGradient'}
+    moved = [(parent, node) for parent in root.iter() for node in parent if name(node) in {'clipPath', *gradients}]
+    for parent, node in moved:
+        parent.remove(node)
+        for _ in range(4):
+            # A gradient may take its colors and its place from another one.
+            source = named.get(href(node)[1:])
+            if name(node) not in gradients or not href(node).startswith('#') or source is None or name(source) not in gradients:
+                break
+            node.attrib = {key: value for key, value in node.attrib.items() if key.split('}')[-1] != 'href'}
+            for key, value in source.attrib.items():
+                if key != 'id' and (key.split('}')[-1] == 'href' or key in ('gradientUnits', 'gradientTransform') or name(source) == name(node)):
+                    node.attrib.setdefault(key, value)
+            if not len(node):
+                node.extend(copy.deepcopy(list(source)))
+    for parent in list(root.iter()):
+        for node in [node for node in parent if name(node) == 'defs' and parent is not root]:
+            parent.remove(node)
+    if moved:
+        defs = root.find(space + 'defs')
+        if defs is None:
+            defs = ET.Element(space + 'defs')
+            root.insert(0, defs)
+        defs.extend(node for _, node in moved)
+
+
 def _mask_bounds(look, root):
     """The box that cuts a mask off, or None when it covers the whole picture."""
     keys = ('x', 'y', 'width', 'height')
@@ -128,7 +206,7 @@ def masks_to_clips(root, styled):
         for mask in [node for node in parent if name(node) == 'mask']:
             look = styled(mask)
             alpha = look.get('mask-type') == 'alpha'
-            shapes = [(node, styled(node)) for node in mask]
+            shapes = [(node, {**({'fill': look['fill']} if 'fill' in look else {}), **styled(node)}) for node in mask]
             if not shapes or 'transform' in look or look.get('maskContentUnits') == 'objectBoundingBox' or any(
                     name(node) not in ('path', 'rect', 'circle', 'ellipse', 'polygon')
                     or not (re.fullmatch(r'black|white|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}', style.get('fill', 'black')) if alpha
@@ -290,9 +368,11 @@ def normalize_svg(data):
     count = 0
 
     def color(value):
-        named = {'black': '#000000', 'white': '#ffffff', 'none': 'none', 'currentcolor': 'currentColor'}
+        named = {'none': 'none', 'transparent': 'none', 'currentcolor': 'currentColor'}
         if value.lower() in named:
             return named[value.lower()]
+        if value.lower() in COLOR_NAMES:
+            return '#' + COLOR_NAMES[value.lower()]
         if not SVG_COLOR.fullmatch(value):
             return value
         raw = value[1:]
@@ -320,6 +400,7 @@ def normalize_svg(data):
                     attrs[name.strip()] = value.strip()
         return attrs
 
+    expand_references(root, styled)
     masks_to_clips(root, styled)
 
     def clean(node, parent_tag=None):
@@ -327,11 +408,17 @@ def normalize_svg(data):
         tag = node.tag.split('}')[-1]
         if tag in ('title', 'desc', 'metadata', 'style', 'filter'):
             return None
+        look = styled(node)
+        # What nobody sees, and a shape in <defs> that every <use> has copied.
+        if parent_tag and look.get('display') == 'none' or look.get('visibility') == 'hidden' and not len(node) or parent_tag == 'defs' and tag not in {'clipPath', 'linearGradient', 'radialGradient'}:
+            return None
+        if tag == 'a':
+            tag, look = 'g', {key: value for key, value in look.items() if key.split('}')[-1] not in ('href', 'target', 'rel', 'title', 'show')}
         count += 1
         if tag not in SVG_ATTRS or count > MEDIA_LIMITS['maxSvgElements'] or (node.text and node.text.strip()):
             raise ValueError('SVG contains unsupported content')
         attrs = {}
-        for key, value in styled(node).items():
+        for key, value in look.items():
             name = key.split('}')[-1]
             name = {'stopColor': 'stop-color', 'stopOpacity': 'stop-opacity'}.get(name, name)
             if name in ('id', 'class'):
@@ -341,20 +428,24 @@ def normalize_svg(data):
             # Without its soft shadow or blur an icon is still the icon. The import lists the filter as left out.
             if name == 'filter' or tag == 'svg' and name in ('preserveAspectRatio', 'x', 'y') or SVG_LABELS.fullmatch(name):
                 continue
+            if name in ('clip-path', 'mask') and value == 'none' or name == 'clipPathUnits' and value == 'userSpaceOnUse':
+                continue
             if name == 'clip-path' or name in ('fill', 'stroke') and value.startswith('url('):
-                attrs[name] = value
+                attrs[name] = f'url(#{_local(value)})' if _local(value) else value
                 continue
             if name not in SVG_ATTRS[tag] or name.lower().startswith('on') or re.search(
                 r'url\s*\(|javascript:|data:|https?:|file:', value, re.I
             ):
                 raise ValueError('SVG contains an unsupported or external attribute')
-            faded = re.fullmatch(r'rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+(\d*\.?\d+))?\s*\)', value) if name in ('fill', 'stroke') and len(value) < 100 else None
+            faded = re.fullmatch(r'rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+(\d*\.?\d+))?\s*\)', value) if name in ('fill', 'stroke', 'stop-color') and len(value) < 100 else None
             if faded:
                 value = '#' + ''.join(f'{min(255, int(part)):02x}' for part in faded.groups()[:3])
                 if faded.group(4) and float(faded.group(4)) < 1:
-                    attrs[name + '-opacity'] = f'{float(faded.group(4)):g}'
+                    attrs[name.replace('-color', '') + '-opacity'] = f'{float(faded.group(4)):g}'
             if name in ('fill', 'stroke', 'stop-color'):
                 value = color(value)
+                if name == 'stop-color' and value == 'none':
+                    value, attrs['stop-opacity'] = '#000000', '0'
             # Drawing tools write a number close to 0 as 1.2e-08.
             short = len(value) < 40 and name in {'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy', 'offset', 'stop-opacity'}
             exponent = short and re.fullmatch(r'(-?(?:\d+\.?\d*|\.\d+)[eE][-+]?\d+)(%?)', value)
@@ -371,6 +462,11 @@ def normalize_svg(data):
         children = [result for child in list(node) if (result := clean(child, tag)) is not None]
         out = ET.Element(tag, attrs)
         out.extend(children)
+        if 'clip-path' in attrs and tag not in ('g', 'svg') and parent_tag != 'clipPath':
+            # Only a group can be cut, and the cut follows the transform of the shape.
+            group = ET.Element('g', {key: out.attrib.pop(key) for key in ('transform', 'clip-path') if key in attrs})
+            group.append(out)
+            return group
         if tag == 'svg' and parent_tag:
             place = []
             for value in (node.get('x', ''), node.get('y', '')):
