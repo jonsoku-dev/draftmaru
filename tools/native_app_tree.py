@@ -26,6 +26,8 @@ CHECK_KEYS = {
 _PNG_HEADER = b'\x89PNG\r\n\x1a\n'
 _BOUNDS_RE = re.compile(r'-?\d+')
 _UNSAFE_XML_RE = re.compile(rb'<!(?:DOCTYPE|ENTITY)\b', re.IGNORECASE)
+_ANDROID_STOPPED_RE = re.compile(rb'resource-id="android:id/aerr_')
+_ANDROID_HOME_RE = re.compile(rb'package="[^"]*launcher', re.IGNORECASE)
 
 
 def validate_png(image: bytes) -> tuple[int, int]:
@@ -156,6 +158,13 @@ def parse_android_hierarchy(raw: bytes, package: str) -> list[dict]:
             stack.append((grand, next_parent))
 
     return nodes
+
+
+def android_app_gone(raw: bytes, nodes: list[dict]) -> str | None:
+    """What Android shows in place of the app: its dialog for an app that ``stopped`` or hangs, or the ``home`` screen."""
+    if nodes:
+        return None
+    return 'stopped' if _ANDROID_STOPPED_RE.search(raw) else 'home' if _ANDROID_HOME_RE.search(raw) else None
 
 
 def normalize_ios_tree(raw_nodes: list[dict]) -> list[dict]:
@@ -296,6 +305,10 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
             failures.append(code)
         if len(issues) < MAX_STEP_ISSUES:
             issues.append(_issue(code, **detail))
+
+    # Back and a tap can close the app on purpose, and another window, such as a permission request, can cover it.
+    if step.get('app_gone') == 'stopped' or step.get('app_gone') == 'home' and step.get('action') in ('launch', 'open_url'):
+        fail('app-not-visible', detail='The app is not on the screen. It stopped, or it needs a longer wait_sec.')
 
     for needle in checks.get('expect_text', ()):
         if not any(needle in node['text'] or needle in node['label'] for node in visible_nodes):
@@ -479,5 +492,5 @@ def evaluate_step(nodes: list[dict] | None, screen_size: tuple[int, int], step: 
         'screen': [width, height],
         'issues': issues,
         'failures': sorted(failures),
-        'warnings': [],
+        'warnings': [] if nodes else ['empty-tree'],
     }

@@ -192,6 +192,28 @@ class AndroidRuns(NativeTarget):
         self.refuses('Dedicated AVD required', self.run_spec, local)
 
 
+    def test_an_app_that_is_not_on_the_screen_does_not_pass(self):
+        home = '<node package="com.google.android.apps.nexuslauncher" text="Pay" bounds="[0,0][100,60]"/>'
+        stopped = '<node package="android" text="Close app" resource-id="android:id/aerr_close" bounds="[0,0][100,60]"/>'
+        asked = '<node package="com.android.permissioncontroller" text="Allow" bounds="[0,0][100,60]"/>'
+        back, tap = {'name': 'Back', 'action': 'back'}, {'name': 'Tap', 'action': 'tap', 'coords': [7, 8]}
+        link = {'name': 'Link', 'action': 'open_url', 'url': 'shop://pay'}
+        for window, steps, expected in ((home, [LAUNCH], ['Open']), (home, [LAUNCH, link], ['Open', 'Link']), (stopped, [LAUNCH, tap], ['Open', 'Tap']),
+                                        # The app asks for a permission, or the user left it.
+                                        (asked, [LAUNCH, tap], []), (home, [LAUNCH, back, tap], ['Open'])):
+            with self.subTest(window=window, steps=len(steps)):
+                self.put(tree=f'<hierarchy>{window}</hierarchy>')
+                code, result = self.run_spec(self.spec('android', steps=steps))
+                self.assertEqual(result['failures'], [{'step': name, 'failures': ['app-not-visible']} for name in expected])
+                self.assertEqual((code, result['judged']), (int(bool(expected)), 'screenshots-only'))
+                record = native_app_verify.verify_report(self.out / 'result.json', self.home / 'spec.json')
+                self.assertEqual([row['warnings'] for row in record['steps']], [['empty-tree']] * len(steps))
+        # An earlier release passed these steps. Its results stay valid.
+        for row in record['steps']:
+            row.update(failures=[], warnings=[], meta={'mode': 'uiautomator', 'action': row['action']})
+        self.put(**{f'{self.out.relative_to(self.home)}/result.json': json.dumps({**record, 'status': 'passed'})})
+        self.assertEqual(native_app_verify.verify_report(self.out / 'result.json')['status'], 'passed')
+
     def test_a_failed_device_command_says_why(self):
         self.put(**{'local.apk': 'apk'})
         spec = self.spec('android', {'apk': 'local.apk', 'install': True})

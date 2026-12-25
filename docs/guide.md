@@ -1246,7 +1246,7 @@ python3 -B tools/native_app_verify.py report --result NEW_RESULT_DIR/result.json
 
 The first `run` prints the spec, the SHA-256 of the app and the device. Check them, then pass the approval hash with `--approve`. `--large` tests large text and restores the old setting at the end.
 
-- **Android.** The steps are `launch`, `open_url`, `tap` (selector or coordinates), `input_text`, `back` and `wait`. Each step saves the view tree and a PNG. It checks expected text, resource IDs and forbidden text, and finds `offscreen`, `zero-area`, `clipped` and `overlap`.
+- **Android.** The steps are `launch`, `open_url`, `tap` (selector or coordinates), `input_text`, `back` and `wait`. Each step saves the view tree and a PNG. It checks expected text, resource IDs and forbidden text, and finds `offscreen`, `zero-area`, `clipped` and `overlap`. A step fails with `app-not-visible` when Android says that an app stopped or does not answer, or when the home screen is there after `launch` or `open_url`. When another window covers the app, such as a permission request, the result says `judged: "screenshots-only"`.
 - **iOS, `direct` mode (default).** The steps are `launch`, `open_url` and `wait`. It saves screenshots and records `tree_status: "unobserved"`. After a launch, it waits up to 8 seconds while the screen has only one color. `passed` then means that the app started and the screenshots were saved, which the result shows as `judged: "screenshots-only"`. Look at the pictures yourself, first at those in `blank_screens`. A check of the view tree fails in this mode.
 - **iOS, `xctest` mode.** To check the view tree, name an XCUITest target in `app.xctest`. The test attaches `app-<step>-screen` and `app-<step>-tree`.
 

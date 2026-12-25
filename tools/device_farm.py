@@ -506,6 +506,7 @@ class AndroidPersistentDriver(BaseDeviceDriver):
         nodes = native_app_tree.parse_android_hierarchy(xml_raw, self._package) if self._package else None
         return {
             'nodes': nodes,
+            'app_gone': native_app_tree.android_app_gone(xml_raw, nodes) if self._package else None,
             'png': png,
             'screen': screen,
             'keyboard_bounds': None,
@@ -973,6 +974,7 @@ def _execute_single_run(
                 **step,
                 'platform': target['platform'],
                 'density': target.get('density', 1.0),
+                'app_gone': obs.get('app_gone'),
                 'keyboard_bounds': obs.get('keyboard_bounds'),
                 'safe_area_insets': obs.get('safe_area_insets') or target.get('safe_area_insets') or {},
             }

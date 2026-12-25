@@ -545,7 +545,8 @@ def _run_android(spec: dict, readiness: dict, large: bool, expected_build: str, 
                 xml_raw = xml_future.result()
                 png = png_future.result()
                 current_nodes = native_app_tree.parse_android_hierarchy(xml_raw, package)
-                capture(index, current_nodes, png, {'mode': 'uiautomator', 'action': action})
+                capture(index, current_nodes, png, {'mode': 'uiautomator', 'action': action,
+                                                    'app_gone': native_app_tree.android_app_gone(xml_raw, current_nodes)})
     finally:
         if large and prev_font_scale is not None:
             _adb('shell', 'settings', 'put', 'system', 'font_scale', prev_font_scale, readiness=readiness)
@@ -728,7 +729,7 @@ def render_report(
     sections: list[str] = []
     for row in record['steps']:
         step_status = 'failed' if row['failures'] else 'passed'
-        step_label = '실패' if row['failures'] else '캡처 완료, 화면 내용은 판정 안 함' if row['tree_status'] == 'unobserved' else '통과'
+        step_label = '실패' if row['failures'] else '캡처 완료, 화면 내용은 판정 안 함' if not row['node_count'] else '통과'
         tree_badge = (
             '<span class="badge warn">트리 미관찰(direct mode)</span>'
             if row['tree_status'] == 'unobserved'
@@ -835,7 +836,7 @@ def run_spec(
     def capture(step_index: int, nodes: list[dict] | None, png: bytes, meta: dict) -> None:
         width, height = native_app_tree.validate_png(png)
         step = spec['steps'][step_index]
-        evaluation = native_app_tree.evaluate_step(nodes, (width, height), step)
+        evaluation = native_app_tree.evaluate_step(nodes, (width, height), {**step, 'app_gone': meta.get('app_gone')})
         filename = f'{step_index:02}.png'
         private_io.atomic_write(out_dir / filename, png, create_parent=False)
         captured_pngs[filename] = bytes(png)
@@ -880,8 +881,8 @@ def run_spec(
     return (0 if report['status'] == 'passed' else 1), {
         'status': report['status'],
         'steps': len(report['steps']),
-        # Without a view tree, a passed run proves only that the app started and the screenshots were saved.
-        'judged': 'screenshots-only' if any(row['tree_status'] == 'unobserved' for row in report['steps']) else 'view-tree',
+        # Without a view tree of the app, a passed run proves only that the app started and the screenshots were saved.
+        'judged': 'screenshots-only' if any(not row['node_count'] for row in report['steps']) else 'view-tree',
         'blank_screens': [row['name'] for row in report['steps'] if row['screen_status'] == 'blank'],
         'failures': [
             {'step': row['name'], 'failures': row['failures']}
@@ -962,7 +963,8 @@ def verify_report(
                 raise ValueError('Unobserved tree step must not carry node list')
         else:
             raise ValueError('Unknown tree_status value')
-        re_eval = native_app_tree.evaluate_step(nodes, (width, height), {'checks': row.get('checks', {})})
+        re_eval = native_app_tree.evaluate_step(nodes, (width, height), {
+            'checks': row.get('checks', {}), 'action': row.get('action'), 'app_gone': (row.get('meta') or {}).get('app_gone')})
         if (row.get('failures') != re_eval['failures']
                 or row.get('tree_status') != re_eval['tree_status']
                 or row.get('node_count') != re_eval['node_count']):

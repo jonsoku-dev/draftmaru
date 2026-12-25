@@ -614,6 +614,16 @@ class MatrixRunTests(unittest.TestCase):
             web.perform('tap', {'target': {'id': 'refund'}}, None)
 
 
+    def test_an_app_that_is_not_on_the_screen_does_not_pass(self):
+        home = HIERARCHY.replace(b'com.example.shop', b'com.android.launcher3')
+        command = _Command(self.PNG, replies={'exec-out uiautomator dump /dev/tty': home})
+        report = _run(_manifest(targets=[{'platform': 'android', 'app': {'package': 'com.example.shop', 'activity': '.Main'}}],
+                                steps=[{'action': 'launch'}, {'action': 'back'}]),
+                      lambda target: device_farm.AndroidPersistentDriver(target, runner=command))
+        self.assertEqual((report['status'], [(step['failures'], step['warnings']) for step in report['runs'][0]['steps']]),
+                         ('failed', [(['app-not-visible'], ['empty-tree']), ([], ['empty-tree'])]))
+
+
     def test_a_device_that_cannot_be_reached_does_not_discard_the_others(self):
         def factory(target):
             if target['id'] == 'gone':
