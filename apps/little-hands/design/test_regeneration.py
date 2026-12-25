@@ -107,6 +107,72 @@ class RegenerationTest(unittest.TestCase):
             bound = {role['token']: role['bindings'] for role in draft_token_plan.foundation_bindings(layout, graph)}
             self.assertEqual({row['key'].split('.')[-1] for row in bound['color.action.primary']}, {'state-sessionavailable-reserve-preview'})
 
+    def _build(self, design):
+        drive = "import source; source.STATIC_ROOT = source.ROOT/'source_assets'; source.build()"
+        run = subprocess.run([sys.executable, '-B', '-c', drive], cwd=design, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return json.loads(run.stdout)
+
+    def _assert_one_destination(self, root, design, control, target):
+        graph = json.loads((design / 'graph.json').read_bytes())
+        layout = json.loads((design / 'native-layout.json').read_bytes())['candidates'][0]
+        action, targets = 'action-' + control, ['state-' + target] if target else []
+        node = next(row for row in graph['nodes'] if row['id'] == action)
+        self.assertEqual(node['target_ids'], targets)
+        self.assertEqual(node['annotation']['functional_states'], [node['source_state'], *targets])
+        self.assertEqual(node['annotation']['result'].startswith('Figma'), bool(targets))
+        self.assertEqual([row['to'] for row in graph['edges'] if (row['from'], row['type']) == (action, 'navigates to')], targets)
+        self.assertEqual([(row['viewport'], row['target_state']) for row in graph['draft_prototype']['bindings'] if row['action'] == action],
+                         [(viewport, state) for viewport in ('desktop', 'mobile') for state in targets])
+        for states in layout['state_layouts'].values():
+            self.assertEqual(control in states[node['source_state']]['control_boxes'], bool(targets))
+        for sample in graph['design_foundations']['palette']['samples']:
+            if sample['action'] == action:
+                self.assertEqual([sample['state']], targets)
+        draft_token_plan.foundation_bindings(layout, graph)
+        valid = subprocess.run([sys.executable, '-B', str(root / 'skills/draftmaru/scripts/graph.py'), 'validate', str(design / 'graph.json')],
+                               capture_output=True, text=True)
+        self.assertEqual(valid.returncode, 0, valid.stdout[-500:] + valid.stderr[-500:])
+
+    def test_prototype_target_replaces_the_destination_of_a_control(self):
+        # The second control is a sample of the palette, which names its destination too.
+        for control, default in (('state-publichome-session-10-open', 'sessionavailable'), ('state-publichome-nav-login', 'login')):
+            for built_before in (True, False):
+                with self.subTest(control=control, built_before=built_before), tempfile.TemporaryDirectory() as temporary:
+                    root, design = self._copy_design_workspace(temporary)
+                    if built_before:
+                        self._build(design)
+                    for target in ('signup', None, 'signup'):
+                        (design / 'prototype-targets.json').write_text(json.dumps({'state-publichome/' + control: target}))
+                        self.assertEqual(self._build(design)['orphan_candidates'], [])
+                        self._assert_one_destination(root, design, control, target)
+                    (design / 'prototype-targets.json').unlink()
+                    self._build(design)
+                    self._assert_one_destination(root, design, control, default)
+
+    def test_replaced_relations_go_and_authored_ones_stay(self):
+        def graph(target, component):
+            return {'nodes': [{'id': 'a', 'type': 'action', 'target_ids': [target], 'component_id': component},
+                              *({'id': name, 'type': 'state'} for name in ('s1', 's2', 's3', 'c1', 'c2'))],
+                    'edges': [{'from': 'a', 'to': target, 'type': 'navigates to'}, {'from': 'a', 'to': component, 'type': 'uses component'}],
+                    'draft_prototype': {'bindings': [{'action': 'a', 'source_state': 's3', 'target_state': target, 'viewport': 'desktop', 'control_id': 'x'}]}}
+        old, new = graph('s1', 'c1'), graph('s2', 'c2')
+        merged, review = source.reconcile(old, new, old)
+        self.assertEqual((merged, review['orphan_candidates'], review['retained_without_source']), (new, [], []))
+        # Without a baseline the graph keeps its destination, so it gets no second one.
+        self.assertEqual(source.reconcile(old, new, None)[0], old)
+        # A graph that an earlier version left with two destinations.
+        both = copy.deepcopy(new)
+        both['edges'] += old['edges']
+        both['draft_prototype']['bindings'] += old['draft_prototype']['bindings']
+        self.assertEqual(source.reconcile(both, new, new, prior_orphans=[{'kind': 'edge', **row} for row in old['edges']])[0], new)
+        authored = copy.deepcopy(old)
+        authored['edges'].append({'from': 'a', 'to': 's3', 'type': 'navigates to'})
+        self.assertIn(authored['edges'][-1], source.reconcile(authored, new, old)[0]['edges'])
+        authored['draft_prototype']['bindings'][0]['note'] = 'reviewed'
+        with self.assertRaisesRegex(ValueError, 'Graph edit conflicts with source at graph/draft_prototype/bindings'):
+            source.reconcile(authored, new, old)
+
     def test_adopted_token_edit_and_unrelated_source_foundation_update_do_not_conflict(self):
         tools_dir = str(HERE.parents[2] / 'tools')
         if tools_dir not in sys.path:

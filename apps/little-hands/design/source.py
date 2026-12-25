@@ -1133,10 +1133,52 @@ def snapshot_html(captured_html):
     return content
 
 
+def destination_notes(sid, web_action, target_sid):
+    """The parts of an action annotation that follow from its destination."""
+    return {
+        'behavior': WEB_BEHAVIOR.get(web_action, '웹은 표시된 실제 링크의 GET 경로 또는 문서 앵커로 이동한다.') + ' '
+                    + ('Figma는 관측된 다음 시각 상태로만 이동한다.' if target_sid else 'Figma에서는 실제 컴포넌트와 설명을 유지하고 reaction은 없다.'),
+        'result': ('Figma에서는 ' + target_sid.removeprefix('state-') + ' 화면 예시를 표시한다. 실제 결과는 서버 응답으로 결정한다.'
+                   if target_sid else '웹에서만 해당 동작을 실행한다.'),
+        'functional_states': [sid] + ([target_sid] if target_sid else []),
+    }
+
+
+def choose_destinations(graph, proposal, targeted):
+    """Give the actions in prototype-targets.json exactly the destination of that file."""
+    proposed = {node['id']: node for node in proposal['nodes']}
+    nodes = {node['id']: node for node in graph['nodes'] if node['id'] in targeted}
+    for aid, node in nodes.items():
+        new, target = proposed[aid], next(iter(node.get('target_ids') or ()), None)
+        note = node.get('annotation', {})
+        for field, text in destination_notes(node.get('source_state'), node.get('web_action'), target).items():
+            if note.get(field) == text:
+                note[field] = new['annotation'][field]
+        node['target_ids'] = new['target_ids']
+
+    def replaced(current, wanted, fields, belongs):
+        key = lambda row: tuple(row[field] for field in fields)
+        wanted = {key(row): row for row in wanted if belongs(row)}
+        kept = [row for row in current if not belongs(row) or key(row) in wanted]
+        present = {key(row) for row in kept}
+        return kept + [row for identity, row in wanted.items() if identity not in present]
+
+    graph['edges'] = replaced(graph['edges'], proposal['edges'], ('from', 'to', 'type'),
+                              lambda row: row['type'] == 'navigates to' and row['from'] in nodes)
+    prototype = graph.get('draft_prototype', {})
+    if 'bindings' in prototype:
+        prototype['bindings'] = replaced(prototype['bindings'], proposal['draft_prototype']['bindings'], BINDING_IDENTITY,
+                                         lambda row: row['action'] in nodes)
+    palette = graph.get('design_foundations', {}).get('palette', {})
+    if any(row['action'] in nodes and [row['state']] != nodes[row['action']]['target_ids'] for row in palette.get('samples', [])):
+        palette['samples'] = proposal['design_foundations']['palette']['samples']
+
+
 _MISSING = object()
+BINDING_IDENTITY = ('action', 'source_state', 'target_state', 'viewport', 'control_id')
 
 
-def reconcile(current, proposal, baseline, *, prior_orphans=None):
+def reconcile(current, proposal, baseline, *, prior_orphans=None, targeted=()):
     """Match graph rows by identity. On legacy input, existing values take priority."""
     review = {
         'retained_without_source': [],
@@ -1227,6 +1269,8 @@ def reconcile(current, proposal, baseline, *, prior_orphans=None):
         raise ValueError('Expected an existing graph with nodes and edges arrays')
     current = _clone_json(current) if current is not None else {}
     proposal = _clone_json(proposal)
+    if current and targeted:
+        choose_destinations(current, proposal, targeted)
     base = _clone_json(baseline) if baseline is not None else {}
     prior_orphan_nodes = {
         item['id'] for item in (prior_orphans or ())
@@ -1243,7 +1287,44 @@ def reconcile(current, proposal, baseline, *, prior_orphans=None):
         current[key] = keyed(current.get(key, []), fields)
         proposal[key] = keyed(proposal[key], fields)
         base[key] = keyed(base.get(key, []), fields)
-        for identity in sorted(current[key].keys() - proposal[key].keys()):
+    nested_specs = (
+        ('design_foundations', 'roles', ('token',)),
+        ('draft_prototype', 'states', ('id',)),
+        ('draft_prototype', 'bindings', BINDING_IDENTITY),
+    )
+    active_nested = [
+        (parent_key, list_key)
+        for parent_key, list_key, fields in nested_specs
+        if rekey_nested((current, proposal, base), parent_key, list_key, fields)
+    ]
+    merged = merge(current, proposal, base, 'graph')
+    # The merged action names its destination and its component. Drop the generated relations that lead elsewhere.
+    replaced = set()
+
+    def drop_replaced(section, before, ancestor, path, relation):
+        for identity in [identity for identity in section if relation(identity) in replaced]:
+            if identity in ancestor and before.get(identity, ancestor[identity]) != ancestor[identity]:
+                raise ValueError(f'Graph edit conflicts with source at {path}/{identity}')
+            del section[identity]
+
+    for identity in merged['edges']:
+        action, target, kind = identity
+        if (action,) not in proposal['nodes'] or kind not in ('navigates to', 'uses component'):
+            continue
+        node = merged['nodes'].get((action,), {})
+        named = node.get('target_ids') or [] if kind == 'navigates to' else [node.get('component_id')]
+        generated = identity in proposal['edges'] or identity in base['edges'] or identity in prior_orphan_edges
+        if target not in named and generated and not (identity in current['edges'] and identity in proposal['edges']):
+            replaced.add(identity)
+    merged['edges'] = dict(merged['edges'])
+    drop_replaced(merged['edges'], current['edges'], base['edges'], 'graph/edges', lambda identity: identity)
+    if ('draft_prototype', 'bindings') in active_nested:
+        prototype = merged['draft_prototype'] = dict(merged['draft_prototype'])
+        prototype['bindings'] = dict(prototype['bindings'])
+        drop_replaced(prototype['bindings'], *(tree.get('draft_prototype', {}).get('bindings', {}) for tree in (current, base)),
+                      'graph/draft_prototype/bindings', lambda identity: (identity[0], identity[2], 'navigates to'))
+    for key in identities:
+        for identity in sorted(current[key].keys() - proposal[key].keys() - replaced):
             review['retained_without_source'].append(f'{key}/{identity}')
             is_prior_orphan = (
                 (key == 'nodes' and identity[0] in prior_orphan_nodes)
@@ -1253,17 +1334,6 @@ def reconcile(current, proposal, baseline, *, prior_orphans=None):
                 orphan_identities[key].append(identity)
             elif baseline is not None:
                 review['authored_without_source'].append(f'{key}/{identity}')
-    nested_specs = (
-        ('design_foundations', 'roles', ('token',)),
-        ('draft_prototype', 'states', ('id',)),
-        ('draft_prototype', 'bindings', ('action', 'source_state', 'target_state', 'viewport', 'control_id')),
-    )
-    active_nested = [
-        (parent_key, list_key)
-        for parent_key, list_key, fields in nested_specs
-        if rekey_nested((current, proposal, base), parent_key, list_key, fields)
-    ]
-    merged = merge(current, proposal, base, 'graph')
     for key in identities:
         merged[key] = list(merged[key].values())
     for parent_key, list_key in active_nested:
@@ -1417,7 +1487,7 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
     state_layouts={'desktop':{},'mobile':{}}; styles={'desktop':{},'mobile':{}}; assets={}; mappings=[]; bindings=[]; seen_actions={}; palette_options=[]
     prototype_states=[]
     gallery=['<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+brand+' 실제 화면 소스</title><link rel="stylesheet" href="'+stylesheet+'"></head><body><aside class="wrap"><h1>'+brand+' 실제 화면 소스</h1><p>실제 Django 응답의 읽기 전용 디자인 소스입니다. 폼 제출과 업무 처리는 실제 서비스에서만 실행합니다.</p></aside>']
-    seen_states = set()
+    seen_states = set(); targeted = set()
     for name,title,template,requirements,route in STATES:
         if name in seen_states:
             raise ValueError('Duplicate state ID: ' + name)
@@ -1451,8 +1521,9 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
                 if target_sid==sid:target_sid=None
                 if target_sid and target_sid not in {'state-'+row[0] for row in STATES}:
                     raise ValueError('Unknown prototype target: '+target_sid)
+                if sid+'/'+control['id'] in overrides:targeted.add(aid)
                 if aid not in seen_actions:
-                    node(aid,'action',control['label'],source='../templates/'+template,source_screen=screen,source_state=sid,web_action=control.get('action') or 'navigate',target_ids=[target_sid] if target_sid else [],annotation={'control_id':control['id'],'summary':control['label']+' 조작과 결과','purpose':title+'에서 다음 행동을 선택하는 조작','behavior':WEB_BEHAVIOR.get(control.get('action'),'웹은 표시된 실제 링크의 GET 경로 또는 문서 앵커로 이동한다.')+' '+('Figma는 관측된 다음 시각 상태로만 이동한다.' if target_sid else 'Figma에서는 실제 컴포넌트와 설명을 유지하고 reaction은 없다.'),'result':('Figma에서는 '+target+' 화면 예시를 표시한다. 실제 결과는 서버 응답으로 결정한다.' if target_sid else '웹에서만 해당 동작을 실행한다.'),'failure':'권한·입력·정원·revision 검증은 웹 서버가 담당한다.','functional_states':[sid]+([target_sid] if target_sid else []),'visual_variant':layout['product_buttons'][control['id']]['variant'],'platform_scope':'웹: '+PLATFORM['web']+' Figma: '+PLATFORM['figma'],'web_method':control.get('method') or 'GET','web_href':control.get('href') or control.get('form_action') or data['route'],'source_selector':control['selector']})
+                    node(aid,'action',control['label'],source='../templates/'+template,source_screen=screen,source_state=sid,web_action=control.get('action') or 'navigate',target_ids=[target_sid] if target_sid else [],annotation={'control_id':control['id'],'summary':control['label']+' 조작과 결과','purpose':title+'에서 다음 행동을 선택하는 조작',**destination_notes(sid,control.get('action'),target_sid),'failure':'권한·입력·정원·revision 검증은 웹 서버가 담당한다.','visual_variant':layout['product_buttons'][control['id']]['variant'],'platform_scope':'웹: '+PLATFORM['web']+' Figma: '+PLATFORM['figma'],'web_method':control.get('method') or 'GET','web_href':control.get('href') or control.get('form_action') or data['route'],'source_selector':control['selector']})
                     seen_actions[aid]=target_sid
                     if vp=='desktop' and target_sid:palette_options.append({'label':control['label'],'component':'component-'+control['id'],'variant':layout['product_buttons'][control['id']]['variant'],'action':aid,'state':target_sid,'useCases':[control['label']+'의 실제 화면 조작']})
                     edge(screen,aid,'triggers'); edge(aid,code,'implemented by')
@@ -1527,7 +1598,7 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
             if chosen:current['annotation']['first_action']=chosen['id']
     graph={'version':1,'stage':'draft','scope':'Real Django production application; actual captured SSR geometry, acceptance/native execution pending.','nodes':nodes,'edges':edges,'design_foundations':foundations,'draft_prototype':{'entry_state':'state-publichome','entry_states':['state-publichome','state-mybookings','state-staffdashboard','state-conflict','state-waitlisted','state-403','state-404'],'viewports':[{'id':'desktop','width':1200,'height':900},{'id':'mobile','width':390,'height':960}],'states':prototype_states,'bindings':bindings}}
     proposal = graph
-    graph, review = reconcile(canonical, proposal, baseline, prior_orphans=prior_orphans)
+    graph, review = reconcile(canonical, proposal, baseline, prior_orphans=prior_orphans, targeted=targeted)
     if 'design_system' in graph:
         resolved = resolve_design_system(graph)
         if 'design_foundations' in graph:
