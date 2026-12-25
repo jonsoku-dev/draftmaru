@@ -386,7 +386,8 @@ class Lint:
             em = text_em(node['text']['characters']) / max(1, chars)
             size, width = main_size(node), node.get('w', 0)
             count = self.lines(node, size, line_px(segs[0]))
-            per_line = min(chars, width / (size * em)) if em else 0
+            longest = max(map(len, node['text']['characters'].splitlines()))
+            per_line = min(longest, width / (size * em)) if em else 0
             limit = wide['latin'] if script == 'latin' else wide['cjk']
             if count >= 2 and per_line > limit * wide['slack']:
                 best = round((65 * .5 if script == 'latin' else 36) * size)

@@ -552,6 +552,11 @@ class Interface(unittest.TestCase):
         hits = [f for f in run(page(*words))['findings'] if f['rule'] == 'align-near-miss' and f['name'] == 'Caption']
         self.assertEqual([('fix' in f) for f in hits], [False])
 
+    def test_short_lines_in_a_wide_box_are_not_long_lines(self):
+        short = '\n'.join(f'Item number {n} is here' for n in range(10))
+        wide = lambda words: 'measure' in found(page(text(words, 14, w=700, h=200, x=40, y=40)))
+        self.assertEqual((wide(short), wide(f'{short}\n{PARAGRAPH}')), (False, True))
+
     def test_a_menu_over_a_button_is_no_overlap(self):
         menu = box('Menu', 200, 120, [button('Rename', x=8, y=8)], fill='#ffffff', x=40, y=40)
         self.assertNotIn('target-overlap', found(page(button('Delete', x=40, y=40), menu)))
