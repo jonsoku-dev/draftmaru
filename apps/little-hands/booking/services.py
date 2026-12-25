@@ -30,8 +30,9 @@ def _operate(actor, request_id, action, payload, perform):
         raise PermissionDenied
     request_id = uuid.UUID(str(request_id))
     fingerprint = hashlib.sha256(json.dumps({'action': action, **payload}, sort_keys=True, default=str).encode()).hexdigest()
+    # Outside the transaction, because equal requests that find the row there keep shared locks and then deadlock.
+    OperationLock.objects.get_or_create(actor_id=actor.pk)
     with transaction.atomic():
-        OperationLock.objects.get_or_create(actor_id=actor.pk)
         OperationLock.objects.select_for_update().get(actor_id=actor.pk)
         previous = Operation.objects.filter(actor=actor, request_id=request_id).first()
         if previous:

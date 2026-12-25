@@ -166,6 +166,13 @@ class BookingTests(TransactionTestCase):
         self.assertEqual(Booking.objects.count(), 1)
         self.assertEqual(Operation.objects.count(), 1)
 
+    def test_first_request_of_a_member_sent_three_times_at_once_returns_one_result(self):
+        for member in range(6):
+            request_id = uuid.uuid4()
+            session = self.make_session(starts_at=self.start + timedelta(days=10 + member))
+            results = self.race(*[lambda: self.reserve(member=member, session=session, request_id=request_id)] * 3)
+            self.assertEqual(len({booking.pk for booking in results}), 1)
+
     def test_reschedule_releases_original_and_promotes_waitlist(self):
         original = self.reserve(quantity=2)
         head = self.reserve(member=1, quantity=2)
