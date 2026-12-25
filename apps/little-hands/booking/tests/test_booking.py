@@ -306,6 +306,20 @@ class BookingTests(TransactionTestCase):
         with self.assertRaises(PermissionDenied):
             services.cancel_session(actor=self.users[1], session_id=self.session.pk, expected_revision=1, request_id=uuid.uuid4(), reason='권한 없음')
 
+    def test_sign_in_after_an_expired_session_leads_to_the_page_with_the_form(self):
+        self.reserve()
+        for user, view, pk, page in [
+                (self.users[0], 'reserve_preview', self.session.pk, reverse('session_detail', args=[self.session.pk])),
+                (self.users[0], 'reserve', self.session.pk, reverse('session_detail', args=[self.session.pk])),
+                (self.users[0], 'notification_read', Notification.objects.get().pk, reverse('notifications')),
+                (self.operator, 'staff_session_cancel', self.session.pk, reverse('staff_session_detail', args=[self.session.pk]))]:
+            with self.subTest(view=view):
+                self.client.logout()
+                response = self.client.post(reverse(view, args=[pk]))
+                self.assertRedirects(response, f'{reverse("login")}?next={page}')
+                self.client.force_login(user)
+                self.assertEqual(self.client.get(page).status_code, 200)
+
     def test_get_confirmation_pages_never_mutate(self):
         booking = self.reserve()
         self.client.force_login(booking.member)

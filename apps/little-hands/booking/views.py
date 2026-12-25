@@ -5,6 +5,7 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.core.paginator import Paginator
 from django.db import connection
 from django.db.models import Count, F, IntegerField, Q, Sum, Value
@@ -27,6 +28,18 @@ def operator_required(view):
         services.require_operator(request.user)
         return view(request, *args, **kwargs)
     return wrapped
+
+
+def login_to_form(form_page):
+    """Sign-in cannot repeat a POST, so it leads to the page with the form."""
+    def decorate(view):
+        @wraps(view)
+        def wrapped(request, pk):
+            if not request.user.is_authenticated:
+                return redirect_to_login(form_page(pk))
+            return view(request, pk)
+        return wrapped
+    return decorate
 
 
 def _sessions():
@@ -62,7 +75,7 @@ def session_detail(request, pk):
         'can_reserve': session.status == 'scheduled' and session.course.active and session.starts_at > timezone.now()})
 
 
-@login_required
+@login_to_form(lambda pk: reverse('session_detail', args=[pk]))
 @require_POST
 def reserve_preview(request, pk):
     session = get_object_or_404(_sessions(), pk=pk)
@@ -80,7 +93,7 @@ def reserve_preview(request, pk):
     return render(request, 'booking/session_detail.html', {'session': session, 'reserve_form': form, 'remaining': session.remaining, 'waitlist_count': session.waitlisted_count}, status=400)
 
 
-@login_required
+@login_to_form(lambda pk: reverse('session_detail', args=[pk]))
 @require_POST
 def reserve(request, pk):
     get_object_or_404(ClassSession, pk=pk)
@@ -162,7 +175,7 @@ def notifications(request):
     return render(request, 'booking/notifications.html', {'notifications': page, 'page_obj': page})
 
 
-@login_required
+@login_to_form(lambda pk: reverse('notifications'))
 @require_POST
 def notification_read(request, pk):
     get_object_or_404(Notification, member=request.user, pk=pk)
@@ -233,6 +246,7 @@ def staff_session_detail(request, pk):
         'cancel_form': SessionCancelForm(initial={'expected_revision': session.revision})})
 
 
+@login_to_form(lambda pk: reverse('staff_session_detail', args=[pk]))
 @operator_required
 @require_POST
 def staff_session_cancel(request, pk):
