@@ -109,7 +109,6 @@ def check_copy(root, base):
     ]
     writers = [
         tool('recipe bundle', 'library/figma-recipes/build.py', '--typescript', compiler),
-        ('example design system', ('node', 'examples/regression-program/design-system/build.mjs'), root),
         ('generated files are committed', ('git', 'diff', '--exit-code'), root),
     ]
     with ThreadPoolExecutor(max_workers=4) as pool:

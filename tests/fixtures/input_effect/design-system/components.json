@@ -1,0 +1,8 @@
+{
+  "button": {"runtime": "Button", "source": "design-system/runtime.js"},
+  "field": {"runtime": "Field", "source": "design-system/runtime.js"},
+  "table": {"runtime": "Table", "source": "design-system/runtime.js"},
+  "dialog": {"runtime": "Dialog", "source": "design-system/runtime.js"},
+  "tabs": {"runtime": "Tabs", "source": "design-system/runtime.js"},
+  "nav": {"runtime": "Nav", "source": "design-system/runtime.js"}
+}

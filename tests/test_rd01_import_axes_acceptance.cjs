@@ -8,7 +8,7 @@ const {execFileSync} = require('node:child_process');
 const root = path.join(__dirname, '..');
 const runtime = fs.readFileSync(path.join(root, 'figma-bridge/code.js'), 'utf8');
 const compiled = JSON.parse(execFileSync(process.env.PYTHON || 'python3', ['-B', '-c',
-  'import json,sys; from pathlib import Path; r=Path(sys.argv[1]); sys.path.insert(0,str(r/"tools")); import design_system as d; p=r/"examples/regression-program/design-system"; s=json.loads((p/"design.json").read_text()); s["variant_axes"]=json.loads((p/"axes.json").read_text())["components"]; print(json.dumps(d.compile_design(s)))', root], {encoding: 'utf8'}));
+  'import json,sys; from pathlib import Path; r=Path(sys.argv[1]); sys.path.insert(0,str(r/"tools")); import design_system as d; p=r/"tests/fixtures/input_effect/design-system"; s=json.loads((p/"design.json").read_text()); s["variant_axes"]=json.loads((p/"axes.json").read_text())["components"]; print(json.dumps(d.compile_design(s)))', root], {encoding: 'utf8'}));
 
 test('importer authors every existing definition without inventing axis values or combinations', async () => {
   let seq = 0;

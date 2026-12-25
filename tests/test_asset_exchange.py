@@ -54,10 +54,10 @@ def pdf():
 
 class AssetBytes(unittest.TestCase):
     def test_dimensions_come_from_the_output_formats(self):
-        jpeg = (ROOT / 'examples/regression-program/html/positive-assets/coffee.jpg').read_bytes()
+        jpeg = (ROOT / 'tests/fixtures/photo.jpg').read_bytes()
         for label, data, expected in [
             ('SVG', SVG, (80, 60, 'px')), ('PNG', png(), (3, 2, 'px')),
-            ('JPG', jpeg, (1600, 900, 'px')), ('PDF', pdf(), (80, 60, 'pt')),
+            ('JPG', jpeg, (40, 30, 'px')), ('PDF', pdf(), (80, 60, 'pt')),
         ]:
             with self.subTest(label=label):
                 self.assertEqual(tuple(asset_io.measure(data, label).values()), expected)

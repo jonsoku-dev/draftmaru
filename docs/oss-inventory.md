@@ -8,7 +8,7 @@ This is a record of the licenses that the packages declare. It is not legal advi
 
 | Question | Answer |
 |---|---|
-| Licenses of third-party material shipped with the plugin | MIT, ISC, BSD-3-Clause, 0BSD, Apache-2.0, OFL-1.1 (fonts), CC0-1.0 (photo). Nothing shipped has a duty to publish source code (GPL family). |
+| Licenses of third-party material shipped with the plugin | MIT, ISC, BSD-3-Clause, 0BSD, Apache-2.0. Nothing shipped has a duty to publish source code (GPL family). |
 | GPL items | None among the npm and Python packages. |
 | Known vulnerabilities | One without a fix: Pillow. This repository does not use the affected function. |
 | npm packages marked as deprecated | None |
@@ -22,7 +22,7 @@ The same rule applies to a fork, a ZIP and another marketplace. Keep these files
 - [LICENSE](../LICENSE): the code of Draftmaru (MIT)
 - [figma-bridge/assets/LICENSES.txt](../figma-bridge/assets/LICENSES.txt): libraries built into the panel
 - [library/docs-site/LICENSES.txt](../library/docs-site/LICENSES.txt): libraries built into the offline documentation site
-- `LICENSE`, `NOTICE.md` and `OFL.txt` in `vendor/`, `library/figma-api/`, `library/figma-widget/`, `library/figma-rest/` and the font folders
+- `LICENSE` and `NOTICE.md` in `vendor/`, `library/figma-api/`, `library/figma-widget/` and `library/figma-rest/`
 
 `vendor/skills/impeccable` uses Apache-2.0 and must keep its `NOTICE.md`. That file also names browser-extension fonts (OFL-1.1) and consent rules (MPL-2.0). They are not packaged here. Impeccable started from the [frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design) skill of Anthropic (Apache-2.0). [More credits](../vendor/skills/README.md)
 
@@ -113,10 +113,8 @@ The 68 icons in `library/design-ops/kit/icons.json` were drawn for this reposito
 
 | Item | License | Location | Source record |
 |---|---|---|---|
-| Hahmlet | OFL-1.1 | `examples/regression-program` | `OFL.txt` in the same folder, `sources.json`, and the license data inside the font files |
-| Coffee photo `coffee.jpg` | CC0-1.0 | `examples/regression-program` | By Justin Leibow, published on Unsplash in 2013 under CC0. `sources.json` has the archive links and the Wikimedia Commons page. |
 | Pixel pet and background PNGs | MIT (this project) | `library/panel-design/pets` | Made by the owner of this repository, not third-party (confirmed by the owner on 2026-12-22) |
-| Screens, drawings and test pictures of the examples | MIT (this project) | `examples`, `tests/fixtures` | Made for this repository. Some screens show the coffee photo and the font above. |
+| Screens, drawings and test pictures of the examples | MIT (this project) | `examples`, `tests/fixtures` | Made for this repository. |
 | Icon of the documentation site | MIT (this project) | `docs/site/static`, `library/docs-site` | Made for this repository |
 
 Keep every picture and font file in one of these folders. The repository contains no screenshots of Figma, macOS or other products.

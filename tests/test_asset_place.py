@@ -33,7 +33,7 @@ def request(kind, path, data):
 class AssetPlaceTests(unittest.TestCase):
     def test_prepare_embeds_svg_png_and_jpeg_without_disclosing_path(self):
         svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20"/></svg>'
-        jpeg = (ROOT / 'examples/regression-program/html/positive-assets/coffee.jpg').read_bytes()
+        jpeg = (ROOT / 'tests/fixtures/photo.jpg').read_bytes()
         with tempfile.TemporaryDirectory() as directory:
             for kind, name, data in [('svg', 'icon.svg', svg), ('png', 'image.png', png()), ('jpeg', 'photo.jpg', jpeg)]:
                 with self.subTest(kind=kind):

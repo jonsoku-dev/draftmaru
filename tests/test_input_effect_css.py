@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path.cwd()
-FIXTURE = ROOT / 'examples/regression-program'
+FIXTURE = ROOT / 'tests/fixtures/input_effect'
 sys.path.insert(0, str(ROOT / 'tools'))
 import input_effect
 
@@ -14,9 +14,9 @@ import input_effect
 def spec_for(inputs):
     return {
         'schema': input_effect.SCHEMA,
-        'brief': 'atlas/brief.md',
-        'facts': 'atlas/brief-facts.json',
-        'authority': 'atlas/authority.json',
+        'brief': 'project/brief.md',
+        'facts': 'project/brief-facts.json',
+        'authority': 'project/authority.json',
         'expected_package_version': '0.1.0',
         'inputs': inputs,
     }
@@ -26,7 +26,7 @@ class CssDependencyFreshnessTests(unittest.TestCase):
     def test_css_import_font_and_image_changes_make_html_projection_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            shutil.copytree(FIXTURE / 'atlas', root / 'atlas')
+            shutil.copytree(FIXTURE / 'project', root / 'project')
             page = root / 'html/index.html'
             page.parent.mkdir(parents=True)
             page.write_text('<title>CSS dependency</title><link rel="stylesheet" href="styles/site.css">', encoding='utf-8')

@@ -256,7 +256,7 @@ Name the family and the style in the design source, for example **Hahmlet Bold**
 
 If a style is missing, the draft stops before a page is made and the check names the font. Use a font of your organization, or change the source and prepare it again. A font file that a website ships must also be available in Figma. After the run, Codex compares `fontName.family` and `fontName.style` with the source.
 
-Photos must be PNG, JPEG or GIF, at most 4,096 px wide and high. Draftmaru does not shrink them. Keep a larger original and pass a smaller copy. [Photo and font example](../examples/regression-program/html/positive-assets/README.md)
+Photos must be PNG, JPEG or GIF, at most 4,096 px wide and high. Draftmaru does not shrink them. Keep a larger original and pass a smaller copy.
 
 <a id="refactor"></a>
 
@@ -414,7 +414,7 @@ python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --key linked-r
 - `INPUT_ROOT` is the folder from which the input record was made. `--input-root` needs `--input-record`. Keep private originals there, and keep secrets and personal paths out of shared JSON.
 - If a pin, hash or source changes, prepare the record and the task again.
 - Input assets are listed as `present`, `404`, `rejected` or `external-unverified`. The list does not prove that an image was loaded or drawn. If one of several CSS `gap` values was not requested, it stays in `unresolved_facts`. If a requested value is ambiguous, `prepare` refuses.
-- For local HTML, the record follows nested and inline CSS `@import` and `url()` for images and fonts, and it notices missing files. It stays inside the given root and does not follow symlinks. It does not run scripts, compute the full cascade or collect remote files. It needs the CSS parser from `requirements-optional.txt`. Prepare v1 and v2 results again as v3. [CSS example](../examples/regression-program/html/css-assets/README.md)
+- For local HTML, the record follows nested and inline CSS `@import` and `url()` for images and fonts, and it notices missing files. It stays inside the given root and does not follow symlinks. It does not run scripts, compute the full cascade or collect remote files. It needs the CSS parser from `requirements-optional.txt`. Prepare v1 and v2 results again as v3.
 
 In a native draft, repeated controls share one main component and their labels are TEXT properties. Only the variants that you declare exist. A Group only groups layers. A Frame sets size and clipping. Auto Layout follows the rows and columns that you declare. Scrolling works only on a clipped Frame with a declared direction.
 
