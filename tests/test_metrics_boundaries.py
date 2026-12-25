@@ -334,6 +334,25 @@ class HubTests(MetricsCase):
         self.assertEqual([row['value'] for row in snapshot['gauges']], [3])
         self.assertEqual([(row['count'], row['sum'], row['buckets'][-1]) for row in snapshot['histograms']], [(2, 84, ['+Inf', 2])])
 
+    def test_events_that_wait_for_a_sink_survive_a_change_of_the_settings(self):
+        old, new = self.receiver(), self.receiver()
+        row = {'type': 'http-json', 'mode': 'events'}
+        config = {'schema': CONFIG, 'enabled': True, 'privacy': {'scope_labels': 'scoped'}, 'sources': {'operations': True, 'quality': True, 'workspace': True},
+                  'sinks': [{**row, 'id': 'same', 'url': old.url}, {**row, 'id': 'moved', 'url': old.url}]}
+        hub = self.hub(**config)
+        hub.record_source('operations', {'event': 'operation_terminal', 'task_kind': 'discover', 'operation': 'read', 'state': 'ok', 'file_key': 'FileOne'})
+        hub.record_source('quality', {'passed': True, 'strict': False, 'errors': 0, 'warnings': 0})
+        # A source that is off now sends nothing more, and a stricter privacy mode covers the events that wait.
+        config['sources'] = {'operations': True, 'quality': False, 'workspace': False}
+        config['privacy'] = {'scope_labels': 'strict'}
+        config['sinks'][1]['url'] = new.url
+        metrics.save_config(metrics.workspace_config_path(self.root), config)
+        hub.flush_all()
+        for server in (old, new):
+            events = [event for body in server.received for event in body['items']]
+            self.assertEqual({event['source'] for event in events}, {'operations'})
+            self.assertNotIn('FileOne', json.dumps(events))
+
     def test_host_tag_failed_collectors_and_missing_secrets_are_visible(self):
         hub = self.hub(privacy={'include_host_tag': True}, sinks=[{'id': 'remote', 'type': 'http-json', 'url': 'https://metrics.example/x', 'headers': {'Authorization': 'Bearer ${METRICS_ABSENT}'}}])
 

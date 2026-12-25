@@ -132,6 +132,8 @@ class _SinkWorker:
         while not self._stop.is_set():
             self._wake.wait(self.flush_interval_sec)
             self._wake.clear()
+            if not self.local_only:
+                self.hub.maybe_reload()  # Before a batch leaves the queue: new settings may replace this worker.
             if self._stop.is_set():
                 break
             self.flush_once()
@@ -199,7 +201,7 @@ class _SinkWorker:
     def close(self) -> None:
         self._stop.set()
         self._wake.set()
-        if self._thread is not None and self._thread.is_alive():
+        if self._thread not in (None, threading.current_thread()):
             self._thread.join(timeout=1.0)
         try:
             self.adapter.close()
@@ -251,7 +253,7 @@ class MetricsHub:
             if privacy.include_host_tag and 'host' not in privacy.static_tags:
                 privacy.static_tags['host'] = socket.gethostname()[:privacy.max_label_len]
 
-            old_workers = list(self._workers.values())
+            old_workers = []
             new_workers: dict[str, _SinkWorker] = {}
             max_q = int(self.schema['limits']['maxQueueSize'])
             if cfg['enabled'] and self.workspace_root and os.name == 'posix':
@@ -274,6 +276,10 @@ class MetricsHub:
                         enriched = dict(sink_cfg)
                         if self.workspace_root:
                             enriched['_workspace_root'] = self.workspace_root
+                        current = self._workers.get(sink_cfg['id'])
+                        if current is not None and current.sink_cfg == enriched:
+                            new_workers[current.sink_id] = current
+                            continue
                         adapter = self._create_sink(enriched)
                         worker = _SinkWorker(adapter, enriched, self, max_queue_size=max_q)
                         if self._start_workers:
@@ -287,8 +293,14 @@ class MetricsHub:
 
             self._config = cfg
             self._provenance = prov
-            if privacy.mode != self._privacy.mode:
+            new_mode = privacy.mode != self._privacy.mode
+            if new_mode:
                 self._relabel_unlocked(privacy)
+            for sink_id, worker in self._workers.items():
+                if new_workers.get(sink_id) is not worker:
+                    old_workers.append(worker)
+                if sink_id in new_workers:
+                    self._requeue_unlocked(worker, new_workers[sink_id], privacy if new_mode else None)
             self._privacy = privacy
             self._workers = new_workers
             self._config_fp = fp
@@ -296,6 +308,19 @@ class MetricsHub:
         for worker in old_workers:
             worker.close()
         return True
+
+    def _requeue_unlocked(self, old: _SinkWorker, new: _SinkWorker, privacy: PrivacyFilter | None) -> None:
+        """Queue the waiting events again under the new settings. PRIVACY is given when its mode changed."""
+        with old._lock:
+            waiting = list(old._queue)
+            old._queue.clear()
+        for item in waiting:
+            if not self._provenance['export_sources'].get(item['source']):
+                continue
+            if privacy is not None:
+                labels = privacy.filter_labels(item['name'], item['labels']) if item['name'] in self.schema['metrics'] else {}
+                item = {**item, 'labels': labels, 'attributes': privacy.filter_attributes(item['attributes'])}
+            new.enqueue(item)
 
     def _relabel_unlocked(self, privacy: PrivacyFilter) -> None:
         """Apply a new privacy mode to the stored values and add up those that now have the same labels."""
@@ -436,12 +461,11 @@ class MetricsHub:
             if not self._provenance['export_sources'].get(sample.source):
                 return
             stored = self._store_sample_unlocked(sample)
-            workers = list(self._workers.values())
-        if stored:
-            event = MetricEvent(name=stored.name, source=stored.source, kind=sample.kind, value=stored.value,
-                                labels=stored.labels, timestamp_ns=stored.timestamp_ns).to_dict()
-            for worker in workers:
-                worker.enqueue(event)
+            if stored:
+                event = MetricEvent(name=stored.name, source=stored.source, kind=sample.kind, value=stored.value,
+                                    labels=stored.labels, timestamp_ns=stored.timestamp_ns).to_dict()
+                for worker in self._workers.values():
+                    worker.enqueue(event)
 
     def record_source(self, source_id: str, payload: dict[str, Any], *, local_context=None) -> int:
         if not self.source_enabled(source_id):
@@ -465,7 +489,6 @@ class MetricsHub:
                     stored_count += 1
             if not export:
                 return stored_count
-            workers = list(self._workers.values())
             filtered_events: list[dict[str, Any]] = []
             for event in events:
                 clean_labels = self._privacy.filter_labels(event.name, event.labels) if event.name in self.schema['metrics'] else {}
@@ -479,9 +502,9 @@ class MetricsHub:
                     attributes=clean_attrs,
                     timestamp_ns=event.timestamp_ns,
                 ).to_dict())
-        for item in filtered_events:
-            for worker in workers:
-                worker.enqueue(item)
+            for item in filtered_events:
+                for worker in self._workers.values():
+                    worker.enqueue(item)
         return stored_count
 
     def snapshot(self) -> MetricSnapshot:
@@ -556,6 +579,7 @@ class MetricsHub:
 
     def flush_all(self, *, limit: float | None = None) -> dict[str, SendResult | None]:
         """Drain the local journal, then all sink queues. After LIMIT seconds, leave out the sinks that did not finish."""
+        self.maybe_reload()
         with self._lock:
             workers = list(self._workers.items())
             journal = self._journal_worker
