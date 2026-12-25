@@ -1207,6 +1207,9 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       const propStates = new Map();
 
       for (const prop of setPlan.properties) {
+        if (!declaredContracts[prop.id]) {
+          throw new Error(`Conflict: cannot add component property ${setPlan.id}.${prop.id} to an existing component set`);
+        }
         const actualKey = declaredKeys[prop.id];
         if (!hasValidPropertyKey(actualKey) || seenActualKeys.has(actualKey)) {
           throw new Error(`Missing or colliding suffixed actualKey for ${setPlan.id}.${prop.id}`);
@@ -2089,7 +2092,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
         const declaredKeys = { ...sInfo.declaredKeys };
         const declaredContracts = { ...sInfo.declaredContracts };
 
-        // Add any newly declared additive properties on existing set
+        // Bring the defaults of the existing properties up to date
         for (const prop of setPlan.properties) {
           const pState = sInfo.propStates.get(prop.id);
           if (pState && (pState.defaultChanged || pState.preferredChanged)) {

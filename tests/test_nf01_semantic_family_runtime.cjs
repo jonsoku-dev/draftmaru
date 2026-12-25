@@ -1092,3 +1092,13 @@ test('a new instance or set in the workbench gets a free place', async () => {
   assert.deepEqual((await slots([3, 1, 0])).instances, [0, 2, 1]);
   assert.deepEqual((await slots([2, 3, 1, 0])).instances, [3, 0, 2, 1]);
 });
+
+test('a new property on a component that exists is refused by name', async () => {
+  const { figma, page, snapshotTree } = createMockFigmaWorld();
+  const contract = buildSixFamiliesContract();
+  await ensureSemanticComponents(figma, page, contract);
+  const before = snapshotTree(page);
+  contract.componentSets[0].properties.push({ id: 'showValue', name: 'Show value', type: 'BOOLEAN', targetKey: 'label', defaultValue: true });
+  await assert.rejects(() => ensureSemanticComponents(figma, page, contract), /^Error: Conflict: cannot add component property nf01\.component-families\/set:input\.showValue to an existing component set$/);
+  assert.deepEqual(snapshotTree(page), before);
+});
