@@ -198,7 +198,7 @@ function create(type) { const node = new Node(type); current.appendChild(node); 
 const figma = { root, fileKey:'fixturefile', get currentPage() { return current; }, async setCurrentPageAsync(page) { current = page; },
   createPage() { const page = new Node('PAGE'); root.appendChild(page); return page; },
   createFrame: () => create('FRAME'), createComponent: () => create('COMPONENT'), createText: () => {const n=create('TEXT');n.fills=[{type:'SOLID',color:{r:0,g:0,b:0},opacity:1}];return n;},
-  combineAsVariants(nodes,parent) { assert.ok(nodes.length>=1); assert.ok(nodes.every(node=>node.type==='COMPONENT' && node.name.startsWith('Variant='))); const set = new Node('COMPONENT_SET'); parent.appendChild(set); for(const node of nodes) { set.appendChild(node); node.variantProperties={Variant:node.name.split('=')[1]}; } return set; },
+  combineAsVariants(nodes,parent) { assert.ok(nodes.length>=1); assert.ok(nodes.every(node=>node.type==='COMPONENT' && node.name.includes('='))); const set = new Node('COMPONENT_SET'); parent.appendChild(set); for(const node of nodes) { set.appendChild(node); node.variantProperties=Object.fromEntries(node.name.split(', ').map(part=>part.split('='))); } return set; },
   async getNodeByIdAsync(id){return [root,...root.findAll(()=>true)].find(n=>n.id===id)||null;},
   createTextStyle(){const style=new Node('TEXT_STYLE');style.type='TEXT';Object.defineProperty(style,'fontSize',{get(){return this._fontSize;},set(value){this._fontSize=value;delete this.boundVariables.fontSize;}});styles.push(style);return style;},
   async getStyleByIdAsync(id){return styles.find(s=>s.id===id&&!s.removed)||null;},
@@ -773,6 +773,25 @@ assert.match(messages.findLast(m=>m.type==='status').message,/reaction failure/)
 assert.equal(imported().length,0);assert.equal(figma.currentPage.name,'Other work');
 for(const made of [variables,collections,styles])assert.equal(made.filter(item=>!item.removed).length,0);
 """)
+
+    def test_components_with_several_variant_sets_are_imported(self):
+        from design_foundations import validate_foundations
+        exported = self.root / 'axes.json'
+        for axes, sets in (({'size': ['primary'], 'state': ['secondary']}, ['button/size', 'button/state']),
+                           ({'state': ['secondary']}, ['button/Variant', 'button/state']),
+                           ({'size': ['primary', 'secondary']}, ['button'])):
+            with self.subTest(axes=axes):
+                source = design()
+                source['components']['button']['variant_axes'] = axes
+                self.run_import(source, f"""
+await send({{type:'import'}});assert.equal(messages.findLast(m=>m.type==='status').event,'imported',JSON.stringify(messages.at(-2)));
+const page=imported()[0],sets=page.findAll(node=>node.type==='COMPONENT_SET').map(node=>node.name).filter(name=>name!=='card');
+assert.deepEqual(sets,{json.dumps(sets)});
+await send({{type:'export'}});fs.writeFileSync({json.dumps(str(exported))},JSON.stringify(messages.findLast(m=>m.type==='readback').data));
+""")
+                native = json.loads(exported.read_text())
+                report = validate_foundations(native, native['expected_native_handoff']['design_foundations'])
+                self.assertTrue(report['ok'], report)
 
     def test_axis_padding_final_bindings_and_authored_native_values_match_order(self):
         source = design()

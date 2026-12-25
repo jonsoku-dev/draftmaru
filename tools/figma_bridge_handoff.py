@@ -238,8 +238,12 @@ def production_contract(data, graph, *, readable=False, source_graph_sha256=None
         if interactive and (sample['action'] not in {n['id'] for n in graph['nodes'] if n.get('type') == 'action'} or sample['state'] not in {n['id'] for n in graph['nodes'] if n.get('type') == 'state'}):
             raise ValueError('Selected palette needs canonical action and functional state IDs')
         key = f'palette:{sample_index}:' + component + '/' + variant
+        # code.js names one set per used axis: component-set:NAME, or component-set:NAME:AXIS when there are several.
+        axis_of = {value: axis for axis, values in data['components'][component].get('variant_axes', {}).items() for value in values}
+        used_axes = {axis_of.get(name, 'Variant') for name in data['components'][component]['variants']}
+        set_key = 'component-set:' + component + (':' + axis_of.get(variant, 'Variant') if len(used_axes) > 1 else '')
         sample.update(instanceKey=key, mainComponentKey='component:' + component + '/' + variant,
-                      componentSetKey='component-set:' + component, labelKey=key + '/label', documentationKey=key + '/documentation')
+                      componentSetKey=set_key, labelKey=key + '/label', documentationKey=key + '/documentation')
     if set(data['components']) != {sample['component'] for sample in plan['palette']['samples']}:
         raise ValueError('Every resolved component requires selected discoverable palette coverage')
     plan['palette']['libraryKey'] = 'foundation-palette'

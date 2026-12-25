@@ -99,8 +99,8 @@ async function verifyHandoff(page, {preserveInstanceOverrides = false} = {}) {
     if (node.type !== "INSTANCE" || main.type !== "COMPONENT" || node.main_component_id !== main.id)
       throw new Error(`Required native component instance missing: ${identity}`);
     if (element.action_id || element.target_screen) {
-      const set = find(`component-set:${element.component}`);
-      if (set.type !== "COMPONENT_SET" || !(set.children || []).some(child => child.id === main.id))
+      const set = nodes.find(node => (node.children || []).some(child => child.id === main.id));
+      if (set?.type !== "COMPONENT_SET")
         throw new Error(`Required native component set missing: ${identity}`);
     }
     instances++;
