@@ -237,7 +237,7 @@ class Lint:
             _, c, h = dc.rgb_to_oklch(dc.parse_color(token['value']))
             return c < .06 if chroma < .04 else c >= .04 and abs((h - hue + 180) % 360 - 180) <= 25
         named = [t for t in self.tokens_at(node) if t['sure'] and t['type'] == 'COLOR' and 'TEXT_FILL' in t.get('scopes', ()) and not re.search(r'on-|inverse|disabled', t.get('name', ''))
-                 and same_role(t) and passes(t['value'][:7])]
+                 and same_role(t) and passes(t['value'])]
         if named:
             # A status colour says something; where the brand has the same hue, the brand is meant.
             near = min(named, key=lambda t: (bool(re.search(r'(^|/)(success|warning|danger|info)/', t.get('name', ''))), sum((p - q) ** 2 for p, q in zip(dc.parse_color(t['value']), ink))))

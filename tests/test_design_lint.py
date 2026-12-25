@@ -521,6 +521,10 @@ class Backdrops(unittest.TestCase):
             return next(f['fix']['props']['fills'][0]['color'] for f in run(page(text('Fine print', 14, value, x=40, y=40)), theme=THEME)['findings'] if f['rule'] == 'contrast-text')
         self.assertIn(color('#aaaaaa'), [{'$var': f'Kit Color/text/{n}'} for n in ('secondary', 'tertiary')])
         self.assertEqual(color('#7ea6f5'), {'$var': 'Kit Color/accent/text'})
+        variable = lambda value: [{'ref': 'v1', 'name': 'text/muted', 'type': 'COLOR', 'scopes': ['TEXT_FILL'], 'value': value}]
+        for value, taken in (('#00000066', False), ('#000000cc', True)):
+            fixes = [f['fix']['props']['fills'][0]['color'] for f in run(page(text('Fine print', 14, '#aaaaaa', x=40, y=40)), tokens=variable(value))['findings'] if f['rule'] == 'contrast-text']
+            self.assertEqual([fix == {'$var': 'v1'} for fix in fixes], [taken], value)
         pink = color('#ff6fd0')
         self.assertNotIn('$var', pink)
         self.assertAlmostEqual(dc.rgb_to_oklch(tuple(pink[k] for k in 'rgb'))[2], dc.rgb_to_oklch(dc.parse_color('#ff6fd0'))[2], delta=3)
