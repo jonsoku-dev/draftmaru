@@ -122,6 +122,23 @@ class SvgCropTest(unittest.TestCase):
             self.assertEqual(filled['canvases'][0]['canvas']['status'], 'captured')
             self.assertEqual(filled['coverage'], {'complete': True, 'reasons': []})
 
+    def test_a_crop_replaces_a_picture_that_the_import_cannot_use(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            Image.new('RGB', (100, 100), (1, 2, 3)).save(root / 'shot.png')
+            picture = {'id': 'el-1', 'path': [], 'box': {'x': 10, 'y': 10, 'width': 20, 'height': 10}, 'position': 0, 'paint': {'opacity': 0.5}, 'mediaKind': 'image',
+                       'requestTarget': 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><text>build</text></svg>'}
+            capture = {'screen': {'id': 'WEB-badge', 'type': 'screen', 'title': 'Badge', 'status': 'observed', 'layout': {'width': 100, 'height': 100}, 'elements': []},
+                       'origin': 'http://localhost:3000', 'pathname': '/', 'observedAt': '2026-11-14T00:00:00Z', 'extent': 'viewport', 'viewport': {'width': 100, 'height': 100},
+                       'limitations': [], 'images': [picture], 'canvases': []}
+            (root / 'before.json').write_text(json.dumps(capture))
+            (root / 'after.json').write_text(json.dumps(canvas_capture(root / 'before.json', root / 'shot.png', 'el-1', 'viewport')))
+            seen = []
+            for name in ('before', 'after'):
+                bind_screens([root / f'{name}.json'], 'site', 'Site', root / f'{name}-graph.json')
+                element, = json.loads((root / f'{name}-graph.json').read_bytes())['nodes'][0]['elements']
+                seen.append((element['kind'], element['id'], element.get('label'), element.get('paint')))
+            self.assertEqual(seen, [('annotation', 'el-1', 'unsupported SVG media', None), ('image', 'el-1', None, {})])
 
     def test_a_crop_replaces_an_icon_font_image_that_lost_its_fill(self):
         with tempfile.TemporaryDirectory() as folder:
