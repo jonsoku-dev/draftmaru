@@ -160,6 +160,21 @@ class WebPageTest(unittest.TestCase):
                                ('<nav style="overflow:hidden;height:20px"><div style="position:absolute;top:200px" onclick="at.textContent=\'Bought\'">Buy</div></nav>', tap)):
                 with self.subTest(html):
                     self.assertEqual(self.issues(port, path, '<!doctype html><body><h1 id=at>Form</h1>' + html, step), [])
+            # The middle is between two lines of the text, or on the label of a field that only a screen reader sees.
+            hidden = 'style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)"'
+            field = f'<input type=%s id=pick onclick="at.textContent=\'Bought\'" {hidden}>'
+            wrapped = '<%s style="width:120px;font:16px/1.5 sans-serif;padding:12px" onclick="at.textContent=\'Bought\'">%s</%s>'
+            two_lines = {**tap, 'target': {'text': 'Continue to payment'}}
+            pick = {**tap, 'target': {'id': 'pick'}}
+            for html, step in ((wrapped % ('button', '<span>Continue to payment</span>', 'button'), two_lines),
+                               (wrapped % ('div', '<span>Continue to payment</span>', 'div'), two_lines),
+                               (wrapped % ('button', '<span>New <span>Continue to payment</span></span>', 'button'), two_lines),
+                               *((f'<label style="display:block;padding:12px">{inside}Card</label>', pick)
+                                 for inside in (field % 'radio', field % 'checkbox', f'<span {hidden}>{field % "radio"}</span>'))):
+                with self.subTest(html):
+                    self.assertEqual(self.issues(port, path, '<!doctype html><body><h1 id=at>Form</h1>' + html, step), [])
+                    with self.assertRaisesRegex(RuntimeError, 'scroll to it first'):
+                        self.issues(port, path, '<!doctype html><body><h1 id=at>Form</h1><main style="height:300px;overflow:auto"><div style="height:500px"></div>' + html + '</main>', step)
 
     def test_a_layer_that_hides_text_is_an_overlap(self):
         bar = '<!doctype html><body style="margin:0"><div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">Sale today</div><h1 style="margin:10px 0">Welcome</h1>'
