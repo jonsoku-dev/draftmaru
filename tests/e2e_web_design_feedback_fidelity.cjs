@@ -616,6 +616,19 @@ test('text, borders and corners of a scaled box have the size that the browser d
   assert.deepEqual((await look('border:0;border-radius:0;box-shadow:none;transform:scale(1,.5);background:#ffffff', '')).limitations, []);
 });
 
+test('only the side of a flip card that the browser shows arrives', async t => {
+  const card = (css, back = 'transform:rotateY(180deg)', front = '') => `<div class="card" style="${css}"><p style="${front}">Front</p><p style="${back}">Back</p></div>`, flip = 'transform:rotateY(180deg)', deep = 'transform-style:preserve-3d';
+  const cases = [[card(''), 'Front'], [card(deep), 'Front'], [card(`${deep};${flip}`), 'Back'], [card(`${deep};rotate:y 180deg`, 'rotate:0 1 0 180deg'), 'Back'], [card(`${deep};backface-visibility:hidden;${flip}`), 'Back'], [card(`${deep};${flip};overflow:hidden`), 'Front'],
+    [card(flip), 'Front'], [card(`backface-visibility:hidden;${flip}`), ''], [card(deep, 'scale:-1 1'), 'Front Back'], [card(deep, 'transform:rotateX(180deg)', 'transform:rotate(180deg)'), 'Front'], [card(deep, `${flip};position:static;display:inline`), 'Front Back'],
+    ['<style>.mark::before{content:"Shown"} .mark::after{content:"Away"} .mark::before,.mark::after{display:block;backface-visibility:hidden} .mark::after{transform:rotateY(180deg)}</style><div class="mark"></div>', 'Shown']];
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Flip</title><style>section{height:50px} .card{position:relative;height:40px;width:90px} p{position:absolute;inset:0;margin:0;backface-visibility:hidden}</style>`
+    + cases.map(([html]) => `<section>${html}</section>`).join('')), { screenId: 'WEB-flip' });
+  if (!observed) return;
+  const { elements } = observed.capture.screen;
+  for (const [index, section] of elements.filter(element => element.name === 'section').entries())
+    assert.equal(elements.filter(element => element.text && element.path.includes(section.id)).map(element => element.text.characters).join(' '), cases[index][1], cases[index][0]);
+});
+
 test('media sharing one insertion point keep their paint order through graph binding and native apply', async t => {
   const server = await serve();
   try {

@@ -924,6 +924,29 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       canvas:{width:canvas.width,height:canvas.height,devicePixelRatio:typeof devicePixelRatio==='number'?devicePixelRatio:1,pixelRatioX:ratio,pixelRatioY:ratio,
         captureMode:'icon-font-glyph',status:'captured',mimeType:'image/png',dataUrl:canvas.toDataURL('image/png')}});
   }
+  // An inline element ignores a transform, unless it is a picture.
+  const keepsShape=(s, node)=>s.display==='contents'||s.display==='inline'&&!/^(?:img|svg|video|canvas|object|embed|iframe)$/i.test(node?.tagName);
+  // With transform-style:preserve-3d the turn of the parent counts too. Overflow, opacity and other effects switch that off.
+  const sharesDepth=s=>s.transformStyle==='preserve-3d'&&s.overflowX==='visible'&&numeric1(s.opacity)===1&&s.isolation!=='isolate'&&['','normal',undefined].includes(s.mixBlendMode)
+    &&!/opacity|filter/.test(s.willChange||'')&&['filter','backdropFilter','clipPath','maskImage'].every(key=>!s[key]||s[key]==='none');
+  // The back of a flip card with backface-visibility:hidden. `node` is missing for ::before and ::after.
+  // shortcut: ignores perspective, which matters only for a side that is seen almost edge-on.
+  function facesAway(style, node, up) {
+    if(style.backfaceVisibility!=='hidden')return false;
+    const own=(s,item)=>{
+      if(keepsShape(s,item))return new DOMMatrix();
+      const [angle,...axis]=/\S/.test(s.rotate||'')&&s.rotate!=='none'?s.rotate.split(' ').reverse():[], scale=/^[-\d.]/.test(s.scale||'')?s.scale.split(' '):[1];
+      const [x,y,z]=axis.length===1?['x','y','z'].map(name=>name===axis[0]?1:0):axis.length?axis.reverse():[0,0,1];
+      return new DOMMatrix((angle?`rotate3d(${x},${y},${z},${angle}) `:'')+`scale3d(${scale[0]},${scale[1]??scale[0]},${scale[2]??1}) `+(s.transform==='none'?'':s.transform));
+    };
+    let turn=own(style,node);
+    for(;up;up=up.assignedSlot||up.parentElement||up.getRootNode?.().host){
+      const s=getComputedStyle(up);
+      if(!sharesDepth(s))break;
+      turn=own(s,up).multiply(turn);
+    }
+    return turn.m33<-1e-6;
+  }
   // transform, scale and zoom change the measured boxes, but not the lengths of a computed style. How much larger the browser draws them.
   const transformScales=new Map();
   function scaleOf(el) {
@@ -932,9 +955,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(!transformScales.has(node)){
         const s=getComputedStyle(node), [,deep,list='']=/^matrix(3d)?\(([^)]*)\)$/.exec(s.transform||'')||[], m=list.split(',').map(Number);
         const [x,y=x]=/^[-\d.]/.test(s.scale||'')?s.scale.split(' ').map(Number):[1];
-        // An inline element ignores a transform, unless it is a picture.
-        const flat=s.display==='contents'||s.display==='inline'&&!/^(?:img|svg|video|canvas|object|embed|iframe)$/i.test(node.tagName);
-        const mine=flat?[1,1]:[Math.abs(x),Math.abs(y)].map((size,axis)=>size*(list?Math.hypot(...m.slice(axis*(deep?4:2),axis*(deep?4:2)+(deep?3:2))):1));
+        const mine=keepsShape(s,node)?[1,1]:[Math.abs(x),Math.abs(y)].map((size,axis)=>size*(list?Math.hypot(...m.slice(axis*(deep?4:2),axis*(deep?4:2)+(deep?3:2))):1));
         const around=inTopLayer(node)?[1,1]:own(node.assignedSlot||node.parentElement||node.getRootNode?.().host);
         transformScales.set(node,[mine[0]*around[0],mine[1]*around[1]]);
       }
@@ -1054,7 +1075,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   // same box in any layout, so measure that one and take it away at once. If the page moves meanwhile, the answer is worth nothing.
   function pushPseudo(el, which, s, id, path, context, exits) {
     const ps=pseudoStyle(el,which);
-    if(!ps)return;
+    if(!ps||facesAway(ps,null,el))return;
     const before=which==='::before', text=pseudoText(ps), itemId=id+(before?'-before':'-after');
     const picture=/^url\(/.test(ps.content)?cssImages({backgroundImage:ps.content},'background')[0]:null;
     if(!picture&&!/^(?:"(?:[^"\\]|\\.)*"\s*)+(?:\/|$)/.test(ps.content)){omit(itemId,'unsupported ::before or ::after content');return;}
@@ -1464,8 +1485,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const {scale,uneven}=scaleOf(el), s=drawnStyle(tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el),scale);
     if (tag === 'body') bodyStyle = s;
     if(s.display==='none'||Number(s.opacity)===0)return;
+    const away=facesAway(s,el,el.assignedSlot||el.parentElement||el.getRootNode?.().host);
+    if(away&&!sharesDepth(s))return;
     // A part inside can be visible again.
-    const hidden=unseen(s);
+    const hidden=unseen(s)||away;
     // The closed part of <details> still has a measured place, although the browser does not draw it.
     if(s.display!=='contents'&&el.checkVisibility?.()===false)return;
     const top=inTopLayer(el);
