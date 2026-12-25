@@ -67,12 +67,16 @@ def session_list(request):
     return render(request, 'booking/session_list.html', {'sessions': page, 'page_obj': page, 'courses': Course.objects.filter(active=True), 'selected_course': course})
 
 
+def _session_page(request, session, form, status=200):
+    return render(request, 'booking/session_detail.html', {'session': session, 'reserve_form': form,
+        'remaining': session.remaining, 'waitlist_count': session.waitlisted_count,
+        'can_reserve': session.status == 'scheduled' and session.course.active and session.starts_at > timezone.now()}, status=status)
+
+
 @require_GET
 def session_detail(request, pk):
     session = get_object_or_404(_sessions(), pk=pk)
-    return render(request, 'booking/session_detail.html', {'session': session, 'reserve_form': ReserveForm(initial={'expected_revision': session.revision}),
-        'remaining': session.remaining, 'waitlist_count': session.waitlisted_count,
-        'can_reserve': session.status == 'scheduled' and session.course.active and session.starts_at > timezone.now()})
+    return _session_page(request, session, ReserveForm(initial={'expected_revision': session.revision}))
 
 
 @login_to_form(lambda pk: reverse('session_detail', args=[pk]))
@@ -90,7 +94,7 @@ def reserve_preview(request, pk):
             return _error(request, error, reverse('session_detail', args=[pk]))
         quantity = form.cleaned_data['quantity']
         return render(request, 'booking/reserve_review.html', {'session': session, 'reserve_form': form, 'quantity': quantity, 'total_price': quantity * session.price_krw})
-    return render(request, 'booking/session_detail.html', {'session': session, 'reserve_form': form, 'remaining': session.remaining, 'waitlist_count': session.waitlisted_count}, status=400)
+    return _session_page(request, session, form, status=400)
 
 
 @login_to_form(lambda pk: reverse('session_detail', args=[pk]))

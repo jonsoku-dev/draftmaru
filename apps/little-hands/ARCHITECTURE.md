@@ -61,7 +61,7 @@ A GET to `cancel` or `reschedule` for a booking that cannot change redirects to 
 | URL name | Method and path | Template and context |
 | --- | --- | --- |
 | session_list | GET `/` | `booking/session_list.html`: sessions, courses |
-| session_detail | GET `/sessions/<int:pk>/` | `booking/session_detail.html`: session, reserve_form, remaining, waitlist_count |
+| session_detail | GET `/sessions/<int:pk>/` | `booking/session_detail.html`: session, reserve_form, remaining, waitlist_count, can_reserve |
 | reserve_preview | POST `/sessions/<int:pk>/review/` | `booking/reserve_review.html`: session, reserve_form, quantity, total_price |
 | reserve | POST `/sessions/<int:pk>/reserve/` | Redirects to booking_detail after the checks |
 | my_bookings | GET `/bookings/` | `booking/my_bookings.html`: bookings |

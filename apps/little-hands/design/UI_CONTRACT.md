@@ -22,7 +22,7 @@ Members choose a session and book, join the waitlist, cancel, or change it with 
 | --- | --- |
 | `base.html` | Member menu, operator menu by permission, `notifications_unread` count, sign-out by POST. The footer shows the environment only with `service_staging`. |
 | `booking/session_list.html` | `sessions` page and `page_obj`, with real price, capacity, and free seats. Has an empty state and paging. |
-| `booking/session_detail.html` | `session`, `reserve_form`, `remaining`, `waitlist_count`. The waitlist consent is a Django checkbox. A full session explains the waitlist. |
+| `booking/session_detail.html` | `session`, `reserve_form`, `remaining`, `waitlist_count`, `can_reserve`. A session that was cancelled, has started, or belongs to an inactive course shows a notice and no form. The waitlist consent is a Django checkbox. A full session explains the waitlist. |
 | `booking/reserve_review.html` | Each checked field of `reserve_form` with `as_hidden`, the group size, the total, and buttons to submit or go back. The server decides the status. |
 | `booking/booking_detail.html` | `booking`, `can_cancel`, `can_reschedule`. Text shows confirmed, waitlisted, or cancelled. `booking.total_price` uses the price at booking time. |
 | `booking/cancel.html` | Hidden revision and request ID from `action_form`, with buttons to cancel or keep the booking. |

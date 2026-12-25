@@ -496,10 +496,20 @@ class BookingTests(TransactionTestCase):
         self.assertEqual(self.session.revision, 1)
         self.assertEqual(counts, (AuditEvent.objects.count(), Notification.objects.count()))
 
-    def test_expired_session_detail_disables_reservation(self):
+    def test_session_that_cannot_be_reserved_shows_a_notice_and_no_form(self):
+        page, form = reverse('session_detail', args=[self.session.pk]), reverse('reserve_preview', args=[self.session.pk])
+        self.client.force_login(self.users[0])
+        self.assertContains(self.client.get(page), form)
+        self.assertContains(self.client.post(form, {'quantity': 0}), form, status_code=400)
+        Course.objects.update(active=False)
+        self.assertNotContains(self.client.get(page), form)
+        Course.objects.update(active=True)
         ClassSession.objects.filter(pk=self.session.pk).update(starts_at=timezone.now() - timedelta(hours=2), ends_at=timezone.now() - timedelta(hours=1))
-        response = self.client.get(reverse('session_detail', args=[self.session.pk]))
-        self.assertFalse(response.context['can_reserve'])
+        for response in (self.client.get(page), self.client.post(form, {'quantity': 0})):
+            self.assertNotIn(form, response.content.decode())
+            self.assertIn('예약할 수 없는 수업입니다.', response.content.decode())
+        self.client.logout()
+        self.assertNotContains(self.client.get(page), 'reserve-login')
 
     def test_course_admin_policy_change_preserves_published_session_policy(self):
         soon = self.make_session(starts_at=timezone.now() + timedelta(hours=3))
