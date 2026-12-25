@@ -368,10 +368,13 @@ def booking_week(s):
             strip = s.bleed({**strip, 'padding': [0, (s.width - 308) // 2]})
         week = row('Week and pages', s.text(t['week.title'], 'heading/sm', w='fill'), *(s.kit.use('icon-button', {'Icon': f'icon/chevron-{way}'}, name_as=name, Size='Large') for way, name in (('left', 'Previous week'), ('right', 'Next week'))), gap=0, w='fill')
         return s.admin(CALENDAR, week, strip, col('Today', s.text(s.facts(s.t['inbox']['today'], t['days.short'][today]), 'heading/sm', w='fill'), *rows, gap=s.d(8), w='fill'), s.text(t['rest'], 'heading/sm', w='fill'), s.bleed(col('This week', *later, gap=0, w='fill')), action=(t['add'], 'plus'))
-    first, last, hour, lead, top = 9, 21, 46, 56, 44
+    hour, lead, top = 46, 56, 44
+    # The day is longer when a class or the line of the time needs it.
+    first = min(9, *(int(start) for _, start, *_ in t['blocks']), int(t['now']))
+    last = max(21, *(math.ceil(start + length) for _, start, length, *_ in t['blocks']), math.ceil(t['now']))
     inner = s.room - 40
     column, high = (inner - lead) / 7, top + (last - first) * hour
-    axis = col('Hours', *(s.text(f'{at}:00', 'body/sm', 'text/secondary', h=hour, w='fill') for at in range(first, last + 1)), gap=0, w=lead, padding=[s.d(32), 0, 0, 0])
+    axis = col('Hours', *(s.text(f'{at % 24}:00', 'body/sm', 'text/secondary', h=hour, w='fill') for at in range(first, last + 1)), gap=0, w=lead, padding=[s.d(32), 0, 0, 0])
     lines = col('Hour lines', *(s.line('Hour line') for _ in range(first, last + 1)), gap=hour - 1, x=lead, y=top, w=round(inner - lead), layoutPositioning='ABSOLUTE', constraints={'horizontal': 'STRETCH', 'vertical': 'MIN'})
     days = []
     for at, name in enumerate(t['days.short']):

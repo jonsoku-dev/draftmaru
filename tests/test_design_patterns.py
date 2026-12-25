@@ -200,6 +200,19 @@ class PatternTest(unittest.TestCase):
                     self.assertEqual([names.count(name) for name, *_ in choices[:count]], [1] * count)
                     self.assertEqual(names.count('Rest'), 0 if width < 768 else -count % 3)
 
+    def test_the_week_has_the_hours_of_its_classes(self):
+        for blocks, hours in (([[2, 10, 1, 'Noon', '3 left']], '9:00 21:00'), ([[1, 7, 1.5, 'Early', '3 left'], [2, 21.5, 1, 'Late', '3 left']], '7:00 23:00')):
+            with self.subTest(hours):
+                document = patterns.build('booking', variant='week', width=1440, content={'booking': {'blocks': blocks}})
+                found = layers(document)
+                axis = next(layer for layer in found if layer.get('name') == 'Hours')['children']
+                self.assertEqual(axis[0]['text'] + ' ' + axis[-1]['text'], hours)
+                days = [layer for layer in found if layer.get('name') == 'Classes']
+                placed = [(event, day['h']) for day in days for event in day.get('children', []) if event['name'] in ('Noon', 'Early', 'Late')]
+                self.assertEqual(len(placed), len(blocks))
+                for event, height in placed:
+                    self.assertTrue(0 <= event['y'] and event['y'] + event['size'][1] <= height, event['name'])
+
     def test_more_choices_than_a_component_holds_are_shown_another_way_or_refused(self):
         ranges, periods = ['Day', 'Week', 'Month', 'Year', 'All'], ['Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Once']
         documents = [patterns.build('dashboard', width=width, content={'dashboard': {'ranges': ranges}}) for width in patterns.WIDTHS]
