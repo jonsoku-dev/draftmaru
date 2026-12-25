@@ -59,6 +59,11 @@ class PlayTest(unittest.TestCase):
         grouped = [row('a', 'b', 'c'), {'op': 'group', 'targets': ['a', 'b'], 'as': 'g', 'index': 0, 'props': {'name': 'G'}}]
         self.assertEqual(self.order(*grouped), ['G', 'c'])
         self.assertEqual(self.order(*grouped, {'op': 'ungroup', 'target': 'g'}), ['a', 'b', 'c'])
+        for op in ({'op': 'group'}, {'op': 'flatten'}, {'op': 'boolean', 'operation': 'UNION'}):
+            for targets, wanted in (('ab', 'Gcd'), ('ac', 'bGd'), ('cd', 'abG')):
+                made = {**op, 'targets': list(targets), 'as': 'g', 'props': {'name': 'G'}}
+                self.assertEqual(''.join(self.order(row('a', 'b', 'c', 'd'), made)), wanted, 'the place of the topmost source')
+            self.assertEqual(self.order(row('a', 'b'), {**BOX, 'as': 'x'}, {**BOX, 'as': 'y'}, {**op, 'targets': ['x', 'y'], 'parent': 'row', 'as': 'g', 'props': {'name': 'G'}}), ['a', 'b', 'G'])
         for op, words in (({'op': 'flatten'}, None), ({'op': 'boolean', 'operation': 'UNION'}, 'separate shapes'),
                           ({'op': 'transform-group', 'modifiers': [{'type': 'REPEAT', 'repeatType': 'LINEAR', 'unitType': 'PIXELS', 'offset': 8, 'axis': 'HORIZONTAL', 'count': 2}]}, 'Transform modifiers')):
             done = play(row('a', 'b'), {**op, 'targets': ['a', 'b'], 'as': 'g'})

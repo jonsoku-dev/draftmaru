@@ -310,7 +310,9 @@ class Document:
     def _combine(self, op, kind):
         layers = self._targets(op)
         parent = self.layer(op['parent']) if 'parent' in op else layers[0].parent
-        made = self._made({**op, 'index': op.get('index')}, kind, parent)
+        # Without an index the result takes the place of the topmost source, as in the bridge.
+        above = max((parent.children.index(layer) + 1 for layer in layers if layer.parent is parent), default=None)
+        made = self._made({**op, 'index': op.get('index', above)}, kind, parent)
         for layer in layers:
             self._place(layer, made)
         self._assign(made, op.get('props'))
