@@ -377,6 +377,14 @@ const DESIGN_OPS_LISTS = {
   async components(ctx) {
     return designOpsComponentRows(ctx.page);
   },
+  // What a web import could not bring over, with the reason that the import wrote on the layer.
+  async 'not-imported'(ctx) {
+    const top = node => node.parent && node.parent.type !== 'PAGE' ? top(node.parent) : node;
+    return ctx.page.findAll(node => node.getPluginData('draftmaru-web-gap') !== '').slice(0, DESIGN_OPS_LIMITS.maxInspectNodes).map(node => {
+      const {element_id, label} = JSON.parse(node.getPluginData('draftmaru-web-gap'));
+      return {id: node.id, name: node.name, element_id, reason: label, screen: {id: top(node).id, name: top(node).name}, w: designOpsRound(node.width), h: designOpsRound(node.height)};
+    });
+  },
   async 'all-components'(ctx) {
     const pages = ctx.figma.root.children.filter(page => !page.isPageDivider);
     await Promise.all(pages.map(designOpsLoadPage));

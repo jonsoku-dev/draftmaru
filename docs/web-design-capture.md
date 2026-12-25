@@ -51,13 +51,46 @@ If you apply the same graph again, the frames are reused. Edits that a designer 
 | Text | Editable text per line, with the measured font, size, line height, weight, color, and supported `text-transform`. Placeholders use their `::placeholder` style. |
 | Letter spacing | Numeric values are kept. `normal` is omitted. |
 | Borders | Applied to the sides that have them. Sides with different solid colors become separate layers. |
+| Corners | One radius, or one for each corner |
 | SVG icons: inline, sprite, file, `data:` URL, CSS background or CSS mask | Editable vectors at the measured size and place, with line ends, gradients and clip paths. A PNG pattern inside a supported inline SVG stays an image layer. |
-| Icon fonts | Images at four times the size, because Figma does not have the font. |
-| `::before` and `::after` | Shapes, text and icons at their computed place. |
+| Icon fonts, also with a name of their own | Images at four times the size, because Figma does not have the font. A word that its font draws as one picture counts as an icon. A variable font keeps settings such as fill when the style sheet of the page gives the font file. Otherwise the icon arrives as an outline and is listed: take its pixels from your screenshot with `--canvas-id`. |
+| `::before` and `::after` | Shapes, text and icons at their computed place. A turned SVG icon stays turned. |
+| List bullets, numbers, and the triangle of `<details>` | Shapes and text at the place where Chromium draws them. Picture bullets, right-to-left lists, numbers inside the text, and unusual counters are listed as left out. |
 | Radial gradient with percentage centers and color stops | An editable fill |
+| One linear gradient behind a whole box | An editable fill above the background color. Repeated patterns and gradients over a picture are listed as left out. |
+| Font that Figma does not have | Inter in the nearest weight |
 | Same-origin images | Image layers from your local files |
 
-Other CSS masks, filters, and shadows, other background effects, video, canvas, complex SVG, and external images are listed separately. An effect that cannot be applied has a reason. Observed API support for effects and video is in the [responsive web API observations](../specs/responsive-web/api-observations.json).
+Other CSS masks, filters, and shadows, other background effects, video, canvas, complex SVG, and external images are listed separately. Embedded pages and controls that the browser draws itself, such as sliders, are listed too. Each gap gets a [mark in Figma](#not-imported). An effect that cannot be applied has a reason. For example, the soft shadow of a box without a fill is left out, because Figma would draw it around the icons and text inside the box. Observed API support for effects and video is in the [responsive web API observations](../specs/responsive-web/api-observations.json).
+
+<a id="not-imported"></a>
+
+## Marks for what could not be imported
+
+Some content has no form that Figma can edit: an embedded page, a canvas that the browser does not let the page read, a complex SVG, a picture without its file, or a control that the browser draws. The import puts a pink, dashed box in its place, with the same size.
+
+- All boxes are uses of one shared component, so you can restyle or hide them together. The first one on the page is the main component.
+- The layer name gives the reason and the ID, for example `Not imported: embedded page (iframe) · el-128`. A box that is too small for words shows only its outline.
+- When the box itself came over and only something in it is missing, such as the text of a drop-down list, the layer keeps its look. Its name ends with `not imported: …`.
+- Something smaller than 4 px, such as a tracking pixel, gets no box. Gradients, filters and other effects without a place of their own are only listed in `limitations`.
+
+Codex and Claude Code read the list from the open file, also in a later conversation:
+
+```sh
+python3 -B tools/design_ops.py look --list not-imported \
+  --workspace WORKSPACE --file-key FILE_KEY --page-id PAGE_ID
+```
+
+Each line has the layer ID, the ID in the capture, the size, the screen and the reason. The import result has the same list in `unsupported`, with `node_id`. The agent tells you what is missing, and one of these steps fills it:
+
+| Reason | What to do |
+| --- | --- |
+| `embedded page (iframe)`, `canvas pixels unavailable`, `SVG has no vector form`, `form control drawn by the browser` | Take a screenshot and [cut out the place](#canvas-pixels) with the ID as `--canvas-id`. Then import again. |
+| `unbound local image`, `unbound external media`, `unavailable media` | Give the file in the [asset map](html-asset-map.md). Then import again. |
+| `unsupported SVG media`, `SVG refused`, `unsupported media type or signature` | Save the picture as PNG and give that file, or draw it in Figma. |
+| `text of a form control is not read` | Type the text on the layer. The capture does not read what a person entered or chose. |
+
+If you draw the missing part yourself, delete the box. When you delete the main component, the other boxes stay.
 
 ## Shared buttons across screens
 
@@ -87,7 +120,7 @@ The original vector stays, with a recorded limit, when the filter uses `opacity(
 
 The capture records the size, CSS box, device pixel ratio, and PNG of each `<canvas>`. The graph tool adds the PNG as an image layer with `sourceRole: "canvas"`. Those pixels do not include CSS masks, filters, opacity, or elements that cover the canvas.
 
-The same command fills the place of an SVG that has no vector form. The capture lists it in `coverage.omissions` with its ID.
+The same command fills the place of an SVG that has no vector form, of an embedded page, and of a control that the browser draws. The capture lists it in `coverage.omissions` with its ID. It also replaces an icon font image: its ID is in `canvases`, with the capture mode `icon-font-glyph`.
 
 If the browser refuses to read the canvas, for example because it contains cross-origin images, take a screenshot with the same route, viewport, and scroll position. This command cuts out the canvas area and writes a new capture:
 

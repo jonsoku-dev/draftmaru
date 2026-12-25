@@ -20,6 +20,19 @@ body{margin:0;font:14px Arial;color:#222} .row{position:relative;height:60px;bor
 .floated{width:200px}.floated::after{content:"";float:right;width:10px;height:10px;background:#00c}
 .reversed{display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:8px}.reversed::before{content:"";width:16px;height:16px;background:#00c}
 .hover{border:0;background:#06c;color:#fff}.hover::after{content:"";display:block;width:0;height:2px;background:#c00}
+@font-face{font-family:"Brand Subset";src:url(data:font/ttf;base64,AAEAAAANAIAAAwBQR1NVQrELtBEAAALkAAAAVE9TLzJFREeHAAABWAAAAGBjbWFwAPkBQAAAAcgAAABMZnZhckZcTWoAAAM4AAAAJGdseWYWP8f9AAACJAAAABpndmFyBphCggAAA1wAAAA2aGVhZDGl7ngAAADcAAAANmhoZWEH0QROAAABFAAAACRobXR4BEwAAAAAAbgAAAAObG9jYQANAAAAAAIUAAAADm1heHAACAAGAAABOAAAACBuYW1lE21UBAAAAkAAAACBcG9zdAADAAAAAALEAAAAIAABAAAAAQAAOMpAVF8PPPUAAwPoAAAAAOdT1jYAAAAA51PWNgBkAAADhAEsAAAAAwACAAAAAAAAAAEAAAPoAAAAAAPoAGQAZAOEAAEAAAAAAAAAAAAAAAAAAAABAAEAAAAGAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwPoAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAAGUAbwPoAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAgAAQD6AAAAAAAAAAAAAAAZAAAAAAAAgAAAAMAAAAUAAMAAQAAABQABAA4AAAACgAIAAIAAgBlAGgAbQBv//8AAABlAGgAbQBv////n/+Z/5b/kwABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAAQBkAAADhAEsAAMAADMRIRFkAyABLP7UAAAAAAAABgBOAAEAAAAAAAEABgAAAAEAAAAAAAIABwAGAAEAAAAAAQAABAANAAMAAQQJAAEADAARAAMAAQQJAAIADgAdAAMAAQQJAQAACAArU3Vic2V0UmVndWxhckZpbGwAUwB1AGIAcwBlAHQAUgBlAGcAdQBsAGEAcgBGAGkAbABsAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAoAHgAsAAFERkxUAAgABAAAAAD//wABAAAAAWxpZ2EACAAAAAEAAAABAAQABAAAAAEACAABABYAAQAIAAEABAAFAAQAAgADAAQAAQABAAEAAQAAABAAAgABABQAAAAIRklMTAAAAAAAAAAAAAEAAAAAAQAAAQAAAAEAAAAAACIABgAAAAAAIgAAAAAAAAAAAAAAAAAKgAEACgAIgABAAACHgEEB9AH0hAAAAA==)}
+@font-face{font-family:"Brand Halves";src:url(data:font/ttf;base64,AAEAAAANAIAAAwBQR1NVQrELtBEAAALkAAAAVE9TLzJFREeHAAABWAAAAGBjbWFwAPkBQAAAAcgAAABMZnZhckZcTWoAAAM4AAAAJGdseWYWP8f9AAACJAAAABpndmFyBphCggAAA1wAAAA2aGVhZDGl7ngAAADcAAAANmhoZWEH0QROAAABFAAAACRobXR4BEwAAAAAAbgAAAAObG9jYQANAAAAAAIUAAAADm1heHAACAAGAAABOAAAACBuYW1lE21UBAAAAkAAAACBcG9zdAADAAAAAALEAAAAIAABAAAAAQAAOMpAVF8PPPUAAwPoAAAAAOdT1jYAAAAA51PWNgBkAAADhAEsAAAAAwACAAAAAAAAAAEAAAPoAAAAAAPoAGQAZAOEAAEAAAAAAAAAAAAAAAAAAAABAAEAAAAGAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwPoAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAAGUAbwPoAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAgAAQD6AAAAAAAAAAAAAAAZAAAAAAAAgAAAAMAAAAUAAMAAQAAABQABAA4AAAACgAIAAIAAgBlAGgAbQBv//8AAABlAGgAbQBv////n/+Z/5b/kwABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAAQBkAAADhAEsAAMAADMRIRFkAyABLP7UAAAAAAAABgBOAAEAAAAAAAEABgAAAAEAAAAAAAIABwAGAAEAAAAAAQAABAANAAMAAQQJAAEADAARAAMAAQQJAAIADgAdAAMAAQQJAQAACAArU3Vic2V0UmVndWxhckZpbGwAUwB1AGIAcwBlAHQAUgBlAGcAdQBsAGEAcgBGAGkAbABsAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAoAHgAsAAFERkxUAAgABAAAAAD//wABAAAAAWxpZ2EACAAAAAEAAAABAAQABAAAAAEACAABABYAAQAIAAEABAAFAAQAAgADAAQAAQABAAEAAQAAABAAAgABABQAAAAIRklMTAAAAAAAAAAAAAEAAAAAAQAAAQAAAAEAAAAAACIABgAAAAAAIgAAAAAAAAAAAAAAAAAKgAEACgAIgABAAACHgEEB9AH0hAAAAA==);unicode-range:U+61-68}
+@font-face{font-family:"Brand Halves";src:url(data:font/ttf;base64,AAEAAAANAIAAAwBQR1NVQrELtBEAAALkAAAAVE9TLzJFREeHAAABWAAAAGBjbWFwAPkBQAAAAcgAAABMZnZhckZcTWoAAAM4AAAAJGdseWYWP8f9AAACJAAAABpndmFyBphCggAAA1wAAAA2aGVhZDGl7ngAAADcAAAANmhoZWEH0QROAAABFAAAACRobXR4BEwAAAAAAbgAAAAObG9jYQANAAAAAAIUAAAADm1heHAACAAGAAABOAAAACBuYW1lE21UBAAAAkAAAACBcG9zdAADAAAAAALEAAAAIAABAAAAAQAAOMpAVF8PPPUAAwPoAAAAAOdT1jYAAAAA51PWNgBkAAADhAEsAAAAAwACAAAAAAAAAAEAAAPoAAAAAAPoAGQAZAOEAAEAAAAAAAAAAAAAAAAAAAABAAEAAAAGAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwPoAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAAGUAbwPoAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAgAAQD6AAAAAAAAAAAAAAAZAAAAAAAAgAAAAMAAAAUAAMAAQAAABQABAA4AAAACgAIAAIAAgBlAGgAbQBv//8AAABlAGgAbQBv////n/+Z/5b/kwABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANAAAAAQBkAAADhAEsAAMAADMRIRFkAyABLP7UAAAAAAAABgBOAAEAAAAAAAEABgAAAAEAAAAAAAIABwAGAAEAAAAAAQAABAANAAMAAQQJAAEADAARAAMAAQQJAAIADgAdAAMAAQQJAQAACAArU3Vic2V0UmVndWxhckZpbGwAUwB1AGIAcwBlAHQAUgBlAGcAdQBsAGEAcgBGAGkAbABsAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAoAHgAsAAFERkxUAAgABAAAAAD//wABAAAAAWxpZ2EACAAAAAEAAAABAAQABAAAAAEACAABABYAAQAIAAEABAAFAAQAAgADAAQAAQABAAEAAQAAABAAAgABABQAAAAIRklMTAAAAAAAAAAAAAEAAAAAAQAAAQAAAAEAAAAAACIABgAAAAAAIgAAAAAAAAAAAAAAAAAKgAEACgAIgABAAACHgEEB9AH0hAAAAA==);unicode-range:U+69-7a}
+.word{font:24px/1 "Brand Subset";display:inline-block;width:24px;height:24px;overflow:hidden}
+.halves::before{content:"\e002";font:24px/1 "Brand Halves";font-variation-settings:"FILL" 1;display:inline-block}
+.paren::marker{content:counter(list-item) ") "}
+.pale::placeholder{color:#000;opacity:.5}
+.open{position:relative;display:block;width:160px;height:32px;background:#eef}
+.open::after{content:"";position:absolute;right:10px;top:6px;width:20px;height:20px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 5h12v2H2z' fill='%23111111'/%3E%3C/svg%3E") no-repeat;background-size:20px;transform:rotate(-180deg)}
+.side{display:block;width:24px;height:24px;background:#c00;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 5h12v2H2z' fill='%23111111'/%3E%3C/svg%3E") center/contain no-repeat;transform:rotate(90deg)}
+.fade{width:200px;height:50px}
+.ghost{width:48px;height:48px;border-radius:8px;box-shadow:0 6px 12px #0006}
+.line{all:unset;display:inline-block;position:relative;z-index:1}.line::after{content:'';position:absolute;left:0;right:0;bottom:2px;height:10px;background:#fd0;z-index:-1}
 </style>
 <svg style="display:none"><symbol id="plus" viewBox="0 0 24 24"><path d="M3 12h18M12 3v18" stroke="currentColor" stroke-width="2"/></symbol></svg>
 <div class=row data-c="flex-center"><div class=btn><svg width=20 height=20 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M4 12h16M14 6l6 6-6 6"/></svg></div></div>
@@ -58,5 +71,58 @@ body{margin:0;font:14px Arial;color:#222} .row{position:relative;height:60px;bor
 <div class=row data-c="divider"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath d='M0 0h10v10z'/%3E%3C/svg%3E" style="width:200px;height:20px;display:block"></div>
 <div class=row data-c="many-shapes"><svg id=many width=40 height=40 viewBox="0 0 40 40"></svg></div>
 <div class=row data-c="external-sprite"><svg width=24 height=24><use href="/sprite.svg#plus"/></svg></div>
+<div class=row data-c="word-font"><i class=word>home</i></div>
+<div class=row data-c="filled-word-font"><i class=word style="font-variation-settings:'FILL' 1">home</i></div>
+<div class=row data-c="split-font"><span class=halves></span></div>
+<div class=row data-c="open-arrow"><span class=open>More</span></div>
+<div class=row data-c="turned-mask"><i class=side></i></div>
+<div class=row data-c="fade-down"><div class=fade style="background:linear-gradient(#712cf9,#712cf980)"></div></div>
+<div class=row data-c="fade-corner"><div class=fade style="background:linear-gradient(to bottom right,transparent,#f00 50%,#00f)"></div></div>
+<div class=row data-c="fade-pixels"><div class=fade style="background:linear-gradient(90deg,#000 50px,#ff0 150px) #0f0"></div></div>
+<div class=row data-c="stripes"><div class=fade style="background:linear-gradient(#000 1px,#fff 1px) 0 0/8px 8px"></div></div>
+<div class=row data-c="empty-shadow"><div class=ghost><svg width=24 height=24 viewBox="0 0 24 24"><path d="M4 7h16v2H4z"/></svg></div></div>
+<div class=row data-c="code-link"><a href="#"><code style="font:20px/1 Arial;padding:4px 0">mask-size</code></a></div>
+<div class=row data-c="closed-details"><details><summary>More</summary>Hidden words <b>Hidden bold</b></details></div>
+<div class=row data-c="wrapped-code"><p style="margin:0;width:90px">Words <code style="background:#eee">first second</code></p></div>
+<div class=row data-c="soft-logo"><img width=20 height=20 src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cdefs%3E%3Cfilter id='f'%3E%3CfeGaussianBlur stdDeviation='1'/%3E%3C/filter%3E%3ClinearGradient id='a'%3E%3Cstop offset='.25' stop-color='%23ff0000' stop-opacity='.5'/%3E%3Cstop offset='1' stop-color='%230000ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath filter='url(%23f)' fill='url(%23a)' d='M0 0h20v20H0z'/%3E%3C/svg%3E"></div>
+<div class=row data-c="bullet"><ul style="margin:0"><li>Disc</li></ul></div>
+<div class=row data-c="ring"><ul style="margin:0;list-style:circle"><li>Circle</li></ul></div>
+<div class=row data-c="number"><ol style="margin:0" start=9><li>Nine</li><li value=26>Next</li><li style="list-style-type:upper-alpha">Last</li></ol></div>
+<div class=row data-c="own-bullet"><ul style="margin:0;list-style-type:'– '"><li>Dash</li></ul></div>
+<div class=row data-c="strange-number"><ol style="margin:0;list-style-type:korean-hangul-formal"><li>Korean</li></ol></div>
+<div class=row data-c="stacked"><div style="position:relative;z-index:1"><i style="position:absolute;z-index:2;font-size:0"><svg width=24 height=24 viewBox="0 0 24 24"><path d="M4 7h16v2H4z"/></svg></i><div style="width:100px;height:24px;background:#eee"></div></div></div>
+<div class=row data-c="badge"><a href="#"><span style="display:inline-block;background:#f00;color:#fff">New</span></a></div>
+<div class=row data-c="hidden-label"><a href="#"><span><b style="display:none">9</b>Overview</span></a></div>
+<div class=row data-c="framed-logo"><img alt="" width=20 height=20 style="display:block;box-sizing:content-box;border:2px solid #c00;padding:3px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M0 0h20v20z'/%3E%3C/svg%3E"></div>
+<div class=row data-c="line-shadow"><div style="width:40px;height:20px;box-shadow:inset 0 0 0 1px #c00,0 1px 0 #00c"></div></div>
+<div class=row data-c="tab-corners"><div style="width:40px;height:20px;background:#eee;border-radius:8px 4px 0 0"></div></div>
+<div class=row data-c="circle"><div style="width:48px;height:48px;background:#eee;border-radius:50%"></div></div>
+<div class=row data-c="hidden-skip"><a href="#" style="position:absolute;clip-path:inset(50%);background:#f00;width:20px;height:20px">Skip</a></div>
+<div class=row data-c="wide-stops"><div class=fade style="background:linear-gradient(90deg,#000 -100%,#fff 100%)"></div></div>
+<div class=row data-c="moved-fade"><div class=fade style="background:linear-gradient(#f00,#f00) no-repeat -300px 0"></div></div>
+<div class=row data-c="fade-edge"><div class=fade style="padding:2px;background:linear-gradient(#f00,#00f);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)"></div></div>
+<div class=row data-c="oklab-fade"><div class=fade style="background:linear-gradient(90deg in oklab,#f00,#00f)"></div></div>
+<div class=row data-c="turned-back"><div style="width:24px;height:24px;transform:rotate(45deg)"><i class=side style="transform:rotate(-45deg)"></i></div></div>
+<div class=row data-c="padded-item"><ul style="margin:0"><li style="padding-left:20px">Item</li></ul></div>
+<div class=row data-c="own-marker"><ol style="margin:0"><li class=paren>Item</li></ol></div>
+<div class=row data-c="late-label"><ul style="margin:0"><li><b style="position:absolute;top:30px">NEW</b>Item</li></ul></div>
+<div class=row data-c="pale-hint"><input class=pale placeholder="Name"></div>
+<div class=row data-c="menu" style="overflow:visible;z-index:1;position:relative"><div style="background:#eee;width:100px;height:20px"><div style="position:relative">Menu<b style="position:absolute;top:20px;left:0;width:60px;height:20px;background:#fd0;z-index:9"></b></div></div><div style="background:#22d;width:100px;height:30px"></div></div>
+<div class=row data-c="glow"><div style="position:relative;top:8px;left:8px;background:#eee;width:60px;height:30px"><i style="position:absolute;inset:-6px;z-index:-1;background:#e11"></i></div></div>
+<div class=row data-c="underline"><h4 class=line>Heading</h4></div>
+<div class=row data-c="float"><i style="float:left;width:30px;height:30px;background:#e11"></i><div style="width:100px;height:40px;background:#eee"></div></div>
+<div class=row data-c="ripple"><button style="all:unset;position:relative;background:#06c;color:#fff;padding:4px 20px">Save<span style="position:absolute;inset:0;border-radius:4px;overflow:hidden"></span></button></div>
+<div class=row data-c="two-lines"><button style="all:unset;background:#06c;color:#fff;padding:2px 20px">Buy<br>now</button></div>
+<div class=row data-c="ghost-button"><button style="all:unset;padding:4px 20px;border-radius:4px;box-shadow:inset 0 0 0 1px #222">Basic</button></div>
+<div class=row data-c="ring-offset"><div style="position:relative;top:10px;left:10px;width:40px;height:20px;box-shadow:0 0 0 2px #fff,0 0 0 4px #22d"></div></div>
+<div class=row data-c="padded-photo"><img alt="" style="display:block;box-sizing:content-box;width:20px;height:20px;padding:8px;border:2px solid #c00;border-radius:50%" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M0 0h20v20z'/%3E%3C/svg%3E"></div>
+<div class=row data-c="small-file"><i style="display:block;width:24px;height:24px;background:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath d='M0 0h512v512z'/%3E%3C/svg%3E&quot;)"></i></div>
+<div class=row data-c="flipped-fade"><div class=fade style="transform:rotate(180deg);background:linear-gradient(90deg,#f00,#00f)"></div></div>
+<div class=row data-c="oklch-fade"><div class=fade style="background:linear-gradient(90deg,oklch(1 0 0),oklch(0 0 0))"></div></div>
+<div class=row data-c="hard-edge"><div class=fade style="background:linear-gradient(90deg,#f00 0%,#00f 0%,#0f0 200%)"></div></div>
+<div class=row data-c="styled-select"><select style="appearance:none;width:100px;height:30px;border:0;background:#eee"><option>Newest</option></select></div>
+<div class=row data-c="slider"><input type=range></div>
+<div class=row data-c="embedded"><iframe width=40 height=20 srcdoc="<b>Hi</b>"></iframe></div>
+<div class=row data-c="soft-hyphen"><p style="margin:0;width:60px;font:16px Arial">extra&shy;ordinary</p></div>
 <script>many.innerHTML='<path transform="scale(.5)" d="M0 0h9v9z"/>'.repeat(1050);
 customElements.define('x-icon',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<svg width=24 height=24 viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>'}})</script>

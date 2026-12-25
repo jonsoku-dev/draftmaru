@@ -512,6 +512,38 @@
       "title": "Check safe comparison links and distinguish manual notes",
       "status": "verified",
       "source": "../../tests/test_flow_comparison_ui.py"
+    },
+    {
+      "id": "REQ-WEB-GAP-MARKS",
+      "type": "requirement",
+      "title": "Mark in Figma what a web import could not bring over",
+      "status": "observed",
+      "source": "../../docs/web-design-capture.md#not-imported",
+      "detail": "The user asked for a shared placeholder with an ID in every place that cannot be imported, easy to recognize, so that the agent can read it and tell the user."
+    },
+    {
+      "id": "AC-WEB-GAP-MARKS",
+      "type": "acceptance",
+      "title": "Each gap has a named mark in its place that the agent can list",
+      "status": "unverified",
+      "source": "../../tests/e2e_web_design_feedback_fidelity.cjs",
+      "detail": "An embedded page, a sprite in another file and a control drawn by the browser each get one use of the same component at the measured box. The layer name and the plugin data hold the element ID and the reason. design_ops look --list not-imported returns the layer, ID, reason and screen. Figma Desktop readback is pending."
+    },
+    {
+      "id": "TEST-WEB-GAP-LIST",
+      "type": "test",
+      "title": "List the marks of a web import from the open file",
+      "status": "verified",
+      "source": "../../tests/test_design_ops_review.cjs",
+      "detail": "Reads the mark of a layer in a mocked Figma page and checks its ID, reason, size and screen."
+    },
+    {
+      "id": "CODE-WEB-GAP-LIST",
+      "type": "code",
+      "title": "Read the marks of a web import",
+      "status": "observed",
+      "source": "../../figma-bridge/design_ops_look.js",
+      "detail": "The list not-imported returns every layer of the page that carries the mark."
     }
   ],
   "edges": [
@@ -1039,6 +1071,41 @@
       "from": "CODE-WEB-REVIEW-REPORT",
       "to": "TEST-WEB-READ-REPORT",
       "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-IMPORT",
+      "to": "REQ-WEB-GAP-MARKS",
+      "type": "refined by"
+    },
+    {
+      "from": "REQ-WEB-GAP-MARKS",
+      "to": "AC-WEB-GAP-MARKS",
+      "type": "accepted by"
+    },
+    {
+      "from": "AC-WEB-GAP-MARKS",
+      "to": "TEST-WEB-FEEDBACK-FIDELITY",
+      "type": "checked by"
+    },
+    {
+      "from": "AC-WEB-GAP-MARKS",
+      "to": "TEST-WEB-GAP-LIST",
+      "type": "checked by"
+    },
+    {
+      "from": "REQ-WEB-GAP-MARKS",
+      "to": "CODE-WEB-SOURCE",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-GAP-MARKS",
+      "to": "CODE-WEB-IMPORT",
+      "type": "implemented by"
+    },
+    {
+      "from": "REQ-WEB-GAP-MARKS",
+      "to": "CODE-WEB-GAP-LIST",
+      "type": "implemented by"
     }
   ]
 }

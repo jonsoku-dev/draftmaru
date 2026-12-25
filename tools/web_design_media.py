@@ -79,14 +79,94 @@ def valid_png(data):
     return bool(width and height and saw_idat and saw_iend)
 
 
+def _without(text, start, end):
+    """The text without its comments. A regular expression takes minutes on a file full of open comments."""
+    first, *rest = text.split(start)
+    return first + ''.join(part.partition(end)[2] for part in rest)
+
+
+def _mask_bounds(look, root):
+    """The box that cuts a mask off, or None when it covers the whole picture."""
+    keys = ('x', 'y', 'width', 'height')
+    if not any(key in look for key in keys):
+        return None
+    user = look.get('maskUnits') == 'userSpaceOnUse'
+    x, y, width, height = [float(look[key].rstrip('%')) / (100 if look[key].endswith('%') else 1) for key in keys]
+    size = [root.get(key, '').removesuffix('px') or 'nan' for key in ('width', 'height')]
+    left, top, across, down = [float(part) for part in re.split(r'[\s,]+', root.get('viewBox', '').strip()) if part] or [0, 0, *map(float, size)] if user else [0, 0, 1, 1]
+    if x <= left and y <= top and x + width >= left + across and y + height >= top + down:
+        return None
+    if not user or any(look[key].endswith('%') for key in keys):
+        raise ValueError('Unsupported SVG mask bounds')
+    return {key: f'{value:g}' for key, value in zip(keys, (x, y, width, height))}
+
+
+def masks_to_clips(root, styled):
+    """Turn each mask that only shows or hides whole shapes, as design tools export them, into a clip path."""
+    import xml.etree.ElementTree as ET
+    name = lambda node: node.tag.split('}')[-1]
+    space = root.tag[:-len('svg')]
+    clips = {}
+    # Without its blur a soft glow would be a hard patch. A drop shadow leaves the shape itself.
+    blurs = {f"url(#{node.get('id')})" for node in root.iter() if name(node) == 'filter' and len(node) and name(node[-1]) == 'feGaussianBlur'}
+    for parent in list(root.iter()):
+        for mask in [node for node in parent if name(node) == 'mask']:
+            look = styled(mask)
+            alpha = look.get('mask-type') == 'alpha'
+            shapes = [(node, styled(node)) for node in mask]
+            if not shapes or 'transform' in look or look.get('maskContentUnits') == 'objectBoundingBox' or any(
+                    name(node) not in ('path', 'rect', 'circle', 'ellipse', 'polygon')
+                    or not (re.fullmatch(r'black|white|#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}', style.get('fill', 'black')) if alpha
+                            else re.fullmatch(r'white|#fff|#ffffff', style.get('fill', 'black'), re.I))
+                    or any(key in style for key in ('opacity', 'fill-opacity', 'stroke', 'filter', 'mask', 'clip-path'))
+                    for node, style in shapes):
+                continue
+            try:
+                bounds = _mask_bounds(look, root)
+            except (KeyError, ValueError):
+                continue
+            clip = ET.Element(space + 'clipPath', {'id': mask.get('id', '')})
+            for node, style in shapes:
+                for key in ('fill', 'fill-rule', 'clip-rule'):
+                    node.attrib.pop(key, None)
+                if 'fill-rule' in style:
+                    node.set('clip-rule', style['fill-rule'])
+                clip.append(node)
+            parent.remove(mask)
+            defs = root.find(space + 'defs')
+            if defs is None:
+                defs = ET.Element(space + 'defs')
+                root.insert(0, defs)
+            defs.append(clip)
+            clips[f"url(#{mask.get('id')})"] = None
+            if bounds:
+                edge = ET.SubElement(defs, space + 'clipPath', {'id': f"{mask.get('id')}-box"})
+                ET.SubElement(edge, space + 'rect', bounds)
+                clips[f"url(#{mask.get('id')})"] = f"url(#{mask.get('id')}-box)"
+    for node in list(root.iter()):
+        edge = clips.get(node.get('mask'))
+        if node.get('mask') in clips and 'clip-path' not in styled(node) and (not edge or name(node) == 'g'):
+            node.set('clip-path', node.attrib.pop('mask'))
+            for child in [child for child in node if styled(child).get('filter') in blurs]:
+                node.remove(child)
+            if edge:
+                inner = ET.Element(space + 'g', {'clip-path': edge})
+                inner.extend(node)
+                node[:] = [inner]
+
+
 def normalize_svg(data):
     """Strip XML declaration/comments/metadata and emit only native vector primitives."""
     import xml.etree.ElementTree as ET
-    text = data.decode('utf-8')
-    if len(data) > WEB_LIMITS['maxSvgChars'] or re.search(r'<!\s*DOCTYPE|<!\s*ENTITY|<\?(?!xml\s)', text, re.I):
-        raise ValueError('SVG has unsafe declarations or exceeds 200 KB')
+    if len(data) > WEB_LIMITS['maxSvgChars']:
+        raise ValueError('SVG exceeds 200 KB')
+    # Comments go first: one inside a declaration would hide it from the check below.
+    text = _without(data.decode('utf-8'), '<!--', '-->')
     text = re.sub(r'<\?xml\s+[^?]*\?>', '', text, count=1, flags=re.I)
-    text = re.sub(r'<!--[\s\S]*?-->', '', text)
+    # Drawing tools write this line by default. It names a public standard and brings nothing in.
+    text = re.sub(r'<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG [^"\[]*"\s+"[^"\[]*"\s*>', '', text, count=1, flags=re.I)
+    if re.search(r'<!\s*DOCTYPE|<!\s*ENTITY|<\?', text, re.I):
+        raise ValueError('SVG has unsafe declarations')
     try:
         root = ET.fromstring(text)
     except ET.ParseError as error:
@@ -115,8 +195,9 @@ def normalize_svg(data):
     # Drawing tools export paint as style="fill:#fff" or as one class rule per shape. Both mean the same as attributes.
     rules = {}
     for sheet in [node for node in root.iter() if node.tag.split('}')[-1] == 'style']:
-        for names, body in re.findall(r'([^{}]+)\{([^{}]*)\}', re.sub(r'/\*[\s\S]*?\*/', '', sheet.text or '')):
-            for name in names.split(','):
+        for rule in _without(sheet.text or '', '/*', '*/').split('}'):
+            head, brace, body = rule.rpartition('{')
+            for name in head.rpartition('{')[2].split(',') if brace else ():
                 if not re.fullmatch(r'\s*\.[\w-]+\s*', name):
                     raise ValueError('SVG style sheets may only name classes')
                 rules.setdefault(name.strip()[1:], []).append(body)
@@ -131,10 +212,12 @@ def normalize_svg(data):
                     attrs[name.strip()] = value.strip()
         return attrs
 
+    masks_to_clips(root, styled)
+
     def clean(node, parent_tag=None):
         nonlocal count
         tag = node.tag.split('}')[-1]
-        if tag in ('title', 'desc', 'metadata', 'style'):
+        if tag in ('title', 'desc', 'metadata', 'style', 'filter'):
             return None
         count += 1
         if tag not in SVG_ATTRS or count > MEDIA_LIMITS['maxSvgElements'] or (node.text and node.text.strip()):
@@ -163,7 +246,8 @@ def normalize_svg(data):
                 if name == 'id' and tag in {'clipPath', 'linearGradient', 'radialGradient'}:
                     attrs[name] = value
                 continue
-            if tag == 'svg' and name in ('preserveAspectRatio', 'x', 'y') or SVG_LABELS.fullmatch(name):
+            # Without its soft shadow or blur an icon is still the icon. The import lists the filter as left out.
+            if name == 'filter' or tag == 'svg' and name in ('preserveAspectRatio', 'x', 'y') or SVG_LABELS.fullmatch(name):
                 continue
             if name == 'clip-path':
                 match = re.fullmatch(r'url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)', value)
@@ -196,9 +280,16 @@ def normalize_svg(data):
                 raise ValueError('SVG line fill must be none')
             if name == 'gradientUnits' and value not in {'objectBoundingBox', 'userSpaceOnUse'}:
                 raise ValueError('Unsupported SVG gradient coordinate system')
+            # Drawing tools write a number close to 0 as 1.2e-08.
+            short = len(value) < 40 and name in {'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy', 'offset', 'stop-opacity'}
+            exponent = short and re.fullmatch(r'(-?(?:\d+\.?\d*|\.\d+)[eE][-+]?\d+)(%?)', value)
+            if exponent:
+                value = f'{float(exponent[1]):.6f}{exponent[2]}'
             if name in {'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy'}:
                 if not re.fullmatch(r'-?(?:\d+(?:\.\d*)?|\.\d+)%?', value) or abs(float(value.rstrip('%'))) > WEB_LIMITS['maxDimension']:
                     raise ValueError('SVG gradient coordinate is outside bounded numeric values')
+            if name in ('offset', 'stop-opacity') and value.startswith('.'):
+                value = '0' + value
             if name == 'offset':
                 if not re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?|\d+(?:\.\d+)?%)', value):
                     raise ValueError('SVG gradient stop offset must be a normalized number or percentage')
@@ -289,6 +380,33 @@ def fit_svg(svg, box, mode='contain'):
     root.set('width', f'{width:g}')
     root.set('height', f'{height:g}')
     return ET.tostring(root, encoding='unicode', short_empty_elements=True)
+
+
+def turn_svg(svg, box, turn):
+    """Turn a fitted CSS picture as its box is turned. Returns the SVG and the upright box around it."""
+    import xml.etree.ElementTree as ET
+    a, b, c, d, e, f = turn['matrix']
+    ox, oy = turn['pivot']
+    points = [(a * (x - ox) + c * (y - oy) + e + ox, b * (x - ox) + d * (y - oy) + f + oy)
+              for x in (box['x'], box['x'] + box['width']) for y in (box['y'], box['y'] + box['height'])]
+    left, top = (min(point[axis] for point in points) for axis in (0, 1))
+    width, height = (round(max(point[axis] for point in points) - low, 2) for axis, low in ((0, left), (1, top)))
+    root = ET.fromstring(svg)
+    view = [float(part) for part in re.findall(r'-?[\d.]+(?:e-?\d+)?', root.get('viewBox', ''))] or [0, 0, box['width'], box['height']]
+    if len(view) != 4 or min(view[2:]) <= 0 or max(width, height) > WEB_LIMITS['maxDimension'] or re.search(r'="-?[\d.]+%"', re.sub(r'<(linear|radial)Gradient.*?</\1Gradient>', '', svg, flags=re.S)):
+        raise ValueError('Turned SVG has no usable size')
+    scale = box['width'] / view[2]
+    group = ET.Element('{http://www.w3.org/2000/svg}g' if root.tag.startswith('{') else 'g', {
+        'transform': f'matrix({a:.6g} {b:.6g} {c:.6g} {d:.6g} {points[0][0] - left:.6g} {points[0][1] - top:.6g}) '
+                     f'scale({scale:.6g}) translate({-view[0]:g} {-view[1]:g})'})
+    for node in [node for node in root if node.tag.split('}')[-1] != 'defs']:
+        root.remove(node)
+        group.append(node)
+    root.append(group)
+    root.set('viewBox', f'0 0 {width:g} {height:g}')
+    root.set('width', f'{width:g}')
+    root.set('height', f'{height:g}')
+    return ET.tostring(root, encoding='unicode', short_empty_elements=True), {'x': round(left, 2), 'y': round(top, 2), 'width': width, 'height': height}
 
 
 def apply_svg_silhouette(svg, color):

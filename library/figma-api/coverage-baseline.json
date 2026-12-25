@@ -1,8 +1,8 @@
 {
   "counts": {
-    "no-static-reference": 469,
+    "no-static-reference": 468,
     "qualified-static-reference": 96,
-    "unresolved-receiver-name-reference": 827
+    "unresolved-receiver-name-reference": 828
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -5135,7 +5135,7 @@
       "id": "MinimalStrokesMixin.dashPattern#6",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "no-static-reference"
+      "status": "unresolved-receiver-name-reference"
     },
     {
       "id": "MinimalStrokesMixin.strokeGeometry#7",
@@ -8409,7 +8409,7 @@
     },
     {
       "path": "figma-bridge/design_ops_look.js",
-      "sha256": "b9f731d2a2a251c119885dba41203c2c313f698e2137fa316f1168ee5bf21a06"
+      "sha256": "e6c6e84e9987a7eafa86290e3193f0279ba99e271e07dcb73135acb05572e3a7"
     },
     {
       "path": "figma-bridge/design_ops_nodes.js",
@@ -8521,7 +8521,7 @@
     },
     {
       "path": "figma-bridge/web_design.js",
-      "sha256": "7f189930f23ecea5d0e4192dc2e4ab3b0763b1c8c26d7c5068c2f45997d9c925"
+      "sha256": "9327dc6d6ff0be0c109a8af30eb093c2a716fda3898bdadceae34cb7b267ae06"
     },
     {
       "path": "figma-bridge/workspace_changes.js",

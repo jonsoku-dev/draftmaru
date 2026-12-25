@@ -876,7 +876,7 @@ python3 -B tools/native_edit.py web-design --graph GRAPH.json --file-key FILE_KE
 - Supported CSS effects: `box-shadow`, inset shadow, `filter: blur(px)`, `drop-shadow(...)`, and linear alpha masks of 90 and 180 degrees. Other filters, masks, SVG paint servers and clip references are listed as limits.
 - Images must be local files next to the graph with a matching SHA-256 and file signature. Nothing is downloaded. If an image is missing or on another origin, use an [offline asset map](html-asset-map.md).
 
-After the import, [check the text placement](#generation-text-layout).
+After the import, [check the text placement](#generation-text-layout). Pink boxes named `Not imported: …` mark what could not come over. [See what to do with them](web-design-capture.md#not-imported).
 
 <a id="web-carousel-quickstart"></a>
 

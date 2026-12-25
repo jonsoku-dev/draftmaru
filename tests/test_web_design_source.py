@@ -75,7 +75,7 @@ class WebSourceTests(unittest.TestCase):
             graph = root / 'graph.json'
             bind_screens([capture], 'app', 'App', graph, index)
             nodes = json.loads(graph.read_bytes())['nodes']
-            self.assertEqual([row['id'] for row in nodes[0]['elements']], ['frame', 'photo'])
+            self.assertEqual([(row['id'], row['kind']) for row in nodes[0]['elements']], [('frame', 'frame'), ('photo', 'image'), ('missing', 'annotation')])
             self.assertEqual(nodes[0]['elements'][1]['asset']['sha256'], binding['sha256'])
             self.assertEqual(nodes[1]['omitted_images'], {'unbound local image': 1})
             with self.assertRaises(ValueError):
@@ -166,7 +166,9 @@ class BindTest(unittest.TestCase):
         broken = self.file('bad.svg', b'<svg', 'image/svg+xml')
         images = [{'requestTarget': ''}, {'requestTarget': '', 'mediaKind': 'video-poster'}, {'requestTarget': CDN}, {'requestTarget': '/gone.png'}, {'requestTarget': '/late.png'}, {'requestTarget': '/page'}, {'requestTarget': '/bad.svg'}]
         screen, seen = self.bind(self.capture(*images), index=[{'requestTarget': '/late.png', 'status': 'unavailable', 'reason': 'timed out'}, {'requestTarget': '/page', **page}, {'requestTarget': '/bad.svg', **broken}])
-        self.assertEqual(screen['elements'], [])
+        # Each gap keeps its place and says why, so the marker in Figma can say it too.
+        self.assertEqual({item['kind'] for item in screen['elements']}, {'annotation'})
+        self.assertEqual(sorted(item['label'] for item in screen['elements']), sorted(key for key in seen['omitted_images'] if 'poster' not in key))
         self.assertEqual(seen['omitted_images'], {'media request unavailable': 1, 'video poster absent; generated frame fallback is used': 1, 'unbound external media': 1, 'unbound local image': 1,
                                                   'unavailable media: timed out': 1, 'unsupported media type or signature': 1, 'unsupported SVG media': 1})
 
@@ -176,6 +178,12 @@ class BindTest(unittest.TestCase):
             'requestTarget': CDN, 'fetchUrl': CDN, 'fetchStatus': 200, **asset, 'sourcePath': 'a.png', 'sourceSha256': asset['sha256']}])
         self.assertEqual([item['asset']['path'] for item in screen['elements']], ['a.png', 'a.png'])
         self.assertEqual([row.get('sourcePath') for row in seen['bound_media'] if row['requestTarget'] == CDN], ['a.png'])
+
+    def test_a_turned_photo_stays_in_the_page_and_is_named(self):
+        turned = {'requestTarget': '/a.png', 'turn': {'matrix': [0, 1, -1, 0, 0, 0], 'pivot': [5, 5]}}
+        screen, seen = self.bind(self.capture(turned), index=[{'requestTarget': '/a.png', **self.file('a.png', png())}])
+        self.assertEqual([item['kind'] for item in screen['elements']], ['image'])
+        self.assertEqual(seen['limitations'], ['turned picture drawn upright'])
 
     def test_a_filter_that_cannot_be_drawn_is_a_limitation(self):
         dark = {'cssFilter': [{'name': 'brightness', 'value': 0}]}
@@ -207,7 +215,7 @@ class BindTest(unittest.TestCase):
         page = self.capture({'requestTarget': '/clip.mp4'})
         for fields, words in (({'mimeType': 'video/ogg'}, 'unsupported video signature'), ({'derivedAsset': {'status': 'unavailable'}}, 'video derivative unavailable'), ({'fallbackAsset': None}, 'video fallback unavailable')):
             screen, seen = self.bind(page, index=[self.clip(**fields)])
-            self.assertEqual((screen['elements'], seen['omitted_images']), ([], {words: 1}))
+            self.assertEqual(([item['label'] for item in screen['elements']], seen['omitted_images']), ([words], {words: 1}))
         clip = self.clip()
         self.refused('derivative does not match', page, index=[{**clip, 'derivedAsset': {**clip['derivedAsset'], 'sha256': '0' * 64}}])
         self.refused('fallback does not match', page, index=[{**clip, 'fallbackAsset': {**clip['fallbackAsset'], 'sha256': '0' * 64}}])

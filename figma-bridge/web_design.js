@@ -14,6 +14,7 @@ const WEB_SCENE_HASH = 'draftmaru-web-scene-fingerprint';
 const WEB_COMPONENT_MAIN = 'draftmaru-web-component-main-id';
 const WEB_IMAGE_COMPONENT_KEY = 'draftmaru-web-image-component-key';
 const WEB_ELEMENT_ID = 'draftmaru-web-element-id';
+const WEB_GAP = 'draftmaru-web-gap';
 const WEB_TEXT_STYLE = 'draftmaru-web-text-style-v1';
 const WEB_SCENE_VERSION = 'draftmaru-web-scene-version';
 const WEB_DESKTOP_MIN_WIDTH = 1024;
@@ -647,6 +648,8 @@ function webValidate(plan) {
       if (element.kind === 'image' && !['cover', 'contain'].includes(element.objectFit || 'cover')) throw Error('Unsupported image object fit');
       const paint = element.paint || {};
       if (paint.borderRadius > 1_000_000_000 || paint.borderWidth > 128 || paint.opacity > 1) throw Error('Paint exceeds native frame limits');
+      if (paint.cornerRadii !== undefined && (!Array.isArray(paint.cornerRadii) || paint.cornerRadii.length !== 4 || paint.borderRadius !== undefined
+        || paint.cornerRadii.some(value => !Number.isFinite(value) || value < 0 || value > 32768))) throw Error('Four bounded corner radii required');
       if (paint.borderSides !== undefined && (!paint.borderSides || Object.keys(paint.borderSides).sort().join(',') !== 'bottom,left,right,top'
         || Object.values(paint.borderSides).some(value => !Number.isFinite(value) || value < 0 || value > 128)
         || !Object.values(paint.borderSides).some(value => value > 0)
@@ -1205,14 +1208,30 @@ function webNodePaint(node, element) {
         return { position: stop.position, color: { ...value.color, a: value.opacity } };
       }),
     };
-    node.fills = paint.background ? [fill, webSolid(paint.background)] : [fill];
+    node.fills = paint.background ? [webSolid(paint.background), fill] : [fill];
+  }
+  else if (paint.linearGradient) {
+    // CSS draws the line through the center, as long as the box is in that direction. Figma counts both sides of the box as 1.
+    const { angle, stops } = paint.linearGradient, { width, height } = element.box;
+    const sine = Math.sin(angle * Math.PI / 180), cosine = Math.cos(angle * Math.PI / 180);
+    const length = Math.abs(width * sine) + Math.abs(height * cosine);
+    const row = (x, y) => [x / length, y / length, 0.5 - (x + y) / (2 * length)];
+    const fill = { ...webTextGradientPaint({ angle, stops }),
+      gradientTransform: [row(width * sine, -height * cosine), row(width * cosine, height * sine)] };
+    node.fills = paint.background ? [webSolid(paint.background), fill] : [fill];
   }
   else if (paint.background) node.fills = [webSolid(paint.background)];
   else if (node.type === 'RECTANGLE' || node.type === 'FRAME' || node.type === 'COMPONENT') node.fills = [];
   webStrokes(node, paint);
-  if (Number.isFinite(paint.borderRadius)) node.cornerRadius = Math.min(paint.borderRadius, element.box.width / 2, element.box.height / 2);
+  webCorners(node, paint, element.box);
   if (Number.isFinite(paint.opacity)) node.opacity = paint.opacity;
   if (Array.isArray(paint.effects)) node.effects = webNativeEffects(paint.effects);
+}
+
+// One radius for all corners, or four from the top left clockwise.
+function webCorners(node, paint, box) {
+  if (paint.cornerRadii) [node.topLeftRadius, node.topRightRadius, node.bottomRightRadius, node.bottomLeftRadius] = paint.cornerRadii;
+  else if (Number.isFinite(paint.borderRadius)) node.cornerRadius = Math.min(paint.borderRadius, box.width / 2, box.height / 2);
 }
 
 function webStrokes(node, paint) {
@@ -1262,7 +1281,7 @@ function webNativeEffects(effects) {
 
 function webImagePaint(node, element) {
   const paint = element.paint || {};
-  if (Number.isFinite(paint.borderRadius)) node.cornerRadius = Math.min(paint.borderRadius, element.box.width / 2, element.box.height / 2);
+  webCorners(node, paint, element.box);
   if (Number.isFinite(paint.opacity)) node.opacity = paint.opacity;
   if (Array.isArray(paint.effects)) node.effects = webNativeEffects(paint.effects);
   webStrokes(node, paint);
@@ -1317,6 +1336,7 @@ function webResolveFontMap(available, screens) {
     const resolvedFamily = family === 'geistsans' ? 'geist' : family;
     const alias = resolvedFamily !== family && available.find(font => fontKey(font.family) === resolvedFamily && fontKey(font.style) === fontKey(request.style));
     const fallback = exact || alias || webNearestUpright(available, family, request.style, fontKey) || familyRegular
+      || webNearestUpright(available, 'inter', request.style, fontKey)
       || available.find(font => fontKey(font.family) === 'inter' && fontKey(font.style) === 'regular')
       || available.find(font => fontKey(font.style) === 'regular');
     if (!fallback) throw Error('No regular native font is available');
@@ -1415,9 +1435,7 @@ async function webPrimeGlyphs(figma, plan, screens, fonts) {
 }
 
 function webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, created) {
-  const text = element.kind === 'annotation'
-    ? { characters: `Unsupported: ${element.label || element.id}`, fontFamily: 'Inter', fontWeight: 400, color: '#c02e25' }
-    : element.text || {};
+  const text = element.text || {};
   const loaded = webFontFor(element, fonts);
   if (loaded.fallback) fallbackReport.push({ element_id: element.id, ...loaded.fallback });
   const node = figma.createText();
@@ -1489,8 +1507,12 @@ function webComponentFamily(element, fonts) {
       borderWidth: paint.borderWidth || 0,
       ...(paint.borderSides ? { borderSides: paint.borderSides, borderSideColors: paint.borderSideColors || null } : {}),
       borderRadius: paint.borderRadius || 0,
+      ...(paint.cornerRadii ? { cornerRadii: paint.cornerRadii } : {}),
       opacity: paint.opacity ?? 1,
       radialGradient: paint.radialGradient || null,
+      // A slanted gradient depends on the shape of the box, so another shape needs its own component.
+      ...(paint.linearGradient ? { linearGradient: paint.linearGradient,
+        ...(paint.linearGradient.angle % 90 ? { ratio: element.box.width / element.box.height } : {}) } : {}),
       effects: paint.effects || [],
     },
   });
@@ -2212,9 +2234,7 @@ function webCreateTextOverride(instance, element, fonts, fallbackReport, layoutD
 }
 
 function webTextInput(element) {
-  return element.kind === 'annotation'
-    ? { characters: `Unsupported: ${element.label || element.id}`, fontFamily: 'Inter', fontWeight: 400, color: '#c02e25' }
-    : element.text || {};
+  return element.text || {};
 }
 
 function webTextStyleSpec(element) {
@@ -2334,8 +2354,7 @@ async function webVerifyScreenTypography(figma, plan, frame, screen) {
   }
   const checks = [];
   for (const element of screen.elements) {
-    if (element.kind !== 'text' && element.kind !== 'annotation'
-        && !(element.kind === 'component' && element.text)) continue;
+    if (element.kind !== 'text' && !(element.kind === 'component' && element.text)) continue;
     const owned = elementsById.get(element.id);
     if (!owned) throw Error(`Owned text element ${element.id} is missing from ${screen.id}`);
     let textNode = owned;
@@ -2440,6 +2459,40 @@ function webFitLineWrapper(row, element, node, frames, screen) {
   return { ...row, box: { ...box, height } };
 }
 
+// Marks what the import could not bring over. The first one on the page is the main component of all others.
+function webGapNode(figma, element, main, fonts, created) {
+  const node = main ? main.createInstance() : figma.createComponent();
+  created.add(node);
+  if (main) node.setPluginData(WEB_COMPONENT_MAIN, main.id);
+  else {
+    node.layoutMode = 'HORIZONTAL';
+    node.primaryAxisSizingMode = node.counterAxisSizingMode = 'FIXED';
+    node.primaryAxisAlignItems = node.counterAxisAlignItems = 'CENTER';
+    node.clipsContent = true;
+    // Half clear, because a chat widget can lie unseen over the whole page.
+    node.fills = [webSolid('#ffe3f180')];
+    node.strokes = [webSolid('#a3004f')];
+    node.strokeWeight = 1;
+    node.strokeAlign = 'INSIDE';
+    node.dashPattern = [6, 4];
+    const label = figma.createText();
+    created.add(label);
+    label.name = 'label';
+    label.fontName = webFontFor(element, fonts).font;
+    label.fontSize = 12;
+    label.fills = [webSolid('#a3004f')];
+    label.textAutoResize = 'WIDTH_AND_HEIGHT';
+    node.appendChild(label);
+  }
+  const label = node.findAll(child => child.type === 'TEXT')[0];
+  // An icon has no room for words. There the layer name tells the reason.
+  label.visible = [`Not imported: ${element.label || element.id}`, 'Not imported'].some(words => {
+    label.characters = words;
+    return label.width + 12 <= element.box.width && label.height + 4 <= element.box.height;
+  });
+  return node;
+}
+
 function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, images, videos, imageMains,
                          controls = webPrepareControls(figma, [screen], new Map(), fonts, created)) {
   const fallbackReport = [];
@@ -2485,6 +2538,10 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
   for (const line of measured.values()) line.parent = line.owner?.element;
   webLayoutText(measured, screen, layoutDrifts, layoutAdjustments);
 
+  const gaps = new Map((screen.coverage?.omissions || []).map(row => [row.elementId, { element_id: row.elementId, label: row.reason }]));
+  for (const element of screen.elements) if (element.kind === 'annotation') gaps.set(element.id, { element_id: element.id, label: element.label || element.id });
+  let gapMain = screen.elements.some(element => element.kind === 'annotation')
+    ? figma.currentPage.findAll(node => node.type === 'COMPONENT' && Boolean(node.getPluginData(WEB_GAP)) && node.findAll(child => child.type === 'TEXT').length === 1)[0] : null;
   for (const element of screen.elements) {
     const path = element.path || [];
     const owner = frames.get(path[path.length - 1]);
@@ -2495,19 +2552,25 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
       ? webPlaceControl(controls.get(element), element, fonts, fallbackReport, layoutDrifts, created)
       : element.kind === 'text' ? measured.get(element).node
       : element.kind === 'annotation'
-      ? webTextNode(figma, element, fonts, fallbackReport, layoutDrifts, created)
+      ? webGapNode(figma, element, gapMain, fonts, created)
       : webCreateElement(figma, element, fallbackReport, images, videos, imageMains);
     created.add(node);
     node.setPluginData(WEB_ELEMENT_ID, element.id);
     const label = element.name || (element.kind === 'text' ? node.characters : element.text?.characters) || element.label || element.kind;
     node.name = label.slice(0, 100) + ' · ' + element.id;
-    if (element.kind === 'frame' && element.paint?.borderSideColors && element.paint.borderRadius > 0) fallbackReport.push({ element_id: element.id,
+    const gap = gaps.get(element.id);
+    if (gap) {
+      gap.node_id = node.id;
+      node.setPluginData(WEB_GAP, JSON.stringify(gap));
+      if (element.kind === 'annotation') { node.name = `Not imported: ${gap.label.slice(0, 80)} · ${element.id}`; gapMain ||= node; }
+      else node.name = `${label.slice(0, 30)} · ${element.id} · not imported: ${gap.label.slice(0, 60)}`;
+    }
+    if (element.kind === 'frame' && element.paint?.borderSideColors && (element.paint.borderRadius > 0 || element.paint.cornerRadii)) fallbackReport.push({ element_id: element.id,
       type: 'border-colors', status: 'square-edge-approximation', reason: 'Separate edge fills do not follow the rounded corners.' });
     if (element.kind !== 'frame' && element.paint?.borderSideColors) fallbackReport.push({ element_id: element.id, type: 'border-colors',
       status: 'widest-color-fallback', reason: 'Separate edge colors apply to frames; this layer uses its widest border color.' });
     if ((element.kind === 'image' && node.type !== 'INSTANCE') || element.kind === 'video') webImagePaint(node, element);
     else if (element.kind === 'vector' && Number.isFinite(element.paint?.opacity)) node.opacity = element.paint.opacity;
-    else if (element.kind === 'annotation') webNodePaint(node, element);
     if (element.kind !== 'text') {
       const placed = element.kind === 'frame' ? frames.get(element.id).element : element;
       webPosition(node, placed, parentElement);
@@ -2540,9 +2603,9 @@ function webCreateScreen(figma, screen, graph, created, baselines, fonts, x, ima
     fallbacks: fallbackReport,
     layout_drifts: layoutDrifts,
     layout_adjustments: layoutAdjustments,
-    unsupported: [...screen.elements.filter(element => element.kind === 'annotation').map(element => ({ element_id: element.id, label: element.label || element.id })),
-      ...(screen.coverage?.omissions || []).map(row => ({ element_id: row.elementId, label: row.reason }))],
-    gradients: screen.elements.filter(element => element.paint?.radialGradient).map(element => ({ element_id: element.id, stop_count: element.paint.radialGradient.stops.length })),
+    unsupported: [...gaps.values()],
+    gradients: screen.elements.filter(element => ['frame', 'component'].includes(element.kind)).flatMap(element => [element.paint?.radialGradient, element.paint?.linearGradient].filter(Boolean)
+      .map(gradient => ({ element_id: element.id, stop_count: gradient.stops.length }))),
     viewport: { width: screen.layout.width, height: screen.layout.height },
   };
 }
@@ -2694,6 +2757,8 @@ async function webVerifyInstanceMains(figma, plan, frame) {
   const instances = frame.findAll(node => node.type === 'INSTANCE');
   const checks = instances.map(async instance => {
     const expected = instance.getPluginData(WEB_COMPONENT_MAIN);
+    // The main of a gap mark can lie in an older import, and the user may restyle or delete it.
+    if (expected && instance.getPluginData(WEB_GAP)) return { instance_id: instance.id, main_id: expected };
     if (!expected || typeof instance.getMainComponentAsync !== 'function') throw Error('Imported instance main identity is not pinned');
     const main = await webBounded(instance.getMainComponentAsync(), 10_000, 'Timed out reading an imported instance main');
     if (!main || main.id !== expected) throw Error(`Imported instance ${instance.id} resolves to a different local main`);
@@ -2923,8 +2988,8 @@ async function webApply(figma, plan) {
       if (coverage) screen.coverage = coverage;
       for (const gradient of screen.gradients) {
         const matches = frame.findAll(node => node.getPluginData(WEB_ELEMENT_ID) === gradient.element_id);
-        if (matches.length !== 1 || !matches[0].fills?.some(fill => fill.type === 'GRADIENT_RADIAL' && fill.gradientStops?.length === gradient.stop_count)) {
-          throw Error(`Actual radial gradient paint readback failed for ${gradient.element_id}`);
+        if (matches.length !== 1 || !matches[0].fills?.some(fill => fill.type.startsWith('GRADIENT_') && fill.gradientStops?.length === gradient.stop_count)) {
+          throw Error(`Actual gradient paint readback failed for ${gradient.element_id}`);
         }
       }
       if (plan.web_design.preview_width) {

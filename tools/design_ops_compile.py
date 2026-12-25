@@ -517,7 +517,7 @@ def compile_look(*, render=(), inspect=None, reconcile=None, lists=()):
         if not re.fullmatch(r'[0-9a-f]{32}', reconcile):
             compiler.error('reconcile', 'needs the 32-digit plan id that the run printed')
         result['reconcile'] = reconcile
-    names = ('styles', 'variables', 'library-variables', 'components', 'all-components', 'pages', 'animations', 'shaders', 'annotation-categories', 'fonts')
+    names = ('styles', 'variables', 'library-variables', 'components', 'all-components', 'not-imported', 'pages', 'animations', 'shaders', 'annotation-categories', 'fonts')
     for name in lists:
         if name not in names and not re.fullmatch(r'fonts:.+', name):
             compiler.error('list', f'unknown list {show(name)}; use {listing(names)} or fonts:Family{nearest(name, names)}')

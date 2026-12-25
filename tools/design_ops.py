@@ -134,6 +134,8 @@ def _table(name, rows):
             return ', '.join(_short({**item['color'], 'opacity': item.get('opacity', 1)}) if isinstance(item, dict) and item.get('type') == 'SOLID' else str(item.get('type', '')).lower()
                              for item in row.get('paints') or row.get('effects') or row.get('layoutGrids') or [])
         return [f"{row['kind']} {row['name']}: {value(row)}".rstrip(': ') for row in rows]
+    if name == 'not-imported':
+        return [f"{row['id']} {row['element_id']} {row['w']:g}x{row['h']:g} in {json.dumps(row['screen']['name'], ensure_ascii=False)}: {row['reason']}" for row in rows]
     if name in ('components', 'all-components'):
         return [f"{row['id']} {row['type']} {json.dumps(row['name'], ensure_ascii=False)} {row['w']:g}x{row['h']:g}" + (f" on {row['page']}" if 'page' in row else '')
                 + (f" ({', '.join(key.split('#')[0] for key in row['props'])})" if row.get('props') else '') for row in rows]
@@ -502,7 +504,7 @@ def parser():
     command.add_argument('--render', nargs='+', metavar='ID', help='render these layers instead')
     command.add_argument('--scale', type=float, help='render scale (default 1)')
     command.add_argument('--format', help='PNG (default), JPG, SVG, PDF; or MP4, WEBM and GIF of an animated frame that lies directly on a page')
-    command.add_argument('--list', metavar='NAMES', help='comma separated: styles, variables, library-variables (of the enabled team libraries), components, all-components (every page), pages, animations, shaders, '
+    command.add_argument('--list', metavar='NAMES', help='comma separated: styles, variables, library-variables (of the enabled team libraries), components, all-components (every page), not-imported (what a web import could not bring over), pages, animations, shaders, '
                                                          'annotation-categories, fonts, fonts:Family')
     command.add_argument('--reconcile', metavar='PLAN_ID', help='read the outcome of a run whose answer was lost')
     command.set_defaults(run=look)

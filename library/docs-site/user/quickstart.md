@@ -4,18 +4,18 @@
 
 At the end of this page, Codex has read the position and size of one layer in your own practice file.
 
-You need Codex or Claude Code, and Figma Desktop, on the same computer, and a Figma Design file that you can edit. You also need Python 3.13 or newer, and macOS or Linux. For Windows, see [Windows](https://github.com/jonsoku-dev/draftmaru/blob/v4.0.0/docs/installation.md#windows).
+You need Codex or Claude Code, and Figma Desktop, on the same computer, and a Figma Design file that you can edit. You also need Python 3.13 or newer, and macOS or Linux. For Windows, see [Windows](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#windows).
 
-This page describes v4.0.0. [All releases](https://github.com/jonsoku-dev/draftmaru/releases)
+This page describes v4.0.0 and the changes after it. [All releases](https://github.com/jonsoku-dev/draftmaru/releases)
 
 ## Set up in one command
-This command is for Codex. In Claude Code, enter `/plugin install draftmaru --marketplace jonsoku-dev/draftmaru`, start a new session and ask Claude to connect Draftmaru to Figma. [Details for Claude Code](https://github.com/jonsoku-dev/draftmaru/blob/v4.0.0/docs/installation.md#method-claude-code)
+This command is for Codex. In Claude Code, enter `/plugin install draftmaru --marketplace jonsoku-dev/draftmaru`, start a new session and ask Claude to connect Draftmaru to Figma. [Details for Claude Code](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#method-claude-code)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jonsoku-dev/draftmaru/main/install.sh | sh
 ```
 
-The command installs the plugin, prepares your workspace and starts the local server. A page in your browser shows what is connected. It tells you when to import and open the plugin in Figma, and gives you prompts for Codex if a step is stuck. Then continue with **Read the selected layer** below. [Options and details](https://github.com/jonsoku-dev/draftmaru/blob/v4.0.0/docs/installation.md#quick-setup)
+The command installs the plugin, prepares your workspace and starts the local server. A page in your browser shows what is connected. It tells you when to import and open the plugin in Figma, and gives you prompts for Codex if a step is stuck. Then continue with **Read the selected layer** below. [Options and details](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#quick-setup)
 
 To do the steps one by one, continue here.
 
@@ -34,7 +34,7 @@ You can also ask Codex to do steps 1 and 2:
 
 > Install the latest Draftmaru from the marketplace registered on this computer. Check the installed path and my existing workspace, then tell me what to do in Figma.
 
-To install from a clone, a ZIP file, a fork or your company's marketplace, see the [installation guide](https://github.com/jonsoku-dev/draftmaru/blob/v4.0.0/docs/installation.md#install). To publish your own version, see [forks](https://github.com/jonsoku-dev/draftmaru/blob/v4.0.0/CONTRIBUTING.md#forks).
+To install from a clone, a ZIP file, a fork or your company's marketplace, see the [installation guide](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#install). To publish your own version, see [forks](https://github.com/jonsoku-dev/draftmaru/blob/main/CONTRIBUTING.md#forks).
 
 ## Register the plugin once
 You do these steps yourself. They do not need Computer Use or the official Figma MCP server.
@@ -43,9 +43,9 @@ You do these steps yourself. They do not need Computer Use or the official Figma
 2. Give Codex the path of the `manifest.json` in that folder. Codex creates your private workspace with that ID. The workspace has its own `manifest.json`.
 3. Choose **Plugins → Development → Import plugin from manifest…** and select the `manifest.json` in the private workspace. Remove the temporary plugin from the development menu.
 
-Keep this one registration. Updates use the same ID and path. To update the plugin, the workspace and the server together, see [updates](https://github.com/jonsoku-dev/draftmaru/blob/v4.0.0/docs/installation.md#updates).
+Keep this one registration. Updates use the same ID and path. To update the plugin, the workspace and the server together, see [updates](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#updates).
 
-For the full steps, see [register your workspace](https://github.com/jonsoku-dev/draftmaru/blob/v4.0.0/docs/installation.md#register-workspace).
+For the full steps, see [register your workspace](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#register-workspace).
 
 ## Read the selected layer
 In each session, Codex keeps the control server running and you open **Draftmaru** once in the Design tab.
@@ -58,7 +58,7 @@ The first read covers only the position and size of the layer.
 
 If Codex finds another file or page, name the one you want. If the connection does not become normal, see [Troubleshooting](/user/troubleshooting.md).
 
-Codex runs a [startup check](https://github.com/jonsoku-dev/draftmaru/blob/v4.0.0/docs/installation.md#automatic-startup) before each job. An install from the original repository must match its latest stable release. A fork, a ZIP copy or another marketplace is not compared with a release. The check stops work only when an installed file is missing, two copies are enabled, or the plugin running in Figma does not match the installed version. The docs always open.
+Codex runs a [startup check](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/installation.md#automatic-startup) before each job. An install from the original repository must match its latest stable release. A fork, a ZIP copy or another marketplace is not compared with a release. The check stops work only when an installed file is missing, two copies are enabled, or the plugin running in Figma does not match the installed version. The docs always open.
 
 ## The pixel studio
 The panel shows a pixel studio with a cat. It reports the connection and the work. You still ask and approve in Codex.

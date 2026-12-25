@@ -97,6 +97,7 @@ python3 -B tools/figma_live_accept.py run --workspace "$WORKSPACE" --with-fast-r
 - [ ] For a [small edit](references/design-ops.md#done-criteria), report only the changed layers, the previous and new values, and the PNG that you opened. The handoff outputs below apply to screen and component work.
 - [ ] A screen or component handoff includes the state of `native-handoff.json`, `screen-spec.json` and `screen-spec.md`. If it did not pass, say `pending_native_handoff` or `blocked`.
 - [ ] For canvas work, list the names and IDs of the changed layers, the path of the last PNG that you opened, the number of fix rounds and the remaining problems. Do not report `applied` as a passed design review.
+- [ ] After a web import, or when the page has layers named `Not imported: …`, run `design_ops.py look --list not-imported`. Tell the user in plain words what is missing on which screen, why, and [how to fill it](../../docs/web-design-capture.md#not-imported).
 - [ ] Keep declared coverage, file freshness (`ssot check`) and actual browser or Figma results apart.
 - [ ] State the completed scope, assumptions, remaining blockers and the first next action that can run. Do not push, deploy or widen the scope without permission.
 - [ ] Design output includes these by default, checked with `design_quality.py --expert --aesthetic`:

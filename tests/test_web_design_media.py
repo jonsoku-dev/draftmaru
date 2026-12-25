@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 from unittest.mock import patch
@@ -205,9 +206,70 @@ class MediaRuleTest(unittest.TestCase):
             self.assertIn(part, svg)
         self.assertNotIn('data-name', svg)
         validate_svg(svg)
-        for bad in ('<style>path{fill:red}</style>', '<path stroke-linecap="url(x)"/>', '<path filter="url(#f)"/>'):
+        for bad in ('<style>path{fill:red}</style>', '<path stroke-linecap="url(x)"/>', '<path mask="url(#f)"/>'):
             with self.subTest(bad), self.assertRaises(ValueError):
                 validate_svg(normalize_svg((SVG % bad).encode()))
+
+    def test_a_logo_loses_its_filter_but_stays(self):
+        svg = normalize_svg((SVG % '<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs><path filter="url(#f)" d="M0 0h2v2z"/>').encode())
+        self.assertNotIn('filter', svg)
+        self.assertIn('d="M0 0h2v2z"', svg)
+        validate_svg(svg)
+
+    def test_exports_of_drawing_tools_keep_their_shape(self):
+        doctype = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"%s>'
+        shape = SVG % '<path d="M0 0h2v2z"/>'
+        self.assertIn('M0 0h2v2z', normalize_svg((doctype % '' + shape).encode()))
+        for unsafe in ('[<!ENTITY a "b">]', '['):
+            with self.subTest(unsafe), self.assertRaises(ValueError):
+                normalize_svg((doctype % unsafe + shape).encode())
+        svg = normalize_svg((SVG % '<defs><linearGradient id="a" x1="1.2e-08" y1="0" x2="1" y2="0"><stop offset="1e-3" stop-color="#fff"/></linearGradient></defs>'
+                                   '<path fill="url(#a)" d="M0 0h2v2z"/>').encode())
+        self.assertIn('x1="0.000000"', svg)
+        self.assertIn('offset="0.001"', svg)
+        validate_svg(svg)
+
+    def test_a_mask_that_shows_whole_shapes_becomes_a_clip_path(self):
+        page = ('<filter id="f"><feFlood/><feGaussianBlur stdDeviation="2"/></filter><mask id="m" style="mask-type:%s" maskUnits="userSpaceOnUse"><path d="M0 0h9v9z" fill="%s"/></mask>'
+                '<g mask="url(#m)"><path d="M1 1h2v2z"/><g filter="url(#f)"><path d="M7 7h2v2z"/></g></g>')
+        for kind, fill in (('alpha', 'black'), ('luminance', 'white')):
+            svg = normalize_svg((SVG % (page % (kind, fill))).encode())
+            validate_svg(svg)
+            self.assertIn('clip-path="url(#m)"', svg)
+            self.assertIn('M1 1h2v2z', svg)
+            self.assertNotIn('M7 7h2v2z', svg)
+        with self.assertRaises(ValueError):
+            normalize_svg((SVG % (page % ('luminance', '#808080'))).encode())
+        # A drop shadow leaves the shape, a hole stays a hole, and the bounds of the mask cut as well.
+        shape = '<path fill-rule="evenodd" d="M0 0h2v2H0zM1 1h1v1H1z" fill="white"/>'
+        svg = normalize_svg((SVG % ('<filter id="f"><feGaussianBlur stdDeviation="1"/><feBlend in="SourceGraphic"/></filter>'
+            f'<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="1" height="2">{shape}</mask><g mask="url(#m)"><g filter="url(#f)"><path d="M0 0h2v2z"/></g></g>')).encode())
+        validate_svg(svg)
+        for part in ('clip-rule="evenodd"', '<clipPath id="m-box"><rect x="0" y="0" width="1" height="2" /></clipPath>', '<g clip-path="url(#m)"><g clip-path="url(#m-box)"><g><path'):
+            self.assertIn(part, svg)
+        with self.assertRaises(ValueError):
+            normalize_svg((SVG % ('<style>.a{clip-path:url(#c)}</style><clipPath id="c"><rect width="1" height="1"/></clipPath>'
+                f'<mask id="m">{shape}</mask><g class="a" mask="url(#m)"/>')).encode())
+
+    def test_comments_cannot_hide_a_declaration_or_stop_the_import(self):
+        hidden = b'<!DOC<!---->TYPE svg [<!EN<!---->TITY p "M0 0h2v2z">]><svg xmlns="http://www.w3.org/2000/svg"><path d="&p;"/></svg>'
+        slow = [SVG % ('<!--' * 40_000), SVG % ('<style>' + 'a' * 150_000 + '</style>'), SVG % ('<style>' + '/*' * 80_000 + '</style>')]
+        for data in (hidden, hidden.replace(b'<!---->', b'<?xml x?>'), slow[0].encode()):
+            with self.assertRaises(ValueError):
+                normalize_svg(data)
+        start = time.monotonic()
+        for text in slow[1:]:
+            normalize_svg(text.encode())
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_a_turned_picture_without_a_usable_size_is_refused(self):
+        turn = {'matrix': [0, 1, -1, 0, 0, 0], 'pivot': [5, 5]}
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s">%s</svg>'
+        box = {'x': 0, 'y': 0, 'width': 10, 'height': 10}
+        self.assertIn('matrix(0 1 -1 0 10 0)', media.turn_svg(svg % ('0 0 10 10', '<path d="M0 0h2v2z"/>'), box, turn)[0])
+        for view, shape, size in (('0 0 0 0', '', 10), ('0 0 10 10', '<rect width="50%" height="5"/>', 10), ('0 0 10 10', '', 1e6)):
+            with self.subTest(view=view, shape=shape), self.assertRaises(ValueError):
+                media.turn_svg(svg % (view, shape), {**box, 'height': size}, turn)
 
     def test_an_icon_file_takes_its_measured_size_and_place(self):
         plain, sized, bare = ('<svg xmlns="http://www.w3.org/2000/svg" %s/>' % text for text in ('viewBox="0 0 24 24"', 'width="24" height="12"', ''))

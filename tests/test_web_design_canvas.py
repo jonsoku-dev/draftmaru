@@ -73,7 +73,8 @@ class CanvasSourceTests(unittest.TestCase):
             graph_path = root / 'graph.json'
             bind_screens([capture_path], 'app', 'Canvas', graph_path)
             graph = json.loads(graph_path.read_bytes())
-            self.assertEqual(graph['nodes'][0]['elements'], [])
+            self.assertEqual(graph['nodes'][0]['elements'], [{'id': 'el-1', 'kind': 'annotation', 'path': [],
+                'box': {'x': 2, 'y': 3, 'width': 120, 'height': 60}, 'label': 'canvas pixels unavailable: canvas is not origin-clean'}])
             self.assertEqual(graph['nodes'][1]['canvas_observations'][0]['status'], 'unavailable')
             self.assertEqual(list(root.glob('assets/*')), [])
 
@@ -120,6 +121,17 @@ class SvgCropTest(unittest.TestCase):
             filled = canvas_capture(root / 'capture.json', root / 'shot.png', 'el-1', 'viewport')
             self.assertEqual(filled['canvases'][0]['canvas']['status'], 'captured')
             self.assertEqual(filled['coverage'], {'complete': True, 'reasons': []})
+
+
+    def test_a_crop_replaces_an_icon_font_image_that_lost_its_fill(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            Image.new('RGB', (100, 100), (1, 2, 3)).save(root / 'shot.png')
+            (root / 'capture.json').write_text(json.dumps({'extent': 'viewport', 'viewport': {'width': 100, 'height': 100},
+                'canvases': [{'id': 'el-1', 'sourceRole': 'icon-font', 'box': {'x': 10, 'y': 10, 'width': 24, 'height': 24},
+                              'canvas': {'width': 96, 'height': 96, 'status': 'captured', 'captureMode': 'icon-font-glyph'}}]}))
+            canvas = canvas_capture(root / 'capture.json', root / 'shot.png', 'el-1', 'viewport')['canvases'][0]['canvas']
+            self.assertEqual((canvas['captureMode'], canvas['width']), ('user-supplied-screenshot-crop', 24))
 
 
 class CropRefusalTest(unittest.TestCase):

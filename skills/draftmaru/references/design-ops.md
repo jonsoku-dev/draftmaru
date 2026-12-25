@@ -13,7 +13,7 @@ The startup check and the connection still apply. `plugin_startup.py require` mu
 | Sync values with the canonical graph, or an import tied to requirements | `prepare --kind sync` / `import` ([token sync](token-sync.md)) |
 | A limited edit pinned to a reviewed revision and previous values, or approval of a plan by its hash | `prepare --kind native-edit` |
 | Clean up repeated values and blocks of an existing page in one go | `figma_refactor.py` |
-| Convert a real web screen to editable layers | [Web design capture](../../../docs/web-design-capture.md) |
+| Convert a real web screen to editable layers | [Web design capture](../../../docs/web-design-capture.md). Afterwards run `look --list not-imported` and [tell the user what is missing](../../../docs/web-design-capture.md#not-imported) |
 | Store assets and place library items with a receipt | [Asset exchange](../../../docs/asset-exchange.md) |
 | Hand off to development | Canvas work, then the [required native handoff check](local-design-audit.md#required-native-handoff-check) |
 

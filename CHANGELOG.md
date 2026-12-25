@@ -4,6 +4,45 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
+## Unreleased
+
+Fixes for icons and colors, found by comparing imports of 15 public pages with the originals.
+
+- Areas: plugin core · tools · skill · docs · tests
+- Changes:
+  - Web import, marks (`figma-bridge/web_design.js`): what cannot be imported gets a pink box in its place, with the reason and the ID in the layer name. All boxes use one shared component. Before, the place was empty and only the import result named it.
+  - `design_ops.py look --list not-imported`: Codex and Claude Code read these marks from the open file and tell you what is missing and how to fill it.
+  - Web import, icon fonts (`tools/web_design_capture.js`): an icon font is now found by how it draws a word, not only by its name. Before, the icons of Google Fonts arrived as cut words such as `fo`.
+  - Web import, linear gradients (`figma-bridge/web_design.js`): a linear gradient behind a box becomes an editable fill. Before, the Bootstrap header lost its color, so its white icons and text could not be seen.
+  - Web import, turned icons (`tools/web_design_media.py`): the arrow of an open accordion and other turned SVG icons are now drawn.
+  - Web import, links (`tools/web_design_capture.js`): a link around taller `<code>` text no longer stops the whole page.
+  - Web import, fonts: when Figma does not have a font, Inter keeps the weight.
+  - Web import, shadows: the soft shadow of a box without a fill is left out and listed, because Figma draws it around the icons inside. A shadow without blur becomes a line.
+  - Web import, fades: a radial gradient to `transparent` no longer turns gray.
+  - Web import, SVG logos (`tools/web_design_media.py`): gradient stops such as `.5` are accepted, numbers such as `1.2e-08`, the standard `DOCTYPE` line and simple masks are accepted, and a `filter` in an SVG is left out and listed. Before, the whole logo was missing.
+  - Web import, closed `<details>`: the hidden text no longer arrives on top of the page.
+  - Web import, wrapped inline backgrounds: each line gets its own background. Before, one box covered the text of both lines.
+  - Web import, gaps (`tools/web_design_canvas_crop.py`): `--canvas-id` can now also replace an icon font image.
+  - Web import, lists: bullets, numbers and the triangle of `<details>` are now drawn. Before, they were missing without a note.
+  - Web import, variable icon fonts: a filled icon stays filled when the page's style sheet gives the font file.
+  - Web import, order: an icon placed over a card or an input no longer lies behind it.
+  - Web import, links and buttons: a badge or a colored word inside a link keeps its look, and hidden words are no longer shown.
+  - Web import, corners: a box can have four different corner radii, and a radius in percent follows the size of the box. Before, the top left radius was used for all corners.
+  - Web import, borders of SVG files: an `<img>` with an SVG file keeps its border and padding.
+  - Web import, hyphens: a word that the browser splits with a hyphen keeps its two lines.
+  - Web import, hints: a placeholder keeps its opacity.
+  - Web import, gaps: embedded pages (`<iframe>`) and controls drawn by the browser, such as sliders, are now listed as left out. Invisible skip links are no longer drawn.
+  - Web import, radial gradients: the background color no longer covers the gradient.
+  - Web import, paint order: an open menu lies over the next section, a glow or a marker line with a negative `z-index` lies behind its card, and a floated picture lies over the backgrounds around it.
+  - Web import, buttons: the outline that a button draws with `box-shadow` is kept, the empty box for the click effect of MUI no longer breaks a button, and a label with a line break keeps both lines.
+  - Web import, rings: several shadow lines around one box arrive in the right order.
+  - Web import, pictures: an `<img>` keeps its padding and round border, and an SVG file that has only a `viewBox` keeps its size.
+  - Web import, gradients: `oklab`, `oklch` and `color-mix()` colors are converted by the browser. A gradient on a turned box is listed instead of drawn the wrong way.
+  - Web import, SVG masks: holes (`evenodd`) and the bounds of a mask are kept.
+  - Web import, safety (`tools/web_design_media.py`): a comment can no longer hide a `DOCTYPE` or `ENTITY` in an SVG, and a long broken comment no longer stops the command for minutes.
+  - Not covered: the fill of a variable icon font from another site, such as the Google Fonts style sheet, and picture bullets, right-to-left lists and unusual counters. The capture lists them.
+- If you patched your copy: refresh the workspace once, because the panel code changed. The hash of `figma-bridge/web_design.js` in `library/figma-api/coverage-baseline.json` changed.
+
 ## 4.0.0 · 2026-12-25
 
 Icons from a web page now arrive in Figma with their shape and place. The names of saved data, settings and variables are now the same everywhere: `draftmaru`.

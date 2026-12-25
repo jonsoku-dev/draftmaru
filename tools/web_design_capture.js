@@ -1,6 +1,7 @@
 /**
  * Read a rendered page into web-design graph geometry. Call in the page's
- * browser evaluation context. This function reads the DOM and requests no URLs.
+ * browser evaluation context. This function reads the DOM. It requests no URLs, except the
+ * font file of the page itself for a filled icon, which the browser then has in its cache.
  * Two things need a short-lived copy in the page, removed at once: a sprite beside its <use>, and the box of ::before or ::after.
  * The whole document is measured unless the caller asks for `extent: 'viewport'`.
  */
@@ -19,9 +20,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   const coverageReasons = new Set(), omissions = [];
   if (extent === 'viewport' && documentHeight > innerHeight + 1) coverageReasons.add('viewport extent requested');
   if (extent === 'document' && documentHeight > MAX_FRAME) coverageReasons.add('document exceeds the 32768 px Figma frame height');
-  // Paint order relative to the Figma parent: [bucket, z-index, DOM sequence] (CSS 2.1 Appendix E, simplified).
+  // Paint order relative to the Figma parent: [bucket, z-index, DOM sequence], one group for each stacking context or
+  // positioned element without a frame of its own (CSS 2.1 Appendix E, simplified).
   let sequence = 0;
-  const FLOW = {fixed: null, positioned: false};
+  const FLOW = {base: [], flow: []};
   function stackingContext(style, parentStyle) {
     const zIndex = Number.parseInt(style.zIndex, 10), numeric = Number.isFinite(zIndex);
     const positioned = !!style.position && style.position !== 'static';
@@ -29,18 +31,40 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if ((positioned || flexItem) && numeric) return zIndex < 0 ? [0, zIndex] : zIndex > 0 ? [3, zIndex] : [2, 0];
     if (['fixed', 'sticky'].includes(style.position) || numeric1(style.opacity) < 1
         || (style.transform && style.transform !== 'none') || (style.filter && style.filter !== 'none')
+        || ['translate', 'scale', 'rotate', 'perspective', 'clipPath', 'maskImage', 'backdropFilter'].some(key => style[key] && style[key] !== 'none')
+        || /transform|opacity|filter|translate|scale|rotate|perspective/.test(style.willChange || '') || /paint|layout|strict|content/.test(style.contain || '')
         || style.isolation === 'isolate' || (style.mixBlendMode && style.mixBlendMode !== 'normal')) return [2, 0];
     return null;
   }
   function numeric1(value) { const n = Number.parseFloat(value); return Number.isFinite(n) ? n : 1; }
-  function stackKey(style, parentStyle, context) {
-    if (context.fixed) return {key: context.fixed, child: context};
-    const own = stackingContext(style, parentStyle);
-    if (own) return {key: own, child: {fixed: own, positioned: true}};
-    const positioned = context.positioned || (!!style.position && style.position !== 'static');
-    const key = positioned ? [2, 0] : [1, 0];
-    return {key, child: {fixed: null, positioned}};
+  // `host` is the frame around these layers, when its box makes no stacking context and cuts nothing off.
+  function stackKey(style, parentStyle, {base, flow, host}) {
+    const own = stackingContext(style, parentStyle), positioned = !!style.position && style.position !== 'static';
+    if (!own && !positioned) {
+      if (!['left', 'right'].includes(style.float)) return {key: [...flow, 1, 0], child: {base, flow, host}};
+      // A float lies above the backgrounds of the blocks around it.
+      const key = [...flow, 1, 1, ++sequence];
+      return {key: [...key, 1, 0], child: {base, flow: key, host}};
+    }
+    const key = [...base, ...(own || [2, 0]), ++sequence];
+    return {key: [...key, 1, 0], child: {base: own ? key : base, flow: key, host: own ? null : host}};
   }
+  // A negative z-index goes behind a box without a stacking context, so the layer leaves the frame of that box.
+  function hostBehind(style, parentStyle, context) {
+    let out = null;
+    if (stackingContext(style, parentStyle)?.[0] === 0) for (let host = context.host; host; host = host.context.host) if (host.painted) out = host;
+    return out;
+  }
+  const lifts = [];
+  // An open menu that hangs out of its frame lies above what follows. Its frame moves up, unless that would cover something else.
+  function liftHosts(layers) {
+    const meet = (a, b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > .5 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > .5;
+    for (const {item, box: hanging, stack} of lifts) {
+      const between = layers.filter(layer => layer !== item && layer.path.at(-1) === item.path.at(-1) && paintOrder(layer.stack, item.stack) > 0 && paintOrder(layer.stack, stack) < 0);
+      if (between.some(layer => meet(layer.box, hanging)) && !between.some(layer => meet(layer.box, item.box))) item.stack = stack;
+    }
+  }
+  const paintOrder = (a, b) => { let i = 0; while (a[i] === b[i] && i < a.length) i++; return a[i] - b[i]; };
   const round = v => Math.round(v * 100) / 100;
   const numeric = (value, fallback = 0) => {
     const n = Number.parseFloat(value);
@@ -110,8 +134,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if (!css || css === 'none') return null;
     if (css === 'transparent') return includeTransparent ? '#00000000' : null;
     const numbers = css.match(/-?[\d.]+(?:e[+-]?\d+)?/gi)?.map(Number);
-    if (!numbers || numbers.length < 3) return null;
-    let [r,g,b,alpha = 1] = numbers;
+    const mix = css.startsWith('color-mix(');
+    if (!mix && (!numbers || numbers.length < 3)) return null;
+    let [r,g,b,alpha = 1] = numbers || [];
     if (/^rgba?\(/.test(css)) {
       [r,g,b] = [r/255,g/255,b/255];
     } else if (/^color\(srgb /.test(css)) {
@@ -151,9 +176,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return b.width>0 && b.height>0 && b.x<width && b.y<height && b.x+b.width>0 && b.y+b.height>0;
   }
   let currentStack = [1, 0];
-  function push(layer) {
-    if (elements.length + unboundImages.length + canvases.length >= maxLayers) throw Error('Screen exceeds the approved layer budget. Choose a smaller viewport or section.');
-    elements.push({...layer,path:[...layer.path],stack:[...currentStack,++sequence]});
+  const markers = [];
+  function push(layer, list = elements) {
+    if (list === elements && elements.length + unboundImages.length + canvases.length >= maxLayers) throw Error('Screen exceeds the approved layer budget. Choose a smaller viewport or section.');
+    list.push({...layer,path:[...layer.path],stack:[...currentStack,++sequence]});
   }
   function mediaCandidate(candidate) {
     if(elements.length+unboundImages.length+canvases.length>=maxLayers)throw Error('Screen exceeds the approved layer budget.');
@@ -180,13 +206,25 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }
     parts.push(value.slice(start).trim());return parts;
   }
-  function linearGradient(value) {
-    const match=/^linear-gradient\(\s*(-?[\d.]+)deg\s*,\s*(.*)\)$/.exec(value);if(!match)return null;
+  const oneColor=/^(?:[a-z-]+\([^()]*\)|[#\w]+)$/i;
+  // Without bounds only an angle and percentages are known; side names, corners and pixels need the size of the box.
+  function linearGradient(value, bounds=null) {
+    const list=/^linear-gradient\((.*)\)$/.exec(value);if(!list)return null;
+    const parts=splitCssList(list[1]), head=/^(?:(-?[\d.]+)deg|to ((?:left|right|top|bottom)(?: (?:left|right|top|bottom))?))?(?: ?in (?:oklab|lab|srgb|srgb-linear))?$/.exec(parts[0]);
+    if(head)parts.shift();
+    if(!bounds&&head?.[1]===undefined)return null;
+    let turn=head?.[1]===undefined?180:Number(head[1]);
+    if(head?.[2]){
+      const {width:w,height:h}=bounds, x=/left/.test(head[2])?-1:/right/.test(head[2])?1:0, y=/top/.test(head[2])?1:/bottom/.test(head[2])?-1:0;
+      // Toward a corner, the middle color runs through the other two corners.
+      turn=Math.atan2(x*(y?h:1),y*(x?w:1))*180/Math.PI;
+    }
+    const radians=turn*Math.PI/180, length=bounds?Math.abs(bounds.width*Math.sin(radians))+Math.abs(bounds.height*Math.cos(radians)):0;
     const stops=[];
-    for(const part of splitCssList(match[2])){
-      const row=/^(.*?)(?:\s+([\d.]+)%)?$/.exec(part);if(!row)return null;
-      const parsed=color(row[1].trim(),true);if(!parsed)return null;
-      stops.push({position:row[2]===undefined?null:Number(row[2])/100,color:parsed});
+    for(const part of parts){
+      const row=/^(.*?)(?:\s+(-?[\d.]+)(%|px))?$/.exec(part);if(!row||row[3]==='px'&&!length)return null;
+      const parsed=oneColor.test(row[1].trim())&&color(row[1].trim(),true);if(!parsed)return null;
+      stops.push({position:row[2]===undefined?null:Number(row[2])/(row[3]==='px'?length:100),color:parsed});
     }
     if(stops.length<2||stops.length>16)return null;
     if(stops[0].position===null)stops[0].position=0;
@@ -197,8 +235,48 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const from=i-1,step=(stops[end].position-stops[from].position)/(end-from);
       for(let j=i;j<end;j++)stops[j].position=stops[from].position+step*(j-from);i=end;
     }
-    if(stops.some((stop,i)=>stop.position<0||stop.position>1||(i>0&&stop.position<stops[i-1].position)))return null;
-    return {angle:(Number(match[1])%360+360)%360,stops:stops.map(stop=>({position:stop.position,color:stop.color}))};
+    if(stops.some((stop,i)=>i>0&&stop.position<stops[i-1].position))return null;
+    // Figma mixes in sRGB. Any other mix needs steps in between: Tailwind CSS names oklab, and CSS takes it by itself for colors such as oklch().
+    const space=/in ([a-z-]+)$/.exec(head?.[0]||'')?.[1]||(parts.every(part=>/^(?:rgba?\(|#|transparent)/.test(part))?'srgb':'oklab');
+    const shares=!bounds||space==='srgb'||stops.length>8?[]:stops.length>4?[.5]:[.25,.5,.75];
+    if(shares.length)for(let i=stops.length-1;i>0;i--){
+      const from=stops[i-1], to=stops[i], steps=shares.map(share=>({position:from.position+(to.position-from.position)*share,color:color('color-mix(in '+space+', '+from.color+', '+to.color+' '+share*100+'%)',true)}));
+      if(to.position>from.position&&steps.every(step=>step.color))stops.splice(i,0,...steps);
+    }
+    const clear=fadeStops(stops), cut=stops.some(stop=>stop.position<0||stop.position>1)
+      ?[{position:0,color:gradientColor(clear.slice(Math.max(0,clear.findLastIndex(stop=>stop.position<=0))),0)},...stops.filter(stop=>stop.position>0&&stop.position<1),{position:1,color:gradientColor(clear,1)}]:stops;
+    return cut.length>16?null:{angle:(turn%360+360)%360,stops:cut.map(stop=>({position:stop.position,color:stop.color}))};
+  }
+  // Figma stops lie inside the box. One outside it gives way to the color that the box shows at its edge.
+  function gradientColor(stops, position) {
+    const next=stops.findIndex(stop=>stop.position>=position);
+    if(next<=0)return stops.at(next).color;
+    const from=stops[next-1], to=stops[next], share=(position-from.position)/(to.position-from.position);
+    const channels=hex=>hex.slice(1).padEnd(8,'f').match(/../g).map(part=>Number.parseInt(part,16)), end=channels(to.color);
+    return '#'+channels(from.color).map((value,i)=>Math.round(value+(end[i]-value)*share).toString(16).padStart(2,'0')).join('').replace(/^(.{6})ff$/,'$1');
+  }
+  const turned=s=>{
+    const [a,b,c,d]=/^matrix\(([^)]*)\)$/.exec(s.transform||'')?.[1].split(',').map(Number)||[1,0,0,1];
+    return Math.abs(b)>1e-6||Math.abs(c)>1e-6||a<0||d<0||!['none','',undefined].includes(s.rotate);
+  };
+  const turnedParent=el=>{for(let up=el.parentElement;up;up=up.parentElement)if(turned(getComputedStyle(up)))return true;return false;};
+  // The gradient that fills a whole box. One that lies over a picture or repeats as a pattern has no such fill.
+  function boxGradient(style, bounds) {
+    if(!bounds||turned(style)||[style.backgroundClip,style.webkitBackgroundClip].includes('text'))return null;
+    const layers=splitCssList(String(style.backgroundImage)), last=layers.length-1, sizes=splitCssList(String(style.backgroundSize||'auto'));
+    if(layers.slice(0,last).some(layer=>layer.includes('gradient('))||!/^(?:auto(?: auto)?|cover|contain|100%(?: 100%| auto)?)$/.test(sizes[last%sizes.length]))return null;
+    const at=key=>{const list=splitCssList(String(style[key]||''));return list[last%list.length];}, clip=at('backgroundClip');
+    if(/(?:^|\s)-?(?!0px)[\d.]+px/.test(at('backgroundPosition'))||[at('backgroundOrigin'),clip].includes('content-box')||at('backgroundAttachment')==='fixed'
+      ||clip==='padding-box'&&['Top','Right','Bottom','Left'].some(side=>borderOf(style,side)>0))return null;
+    const edge=side=>borderOf(style,side);
+    const gradient=linearGradient(layers[last],{width:Math.max(1,bounds.width-edge('Left')-edge('Right')),height:Math.max(1,bounds.height-edge('Top')-edge('Bottom'))});
+    return gradient&&{angle:Math.round(gradient.angle*100)/100,stops:fadeStops(gradient.stops)};
+  }
+  // CSS fades to "transparent" without the black that is in it; Figma mixes the colors as written.
+  function fadeStops(stops) {
+    const clear=hex=>/^#.{6}00$/.test(hex);
+    return stops.map(({position,color:hex},index)=>({position:Math.round(position*1e4)/1e4,
+      color:clear(hex)?([...stops.slice(0,index).reverse(),...stops.slice(index+1)].find(stop=>!clear(stop.color))?.color||hex).slice(0,7)+'00':hex}));
   }
   function textTransform(style, characters) {
     // shortcut: capitalize treats each run start as a word start, so `<b>Hel</b>lo` reads "Lo"; walk the parent text if that matters.
@@ -223,7 +301,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     else if(clipped){
       const first=cssGradient;
       const stop=first&&splitCssList(first.slice(first.indexOf(',')+1,first.length-1))[0];
-      const representative=stop&&color(stop.replace(/\s+[\d.]+%$/,''),true)
+      const representative=stop&&color(/^(?:[a-z-]+\([^()]*\)|[#\w]+)/i.exec(stop)?.[0],true)
         ||color(style.color)||color(style.backgroundColor);
       if(representative){text.color=representative;text.paintApproximation='first-gradient-stop';}
       limitations.add('text gradient approximated as a solid color');
@@ -343,12 +421,24 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const out=c.map(n=>Math.round(n*255).toString(16).padStart(2,'0')).join('');
     return '#'+out+(a<1?Math.round(a*255).toString(16).padStart(2,'0'):'');
   }
+  // One radius for all corners, or four from the top left clockwise. Radii that do not fit shrink together, as in CSS.
+  function corners(style, bounds) {
+    const size=corner=>{const css=style['border'+corner+'Radius'];return css===undefined?null:bounds&&/^[\d.]+%/.test(css)?numeric(css)*bounds.width/100:numeric(css);};
+    const first=size('TopLeft')||0, sizes=[first,...['TopRight','BottomRight','BottomLeft'].map(corner=>size(corner)??first)], [a,b,c,d]=sizes;
+    const fit=bounds?Math.min(1,...[[a+b,bounds.width],[b+c,bounds.height],[c+d,bounds.width],[d+a,bounds.height]].filter(([sum])=>sum>0).map(([sum,room])=>room/sum)):1;
+    const radii=sizes.map(value=>round(value*fit));
+    if(!radii.some(value=>value>0))return {};
+    return radii.every(value=>value===radii[0])?{borderRadius:radii[0]}:{cornerRadii:radii};
+  }
+  const rounding=({borderRadius,cornerRadii})=>borderRadius?{borderRadius}:cornerRadii?{cornerRadii}:null;
   function paint(style, allowColorFilters=false, bounds=null, captureSvgFilter=false, maskDrawn=false) {
     const p={},bg=color(style.backgroundColor),border=numeric(style.borderTopWidth);
     if (bg) p.background=bg;
     if (style.backgroundImage !== 'none') {
       const radial = radialGradient(style.backgroundImage);
-      if (radial) p.radialGradient = radial;
+      const linear = radial ? null : boxGradient(style, bounds);
+      if (radial) p.radialGradient = {...radial,stops:fadeStops(radial.stops)};
+      else if (linear) p.linearGradient = linear;
       else limitations.add('background image or unsupported gradient');
     }
     if(!maskDrawn&&style.maskImage&&style.maskImage!=='none'){
@@ -359,7 +449,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(layers.length&&layers.every(Boolean)&&compositeSupported){
         if(layers.length===1&&layers[0].kind==='linear')p.alphaMask={angle:layers[0].angle,stops:layers[0].stops};
         else {p.alphaMasks=layers;p.alphaMaskComposite='intersect';}
-      }else limitations.add('unsupported CSS mask composition or layer');
+      }else{
+        // Such a mask often leaves only a thin edge. The whole gradient would cover the content.
+        limitations.add('unsupported CSS mask composition or layer');delete p.linearGradient;
+      }
     }
     const sides=['Top','Right','Bottom','Left'].map(side=>{
       const lineStyle=style['border'+side+'Style'];
@@ -381,14 +474,13 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         else limitations.add('mixed-color non-solid borders use the widest side color');
       }
     }
-    const radius=numeric(style.borderTopLeftRadius);
-    if(radius>0)p.borderRadius=radius;
-    if(p.borderSideColors&&radius>0)limitations.add('mixed-color border edges are drawn with square corners');
+    Object.assign(p,corners(style,bounds));
+    if(p.borderSideColors&&rounding(p))limitations.add('mixed-color border edges are drawn with square corners');
     if(numeric(style.opacity,1)<1)p.opacity=numeric(style.opacity,1);
     const effects=[];
-    const splitFunctions=value=>value.match(/(?:rgba?\([^)]*\)|[^,])+/g)?.map(x=>x.trim())||[];
+    const splitFunctions=value=>value.match(/(?:\([^)]*\)|[^,])+/g)?.map(x=>x.trim())||[];
     const shadow=(part,type)=>{
-      const colorMatch=part.match(/rgba?\([^)]*\)|#[\da-f]{3,8}|\b(?:black|white|transparent)\b/i);
+      const colorMatch=part.match(/(?:rgba?|hsla?|oklab|oklch|lab|lch|color)\([^)]*\)|#[\da-f]{3,8}|\b(?:black|white|transparent)\b/i);
       const nums=(part.replace(colorMatch?.[0]||'', '').match(/-?(?:\d*\.)?\d+px/g)||[]).map(x=>Number.parseFloat(x));
       if(nums.length<2||nums.length>4)return null;
       const c=color(colorMatch?.[0]||'rgba(0,0,0,.25)',true);if(!c)return null;
@@ -468,7 +560,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       const linear=node.tagName.toLowerCase()==='lineargradient', name=linear?'linearGradient':'radialGradient';
       const attrs=[];
       for(const key of [...(linear?['x1','y1','x2','y2']:['cx','cy','r','fx','fy']),'gradientUnits','gradientTransform']){
-        const value=chain.map(n=>n.getAttribute(key)).find(item=>item);
+        let value=chain.map(n=>n.getAttribute(key)).find(item=>item);
+        // Drawing tools write a number close to 0 as 1.2e-08.
+        if(/^-?[\d.]+e[-+]?\d+%?$/i.test(value))value=unit(Number.parseFloat(value))+(value.endsWith('%')?'%':'');
         if(!value||(key==='gradientUnits'&&!['objectBoundingBox','userSpaceOnUse'].includes(value)))continue;
         if(!key.startsWith('gradient')&&(!/^-?(?:\d+\.?\d*|\.\d+)%?$/.test(value)||Math.abs(Number.parseFloat(value))>MAX_FRAME))throw Error('complex SVG');
         attrs.push(' '+key+'="'+esc(value)+'"');
@@ -600,11 +694,49 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   // Private-use characters and ligature names mean nothing in a font that Figma does not have, so keep their pixels.
   function iconGlyph(style, text) {
     return !!text.trim()&&(/^\s*(?:[\ue000-\uf8ff\u{f0000}-\u{10fffd}]\s*)+$/u.test(text)
-      ||/^["']?(?:material (?:icons|symbols)|[^,]*(?:icon|awesome|glyph))/i.test(style.fontFamily||''));
+      ||/^["']?(?:material (?:icons|symbols)|[^,]*(?:icon|awesome|glyph))/i.test(style.fontFamily||'')||wordIsOneGlyph(style,text.trim()));
+  }
+  const canvasFont = style => [style.fontStyle,style.fontWeight,numeric(style.fontSize,16)+'px',style.fontFamily].join(' ');
+  // An icon font of any name draws "arrow_back" as one picture, so the word is far from as wide as its letters. In text fonts
+  // the two differ by a tenth, and by a quarter in a script such as Zapfino.
+  let ruler;
+  function wordIsOneGlyph(style, word) {
+    if(!/^[a-z0-9_-]{2,40}$/i.test(word))return false;
+    if(ruler===undefined)ruler=document.createElement?.('canvas')?.getContext?.('2d')||null;
+    if(!ruler?.measureText)return false;
+    ruler.font=canvasFont(style);
+    const whole=ruler.measureText(word).width, letters=[...word].reduce((sum,letter)=>sum+ruler.measureText(letter).width,0);
+    return Math.min(whole,letters)<Math.max(whole,letters)*.6;
+  }
+  // A canvas ignores font-variation-settings, so a filled icon of a variable font would come out as an outline. A second
+  // copy of the page's font can carry them. This needs the font file, which only a readable style sheet gives.
+  const variedFonts=new Map();
+  function variedFont(style) {
+    const settings=style.fontVariationSettings, family=style.fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g,''), key=family+'|'+settings+'|'+style.fontWeight+'|'+style.fontStyle;
+    if(['normal','',undefined].includes(settings))return null;
+    if(variedFonts.has(key))return variedFonts.get(key)?.family||null;
+    variedFonts.set(key,null);
+    try{
+      const rules=[...document.styleSheets].flatMap(sheet=>{try{return [...sheet.cssRules];}catch(_){return [];}})
+        .filter(rule=>rule.type===5&&rule.style.getPropertyValue('font-family').trim().replace(/^['"]|['"]$/g,'')===family);
+      const src=rules.length===1&&/url\((["']?)([\s\S]*?)\1\)/.exec(rules[0].style.getPropertyValue('src'))?.[2];
+      if(src){
+        const url=new URL(src,rules[0].parentStyleSheet.href||location.href);let bytes=null;
+        if(url.protocol==='data:'&&/;base64,/.test(src))bytes=atob(decodeURIComponent(src.slice(src.indexOf(',')+1)));
+        else if(url.origin===location.origin&&mediaLoaded(url.href)){
+          const request=new XMLHttpRequest();request.open('GET',url.href,false);request.overrideMimeType('text/plain; charset=x-user-defined');request.send();
+          if(request.status===200)bytes=request.responseText;
+        }
+        const face=bytes&&new FontFace('draftmaru-varied-'+variedFonts.size,Uint8Array.from(bytes,sign=>sign.charCodeAt(0)&255).buffer,{variationSettings:settings,weight:rules[0].style.getPropertyValue('font-weight')||'normal'});
+        if(face&&face.status==='loaded'&&face.variationSettings!==undefined){document.fonts.add(face);variedFonts.set(key,face);return face.family;}
+      }
+    }catch(_){}
+    limitations.add('icon font drawn without its variation settings, such as fill');
+    return null;
   }
   function measureGlyph(style, text) {
-    const canvas=document.createElement('canvas'), pen=canvas.getContext('2d');
-    const font=[style.fontStyle,style.fontWeight,numeric(style.fontSize,16)+'px',style.fontFamily].join(' ');
+    const canvas=document.createElement('canvas'), pen=canvas.getContext('2d'), varied=variedFont(style);
+    const font=varied?[style.fontStyle,style.fontWeight,numeric(style.fontSize,16)+'px','"'+varied+'"'].join(' '):canvasFont(style);
     pen.font=font;
     const m=pen.measureText(text), left=Math.max(0,m.actualBoundingBoxLeft);
     return {canvas,pen,font,left,advance:m.width,width:left+Math.max(m.width,m.actualBoundingBoxRight),ascent:m.fontBoundingBoxAscent,rise:m.actualBoundingBoxAscent,height:m.fontBoundingBoxAscent+m.fontBoundingBoxDescent};
@@ -632,9 +764,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       return match?[{index,src:match[2].replace(/\\(.)/g,'$1'),size:at('Size',index),position:at('Position',index),repeat:at('Repeat',index)}]:[];
     });
   }
+  const SVG_FILE=/^data:image\/svg|\.svg(?:[?#]|$)/i;
   // Only a picture that the page already loaded answers at once, so this adds no request.
+  // For an SVG without width and height Chrome answers 150 x 150 or 300 x 150, which is not its size. The binding step has the file.
   function naturalSize(url) {
-    if(typeof Image!=='function'||!(url.startsWith('data:')||mediaLoaded(url)))return null;
+    if(SVG_FILE.test(url)||typeof Image!=='function'||!(url.startsWith('data:')||mediaLoaded(url)))return null;
     const image=new Image();image.src=url;
     return image.complete&&image.naturalWidth?{width:image.naturalWidth,height:image.naturalHeight}:null;
   }
@@ -654,7 +788,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     }else{
       const [first='auto',second='auto']=size.split(/\s+(?![^()]*\))/);
       w=first==='auto'?null:along(first,area.width);h=second==='auto'?null:along(second,area.height);
-      // Chrome answers for a loaded PNG but not for an SVG. The binding step has the file and finishes the placement.
+      // The binding step has the file and finishes the placement.
       if((w===null||h===null)&&!natural)return {...full,cssPlacement:{width:w,height:h,position:[px,py]}};
       if(w===null&&h===null){w=natural.width;h=natural.height;}
       else if(w===null)w=h*natural.width/natural.height;
@@ -666,7 +800,8 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   // An icon mask shows its background color through the picture: the same result as a one-color picture.
   const maskIcon = s => cssImages(s,'mask').length===1&&splitCssList(s.maskImage).length===1&&!cssImages(s,'background').length&&!!color(s.backgroundColor);
-  function pushCssImages(id, path, s, b, radius) {
+  // `turn` is the CSS matrix of a turned box and the page point it turns around; `b` is then the box before the turn.
+  function pushCssImages(id, path, s, b, rounded, turn=null) {
     const mask=maskIcon(s), kind=mask?'mask':'background';
     const edge=side=>borderOf(s,side);
     const area=mask?b:{x:round(b.x+edge('Left')),y:round(b.y+edge('Top')),width:round(b.width-edge('Left')-edge('Right')),height:round(b.height-edge('Top')-edge('Bottom'))};
@@ -679,15 +814,16 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       let owner=path;
       // A sprite sheet is larger than the box that shows one picture of it.
       if(cssPlacement||at.x<area.x-.5||at.y<area.y-.5||at.x+at.width>area.x+area.width+.5||at.y+at.height>area.y+area.height+.5){
-        push({id:itemId+'-clip',path,kind:'frame',name:kind,clipsContent:true,box:area,paint:radius?{borderRadius:radius}:{}});
+        push({id:itemId+'-clip',path,kind:'frame',name:kind,clipsContent:true,box:turn?turnedBox(area,turn):area,paint:rounded||{}});
         owner=[...path,itemId+'-clip'];
       }
-      let look=radius&&['x','y','width','height'].every(key=>Math.abs(at[key]-area[key])<.5)?{borderRadius:radius}:{};
+      let look=rounded&&['x','y','width','height'].every(key=>Math.abs(at[key]-area[key])<.5)?rounded:{};
       if(mask){
         const [solid,alpha]=opaque(color(s.backgroundColor));
         look={cssFilter:[{name:'brightness',value:0}],svgSilhouetteColor:solid,...(alpha<1?{opacity:alpha}:{})};
       }
-      mediaCandidate({id:itemId,path:[...owner],box:at,requestTarget:url,status:url.startsWith('data:')||mediaLoaded(url)?'loaded':'unloaded',mediaKind:kind,alt:'',objectFit,...(cssPlacement?{cssPlacement}:{}),...(svgFit?{svgFit}:{}),paint:look,position:elements.length});
+      if(turn&&numeric1(s.opacity)<1)look={...look,opacity:(look.opacity??1)*numeric1(s.opacity)};
+      mediaCandidate({id:itemId,path:[...owner],box:at,requestTarget:url,status:url.startsWith('data:')||mediaLoaded(url)?'loaded':'unloaded',mediaKind:kind,alt:'',objectFit,...(cssPlacement?{cssPlacement}:{}),...(svgFit?{svgFit}:{}),...(turn?{turn}:{}),paint:look,position:elements.length});
     }
   }
   // The computed style of ::before or ::after, when it draws something.
@@ -701,7 +837,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const [a,b,c,d]=/^matrix\(([^)]*)\)$/.exec(ps.transform||'')?.[1].split(',').map(Number)||[1,0,0,1];
     if(flat||Math.abs(a*d-b*c)<1e-6||/(?:^|\s)0(?:\s|$)/.test(ps.scale||''))return null;
     const border=['Top','Right','Bottom','Left'].some(side=>borderOf(ps,side)>0&&color(ps['border'+side+'Color']));
-    return pseudoText(ps).trim()||/(?:^|\s)(?:url|counters?|attr)\(/.test(ps.content)||border||color(ps.backgroundColor)||cssImages(ps,'background').length?ps:null;
+    return pseudoText(ps).trim()||/(?:^|\s)(?:url|counters?|attr)\(/.test(ps.content)||border||color(ps.backgroundColor)||cssImages(ps,'background').length||/gradient\(/.test(ps.backgroundImage||'')?ps:null;
   }
   const pseudoText = ps => [...(/^(?:"(?:[^"\\]|\\.)*"\s*)+/.exec(ps.content)?.[0]||'').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(match=>match[1]).join('').replace(/\\([0-9a-f]{1,6}) ?|\\(.)/gi,(_,code,plain)=>code?String.fromCodePoint(Number.parseInt(code,16)):plain);
   // The page styles that switch off the real ::before and ::after while a copy stands in for one of them.
@@ -715,7 +851,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   // The browser tells the style of ::before and ::after, not their place. An element with the same style in the same spot gets the
   // same box in any layout, so measure that one and take it away at once. If the page moves meanwhile, the answer is worth nothing.
-  function pushPseudo(el, which, s, id, path, context, stack) {
+  function pushPseudo(el, which, s, id, path, context) {
     const ps=pseudoStyle(el,which);
     if(!ps)return;
     const before=which==='::before', text=pseudoText(ps), itemId=id+(before?'-before':'-after');
@@ -745,19 +881,20 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         if(['input','select','textarea','img','video'].includes(el.tagName.toLowerCase()))omit(itemId,'::before or ::after position is unknown');
         return;
       }
-      currentStack=path.at(-1)===id||!stack?stackKey(style,s,context).key:stack;
+      const behind=hostBehind(style,s,context);
+      if(behind)({item:{path},context}=behind);
+      currentStack=stackKey(style,s,context).key;
       if(turn.is2D&&!turn.isIdentity&&(turn.b||turn.c||turn.a!==1||turn.d!==1)||cssTriangle(style,b)){
-        pushTurnedBox(itemId,path,style,b.x,b.y,b.width,b.height,matrix,origin,!!text.trim());return;
+        pushTurnedBox(itemId,path,picture?{backgroundImage:style.content,backgroundSize:'100% 100%',opacity:style.opacity}:style,b.x,b.y,b.width,b.height,matrix,origin,!!text.trim());return;
       }
       b.x=round(b.x+turn.e);b.y=round(b.y+turn.f);
       if(!intersects(b))return;
       const icon=maskIcon(style), p=paint(style,false,b,false,icon);
       if(icon)delete p.background;
-      if(p.borderRadius)p.borderRadius=round(Math.min(p.borderRadius,b.width/2,b.height/2));
       let inner=path;
       if(Object.keys(p).length){push({id:itemId,path,kind:'frame',name:which.slice(2),clipsContent:false,box:b,paint:p});inner=[...path,itemId];}
-      if(cssImages(style,'background').length||icon)pushCssImages(itemId,inner,style,b,p.borderRadius);
-      if(picture)pushCssImages(itemId,inner,{backgroundImage:style.content,backgroundSize:'100% 100%'},b,0);
+      if(cssImages(style,'background').length||icon)pushCssImages(itemId,inner,style,b,rounding(p));
+      if(picture)pushCssImages(itemId,inner,{backgroundImage:style.content,backgroundSize:'100% 100%'},b,null);
       if(text.trim()){
         const first=elements.length, firstCanvas=canvases.length;
         textRuns(probe.firstChild,style,itemId,inner);
@@ -770,16 +907,88 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       probe.remove();el.removeAttribute(PROBE);currentStack=saved;
     }
   }
+  // The number of a list item, or null when the page counts in a way of its own.
+  function ordinal(li) {
+    const list=li.parentElement, tag=list?.tagName, own=getComputedStyle(li), item=/(?:^|\s)list-item\b/;
+    if(!['OL','UL','MENU'].includes(tag)||[own.counterIncrement,own.counterSet,own.counterReset,getComputedStyle(list).counterReset].some(value=>item.test(value||'')&&value!=='list-item 0'))return null;
+    const items=[...list.children].filter(child=>getComputedStyle(child).display==='list-item'), step=tag==='OL'&&list.reversed?-1:1;
+    let value=(tag!=='OL'?1:list.hasAttribute('start')?list.start:step<0?items.length:1)-step;
+    for(const child of items){
+      const set=child.tagName==='LI'&&child.hasAttribute('value')?Number.parseInt(child.getAttribute('value'),10):NaN;
+      value=Number.isNaN(set)?value+step:set;
+      if(child===li)return value;
+    }
+    return null;
+  }
+  function counterText(type, value) {
+    const letters=first=>{let text='';for(let left=value;left>0;left=Math.floor((left-1)/26))text=String.fromCharCode(first+(left-1)%26)+text;return text;};
+    const roman=()=>{let text='',left=value;for(const [size,sign] of [[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']])for(;left>=size;left-=size)text+=sign;return text;};
+    if(type==='decimal')return String(value);
+    if(type==='decimal-leading-zero')return (value<0?'-':'')+String(Math.abs(value)).padStart(2,'0');
+    if(value<1||value>3999)return /^(?:lower|upper)-(?:alpha|latin|roman)$/.test(type)?String(value):null;
+    return ({'lower-alpha':()=>letters(97),'lower-latin':()=>letters(97),'upper-alpha':()=>letters(65),'upper-latin':()=>letters(65),'lower-roman':roman,'upper-roman':()=>roman().toUpperCase()})[type]?.()??null;
+  }
+  // No API tells where the bullet, number or triangle of a list item is. These are the rules of Chromium's list marker layout.
+  function pushMarker(el, s, id, path, b) {
+    const type=s.listStyleType, ms=getComputedStyle(el,'::marker'), content=ms.content||'normal', inside=s.listStylePosition==='inside';
+    const image=!['none','',undefined].includes(s.listStyleImage), written=/^(?:"(?:[^"\\]|\\.)*"\s*)+$/.test(content);
+    if(content==='none'||content==='normal'&&!image&&['none','',undefined].includes(type)||written&&!pseudoText(ms))return;
+    const unknown=()=>{limitations.add('list bullets and numbers');};
+    if(content!=='normal'&&!written||numeric(ms.letterSpacing)||Math.abs(b.width-(el.offsetWidth??b.width))>1)return unknown();
+    const outOfFlow=item=>{for(;item&&item!==el;item=item.parentElement){const own=getComputedStyle(item);if(['absolute','fixed'].includes(own.position)||!['none','',undefined].includes(own.float))return true;}return false;};
+    const walker=document.createTreeWalker?.(el,4);let node=walker?.nextNode();
+    while(node&&!(node.textContent.trim()&&node.parentElement.checkVisibility?.()!==false&&!outOfFlow(node.parentElement)))node=walker.nextNode();
+    if(!node||image||s.direction==='rtl'||(s.writingMode||'horizontal-tb')!=='horizontal-tb'||inside&&!['start','left'].includes(s.textAlign)||!ruler&&!(ruler=document.createElement('canvas').getContext?.('2d')))return unknown();
+    const range=document.createRange();range.selectNodeContents(node);
+    const line=[...range.getClientRects()].find(rect=>rect.width>0&&rect.height>0), rise=style=>{ruler.font=canvasFont(style);return ruler.measureText('x').fontBoundingBoxAscent;};
+    const at=line&&box(line), left=b.x+(inside?borderOf(s,'Left')+numeric(s.paddingLeft):0), top=b.y+borderOf(s,'Top')+numeric(s.paddingTop);
+    if(!at||at.y-top>numeric(s.lineHeight,numeric(s.fontSize,16)*1.2)*1.5)return unknown();
+    const baseline=at.y+rise(getComputedStyle(node.parentElement)), ascent=Math.round(rise(ms)), size=numeric(ms.fontSize,16), ink=color(ms.color), third=Math.trunc(ascent*2/3);
+    if(!ink)return;
+    const itemId=id+'-marker', triangle={'disclosure-closed':'0,0 .86,.5 0,1','disclosure-open':'0,.07 .5,.93 1,.07'}[type];
+    if(!written&&triangle){
+      const side=round(size*.66);
+      if(!inside||at.x<left+side)return unknown();
+      const [solid,alpha]=opaque(ink), points=triangle.split(' ').map(point=>point.split(',').map(value=>round(value*side)).join(',')).join(' ');
+      const place={x:round(left),y:round(baseline-side),width:side,height:side};
+      if(intersects(place))push({id:itemId,path,kind:'vector',box:place,...(alpha<1?{paint:{opacity:alpha}}:{}),svg:'<svg viewBox="0 0 '+side+' '+side+'" width="'+side+'" height="'+side+'" xmlns="http://www.w3.org/2000/svg"><polygon points="'+points+'" fill="'+solid+'"/></svg>'},markers);
+      return;
+    }
+    if(!written&&['disc','circle','square'].includes(type)){
+      const side=Math.trunc((third+1)/2), place={x:round(inside?left:left-third-7),y:round(baseline-ascent+Math.trunc(3*(ascent-third)/2)),width:side,height:side};
+      if(inside&&at.x<left+side)return unknown();
+      if(type==='circle'){place.x-=.5;place.y-=.5;place.width++;place.height++;}
+      if(intersects(place))push({id:itemId,path,kind:'frame',name:'marker',clipsContent:false,box:place,paint:type==='circle'?{borderColor:ink,borderWidth:1,borderRadius:round(place.width/2)}:{background:ink,...(type==='disc'?{borderRadius:round(side/2)}:{})}},markers);
+      return;
+    }
+    const value=written?null:ordinal(el), count=value===null?null:counterText(type,value), text=written?pseudoText(ms):/^"/.test(type)?pseudoText({content:type}):count===null?null:count+'. ';
+    if(inside||!text)return unknown();
+    ruler.font=canvasFont(ms);
+    const place={x:round(left-ruler.measureText(text).width),y:round(baseline-rise(ms)),width:round(ruler.measureText(text.trimEnd()).width),height:0};
+    const measured=ruler.measureText(text);place.height=round(measured.fontBoundingBoxAscent+measured.fontBoundingBoxDescent);
+    if(text.trim()&&place.width>0&&intersects(place))push({id:itemId,path,kind:'text',box:place,text:{...typography(ms,text.trimEnd()),textAlignHorizontal:'left'}},markers);
+  }
   // An empty box whose borders meet in the middle: the usual way to draw a small triangle.
   function cssTriangle(s, b) {
     const sides=['Top','Right','Bottom','Left'].map(side=>borderOf(s,side)), [t,r,m,l]=sides;
     return sides.filter(size=>size>0).length>1&&!numeric(s.borderTopLeftRadius)&&(b.width-l-r<=.5||b.height-t-m<=.5)
       &&['Top','Right','Bottom','Left'].some((side,index)=>sides[index]>0&&!color(s['border'+side+'Color']));
   }
+  function turnedBox(area, {matrix:[a,b,c,d,e,f],pivot:[ox,oy]}) {
+    const xs=[], ys=[];
+    for(const px of [area.x-ox,area.x+area.width-ox])for(const py of [area.y-oy,area.y+area.height-oy]){xs.push(a*px+c*py+e+ox);ys.push(b*px+d*py+f+oy);}
+    const x=Math.min(...xs), y=Math.min(...ys);
+    return {x:round(x),y:round(y),width:round(Math.max(...xs)-x),height:round(Math.max(...ys)-y)};
+  }
   // Arrows, ticks and menu bars drawn with a turned box and its borders have no upright box to measure: draw them as one vector.
   function pushTurnedBox(id, path, ps, x, y, w, h, [a,b,c,d,e,f], origin, hasText) {
-    if(hasText||cssImages(ps,'background').length||maskIcon(ps)){omit(id,'transformed ::before or ::after content');return;}
-    const [ox,oy]=String(origin||'').split(' ').map(value=>numeric(value));
+    const [ox,oy]=String(origin||'').split(' ').map(value=>numeric(value)), icon=maskIcon(ps);
+    if(hasText||icon||cssImages(ps,'background').length){
+      const area={x,y,width:w,height:h}, turn={matrix:[a,b,c,d,e,f],pivot:[x+ox,y+oy]};
+      if(hasText||!icon&&color(ps.backgroundColor)||['Top','Right','Bottom','Left'].some(side=>borderOf(ps,side)>0&&color(ps['border'+side+'Color'])))omit(id,'transformed ::before or ::after content');
+      else if(intersects(turnedBox(area,turn)))pushCssImages(id,path,ps,area,null,turn);
+      return;
+    }
     const point=(px,py)=>[a*(px-ox)+c*(py-oy)+e+ox,b*(px-ox)+d*(py-oy)+f+oy];
     const corners=[point(0,0),point(w,0),point(0,h),point(w,h)], left=Math.min(...corners.map(p=>p[0])), top=Math.min(...corners.map(p=>p[1]));
     const at={x:round(x+left),y:round(y+top),width:round(Math.max(...corners.map(p=>p[0]))-left),height:round(Math.max(...corners.map(p=>p[1]))-top)};
@@ -803,7 +1012,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         +(m>0?side(ps.borderBottomColor,[0,h],[w,h],[w-r,h-m],[l,h-m]):'')+(l>0?side(ps.borderLeftColor,[0,0],[0,h],[l,h-m],[l,t]):'')
       :rect(ps.borderTopColor,0,0,w,t)+rect(ps.borderRightColor,w-r,0,r,h)+rect(ps.borderBottomColor,0,h-m,w,m)+rect(ps.borderLeftColor,0,0,l,h);
     const body=rect(ps.backgroundColor,0,0,w,h)+borders;
-    if(!body)return;
+    if(!body){if(/gradient\(/.test(ps.backgroundImage||''))omit(id,'transformed ::before or ::after content');return;}
     const [mx,my]=point(0,0);
     push({id,path,kind:'vector',box:at,...(numeric1(ps.opacity)<1?{paint:{opacity:numeric1(ps.opacity)}}:{}),svg:'<svg viewBox="0 0 '+at.width+' '+at.height+'" width="'+at.width+'" height="'+at.height
       +'" xmlns="http://www.w3.org/2000/svg"><g transform="matrix('+[a,b,c,d,mx-left,my-top].map(unit).join(' ')+')">'+body+'</g></svg>'});
@@ -813,7 +1022,11 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const w=el.offsetWidth, h=el.offsetHeight, spin=/^-?[\d.]+(?:deg|rad|turn)$/.test(s.rotate||'')?'rotate('+s.rotate+') ':'';
     const turn=/^matrix\(/.test(s.transform||'')||spin?new DOMMatrix(spin+(s.transform==='none'?'':s.transform)):{a:1,b:0,c:0,d:1};
     const sameTurned=Math.abs(turn.b)<1e-6&&Math.abs(turn.c)<1e-6&&turn.a>0&&turn.d>0;
-    if(!(w>0&&h>0)||(sameTurned?!cssTriangle(s,{width:w,height:h}):numeric(s.borderTopLeftRadius)>0||s.backgroundImage!=='none'||s.boxShadow!=='none')||cssImages(s,'background').length||maskIcon(s))return false;
+    // The browser gives no box for a turn inside a turned parent, so such a picture stays upright.
+    const pictures=cssImages(s,'background').length||maskIcon(s);
+    if(!sameTurned&&turnedParent(el)){if(pictures)limitations.add('turned picture drawn upright');return false;}
+    if(!(w>0&&h>0)||(sameTurned?pictures||!cssTriangle(s,{width:w,height:h}):!pictures&&(numeric(s.borderTopLeftRadius)>0||s.backgroundImage!=='none')||s.boxShadow!=='none'))return false;
+    if(pictures&&(!maskIcon(s)&&color(s.backgroundColor)||['Top','Right','Bottom','Left'].some(side=>borderOf(s,side)>0&&color(s['border'+side+'Color']))))return false;
     // A scaled parent changes the box but not these numbers.
     const scale=b.width/(Math.abs(turn.a)*w+Math.abs(turn.c)*h);
     pushTurnedBox(id,path,s,b.x+(b.width-w)/2,b.y+(b.height-h)/2,w,h,[turn.a*scale,turn.b*scale,turn.c*scale,turn.d*scale,0,0],w/2+'px '+h/2+'px',false);
@@ -862,7 +1075,10 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     for(let i=0;i<text.length;){
       const len=text.codePointAt(i)>65535?2:1;
       range.setStart(node,i); range.setEnd(node,i+len);
-      const r=box(range.getBoundingClientRect()),ch=text.slice(i,i+len); i+=len;
+      // The letter after an automatic hyphen also has the rectangle of that hyphen, on the line before.
+      const rects=[...range.getClientRects()].filter(rect=>rect.width>0&&rect.height>0), split=rects.length===2&&rects[1].y-rects[0].y>1;
+      if(split&&segment)segment.characters=segment.characters.replace(/\u00ad$/,'')+'-';
+      const r=box(split?rects[1]:range.getBoundingClientRect()),ch=text.slice(i,i+len); i+=len;
       if(!r.width||!r.height)continue;
       if(!segment||Math.abs(r.y-segment.box.y)>1||r.x>segment.box.x+segment.box.width+1){
         finish();segment={characters:ch,box:r,start:i-len,end:i};
@@ -955,25 +1171,73 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(drawables.slice(drawables.indexOf(shapes[0])).some(node=>!shapes.includes(node)))return fail('SVG content paints after the pattern image');
     return {images};
   }
+  const within=(b,left,top,right,bottom)=>({x:round(b.x+left),y:round(b.y+top),width:round(b.width-left-right),height:round(b.height-top-bottom)});
+  // CSS draws a shadow around the box. Figma gives an empty frame's shadow to the icons and text inside it.
+  // A shadow without blur is a line or an outline, so it becomes the border of an empty frame of its own.
+  function pushShadows(id, path, b, p) {
+    if(!p.effects||p.background||p.radialGradient||p.linearGradient)return;
+    const kept=[];let line=0;
+    // The first shadow in CSS lies on top.
+    for(const effect of [...p.effects].reverse()){
+      if(!effect.type.endsWith('_SHADOW')){kept.push(effect);continue;}
+      if(/^#.{6}00$/.test(effect.color))continue;
+      const inset=effect.type==='INNER_SHADOW', way=inset?1:-1, side=offset=>round(Math.max(0,effect.spread+offset));
+      const sides={top:side(way*effect.y),right:side(-way*effect.x),bottom:side(-way*effect.y),left:side(way*effect.x)}, sizes=Object.values(sides);
+      if(effect.blur||Math.max(...sizes)>32){limitations.add('shadow of a transparent box');continue;}
+      if(!Math.max(...sizes))continue;
+      const lineOn=name=>p.borderWidth||p.borderSides?.[name]||0;
+      const place=inset?within(b,lineOn('left'),lineOn('top'),lineOn('right'),lineOn('bottom')):{x:round(b.x-sides.left),y:round(b.y-sides.top),width:round(b.width+sides.left+sides.right),height:round(b.height+sides.top+sides.bottom)};
+      const grow=inset?-Math.max(...['top','right','bottom','left'].map(lineOn)):Math.max(0,effect.spread), around=size=>size?round(Math.max(0,size+grow)):0;
+      if(intersects(place))push({id:id+'-shadow-'+(++line),path,kind:'frame',name:'shadow',clipsContent:false,box:place,
+        paint:{borderColor:effect.color,...(sizes.every(size=>size===sizes[0])?{borderWidth:sizes[0]}:{borderSides:sides}),...(p.borderRadius?{borderRadius:around(p.borderRadius)}:p.cornerRadii?{cornerRadii:p.cornerRadii.map(around)}:{}),...(p.opacity===undefined?{}:{opacity:p.opacity})}});
+    }
+    if(kept.length)p.effects=kept.reverse();else delete p.effects;
+  }
+  // The native picture takes the place of the fill, so a gradient behind it cannot be drawn.
+  function mediaPaint(s, b, svgFilter=false) {
+    const p=paint(s,false,b,svgFilter);
+    if(p.linearGradient||p.radialGradient){delete p.linearGradient;delete p.radialGradient;limitations.add('background image or unsupported gradient');}
+    return p;
+  }
+  // One text layer has one look. A badge, a colored word or a hidden number inside a link needs layers of its own.
+  function plainLabel(node, s) {
+    if(node.tagName==='BR')return false;
+    const own=getComputedStyle(node), {borderRadius,cornerRadii,...look}=paint(own);
+    if(Object.keys(look).length)return false;
+    // MUI and Ant Design put an empty box for the click effect into each button.
+    return !node.textContent.trim()||own.display!=='none'&&own.visibility!=='hidden'&&!['absolute','fixed'].includes(own.position)
+      &&['color','fontFamily','fontSize','fontStyle','fontWeight','letterSpacing','textTransform'].every(key=>own[key]===s[key]);
+  }
   function omit(id, reason) {
     if(omissions.length<64)omissions.push({elementId:id,reason});
   }
-  // An SVG without a vector form keeps its place, so a cut from a screenshot can fill it later.
-  function omitSvg(id, path, b, reason) {
-    limitations.add('complex SVG');omit(id,reason);
+  // Content without a native form keeps its place. The import marks it there, and a cut from a screenshot can fill it later.
+  function omitBox(id, path, b, reason, sourceRole) {
+    omit(id,reason);
     if(elements.length+unboundImages.length+canvases.length>=maxLayers)return;
-    canvases.push({id,path:[...path],box:b,objectFit:'contain',sourceRole:'svg',paint:{},stack:[...currentStack,++sequence],
+    canvases.push({id,path:[...path],box:b,objectFit:'contain',sourceRole,paint:{},stack:[...currentStack,++sequence],
       canvas:{width:Math.round(b.width),height:Math.round(b.height),status:'unavailable',reason}});
+  }
+  function omitSvg(id, path, b, reason) {
+    limitations.add('complex SVG');omitBox(id,path,b,reason,'svg');
   }
   let serial=0;
   function visit(el, path, context = FLOW, parentStyle = null) {
     const tag=el.tagName.toLowerCase();
-    if(['script','style','noscript','template','head','iframe'].includes(tag))return;
+    if(['script','style','noscript','template','head'].includes(tag))return;
     const s = tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el);
     if (tag === 'body') bodyStyle = s;
     if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)===0)return;
+    // The closed part of <details> still has a measured place, although the browser does not draw it.
+    if(s.display!=='contents'&&el.checkVisibility?.()===false)return;
+    const behind=hostBehind(s,parentStyle,context);
+    if(behind)return visit(el,behind.item.path,behind.context,parentStyle);
     const b=box(el.getBoundingClientRect()),id='el-'+(++serial);
-    const {key:stack,child:childContext}=stackKey(s,parentStyle,context);
+    const {key:stack,child:childContext}=stackKey(s,parentStyle,context), level=stack.slice(context.base.length,-2);
+    if(level[0]>=2)for(let host=context.host;host;host=host.context.host){
+      const edge=host.item.box;
+      if(b.x<edge.x-.5||b.y<edge.y-.5||b.x+b.width>edge.x+edge.width+.5||b.y+b.height>edge.y+edge.height+.5)lifts.push({item:host.item,box:b,stack:[...host.context.base,...level,1,0]});
+    }
     currentStack=stack;
     // The body scrolls on its own only when the root does not take over its overflow.
     if(['auto','scroll'].includes(s.overflowY)&&el.scrollHeight>el.clientHeight+1&&intersects(b)
@@ -981,17 +1245,19 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       coverageReasons.add('internal scroll container content is clipped');
     // Text for screen readers only: one clipped pixel that shows nothing.
     if(b.width<=1&&b.height<=1&&(s.overflowX==='hidden'&&['absolute','fixed'].includes(s.position)||/rect\(0(?:px)?,\s*0(?:px)?,\s*0(?:px)?,\s*0(?:px)?\)/.test(s.clip||'')))return;
+    if(['absolute','fixed'].includes(s.position)&&/^rect\(0px, 0px, 0px, 0px\)$/.test(s.clip||'')||/^inset\((?:50|100)%\)$/.test(s.clipPath||''))return;
     const visible=intersects(b);
+    if(tag==='iframe'){if(visible&&b.width>1&&b.height>1)omitBox(id,path,b,'embedded page (iframe)','iframe');return;}
     if(!visible && (['hidden','clip','scroll','auto'].includes(s.overflowY)||tag==='svg'))return;
-    let childrenPath=path;
+    let childrenPath=path, host=null;
     if(visible){
       if(tag==='svg'){
         if(s.maskImage&&s.maskImage!=='none')limitations.add('unsupported CSS mask on SVG');
         if(s.filter&&s.filter!=='none')limitations.add('unsupported CSS filter on SVG');
         if(s.boxShadow&&s.boxShadow!=='none')limitations.add('unsupported CSS shadow on SVG');
         try{
-          const svg=simpleVector(el,b), opacity=numeric1(s.opacity), {background,borderColor,borderWidth,borderSides,borderRadius}=color(s.backgroundColor)||numeric(s.borderTopWidth)?paint(s,false,b,false,true):{};
-          const plate=JSON.parse(JSON.stringify({background,borderColor,borderWidth,borderSides,borderRadius:borderRadius&&round(Math.min(borderRadius,b.width/2,b.height/2))}));
+          const svg=simpleVector(el,b), opacity=numeric1(s.opacity), {background,borderColor,borderWidth,borderSides,borderRadius,cornerRadii}=color(s.backgroundColor)||numeric(s.borderTopWidth)?paint(s,false,b,false,true):{};
+          const plate=JSON.parse(JSON.stringify({background,borderColor,borderWidth,borderSides,borderRadius,cornerRadii}));
           if(background||borderWidth||borderSides){
             push({id:id+'-box',path,kind:'frame',name:'svg',clipsContent:false,box:b,paint:{...plate,...(opacity<1?{opacity}:{})}});
             push({id,path:[...path,id+'-box'],kind:'vector',box:b,svg});
@@ -1026,7 +1292,22 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
           const loaded=!!(el.complete&&el.naturalWidth>0);
           const objectFit=s.objectFit==='contain'?'contain':'cover';
           if(loaded&&Math.abs(el.naturalWidth/el.naturalHeight-b.width/b.height)>.02&&!['contain','cover'].includes(s.objectFit))limitations.add('approximated image fit');
-          mediaCandidate({id,path:[...path],box:b,requestTarget,status:loaded?'loaded':'unloaded',mediaKind:'image',alt:el.alt||'',objectFit,...(s.objectFit==='cover'?{svgFit:'cover'}:{}),paint:paint(s,false,b,true),position:elements.length});
+          let place=b, inside=path, look=mediaPaint(s,b,true);
+          if(turned(s)||turnedParent(el))limitations.add('turned picture drawn upright');
+          // The picture lies inside the border and the padding. A native vector has none of them, so an SVG file always gets a frame around it.
+          // shortcut: judged by the file name; an SVG from a URL without .svg still loses its border.
+          const vector=SVG_FILE.test(src), edges=['Left','Top','Right','Bottom'].map(side=>borderOf(s,side)+numeric(s['padding'+side])), content=within(b,...edges);
+          if((vector?look.background||Math.max(...edges)>0:Math.max(...edges)>2)&&content.width>0&&content.height>0){
+            const {cssFilter,svgSilhouetteColor,...plate}=look, [left,top,right,bottom]=edges;
+            if(vector)pushShadows(id,path,b,plate);
+            push({id:id+'-box',path,kind:'frame',name:'img',clipsContent:false,box:b,paint:plate});
+            place=content;inside=[...path,id+'-box'];currentStack=[1,0];
+            const outer=plate.cornerRadii||Array(4).fill(plate.borderRadius||0), inner=[[left,top],[right,top],[right,bottom],[left,bottom]].map((sides,i)=>round(Math.max(0,outer[i]-Math.max(...sides))));
+            const round4=!Math.max(...inner)?{}:inner.every(size=>size===inner[0])?{borderRadius:inner[0]}:{cornerRadii:inner};
+            if(vector&&rounding(round4)){push({id:id+'-clip',path:inside,kind:'frame',name:'img',clipsContent:true,box:place,paint:round4});inside=[...inside,id+'-clip'];}
+            look=JSON.parse(JSON.stringify({cssFilter,...(vector?{svgSilhouetteColor}:round4)}));
+          }
+          mediaCandidate({id,path:[...inside],box:place,requestTarget,status:loaded?'loaded':'unloaded',mediaKind:'image',alt:el.alt||'',objectFit,...(s.objectFit==='cover'?{svgFit:'cover'}:{}),paint:look,position:elements.length});
           if(!loaded&&extent==='document')coverageReasons.add('lazy or unloaded media');
         }else limitations.add('image without a request URL');
         return;
@@ -1038,12 +1319,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         if(!requestTarget)limitations.add('video without a source');
         const loaded=!!(el.readyState>0)||(requestTarget&&mediaLoaded(requestTarget));
         mediaCandidate({id,path:[...path],box:b,requestTarget,status:requestTarget&&loaded?'loaded':'unloaded',mediaKind:'video',
-          ...(fallbackRequestTarget?{fallbackRequestTarget}:{}),alt:'',objectFit:'cover',paint:paint(s,false,b),position:elements.length});
+          ...(fallbackRequestTarget?{fallbackRequestTarget}:{}),alt:'',objectFit:'cover',paint:mediaPaint(s,b),position:elements.length});
         return;
       }
       if(tag==='canvas'){
         if(elements.length+unboundImages.length+canvases.length>=maxLayers)throw Error('Screen exceeds the approved layer budget.');
-        const candidate={id,path:[...path],box:b,paint:paint(s,false,b),stack:[...currentStack,++sequence],
+        const candidate={id,path:[...path],box:b,paint:mediaPaint(s,b),stack:[...currentStack,++sequence],
           canvas:{width:el.width,height:el.height,devicePixelRatio:typeof devicePixelRatio==='number'?devicePixelRatio:1,
             pixelRatioX:b.width?el.width/b.width:null,pixelRatioY:b.height?el.height/b.height:null,
             captureMode:'canvas.toDataURL',status:'unavailable'}};
@@ -1065,19 +1346,25 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       if(colorOnlyLeaf&&turnedLeaf(el,s,id,path,b))return;
       const icon=maskIcon(s), p=paint(s,colorOnlyLeaf,b,false,icon);
       if(icon)delete p.background;
-      if(p.borderRadius)p.borderRadius=round(Math.min(p.borderRadius,b.width/2,b.height/2));
       const label=el.textContent.trim().replace(/\s+/g,' ');
       const isControl=(tag==='a'||tag==='button'||el.getAttribute('role')==='button');
       const isDisclosure=(isControl && (typeof el.hasAttribute==='function'?el.hasAttribute('aria-expanded'):el.getAttribute('aria-expanded')!==null))||tag==='summary';
       const canLabelButton=isControl && !isDisclosure && label && label.length<=90;
       const mediaChild=canLabelButton ? el.querySelector('svg,img,picture,input,select,textarea,video,button') : null;
       const ownIcon=canLabelButton && !mediaChild && drawsIcon(el);
-      if(canLabelButton && el.getClientRects().length===1 && !mediaChild && !ownIcon && el.children.length<=1){
-        // Reuse visually equivalent controls only. Identity also contains geometry
-        // when its height and visual treatment match a prior control.
+      let labelBox=null;
+      if(canLabelButton && el.getClientRects().length===1 && !mediaChild && !ownIcon && el.children.length<=1
+        && [...(el.querySelectorAll?.('*')||[])].every(node=>plainLabel(node,s))){
         const labelRange=document.createRange();labelRange.selectNodeContents(el);
         const measured=box(labelRange.getBoundingClientRect());
-        const labelBox={x:round(measured.x-b.x),y:round(measured.y-b.y),width:measured.width,height:measured.height};
+        labelBox={x:round(measured.x-b.x),y:round(measured.y-b.y),width:measured.width,height:measured.height};
+        // In <a><code>…</code></a> the label can be taller than the link. That is text with its own box, not a control.
+        if(labelBox.x<0||labelBox.y<0||labelBox.x+labelBox.width>b.width+1||labelBox.y+labelBox.height>b.height+1)labelBox=null;
+      }
+      if(labelBox){
+        // Reuse visually equivalent controls only. Identity also contains geometry
+        // when its height and visual treatment match a prior control.
+        pushShadows(id,path,b,p);
         const text=typography(s,label);const roleToken=tag==='a'?'link':'button';
         push({id,kind:'component',path,box:b,paint:p,text,componentKey:'control-'+roleToken,props:{label,labelBox}});return;
       }
@@ -1085,7 +1372,15 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         && ['hidden','clip','auto','scroll'].includes(s.overflowY);
       const isIconButton = ownIcon || Boolean(mediaChild && (['svg','img'].includes(mediaChild.tagName.toLowerCase()) || el.querySelector('svg,img')));
       const emitFrame = Object.keys(p).length || clips || isDisclosure || isIconButton || ['main','section','article','nav','header','footer','aside','form'].includes(tag);
-      if(emitFrame){
+      // The background of words that wrap follows each line. One box around all lines would cover the text before them.
+      const lines=s.display==='inline'&&Object.keys(p).length&&p.opacity===undefined?[...el.getClientRects()].filter(line=>line.width>0&&line.height>0):[];
+      if(lines.length>1)lines.forEach((line,index)=>push({id:id+'-line-'+(index+1),path,kind:'frame',name:tag,clipsContent:false,box:box(line),paint:p}));
+      else if(emitFrame){
+        // A picture or a colored child over the whole box casts the shadow itself, and drop-shadow() belongs to the content.
+        const filled=/drop-shadow\(/.test(s.filter||'')||cssImages(s,'background').length&&/cover|100%/.test(s.backgroundSize)
+          ||p.effects&&[...(el.children||[])].some(child=>child.offsetWidth>=el.clientWidth-1&&child.offsetHeight>=el.clientHeight-1
+            &&(['IMG','VIDEO','PICTURE'].includes(child.tagName)||color(getComputedStyle(child).backgroundColor)));
+        if(!filled)pushShadows(id,path,b,p);
         let layoutHints = null;
         if(['flex','inline-flex'].includes(s.display)){
           const direction = String(s.flexDirection||'').startsWith('column') ? 'VERTICAL' : 'HORIZONTAL';
@@ -1132,13 +1427,17 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
           if(Number.isFinite(maxW) && maxW>0 && maxW<MAX_FRAME) layoutHints.maxWidth = round(maxW);
         }
         push({id,path,kind:'frame',name:el.getAttribute('aria-label')?.slice(0,100)||tag,clipsContent:clips,box:b,paint:p,...(layoutHints?{layoutHints}:{})});childrenPath=[...path,id];
+        // The color of the body belongs to the page, so nothing goes behind it.
+        if(!clips&&tag!=='body'&&!stackingContext(s,parentStyle))host={item:elements.at(-1),context,painted:Object.keys(p).length>0||cssImages(s,'background').length>0};
       }
       if(icon||cssImages(s,'background').length){
         // Inside its own frame a background lies below everything, also below a negative z-index.
         if(childrenPath!==path)currentStack=[-1,0];
-        pushCssImages(id,childrenPath,s,b,p.borderRadius);
+        pushCssImages(id,childrenPath,s,b,rounding(p));
         currentStack=stack;
       }
+      if((tag==='input'&&['range','color','checkbox','radio'].includes(el.type)||['progress','meter','select'].includes(tag))&&![undefined,'none'].includes(s.appearance))omitBox(id+'-control',childrenPath,b,'form control drawn by the browser','form-control');
+      else if(tag==='select'||tag==='input'&&['submit','button','reset','file','date','datetime-local','month','week','time'].includes(el.type))omit(id,'text of a form control is not read');
       if(tag==='input'||tag==='textarea'){
         // Never inspect the value of a form control. The placeholder has its own pseudo-element style.
         let ps=s;
@@ -1148,29 +1447,36 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
         // :placeholder-shown reports whether the browser renders it, without reading the control's value.
         let shown=true;
         try{if(typeof el.matches==='function')shown=el.matches(':placeholder-shown');}catch(_){}
-        if(el.placeholder&&shown)push({id:id+'-placeholder',path:childrenPath,kind:'text',box:{...b,x:b.x+numeric(s.paddingLeft)+numeric(s.borderLeftWidth),y:b.y+(b.height-lineHeight)/2,height:lineHeight,width:Math.max(1,b.width-numeric(s.paddingLeft)-numeric(s.paddingRight)-numeric(s.borderLeftWidth)-numeric(s.borderRightWidth))},text:typography(ps,el.placeholder)});
+        const hint=typography(ps,el.placeholder||''), fade=numeric1(ps.opacity);
+        if(fade<1&&hint.color){const [solid,alpha]=opaque(hint.color);hint.color=solid+Math.round(alpha*fade*255).toString(16).padStart(2,'0');}
+        if(el.placeholder&&shown)push({id:id+'-placeholder',path:childrenPath,kind:'text',box:{...b,x:b.x+numeric(s.paddingLeft)+numeric(s.borderLeftWidth),y:b.y+(b.height-lineHeight)/2,height:lineHeight,width:Math.max(1,b.width-numeric(s.paddingLeft)-numeric(s.paddingRight)-numeric(s.borderLeftWidth)-numeric(s.borderRightWidth))},text:hint});
         return;
       }
     }
     // A new Figma frame starts a fresh paint order for its children.
-    const inner=childrenPath===path?childContext:FLOW;
+    const inner=childrenPath===path?childContext:{...FLOW,host};
     const textStack=childrenPath===path?stack:[1,0];
     let index=0;
     // An open shadow root replaces the element's own children, and a slot shows the nodes assigned to it.
     const assigned=tag==='slot'?el.assignedNodes?.({flatten:true}):null;
     // A box without a size of its own can still show ::before and ::after.
     const shows=visible||!b.width||!b.height;
-    if(shows)pushPseudo(el,'::before',s,id,childrenPath,inner,textStack);
+    if(shows)pushPseudo(el,'::before',s,id,childrenPath,inner);
+    if(visible&&s.display==='list-item'){currentStack=textStack;pushMarker(el,s,id,childrenPath,b);}
     for(const child of el.shadowRoot?.childNodes||(assigned?.length?assigned:el.childNodes)){
       if(child.nodeType===1)visit(child,childrenPath,inner,s);
-      if(child.nodeType===3){currentStack=textStack;textRuns(child,s,id+'-'+index,childrenPath);}
+      if(child.nodeType===3&&s.contentVisibility!=='hidden'&&!(tag==='details'&&el.open===false)){currentStack=textStack;textRuns(child,s,id+'-'+index,childrenPath);}
       index++;
     }
-    if(shows)pushPseudo(el,'::after',s,id,childrenPath,inner,textStack);
+    if(shows)pushPseudo(el,'::after',s,id,childrenPath,inner);
   }
   try{visit(document.body,[]);}
-  finally{for(const [root,sheet] of probeSheets)root.adoptedStyleSheets=root.adoptedStyleSheets.filter(item=>item!==sheet);}
+  finally{for(const face of variedFonts.values())if(face)document.fonts.delete(face);for(const [root,sheet] of probeSheets)root.adoptedStyleSheets=root.adoptedStyleSheets.filter(item=>item!==sheet);}
+  // A page that is full without its bullets still arrives.
+  if(elements.length+unboundImages.length+canvases.length+markers.length<=maxLayers)elements.push(...markers);
+  else limitations.add('list bullets and numbers');
   // Emit each Figma parent's children in CSS paint order, keeping every frame before its subtree.
+  liftHosts([...elements,...unboundImages,...canvases]);
   const groups=new Map();
   for(const item of [...elements,...unboundImages,...canvases]){
     const parent=item.path.at(-1)||'';
@@ -1179,7 +1485,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   const ordered=[];
   (function emit(parent){
-    const children=(groups.get(parent)||[]).sort((a,b)=>a.stack[0]-b.stack[0]||a.stack[1]-b.stack[1]||a.stack[2]-b.stack[2]);
+    const children=(groups.get(parent)||[]).sort((a,b)=>paintOrder(a.stack,b.stack));
     for(const item of children){ordered.push(item);if(item.kind==='frame')emit(item.id);}
   })('');
   const media=new Set([...unboundImages,...canvases]);
@@ -1197,7 +1503,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   const coverage={requestedExtent:extent,extent,width,height,documentHeight,complete:!reasons.length,reasons,
     lastText:lastText?{elementId:lastText.id,bottom:round(lastText.box.y+lastText.box.height)}:null,
     ...(omissions.length?{omissions}:{})};
-  const webTokens = extractWebTokens();
+  // Most CSS variables are no color, and that is no limitation.
+  const spaces=limitations.has('unsupported CSS color space'), webTokens = extractWebTokens();
+  if(!spaces)limitations.delete('unsupported CSS color space');
   const resolvedBodyStyle = bodyStyle || (document.body ? getComputedStyle(document.body) : null);
   return {screen:{id:screenId,type:'screen',title:document.title.trim()||location.pathname||screenId,status:'observed',
       layout:{width,height,background:color(resolvedBodyStyle?.backgroundColor)||color(rootStyle?.backgroundColor)||'#ffffff'},elements:paintOrdered},

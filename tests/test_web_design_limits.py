@@ -54,13 +54,15 @@ class LimitTests(unittest.TestCase):
         captured = {'id': 'pic', 'path': [], 'box': {'x': 0, 'y': 0, 'width': 5, 'height': 5}, 'position': 2, 'paint': {},
                     'canvas': {'status': 'unavailable', 'reason': 'x'}}
         _, layers, coverage, _ = self.bind([vector('huge', shape, width=99999), vector('kept', shape)], [captured])
-        self.assertEqual(list(layers), ['kept'])
+        # A picture without its pixels leaves a marker in its place. The huge layer has no place that Figma allows.
+        self.assertEqual([(key, layer['kind']) for key, layer in layers.items()], [('kept', 'vector'), ('pic', 'annotation')])
         self.assertEqual([row['elementId'] for row in coverage['omissions']], ['huge'])
         self.assertEqual((coverage['complete'], coverage['reasons']), (False, ['unsupported content omitted']))
 
     def test_one_refused_svg_does_not_stop_the_page(self):
         _, layers, coverage, _ = self.bind([vector('bad', SVG % '<text>x</text>'), vector('good', SVG % '<path d="M0 0h1"/>')])
-        self.assertEqual(list(layers), ['good'])
+        self.assertEqual([(key, layer['kind']) for key, layer in layers.items()], [('bad', 'annotation'), ('good', 'vector')])
+        self.assertIn('SVG refused', layers['bad']['label'])
         self.assertEqual(coverage['omissions'][0]['elementId'], 'bad')
         self.assertIn('SVG refused', coverage['omissions'][0]['reason'])
 

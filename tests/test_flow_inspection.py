@@ -152,6 +152,21 @@ class FlowInspectionTests(unittest.TestCase):
         first['component_mains'].clear()
         self.assertIn('component_mapping', self.inspect()['screens'][0]['issues'])
 
+    def test_the_mark_of_a_gap_is_no_broken_component(self):
+        self.graph, self.read = write_flow(self.root, 'plain')
+        graph = json.loads(self.graph.read_bytes())
+        graph['nodes'][0]['elements'].append({'id': 'gap', 'kind': 'annotation', 'path': [], 'label': 'embedded page (iframe)',
+                                              'box': {'x': 0, 'y': 0, 'width': 20, 'height': 20}})
+        self.graph.write_text(json.dumps(graph))
+        self.web = self.read['web_design']
+        self.read['graph_sha256'] = self.web['graph_sha256'] = hashlib.sha256(self.graph.read_bytes()).hexdigest()
+        self.read['nodes'][1].update(type='INSTANCE', elementId='gap')
+        for mains in ([{'instance_id': '1:2', 'main_id': '9:9'}], []):
+            self.web['screens'][0]['component_mains'] = mains
+            with self.subTest(mains=mains):
+                self.assertNotIn('component_mapping', self.inspect()['screens'][0]['issues'])
+                self.assertEqual(self.inspect()['screens'][0]['instances'], 0)
+
     def test_incomplete_scope(self):
         self.read['nodes'].clear()
         result = self.inspect()

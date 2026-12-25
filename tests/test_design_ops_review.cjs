@@ -464,6 +464,16 @@ test('a layer inside an instance is addressed by its name, in the batch and by i
   assert.match((await rejects(f, [{op: 'set', target: `${use.id}/Nothing`, props: {opacity: 0.5}}], 'unknown-ref')).failed.message, /Lead/);
 });
 
+test('what a web import could not bring over can be listed with its ID and reason', async () => {
+  const f = await file(), screen = f.figma.createFrame(), gap = f.figma.createFrame();
+  screen.appendChild(gap);
+  gap.resize(40, 20);
+  gap.setPluginData('draftmaru-web-gap', JSON.stringify({element_id: 'el-7', label: 'embedded page (iframe)'}));
+  const {lists} = await look(f.fake, {list: ['not-imported']});
+  assert.deepEqual(lists['not-imported'].map(({id, element_id, reason, w, h}) => ({id, element_id, reason, w, h})), [{id: gap.id, element_id: 'el-7', reason: 'embedded page (iframe)', w: 40, h: 20}]);
+  assert.equal(lists['not-imported'][0].screen.id, screen.id);
+});
+
 test('components of every page can be listed, and a keyed clone is made once', async () => {
   const f = await file(), page = f.figma.createPage(), component = f.figma.createComponent();
   await page.loadAsync();

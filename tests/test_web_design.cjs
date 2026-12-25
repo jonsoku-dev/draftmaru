@@ -669,6 +669,32 @@ test('repeated native components retain the main label and override different in
   assert.equal(h.page.children.length, 1);
 });
 
+test('gaps share one marked component across imports, stay recognizable when small, and keep a repeat unchanged', async () => {
+  corruptInstanceLineHeight = false;
+  const h = harness();
+  const withGaps = (graph, ...boxes) => {
+    const data = plan();
+    Object.assign(data.web_design, { graph_id: graph, graph_sha256: String(boxes.length).repeat(64) });
+    data.web_design.screens[0].elements.push(...boxes.map(([width, height], index) => ({ id: 'gap-' + index, kind: 'annotation', path: [], box: { x: 0, y: 0, width, height }, label: 'embedded page (iframe)' })));
+    return data;
+  };
+  const marks = () => h.page.findAll(node => node.getPluginData('draftmaru-web-gap'));
+  const label = node => node.findAll(child => child.type === 'TEXT')[0];
+  const result = await h.apply(withGaps('gaps', [250, 40], [90, 40], [16, 16]));
+  assert.deepEqual(marks().map(node => node.type), ['COMPONENT', 'INSTANCE', 'INSTANCE']);
+  assert.deepEqual(marks().map(node => [label(node).visible, label(node).characters]), [[true, 'Not imported: embedded page (iframe)'], [true, 'Not imported'], [false, 'Not imported']]);
+  assert.deepEqual(marks().map(node => [node.width, node.height, node.name]), [[250, 40], [90, 40], [16, 16]].map(([width, height], index) => [width, height, `Not imported: embedded page (iframe) · gap-${index}`]));
+  assert.ok(marks()[0].fills[0].opacity < 1, 'the page stays visible under an unseen overlay');
+  assert.deepEqual(JSON.parse(JSON.stringify(result.receipt.screens[0].unsupported)), marks().map((node, index) => ({ element_id: 'gap-' + index, label: 'embedded page (iframe)', node_id: node.id })));
+  assert.equal((await h.apply(withGaps('gaps', [250, 40], [90, 40], [16, 16]))).receipt.screens[0].reused, true);
+  await h.apply(withGaps('more-gaps', [90, 40]));
+  assert.deepEqual(marks().map(node => node.type), ['COMPONENT', 'INSTANCE', 'INSTANCE', 'INSTANCE']);
+  // The user filled the first place and deleted its mark. Later imports still work, and get a new main.
+  marks()[0].remove();
+  await h.apply(withGaps('last-gaps', [250, 40], [90, 40]));
+  assert.deepEqual(marks().map(node => node.type), ['INSTANCE', 'INSTANCE', 'INSTANCE', 'COMPONENT', 'INSTANCE']);
+});
+
 test('component family separates materially different native line heights', async () => {
   corruptInstanceLineHeight = false;
   const h = harness();
@@ -808,6 +834,24 @@ test('radial gradient capture becomes a native paint and survives readback', asy
   assert.equal(glow.fills[0].gradientStops.length, 2);
   assert.equal(glow.fills[0].gradientStops[0].color.a, 0xcc / 255);
   assert.equal(receipt.receipt.screens[0].gradients[0].element_id, 'hero-glow');
+});
+
+test('gradients lie above the background color, stay out of pictures and give each shape its own component', async () => {
+  const h = harness(), data = plan(), stops = [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }];
+  const radialGradient = { centerX: 0.5, centerY: 0.5, stops }, linearGradient = { angle: 135, stops };
+  const button = (id, y, width) => ({ id, kind: 'component', path: [], box: { x: 0, y, width, height: 34 }, componentKey: 'control-link', paint: { linearGradient },
+    text: { characters: id, fontFamily: 'Inter', fontWeight: 400, fontSize: 16, lineHeight: 20, textAlignHorizontal: 'center', color: '#ffffff' },
+    props: { label: id, labelBox: { x: 4, y: 7, width: 20, height: 20 } } });
+  data.web_design.screens[0].elements.push(
+    { id: 'glow', kind: 'frame', path: [], box: { x: 0, y: 270, width: 390, height: 40 }, paint: { background: '#ffffff', radialGradient } },
+    { id: 'shape', kind: 'vector', path: [], box: { x: 0, y: 320, width: 10, height: 10 }, paint: { linearGradient },
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><path d="M0 0h9v9z"/></svg>' },
+    button('narrow', 340, 45), button('wide', 380, 300));
+  const receipt = await h.apply(data), nodes = h.page.children[0].findAll(() => true);
+  const find = id => nodes.find(node => node.getPluginData('draftmaru-web-element-id') === id);
+  assert.deepEqual([...find('glow').fills.map(fill => fill.type)], ['SOLID', 'GRADIENT_RADIAL']);
+  assert.deepEqual([...receipt.receipt.screens[0].gradients.map(row => row.element_id)], ['glow', 'narrow', 'wide']);
+  assert.notDeepEqual(find('narrow').fills[0].gradientTransform, find('wide').fills[0].gradientTransform);
 });
 
 test('CSSOM radial gradients without an explicit center keep their rendered solid stops', () => {
@@ -1077,7 +1121,7 @@ test('browser control keys stay short and typography family is added natively', 
   const captured = JSON.parse(JSON.stringify(context.captureWebDesign({screenId: 'WEB-buttons'})));
   // The filtered button forms a stacking context, so it paints (and is listed) after its sibling.
   const controls = ['Continue', 'Join now'].map(label => captured.screen.elements.find(element => element.kind === 'component' && element.props.label === label));
-  assert.deepEqual(captured.screen.elements.filter(element => element.kind === 'component').map(element => element.props.label), ['Join now', 'Continue']);
+  assert.deepEqual(captured.screen.elements.filter(element => element.kind === 'component').map(element => element.props.label), ['Continue', 'Join now']);
   assert.equal(controls[0].componentKey, 'control-button');
   assert.equal(controls[1].componentKey, 'control-button');
   assert.ok(controls.every(element => element.componentKey.length < 160));

@@ -16,7 +16,7 @@ import re
 from urllib.parse import unquote_to_bytes, urlsplit
 
 from web_design import image_signature, validate_graph, validate_svg
-from web_design_media import apply_svg_silhouette, fit_svg, normalize_svg, place_css_svg, video_signature
+from web_design_media import apply_svg_silhouette, fit_svg, normalize_svg, place_css_svg, turn_svg, video_signature
 import private_io
 import runtime_limits
 
@@ -129,21 +129,21 @@ def leave_out(capture, rows):
         coverage['lastText'] = None
 
 
+def gap(item, reason):
+    """The marker that the import puts in the place of something it cannot bring over."""
+    return {'id': item['id'], 'kind': 'annotation', 'path': item['path'], 'box': item['box'], 'label': reason[:160]}
+
+
 def drop_refused_vectors(capture):
     """One SVG that the graph rules refuse must not stop the whole page."""
-    rows = []
-    for item in capture['screen']['elements']:
+    rows, elements = [], capture['screen']['elements']
+    for index, item in enumerate(elements):
         if item.get('kind') == 'vector':
             try:
                 validate_svg(item.get('svg'))
             except (ValueError, TypeError) as error:
                 rows.append({'elementId': item['id'], 'reason': f'SVG refused: {error}'[:160]})
-    refused = {row['elementId'] for row in rows}
-    elements = capture['screen']['elements']
-    for item in [*capture['images'], *capture.get('canvases', [])]:
-        if type(item.get('position')) is int:
-            item['position'] -= sum(element['id'] in refused for element in elements[:max(0, item['position'])])
-    capture['screen']['elements'] = [item for item in elements if item['id'] not in refused]
+                elements[index] = gap(item, rows[-1]['reason'])
     leave_out(capture, rows)
     return rows
 
@@ -205,12 +205,18 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
         media_candidates = [item for _, item in sorted(
             enumerate([*capture['images'], *canvases]),
             key=lambda pair: (pair[1].get('position', -1), pair[1].get('paintOrder', pair[0])), reverse=True)]
+        def leave_gap(item, reason):
+            omissions[reason] += 1
+            # A tracking pixel needs no marker.
+            if min(item['box']['width'], item['box']['height']) >= 4:
+                screen['elements'].insert(item['position'], gap(item, reason))
+
         for item in media_candidates:
             if 'canvas' in item:
                 canvas = item.get('canvas')
                 if not isinstance(canvas, dict) or canvas.get('status') != 'captured':
                     reason = canvas.get('reason', 'canvas pixels unavailable') if isinstance(canvas, dict) else 'canvas pixels unavailable'
-                    omissions[('SVG has no vector form: ' if item.get('sourceRole') == 'svg' else 'canvas pixels unavailable: ') + reason] += 1
+                    leave_gap(item, {'svg': 'SVG has no vector form: ', 'canvas': 'canvas pixels unavailable: '}.get(item.get('sourceRole', 'canvas'), '') + reason)
                     canvas_observations.append({'id': item.get('id'), 'status': 'unavailable', 'reason': reason})
                     continue
                 data_url = canvas.get('dataUrl')
@@ -250,7 +256,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                 if item.get('mediaKind') == 'video-poster':
                     omissions['video poster absent; generated frame fallback is used'] += 1
                 else:
-                    omissions['media request unavailable'] += 1
+                    leave_gap(item, 'media request unavailable')
                 continue
             key = capture['origin'], request_target
             inline = request_target.startswith('data:')
@@ -261,10 +267,10 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                 if (target.scheme, target.netloc) == (origin.scheme, origin.netloc) and target.path.startswith('/') and not target.fragment:
                     asset = bindings.get((capture['origin'], target.path + (('?' + target.query) if target.query else '')))
             if not asset:
-                omissions['unbound external media' if urlsplit(request_target).scheme and urlsplit(request_target).netloc != urlsplit(capture['origin']).netloc else 'unbound local image'] += 1
+                leave_gap(item, 'unbound external media' if urlsplit(request_target).scheme and urlsplit(request_target).netloc != urlsplit(capture['origin']).netloc else 'unbound local image')
                 continue
             if asset.get('status') == 'unavailable':
-                omissions['unavailable media: ' + asset.get('reason', 'fetch failed')] += 1
+                leave_gap(item, 'unavailable media: ' + asset.get('reason', 'fetch failed'))
                 continue
             target = urlsplit(item['requestTarget'])
             origin = urlsplit(capture['origin'])
@@ -284,11 +290,11 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             layer['paint'] = dict(layer.get('paint') or {})
             if asset.get('mediaKind') == 'video':
                 if not video_signature(content, asset['mimeType']):
-                    omissions['unsupported video signature'] += 1
+                    leave_gap(item, 'unsupported video signature')
                     continue
                 derived = asset.get('derivedAsset')
                 if not isinstance(derived, dict) or derived.get('status') != 'available':
-                    omissions['video derivative unavailable'] += 1
+                    leave_gap(item, 'video derivative unavailable')
                     continue
                 derived_file = private_io.resolve_within(output.parent, derived['path'], message='Video derivative must stay inside the graph asset directory')
                 derived_bytes = derived_file.read_bytes()
@@ -296,7 +302,7 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     raise ValueError('Video derivative does not match its pinned MP4 bytes')
                 fallback = asset.get('fallbackAsset')
                 if not isinstance(fallback, dict) or fallback.get('status') != 'available':
-                    omissions['video fallback unavailable'] += 1
+                    leave_gap(item, 'video fallback unavailable')
                     continue
                 poster_target = item.get('fallbackRequestTarget')
                 if poster_target:
@@ -320,6 +326,9 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
             elif asset['mimeType'] == 'image/svg+xml':
                 try:
                     svg = normalize_svg(content)
+                    original = private_io.resolve_within(output.parent, asset['sourcePath'], message='Original media bytes must stay inside the graph asset directory').read_bytes() if asset.get('sourcePath') else content
+                    if re.search(rb'<(?:\w+:)?filter\b|\bfilter\s*[:=]', original) and 'filter inside an SVG' not in limitations:
+                        limitations.append('filter inside an SVG')
                     if item.get('mediaKind') == 'mask':
                         # Only the shape of a mask counts, so its own color becomes the page's color.
                         svg = svg.replace('"currentColor"', '"#000000"')
@@ -339,14 +348,17 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     if item.get('cssPlacement'):
                         layer['box'] = place_css_svg(svg, item['box'], item['cssPlacement']) or item['box']
                     # preserveAspectRatio="none" stretches, as wave dividers do.
-                    stretch = re.search(rb'<svg\b[^>]*\spreserveAspectRatio\s*=\s*["\']\s*none', content)
-                    svg = validate_svg(fit_svg(svg, layer['box'], 'stretch' if stretch else item.get('svgFit', 'contain')))
+                    stretch = re.search(rb'<svg\b[^>]*\spreserveAspectRatio\s*=\s*["\']\s*none', original)
+                    svg = fit_svg(svg, layer['box'], 'stretch' if stretch else item.get('svgFit', 'contain'))
+                    if item.get('turn'):
+                        svg, layer['box'] = turn_svg(svg, layer['box'], item['turn'])
+                    svg = validate_svg(svg)
                 except (UnicodeDecodeError, ValueError):
-                    omissions['unsupported SVG media'] += 1
+                    leave_gap(item, 'unsupported SVG media')
                     continue
                 layer.update(kind='vector', svg=svg)
             elif item.get('mediaKind') == 'mask':
-                omissions['CSS mask picture is not an SVG'] += 1
+                leave_gap(item, 'CSS mask picture is not an SVG')
                 continue
             elif asset['mimeType'] in ('image/png', 'image/jpeg', 'image/webp') and image_signature(content, asset['mimeType']):
                 if layer['paint'].get('cssFilter'):
@@ -354,10 +366,12 @@ def bind_screens(captures, graph_id, title, output, asset_index=None, *, respons
                     message = 'unsupported CSS filter on raster media'
                     if message not in limitations:
                         limitations.append(message)
+                if item.get('turn') and 'turned picture drawn upright' not in limitations:
+                    limitations.append('turned picture drawn upright')
                 layer.update(kind='image', objectFit=item.get('objectFit', 'cover'),
                              asset={k: asset[k] for k in ('path', 'sha256', 'mimeType')})
             else:
-                omissions['unsupported media type or signature'] += 1
+                leave_gap(item, 'unsupported media type or signature')
                 continue
             if not inline and (target.scheme or target.netloc):
                 pin = {'requestTarget': item['requestTarget'], 'path': asset['path'],

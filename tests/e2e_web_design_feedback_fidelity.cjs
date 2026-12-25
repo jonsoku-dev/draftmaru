@@ -44,7 +44,7 @@ async function capturePage(t, url, options) {
     await evaluate('document.fonts.ready.then(() => true)');
     const capture = await evaluate('(() => {' + CAPTURE + ';return captureWebDesign(' + JSON.stringify(options) + ');})()');
     const witness = (await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data;
-    return { capture, witness };
+    return { capture, witness, fonts: await evaluate('document.fonts.size') };
   });
 }
 
@@ -227,7 +227,7 @@ test('icons keep their shape, color, size and place however the page draws them'
     const { capture } = observed;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-icons-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    const elements = preparePlan(dir, capture).web_design.screens[0].elements;
+    const iconPlan = preparePlan(dir, capture), elements = iconPlan.web_design.screens[0].elements;
     // Rows are 61 px apart: 60 px and a line.
     const names = fs.readFileSync(path.join(FIXTURE, 'icons.html'), 'utf8').match(/(?<=data-c=")[^"]+/g);
     const row = name => elements.filter(element => Math.floor((element.box.y + element.box.height / 2) / 61) === names.indexOf(name) && element.box.width < 600);
@@ -286,8 +286,106 @@ test('icons keep their shape, color, size and place however the page draws them'
     assert.equal(icon('many-shapes').svg.match(/<path/g).length, 1050);
     assert.ok(!observed.capture.limitations.includes('unsupported CSS color space'));
 
+    // A word that its font draws as one picture is an icon, whatever the font is called.
+    assert.equal(icon('word-font', 'image').sourceRole, 'icon-font');
+    // The fill of a variable font is kept when the page's style sheet gives the font file, and listed when it does not.
+    const pixels = name => capture.canvases.find(item => item.id === icon(name, 'image').id).canvas.dataUrl;
+    assert.notEqual(pixels('filled-word-font'), pixels('word-font'));
+    assert.equal(observed.fonts, 3, 'the page keeps only its own fonts');
+    icon('split-font', 'image');
+    assert.ok(capture.limitations.includes('icon font drawn without its variation settings, such as fill'));
+    // An opened accordion turns its arrow.
+    assert.deepEqual(icon('open-arrow').at, [130, 6, 20, 20]);
+    has('open-arrow', 'matrix(-1 0 0 -1 20 20) scale(1.25)');
+    assert.deepEqual(icon('turned-mask').at, [0, 0, 24, 24]);
+    has('turned-mask', 'matrix(0 1 -1 0 24 0)', 'fill="#cc0000"');
+    // White icons need the gradient behind them.
+    assert.deepEqual(icon('fade-down', 'frame').paint, { linearGradient: { angle: 180, stops: [{ position: 0, color: '#712cf9' }, { position: 1, color: '#712cf980' }] } });
+    assert.deepEqual(icon('fade-corner', 'frame').paint.linearGradient, { angle: 165.96,
+      stops: [{ position: 0, color: '#ff000000' }, { position: .5, color: '#ff0000' }, { position: 1, color: '#0000ff' }] });
+    assert.deepEqual(icon('fade-pixels', 'frame').paint, { background: '#00ff00', linearGradient: { angle: 90, stops: [{ position: .25, color: '#000000' }, { position: .75, color: '#ffff00' }] } });
+    assert.ok(!row('stripes').some(element => element.paint?.linearGradient), 'a repeated pattern is no single gradient');
+    // Figma would give the shadow of an empty frame to the icon in it.
+    assert.deepEqual([icon('empty-shadow', 'frame').paint, capture.limitations.includes('shadow of a transparent box')], [{ borderRadius: 8 }, true]);
+    // A shadow without blur is a line of its own.
+    assert.deepEqual(row('line-shadow').map(element => [element.box.height, element.paint]),
+      [[21, { borderColor: '#0000cc', borderSides: { top: 0, right: 0, bottom: 1, left: 0 } }], [20, { borderColor: '#cc0000', borderWidth: 1 }], [20, {}]]);
+    assert.equal(icon('code-link', 'text').text.characters, 'mask-size');
+    // The closed part of <details> has a measured place, but nobody sees it.
+    assert.deepEqual(row('closed-details').filter(element => element.text).map(element => element.text.characters.trim()), ['More']);
+    assert.deepEqual(icon('closed-details').at.slice(0, 1), [0]);
+    has('closed-details', '<polygon');
+    // Bullets and numbers where Chromium draws them.
+    assert.deepEqual([icon('bullet', 'frame').at.slice(0, 1), icon('bullet', 'frame').box.width, icon('bullet', 'frame').paint], [[25], 4, { background: '#222222', borderRadius: 2 }]);
+    assert.deepEqual(icon('ring', 'frame').paint, { borderColor: '#222222', borderWidth: 1, borderRadius: 2.5 });
+    assert.deepEqual(row('number').filter(element => element.text).map(element => element.text.characters), ['9.', 'Nine', '26.', 'Next', 'AA.', 'Last']);
+    assert.deepEqual(row('own-bullet').map(element => element.text.characters), ['–', 'Dash']);
+    assert.ok(capture.limitations.includes('list bullets and numbers'), 'a counter without a rule here is listed');
+    // One background per line, so that the words before it stay readable.
+    const [first, second] = row('wrapped-code').filter(element => element.paint?.background === '#eeeeee').map(element => element.box);
+    assert.ok(first.x > second.x && first.y < second.y, JSON.stringify([first, second]));
+    // A logo loses its blur, not itself.
+    has('soft-logo', '<stop offset="0.25"', 'stop-opacity="0.5"', 'fill="url(#a)"');
+    assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8')).nodes[1].limitations.includes('filter inside an SVG'));
+
+    // The Figma side draws the whole page and finds each gradient again, above the color it lies on.
+    const { page, result } = await applyPlan(iconPlan);
+    assert.equal(result.receipt.screens[0].gradients.length, elements.filter(element => element.paint?.linearGradient).length);
+    assert.deepEqual(plain(byElement(page, icon('fade-pixels', 'frame').id).fills.map(fill => fill.type)), ['SOLID', 'GRADIENT_LINEAR']);
+    // A page that is full without its bullets still arrives.
+    const layers = capture.screen.elements.length + capture.images.length + capture.canvases.length;
+    const full = await capturePage(t, `http://127.0.0.1:${server.address().port}/icons.html`, { screenId: 'WEB-full', maxLayers: layers - 1 });
+    assert.ok(!full.capture.screen.elements.some(element => element.id.endsWith('-marker')));
+    assert.ok(capture.screen.elements.some(element => element.id.endsWith('-marker')));
+    // What lies above in the page lies above in the import, also inside a layer without a frame.
+    assert.deepEqual(row('stacked').map(element => element.kind), ['frame', 'vector']);
+    // A link keeps the look of what is in it, and shows no hidden words.
+    assert.equal(icon('badge', 'frame').paint.background, '#ff0000');
+    assert.deepEqual([icon('badge', 'text').text.color, icon('hidden-label', 'text').text.characters], ['#ffffff', 'Overview']);
+    assert.deepEqual([icon('framed-logo', 'frame').at, icon('framed-logo', 'frame').paint, icon('framed-logo').at], [[0, 0, 30, 30], { borderColor: '#cc0000', borderWidth: 2 }, [5, 5, 20, 20]]);
+    assert.deepEqual([icon('tab-corners', 'frame').paint, icon('circle', 'frame').paint.borderRadius], [{ background: '#eeeeee', cornerRadii: [8, 4, 0, 0] }, 24]);
+    const tab = byElement(page, icon('tab-corners', 'frame').id);
+    assert.deepEqual([tab.topLeftRadius, tab.topRightRadius, tab.bottomRightRadius, tab.bottomLeftRadius], [8, 4, 0, 0]);
+    assert.deepEqual(row('hidden-skip'), []);
+    assert.deepEqual(icon('wide-stops', 'frame').paint.linearGradient.stops, [{ position: 0, color: '#808080' }, { position: 1, color: '#ffffff' }]);
+    assert.equal(icon('oklab-fade', 'frame').paint.linearGradient.stops.length, 5);
+    assert.ok(![...row('moved-fade'), ...row('fade-edge')].some(element => element.paint?.linearGradient), 'only a gradient that fills its box is one');
+    assert.deepEqual(icon('turned-back').at.slice(2), [24, 24]);
+    assert.ok(!icon('turned-back').svg.includes('matrix('), icon('turned-back').svg);
+    assert.deepEqual([icon('padded-item', 'frame').at, icon('late-label', 'frame').at], [icon('bullet', 'frame').at, icon('bullet', 'frame').at]);
+    assert.deepEqual(row('own-marker').map(element => element.text.characters), ['Item']);
+    assert.equal(icon('pale-hint', 'text').text.color, '#00000080');
+    assert.deepEqual(row('soft-hyphen').map(element => element.text.characters), ['extra-', 'ordinary']);
+
+    // The paint order of CSS: an open menu over the next block, a glow behind its card, a line behind its words, a float over a background.
+    const colors = name => row(name).map(element => element.text?.characters || element.paint?.background);
+    const parents = name => row(name).map((element, index, all) => element.path.length - all[0].path.length);
+    assert.deepEqual([colors('menu'), parents('menu')], [['#2222dd', '#eeeeee', 'Menu', '#ffdd00'], [0, 0, 1, 1]]);
+    // The row has a line but makes no layer of its own, so the glow goes behind it too.
+    assert.deepEqual([colors('glow'), parents('glow')], [['#ee1111', '#eeeeee'], [0, 1]]);
+    assert.deepEqual(colors('underline'), ['#ffdd00', 'Heading']);
+    assert.deepEqual(colors('float'), ['#eeeeee', '#ee1111']);
+    // An empty box for the click effect does not change a button; two lines are no single label.
+    assert.deepEqual(row('ripple').map(element => [element.kind, element.text?.characters]), [['component', 'Save']]);
+    assert.deepEqual(row('two-lines').map(element => element.text?.characters), [undefined, 'Buy', 'now']);
+    assert.deepEqual(row('ghost-button').map(element => [element.kind, element.paint]), [['frame', { borderColor: '#222222', borderWidth: 1, borderRadius: 4 }], ['component', { borderRadius: 4 }]]);
+    assert.deepEqual(row('ring-offset').map(element => element.paint.borderColor), ['#2222dd', '#ffffff', undefined]);
+    assert.deepEqual(row('padded-photo').map(element => [element.kind, element.box.width, element.paint?.borderRadius, element.clipsContent]), [['frame', 40, 20, false], ['frame', 20, 10, true], ['vector', 20, undefined, undefined]]);
+    assert.deepEqual(icon('small-file').at, [0, 0, 24, 24]);
+    assert.ok(!row('flipped-fade').some(element => element.paint?.linearGradient), 'a turned gradient would run the wrong way');
+    assert.deepEqual(icon('oklch-fade', 'frame').paint.linearGradient.stops.map(stop => stop.color), ['#ffffff', '#aeaeae', '#636363', '#222222', '#000000']);
+    assert.equal(icon('hard-edge', 'frame').paint.linearGradient.stops[0].color, '#0000ff');
+
     // What the page cannot read stays visible as a named gap, and the page itself is unchanged.
-    assert.deepEqual(capture.coverage.omissions.map(item => item.reason), ['external SVG sprite']);
+    assert.deepEqual(capture.coverage.omissions.map(item => item.reason), ['external SVG sprite', 'text of a form control is not read', 'form control drawn by the browser', 'embedded page (iframe)']);
+    // Each gap is a use of one shared component, in its place, with its ID and reason.
+    const gaps = page.findAll(node => node.getPluginData('draftmaru-web-gap')), markers = gaps.filter(node => node.name.startsWith('Not imported: '));
+    assert.deepEqual(plain(result.receipt.screens[0].unsupported.map(item => item.node_id).sort()), gaps.map(node => node.id).sort());
+    assert.deepEqual(plain(markers.map(node => node.type)), ['COMPONENT', 'INSTANCE', 'INSTANCE']);
+    const embedded = icon('embedded', 'annotation'), marker = byElement(page, embedded.id);
+    assert.deepEqual([marker.name, marker.width, marker.height], [`Not imported: embedded page (iframe) · ${embedded.id}`, embedded.box.width, embedded.box.height]);
+    assert.equal(JSON.parse(marker.getPluginData('draftmaru-web-gap')).label, 'embedded page (iframe)');
+    assert.match(byElement(page, icon('styled-select', 'frame').id).name, /not imported: text of a form control is not read$/);
   } finally {
     server.close();
   }
@@ -314,7 +412,7 @@ test('SVG patterns without one-to-one PNG geometry are omitted with reasons inst
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const { result } = await applyPlan(preparePlan(dir, capture));
     const screen = result.receipt.screens[0];
-    assert.deepEqual(plain(screen.unsupported), capture.coverage.omissions.map(row => ({ element_id: row.elementId, label: row.reason })));
+    assert.deepEqual(plain(screen.unsupported.map(({ element_id, label }) => ({ element_id, label }))), capture.coverage.omissions.map(row => ({ element_id: row.elementId, label: 'SVG has no vector form: ' + row.reason })));
     assert.deepEqual(plain([screen.coverage.complete, screen.coverage.reasons]), [false, ['unsupported content omitted']]);
   } finally {
     server.close();

@@ -53,7 +53,7 @@ def canvas_capture(source, screenshot, canvas_id, extent):
     canvas = item.get('canvas')
     if not isinstance(canvas, dict):
         raise ValueError('Selected canvas has no measured metadata')
-    if canvas.get('status') == 'captured':
+    if canvas.get('status') == 'captured' and canvas.get('captureMode') != 'icon-font-glyph':
         raise ValueError('Canvas already has origin-clean pixels; keep its native canvas capture')
 
     box = item['box']

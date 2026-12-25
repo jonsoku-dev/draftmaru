@@ -324,7 +324,9 @@ class WebDesignTests(unittest.TestCase):
         sides = {'top': 2, 'right': 0, 'bottom': 0, 'left': 4}
         web_design.validate_graph(with_paint({'borderColor': '#000000', 'borderSides': sides,
             'borderSideColors': {'top': '#ff0000', 'right': None, 'bottom': None, 'left': '#000000'}}))
-        for paint in ({'borderColor': '#000000', 'borderSides': None},
+        web_design.validate_graph(with_paint({'cornerRadii': [8, 4, 0, 0]}))
+        for paint in ({'cornerRadii': [8, 4, 0]}, {'cornerRadii': None}, {'cornerRadii': [8, 4, 0, -1]}, {'cornerRadii': [8, 4, 0, 0], 'borderRadius': 8},
+                      {'borderColor': '#000000', 'borderSides': None},
                       {'borderColor': '#000000', 'borderSides': sides, 'borderSideColors': None},
                       {'borderColor': '#000000', 'borderSides': {'top': 0, 'right': 0, 'bottom': 0, 'left': 0}},
                       {'borderColor': '#000000', 'borderSides': sides,

@@ -101,7 +101,9 @@ def _frames(report, screens, read, receipt):
         expected = {e['id']: (e['kind'], e.get('componentKey'), e['box']['height'])
                     for e in screen['elements'] if e['kind'] == 'component'
                     or (e['kind'] == 'image' and e.get('componentKey'))}
-        components = [n for n in members.values() if n['type'] in ('COMPONENT', 'INSTANCE')]
+        # The mark of something that was not imported is no part of the design, and its main can lie in another import.
+        marks = {e['id'] for e in screen['elements'] if e['kind'] == 'annotation'}
+        components = [n for n in members.values() if n['type'] in ('COMPONENT', 'INSTANCE') and n.get('elementId') not in marks]
         if expected and Counter(n.get('elementId') for n in components) != Counter(expected.keys()):
             out['issues'].append('component_mapping')
         for node in components:
@@ -124,9 +126,13 @@ def _frames(report, screens, read, receipt):
         sid = out['id']
         if sid not in owned:
             continue
-        instances = {n['id'] for n in owned[sid].values() if n['type'] == 'INSTANCE'}
+        marks = {e['id'] for e in screens[sid]['elements'] if e['kind'] == 'annotation'}
+        marked = {n['id'] for n in owned[sid].values() if n.get('elementId') in marks}
+        instances = {n['id'] for n in owned[sid].values() if n['type'] == 'INSTANCE'} - marked
         out['instances'] = len(instances)
         mains = groups[sid][0].get('component_mains')
+        if isinstance(mains, list):
+            mains = [m for m in mains if not isinstance(m, dict) or m.get('instance_id') not in marked]
         if (not isinstance(mains, list) or len(mains) != len(instances)
                 or {m.get('instance_id') for m in _rows(mains)} != instances
                 or any(m.get('main_id') not in masters or families[m['instance_id']] != families[m['main_id']]

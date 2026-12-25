@@ -271,8 +271,10 @@ def _validate_element_paint(e):
         'borderColor',
         'borderWidth',
         'borderRadius',
+        'cornerRadii',
         'opacity',
         'radialGradient',
+        'linearGradient',
         'effects',
         'alphaMask',
         'alphaMasks',
@@ -310,6 +312,12 @@ def _validate_element_paint(e):
             or paint[key] > maximum
         ):
             raise ValueError(f'Finite bounded {key} required')
+    corners = paint.get('cornerRadii')
+    if 'cornerRadii' in paint and (
+        not isinstance(corners, list) or len(corners) != 4 or 'borderRadius' in paint
+        or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= _facade().WL['maxDimension'] for v in corners)
+    ):
+        raise ValueError('Four bounded corner radii required')
     css_filter = paint.get('cssFilter')
     if css_filter is not None:
         names = {'brightness', 'contrast', 'saturate', 'grayscale', 'sepia', 'invert', 'opacity', 'hue-rotate'}
@@ -348,6 +356,15 @@ def _validate_element_paint(e):
         ):
             raise ValueError('Radial gradient requires normalized center and two to sixteen stops')
         _facade()._validate_gradient_stops(gradient['stops'], 'Radial gradient')
+    linear = paint.get('linearGradient')
+    if linear is not None:
+        if (
+            not isinstance(linear, dict) or set(linear) != {'angle', 'stops'} or gradient is not None
+            or type(linear['angle']) not in (int, float) or not math.isfinite(linear['angle']) or not 0 <= linear['angle'] <= 360
+            or not isinstance(linear['stops'], list) or not 2 <= len(linear['stops']) <= 16
+        ):
+            raise ValueError('Linear gradient requires an angle and two to sixteen stops')
+        _facade()._validate_gradient_stops(linear['stops'], 'Linear gradient')
     effects = paint.get('effects', [])
     if not isinstance(effects, list) or len(effects) > 8:
         raise ValueError('At most eight bounded native effects are supported')

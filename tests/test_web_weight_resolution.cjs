@@ -38,3 +38,25 @@ for (const [weight, style] of [[100, 'W0'], [200, 'W1'], [300, 'W3'], [400, 'W4'
 assert.equal(japanese(700, ['W3', 'W6', 'W7 Italic']).style, 'W6');
 assert.equal(japanese(700, ['W7', 'Bold']).style, 'Bold');
 assert.equal(japanese(700, ['W7'], 'Unrelated').family, 'Inter');
+
+// A page font that Figma lacks still keeps its weight in Inter.
+const missing = { kind: 'text', text: { fontFamily: 'system-ui', fontWeight: 600 } };
+const faces = ['Regular', 'Semi Bold', 'Bold'].map(style => ({ family: 'Inter', style }));
+const replaced = bridge.webFontFor(missing, bridge.webResolveFontMap(faces, [{ elements: [missing] }]));
+assert.equal(replaced.font.style, 'Semi Bold');
+assert.equal(replaced.fallback.reason, 'family-not-installed');
+
+// The first color of a CSS gradient starts at the edge its angle names, also in a wide box.
+const box = { type: 'FRAME' };
+const along = ([[a, b, c]], x, y) => Math.round((a * x + b * y + c) * 1e6) / 1e6 + 0;
+const stops = [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }];
+const fill = (angle, background) => {
+  bridge.webNodePaint(box, { box: { width: 200, height: 50 }, paint: { background, linearGradient: { angle, stops } } });
+  return box.fills.at(-1).gradientTransform;
+};
+assert.deepEqual([along(fill(180), 0, 0), along(fill(180), 1, 1)], [0, 1]);
+assert.deepEqual([along(fill(90), 0, 1), along(fill(90), 1, 0)], [0, 1]);
+const corner = fill(Math.atan2(50, -200) * 180 / Math.PI);
+assert.deepEqual([[0, 0], [1, 0], [0, 1], [1, 1]].map(point => along(corner, ...point)), [0, .5, .5, 1]);
+fill(90, '#ffffff');
+assert.deepEqual(Array.from(box.fills, paint => paint.type), ['SOLID', 'GRADIENT_LINEAR'], 'the color lies below the gradient');
