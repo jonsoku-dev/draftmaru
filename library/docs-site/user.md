@@ -4,7 +4,7 @@
 
 You ask in Codex. Draftmaru reads real values from the Figma Design file that you have open, or runs the work that Codex prepared. In Figma, you only open the page and select layers. Requests, choices, approvals and results stay in the Codex conversation.
 
-Draftmaru also runs in Claude Code. The same steps apply there: read "Claude" where these pages say "Codex". See [what differs in Claude Code](https://github.com/jonsoku-dev/draftmaru/blob/main/docs/guide.md#claude-code).
+Draftmaru also runs in Claude Code. The same steps apply there: read "Claude" where these pages say "Codex". See [what differs in Claude Code](https://github.com/jonsoku-dev/draftmaru/blob/v4.1.0/docs/guide.md#claude-code).
 
 | You want to | Read |
 | --- | --- |

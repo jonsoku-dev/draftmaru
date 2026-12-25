@@ -4,9 +4,9 @@ Each entry follows the [changelog format](CONTRIBUTING.md#changelog-format). Spe
 
 The public history starts at 1.13.0. Commits, tags, PRs and Releases of 1.12.0 and earlier are not public. The entries for 1.9.1 to 1.12.0 describe those changes so that you can judge them without the commits. Versions up to 1.9.0 are not listed.
 
-## Unreleased
+## 4.1.0 · 2026-12-25
 
-Fixes for icons and colors, found by comparing imports of 15 public pages with the originals.
+Imported web pages now keep their icons, colors, fonts and lines, and a pink mark shows what could not be imported. The errors were found by comparing public pages with their imports.
 
 - Areas: plugin core · tools · skill · docs · tests
 - Changes:
@@ -17,7 +17,7 @@ Fixes for icons and colors, found by comparing imports of 15 public pages with t
   - Web import, turned icons (`tools/web_design_media.py`): the arrow of an open accordion and other turned SVG icons are now drawn.
   - Web import, links (`tools/web_design_capture.js`): a link around taller `<code>` text no longer stops the whole page.
   - Web import, fonts: when Figma does not have a font, Inter keeps the weight.
-  - Web import, shadows: the soft shadow of a box without a fill is left out and listed, because Figma draws it around the icons inside. A shadow without blur becomes a line.
+  - Web import, shadows: the soft shadow of a box without a fill is left out and listed, because Figma draws it around the icons inside. A shadow without blur becomes a line, unless the page already has the largest number of layers.
   - Web import, fades: a radial gradient to `transparent` no longer turns gray.
   - Web import, SVG logos (`tools/web_design_media.py`): gradient stops such as `.5` are accepted, numbers such as `1.2e-08`, the standard `DOCTYPE` line and simple masks are accepted, and a `filter` in an SVG is left out and listed. Before, the whole logo was missing.
   - Web import, closed `<details>`: the hidden text no longer arrives on top of the page.
@@ -35,14 +35,15 @@ Fixes for icons and colors, found by comparing imports of 15 public pages with t
   - Web import, radial gradients: the background color no longer covers the gradient.
   - Web import, paint order: an open menu lies over the next section, a glow or a marker line with a negative `z-index` lies behind its card, and a floated picture lies over the backgrounds around it.
   - Web import, buttons: the outline that a button draws with `box-shadow` is kept, the empty box for the click effect of MUI no longer breaks a button, and a label with a line break keeps both lines.
+  - Web import, wrapped links: a link or button with two lines of text keeps them. Before, it became one long line that ran out of its card.
   - Web import, rings: several shadow lines around one box arrive in the right order.
   - Web import, pictures: an `<img>` keeps its padding and round border, and an SVG file that has only a `viewBox` keeps its size.
   - Web import, gradients: `oklab`, `oklch` and `color-mix()` colors are converted by the browser. A gradient on a turned box is listed instead of drawn the wrong way.
   - Web import, SVG masks: holes (`evenodd`) and the bounds of a mask are kept.
-  - Web import, safety (`tools/web_design_media.py`): a comment can no longer hide a `DOCTYPE` or `ENTITY` in an SVG, and a long broken comment no longer stops the command for minutes.
+  - Web import, safety (`tools/web_design_media.py`): a comment can no longer hide a `DOCTYPE` or `ENTITY` in an SVG, and a long broken comment or color no longer stops the command for minutes.
   - Web import, text: underline, strikethrough and italics are kept. Before, links lost their line without a note.
   - Web import, font names (`tools/web_design_capture.js`): the import uses the font that the browser drew, not the first name in the CSS list. The system font becomes SF Pro or Segoe UI when Figma can draw it. The import first draws a sample, because Figma can list a font and draw nothing with it.
-  - Web import, replaced fonts (`figma-bridge/web_design.js`): the letter spacing of the replacement brings lines back to the width in the browser. Before, the wider Inter ran into the next word.
+  - Web import, replaced fonts (`figma-bridge/web_design.js`): the letter spacing of the replacement brings lines back to the width in the browser. Before, the wider Inter ran into the next word. Lines in Korean, Japanese and other scripts keep their own spacing.
   - Web import, button labels: an empty box inside a button no longer moves the label to the left edge.
   - Web import, plain controls: a button or input without a style of its own gets the thin round border that Chrome shows. Before, it got a thick square one.
   - Web import, submit buttons: the label of `<input type="submit">` is imported. Before, the button was empty and the label was listed as left out.
