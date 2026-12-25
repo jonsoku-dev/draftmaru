@@ -130,6 +130,29 @@ class AppApprovalTests(unittest.TestCase):
                 with self.assertRaisesRegex(directions.SelectionRequired, 'App design decision or managed history changed'):
                     directions.require_selected(f.selection_path)
 
+    def test_the_written_prompt_of_a_figma_comparison_is_enough_to_choose(self):
+        with tempfile.TemporaryDirectory() as tmp, selected_direction(Path(tmp)) as f:
+            data = json.loads(f.manifest.read_text())
+            Path(data['brief']['path']).write_text('Figma native draft review. Compare two possible note-reading layouts.')
+            data.update(mode='compare', review_destination='figma', brief=directions.pin(data['brief']['path']), workflow_state='native-review-pending', workflow_symbol='NATIVE_REVIEW_PENDING')
+            evidence = write(f.manifest.parent / 'native.json', {'observed_at': '2026-12-11T03:00:00Z'})
+            write(f.manifest, data)
+            directions.review_draft(f.manifest, write(f.manifest.parent / 'critique.json', critique(data)))
+            report = {'passed': True, 'file_key': 'sample', 'page_id': '1:2', 'screens': [{'id': f'9:{index}', 'key': name + '.main'} for index, name in enumerate('AB', 2)]}
+            with patch.object(directions, '_native_review', return_value=report):
+                prompt = Path(directions.verify_native_review(f.manifest, evidence)['question']).read_text()
+                card = [{'type': 'function_call', 'name': 'request_user_input', 'call_id': 'card', 'arguments': json.dumps({'questions': [
+                            {'id': 'choice', 'question': prompt, 'options': [{'label': 'A'}, {'label': 'B'}]}]})},
+                        {'type': 'function_call_output', 'call_id': 'card', 'output': json.dumps({'answers': {'choice': {'answers': ['B']}}})}]
+                f.selection_path.unlink()
+                f.user_event.write_text(''.join(json.dumps({'timestamp': '2026-12-11T04:00:00Z', 'type': 'response_item', 'payload': row}) + '\n' for row in card))
+                self.assertEqual(directions.record_selection(f.manifest, f.user_event, f.selection_path)['candidate_id'], 'B')
+                f.selection_path.unlink()
+                f.user_event.write_text('')
+                turn(f.user_event, prompt, 'assistant')
+                turn(f.user_event, 'B')
+                self.assertEqual(directions.record_selection(f.manifest, f.user_event, f.selection_path)['candidate_id'], 'B')
+
     def test_an_interrupted_or_foreign_history_does_not_approve(self):
         def call(transcript, name, arguments, answer=None):
             rows = [{'type': 'function_call', 'name': name, 'call_id': 'call-1', 'arguments': json.dumps(arguments)}]

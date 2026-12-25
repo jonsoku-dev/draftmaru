@@ -410,6 +410,16 @@ def _human(draft, source, *, expected=None):
     native_report, native_anchor, observed_at = None, False, None
     actual_questions = set()
     by_id = {c['id'].casefold(): c for c in data['candidates']}
+
+    def shows_figma(text, shown_at):
+        nonlocal native_report, observed_at
+        if 'figma.com/' not in text or not data.get('native_review'):
+            return False
+        if native_report is None:
+            native_report = _facade()._native_review(draft_pin['path'], data)
+            observed_at = _facade().read(data['native_review']['readback']).get('observed_at')
+        return _native_presentation(text, data['candidates'], native_report, observed_at, shown_at)
+
     for message in messages:
         if message['role'] == 'assistant' and message.get('tool_call'):
             try:
@@ -431,10 +441,7 @@ def _human(draft, source, *, expected=None):
                 (not compare or (message['visible_final'] and _compare_prompt(message['text'], data, draft_pin['sha256'])))):
             presented, native_anchor = True, False
         elif message['role'] == 'assistant' and message['visible_final'] and 'figma.com/' in message['text'] and data.get('review_destination') == 'figma' and data.get('native_review'):
-            if native_report is None:
-                native_report = _facade()._native_review(draft_pin['path'], data)
-                observed_at = _facade().read(data['native_review']['readback']).get('observed_at')
-            matches = _native_presentation(message['text'], data['candidates'], native_report, observed_at, message['timestamp'])
+            matches = shows_figma(message['text'], message['timestamp'])
             matches = matches and (not compare or (message['visible_final'] and _compare_prompt(message['text'], data, draft_pin['sha256'])))
             presented, native_anchor = matches, matches
         if message['role'] != 'user':
@@ -450,7 +457,7 @@ def _human(draft, source, *, expected=None):
                 question = replies[0].get('question', '')
                 if (data['review_id'] in question and draft_pin['sha256'] in question and replies[0].get('questionItemId') and
                         (not compare or (_compare_prompt(question, data, draft_pin['sha256']) and question in actual_questions and
-                         (data.get('review_destination') != 'figma' or native_anchor)))):
+                         (data.get('review_destination') != 'figma' or native_anchor or shows_figma(question, message['timestamp']))))):
                     presented = True
                     text = replies[0].get('answer', '')
                 else:
@@ -458,7 +465,7 @@ def _human(draft, source, *, expected=None):
             else:
                 continue
         elif message.get('question_reply_matches'):
-            complete = [a for q, a in message['question_answers'] if (presented or compare and data.get('review_destination') != 'figma') and (
+            complete = [a for q, a in message['question_answers'] if (presented or compare and (data.get('review_destination') != 'figma' or shows_figma(q, message['timestamp']))) and (
                 _compare_prompt(q, data, draft_pin['sha256']) if compare else data['review_id'] in q and draft_pin['sha256'] in q)]
             # A question that names the review can still ask which candidate to drop.
             prefix = r'^\s*(?:review\s+)?' + re.escape(data['review_id']) + r'\s*[:.,—-]*\s*'
@@ -484,7 +491,8 @@ def _human(draft, source, *, expected=None):
                 recorded = answer
     if answer is None:
         raise ValueError('No actual exact user selection after current presentation, or choice was revoked. '
-                         'The user names one candidate id in a message, or on a question card that shows the selection prompt')
+                         'Show the whole current selection-prompt.txt' + (' with its Figma links' if data.get('review_destination') == 'figma' else '') +
+                         ' in a final message or as the question of a card. Then the user answers with only one candidate id')
     if expected is not None:
         if recorded is None or recorded['prefix_length'] <= revoked_at or answer['candidate']['id'] != recorded['candidate']['id']:
             raise ValueError('Selection was revoked or superseded by a newer actual choice')

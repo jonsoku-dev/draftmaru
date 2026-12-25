@@ -212,10 +212,11 @@ class DirectionSelectionTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         self.recognize()
         data['mode'] = 'compare'
-        for destination, chosen in (('local', True), ('figma', False)):
+        for destination, question, chosen in (('local', prompt, True), ('figma', prompt, True), ('figma', prompt.replace(self.links, ''), False),
+                                              ('figma', prompt.replace('12-3', '12-9'), False)):
             data['review_destination'] = destination
             self.source.write_text('')
-            self.card(prompt, 'briefing')
+            self.card(question, 'briefing')
             if chosen:
                 self.assertEqual(self.recognize()[1]['id'], 'briefing')
             else:

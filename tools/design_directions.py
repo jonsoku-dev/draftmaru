@@ -580,8 +580,9 @@ def review_draft(manifest, judgement):
     data['comparison_image'] = pin(written['comparison_image'])
     _write_record(manifest, data)
     actual = pin(manifest)
-    presentation = None
-    if data.get('native_review') and _app_review(data):
+    presentation, shown = None, ''
+    app_review = _app_review(data)
+    if data.get('native_review') and (app_review or data.get('mode') == 'compare'):
         report = _native_review(manifest, data)
         links = []
         for candidate in data['candidates']:
@@ -590,7 +591,9 @@ def review_draft(manifest, judgement):
                 raise ValueError('No verified Figma entry screen for ' + candidate['id'])
             link = f"https://www.figma.com/design/{report['file_key']}/?node-id={screen['id'].replace(':','-')}"
             links.append(f"[{candidate['title']} Figma]({link})")
-        presentation = ' · '.join(links) + '\n\n디자인 시스템과 화면별 기획, 주석, 이동·복귀 동선을 검토해 주세요. '
+        shown = ' · '.join(links) + '\n\n'
+    if shown and app_review:
+        presentation = shown + '디자인 시스템과 화면별 기획, 주석, 이동·복귀 동선을 검토해 주세요. '
         evidence = f"\n\n검토본 `{data['review_id']}` · `{actual['sha256']}`"
     if data.get('mode') == 'direct' and presentation:
         return {'manifest': str(manifest), 'draft_sha256': actual['sha256'],
@@ -608,7 +611,7 @@ def review_draft(manifest, judgement):
                 'review_page': str(surface), 'comparison_image': written['comparison_image'],
                 'executed': ['validate-agent-review', 'write-exploratory-review-surface'],
                 'pending': 'Actual native draft import/readback with annotations, foundations and prototype+return is required before human selection.'}
-    question = f"Review {data['review_id']}\nManifest SHA256 {actual['sha256']}\n"
+    question = shown + f"Review {data['review_id']}\nManifest SHA256 {actual['sha256']}\n"
     question += f"Review surface {data['review_surface']['path']}\nComparison image {data['comparison_image']['path']}\n"
     question += '\n'.join(f"{c['id']}: {c['title']} · {c['sha256']}" for c in data['candidates'])
     question += '\nShow these actual candidate images and their review links together. Ask the human which exact candidate to carry forward, then wait. Reply with one candidate id; campaign type numbers or delegation are not style approval.\n'
