@@ -466,7 +466,6 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
             raise ValueError('Watch interval must be between 0.05 and 300 seconds')
         if isinstance(args.count, bool) or not 1 <= args.count <= MAX_WATCH_COUNT:
             raise ValueError(f'Watch count must be between 1 and {MAX_WATCH_COUNT}')
-        lines: list[str] = []
         ready_reached = False
         registry = None
         for sample_idx in range(1, args.count + 1):
@@ -512,15 +511,14 @@ def run_metrics_cli(args: argparse.Namespace, *, live_state_fn: Any = None) -> t
                 'ready': ready,
                 'sink_errors': sink_errors,
             }
-            line = json.dumps(row, ensure_ascii=True)
-            lines.append(line)
+            print(json.dumps(row, ensure_ascii=True), flush=True)  # At once: a watch can take minutes or be interrupted.
             if args.until_ready and ready:
                 ready_reached = True
                 break
             if sample_idx < args.count:
                 time.sleep(args.interval)
         exit_code = 0 if (not args.until_ready or ready_reached) else 2
-        return exit_code, '\n'.join(lines) + '\n'
+        return exit_code, ''
 
     try:
         return _run_feedback(args)

@@ -1,6 +1,6 @@
 """Metrics settings, sinks and commands: what each one refuses, sends and reports."""
 import argparse
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import copy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import figma_control
 import metrics
 from metrics import cli, feedback
 from metrics.adapters import OtlpHttpSinkAdapter
@@ -83,8 +84,9 @@ class MetricsCase(unittest.TestCase):
     def cli(self, *arguments):
         parser = argparse.ArgumentParser()
         cli.register_metrics_subparser(parser.add_subparsers(dest='command'))
-        code, output = cli.run_metrics_cli(parser.parse_args(['metrics', *map(str, arguments)]))
-        return code, output
+        with redirect_stdout(StringIO()) as printed:
+            code, output = cli.run_metrics_cli(parser.parse_args(['metrics', *map(str, arguments)]))
+        return code, printed.getvalue() + output
 
 
 class ConfigTests(MetricsCase):
@@ -415,6 +417,13 @@ class CommandTests(MetricsCase):
         code, output = self.cli('watch', '--workspace', self.root, '--until-ready')
         self.assertEqual((code, json.loads(output)['server_online']), (2, False))
         self.assertEqual(self.cli('flush', '--workspace', self.root)[0], 2)
+
+    def test_an_interrupted_watch_has_printed_its_samples(self):
+        printed = StringIO()
+        with patch.object(cli.time, 'sleep', side_effect=[None, KeyboardInterrupt]), redirect_stdout(printed), \
+                self.assertRaises(KeyboardInterrupt):
+            figma_control.main(['metrics', 'watch', '--workspace', str(self.root), '--count', '30'])
+        self.assertEqual([json.loads(line)['sample'] for line in printed.getvalue().splitlines()], [1, 2])
 
     def test_a_snapshot_is_not_empty_when_the_running_server_refuses_to_answer(self):
         server = self.receiver(404, reply=b'{"error": "Metrics pull endpoint is disabled"}')
