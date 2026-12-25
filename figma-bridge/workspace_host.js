@@ -733,7 +733,7 @@ async function workspaceOnMessage(message) {
   if (message.type === 'workspace-control-tick') {
     if (message.workspaceSession !== workspaceHomeSession) return;
     await workspaceHandleScopeChange();
-    if (message.fileKey === figma.fileKey && typeof workspaceControlTick === 'function') await workspaceControlTick();
+    if ((message.fileKey || null) === (figma.fileKey || null) && typeof workspaceControlTick === 'function') await workspaceControlTick();
     return;
   }
   if (message.type !== 'workspace-home-ready' || workspaceActive) return;

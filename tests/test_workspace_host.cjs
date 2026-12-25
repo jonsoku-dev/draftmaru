@@ -199,6 +199,15 @@ test('a control tick needs the current viewer session and file', async () => {
   assert.equal(ticks, 1);
 });
 
+test('a file that Figma gives no key for is reported as such', async () => {
+  const h = harness();
+  h.figma.fileKey = undefined;
+  h.context.WORKSPACE_CONTROL_CONFIG = {url:'http://localhost:43180', token:'t'};
+  const {workspaceSession} = await h.home();
+  await h.send({type:'workspace-control-tick', workspaceSession, fileKey:''});
+  assert.equal(h.states().at(-1).diagnostics.reason, 'file-key-unavailable');
+});
+
 test('a frozen Figma API permits a prepared task with bound native calls', async () => {
   const h = harness({frozen:true});
   h.probe.onCommand = (_message, figma) => figma.createPage();
