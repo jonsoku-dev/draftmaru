@@ -1,6 +1,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
+const { once } = require('node:events');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -226,6 +227,26 @@ test('a page cannot put files into the Downloads folder of the user', async () =
     assert.equal(behavior, 'deny');
   } finally {
     await fake.cleanup();
+  }
+});
+
+test('a stopped capture ends with its signal and removes the browser and the profile', { skip: process.platform === 'win32' }, async () => {
+  for (const [signal, defaultMode] of [['SIGINT', 'ok'], ['SIGTERM', 'ok'], ['SIGINT', 'hang-all']]) {
+    const fake = await makeFakeBrowser({ defaultMode });
+    try {
+      const child = spawn(process.execPath, ['--input-type=module', '-e', `import { withChromiumPage } from ${JSON.stringify(CHROMIUM_PIPE_URL)};
+        await withChromiumPage(${JSON.stringify(fake.binary)}, () => new Promise(() => setInterval(() => {}, 1000)));`], { stdio: 'ignore' });
+      const exit = once(child, 'exit');
+      while (!fake.readInvocations().length) await new Promise(resolve => setTimeout(resolve, 25));
+      await new Promise(resolve => setTimeout(resolve, 200));
+      child.kill(signal);
+      assert.deepEqual(await exit, [null, signal]);
+      const invocations = fake.readInvocations();
+      try { await assertCleanTeardown(invocations); }
+      finally { for (const row of invocations) await fsp.rm(row.userDataDir, { recursive: true, force: true }); }
+    } finally {
+      await fake.cleanup();
+    }
   }
 });
 

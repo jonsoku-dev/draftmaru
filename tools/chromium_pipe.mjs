@@ -11,6 +11,7 @@ const DEFAULT_STARTUP_TIMEOUT_MS = 10000;
 const STARTUP_ATTEMPTS = 3;
 const STDERR_TAIL_LIMIT = 4096;
 const STDERR_LOG_LIMIT = 240;
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 function connect(proc, defaultTimeoutMs = DEFAULT_COMMAND_TIMEOUT_MS) {
   let seq = 0;
@@ -34,12 +35,15 @@ function connect(proc, defaultTimeoutMs = DEFAULT_COMMAND_TIMEOUT_MS) {
     }
   });
   function abort(error) {
+    // After a stop signal the process ends with that signal, not with an error about the browser.
+    if (proc.stopping) return;
     for (const { reject, timer } of requests.values()) { clearTimeout(timer); reject(error); }
     requests.clear();
   }
   proc.on('error', abort);
   proc.once('exit', () => abort(Error('Chromium exited before capture completed')));
   return (method, params = {}, sessionId, timeoutMs = defaultTimeoutMs) => new Promise((resolve, reject) => {
+    if (proc.stopping) return;
     const id = ++seq;
     const timer = setTimeout(() => {
       requests.delete(id);
@@ -91,7 +95,8 @@ async function closeBrowser(proc, send, profile, { graceful = true } = {}) {
     for (const stream of [proc.stderr, proc.stdio[3], proc.stdio[4]]) {
       try { stream?.destroy(); } catch {}
     }
-    await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 });
+    try { await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 }); }
+    finally { for (const signal of STOP_SIGNALS) process.off(signal, proc.stopCapture); }
   }
 }
 
@@ -117,6 +122,13 @@ async function launchPage(binary, { darkMode, startupTimeoutMs, commandTimeoutMs
     stderrTail = (stderrTail + chunk).slice(-STDERR_TAIL_LIMIT);
   });
   const send = connect(proc, commandTimeoutMs);
+  // A stop signal ends Node at once, so remove the browser and its profile first. A second signal does not wait.
+  // shortcut: with several pages open at once, only the browser that closes first is sure to be removed.
+  proc.stopCapture = signal => {
+    proc.stopping = true;
+    closeBrowser(proc, send, profile, { graceful: false }).catch(() => {}).then(() => process.kill(process.pid, signal));
+  };
+  for (const signal of STOP_SIGNALS) process.once(signal, proc.stopCapture);
   const startupSend = (method, params = {}, sessionId) => send(method, params, sessionId, startupTimeoutMs);
   try {
     const { targetId } = await startupSend('Target.createTarget', { url: 'about:blank' });
