@@ -129,42 +129,26 @@ def put_blob(root, data: bytes | bytearray | memoryview, *, media_type: str = 'a
     if meta_path.is_symlink():
         raise ValueError('Refusing symlink blob metadata target')
 
+    existed = False
     if blob_path.exists():
         _check_regular_file(blob_path, max_bytes, 'Blob file')
-        existing = blob_path.read_bytes()
-        if hashlib.sha256(existing).hexdigest() == digest:
-            existing_meta = get_blob_meta(root, digest)
-            if existing_meta is None:
-                meta = {
-                    'sha256': digest,
-                    'bytes': len(raw),
-                    'media_type': clean_media_type,
-                    'stored_at': time.time(),
-                }
-                private_io.atomic_write_json(meta_path, meta, create_parent=False)
-                stored_type = clean_media_type
-            else:
-                stored_type = existing_meta['media_type']
-            return {
-                'sha256': digest,
-                'bytes': len(raw),
-                'media_type': stored_type,
-                'existed': True,
-            }
-
-    private_io.atomic_write(blob_path, raw, create_parent=False, mode=private_io.PRIVATE_FILE_MODE)
-    meta = {
-        'sha256': digest,
-        'bytes': len(raw),
-        'media_type': clean_media_type,
-        'stored_at': time.time(),
-    }
-    private_io.atomic_write_json(meta_path, meta, create_parent=False)
+        existed = hashlib.sha256(blob_path.read_bytes()).hexdigest() == digest
+    meta = get_blob_meta(root, digest) if existed else None
+    if not existed:
+        private_io.atomic_write(blob_path, raw, create_parent=False, mode=private_io.PRIVATE_FILE_MODE)
+    if meta is None:
+        meta = {
+            'sha256': digest,
+            'bytes': len(raw),
+            'media_type': clean_media_type,
+            'stored_at': time.time(),
+        }
+        private_io.atomic_write_json(meta_path, meta, create_parent=False)
     return {
         'sha256': digest,
         'bytes': len(raw),
-        'media_type': clean_media_type,
-        'existed': False,
+        'media_type': meta['media_type'],
+        'existed': existed,
     }
 
 
