@@ -29,7 +29,8 @@ MASK_PATTERN = re.compile(r"""/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|
 CSS_MASK_PATTERN = re.compile(MASK_PATTERN.pattern.replace(r'//[^\n]*|', ''))  # CSS has no line comments, but it has url(https://...)
 SIMPLE_CLASS = re.compile(r'\s*\.[\w-]+\s*')
 HTML_STYLE = re.compile(r'<style\b|\bstyle\s*=', re.I)
-JS_CLASS = re.compile(r'\.className\s*=\s*([\'\"])([^\'\"]*)\1|\.classList\.(?:add|toggle|remove)\(\s*([\'\"])([^\'\"]*)\3')
+JS_CLASS = re.compile(r"""\.(?:className\s*=|setAttribute\(\s*(['"])class\1\s*,|classList\.toggle\()\s*((['"])[^'"]*\3)|\.classList\.(?:add|remove|replace)\(([^()]*)""")
+JS_CLASS_ARGUMENT = re.compile(r"""(?:^|,)\s*(['"])([^'"]*)\1""")
 JS_STYLE = re.compile(r'\.style\b|\.setProperty\s*\(|\.cssText\b|<style\b|style\s*=')
 SHA256_RE = local_endpoint.SHA256_RE
 MAX_SOURCE_FILE_BYTES = 2_000_000
@@ -234,7 +235,7 @@ def analyze(project, before, after, apply=False):
             for match in JS_CLASS.finditer(clean):
                 if not code_only[match.start():match.start() + 1].strip():
                     continue
-                classes = (match.group(2) or match.group(4) or '').split()
+                classes = [name for _, names in JS_CLASS_ARGUMENT.findall(match.group(2) or match.group(4) or '') for name in names.split()]
                 line = data.count('\n', 0, match.start()) + 1
                 for cls in classes:
                     found.append((cls, line, None, list(classes)))

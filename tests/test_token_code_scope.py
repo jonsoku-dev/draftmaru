@@ -50,6 +50,25 @@ class TokenCodeScopeTest(unittest.TestCase):
         self.assertIn('CODE-CARDS-LIST', entry['code_ids'])
         self.assertIn(['SCR-CARDS-LIST', 'STATE-CARDS-LIST', 'CODE-CARDS-LIST'], entry['candidate_screen_traces'])
 
+    def test_js_classes_are_read_from_every_argument(self):
+        html, script = self.root / 'app/index.html', self.root / 'app/rules/list.js'
+        html.write_text(html.read_text().replace('button--secondary', 'other'))
+        original = script.read_text()
+        for code, classes in (
+                ("node.className = 'button button--secondary';", ['button', 'button--secondary']),
+                ("node.classList.add('button', 'button--secondary');", ['button', 'button--secondary']),
+                ("node.classList.add(\n  name,\n  'button--secondary', kind('x'));", ['button--secondary']),
+                ("node.classList.replace('other', \"button--secondary\");", ['other', 'button--secondary']),
+                ("node.setAttribute('class', 'button button--secondary');", ['button', 'button--secondary']),
+                ("node.classList.toggle('button--secondary', kind === 'button');", ['button--secondary']),
+                ("node.classList.toggle('other', kind === 'button--secondary');", None),
+                ("node.setAttribute('title', 'button--secondary');", None)):
+            with self.subTest(code):
+                script.write_text(original + '\n' + code + '\n')
+                uses = [use['co_classes'] for use in analyze(self.root, self.before, self.after)['observed_consumers'] if use['class'] == 'button--secondary']
+                self.assertEqual(uses, [classes] * len(uses))
+                self.assertEqual(bool(uses), classes is not None)
+
     def test_missing_runtime_use_is_gap(self):
         html = self.root / 'app/index.html'
         html.write_text(html.read_text().replace('button--secondary', 'other'))
