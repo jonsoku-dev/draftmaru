@@ -120,6 +120,10 @@ class Runs(Project):
         self.assertEqual(page.count('<section data-result="not-run">'), 14)
         code, printed = self.main('web', '--recovery', '--fault', 'clip')
         self.assertEqual((code, printed['status'], printed['reason']), (2, 'not-run', 'Remove the injected fault before recovery'))
+        approval = self.main('web', '--large', '--recovery')[1]['approve']
+        code, printed = self.main('web', '--large', '--recovery', '--approve', approval, '--out', 'run')
+        self.assertEqual((code, printed['next_action']), (2, 'choose-new-output'))
+        self.assertRegex(printed['reason'], "File exists: 'run'")
 
     def test_mixed_scenarios_and_repeated_platforms_are_not_compared(self):
         self.prepare('web')

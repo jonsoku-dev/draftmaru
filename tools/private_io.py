@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import errno
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,8 @@ try:
 except ImportError:
     from graph_document import decode_json as _decode_json
 
+# Another output path can solve these; the input is not the problem.
+OUTPUT_ERRORS = (errno.EEXIST, errno.ENOSPC, errno.EDQUOT, errno.EROFS)
 PRIVATE_FILE_MODE = 0o600
 PRIVATE_DIR_MODE = 0o700
 _OS_ROOT_SYMLINKS = (

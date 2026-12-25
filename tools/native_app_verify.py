@@ -1094,8 +1094,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({'status': 'rendered', 'out': str(args.out)}, ensure_ascii=False))
         return 0
     except (ImportError, OSError, ValueError, KeyError, plistlib.InvalidFileException, subprocess.SubprocessError) as exc:
-        reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
-        print(json.dumps({'status': 'not-run', 'reason': reason, 'next_action': 'inspect-app-spec'},
+        reason = str(exc) if isinstance(exc, (OSError, ValueError)) else type(exc).__name__
+        next_action = 'choose-new-output' if getattr(exc, 'errno', None) in private_io.OUTPUT_ERRORS else 'inspect-app-spec'
+        print(json.dumps({'status': 'not-run', 'reason': reason, 'next_action': next_action},
                          ensure_ascii=False), file=sys.stderr)
         return 2
 

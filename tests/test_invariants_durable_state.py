@@ -17,6 +17,7 @@ import base64
 import contextlib
 import copy
 from datetime import datetime
+import errno
 import functools
 import hashlib
 import io
@@ -301,6 +302,16 @@ class PrivateIoInvariants(unittest.TestCase):
                 with self.assertRaises(error):
                     attempt()
                 self.assertEqual(tree(folder), before)
+
+    def test_a_new_file_that_could_not_be_written_does_not_block_the_next_try(self):
+        """D2 for `write_private_new`: after a full disk no part of the new file stays, so the same path works again."""
+        target = self.dir / 'report.html'
+        with patch.object(private_io.os, 'fsync', side_effect=OSError(errno.ENOSPC, 'No space left on device')):
+            with self.assertRaisesRegex(OSError, 'No space left'):
+                private_io.write_private_new(target, 'content')
+        self.assertEqual(os.listdir(self.dir), [])
+        private_io.write_private_new(target, 'content')
+        self.assertEqual((target.read_text(), bits(target)), ('content', 0o600))
 
     def test_writes_the_kernel_refuses_midway_leave_the_directory_exactly_as_it_was(self):
         """D2 (continued): the same holds when the failure comes from the kernel in the middle of the write. In a

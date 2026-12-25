@@ -1,4 +1,5 @@
 """Unit and end-to-end mocked tests for generic native iOS/Android app verification."""
+import errno
 import io
 import json
 import os
@@ -657,6 +658,18 @@ class NativeAppExecutionAndReportTests(unittest.TestCase):
             buf = io.StringIO()
             with patch('sys.stderr', buf):
                 self.assertEqual(native_app_verify.main(['init', '--platform', 'ios', '--out', str(ios_spec)]), 2)
+
+            def refused(error):
+                buf = io.StringIO()
+                with patch('sys.stderr', buf), patch.object(native_app_verify, 'run_spec', side_effect=error):
+                    self.assertEqual(native_app_verify.main(['run', '--spec', str(ios_spec)]), 2)
+                answer = json.loads(buf.getvalue())
+                return answer['reason'], answer['next_action']
+            self.assertEqual(refused(FileExistsError(errno.EEXIST, 'File exists', 'again')), ("[Errno %d] File exists: 'again'" % errno.EEXIST, 'choose-new-output'))
+            self.assertEqual(refused(OSError(errno.ENOSPC, 'No space left on device')), ('[Errno %d] No space left on device' % errno.ENOSPC, 'choose-new-output'))
+            self.assertEqual(refused(FileNotFoundError(errno.ENOENT, 'No such file or directory', 'adb')),
+                             ("[Errno %d] No such file or directory: 'adb'" % errno.ENOENT, 'inspect-app-spec'))
+            self.assertEqual(refused(subprocess.TimeoutExpired('adb', 20)), ('TimeoutExpired', 'inspect-app-spec'))
 
         with patch.object(platform_setup, 'inspect', return_value=platform_setup.status('ready')):
             web_route = figma_feature.route('웹 예약 검수')
