@@ -189,8 +189,10 @@ def _diagnose_variables(nodes, by_id, min_repeat, cap_vars):
 
 
 def _fits_a_plain_text_style(node):
-    """The new style sets font, size, line height and letter spacing, and Figma resets the rest on the layer."""
+    """The new style sets font, size, line height and letter spacing, and Figma resets the rest on the layer and cuts off its variables."""
     mixed = node.get('unavailable_fields') or {}
+    if any((node.get('boundVariables') or {}).get(field) for field in ('fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing', 'lineHeight', 'paragraphSpacing', 'paragraphIndent')):
+        return False
     return (node.get('textCase', 'ORIGINAL') == 'ORIGINAL' and node.get('textDecoration', 'NONE') == 'NONE' and not node.get('paragraphSpacing')
             and not any(field in mixed for field in ('lineHeight', 'letterSpacing', 'paragraphSpacing', 'textCase', 'textDecoration')))
 

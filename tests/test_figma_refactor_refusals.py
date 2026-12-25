@@ -150,13 +150,17 @@ class RefactorTests(unittest.TestCase):
             self.assertEqual(refactor.verify(plan, {**wrong, 'variables': variables})['errors'], [f'unbound-refactored-property: 2:{at}.cornerRadius' for at in range(3)])
 
     def test_text_with_a_look_that_the_new_style_would_remove_keeps_it(self):
-        for change in ({'textCase': 'UPPER'}, {'textDecoration': 'UNDERLINE'}, {'paragraphSpacing': 8}, {'unavailable_fields': {'textCase': 'unavailable or mixed'}}, {'unavailable_fields': {'lineHeight': 'unavailable or mixed'}}):
+        for change in ({'textCase': 'UPPER'}, {'textDecoration': 'UNDERLINE'}, {'paragraphSpacing': 8}, {'unavailable_fields': {'textCase': 'unavailable or mixed'}}, {'unavailable_fields': {'lineHeight': 'unavailable or mixed'}},
+                       {'boundVariables': {'fontSize': [{'id': 'V:user'}]}}, {'boundVariables': {'fontFamily': [{'id': 'V:user'}]}}):
             with self.subTest(change):
                 source = full_page()
                 source['nodes'].append(layer('2:4', kind='TEXT', characters='a', textCase='ORIGINAL', textDecoration='NONE', paragraphSpacing=0, **{key: source['nodes'][1][key] for key in ('fontName', 'fontSize', 'lineHeight', 'letterSpacing')}))
                 self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:2', '2:3', '2:4'])
                 source['nodes'][2].update(change)
                 self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:3', '2:4'])
+        source = full_page()
+        source['nodes'][2].update(boundVariables={'fills': [{'id': 'V:user'}], 'fontSize': []})
+        self.assertEqual(refactor.diagnose(source)['text_style_promotions'][0]['node_ids'], ['2:1', '2:2', '2:3'])
 
     def test_cards_that_an_instance_cannot_show_are_not_extracted(self):
         def cards(change=lambda rows, at: None):
