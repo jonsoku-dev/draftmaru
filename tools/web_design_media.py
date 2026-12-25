@@ -331,11 +331,16 @@ def normalize_svg(data):
         out = ET.Element(tag, attrs)
         out.extend(children)
         if tag == 'svg' and parent_tag:
-            place = [re.fullmatch(r'\s*(-?(?:\d+\.?\d*|\.\d+))(?:px)?\s*', node.get(key, '0')) for key in ('x', 'y')]
-            if not all(place):
-                raise ValueError('The position of an SVG inside an SVG must be a number')
-            if any(float(part[1]) for part in place):
-                group = ET.Element('g', {'transform': f'translate({place[0][1]} {place[1][1]})'})
+            place = []
+            for value in (node.get('x', ''), node.get('y', '')):
+                # A browser takes 0 for anything that is not a length, such as an empty value or NaN.
+                part = re.fullmatch(r'\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)([a-z]*|%)\s*', value, re.I)
+                number = float(part[1]) if part else 0
+                if '(' in value or number and part[2].lower() not in ('', 'px'):
+                    raise ValueError('The position of an SVG inside an SVG must be a number')
+                place.append(f'{number:.6f}'.rstrip('0').rstrip('.'))
+            if place != ['0', '0']:
+                group = ET.Element('g', {'transform': f'translate({place[0]} {place[1]})'})
                 group.append(out)
                 return group
         return out

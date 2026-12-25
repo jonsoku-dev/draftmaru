@@ -235,8 +235,15 @@ class MediaRuleTest(unittest.TestCase):
         validate_svg(svg)
         self.assertEqual(svg.count('<g'), 1)
         self.assertRegex(svg, r'<g transform="translate\(1 1\.5\)"><svg [^>]*viewBox="0 0 9 9">')
-        with self.assertRaisesRegex(ValueError, 'inside an SVG'):
-            normalize_svg((SVG % (inner % '50%')).encode())
+        for value, x in (('0%', '0'), ('0em', '0'), ('', '0'), ('NaN', '0'), ('1.2e-08', '0'), ('1e1', '10'), ('+1', '1'), ('-.5PX', '-0.5')):
+            with self.subTest(value):
+                svg = normalize_svg((SVG % (inner % value)).encode())
+                self.assertIn(f'translate({x} 1.5)', svg)
+                validate_svg(svg)
+        self.assertNotIn('<g', normalize_svg((SVG % (inner.replace('1.5', '0px') % '0em')).encode()))
+        for value in ('50%', '1em', 'calc(1px + 1px)'):
+            with self.subTest(value), self.assertRaisesRegex(ValueError, 'inside an SVG'):
+                normalize_svg((SVG % (inner % value)).encode())
 
     def test_a_mask_that_shows_whole_shapes_becomes_a_clip_path(self):
         page = ('<filter id="f"><feFlood/><feGaussianBlur stdDeviation="2"/></filter><mask id="m" style="mask-type:%s" maskUnits="userSpaceOnUse"><path d="M0 0h9v9z" fill="%s"/></mask>'
