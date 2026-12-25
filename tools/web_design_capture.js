@@ -326,11 +326,15 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const clipped=style.backgroundClip==='text'||style.webkitBackgroundClip==='text';
     const cssGradient=clipped?firstTextGradient(style.backgroundImage||''):null;
     const gradient=cssGradient?.startsWith('linear-gradient(')?linearGradient(cssGradient):null;
-    const rtl=style.direction==='rtl';
+    // The block around an inline element places its text. With "plaintext" the first letter decides the direction.
+    let block=el, up;
+    while(block&&['inline','contents','ruby'].includes(getComputedStyle(block).display)&&(up=block.parentElement||block.getRootNode?.().host))block=up;
+    const around=block?getComputedStyle(block):style;
+    const rtl=block&&around.unicodeBidi==='plaintext'?/^\P{L}*(?=\p{L})[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(block.textContent):around.direction==='rtl';
     const text={characters, fontFamily:drawnFamily(style.fontFamily),
       fontWeight:numeric(style.fontWeight,400),fontSize:numeric(style.fontSize,16),
       lineHeight:numeric(style.lineHeight,numeric(style.fontSize,16)*1.2),
-      textAlignHorizontal:({center:'center',right:'right',left:'left',end:rtl?'left':'right'})[style.textAlign]||(rtl?'right':'left'),
+      textAlignHorizontal:({center:'center',right:'right',left:'left',end:rtl?'left':'right'})[around.textAlign?.replace('-webkit-','')]||(rtl?'right':'left'),
       color:gradient?undefined:ink(style)||'#000000'};
     const measuredSpacing=/^(-?(?:\d+\.?\d*|\.\d+))px$/.exec(typeof style.letterSpacing==='string'?style.letterSpacing.trim():'');
     if(measuredSpacing){const value=Number(measuredSpacing[1]);if(Number.isFinite(value))text.letterSpacing=value;}
