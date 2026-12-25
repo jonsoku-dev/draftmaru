@@ -385,8 +385,8 @@ class _HandlerMixin:
             if self.path == local_endpoint.DYNAMIC_PLAN_ROUTE:
                 return self.reply(409, {'error': str(error), 'reason': 'session-unavailable'})
             return self.reply(409, {'error': 'Control request rejected; inspect private operation status'})
-        except (ValueError, KeyError, TypeError, OSError):
-            return self.reply(409, {'error': 'Control request rejected; inspect private operation status'})
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            return self.reply(409, {'error': private_io.disk_refusal(error) or 'Control request rejected; inspect private operation status'})
         self.reply(200, value)
 
 

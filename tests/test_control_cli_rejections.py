@@ -1,5 +1,9 @@
 """Run the public CLI against a private workspace and its real loopback server."""
+import contextlib
+import errno
+import io
 import json
+import os
 from pathlib import Path
 import sys
 import unittest
@@ -131,6 +135,24 @@ class RunRejectionTests(unittest.TestCase):
                 with self.subTest(command=command[0], path=path.name):
                     self.assertIn(cause, reason(path, *command))
         self.assertEqual(list(empty.iterdir()), [])
+
+    def test_a_full_disk_is_named_instead_of_the_configuration(self):
+        control, root = fixtures.control, str(self.fixture.root)
+        server = self.fixture.start_server()
+        self.fixture.enqueue()
+        full = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), root)
+        with patch.object(control.private_io, 'atomic_write', side_effect=full):
+            for main, arguments in ((fixtures.workspace.main, ['refresh']), (control.main, ['enable', '--port', '43777'])):
+                stderr = io.StringIO()
+                with self.subTest(command=arguments[0]), contextlib.redirect_stderr(stderr):
+                    self.assertEqual(main([*arguments, '--workspace', root]), 2)
+                    self.assertIn('No space left on device', stderr.getvalue())
+                    self.assertNotIn(root, stderr.getvalue())
+            code, reply = self.fixture.post_control(server, '/control/poll', {
+                'session_id': 'plugin-session-1', 'file_key': 'fixturefile', 'page_id': '12:1',
+                'runtime': fixtures.workspace.current(self.fixture.root)['runtime']})
+        self.assertEqual(code, 409)
+        self.assertIn('No space left on device', reply['error'])
 
     def test_unclassified_private_error_stays_redacted(self):
         path = self.fixture.root / 'active-private-path-marker'

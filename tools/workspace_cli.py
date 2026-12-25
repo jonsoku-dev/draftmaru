@@ -13,6 +13,8 @@ import subprocess
 import sys
 import uuid
 
+import private_io
+
 
 def _ws():
     import figma_workspace  # registers itself under this name even when it runs as the command
@@ -328,6 +330,7 @@ def main(argv=None):
     except ValueError as error:
         print('figma-workspace: ' + str(error), file=sys.stderr)
         return 2
-    except (OSError, KeyError, TypeError, subprocess.TimeoutExpired):
-        print('figma-workspace: preparation rejected; verify private ownership, exact arguments, source admission and current revision', file=sys.stderr)
+    except (OSError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+        print('figma-workspace: ' + (private_io.disk_refusal(error) or 'preparation rejected; verify private ownership, '
+              'exact arguments, source admission and current revision'), file=sys.stderr)
         return 2

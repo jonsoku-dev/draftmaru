@@ -17,8 +17,9 @@ try:
 except ImportError:
     from graph_document import decode_json as _decode_json
 
+DISK_ERRORS = (errno.ENOSPC, errno.EDQUOT, errno.EROFS)
 # Another output path can solve these; the input is not the problem.
-OUTPUT_ERRORS = (errno.EEXIST, errno.ENOSPC, errno.EDQUOT, errno.EROFS)
+OUTPUT_ERRORS = (errno.EEXIST, *DISK_ERRORS)
 PRIVATE_FILE_MODE = 0o600
 PRIVATE_DIR_MODE = 0o700
 _OS_ROOT_SYMLINKS = (
@@ -26,6 +27,13 @@ _OS_ROOT_SYMLINKS = (
     if sys.platform == 'darwin'
     else frozenset()
 )
+
+
+def disk_refusal(error) -> str | None:
+    """What to tell the user when the disk refused a write, without the path. None for any other error."""
+    if getattr(error, 'errno', None) in DISK_ERRORS:
+        return f'the disk refused a write: {error.strerror}. Free some space on it or make it writable'
+    return None
 
 
 def has_user_symlink_ancestor(path) -> bool:

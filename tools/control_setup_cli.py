@@ -10,6 +10,7 @@ import time
 import re
 import graph_document
 import local_endpoint
+import private_io
 import relay_view
 import runtime_limits
 import schema_ids
@@ -648,6 +649,7 @@ def main(argv=None):
     except _fc().ControlDiagnostic as error:
         print('figma-control: ' + str(error), file=sys.stderr)
         return 2
-    except (ValueError, OSError, KeyError, TypeError):
-        print('figma-control: rejected; inspect private configuration, task revision, scope and operation status', file=sys.stderr)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        print('figma-control: ' + (private_io.disk_refusal(error) or
+              'rejected; inspect private configuration, task revision, scope and operation status'), file=sys.stderr)
         return 2
