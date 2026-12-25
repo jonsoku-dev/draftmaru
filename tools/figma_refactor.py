@@ -18,6 +18,7 @@ if str(TOOLS) not in sys.path:
 
 import color_values
 import figma_refactor_layout
+import figma_refactor_look
 import graph_document
 import local_endpoint
 import native_schema
@@ -257,24 +258,12 @@ def _diagnose_styles(nodes, by_id, min_repeat, cap_text_styles, cap_effect_style
     )
 
 
-# An instance can only change the text and the visibility of a direct child. All else must be the same.
-_LOOK_FIELDS = (
-    *_NUMERIC_LAYOUT_FIELDS, 'type', 'fills', 'strokes', 'strokeWeight', 'effects', 'opacity', 'clipsContent', 'explicitVariableModes', 'mainComponentId',
-    'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius', 'layoutMode', 'layoutWrap', 'primaryAxisAlignItems', 'counterAxisAlignItems',
-    'fontName', 'fontSize', 'lineHeight', 'letterSpacing', 'paragraphSpacing', 'textCase', 'textDecoration', 'textAlignHorizontal', 'textAlignVertical',
-)
-
-
-def _look(node, children_map, depth=0):
-    fields = _LOOK_FIELDS if depth < 2 else (*_LOOK_FIELDS, 'characters', 'visible', 'textSegments')
-    size = [round(side / 8) for side in (_node_box(node) or (0, 0, 0, 0))[2:]] if depth else None
-    return [size, [node.get(field) for field in fields], [_look(child, children_map, depth + 1) for child in children_map.get(node['id'], [])]]
-
-
 def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_comps):
     pattern_buckets = {}
+    linked = figma_refactor_look.link_targets(nodes, by_id)
+    skipped_reasons = []
     for n in nodes:
-        if n.get('type') not in ('FRAME', 'GROUP') or n.get('visible') is False or _inside_instance(n, by_id):
+        if n.get('type') not in ('FRAME', 'GROUP') or n.get('visible') is False or n['id'] in linked or _inside_instance(n, by_id):
             continue
         parent = by_id.get(n.get('parentId'))
         if parent and parent.get('type') in ('COMPONENT', 'COMPONENT_SET'):
@@ -284,7 +273,7 @@ def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_co
         box = _node_box(n)
         if not box or box[2] <= 0 or box[3] <= 0:
             continue
-        sig = (n.get('type'), n.get('layoutMode', 'NONE'), int(round(box[2] / 4.0) * 4), int(round(box[3] / 4.0) * 4), len(children_map[n['id']]), json.dumps(_look(n, children_map), sort_keys=True))
+        sig = (n.get('type'), n.get('layoutMode', 'NONE'), len(children_map[n['id']]), json.dumps(figma_refactor_look.look(n, children_map), sort_keys=True))
         pattern_buckets.setdefault(sig, []).append((box[1], box[0], n))
 
     component_extractions = []
@@ -294,6 +283,10 @@ def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_co
             continue
         rows.sort(key=lambda r: (r[0], r[1], r[2]['id']))
         template = rows[0][2]
+        if any('look' not in member for _y, _x, member in rows):
+            # A reading of an earlier version does not say enough about a layer.
+            skipped_reasons.append({'frame_id': template['id'], 'reason': 'old-reading-read-the-page-again'})
+            continue
         t_children = children_map.get(template['id'], [])
         template_texts = [c.get('characters', '') for c in t_children if c.get('type') == 'TEXT']
         candidate_members = [m for _y, _x, m in rows[1:] if m['id'] not in swapped_node_ids]
@@ -360,7 +353,7 @@ def _diagnose_components(nodes, by_id, children_map, page_id, min_repeat, cap_co
                 **({'component_properties': comp_props} if comp_props else {}),
                 'instance_targets': targets,
             })
-    return component_extractions, swapped_node_ids
+    return component_extractions, swapped_node_ids, skipped_reasons
 
 
 def _diagnose_auto_layout(nodes, by_id, children_map, swapped_node_ids, cap_layouts):
@@ -479,12 +472,13 @@ def diagnose(readback, min_repeat=3, max_promotions=None, max_extractions=None, 
         nodes, by_id, min_repeat, cap_text_styles, cap_effect_styles, cap_grid_styles
     )
     page_id = readback.get('pageId') or readback.get('page_id')
-    component_extractions, swapped_node_ids = _diagnose_components(
+    component_extractions, swapped_node_ids, skipped_cards = _diagnose_components(
         nodes, by_id, children_map, page_id, min_repeat, cap_comps
     )
     auto_layout_conversions, skipped_reasons = _diagnose_auto_layout(
         nodes, by_id, children_map, swapped_node_ids, cap_layouts
     )
+    skipped_reasons = skipped_cards + skipped_reasons
 
     return {
         'schema': schema_ids.ID['nativeRefactorPlan'],
@@ -694,16 +688,6 @@ def verify(plan_doc, post_readback, apply_result=None):
                 checks.append({'kind': 'variable-binding', 'node_id': b['node_id'], 'field': field, 'variable_id': vid, 'status': 'match'})
 
     instances_by_target = {}
-    for n in merged_nodes:
-        if not isinstance(n, dict) or n.get('type') != 'INSTANCE':
-            continue
-        tk = (
-            n.get('refactorTargetKey')
-            or (n.get('declared_metadata') or {}).get('refactorTargetKey')
-            or (n.get('pluginData') or {}).get('refactorTargetKey')
-        )
-        if tk:
-            instances_by_target[tk] = n
     for receipt_src in (apply_result, post_readback):
         if not isinstance(receipt_src, dict):
             continue
@@ -714,10 +698,32 @@ def verify(plan_doc, post_readback, apply_result=None):
             inst_id = item.get('instance_id')
             if isinstance(src_tgt, str) and isinstance(inst_id, str) and inst_id in by_id and src_tgt not in instances_by_target:
                 instances_by_target[src_tgt] = by_id[inst_id]
+    named = set(instances_by_target)
+    for n in merged_nodes:
+        if not isinstance(n, dict) or n.get('type') != 'INSTANCE':
+            continue
+        tk = (
+            n.get('refactorTargetKey')
+            or (n.get('declared_metadata') or {}).get('refactorTargetKey')
+            or (n.get('pluginData') or {}).get('refactorTargetKey')
+        )
+        if tk and tk not in named:
+            instances_by_target[tk] = n
+    receipts = [doc['refactor'] for doc in (apply_result, post_readback) if isinstance(doc, dict) and isinstance(doc.get('refactor'), dict)]
+    kept_cards = next((receipt['kept_cards'] for receipt in receipts if receipt.get('kept_cards')), [])
+    kept = {card['node_id'] for card in kept_cards}
+    planned_targets = {tgt['node_id'] for ext in ref['component_extractions'] for tgt in ext['instance_targets']}
+    errors.extend(figma_refactor_look.card_errors(ref, post_readback, {target: inst for target, inst in instances_by_target.items() if target in planned_targets}))
+    for item in receipts[0].get('instances') or [] if receipts else []:
+        before, after = item.get('pictures') or (None, None)
+        if before != after:
+            errors.append(f"card-picture-changed: {item['source_target']}")
     for ext in ref['component_extractions']:
         comp_props = ext.get('component_properties') or []
         for tgt in ext['instance_targets']:
             inst = instances_by_target.get(tgt['node_id'])
+            if not inst and tgt['node_id'] in kept:
+                continue
             if not inst:
                 errors.append(f"missing-extracted-instance: {tgt['node_id']}")
                 continue
@@ -870,6 +876,7 @@ def verify(plan_doc, post_readback, apply_result=None):
         'summary': {'checks': len(checks), 'errors': len(errors)},
         'checks': checks,
         'errors': errors,
+        'kept_cards': kept_cards,
         'undo_guidance': _undo_guidance(plan_doc),
     }
 
@@ -935,12 +942,26 @@ def verify_restore(baseline, readback, plan_doc=None, apply_result=None):
             elif b_eff != c_eff:
                 prop_diffs.append({'node_id': nid, 'field': 'effects', 'issue': 'effects-order-or-field-mismatch'})
                 errors.append(f'restore-effects-mismatch: {nid}')
+        checked = {'effects', 'look', *_RESTORE_PROP_FIELDS, *_RESTORE_REF_FIELDS}
+        looks = [node.get('look') or {} for node in (bnode, cnode)]
+        for field in sorted({key for key in bnode if key in cnode} - checked - {'overrides', 'resolvedVariableModes', 'unavailable_fields'}) + [f'look.{key}' for key in sorted({*looks[0], *looks[1]}) if key not in bnode]:
+            before, after = (look.get(field[5:]) for look in looks) if field.startswith('look.') else (bnode[field], cnode[field])
+            if before != after and all(looks):
+                prop_diffs.append({'node_id': nid, 'field': field, 'issue': 'property-mismatch'})
+                errors.append(f'restore-property-mismatch: {nid}.{field}')
         for rfield in _RESTORE_REF_FIELDS:
             if rfield in bnode or rfield in cnode:
                 if (bnode.get(rfield) or ('' if rfield != 'boundVariables' else {})) != (cnode.get(rfield) or ('' if rfield != 'boundVariables' else {})):
                     ref_diffs.append({'node_id': nid, 'field': rfield, 'issue': 'reference-mismatch'})
                     errors.append(f'restore-reference-mismatch: {nid}.{rfield}')
 
+    order_before, order_after = figma_refactor_look.by_parent(base_by_id.values()), figma_refactor_look.by_parent(cur_by_id.values())
+    for parent in base_by_id:
+        # A missing or an added layer has its own message.
+        before, after = ([node['id'] for node in order.get(parent, []) if node['id'] in base_by_id and node['id'] in cur_by_id] for order in (order_before, order_after))
+        if before != after and sorted(before) == sorted(after):
+            prop_diffs.append({'node_id': parent, 'field': 'children', 'issue': 'property-mismatch'})
+            errors.append(f'restore-property-mismatch: {parent}.children')
     extra_node_ids = sorted(set(cur_by_id) - set(base_by_id))
     for nid in extra_node_ids:
         prop_diffs.append({'node_id': nid, 'issue': 'extra-node-retained'})

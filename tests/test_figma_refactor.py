@@ -7,10 +7,11 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 
 import figma_refactor
 import native_edit
+from refactor_page import instance_rows
 
 
 def _sample_readback():
@@ -36,6 +37,8 @@ def _sample_readback():
         fid = f'3:{10 + i}'
         nodes.append({'id': fid, 'parentId': '3:0', 'type': 'FRAME', 'name': 'Card', 'layoutMode': 'NONE', 'x': 40 + i * 240, 'y': 340, 'width': 200, 'height': 120, 'fills': [{'type': 'SOLID', 'visible': True, 'opacity': 1, 'color': {'r': 1.0, 'g': 1.0, 'b': 1.0}}], 'cornerRadius': 12, 'boundVariables': {}})
         nodes.append({'id': f'3:{20 + i}', 'parentId': fid, 'type': 'TEXT', 'name': 'Label', 'x': 56 + i * 240, 'y': 356, 'width': 160, 'height': 24, 'characters': f'Card {i + 1}'})
+    for node in nodes:
+        node['look'] = {}
     return {'schema': 'draftmaru-graph-native-discovery-v1', 'fileKey': 'file123', 'page_id': '0:1', 'nodes': nodes, 'variables': []}
 
 
@@ -105,7 +108,7 @@ class FigmaRefactorTests(unittest.TestCase):
                         node['boundVariables'][b['field']] = {'type': 'VARIABLE_ALIAS', 'id': vid}
             for ext in pdoc['refactor']['component_extractions']:
                 for idx, tgt in enumerate(ext['instance_targets'], start=1):
-                    post['nodes'].append({'id': f'9:{idx}', 'type': 'INSTANCE', 'refactorTargetKey': tgt['node_id']})
+                    post['nodes'] += instance_rows(post['nodes'], tgt['node_id'], f'9:{idx}', refactorTargetKey=tgt['node_id'])
             for conv in pdoc['refactor']['auto_layout_conversions']:
                 node = next(n for n in post['nodes'] if n['id'] == conv['frame_id'])
                 node['layoutMode'] = conv['direction']
@@ -129,6 +132,8 @@ class FigmaRefactorTests(unittest.TestCase):
             nodes.append({'id': cid, 'parentId': '3:0', 'type': 'FRAME', 'name': 'Card', 'layoutMode': 'NONE', 'x': i * 240, 'y': 20, 'width': 200, 'height': 120, 'boundVariables': {}})
             nodes.append({'id': f'3:{20 + i}', 'parentId': cid, 'type': 'TEXT', 'name': 'Heading', 'x': i * 240 + 12, 'y': 30, 'width': 160, 'height': 20, 'characters': 'Same'})
             nodes.append({'id': f'3:{30 + i}', 'parentId': cid, 'type': 'TEXT', 'name': 'Sub', 'x': i * 240 + 12, 'y': 56, 'width': 160, 'height': 20, 'characters': f'Sub {i + 1}'})
+        for node in nodes:
+            node['look'] = {}
         rb = {'schema': 'draftmaru-graph-native-discovery-v1', 'fileKey': 'file123', 'pageId': '0:9', 'nodes': nodes, 'variables': []}
 
         diag = figma_refactor.diagnose(rb, min_repeat=3)
@@ -163,7 +168,8 @@ class FigmaRefactorTests(unittest.TestCase):
             post['expert_readback'] = {
                 'nodes': [{'id': '9:1', 'type': 'INSTANCE', 'pluginData': {'refactorTargetKey': targets[0]['node_id']}}]
             }
-            post['nodes'].append({'id': '9:2', 'type': 'INSTANCE'})
+            for idx, target in enumerate(targets, start=1):
+                post['nodes'] += instance_rows(post['nodes'], target['node_id'], f'9:{idx}')
             for conv in pdoc['refactor']['auto_layout_conversions']:
                 next(row for row in post['nodes'] if row['id'] == conv['frame_id'])['layoutMode'] = conv['direction']
             receipt = {'refactor': {'instances': [{'source_target': targets[1]['node_id'], 'instance_id': '9:2'}]}}

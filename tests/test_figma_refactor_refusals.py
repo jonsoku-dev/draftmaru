@@ -9,8 +9,9 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tests')]
 import figma_refactor as refactor
+from refactor_page import instance_rows
 
 SHADOW = {'type': 'DROP_SHADOW', 'visible': True, 'radius': 4, 'color': {'r': 0, 'g': 0, 'b': 0, 'a': 0.25}, 'offset': {'x': 0, 'y': 4}, 'spread': 0, 'blendMode': 'NORMAL'}
 
@@ -20,7 +21,7 @@ def paint(value=0.5, **extra):
 
 
 def layer(identity, parent='0:1', kind='RECTANGLE', box=(0, 0, 10, 10), **extra):
-    return {'id': identity, 'parentId': parent, 'type': kind, 'name': identity, **dict(zip(('x', 'y', 'width', 'height'), box)), 'boundVariables': {}, **extra}
+    return {'id': identity, 'parentId': parent, 'type': kind, 'name': identity, **dict(zip(('x', 'y', 'width', 'height'), box)), 'boundVariables': {}, 'look': {}, **extra}
 
 
 def page(*layers):
@@ -67,7 +68,7 @@ def applied(plan, source):
     for extraction in body['component_extractions']:
         for at, target in enumerate(extraction['instance_targets'], 1):
             values = {prop['name'] + '#1:0': {'value': target.get('property_values', {}).get(prop['name'], prop['default_value'])} for prop in extraction['component_properties']}
-            post['nodes'].append({'id': f'9:{at}', 'type': 'INSTANCE', 'refactorTargetKey': target['node_id'], 'componentProperties': values})
+            post['nodes'] += instance_rows(post['nodes'], target['node_id'], f'9:{at}', refactorTargetKey=target['node_id'], componentProperties=values)
     for conversion in body['auto_layout_conversions']:
         top, right, bottom, left = conversion['padding']
         nodes[conversion['frame_id']].update(layoutMode=conversion['direction'], paddingTop=top, paddingRight=right, paddingBottom=bottom, paddingLeft=left,
@@ -186,9 +187,61 @@ class RefactorTests(unittest.TestCase):
                 ('nested size', lambda rows, at: rows['title'].update(width=20 + at * 40)), ('nested fill', lambda rows, at: rows['title'].update(fills=[paint(at / 4)])),
                 ('card fill', lambda rows, at: rows['card'].update(fills=[paint(at / 4)])), ('card radius', lambda rows, at: rows['card'].update(cornerRadius=at * 4)),
                 ('label fill', lambda rows, at: rows['label'].update(fills=[paint(at / 4)])), ('label case', lambda rows, at: rows['label'].update(textCase=('ORIGINAL', 'UPPER', 'LOWER')[at])),
-                ('nested component', lambda rows, at: rows['body'].update(type='INSTANCE', mainComponentId=f'9:{at}')), ('seventh child', lambda rows, at: rows['dot5'].update(fills=[paint(at / 4)]))):
+                ('nested component', lambda rows, at: rows['body'].update(type='INSTANCE', mainComponentId=f'9:{at}')), ('seventh child', lambda rows, at: rows['dot5'].update(fills=[paint(at / 4)])),
+                *((f'{row} {field}', lambda rows, at, row=row, field=field, values=values: rows[row].update(look={field: values[at]})) for row, field, values in (
+                    ('body', 'place', [[[1, 0, at], [0, 1, 0]] for at in range(3)]), ('card', 'size', [[200 + at, 100] for at in range(3)]), ('dot0', 'vectorNetwork', 'abc'), ('dot0', 'blendMode', 'abc'), ('card', 'strokeBottomWeight', range(3)),
+                    ('label', 'runs', [[{'fontSize': 12, 'end': 2}, {'fontSize': 12 + at, 'end': 4}] for at in range(3)]), ('card', 'boundVariables', [{'itemSpacing': {'id': f'V:{at}'}} for at in range(3)]))),
+                ('card variable', lambda rows, at: rows['card'].update(boundVariables={'cornerRadius': {'id': f'V:{at}'}})), ('a property that is new in the reading', lambda rows, at: rows['title'].update(wobble=at)),
+                ('a text with two styles', lambda rows, at: rows['label'].update(look={'runs': [{'end': 2}, {'end': 6}]})), ('a link in a text', lambda rows, at: rows['label'].update(hyperlink={'type': 'URL', 'value': 'https://example.com'})),
+                ('a link to a layer of the card', lambda rows, at: rows['dot0'].update(reactions=[{'actions': [{'type': 'NODE', 'destinationId': f'4:{20 + at}'}]}]))):
             with self.subTest(name):
                 self.assertEqual(cards(change), [])
+        # The place of a card, a new text and what the run sets again are no reason.
+        for name, change in (
+                ('place', lambda rows, at: rows['card'].update(x=at, look={'place': [[1, 0, at], [0, 1, 0]], 'constraints': {'horizontal': ('MIN', 'MAX', 'CENTER')[at], 'vertical': 'MIN'}})), ('text', lambda rows, at: rows['label'].update(look={'characters': f'{at}', 'size': [at, 20]})),
+                ('layers in a row', lambda rows, at: (rows['card'].update(layoutMode='HORIZONTAL'), rows['dot0'].update(look={'place': [[1, 0, at], [0, 1, 0]]}))), ('filled width', lambda rows, at: rows['card'].update(width=200 + at, look={'layoutSizingHorizontal': 'FILL', 'size': [200 + at, 100]})),
+                ('notes and links', lambda rows, at: rows['card'].update(annotations=[{'label': f'{at}'}], reactions=[{'actions': [{'type': 'NODE', 'destinationId': f'9:{at}'}]}]))):
+            with self.subTest(name):
+                self.assertEqual(cards(change), ['4:10'])
+
+    def test_a_reading_of_an_earlier_version_gives_no_components_and_says_so(self):
+        for node in self.source['nodes']:
+            node.pop('look', None)
+        result = refactor.diagnose(self.source)
+        self.assertEqual((result['component_extractions'], result['skipped_reasons']), ([], [{'frame_id': '4:10', 'reason': 'old-reading-read-the-page-again'}]))
+        self.assertTrue(result['variable_promotions'])
+
+    def test_verify_compares_each_new_instance_with_its_card(self):
+        def verified(change, plan=self.plan, receipt=None):
+            post = applied(plan, self.source)
+            change({node['id']: node for node in post['nodes']})
+            return refactor.verify(plan, post, receipt)
+        label = 'I9:1;4:21'
+        for message, change in (
+                ('look', lambda nodes: nodes[label]['look'].update(blendMode='MULTIPLY')), ('visible', lambda nodes: nodes[label].update(visible=True)), ('characters', lambda nodes: nodes[label].update(characters='Other')),
+                ('width', lambda nodes: nodes['9:1'].update(width=190)), ('parent', lambda nodes: nodes['9:1'].update(parentId='1:0')), ('layers', lambda nodes: nodes[label].update(parentId='0:1'))):
+            with self.subTest(message):
+                error, = [row for row in verified(change)['errors'] if row.startswith('card-')]
+                self.assertRegex(error, '^card-changed: 4:11: ' + message.replace('look', 'blendMode'))
+        old = verified(lambda nodes: nodes['9:1'].pop('look'))
+        self.assertEqual(old['errors'], ['old-reading-read-the-page-again: 4:11'])
+        # A variable of the card must stay. One that the run adds is fine.
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder).resolve() / 'page.json'
+            for node in self.source['nodes']:
+                if node['id'] in ('4:10', '4:11', '4:12'):
+                    node['boundVariables'] = {'itemSpacing': {'id': 'V:user'}}
+            source.write_text(json.dumps(self.source))
+            plan = refactor.plan(self.source, 'file123', '0:1', readback_path=source)
+            self.assertEqual(verified(lambda nodes: nodes['9:1'].update(boundVariables={'itemSpacing': {'id': 'V:user'}, 'width': {'id': 'V:1'}}), plan)['errors'], [])
+            # The hidden card lost it too, so only the reading of the plan knows it.
+            self.assertEqual(verified(lambda nodes: [nodes[at].update(boundVariables={}) for at in ('4:11', '9:1')], plan)['errors'], ['card-changed: 4:11: boundVariables of 4:11'])
+        # A card that the run left alone is no error, and the result names it.
+        kept = {'refactor': {'instances': [], 'kept_cards': [{'node_id': '4:11', 'reason': 'An instance would change the place.'}]}}
+        result = verified(lambda nodes: nodes['9:1'].update(type='FRAME'), receipt=kept)
+        self.assertEqual((result['errors'], result['kept_cards']), ([], kept['refactor']['kept_cards']))
+        pictures = {'refactor': {'instances': [{'source_target': '4:11', 'instance_id': '9:1', 'pictures': ['a', 'b']}, {'source_target': '4:12', 'instance_id': '9:2', 'pictures': ['a', 'a']}]}}
+        self.assertEqual(verified(lambda nodes: None, receipt=pictures)['errors'], ['card-picture-changed: 4:11'])
 
     def test_two_labels_with_one_name_get_two_properties(self):
         source = full_page()
@@ -284,6 +337,13 @@ class RefactorTests(unittest.TestCase):
             next(row for row in current['nodes'] if row['id'] == identity).update(fields)
             restored = refactor.verify_restore(baseline, current)
             self.assertEqual((restored['status'], restored['errors']), ('failed', [message]))
+        # The rest of the reading counts too: the parent, the order and what only the look says.
+        for message, change in (('2:1.look.blendMode', lambda nodes: nodes[1]['look'].update(blendMode='MULTIPLY')), ('2:1.parentId', lambda nodes: nodes[1].update(parentId='1:0')), ('0:1.children', lambda nodes: nodes.append(nodes.pop(1)))):
+            current = copy.deepcopy(baseline)
+            for node in (*baseline['nodes'], *current['nodes']):
+                node['look'] = {'kind': 'x'}
+            change(current['nodes'])
+            self.assertEqual(refactor.verify_restore(baseline, current)['errors'], [f'restore-property-mismatch: {message}'])
         current = copy.deepcopy(baseline)
         current['nodes'][1]['id'] = '8:8'
         self.assertEqual(refactor.verify_restore(baseline, current)['errors'], ['missing-baseline-node: 2:1', 'restore-extra-node: 8:8'])

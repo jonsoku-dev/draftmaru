@@ -367,19 +367,7 @@ test('native_refactor copies Section/styles/boundVariables/INSTANCE_SWAP & resto
     clone() { return { ...this, id: `clone:${++seq}`, children: this.children.map(c => c.clone()) }; },
     remove() {},
   };
-  const targetFrame = {
-    id: 'tgt:1',
-    type: 'FRAME',
-    name: 'ActionCardCopy',
-    x: 200,
-    y: 0,
-    width: 160,
-    height: 80,
-    visible: true,
-    children: [],
-    getPluginData() { return ''; },
-    setPluginData() {},
-  };
+  const targetFrame = { ...tplFrame.clone(), id: 'tgt:1', name: 'ActionCardCopy', x: 200, visible: true };
   const gridChild = {
     id: 'gc:1',
     type: 'RECTANGLE',
@@ -480,7 +468,13 @@ test('native_refactor copies Section/styles/boundVariables/INSTANCE_SWAP & resto
             y: 0,
             width: comp.width,
             height: comp.height,
+            fills: comp.fills,
+            effects: comp.effects,
+            effectStyleId: comp.effectStyleId,
+            gridStyleId: comp.gridStyleId,
+            boundVariables: comp.boundVariables,
             children: comp.children.map(c => ({ ...c })),
+            remove() {},
             resize(w, h) { this.width = w; this.height = h; },
             setProperties(p) { this.propsSet = p; },
             setPluginData() {},
