@@ -374,17 +374,21 @@ class Compiler(Rules):
                 for item in value:
                     yield from names(item)
 
-        for index, op in enumerate(self.ops):
-            props = op.get('props')
-            if not isinstance(props, dict) or op['op'] not in ('create', 'clone', 'set'):
+        rows = []
+        for index, (op, path) in enumerate(zip(self.ops, self.paths)):
+            props = op.get('props') if op['op'] in ('create', 'clone', 'set') else None
+            links = [key for key in ('reactions', 'flowStartingPoints') if isinstance(props, dict)
+                     and any(isinstance(name, str) and position.get(name, -1) >= index for name in names(props.get(key)))]
+            if links and op['op'] == 'set' and len(links) == len(props):
+                late.append((op, path))  # nothing stays behind, so the whole set waits
                 continue
-            for key in ('reactions', 'flowStartingPoints'):
-                if key in props and any(isinstance(name, str) and position.get(name, -1) >= index for name in names(props[key])):
-                    if op['op'] != 'set' and 'as' not in op:
-                        op['as'] = f'auto/link-{index + 1}'
-                    targets = {field: op[field] for field in ('target', 'targets') if field in op} if op['op'] == 'set' else {'target': op['as']}
-                    late.append(({'op': 'set', **targets, 'props': {key: props.pop(key)}}, self.paths[index]))
-        rows = [*zip(self.ops, self.paths), *late]
+            rows.append((op, path))
+            for key in links:
+                if op['op'] != 'set' and 'as' not in op:
+                    op['as'] = f'auto/link-{index + 1}'
+                targets = {field: op[field] for field in ('target', 'targets') if field in op} if op['op'] == 'set' else {'target': op['as']}
+                late.append(({'op': 'set', **targets, 'props': {key: props.pop(key)}}, path))
+        rows += late
         # Draftmaru runs these last, because deleting cannot be undone one by one.
         rows.sort(key=lambda row: bool(self.contract['ops'][row[0]['op']].get('last')))
         self.ops, self.paths = [row[0] for row in rows], [row[1] for row in rows]

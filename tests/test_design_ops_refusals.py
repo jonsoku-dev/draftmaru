@@ -535,6 +535,15 @@ class RefusalTest(unittest.TestCase):
         ops = compile_ops({'type': 'FRAME', 'as': 'top', 'children': [{'type': 'FRAME', 'reactions': {'to': 'later'}}]}, {'type': 'FRAME', 'as': 'later'}).payload['ops']
         self.assertEqual((ops[1]['as'], ops[-1]['op'], ops[-1]['target']), ('auto/link-2', 'set', 'auto/link-2'))
 
+    def test_a_set_that_only_links_to_a_later_layer_runs_at_the_end(self):
+        later = {'type': 'FRAME', 'as': 'later'}
+        done = compile_ops(on('1:2', 'set', reactions={'to': 'later'}, expect={'name': 'Go'}), later)
+        self.assertEqual([op['op'] for op in done.payload['ops']], ['create', 'set'])
+        self.assertEqual((done.payload['ops'][1]['target'], done.payload['ops'][1]['expect'], done.paths), ('1:2', {'name': 'Go'}, ['ops[1]', 'ops[0]']))
+        flow = compile_ops(on('page', 'set', flowStartingPoints=[{'to': 'later', 'name': 'Start'}]), later).payload['ops']
+        self.assertEqual(flow[1]['props'], {'flowStartingPoints': [{'nodeId': {'$ref': 'later'}, 'name': 'Start'}]})
+        self.assertEqual(self.problems(on('1:2', 'set', props={}), later), [('ops[0].props', 'is empty')])
+
     def test_files_of_a_document(self):
         def gif(width, height):
             return b'GIF89a' + struct.pack('<HH', width, height)
