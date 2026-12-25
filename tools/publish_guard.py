@@ -714,6 +714,23 @@ def pushed_commits(remote, lines):
     return commits
 
 
+def unreleased_main(lines):
+    """Codex installs from main. A main that is ahead of its release has the same version with other code, and stops the users of that release."""
+    findings = []
+    for line in filter(None, map(str.strip, lines)):
+        _name, sha, ref, _old = line.rsplit(None, 3)
+        if ref != 'refs/heads/main' or sha == ZERO:
+            continue
+        try:
+            tag = 'v' + json.loads(git('show', f'{sha}:.codex-plugin/plugin.json'))['version']
+        except (Blocked, subprocess.CalledProcessError, ValueError, KeyError):
+            continue
+        released = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', f'refs/tags/{tag}^{{commit}}'], capture_output=True, text=True, cwd=ROOT).stdout.strip()
+        if released != sha:
+            findings.append(f'{sha[:12]} main: not the release {tag}. Push it to another branch, and move main together with the tag of the next version.')
+    return findings
+
+
 def _read_tree_entries(tree_sha):
     rows = git('ls-tree', '-r', '-z', tree_sha).decode('utf-8', errors='surrogateescape').split('\0')
     entries = []
@@ -878,6 +895,7 @@ def main(argv, stdin=sys.stdin):
             commit_info = load_commit_info(commits)
             tags = pushed_tags(pushed)
             if slug:
+                findings += unreleased_main(pushed)
                 emails = allowed_emails(login, user_id)
                 findings += check_emails(commits, emails, commit_info=commit_info)
                 findings += check_tag_emails(tags, emails)

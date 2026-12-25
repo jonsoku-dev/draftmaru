@@ -176,6 +176,18 @@ class PublishGuardTest(unittest.TestCase):
         self.assertClean(self.guard_cli('tree'))
         self.assertClean(self.push(cli=True))
 
+    def test_main_moves_only_with_a_release(self):
+        self.assertClean(self.push())  # A repository that is not the plugin has no version to compare.
+        self.commit('.codex-plugin/plugin.json', '{"version": "1.2.3"}')
+        self.assertBlocked(self.push(), 'main: not the release v1.2.3')
+        self.tag('v1.2.3', 'Release')
+        self.assertClean(self.push())
+        self.commit('fix.txt', 'a fix after the release\n')
+        self.assertBlocked(self.push(), 'main: not the release v1.2.3')
+        head = self.git('rev-parse', 'HEAD')
+        self.assertClean(self.guard('push', 'origin', 'git@github.com:origin-owner/draftmaru.git', stdin=f'refs/heads/main {head} refs/heads/next {ZERO}\n'))
+        self.assertClean(self.push('git@github.com:someone/fork.git'))
+
     def test_internal_record_paths_fail(self):
         for path in ('docs/llm-wiki/page.md', 'specs/app/tasks.md', 'docs/next-roadmap/plan.md', '.design-gate/gate.mjs', 'evidence/run.json'):
             with self.subTest(path=path):

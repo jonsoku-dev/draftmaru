@@ -191,7 +191,7 @@ To look for defects in the whole repository until none is left, follow the [impr
 
 `tools/publish_guard.py` looks for personal absolute paths, tokens and keys, private terms and internal record paths in tracked files and build output. It also checks the author and committer email of each commit to push, and the account that pushes.
 
-Turn it on once per clone with `git config core.hooksPath .githooks`. `pre-commit` checks the tree. `pre-push` checks the push account, every pushed commit, and the message and tagger of annotated tags. A finding stops the commit or push. Then `pre-push` runs [every check](#end-to-end-tests). `tools/test_env.py` warns when the hooks are off.
+Turn it on once per clone with `git config core.hooksPath .githooks`. `pre-commit` checks the tree. `pre-push` checks the push account, every pushed commit, the message and tagger of annotated tags, and that `main` is the commit of a release. A finding stops the commit or push. Then `pre-push` runs [every check](#end-to-end-tests). `tools/test_env.py` warns when the hooks are off.
 
 ```sh
 python3 -B tools/publish_guard.py tree                       # the tree before a commit
@@ -248,9 +248,11 @@ To change the version, use [`tools/set_version.py`](#set-the-version). For other
 
 The original repository keeps its history as [its operating rules](GOVERNANCE.md) require. Never move or delete a tag, and never change the files of a published Release.
 
+Codex installs from `main`. If `main` is ahead of the last release, users get code that does not match their version, and the startup check stops their work once. So `main` moves only together with the tag of a new version. Collect changes on another branch until then, and open pull requests against that branch.
+
 1. Raise the patch version for compatible fixes and documentation, and the minor version for compatible features. For a breaking change, describe the effect and the migration in the release notes. [Set the version](#set-the-version) with the tool. Its check must print `[]`.
 2. Commit, then run `python3 -B tools/check.py` on the final commit. If you changed the setup or the server, also do the [check on Windows](docs/maintenance-verification.md#windows). Check the panel in a real Figma file. Test a first install: build the workshop example in a clean clone, up to the `manifest.json` for Figma. Check the target branch and the email that will be public.
-3. Tag the `main` commit that passed with an annotated tag `vX.Y.Z`. Use its `CHANGELOG.md` entry as the Release text, and add the test scope and remaining limits. A changed build gets a new version.
+3. Move your local `main` to the commit that passed. Tag it with an annotated tag `vX.Y.Z`. Use its `CHANGELOG.md` entry as the Release text, and add the test scope and remaining limits. A changed build gets a new version.
 4. Before you publish, check out the tag in a new isolated clone (`--no-local`, in a temporary folder) and build the ZIP and checksum outside the repository. ZIP entry times are in UTC, so the same commit and tools give the same SHA-256 in any time zone.
 
    ```sh
