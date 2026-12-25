@@ -26,26 +26,27 @@ SKILLS = {
     'typography': ['draftmaru'], 'motion': ['motion', 'emil-design-eng'],
     'figma': ['draftmaru'], 'verification': ['draftmaru'],
 }
+# Lookarounds name the longer words that only contain a term; every other compound still counts: AppIcon, stampcard, 메인사이트.
 TERMS = {
-    'logo': r'logo|wordmark|logotype|로고|워드마크|ロゴ',
-    'icons': r'icons?|아이콘|アイコン|ピクト|인장|スタンプ|seal|stamp',
+    'logo': r'logo(?!ut|ff)|wordmark|logotype|로고|워드마크|ロゴ',
+    'icons': r'(?<!sil)(?<!lex)(?<!sem)icon(?!ic)s?|아이콘|アイコン|ピクト|인장|スタンプ|seal(?!ed[ -]?bid|ant)|(?<!time)(?<!date)stamp(?!ede)',
     'images': r'image|illustrat|photo|이미지|일러스트|사진|イラスト|画像|写真|키\s*비주얼|키아트|key[ -]?art|원화|キービジュアル|(?<![a-z])kv(?![a-z])',
     'typography': r'font|typograph|lettering|폰트|서체|타이포|레터링|글자|フォント|書体|文字|レタリング',
-    'motion': r'motion|animat|transition|모션|애니메이션|움직|전환|アニメ|モーション|動き',
+    'motion': r'(?<!pro)(?<!\be)motion|animat|transition|모션|애니메이션|움직|전환|アニメ|モーション|動き',
     'figma': r'figma|피그마|フィグマ',
 }
 SURFACES = {
     'game-campaign': r'game[ -]?campaign|게임\s*캠페인|ゲームキャンペーン',
     'key_visual': r'key[ -]?art|키아트|key[ -]?visual|(?<![a-z])kv(?![a-z])|키비주얼|키 비주얼|キービジュアル|hero|히어로|ヒーロー',
     'lettering': TERMS['logo'] + '|' + TERMS['typography'],
-    'collectible': r'collectible|souvenir|merch|굿즈|기념품|수집품|수집형|수집용|승선증|티켓|패스|boarding[ -]?pass|ticket|\bpass\b|乗船証|チケット|パス|グッズ|記念品|コレク',
-    'seal': r'인장|スタンプ|seal|stamp',
-    'web': r'website|landing|web|웹|랜딩|사이트|ウェブ|サイト|ランディング',
+    'collectible': r'collectible|souvenir|merch(?!ant)|굿즈|기념품|수집품|수집형|수집용|승선증|티켓|패스(?!워드|코드|키(?!링)|트)|boarding[ -]?pass|ticket|\bpass\b|乗船証|チケット|(?<!キャン)(?<!コン)パス(?!ワード|コード|キー(?!ホルダー)|テル|タ)|グッズ|記念品|コレク',
+    'seal': r'인장|スタンプ|seal(?!ed[ -]?bid|ant)|(?<!time)(?<!date)stamp(?!ede)',
+    'web': r'website|landing|web|웹|랜딩|(?<!(?<![가-힣])인)사이트|ウェブ|(?<!(?<![ァ-ヶー])イン)サイト|ランディング',
     'poster': r'poster|포스터|ポスター',
 }
 STYLES = {
     'cinematic': r'cinematic|film[ -]?like|시네마|영화|シネマ|映画',
-    'graphic': r'bold|graphic|그래픽|대담|강렬|볼드|グラフィック|大胆',
+    'graphic': r'bold|(?<!demo)(?<!geo)graphic|그래픽|대담|강렬|볼드|グラフィック|大胆',
     'illustrated_collectible': r'illustrat|collectible|일러스트|수집|イラスト|コレク',
 }
 NEGATIVE = r'없이|제외|금지|하지\s*마|하지\s*않|말고|원치\s*않|불필요|아닌|아니라|말고|ではなく|じゃなく|不要|なし|禁止|しない|除外'

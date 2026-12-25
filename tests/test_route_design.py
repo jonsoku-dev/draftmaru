@@ -349,6 +349,28 @@ class RouteDesignTests(unittest.TestCase):
                 self.assertIn('key_visual', surfaces)
                 self.assertIn('collectible', surfaces)
 
+    def test_asset_terms_do_not_match_inside_longer_words(self):
+        for prompt in ('패스워드 재설정 화면을 디자인해 줘', 'パスワード再設定画面を作って', '패스트푸드 주문 앱을 디자인해 줘',
+                       'Design a merchant dashboard', 'Improve the timestamp format on the chat screen',
+                       'Design a sealed-bid auction page', 'Design a logout screen', 'Design a promotion screen',
+                       'Design a silicon wafer dashboard', '인사이트 대시보드를 디자인해 줘'):
+            with self.subTest(prompt=prompt):
+                result = self.plan(prompt)
+                self.assertEqual([s['surface'] for s in result['surfaces']], ['requested_output'])
+                self.assertEqual(set(self.lanes(result)) - {'figma'}, {'direction', 'verification'})
+        for prompt, surface, lane in (('Design merchandise', 'collectible', 'images'), ('이벤트 패스 디자인해 줘', 'collectible', 'images'),
+                                      ('Design wax seals', 'seal', 'icons'), ('Design a logomark', 'lettering', 'logo'),
+                                      ('Design a favicon', 'requested_output', 'icons'), ('Design an AppIcon for iOS', 'requested_output', 'icons'),
+                                      ('Design a stampcard', 'seal', 'icons')):
+            with self.subTest(prompt=prompt):
+                result = self.plan(prompt)
+                self.assertEqual([s['surface'] for s in result['surfaces']], [surface])
+                self.assertIn(lane, self.lanes(result))
+        for prompt in ('シネマティックなメインサイトを作って', 'シネマティックなオンラインサイトを作って', '시네마틱한 메인사이트를 디자인해 줘',
+                       '시네마틱한 개인사이트를 디자인해 줘', '시네마틱한 디자인사이트를 만들어 줘'):
+            with self.subTest(prompt=prompt):
+                self.assertEqual([(s['surface'], s['direction']) for s in self.plan(prompt)['surfaces']], [('web', 'cinematic')])
+
     def test_explicit_logo_and_icon_images_use_imagegen(self):
         for text, key in [('게임 로고를 이미지로 만들어줘', 'logo'), ('아이콘을 이미지로 생성해줘', 'icons')]:
             route = self.lanes(self.plan(text))[key]
