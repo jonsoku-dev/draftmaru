@@ -141,6 +141,26 @@ class WebPageTest(unittest.TestCase):
                 with self.subTest(step=step):
                     self.assertEqual(self.issues(port, path, html.replace('%s', '-') + shown, {**step, 'wait_sec': 0.1, 'checks': {'expect_text': [expected]}}), [])
 
+    def test_a_touch_that_does_not_reach_its_target_does_not_pass(self):
+        form = '<button id=buy onclick="at.textContent=\'Bought\'"><span>Buy</span></button><input id=mail oninput="at.textContent=value">'
+        page = '<!doctype html><body><h1 id=at>Form</h1>%s<div style="height:2000px"></div>' + form
+        area = '<!doctype html><body style="margin:0"><h1 id=at style="margin:0;height:50px">Form</h1><main style="height:300px;overflow:auto"><div style="height:900px"></div>' + form + '</main>'
+        tap = {'action': 'tap', 'target': {'text': 'Buy'}, 'checks': {'expect_text': ['Bought']}}
+        type_text = {'action': 'input_text', 'target': {'id': 'mail'}, 'text': 'me', 'checks': {'expect_text': ['me']}}
+        with browser() as (port, path):
+            for html, scroll in ((page % '', {'action': 'scroll', 'delta_y': 5000}), (area, {'action': 'swipe', 'from_coords': [200, 200], 'to_coords': [200, -800]})):
+                for step in (tap, type_text, {**tap, 'action': 'long_press', 'duration_ms': 1}):
+                    with self.subTest(html=html, action=step['action']):
+                        with self.assertRaisesRegex(RuntimeError, 'scroll to it first'):
+                            self.issues(port, path, html, step)
+                        self.assertEqual(self.issues(port, path, html, scroll, step), [])
+            # A label over a field, words that let the touch through, and a menu that sticks out of its bar.
+            for html, step in (('<input id=mail oninput="at.textContent=value" style="position:absolute;top:100px;left:0"><label for=mail style="position:absolute;top:100px;left:0;width:300px;height:30px">', type_text),
+                               ('<button onclick="at.textContent=\'Bought\'"><span style="pointer-events:none">Buy</span></button>', tap),
+                               ('<nav style="overflow:hidden;height:20px"><div style="position:absolute;top:200px" onclick="at.textContent=\'Bought\'">Buy</div></nav>', tap)):
+                with self.subTest(html):
+                    self.assertEqual(self.issues(port, path, '<!doctype html><body><h1 id=at>Form</h1>' + html, step), [])
+
     def test_a_layer_that_hides_text_is_an_overlap(self):
         bar = '<!doctype html><body style="margin:0"><div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">Sale today</div><h1 style="margin:10px 0">Welcome</h1>'
         banner = '<!doctype html><body style="margin:0"><button style="margin-top:20px">Pay now</button><div style="position:fixed;top:0;left:0;right:0;height:120px">Cookies</div>'

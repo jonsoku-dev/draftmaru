@@ -810,6 +810,9 @@ class WebViewCdpDriver(BaseDeviceDriver):
                 node = native_app_tree.find_target_node(single if found else current_nodes, step['target'])
                 density = self.target.get('density') or 1.0
                 x, y = (value / density for value in _extract_node_coords(node))
+                missed = f'{framework_adapters.TOUCH_MISSED_EXPR}({x},{y},{[value / density for value in node["bounds"]]})'
+                if (self._cdp_call('Runtime.evaluate', {'expression': missed, 'returnByValue': True}).get('result') or {}).get('value') is True:
+                    raise ValueError(f'A touch in the middle of the target does not reach it. If it is outside the window, scroll to it first: {step["target"]}')
             self._cdp_call('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
             if action == 'long_press':
                 _STOPPED.wait(int(step.get('duration_ms', 800)) / 1000)

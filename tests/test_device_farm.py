@@ -889,6 +889,8 @@ class AgentTests(unittest.TestCase):
                 return {'frameTree': {'frame': {'id': 'top', 'loaderId': 'new'}}}
             if 'visualViewport' in str(params):
                 return {'result': {'value': [390, 844]}}
+            if 'elementsFromPoint' in str(params):
+                return {'result': {'value': False}}
             (looks if 'querySelectorAll' in str(params) else sent).append((method, params))
             return {'result': {'value': [{'text': 'Start'}]}}
         driver._cdp_call = answer
@@ -916,7 +918,7 @@ class AgentTests(unittest.TestCase):
             with self.subTest(step):
                 sent.clear()
                 driver.perform('input_text', {**step, 'text': 'hi'}, [{'id': 'mail', 'text': '', 'bounds': [0, 0, 100, 60]}])
-                self.assertEqual([(params.get('type'), params.get('x'), params.get('y')) for _, params in sent[:-1]],
+                self.assertEqual([(params['type'], params['x'], params['y']) for _, params in sent if 'type' in params],
                                  [('mousePressed', 50, 30), ('mouseReleased', 50, 30)])
                 self.assertEqual(sent[-1], ('Input.insertText', {'text': 'hi'}))
 
@@ -935,7 +937,7 @@ class AgentTests(unittest.TestCase):
         nodes = [{'id': 'pay', 'text': 'Pay', 'bounds': [0, 0, 200, 120]}]
         for step in ({'target': {'id': 'pay'}}, {'coords': [50, 30]}):
             driver.perform('tap', step, nodes)
-        self.assertEqual([(row['x'], row['y']) for row in sent], [(50, 30)] * 4)
+        self.assertEqual([(row['x'], row['y']) for row in sent if 'type' in row], [(50, 30)] * 4)
 
     def test_browser_taps_the_link_and_not_the_sentence_around_it(self):
         driver = device_farm.WebViewCdpDriver({'cdp_port': 9222})
@@ -945,7 +947,7 @@ class AgentTests(unittest.TestCase):
                  for text, top, leaf in (('I agree to the terms', 0, False), ('terms', 100, True), ('Delete', 200, False), ('Delete', 300, True))]
         for target in ({'text_contains': 'terms'}, {'text': 'Delete'}, {'text_contains': 'agree'}):
             driver.perform('tap', {'target': target}, nodes)
-        self.assertEqual([row['y'] for row in sent[::2]], [130, 330, 30])
+        self.assertEqual([row['y'] for row in sent if row.get('type') == 'mousePressed'], [130, 330, 30])
 
     def page(self, *looks, idle=0, loader='new'):
         """A browser whose page is quiet after ``idle`` questions and then shows ``looks`` one after the other."""

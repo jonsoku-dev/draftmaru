@@ -347,6 +347,16 @@ def _device_pixels(rect, dpr: float):
     return box and [value * dpr for value in box]
 
 
+# Whether a touch at a place in the window misses every element with this box. A layer above the element
+# can pass the touch on, as a label does, so only an element that is not there at all is missed.
+TOUCH_MISSED_EXPR = (
+    "(function(x,y,box){var hits=document.elementsFromPoint(x,y);var at=Array.from(document.querySelectorAll('*')).filter(function(e){"
+    "var r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].every(function(v,i){return Math.abs(v-box[i])<2;});});"
+    "return at.length>0&&!at.some(function(e){while(e.parentElement&&getComputedStyle(e).pointerEvents==='none')e=e.parentElement;"
+    "return hits.some(function(hit){return e.contains(hit);});});})"
+)
+
+
 def normalize_cdp_dom(
     cdp_nodes: list[dict] | None,
     *,
