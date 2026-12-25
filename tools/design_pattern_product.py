@@ -29,7 +29,9 @@ def _figures(s):
 def _bars(s):
     """Weekly bars in one hue. Only this week is strong; the number on each bar makes an axis unnecessary."""
     t = s.t['dashboard']
-    top, height = max(t['values']), s.pick(140, 170, 190)
+    if min(t['values']) < 0:
+        raise ValueError('dashboard.values takes no value below 0')
+    top, height = max(t['values']) or 1, s.pick(140, 170, 190)
     last, gap = len(t['values']) - 1, s.d(s.pick(4, 8, 8))
     # Thin columns in equal fields: a bar as wide as its field would be a box, not a length.
     bars = [row(week, s.kit.use('bar', {'Value': t['chart.now'] if at == last else f'{value:,g}'}, name_as='Bar', w=min(48, (s.width - 80) // len(t['values']) - 10) if s.phone else 48, h=round(height * value / top) + 26, Emphasis='Strong' if at == last else 'Quiet'), gap=0, justify='center', w='fill') for at, (week, value) in enumerate(zip(t['weeks'], t['values']))]

@@ -213,6 +213,14 @@ class PatternTest(unittest.TestCase):
                 for event, height in placed:
                     self.assertTrue(0 <= event['y'] and event['y'] + event['size'][1] <= height, event['name'])
 
+    def test_a_dashboard_without_sales_has_flat_bars(self):
+        for width in patterns.WIDTHS:
+            with self.subTest(width=width):
+                document = patterns.build('dashboard', width=width, content={'dashboard': {'values': [0] * 6}})
+                self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
+        with self.assertRaisesRegex(ValueError, '^dashboard.values takes no value below 0$'):
+            patterns.build('dashboard', content={'dashboard': {'values': [1, 0, 0, -1, 0, 0]}})
+
     def test_more_choices_than_a_component_holds_are_shown_another_way_or_refused(self):
         ranges, periods = ['Day', 'Week', 'Month', 'Year', 'All'], ['Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Once']
         documents = [patterns.build('dashboard', width=width, content={'dashboard': {'ranges': ranges}}) for width in patterns.WIDTHS]
