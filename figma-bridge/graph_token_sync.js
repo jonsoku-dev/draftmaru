@@ -194,13 +194,28 @@ async function graphSyncTextStyles(figma, entries, namespace) {
   };
 }
 
+async function graphSyncLoadFonts(figma, node, field, value) {
+  for (const font of node.getRangeAllFontNames(0, node.characters.length)) {
+    if (field === 'fontFamily') {
+      await figma.loadFontAsync({...font, family: value});
+      // A rollback writes the old font again. A migration away from a font that is not installed may still go on.
+      try {await figma.loadFontAsync(font);} catch (_) {}
+    } else await figma.loadFontAsync(font);
+  }
+}
 function graphSyncRestoreLiteral(node, field, value) {
   if (field === 'instanceSwap') throw Error(`Graph token sync: ${node.id}.instanceSwap literal restore requires component property swap`);
   if (graphSyncPaintField(field)) {
     const paint = graphSyncPaint(node, field); const {a = 1, ...color} = value;
     node[graphSyncNativeField(field)] = [{...paint, color, opacity: a}];
-  } else if (field === 'fontFamily') for (const font of node.getRangeAllFontNames(0, node.characters.length)) node.setRangeFontName(0, node.characters.length, {...font, family: value});
-  else if (field === 'width' || field === 'height') node.resize(field === 'width' ? value : node.width, field === 'height' ? value : node.height);
+  } else if (field === 'fontFamily') {
+    const styleAt = at => node.getRangeAllFontNames(at, at + 1)[0].style;
+    for (let start = 0, end; start < node.characters.length; start = end) {
+      const style = styleAt(start);
+      for (end = start + 1; end < node.characters.length && styleAt(end) === style;) end++;
+      node.setRangeFontName(start, end, {family: value, style});
+    }
+  } else if (field === 'width' || field === 'height') node.resize(field === 'width' ? value : node.width, field === 'height' ? value : node.height);
   else node[graphSyncNativeField(field)] = value;
   if (graphSyncFieldBinding(node, field) !== null || !graphSyncEqual(graphSyncFieldValue(node, field), value)) throw Error(`Graph token sync: literal restoration differs: ${node.id}.${field}`);
 }
@@ -501,7 +516,7 @@ async function graphTokenSync(figma, syncPlan, operation = 'inspect') {
   if (operation === 'apply') {
     for (const {node, field, entry} of consumers) {
       if (node.type !== 'TEXT' || !field.startsWith('font')) continue;
-      for (const font of node.getRangeAllFontNames(0, node.characters.length)) await figma.loadFontAsync(field === 'fontFamily' ? {...font, family: entry.token.value} : font);
+      await graphSyncLoadFonts(figma, node, field, entry.token.value);
     }
     for (const {node} of groups) if (node.type === 'INSTANCE' && (await node.getMainComponentAsync())?.id !== sources.get(node.id)) fail('instance source changed during preflight');
     for (const {node} of groups) if (node.type === 'COMPONENT' && typeof node.getInstancesAsync === 'function' && (await node.getInstancesAsync()).some(instance => !groups.some(item => item.node.type === 'INSTANCE' && item.node.id === instance.id))) fail('undeclared component instance during preflight');
@@ -699,7 +714,7 @@ async function graphTokenPairMigration(figma, plan, operation) {
   if (slots.size !== required.size) fail('incomplete migration coverage');
   if (operation === 'inspect') return {schema: 'draftmaru-graph-token-readback-v1', operation, file_key: figma.fileKey, page_id: page.id, collection_id: collection.id, graph_sha256: marker?.graph_sha256 || null, baseline: marker, migration_pending: true, migrations: migrations.map(({node, field, token}) => ({node_id: node.id, field, token, binding: aliasOf(node, field) ? clone(aliasOf(node, field)) : null, value: valueOf(node, field), width: node.width, height: node.height}))};
   const guardPairScope = await graphSyncConsumerGuard(figma, pages, migrations.map(item => ({node: item.node, field: item.field})), new Set());
-  for (const {node, field, token} of migrations) if (field.startsWith('font')) for (const font of node.getRangeAllFontNames(0, node.characters.length)) await figma.loadFontAsync(field === 'fontFamily' ? {...font, family: tokenByKey.get(token).value} : font);
+  for (const {node, field, token} of migrations) if (field.startsWith('font')) await graphSyncLoadFonts(figma, node, field, tokenByKey.get(token).value);
   for (const component of plan.components) for (const id of component.main_keys) if ((await exact(id).getInstancesAsync()).some(instance => !component.instance_keys.includes(instance.id))) fail('undeclared component instance during pairing');
   guardPairScope();
   if (figma.fileKey !== plan.file_key || figma.currentPage.id !== page.id || page.getPluginData('graphSSOT') !== markerBefore) fail('scope or baseline changed during pairing');

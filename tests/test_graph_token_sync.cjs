@@ -612,6 +612,35 @@ test('failed styled adoption restores original and inherited style links, bindin
   assert.equal(w.styles.size, 1); assert.equal(w.values.size, 3); assert.equal(w.state.marker, '');
 });
 
+test('failed migration restores each font weight of a label whose family was not bound', async () => {
+  const w = migrationWorld(), labels = [w.main.children[0], w.instance.children[0]], loaded = new Set();
+  w.figma.loadFontAsync = async font => {loaded.add(`${font.family} ${font.style}`);};
+  for (const label of labels) {
+    let fonts = ['Regular', 'Regular', 'Bold', 'Bold', 'Bold'].map(style => ({family: 'Inter', style})), bound = null;
+    const {getRangeBoundVariable, setRangeBoundVariable} = label;
+    const live = () => fonts.map(font => bound ? {...font, family: w.values.get(w.values.get(bound.id).valuesByMode.mode.id).valuesByMode.mode} : font);
+    label.getRangeBoundVariable = (start, end, field) => field === 'fontFamily' ? bound : getRangeBoundVariable(start, end, field);
+    label.setRangeBoundVariable = (start, end, field, variable) => {
+      if (field !== 'fontFamily') return setRangeBoundVariable(start, end, field, variable);
+      if (!variable) fonts = live();
+      bound = variable ? {type: 'VARIABLE_ALIAS', id: variable.id} : null;
+    };
+    label.getRangeAllFontNames = (start, end) => [...new Map(live().slice(start, end).map(font => [font.style, font])).values()];
+    label.setRangeFontName = (start, end, font) => {
+      if (!loaded.has(`${font.family} ${font.style}`)) throw Error(`unloaded font ${font.family} ${font.style}`);
+      fonts.fill(font, start, end);
+    };
+  }
+  w.plan.migrations = w.plan.migrations.filter(item => item.field === 'fontFamily').map(item => ({...item, before_variable_id: null}));
+  w.plan.tokens = w.plan.tokens.filter(token => token.key === 'b/font/family');
+  delete w.plan.components[0].properties.fontSize;
+  labels[0].height = 90;
+  await assert.rejects(() => graphTokenSync(w.figma, w.plan, 'apply'), error => {
+    assert.match(error.message, /height budget/); assert.deepEqual(error.rollback_conflicts, []); return true;
+  });
+  for (const label of labels) assert.deepEqual([0, 1, 2, 3, 4].map(at => Object.values(label.getRangeAllFontNames(at, at + 1)[0]).join(' ')), ['Inter Regular', 'Inter Regular', 'Inter Bold', 'Inter Bold', 'Inter Bold']);
+});
+
 test('silent text-style restoration failure is a rollback conflict and retains referenced state', async () => {
   const w = styledMigrationWorld(); w.main.children[0].height = 90; w.state.ignoreStyleRestore = true;
   await assert.rejects(() => graphTokenSync(w.figma, w.plan, 'apply'), error => error.readback.status === 'rollback-conflict' && error.rollback_conflicts.some(conflict => conflict.kind === 'text-style-restore-differs'));
