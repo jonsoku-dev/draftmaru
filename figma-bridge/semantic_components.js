@@ -989,9 +989,13 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     };
   };
 
+  const SIZE_LIMIT_FIELDS = ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
+
   const applyVariantVisualStyle = (main, setPlan, variantPlan, defaultFont) => {
     const style = variantPlan.style || {};
     main.layoutMode = setPlan.layout;
+    // Figma takes a limit only on Auto Layout, and no 0.
+    for (const field of SIZE_LIMIT_FIELDS) main[field] = style[field] || null;
     main.primaryAxisSizingMode = 'AUTO';
     main.counterAxisSizingMode = 'AUTO';
     main.primaryAxisAlignItems = 'MIN';
@@ -1035,7 +1039,7 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
   const CHILD_STYLE_FIELDS = ['cornerRadius', 'fills', 'strokes', 'strokeWeight', 'fontSize', 'fontName'];
   const MAIN_STYLE_FIELDS = [
     ...CHILD_STYLE_FIELDS, 'primaryAxisAlignItems', 'counterAxisAlignItems',
-    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'clipsContent',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'clipsContent', ...SIZE_LIMIT_FIELDS,
     // Last: a fixed size set before the paddings would keep the size of the failed update.
     'primaryAxisSizingMode', 'counterAxisSizingMode'
   ];

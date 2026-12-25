@@ -1192,6 +1192,29 @@ test('a failed update also restores a component whose corners and sides differ',
   assert.deepEqual(look(), before);
 });
 
+test('a component gets the smallest and largest size of its style, and a failed update puts them back', async () => {
+  const failState = {};
+  const { figma, page } = createMockFigmaWorld(failState);
+  const contract = buildSixFamiliesContract();
+  const style = from => from.componentSets.find(set => set.family === 'radio').variants[0].style;
+  Object.assign(style(contract), { minWidth: 320, minHeight: 44 });
+  const created = await ensureSemanticComponents(figma, page, contract);
+  const mainId = created.componentSets.find(set => set.family === 'radio').variants[0].id;
+  const limits = () => { const main = page.findOne(node => node.id === mainId); return [main.minWidth, main.maxWidth, main.minHeight, main.maxHeight]; };
+  assert.deepEqual(limits(), [320, null, 44, null]);
+
+  const next = deepCopy(contract);
+  delete style(next).minWidth;
+  Object.assign(style(next), { minHeight: 0, maxWidth: 400, maxHeight: 90 });
+  next.instances[2].propertyValues.choiceLabel = 'Evening session';
+  Object.assign(failState, { setPropertiesCount: 0, failOnSetPropertiesCall: 1 });
+  await assert.rejects(() => ensureSemanticComponents(figma, page, next), /^Error: Simulated failure during instance\.setProperties$/);
+  assert.deepEqual(limits(), [320, null, 44, null]);
+  failState.failOnSetPropertiesCall = 0;
+  await ensureSemanticComponents(figma, page, next);
+  assert.deepEqual(limits(), [null, 400, null, 90]);
+});
+
 test('a failed update keeps the variables and styles on fields that it did not change', async () => {
   const failState = {};
   const { figma, page } = createMockFigmaWorld(failState);
