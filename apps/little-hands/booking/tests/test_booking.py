@@ -369,6 +369,14 @@ class BookingTests(TransactionTestCase):
         self.client.force_login(self.users[1])
         self.assertEqual(self.client.post(reverse('notification_read', args=[own.pk]), {'request_id': uuid.uuid4()}).status_code, 404)
 
+    def test_second_page_of_bookings_keeps_the_page_title(self):
+        for hours in range(21):
+            self.reserve(session=self.make_session(starts_at=self.start + timedelta(days=9, hours=2 * hours)))
+        self.client.force_login(self.users[0])
+        response = self.client.get(reverse('my_bookings'), {'page': 2})
+        self.assertContains(response, '<title>나의 예약 · 작은손 커피공방</title>')
+        self.assertContains(response, 'class="pagination"', count=1)
+
     def test_dashboard_uses_database_totals_and_admin_cannot_mutate(self):
         self.reserve(quantity=2)
         self.reserve(member=1)
