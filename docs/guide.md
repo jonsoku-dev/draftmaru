@@ -271,7 +271,15 @@ python3 -B tools/figma_workspace.py prepare --workspace WORKSPACE --key KEY --ti
 python3 -B tools/figma_refactor.py verify --plan PLAN.json --readback AFTER.json
 ```
 
-`READBACK.json` is a `discover` read of the page. If you saved a dynamic plan with `plan-run --persist`, pass the object in `.readback` or `.result` that contains `nodes`, not the whole file. A failed apply rolls back through undo.
+`READBACK.json` is a `discover` read of the page. If you saved a dynamic plan with `plan-run --persist`, pass the object in `.readback` or `.result` that contains `nodes`, not the whole file. A failed apply takes back its own changes.
+
+To go back, press Undo once in Figma. Then compare the page with its state before the change:
+
+```sh
+python3 -B tools/figma_refactor.py verify-restore --baseline BEFORE.json --readback AFTER_UNDO.json --plan PLAN.json
+```
+
+Take both reads with `figma_control.py plan-run --kind fast-read --persist`. Only this read lists the styles and variables of the file. Without that list the result is `partial`.
 
 <a id="local-figma-features"></a>
 

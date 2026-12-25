@@ -653,3 +653,38 @@ test('a runtime without the batch executor reports that instead of an unknown ki
   assert.match(seen.receipts[0].body.error, /runDesignOps is not loaded/);
   assert.match(seen.receipts[1].body.error, /runDesignLook is not loaded/);
 });
+
+test('each run that writes becomes one undo step, also when it fails, and a read adds none', async () => {
+  const {run, env} = planEnv({dispatch: async () => ({status: 'applied', touched: []})});
+  const trail = [], queue = [];
+  env.figma.commitUndo = () => trail.push('commit');
+  const poll = env.controlRequest;
+  env.controlRequest = async (route, body, large) => {
+    if (route === 'result') trail.push('receipt');
+    const reply = await poll(route, body, large), next = route === 'poll' && queue.shift();
+    return next ? {...reply, operation: {...next, session_id: body.session_id}} : reply;
+  };
+  env.workspaceTasks = new Map([['card', {key: 'card', kind: 'native-edit'}]]);
+  const command = async (operation, execute) => {
+    trail.length = 0;
+    env.controlExecute = async () => { trail.push('write'); return execute(); };
+    queue.push({id: '1'.repeat(32), claim_id: 'f'.repeat(32), key: 'card', operation, revision: 'r', file_key: 'file', page_id: '0:1'});
+    await env.workspaceControlTick();
+    return [...trail];
+  };
+  for (const operation of ['apply', 'create', 'import']) {
+    assert.deepEqual(await command(operation, () => ({})), ['write', 'commit', 'receipt'], operation);
+  }
+  assert.deepEqual(await command('apply', () => { throw Error('collision'); }), ['write', 'commit', 'receipt']);
+  assert.deepEqual(await command('read', () => ({})), ['write', 'receipt']);
+  // A receipt must arrive even when Figma refuses the step.
+  env.figma.commitUndo = () => { throw Error('refused'); };
+  assert.deepEqual(await command('apply', () => ({})), ['write', 'receipt']);
+
+  env.figma.commitUndo = () => trail.push('commit');
+  const plan = async (kind, payload) => { trail.length = 0; await run(kind, payload); return [...trail]; };
+  env.dispatchV2DynamicPlan = async () => ({});
+  assert.deepEqual(await plan('device-overlay', {action: 'place'}), ['commit', 'receipt']);
+  assert.deepEqual(await plan('device-overlay', {action: 'read-modes'}), ['receipt']);
+  assert.deepEqual(await plan('design-ops', {ops: [{op: 'set'}]}), ['receipt'], 'the batch commits its own steps');
+});

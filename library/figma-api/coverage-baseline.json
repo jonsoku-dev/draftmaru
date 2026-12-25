@@ -1,8 +1,8 @@
 {
   "counts": {
     "no-static-reference": 457,
-    "qualified-static-reference": 96,
-    "unresolved-receiver-name-reference": 839
+    "qualified-static-reference": 97,
+    "unresolved-receiver-name-reference": 838
   },
   "declaration_sha256": "9e5af1c46f02f0b49ea46ee20b1dae90a81f136b4295439aa7019a2d0d143728",
   "evidence": "AST source occurrences only. Qualified names do not prove execution or implementation. Generic receiver names do not identify a Plugin API member. No source occurrence does not prove missing functionality.",
@@ -125,7 +125,7 @@
       "id": "PluginAPI.commitUndo#19",
       "implementation": "unverified",
       "runtime_acceptance": "unverified",
-      "status": "unresolved-receiver-name-reference"
+      "status": "qualified-static-reference"
     },
     {
       "id": "PluginAPI.triggerUndo#20",
@@ -8529,7 +8529,7 @@
     },
     {
       "path": "figma-bridge/workspace_control.js",
-      "sha256": "416d5544e2b9794501ae4520923a6492850385c25fcf0d47acc1b7401e38705d"
+      "sha256": "0b2359f83647ee85b9f4bdaa61f96563da5121b54c56aa2e2c6483354cab5e72"
     },
     {
       "path": "figma-bridge/workspace_host.js",

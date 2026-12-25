@@ -304,6 +304,11 @@ function controlPlanMutates(plan) {
   return CONTROL_PLAN_ACCESS[plan.kind] !== 'read';
 }
 
+// Figma joins the changes of a plugin into one undo step until this call, so one undo took back several runs.
+function controlCommitUndo() {
+  try { figma.commitUndo(); } catch (_) { /* The run itself is done; only its own undo step is missing. */ }
+}
+
 // The transport receipt is ok for every handled batch, so the batch outcome decides what the viewer reports.
 function controlPlanFailure(plan, receipt, data) {
   if (receipt.status !== 'ok') return receipt.error || 'Dynamic plan failed';
@@ -493,6 +498,8 @@ async function workspaceControlTick() {
         planReceipt.status = 'error';
         planReceipt.error = String(error.message || error).slice(0, 1900);
       } finally {
+        // design-ops commits its own steps.
+        if (dplanMutates && dplan.kind !== 'design-ops') controlCommitUndo();
         if ((dplanMutates || (dplan.kind === 'device-overlay' && dplanAction === 'jump')) &&
             typeof workspaceSampleSelectionChanges === 'function') {
           workspaceSampleSelectionChanges(true);
@@ -567,8 +574,10 @@ async function workspaceControlTick() {
       receipt.error = String(error.message || error).slice(0,1900);
       if (error.nativeReadback) receipt.readback_json = JSON.stringify(error.nativeReadback);
     } finally {
-      if (typeof workspaceSampleSelectionChanges === 'function' &&
-          WORKSPACE_PROFILE_POLICY.operations[cmd.operation] === 'designEdit') workspaceSampleSelectionChanges(true);
+      if (WORKSPACE_PROFILE_POLICY.operations[cmd.operation] === 'designEdit') {
+        controlCommitUndo();
+        if (typeof workspaceSampleSelectionChanges === 'function') workspaceSampleSelectionChanges(true);
+      }
     }
     await controlRequest('result', receipt, cmd.operation === 'read');
     workspaceRelayStatus = 'live';
