@@ -24,7 +24,6 @@ import re
 import stat
 import subprocess
 import sys
-import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path('tools/ssot-scan.json')
@@ -39,11 +38,13 @@ _ROUTE_RE = re.compile(r'^/control/[a-z][a-z-]*$')
 _PORT_NAME_RE = re.compile(r'(?:^|_)port$', re.I)
 _NET_CALLS = frozenset({'HTTPConnection', 'HTTPSConnection', 'urlopen', 'create_connection'})
 if __package__:
+    from .private_io import atomic_write
     from .ssot_js_lexer import (
         _JS_REGEX_PREV_WORDS, _js_number, _js_timer_last_arg,
         _last_js_code_token,
     )
 else:
+    from private_io import atomic_write
     from ssot_js_lexer import (
         _JS_REGEX_PREV_WORDS, _js_number, _js_timer_last_arg,
         _last_js_code_token,
@@ -143,38 +144,6 @@ def _compile_globs(patterns) -> re.Pattern | None:
     if not patterns:
         return None
     return re.compile('|'.join(fnmatch.translate(pattern) for pattern in patterns))
-
-
-def _literal_prefix(pattern: str) -> str | None:
-    """Return a safe leading literal prefix for fullmatch prefiltering, or None if unsafe."""
-    depth = 0
-    in_class = False
-    i = 0
-    n = len(pattern)
-    while i < n:
-        ch = pattern[i]
-        if ch == '\\':
-            i += 2
-            continue
-        if in_class:
-            if ch == ']':
-                in_class = False
-        elif ch == '[':
-            in_class = True
-        elif ch == '(':
-            depth += 1
-        elif ch == ')' and depth:
-            depth -= 1
-        elif ch == '|' and depth == 0:
-            return None
-        i += 1
-    meta = set('\\[]().*+?{}^$|')
-    end = 0
-    while end < n and pattern[end] not in meta:
-        end += 1
-    if end < n and pattern[end] in '?*{':
-        end = max(0, end - 1)
-    return pattern[:end] if end else None
 
 
 def scoped_files(root: Path, config: dict) -> dict[str, list[str]]:
@@ -360,7 +329,6 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list, *,
                 parsed_paths: set[str] | frozenset[str] | None = None,
                 tree: ast.AST | None = None,
                 schema_re: re.Pattern | None = None,
-                schema_prefix: str | None = None,
                 vocab_union: set[str] | frozenset[str] | None = None) -> tuple[list[Finding], list[tuple]]:
     findings: list[Finding] = []
     schema_hits: list[tuple] = []
@@ -374,9 +342,7 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list, *,
     nodes, docstrings, contents = _survey_scan(tree)
     minimum = rules.get('inline-limit', {}).get('minimum', 1000)
     if schema_re is None and 'schema-id-spread' in rules:
-        schema_pat = rules['schema-id-spread']['pattern']
-        schema_re = re.compile(schema_pat)
-        schema_prefix = _literal_prefix(schema_pat)
+        schema_re = re.compile(rules['schema-id-spread']['pattern'])
     if vocab_union is None and vocabularies:
         vocab_union = frozenset().union(*(v['values'] for v in vocabularies))
     lines = None
@@ -421,9 +387,8 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list, *,
                     add('port-literal', node, re.search(r'\d+$', hit.group(0)).group(0))
             if text.startswith('/control/') and route_match(text):
                 add('control-route-literal', node, text)
-            if schema_fullmatch is not None and (schema_prefix is None or text.startswith(schema_prefix)):
-                if schema_fullmatch(text):
-                    schema_hits.append((text, node.lineno))
+            if schema_fullmatch is not None and schema_fullmatch(text):
+                schema_hits.append((text, node.lineno))
             if vocab_union and text in vocab_union:
                 for vocabulary in vocabularies:
                     values, span = vocabulary['values'], vocabulary['span']
@@ -484,15 +449,12 @@ def scan_python(name: str, source: bytes, rules: dict, vocabularies: list, *,
 
 
 def scan_javascript(name: str, text: str, rules: dict, *,
-                    schema_re: re.Pattern | None = None,
-                    schema_prefix: str | None = None) -> tuple[list[Finding], list[tuple]]:
+                    schema_re: re.Pattern | None = None) -> tuple[list[Finding], list[tuple]]:
     findings: list[Finding] = []
     schema_hits: list[tuple] = []
     minimum = rules.get('inline-limit', {}).get('minimum', 1000)
     if schema_re is None and 'schema-id-spread' in rules:
-        schema_pat = rules['schema-id-spread']['pattern']
-        schema_re = re.compile(schema_pat)
-        schema_prefix = _literal_prefix(schema_pat)
+        schema_re = re.compile(rules['schema-id-spread']['pattern'])
     has_loopback = 'loopback-literal' in rules
     has_port = 'port-literal' in rules
     has_route = 'control-route-literal' in rules
@@ -531,9 +493,8 @@ def scan_javascript(name: str, text: str, rules: dict, *,
         if kind != 're':
             if has_route and value.startswith('/control/') and route_match(value):
                 add('control-route-literal', line_at(offset), value)
-            if kind == 'str' and schema_fullmatch is not None:
-                if (schema_prefix is None or value.startswith(schema_prefix)) and schema_fullmatch(value):
-                    schema_hits.append((value, line_at(offset)))
+            if kind == 'str' and schema_fullmatch is not None and schema_fullmatch(value):
+                schema_hits.append((value, line_at(offset)))
 
     n = len(text)
     pos = 0
@@ -735,7 +696,6 @@ def scan(root: Path = ROOT, config: dict | None = None, *,
     vocab_union = frozenset().union(*(v['values'] for v in vocabularies)) if vocabularies else frozenset()
     spread = rules.get('schema-id-spread')
     schema_re = re.compile(spread['pattern']) if spread else None
-    schema_prefix = _literal_prefix(spread['pattern']) if spread else None
     files = scoped_files(root, config)
     findings: list[Finding] = []
     schema_index: dict[str, list[tuple[str, int]]] = defaultdict(list)
@@ -747,13 +707,13 @@ def scan(root: Path = ROOT, config: dict | None = None, *,
             raw_bytes, cached_tree = (root / name).read_bytes(), None
         found, hits = scan_python(name, raw_bytes, rules, vocabularies,
                                   parsed=parsed, parsed_paths=parsed_paths, tree=cached_tree,
-                                  schema_re=schema_re, schema_prefix=schema_prefix, vocab_union=vocab_union)
+                                  schema_re=schema_re, vocab_union=vocab_union)
         findings += found
         for value, line in hits:
             schema_index[value].append((name, line))
     for name in files['javascript']:
         found, hits = scan_javascript(name, (root / name).read_text(encoding='utf-8', errors='replace'), rules,
-                                      schema_re=schema_re, schema_prefix=schema_prefix)
+                                      schema_re=schema_re)
         findings += found
         for value, line in hits:
             schema_index[value].append((name, line))
@@ -917,15 +877,7 @@ def write_baseline(root: Path, *, allow_growth: bool = False) -> dict:
     path = root / config['baseline']
     raw = (json.dumps({'schema': BASELINE_SCHEMA, 'entries': result['current']}, indent=2,
                       ensure_ascii=False) + '\n').encode()
-    fd, temporary = tempfile.mkstemp(prefix='.' + path.name + '-', dir=path.parent)
-    try:
-        with os.fdopen(fd, 'wb') as stream:
-            stream.write(raw)
-        os.chmod(temporary, 0o644)
-        Path(temporary).replace(path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    atomic_write(path, raw, mode=0o644)
     return {'entries': len(result['current']), 'findings': len(findings),
             'removed': len(result['stale']), 'added': len(result['grown'])}
 
