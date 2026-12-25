@@ -317,6 +317,12 @@ visit('The main button of an article saves it and opens the saved list', '/paper
   assert.match((await text('#notice')) ?? '', /보관한 글에 넣었습니다/);
 });
 
+visit('A reader cannot open an article that is not published', '/paper/articles/draft-1', async ({evaluate, wait, text}) => {
+  await wait("Boolean(document.querySelector('#prose'))");
+  assert.equal(await text('#prose'), '글을 찾지 못했습니다.');
+  assert.equal(await evaluate("document.querySelectorAll('button').length"), 0);
+});
+
 visit('The Paper workspace page has no fields whose text would be lost', '/paper/studio?role=author', async ({evaluate, wait}) => {
   await wait("Boolean(document.querySelector('#primary-action'))");
   assert.equal(await evaluate("document.querySelectorAll('input, textarea').length"), 0);

@@ -141,8 +141,8 @@
       return shell(state, route, { list: state.list, opens: page.total ? { slug: page.rows[0].slug } : {}, state: page.total ? 'content' : 'empty', prose: page.total ? page.rows[0].title : '읽을 글이 없습니다.', cards: page.rows.map(function (item) { return { id: item.id, title: item.title, meta: item.status }; }), table: { columns: ['글'], rows: page.rows.map(function (item) { return [item.title]; }), total: page.total, page: page.page, pages: page.pages, measured: page.measured } });
     }
     if (route.id === 'SCR-PAPER-03') {
-      const article = state.articles.find(function (item) { return item.slug === located.params.slug; });
-      if (!article) return shell(state, route, { state: 'empty', prose: '글을 찾지 못했습니다.' });
+      const article = published.find(function (item) { return item.slug === located.params.slug; });
+      if (!article) return shell(state, route, { state: 'empty', prose: '글을 찾지 못했습니다.', primary: null });
       return shell(state, route, { prose: article.title + '\n' + article.body, secondary: [{ id: 'save-article', label: '보관', focus: 'save-article' }] });
     }
     if (route.id === 'SCR-PAPER-07' || route.id === 'SCR-PAPER-10') {
