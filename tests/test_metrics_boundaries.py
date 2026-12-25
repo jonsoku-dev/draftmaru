@@ -246,6 +246,11 @@ class SinkTests(MetricsCase):
         plain = self.sink(type='statsd-udp', port=listener.getsockname()[1], dogstatsd_tags=False)
         plain.send([EVENT])
         self.assertEqual(listener.recv(4096), b'draftmaru_operations_total:1|c')
+        never_seen = {'name': 'draftmaru_plugin_last_seen_age_seconds', 'kind': 'gauge', 'value': -1.0}
+        plain.send([never_seen])
+        self.assertEqual(listener.recv(4096), b'draftmaru_plugin_last_seen_age_seconds:0|g\ndraftmaru_plugin_last_seen_age_seconds:-1|g')
+        sink.send([never_seen])
+        self.assertEqual(listener.recv(4096), b'draftmaru_plugin_last_seen_age_seconds:-1|g')
         result = self.sink(type='statsd-udp', host='256.256.256.256.invalid', port=9).send([EVENT])
         self.assertEqual((result.ok, result.retryable), (False, True))
 

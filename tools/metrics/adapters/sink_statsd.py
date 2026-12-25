@@ -56,6 +56,8 @@ def format_statsd_line(
             )
             if tags:
                 line += f'|#{tags}'
+    elif kind == 'gauge' and value < 0:
+        line = f'{metric_name}:0|g\n{line}'  # Plain StatsD subtracts a signed gauge from the last value.
     return line
 
 
