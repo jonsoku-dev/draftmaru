@@ -166,7 +166,11 @@ class WebPageTest(unittest.TestCase):
             wrapped = '<%s style="width:120px;font:16px/1.5 sans-serif;padding:12px" onclick="at.textContent=\'Bought\'">%s</%s>'
             two_lines = {**tap, 'target': {'text': 'Continue to payment'}}
             pick = {**tap, 'target': {'id': 'pick'}}
-            for html, step in ((wrapped % ('button', '<span>Continue to payment</span>', 'button'), two_lines),
+            # A box that shortens a text or hides it from the eye does not take the touch away from the button around it.
+            cut = f'<div style="display:flex;width:300px" onclick="at.textContent=\'Bought\'"><div style="width:100px;flex:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span>{"A long name of a product " * 2}</span></div><b>12 EUR</b></div>'
+            icon = f'<button style="width:200px;height:44px;text-align:left" onclick="at.textContent=\'Bought\'"><svg width=20 height=20></svg><span {hidden}><span>Close</span></span></button>'
+            for html, step in ((cut, {**tap, 'target': {'text': ("A long name of a product " * 2).strip()}}), (icon, {**tap, 'target': {'text': 'Close'}}),
+                               (wrapped % ('button', '<span>Continue to payment</span>', 'button'), two_lines),
                                (wrapped % ('div', '<span>Continue to payment</span>', 'div'), two_lines),
                                (wrapped % ('button', '<span>New <span>Continue to payment</span></span>', 'button'), two_lines),
                                *((f'<label style="display:block;padding:12px">{inside}Card</label>', pick)

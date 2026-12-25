@@ -24,7 +24,6 @@ import private_io
 import ssot
 import audit_dependencies
 import audit_brief
-import private_io
 
 
 def local_path(root, value, *, project_only=True):

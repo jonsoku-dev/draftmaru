@@ -25,7 +25,6 @@ import design_graph
 from design_system import compile_design, components_css, render
 from design_system_render import changed_tokens
 from figma_bridge import MAX_BYTES, PX_PER_REM, dimension_source, variable_value, validate
-import private_io
 
 
 def _parse_json(raw):

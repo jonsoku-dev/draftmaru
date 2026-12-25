@@ -353,7 +353,7 @@ TOUCH_MISSED_EXPR = (
     "(function(x,y,box){var hits=document.elementsFromPoint(x,y);var at=Array.from(document.querySelectorAll('*')).filter(function(e){"
     "var r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].every(function(v,i){return Math.abs(v-box[i])<2;});});"
     "return at.length>0&&!at.some(function(e){e=e.closest('label')||e.parentElement||e;"
-    "for(var s;e.parentElement&&((s=getComputedStyle(e)).overflow==='visible'||s.pointerEvents==='none');)e=e.parentElement;"
+    "for(var s;e.parentElement&&(!/auto|scroll/.test((s=getComputedStyle(e)).overflow)||s.pointerEvents==='none');)e=e.parentElement;"
     "return hits.some(function(hit){return e.contains(hit);});});})"
 )
 

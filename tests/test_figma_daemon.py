@@ -675,6 +675,9 @@ class FigmaDaemonTests(unittest.TestCase):
         self.assertEqual(self.rpc('control.status')['state'], 'idle')
         with self.assertRaisesRegex(RuntimeError, 'KeyError'):
             self.rpc('farm.run')
+        manifest = {'schema': daemon_rpc.schema_ids.ID['deviceMatrix'], 'steps': [{'action': 'launch'}],
+                    'targets': [{'platform': 'android', 'device': 'emulator-5554', 'app': {'package': 'com.example.shop'}}]}
+        self.assertEqual(self.rpc('farm.run', manifest=manifest)['status'], 'approval-required')
 
     def test_pixel_diff_parameters_are_checked_before_an_image_is_opened(self):
         image = self.base / 'screen.png'

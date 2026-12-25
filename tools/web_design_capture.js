@@ -1487,8 +1487,14 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const {scale,uneven}=scaleOf(el), s=drawnStyle(tag === 'html' && rootStyle ? rootStyle : getComputedStyle(el),scale);
     if (tag === 'body') bodyStyle = s;
     if(s.display==='none'||Number(s.opacity)===0)return;
-    const away=facesAway(s,el,el.assignedSlot||el.parentElement||el.getRootNode?.().host);
-    if(away&&!sharesDepth(s))return;
+    const away=!inTopLayer(el)&&facesAway(s,el,el.assignedSlot||el.parentElement||el.getRootNode?.().host);
+    if(away&&!sharesDepth(s)){
+      // A dialog or popover that was opened from this side stays visible.
+      // shortcut: one inside the shadow root of a component is missed, because querySelectorAll does not enter it.
+      const open=[...el.querySelectorAll('dialog,[popover]')].filter(inTopLayer);
+      for(const layer of open)if(!open.some(other=>other!==layer&&other.contains(layer)))visit(layer,[]);
+      return;
+    }
     // A part inside can be visible again.
     const hidden=unseen(s)||away;
     // The closed part of <details> still has a measured place, although the browser does not draw it.

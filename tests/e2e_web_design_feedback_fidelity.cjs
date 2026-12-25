@@ -616,6 +616,16 @@ test('text, borders and corners of a scaled box have the size that the browser d
   assert.deepEqual((await look('border:0;border-radius:0;box-shadow:none;transform:scale(1,.5);background:#ffffff', '')).limitations, []);
 });
 
+test('a dialog or popover stays when the side of the flip card that opened it turns away', async t => {
+  const side = 'position:absolute;inset:0;margin:0;backface-visibility:hidden', flip = 'transform:rotateY(180deg)';
+  for (const [layer, open, word] of [['<dialog id="opened">Dialog text</dialog>', 'opened.showModal()', 'Dialog text'], ['<div popover id="opened">Menu text</div>', 'opened.showPopover()', 'Menu text'],
+    ['<dialog id="opened" style="backface-visibility:hidden">Dialog text</dialog>', 'opened.showModal()', 'Dialog text']]) {
+    const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Flip</title><div style="position:relative;height:40px;width:90px;transform-style:preserve-3d"><p style="${side}">Front</p><div style="${side};${flip}"><p>Back</p>${layer}</div></div><script>${open}</script>`), { screenId: 'WEB-flip' });
+    if (!observed) return;
+    assert.deepEqual(plain(observed.capture.screen.elements.filter(element => element.text).map(element => element.text.characters)).sort(), [word, 'Front'].sort(), layer);
+  }
+});
+
 test('only the side of a flip card that the browser shows arrives', async t => {
   const card = (css, back = 'transform:rotateY(180deg)', front = '') => `<div class="card" style="${css}"><p style="${front}">Front</p><p style="${back}">Back</p></div>`, flip = 'transform:rotateY(180deg)', deep = 'transform-style:preserve-3d';
   const inner = (css, html) => `<div class="card" style="${deep};${css}">${html}</div>`, slotted = (css, rule = '') => `<div><template shadowrootmode="open"><style>div{position:relative;height:40px;width:90px} ${rule}</style>${inner(css, '<slot name="front"></slot><slot name="back"></slot>')}</template><p slot="front">Front</p><p slot="back" style="${flip}">Back</p></div>`;
