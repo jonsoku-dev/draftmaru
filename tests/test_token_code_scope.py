@@ -10,6 +10,7 @@ import os
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / 'tools'))
+from design_system import compile_design, render
 from token_code_scope import analyze, apply_plan, apply_changes, digest
 
 
@@ -148,13 +149,11 @@ class TokenCodeScopeTest(unittest.TestCase):
         self.assertEqual(same_ref['possible_overrides'], [])
         self.assertEqual(same_ref['observed_consumers'], [])
 
-    def test_cli_css_proposals_flag_emits_diff_proposals(self):
+    def css_proposals(self):
         import io
         import token_code_scope
         before_path = self.root / 'before.json'
         after_path = self.root / 'after.json'
-        self.after['tokens']['ratio'] = {'$type': 'number', '$value': 1.5}
-        self.after['tokens']['family'] = {'$type': 'fontFamily', '$value': 'Source Sans 3'}
         before_path.write_text(json.dumps(self.before), encoding='utf-8')
         after_path.write_text(json.dumps(self.after), encoding='utf-8')
         buf = io.StringIO()
@@ -162,9 +161,30 @@ class TokenCodeScopeTest(unittest.TestCase):
              patch('sys.stdout', buf):
             code = token_code_scope.main()
         self.assertEqual(code, 0)
-        out = json.loads(buf.getvalue())
-        self.assertIn('css_diff_proposals', out)
-        props = out['css_diff_proposals']
+        return json.loads(buf.getvalue())['css_diff_proposals']
+
+    def test_css_proposals_hold_the_declarations_that_changed(self):
+        blue = self.before['tokens']['palette']['blue']
+        self.before['tokens']['link'] = {'$type': 'color', '$value': '{palette.blue}'}
+        self.before['token_modes'] = ['Light', 'Dark']
+        for name, modes, change, expected in (
+                ('base', {'Dark': '#99bbff'}, {'$value': '#112233'}, [(None, '--palette-blue: #112233;')]),
+                ('mode', {'Dark': '#99bbff'}, {'$valuesByMode': {'Dark': '#ff0000'}}, [('Dark', '--palette-blue: #ff0000;')])):
+            with self.subTest(name):
+                blue['$valuesByMode'] = modes
+                (self.root / 'app/tokens.css').write_text(render(compile_design(self.before), True)[1])
+                self.after = copy.deepcopy(self.before)
+                self.after['tokens']['palette']['blue'].update(change)
+                self.assertEqual([(row.get('mode'), row['declaration']) for row in self.css_proposals()], expected)
+
+        self.after = copy.deepcopy(self.before)
+        self.after['tokens']['link']['$value'] = '{palette.pale}'
+        self.assertIn('--link: var(--palette-pale);', [row['declaration'] for row in self.css_proposals()])
+
+    def test_cli_css_proposals_flag_emits_diff_proposals(self):
+        self.after['tokens']['ratio'] = {'$type': 'number', '$value': 1.5}
+        self.after['tokens']['family'] = {'$type': 'fontFamily', '$value': 'Source Sans 3'}
+        props = self.css_proposals()
         self.assertTrue(any(p['token'] == 'palette.blue' and p['proposed_value'] == '#112233' for p in props))
         self.assertEqual([p['declaration'] for p in props if p['token'] in ('family', 'ratio')], ['--family: "Source Sans 3";', '--ratio: 1.5;'])
 

@@ -199,27 +199,30 @@ def _changes_in_mode(tokens, path, mode):
     return False
 
 
+def css_token_values(design):
+    """What tokens.css writes for each token: {mode: {path: value}}, with None for the base values."""
+    tokens = design["tokens"]
+
+    def written(value):
+        return f"var({tokens[value['alias']]['css_name']})" if isinstance(value, dict) and "alias" in value else css_value(value)
+
+    modes = list(design.get("token_modes") or [])
+    modes += sorted({mode for token in tokens.values() for mode in token.get("values_by_mode") or {}} - set(modes))
+    values = {None: {path: written({"alias": token["alias"]} if token["alias"] else token["value"]) for path, token in tokens.items()}}
+    for mode in modes:
+        values[mode] = {path: written((token.get("values_by_mode") or {}).get(mode, {"alias": token["alias"]}))
+                        for path, token in tokens.items() if _changes_in_mode(tokens, path, mode)}
+    return values
+
+
 def render(design, styled):
     esc = html.escape
-    css = [":root {"] + [f"  {v['css_name']}: " + (f"var({design['tokens'][v['alias']]['css_name']})" if v['alias'] else css_value(v['value'])) + ";" for v in design["tokens"].values()] + ["}"]
-    mode_names = list(design.get("token_modes") or [])
-    discovered_modes = {
-        m
-        for v in design["tokens"].values()
-        for m in (v.get("values_by_mode") or {})
-        if m not in mode_names
-    }
-    for mode_name in [*mode_names, *sorted(discovered_modes)]:
-        mode_lines = []
-        for path, v in design["tokens"].items():
-            if not _changes_in_mode(design["tokens"], path, mode_name):
-                continue
-            mval = (v.get("values_by_mode") or {}).get(mode_name, {"alias": v["alias"]})
-            rhs = f"var({design['tokens'][mval['alias']]['css_name']})" if isinstance(mval, dict) and "alias" in mval else css_value(mval)
-            mode_lines.append(f"  {v['css_name']}: {rhs};")
-        if mode_lines:
+    css = []
+    for mode_name, values in css_token_values(design).items():
+        if values or mode_name is None:
             safe_mode = str(mode_name).replace("\\", "\\\\").replace('"', '\\"')
-            css.extend([f'[data-mode="{safe_mode}"] {{', *mode_lines, "}"])
+            css.extend([":root {" if mode_name is None else f'[data-mode="{safe_mode}"] {{',
+                        *(f"  {design['tokens'][path]['css_name']}: {value};" for path, value in values.items()), "}"])
     pages = []
     for screen in design["screens"]:
         elements = []

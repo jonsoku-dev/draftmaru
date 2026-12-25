@@ -16,7 +16,7 @@ import re
 import sys
 
 from design_system import compile_design, components_css, render
-from design_system_render import changed_tokens, css_value
+from design_system_render import changed_tokens, css_token_values, css_value
 import graph_document
 import local_endpoint
 import private_io
@@ -445,18 +445,13 @@ def main():
     try:
         res = analyze(args.project, args.before, args.after, args.apply)
         if args.css_proposals:
-            after_compiled = compile_design(read_json(args.after))
-            changed_set = set(res['changed_tokens'])
-            updates = {
-                k: after_compiled['tokens'][k]['value']
-                for k in sorted(changed_set & after_compiled['tokens'].keys())
-            }
-            specs = {
-                k: {'codeSyntax': after_compiled['tokens'][k]['css_name'], 'type': after_compiled['tokens'][k]['type']}
-                for k in updates
-                if 'css_name' in after_compiled['tokens'][k]
-            }
-            res['css_diff_proposals'] = build_css_diff_proposals(updates, token_specs=specs)
+            before, after = (compile_design(read_json(path)) for path in (args.before, args.after))
+            written = css_token_values(before)
+            specs = {path: {'codeSyntax': token['css_name']} for path, token in after['tokens'].items()}
+            res['css_diff_proposals'] = [
+                {**row, **({'mode': mode} if mode is not None else {})}
+                for mode, values in css_token_values(after).items()
+                for row in build_css_diff_proposals(dict(values.items() - written.get(mode, {}).items()), token_specs=specs)]
         print(json.dumps(res, ensure_ascii=False, indent=2))
     except (ValueError, OSError, KeyError, TypeError) as exc:
         print(str(exc), file=sys.stderr)
