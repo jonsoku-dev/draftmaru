@@ -239,6 +239,9 @@ class PatternTest(unittest.TestCase):
         for variant in patterns.PATTERNS['checkout']['variants']:
             with self.assertRaisesRegex(ValueError, '^checkout.steps takes at most 4 steps$'):
                 patterns.build('checkout', variant=variant, content={'checkout': {'steps': ['Cart', 'Delivery', 'Payment', 'Review', 'Done']}})
+        for name, variant in (('settings', 'tabs'), ('feed', 'journal'), ('profile', 'maker')):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, '^a row of tabs takes at most 5 names, got 6$'):
+                patterns.build(name, variant=variant, content={name: {'tabs': [*ranges, 'Billing']}})
 
     def test_empty_lists_and_sections_choose_the_parts_of_a_page(self):
         def parts(name, content):

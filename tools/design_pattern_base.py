@@ -121,6 +121,8 @@ class Screen:
 
     def tabs(self, names, chosen=0, room=None):
         """Tabs on one line. When they need more than the column, the row runs to the edge of the phone and a tab is cut there."""
+        if len(names) > 5:
+            raise ValueError(f'a row of tabs takes at most 5 names, got {len(names)}')
         room = room or self.room
         whole = sum(self.kit.wide(name, 'label/md') for name in names) + 24 * (len(names) - 1)
         values = {key: value for at in range(5) for key, value in ((f'Label {at + 1}', names[at] if at < len(names) else ''), (f'Show tab {at + 1}', at < len(names))) if not (key.startswith('Label') and at >= len(names)) and not (key.startswith('Show') and at < 2)}
