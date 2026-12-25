@@ -566,6 +566,16 @@ class Interface(unittest.TestCase):
         self.assertTrue(measured(16, 36, 68), 'three lines')
         self.assertFalse(measured(16, 36, 36), 'one line')
 
+        words = '99.9% 가동률은 지난 구십 일 동안 모든 지역에서 바깥에서 일 분마다 잰 값이며 계획된 작업 시간도 함께 넣어 계산했습니다'
+        node = text(words, 12, w=1200, h=46, x=40, y=40)
+        seg = {key: value for key, value in node['text']['segments'][0].items() if key != 'lineHeight'}
+        node['text']['segments'] = [{**seg, 'end': 5, 'fontSize': 32}, {**seg, 'start': 5}]
+        self.assertNotIn('measure', found(page(node, w=1300)), 'one line that starts with its large part')
+        blank = text('Title\n\nBody', 16, w=300, h=72, x=40, y=40)
+        seg = blank['text']['segments'][0]
+        blank['text']['segments'] = [{**seg, 'end': 6}, {**seg, 'start': 6, 'end': 7, 'lineHeight': {'unit': 'PIXELS', 'value': 0}}, {**seg, 'start': 7}]
+        found(page(blank))
+
     def test_offsets_count_utf16_units(self):
         node = text('🎉🎉 Total 42', 14, '#111111', x=40, y=40)
         seg = node['text']['segments'][0]
