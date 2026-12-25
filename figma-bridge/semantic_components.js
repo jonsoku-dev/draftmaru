@@ -1048,7 +1048,8 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
       .flatMap(field => typeof node[field] === 'symbol' ? MIXED_PARTS[field] || [] : field)
       .filter(field => field in node);
     const before = fields.map(field => typeof node[field] === 'object' ? copy(node[field]) : node[field]);
-    return () => fields.forEach((field, index) => { node[field] = before[index]; });
+    // A write cuts the link to a variable or a style, so a field that did not change stays untouched.
+    return () => fields.forEach((field, index) => { if (!equal(node[field], before[index])) node[field] = before[index]; });
   };
 
   const inspectWorkbenchState = async (figma, page, validated, { strictContractMatch = true } = {}) => {

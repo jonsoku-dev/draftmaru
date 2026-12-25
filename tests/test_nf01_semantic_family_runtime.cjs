@@ -1156,3 +1156,32 @@ test('a failed update also restores a component whose corners and sides differ',
   await assert.rejects(() => ensureSemanticComponents(figma, page, next), /^Error: Simulated failure during instance\.setProperties$/);
   assert.deepEqual(look(), before);
 });
+
+test('a failed update keeps the variables and styles on fields that it did not change', async () => {
+  const failState = {};
+  const { figma, page } = createMockFigmaWorld(failState);
+  const contract = buildSixFamiliesContract();
+  const created = await ensureSemanticComponents(figma, page, contract);
+  const mainId = created.componentSets.find(set => set.family === 'radio').variants[0].id;
+  const main = page.findOne(node => node.id === mainId);
+  const label = main.children.find(child => child.type === 'TEXT');
+  // Figma cuts the link of a field on each write, also when the value stays the same.
+  const links = new Set();
+  for (const [node, field] of [[main, 'strokeWeight'], [label, 'strokes'], [label, 'strokeWeight']]) {
+    const link = `${node.type} ${field}`;
+    let value = node[field];
+    Object.defineProperty(node, field, { get: () => value, set(next) { links.delete(link); value = next; } });
+    links.add(link);
+  }
+  const linked = [...links], paddingTop = main.paddingTop;
+
+  const next = deepCopy(contract);
+  const { style } = next.componentSets.find(set => set.family === 'radio').variants[0];
+  delete style.borderColor;
+  style.paddingTop = paddingTop + 3;
+  next.instances[2].propertyValues.choiceLabel = 'Evening session';
+  Object.assign(failState, { setPropertiesCount: 0, failOnSetPropertiesCall: 1 });
+  await assert.rejects(() => ensureSemanticComponents(figma, page, next), /^Error: Simulated failure during instance\.setProperties$/);
+  assert.equal(main.paddingTop, paddingTop);
+  assert.deepEqual([...links], linked);
+});
