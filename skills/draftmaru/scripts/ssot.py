@@ -89,8 +89,8 @@ def reference(value, base, output_base):
 def read_input(path, output_base):
     path = Path(path).absolute()
     sha, content = read_local(path, capture=True)
-    return json.loads(content.decode("utf-8")), {"path": os.path.relpath(path, output_base),
-                                                "availability": "local-hashed", "sha256": sha}
+    return graph.decode_json(content.decode("utf-8")), {"path": os.path.relpath(path, output_base),
+                                                       "availability": "local-hashed", "sha256": sha}
 
 
 def graph_fingerprints(data):

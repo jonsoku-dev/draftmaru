@@ -8,12 +8,14 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'skills/draftmaru/scripts')]
 
 import graph_design_system
 import graph_document
 import review_graph
 import spec_graph_coverage
+import ssot
+import trace_report
 
 
 class GraphInputBoundaryTests(unittest.TestCase):
@@ -34,7 +36,9 @@ class GraphInputBoundaryTests(unittest.TestCase):
                 self.assertTrue(cli.returncode != 0 and reason in cli.stderr,
                                 'The portable graph CLI must reject ambiguous JSON before validation')
                 for load in (graph_design_system.load_graph, graph_document.read_json, spec_graph_coverage._load,
-                             lambda path: review_graph.project_graph(path, [])):
+                             lambda path: review_graph.project_graph(path, []),
+                             lambda path: ssot.read_input(path, path.parent),
+                             lambda path: trace_report.prepare(path, path)):
                     with self.assertRaisesRegex(ValueError, reason):
                         load(graph)
 

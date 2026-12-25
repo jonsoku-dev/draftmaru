@@ -147,7 +147,7 @@ if (data.graph.nodes.length) showNode(initialNode || select.value || data.graph.
 def prepare(graph_path, check_path):
     """Bind supplied freshness to exact graph bytes and canonical node fingerprints."""
     graph_hash, content = ssot.read_local(graph_path, capture=True)
-    data = json.loads(content.decode("utf-8"))
+    data = graph.decode_json(content.decode("utf-8"))
     check = ssot.read_json(check_path)
     if not isinstance(check, dict) or type(check.get("version")) is not int or check["version"] != 1:
         raise ValueError("Invalid SSOT check version.")
