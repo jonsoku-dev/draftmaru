@@ -94,7 +94,8 @@ class PrototypeJourneyTest(unittest.TestCase):
         self.assertEqual(journey['screen_count'], 3)
         self.assertEqual(journey['skipped_cycles'], 2)
         actions = [step['action'] for step in journey['steps']]
-        self.assertEqual(actions, ['launch', 'tap', 'back', 'swipe', 'open_url', 'tap'])
+        # A step that starts on another screen than the last one ended on is reached again from the start.
+        self.assertEqual(actions, ['launch', 'tap', 'back', 'launch', 'tap', 'swipe', 'open_url', 'launch', 'tap', 'swipe', 'tap'])
         self.assertEqual(journey['steps'][1]['target'], {'id': 'cta.start'})
         self.assertEqual(journey['steps'][1]['figma_frame_id'], '20:1')
 
@@ -108,7 +109,7 @@ class PrototypeJourneyTest(unittest.TestCase):
         )
         plan = device_farm.plan_matrix(manifest)
         self.assertEqual(plan['run_count'], 1)
-        self.assertEqual(len(plan['steps']), 6)
+        self.assertEqual(len(plan['steps']), 11)
 
     def test_flat_nodes_envelope_rejection_export_cli_and_preflight(self):
         flat_doc = {
@@ -195,9 +196,33 @@ class PrototypeShapes(unittest.TestCase):
 
     def test_reactions_that_cannot_be_followed_are_left_out(self):
         steps = self.steps(_screen('a', 'broken', _link('b', 'ON_HOVER'), {'action': 'x'}, _link('b'), _link('b'), _link('gone')), _screen('b'))
-        self.assertEqual([step['target_screen_id'] for step in steps], ['a', 'b', 'gone'])
-        self.assertEqual(steps[2]['checks']['expect_text'], [])
+        self.assertEqual([step['target_screen_id'] for step in steps], ['a', 'b', 'a', 'gone'])
+        self.assertEqual(steps[3]['checks']['expect_text'], [])
         self.assertEqual(len(self.steps(_screen('a', _link('b'), _link('c')), _screen('b'), _screen('c'), max_steps=2)), 2)
+
+    def test_every_step_starts_on_the_screen_that_the_app_shows(self):
+        back = _link(type='BACK')
+        for roots in ([_screen('a', _link('b'), _link('c')), _screen('b', _link('d')), _screen('c', _link('d')), _screen('d', back, _link('a'))],
+                      [_screen('a', _link(type='URL', url='https://example.invalid/a'), _link('b')), _screen('b')],
+                      [_screen('a', _link('b'), {'actions': [{'type': 'SET_VARIABLE'}]}), _screen('b', _link('a'))]):
+            steps, history = self.steps(*roots), []
+            for step in steps:
+                if step['action'] == 'launch':
+                    history = ['a']
+                    continue
+                self.assertEqual(step['source_screen_id'], history[-1])
+                if step['action'] == 'back':
+                    history.pop()
+                    self.assertEqual(step['target_screen_id'], history[-1])
+                elif step['action'] == 'open_url':
+                    history = [None]
+                elif step['target_screen_id'] != history[-1]:
+                    history.append(step['target_screen_id'])
+            self.assertEqual([step['step_id'] for step in steps], [f'step-{index}' for index in range(len(steps))])
+        journey = prototype_journey.compile_journey({'roots': [_screen('a', _link('b'), _link('c')), _screen('b'), _screen('c')]})
+        self.assertEqual((journey['step_count'], prototype_journey.preflight_journey(journey)['reaction_count']), (4, 2))
+        # A step that cannot be reached within the limit is left out together with its way there.
+        self.assertEqual(len(self.steps(_screen('a', _link('b'), _link('c')), _screen('b'), _screen('c'), max_steps=3)), 2)
 
     def test_selector_uses_what_the_layer_offers(self):
         for node, selector in (({'testID': 'pay'}, {'id': 'pay'}), ({'text': ' Pay '}, {'text': 'Pay'}), ({}, {'text': 'Next'}), ({'name': ''}, {'id': 'a:cta'})):

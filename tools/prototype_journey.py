@@ -227,11 +227,13 @@ def compile_journey(
 
     visited_screens = {start_id}
     visited_edges: set[tuple[str, str, str]] = set()
-    queue = deque([(start_id, [start_id])])
+    # Each screen waits with the screens and the steps that lead to it from the start.
+    queue = deque([(start_id, [start_id], steps[:])])
+    app_trail = [start_id]
     skipped_cycles = 0
 
     while queue and len(steps) < step_limit:
-        screen_id, stack_trail = queue.popleft()
+        screen_id, stack_trail, path = queue.popleft()
         screen_node = nodes_by_id.get(screen_id)
         if screen_node is None:
             continue
@@ -252,7 +254,13 @@ def compile_journey(
             edge_key = (str(source_node.get('id') or ''), nav, dest_id or str(action_obj.get('url') or ''))
             if edge_key in visited_edges:
                 continue
+            # One device runs the steps one after another, so bring the app back to this screen first.
+            replay = [] if app_trail == stack_trail else path
+            if len(steps) + len(replay) >= step_limit:
+                break
             visited_edges.add(edge_key)
+            steps.extend({**step, 'step_id': f'step-{index}', 'replay_of': step['step_id']}
+                         for index, step in enumerate(replay, len(steps)))
 
             step_action = _reaction_to_action(trigger, nav)
             target_screen_id = owner_frame.get(dest_id, dest_id) if dest_id else screen_id
@@ -283,9 +291,17 @@ def compile_journey(
                 step_entry['branch_note'] = 'Compiled default primary branch'
 
             steps.append(step_entry)
+            if nav in _BACK_NAV_TYPES:
+                app_trail = stack_trail[:-1] or stack_trail
+            elif nav == 'URL':
+                app_trail = None
+            elif target_screen_id == screen_id:
+                app_trail = stack_trail
+            else:
+                app_trail = [*stack_trail, target_screen_id]
             if dest_id and target_screen_id not in visited_screens:
                 visited_screens.add(target_screen_id)
-                queue.append((target_screen_id, [*stack_trail, target_screen_id]))
+                queue.append((target_screen_id, [*stack_trail, target_screen_id], [*path, step_entry]))
             elif dest_id and target_screen_id in visited_screens:
                 skipped_cycles += 1
 
@@ -360,7 +376,7 @@ def preflight_journey(
 
     if is_compiled:
         journey = doc
-        reaction_count = sum(1 for step in doc.get('steps') or [] if step.get('action') != 'launch')
+        reaction_count = sum(1 for step in doc.get('steps') or [] if step.get('action') != 'launch' and 'replay_of' not in step)
         baseline_frames_present = bool(doc.get('flow_id')) and all(bool(s.get('figma_frame_id')) for s in doc.get('steps') or [])
     else:
         nodes_by_id, _, _ = _index_nodes(doc)
