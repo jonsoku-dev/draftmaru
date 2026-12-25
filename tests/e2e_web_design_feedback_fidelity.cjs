@@ -778,6 +778,18 @@ test('explicit viewport capture stays in the first screen and names the excluded
   }
 });
 
+test('a background that only fills the letters draws no box', async t => {
+  const picture = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'/%3E\")", clip = '-webkit-background-clip:text;color:transparent';
+  const looks = [`background:linear-gradient(45deg,#f3ec78,#af4261) #f3ec78;${clip}`, `background:radial-gradient(#f3ec78 0%,#af4261 100%);${clip}`, `background:${picture.replace(/"/g, '&quot;')};${clip}`, `background:#f3ec78;${clip}`,
+    'background:#f3ec78', 'background:radial-gradient(#f3ec78 0%,#af4261 100%)'];
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent('<!doctype html><title>Letters</title>' + looks.map(look => `<p style="${look}">Words</p>`).join('')), { screenId: 'WEB-letters' });
+  if (!observed) return;
+  const { screen, images } = observed.capture;
+  assert.deepEqual(plain(screen.elements.map(element => element.kind === 'text' ? 'words' : Object.keys(element.paint))),
+    ['words', 'words', 'words', 'words', ['background'], 'words', ['radialGradient'], 'words']);
+  assert.equal(images.length, 0);
+});
+
 test('an SVG paint server without an embedded PNG is reported as an omitted image with its reason', () => {
   const svg = {
     tagName: 'SVG', nodeType: 1, children: [], childNodes: [], textContent: '',

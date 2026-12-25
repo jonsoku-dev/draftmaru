@@ -499,10 +499,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     return {borderWidth:1,borderColor:stroke==='#000000'?'#767676':stroke,borderRadius:2};
   }
   function paint(style, allowColorFilters=false, bounds=null, captureSvgFilter=false, maskDrawn=false) {
-    const p={},bg=color(style.backgroundColor);
+    // Clipped to the letters, a background draws no box. The last layer has the color.
+    const letters=splitCssList(String(style.backgroundClip||style.webkitBackgroundClip||'')).at(-1)==='text';
+    const p={},bg=letters?null:color(style.backgroundColor);
     if (bg) p.background=bg;
     if (style.backgroundImage !== 'none') {
-      const radial = radialGradient(style.backgroundImage);
+      const radial = letters ? null : radialGradient(style.backgroundImage);
       const linear = radial ? null : boxGradient(style, bounds);
       if (radial) p.radialGradient = {...radial,stops:fadeStops(radial.stops)};
       else if (linear) p.linearGradient = linear;
@@ -856,7 +858,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const at=(name,index)=>{const list=splitCssList(String(s[kind+name]||''));return list[index%list.length];};
     return splitCssList(value).flatMap((layer,index)=>{
       const match=/^url\((["']?)([\s\S]*)\1\)$/.exec(layer)||/^(?:-webkit-)?image-set\(\s*url\((["']?)([\s\S]*?)\1\)/.exec(layer);
-      return match?[{index,src:match[2].replace(/\\(.)/g,'$1'),size:at('Size',index),position:at('Position',index),repeat:at('Repeat',index)}]:[];
+      return match&&at('Clip',index)!=='text'?[{index,src:match[2].replace(/\\(.)/g,'$1'),size:at('Size',index),position:at('Position',index),repeat:at('Repeat',index)}]:[];
     });
   }
   const SVG_FILE=/^data:image\/svg|\.svg(?:[?#]|$)/i;
