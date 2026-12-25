@@ -523,6 +523,7 @@ def _with_base(base, ref):
 
 
 def _html_asset(path, root, ref, source, kind, asset_map, base_url, base=None):
+    ref = ref.strip(' \t\n\r\f')  # a browser drops the white space around a URL
     based = _with_base(base, ref)
     request_target = _asset_request_target(base_url, based) if base_url else None
     binding = asset_map['by_target'].get(request_target) if asset_map and request_target else None

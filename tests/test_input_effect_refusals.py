@@ -162,6 +162,16 @@ class InputRefusalTests(unittest.TestCase):
         self.assertEqual({ref: assets.get(ref) for ref in ('#part', 'a\\\\b.png', 'http://[broken', '?only=query', './logo.png', 'one.png', 'two.png', 'remote.css', 'atlas/brief.md')},
                          {'#part': 'external-unverified', 'a\\\\b.png': 'rejected', 'http://[broken': 'rejected', '?only=query': 'rejected', './logo.png': '404', 'one.png': '404', 'two.png': '404', 'remote.css': '404', 'atlas/brief.md': 'present'})
 
+    def test_white_space_around_a_reference_is_not_part_of_it(self):
+        page = self.root / 'page.html'
+        (self.root / 's.css').write_text('main { gap: 7px; background: url(" b.png ") }')
+        for name in ('a.png', 'b.png'):
+            (self.root / name).write_bytes(b'x')
+        page.write_text('<link rel=stylesheet href="s.css "><img src="\n  a.png\n  ">')
+        channel = input_effect.html_channel(page, self.root)
+        self.assertEqual(([(row['ref'], row['status'], row['path'], row['kind']) for row in channel['assets']], channel['layout']),
+                         ([('s.css', 'present', 's.css', 'stylesheet'), ('a.png', 'present', 'a.png', 'image'), ('b.png', 'present', 'b.png', 'image')], [('gap', '7px')]))
+
     def test_a_base_decides_where_the_references_of_a_page_lead(self):
         assets = self.root / 'site/assets'
         assets.mkdir(parents=True)
