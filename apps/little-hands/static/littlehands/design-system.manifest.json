@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "graphSha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
-  "cssSha256": "b753f499a6e12f622293ca149ed558252cd38cd9035fb25f22239b44e26716d5",
-  "moduleSha256": "35c700dadfbf54c6f860a52f60fda409191a23a0a23d1cbae75e118970bb1536",
+  "graphSha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
+  "cssSha256": "2778cba6a96fc787026c5bdefa34b8d660b90dbed2dedfa7fd772f08c6b12d1b",
+  "moduleSha256": "47cd1b95015b24722475e1c5c2d3f56a45cae4a32222b7b2cc29a8eb67a4418a",
   "tokens": {
     "color.bookingCta": {
       "r": 0.5568627715110779,
@@ -2717,6 +2717,14 @@
               "field": "paddingRight"
             },
             {
+              "key": "littlehands.desktop.component.Solid-8e5bf7f9bf4a",
+              "field": "paddingLeft"
+            },
+            {
+              "key": "littlehands.desktop.component.Solid-8e5bf7f9bf4a",
+              "field": "paddingRight"
+            },
+            {
               "key": "littlehands.mobile.component.Solid-bac98d1be3a2",
               "field": "paddingLeft"
             },
@@ -2738,6 +2746,14 @@
             },
             {
               "key": "littlehands.mobile.component.Outline-c81b83abe73a",
+              "field": "paddingRight"
+            },
+            {
+              "key": "littlehands.mobile.component.Solid-8e5bf7f9bf4a",
+              "field": "paddingLeft"
+            },
+            {
+              "key": "littlehands.mobile.component.Solid-8e5bf7f9bf4a",
               "field": "paddingRight"
             }
           ]
@@ -3521,6 +3537,10 @@
               "field": "cornerRadius"
             },
             {
+              "key": "littlehands.desktop.component.Solid-8e5bf7f9bf4a",
+              "field": "cornerRadius"
+            },
+            {
               "key": "littlehands.desktop.component.Text-753c62b5701c",
               "field": "cornerRadius"
             },
@@ -3569,6 +3589,10 @@
               "field": "cornerRadius"
             },
             {
+              "key": "littlehands.mobile.component.Solid-8e5bf7f9bf4a",
+              "field": "cornerRadius"
+            },
+            {
               "key": "littlehands.mobile.component.Text-753c62b5701c",
               "field": "cornerRadius"
             }
@@ -3584,8 +3608,12 @@
         "native": {
           "bindings": [
             {
-              "key": "bookingCTA",
-              "field": "backgroundColor"
+              "key": "littlehands.desktop.state-sessionavailable.state-sessionavailable-reserve-preview",
+              "field": "fills"
+            },
+            {
+              "key": "littlehands.mobile.state-sessionavailable.state-sessionavailable-reserve-preview",
+              "field": "fills"
             }
           ],
           "type": "COLOR",

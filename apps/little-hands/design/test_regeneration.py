@@ -17,6 +17,8 @@ spec = importlib.util.spec_from_file_location('source', HERE / 'source.py')
 source = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(source)
 
+import draft_token_plan
+
 
 class RegenerationTest(unittest.TestCase):
     def test_source_change_conflict_and_retired_record(self):
@@ -87,6 +89,23 @@ class RegenerationTest(unittest.TestCase):
         for name in ('tools', 'skills'):
             (root / name).symlink_to(HERE.parents[2] / name)
         return root, design
+
+    def test_documented_draft_accepts_the_committed_design_and_a_new_build(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root, design = self._copy_design_workspace(temporary)
+            build = [sys.executable, '-B', str(design / 'source.py'), '--static-root', str(HERE / 'source_assets')]
+            draft = [sys.executable, '-B', 'tools/design_actions.py', 'draft', '--project', 'apps/little-hands', '--brief', 'design/brief.md',
+                     '--research', 'design/research.md', '--from-existing', 'design/candidate-spec.json', '--mode', 'direct', '--out']
+            for name in ('committed', 'built'):
+                if name == 'built':
+                    subprocess.run(build, check=True, capture_output=True)
+                shown = subprocess.run([*draft, f'apps/little-hands/design/reviews/{name}'], cwd=root, capture_output=True, text=True)
+                self.assertIn('"workflow_state": "selection-ready"', shown.stdout, name + shown.stderr)
+            graph = json.loads((design / 'graph.json').read_bytes())
+            layout = json.loads((design / 'native-layout.json').read_bytes())['candidates'][0]
+            # The next step of the guide binds every role to the layer that shows it.
+            bound = {role['token']: role['bindings'] for role in draft_token_plan.foundation_bindings(layout, graph)}
+            self.assertEqual({row['key'].split('.')[-1] for row in bound['color.action.primary']}, {'state-sessionavailable-reserve-preview'})
 
     def test_adopted_token_edit_and_unrelated_source_foundation_update_do_not_conflict(self):
         tools_dir = str(HERE.parents[2] / 'tools')

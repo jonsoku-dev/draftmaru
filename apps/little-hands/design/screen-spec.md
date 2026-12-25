@@ -62,7 +62,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-publichome",
   "title": "수업 둘러보기",
   "trace": {
@@ -230,7 +230,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -398,7 +398,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -567,7 +567,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-nav-login",
   "title": "로그인",
   "trace": {
@@ -735,7 +735,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-hero-browse",
   "title": "수업 일정 보기 ↓",
   "trace": {
@@ -903,7 +903,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-booking-session_list-a-2-1",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -1071,7 +1071,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-session-1-open",
   "title": "일정 확인",
   "trace": {
@@ -1239,7 +1239,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-booking-session_list-a-2-2",
   "title": "우유 위 작은 그림",
   "trace": {
@@ -1407,7 +1407,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-session-2-open",
   "title": "일정 확인",
   "trace": {
@@ -1575,7 +1575,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-booking-session_list-a-2-3",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -1743,7 +1743,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-session-3-open",
   "title": "일정 확인",
   "trace": {
@@ -1911,7 +1911,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-booking-session_list-a-2-4",
   "title": "우유 위 작은 그림",
   "trace": {
@@ -2079,7 +2079,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-session-4-open",
   "title": "일정 확인",
   "trace": {
@@ -2247,7 +2247,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-booking-session_list-a-2-5",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -2415,7 +2415,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-session-5-open",
   "title": "일정 확인",
   "trace": {
@@ -2583,7 +2583,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-booking-session_list-a-2-6",
   "title": "우유 위 작은 그림",
   "trace": {
@@ -2751,7 +2751,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-session-6-open",
   "title": "일정 확인",
   "trace": {
@@ -2920,7 +2920,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-booking-session_list-a-2-7",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -3089,7 +3089,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-publichome-session-10-open",
   "title": "일정 확인",
   "trace": {
@@ -3243,7 +3243,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-login",
   "title": "로그인",
   "trace": {
@@ -3412,7 +3412,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-login-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -3581,7 +3581,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-login-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -3749,7 +3749,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-login-nav-login",
   "title": "로그인",
   "trace": {
@@ -3918,7 +3918,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-login-login-submit",
   "title": "로그인",
   "trace": {
@@ -4087,7 +4087,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-login-login-signup",
   "title": "회원 가입",
   "trace": {
@@ -4241,7 +4241,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-signup",
   "title": "회원가입",
   "trace": {
@@ -4410,7 +4410,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-signup-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -4579,7 +4579,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-signup-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -4748,7 +4748,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-signup-nav-login",
   "title": "로그인",
   "trace": {
@@ -4917,7 +4917,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-signup-signup-submit",
   "title": "회원 가입",
   "trace": {
@@ -5086,7 +5086,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-signup-registration-signup-a-4-0",
   "title": "로그인",
   "trace": {
@@ -5240,7 +5240,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-memberhome",
   "title": "회원 수업 둘러보기",
   "trace": {
@@ -5444,7 +5444,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -5648,7 +5648,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -5853,7 +5853,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -6058,7 +6058,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-nav-notifications",
   "title": "알림 12",
   "trace": {
@@ -6263,7 +6263,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -6467,7 +6467,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-hero-browse",
   "title": "수업 일정 보기 ↓",
   "trace": {
@@ -6671,7 +6671,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-booking-session_list-a-2-1",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -6875,7 +6875,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-session-1-open",
   "title": "일정 확인",
   "trace": {
@@ -7079,7 +7079,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-booking-session_list-a-2-2",
   "title": "우유 위 작은 그림",
   "trace": {
@@ -7283,7 +7283,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-session-2-open",
   "title": "일정 확인",
   "trace": {
@@ -7487,7 +7487,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-booking-session_list-a-2-3",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -7691,7 +7691,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-session-3-open",
   "title": "일정 확인",
   "trace": {
@@ -7895,7 +7895,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-booking-session_list-a-2-4",
   "title": "우유 위 작은 그림",
   "trace": {
@@ -8099,7 +8099,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-session-4-open",
   "title": "일정 확인",
   "trace": {
@@ -8303,7 +8303,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-booking-session_list-a-2-5",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -8507,7 +8507,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-session-5-open",
   "title": "일정 확인",
   "trace": {
@@ -8711,7 +8711,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-booking-session_list-a-2-6",
   "title": "우유 위 작은 그림",
   "trace": {
@@ -8915,7 +8915,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-session-6-open",
   "title": "일정 확인",
   "trace": {
@@ -9120,7 +9120,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-booking-session_list-a-2-7",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -9325,7 +9325,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-memberhome-session-10-open",
   "title": "일정 확인",
   "trace": {
@@ -9515,7 +9515,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-sessionavailable",
   "title": "수업과 신청 인원",
   "trace": {
@@ -9792,7 +9792,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-sessionavailable-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -10069,7 +10069,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-sessionavailable-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -10346,7 +10346,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-sessionavailable-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -10623,7 +10623,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-sessionavailable-nav-notifications",
   "title": "알림 10",
   "trace": {
@@ -10900,7 +10900,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-sessionavailable-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -11177,7 +11177,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-sessionavailable-detail-back",
   "title": "← 수업 목록",
   "trace": {
@@ -11420,9 +11420,9 @@ Figma·웹 범위
     "purpose": "수업과 신청 인원에서 다음 행동을 선택하는 조작",
     "result": "Figma에서는 review 화면 예시를 표시한다. 실제 결과는 서버 응답으로 결정한다.",
     "summary": "예약 내용 확인 조작과 결과",
-    "visual_variant": "Solid-bac98d1be3a2"
+    "visual_variant": "Solid-8e5bf7f9bf4a"
   },
-  "meaning_sha256": "3ff394c2166e36ea38dbf953d14515910bdd3d3f79d635f3dcbcc3920a14d951",
+  "meaning_sha256": "6bde7d8880d0a046a01510794660436a593d9ac599935af797bcfbd4e7994cf9",
   "presentation": "connected-spec-v2",
   "schema": "draftmaru-readable-spec-v1",
   "screen_id": "screen-sessionavailable",
@@ -11454,7 +11454,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-sessionavailable-reserve-preview",
   "title": "예약 내용 확인",
   "trace": {
@@ -11716,7 +11716,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-review",
   "title": "신청 내용 확인",
   "trace": {
@@ -11957,7 +11957,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-review-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -12198,7 +12198,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-review-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -12439,7 +12439,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-review-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -12680,7 +12680,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-review-nav-notifications",
   "title": "알림 10",
   "trace": {
@@ -12921,7 +12921,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-review-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -13162,7 +13162,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-review-booking-reserve_review-a-1-0",
   "title": "← 인원 다시 선택",
   "trace": {
@@ -13403,7 +13403,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-review-review-submit",
   "title": "예약 신청",
   "trace": {
@@ -13644,7 +13644,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-review-review-back",
   "title": "다시 선택",
   "trace": {
@@ -13870,7 +13870,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-confirmed",
   "title": "예약 확정",
   "trace": {
@@ -14159,7 +14159,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-confirmed-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -14448,7 +14448,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-confirmed-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -14737,7 +14737,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-confirmed-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -15026,7 +15026,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-confirmed-nav-notifications",
   "title": "알림 11",
   "trace": {
@@ -15315,7 +15315,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-confirmed-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -15604,7 +15604,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-confirmed-booking-back",
   "title": "← 나의 예약",
   "trace": {
@@ -15893,7 +15893,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-confirmed-booking-reschedule",
   "title": "일정 변경",
   "trace": {
@@ -16182,7 +16182,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-confirmed-booking-cancel",
   "title": "예약 취소",
   "trace": {
@@ -16456,7 +16456,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-waitlisted",
   "title": "대기 등록",
   "trace": {
@@ -16709,7 +16709,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -16962,7 +16962,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -17215,7 +17215,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -17468,7 +17468,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-nav-notifications",
   "title": "알림 1",
   "trace": {
@@ -17721,7 +17721,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-nav-staff",
   "title": "운영",
   "trace": {
@@ -17974,7 +17974,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -18227,7 +18227,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-booking-back",
   "title": "← 나의 예약",
   "trace": {
@@ -18479,7 +18479,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-booking-reschedule",
   "title": "일정 변경",
   "trace": {
@@ -18731,7 +18731,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-waitlisted-booking-cancel",
   "title": "예약 취소",
   "trace": {
@@ -18969,7 +18969,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-mybookings",
   "title": "나의 예약",
   "trace": {
@@ -19174,7 +19174,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -19379,7 +19379,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -19583,7 +19583,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -19788,7 +19788,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-nav-notifications",
   "title": "알림 12",
   "trace": {
@@ -19993,7 +19993,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -20198,7 +20198,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-bookings-browse",
   "title": "수업 둘러보기",
   "trace": {
@@ -20402,7 +20402,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-booking-my_bookings-a-2-1",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -20606,7 +20606,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-booking-20a1fb73-757b-464d-b9fb-98057fedf35d-open",
   "title": "예약 상세",
   "trace": {
@@ -20810,7 +20810,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-booking-my_bookings-a-2-2",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -21014,7 +21014,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-booking-34f803be-11f4-4cd7-a3f1-37a4ba79aee5-open",
   "title": "예약 상세",
   "trace": {
@@ -21218,7 +21218,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-booking-my_bookings-a-2-3",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -21422,7 +21422,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-booking-0297033d-6bec-43b2-88f4-7a57208fe13f-open",
   "title": "예약 상세",
   "trace": {
@@ -21626,7 +21626,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-booking-my_bookings-a-2-4",
   "title": "나의 첫 핸드드립",
   "trace": {
@@ -21830,7 +21830,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-mybookings-booking-e7da31f1-7773-4bb7-90c3-3e088455663a-open",
   "title": "예약 상세",
   "trace": {
@@ -22020,7 +22020,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-cancelconfirm",
   "title": "취소 확인",
   "trace": {
@@ -22237,7 +22237,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelconfirm-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -22454,7 +22454,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelconfirm-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -22671,7 +22671,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelconfirm-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -22888,7 +22888,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelconfirm-nav-notifications",
   "title": "알림 11",
   "trace": {
@@ -23105,7 +23105,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelconfirm-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -23322,7 +23322,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelconfirm-booking-cancel-a-1-0",
   "title": "← 예약 상세",
   "trace": {
@@ -23539,7 +23539,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelconfirm-cancel-keep",
   "title": "예약 유지",
   "trace": {
@@ -23756,7 +23756,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelconfirm-cancel-confirm",
   "title": "예약 취소 확정",
   "trace": {
@@ -23958,7 +23958,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-cancelled",
   "title": "취소된 예약",
   "trace": {
@@ -24175,7 +24175,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelled-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -24392,7 +24392,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelled-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -24609,7 +24609,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelled-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -24826,7 +24826,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelled-nav-notifications",
   "title": "알림 12",
   "trace": {
@@ -25043,7 +25043,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelled-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -25260,7 +25260,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-cancelled-booking-back",
   "title": "← 나의 예약",
   "trace": {
@@ -25462,7 +25462,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-reschedule",
   "title": "회차 변경",
   "trace": {
@@ -25667,7 +25667,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-reschedule-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -25872,7 +25872,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-reschedule-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -26077,7 +26077,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-reschedule-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -26282,7 +26282,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-reschedule-nav-notifications",
   "title": "알림 11",
   "trace": {
@@ -26487,7 +26487,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-reschedule-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -26692,7 +26692,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-reschedule-booking-reschedule-a-1-0",
   "title": "← 예약 상세",
   "trace": {
@@ -26896,7 +26896,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-reschedule-reschedule-confirm",
   "title": "선택한 일정으로 변경",
   "trace": {
@@ -27101,7 +27101,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-reschedule-booking-reschedule-a-6-0",
   "title": "현재 예약 유지",
   "trace": {
@@ -27291,7 +27291,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-conflict",
   "title": "변경 충돌과 복구",
   "trace": {
@@ -27496,7 +27496,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-conflict-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -27701,7 +27701,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-conflict-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -27906,7 +27906,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-conflict-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -28111,7 +28111,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-conflict-nav-notifications",
   "title": "알림 12",
   "trace": {
@@ -28316,7 +28316,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-conflict-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -28520,7 +28520,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-conflict-conflict-recover",
   "title": "최신 내용 확인",
   "trace": {
@@ -28725,7 +28725,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-conflict-booking-conflict-a-8-0",
   "title": "수업 목록",
   "trace": {
@@ -28915,7 +28915,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-notifications",
   "title": "나의 알림",
   "trace": {
@@ -29120,7 +29120,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -29325,7 +29325,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -29530,7 +29530,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -29734,7 +29734,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-nav-notifications",
   "title": "알림 12",
   "trace": {
@@ -29939,7 +29939,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -30143,7 +30143,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-1",
   "title": "예약 상세 보기",
   "trace": {
@@ -30347,7 +30347,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-22-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -30551,7 +30551,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-2",
   "title": "예약 상세 보기",
   "trace": {
@@ -30755,7 +30755,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-21-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -30959,7 +30959,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-3",
   "title": "예약 상세 보기",
   "trace": {
@@ -31163,7 +31163,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-20-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -31367,7 +31367,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-4",
   "title": "예약 상세 보기",
   "trace": {
@@ -31571,7 +31571,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-19-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -31775,7 +31775,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-5",
   "title": "예약 상세 보기",
   "trace": {
@@ -31979,7 +31979,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-18-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -32183,7 +32183,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-6",
   "title": "예약 상세 보기",
   "trace": {
@@ -32387,7 +32387,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-17-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -32591,7 +32591,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-7",
   "title": "예약 상세 보기",
   "trace": {
@@ -32795,7 +32795,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-12-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -32999,7 +32999,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-8",
   "title": "예약 상세 보기",
   "trace": {
@@ -33203,7 +33203,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-9",
   "title": "예약 상세 보기",
   "trace": {
@@ -33407,7 +33407,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-8-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -33611,7 +33611,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-10",
   "title": "예약 상세 보기",
   "trace": {
@@ -33815,7 +33815,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-7-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -34019,7 +34019,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-11",
   "title": "예약 상세 보기",
   "trace": {
@@ -34223,7 +34223,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-6-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -34427,7 +34427,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-12",
   "title": "예약 상세 보기",
   "trace": {
@@ -34631,7 +34631,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-5-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -34835,7 +34835,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-13",
   "title": "예약 상세 보기",
   "trace": {
@@ -35039,7 +35039,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-notification-4-read",
   "title": "읽음으로 표시",
   "trace": {
@@ -35243,7 +35243,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-notifications-booking-notifications-a-3-14",
   "title": "예약 상세 보기",
   "trace": {
@@ -35433,7 +35433,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-staffdashboard",
   "title": "운영 현황",
   "trace": {
@@ -35638,7 +35638,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -35843,7 +35843,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -36048,7 +36048,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -36253,7 +36253,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-nav-notifications",
   "title": "알림 1",
   "trace": {
@@ -36457,7 +36457,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-nav-staff",
   "title": "운영",
   "trace": {
@@ -36662,7 +36662,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -36866,7 +36866,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-nav-dashboard",
   "title": "운영 현황",
   "trace": {
@@ -37071,7 +37071,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-nav-sessions",
   "title": "수업 일정",
   "trace": {
@@ -37276,7 +37276,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-nav-audit",
   "title": "변경 기록",
   "trace": {
@@ -37481,7 +37481,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-dashboard-create",
   "title": "수업 일정 등록",
   "trace": {
@@ -37686,7 +37686,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-dashboard-all",
   "title": "전체 일정 보기 →",
   "trace": {
@@ -37891,7 +37891,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-session-1-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -38095,7 +38095,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-session-2-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -38299,7 +38299,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-session-3-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -38503,7 +38503,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-session-4-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -38707,7 +38707,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-session-5-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -38911,7 +38911,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-session-6-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -39115,7 +39115,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffdashboard-staff-session-10-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -39305,7 +39305,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-staffsessions",
   "title": "운영 일정",
   "trace": {
@@ -39510,7 +39510,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -39715,7 +39715,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -39920,7 +39920,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -40125,7 +40125,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-nav-notifications",
   "title": "알림 1",
   "trace": {
@@ -40330,7 +40330,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-nav-staff",
   "title": "운영",
   "trace": {
@@ -40535,7 +40535,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -40740,7 +40740,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-nav-dashboard",
   "title": "운영 현황",
   "trace": {
@@ -40944,7 +40944,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-nav-sessions",
   "title": "수업 일정",
   "trace": {
@@ -41149,7 +41149,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-nav-audit",
   "title": "변경 기록",
   "trace": {
@@ -41354,7 +41354,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-session-create",
   "title": "수업 일정 등록",
   "trace": {
@@ -41558,7 +41558,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-session-9-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -41762,7 +41762,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-session-6-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -41966,7 +41966,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-session-5-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -42170,7 +42170,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-session-4-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -42374,7 +42374,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-session-3-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -42578,7 +42578,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-session-2-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -42783,7 +42783,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffsessions-staff-session-1-open",
   "title": "명단 / 관리 →",
   "trace": {
@@ -42973,7 +42973,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-staffcreate",
   "title": "회차 등록",
   "trace": {
@@ -43214,7 +43214,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -43455,7 +43455,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -43696,7 +43696,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -43937,7 +43937,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-nav-notifications",
   "title": "알림 1",
   "trace": {
@@ -44178,7 +44178,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-nav-staff",
   "title": "운영",
   "trace": {
@@ -44419,7 +44419,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -44660,7 +44660,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-staff-nav-dashboard",
   "title": "운영 현황",
   "trace": {
@@ -44901,7 +44901,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-staff-nav-sessions",
   "title": "수업 일정",
   "trace": {
@@ -45142,7 +45142,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-staff-nav-audit",
   "title": "변경 기록",
   "trace": {
@@ -45383,7 +45383,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-staff-session_form-a-1-0",
   "title": "← 수업 일정",
   "trace": {
@@ -45623,7 +45623,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-staff-session-save",
   "title": "일정 등록",
   "trace": {
@@ -45864,7 +45864,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffcreate-staff-session_form-a-3-0",
   "title": "돌아가기",
   "trace": {
@@ -46090,7 +46090,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-staffroster",
   "title": "신청 명단",
   "trace": {
@@ -46331,7 +46331,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -46572,7 +46572,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -46813,7 +46813,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -47054,7 +47054,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-nav-notifications",
   "title": "알림 1",
   "trace": {
@@ -47295,7 +47295,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-nav-staff",
   "title": "운영",
   "trace": {
@@ -47536,7 +47536,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -47777,7 +47777,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-staff-nav-dashboard",
   "title": "운영 현황",
   "trace": {
@@ -48018,7 +48018,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-staff-nav-sessions",
   "title": "수업 일정",
   "trace": {
@@ -48259,7 +48259,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-staff-nav-audit",
   "title": "변경 기록",
   "trace": {
@@ -48500,7 +48500,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-staff-session_detail-a-1-0",
   "title": "← 수업 일정",
   "trace": {
@@ -48741,7 +48741,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-roster-edit",
   "title": "일정 수정",
   "trace": {
@@ -48981,7 +48981,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffroster-staff-session-cancel-submit",
   "title": "수업 취소 확정",
   "trace": {
@@ -49207,7 +49207,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-staffedit",
   "title": "회차 편집",
   "trace": {
@@ -49448,7 +49448,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -49689,7 +49689,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -49930,7 +49930,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -50171,7 +50171,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-nav-notifications",
   "title": "알림 1",
   "trace": {
@@ -50412,7 +50412,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-nav-staff",
   "title": "운영",
   "trace": {
@@ -50653,7 +50653,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -50894,7 +50894,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-staff-nav-dashboard",
   "title": "운영 현황",
   "trace": {
@@ -51135,7 +51135,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-staff-nav-sessions",
   "title": "수업 일정",
   "trace": {
@@ -51376,7 +51376,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-staff-nav-audit",
   "title": "변경 기록",
   "trace": {
@@ -51617,7 +51617,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-staff-session_form-a-1-0",
   "title": "← 수업 일정",
   "trace": {
@@ -51857,7 +51857,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-staff-session-save",
   "title": "변경 저장",
   "trace": {
@@ -52098,7 +52098,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffedit-staff-session_form-a-3-0",
   "title": "돌아가기",
   "trace": {
@@ -52324,7 +52324,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-staffaudit",
   "title": "변경 기록",
   "trace": {
@@ -52529,7 +52529,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -52734,7 +52734,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -52939,7 +52939,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -53144,7 +53144,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-nav-notifications",
   "title": "알림 1",
   "trace": {
@@ -53349,7 +53349,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-nav-staff",
   "title": "운영",
   "trace": {
@@ -53554,7 +53554,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -53759,7 +53759,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-staff-nav-dashboard",
   "title": "운영 현황",
   "trace": {
@@ -53964,7 +53964,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-staff-nav-sessions",
   "title": "수업 일정",
   "trace": {
@@ -54168,7 +54168,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-staffaudit-staff-nav-audit",
   "title": "변경 기록",
   "trace": {
@@ -54358,7 +54358,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-403",
   "title": "접근 권한 안내",
   "trace": {
@@ -54527,7 +54527,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-403-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -54696,7 +54696,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-403-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -54865,7 +54865,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-403-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -55034,7 +55034,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-403-nav-notifications",
   "title": "알림 5",
   "trace": {
@@ -55203,7 +55203,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-403-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -55372,7 +55372,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-403-error-home",
   "title": "수업 목록으로",
   "trace": {
@@ -55526,7 +55526,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "screen-404",
   "title": "찾을 수 없는 화면",
   "trace": {
@@ -55695,7 +55695,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-404-brand",
   "title": "작은손 커피공방",
   "trace": {
@@ -55864,7 +55864,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-404-nav-sessions",
   "title": "수업 둘러보기",
   "trace": {
@@ -56033,7 +56033,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-404-nav-bookings",
   "title": "나의 예약",
   "trace": {
@@ -56202,7 +56202,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-404-nav-notifications",
   "title": "알림 5",
   "trace": {
@@ -56371,7 +56371,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-404-nav-logout",
   "title": "로그아웃",
   "trace": {
@@ -56540,7 +56540,7 @@ Figma·웹 범위
     }
   ],
   "source_graph_encoding": "file-bytes-sha256",
-  "source_graph_sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c",
+  "source_graph_sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8",
   "target_id": "state-404-error-home",
   "title": "수업 목록으로",
   "trace": {

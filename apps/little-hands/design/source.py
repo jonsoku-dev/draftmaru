@@ -1463,6 +1463,13 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
                     bindings.append({'action':aid,'source_state':sid,'target_state':target_sid,'viewport':vp,'control_id':control['id']})
                 else:
                     layout['product_buttons'][control['id']]['specification_id']=aid
+    # A color role that names a control in its bindings paints it, so the control cannot share the style of the others.
+    painted={binding['key']:role['token'].split('/')[-1] for role in (canonical or {}).get('design_foundations',{}).get('roles',[]) if role['kind']=='color' for binding in role.get('native',{}).get('bindings',[]) if binding['field']=='fills'}
+    for vp,states in state_layouts.items():
+        for sid,layout in states.items():
+            for control_id in (*layout['control_boxes'],*layout['product_buttons']):
+                name=painted.get(f'littlehands.{vp}.{sid}.{control_id}')
+                if name:styles[vp]['Control-'+safe(control_id)]['fill']=name
     previous_styles={viewport:len(variants) for viewport,variants in styles.items()}
     styles,variant_families=share_control_styles(styles,state_layouts,nodes,palette_options)
     for variant in sorted(set(variant_families.values())):
@@ -1534,7 +1541,7 @@ def generate(output, canonical, baseline, *, prior_orphans=None, family_targets=
     else:
         write_json(output/'graph.json', graph)
     digest = sha(output/'graph.json')
-    candidate={'id':'littlehands','graph':{'path':'graph.json','sha256':digest},'colors':colors,'fonts':{role:{'family':face['family'],'style':face['native_style']} for role,face in tokens['fonts'].items()},'layouts':{vp:states['state-publichome'] for vp,states in state_layouts.items() if 'state-publichome' in states},'state_layouts':state_layouts,'control_styles':styles}
+    candidate={'id':'littlehands','graph':{'path':'graph.json','sha256':digest},'colors':{role['token'].split('/')[-1]:role['value'] for role in foundations['roles'] if role['kind']=='color'},'fonts':{role:{'family':face['family'],'style':face['native_style']} for role,face in tokens['fonts'].items()},'layouts':{vp:states['state-publichome'] for vp,states in state_layouts.items() if 'state-publichome' in states},'state_layouts':state_layouts,'control_styles':styles}
     for vp in ('desktop','mobile'):
         preview=ROOT/'previews'/('littlehands-'+vp+'.jpg')
         if preview.is_file():assets['reference-'+vp]={'path':preview.relative_to(ROOT).as_posix(),'sha256':sha(preview),'reference':True}

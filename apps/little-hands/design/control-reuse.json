@@ -6,10 +6,10 @@
     "mobile": 246
   },
   "shared_styles": {
-    "desktop": 12,
-    "mobile": 12
+    "desktop": 13,
+    "mobile": 13
   },
-  "shared_component_definitions": 12,
+  "shared_component_definitions": 13,
   "instance_families": {
     "Control-state-403-brand": "Text-e264aaedfa7b",
     "Control-state-403-error-home": "Solid-bac98d1be3a2",
@@ -162,7 +162,7 @@
     "Control-state-sessionavailable-nav-logout": "Text-aac79d48bee0",
     "Control-state-sessionavailable-nav-notifications": "Text-5eb6c0ac56b9",
     "Control-state-sessionavailable-nav-sessions": "Text-5eb6c0ac56b9",
-    "Control-state-sessionavailable-reserve-preview": "Solid-bac98d1be3a2",
+    "Control-state-sessionavailable-reserve-preview": "Solid-8e5bf7f9bf4a",
     "Control-state-signup-brand": "Text-e264aaedfa7b",
     "Control-state-signup-nav-login": "Text-5eb6c0ac56b9",
     "Control-state-signup-nav-sessions": "Text-5eb6c0ac56b9",

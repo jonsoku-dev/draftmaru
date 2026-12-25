@@ -2021,13 +2021,13 @@
           "state-sessionavailable",
           "state-review"
         ],
-        "visual_variant": "Solid-bac98d1be3a2",
+        "visual_variant": "Solid-8e5bf7f9bf4a",
         "platform_scope": "웹: Django 세션·CSRF·폼과 데이터베이스 트랜잭션을 실제 실행한다. Figma: 관측한 시각 상태와 연결만 표시한다. 인증·비밀번호·폼 검증·SQL·좌석 확보·발송을 실행하지 않는다.",
         "web_method": "POST",
         "web_href": "/sessions/10/review/",
         "source_selector": "[data-native-key=\"reserve-preview\"]"
       },
-      "component_id": "component-Solid-bac98d1be3a2"
+      "component_id": "component-Solid-8e5bf7f9bf4a"
     },
     {
       "id": "screen-review",
@@ -8418,6 +8418,14 @@
       "status": "observed",
       "source": "../booking/services.py#_policy",
       "detail": "취소·일정 변경 서비스가 ClassSession 정책 기한과 현재 시점을 비교해 변경을 거부한다. 소스 연결이며 실행 증거는 아니다."
+    },
+    {
+      "id": "component-Solid-8e5bf7f9bf4a",
+      "type": "component",
+      "title": "공유 조작 스타일 Solid-8e5bf7f9bf4a",
+      "status": "unverified",
+      "source": "native-layout.json#control_styles/Solid-8e5bf7f9bf4a",
+      "detail": "문구·행동·목적지·상태 ID와 무관한 데스크톱/모바일 시각 스타일 쌍이다. 각 인스턴스의 실제 상자와 TEXT 문구·명세·연결은 별도로 보존한다."
     }
   ],
   "edges": [
@@ -12971,11 +12979,6 @@
       "type": "uses component"
     },
     {
-      "from": "action-state-sessionavailable-reserve-preview",
-      "to": "component-Solid-bac98d1be3a2",
-      "type": "uses component"
-    },
-    {
       "from": "action-state-review-brand",
       "to": "component-Text-e264aaedfa7b",
       "type": "uses component"
@@ -13985,6 +13988,11 @@
       "to": "action-state-cancelconfirm-cancel-confirm",
       "type": "requires review",
       "rationale": "This is the irreversible cancellation submission branch."
+    },
+    {
+      "from": "action-state-sessionavailable-reserve-preview",
+      "to": "component-Solid-8e5bf7f9bf4a",
+      "type": "uses component"
     }
   ],
   "design_foundations": {
@@ -16668,6 +16676,14 @@
               "field": "paddingRight"
             },
             {
+              "key": "littlehands.desktop.component.Solid-8e5bf7f9bf4a",
+              "field": "paddingLeft"
+            },
+            {
+              "key": "littlehands.desktop.component.Solid-8e5bf7f9bf4a",
+              "field": "paddingRight"
+            },
+            {
               "key": "littlehands.mobile.component.Solid-bac98d1be3a2",
               "field": "paddingLeft"
             },
@@ -16689,6 +16705,14 @@
             },
             {
               "key": "littlehands.mobile.component.Outline-c81b83abe73a",
+              "field": "paddingRight"
+            },
+            {
+              "key": "littlehands.mobile.component.Solid-8e5bf7f9bf4a",
+              "field": "paddingLeft"
+            },
+            {
+              "key": "littlehands.mobile.component.Solid-8e5bf7f9bf4a",
               "field": "paddingRight"
             }
           ]
@@ -17472,6 +17496,10 @@
               "field": "cornerRadius"
             },
             {
+              "key": "littlehands.desktop.component.Solid-8e5bf7f9bf4a",
+              "field": "cornerRadius"
+            },
+            {
               "key": "littlehands.desktop.component.Text-753c62b5701c",
               "field": "cornerRadius"
             },
@@ -17520,6 +17548,10 @@
               "field": "cornerRadius"
             },
             {
+              "key": "littlehands.mobile.component.Solid-8e5bf7f9bf4a",
+              "field": "cornerRadius"
+            },
+            {
               "key": "littlehands.mobile.component.Text-753c62b5701c",
               "field": "cornerRadius"
             }
@@ -17535,8 +17567,12 @@
         "native": {
           "bindings": [
             {
-              "key": "bookingCTA",
-              "field": "backgroundColor"
+              "key": "littlehands.desktop.state-sessionavailable.state-sessionavailable-reserve-preview",
+              "field": "fills"
+            },
+            {
+              "key": "littlehands.mobile.state-sessionavailable.state-sessionavailable-reserve-preview",
+              "field": "fills"
             }
           ],
           "type": "COLOR",

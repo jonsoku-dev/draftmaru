@@ -28,7 +28,7 @@
       "id": "littlehands",
       "graph": {
         "path": "graph.json",
-        "sha256": "ae8b4e7683799f3e4c34d842f2ef50d694e5365c06cba2f85fc218517e834f0c"
+        "sha256": "d78e04af66409401759aa08254906804cc2e696f6fe40e2115cb676d587c52f8"
       },
       "colors": {
         "paper": "#f6f2e9",
@@ -38,7 +38,8 @@
         "rust": "#8e3e28",
         "line": "#d6cfc1",
         "tint": "#e8dfd0",
-        "green": "#355946"
+        "green": "#355946",
+        "color.action.primary": "#8e3e28"
       },
       "fonts": {
         "display": {
@@ -60110,6 +60111,21 @@
             "minHeight": 44,
             "maxWidth": 105.71875
           },
+          "Solid-8e5bf7f9bf4a": {
+            "fill": "color.action.primary",
+            "ink": "cream",
+            "radius": 0,
+            "fontSize": 14,
+            "font": "display",
+            "leading": 22.4,
+            "letter_spacing": 0,
+            "paddingX": 22,
+            "paddingY": 11,
+            "minHeight": 48,
+            "maxWidth": 356.796875,
+            "stroke": "rust",
+            "stroke_width": 1
+          },
           "Text-753c62b5701c": {
             "fill": null,
             "ink": "ink",
@@ -60275,6 +60291,21 @@
             "paddingY": 0,
             "minHeight": 44,
             "maxWidth": 105.71875
+          },
+          "Solid-8e5bf7f9bf4a": {
+            "fill": "color.action.primary",
+            "ink": "cream",
+            "radius": 0,
+            "fontSize": 14,
+            "font": "display",
+            "leading": 22.4,
+            "letter_spacing": 0,
+            "paddingX": 22,
+            "paddingY": 11,
+            "minHeight": 48,
+            "maxWidth": 277,
+            "stroke": "rust",
+            "stroke_width": 1
           },
           "Text-753c62b5701c": {
             "fill": null,
