@@ -828,6 +828,7 @@ def compile_graph_component_families(
             })
         props_out = []
         for pid, cprop in comp.get("properties", {}).items():
+            reject_secret_like_text(cprop.get("name", pid), f"{cname}.{pid}.name")
             p_entry = {
                 "id": pid,
                 "name": cprop.get("name", pid),
@@ -885,6 +886,7 @@ def compile_graph_component_families(
                         "setId": comp_to_set_id[raw_val["component"]],
                         "variantKey": variant_key_for(raw_val["component"], raw_val["variant"]),
                     }
+            reject_secret_like_text(element["text"], f"{el_id}.text")
             inst_entry = {
                 "key": f"{owner_key}/instance:{el_id}",
                 "elementId": el_id,

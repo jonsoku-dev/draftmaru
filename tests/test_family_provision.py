@@ -673,7 +673,12 @@ class FamilyProvisionRefusalTests(unittest.TestCase):
         def many(design):
             elements = design['screens'][0]['elements']
             elements += [{**elements[2], 'id': f'radio-{at}'} for at in range(200)]
+        def text(value):
+            return lambda design: next(row for row in design['screens'][0]['elements'] if row['id'] == 'field-primary').update(text=value)
         for message, change in (
+                (r'Secret.* field-primary\.text', text('Password: at least 8 characters')),
+                (r'Invalid text value in field-primary\.text', text('x' * 2001)),
+                (r'Secret.* field\..*\.name', lambda design: family(design, 'field')['properties'][0].update(name='Password: label')),
                 ('family input .*layout GRID', lambda design: family(design, 'input').update(layout='GRID')),
                 (r'family table-cell .*state, role', cell_axes({'state': ['default', 'header'], 'role': ['body']})),
                 (r'family table-cell .*role: footer', cell_axes({'role': ['header', 'footer', 'default']})),
