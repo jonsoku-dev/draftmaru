@@ -427,16 +427,25 @@ test('neighbors in a table with border-collapse share one line', async t => {
     ['th{border-bottom:2px solid #000} td{border-top:1px solid #ccc}', heads + cells, [], [[2, '#000000']]],
     ['td{border:1px solid #ccc}', '<tr><td>A</td><td>B</td><td rowspan="2">C</td></tr><tr><td>D</td><td>E</td></tr>', Array(4).fill([1, thin]), [[1, thin], [1, thin]]],
     ['table{border-collapse:separate;border-spacing:0} td{border:1px solid #ccc}', cells, Array(6).fill([1, thin]), [[1, thin], [1, thin]]],
+    // The background of a cell hides the line of its row, so another line has to show.
+    ['thead tr{border-bottom:2px solid #000} th{border:1px solid #ccc;background:#f5f5f5} td{border:1px solid #ccc}', `<thead>${heads}</thead>${cells}`, Array(4).fill([1, thin]), Array(3).fill([1, thin])],
+    ['thead tr{border-bottom:2px solid #000} th{background:#f5f5f5} td{border:1px solid #ccc}', `<thead>${heads}</thead>${cells}`, Array(4).fill([1, thin]), [[1, thin], [1, thin]]],
+    ['thead tr{border-bottom:2px solid #000} td{border:1px solid #ccc;background:#eeeeff}', `<thead>${heads}</thead>${cells}`, Array(4).fill([1, thin]), [[2, '#000000'], [1, thin]]],
+    ['tr{border-bottom:2px solid #e00} td{border-bottom:1px solid #ccc;background:#eeeeff}', cells + cells, [], [[1, thin], [1, thin]]],
   ];
   for (const [css, rows, along, down] of cases) {
     const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(`<!doctype html><title>Table</title><style>table{border-collapse:collapse;width:300px} td,th{height:30px;text-align:left} ${css}</style><table>${rows}</table>`), { screenId: 'WEB-table' });
     if (!observed) return;
     const { elements } = observed.capture.screen, words = elements.filter(element => element.text);
     const { box: { y } } = words.at(-1), { box: { x } } = words.find(element => element.text.characters === 'C');
-    const lines = (axis, size, point, sides) => plain(elements.filter(element => element.paint && element.box[axis] <= point && element.box[axis] + element.box[size] > point)
-      .flatMap(({ box, paint }) => sides.map(([side, start]) => [paint.borderWidth ?? paint.borderSides?.[side] ?? 0, paint.borderColor, start(box)])).filter(line => line[0]).sort((a, b) => a[2] - b[2]).map(line => line.slice(0, 2)));
-    assert.deepEqual(lines('y', 'height', y + 3, [['left', box => box.x], ['right', box => box.x + box.width]]), along, css);
-    assert.deepEqual(lines('x', 'width', x + 3, [['top', box => box.y], ['bottom', box => box.y + box.height]]), down, css);
+    const lines = (axis, size, point, start, length, sides) => plain(elements.filter(element => element.paint && element.box[axis] <= point && element.box[axis] + element.box[size] > point)
+      .flatMap(({ box, paint }, index, layers) => sides.map((side, end) => {
+        const width = paint.borderWidth ?? paint.borderSides?.[side] ?? 0, middle = box[start] + (end ? box[length] - width / 2 : width / 2);
+        const hidden = layers.slice(index + 1).some(above => above.paint.background && above.box[start] < middle && above.box[start] + above.box[length] > middle);
+        return [hidden ? 0 : width, paint.borderColor, middle];
+      })).filter(line => line[0]).sort((a, b) => a[2] - b[2]).map(line => line.slice(0, 2)));
+    assert.deepEqual(lines('y', 'height', y + 3, 'x', 'width', ['left', 'right']), along, css);
+    assert.deepEqual(lines('x', 'width', x + 3, 'y', 'height', ['top', 'bottom']), down, css);
   }
 });
 

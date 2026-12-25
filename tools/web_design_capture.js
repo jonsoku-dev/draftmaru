@@ -506,29 +506,33 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   }
   // With border-collapse, neighbors share one line, but each of them reports a border of its own. The wider one wins,
   // then the inner part of the table, then the earlier one, as in CSS. A border that such lines cover is not drawn.
+  // The background of a cell hides a line of its row, group or table at the same edge, so there that line covers nothing.
   const collapsedTables=new Map(), coveredSides=new Map();
   function findCoveredSides(el, style) {
     const table=el.closest?.('table');
     if(!table||style.borderCollapse!=='collapse'||!/^table/.test(style.display))return;
     if(!collapsedTables.has(table)){
-      const rows=[...table.rows], covered=new Map(), lines=[];
+      const rows=[...table.rows], covered=new Map(), lines=[], fills=[];
       collapsedTables.set(table,covered);
       for(const [rank,parts] of [[table],[table.tHead,...table.tBodies,table.tFoot],rows,rows.flatMap(row=>[...row.cells])].entries())for(const part of parts){
         const s=part&&getComputedStyle(part);
         if(!s||!/^table/.test(s.display)||unseen(s))continue;
-        const {left,right,top,bottom}=part.getBoundingClientRect();
+        const {left,right,top,bottom}=part.getBoundingClientRect(), filled=!!color(s.backgroundColor)||s.backgroundImage!=='none';
         for(const [side,at,from,to] of [['Left',left,top,bottom],['Right',right,top,bottom],['Top',top,left,right],['Bottom',bottom,left,right]]){
           const width=borderOf(s,side), stroke=width>0&&color(s['border'+side+'Color']);
-          if(stroke&&to>from)lines.push({part,rank,side,across:/^[TB]/.test(side),at,from,to,width,stroke});
+          if(stroke&&to>from)lines.push({part,rank,side,across:/^[TB]/.test(side),at,from,to,width,stroke,seen:[{from,to,width}]});
+          if(filled)fills.push({rank,side,at,from,to});
         }
       }
       // A table with more lines than layers cannot be imported anyway.
       if(lines.length>4*maxLayers)return;
+      for(const line of lines)for(const fill of fills)if(fill.rank>line.rank&&fill.side===line.side&&Math.abs(fill.at-line.at)<=.6)
+        line.seen=line.seen.flatMap(({from,to,width})=>[{from,to:Math.min(to,fill.from),width},{from:Math.max(from,fill.to),to,width}]).filter(({from,to})=>to-from>.6);
       const weakest=lines.map((line,order)=>({...line,order})).sort((a,b)=>a.width-b.width||a.rank-b.rank||b.order-a.order);
       for(const [index,line] of weakest.entries()){
         let end=line.from;
         for(const other of weakest.filter((other,place)=>place!==index&&!other.gone&&other.part!==line.part&&other.across===line.across&&Math.abs(other.at-line.at)<=other.width/2+.6
-          &&(place>index||other.width===line.width&&other.stroke===line.stroke)).sort((a,b)=>a.from-b.from))if(other.from<=end+other.width/2+.6)end=Math.max(end,other.to+other.width/2+.6);
+          &&(place>index||other.width===line.width&&other.stroke===line.stroke)).flatMap(other=>other.seen).sort((a,b)=>a.from-b.from))if(other.from<=end+other.width/2+.6)end=Math.max(end,other.to+other.width/2+.6);
         if(end<line.to)continue;
         line.gone=true;
         covered.set(line.part,[...(covered.get(line.part)||[]),line.side]);
