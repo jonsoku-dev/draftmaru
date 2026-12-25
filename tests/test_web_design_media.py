@@ -88,6 +88,11 @@ class WebDesignMediaTests(unittest.TestCase):
         self.assertNotIn('preserveAspectRatio', svg)
         self.assertIn('fill="#00DD00"', svg)
 
+    def test_svg_paint_keywords_have_no_case(self):
+        body = '<defs><linearGradient id="g"><stop offset="0" stop-color="%s"/></linearGradient></defs><path fill="%s" stroke="%s" d="M0 0h2v2z"/>'
+        self.assertEqual(normalize_svg((SVG % (body % ('currentcolor', 'CURRENTCOLOR', 'NONE'))).encode()),
+                         normalize_svg((SVG % (body % ('currentColor', 'currentColor', 'none'))).encode()))
+
     def test_svg_refuses_external_paint_and_unknown_elements(self):
         for raw in (
             b'<svg xmlns="http://www.w3.org/2000/svg"><path fill="url(https://evil)" d="M0 0"/></svg>',

@@ -196,7 +196,7 @@ def normalize_svg(data):
     safe_id = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]{0,79}\Z')
 
     def color(value):
-        named = {'black': '#000000', 'white': '#ffffff'}
+        named = {'black': '#000000', 'white': '#ffffff', 'none': 'none', 'currentcolor': 'currentColor'}
         if value.lower() in named:
             return named[value.lower()]
         if not SVG_COLOR.fullmatch(value):
@@ -286,10 +286,10 @@ def normalize_svg(data):
                 value = '#' + ''.join(f'{min(255, int(part)):02x}' for part in faded.groups()[:3])
                 if faded.group(4) and float(faded.group(4)) < 1:
                     attrs[name + '-opacity'] = f'{float(faded.group(4)):g}'
-            if name in ('fill', 'stroke') and value not in ('none', 'currentColor'):
-                if value.lower() not in ('black', 'white') and not SVG_COLOR.fullmatch(value):
-                    raise ValueError('SVG paint must be literal hex colors')
+            if name in ('fill', 'stroke'):
                 value = color(value)
+                if value not in ('none', 'currentColor') and not SVG_COLOR.fullmatch(value):
+                    raise ValueError('SVG paint must be literal hex colors')
             if tag == 'line' and name == 'fill' and value != 'none':
                 raise ValueError('SVG line fill must be none')
             if name == 'gradientUnits' and value not in {'objectBoundingBox', 'userSpaceOnUse'}:
@@ -314,9 +314,9 @@ def normalize_svg(data):
             if name == 'stop-opacity' and (not re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?)', value) or float(value) > 1):
                 raise ValueError('SVG gradient stop opacity must be between zero and one')
             if name == 'stop-color':
-                if value.lower() not in ('black', 'white', 'currentcolor') and not SVG_COLOR.fullmatch(value):
-                    raise ValueError('SVG gradient stop color must be literal')
                 value = color(value)
+                if value != 'currentColor' and not SVG_COLOR.fullmatch(value):
+                    raise ValueError('SVG gradient stop color must be literal')
             attrs[name] = value
         children = [result for child in list(node) if (result := clean(child, tag)) is not None]
         child_tags = [child.tag for child in children]
