@@ -237,12 +237,17 @@ const fs = require('fs');
                 ({'prototype_flow': {'actions': [action]}}, [('1:2.ON_CLICK', [], {'action': 'NAVIGATE', 'target': '1:9'})]),
                 ({'prototype_flow': {'actions': [action], 'recovery': {'observed': ['old']}}}, [('1:2.ON_CLICK', ['old'], [])]),
                 ({'variableedit': {'variable_id': 'V:1', 'mode_id': '1:0', 'before': 8, 'after': 12}}, [('V:1.1:0', 8, 12)]),
-                ({'specifications': {'targets': [{'node_id': '1:2', 'before': {}, 'after': {'id': 'x'}}]}}, [('1:2.value', {}, {'id': 'x'})]),
-                ({'other': 1}, [])):
+                ({'specifications': {'targets': [{'node_id': '1:2', 'before': {}, 'after': {'id': 'x'}}]}}, [('1:2.value', {}, {'id': 'x'})])):
             with self.subTest(plan=list(plan)):
                 result = changes(plan)
                 self.assertEqual([(row['identity'], row['before'], row['after']) for row in result['changes']], expected)
                 self.assertEqual((result['available'], result['partialApplyAvailable'], result['plan_sha256']), (True, False, 'a' * 64))
+        # An empty list would read as a task that changes nothing.
+        unlisted = changes({'schema': 'draftmaru-native-edit-plan-v1', 'file_key': 'FILE123', 'page_id': '1:2', 'refactor': {'variable_promotions': [{}]}})
+        self.assertEqual((unlisted['available'], unlisted['plan_sha256']), (False, 'a' * 64))
+        self.assertNotIn('changes', unlisted)
+        self.assertIn('changes of a refactor plan', unlisted['reason'])
+        self.assertIn('native-edit-plan.json', unlisted['reason'])
         self.assertEqual(changes([])['available'], False)
         self.assertEqual(changes({'edits': []}, sha='short')['reason'], 'No pinned native-edit plan is embedded in this task bundle')
         self.assertIn('No pinned protocol-2', changes({}, kind='sync')['reason'])

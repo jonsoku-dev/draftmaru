@@ -157,7 +157,9 @@ def _change_manifest(task, bundle):
         if not isinstance(rows, list) and isinstance(plan.get('variableedit'), dict):
             rows = [plan['variableedit']]
         if not isinstance(rows, list):
-            rows = []
+            variant = ', '.join(sorted(set(plan) - {'schema', 'file_key', 'page_id'}))
+            return {'available': False, 'plan_sha256': plan_sha,
+                'reason': f'This report cannot list the changes of a {variant} plan. They are in native-edit-plan.json in the localTaskBundle folder'}
         changes = []
         for index, edit in enumerate(rows):
             if not isinstance(edit, dict):
