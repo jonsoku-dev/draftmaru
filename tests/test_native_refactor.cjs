@@ -553,3 +553,43 @@ test('native_refactor gives every layer of a grid its own cell, also when some b
   // Here the seventh layer is visible, as if someone added it after the plan.
   assert.deepEqual(await brokenApplies(layers, { layouts: [layout] }), []);
 });
+
+test('native_refactor puts an instance exactly where the card was: absolute, stretched, rotated or in its grid cell', async () => {
+  const card = (name, x, y, width, height) => [name, x, y, width, height, [[`Dot ${name}`, 4, 4, 10, 10]]];
+  const three = (name, x, y, width, height) => [0, 1, 2].map(at => card(`${name} ${at}`, x(at), y(at), width, height));
+  const badges = three('Badge', () => 0, () => 0, 40, 20);
+  const layers = [
+    ...badges.map((badge, at) => [`Box ${at}`, at * 300, 0, 200, 150, [[`Image ${at}`, 0, 0, 200, 60 + at * 20], badge, [`Line ${at}`, 0, 0, 100, 20]]]),
+    ['List', 0, 300, 300, 200, three('Row', () => 0, () => 0, 200, 20)],
+    ['Free', 0, 600, 900, 300, three('Turned', at => 100 + at * 200, () => 120, 160, 80)],
+    ['Grid', 0, 1000, 420, 240, [...three('Cell', () => 0, () => 0, 100, 60), ['Wide', 0, 0, 100, 60, [['Dot Wide', 4, 4, 10, 10]]]]],
+  ];
+  const prepare = ({ nodes }) => {
+    for (const at of [0, 1, 2]) {
+      Object.assign(nodes[`Box ${at}`], { layoutMode: 'VERTICAL', itemSpacing: 8 });
+      nodes[`Box ${at}`].resize(200, 150);
+      Object.assign(nodes[`Badge ${at}`], { layoutPositioning: 'ABSOLUTE', x: 150, y: 10, constraints: { horizontal: 'MAX', vertical: 'MIN' } });
+      nodes[`Turned ${at}`].rotation = 90;
+    }
+    nodes.List.layoutMode = 'VERTICAL';
+    nodes.List.resize(300, 200);
+    [0, 1, 2].forEach(at => { nodes[`Row ${at}`].layoutSizingHorizontal = 'FILL'; });
+    Object.assign(nodes.Grid, { layoutMode: 'GRID', gridRowCount: 3, gridColumnCount: 3 });
+    nodes.Grid.resize(420, 240);
+    nodes.Wide.setGridChildPosition(2, 0);
+    nodes['Cell 1'].setGridChildPosition(2, 2);
+    nodes['Cell 2'].setGridChildPosition(1, 1);
+    nodes.Wide.gridColumnSpan = 2;
+    nodes.Wide.layoutSizingHorizontal = 'FILL';
+  };
+  const others = name => [1, 2].map(at => ({ name: `${name} ${at}` }));
+  const plan = { extractions: [...['Badge', 'Row', 'Turned'].map(name => ({ template: `${name} 0`, targets: others(name) })), { template: 'Cell 0', targets: [...others('Cell'), { name: 'Wide' }] }] };
+  const h = await strictPage(layers);
+  prepare(h);
+  const places = () => ['Box 0', 'Box 1', 'Box 2', 'List', 'Free', 'Grid'].map(name => h.nodes[name].children.filter(child => child.visible).map(child =>
+    [child.relativeTransform, child.width, child.height, child.constraints, child.layoutPositioning, child.layoutSizingHorizontal, child.gridRowAnchorIndex, child.gridColumnAnchorIndex, child.gridColumnSpan]));
+  const before = places();
+  await h.run(plan);
+  assert.deepEqual(places(), before);
+  assert.deepEqual(await brokenApplies(layers, plan, prepare), []);
+});

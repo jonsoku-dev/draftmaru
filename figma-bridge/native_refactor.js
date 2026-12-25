@@ -386,9 +386,19 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         const parent = node.parent;
         if (!parent || !Array.isArray(parent.children)) continue;
         const insertIndex = parent.children.findIndex(child => child.id === node.id);
+        // The insert moves the cards of an Auto Layout, so the place of this one is read first.
+        const { relativeTransform, constraints, layoutPositioning, gridRowAnchorIndex: row, gridColumnAnchorIndex: column } = node;
+        const inGrid = parent.layoutMode === 'GRID' && layoutPositioning !== 'ABSOLUTE';
+        const kept = ['layoutSizingHorizontal', 'layoutSizingVertical', ...(inGrid ? ['gridRowSpan', 'gridColumnSpan', 'gridChildHorizontalAlign', 'gridChildVerticalAlign'] : [])].map(f => [f, node[f]]);
+        const toCell = layer => { if (parent.gridItemsPositioning !== 'ROW_AUTO_FLOW') layer.setGridChildPosition(row, column); };
+        if (inGrid) {
+          // A cell holds one layer. The way back runs after the instance is gone.
+          undo.push(() => { node.layoutPositioning = 'AUTO'; toCell(node); });
+          node.layoutPositioning = 'ABSOLUTE';
+        }
         const inst = removeOnFailure(mainComp.createInstance());
-        inst.x = node.x;
-        inst.y = node.y;
+        inst.relativeTransform = relativeTransform;
+        if (constraints) inst.constraints = constraints;
         if (typeof inst.setPluginData === 'function') {
           inst.setPluginData('refactorTargetKey', tgt.node_id);
           inst.setPluginData('refactorSourceNodeId', ext.template_node_id);
@@ -420,6 +430,12 @@ async function nativeRefactorRun(figma, plan, operation = 'apply') {
         }
         if (typeof parent.insertChild === 'function' && insertIndex >= 0) parent.insertChild(insertIndex, inst);
         else parent.appendChild(inst);
+        if (layoutPositioning === 'ABSOLUTE') {
+          inst.layoutPositioning = 'ABSOLUTE';
+          inst.relativeTransform = relativeTransform;
+        }
+        if (inGrid) toCell(inst);
+        for (const [f, value] of kept) if (value !== undefined && inst[f] !== value) inst[f] = value;
         const savedNode = node;
         const savedIndex = Math.max(0, insertIndex);
         savedNode.visible = false;
