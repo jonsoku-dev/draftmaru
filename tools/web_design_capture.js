@@ -329,7 +329,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     // shortcut: capitalize treats each run start as a word start, so `<b>Hel</b>lo` reads "Lo"; walk the parent text if that matters.
     if (style.textTransform === 'uppercase') return characters.toUpperCase();
     if (style.textTransform === 'lowercase') return characters.toLowerCase();
-    if (style.textTransform === 'capitalize') return characters.replace(/(^|\s)(\p{L})/gu, (_, space, letter) => space + letter.toUpperCase());
+    if (style.textTransform === 'capitalize') return [...new Intl.Segmenter('en', {granularity: 'word'}).segment(characters)].map(({segment}) => segment.replace(/^_*\p{L}/u, start => start.toUpperCase())).join('');
     return characters;
   }
   // CSS draws a line under or through all words inside the element that sets it, but not inside boxes of their own.

@@ -523,6 +523,13 @@ test('upright letters of vertical text stay in their columns', async t => {
   }
 });
 
+test('capitalized text starts each word as the browser does', async t => {
+  const html = '<!doctype html><title>Words</title><p style="text-transform:capitalize">sign-in (beta) for “new” users/admins, it\'s o’neil \'quoted\' 3rd and_under _so node.js 日本foo</p>';
+  const observed = await capturePage(t, 'data:text/html;charset=utf-8,' + encodeURIComponent(html), { screenId: 'WEB-capitals' });
+  if (!observed) return;
+  assert.deepEqual(observed.capture.screen.elements.map(element => element.text.characters), ["Sign-In (Beta) For “New” Users/Admins, It's O’neil 'Quoted' 3rd And_under _So Node.Js 日本Foo"]);
+});
+
 test('text that the browser cuts with an ellipsis is named', async t => {
   const cut = 'width:100px;overflow:hidden;', line = cut + 'white-space:nowrap;text-overflow:ellipsis', lines = cut + 'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2';
   for (const [style, words, named] of [[line, 'A long title that does not fit', true], [line, 'Fits', false], [lines, 'A long title that needs more than two lines', true], [lines, 'Two short lines', false]]) {
