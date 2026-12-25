@@ -51,8 +51,6 @@
       workspaceId: options.workspaceId || null,
       list: { page: 1, sort: 'due', filter: '', pageSize: 20 },
       form: {},
-      history: [],
-      future: [],
       dialog: null,
       notice: null,
       focus: null,
@@ -93,8 +91,6 @@
 
   function remember(state, path, extra) {
     return router.patch(state, Object.assign({
-      history: state.history.concat([{ path: state.path, list: router.copy(state.list), form: router.copy(state.form) }]),
-      future: [],
       path: path,
       notice: null,
       dialog: null,
@@ -224,16 +220,6 @@
   function dispatch(state, action, payload) {
     payload = payload || {};
     if (action === 'navigate') return remember(state, payload.path || state.path);
-    if (action === 'back') {
-      if (!state.history.length) return state;
-      const previous = state.history[state.history.length - 1];
-      return router.patch(state, { history: state.history.slice(0, -1), future: state.future.concat([{ path: state.path, list: router.copy(state.list), form: router.copy(state.form) }]), path: previous.path, list: previous.list, form: previous.form, notice: null });
-    }
-    if (action === 'forward') {
-      if (!state.future.length) return state;
-      const next = state.future[state.future.length - 1];
-      return router.patch(state, { future: state.future.slice(0, -1), history: state.history.concat([{ path: state.path, list: router.copy(state.list), form: router.copy(state.form) }]), path: next.path, list: next.list, form: next.form, notice: null });
-    }
     if (action === 'set-filter') return router.patch(state, { list: Object.assign({}, state.list, { filter: payload.filter || '', page: 1 }) });
     if (action === 'set-page') return router.patch(state, { list: Object.assign({}, state.list, { page: Number(payload.page) || 1 }) });
     if (action === 'set-sort') return router.patch(state, { list: Object.assign({}, state.list, { sort: payload.sort || 'due', page: 1 }) });

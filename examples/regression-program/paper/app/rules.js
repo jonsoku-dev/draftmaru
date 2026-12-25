@@ -28,8 +28,6 @@
       drafts: { 'draft-1': { title: '아직 제목이 짧은 초고', body: '' } },
       saved: [],
       list: { page: 1, sort: 'name', filter: '', pageSize: 20 },
-      history: [],
-      future: [],
       notice: null,
       focus: null,
       longText: !!options.longText,
@@ -84,8 +82,6 @@
 
   function remember(state, path, extra) {
     return router.patch(state, Object.assign({
-      history: state.history.concat([{ path: state.path, list: router.copy(state.list) }]),
-      future: [],
       path: path,
       notice: null,
       focus: null,
@@ -173,11 +169,6 @@
   function dispatch(state, action, payload) {
     payload = payload || {};
     if (action === 'navigate') return remember(state, payload.path || state.path);
-    if (action === 'back') {
-      if (!state.history.length) return state;
-      const previous = state.history[state.history.length - 1];
-      return router.patch(state, { history: state.history.slice(0, -1), path: previous.path, list: previous.list, notice: null });
-    }
     if (action === 'set-filter') return router.patch(state, { list: Object.assign({}, state.list, { filter: payload.filter || '', page: 1 }) });
     if (action === 'set-page') return router.patch(state, { list: Object.assign({}, state.list, { page: Number(payload.page) || 1 }) });
     if (action === 'retry') {
