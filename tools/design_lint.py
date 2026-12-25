@@ -353,7 +353,7 @@ class Lint:
                 continue
             segs = list(segments(node))
             script = script_of(node['text']['characters'])
-            chars, tall = len(node['text']['characters']), max(map(line_px, segs))
+            chars, tall, low = len(node['text']['characters']), max(map(line_px, segs)), min(map(line_px, segs))
             for seg in segs:
                 if not seg['chars'].strip():
                     continue
@@ -386,7 +386,7 @@ class Lint:
                 self.check_tracking(node, seg, script, family, track, fix, goal)
             em = text_em(node['text']['characters']) / max(1, chars)
             size, width = main_size(node), node.get('w', 0)
-            count = self.lines(node, size, tall)
+            count = self.lines(node, size, low, tall - low)
             longest = max(map(len, node['text']['characters'].splitlines()))
             per_line = min(longest, width / (size * em)) if em else 0
             limit = wide['latin'] if script == 'latin' else wide['cjk']

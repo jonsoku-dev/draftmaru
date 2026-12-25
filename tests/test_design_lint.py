@@ -554,6 +554,18 @@ class Interface(unittest.TestCase):
         line['text']['segments'] = [{**seg, 'end': 1, 'lineHeight': {'unit': 'PIXELS', 'value': 16}}, {**seg, 'start': 1}]
         self.assertNotIn('measure', found(page(line, w=1200)), 'one line, whatever the height of its first sign')
 
+        def measured(small, tall, h):
+            words = PARAGRAPH * 3 + ' Call 555 0100 at any hour, or write to the desk.'
+            node = text(words, 12, line=small, w=1200, h=h, x=40, y=40)
+            seg, cut = node['text']['segments'][0], words.index('555')
+            number = {**seg, 'start': cut, 'end': cut + 8, 'fontSize': 24, 'lineHeight': {'unit': 'PIXELS', 'value': tall}}
+            node['text']['segments'] = [{**seg, 'end': cut}, number, {**seg, 'start': cut + 8}]
+            return 'measure' in found(page(node, w=1300))
+        self.assertTrue(measured(16, 36, 52), 'two lines, one of them as high as the large number')
+        self.assertTrue(measured(18, 40, 58))
+        self.assertTrue(measured(16, 36, 68), 'three lines')
+        self.assertFalse(measured(16, 36, 36), 'one line')
+
     def test_offsets_count_utf16_units(self):
         node = text('🎉🎉 Total 42', 14, '#111111', x=40, y=40)
         seg = node['text']['segments'][0]
