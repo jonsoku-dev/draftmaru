@@ -28,7 +28,7 @@ Nobody does the following in a round. Such a finding is `deferred`, and the pers
 - Break a saved format, a command or an option of an earlier release.
 - Weaken a check, a limit, a baseline or a test so that something passes.
 - Add a dependency.
-- Use the network, a real Figma file, or the real settings and workspaces of the user. Run commands through `tools/test_env.py`, and put output in a temporary folder.
+- Use the network, a real Figma file, or the real settings and workspaces of the user. Run tests and probes in the [isolated test environment](../CONTRIBUTING.md#verify-a-change), and put output in a temporary folder.
 
 ## A round
 
