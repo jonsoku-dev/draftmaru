@@ -13,14 +13,13 @@ import json
 from pathlib import Path
 import re
 import sys
-import xml.etree.ElementTree as ET
 
 SCRIPT_ROOT = Path(__file__).resolve().parents[1] / 'skills/draftmaru/scripts'
 sys.path.insert(0, str(SCRIPT_ROOT))
 import color_values
 import private_io
 import runtime_limits
-from web_design_media import SVG_ATTRS, SVG_LOOK, valid_png
+from web_design_media import valid_png, validate_svg
 
 WL = runtime_limits.WEB_DESIGN
 SCHEMA = schema_ids.ID['webDesign']
@@ -53,105 +52,6 @@ from web_design_validation import (
     validate_interaction_evidence,
     validate_tabs,
 )
-
-
-
-
-def validate_svg(svg):
-    if not isinstance(svg, str) or len(svg) > WL['maxSvgChars'] or re.search(r'<!|<\?|javascript:', svg, re.I):
-        raise ValueError('Bounded standalone SVG required')
-    try:
-        root = ET.fromstring(svg)
-    except ET.ParseError as error:
-        raise ValueError('Malformed SVG vector') from error
-    allowed = SVG_ATTRS
-    if root.tag.split('}')[-1] != 'svg':
-        raise ValueError('SVG root required')
-    count = 0
-    parents = {child: parent for parent in root.iter() for child in parent}
-    clip_ids = set()
-    clip_refs = set()
-    gradient_ids = set()
-    gradient_refs = set()
-    safe_id = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]{0,79}\Z')
-    for node in root.iter():
-        tag = node.tag.split('}')[-1]
-        count += 1
-        if tag not in allowed or count > WL['maxSvgElements'] or node.text and node.text.strip():
-            raise ValueError('Unsupported SVG element or text')
-        parent_tag = parents.get(node).tag.split('}')[-1] if parents.get(node) is not None else None
-        if tag == 'defs' and parent_tag != 'svg':
-            raise ValueError('SVG definitions must be direct root children')
-        if tag == 'clipPath':
-            clip_id = node.attrib.get('id')
-            if parent_tag != 'defs' or not clip_id or not safe_id.fullmatch(clip_id) or clip_id in clip_ids:
-                raise ValueError('SVG clip paths need unique bounded local IDs')
-            clip_ids.add(clip_id)
-            if any(child.tag.split('}')[-1] not in {'path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline'} for child in node):
-                raise ValueError('Unsupported SVG clip geometry')
-        if tag in {'linearGradient', 'radialGradient'}:
-            gradient_id = node.attrib.get('id')
-            if parent_tag != 'defs' or not gradient_id or not safe_id.fullmatch(gradient_id) or gradient_id in clip_ids or gradient_id in gradient_ids:
-                raise ValueError('SVG gradients need unique bounded local IDs')
-            gradient_ids.add(gradient_id)
-            if node.attrib.get('gradientUnits', 'objectBoundingBox') not in {'objectBoundingBox', 'userSpaceOnUse'}:
-                raise ValueError('Unsupported SVG gradient coordinate system')
-            if not 1 <= len(node) <= 32 or any(child.tag.split('}')[-1] != 'stop' for child in node):
-                raise ValueError('SVG gradients need one to thirty two stops')
-        if tag == 'defs' and any(child.tag.split('}')[-1] not in {'clipPath', 'linearGradient', 'radialGradient'} for child in node):
-            raise ValueError('Unsupported SVG definition')
-        if tag == 'stop' and len(node):
-            raise ValueError('SVG gradient stops cannot have child elements')
-        for key, value in node.attrib.items():
-            name = key.split('}')[-1]
-            if name == 'clip-path':
-                match = re.fullmatch(r'url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)', value)
-                if tag != 'g' or not match:
-                    raise ValueError('SVG clip path references need a local ID on a group')
-                clip_refs.add(match.group(1))
-                continue
-            if name in {'fill', 'stroke'} and value.startswith('url('):
-                match = re.fullmatch(r'url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)', value)
-                if not match:
-                    raise ValueError('SVG paint server references need a bounded local ID')
-                gradient_refs.add(match.group(1))
-                continue
-            if (
-                name not in allowed[tag]
-                or name.lower().startswith('on')
-                or re.search(r'javascript:|data:|https?:|file:', value, re.I)
-            ):
-                raise ValueError('Unsupported or external SVG attribute')
-            if name in SVG_LOOK and not re.fullmatch(SVG_LOOK[name], value):
-                raise ValueError('SVG line and opacity values must be plain numbers or keywords')
-            if name in {'fill-rule', 'clip-rule'} and value not in {'evenodd', 'nonzero'}:
-                raise ValueError('SVG fill and clip rules must be evenodd or nonzero')
-            if name in {'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy'} and tag in {'linearGradient', 'radialGradient'}:
-                if not re.fullmatch(r'-?(?:\d+(?:\.\d*)?|\.\d+)%?', value) or abs(float(value.rstrip('%'))) > WL['maxDimension']:
-                    raise ValueError('SVG gradient coordinate is outside bounded numeric values')
-            if name == 'gradientUnits' and value not in {'objectBoundingBox', 'userSpaceOnUse'}:
-                raise ValueError('Unsupported SVG gradient coordinate system')
-            if name == 'offset':
-                if not re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?|\d+(?:\.\d+)?%)', value):
-                    raise ValueError('SVG gradient stop offset must be normalized')
-                amount = float(value[:-1]) / 100 if value.endswith('%') else float(value)
-                if not 0 <= amount <= 1:
-                    raise ValueError('SVG gradient stop offset must be between zero and one')
-            if name == 'stop-opacity' and (not re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?)', value) or float(value) > 1):
-                raise ValueError('SVG gradient stop opacity must be between zero and one')
-            if name == 'stop-color' and value.lower() not in {'black', 'white', 'currentcolor'} and not COLORS.fullmatch(value):
-                raise ValueError('SVG gradient stop color must be literal')
-            if (
-                name in {'fill', 'stroke'}
-                and value.lower() not in {'none', 'currentcolor', 'black', 'white'}
-                and not COLORS.fullmatch(value)
-            ):
-                raise ValueError('SVG paint must use literal hex colors')
-            if tag == 'line' and name == 'fill' and value != 'none':
-                raise ValueError('SVG line fill must be none')
-    if clip_refs - clip_ids or gradient_refs - gradient_ids:
-        raise ValueError('SVG clip and gradient references must resolve locally')
-    return svg
 
 
 def image_signature(data, mime):

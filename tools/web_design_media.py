@@ -9,6 +9,7 @@ import zlib
 import private_io
 import runtime_limits
 import schema_ids
+from color_values import HEX_COLOR_RE
 
 MEDIA_LIMITS = runtime_limits.LIMITS['media']
 WEB_LIMITS = runtime_limits.WEB_DESIGN
@@ -169,6 +170,104 @@ def masks_to_clips(root, styled):
                 node[:] = [inner]
 
 
+def validate_svg(svg):
+    """Refuse everything but bounded native vector shapes with literal paints and local references."""
+    import xml.etree.ElementTree as ET
+    if not isinstance(svg, str) or len(svg) > WEB_LIMITS['maxSvgChars'] or re.search(r'<!|<\?|javascript:', svg, re.I):
+        raise ValueError('Bounded standalone SVG required')
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError as error:
+        raise ValueError('Malformed SVG vector') from error
+    if root.tag.split('}')[-1] != 'svg':
+        raise ValueError('SVG root required')
+    count = 0
+    parents = {child: parent for parent in root.iter() for child in parent}
+    clip_ids = set()
+    clip_refs = set()
+    gradient_ids = set()
+    gradient_refs = set()
+    safe_id = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]{0,79}\Z')
+    for node in root.iter():
+        tag = node.tag.split('}')[-1]
+        count += 1
+        if tag not in SVG_ATTRS or count > WEB_LIMITS['maxSvgElements'] or node.text and node.text.strip():
+            raise ValueError('Unsupported SVG element or text')
+        parent_tag = parents.get(node).tag.split('}')[-1] if parents.get(node) is not None else None
+        if tag == 'defs' and parent_tag != 'svg':
+            raise ValueError('SVG definitions must be direct root children')
+        if tag == 'clipPath':
+            clip_id = node.attrib.get('id')
+            if parent_tag != 'defs' or not clip_id or not safe_id.fullmatch(clip_id) or clip_id in clip_ids:
+                raise ValueError('SVG clip paths need unique bounded local IDs')
+            clip_ids.add(clip_id)
+            if any(child.tag.split('}')[-1] not in {'path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline'} for child in node):
+                raise ValueError('Unsupported SVG clip geometry')
+        if tag in {'linearGradient', 'radialGradient'}:
+            gradient_id = node.attrib.get('id')
+            if parent_tag != 'defs' or not gradient_id or not safe_id.fullmatch(gradient_id) or gradient_id in clip_ids or gradient_id in gradient_ids:
+                raise ValueError('SVG gradients need unique bounded local IDs')
+            gradient_ids.add(gradient_id)
+            if node.attrib.get('gradientUnits', 'objectBoundingBox') not in {'objectBoundingBox', 'userSpaceOnUse'}:
+                raise ValueError('Unsupported SVG gradient coordinate system')
+            if not 1 <= len(node) <= 32 or any(child.tag.split('}')[-1] != 'stop' for child in node):
+                raise ValueError('SVG gradients need one to thirty two stops')
+        if tag == 'defs' and any(child.tag.split('}')[-1] not in {'clipPath', 'linearGradient', 'radialGradient'} for child in node):
+            raise ValueError('Unsupported SVG definition')
+        if tag == 'stop' and len(node):
+            raise ValueError('SVG gradient stops cannot have child elements')
+        for key, value in node.attrib.items():
+            name = key.split('}')[-1]
+            if name == 'clip-path':
+                match = re.fullmatch(r'url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)', value)
+                if tag != 'g' or not match:
+                    raise ValueError('SVG clip path references need a local ID on a group')
+                clip_refs.add(match.group(1))
+                continue
+            if name in {'fill', 'stroke'} and value.startswith('url('):
+                match = re.fullmatch(r'url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)', value)
+                if not match:
+                    raise ValueError('SVG paint server references need a bounded local ID')
+                gradient_refs.add(match.group(1))
+                continue
+            if (
+                name not in SVG_ATTRS[tag]
+                or name.lower().startswith('on')
+                or re.search(r'javascript:|data:|https?:|file:', value, re.I)
+            ):
+                raise ValueError('Unsupported or external SVG attribute')
+            if name in SVG_LOOK and not re.fullmatch(SVG_LOOK[name], value):
+                raise ValueError('SVG line and opacity values must be plain numbers or keywords')
+            if name in {'fill-rule', 'clip-rule'} and value not in {'evenodd', 'nonzero'}:
+                raise ValueError('SVG fill and clip rules must be evenodd or nonzero')
+            if name in {'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy'} and tag in {'linearGradient', 'radialGradient'}:
+                if not re.fullmatch(r'-?(?:\d+(?:\.\d*)?|\.\d+)%?', value) or abs(float(value.rstrip('%'))) > WEB_LIMITS['maxDimension']:
+                    raise ValueError('SVG gradient coordinate is outside bounded numeric values')
+            if name == 'gradientUnits' and value not in {'objectBoundingBox', 'userSpaceOnUse'}:
+                raise ValueError('Unsupported SVG gradient coordinate system')
+            if name == 'offset':
+                if not re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?|\d+(?:\.\d+)?%)', value):
+                    raise ValueError('SVG gradient stop offset must be normalized')
+                amount = float(value[:-1]) / 100 if value.endswith('%') else float(value)
+                if not 0 <= amount <= 1:
+                    raise ValueError('SVG gradient stop offset must be between zero and one')
+            if name == 'stop-opacity' and (not re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?)', value) or float(value) > 1):
+                raise ValueError('SVG gradient stop opacity must be between zero and one')
+            if name == 'stop-color' and value.lower() not in {'black', 'white', 'currentcolor'} and not HEX_COLOR_RE.fullmatch(value):
+                raise ValueError('SVG gradient stop color must be literal')
+            if (
+                name in {'fill', 'stroke'}
+                and value.lower() not in {'none', 'currentcolor', 'black', 'white'}
+                and not HEX_COLOR_RE.fullmatch(value)
+            ):
+                raise ValueError('SVG paint must use literal hex colors')
+            if tag == 'line' and name == 'fill' and value != 'none':
+                raise ValueError('SVG line fill must be none')
+    if clip_refs - clip_ids or gradient_refs - gradient_ids:
+        raise ValueError('SVG clip and gradient references must resolve locally')
+    return svg
+
+
 def normalize_svg(data):
     """Strip XML declaration/comments/metadata and emit only native vector primitives."""
     import xml.etree.ElementTree as ET
@@ -189,11 +288,6 @@ def normalize_svg(data):
         raise ValueError('SVG root required')
     ET.register_namespace('', 'http://www.w3.org/2000/svg')
     count = 0
-    clip_ids = set()
-    clip_refs = set()
-    gradient_ids = set()
-    gradient_refs = set()
-    safe_id = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]{0,79}\Z')
 
     def color(value):
         named = {'black': '#000000', 'white': '#ffffff', 'none': 'none', 'currentcolor': 'currentColor'}
@@ -237,22 +331,6 @@ def normalize_svg(data):
         if tag not in SVG_ATTRS or count > MEDIA_LIMITS['maxSvgElements'] or (node.text and node.text.strip()):
             raise ValueError('SVG contains unsupported content')
         attrs = {}
-        if tag == 'defs' and parent_tag is not None and parent_tag != 'svg':
-            raise ValueError('SVG definitions must be direct children of the root')
-        if tag == 'clipPath':
-            if parent_tag != 'defs':
-                raise ValueError('SVG clipPath definitions must be inside defs')
-            if not node.get('id') or not safe_id.fullmatch(node.get('id')) or node.get('id') in clip_ids:
-                raise ValueError('SVG clip path needs a unique bounded local ID')
-            clip_ids.add(node.get('id'))
-        if tag in {'linearGradient', 'radialGradient'}:
-            gradient_id = node.get('id')
-            if parent_tag != 'defs' or not gradient_id or not safe_id.fullmatch(gradient_id) or gradient_id in gradient_ids:
-                raise ValueError('SVG gradients need unique bounded local IDs')
-            gradient_ids.add(gradient_id)
-            units = node.get('gradientUnits', 'objectBoundingBox')
-            if units not in {'objectBoundingBox', 'userSpaceOnUse'}:
-                raise ValueError('Unsupported SVG gradient coordinate system')
         for key, value in styled(node).items():
             name = key.split('}')[-1]
             name = {'stopColor': 'stop-color', 'stopOpacity': 'stop-opacity'}.get(name, name)
@@ -263,18 +341,7 @@ def normalize_svg(data):
             # Without its soft shadow or blur an icon is still the icon. The import lists the filter as left out.
             if name == 'filter' or tag == 'svg' and name in ('preserveAspectRatio', 'x', 'y') or SVG_LABELS.fullmatch(name):
                 continue
-            if name == 'clip-path':
-                match = re.fullmatch(r'url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)', value)
-                if not match:
-                    raise ValueError('SVG clip path references must use a bounded local ID')
-                clip_refs.add(match.group(1))
-                attrs[name] = value
-                continue
-            if name in ('fill', 'stroke') and value.startswith('url('):
-                match = re.fullmatch(r'url\(#([A-Za-z_][A-Za-z0-9_.-]{0,79})\)', value)
-                if not match:
-                    raise ValueError('SVG gradient references need a bounded local ID')
-                gradient_refs.add(match.group(1))
+            if name == 'clip-path' or name in ('fill', 'stroke') and value.startswith('url('):
                 attrs[name] = value
                 continue
             if name not in SVG_ATTRS[tag] or name.lower().startswith('on') or re.search(
@@ -286,14 +353,8 @@ def normalize_svg(data):
                 value = '#' + ''.join(f'{min(255, int(part)):02x}' for part in faded.groups()[:3])
                 if faded.group(4) and float(faded.group(4)) < 1:
                     attrs[name + '-opacity'] = f'{float(faded.group(4)):g}'
-            if name in ('fill', 'stroke'):
+            if name in ('fill', 'stroke', 'stop-color'):
                 value = color(value)
-                if value not in ('none', 'currentColor') and not SVG_COLOR.fullmatch(value):
-                    raise ValueError('SVG paint must be literal hex colors')
-            if tag == 'line' and name == 'fill' and value != 'none':
-                raise ValueError('SVG line fill must be none')
-            if name == 'gradientUnits' and value not in {'objectBoundingBox', 'userSpaceOnUse'}:
-                raise ValueError('Unsupported SVG gradient coordinate system')
             # Drawing tools write a number close to 0 as 1.2e-08.
             short = len(value) < 40 and name in {'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy', 'offset', 'stop-opacity'}
             exponent = short and re.fullmatch(r'(-?(?:\d+\.?\d*|\.\d+)[eE][-+]?\d+)(%?)', value)
@@ -304,30 +365,10 @@ def normalize_svg(data):
                     raise ValueError('SVG gradient coordinate is outside bounded numeric values')
             if name in ('offset', 'stop-opacity') and value.startswith('.'):
                 value = '0' + value
-            if name == 'offset':
-                if not re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?|\d+(?:\.\d+)?%)', value):
-                    raise ValueError('SVG gradient stop offset must be a normalized number or percentage')
-                amount = float(value[:-1]) / 100 if value.endswith('%') else float(value)
-                if not 0 <= amount <= 1:
-                    raise ValueError('SVG gradient stop offset must be between zero and one')
-                value = f'{amount:.6f}'.rstrip('0').rstrip('.')
-            if name == 'stop-opacity' and (not re.fullmatch(r'(?:0(?:\.\d+)?|1(?:\.0+)?)', value) or float(value) > 1):
-                raise ValueError('SVG gradient stop opacity must be between zero and one')
-            if name == 'stop-color':
-                value = color(value)
-                if value != 'currentColor' and not SVG_COLOR.fullmatch(value):
-                    raise ValueError('SVG gradient stop color must be literal')
+            if name == 'offset' and re.fullmatch(r'\d+(?:\.\d+)?%?', value):
+                value = f"{float(value.rstrip('%')) / (100 if value.endswith('%') else 1):.6f}".rstrip('0').rstrip('.')
             attrs[name] = value
         children = [result for child in list(node) if (result := clean(child, tag)) is not None]
-        child_tags = [child.tag for child in children]
-        if tag == 'defs' and any(child.split('}')[-1] not in {'clipPath', 'linearGradient', 'radialGradient'} for child in child_tags):
-            raise ValueError('Only bounded vector definitions are allowed inside SVG defs')
-        if tag == 'clipPath' and any(child.split('}')[-1] not in {'path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline'} for child in child_tags):
-            raise ValueError('Unsupported geometry in SVG clipPath')
-        if tag in {'linearGradient', 'radialGradient'} and (not 1 <= len(children) <= 32 or any(child.split('}')[-1] != 'stop' for child in child_tags)):
-            raise ValueError('SVG gradients need one to thirty two literal stop colors')
-        if tag == 'stop' and children:
-            raise ValueError('SVG gradient stops cannot have child elements')
         out = ET.Element(tag, attrs)
         out.extend(children)
         if tag == 'svg' and parent_tag:
@@ -346,12 +387,10 @@ def normalize_svg(data):
         return out
 
     tree = clean(root)
-    if clip_refs - clip_ids or gradient_refs - gradient_ids:
-        raise ValueError('SVG clip or gradient references must resolve to local definitions')
     normalized = ET.tostring(tree, encoding='unicode', short_empty_elements=True)
     if len(normalized) > WEB_LIMITS['maxSvgChars']:
         raise ValueError('Normalized SVG exceeds 200 KB')
-    return normalized
+    return validate_svg(normalized)
 
 
 def place_css_svg(svg, area, placement):
@@ -714,7 +753,10 @@ def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
             source_raw = raw
             source_digest = hashlib.sha256(source_raw).hexdigest()
             if mime == 'image/svg+xml':
-                raw = normalize_svg(source_raw).encode('utf-8')
+                try:
+                    raw = normalize_svg(source_raw).encode('utf-8')
+                except ValueError as error:
+                    return {'url': url, 'status': 'unavailable', 'reason': f'unsupported SVG media: {error}'}
             digest = hashlib.sha256(raw).hexdigest()
             ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/svg+xml': '.svg',
                    'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov'}[mime]

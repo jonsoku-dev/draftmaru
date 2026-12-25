@@ -180,14 +180,14 @@ class MediaRuleTest(unittest.TestCase):
         fade = '<defs><linearGradient id="g"%s>%s</linearGradient></defs>'
         stop = '<stop offset="0"/>'
         for body, words in (
-                ('<foreignObject/>', 'unsupported content'), ('<path>text</path>', 'unsupported content'), ('<g><defs/></g>', 'direct children of the root'), ('<clipPath id="c"/>', 'inside defs'),
-                ('<defs><clipPath/></defs>', 'unique bounded local ID'), ((clip % '') * 2, 'unique bounded local ID'), ((fade % ('', stop)) * 2, 'gradients need unique'),
+                ('<foreignObject/>', 'unsupported content'), ('<path>text</path>', 'unsupported content'), ('<g><defs/></g>', 'direct root children'), ('<clipPath id="c"/>', 'clip paths need unique'),
+                ('<defs><clipPath/></defs>', 'clip paths need unique'), ((clip % '') * 2, 'clip paths need unique'), ((fade % ('', stop)) * 2, 'gradients need unique'),
                 (fade % (' gradientUnits="page"', stop), 'coordinate system'), (fade % (' xmlns:a="urn:a" a:gradientUnits="page"', stop), 'coordinate system'), (fade % (' x1="wide"', stop), 'outside bounded'),
-                (fade % (' x1="99999"', stop), 'outside bounded'), (fade % ('', ''), 'one to thirty two'), (fade % ('', '<stop offset="half"/>'), 'normalized number'),
-                (fade % ('', '<stop offset="120%"/>'), 'between zero and one'), (fade % ('', '<stop stop-opacity="1.5"/>'), 'opacity must be'), (fade % ('', '<stop stop-color="red"/>'), 'color must be literal'),
+                (fade % (' x1="99999"', stop), 'outside bounded'), (fade % ('', ''), 'one to thirty two'), (fade % ('', '<stop offset="half"/>'), 'must be normalized'),
+                (fade % ('', '<stop offset="120%"/>'), 'must be normalized'), (fade % ('', '<stop stop-opacity="1.5"/>'), 'opacity must be'), (fade % ('', '<stop stop-color="red"/>'), 'color must be literal'),
                 (fade % ('', '<stop><stop/></stop>'), 'cannot have child'), ('<g clip-path="url(https://a.example/c)"/>', 'clip path references'), ('<path fill="red"/>', 'literal hex'),
                 ('<path fill="#12345"/>', 'literal hex'), ('<path onclick="x"/>', 'unsupported or external attribute'), ('<path d="data:x"/>', 'unsupported or external attribute'),
-                ('<line fill="#000000"/>', 'line fill must be none'), ('<defs><path/></defs>', 'Only bounded vector definitions'), (clip % '<g/>', 'geometry in SVG clipPath')):
+                ('<line fill="#000000"/>', 'line fill must be none'), ('<defs><path/></defs>', 'Unsupported SVG definition'), (clip % '<g/>', 'clip geometry')):
             with self.subTest(body), self.assertRaisesRegex(ValueError, words):
                 normalize_svg((SVG % body).encode())
         full = SVG % ('<path fill="#abc"/>' * 50 + '<path d="%s"/>')
@@ -418,7 +418,7 @@ echo '{{"streams":[{sound}{{"codec_type":"video","codec_name":"h264","width":'$w
 
     def test_a_refused_answer_says_why(self):
         for path, video, words in (('/moved.png', False, 'redirect refused'), ('/page', False, 'unsupported media type: text/html'), ('/clip.mp4', False, 'unsupported media type'), ('/fake.png', False, 'raster signature do not match'),
-                                   ('/fake.mp4', True, 'container signature do not match'), ('/bad.svg', False, 'Malformed SVG'), ('/cut.png', False, 'download was incomplete')):
+                                   ('/fake.mp4', True, 'container signature do not match'), ('/bad.svg', False, 'unsupported SVG media: Malformed SVG'), ('/cut.png', False, 'download was incomplete')):
             with self.subTest(path):
                 result = self.fetch(path, video)
                 self.assertEqual(result['status'], 'unavailable')
