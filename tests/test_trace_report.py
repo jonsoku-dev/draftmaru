@@ -414,6 +414,17 @@ assert.ok(accBadges[0] === '미검증 · unverified', JSON.stringify(accBadges))
             proc.stdout.close()
             proc.stderr.close()
 
+    def test_serve_mode_leaves_no_report_when_the_port_is_unusable(self):
+        import socket
+        with socket.create_server(('127.0.0.1', 0)) as busy:
+            for port in (busy.getsockname()[1], 99999):
+                with self.subTest(port=port):
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPTS / 'trace_report.py'), str(self.graph), '--check', str(self.check),
+                         '--out', str(self.out), '--serve', '--port', str(port)], text=True, capture_output=True, timeout=30)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertFalse(self.out.exists())
+
 
 if __name__ == '__main__':
     unittest.main()

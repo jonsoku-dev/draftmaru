@@ -234,7 +234,7 @@ def render(payload, *, has_graph_diff=False):
 
 
 def serve_report(html, out_path, payload, port=0):
-    """Serve only the rendered offline HTML on loopback with strict CSP headers."""
+    """Write the report once the port is bound, then serve only that HTML on loopback with strict CSP headers."""
     from http.server import BaseHTTPRequestHandler
     tools_dir = str(Path(__file__).resolve().parents[3] / "tools")
     if tools_dir not in sys.path:
@@ -270,11 +270,12 @@ def serve_report(html, out_path, payload, port=0):
             return
 
     server = local_endpoint.LoopbackHTTPServer((local_endpoint.BIND_HOST, port), Handler)
-    url = local_endpoint.bind_origin(server.server_port) + "/"
-    print(json.dumps({"report": str(out_path), "graph_sha256": payload["graph_sha256"],
-                      "nodes": len(payload["graph"]["nodes"]), "edges": len(payload["graph"]["edges"]),
-                      "url": url}), flush=True)
     try:
+        graph._write_exclusive(Path(out_path), html)
+        url = local_endpoint.bind_origin(server.server_port) + "/"
+        print(json.dumps({"report": str(out_path), "graph_sha256": payload["graph_sha256"],
+                          "nodes": len(payload["graph"]["nodes"]), "edges": len(payload["graph"]["edges"]),
+                          "url": url}), flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass
@@ -293,10 +294,10 @@ def main(argv=None):
     try:
         payload = prepare(Path(args.graph), Path(args.check))
         html = render(payload)
-        graph._write_exclusive(Path(args.out), html)
         if args.serve:
             serve_report(html, args.out, payload, port=args.port)
             return 0
+        graph._write_exclusive(Path(args.out), html)
     except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
