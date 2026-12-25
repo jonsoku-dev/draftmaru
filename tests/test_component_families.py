@@ -1,6 +1,7 @@
 """NF-01 component families compile, validation, preview, and readback-compare tests."""
 import copy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -224,6 +225,12 @@ class ComponentFamiliesCompileTests(unittest.TestCase):
         self.assertEqual(graph_contract["workbench"]["font"]["family"], "Hahmlet")
         self.assertEqual(len(graph_contract["componentSets"]), 6)
         self.assertEqual(graph_contract["instances"][0]["key"], "littlehands.nf01/instance:login-email-field")
+
+    def test_the_same_design_always_gives_the_same_contract(self):
+        self.source["componentFamilies"].sort(key=lambda family: family["id"] != "field")
+        code = "import json, sys; sys.path.insert(0, 'tools'); import design_system; print(json.dumps(design_system.compile_graph_component_families(json.load(sys.stdin))))"
+        contracts = {subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, input=json.dumps(self.source), env={**os.environ, "PYTHONHASHSEED": seed}, capture_output=True, text=True, check=True).stdout for seed in "1234"}
+        self.assertEqual(len(contracts), 1)
 
     def test_compare_declared_properties_handles_text_boolean_swap_and_duplicate_names(self):
         minimal = {

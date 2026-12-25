@@ -749,7 +749,7 @@ def compile_graph_component_families(
                 out["fontSize"] = _token_dim(token_path)
         return out
 
-    deps = {item["component"]: set() for item in families}
+    deps = {item["component"]: {} for item in families}  # dicts, because a set has no fixed order
     for item in families:
         cname = item["component"]
         for prop in components[cname].get("properties", {}).values():
@@ -757,7 +757,7 @@ def compile_graph_component_families(
                 for ac in prop.get("allowed_components", [prop["default_value"]["component"]]):
                     if ac not in comp_to_family:
                         raise ValueError(f"Swap target {ac} must be a declared component family for workbench provisioning")
-                    deps[cname].add(ac)
+                    deps[cname][ac] = True
 
     ordered_families = []
     visited = set()
