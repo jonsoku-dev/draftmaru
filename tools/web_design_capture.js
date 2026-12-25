@@ -1584,7 +1584,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
   if(!spaces)limitations.delete('unsupported CSS color space');
   const resolvedBodyStyle = bodyStyle || (document.body ? getComputedStyle(document.body) : null);
   return {screen:{id:screenId,type:'screen',title:document.title.trim()||location.pathname||screenId,status:'observed',
-      layout:{width,height,background:color(resolvedBodyStyle?.backgroundColor)||color(rootStyle?.backgroundColor)||'#ffffff'},elements:paintOrdered},
+      layout:{width,height,background:color(rootStyle?.backgroundColor)||color(resolvedBodyStyle?.backgroundColor)||'#ffffff'},elements:paintOrdered},
     images:unboundImages,canvases,limitations:[...limitations].sort(),origin:location.origin,pathname:location.pathname,
     extent,coverage,viewport:{width:innerWidth,height:innerHeight},scrollPosition:{x:scrollX,y:scrollY},observedAt:new Date().toISOString(),
     ...(Object.keys(webTokens).length ? {web_tokens: webTokens} : {})};

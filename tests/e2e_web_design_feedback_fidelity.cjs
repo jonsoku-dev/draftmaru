@@ -511,6 +511,9 @@ test('values that Figma cannot hold change one layer and never stop the import o
     assert.deepEqual(paint('thick-side'), { borderColor: '#ff0000', borderSides: { top: 0, right: 0, bottom: 0, left: 128 } });
     assert.deepEqual(plain(capture.limitations), ['border wider than 128 px', 'unsupported CSS filter chain', 'unsupported CSS shadow']);
     assert.deepEqual(['mixed-gray', 'no-hue', 'no-green'].map(name => paint(name).background), ['#ffffff80', '#ffffff', '#ff0000']);
+    // The color of the body fills the window only when the root has none.
+    const [body] = capture.screen.elements;
+    assert.deepEqual(plain([capture.screen.layout.background, body.name, body.box.width, body.paint.background]), ['#222222', 'body', 800, '#fafafa']);
     // A name with a dot has no place in the graph.
     assert.deepEqual(plain(capture.web_tokens), { '--space-1': { type: 'dimension', value: 4 },
       ...Object.fromEntries(Object.entries({ '--red': '#ff0000', '--blue': '#2563eb1a', '--white': '#ffffff', '--short': '#ffffff88', '--rgb': '#010203' })
