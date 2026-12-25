@@ -124,6 +124,13 @@ def analyze(project, before, after, apply=False):
     changed = set() if same_design else changed_tokens(old, new)
     css_changed = {'--' + x.replace('.', '-') for x in changed}
     declarations, aliases, gaps, unknowns = [], {}, [], []
+
+    def source_text(relative):
+        try:
+            return project_path(relative).read_text(encoding='utf-8')
+        except UnicodeDecodeError:
+            unknowns.append({'source': relative, 'reason': 'runtime file is not UTF-8 and was not inspected'})
+
     app = project_path('app')
     runtime_extensions = {'.html', '.htm', '.css', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vue', '.svelte'}
     inventory = []
@@ -160,7 +167,9 @@ def analyze(project, before, after, apply=False):
 
     override_candidates = []
     for path in css_files:
-        data = project_path(path).read_text(encoding='utf-8')
+        data = source_text(path)
+        if data is None:
+            continue
         if '@' in data or '/*' in data:
             gaps.append(f'{path}: nested rules, comments or at-rules may not be fully analyzed')
         clean = mask_comments_and_strings(data, pattern=CSS_MASK_PATTERN)
@@ -222,7 +231,9 @@ def analyze(project, before, after, apply=False):
     for path in sorted_codepaths:
         if not path.endswith(('.html', '.js')) or codepath_stats[path] is None or codepath_stats[path].st_size > MAX_SOURCE_FILE_BYTES:
             continue
-        data = project_path(path).read_text(encoding='utf-8')
+        data = source_text(path)
+        if data is None:
+            continue
         if path.endswith('.html'):
             parser = HTMLUses(screens)
             parser.feed(data)

@@ -137,6 +137,14 @@ class TokenCodeScopeTest(unittest.TestCase):
         self.assertTrue(any(u['css_source'] == 'app/style.css' and u['property'] == 'color' for u in report['observed_consumers']))
         self.assertTrue(any(o['value'] == '#333333' for o in report['possible_overrides']))
 
+    def test_a_file_that_is_not_utf8_is_listed_and_the_rest_is_read(self):
+        for name in ('app/style.css', 'app/rules/list.js'):
+            path = self.root / name
+            path.write_bytes(path.read_bytes() + b'\n/* caf\xe9 */\n')
+        report = analyze(self.root, self.before, self.after)
+        self.assertEqual([x['source'] for x in report['unknowns'] if 'not UTF-8' in x['reason']], ['app/style.css', 'app/rules/list.js'])
+        self.assertTrue(any(u['class'] == 'button--secondary' for u in report['observed_consumers']))
+
     def test_untracked_runtime_and_selectors_report_unknown(self):
         (self.root / 'app/extra.ts').write_text("const shade = 'var(--color-brand)';")
         css = self.root / 'app/style.css'
