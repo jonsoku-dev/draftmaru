@@ -14,6 +14,14 @@ MAX_STEP_ISSUES = 256
 DEFAULT_EDGE_TOLERANCE_PX = 0
 DEFAULT_CLIP_TOLERANCE_PX = 2
 DEFAULT_OVERLAP_TOLERANCE_PX = 2
+# What evaluate_step reads from the checks of a step.
+CHECK_LISTS = ('expect_text', 'expect_id', 'forbid_text', 'allow_ellipsis', 'allow_small_targets', 'protected_ids', 'allow_unsafe_area')
+CHECK_KEYS = {
+    *CHECK_LISTS, 'require_tree', 'check_offscreen', 'check_clipping', 'check_overlap',
+    'edge_tolerance_px', 'clip_tolerance_px', 'overlap_tolerance_px',
+    'check_touch_targets', 'min_touch_target_pt', 'platform',
+    'check_keyboard_occlusion', 'keyboard_height_px', 'check_safe_area', 'safe_area_insets',
+}
 
 _PNG_HEADER = b'\x89PNG\r\n\x1a\n'
 _BOUNDS_RE = re.compile(r'-?\d+')

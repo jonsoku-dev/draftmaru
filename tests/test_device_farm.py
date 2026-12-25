@@ -490,6 +490,7 @@ class ManifestTests(unittest.TestCase):
             'Unsupported matrix axes: orientations': (_manifest(axes={'orientations': ['landscape']}),),
             'only light or dark': (_manifest(axes={'themes': ['blue']}),),
             'Invalid font_scale': (_manifest(axes={'font_scales': [True]}),),
+            'axes.font_scales must be a list': (_manifest(axes={'font_scales': 1.3}), _manifest(axes={'font_scales': 'large'})),
             'axes.locales contains unsupported': (_manifest(axes={'locales': ['../ko']}),),
             'runs exceed limit': (_manifest(targets=[target] * 17, axes={'themes': ['light', 'dark']}),),
             'at least one step': (_manifest(steps=[]),),
@@ -503,10 +504,21 @@ class ManifestTests(unittest.TestCase):
             ({'framework': 'cobol'}, 'Unsupported framework'), ({'app': []}, 'app must be an object'))]
         cases += [(_manifest(steps=[step]), message) for step, message in (
             ('x', 'must be an object'), ({'action': 'fly'}, 'Unsupported device action'), ({'action': 'open_url', 'url': 'shop'}, 'valid URL scheme'),
-            ({'action': 'input_text'}, 'text required'), ({'checks': []}, 'checks must be'), ({'wait_sec': -1}, 'wait_sec must be'))]
+            ({'action': 'input_text'}, 'text required'), ({'checks': []}, 'checks must be'),
+            ({'checks': {'expect_texts': ['Pay']}}, r'steps\[0\].checks has unknown keys: expect_texts'),
+            ({'checks': {'expect_text': 'Pay'}}, r'checks.expect_text must be a list'), ({'checks': {'expect_id': ['']}}, r'checks.expect_id must be a list'),
+            ({'checks': {'allow_small_targets': [7]}}, r'checks.allow_small_targets must be a list'), ({'wait_sec': -1}, 'wait_sec must be'))]
         for manifest, message in cases:
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 device_farm.plan_matrix(manifest)
+
+    def test_every_check_that_a_step_reads_is_accepted(self):
+        checks = {'expect_text': ['Pay'], 'expect_id': [], 'forbid_text': ['Error'], 'require_tree': True, 'check_offscreen': True,
+                  'check_clipping': True, 'check_overlap': True, 'allow_ellipsis': ['Pay...'], 'edge_tolerance_px': 1, 'clip_tolerance_px': None,
+                  'overlap_tolerance_px': 0.5, 'check_touch_targets': True, 'min_touch_target_pt': 40, 'allow_small_targets': [''], 'platform': 'ios',
+                  'check_keyboard_occlusion': True, 'keyboard_height_px': 300, 'protected_ids': ['pay'], 'check_safe_area': True,
+                  'safe_area_insets': {'top': 4}, 'allow_unsafe_area': ['pay']}
+        self.assertEqual(device_farm.plan_matrix(_manifest(steps=[{'checks': checks}]))['steps'][0]['checks'], checks)
 
     def test_another_device_needs_a_new_approval(self):
         for target, change in (({'platform': 'android', 'device': 'Pixel'}, {'serial': 'PHONE'}), ({'platform': 'ios', 'device': 'iPhone'}, {'udid': 'PHONE'}),

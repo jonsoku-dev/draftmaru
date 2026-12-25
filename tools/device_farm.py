@@ -162,6 +162,9 @@ def _validate_axes(axes: dict | None) -> list[dict]:
     unknown = axes.keys() - {'themes', 'font_scales', 'locales'}
     if unknown:
         raise ValueError('Unsupported matrix axes: ' + ', '.join(sorted(unknown)))
+    for key, values in axes.items():
+        if values is not None and not isinstance(values, list):
+            raise ValueError(f'axes.{key} must be a list')
     themes = axes.get('themes') or [None]
     font_scales = axes.get('font_scales') or [None]
     locales = axes.get('locales') or [None]
@@ -209,6 +212,13 @@ def _validate_steps(steps: list) -> list[dict]:
         checks = step.get('checks', {})
         if not isinstance(checks, dict):
             raise ValueError(f'steps[{idx}].checks must be an object')
+        unknown = checks.keys() - native_app_tree.CHECK_KEYS
+        if unknown:
+            raise ValueError(f'steps[{idx}].checks has unknown keys: ' + ', '.join(sorted(unknown)))
+        for key in checks.keys() & set(native_app_tree.CHECK_LISTS):
+            # An empty text is in every element, so expecting it checks nothing.
+            if not isinstance(checks[key], list) or not all(isinstance(v, str) and (v or key.startswith('allow_')) for v in checks[key]):
+                raise ValueError(f'steps[{idx}].checks.{key} must be a list of non-empty strings')
         wait_sec = step.get('wait_sec', 0.0)
         if type(wait_sec) not in (int, float) or wait_sec < 0:
             raise ValueError(f'steps[{idx}].wait_sec must be non-negative')
