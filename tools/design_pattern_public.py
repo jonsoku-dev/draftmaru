@@ -734,7 +734,7 @@ def profile_maker(s):
     tabs = s.tabs(t['tabs'], room=s.width - 40 if s.phone else 640)
     if s.phone and tabs['type'] != 'FRAME':
         tabs = col('Tabs area', tabs, gap=0, padding=[0, side], w='fill')
-    return _app(s, t['name'], top, col('Made', tabs, {**pieces, 'padding': [0, side]}, gap=s.d(20), padding=[s.d(24), 0], w='fill'), bar={'Title': t['name'], 'Action icon': 'icon/share'})
+    return _app(s, t['name'], top, col('Made', *s._plain([tabs]), {**pieces, 'padding': [0, side]}, gap=s.d(20), padding=[s.d(24), 0], w='fill'), bar={'Title': t['name'], 'Action icon': 'icon/share'})
 
 
 def profile_member(s):

@@ -230,6 +230,14 @@ class PatternTest(unittest.TestCase):
                 shown = next(layer for layer in layers(document) if layer.get('name') == 'Pieces')
                 self.assertEqual([layer['name'] for layer in shown['children']], [name for name, *_ in pieces])
 
+    def test_long_tab_names_compile_on_a_phone(self):
+        tabs = ['Sculptures and more', 'Upcoming classes', 'Reviews by buyers', 'Photographs', 'About me']
+        for name, variants in {'profile': ['maker'], 'settings': ['tabs'], 'feed': ['journal', 'mosaic']}.items():
+            for variant in variants:
+                with self.subTest(name=name, variant=variant):
+                    document = patterns.build(name, variant=variant, width=390, content={name: {'tabs': tabs}})
+                    self.assertTrue(design_ops_compile.compile_document(document, ROOT).payload['ops'])
+
     def test_more_choices_than_a_component_holds_are_shown_another_way_or_refused(self):
         ranges, periods = ['Day', 'Week', 'Month', 'Year', 'All'], ['Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Once']
         documents = [patterns.build('dashboard', width=width, content={'dashboard': {'ranges': ranges}}) for width in patterns.WIDTHS]
