@@ -421,7 +421,7 @@ function designOpsSaveProperty(ctx, node, key, value) {
 async function designOpsUpdateProperty(ctx, node, key, value, options) {
   const now = node.componentPropertyDefinitions[key], open = {};
   if (value !== undefined && !designOpsHolds(value, designOpsPlain(now.defaultValue))) open.defaultValue = value;
-  if (options && options.preferredValues && !designOpsHolds(options.preferredValues, designOpsPlain(now.preferredValues) || [])) open.preferredValues = options.preferredValues;
+  for (const name of Object.keys(options || {})) if (!designOpsHolds(options[name], designOpsPlain(now[name]) || {preferredValues: [], description: ''}[name])) open[name] = options[name];
   if (!Object.keys(open).length) return;
   if (now.type === 'TEXT') await designOpsNeedFonts(ctx, designOpsSubtreeFonts(node), node.id);
   designOpsSaveProperty(ctx, node, key, open);

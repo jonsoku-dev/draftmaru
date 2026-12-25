@@ -114,6 +114,16 @@ test('a component set, its properties, a slot and their keys are made once', asy
   assert.equal(new Set(set.children.map(node => `${node.x},${node.y}`)).size, 3);
 });
 
+test('a slot property takes the new description and settings of the document', async () => {
+  const f = await file(), slot = options => [{op: 'create', key: 'card', as: 'card', type: 'COMPONENT', props: {name: 'Card'}}, {op: 'prop-add', target: 'card', name: 'Body', type: 'SLOT', options, ifExists: 'update'}];
+  const {refs} = applied(await runOps(f.fake, slot({description: 'Old', slotSettings: {maxChildren: 2}}))), card = await f.figma.getNodeByIdAsync(refs.card.id);
+  const now = () => Object.values(card.componentPropertyDefinitions).map(row => [row.description, row.slotSettings.maxChildren]), next = slot({description: 'New', slotSettings: {maxChildren: 5}});
+  assert.equal((await runOps(f.fake, [...next, BROKEN(f.title.id)])).status, 'rolled-back');
+  assert.deepEqual(now(), [['Old', 2]]);
+  applied(await runOps(f.fake, next));
+  assert.deepEqual(now(), [['New', 5]]);
+});
+
 test('a frame of the file that became a component under a key is found again by its old id', async () => {
   const f = await file(), ops = [{op: 'component-from', target: f.wall.id, as: 'c', key: 'wall'}, {op: 'set', target: 'c', props: {name: 'Wall'}}];
   const first = applied(await runOps(f.fake, ops)), made = f.fake.serialize(), again = applied(await runOps(f.fake, ops));
