@@ -116,13 +116,19 @@
       if (!button) return;
       event.preventDefault();
       const payload = fields(document);
+      const app = event.currentTarget;
+      const path = state.path;
       if (button.dataset.remote) {
         const decisionPayload = rules.payloadFor(state, button.dataset.action, payload);
         let failed = null;
+        // Until the answer comes, a second click could reach the next page, and more text would be lost.
+        app.inert = true;
         try {
           if (!await remoteAgrees(button, decisionPayload)) failed = rules.markMismatch(state);
         } catch (error) {
           failed = rules.withPath(state, state.path, { notice: { kind: 'error', text: '저장하지 못했습니다. 모의 서버를 다시 실행해 주세요. 입력은 그대로입니다.' } });
+        } finally {
+          app.inert = false;
         }
         if (failed) {
           state = failed;
@@ -132,8 +138,11 @@
           return;
         }
       }
-      state = rules.dispatch(state, button.dataset.action, payload);
-      persist('push');
+      // The browser's Back still works during a request: the result belongs to PATH, and the page stays.
+      const shown = state.path;
+      state = rules.dispatch(rules.withPath(state, path), button.dataset.action, payload);
+      if (shown !== path) state = rules.withPath(state, shown);
+      persist(shown === path ? 'push' : 'replace');
       draw(state);
     });
     document.getElementById('app').addEventListener('input', function (event) {

@@ -208,6 +208,37 @@ visit('A virtual publish says that nothing became public', '/paper/studio/review
   assert.match((await text('#notice')) ?? '', /가상 발행했습니다/);
 });
 
+/** Hold every answer of the server until the page runs answer(). */
+const HOLD_ANSWERS = "{ const send = fetch; const held = new Promise((resolve) => { window.answer = resolve; }); window.fetch = (...request) => held.then(() => send(...request)); }";
+
+visit('A double click publishes only the article on the page', '/paper/studio/reviews/article-3?role=editor', async ({command, evaluate, wait}) => {
+  await wait("Boolean(document.querySelector('#primary-action'))");
+  await evaluate(HOLD_ANSWERS);
+  const [x, y] = await evaluate("(() => { const box = document.querySelector('#primary-action').getBoundingClientRect(); return [box.x + 5, box.y + 5]; })()");
+  for (const clickCount of [1, 2]) {
+    for (const type of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', {type, x, y, button: 'left', clickCount});
+  }
+  await evaluate('answer()');
+  await wait("location.pathname === '/paper/'");
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  assert.equal(await evaluate("JSON.parse(sessionStorage['draftmaru-regression-paper']).articles.find(({id}) => id === 'draft-1').status"), 'draft');
+});
+
+visit("The browser's Back during a save does not save the text to another task", '/atlas/projects/harbor/board?signed=1&workspace=northwind', async ({command, evaluate, wait, click, type, value}) => {
+  await click('#primary-action');
+  await type('#task-detail', '두 번째 할 일');
+  await evaluate(HOLD_ANSWERS);
+  await click('#primary-action');
+  await command('Input.insertText', {text: '에 더 쓴 글'});
+  assert.equal(await value('#task-detail'), '두 번째 할 일');
+  await evaluate('history.back()');
+  await wait("location.pathname.endsWith('/board') && Boolean(document.querySelector('.board'))");
+  await evaluate('answer()');
+  await wait("Boolean(document.querySelector('#notice'))");
+  assert.equal(await evaluate('location.pathname'), '/atlas/projects/harbor/board');
+  assert.deepEqual(await evaluate("JSON.parse(sessionStorage['draftmaru-regression-atlas']).savedTasks"), {'task-0002': {detail: '두 번째 할 일'}});
+});
+
 visit('An article without a draft keeps its text when it is edited or published', '/paper/studio/articles/desk-lamp/edit?role=editor', async ({evaluate, wait, click, text, value}) => {
   await wait("Boolean(document.querySelector('#article-body'))");
   assert.equal(await value('#article-title'), '책상 위의 램프');
