@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import struct
 import tempfile
 import unittest
 
@@ -141,6 +142,19 @@ class SyncFigmaTokenTests(unittest.TestCase):
         values = {item['token']: item['after'] for item in report['changes']}
         self.assertEqual(values, {'space.card': '1.25rem', 'orphan': -2.75, 'font': 'Inter', 'palette.blue': '#00ff0000'})
         self.assertNotIn('T', [screen['screen_id'] for screen in report['screens']])
+
+    def test_a_number_from_figma_is_written_as_the_designer_typed_it(self):
+        def stored(value):
+            return struct.unpack('<f', struct.pack('<f', value))[0]
+        for original, kind, typed, written in (
+                ('1px', 'dimension', 12.1, '12.1px'), ('1px', 'dimension', 0.1, '0.1px'), ('1rem', 'dimension', 12.1, '0.75625rem'),
+                (1.5, 'number', 1.4, 1.4), (1.5, 'number', -1234.567, -1234.567), (1, 'number', 1e20, 1e20)):
+            with self.subTest(typed=typed):
+                self.assertEqual(sync.scalar_edit(original, kind, stored(typed)), written)
+        self.assertEqual(sync.scalar_edit(1.5, 'number', 1.23456789012), 1.23456789012)
+        self.change('space.card', stored(12.1))
+        self.run_sync()
+        self.assertIn('0.75625rem', (self.base / 'out/assets/tokens.css').read_text())
 
     def test_multi_page_selects_own_collection_and_reports_unrelated_edits(self):
         other = fixture_export(self.resolved, '0' * 64, 'other')

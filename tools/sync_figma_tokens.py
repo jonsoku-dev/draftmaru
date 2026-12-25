@@ -156,6 +156,13 @@ def _float32(value):
     return packed if math.isfinite(packed) else None
 
 
+def shortest_float32(value):
+    """Figma returns 12.1 as 12.100000381469727. Give the shortest number that it stores in the same way."""
+    if not isinstance(value, float) or _float32(value) != value:
+        return value
+    return next(short for digits in range(1, 10) if _float32(short := float(f'{value:.{digits}g}')) == value)
+
+
 def same(kind, left, right):
     left, right = native_value(kind, left), native_value(kind, right)
     if kind == 'color':
@@ -192,9 +199,9 @@ def scalar_edit(original, kind, observed):
         value = '#' + ''.join(f'{x:02x}' for x in (encoded[:3] if encoded[3] == 255 else encoded))
     elif kind == 'dimension':
         unit = 'rem' if original.endswith('rem') else 'px'
-        value = dimension_source(observed, unit)
+        value = dimension_source(shortest_float32(observed), unit)
     else:
-        value = observed
+        value = shortest_float32(observed)
     _, encoded = variable_value({'type': kind, 'value': value})
     if not same(kind, encoded, observed):
         raise ValueError('changed value cannot round-trip through the supported source representation')
