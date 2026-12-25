@@ -6,6 +6,7 @@ if __name__ == '__main__' and not __package__:
 
 import argparse
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -582,6 +583,14 @@ def require_finishable(prior):
         raise NotFinishable('--finish requires a prepared or safely recoverable unfinished job')
 
 
+def computer_failed(error):
+    """The computer stopped the check, not the app: a full disk, no permission, no Node, an old Node or no sandbox."""
+    if isinstance(error, OSError):  # A missing, replaced or linked file is a changed project.
+        return error.errno not in (errno.ENOENT, errno.EEXIST, errno.ENOTDIR, errno.ELOOP)
+    cause = error.__cause__
+    return isinstance(cause, safe_node_tests.TestRunError) and cause.results.get('error_kind') == 'sandbox'
+
+
 def published(out):
     return (out / 'admission').exists() or (out / 'evidence/promotion-receipts').exists()
 
@@ -814,7 +823,7 @@ def main():
         if created and not isinstance(exc, NotFinishable) and (args.out / 'promotion-request.json').is_file():
             try:
                 recoverable = isinstance(exc, RecoverableError)
-                if interrupted and not published(args.out):
+                if (interrupted or computer_failed(exc)) and not published(args.out):
                     with contextlib.suppress(ValueError):
                         require_finishable(parse(read(args.out / 'promotion-status.json')[1]))
                         recoverable = True

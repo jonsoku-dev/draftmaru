@@ -502,6 +502,30 @@ class PromoteTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads((self.out / 'promotion-status.json').read_text())['phase'], 'accepted')
 
+    def test_a_finish_that_the_computer_stopped_can_run_again(self):
+        old = self.root / 'old-node'
+        old.mkdir()
+        (old / 'node').write_text('#!/bin/sh\necho "Error: Node v22.1.0 is too old" >&2\nexit 1\n')
+        (old / 'node').chmod(0o755)
+        argv = [sys.executable, '-B', str(PROMOTE), '--finish', '--out', str(self.out)]
+        for message, path, mode, again in (('Trusted node executable unavailable', str(self.bin), 0o700, 0),
+                                            ('Node v22.1.0 is too old', f'{old}:{self.env["PATH"]}', 0o700, 0),
+                                            ('Permission denied', self.env['PATH'], 0o500, 0), ('must not contain symlinks', self.env['PATH'], 0o700, 1)):
+            with self.subTest(message):
+                shutil.rmtree(self.out, ignore_errors=True)
+                self.assertEqual(self.run_promote('--prepare-only').returncode, 0)
+                shutil.copytree(self.fixture, self.out, dirs_exist_ok=True)
+                (self.out / 'logs').chmod(mode)
+                if again:
+                    (self.out / 'app/alias.cjs').symlink_to('count.cjs')
+                result = subprocess.run(argv, capture_output=True, text=True, env=dict(self.env, PATH=path))
+                (self.out / 'logs').chmod(0o700)
+                (self.out / 'app/alias.cjs').unlink(missing_ok=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
+                result = subprocess.run(argv, capture_output=True, text=True, env=self.env)
+                self.assertEqual(result.returncode, again, result.stderr)
+
     def test_generator_cannot_redirect_controller_logs(self):
         external = self.root / 'outside-logs'
         external.mkdir()

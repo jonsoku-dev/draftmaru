@@ -172,7 +172,7 @@ def _trusted(names, project):
             break
         if value:
             return name, str(Path(value).resolve())
-    raise ValueError(f'Trusted {" or ".join(names)} executable unavailable outside project')
+    raise TestRunError(f'Trusted {" or ".join(names)} executable unavailable outside project', {'tests': [], 'sandbox': {}, 'error_kind': 'sandbox'})
 
 
 def run_tests(project, files, receipt_dir, *, timeout=60):
