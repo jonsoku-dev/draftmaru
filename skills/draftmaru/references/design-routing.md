@@ -19,10 +19,10 @@ You understand the sentence of the user; the router only looks for words. Read t
 | --- | --- |
 | `--work` | `new-ui` for a new or redesigned screen, page, app or site, also for "I need a login screen". `other` for an edit, an asset or a review. `research` for recommendations only. `hold` if the user stopped the work. |
 | `--exclude` | Every lane that the user leaves out or keeps as it is: `logo`, `icons`, `images`, `typography`, `motion`. `none` if there is none. |
-| `--destination` | `figma`, or `local` only if the user excluded Figma or asked for local HTML. |
+| `--destination` | `figma`, or `local` only if the user excluded Figma or asked for local HTML or code. |
 | `--forms` | The campaign forms that the user chose, as in `2` or `1,3`. `all` or `none` are also possible. |
 
-A stated value wins over the words. For a value that is missing, the router uses a suggestion from the words. Read `unclear` in every plan: each entry names the option that settles it. If the words and your value differ, read the request again, and ask the user if you are still not sure. A plain request to stop holds even with `--work new-ui`.
+A stated value wins over the words. For a value that is missing, the router uses a suggestion from the words, which can be wrong. Read `unclear` in every plan. An entry for a missing value names the option that states it: `--exclude` as soon as the words name a logo, icons, images, fonts or motion, and `--forms` for every answer that is not a bare number, a form name or "all". An entry for a stated value says that the words differ from it, or quotes a sentence with a word such as "cancel". Read that part of the request again, and ask the user if you are still not sure. A plain request to stop holds even with `--work new-ui`.
 
 New UI and redesigns start at the [direction and review step](direction-selection.md): `direct` if one direction is concrete, `compare` if the user asked for a comparison. If the direction is unclear, look at the existing design and the request first. Then follow [fonts first and real review](design-review.md). Read the originals of Impeccable and of the web taste skill where it applies. Create the needed game roles only after real image generation. Reusing one image across widths for the same action is fine; different actions or sections each need their own purpose. If the text of a generated title or button grows, the frame around it and the content below must move with it. Routing alone gives no permission to run anything and is no evidence.
 
