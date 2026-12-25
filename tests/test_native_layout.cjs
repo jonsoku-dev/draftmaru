@@ -80,6 +80,21 @@ test('accepted Group to Group to Frame trees reuse original nodes and fixed geom
   assert.deepEqual(h.absolute(s.a), before); assert.equal(s.b.parent, s.screen);
 });
 
+test('a grid that declares only its column and row gaps is built', () => {
+  const h = host(), s = scene(h);
+  s.b.x = 28; s.b.y = 0;
+  const createFrame = h.figma.createFrame;
+  h.figma.createFrame = () => {
+    const node = createFrame(); let spacing = 0;
+    // Figma refuses a spacing that is not a number.
+    Object.defineProperty(node, 'itemSpacing', {get: () => spacing, set(value) {assert.equal(typeof value, 'number', 'in set_itemSpacing: Expected number'); spacing = value;}});
+    return node;
+  };
+  h.context.placeDeclaredLayerParents(s.screen, [{key: 'grid', kind: 'auto-layout', parent: null, children: ['a', 'b'],
+    layout: {direction: 'GRID', columns: 2, column_gap: 8, row_gap: 8, padding: [0, 0, 0, 0], width: 'fixed', height: 'hug'}}], s.resolve);
+  assert.equal(s.a.parent.layoutMode, 'GRID'); assert.equal(s.a.parent.gridColumnGap, 8);
+});
+
 test('group failure rolls back only newly created containers and restores identity/order/metadata', () => {
   const h = host(), s = scene(h); const original = [...s.screen.children]; h.figma.failGroup = true;
   assert.throws(() => h.context.placeDeclaredLayerParents(s.screen,

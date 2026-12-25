@@ -1351,7 +1351,7 @@ function placeDeclaredLayerParents(screen, containers, resolve, prefix = '') {
           node.y = Math.min(...positions.map(p => p.y)) - padding[0];
           node.resize(Math.max(...positions.map(p => p.x + p.width)) - node.x + padding[1], Math.max(...positions.map(p => p.y + p.height)) - node.y + padding[2]);
           [node.paddingTop, node.paddingRight, node.paddingBottom, node.paddingLeft] = padding;
-          node.itemSpacing = item.layout.gap;
+          node.itemSpacing = item.layout.gap ?? 0;
         } else throw Error('unsupported container: ' + item.key);
         for (const member of members) reparent(member, node);
       }
