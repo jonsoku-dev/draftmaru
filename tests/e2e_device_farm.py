@@ -51,6 +51,11 @@ class WebPageTest(unittest.TestCase):
         report = device_farm.run_matrix_sync(None, manifest, approval_sha256=device_farm.plan_matrix(manifest)['approval_sha256'])
         return report['runs'][0]['steps'][-1]['issues']
 
+    def test_empty_elements_do_not_use_up_the_limit(self):
+        html = '<!doctype html><body>' + '<div></div>' * 5000 + '<div style="height:1px"></div>' * 600 + '<p>After them</p>'
+        with browser() as (port, path):
+            self.assertEqual(self.issues(port, path, html, {'action': 'capture', 'checks': {'expect_text': ['After them']}}), [])
+
     def test_only_content_that_nobody_can_scroll_to_is_offscreen(self):
         fixed = '<div style="position:fixed;bottom:-20px;height:60px" id=cut><p id=cut-text style="margin:30px 0 0">Buy</p></div>'
         long = '<div id=app style="height:3000px"><h1 id=title>Shop</h1></div><p id=below>Terms</p>'

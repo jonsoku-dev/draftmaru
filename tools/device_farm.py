@@ -793,7 +793,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
         "(function(){"
         "if(typeof window.__draftmaruDomSnapshot==='function'){return window.__draftmaruDomSnapshot();}"
         "var els=document.querySelectorAll('a,button,input,select,textarea,[role],[data-testid],h1,h2,h3,p,span,label,div');"
-        "var out=[];var limit=Math.min(els.length,500);"
+        "var out=[];"
         # The top and bottom of what the user can reach by scrolling. Nothing scrolls a fixed layer or a locked page.
         "var root=document.scrollingElement||document.documentElement;var page=root;"
         "var flow=window.getComputedStyle(document.documentElement).overflowY;"
@@ -804,7 +804,7 @@ class WebViewCdpDriver(BaseDeviceDriver):
         "if(p!==el&&/auto|scroll/.test(ps.overflowY)){var top=p.getBoundingClientRect().top-p.scrollTop;return [top,top+p.scrollHeight];}"
         "if(ps.position==='fixed')return [0,0];"
         "}return /hidden|clip/.test(flow)?[0,0]:[-root.scrollTop,root.scrollHeight-root.scrollTop];}"
-        "for(var i=0;i<limit;i++){"
+        f"for(var i=0;i<els.length&&out.length<{native_app_tree.MAX_TREE_NODES};i++){{"
         "var el=els[i];var r=el.getBoundingClientRect();"
         "if(!r||r.width<=0||r.height<=0)continue;"
         "var cs=window.getComputedStyle(el);"
