@@ -339,7 +339,7 @@ class CollectTest(unittest.TestCase):
 
     FILES = {
         '/a.png': ('image/jpeg', PNG), '/mark.svg': ('image/svg+xml', (SVG % '<path fill="#abc" d="M0 0"/>').encode()), '/clip.mp4': ('video/mp4', MP4), '/clip.webm': ('video/webm', WEBM),
-        '/clip.mov': ('video/quicktime', b'\0\0\0\x14ftypqt  ' + bytes(8)), '/fake.mp4': ('video/mp4', b'<html>'), '/fake.png': ('image/png', b'<html>'), '/page': ('text/html', b'<html>'), '/bad.svg': ('image/svg+xml', b'<svg'),
+        '/clip.mov': ('video/quicktime', b'\0\0\0\x14ftypqt  ' + bytes(8)), '/fake.mp4': ('video/mp4', b'<html>'), '/fake.png': ('image/png', b'<html>'), '/page': ('text/html', b'<html>'), '/bad.svg': ('image/svg+xml', b'<svg'), '/cut.png': ('image/png', PNG[:-9]),
     }
 
     @classmethod
@@ -354,6 +354,7 @@ class CollectTest(unittest.TestCase):
                 kind, body = cls.FILES[self.path]
                 self.send_response(200)
                 self.send_header('Content-Type', kind)
+                self.send_header('Content-Length', len(PNG if self.path == '/cut.png' else body))
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -396,7 +397,7 @@ echo '{{"streams":[{sound}{{"codec_type":"video","codec_name":"h264","width":'$w
 
     def test_a_refused_answer_says_why(self):
         for path, video, words in (('/moved.png', False, 'redirect refused'), ('/page', False, 'unsupported media type: text/html'), ('/clip.mp4', False, 'unsupported media type'), ('/fake.png', False, 'raster signature do not match'),
-                                   ('/fake.mp4', True, 'container signature do not match'), ('/bad.svg', False, 'Malformed SVG')):
+                                   ('/fake.mp4', True, 'container signature do not match'), ('/bad.svg', False, 'Malformed SVG'), ('/cut.png', False, 'download was incomplete')):
             with self.subTest(path):
                 result = self.fetch(path, video)
                 self.assertEqual(result['status'], 'unavailable')

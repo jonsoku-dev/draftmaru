@@ -685,6 +685,9 @@ def _fetch(url, is_video=False, page_origin=None, reviewed_origins=()):
             raw = response.read(max_bytes + 1)
             if len(raw) > max_bytes:
                 return {'url': url, 'status': 'unavailable', 'reason': f'media exceeds {max_bytes // 1_000_000} MB'}
+            # The bytes that the server announced and did not send. A read with a limit does not report them.
+            if response.length:
+                return {'url': url, 'status': 'unavailable', 'reason': 'download was incomplete'}
             response_mime = mime
             if is_video:
                 if not video_signature(raw, mime):
