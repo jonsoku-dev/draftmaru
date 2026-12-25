@@ -1111,9 +1111,12 @@ def main(argv=None) -> int:
         )
         if args.require_executed and report.get('status') == 'approval-required':
             report['exit_code'] = 2
-        if args.out is not None:
-            private_io.atomic_write_json(args.out, report)
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+        # The finished results reach the user also when only the file or only stdout works.
+        try:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        finally:
+            if args.out is not None:
+                private_io.atomic_write_json(args.out, report)
         print(
             f"device-farm: execution_state={report.get('execution_state')} "
             f"exit_code={report.get('exit_code')} runs={report.get('run_count')}",
