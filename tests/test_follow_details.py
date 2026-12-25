@@ -338,9 +338,25 @@ class FollowerCommandTests(unittest.TestCase):
                              {'state': 'read', 'operation_id': 'op', 'readback': 'r.json', 'native_session': 's', 'change_fence': {'cursor': 1}})
             command = called.call_args.args[0]
             self.assertEqual((command[command.index('--key') + 1], command[command.index('--expected-revision') + 1], command[-1]), ('disc', self.REVISION, '--fresh'))
-        for outcome, message in ((SimpleNamespace(returncode=1, stdout=''), 'signed-read-failed'), (SimpleNamespace(returncode=0, stdout='{"state":"failed"}'), 'Missing successful native readback')):
-            with self.subTest(message), patch.object(run, 'run', return_value=outcome), self.assertRaisesRegex(ValueError, message):
+        for outcome, message in ((SimpleNamespace(returncode=1, stdout='', stderr=''), 'signed-read-failed'), (SimpleNamespace(returncode=0, stdout='{"state":"failed"}'), 'Missing successful native readback'),
+                                 (SimpleNamespace(returncode=2, stdout='', stderr='plan 1\nfigma-control: Open the plugin.\n'), 'signed-read-failed: figma-control: Open the plugin'),
+                                 (SimpleNamespace(returncode=2, stdout='{"state":"expired","error":null}\n', stderr=''), 'signed-read-failed: expired'),
+                                 (SimpleNamespace(returncode=2, stdout='{"state":"error","error":"Layer is gone"}\n', stderr=''), 'signed-read-failed: error: Layer is gone'),
+                                 (run.TimeoutExpired(['private-command'], 30), 'signed-read-failed: no answer within 30 seconds')):
+            with self.subTest(message), patch.object(run, 'run', side_effect=[outcome]), self.assertRaisesRegex(ValueError, message):
                 follow.read_operation(args, 'disc', self.REVISION, 'read')
+
+    def test_the_record_keeps_why_a_read_failed(self):
+        self.state.mkdir(mode=0o700)
+        args = SimpleNamespace(workspace=self.root, file_key='demo', page_id='1:0', read_timeout=20, inspect_task='disc', inspect_revision=self.REVISION,
+                               read_task='disc', revision=self.REVISION, include_text=False, apply_clean=False, pairing=None, resume_chat=False)
+        refused = SimpleNamespace(returncode=2, stdout='', stderr='figma-control: ' + 'Open the plugin, ' * 15 + 'then read again.\n')
+        with patch.object(follow._lazy('subprocess'), 'run', return_value=refused), contextlib.redirect_stdout(io.StringIO()):
+            path = follow.handle_batch(args, self.state, None, self.events(1, {'node_id': '1:2'}))
+        record = json.loads(path.read_text())
+        for part in ('details', 'read'):
+            with self.subTest(part):
+                self.assertEqual(record[part], {'state': 'read-required', 'reason': 'signed-read-failed: ' + refused.stderr.strip()})
 
     def test_observed_fields_skip_unavailable_values_and_name_other_paints(self):
         fields = {'fills': {'value': [None, {'type': 'IMAGE'}, {'type': 'SOLID', 'color': {'r': 1, 'g': 1, 'b': 1}}]}, 'opacity': {'unavailable': True},

@@ -138,9 +138,17 @@ def read_operation(args, key, revision, operation, options=()):
     cmd = [sys.executable, '-B', str(ROOT / 'figma_control.py'), 'run', '--workspace', str(args.workspace),
            '--key', key, '--expected-revision', revision, '--operation', operation,
            '--file-key', args.file_key, '--page-id', args.page_id, '--timeout', str(args.read_timeout), *options]
-    proc = _lazy('subprocess').run(cmd, capture_output=True, text=True, timeout=args.read_timeout + 10)
+    try:
+        proc = _lazy('subprocess').run(cmd, capture_output=True, text=True, timeout=args.read_timeout + 10)
+    except _lazy('subprocess').TimeoutExpired as exc:
+        raise ValueError(f'signed-read-failed: no answer within {exc.timeout:g} seconds') from None
     if proc.returncode:
-        raise ValueError('signed-read-failed')
+        # A read that ran and failed prints its operation. A refused command explains itself on stderr.
+        reason = proc.stderr.strip().rpartition('\n')[2]
+        if proc.stdout.strip():
+            operation = json.loads(proc.stdout)
+            reason = ': '.join(str(operation[key]) for key in ('state', 'error') if operation.get(key))
+        raise ValueError(': '.join(filter(None, ('signed-read-failed', reason))))
     receipt = json.loads(proc.stdout)
     if receipt.get('state') != 'ok' or not receipt.get('readback'):
         raise ValueError('Missing successful native readback.')
@@ -485,7 +493,7 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
         try:
             record['details'] = inspect_events(args,relevant)
         except (OSError, ValueError, KeyError, _lazy('subprocess').TimeoutExpired) as exc:
-            record['details'] = {'state':'read-required','reason':str(exc)[:200]}
+            record['details'] = {'state':'read-required','reason':str(exc)[:500]}
         record.update({key: record['details'][key] for key in ('detail_readback_path', 'observed_fields') if key in record['details']})
         save(path,record)
     if args.read_task and (not record.get('read') or record['read']['state'] == 'recovery-required'):
@@ -504,7 +512,7 @@ def handle_batch(args, directory, thread, batch, *, replaying=False):
                               all(event.get('scope') == batch['scope'] for event in relevant))
                 record['read'] = fresh_read(args,event_dir,consistent,relevant,batch)
             except (OSError, ValueError, KeyError, _lazy('subprocess').TimeoutExpired) as exc:
-                record['read'] = {'state':'read-required','reason':type(exc).__name__}
+                record['read'] = {'state':'read-required','reason':str(exc)[:500]}
         save(path, record)
         if not quiet:
             print(json.dumps(record['read'],ensure_ascii=False),flush=True)
