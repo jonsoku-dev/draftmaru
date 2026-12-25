@@ -25,6 +25,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 
@@ -583,8 +584,11 @@ class IosPersistentDriver(BaseDeviceDriver):
                 'safe_area_insets': state.get('safe_area_insets') or self.target.get('safe_area_insets') or {},
                 'meta': {'mode': self.driver_mode, 'agent_port': self.agent_port},
             }
-        shot = self._simctl('io', self._udid, 'screenshot', '--type=png', '-')
-        png = bytes(shot)
+        with tempfile.TemporaryDirectory() as folder:
+            # simctl writes a file named "-" where its help promises stdout.
+            image = Path(folder) / 'display.png'
+            self._simctl('io', self._udid, 'screenshot', '--type=png', str(image))
+            png = image.read_bytes()
         screen = native_app_tree.validate_png(png)
         return {
             'nodes': None,

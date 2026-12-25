@@ -531,12 +531,16 @@ class _Command:
         self.png, self.answers, self.calls = png, answers, []
 
     def __call__(self, command, **_options):
+        if 'screenshot' in command:
+            # simctl writes the picture to its last argument, also when that is "-".
+            Path(command[-1]).write_bytes(self.png)
+            return subprocess.CompletedProcess(command, 0, b'', b'')
         words = command[2:] if command[0] == 'xcrun' else command[3:]
         if words[0] == 'shell':
             words = ['shell', *shlex.split(words[1])]
         self.calls.append(words)
         text = ' '.join(words)
-        if 'screencap' in text or 'screenshot' in text:
+        if 'screencap' in text:
             return subprocess.CompletedProcess(command, 0, self.png, b'')
         for start, answer in self.answers.get('replies', {}).items():
             if text == start:
