@@ -345,7 +345,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     const around=block?getComputedStyle(block):style;
     const rtl=block&&around.unicodeBidi==='plaintext'?/^\P{L}*(?=\p{L})[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(block.textContent):around.direction==='rtl';
     const text={characters, fontFamily:drawnFamily(style.fontFamily),
-      fontWeight:numeric(style.fontWeight,400),fontSize:numeric(style.fontSize,16),
+      fontWeight:numeric(style.fontWeight,400),fontSize:Math.max(1,numeric(style.fontSize,16)),
       lineHeight:numeric(style.lineHeight,numeric(style.fontSize,16)*1.2),
       textAlignHorizontal:({center:'center',right:'right',left:'left',end:rtl?'left':'right'})[around.textAlign?.replace('-webkit-','')]||(rtl?'right':'left'),
       color:gradient?undefined:ink(style)||'#000000'};
@@ -881,7 +881,7 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     if(key==='unscaled')return target;
     if(key==='drawnScale')return scale;
     const value=target[key];
-    return typeof value==='string'&&SCALED.test(key)&&!value.includes('url(')?value.replace(/-?[\d.]+px/g,length=>unit(numeric(length)*scale)+'px'):value;
+    return typeof value==='string'&&SCALED.test(key)&&!value.includes('url(')?value.replace(/-?[\d.]+(?:e[+-]?\d+)?px/g,length=>unit(numeric(length)*scale)+'px'):value;
   }});
   const borderOf = (s, side) => ['none','hidden',undefined].includes(s['border'+side+'Style'])?0:numeric(s['border'+side+'Width']);
   // The url() layers of a background or mask, with the size, position and repeat that belong to each.

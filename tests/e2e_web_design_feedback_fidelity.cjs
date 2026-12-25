@@ -71,6 +71,9 @@ class MockNode {
     Object.assign(this, { id: String(nextId++), type, name: type, x: 0, y: 0, width: 0, height: 0, opacity: 1,
       fills: [], strokes: [], effects: [], children: [], data: {}, reactions: [], visible: true });
   }
+  // As in Figma, no text is smaller than 1.
+  set fontSize(value) { if (value < 1) throw Error('in set_fontSize: Expected number >= 1, got ' + value); this._fontSize = value; }
+  get fontSize() { return this._fontSize; }
   resize(width, height) { this.width = width; this.height = height; }
   appendChild(node) {
     if (node.parent) node.parent.children = node.parent.children.filter(child => child !== node);
@@ -514,6 +517,13 @@ test('text, borders and corners of a scaled box have the size that the browser d
   assert.deepEqual([main.layoutHints.padding, pseudo.paint, pseudo.box.x, pseudo.box.width], [[12, 12, 12, 12], { borderWidth: 2, borderColor: '#0000ff' }, 17, 14]);
   assert.deepEqual(elements.filter(element => element.text).map(element => [element.kind, element.text.characters, element.text.fontSize]), [['text', 'Hint', 10], ['component', 'Go', 10], ['text', 'Words', 16]]);
   assert.deepEqual(parts.limitations, []);
+  // The browser writes the radius of a pill as 3.35544e+07px.
+  assert.equal((await look('transform-origin:0 0;transform:scale(.12);width:1200px;height:600px;border-radius:calc(infinity*1px);background:#ffffff')).screen.elements[0].paint.borderRadius, 36);
+  const tiny = await look('transform-origin:0 0;transform:scale(.05);width:1280px;font-size:16px;background:#ffffff', 'Thumbnail words');
+  assert.equal(tiny.screen.elements[1].text.fontSize, 1);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftmaru-tiny-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.equal((await applyPlan(preparePlan(dir, tiny))).result.receipt.screens.length, 1);
   assert.deepEqual((await look('transform:scale(1,.5);background:#ffffff')).limitations, ['unevenly scaled text, borders and corners']);
   assert.deepEqual((await look('border:0;border-radius:0;box-shadow:none;transform:scale(1,.5);background:#ffffff', '')).limitations, []);
 });
