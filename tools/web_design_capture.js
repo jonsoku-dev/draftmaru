@@ -315,7 +315,9 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
     for(let s=style;s;s=el&&getComputedStyle(el),el=el?.parentElement||el?.getRootNode?.().host)if([s.backgroundClip,s.webkitBackgroundClip].includes('text'))return '#000000';
     return numeric(style.webkitTextStrokeWidth)>0&&color(style.webkitTextStrokeColor)||textShadow(style);
   }
+  const vertical=style=>/^(?:vertical|sideways)-/.test(style.writingMode||'');
   function typography(style, characters, el) {
+    if(vertical(style))limitations.add('vertical text drawn horizontally');
     characters = textTransform(style, characters);
     const clipped=style.backgroundClip==='text'||style.webkitBackgroundClip==='text';
     const cssGradient=clipped?firstTextGradient(style.backgroundImage||''):null;
@@ -1142,11 +1144,12 @@ function captureWebDesign({screenId, extent = 'document', maxLayers = 1500} = {}
       }
       segment=null;
     }
-    if(runs.length===1&&!(preserved&&text.includes('\t'))){
+    const whole=vertical(style)&&box(range.getBoundingClientRect());
+    if(whole||runs.length===1&&!(preserved&&text.includes('\t'))){
       // The browser gives no width to the spaces around the text of a block. In Figma they would push the text and carry its underline.
       const drawn=(from,to)=>{range.setStart(node,from);range.setEnd(node,to);return [...range.getClientRects()].some(r=>r.width>0);};
       const lead=text.length-text.trimStart().length, tail=text.trimEnd().length;
-      segment={characters:text.slice(lead&&!drawn(0,lead)?lead:0,tail<text.length&&!drawn(tail,text.length)?tail:text.length),box:box(runs[0])}; finish(); return;
+      segment={characters:text.slice(lead&&!drawn(0,lead)?lead:0,tail<text.length&&!drawn(tail,text.length)?tail:text.length),box:whole||box(runs[0])}; finish(); return;
     }
     for(let i=0;i<text.length;){
       const len=text.codePointAt(i)>65535?2:1;

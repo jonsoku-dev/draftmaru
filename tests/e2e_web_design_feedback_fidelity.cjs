@@ -450,6 +450,17 @@ test('spaces and tabs stay where the page keeps them', async t => {
   assert.deepEqual(lines, ['if (a) {', '    b;', '        c;', 'ab      d;   ', '}', '  one   2', '  x', '    wrap', 'a line', 'next', 'plain words']);
 });
 
+test('vertical text stays one layer and is named', async t => {
+  const html = `<!doctype html><title>Vertical</title><style>body{font:16px Arial} p{writing-mode:vertical-rl;height:60px}</style><p>Vertical text wraps <b>here</b></p>`;
+  const observed = await capturePage(t, 'data:text/html,' + encodeURIComponent(html), { screenId: 'WEB-vertical' });
+  if (!observed) return;
+  const { screen, limitations } = observed.capture;
+  assert.deepEqual(screen.elements.map(element => element.text.characters), ['Vertical text wraps ', 'here']);
+  assert.deepEqual(plain(limitations), ['vertical text drawn horizontally']);
+  const [{ box }] = screen.elements;
+  assert.ok(box.width > 40 && box.height > 50 && box.height <= 60, JSON.stringify(box));
+});
+
 test('media sharing one insertion point keep their paint order through graph binding and native apply', async t => {
   const server = await serve();
   try {
