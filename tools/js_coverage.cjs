@@ -1,5 +1,5 @@
 'use strict';
-/* Line coverage of JavaScript, also for source that a test runs with node:vm or joins into one script.
+/* Line coverage of JavaScript, also for source that a test runs with node:vm, joins into one script or evaluates in Chrome.
  * node --require js_coverage.cjs ...   records one process, with DRAFTMARU_JS_COVERAGE={"root", "out", "files"}
  * node js_coverage.cjs                 reads the records of all processes and prints {file: {lines, missing}} */
 const fs = require('node:fs');
@@ -15,6 +15,40 @@ function unused(functions, length) {
   return used;
 }
 
+// Code that Chrome runs through its debugging pipe is counted in the page: ask Chrome around each evaluation of a file.
+function recordChrome(sources, add) {
+  const childProcess = require('node:child_process'), {spawn} = childProcess;
+  childProcess.spawn = (...params) => {
+    const proc = spawn(...params);
+    if (!Array.isArray(params[1]) || !params[1].includes('--remote-debugging-pipe')) return proc;
+    const [, , , input, output] = proc.stdio, write = input.write.bind(input), waiting = new Map();
+    let last = 1e9, buffer = '';
+    input.write = (message, ...rest) => {
+      const {method, params: {expression} = {}, sessionId} = JSON.parse(message.slice(0, -1));
+      if (method !== 'Runtime.evaluate' || !sources.some(([, source]) => source && expression.includes(source))) return write(message, ...rest);
+      const ask = (name, settings) => write(JSON.stringify({id: last += 1, method: name, params: settings, sessionId}) + '\0');
+      ask('Profiler.enable');
+      ask('Profiler.startPreciseCoverage', {callCount: true, detailed: true});
+      const sent = write(message, ...rest);
+      ask('Profiler.takePreciseCoverage');
+      waiting.set(last, expression);
+      return sent;
+    };
+    output.on('data', chunk => {
+      const messages = (buffer += chunk).split('\0');
+      buffer = messages.pop();
+      for (const {id, result} of messages.map(text => JSON.parse(text))) {
+        const expression = waiting.get(id);
+        waiting.delete(id);
+        // The page has other scripts. Only this one is as long as the expression.
+        for (const {functions} of expression && result?.result || []) if (functions[0].ranges[0].endOffset === expression.length) add(functions, expression);
+      }
+    });
+    return proc;
+  };
+  require('node:module').syncBuiltinESMExports();
+}
+
 function record() {
   const {Session} = require('node:inspector');
   const session = new Session(), scripts = [];
@@ -24,20 +58,22 @@ function record() {
   post('Debugger.enable');
   post('Profiler.enable');
   post('Profiler.startPreciseCoverage', {callCount: true, detailed: true});
-  process.on('exit', () => {
-    const known = new Set(scripts), sources = files.map(file => [file, read(file).trim()]), found = {};
-    for (const {scriptId, functions} of post('Profiler.takePreciseCoverage').result) {
-      if (!known.has(scriptId)) continue;
-      const text = post('Debugger.getScriptSource', {scriptId}).scriptSource;
-      let used;
-      for (const [file, source] of sources) {
-        const at = source ? text.indexOf(source) : -1;
-        if (at < 0) continue;
-        used ||= unused(functions, text.length);
-        const total = found[file] ||= new Uint8Array(source.length);
-        for (let i = 0; i < source.length; i += 1) if (used[at + i]) total[i] = 1;
-      }
+  const sources = files.map(file => [file, read(file).trim()]), found = {};
+  const add = (functions, text) => {
+    let used;
+    for (const [file, source] of sources) {
+      const at = source ? text.indexOf(source) : -1;
+      if (at < 0) continue;
+      used ||= unused(functions, text.length);
+      const total = found[file] ||= new Uint8Array(source.length);
+      for (let i = 0; i < source.length; i += 1) if (used[at + i]) total[i] = 1;
     }
+  };
+  recordChrome(sources, add);
+  process.on('exit', () => {
+    const known = new Set(scripts);
+    for (const {scriptId, functions} of post('Profiler.takePreciseCoverage').result)
+      if (known.has(scriptId)) add(functions, post('Debugger.getScriptSource', {scriptId}).scriptSource);
     if (!Object.keys(found).length) return;
     const rows = Object.fromEntries(Object.entries(found).map(([file, used]) => [file, Buffer.from(used).toString('latin1').replace(/(\0+)|(\x01+)/g, (run, no) => (no ? '-' : '+') + run.length)]));
     fs.writeFileSync(path.join(out, `js-${process.pid}-${require('node:worker_threads').threadId}-${Date.now()}.json`), JSON.stringify(rows));

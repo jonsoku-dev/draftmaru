@@ -109,6 +109,10 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(coverage_check.worse(files, {'old.py': 1}), [
             'new.py: 1 lines without a test, 0 allowed. Lines 4', 'old.py: 5 lines without a test, 1 allowed. Lines 1-3 9-10'])
 
+    def test_an_update_never_raises_a_limit(self):
+        files = {'better.py': {'lines': 9, 'missing': [1]}, 'worse.py': {'lines': 9, 'missing': [1, 2, 3]}, 'new.py': {'lines': 9, 'missing': [4]}}
+        self.assertEqual(coverage_check.lowered(files, {'better.py': 5, 'worse.py': 2, 'gone.py': 1}), {'better.py': 1, 'new.py': 0, 'worse.py': 2})
+
     def test_lines_are_counted_in_a_script_that_a_test_joins_and_runs(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()

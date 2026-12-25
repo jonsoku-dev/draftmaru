@@ -2,11 +2,11 @@
 """Run the tests and measure which lines of the Python and JavaScript code they run.
 
 coverage_check.py            run all tests, print the coverage and compare it with tools/coverage-baseline.json
-coverage_check.py --update   also write the new baseline
+coverage_check.py --update   also write lower numbers to the baseline. It never raises one
 coverage_check.py --json F   also write the lines that no test runs to F
 
 A file may not have more lines without a test than the baseline allows. A new file starts at zero.
-Not measured: JSX, which runs only as a bundle, and scripts that run only inside Chrome or Figma.
+Not measured: JSX, which runs only as a bundle, single functions that a tool sends to Chrome, and scripts that run only inside Figma.
 """
 if __name__ == '__main__' and not __package__:
     import host_versions
@@ -34,6 +34,8 @@ sigterm = True
 patch = subprocess
 source = {source}
 data_file = {out}/data
+[report]
+include_namespace_packages = True
 """
 
 
@@ -82,6 +84,11 @@ def worse(files, baseline):
             for name, file in sorted(files.items()) if len(file['missing']) > baseline.get(name, 0) + (JITTER if name in baseline else 0)]
 
 
+def lowered(files, baseline):
+    """The new baseline. A number that went up keeps its old limit, so the file stays a problem until a test runs its lines."""
+    return {name: min(len(file['missing']), baseline.get(name, 0)) for name, file in sorted(files.items())}
+
+
 def summary(files):
     rows = []
     for title, suffixes in (('Python', ('.py',)), ('JavaScript', ('.js', '.mjs', '.cjs'))):
@@ -102,10 +109,10 @@ def main(argv=None):
     if args.json:
         args.json.write_text(json.dumps({name: {**file, 'missing': ranges(file['missing'])} for name, file in files.items()}, indent=1), encoding='utf-8')
     path = ROOT / BASELINE
-    problems = worse(files, json.loads(path.read_bytes())) if path.is_file() else []
+    baseline = json.loads(path.read_bytes()) if path.is_file() else {name: len(file['missing']) for name, file in files.items()}
+    problems = worse(files, baseline)
     if args.update and passed:
-        path.write_text(json.dumps({name: len(file['missing']) for name, file in sorted(files.items())}, indent=1) + '\n', encoding='utf-8')
-        problems = []
+        path.write_text(json.dumps(lowered(files, baseline), indent=1) + '\n', encoding='utf-8')
     for problem in problems:
         print(problem)
     return int(not passed or bool(problems))

@@ -168,10 +168,10 @@ When you add a library or change its version, update the [OSS inventory](docs/os
 
 ```sh
 python3 -B tools/coverage_check.py --json COVERAGE   # run everything and list the lines that no test runs
-python3 -B tools/coverage_check.py --update          # also write the new baseline, after you covered more lines
+python3 -B tools/coverage_check.py --update          # also write lower numbers to the baseline; it never raises one
 ```
 
-It needs `requirements-coverage.txt` in the test environment. Commit your work first and change nothing while it runs, because tests notice when their source changes. It does not measure JSX, which runs only as a bundle, or scripts that run only inside Chrome or Figma.
+It needs `requirements-coverage.txt` in the test environment. Commit your work first and change nothing while it runs, because tests notice when their source changes. It counts a file that a tool runs inside Chrome. It does not measure JSX, which runs only as a bundle, single functions that a tool sends to Chrome, or scripts that run only inside Figma.
 
 Do not write a test that only calls code to raise the number. Assert a result or a refusal, and delete code that cannot be reached.
 
