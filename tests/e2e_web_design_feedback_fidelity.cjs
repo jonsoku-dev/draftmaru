@@ -650,6 +650,15 @@ test('a filled text field is named as missing and its value stays private', asyn
   assert.doesNotMatch(JSON.stringify({ ...capture, pathname: null }), /Private/);
 });
 
+test('text of a right-to-left page keeps its side', async t => {
+  const html = `<!doctype html><html dir="rtl"><title>Sides</title><style>body{font:16px Arial}</style><input placeholder="hint">
+    <p>start</p><p style="text-align:end">end</p><p style="text-align:left">left</p><p style="text-align:center">center</p><p dir="ltr">ltr</p>`;
+  const observed = await capturePage(t, 'data:text/html;charset=utf-8,' + encodeURIComponent(html), { screenId: 'WEB-sides' });
+  if (!observed) return;
+  assert.deepEqual(plain(observed.capture.screen.elements.filter(element => element.kind === 'text').map(({ text }) => [text.characters, text.textAlignHorizontal])),
+    [['hint', 'right'], ['start', 'right'], ['end', 'left'], ['left', 'left'], ['center', 'center'], ['ltr', 'left']]);
+});
+
 test('text has the color that the browser fills it with, and invisible text gives no layer', async t => {
   const html = `<!doctype html><title>Ink</title><style>body{font:16px Arial} .float::placeholder{color:transparent}</style>
     <p style="color:transparent">Clear</p><p style="color:rgb(0 0 0 / 0)">No alpha</p><button style="color:transparent;background:#0066cc;border:0">Loading</button>
