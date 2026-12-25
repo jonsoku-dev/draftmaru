@@ -268,3 +268,32 @@ visit('An invite name that was cleared stays empty', '/atlas/members/invite?sign
     await click('#dialog-close');
   }
 });
+
+const WORKSPACE = ['tools/owned_production_workspace.py', 'serve', '--port', '0'];
+visit("The browser's Back and Forward keep a recorded decision", '/#/review?package=pkg-field-input', async ({evaluate, wait, click, type, text, value}) => {
+  await click('#decision-changes');
+  await type('#decision-note', 'Focus ring is missing');
+  await click('.decision-form [type=submit]');
+  await wait("location.hash.startsWith('#/review/recorded')");
+  const recorded = await text('#decision-status');
+  assert.match(recorded, /^Request changes recorded/);
+  await evaluate('history.back()');
+  await wait("!document.querySelector('#decision-status')");
+  await evaluate('history.forward()');
+  await wait("Boolean(document.querySelector('#decision-status'))");
+  assert.deepEqual([await text('#decision-status'), await value('[name=decision]:checked'), await value('#decision-note')], [recorded, 'changes', 'Focus ring is missing']);
+}, WORKSPACE);
+
+for (const [query, page] of [['zzz', '#/queue/empty'], ['field', '#/queue']]) {
+  visit(`The browser's Back keeps the typed search ${query}`, '/#/queue', async ({evaluate, wait, click, type, text, value}) => {
+    await type('#filter-search', query);
+    await click('#filter-apply');
+    await wait(`location.hash === ${JSON.stringify(page)}`);
+    const shown = await text('.result-count');
+    await click('a[href^="#/review"]');
+    await wait("Boolean(document.querySelector('#decision-note'))");
+    await evaluate('history.back()');
+    await wait("Boolean(document.querySelector('#filter-search'))");
+    assert.deepEqual([await value('#filter-search'), await text('.result-count')], [query, shown]);
+  }, WORKSPACE);
+}

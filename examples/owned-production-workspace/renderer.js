@@ -548,7 +548,9 @@ async function mount() {
       fromAction = false;
       return render();
     }
-    if (!fromAction || !model) model = freshModel(route.state, route.packageKey);
+    if (!fromAction || !model) model = { ...freshModel(route.state, route.packageKey), ...history.state };
+    // Back and Forward return to what the reviewer entered, not to the example of the route.
+    else history.replaceState({ filter: model.filter, decision: model.decision }, '');
     fromAction = false;
     const { screen, state } = route;
     pendingMedia = [];
