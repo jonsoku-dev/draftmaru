@@ -1102,3 +1102,57 @@ test('a new property on a component that exists is refused by name', async () =>
   await assert.rejects(() => ensureSemanticComponents(figma, page, contract), /^Error: Conflict: cannot add component property nf01\.component-families\/set:input\.showValue to an existing component set$/);
   assert.deepEqual(snapshotTree(page), before);
 });
+
+test('a failed update gives the text and the indicator of a component their old look back', async () => {
+  const failState = {};
+  const { figma, page } = createMockFigmaWorld(failState);
+  const contract = buildSixFamiliesContract();
+  const created = await ensureSemanticComponents(figma, page, contract);
+  const mainId = created.componentSets.find(set => set.family === 'radio').variants[0].id;
+  const main = page.findOne(node => node.id === mainId);
+  const look = () => deepCopy([main, ...main.children].map(node => [node.name, node.fontName, node.fontSize, node.fills, node.strokes, node.strokeWeight, node.cornerRadius, node.paddingTop, node.itemSpacing]));
+  main.children[0].cornerRadius = main.children[0].strokeWeight = main.strokeWeight = 5;
+  const before = look();
+
+  const next = deepCopy(contract);
+  Object.assign(next.componentSets.find(set => set.family === 'radio').variants[0].style, { color: { r: 1, g: 0, b: 0, a: 1 }, borderColor: { r: 0, g: 0, b: 1, a: 1 }, fontFamily: 'Georgia', fontSize: 30, paddingTop: 1 });
+  next.instances[2].propertyValues.choiceLabel = 'Evening session';
+  Object.assign(failState, { setPropertiesCount: 0, failOnSetPropertiesCall: 1 });
+  figma.loadedFonts.length = 0;
+  await assert.rejects(() => ensureSemanticComponents(figma, page, next), /^Error: Simulated failure during instance\.setProperties$/);
+  assert.deepEqual(look(), before);
+  assert.ok(figma.loadedFonts.some(font => font.family === 'Arial'));
+});
+
+test('a failed update also restores a component whose corners and sides differ', async () => {
+  const failState = {};
+  const { figma, page } = createMockFigmaWorld(failState);
+  const contract = buildSixFamiliesContract();
+  const created = await ensureSemanticComponents(figma, page, contract);
+  const mainId = created.componentSets.find(set => set.family === 'radio').variants[0].id;
+  const main = page.findOne(node => node.id === mainId);
+  // Figma gives a symbol for mixed values and refuses it as a new value.
+  const mixed = Symbol('figma.mixed');
+  const parts = { cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'], strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight'] };
+  for (const [field, names] of Object.entries(parts)) {
+    names.forEach((name, index) => { main[name] = index + 1; });
+    Object.defineProperty(main, field, {
+      get() { return names.every(name => this[name] === this[names[0]]) ? this[names[0]] : mixed; },
+      set(value) { assert.equal(typeof value, 'number'); for (const name of names) this[name] = value; }
+    });
+  }
+  const label = main.children.find(child => child.type === 'TEXT');
+  let font = mixed;
+  Object.defineProperty(label, 'fontName', { get: () => font, set(value) { assert.equal(typeof value, 'object'); font = value; } });
+  const loadFont = figma.loadFontAsync;
+  figma.loadFontAsync = value => { assert.equal(typeof value, 'object'); return loadFont.call(figma, value); };
+  const look = () => deepCopy([main.fills, main.strokes, main.paddingTop, ...Object.values(parts).flat().map(name => main[name]), label.fills, label.fontSize]);
+  const before = look();
+
+  const next = deepCopy(contract);
+  Object.assign(next.componentSets.find(set => set.family === 'radio').variants[0].style, { background: { r: 1, g: 0, b: 0, a: 1 }, borderColor: { r: 0, g: 0, b: 1, a: 1 }, color: { r: 0, g: 1, b: 0, a: 1 }, fontSize: 30, paddingTop: 1 });
+  next.instances[2].propertyValues.choiceLabel = 'Evening session';
+  Object.assign(failState, { setPropertiesCount: 0, failOnSetPropertiesCall: 1 });
+  await assert.rejects(() => ensureSemanticComponents(figma, page, next), /^Error: Simulated failure during instance\.setProperties$/);
+  assert.deepEqual(look(), before);
+});

@@ -1031,6 +1031,26 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
     }
   };
 
+  // The fields that applyVariantVisualStyle sets on a component, and on its text and indicator.
+  const CHILD_STYLE_FIELDS = ['cornerRadius', 'fills', 'strokes', 'strokeWeight', 'fontSize', 'fontName'];
+  const MAIN_STYLE_FIELDS = [
+    ...CHILD_STYLE_FIELDS, 'primaryAxisSizingMode', 'counterAxisSizingMode', 'primaryAxisAlignItems', 'counterAxisAlignItems',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'itemSpacing', 'clipsContent'
+  ];
+  // Figma gives a symbol for a mixed value and does not take it back.
+  // shortcut: a text with mixed fonts, sizes or colors keeps the new ones, restore each segment when someone styles parts of a label.
+  const MIXED_PARTS = {
+    cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'],
+    strokeWeight: ['strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight']
+  };
+  const styleRestorer = (node, styleFields) => {
+    const fields = styleFields
+      .flatMap(field => typeof node[field] === 'symbol' ? MIXED_PARTS[field] || [] : field)
+      .filter(field => field in node);
+    const before = fields.map(field => typeof node[field] === 'object' ? copy(node[field]) : node[field]);
+    return () => fields.forEach((field, index) => { node[field] = before[index]; });
+  };
+
   const inspectWorkbenchState = async (figma, page, validated, { strictContractMatch = true } = {}) => {
     if (page && typeof page.loadAsync === 'function') {
       await page.loadAsync();
@@ -2152,15 +2172,11 @@ const SEMANTIC_COMPONENTS_RUNTIME = (() => {
           const nextVariantStyles = {};
           for (const vp of setPlan.variants) {
             const main = sInfo.setMains.get(vp.key);
-            const prevFills = copy(main.fills);
-            const prevStrokes = copy(main.strokes);
-            const prevPad = [main.paddingTop, main.paddingRight, main.paddingBottom, main.paddingLeft, main.itemSpacing, main.cornerRadius];
-            undoActions.push(() => {
-              main.fills = prevFills;
-              main.strokes = prevStrokes;
-              [main.paddingTop, main.paddingRight, main.paddingBottom, main.paddingLeft, main.itemSpacing] = prevPad;
-              if ('cornerRadius' in main) main.cornerRadius = prevPad[5];
-            });
+            for (const node of [main, ...main.children.filter(child => child.type === 'TEXT' || child.name === 'indicator')]) {
+              // Figma needs the old font again to go back to it. A font that is not on this computer only stops the way back.
+              if (node.type === 'TEXT' && typeof node.fontName !== 'symbol') await figma.loadFontAsync(node.fontName).catch(() => {});
+              undoActions.push(styleRestorer(node, node === main ? MAIN_STYLE_FIELDS : CHILD_STYLE_FIELDS));
+            }
             applyVariantVisualStyle(main, setPlan, vp, validated.workbench.font);
             nextVariantStyles[vp.key] = copy(vp.style || {});
           }
