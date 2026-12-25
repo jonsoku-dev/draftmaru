@@ -768,7 +768,7 @@ class CommandDriverTests(unittest.TestCase):
     def test_command_failure_names_the_command(self):
         with self.assertRaisesRegex(RuntimeError, 'adb shell .*force-stop.* failed: device offline'):
             self.android(fail='force-stop')[0].perform('launch', {}, None)
-        with self.assertRaisesRegex(RuntimeError, 'simctl launch .* failed: 1'):
+        with self.assertRaisesRegex(RuntimeError, 'simctl launch .* failed: device offline'):
             self.ios(fail='launch')[0].perform('launch', {}, None)
         driver, calls = self.ios()
         driver._restorers += [lambda: calls.append('second'), lambda: driver._simctl(b'')]

@@ -557,7 +557,8 @@ class IosPersistentDriver(BaseDeviceDriver):
             env=env,
         )
         if res.returncode != 0:
-            raise RuntimeError(f'simctl {" ".join(args)} failed: {res.returncode}')
+            detail = (res.stderr or b'').decode('utf-8', errors='replace').strip()
+            raise RuntimeError(f'simctl {" ".join(args)} failed: {detail or res.returncode}')
         return res.stdout
 
     def perform(self, action: str, step: dict, current_nodes: list[dict] | None) -> dict:
